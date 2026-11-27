@@ -806,7 +806,9 @@ readable words into ~~12,387~~ 12,381 first-reading construction families (repin
 counts are upper bounds for those pools, not earned-chain witnesses.
 All ~~81~~ ~~82~~ 6 families at the 20-class certification floor have rebuilt witnesses
 under explicit class:RHYME and the two-tier ban. The deepest
-certified chain is 40, held by ONE family, `IY`; 40 is the construction attempt cap and a
+certified chain is 40, held by TWO families, `IY` and `IY-Z` (REPINNED 2026-11-27 ~~held by ONE family, `IY`~~:
+the owner's decision that a word said as its letters' names is a spelling class of its own lets every class of
+the plurals' family certify); for the first of the two 40 is the construction attempt cap, and each is a
 witnessed lower bound, not a maximum-clique proof. **REPINNED 2026-11-22 (bug
 hunt finding 17), superseding ~~39, held by ONE family, `EA-R`~~: a spelling
 class is now the word's letters from the vowel its rhyme is heard on, where

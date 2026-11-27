@@ -1,21 +1,21 @@
 #judge	data/song_endword_en.tsv=85283645e989be61d0f05abc09b32c4d	data/song_rhymepair_en.tsv=fb851397681b69c06284e27c158d83f0
-#certification-source	f636566bf49689f977c23fe9ce4fee4f3b59d14ee2acfea84188a92985105381
+#certification-source	5d5c4abb3edf4d3ecbecceeedbe7f90f852fc0776e776dc8524cb19fe70097d7
 relation	family	words	classes	chain_hi	certified	chain_lo	witness	examples
-RHYME	IY	342	67	67	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd pc hiv kgb suv ac leigh bc cc phd mit nbc lsd cdc abc mtv prix vp qui ptsd	we see probably tv key sea maggie li
-RHYME	IY-Z	136	37	37	1	37	disease chinese keys degrees cheese freeze companies jeez louise hercules seize peas portuguese ds cds ruiz ids dvds skis tvs gs ps keyes trapeze vips belize cs sleaze stds zs suvs acs cvs lps reis pcs dcs	please these keys sees cheese freeze companies jeez
-RHYME	EY	287	31	31	1	31	they okay ok dna re cia tae ballet yea weigh dj sensei uk renee bouquet lingerie olivier faye jfk baa chez dalai calais aaa oj dk andrzej parfait kkk wy communique	they okay ok dna re cia tae ballet
-RHYME	UW	229	24	24	1	23	lou to whoo new through sue ooh canoe fu mchugh oooh rendezvous coup debut eu iq sioux deux jus iou bbq ewe suu	you to too new through true ooh shoe
-RHYME	OW	315	22	22	1	22	hello show oh though whoa joe owe ohh ceo au poirot sew beau gogh bordeaux renault margaux arnaud truffaut apropos pernod shindou	no know oh though whoa joe owe ohh
+RHYME	IY	342	73	73	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd pc hiv kgb suv ac leigh bc cc ip phd mit nbc lsd cdc ce abc mtv ap prix	we see probably tv key sea maggie li
+RHYME	EY	287	41	41	1	39	they okay ok dna re cia tae ballet yea weigh dj usa sensei uk renee bouquet lingerie olivier faye nba jfk fda baa chez mba dalai calais ama aaa epa oj dk andrzej parfait kkk rna wy aba usda	they okay ok dna re cia tae ballet
+RHYME	IY-Z	136	40	40	1	40	disease chinese keys degrees cheese freeze companies jeez louise hercules seize peas portuguese ds cds ruiz ids dvds skis tvs gs ps keyes trapeze vips belize cs sleaze stds ips zs suvs acs ces cvs lps reis pcs dcs tacs	please these keys sees cheese freeze companies jeez
+RHYME	OW	315	27	27	1	27	hello show oh though whoa joe owe ohh ceo au poirot sew ufo beau gogh bordeaux renault hbo margaux arnaud cfo truffaut apropos apo pernod shindou clo	no know oh though whoa joe owe ohh
+RHYME	UW	229	26	26	1	25	lou to tattoo new through sue ooh canoe fu mchugh oooh rendezvous coup debut eu iq adieu sioux deux jus iou bbq ewe cpu suu	you to too new through true ooh shoe
 RHYME	UW-Z	82	22	22	1	22	news whose canoes choose fuse booze cruise blues tattoos cruz hughes hewes hindus twos sous toulouse breakthroughs queues luiz ious chartreuse oohs	news lose shoes choose refuse booze cruise blues
 RHYME	EH-S	72	19	19	0			yes guess less ls gps ss abs irs
 RHYME	EY-Z	109	18	18	0			always raise phase hayes gaze weighs tres entrees
+RHYME	AY	170	17	17	0			my guy hi die high bye eye aye
 RHYME	AO-R	111	15	15	0			for your more door war drawer corps roar
+RHYME	AY-Z	142	14	14	0			guys eyes sighs surprise realize lies disguise analyze
 RHYME	EY-N	135	14	14	0			explain plane champagne campaign wayne ln cocaine reign
 RHYME	IY-N	163	14	14	0			mean seen scene machine protein greene jeanne bien
 RHYME	AO-R-IY	58	13	13	0			story laurie lori corey quarry salvatore lorry maury
-RHYME	AY	170	13	13	0			my guy hi die high bye eye aye
 RHYME	AY-ER	51	13	13	0			fire liar higher prior choir buyer dryer meyer
-RHYME	AY-Z	142	13	13	0			guys eyes sighs surprise realize lies disguise analyze
 RHYME	EA-R	111	13	13	0			there their care hair wear claire prayer herr
 RHYME	EH-R-AH-L	16	13	13	0			cheryl darryl daryl sterile peril errol darrell merrill
 RHYME	EH-R-IY	135	13	13	0			very marry mary jerry bury fairy carrie kari
@@ -24,6 +24,7 @@ RHYME	AA	89	12	12	0			ah ma ahh raw bourgeois awe moi arkansas
 RHYME	AA-R	90	12	12	0			are car bizarre pr revoir carr hr bazaar
 RHYME	IY-K	51	12	12	0			week speak unique zeke chic baek tariq sheik
 RHYME	IY-L	54	12	12	0			feel real neil camille steele automobile emil gilles
+RHYME	OW-Z	104	12	12	0			those knows goes photos owes froze ufos apos
 RHYME	AA-N	115	11	11	0			on john han antoine yvonne kahn spawn swann
 RHYME	EH-M	25	11	11	0			them pm atm condemn fm gm ibm femme
 RHYME	AA-T	64	10	10	0			not caught bought scott yacht astronaut swat lotte
@@ -31,7 +32,6 @@ RHYME	EH-N	55	10	10	0			when again glenn madeleine cheyenne cnn julianne chien
 RHYME	ER	53	10	10	0			her were sir monsieur fur burr liqueur kerr
 RHYME	ER-D	36	10	10	0			heard third occurred transferred absurd password herd stirred
 RHYME	OW-N	106	10	10	0			own alone loan mon cologne sloane sewn cohn
-RHYME	OW-Z	104	10	10	0			those knows goes photos owes froze ceos boroughs
 RHYME	UW-S	35	10	10	0			use introduce loose juice zeus yous deuce mousse
 RHYME	AA-K	72	9	9	0			rock doc iraq jacques chalk bangkok bach locke
 RHYME	AO-R-D	65	9	9	0			lord board bored reward poured horde gourd floored
@@ -1588,6 +1588,7 @@ RHYME	AY-N-AH-L	5	2	2	0			final vinyl
 RHYME	AY-N-ER-IY	4	2	2	0			refinery binary
 RHYME	AY-N-IH-NG	21	2	2	0			shining signing
 RHYME	AY-N-M-AH-N-T	6	2	2	0			assignment confinement
+RHYME	AY-OW	3	2	2	0			ohio io
 RHYME	AY-P	18	2	2	0			type wipe
 RHYME	AY-P-AH-N-D	2	2	2	0			stipend ripened
 RHYME	AY-P-IH-NG	6	2	2	0			typing wiping
@@ -6967,7 +6968,6 @@ RHYME	AY-N-T-IY	1	1	1	0			ninety
 RHYME	AY-N-T-IY-Z	1	1	1	0			nineties
 RHYME	AY-N-T-S	1	1	1	0			pints
 RHYME	AY-N-TH	1	1	1	0			ninth
-RHYME	AY-OW	3	1	1	0			ohio
 RHYME	AY-P-AH-L	1	1	1	0			disciple
 RHYME	AY-P-AH-L-Z	1	1	1	0			disciples
 RHYME	AY-P-AH-N	1	1	1	0			ripen

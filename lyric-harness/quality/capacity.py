@@ -168,18 +168,22 @@ CERTIFY_ATTEMPT_CAP = 40
 #: DECIDED TWO CASES (same finding). `quality/letter_sound.py`'s vowel
 #: tables now say what a vowel letter spells (`takeout` ~~eout~~ -> out).
 #: The owner decided that day, with the pairs each choice would stop or
-#: allow before him, that a word said as its letters' names keeps the old
-#: form's key (`tv` and `mtv` stay two classes) and that a silent u belongs
-#: to the ending (`guide` ~~ide~~ -> uide, `guy` ~~y~~ -> uy). 183 of the
-#: population's 39,969 words change spelling class: 93 by the vowel tables,
-#: 79 with a silent u, 6 said as letters, 3 names in `Mc`, and 2 the reader
-#: reads that are not dictionary entries. Among rhyming pairs of the
-#: population 1,564 of 741,436 become same-class and 1,441 stop being one
-#: (first-reading keys). 85 of the 12,381 families change class count, 51
-#: down and 34 up, none by more than three: UW ~~27~~ -> 24, OW ~~24~~ ->
-#: 22, IY ~~65~~ -> 67, EY ~~30~~ -> 31, UW-Z ~~21~~ -> 22. The same six
-#: families hold 20 classes and were CONSTRUCTED afresh: IY 40 words (the
-#: attempt cap), IY-Z 37, EY 31, UW 23, OW 22, UW-Z 22.
+#: allow before him, that a pair with a word said as its letters' names is
+#: never stopped by the same-spelled-ending ban, so each such word is a
+#: class of its own (`Reviser._spelled_rime` gives it its own letters in
+#: capitals; `fbi` had been filed under `i`), and that a silent u belongs
+#: to the ending (`guide` ~~ide~~ -> uide, `guy` ~~y~~ -> uy). Against the
+#: 2026-11-22 table, 177 ordinary words of the population's 39,969 change
+#: spelling class (93 by the vowel tables, 79 with a silent u, 3 names in
+#: `Mc`, and 2 the reader reads that are not dictionary entries), and each
+#: of its 150 words said as letters is alone in its class. Among rhyming
+#: pairs of the population 1,553 of 741,436 become same-class and 2,699
+#: stop being one, 1,396 of those with a word said as letters
+#: (first-reading keys). 88 of the 12,381 families change class count, 49
+#: down and 39 up: EY ~~30~~ -> 41, IY ~~65~~ -> 73, IY-Z ~~37~~ -> 40, OW
+#: ~~24~~ -> 27, UW ~~27~~ -> 26, UW-Z ~~21~~ -> 22. The same six families
+#: hold 20 classes and were CONSTRUCTED afresh: IY 40 words (the attempt
+#: cap), IY-Z 40 (every class it has), EY 39, OW 27, UW 25, UW-Z 22.
 ADOPTED = {
     "population": 39969,
     "families": 12381,             # ~~12387~~ 2026-10-30
@@ -189,7 +193,7 @@ ADOPTED = {
     # REPINNED 2026-11-27 ~~{2: 2445, 5: 281, 8: 69, 12: 23, 16: 8,
     # 20: 6}~~: the letter line-up improved and two cases decided by the
     # owner (the note above).
-    "chain_hi_at_least": {2: 2439, 5: 276, 8: 67, 12: 23, 16: 8,
+    "chain_hi_at_least": {2: 2440, 5: 276, 8: 67, 12: 24, 16: 9,
                           20: 6},
     # ~~81~~ 2026-10-30 (IA-R joins). REPINNED 2026-11-22 ~~82~~: six
     # families still hold 20 spelling classes under the corrected key.
@@ -199,6 +203,8 @@ ADOPTED = {
     "max_chain_lo": 40,
     # ~~"IY"~~ ~~"EY"~~ ~~"EH-R"~~ 2026-10-30. REPINNED 2026-11-22
     # ~~"EA-R"~~: EA-R has 12 spelling classes now and is below the floor.
+    # Since 2026-11-27 IY-Z holds 40 as well (the note above), so this name
+    # is the first of two in table order, a tie-break and not a margin.
     "max_chain_lo_family": "IY",
 }
 
@@ -254,8 +260,10 @@ CHECK_SAMPLE = ("IY", "IY-Z", "EY", "UW", "OW", "UW-Z")
 #: under the corrected key, and 40 is `CERTIFY_ATTEMPT_CAP`: IY has 65
 #: classes, so this figure is bounded by the attempt, not by the family.
 #: RE-MEASURED 2026-11-27 (the letter line-up improved and two cases decided
-#: by the owner; see ADOPTED above): IY has 67 classes and its witness,
-#: constructed again, is 40 words, the attempt cap as before.
+#: by the owner; see ADOPTED above): IY has 73 classes and its witness,
+#: constructed again, is 40 words, the attempt cap as before. IY-Z, the
+#: family of the plurals, has 40 classes and all 40 certify, so two families
+#: hold the figure; only IY's is bounded by the attempt.
 #: WHO READS IT, checked on that date: `check()` below, `verify_capacity.py`
 #: and `test_capacity_receipt.py`. `plan.py` does not, whatever the dated
 #: notes above say (2026-09-08 "`plan.py` reads this adopted measurement",
