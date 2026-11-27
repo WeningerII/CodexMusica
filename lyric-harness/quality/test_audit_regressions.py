@@ -579,6 +579,30 @@ class AuditRegressions(unittest.TestCase):
         self.assertIn('spelled the same from the last stressed vowel on, '
                       'main stress or lighter', said)
         self.assertNotIn('from the stressed vowel on', said)
+        # ADDED 2026-11-27 (the owner's decisions of that evening). The
+        # sentence also says what is never caught, and that list may not be
+        # shorter than what the ban leaves alone. ~~"(the same word, or two
+        # words that sound exactly alike, is never caught)"~~ named whole
+        # words that sound alike and nothing else, so it told a writer the
+        # three pairs below were stopped. The first two never were: they
+        # sound the same from the start of the stressed syllable, one word
+        # inside the other or two longer words, and the owner decided both
+        # stay allowed. The third is a pair with a word said letter by
+        # letter, which he decided is never stopped.
+        for a, b_word in (('day', 'today'), ('location', 'vacation'),
+                          ('fbi', 'alibi')):
+            found = writer.inspect(
+                [f'We walked along and spoke of {a}',
+                 f'And all the while we thought of {b_word}'],
+                mandate([[1, 2]], n_lines=2))
+            self.assertFalse(found['grade']['violations'], (a, b_word))
+            self.assertNotIn('HOMEOTELEUTON',
+                             {f.code for fs in found['per_line'].values()
+                              for f in fs}, (a, b_word))
+        self.assertIn("(never caught: the same word, two words that sound "
+                      "the same from the start of that vowel's syllable, or "
+                      "a pair with a word said letter by letter)", said)
+        self.assertNotIn('sound exactly alike', said)
         # The undo's two lines are FROZEN, so neither can drift from the
         # block it edits: the old line is the one `_BAN_DEFINITIONS_1121`
         # printed, the new line is the one this build prints, and the block

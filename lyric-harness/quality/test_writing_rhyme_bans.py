@@ -209,8 +209,14 @@ class WritingRhymeBanTests(unittest.TestCase):
         from quality import letter_sound as LS
         lex = self.writer.lex
 
+        # RESTATED 2026-11-27 (the owner's second answer that evening, "Never
+        # refuse these pairs"): a word said as its letters' names no longer
+        # keeps the counted ending. Its key is its own letters in capitals,
+        # and `test_a_pair_with_a_word_said_letter_by_letter_is_never_stopped`
+        # holds that. This test reads the other refused words.
         def counted(word):
-            """-> (the counted ending, whether the line-up refuses)."""
+            """-> (the counted ending, whether the line-up refuses the word
+            for a reason other than being said as its letters' names)."""
             phones, oov = lex.transcribe_word(word)
             vowels = [p for p in phones or () if p[-1:].isdigit()]
             if oov or not vowels:
@@ -219,7 +225,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                            if vowels[n][-1] in "12"), len(vowels) - 1)
             from_end = len(vowels) - anchor
             return (LH.spelled_rime(word, stress_from_end=from_end),
-                    LS.spelled_from(word, list(phones), from_end) is None)
+                    LS.spelled_from(word, list(phones), from_end) is None
+                    and not LS.said_as_letters(word, list(phones)))
 
         refused = []
         for word in sorted(w for w in lex.entries if w.isalpha()):
@@ -233,6 +240,44 @@ class WritingRhymeBanTests(unittest.TestCase):
                  if not word.endswith(ending)
                  or self.writer._spelled_rime(word) != ending]
         self.assertEqual(apart[:5], [])
+
+    def test_a_pair_with_a_word_said_letter_by_letter_is_never_stopped(self):
+        # The owner's decision, 2026-11-27 ("Never refuse these pairs"): a
+        # pair with a word said as its letters' names in it is never refused
+        # by the same-spelled-ending ban, whatever the other word is. Before
+        # it `fbi` was cut at `i`, the ending of `hi` and `alibi`, and `dna`
+        # and `usa` at `a`. Graded end to end, with the reader beside the
+        # writer: the pair is a rhyme for both, and the writer no longer
+        # stops it. The last two rows are ordinary words on the same two
+        # endings, which the ban stops as before.
+        from quality import letter_sound as LS
+        lex = self.writer.lex
+        allowed = (("fbi", "hi"), ("fbi", "alibi"), ("cpu", "flu"),
+                   ("cpu", "guru"), ("ufo", "radio"), ("dna", "usa"),
+                   ("eu", "bleu"), ("tv", "mtv"))
+        blocked = (("hi", "alibi"), ("flu", "guru"))
+        m = mandate([[1, 2]], n_lines=2)
+        for a, b in allowed + blocked:
+            with self.subTest(pair=(a, b)):
+                # The premise: which words are said as their letters' names
+                # is the dictionary's first reading, not this list.
+                said = [LS.said_as_letters(w, list(lex.transcribe_word(w)[0]))
+                        for w in (a, b)]
+                self.assertEqual(any(said), (a, b) in allowed)
+                lines = [f"We walked along and spoke of {a}",
+                         f"And all the while we thought of {b}"]
+                for who in (self.reader, self.writer):
+                    found = who.inspect(lines, m)
+                    self.assertFalse(found["grade"]["violations"])
+                caught = any(f.code == "HOMEOTELEUTON" for f in bans(found))
+                self.assertEqual(caught, (a, b) in blocked)
+                self.assertEqual(bool(self.writer._same_spelled_ending(a, b)),
+                                 (a, b) in blocked)
+        # ...and the key that makes it so: the word's own letters in
+        # capitals, which no ordinary ending is written in.
+        for word in ("fbi", "cpu", "ufo", "dna", "usa", "eu", "tv", "tvs"):
+            with self.subTest(word=word):
+                self.assertEqual(self.writer._spelled_rime(word), word.upper())
 
     def test_a_quote_mark_on_a_partner_word_does_not_empty_the_search_s_ban_list(self):
         """The review of the bug hunt's fixes, 2026-11-23: finding 18 on the

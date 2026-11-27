@@ -15,7 +15,7 @@ Sections:
   5  the ban reads these endings
   6  words that end alike and sound alike are cut alike
   7  a word inside a longer word keeps its vowels on its own letters
-  8  a word said as its letters' names is left to the old form
+  8  a word said as its letters' names shares its ending with no word
   9  a name in Mc
  10  two vowel letters that spell one vowel are cut at the first
  11  a silent u belongs to the ending
@@ -35,12 +35,16 @@ with their endings; three are left wrong on purpose and declared by name.
 Its dictionary-wide rule takes its pairs from this file's own table.
 
 Sections 8 and 11 hold two decisions the owner made on 2026-11-27, when the
-pairs each choice would stop or allow were put to him. A word said as its
-letters' names (`tv`) is left alone: its key is the old form's, so `tv` and
-`mtv` are two endings, as before finding 17 was fixed. A silent u belongs to
-the ending: `guide` is `uide` and `buy` is `uy`, so `guide` and `side`, `buy`
-and `my` are two endings, as before. Each section states its decision as a
-rule over every dictionary word, with the count the rule covers.
+pairs each choice would stop or allow were put to him. A pair with a word
+said as its letters' names (`tv`, `fbi`) is never refused by this ban: the
+word's key is its own letters in capitals, which no other word's key can
+equal. ~~is left alone: its key is the old form's, so `tv` and `mtv` are two
+endings, as before finding 17 was fixed~~ REPLACED the same evening: that
+was his first answer; shown that it left `fbi` and `alibi` one ending, he
+chose "Never refuse these pairs". A silent u belongs to the ending: `guide`
+is `uide` and `buy` is `uy`, so `guide` and `side`, `buy` and `my` are two
+endings, as before. Each section states its decision as a rule over every
+dictionary word, with the count the rule covers.
 
 Run: python3 quality/test_letter_sound.py
 """
@@ -189,9 +193,6 @@ LETTER_NAMES = {
 #: Why a row of the three tables below is allowed to stand.
 BOTH = ("one word spells one vowel sound with these letters and the other "
         "spells two, so both are cut right")
-NAMED = ("the longer-keyed word is said as its letters' names and keeps the "
-         "old form's key, by the owner's decision (section 8); the other is "
-         "an ordinary word, cut at its vowel")
 THREE = ("three vowel letters, two sounds: the middle letter could go with "
          "either, and the earlier letter wins. The longer key is the "
          "doubtful one; left, because the same tie cuts `friend` at `iend`")
@@ -211,8 +212,11 @@ INSIDE = ("the join falls inside letters that spell one sound together, so "
 #: improved the same search found 111 such rows covering 416 words. One row
 #: was added the same day with section 10's pairs (`ette` / `oette`): `goette`
 #: spells one vowel with its `oe` and `joette` two, so each is cut right.
-#: The rows with the reason NAMED came with the owner's decision of that day
-#: on words said as their letters' names; the rows that came with his
+#: ~~The rows with the reason NAMED came with the owner's decision of that day
+#: on words said as their letters' names~~ REMOVED 2026-11-27 with his second
+#: answer (section 8): four rows, `o`/`eo` 12 words, `o`/`io` 54, `ou`/`iou`
+#: 1 and `u`/`yu` 5. A word said as its letters' names now has a key no other
+#: word's letters end in, so it is in no row. The rows that came with his
 #: decision on the silent u are in ALIKE_U below.
 ALIKE = {
     ("EH L OW", "ello", "iello"): (23, THREE),
@@ -240,10 +244,6 @@ ALIKE = {
     ("AA R M Z", "arms", "earms"): (1, JOIN),
     ("UH R IY", "uri", "ouri"): (1, BOTH),
     ("EH T", "ette", "oette"): (1, BOTH),
-    ("OW", "o", "eo"): (12, NAMED),
-    ("OW", "o", "io"): (54, NAMED),
-    ("UW", "ou", "iou"): (1, NAMED),
-    ("UW", "u", "yu"): (5, NAMED),
     ("OW M Z", "es", "omes"): (1, UNREAD + " (the shorter-keyed word, which "
                                   "starts with two letters named aloud)"),
 }
@@ -803,31 +803,54 @@ def named_aloud(word, bare):
             and names(word[:-1]) == bare[:-1])
 
 
-#: Section 8. (word, the key the ban must give it): the old form's, which is
-#: what the ban gave before finding 17 was fixed.
+#: Section 8. (word, the key the ban must give it): its own letters in
+#: capitals.
+#: REPINNED 2026-11-27 (the owner's second answer that evening, "Never refuse
+#: these pairs"): ~~tv, mtv, cd, dvd, eo, tvs, aol, eu, iou, ious~~, the old
+#: form's keys, which is what the ban gave before finding 17 was fixed. On
+#: the old form `fbi` ended `i` and `usa` ended `a`, each the ending of many
+#: ordinary words.
 NAMED_KEYS = (
-    ("tv", "tv"), ("mtv", "mtv"), ("cd", "cd"), ("dvd", "dvd"),
-    ("ceo", "eo"), ("tvs", "tvs"),
+    ("tv", "TV"), ("mtv", "MTV"), ("cd", "CD"), ("dvd", "DVD"),
+    ("ceo", "CEO"), ("tvs", "TVS"), ("fbi", "FBI"), ("usa", "USA"),
     # These four line up as ordinary words, each letter on the sounds of its
     # name, and would end in their last letter (`aol` at `l`, `eu` at `u`).
-    ("aol", "aol"), ("eu", "eu"), ("iou", "iou"), ("ious", "ious"),
+    ("aol", "AOL"), ("eu", "EU"), ("iou", "IOU"), ("ious", "IOUS"),
 )
 #: (word a, word b, the ending the ban says they share, or None)
 NAMED_PAIRS = (
     ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
     ("ceo", "no", None), ("eu", "flu", None), ("iou", "flu", None),
-    ("go", "no", "o"),            # control: two ordinary words, one ending
+    # ADDED 2026-11-27 with that answer. Each was one spelled ending on the
+    # old form's key: `i`, `i`, `u`, `u`, `o`, `o`, `a`, `i` and `ip`.
+    ("fbi", "hi", None), ("fbi", "alibi", None), ("cpu", "flu", None),
+    ("cpu", "guru", None), ("ufo", "no", None), ("ufo", "radio", None),
+    ("dna", "usa", None), ("fbi", "csi", None), ("vip", "ip", None),
+    # An ordinary word that ends in the abbreviation's own letters, from its
+    # own rhyming vowel: the pair a key in small letters would still stop.
+    ("eu", "bleu", None), ("io", "ohio", None),
+    # controls: two ordinary words, one ending
+    ("go", "no", "o"), ("hi", "alibi", "i"), ("flu", "guru", "u"),
 )
 
 
 def test_letter_names(walked, cuts, reviser):
-    print("\n8. a word said as its letters' names is left to the old form")
-    # THE OWNER'S DECISION, 2026-11-27. An abbreviation said letter by
-    # letter is left alone: its key is the old form's (the letters counted
-    # from the end), so `tv` and `mtv`, `cd` and `dvd`, `ceo` and `go` are
-    # two endings each, as they were. Asked of every dictionary word of two
-    # letters or more whose sounds are its letters' names in order, alone or
-    # before a plural s; which words those are is worked out here.
+    print("\n8. a word said as its letters' names shares its ending with no "
+          "word")
+    # THE OWNER'S DECISION, 2026-11-27 ("Never refuse these pairs"; asked
+    # whether that holds for two abbreviations together, "Yes, all 1,269").
+    # A pair with a word said letter by letter in it is never refused by the
+    # same-spelled-ending ban. So such a word's key is its own letters in
+    # capitals: every other key is in small letters, so no word shares it.
+    # ~~An abbreviation said letter by letter is left alone: its key is the
+    # old form's (the letters counted from the end)~~ REPLACED the same
+    # evening: that was his first answer, and it left `fbi` ending `i`, so
+    # `fbi` and `alibi` were one ending. Asked of every dictionary word of
+    # two letters or more whose sounds are its letters' names in order, alone
+    # or before a plural s; which words those are is worked out here.
+    # THE FIRST READING DECIDES, as `walk` reads it: a word read as an
+    # ordinary word first (`us`, `am`, `id`) is an ordinary word here,
+    # whatever its later readings.
     from lyric_harness import spelled_rime
     rows = [word for word, (_p, bare, _s, _st) in walked.items()
             if named_aloud(word, bare)]
@@ -837,15 +860,65 @@ def test_letter_names(walked, cuts, reviser):
     check(f"the module gives none of them an ending, so the ban falls back "
           f"({len(rows) - len(given)} of {len(rows)})", rows and not given,
           str(given[:8]))
-    off = []
-    for word in rows:
-        old = spelled_rime(word, stress_from_end=latest_stress_from_end(
-            walked[word][0]))
-        if reviser._spelled_rime(word) != old:
-            off.append((word, reviser._spelled_rime(word), old))
-    check(f"the ban's key for each is the old form's "
+    # REPINNED 2026-11-27: ~~the ban's key for each is the old form's~~.
+    off = [(word, reviser._spelled_rime(word)) for word in rows
+           if reviser._spelled_rime(word) != word.upper()]
+    check(f"the ban's key for each is its own letters in capitals "
           f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
           str(off[:8]))
+    # ...and for no other word. Every other word the module gives no ending
+    # keeps the old form's key, in small letters; a word it gives an ending
+    # has that ending for its key (section 6, on 2,000 drawn words).
+    named = set(rows)
+    others = [word for word in walked
+              if cuts[word] is None and word not in named]
+    off = []
+    for word in others:
+        old = spelled_rime(word, stress_from_end=latest_stress_from_end(
+            walked[word][0]))
+        got = reviser._spelled_rime(word)
+        if got != old or got != got.lower():
+            off.append((word, got, old))
+    check(f"every other word that does not line up keeps the old form's key, "
+          f"in small letters ({len(others) - len(off)} of {len(others)})",
+          others and not off, str(off[:8]))
+    # NEVER, asked of every pair and not of a list: each of these words
+    # against every dictionary word that sounds the same from its last
+    # stressed vowel on.
+    by_sound = {}
+    for word, (phones, bare, _s, _st) in walked.items():
+        vowels = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)]
+        if vowels:
+            by_sound.setdefault(
+                bare[vowels[-latest_stress_from_end(phones)]:], []).append(
+                    word)
+
+    def old_key(word):
+        """The key the word had on the owner's first answer."""
+        if word in named:
+            return spelled_rime(word, stress_from_end=latest_stress_from_end(
+                walked[word][0]))
+        return reviser._spelled_rime(word)
+
+    asked = was_one = 0
+    still = []
+    for word in rows:
+        phones, bare = walked[word][0], walked[word][1]
+        vowels = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)]
+        same = reviser._same_ending_as(word)
+        for other in by_sound[bare[vowels[-latest_stress_from_end(phones)]:]]:
+            if other == word or (other in named and other < word):
+                continue
+            asked += 1
+            was_one += old_key(word) == old_key(other)
+            shared = same(other)
+            if shared:
+                still.append((word, other, shared))
+    check(f"none of them shares a spelled ending with any word that sounds "
+          f"the same from the last stressed vowel on ({asked} pairs asked)",
+          asked > 10000 and not still, str(still[:8]))
+    check(f"the rule is needed: on the old form's key {was_one} of those "
+          f"pairs were one ending", was_one > 0)
     lined = sum(1 for w in rows if walked[w][2] is not None)
     check(f"the rule is needed: some of them do line up as ordinary words "
           f"({lined} of {len(rows)})", lined > 0)
