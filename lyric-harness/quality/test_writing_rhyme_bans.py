@@ -208,8 +208,10 @@ class WritingRhymeBanTests(unittest.TestCase):
         # line-up refuses whose counted ending is shorter than the word
         # (measured 2026-11-27: 633 of the 835 refused words).
         # REPINNED 2026-11-27 (the tables were improved, same day): ~~633 of
-        # the 835 refused words~~ -> 64 of the 95 still refused, so the
-        # premise below is ~~assertGreater(len(refused), 100)~~ -> 50.
+        # the 835 refused words~~ -> 64 of the 95 still refused. The premise
+        # below was ~~assertGreater(len(refused), 100)~~, a floor set by
+        # hand. It asks only what it is for now, that there is at least one
+        # such word, so no number is chosen.
         from quality import letter_sound as LS
         lex = self.writer.lex
 
@@ -231,7 +233,7 @@ class WritingRhymeBanTests(unittest.TestCase):
             if no_line_up and ending and ending != word:
                 refused.append((word, ending))
         # The premise: the dictionary holds such words at all.
-        self.assertGreater(len(refused), 50, len(refused))
+        self.assertGreater(len(refused), 0, len(refused))
         apart = [(word, ending, self.writer._spelled_rime(word))
                  for word, ending in refused
                  if not word.endswith(ending)

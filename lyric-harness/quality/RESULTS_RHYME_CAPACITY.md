@@ -62,9 +62,14 @@ vowel sounds a vowel letter spells and reads a word that lines up no other
 way as its letters named aloud. The words that do not line up fell from 835
 to **95** of the 117,493 all-letter dictionary words; they keep the earlier
 counted cut (`quality/test_letter_sound.py` section 4 holds the count at 95
-or fewer). 249 of the population's words change class: 97 said as letter
+or fewer). 263 of the population's words change class: 97 said as letter
 names, 138 by the vowel tables (`build` was cut at `uild` and is cut at
-`ild`, `buy` at `uy` and now `y`), 14 others. A word said as letter names
+`ild`, `buy` at `uy` and now `y`), 28 others (11 that newly line up, 3
+names in `Mc`, and 14 words the reader reads that are not dictionary
+entries, such as `ceos`). An earlier draft of this paragraph said ~~249,
+with 14 others~~: that count read dictionary entries only. Among the
+population's 741,436 rhyming pairs, 2,656 become same-class pairs and none
+stops being one (counted on first-reading keys). A word said as letter names
 had the earlier counted cut, which for a word with no vowel letter is the
 whole word: `tv`, `mtv` and `cctv` were three classes, and so were `cd`,
 `dvd` and `phd`. Each set is one class now, its last letter. 82 families
@@ -351,7 +356,8 @@ cause this time took re-grading the witnesses under both tables.
    -otate). Tier 1 barely binds there; the modal tier is what pinches.
 3. **Re-measured 2026-11-27 (bug hunt finding 17, the letter line-up
    improved):** AY-ER (fire's family): 12 classes, below the 20-class floor,
-   so the table carries no witness for it. IY: 21 classes, certified **21**.
+   so the table carries no witness for it. IY: attempts 21, certified **21**
+   (every class it has was tried; before, it stopped at the attempt cap).
    EA-R (there/care/hair): 12 classes, below the floor as well. EY
    (they/okay): 22 classes, certified **22**. Five of the six certified
    families are witnessed at their full class count; UW holds 21 classes

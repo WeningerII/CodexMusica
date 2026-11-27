@@ -167,9 +167,14 @@ CERTIFY_ATTEMPT_CAP = 40
 #: RE-MEASURED 2026-11-27, THE LETTER LINE-UP WAS IMPROVED (same finding).
 #: `quality/letter_sound.py` now reads a word that lines up no other way as
 #: its letters named aloud, and its vowel tables say what a vowel letter
-#: spells. 249 of the population's 39,969 words change spelling class: 97
+#: spells. 263 of the population's 39,969 words change spelling class: 97
 #: said as letter names, 138 by the vowel tables (`build` ~~uild~~ -> ild,
-#: `buy` ~~uy~~ -> y), 14 others. A word said as letter names had the old
+#: `buy` ~~uy~~ -> y), 28 others (11 that newly line up, 3 names in `Mc`,
+#: and 14 the reader reads that are not dictionary entries, such as `ceos`).
+#: CORRECTED the same day: this said ~~249 ... 14 others~~; that count read
+#: dictionary entries only and missed those 14. Among rhyming pairs of the
+#: population 2,656 of 741,436 become same-class and none stops being one
+#: (first-reading keys). A word said as letter names had the old
 #: form's key, the whole word, so `tv`, `mtv` and `cctv` were three classes
 #: and `cd`, `dvd` and `phd` three more; each set is one class now, the last
 #: letter. 82 of the 12,381 families change class count, every one down: IY
