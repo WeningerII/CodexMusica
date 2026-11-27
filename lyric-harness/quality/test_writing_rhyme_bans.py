@@ -211,7 +211,7 @@ class WritingRhymeBanTests(unittest.TestCase):
 
         # RESTATED 2026-11-27 (the owner's second answer that evening, "Never
         # refuse these pairs"): a word said as its letters' names no longer
-        # keeps the counted ending. Its key is its own letters in capitals,
+        # keeps the counted ending. Its key is a mark and its own letters,
         # and `test_a_pair_with_a_word_said_letter_by_letter_is_never_stopped`
         # holds that. This test reads the other refused words.
         def counted(word):
@@ -273,11 +273,111 @@ class WritingRhymeBanTests(unittest.TestCase):
                 self.assertEqual(caught, (a, b) in blocked)
                 self.assertEqual(bool(self.writer._same_spelled_ending(a, b)),
                                  (a, b) in blocked)
-        # ...and the key that makes it so: the word's own letters in
-        # capitals, which no ordinary ending is written in.
+        # ...and the key that makes it so: a mark that holds a space and
+        # then the word's own letters. No ending cut from a spelling holds a
+        # space. ~~word.upper()~~ did not outlast review: only letter case
+        # kept `EU` from the `eu` of `bleu`.
         for word in ("fbi", "cpu", "ufo", "dna", "usa", "eu", "tv", "tvs"):
             with self.subTest(word=word):
-                self.assertEqual(self.writer._spelled_rime(word), word.upper())
+                self.assertEqual(self.writer._spelled_rime(word),
+                                 "letters " + word)
+
+    def test_the_owner_s_rulings_hold_at_the_writer_s_flag_on_drawn_pairs(self):
+        """A reviewer's point, 2026-11-27. The owner's rulings of that day
+        were pinned at the key (`_spelled_rime`, `_same_spelled_ending`) and
+        on pairs picked by hand, and a ruling takes effect at the writer's
+        flag. So pairs are drawn by seed from the dictionary, set at the
+        ends of two plain lines and graded end to end by the writer:
+
+        1. two ordinary words on one spelled ending: flagged;
+        2. one word is the other's last stressed syllable and all after it,
+           sound for sound (the kind of day and today): not flagged;
+        3. two longer words that sound the same from the start of that
+           syllable (the kind of location and vacation): not flagged;
+        4. a pair with a word said as its letters' names: not flagged.
+
+        Only the same-spelled-ending flag is asserted. The other ban may
+        hold a drawn pair for its own reason, as it holds `ba` and `they`.
+        Whether two words sound the same from the start of the last stressed
+        syllable is worked out here, from the judge's syllables, and not
+        read off the relation the ban reads."""
+        from quality import letter_sound as LS
+        lex = self.writer.lex
+        rng = random.Random(20261127)
+
+        def sounds(word):
+            return tuple(p.rstrip("012") for p in lex.entries[word][0])
+
+        def tail(word):
+            phones = lex.entries[word][0]
+            at = [n for n, p in enumerate(phones) if p[-1:] in ("1", "2")]
+            return (tuple(p.rstrip("012") for p in phones[at[-1]:])
+                    if at else None)
+
+        def from_syllable(word):
+            syls = LH.line_anchors(lex, word)[0][0]
+            k = max(n for n, s in enumerate(syls) if s["stress"] in (1, 2))
+            return tuple((tuple(LH._own_onset(s)), s["nucleus"],
+                          tuple(s["coda"])) for s in syls[k:])
+
+        said = sorted(w for w, rs in lex.entries.items()
+                      if w.isalpha() and w.islower()
+                      and LS.said_as_letters(w, list(rs[0])))
+        plain = sorted(w for w, rs in lex.entries.items()
+                       if w.isalpha() and w.islower() and len(w) > 2
+                       and len(rs) == 1 and tail(w) is not None
+                       and not LS.said_as_letters(w, list(rs[0])))
+        by_tail = {}
+        for word in plain:
+            by_tail.setdefault(tail(word), []).append(word)
+        want = 6
+        drawn = {"ordinary": [], "inside": [], "longer": [], "letters": []}
+        for a in rng.sample(plain, len(plain)):
+            if all(len(drawn[kind]) == want
+                   for kind in ("ordinary", "inside", "longer")):
+                break
+            mates = [b for b in by_tail[tail(a)] if b != a]
+            key = self.writer._spelled_rime(a)
+            for b in rng.sample(mates, min(len(mates), 40)):
+                if (self.writer._spelled_rime(b) != key
+                        or sounds(a) == sounds(b)):
+                    continue
+                short, long_ = sorted((sounds(a), sounds(b)), key=len)
+                if from_syllable(a) != from_syllable(b):
+                    kind = "ordinary"
+                elif long_[len(long_) - len(short):] == short:
+                    kind = "inside"
+                else:
+                    kind = "longer"
+                if len(drawn[kind]) < want:
+                    drawn[kind].append((a, b))
+                    break
+        for a in rng.sample(said, len(said)):
+            if len(drawn["letters"]) == want:
+                break
+            mates = by_tail.get(tail(a), ())
+            if mates:
+                drawn["letters"].append((a, rng.choice(mates)))
+        m = mandate([[1, 2]], n_lines=2)
+        for kind, pairs in drawn.items():
+            self.assertEqual(len(pairs), want, (kind, pairs))
+            for a, b in pairs:
+                with self.subTest(kind=kind, pair=(a, b)):
+                    found = self.writer.inspect(
+                        [f"We walked along and spoke of {a}",
+                         f"And all the while we thought of {b}"], m)
+                    self.assertFalse(found["grade"]["violations"])
+                    caught = any(f.code == "HOMEOTELEUTON"
+                                 for f in bans(found))
+                    self.assertEqual(caught, kind == "ordinary")
+                    # The premise of the two kinds a ruling leaves alone:
+                    # each IS one spelled ending, so nothing but the ruling
+                    # keeps the flag off it.
+                    self.assertEqual(
+                        bool(self.writer._same_spelled_ending(a, b)),
+                        kind != "letters")
+        # Printed so a reader of the run can see what was drawn.
+        print("\n  drawn pairs:", {k: v for k, v in drawn.items()})
 
     def test_a_quote_mark_on_a_partner_word_does_not_empty_the_search_s_ban_list(self):
         """The review of the bug hunt's fixes, 2026-11-23: finding 18 on the
@@ -604,9 +704,20 @@ class WritingRhymeBanTests(unittest.TestCase):
                        default=None)
             return len(vowels), last
 
-        lex, one_vowel = self.writer.lex, 0
+        from quality import letter_sound as LS
+        lex, one_vowel, as_letters = self.writer.lex, 0, 0
         for word, ways in self._drawn_readings().items():
             own = self.writer._spelled_rime(word)
+            # REPINNED 2026-11-27: ~~every way's letters end the word~~, for
+            # every drawn word. A word said as its letters' names has one
+            # way, and its letters are the word's own marked key, which is
+            # no part of its spelling (the owner's decision that day: a pair
+            # with such a word is never stopped).
+            if LS.said_as_letters(word, list(lex.transcribe_word(word)[0])):
+                as_letters += 1
+                self.assertEqual([letters for _, letters in ways],
+                                 ["letters " + word], word)
+                continue
             for _, letters in ways:
                 self.assertTrue(word.endswith(letters), (word, letters))
             if ways:
@@ -618,6 +729,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                 one_vowel += len(lex.pronunciation_variants(word)) > 1
                 self.assertEqual({letters for _, letters in ways}, {own}, word)
         self.assertGreater(one_vowel, 1000)
+        # The premise of the branch above: the draw holds such words.
+        self.assertGreater(as_letters, 5, as_letters)
 
     def test_same_spelled_ending_is_one_answer_for_a_pair(self):
         # Two words can share more than one ending. The first draft named

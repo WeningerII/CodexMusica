@@ -37,8 +37,8 @@ Its dictionary-wide rule takes its pairs from this file's own table.
 Sections 8 and 11 hold two decisions the owner made on 2026-11-27, when the
 pairs each choice would stop or allow were put to him. A pair with a word
 said as its letters' names (`tv`, `fbi`) is never refused by this ban: the
-word's key is its own letters in capitals, which no other word's key can
-equal. ~~is left alone: its key is the old form's, so `tv` and `mtv` are two
+word's key is a mark no spelling holds and then its own letters (`letters
+fbi`), which no other word's key can equal. ~~is left alone: its key is the old form's, so `tv` and `mtv` are two
 endings, as before finding 17 was fixed~~ REPLACED the same evening: that
 was his first answer; shown that it left `fbi` and `alibi` one ending, he
 chose "Never refuse these pairs". A silent u belongs to the ending: `guide`
@@ -803,20 +803,32 @@ def named_aloud(word, bare):
             and names(word[:-1]) == bare[:-1])
 
 
-#: Section 8. (word, the key the ban must give it): its own letters in
-#: capitals.
+#: Section 8. What the key of a word said as its letters' names starts with.
+#: It holds a space. A spelling holds none and an ending is cut from a
+#: spelling, so no ending can equal such a key, in any letter case.
+LETTERS_MARK = "letters "
+#: (word, the key the ban must give it): that mark and then its own letters.
 #: REPINNED 2026-11-27 (the owner's second answer that evening, "Never refuse
 #: these pairs"): ~~tv, mtv, cd, dvd, eo, tvs, aol, eu, iou, ious~~, the old
 #: form's keys, which is what the ban gave before finding 17 was fixed. On
 #: the old form `fbi` ended `i` and `usa` ended `a`, each the ending of many
-#: ordinary words.
+#: ordinary words. The first form of the new key, the letters in capitals,
+#: did not outlast review and reached no shared branch: only letter case
+#: kept `EU` from the `eu` of `bleu`, so one fold of case anywhere would
+#: have joined them again with no test to notice.
 NAMED_KEYS = (
-    ("tv", "TV"), ("mtv", "MTV"), ("cd", "CD"), ("dvd", "DVD"),
-    ("ceo", "CEO"), ("tvs", "TVS"), ("fbi", "FBI"), ("usa", "USA"),
+    ("tv", "letters tv"), ("mtv", "letters mtv"), ("cd", "letters cd"),
+    ("dvd", "letters dvd"), ("ceo", "letters ceo"), ("tvs", "letters tvs"),
+    ("fbi", "letters fbi"), ("usa", "letters usa"),
     # These four line up as ordinary words, each letter on the sounds of its
     # name, and would end in their last letter (`aol` at `l`, `eu` at `u`).
-    ("aol", "AOL"), ("eu", "EU"), ("iou", "IOU"), ("ious", "IOUS"),
+    ("aol", "letters aol"), ("eu", "letters eu"), ("iou", "letters iou"),
+    ("ious", "letters ious"),
 )
+#: Inputs no dictionary holds, and words given in capitals. None may come
+#: out with a key that starts with the mark unless it is said as its letters.
+MADE_UP = ("XYZZY", "BLORFT", "Qwfp", "zzzt", "letters fbi", "LETTERS FBI",
+           "letters", "a b")
 #: (word a, word b, the ending the ban says they share, or None)
 NAMED_PAIRS = (
     ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
@@ -829,6 +841,11 @@ NAMED_PAIRS = (
     # An ordinary word that ends in the abbreviation's own letters, from its
     # own rhyming vowel: the pair a key in small letters would still stop.
     ("eu", "bleu", None), ("io", "ohio", None),
+    # ADDED 2026-11-27 on a reviewer's point. Said as its letters first and
+    # as an ordinary word second (`ip`, `abs`), against a word it rhymes with
+    # on that second reading. A further reading sets no cut for such a word.
+    ("ip", "tip", None), ("tip", "ip", None), ("ips", "lips", None),
+    ("abs", "tabs", None), ("labs", "abs", None),
     # controls: two ordinary words, one ending
     ("go", "no", "o"), ("hi", "alibi", "i"), ("flu", "guru", "u"),
 )
@@ -840,8 +857,9 @@ def test_letter_names(walked, cuts, reviser):
     # THE OWNER'S DECISION, 2026-11-27 ("Never refuse these pairs"; asked
     # whether that holds for two abbreviations together, "Yes, all 1,269").
     # A pair with a word said letter by letter in it is never refused by the
-    # same-spelled-ending ban. So such a word's key is its own letters in
-    # capitals: every other key is in small letters, so no word shares it.
+    # same-spelled-ending ban. So such a word's key is a mark that holds a
+    # space and then its own letters: no spelling holds a space, so no word
+    # shares it. ~~its own letters in capitals~~ (see NAMED_KEYS).
     # ~~An abbreviation said letter by letter is left alone: its key is the
     # old form's (the letters counted from the end)~~ REPLACED the same
     # evening: that was his first answer, and it left `fbi` ending `i`, so
@@ -862,13 +880,16 @@ def test_letter_names(walked, cuts, reviser):
           str(given[:8]))
     # REPINNED 2026-11-27: ~~the ban's key for each is the old form's~~.
     off = [(word, reviser._spelled_rime(word)) for word in rows
-           if reviser._spelled_rime(word) != word.upper()]
-    check(f"the ban's key for each is its own letters in capitals "
+           if reviser._spelled_rime(word) != LETTERS_MARK + word]
+    check(f"the ban's key for each is the mark and its own letters "
           f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
           str(off[:8]))
+    check("the mark holds a space, which `letters_of` never returns",
+          " " in LETTERS_MARK
+          and " " not in LS.letters_of("a b c d. e-f g's"))
     # ...and for no other word. Every other word the module gives no ending
-    # keeps the old form's key, in small letters; a word it gives an ending
-    # has that ending for its key (section 6, on 2,000 drawn words).
+    # keeps the old form's key, which holds no space; a word it gives an
+    # ending has that ending for its key (section 6, on 2,000 drawn words).
     named = set(rows)
     others = [word for word in walked
               if cuts[word] is None and word not in named]
@@ -877,11 +898,50 @@ def test_letter_names(walked, cuts, reviser):
         old = spelled_rime(word, stress_from_end=latest_stress_from_end(
             walked[word][0]))
         got = reviser._spelled_rime(word)
-        if got != old or got != got.lower():
+        if got != old or " " in got:
             off.append((word, got, old))
     check(f"every other word that does not line up keeps the old form's key, "
-          f"in small letters ({len(others) - len(off)} of {len(others)})",
+          f"with no space in it ({len(others) - len(off)} of {len(others)})",
           others and not off, str(off[:8]))
+    # NO OTHER KEY CAN EQUAL ONE OF THESE (a reviewer's point, 2026-11-27):
+    # asked of every dictionary entry, the ones with a mark in them too
+    # (`fbi's`, `vs.`), not only the all-letter words this file walks.
+    # Which entries are said as their letters is worked out here, on the
+    # sounds the READER gives the entry typed as a word. That is not always
+    # the entry's own first line: typed `u.s.` is read as the word `us`.
+    entries = reviser.lex.entries
+    key_of = {}
+    said = set()
+    for entry in entries:
+        key_of[entry] = reviser._spelled_rime_compute(entry)
+        phones, oov = reviser.lex.transcribe_word(entry)
+        if phones and not oov and named_aloud(
+                LS.letters_of(entry), tuple(p.rstrip("012") for p in phones)):
+            said.add(entry)
+    theirs = {key_of[entry].casefold() for entry in said}
+    off = [(entry, key_of[entry]) for entry in said
+           if key_of[entry] != LETTERS_MARK + LS.letters_of(entry)]
+    check(f"every dictionary entry said as its letters has the marked key "
+          f"({len(said) - len(off)} of {len(said)}, {len(said) - len(rows)} "
+          f"of them with a mark in the entry)",
+          len(said) > len(rows) and not off, str(off[:8]))
+    forged = [(entry, key) for entry, key in key_of.items()
+              if entry not in said
+              and (key is None or " " in key or key.casefold() in theirs
+                   or LS.letters_of(key).casefold() in theirs)]
+    check(f"no other dictionary entry's key holds a space or equals one of "
+          f"theirs, letter case and marks aside ({len(key_of) - len(said)} "
+          f"entries)", len(key_of) > 120000 and not forged, str(forged[:8]))
+    forged = [(raw, reviser._spelled_rime_compute(raw)) for raw in MADE_UP
+              if (reviser._spelled_rime_compute(raw) or "").startswith(
+                  LETTERS_MARK)]
+    check("a made-up word, or the mark itself typed as a word, gets no "
+          "marked key", not forged, str(forged))
+    off = [(word, reviser._spelled_rime_compute(word.upper()))
+           for word in rows
+           if reviser._spelled_rime_compute(word.upper())
+           != LETTERS_MARK + word]
+    check("typed in capitals, each has the same key", not off, str(off[:8]))
     # NEVER, asked of every pair and not of a list: each of these words
     # against every dictionary word that sounds the same from its last
     # stressed vowel on.
@@ -919,6 +979,74 @@ def test_letter_names(walked, cuts, reviser):
           asked > 10000 and not still, str(still[:8]))
     check(f"the rule is needed: on the old form's key {was_one} of those "
           f"pairs were one ending", was_one > 0)
+    # EVERY WORD, WHATEVER EITHER IS READ AS (a reviewer's point, 2026-11-27).
+    # The pairs above rhyme on FIRST readings. `ip` is said I-P first and as
+    # a word second, and rhymes with `tip` on the second; `abs` with `tabs`.
+    # The ban also compares further readings, each cut from the first
+    # reading's line-up (`Reviser._spelled_rime_readings`), and for these
+    # words there must be no such cut: the module gives a word said as its
+    # letters no ending at any vowel. So each is asked against every
+    # dictionary word, and so is each plural the reader makes of one by rule
+    # that is no dictionary entry (`ips`).
+    plurals = []
+    for word in rows:
+        phones, oov = reviser.lex.transcribe_word(word + "s")
+        if (word + "s" not in walked and phones and not oov and named_aloud(
+                word + "s", tuple(p.rstrip("012") for p in phones))):
+            plurals.append(word + "s")
+    check(f"the reader makes plurals of them by rule that are no dictionary "
+          f"entry ({len(plurals)}, `ips` among them)", "ips" in plurals)
+    several = [word for word in rows if len(entries[word]) > 1]
+    off = [(word, reviser._spelled_rime_readings(word))
+           for word in rows + plurals
+           if any(letters != LETTERS_MARK + word
+                  for _sound, letters in reviser._spelled_rime_readings(word))]
+    check(f"no reading of one sets a cut of its own: every entry of its "
+          f"readings carries the word's key ({len(several)} of them have "
+          f"more than one dictionary reading, `ip` and `abs` among them)",
+          "ip" in several and "abs" in several and not off, str(off[:8]))
+    asked = 0
+    still = []
+    for word in rows + plurals:
+        same = reviser._same_ending_as(word)
+        for other in walked:
+            if other != word:
+                asked += 1
+                if same(other, key_of[other]):
+                    still.append((word, other))
+    check(f"none of them shares a spelled ending with ANY dictionary word, "
+          f"whatever either is read as ({asked} pairs asked)",
+          asked > 40000000 and not still, str(still[:8]))
+    # THE OTHER ORDER, the ordinary word asked about first. An ordinary
+    # reading of one of these words could only be spelled like the end of a
+    # word that ends in its letters from one of its vowel letters on (`tip`
+    # ends in the `ip` of `ip`), so every such word is asked; and 1,500 more
+    # are drawn by seed in case that reasoning is wrong.
+    import random
+    ends_in = {}
+    for word in rows + plurals:
+        for at, letter in enumerate(word):
+            if letter in LS.VOWEL_LETTERS:
+                ends_in.setdefault(word[at:], []).append(word)
+    turned = {}
+    for other in walked:
+        for at in range(len(other)):
+            for word in ends_in.get(other[at:], ()):
+                if word != other:
+                    turned.setdefault(other, set()).add(word)
+    for other in random.Random(20261127).sample(sorted(walked), 1500):
+        turned.setdefault(other, set()).update(
+            word for word in rows if word != other)
+    asked = 0
+    still = []
+    for other, words in turned.items():
+        same = reviser._same_ending_as(other)
+        for word in words:
+            asked += 1
+            if same(word):
+                still.append((other, word))
+    check(f"nor in the other order ({asked} pairs asked, each ordinary word "
+          f"first)", asked > 300000 and not still, str(still[:8]))
     lined = sum(1 for w in rows if walked[w][2] is not None)
     check(f"the rule is needed: some of them do line up as ordinary words "
           f"({lined} of {len(rows)})", lined > 0)
