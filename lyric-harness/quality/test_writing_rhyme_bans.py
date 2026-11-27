@@ -190,9 +190,16 @@ class WritingRhymeBanTests(unittest.TestCase):
                 self.assertEqual(caught, (a, b) in blocked)
 
     def test_a_word_that_does_not_line_up_keeps_the_old_ending(self):
-        # An initialism has sounds no letter spells, so the letters cannot be
-        # lined up with them. The ending falls back to the form used before
-        # finding 17, and never to a guess.
+        # A word whose letters cannot be lined up with its sounds keeps the
+        # ending counted before finding 17, and never a guess. Such words are
+        # an abbreviation read as the word it stands for (`ltd`, `mr`,
+        # `blvd`), a name English letters do not spell that way (`gorecki`,
+        # `kvamme`), and a word whose dictionary sounds are not its letters'
+        # (`gdp`, given a hard g).
+        # CORRECTED 2026-11-27 (the tables were improved): this comment began
+        # ~~An initialism has sounds no letter spells, so the letters cannot
+        # be lined up with them~~. A word said as its letters' names lines up
+        # now, each letter with its name.
         # REPINNED 2026-11-27 (review of this change): ~~assertEqual(
         # _spelled_rime("tv"), LH.spelled_rime("tv", stress_from_end=1))~~.
         # Both sides are the whole word 'tv', so an ending that fell back to
@@ -200,6 +207,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         # refused the word. The test now reads every dictionary word the
         # line-up refuses whose counted ending is shorter than the word
         # (measured 2026-11-27: 633 of the 835 refused words).
+        # REPINNED 2026-11-27 (the tables were improved, same day): ~~633 of
+        # the 835 refused words~~ -> 64 of the 95 still refused, so the
+        # premise below is ~~assertGreater(len(refused), 100)~~ -> 50.
         from quality import letter_sound as LS
         lex = self.writer.lex
 
@@ -221,7 +231,7 @@ class WritingRhymeBanTests(unittest.TestCase):
             if no_line_up and ending and ending != word:
                 refused.append((word, ending))
         # The premise: the dictionary holds such words at all.
-        self.assertGreater(len(refused), 100, len(refused))
+        self.assertGreater(len(refused), 50, len(refused))
         apart = [(word, ending, self.writer._spelled_rime(word))
                  for word, ending in refused
                  if not word.endswith(ending)

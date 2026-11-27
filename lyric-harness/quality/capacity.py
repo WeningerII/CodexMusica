@@ -23,8 +23,10 @@ family with at least 20 spelling classes is certified. Construction attempts
 at most 40 classes, repairs at most 12 rounds, and drops remaining incompatible
 vertices before a final exact grade. A bounded construction proves its
 achieved lower bound; neither failure to enlarge it nor the largest stored
-witness proves a mathematical maximum. The planner's adopted bound is the
-largest measured witness, never the ungraded spelling-class ceiling.
+witness proves a mathematical maximum. The adopted bound
+(`ADOPTED_MAX_GROUP`) is the largest measured witness, never the ungraded
+spelling-class ceiling; the planner does not read it (see the note beside
+the constant).
 
 The 2026-09-08 production re-adoption corrects an earlier false certificate:
 the artifact declared RHYME while its oracle silently asked the broader
@@ -260,10 +262,12 @@ CHECK_SAMPLE = ("IY", "IY-Z", "EY", "UW", "OW", "UW-Z")
 #: has 21 classes. The 25 is IY-Z's witness, and IY-Z has 25 classes, so the
 #: figure is the family's own ceiling and not an attempt's.
 #: WHO READS IT, checked on that date: `check()` below, `verify_capacity.py`
-#: and `test_capacity_receipt.py`. `plan.py` does not, whatever the notes
-#: above and in `validate_rows` say: it sets no group-size limit unless the
-#: writer declares one. So this repin moves a published measurement and the
-#: `capacity` verb's figures, and no plan.
+#: and `test_capacity_receipt.py`. `plan.py` does not, whatever the dated
+#: notes above say (2026-09-08 "`plan.py` reads this adopted measurement",
+#: 2026-09-16 "a planner that used to volunteer"): it sets no group-size
+#: limit unless the writer declares one. Whether it ever did was not traced.
+#: So this repin moves a published measurement and the `capacity` verb's
+#: figures, and no plan.
 ADOPTED_MAX_GROUP = 25
 
 
@@ -942,11 +946,14 @@ def validate_rows(rv, rows, path=TABLE_PATH):
     if fresh:
         bad.append(f"{len(fresh)} fresh families missing from the table")
     summary = summarize(rows)
-    # THE GENERATOR-FACING CONSTANT IS RE-DERIVED HERE TOO, and it has to be:
-    # `quality/plan.py` reads `ADOPTED_MAX_GROUP` to refuse a rhyme group
-    # larger than the lexicon is MEASURED to sustain, and a constant that
-    # drifts from its table silently widens what a planner volunteers into
-    # groups no family can fill.
+    # THE PUBLISHED CONSTANT IS RE-DERIVED HERE TOO: `ADOPTED_MAX_GROUP` is
+    # the deepest certified group the table holds, and a constant that drifts
+    # from its table publishes a figure nothing measured.
+    # CORRECTED 2026-11-27: this comment said ~~`quality/plan.py` reads
+    # `ADOPTED_MAX_GROUP` to refuse a rhyme group larger than the lexicon is
+    # MEASURED to sustain~~. It does not: `plan.py` sets no group-size limit
+    # unless the writer declares one. Who does read the constant is listed
+    # beside it.
     if summary.get("max_chain_lo") != ADOPTED_MAX_GROUP:
         bad.append(f"ADOPTED_MAX_GROUP = {ADOPTED_MAX_GROUP} but the table's "
                    f"deepest CERTIFIED chain is "

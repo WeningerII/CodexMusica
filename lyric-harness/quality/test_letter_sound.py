@@ -22,7 +22,9 @@ Sections 6 to 9 need no judge. Each states a rule that holds whatever the
 tables say, finds every dictionary word the rule covers, and takes the
 expected answer from the rule, never from the tables' own output. The words
 that break a rule are declared by name with the reason, so one row fixed and
-another broken cannot pass as "the same count".
+another broken cannot pass as "the same count". The declared rows are not
+examples picked by hand: they are each check's own output over every
+dictionary word, pinned whole, with a reason beside each.
 
 Run: python3 quality/test_letter_sound.py
 """
