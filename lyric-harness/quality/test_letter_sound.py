@@ -17,6 +17,7 @@ Sections:
   7  a word inside a longer word keeps its vowels on its own letters
   8  a word said as its letters' names
   9  a name in Mc
+ 10  two vowel letters that spell one vowel are cut at the first
 
 Sections 6 to 9 need no judge. Each states a rule that holds whatever the
 tables say, finds every dictionary word the rule covers, and takes the
@@ -25,6 +26,12 @@ that break a rule are declared by name with the reason, so one row fixed and
 another broken cannot pass as "the same count". The declared rows are not
 examples picked by hand: they are each check's own output over every
 dictionary word, pinned whole, with a reason beside each.
+
+Section 10 was judged: review read the tables as improved on 2026-11-27
+word by word and found seventeen words cut at the second letter of a pair
+that spells one vowel (`quay` at `y`). Fourteen are repaired and declared
+with their endings; three are left wrong on purpose and declared by name.
+Its dictionary-wide rule takes its pairs from this file's own table.
 
 Run: python3 quality/test_letter_sound.py
 """
@@ -262,6 +269,91 @@ JOINED = {
 MC_UNREAD = {
     "mclaughlin": "the dictionary reads its c as a g sound and its `gh` as "
                   "a k sound, and no table has either",
+}
+
+#: Section 10. Two vowel letters -> the vowel sounds the two spell together
+#: although the first letter, read alone, does not. This file's own copy: the
+#: dictionary-wide rule below is asked of these, not of the module's table.
+ONE_VOWEL = {
+    "ae": ("IY",), "oe": ("IY", "EH"), "ay": ("IY",), "ai": ("IY",),
+    "ie": ("EY",),
+}
+
+#: Section 10. (word, the ending it must give, why the row is here)
+PAIR_ENDINGS = (
+    # --- the fourteen: the pair's first letter was read as silent ------------
+    ("quay", "ay", "was `y`"),
+    ("quai", "ai", "was `i`"),
+    ("lingerie", "ie", "was `e`"),
+    ("subpoena", "oena", "was `ena`, the same as `arena`"),
+    ("subpoenas", "oenas", "was `enas`"),
+    ("diarrhoea", "oea", "was `ea`, the same as `idea`"),
+    ("amoeba", "oeba", "was `eba`"),
+    ("gaeta", "aeta", "was `eta`"),
+    ("encyclopaedia", "aedia", "was `edia`, the same as `media`"),
+    ("phoebe", "oebe", "was `ebe`"),
+    ("phoebus", "oebus", "was `ebus`"),
+    ("goetz", "oetz", "was `etz`"),
+    ("daemon", "aemon", "was `emon`, the same as `demon`"),
+    ("caesar", "aesar", "was `esar`"),
+    # --- the edges of "the pair starts its run of vowel letters" -------------
+    ("yaeger", "aeger", "a y that begins the word is a consonant; was "
+                        "`eger`"),
+    ("aegis", "aegis", "the pair begins the word; was `egis`"),
+    ("oedipus", "oedipus", "the same, with `oe` as the vowel of `bed`"),
+    ("gooey", "ooey", "control: the o of `oe` is the second o of `oo`"),
+    ("kraai", "aai", "control: the a of `ai` is the second a of `aa`"),
+    ("daiei", "ei", "control: the i of `ie` is the i of `ai`"),
+    ("sieja", "eja", "control: `ie` counts as a pair only where it ends "
+                     "the word; here the i marks the s"),
+    # --- controls: the same two letters, not one vowel ------------------------
+    ("archaeology", "ology", "the e of `ae` must not take the next vowel"),
+    ("george", "orge", "the e marks the g"),
+    ("georgia", "orgia", ""), ("peugeot", "ot", ""),
+    ("sean", "an", "the e marks the s"),
+    ("homeowner", "owner", "the e is the silent e of the first word"),
+    ("pineapple", "apple", ""), ("hereafter", "after", ""),
+    ("whereas", "as", ""), ("thereof", "of", ""),
+    ("roseanne", "anne", ""),
+    # --- controls: pairs whose first letter already took the sound -----------
+    ("height", "eight", ""), ("eye", "eye", ""), ("sleuth", "euth", ""),
+    ("beau", "eau", ""), ("people", "eople", ""), ("great", "eat", ""),
+)
+
+EO_EA = ("`eo` or `ea` spells one vowel here and the first letter, read "
+         "alone, does not spell it. Neither pair is in the table: in far "
+         "more words the two letters are the end of one word and the start "
+         "of the next (`homeowner`, `pineapple`) or a marked consonant and a "
+         "vowel (`george`, `sean`), and a pair entry would cut those wrong")
+
+#: Section 10. Words cut wrong ON PURPOSE -> (the ending they give, the
+#: ending they should give, why it is left). A row repaired later fails here
+#: by name and is then removed.
+KEPT_WRONG = {
+    "yeoman": ("oman", "eoman", EO_EA),
+    "seoul": ("oul", "eoul", EO_EA),
+    "yeah": ("ah", "eah", EO_EA),
+}
+
+RUN = ("the pair's first letter is the last letter of the vowel before it "
+       "(`oo`, `aa`, `ai`, `e`), so the two are not one pair and the rule's "
+       "premise does not hold")
+Y_SOUND = ("the i is said as the y sound and the e is the vowel, so the two "
+           "letters spell two sounds and the rule's premise does not hold")
+
+#: Section 10. (word, pair) whose one vowel starts at the pair's SECOND
+#: letter -> why. The check's own output over every dictionary word, pinned
+#: whole.
+SECOND_LETTER = {
+    ("booee", "oe"): RUN, ("gooey", "oe"): RUN, ("hooey", "oe"): RUN,
+    ("mccooey", "oe"): RUN, ("phooey", "oe"): RUN, ("zooey", "oe"): RUN,
+    ("daiei", "ie"): RUN, ("keay", "ay"): RUN, ("kraai", "ai"): RUN,
+    ("tapeie", "ie"): RUN,
+    ("dossier", "ie"): Y_SOUND, ("dossiers", "ie"): Y_SOUND,
+    ("fremiet", "ie"): Y_SOUND, ("gaultier", "ie"): Y_SOUND,
+    ("pitiesalpetriere", "ie"): Y_SOUND,
+    ("sieja", "ie"): "the i marks the s before it and the e is the vowel; "
+                     "`ie` counts as a pair only where it ends the word",
 }
 
 
@@ -602,6 +694,45 @@ def test_mc(walked):
              unread, MC_UNREAD, show=6)
 
 
+def test_two_letters_one_vowel(lex, walked):
+    print("\n10. two vowel letters that spell one vowel are cut at the first")
+    for word, want, why in PAIR_ENDINGS:
+        got = ending(lex, word)
+        check(f"{word} -> {want}" + (f"  ({why})" if why else ""),
+              got == want, f"got {got!r}" if got != want else "")
+    for word, (gives, should, _why) in KEPT_WRONG.items():
+        got = ending(lex, word)
+        check(f"{word} still gives {gives}; it should give {should}, and is "
+              f"left on purpose", got == gives,
+              f"got {got!r}" if got != gives else "")
+    # THE RULE. Where two letters of ONE_VOWEL hold exactly one vowel sound
+    # between them, and it is one of the pair's sounds, that sound starts at
+    # the pair's first letter. Asked of every dictionary word and of every
+    # vowel in it, stressed or not (`monday` as well as `quay`). The rows
+    # that start it at the second letter are declared by name.
+    covered = 0
+    found = {}
+    for word, (phones, _bare, starts, _stress) in walked.items():
+        if starts is None:
+            continue
+        vowels = [p.rstrip("012") for p in phones if LS.is_vowel_sound(p)]
+        for at in range(len(word) - 1):
+            sounds = ONE_VOWEL.get(word[at:at + 2])
+            if not sounds:
+                continue
+            here = [n for n, s in enumerate(starts) if s in (at, at + 1)]
+            if len(here) != 1 or vowels[here[0]] not in sounds:
+                continue
+            covered += 1
+            if starts[here[0]] != at:
+                found[(word, word[at:at + 2])] = " ".join(phones)
+    check(f"the dictionary has the 118 such pairs this was declared on "
+          f"(found {covered})", covered == 118)
+    same_set(f"the pairs that start their vowel at the second letter are "
+             f"the {len(SECOND_LETTER)} declared ones (found {len(found)})",
+             found, SECOND_LETTER)
+
+
 def main():
     from quality.revise import Reviser
     lex = Lexicon()
@@ -616,6 +747,7 @@ def main():
     test_inside_a_longer_word(walked)
     test_letter_names(walked)
     test_mc(walked)
+    test_two_letters_one_vowel(lex, walked)
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED:")
