@@ -811,7 +811,7 @@ witnessed lower bound, not a maximum-clique proof. **REPINNED 2026-11-27 (bug
 hunt finding 17, the letter line-up improved), superseding ~~40, held by ONE
 family, `IY`, at the construction attempt cap~~: a word said as its letters'
 names is now cut at its last letter, where its key was the whole word, so
-`tv`, `mtv` and `cctv` were three classes and are one. `IY` holds 21 classes
+`tv`, `mtv` and `cctv` were three classes and are one. `IY` holds 23 classes
 where it held 65.** **REPINNED 2026-11-22 (bug
 hunt finding 17), superseding ~~39, held by ONE family, `EA-R`~~: a spelling
 class is now the word's letters from the vowel its rhyme is heard on, where

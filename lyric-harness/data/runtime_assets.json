@@ -275,8 +275,8 @@
         },
         {
           "path": "data/rhyme_capacity_eng.tsv",
-          "bytes": 493606,
-          "sha256": "29ca0917b2726ba2204d461524dd682dedf639985084fe878f2399007593ff7a"
+          "bytes": 493706,
+          "sha256": "aca5e847787be990352b0dd162ed295a6445e2fd9d5d583bfd0352ef28dcda21"
         },
         {
           "path": "data/siku_orthography.tsv",

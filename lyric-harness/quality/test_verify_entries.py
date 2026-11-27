@@ -381,8 +381,8 @@ CAPACITY_MUTANTS = [
      f"IY: attempts {_CAP_ATTEMPTS + 1}, certified **{_CAP_IY['chain_lo']}**",
      # REPINNED 2026-11-27 (bug hunt finding 17, the letter line-up
      # improved): ~~"the attempt bound quoted above CERTIFY_ATTEMPT_CAP"~~.
-     # IY holds 21 classes now, under the cap of 40, so the mutated figure
-     # (22) is not above the cap. The row proves a wrong "attempts N" is
+     # IY holds 23 classes now, under the cap of 40, so the mutated figure
+     # (24) is not above the cap. The row proves a wrong "attempts N" is
      # caught; the cap itself is asked of made rows in the test function.
      "IY's attempt figure off by one"),
     ("quality/RESULTS_RHYME_CAPACITY.md",
