@@ -1570,17 +1570,19 @@ class SlotBinding(unittest.TestCase):
         self.assertEditsBound(text, "head", self.st, "Zqx high hope")
         self.assertEditsBound(text, "T2", self.st, "There 's zqx hope")
         # Offsets are codepoints of the ORIGINAL (non-NFC) line: `cafe` +
-        # U+0301 is one token over [0, 5). Unread by the plain lexicon, so the
-        # head binds `night`; with a declared reading it binds `café`.
+        # U+0301 is one token over [0, 5). The plain lexicon reads it through
+        # its plain spelling (the marked-letter fold, 2026-11-27; until then
+        # it was unread and the head bound `night`), so the head binds
+        # `café` with or without a declared reading.
         text = "café night is long"
-        self.assertEditsBound(text, "head", self.st, "café zqx is long")
+        self.assertEditsBound(text, "head", self.st, "zqx night is long")
         lex = copy.copy(self.st)
         lex.pronunciations = validate_choices([{
             "line": text, "token": 1, "word": "café", "phones": ["K", "AE0", "F", "EY1"],
             "basis": "declared", "source": "test"}], lex)
         self.assertEditsBound(text, "head", lex, "zqx night is long")
         self.assertEditsBound(text, "T1", lex, "zqx night is long")
-        self.assertIsNone(self.swap(text, "T1", self.st))
+        self.assertEditsBound(text, "T1", self.st, "zqx night is long")
 
     def test_the_revisers_own_lexicon_decides_the_occurrence(self):
         # A declared occurrence reading makes `O'er` readable for THIS
@@ -3981,6 +3983,231 @@ class MirrorFixture(unittest.TestCase):
         want = json.dumps(RC.mirror_fixture(), ensure_ascii=False, separators=(",", ":")) + "\n"
         self.assertTrue(path.read_text(encoding="utf-8") == want,
                         "rebuild: python3 quality/reader_cases.py --write")
+
+
+# THE MARKED-LETTER FOLD (scheme v2, 2026-11-27). The words are drawn from the
+# dictionary with a seed and the marks are put on them here, so no test names
+# a word the reader must accept. NFC composes a mark onto its letter where a
+# precomposed letter exists and leaves it combining where none does; the
+# reader reads both alike (section 5), so the draw does not care which.
+_ACUTE, _GRAVE, _UMLAUT, _HAT, _TILDE, _CEDILLA, _RING = (
+    "́", "̀", "̈", "̂", "̃", "̧", "̊")
+_FOLDING_MARKS = (_ACUTE, _UMLAUT, _HAT, _CEDILLA, _RING)
+
+
+def _marked(word, i, mark):
+    return unicodedata.normalize("NFC", word[:i + 1] + mark + word[i + 1:])
+
+
+def _ends_in_vowel(phones):
+    return bool(phones) and phones[-1][-1].isdigit()
+
+
+class MarkedLetters(unittest.TestCase):
+    """A letter carrying a mark is read through its plain spelling, and the
+    fold says no where the mark says the plain spelling is another word."""
+
+    @classmethod
+    def setUpClass(cls):
+        import random
+        cls.lex = LH.Lexicon(reader_scheme="v2")
+        cls.v1 = LH.Lexicon(reader_scheme="v1")
+        words = sorted(w for w in cls.lex.entries
+                       if len(w) >= 4 and w.isascii() and w.isalpha())
+        cls.rng = random.Random("marked letters")
+        cls.words = words
+        cls.draw = cls.rng.sample(words, 400)
+
+    def _inner(self, word):
+        """-> an index the fold reads plainly: not the last letter, not the e
+        of a final -ed, not the letter before a final s."""
+        n = len(word)
+        bad = {n - 1}
+        if word.endswith("ed"):
+            bad.add(n - 2)
+        if word.endswith("s"):
+            bad.add(n - 2)
+        return [i for i in range(n) if i not in bad]
+
+    def test_an_inner_mark_reads_as_the_plain_word(self):
+        checked = 0
+        for word in self.draw:
+            i = self.rng.choice(self._inner(word))
+            marked = _marked(word, i, self.rng.choice(_FOLDING_MARKS))
+            plain = self.lex.pronunciation_variants(word)
+            self.assertEqual(self.lex.pronunciation_variants(marked), plain, marked)
+            self.assertEqual(self.lex.transcribe_word(marked), (list(plain[0]), False), marked)
+            checked += 1
+        self.assertEqual(checked, len(self.draw))
+
+    def test_a_grave_mark_inside_a_word_is_refused(self):
+        # A grave marks a letter sounded where the plain spelling is silent
+        # about it; the plain entry cannot say which reading that is.
+        for word in self.draw[:100]:
+            marked = _marked(word, self.rng.choice(self._inner(word)), _GRAVE)
+            self.assertEqual(self.lex.pronunciation_variants(marked), [], marked)
+            self.assertEqual(self.lex.transcribe_word(marked), ([], True), marked)
+
+    def _final_e(self, keep):
+        return [w for w in self.words if w.endswith("e")
+                and keep([_ends_in_vowel(p) for p in self.lex.entries[w]])]
+
+    def test_a_marked_final_vowel_with_no_sounded_reading_is_refused(self):
+        silent = self._final_e(lambda ends: not any(ends))
+        self.assertGreater(len(silent), 1000)
+        for word in self.rng.sample(silent, 300):
+            for mark in (_ACUTE, _UMLAUT, _GRAVE):
+                marked = _marked(word, len(word) - 1, mark)
+                self.assertEqual(self.lex.pronunciation_variants(marked), [], marked)
+                self.assertEqual(self.lex.transcribe_word(marked), ([], True), marked)
+
+    def test_a_marked_final_vowel_keeps_only_its_sounded_readings(self):
+        sounded = self._final_e(any)
+        self.assertGreater(len(sounded), 50)
+        mixed = 0
+        for word in sounded:
+            marked = _marked(word, len(word) - 1, self.rng.choice((_ACUTE, _UMLAUT)))
+            want = [list(p) for p in self.lex.entries[word] if _ends_in_vowel(p)]
+            self.assertEqual(self.lex.pronunciation_variants(marked), want, marked)
+            mixed += len(want) < len(self.lex.entries[word])
+        self.assertGreater(mixed, 0)
+
+    def test_the_plural_of_a_marked_final_vowel_is_guarded_on_its_stem(self):
+        # The plain plural is often a dictionary word of its own; it never
+        # answers for the marked one. The stem's sounded readings do.
+        refused = kept = 0
+        for word in self._final_e(lambda ends: True):
+            if word + "s" not in self.lex.entries:
+                continue
+            marked = _marked(word, len(word) - 1, _ACUTE)
+            stem = [list(p) for p in self.lex.entries[word] if _ends_in_vowel(p)]
+            want = [p + LH.plural_s_tail(p) for p in stem]
+            for spelled in (marked + "s", marked + "'s"):
+                self.assertEqual(self.lex.pronunciation_variants(spelled), want, spelled)
+            refused += not want
+            kept += bool(want)
+        self.assertGreater(refused, 100)
+        self.assertGreater(kept, 10)
+
+    def test_a_marked_e_in_a_final_ed_is_sounded(self):
+        both = only_silent = 0
+        for word in self.words:
+            if not word.endswith("ed"):
+                continue
+            prons = self.lex.entries[word]
+            sounded = [list(p) for p in prons
+                       if len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()]
+            marked = _marked(word, len(word) - 2, self.rng.choice((_GRAVE, _ACUTE)))
+            self.assertEqual(self.lex.pronunciation_variants(marked), sounded, marked)
+            both += bool(sounded) and len(sounded) < len(prons)
+            only_silent += not sounded
+        self.assertGreater(both, 20)
+        self.assertGreater(only_silent, 1000)
+
+    def test_a_tilde_on_an_inner_letter_but_n_reads_as_the_plain_word(self):
+        checked = 0
+        for word in self.draw:
+            spots = [i for i in self._inner(word) if word[i] != "n"]
+            if not spots:
+                continue
+            marked = _marked(word, self.rng.choice(spots), _TILDE)
+            self.assertEqual(self.lex.pronunciation_variants(marked),
+                             self.lex.pronunciation_variants(word), marked)
+            checked += 1
+        self.assertGreater(checked, 300)
+
+    def test_an_n_with_a_tilde_keeps_only_its_n_y_readings(self):
+        def ny(p):
+            return any(a == "N" and b == "Y" for a, b in zip(p, p[1:]))
+        refused = kept = narrowed = 0
+        for word in self.draw:
+            spots = [i for i in self._inner(word) if word[i] == "n"]
+            if not spots:
+                continue
+            marked = _marked(word, self.rng.choice(spots), _TILDE)
+            want = [list(p) for p in self.lex.entries[word] if ny(p)]
+            self.assertEqual(self.lex.pronunciation_variants(marked), want, marked)
+            refused += not want
+            kept += bool(want)
+        for word in self.words:
+            prons = self.lex.entries[word]
+            spots = [i for i in self._inner(word) if word[i] == "n"]
+            if spots and any(map(ny, prons)) and not all(map(ny, prons)):
+                marked = _marked(word, spots[0], _TILDE)
+                self.assertEqual(self.lex.pronunciation_variants(marked),
+                                 [list(p) for p in prons if ny(p)], marked)
+                narrowed += 1
+        self.assertGreater(refused, 50)
+        self.assertGreater(narrowed, 10)
+
+    def test_a_folded_reading_is_a_named_rule_and_a_dictionary_choice(self):
+        for word in self.draw[:60]:
+            marked = _marked(word, self.rng.choice(self._inner(word)), _ACUTE)
+            for phones in self.lex.pronunciation_variants(marked):
+                self.assertEqual(self.lex.reading_source(marked, phones),
+                                 "rule:marked_letter_fold", marked)
+            self.assertEqual(self.lex.dictionary_readings(marked),
+                             self.lex.pronunciation_variants(marked), marked)
+        # A reading the fold turned away is not offered as a dictionary one.
+        mixed = [w for w in self._final_e(any) if not all(
+            _ends_in_vowel(p) for p in self.lex.entries[w])]
+        for word in mixed:
+            marked = _marked(word, len(word) - 1, _ACUTE)
+            for phones in self.lex.entries[word]:
+                if not _ends_in_vowel(phones):
+                    self.assertIsNone(self.lex.reading_source(marked, phones), marked)
+                    self.assertNotIn(list(phones), self.lex.dictionary_readings(marked))
+
+    def test_the_supplemented_lexicon_folds_alike(self):
+        import quality.lexicon_supplement as LS
+        sup = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
+        for word in self.draw[:80]:
+            if sup.pronunciation_variants(word) != self.lex.pronunciation_variants(word):
+                continue
+            marked = _marked(word, self.rng.choice(self._inner(word)), _UMLAUT)
+            self.assertEqual(sup.pronunciation_variants(marked),
+                             self.lex.pronunciation_variants(marked), marked)
+            self.assertEqual(sup.dictionary_readings(marked),
+                             self.lex.dictionary_readings(marked), marked)
+
+    def test_a_line_reads_its_marked_word_and_keeps_its_spans(self):
+        # A mark NFC composes onto its letter: the line's cut keeps a mark it
+        # cannot compose apart from the word, in both schemes, which is the
+        # token cut's business and not the fold's.
+        checked = 0
+        for word in self.draw:
+            spots = [(i, m) for i in self._inner(word) for m in _FOLDING_MARKS
+                     if len(_marked(word, i, m)) == len(word)]
+            if not spots:
+                continue
+            marked = _marked(word, *self.rng.choice(spots))
+            checked += 1
+            line = f"{self.rng.choice(self.draw)} {marked}"
+            phones, words, oov = self.lex.transcribe(line)
+            self.assertEqual(oov, [], line)
+            self.assertEqual(words[-1], marked, line)
+            tok = LH.reader_line(line).tokens[-1]
+            self.assertEqual(tok.text, marked)
+            self.assertEqual("".join(line[a:b] for a, b in tok.pieces), marked)
+        self.assertGreater(checked, 300)
+
+    def test_scheme_v1_is_untouched(self):
+        for word in self.draw[:60]:
+            marked = _marked(word, self.rng.choice(self._inner(word)), _ACUTE)
+            self.assertEqual(self.v1.pronunciation_variants(marked), [], marked)
+            self.assertEqual(self.v1.transcribe_word(marked), ([], True), marked)
+
+    def test_a_letter_with_no_decomposition_is_not_folded(self):
+        # NFD gives some letters no mark to remove (a stroke, a barred or
+        # dotless letter, a sharp s): they stay letters of their own.
+        from_unicode = [chr(c) for c in range(0x00C0, 0x0250)
+                        if chr(c).isalpha() and chr(c).islower()
+                        and unicodedata.normalize("NFD", chr(c)) == chr(c)]
+        self.assertTrue(from_unicode)
+        for word in self.draw[:40]:
+            i = self.rng.choice(self._inner(word))
+            spelled = word[:i] + self.rng.choice(from_unicode) + word[i + 1:]
+            self.assertEqual(self.lex.pronunciation_variants(spelled), [], spelled)
 
 
 if __name__ == "__main__":
