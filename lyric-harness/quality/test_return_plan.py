@@ -258,7 +258,8 @@ def reviser():
     return _REV
 
 
-#: REPINNED 2026-11-23 (bug hunt finding 17; R2's word for this file):
+#: REPINNED 2026-11-23 (bug hunt finding 17; the change this file's reviewer
+#: proposed for it):
 #: ~~C.TABLE_PATH, the capacity table's certified witness rows~~. With the
 #: spelling class corrected, six families hold the 20 classes a certified
 #: witness needs (~~82~~), and six cannot supply a draft's groups and its

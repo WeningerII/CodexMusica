@@ -46,6 +46,9 @@ try {
   // refused (measured: "L1 'cat' / L2 'diplomat' (HOMEOTELEUTON)"). 'matte'
   // and 'batt' rhyme with 'Cat' and each spells the ending its own way; both
   // answers are accepted in this order (measured through this tool, exit 0).
+  // The words are fixed, not drawn (review of this change, 2026-11-27): each
+  // line is a whole scripted answer, and this test reads what the tool does
+  // with it, not the ban.
   // ~~each answer ends on an OFFERED rhyme~~: the question this writer gets
   // lists no offered words, so that was never read here.
   const proposed = [

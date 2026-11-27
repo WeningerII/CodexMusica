@@ -71,6 +71,12 @@ def test_the_controls():
     # stress (`asoline` against `ine`) while the rhyme was heard from the
     # last stressed vowel. The pair stays here as the row that shows it; the
     # clean control is tambourine/caffeine (`ine` against `eine`).
+    # (Review of this change, 2026-11-27.) The song the check below names
+    # was a delivered song; no file kept in the repository carries the
+    # pair. The clean control is a fixed word and not a draw: a drawn word
+    # is a clean control only after the ban's own functions have passed
+    # it, which would show that the screen agrees with the ban and not
+    # that either is right.
     r = rows_for("gasoline", "tambourine")[0]
     check("gasoline/tambourine stands in RHYME and is banned as "
           "HOMEOTELEUTON: both spell the rhyming syllable `ine` — the pair "

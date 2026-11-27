@@ -329,9 +329,25 @@ _CAP_IY = _CAP_ROWS["IY"]
 # REPINNED 2026-11-22 (bug hunt finding 17): ~~_CAP_EAR = _CAP_ROWS["EA-R"]~~.
 # Under the corrected spelling class EA-R holds 12 classes and AY-ER 13, both
 # below the 20-class floor, so neither row carries a certified depth or a
-# witness to mutate. The certified-depth row reads EY and the clique row
-# reads IY's witness (`capacity key`); AY-ER keeps its class-count row.
-_CAP_EY = _CAP_ROWS["EY"]
+# witness to mutate. The certified-depth row reads ~~EY~~ a certified
+# family (below) and the clique row reads IY's witness (`capacity key`);
+# AY-ER keeps its class-count row.
+# REPINNED 2026-11-27 (review of this change): ~~_CAP_EY =
+# _CAP_ROWS["EY"]~~, a family named by hand. The row is the first certified
+# family, in the table's own order, whose "N classes, certified **M**"
+# sentence the document carries exactly once (today that is EY, the only
+# one of the six). No such family is a failure here, not a skip.
+_CAP_DOC = io.open(os.path.join(ROOT, "quality/RESULTS_RHYME_CAPACITY.md"),
+                   encoding="utf-8").read()
+_CAP_FLOOR_FAMILY = next(
+    (f for f, row in _CAP_ROWS.items()
+     if row["certified"] and row["chain_lo"]
+     and _CAP_DOC.count(f"{row['chain_hi']} classes, certified "
+                        f"**{row['chain_lo']}**") == 1), None)
+assert _CAP_FLOOR_FAMILY, (
+    "no certified family's 'N classes, certified **M**' sentence is in "
+    "quality/RESULTS_RHYME_CAPACITY.md exactly once")
+_CAP_FLOOR = _CAP_ROWS[_CAP_FLOOR_FAMILY]
 _CAP_DEPTH = max(row["chain_lo"] or 0 for row in _CAP_ROWS.values())
 _CAP_HOLDERS = sorted(f for f, row in _CAP_ROWS.items()
                       if row["certified"] and row["chain_lo"] == _CAP_DEPTH)
@@ -353,11 +369,13 @@ CAPACITY_MUTANTS = [
      f"AY-ER (fire's family): {_CAP_AY['chain_hi'] + 1} classes",
      "AY-ER's current spelling-class ceiling off by one"),
     # REPINNED 2026-11-22: ~~EA-R's current certified floor off by one~~,
-    # asked of EY, which is certified (EA-R is below the floor).
+    # asked of ~~EY~~ a family that is certified (EA-R is below the floor).
     ("quality/RESULTS_RHYME_CAPACITY.md",
-     f"{_CAP_EY['chain_hi']} classes, certified **{_CAP_EY['chain_lo']}**",
-     f"{_CAP_EY['chain_hi']} classes, certified **{_CAP_EY['chain_lo'] + 1}**",
-     "EY's current certified floor off by one"),
+     f"{_CAP_FLOOR['chain_hi']} classes, certified "
+     f"**{_CAP_FLOOR['chain_lo']}**",
+     f"{_CAP_FLOOR['chain_hi']} classes, certified "
+     f"**{_CAP_FLOOR['chain_lo'] + 1}**",
+     f"{_CAP_FLOOR_FAMILY}'s current certified floor off by one"),
     ("quality/RESULTS_RHYME_CAPACITY.md",
      f"IY: attempts {_CAP_ATTEMPTS}, certified **{_CAP_IY['chain_lo']}**",
      f"IY: attempts {_CAP_ATTEMPTS + 1}, certified **{_CAP_IY['chain_lo']}**",

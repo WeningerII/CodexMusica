@@ -171,8 +171,11 @@ def test_earliest_letter():
         got = LS.vowel_starts(word, phones)
         check(f"{word}: vowel sounds start at letters {want}", got == want,
               f"got {got}" if got != want else "")
-    check("the same word and sounds always give the same answer",
-          all(LS.align(w, p) == LS.align(w, p) for w, p, _ in rows))
+    # REPINNED 2026-11-27 (review of this change): ~~"the same word and
+    # sounds always give the same answer", `align(w, p) == align(w, p)`~~.
+    # The module keeps nothing between calls, so that compared an answer
+    # with itself. Section 4 now reads the line-up itself, on dictionary
+    # words drawn by seed.
 
 
 def test_refusals():
@@ -213,6 +216,30 @@ def test_whole_dictionary(lex):
           f"({bad} of {total}, {share:.2%})", total > 50000 and share <= 0.01)
     check("every answer has one start per vowel sound, in order, inside "
           "the word", wrong == 0, str(sample) if wrong else "")
+    # The line-up behind those answers, on 5,000 words drawn by seed: one
+    # entry for each letter in order, each letter spelling 0, 1 or 2 sounds,
+    # and the sounds taken in order with none spelled twice.
+    import random
+    words = sorted(w for w in lex.entries if w.isalpha())
+    drawn = random.Random(20261127).sample(words, 5000)
+    lined = 0
+    broken = []
+    for word in drawn:
+        phones = list(lex.entries[word][0])
+        rows = LS.align(word, phones)
+        if rows is None:
+            continue
+        lined += 1
+        ends = [first + count for _, first, count in rows]
+        if ([i for i, _, _ in rows] != list(range(len(word)))
+                or any(count not in (0, 1, 2) for _, _, count in rows)
+                or any(first < 0 for _, first, _ in rows)
+                or any(end > nxt for end, (_, nxt, _) in zip(ends, rows[1:]))
+                or ends[-1] > len(phones)):
+            broken.append((word, phones, rows))
+    check(f"a drawn word's line-up has one entry a letter, in order, and "
+          f"takes the sounds in order ({lined} of 5000 drawn words line up)",
+          lined > 4500 and not broken, str(broken[:3]) if broken else "")
 
 
 def test_the_ban_reads_these_endings(reviser):

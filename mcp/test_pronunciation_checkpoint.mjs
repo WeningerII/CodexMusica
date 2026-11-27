@@ -17,7 +17,10 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
   // refused and the second was then accepted (before: the first accepted,
   // the second refused as fixing nothing), and this file still passed
   // (measured on both trees). 'matte' rhymes with 'cat' and spells the ending
-  // its own way (measured: accepted, and the second refused as before).
+  // its own way (measured: accepted, and the second refused as before). The
+  // word is fixed, not drawn (review of this change, 2026-11-27): the line is
+  // a whole scripted answer, and this test reads what the tool does with it,
+  // not the ban.
   const proposals = [
     'I watched the window dry from gloss to matte',
     'The copper kettle cooled beside the door',

@@ -6667,6 +6667,11 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # Nov 2026): 'obey' and 'sleigh' still draw MODAL_RHYME against 'way',
     # and 'weigh' no longer does ('way' was the sixth of its partners).
     # 'ballet' draws neither ban under 3 partners or under 6.
+    # THE WORD IS FIXED, NOT DRAWN (review of this change, 2026-11-27).
+    # The answer is a whole line this plan must accept, and each fact
+    # above was measured for this word on this plan. A word drawn by seed
+    # would have to be passed through the ban's own functions first, and
+    # the test would then show only that they agree with themselves.
     rc, out, _ = run("tryline", draft, "5", "Stay by the door until the ballet",
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}",
                      expect_rc=0)

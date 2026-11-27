@@ -140,10 +140,20 @@ class WritingRhymeBanTests(unittest.TestCase):
         # groups of vowel LETTERS where it needed vowel SOUNDS, and it was
         # anchored on the last primary stress where the rhyme judge anchors
         # on the latest stress of either kind. The owner's ruling, 2026-11-22:
-        # the rule is the sentence writers are shown, spelled the same from
-        # the stressed vowel on, and a shared ending such as -ly or -ment is
+        # ~~the rule is the sentence writers are shown, spelled the same from
+        # the stressed vowel on~~, and a shared ending such as -ly or -ment is
         # not by itself the same spelled ending.
+        # RESTATED 2026-11-27 (review of this change): the owner's ruling of
+        # 2026-11-23 says WHICH stressed vowel. It is the last one, main
+        # stress or lighter, so a pair whose shared ending is a lighter last
+        # syllable is stopped like any other. The sentence writers are shown
+        # says so now. The three pairs that ruling named are the first three
+        # rows below, and each is graded end to end with the rest.
         endings = {
+            # the owner's three pairs (ruling of 2026-11-23)
+            "yesterday": "ay", "away": "ay",
+            "moonlight": "ight", "night": "ight",
+            "everywhere": "ere", "there": "ere",
             "nicely": "icely", "precisely": "isely",
             "placement": "acement", "basement": "asement",
             "lately": "ately", "greatly": "eatly",
@@ -160,7 +170,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         for word, want in endings.items():
             with self.subTest(word=word):
                 self.assertEqual(self.writer._spelled_rime(word), want)
-        blocked = (("create", "relate"), ("desiring", "firing"),
+        blocked = (("yesterday", "away"), ("moonlight", "night"),
+                   ("everywhere", "there"),
+                   ("create", "relate"), ("desiring", "firing"),
                    ("desire", "fire"), ("sunlight", "tight"),
                    ("queen", "green"), ("singing", "ringing"))
         allowed = (("nicely", "precisely"), ("placement", "basement"),
@@ -181,8 +193,40 @@ class WritingRhymeBanTests(unittest.TestCase):
         # An initialism has sounds no letter spells, so the letters cannot be
         # lined up with them. The ending falls back to the form used before
         # finding 17, and never to a guess.
-        self.assertEqual(self.writer._spelled_rime("tv"),
-                         LH.spelled_rime("tv", stress_from_end=1))
+        # REPINNED 2026-11-27 (review of this change): ~~assertEqual(
+        # _spelled_rime("tv"), LH.spelled_rime("tv", stress_from_end=1))~~.
+        # Both sides are the whole word 'tv', so an ending that fell back to
+        # the word unchanged passed, and nothing showed the line-up had
+        # refused the word. The test now reads every dictionary word the
+        # line-up refuses whose counted ending is shorter than the word
+        # (measured 2026-11-27: 633 of the 835 refused words).
+        from quality import letter_sound as LS
+        lex = self.writer.lex
+
+        def counted(word):
+            """-> (the counted ending, whether the line-up refuses)."""
+            phones, oov = lex.transcribe_word(word)
+            vowels = [p for p in phones or () if p[-1:].isdigit()]
+            if oov or not vowels:
+                return None, False
+            anchor = next((n for n in range(len(vowels) - 1, -1, -1)
+                           if vowels[n][-1] in "12"), len(vowels) - 1)
+            from_end = len(vowels) - anchor
+            return (LH.spelled_rime(word, stress_from_end=from_end),
+                    LS.spelled_from(word, list(phones), from_end) is None)
+
+        refused = []
+        for word in sorted(w for w in lex.entries if w.isalpha()):
+            ending, no_line_up = counted(word)
+            if no_line_up and ending and ending != word:
+                refused.append((word, ending))
+        # The premise: the dictionary holds such words at all.
+        self.assertGreater(len(refused), 100, len(refused))
+        apart = [(word, ending, self.writer._spelled_rime(word))
+                 for word, ending in refused
+                 if not word.endswith(ending)
+                 or self.writer._spelled_rime(word) != ending]
+        self.assertEqual(apart[:5], [])
 
     def test_a_quote_mark_on_a_partner_word_does_not_empty_the_search_s_ban_list(self):
         """The review of the bug hunt's fixes, 2026-11-23: finding 18 on the
@@ -441,14 +485,45 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertEqual({spell for _, spell in readings("combat")},
                          {"ombat", "at"})
         self.assertEqual({spell for _, spell in readings("cat")}, {"at"})
-        for word in ("the", "a", "of"):
+        # REPINNED 2026-11-27 (review of this change): ~~for word in ("the",
+        # "a", "of"): no unstressed reading's sounds are among the entries'
+        # sounds~~. That compared a whole reading with a sound cut from the
+        # stressed vowel on, which can match only for a word that is one
+        # vowel and nothing else, so for 'the' and 'of' the loop checked
+        # nothing. What is asserted now: every entry's sound is a stressed
+        # reading's own sound from its latest stressed vowel on, so a reading
+        # with no stressed vowel has added none.
+        variants = self.writer.lex.pronunciation_variants
+
+        def stressed_tails(word):
+            """-> (the sounds a stressed reading gives, readings with none)."""
+            tails, unstressed = set(), 0
+            for phones in variants(word):
+                marks = [n for n, ph in enumerate(phones) if ph[-1:] in ("1", "2")]
+                if marks:
+                    tails.add(tuple(ph.rstrip("012") for ph in phones[marks[-1]:]))
+                else:
+                    unstressed += 1
+            return tails, unstressed
+
+        # One word read three ways, two of them with no stressed vowel: it
+        # has the stressed reading's one entry and nothing from the others.
+        self.assertEqual(stressed_tails("to"), ({("UW",)}, 2))
+        self.assertEqual(readings("to"), ((("UW",), "o"),))
+        # ...and so for every dictionary word that has a reading of each
+        # kind (measured 2026-11-27: 42 words, of the 76 with a reading that
+        # has no stressed vowel).
+        mixed = 0
+        for word in sorted(w for w in self.writer.lex.entries if w.isalpha()):
+            tails, unstressed = stressed_tails(word)
+            got = readings(word) if unstressed else ()
+            if not got:
+                continue
+            mixed += 1
             with self.subTest(word=word):
-                for phones in self.writer.lex.pronunciation_variants(word):
-                    if not any(p[-1:] in "12" for p in phones):
-                        self.assertNotIn(
-                            LH.spelled_rime(word),
-                            {spell for sound, spell in readings(word)
-                             if sound == tuple(q.rstrip("012") for q in phones)})
+                self.assertLessEqual({sound for sound, _ in got}, tails)
+        # The premise: the dictionary holds such words at all.
+        self.assertGreaterEqual(mixed, 10, mixed)
 
     def _drawn_readings(self):
         """12,000 dictionary words drawn by seed -> {word: its ways}."""
