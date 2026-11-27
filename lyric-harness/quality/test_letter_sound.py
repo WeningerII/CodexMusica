@@ -15,9 +15,10 @@ Sections:
   5  the ban reads these endings
   6  words that end alike and sound alike are cut alike
   7  a word inside a longer word keeps its vowels on its own letters
-  8  a word said as its letters' names
+  8  a word said as its letters' names is left to the old form
   9  a name in Mc
  10  two vowel letters that spell one vowel are cut at the first
+ 11  a silent u belongs to the ending
 
 Sections 6 to 9 need no judge. Each states a rule that holds whatever the
 tables say, finds every dictionary word the rule covers, and takes the
@@ -32,6 +33,14 @@ word by word and found seventeen words cut at the second letter of a pair
 that spells one vowel (`quay` at `y`). Fourteen are repaired and declared
 with their endings; three are left wrong on purpose and declared by name.
 Its dictionary-wide rule takes its pairs from this file's own table.
+
+Sections 8 and 11 hold two decisions the owner made on 2026-11-27, when the
+pairs each choice would stop or allow were put to him. A word said as its
+letters' names (`tv`) is left alone: its key is the old form's, so `tv` and
+`mtv` are two endings, as before finding 17 was fixed. A silent u belongs to
+the ending: `guide` is `uide` and `buy` is `uy`, so `guide` and `side`, `buy`
+and `my` are two endings, as before. Each section states its decision as a
+rule over every dictionary word, with the count the rule covers.
 
 Run: python3 quality/test_letter_sound.py
 """
@@ -99,8 +108,11 @@ ENDINGS = (
     # --- a vowel letter spelling a consonant sound ---------------------------
     ("queen", "een", "u is the w sound; was `ueen`"),
     ("green", "een", "control: its rhyme partner"),
-    ("guide", "ide", "u is silent after g; was `uide`"),
-    ("side", "ide", "control: its rhyme partner"),
+    # REPINNED 2026-11-27 ~~("guide", "ide", "u is silent after g; was
+    # `uide`")~~: the owner's decision that day, a silent u belongs to the
+    # ending (section 11). `guide` and `side` are two endings, as they were.
+    ("guide", "uide", "its u is silent, and a silent u belongs to the ending"),
+    ("side", "ide", "so these two stay apart"),
     ("year", "ear", "y is a consonant here; was `year`"),
     ("near", "ear", "control: its rhyme partner"),
     ("yet", "et", "y is a consonant here; was `yet`"),
@@ -150,7 +162,8 @@ PAIRS = (
     ("replying", "dying", True),
     ("desire", "fire", True),
     ("queen", "green", True),
-    ("guide", "side", True),
+    # REPINNED 2026-11-27 ~~("guide", "side", True)~~: the same decision.
+    ("guide", "side", False),
     ("year", "near", True),
     ("hair", "chair", True),
     ("light", "night", True),
@@ -160,9 +173,8 @@ PAIRS = (
 )
 
 
-#: How each letter is named aloud. This file's own copy: section 8 works out
-#: where each vowel of a spelled-out word must start from these, without
-#: asking the module.
+#: How each letter is named aloud. This file's own copy: section 8 finds the
+#: words said as their letters' names from these, without asking the module.
 LETTER_NAMES = {
     "a": ("EY",), "b": ("B", "IY"), "c": ("S", "IY"), "d": ("D", "IY"),
     "e": ("IY",), "f": ("EH", "F"), "g": ("JH", "IY"), "h": ("EY", "CH"),
@@ -173,13 +185,13 @@ LETTER_NAMES = {
     "w": ("D", "AH", "B", "AH", "L", "Y", "UW"), "x": ("EH", "K", "S"),
     "y": ("W", "AY"), "z": ("Z", "IY"),
 }
-NAME_VOWELS = frozenset(("AA", "AH", "AY", "EH", "EY", "IY", "OW", "UW"))
 
 #: Why a row of the three tables below is allowed to stand.
 BOTH = ("one word spells one vowel sound with these letters and the other "
         "spells two, so both are cut right")
-NAMES = ("one of the two is said as its letters' names and the other is a "
-         "word, so both are cut right")
+NAMED = ("the longer-keyed word is said as its letters' names and keeps the "
+         "old form's key, by the owner's decision (section 8); the other is "
+         "an ordinary word, cut at its vowel")
 THREE = ("three vowel letters, two sounds: the middle letter could go with "
          "either, and the earlier letter wins. The longer key is the "
          "doubtful one; left, because the same tie cuts `friend` at `iend`")
@@ -199,6 +211,9 @@ INSIDE = ("the join falls inside letters that spell one sound together, so "
 #: improved the same search found 111 such rows covering 416 words. One row
 #: was added the same day with section 10's pairs (`ette` / `oette`): `goette`
 #: spells one vowel with its `oe` and `joette` two, so each is cut right.
+#: The rows with the reason NAMED came with the owner's decision of that day
+#: on words said as their letters' names; the rows that came with his
+#: decision on the silent u are in ALIKE_U below.
 ALIKE = {
     ("EH L OW", "ello", "iello"): (23, THREE),
     ("EY SH AH N Z", "ations", "uations"): (8, UNREAD),
@@ -207,33 +222,83 @@ ALIKE = {
     ("EH T AH", "etta", "ietta"): (4, THREE),
     ("AE N", "an", "ahan"): (4, BOTH),
     ("EH R OW", "ero", "iero"): (3, BOTH),
-    ("IY", "t", "it"): (2, NAMES),
     ("EH L AH", "ella", "iella"): (2, THREE),
-    ("UW", "u", "eu"): (2, "one is said as two letter names; the other is "
-                           "the y-as-glide case: " + GLIDE),
+    ("UW", "u", "eu"): (1, GLIDE),
     ("IY CH IY", "ichi", "iichi"): (2, THREE),
     ("AA R M", "arm", "earm"): (2, JOIN),
     ("IH T S K IY", "ycki", "rzycki"): (2, UNREAD + "; the longer-keyed "
                                         "word lines up badly (`rz`)"),
-    ("EY", "a", "ea"): (1, NAMES),
     ("UW S", "use", "euse"): (1, BOTH),
     ("IY", "i", "ii"): (1, BOTH),
     ("EH L AH", "ela", "aela"): (1, BOTH),
-    ("UW", "u", "ou"): (1, NAMES),
-    ("UW", "u", "uu"): (1, NAMES),
     ("AE M Z", "ams", "ahams"): (1, BOTH),
-    ("EH S", "s", "es"): (1, NAMES),
     ("EY T ER", "ator", "eator"): (1, BOTH),
     ("EY T ER", "ater", "eater"): (1, BOTH),
     ("EH R AH", "ira", "eira"): (1, BOTH),
     ("AY", "i", "ei"): (1, BOTH),
-    ("EH K S", "x", "rx"): (1, "one ends in the letter x said as its name; "
-                               "the other lines up badly, its r given the "
-                               "vowel of that name"),
     ("EH T IY", "etti", "ietti"): (1, THREE),
     ("AA R M Z", "arms", "earms"): (1, JOIN),
     ("UH R IY", "uri", "ouri"): (1, BOTH),
     ("EH T", "ette", "oette"): (1, BOTH),
+    ("OW", "o", "eo"): (12, NAMED),
+    ("OW", "o", "io"): (54, NAMED),
+    ("UW", "ou", "iou"): (1, NAMED),
+    ("UW", "u", "yu"): (5, NAMED),
+    ("OW M Z", "es", "omes"): (1, UNREAD + " (the shorter-keyed word, which "
+                                  "starts with two letters named aloud)"),
+}
+
+#: Section 6, the rows the owner's decision on the silent u brings (section
+#: 11): (sounds, shorter key, the same with a u before it) -> how many words
+#: keyed the shorter way end in the longer key's letters. One reason for all,
+#: and the section checks it holds in every word of every row: the u is
+#: silent after a consonant letter in the longer-keyed words, where it
+#: belongs to the ending, and in the shorter-keyed words it is said (`quest`
+#: against `guest`) or follows a vowel letter (`inoue`). Declared 2026-11-27
+#: from the run itself.
+ALIKE_U = {
+    ("AA R D", "ard", "uard"): 2,
+    ("AE NG", "ang", "uang"): 2,
+    ("AO NG", "ong", "uong"): 4,
+    ("AO R IY", "ori", "uori"): 1,
+    ("AY D", "ide", "uide"): 1,
+    ("AY ER", "ier", "uier"): 1,
+    ("AY R", "ire", "uire"): 8,
+    ("EH L", "el", "uel"): 2,
+    ("EH L OW", "ello", "uello"): 2,
+    ("EH R AH", "eira", "ueira"): 1,
+    ("EH R AH", "era", "uera"): 3,
+    ("EH R AH", "erra", "uerra"): 1,
+    ("EH R IY", "erry", "uerry"): 2,
+    ("EH R OW", "ero", "uero"): 1,
+    ("EH S T", "est", "uest"): 10,
+    ("EH S T IH D", "ested", "uested"): 1,
+    ("EH S T S", "ests", "uests"): 4,
+    ("EH T", "et", "uet"): 3,
+    ("EH T", "ette", "uette"): 4,
+    ("EH T AH", "etta", "uetta"): 1,
+    ("EH Z", "ez", "uez"): 6,
+    ("ER K", "irk", "uirk"): 2,
+    ("ER T", "irt", "uirt"): 1,
+    ("EY", "ay", "uay"): 3,
+    ("EY", "e", "ue"): 3,
+    ("EY T AH", "eta", "ueta"): 1,
+    ("IH L", "ill", "uill"): 1,
+    ("IH L AH N", "illen", "uillen"): 2,
+    ("IH L OW", "illo", "uillo"): 1,
+    ("IH L T", "ilt", "uilt"): 1,
+    ("IH L T IY", "ilty", "uilty"): 1,
+    ("IH N", "in", "uin"): 2,
+    ("IH N", "inn", "uinn"): 3,
+    ("IY", "i", "ui"): 2,
+    ("IY", "is", "uis"): 1,
+    ("IY D IY", "idi", "uidi"): 1,
+    ("IY L AH", "ila", "uila"): 4,
+    ("IY N", "in", "uin"): 10,
+    ("IY N OW", "ino", "uino"): 1,
+    ("IY T", "ite", "uite"): 1,
+    ("IY T AH", "ita", "uita"): 3,
+    ("IY T OW", "ito", "uito"): 1,
 }
 
 #: Section 7. (the shorter word, the longer word that starts with it) -> why
@@ -250,9 +315,6 @@ PREFIX = {
                           "whole `augh`, so the vowel moves to the second a",
     ("dury", "duryea"): GLIDE,
     ("dury", "duryee"): GLIDE,
-    ("ok", "okane"): NAMES, ("ok", "okasan"): NAMES, ("ok", "okay"): NAMES,
-    ("ok", "okayed"): NAMES, ("ok", "okays"): NAMES, ("ok", "oken"): NAMES,
-    ("uk", "ukase"): NAMES,
 }
 
 #: Section 7. (first word, second word) of a longer word that is the two in
@@ -285,8 +347,11 @@ ONE_VOWEL = {
 #: Section 10. (word, the ending it must give, why the row is here)
 PAIR_ENDINGS = (
     # --- the fourteen: the pair's first letter was read as silent ------------
-    ("quay", "ay", "was `y`"),
-    ("quai", "ai", "was `i`"),
+    # REPINNED 2026-11-27 ~~("quay", "ay", "was `y`"), ("quai", "ai", "was
+    # `i`")~~: the pair still starts at its first letter (the rule below),
+    # and the silent u before it now belongs to the ending (section 11).
+    ("quay", "uay", "was `y`; the vowel starts at `a`, the ending at the u"),
+    ("quai", "uai", "was `i`"),
     ("lingerie", "ie", "was `e`"),
     ("subpoena", "oena", "was `ena`, the same as `arena`"),
     ("subpoenas", "oenas", "was `enas`"),
@@ -360,6 +425,43 @@ SECOND_LETTER = {
 }
 
 
+#: Section 11. (word, the ending it must give)
+SILENT_U = (
+    ("buy", "uy"), ("guy", "uy"), ("built", "uilt"), ("guilt", "uilt"),
+    ("build", "uild"), ("guild", "uild"), ("guide", "uide"),
+    ("guess", "uess"), ("guard", "uard"), ("guest", "uest"),
+    ("disguise", "uise"), ("bouquet", "uet"), ("mosquito", "uito"),
+    ("quay", "uay"),
+)
+#: (word a, word b, the ending the ban says they share, or None)
+SILENT_U_PAIRS = (
+    ("buy", "my", None), ("buy", "guy", "uy"),
+    ("built", "tilt", None), ("built", "guilt", "uilt"),
+    ("build", "guild", "uild"),
+    ("guide", "side", None), ("guess", "mess", None),
+    ("guard", "hard", None), ("guest", "best", None),
+    ("bouquet", "ballet", None),
+    ("queen", "green", "een"),    # control: the u of `queen` is said
+)
+#: (word, the ending it must give, why the rule leaves it alone)
+SAID = "its u is said, as the w sound"
+AFTER_VOWEL = "the letter before its u is a vowel letter"
+NOT_BEFORE = "its silent u does not stand before the vowel the ending starts at"
+U_CONTROLS = (
+    ("queen", "een", SAID), ("quilt", "ilt", SAID), ("quit", "it", SAID),
+    ("quest", "est", SAID),
+    ("louise", "ise", AFTER_VOWEL), ("louie", "ie", AFTER_VOWEL),
+    ("louisa", "isa", AFTER_VOWEL), ("louella", "ella", AFTER_VOWEL),
+    ("kauai", "ai", AFTER_VOWEL), ("inoue", "e", AFTER_VOWEL),
+    ("league", "eague", NOT_BEFORE), ("tongue", "ongue", NOT_BEFORE),
+    ("plaque", "aque", NOT_BEFORE),
+)
+#: The letter before the silent u -> how many dictionary words the rule
+#: moves the ending of. Declared from the run, 2026-11-27.
+SILENT_U_AFTER = {"b": 44, "c": 1, "d": 2, "g": 159, "h": 10, "j": 2, "k": 2,
+                  "l": 2, "n": 1, "q": 58, "r": 6, "s": 1, "t": 2, "w": 1}
+
+
 def test_declared_endings(lex):
     print("\n1. the declared endings")
     for word, want, why in ENDINGS:
@@ -400,13 +502,8 @@ def test_earliest_letter():
 
 def test_refusals():
     print("\n3. a word that does not line up says so")
-    # REPINNED 2026-11-27 (the tables now know how each letter is named
-    # aloud): ~~"a spelled-out initialism returns None, not a guess",
-    # `spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None`~~. Its last
-    # vowel is in the name of its last letter, so the ending is that letter.
-    check("a spelled-out initialism ends at the letter whose name holds "
-          "the vowel",
-          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) == "v")
+    check("a spelled-out initialism returns None, not a guess",
+          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
     check("a letter outside a to z is no error: the word does not line up",
@@ -438,6 +535,20 @@ def walk(lex):
     return out
 
 
+def cut_all(walked):
+    """-> {word: the module's ending for the word's first reading, or None}.
+
+    `walk` holds where each vowel STARTS. The ending is not always the
+    letters from there: a silent u before the vowel belongs to it (section
+    11), and a word said as its letters' names has none (section 8)."""
+    out = {}
+    for word, (phones, _bare, _starts, _stress) in walked.items():
+        out[word] = (LS.spelled_from(word, phones,
+                                     latest_stress_from_end(phones))
+                     if any(LS.is_vowel_sound(p) for p in phones) else None)
+    return out
+
+
 def test_whole_dictionary(lex, walked):
     print("\n4. the whole dictionary")
     total = bad = wrong = 0
@@ -455,18 +566,17 @@ def test_whole_dictionary(lex, walked):
                 sample.append((word, phones, starts))
     # REPINNED 2026-11-27 (the tables were improved): ~~"at most 1% of the
     # dictionary's words do not line up", `share <= 0.01`~~ (it was 835 of
-    # 117,493). A count, so a change that loses twenty words is seen.
-    check(f"at most 95 of the dictionary's words do not line up "
+    # 117,493). A count, so a change that loses twenty words is seen. Most
+    # of the 354 are words said as their letters' names, which no table here
+    # reads: the owner's decision is that they keep the old form (section 8).
+    check(f"at most 354 of the dictionary's words do not line up "
           f"({bad} of {total}, {bad / max(total, 1):.3%})",
-          total > 50000 and bad <= 95)
+          total > 50000 and bad <= 354)
     check("every answer has one start per vowel sound, in order, inside "
           "the word", wrong == 0, str(sample) if wrong else "")
     # The line-up behind those answers, on 5,000 words drawn by seed: one
-    # entry for each letter in order, and the sounds taken in order with
-    # none spelled twice.
-    # REPINNED 2026-11-27: ~~each letter spelling 0, 1 or 2 sounds~~. A
-    # letter may now spell the sounds of its own name, and the longest name
-    # (w) has seven.
+    # entry for each letter in order, each letter spelling 0, 1 or 2 sounds,
+    # and the sounds taken in order with none spelled twice.
     import random
     words = sorted(w for w in lex.entries if w.isalpha())
     drawn = random.Random(20261127).sample(words, 5000)
@@ -480,16 +590,14 @@ def test_whole_dictionary(lex, walked):
         lined += 1
         ends = [first + count for _, first, count in rows]
         if ([i for i, _, _ in rows] != list(range(len(word)))
-                or any(not 0 <= count <= 7 for _, _, count in rows)
-                or any(count > 2 and tuple(
-                    p.rstrip("012") for p in phones[first:first + count])
-                    != LETTER_NAMES.get(word[i]) for i, first, count in rows)
+                or any(count not in (0, 1, 2) for _, _, count in rows)
                 or any(first < 0 for _, first, _ in rows)
                 or any(end > nxt for end, (_, nxt, _) in zip(ends, rows[1:]))
                 or ends[-1] > len(phones)):
             broken.append((word, phones, rows))
-    check(f"a drawn word's line-up has one entry a letter, in order, and "
-          f"takes the sounds in order ({lined} of 5000 drawn words line up)",
+    check(f"a drawn word's line-up has one entry a letter, in order, of 0, "
+          f"1 or 2 sounds, and takes the sounds in order ({lined} of 5000 "
+          f"drawn words line up)",
           lined > 4500 and not broken, str(broken[:3]) if broken else "")
 
 
@@ -527,12 +635,13 @@ def same_set(name, found, declared, show=12):
     check(name, not new and not gone, detail)
 
 
-def test_alike(walked, reviser):
+def test_alike(walked, cuts, reviser):
     print("\n6. words that end alike and sound alike are cut alike")
     # THE RULE. Two words with the same sounds from the stressed vowel on,
-    # ending in the same letters, start that vowel at the same letter. It is
-    # broken honestly only when the letters spell one sound in one word and
-    # two in the other; every such row is declared in ALIKE with its reason.
+    # ending in the same letters, are cut at the same letter. It is broken
+    # honestly only when the letters spell one sound in one word and two in
+    # the other, or hold a u that is silent in one and said in the other;
+    # every such row is declared in ALIKE with its reason.
     groups = {}
     keyed = 0
     for word, (phones, bare, starts, _stress) in walked.items():
@@ -540,13 +649,14 @@ def test_alike(walked, reviser):
         if not vowels:
             continue
         k = latest_stress_from_end(phones)
-        # a word that does not line up has the ban's own fallback key
-        key = (reviser._spelled_rime(word) if starts is None
-               else word[starts[-k]:])
+        # a word the module gives no ending has the ban's own fallback key
+        key = (reviser._spelled_rime(word) if cuts[word] is None
+               else cuts[word])
         groups.setdefault(bare[vowels[-k]:], {}).setdefault(
             key, []).append(word)
         keyed += 1
     found = {}
+    members = {}
     for sound, keys in groups.items():
         for short in keys:
             for long_ in keys:
@@ -554,31 +664,64 @@ def test_alike(walked, reviser):
                     hits = sorted(w for w in keys[short]
                                   if w.endswith(long_))
                     if hits:
-                        found[(" ".join(sound), short, long_)] = (
-                            len(hits), hits[:3], keys[long_][:1])
+                        row = (" ".join(sound), short, long_)
+                        found[row] = (len(hits), hits[:3], keys[long_][:1])
+                        members[row] = (hits, keys[long_])
     check(f"the search covers the dictionary ({keyed} words in "
           f"{len(groups)} groups of one sound)",
           keyed > 100000 and len(groups) > 20000)
+    declared = dict(ALIKE)
+    declared.update({row: (n, "a silent u") for row, n in ALIKE_U.items()})
     same_set(f"the rows that break the rule are the {len(ALIKE)} declared "
-             f"ones (found {len(found)}, covering "
-             f"{sum(v[0] for v in found.values())} words)", found, ALIKE)
-    off = sorted((k, found[k][0], ALIKE[k][0]) for k in found
-                 if k in ALIKE and found[k][0] != ALIKE[k][0])
+             f"ones and the {len(ALIKE_U)} of the silent u (found "
+             f"{len(found)}, covering {sum(v[0] for v in found.values())} "
+             f"words)", found, declared)
+    off = sorted((k, found[k][0], declared[k][0]) for k in found
+                 if k in declared and found[k][0] != declared[k][0])
     check("...each with the declared number of words", not off, str(off))
-    # The key above is this file's own. The ban's is `Reviser._spelled_rime`;
-    # on 2,000 words drawn by seed the two must be one.
+    # ALIKE_U's one reason, asked of every word of every row it declares.
+    not_so = []
+    for row in ALIKE_U:
+        _sound, _short, long_ = row
+        hits, longer = members.get(row, ((), ()))
+        for word in hits:
+            at = len(word) - len(long_)
+            phones = walked[word][0]
+            rows = LS.align(word, phones)
+            said = (word[at] == "u" and rows is not None
+                    and (rows[at][2] > 0
+                         or (at and word[at - 1] in "aeiouy")))
+            if not said:
+                not_so.append((row, word, "its u is not said"))
+        for word in longer:
+            phones, _bare, starts, _stress = walked[word]
+            at = len(word) - len(long_)
+            silent = (cuts[word] == long_ and starts is not None
+                      and word[at] == "u" and at
+                      and word[at - 1] not in "aeiouy"
+                      and LS.align(word, phones)[at][2] == 0)
+            if not silent:
+                not_so.append((row, word, "its u is not a silent one"))
+    check(f"in the {len(ALIKE_U)} rows of the silent u, the u is silent "
+          f"after a consonant letter in every longer-keyed word, and said "
+          f"or after a vowel letter in every shorter-keyed one",
+          not not_so, str(not_so[:5]))
+    # The key above is the module's ending. The ban's is
+    # `Reviser._spelled_rime`; on 2,000 words drawn by seed the two must be
+    # one.
     import random
     drawn = random.Random(20261127).sample(sorted(walked), 2000)
     apart = []
+    asked = 0
     for word in drawn:
-        phones, _bare, starts, _stress = walked[word]
-        if starts is None or not any(LS.is_vowel_sound(p) for p in phones):
+        if cuts[word] is None:
             continue
-        mine = word[starts[-latest_stress_from_end(phones)]:]
-        if reviser._spelled_rime(word) != mine:
-            apart.append((word, reviser._spelled_rime(word), mine))
-    check("the ban's key is this section's key on 2,000 drawn words",
-          not apart, str(apart[:5]))
+        asked += 1
+        if reviser._spelled_rime(word) != cuts[word]:
+            apart.append((word, reviser._spelled_rime(word), cuts[word]))
+    check(f"the ban's key is this section's key on 2,000 drawn words "
+          f"({asked} of them have an ending here)",
+          asked > 1900 and not apart, str(apart[:5]))
 
 
 def test_inside_a_longer_word(walked):
@@ -636,34 +779,90 @@ def test_inside_a_longer_word(walked):
     same_set(f"at the end: the rows broken at a stressed vowel are the "
              f"{len(JOINED)} declared ones (found {len(join_bad)})",
              join_bad, JOINED)
-    check(f"at the start: at most 40 more rows are broken only at an "
+    check(f"at the start: at most 27 more rows are broken only at an "
           f"unstressed vowel (found {pre_weak}; a ceiling, not a list)",
-          pre_weak <= 40)
+          pre_weak <= 27)
     check(f"at the end: at most 42 more rows are broken only at an "
           f"unstressed vowel (found {join_weak}; a ceiling, not a list)",
           join_weak <= 42)
 
 
-def test_letter_names(walked):
-    print("\n8. a word said as its letters' names")
-    # Every dictionary word of two letters or more whose sounds are its
-    # letters' names in order. Where each vowel must start is worked out
-    # here from LETTER_NAMES alone: at the letter whose name holds it.
-    rows = []
-    for word, (_phones, bare, starts, _stress) in walked.items():
-        if len(word) < 2 or any(ch not in LETTER_NAMES for ch in word):
-            continue
-        if tuple(p for ch in word for p in LETTER_NAMES[ch]) != bare:
-            continue
-        want = [at for at, ch in enumerate(word)
-                for p in LETTER_NAMES[ch] if p in NAME_VOWELS]
-        rows.append((word, starts, want))
-    check(f"the dictionary has the 203 such words this was declared on "
-          f"(found {len(rows)})", len(rows) == 203)
-    off = [(w, got, want) for w, got, want in rows if got != want]
-    check(f"each starts every vowel at the letter whose name holds it "
+def named_aloud(word, bare):
+    """Whether `bare`, a word's sounds without stress marks, are the names
+    of its letters in order, alone or before a plural s. Two letters or
+    more. From this file's LETTER_NAMES alone."""
+    def names(letters):
+        if any(ch not in LETTER_NAMES for ch in letters):
+            return None
+        return tuple(p for ch in letters for p in LETTER_NAMES[ch])
+    if len(word) < 2:
+        return False
+    if names(word) == bare:
+        return True
+    return (len(word) > 2 and word[-1] == "s" and bare[-1:] in (("Z",), ("S",))
+            and names(word[:-1]) == bare[:-1])
+
+
+#: Section 8. (word, the key the ban must give it): the old form's, which is
+#: what the ban gave before finding 17 was fixed.
+NAMED_KEYS = (
+    ("tv", "tv"), ("mtv", "mtv"), ("cd", "cd"), ("dvd", "dvd"),
+    ("ceo", "eo"), ("tvs", "tvs"),
+    # These four line up as ordinary words, each letter on the sounds of its
+    # name, and would end in their last letter (`aol` at `l`, `eu` at `u`).
+    ("aol", "aol"), ("eu", "eu"), ("iou", "iou"), ("ious", "ious"),
+)
+#: (word a, word b, the ending the ban says they share, or None)
+NAMED_PAIRS = (
+    ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
+    ("ceo", "no", None), ("eu", "flu", None), ("iou", "flu", None),
+    ("go", "no", "o"),            # control: two ordinary words, one ending
+)
+
+
+def test_letter_names(walked, cuts, reviser):
+    print("\n8. a word said as its letters' names is left to the old form")
+    # THE OWNER'S DECISION, 2026-11-27. An abbreviation said letter by
+    # letter is left alone: its key is the old form's (the letters counted
+    # from the end), so `tv` and `mtv`, `cd` and `dvd`, `ceo` and `go` are
+    # two endings each, as they were. Asked of every dictionary word of two
+    # letters or more whose sounds are its letters' names in order, alone or
+    # before a plural s; which words those are is worked out here.
+    from lyric_harness import spelled_rime
+    rows = [word for word, (_p, bare, _s, _st) in walked.items()
+            if named_aloud(word, bare)]
+    check(f"the dictionary has the 214 such words this was declared on "
+          f"(found {len(rows)})", len(rows) == 214)
+    given = [(w, cuts[w]) for w in rows if cuts[w] is not None]
+    check(f"the module gives none of them an ending, so the ban falls back "
+          f"({len(rows) - len(given)} of {len(rows)})", rows and not given,
+          str(given[:8]))
+    off = []
+    for word in rows:
+        old = spelled_rime(word, stress_from_end=latest_stress_from_end(
+            walked[word][0]))
+        if reviser._spelled_rime(word) != old:
+            off.append((word, reviser._spelled_rime(word), old))
+    check(f"the ban's key for each is the old form's "
           f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
-          str(off[:6]))
+          str(off[:8]))
+    lined = sum(1 for w in rows if walked[w][2] is not None)
+    check(f"the rule is needed: some of them do line up as ordinary words "
+          f"({lined} of {len(rows)})", lined > 0)
+    for word, want in NAMED_KEYS:
+        got = reviser._spelled_rime(word)
+        check(f"{word} -> {want}", got == want,
+              f"got {got!r}" if got != want else "")
+    for a, b, want in NAMED_PAIRS:
+        got = reviser._same_spelled_ending(a, b)
+        check(f"{a}/{b}: " + ("two different spelled endings" if want is None
+                              else f"one spelled ending, {want}"),
+              got == want, f"got {got!r}" if got != want else "")
+    # A word that only happens to hold a letter's name is not refused.
+    check("an ordinary word is not taken for one: `us`, `be`, `a`",
+          LS.spelled_from("us", ["AH1", "S"], 1) == "us"
+          and LS.spelled_from("be", ["B", "IY1"], 1) == "e"
+          and LS.spelled_from("a", ["EY1"], 1) == "a")
 
 
 def test_mc(walked):
@@ -736,21 +935,78 @@ def test_two_letters_one_vowel(lex, walked):
              found, SECOND_LETTER)
 
 
+def test_silent_u(lex, walked, cuts, reviser):
+    print("\n11. a silent u belongs to the ending")
+    # THE OWNER'S DECISION, 2026-11-27. The tables read the u of `guide`,
+    # `buy` and `built` as silent, which it is, and so cut each word after
+    # it: `ide`, `y`, `ilt`. Put the pairs that would stop (`guide` with
+    # `side`, `buy` with `my`), the owner decided a silent u belongs to the
+    # ending, as it did before finding 17 was fixed.
+    for word, want in SILENT_U:
+        got = ending(lex, word)
+        check(f"{word} -> {want}", got == want and
+              reviser._spelled_rime(word) == want,
+              f"got {got!r}, the ban {reviser._spelled_rime(word)!r}"
+              if not (got == want and reviser._spelled_rime(word) == want)
+              else "")
+    for a, b, want in SILENT_U_PAIRS:
+        got = reviser._same_spelled_ending(a, b)
+        check(f"{a}/{b}: " + ("two different spelled endings" if want is None
+                              else f"one spelled ending, {want}"),
+              got == want, f"got {got!r}" if got != want else "")
+    for word, want, why in U_CONTROLS:
+        got = ending(lex, word)
+        check(f"{word} -> {want}  ({why})", got == want,
+              f"got {got!r}" if got != want else "")
+    # THE RULE, asked of every dictionary word the module gives an ending.
+    # The ending starts at the first letter of its vowel, or one letter
+    # earlier where that letter is a u that spells no sound and the letter
+    # before the u is a consonant letter. Nowhere else. Which letter the
+    # vowel starts at and whether the u spells a sound are read off the
+    # line-up (`vowel_starts`, `align`), which the decision does not change.
+    after = {}
+    wrong = []
+    asked = 0
+    for word, (phones, _bare, starts, _stress) in walked.items():
+        cut = cuts[word]
+        if cut is None:
+            continue
+        asked += 1
+        at = starts[-min(latest_stress_from_end(phones), len(starts))]
+        silent = (at >= 2 and word[at - 1] == "u"
+                  and word[at - 2] not in "aeiouy"
+                  and LS.align(word, phones)[at - 1][2] == 0)
+        if silent:
+            after[word[at - 2]] = after.get(word[at - 2], 0) + 1
+        if cut != word[at - 1 if silent else at:]:
+            wrong.append((word, cut, at, silent))
+    check(f"every ending starts at its vowel's first letter, or at a silent "
+          f"u before it that follows a consonant letter ({asked} words)",
+          asked > 100000 and not wrong, str(wrong[:6]))
+    check(f"the rule moves the ending of {sum(SILENT_U_AFTER.values())} "
+          f"dictionary words, by the letter before the u "
+          f"(found {sum(after.values())})",
+          after == SILENT_U_AFTER,
+          str(sorted(after.items())) if after != SILENT_U_AFTER else "")
+
+
 def main():
     from quality.revise import Reviser
     lex = Lexicon()
     reviser = Reviser(lex=lex)
     walked = walk(lex)
+    cuts = cut_all(walked)
     test_declared_endings(lex)
     test_earliest_letter()
     test_refusals()
     test_whole_dictionary(lex, walked)
     test_the_ban_reads_these_endings(reviser)
-    test_alike(walked, reviser)
+    test_alike(walked, cuts, reviser)
     test_inside_a_longer_word(walked)
-    test_letter_names(walked)
+    test_letter_names(walked, cuts, reviser)
     test_mc(walked)
     test_two_letters_one_vowel(lex, walked)
+    test_silent_u(lex, walked, cuts, reviser)
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED:")
