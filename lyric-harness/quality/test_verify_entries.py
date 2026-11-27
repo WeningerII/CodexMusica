@@ -379,12 +379,7 @@ CAPACITY_MUTANTS = [
     ("quality/RESULTS_RHYME_CAPACITY.md",
      f"IY: attempts {_CAP_ATTEMPTS}, certified **{_CAP_IY['chain_lo']}**",
      f"IY: attempts {_CAP_ATTEMPTS + 1}, certified **{_CAP_IY['chain_lo']}**",
-     # REPINNED 2026-11-27 (bug hunt finding 17, the letter line-up
-     # improved): ~~"the attempt bound quoted above CERTIFY_ATTEMPT_CAP"~~.
-     # IY holds 23 classes now, under the cap of 40, so the mutated figure
-     # (24) is not above the cap. The row proves a wrong "attempts N" is
-     # caught; the cap itself is asked of made rows in the test function.
-     "IY's attempt figure off by one"),
+     "the attempt bound quoted above CERTIFY_ATTEMPT_CAP"),
     ("quality/RESULTS_RHYME_CAPACITY.md",
      f"**{_CAP_CLIQUE}**-word clique", f"**{_CAP_CLIQUE + 1}**-word clique",
      # REPINNED 2026-11-22: ~~`capacity fire`~~, whose family is below
@@ -453,14 +448,13 @@ def test_capacity_figures_are_re_derived():
               % (len(clean), len(mutant),
                  " — " + mutant[0].measured.split(" (artifact")[0][:90]
                  if mutant else ""))
-    # ADDED 2026-11-27 (bug hunt finding 17, the letter line-up improved).
-    # No family holds more classes than the attempt cap now (IY fell from 65
-    # to 21), so no sentence in the document quotes the cap any more and the
-    # rows above cannot reach `_cap_attempts`' bound. It is asked here of
-    # rows made for the purpose, so the bound stays tested for the day a
-    # family is deeper than the cap again. The two class counts are drawn
-    # by a seeded generator, one above the cap and one at or under it, so
-    # no number is chosen by hand.
+    # ADDED 2026-11-27 (bug hunt finding 17, review of the change). The
+    # document quotes the attempt cap for one family only, IY, the one
+    # family with more classes than the cap, and it would quote it for none
+    # if IY fell under the cap. So `_cap_attempts`' bound is also asked here
+    # of rows made for the purpose, on both sides of the cap. The two class
+    # counts are drawn by a seeded generator, one above the cap and one at
+    # or under it, so no number is chosen by hand.
     import random
     from quality import capacity as C
     cap = C.CERTIFY_ATTEMPT_CAP

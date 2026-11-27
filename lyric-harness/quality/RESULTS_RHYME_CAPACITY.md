@@ -51,51 +51,18 @@ answers alone, and `certify()` remains callable on any family).
 
 ## The numbers (`ADOPTED`, re-derived exactly by `--check`)
 
-**Now, re-measured 2026-11-27 (bug hunt finding 17, the letter line-up
-improved):** 39,969 words in 12,381 first-reading construction families,
-both unchanged. The tier 1 counts are **2,427** pools with at least 2
-spelling classes, **271** with at least 5, **18** with at least 12 and **6**
-with at least 20 (previously 2,445 / 281 / 23 / 6). A spelling class is the
-word's letters from the vowel its rhyme is heard on, primary or secondary
-stress. `quality/letter_sound.py` finds that letter, and it now says which
-vowel sounds a vowel letter spells, names the letter pairs that spell one
-vowel (`quay` is cut at `ay`), and reads a word that lines up no other way
-as its letters named aloud. The words that do not line up fell from 835
-to **95** of the 117,493 all-letter dictionary words; they keep the earlier
-counted cut (`quality/test_letter_sound.py` section 4 holds the count at 95
-or fewer). 243 of the population's words change class: 97 said as letter
-names, 118 by the vowel tables (`build` was cut at `uild` and is cut at
-`ild`, `buy` at `uy` and now `y`), 28 others (11 that newly line up, 3
-names in `Mc`, and 14 words the reader reads that are not dictionary
-entries, such as `ceos`). Among the population's 741,436 rhyming pairs,
-2,450 become same-class pairs and none stops being one (counted on
-first-reading keys). A word said as letter names
-had the earlier counted cut, which for a word with no vowel letter is the
-whole word: `tv`, `mtv` and `cctv` were three classes, and so were `cd`,
-`dvd` and `phd`. Each set is one class now, its last letter. 71 families
-change class count, every one down. The same six families are certified
-and all six were constructed again: `IY-Z` **25** words (37 before), `EY`
-**23** (30), `IY` **23** (40), `OW` **21** (24), `UW-Z` **21** (unchanged),
-`UW` **20** (26).
-The deepest verified chain is **25**, held by **ONE** family, `IY-Z`,
-superseding ~~**40**, held by **ONE** family, `IY`~~. 25 is that family's
-own class count, so no figure is bounded by the construction cap any
-longer. The 40 was reachable only with `tv`, `cctv` and `mtv` in one group
-and seven words ending in the letter d named aloud in the same group. The
-largest witnessed group is a lower bound, not a proven maximum. `--check`
-re-grades the six witnesses whole (1,416 pairs). NO PLAN MOVES: the planner
-reads none of this (see the last section), so what changes is this record
-and what the `capacity` verb prints.
-
-**Was:** The 2026-11-22 headline (bug hunt finding 17, the spelling class
-corrected), retained for its history. 39,969 words in 12,381 first-reading construction families,
-both unchanged. The tier 1 counts are 2,445 pools with at least 2 spelling
-classes, 281 with at least 5, 23 with at least 12, and 6 with at least 20
-(previously 2,813 / 591 / 163 / 82). A spelling class is now the word's
-letters from the vowel its rhyme is heard on, primary or secondary stress.
-A word whose letters do not line up with its sounds (835 of the 117,493
-all-letter dictionary words, 0.71%, mostly initialisms) keeps the earlier
-counted cut (`quality/test_letter_sound.py` section 4 holds the share under 1%).
+**Now, re-measured 2026-11-22 (bug hunt finding 17, the spelling class
+corrected) and again 2026-11-27 (the next paragraph; the figures it moved
+are corrected in place here):** 39,969 words in 12,381 first-reading
+construction families, both unchanged. The tier 1 counts are ~~2,445~~
+**2,439** pools with at least 2 spelling classes, ~~281~~ **276** with at
+least 5, 23 with at least 12, and 6 with at least 20 (before finding 17:
+2,813 / 591 / 163 / 82). A spelling class is now the word's letters from the
+vowel its rhyme is heard on, primary or secondary stress. A word whose
+letters do not line up with its sounds (~~835~~ **354** of the 117,493
+all-letter dictionary words, most of them said as their letters' names)
+keeps the earlier counted cut (`quality/test_letter_sound.py` section 4
+holds the count at 354 or fewer; it held ~~the share under 1%~~).
 The earlier key cut each word at its last PRIMARY stress and counted vowel
 letter groups from the end, so words that rhyme on a secondary stress were
 filed apart: `related`, `celebrated` and `eliminated` were three classes
@@ -104,14 +71,40 @@ one of the 82 published witnesses carried pairs the corrected ban stops, so
 all were set aside, and the six families still at the 20-class floor were
 constructed afresh under explicit class:RHYME and the two-tier ban.
 The deepest verified chain is **40**, held by **ONE** family, `IY`,
-superseding ~~**39**, held by **ONE** family, `EA-R`~~ (that family holds 12
+superseding ~~**39**, held by **ONE** family, `EA-R`~~ (that family holds ~~12~~ 13
 classes now and sits below the floor). 40 is the construction cap: the
-family has 65 classes, so its figure is bounded by the attempt and not by
-the family. The largest witnessed group is a lower bound, not a proven
-maximum. Measured apart, the anchor alone takes the 20-class tier from 82
-families to 11, and the letter line-up alone from 82 to 80.
+family has ~~65~~ **67** classes, so its figure is bounded by the attempt
+and not by the family. The largest witnessed group is a lower bound, not a
+proven maximum. Measured apart on 2026-11-22, the anchor alone takes the
+20-class tier from 82 families to 11, and the letter line-up alone from 82
+to 80.
 
-**Was:** Re-derived 2026-11-27 under the 3-partner ban, earlier the same day and before the letter line-up was improved. Since 2026-11-27 the
+**Re-measured 2026-11-27 (the same finding: the letter line-up improved,
+and two cases decided by the owner).** `quality/letter_sound.py` now says
+which vowel sounds a vowel letter spells (`takeout` was cut at `eout` and
+is cut at `out`) and names the letter pairs that spell one vowel (`caesar`
+is cut at `aesar`). Two cases were put to the owner that day with the pairs
+each choice would stop or allow, and he decided both the way the ban read
+them before finding 17 was fixed. A word said as its letters' names keeps
+the earlier counted cut, so `tv` and `mtv` are two classes (section 8 of
+`quality/test_letter_sound.py`: 214 dictionary words). A silent u belongs
+to the ending, so `guide` is cut at `uide` and `guy` at `uy`, and `guide`
+and `side` are two classes (section 11: 291 dictionary words). Against the
+2026-11-22 table, 183 of the population's words change class: 93 by the
+vowel tables, 79 with a silent u, 6 said as letters, 3 names in `Mc`, and 2
+words the reader reads that are not dictionary entries. Among the
+population's 741,436 rhyming pairs, 1,564 become same-class pairs and 1,441
+stop being one (counted on first-reading keys). 85 families change class
+count, 51 down and 34 up, none by more than three. The same six families
+are certified and all six were constructed again: `IY` **40** words (40
+before), `IY-Z` **37** (37), `EY` **31** (30), `UW` **23** (26), `OW`
+**22** (24), `UW-Z` **22** (21). `--check` re-grades the six witnesses
+whole (2,626 pairs) under the full two-tier ban. NO PLAN MOVES: the planner
+reads none of this (see the last section), so what changes is this record
+and what the `capacity` verb prints.
+
+**Was:** Re-derived 2026-11-27 under the 3-partner ban, earlier the same
+day and before the letter line-up was improved. Since 2026-11-27 the
 second tier bans a rhyme word's 3 most predictable differently spelled
 partners; it was 6. Tier 1 does not read that number: the 39,969 words, the
 12,381 families and the four counts above are unchanged. The six witnesses
@@ -227,12 +220,9 @@ of 64 (22%). A deeper family has more pairs for the ban to land on. The three
 families this document quotes by name all moved: `AY-ER` (fire's) 28 → **27**,
 `IY` 37 → **34**, `EH-R` 33 → **31**.
 
-**Now, 2026-11-27 (bug hunt finding 17, the letter line-up improved):**
-`max_chain_lo_family` is `IY-Z`; the 25-word bound is held by `IY-Z` alone,
-and it is that family's whole class count. Superseded (doctrine 17):
-~~2026-11-22: `max_chain_lo_family` is `IY`; the 40-word bound is held by
-`IY` alone, constructed under the corrected spelling class~~. Superseded
-(doctrine 17): ~~2026-10-30 (M-322):
+**Now, 2026-11-22 (bug hunt finding 17):** `max_chain_lo_family` is `IY`;
+the 40-word bound is held by `IY` alone, constructed under the corrected
+spelling class. Superseded (doctrine 17): ~~2026-10-30 (M-322):
 `max_chain_lo_family` is `EA-R`; the 39-word bound is held by `EA-R`
 alone~~. The 2026-09-24 N-relation
 model certified that 39 under the former name `EH-R`. Superseded (doctrine 17):
@@ -330,8 +320,8 @@ cause this time took re-grading the witnesses under both tables.
    the rhyme is heard on, so the words that rhyme on a secondary stress
    share the class their rhyme has (`dictate` and `rotate` are both -ate),
    and tier 1 binds there as it does everywhere else (EY-T: 7 classes;
-   IY: 23 classes; REPINNED 2026-11-27 ~~65~~, words said as their letters'
-   names now sharing a class by their last letter).
+   IY: 67 classes; REPINNED 2026-11-27 ~~65~~, re-measured with the letter
+   line-up improved).
 
    **Added 2026-11-23: a word stressed two ways.** A class is the FIRST
    reading's ending. `combat` is COM-bat first, so its class is -ombat, and
@@ -354,21 +344,12 @@ cause this time took re-grading the witnesses under both tables.
    classes; IY: 228 classes), because the spelled rime anchors at the
    PRIMARY and digs a distinct string per word (dictate -ictate, rotate
    -otate). Tier 1 barely binds there; the modal tier is what pinches.
-3. **Re-measured 2026-11-27 (bug hunt finding 17, the letter line-up
-   improved):** AY-ER (fire's family): 12 classes, below the 20-class floor,
-   so the table carries no witness for it. IY: attempts 23, certified **23**
-   (every class it has was tried; before, it stopped at the attempt cap).
-   EA-R (there/care/hair): 12 classes, below the floor as well. EY
-   (they/okay): 23 classes, certified **23**. Five of the six certified
-   families are witnessed at their full class count; UW holds 21 classes
-   and is witnessed at 20. The gap between a family's classes and its
-   witness is the modal tier and refused readings; tier 1 is already inside
-   the class count, and no family reaches the attempt cap.
-
-**Was:** **Re-measured 2026-11-22 (bug hunt finding 17):** AY-ER (fire's family): 13 classes,
+3. **Re-measured 2026-11-22 (bug hunt finding 17) and again 2026-11-27:** AY-ER (fire's family): 13 classes,
    below the 20-class floor, so the table carries no witness for it.
-   IY: attempts 40, certified **40**. EA-R (there/care/hair): 12 classes,
-   below the floor as well. EY (they/okay): 30 classes, certified **30**.
+   IY: attempts 40, certified **40**. EA-R (there/care/hair): ~~12~~ 13
+   classes, below the floor as well.
+   EY (they/okay): 31 classes, certified **31** (REPINNED 2026-11-27 ~~30
+   and 30~~).
    The gap between a family's classes and its witness is the modal tier,
    refused readings and the attempt cap; tier 1 is already inside the
    class count.
@@ -392,15 +373,10 @@ cause this time took re-grading the witnesses under both tables.
    the ban system working, family by family.
 4. **The witness cliques are usable objects, not just numbers.** Each
    certified row carries the actually accepted words. `capacity key` prints
-   the **23**-word clique, constructed 2026-11-27. The family `fire` belongs
+   the **40**-word clique, constructed ~~2026-11-22~~ 2026-11-27. The family `fire` belongs
    to is below the floor now, so that word's answer names its class and
    prints no clique. The current-runtime receipt must verify all 6 witnesses
    before production can claim that acceptance.
-
-**Was:** **The witness cliques are usable objects, not just numbers.** Each
-   certified row carried the actually accepted words; the clique for `key`
-   had 40 words, constructed 2026-11-22, among them three words ending in
-   the letter v named aloud and seven ending in d.
 
 **Was:** **The witness cliques are usable objects, not just numbers.** Each
    current row carries the actually accepted words. `capacity fire` prints
