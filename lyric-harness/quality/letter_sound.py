@@ -2,7 +2,8 @@
 """Which letters of a word spell which of its sounds.
 
 WHY THIS EXISTS (bug hunt finding 17, 2026-11-21). The same-spelled-ending
-ban compares two words "from the stressed vowel on". Finding the letter that
+ban compares the spelling of two words from the vowel their rhyme starts on.
+Finding the letter that
 vowel starts at was done by counting groups of vowel LETTERS from the end and
 taking that count to be the number of vowel SOUNDS. The two disagree in three
 ordinary cases, and each one moved the comparison to the wrong stretch:
@@ -15,26 +16,102 @@ ordinary cases, and each one moved the comparison to the wrong stretch:
 This module lines the letters up with the sounds instead, and answers one
 question: at which letter does each vowel sound of the word start.
 
-HOW. One pass of dynamic programming over (letters, sounds). A letter spells
-no sound, one sound or two; each choice has a cost from the small tables
-below, and the cheapest whole reading wins. Between two readings of equal
-cost the one that puts each sound on the EARLIER letter wins, so a vowel
-sound starts at the first letter of the group that spells it (`queen` is
-`een`, not `en`). The tables say what a letter CAN spell, not what it usually
-spells, so a dictionary reading is never second-guessed: the sounds are
-given, and only their letters are found.
+HOW. Dynamic programming over (letters, sounds). A letter spells no sound,
+one sound or two; each choice has a cost from the small tables below, and the
+cheapest whole reading wins. Between two readings of equal cost the one that
+puts each sound on the EARLIER letter wins, so a vowel sound starts at the
+first letter of the group that spells it (`queen` is `een`, not `en`). A
+dictionary reading is never second-guessed: the sounds are given, and only
+their letters are found.
 
-Costs are whole numbers (tenths), so two readings tie exactly or not at all.
+Every cost is a whole number, so two readings tie exactly or not at all.
 
-A word whose cheapest reading is still implausible (an initialism, a numeral
-spelled in sounds) returns None, and the caller falls back to the old form.
+A word that does not line up that way is tried once more with one thing
+added: a letter may also spell its own name (`tv`, `ok`). A word whose
+cheapest reading is still implausible (an abbreviation read as its full word,
+a numeral spelled in sounds) returns None, and the caller falls back to the
+old form.
 
-Run the table:  python3 quality/test_letter_sound.py
+WHERE THE TABLES COME FROM. Every table and every cost below was SET BY
+JUDGEMENT, not derived from data: written by reading the dictionary's own
+entries, then changed until the checks in `quality/test_letter_sound.py`
+came out as they stand. Those checks need no judge (words that end alike and
+sound alike are cut alike; a word inside a longer word keeps its vowels on
+its own letters; a spelled-out word puts each vowel on the letter whose name
+holds it; a name in Mc keeps the inner word's cut), and each lists by name
+the words that still break it, with the reason. They are the only evidence
+for the tables. A table entry that no check reaches is a guess.
+
+REVISED 2026-11-27. Before, any vowel letter could spell any vowel sound at
+no cost, so a vowel sound sat on the first letter of a run of vowel letters
+even when that letter could not spell it: `takeover` was cut at `eover`,
+`buyout` at `yout`, `built` at `uilt`. The two vowel tables below say what a
+vowel letter does spell. Measured on the dictionary's 117,493 words: those
+that do not line up went from 835 to 95, and the words the first check flags
+from 416 to 81.
+
+Run the checks:  python3 quality/test_letter_sound.py
 """
 
 VOWEL_LETTERS = frozenset("aeiouy")
 
+#: Vowel letter -> the vowel sounds it spells, wherever it stands. Any other
+#: vowel sound costs ODD_VOWEL on that letter, so the sound goes to a letter
+#: beside it that does spell it (`built`: the i, not the u).
+#: Set by judgement, not derived from data; checked by sections 6 and 7 of
+#: the test file.
+VOWEL_LETTER_SOUNDS = {
+    "a": {"AH", "AE", "AA", "EY", "AO", "ER", "EH", "IH", "EA", "AY", "AW"},
+    "e": {"EH", "ER", "AH", "IH", "IY", "EY", "UW", "EA", "IA", "AY", "OY",
+          "AA", "UH", "UA"},
+    "i": {"IH", "IY", "AY", "AH", "ER", "IA", "EH"},
+    "o": {"OW", "AA", "AH", "AO", "ER", "AW", "UW", "UH", "OY", "IH", "UA"},
+    "u": {"AH", "UW", "ER", "UH", "UA"},
+    "y": {"IY", "AY", "IH", "AH", "ER", "IA"},
+}
+ODD_VOWEL = 4           # set by judgement, as every cost in this file is
+
+#: Vowel letter -> the vowel sounds it spells when the next letter is a vowel
+#: letter too (grEAt, bOAt, plAY). Narrower than the table above: any other
+#: vowel sound costs ODD_FIRST there, so in `takeover` the e is silent and
+#: the o has the sound. What the narrowing costs is declared in the test
+#: file: an e before u no longer takes the sound of `up` (right for the
+#: compounds in -up, wrong for a few French names in -eu-), and a y before a
+#: vowel letter takes only the sound of `my` (right for `payee`).
+#: Set by judgement, not derived from data; checked by sections 6 and 7.
+FIRST_OF_GROUP_SOUNDS = {
+    "a": {"AA", "AH", "AE", "EH", "EY", "EA", "AY", "IH", "AW", "AO", "ER"},
+    "e": {"IY", "EH", "IA", "ER", "EY", "IH", "AA", "EA", "AY", "OY", "UW",
+          "UH", "UA"},
+    "i": {"IY", "AY", "IA", "IH", "AH", "EH", "ER"},
+    "o": {"OW", "AO", "UW", "AH", "OY", "UH", "UA", "AW", "ER", "AA"},
+    "u": {"UW", "UH", "UA"},
+    "y": {"AY"},
+}
+ODD_FIRST = 4
+
+#: Letter -> the sounds of its name, said aloud. Used only for a word that
+#: does not line up without it, at LETTER_NAME a letter.
+#: Set by judgement; checked by section 8 of the test file, which holds its
+#: own copy and works out every answer from that.
+LETTER_NAMES = {
+    "a": ("EY",), "b": ("B", "IY"), "c": ("S", "IY"), "d": ("D", "IY"),
+    "e": ("IY",), "f": ("EH", "F"), "g": ("JH", "IY"), "h": ("EY", "CH"),
+    "i": ("AY",), "j": ("JH", "EY"), "k": ("K", "EY"), "l": ("EH", "L"),
+    "m": ("EH", "M"), "n": ("EH", "N"), "o": ("OW",), "p": ("P", "IY"),
+    "q": ("K", "Y", "UW"), "r": ("AA", "R"), "s": ("EH", "S"),
+    "t": ("T", "IY"), "u": ("Y", "UW"), "v": ("V", "IY"),
+    "w": ("D", "AH", "B", "AH", "L", "Y", "UW"), "x": ("EH", "K", "S"),
+    "y": ("W", "AY"), "z": ("Z", "IY"),
+}
+LETTER_NAME = 3
+#: What the second letter of `mc` costs when it spells the vowel no letter
+#: of Mc spells, alone or with the k sound after it. Checked by section 9.
+MC_VOWEL = 2
+
 #: Consonant letter -> the consonant sounds it can spell on its own.
+#: Set by judgement, not derived from data. No check reaches a single entry;
+#: section 4's count of words that do not line up is what a wrong one moves.
 CONSONANT_SOUNDS = {
     "b": {"B"},
     "c": {"K", "S", "CH", "SH"},
@@ -54,11 +131,12 @@ CONSONANT_SOUNDS = {
     "t": {"T", "CH", "SH", "TH", "DH", "D"},
     "v": {"V", "F"},
     "w": {"W", "V"},
-    "x": {"Z", "K"},
+    "x": {"Z", "K", "SH", "ZH"},
     "z": {"Z", "S", "ZH"},
 }
 
-#: Vowel letter -> the consonant sounds it can spell (`queen`, `onion`, `yes`).
+#: Vowel letter -> the consonant sounds it can spell (`queen`, `onion`, `yes`),
+#: with the cost. Set by judgement, not derived from data.
 VOWEL_LETTER_GLIDES = {
     "u": {"W": 0},
     "y": {"Y": 0},
@@ -70,6 +148,7 @@ VOWEL_LETTER_GLIDES = {
 #: Letter -> the pairs of sounds it can spell at once, with the cost.
 #: A vowel sound is written `V` here; a syllabic consonant is a weak vowel
 #: followed by the consonant itself (`rhythm`, `bottle`, `didn't`).
+#: Set by judgement, not derived from data.
 TWO_SOUNDS = {
     "x": {("K", "S"): 0, ("G", "Z"): 0, ("K", "SH"): 5, ("G", "ZH"): 5},
     "u": {("Y", "V"): 3, ("V", "W"): 5},
@@ -82,6 +161,8 @@ TWO_SOUNDS = {
     "z": {("T", "S"): 0},
 }
 
+# The three numbers below, like every cost in `_silent_cost`, were set by
+# judgement and not derived from data.
 MISMATCH = 40           # a letter standing for a sound it cannot spell
 NO_LETTER = 50          # a sound no letter stands for
 #: Above this cost per letter the reading is not trusted.
@@ -98,16 +179,22 @@ def letters_of(word):
     return "".join(c for c in str(word).lower() if c.isalpha())
 
 
-def _silent_cost(w, i):
-    """What it costs for letter `i` of `w` to spell no sound."""
+def _silent_cost(w, i, before=None, after=None):
+    """What it costs for letter `i` of `w` to spell no sound.
+
+    `before` is the sound placed last and `after` the sound to be placed
+    next, None at either end. Every number here was set by judgement."""
     ch = w[i]
     prev = w[i - 1] if i else ""
     nxt = w[i + 1] if i + 1 < len(w) else ""
     if ch in VOWEL_LETTERS:
         if prev in VOWEL_LETTERS:
             return 3              # a later letter of a group: grEAt
-        if ch == "u" and prev in ("g", "q") and nxt in VOWEL_LETTERS:
-            return 1              # gUess, gUide
+        if (ch == "u" and prev in ("g", "q") and nxt in VOWEL_LETTERS
+                and after not in ("Y", "W")):
+            # gUess, gUide. Not when the next sound is the one the u itself
+            # spells: in arGUe the u is that sound and the e is the silent one.
+            return 1
         if ch == "e":
             return 5              # nicEly, placE
         if nxt in VOWEL_LETTERS:
@@ -117,8 +204,12 @@ def _silent_cost(w, i):
         return 1                  # a doubled consonant
     if ch == "h":
         return 3
-    if ch == "w" and prev in VOWEL_LETTERS:
-        return 2                  # loW, floWer
+    if (ch == "w" and prev in VOWEL_LETTERS and before is not None
+            and is_vowel_sound(before)):
+        # loW, floWer: the vowel before it holds the w. Not when no vowel has
+        # been placed there yet (viEWed: the vowel is still to come, and it
+        # belongs to the e before the w, not to the e of -ed).
+        return 2
     if ch == "r" and prev in VOWEL_LETTERS:
         return 4                  # hER, where the vowel sound holds the r
     if ch == "g" and nxt in ("h", "n"):
@@ -132,11 +223,18 @@ def _silent_cost(w, i):
     return 10
 
 
-def _one_cost(ch, phone):
-    """What it costs for letter `ch` to spell the single sound `phone`."""
+def _one_cost(ch, phone, first_of_group=False):
+    """What it costs for letter `ch` to spell the single sound `phone`.
+
+    `first_of_group`: the letter after `ch` is a vowel letter."""
     vowel = is_vowel_sound(phone)
     if ch in VOWEL_LETTERS:
         if vowel:
+            bare = phone.rstrip("012")
+            if bare not in VOWEL_LETTER_SOUNDS[ch]:
+                return ODD_VOWEL
+            if first_of_group and bare not in FIRST_OF_GROUP_SOUNDS[ch]:
+                return ODD_FIRST
             return 0
         return VOWEL_LETTER_GLIDES.get(ch, {}).get(phone, MISMATCH)
     if vowel:
@@ -156,9 +254,21 @@ def align(word, phones):
     """-> [(letter index, first sound index, sounds spelled)] or None.
 
     One entry per letter of `letters_of(word)`, in order. `sounds spelled` is
-    0, 1 or 2. None when the word has no letters or no sounds, or when the
-    cheapest reading costs more than `MAX_COST_PER_LETTER` a letter.
+    0, 1 or 2, or the length of the letter's own name where the word lines up
+    only as letters named aloud. None when the word has no letters or no
+    sounds, or when the cheapest reading costs more than
+    `MAX_COST_PER_LETTER` a letter.
     """
+    rows = _align(word, phones, False)
+    if rows is None:
+        # Only a word that does not line up as a word is tried as letters
+        # named aloud, so no word that lined up before is read another way.
+        rows = _align(word, phones, True)
+    return rows
+
+
+def _align(word, phones, names):
+    """`align`, with a letter also allowed to spell its own name if `names`."""
     w = letters_of(word)
     phones = list(phones or ())
     n, m = len(w), len(phones)
@@ -188,15 +298,35 @@ def align(word, phones):
             if i == n:
                 continue
             ch = w[i]
-            offer(i + 1, j, (cost + _silent_cost(w, i), where), (i, j, 0))
+            offer(i + 1, j,
+                  (cost + _silent_cost(w, i, phones[j - 1] if j else None,
+                                       phones[j] if j < m else None), where),
+                  (i, j, 0))
             if j < m:
                 offer(i + 1, j + 1,
-                      (cost + _one_cost(ch, phones[j]), where + i), (i, j, 1))
+                      (cost + _one_cost(ch, phones[j], i + 1 < n
+                                        and w[i + 1] in VOWEL_LETTERS),
+                       where + i), (i, j, 1))
             if j + 1 < m:
                 two = _two_cost(ch, phones[j], phones[j + 1])
                 if two is not None:
                     offer(i + 1, j + 2, (cost + two, where + 2 * i),
                           (i, j, 2))
+            if (i == 1 and w[:2] == "mc" and j < m
+                    and is_vowel_sound(phones[j])):
+                # The vowel of Mc, which no letter spells: the c takes it,
+                # alone (the next c or k has the k sound) or with that sound.
+                offer(i + 1, j + 1, (cost + MC_VOWEL, where + i), (i, j, 1))
+                if j + 1 < m and phones[j + 1] == "K":
+                    offer(i + 1, j + 2, (cost + MC_VOWEL, where + 2 * i),
+                          (i, j, 2))
+            if names:
+                name = LETTER_NAMES.get(ch)
+                if name and tuple(p.rstrip("012") for p
+                                  in phones[j:j + len(name)]) == name:
+                    offer(i + 1, j + len(name),
+                          (cost + LETTER_NAME, where + len(name) * i),
+                          (i, j, len(name)))
     if best[n][m] is None or best[n][m][0] > MAX_COST_PER_LETTER * n:
         return None
     out, i, j = [], n, m
