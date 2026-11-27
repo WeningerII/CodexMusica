@@ -50,6 +50,19 @@ vowel letter does spell. Measured on the dictionary's 117,493 words: those
 that do not line up went from 835 to 95, and the words the first check flags
 from 416 to 81.
 
+REVISED AGAIN 2026-11-27, after review. The revision above read the first
+letter of a two-letter vowel as silent wherever that letter, alone, does not
+spell the sound, and so cut seventeen words one letter late: `quay` at `y`,
+`caesar` at `esar`, `lingerie` at `e`. Review read the moved words one by
+one and found them. PAIR_SOUNDS and FINAL_PAIR_SOUNDS below name the pairs
+that spell one vowel. Measured on the dictionary: 100 words start a vowel
+one letter earlier (65 of them at the vowel the ending is cut at, 35 at an
+unstressed one, as in `monday`), and no other word moves. The first check
+flags 82 words, one more than before: `goette` against `joette`, each cut
+right. Three of the seventeen stay wrong on purpose and are declared by name
+in section 10 of the test file: `yeoman`, `seoul`, `yeah`. That section is
+the one part of the evidence that was judged word by word.
+
 Run the checks:  python3 quality/test_letter_sound.py
 """
 
@@ -89,6 +102,31 @@ FIRST_OF_GROUP_SOUNDS = {
     "y": {"AY"},
 }
 ODD_FIRST = 4
+
+#: Two vowel letters -> the vowel sounds the PAIR spells although its first
+#: letter, read alone, does not (cAEsar, phOEbe, quAY). Where the pair starts
+#: its run of vowel letters, the first letter takes the sound at no cost and
+#: the second is silent at no cost, so the pair is cut at its first letter.
+#: Without this the first letter was read as silent and the cut fell on the
+#: second (`caesar` at `esar`, `quay` at `y`).
+#: Set by judgement, not derived from data; checked by section 10 of the test
+#: file. Not here, and declared there: `eo` and `ea`, which spell one vowel in
+#: `yeoman`, `seoul` and `yeah` but are far more often two letters of two
+#: words, or a marked consonant and a vowel (`homeowner`, `george`,
+#: `pineapple`).
+PAIR_SOUNDS = {
+    "ae": {"IY"},
+    "oe": {"IY", "EH"},
+    "ay": {"IY"},
+    "ai": {"IY"},
+}
+
+#: The same, for a pair that is the word's last two letters only (lingerIE).
+#: Earlier in a word the i of `ie` is more often a mark on the consonant
+#: before it and the e the vowel (`sieja`).
+FINAL_PAIR_SOUNDS = {
+    "ie": {"EY"},
+}
 
 #: Letter -> the sounds of its name, said aloud. Used only for a word that
 #: does not line up without it, at LETTER_NAME a letter.
@@ -179,6 +217,24 @@ def letters_of(word):
     return "".join(c for c in str(word).lower() if c.isalpha())
 
 
+def _pair_at(w, i):
+    """The sounds the two letters at `i` spell together, if they are a listed
+    pair that starts its run of vowel letters; else nothing.
+
+    A u after q or g is taken as part of the consonant (quAY), and so is a
+    y that begins the word (yAEger). A pair inside a longer run is left to
+    the ordinary reading: in `gooey` the second o belongs to the first, and
+    `oe` is not a pair there."""
+    if i and w[i - 1] in VOWEL_LETTERS and not (
+            (w[i - 1] == "u" and i >= 2 and w[i - 2] in ("g", "q"))
+            or (w[i - 1] == "y" and i == 1)):
+        return ()
+    pair = w[i:i + 2]
+    if i + 2 == len(w) and pair in FINAL_PAIR_SOUNDS:
+        return FINAL_PAIR_SOUNDS[pair]
+    return PAIR_SOUNDS.get(pair, ())
+
+
 def _silent_cost(w, i, before=None, after=None):
     """What it costs for letter `i` of `w` to spell no sound.
 
@@ -188,6 +244,12 @@ def _silent_cost(w, i, before=None, after=None):
     prev = w[i - 1] if i else ""
     nxt = w[i + 1] if i + 1 < len(w) else ""
     if ch in VOWEL_LETTERS:
+        if (i and before is not None and is_vowel_sound(before)
+                and before.rstrip("012") in _pair_at(w, i - 1)):
+            # The second letter of a pair that has just spelled its sound
+            # (caEsar): it belongs to the pair, so it must not be the cheaper
+            # home of the NEXT vowel (archaEology is cut at `ology`).
+            return 0
         if prev in VOWEL_LETTERS:
             return 3              # a later letter of a group: grEAt
         if (ch == "u" and prev in ("g", "q") and nxt in VOWEL_LETTERS
@@ -223,14 +285,17 @@ def _silent_cost(w, i, before=None, after=None):
     return 10
 
 
-def _one_cost(ch, phone, first_of_group=False):
+def _one_cost(ch, phone, first_of_group=False, pair=()):
     """What it costs for letter `ch` to spell the single sound `phone`.
 
-    `first_of_group`: the letter after `ch` is a vowel letter."""
+    `first_of_group`: the letter after `ch` is a vowel letter. `pair`: the
+    sounds `ch` and that next letter spell together (`_pair_at`)."""
     vowel = is_vowel_sound(phone)
     if ch in VOWEL_LETTERS:
         if vowel:
             bare = phone.rstrip("012")
+            if bare in pair:
+                return 0
             if bare not in VOWEL_LETTER_SOUNDS[ch]:
                 return ODD_VOWEL
             if first_of_group and bare not in FIRST_OF_GROUP_SOUNDS[ch]:
@@ -305,7 +370,8 @@ def _align(word, phones, names):
             if j < m:
                 offer(i + 1, j + 1,
                       (cost + _one_cost(ch, phones[j], i + 1 < n
-                                        and w[i + 1] in VOWEL_LETTERS),
+                                        and w[i + 1] in VOWEL_LETTERS,
+                                        _pair_at(w, i)),
                        where + i), (i, j, 1))
             if j + 1 < m:
                 two = _two_cost(ch, phones[j], phones[j + 1])

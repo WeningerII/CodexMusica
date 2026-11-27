@@ -196,7 +196,9 @@ INSIDE = ("the join falls inside letters that spell one sound together, so "
 #: Section 6. (sounds from the stressed vowel on, shorter key, longer key)
 #: -> (how many words keyed the shorter way end in the longer key's letters,
 #: why). Declared 2026-11-27 from the run itself; before the tables were
-#: improved the same search found 111 such rows covering 416 words.
+#: improved the same search found 111 such rows covering 416 words. One row
+#: was added the same day with section 10's pairs (`ette` / `oette`): `goette`
+#: spells one vowel with its `oe` and `joette` two, so each is cut right.
 ALIKE = {
     ("EH L OW", "ello", "iello"): (23, THREE),
     ("EY SH AH N Z", "ations", "uations"): (8, UNREAD),
@@ -231,6 +233,7 @@ ALIKE = {
     ("EH T IY", "etti", "ietti"): (1, THREE),
     ("AA R M Z", "arms", "earms"): (1, JOIN),
     ("UH R IY", "uri", "ouri"): (1, BOTH),
+    ("EH T", "ette", "oette"): (1, BOTH),
 }
 
 #: Section 7. (the shorter word, the longer word that starts with it) -> why
@@ -633,9 +636,9 @@ def test_inside_a_longer_word(walked):
     same_set(f"at the end: the rows broken at a stressed vowel are the "
              f"{len(JOINED)} declared ones (found {len(join_bad)})",
              join_bad, JOINED)
-    check(f"at the start: at most 41 more rows are broken only at an "
+    check(f"at the start: at most 40 more rows are broken only at an "
           f"unstressed vowel (found {pre_weak}; a ceiling, not a list)",
-          pre_weak <= 41)
+          pre_weak <= 40)
     check(f"at the end: at most 42 more rows are broken only at an "
           f"unstressed vowel (found {join_weak}; a ceiling, not a list)",
           join_weak <= 42)
