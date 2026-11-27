@@ -162,23 +162,43 @@ CERTIFY_ATTEMPT_CAP = 40
 #: 40 words (the attempt cap), IY-Z 36, EY 30, UW 27, OW 24, UW-Z 20.
 #: Measured apart: the anchor alone takes the 20-class tier ~~82~~ -> 11, the
 #: letter line-up alone ~~82~~ -> 80.
+#: RE-MEASURED 2026-11-27, THE LETTER LINE-UP WAS IMPROVED (same finding).
+#: `quality/letter_sound.py` now reads a word that lines up no other way as
+#: its letters named aloud, and its vowel tables say what a vowel letter
+#: spells. 249 of the population's 39,969 words change spelling class: 97
+#: said as letter names, 138 by the vowel tables (`build` ~~uild~~ -> ild,
+#: `buy` ~~uy~~ -> y), 14 others. A word said as letter names had the old
+#: form's key, the whole word, so `tv`, `mtv` and `cctv` were three classes
+#: and `cd`, `dvd` and `phd` three more; each set is one class now, the last
+#: letter. 82 of the 12,381 families change class count, every one down: IY
+#: ~~65~~ -> 21, IY-Z ~~37~~ -> 25, EY ~~30~~ -> 22, UW ~~27~~ -> 21, OW
+#: ~~24~~ -> 21, EH-S ~~18~~ -> 6. The same six families hold 20 classes and
+#: were CONSTRUCTED afresh: IY-Z 25 words, EY 22, IY 21, OW 21, UW-Z 21,
+#: UW 20. None is bounded by the attempt cap any longer.
 ADOPTED = {
     "population": 39969,
     "families": 12381,             # ~~12387~~ 2026-10-30
     # ~~{2: 2817, 5: 593, 8: 272, 12: 162, 16: 106, 20: 81}~~ 2026-10-30
     # REPINNED 2026-11-22 ~~{2: 2813, 5: 591, 8: 271, 12: 163, 16: 106,
     # 20: 82}~~: the corrected spelling class (finding 17, above).
-    "chain_hi_at_least": {2: 2445, 5: 281, 8: 69, 12: 23, 16: 8,
+    # REPINNED 2026-11-27 ~~{2: 2445, 5: 281, 8: 69, 12: 23, 16: 8,
+    # 20: 6}~~: words said as letter names share a class by their last
+    # letter (the note above).
+    "chain_hi_at_least": {2: 2425, 5: 268, 8: 62, 12: 18, 16: 7,
                           20: 6},
     # ~~81~~ 2026-10-30 (IA-R joins). REPINNED 2026-11-22 ~~82~~: six
     # families still hold 20 spelling classes under the corrected key.
     "certified": 6,
     # REPINNED 2026-09-23 ~~22~~ ~~38~~ (N-relation). REPINNED 2026-11-22
     # ~~39~~: IY's 40-word witness, constructed under the corrected key.
-    "max_chain_lo": 40,
+    # REPINNED 2026-11-27 ~~40~~: that witness held `tv`, `cctv` and `mtv`,
+    # and seven words ending in the letter d named aloud, which are one
+    # spelled ending each. IY has 21 classes now; IY-Z's 25 is the deepest.
+    "max_chain_lo": 25,
     # ~~"IY"~~ ~~"EY"~~ ~~"EH-R"~~ 2026-10-30. REPINNED 2026-11-22
     # ~~"EA-R"~~: EA-R has 12 spelling classes now and is below the floor.
-    "max_chain_lo_family": "IY",
+    # REPINNED 2026-11-27 ~~"IY"~~: see `max_chain_lo`.
+    "max_chain_lo_family": "IY-Z",
 }
 
 #: Families the per-push crown re-certifies (test_capacity §3) — the
@@ -232,7 +252,19 @@ CHECK_SAMPLE = ("IY", "IY-Z", "EY", "UW", "OW", "UW-Z")
 #: the same from the rhyming vowel on. The 40 is IY's witness, constructed
 #: under the corrected key, and 40 is `CERTIFY_ATTEMPT_CAP`: IY has 65
 #: classes, so this figure is bounded by the attempt, not by the family.
-ADOPTED_MAX_GROUP = 40
+#: REPINNED 2026-11-27 ~~40~~ -> 25 (the letter line-up improved, same
+#: finding; see ADOPTED above). IY's 40 words included `tv`, `cctv` and
+#: `mtv` together, and `cd`, `dvd`, `nypd`, `lapd`, `phd`, `lsd` and `ptsd`
+#: together: words said as their letters' names, which the old key filed one
+#: class each and which end in one spelled letter. Under the improved key IY
+#: has 21 classes. The 25 is IY-Z's witness, and IY-Z has 25 classes, so the
+#: figure is the family's own ceiling and not an attempt's.
+#: WHO READS IT, checked on that date: `check()` below, `verify_capacity.py`
+#: and `test_capacity_receipt.py`. `plan.py` does not, whatever the notes
+#: above and in `validate_rows` say: it sets no group-size limit unless the
+#: writer declares one. So this repin moves a published measurement and the
+#: `capacity` verb's figures, and no plan.
+ADOPTED_MAX_GROUP = 25
 
 
 def _rime_key(phones):
