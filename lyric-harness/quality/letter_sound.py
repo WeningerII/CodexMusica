@@ -28,7 +28,8 @@ Every cost is a whole number, so two readings tie exactly or not at all.
 
 A word whose cheapest reading is implausible (an abbreviation said as its
 letters' names or read as its full word, a numeral spelled in sounds) returns
-None, and the caller falls back to the old form.
+None, and the caller falls back: to the old form, or, for a word said as its
+letters' names, to a key of the word's own (below).
 
 WHERE THE TABLES COME FROM. Every table and every cost below was SET BY
 JUDGEMENT, not derived from data: written by reading the dictionary's own
@@ -62,15 +63,19 @@ of the seventeen stay wrong on purpose and are declared by name in section
 of the evidence that was judged word by word.
 
 TWO DECISIONS OF THE OWNER, 2026-11-27. The rhyming pairs each choice would
-stop or allow were put to him that day, and both answers keep what the ban
-did before finding 17 was fixed. Both are about the ending, so both live in
-`spelled_from`; `align` and `vowel_starts` say what they said without them.
+stop or allow were put to him that day. Both are about the ending, so both
+live in `spelled_from`; `align` and `vowel_starts` say what they said
+without them.
 
-  * A word said as its letters' names is left alone (`tv` and `mtv` stay two
-    endings). No letter is lined up with its own name, so almost all of
-    these words do not line up; `spelled_from` gives the rest no ending
-    either (`aol`, `eu`, `iou`). 214 dictionary words, section 8 of the test
-    file. The ban's key for each is the old form's.
+  * A word said as its letters' names has no ending here (`tv`, `fbi`). No
+    letter is lined up with its own name, so almost all of these words do
+    not line up; `spelled_from` gives the rest no ending either (`aol`,
+    `eu`, `iou`). 214 dictionary words, section 8 of the test file. The
+    ban's key for each is the word's own letters in capitals
+    (`Reviser._spelled_rime`), which no other word shares: a pair with such
+    a word is never refused. ~~The ban's key for each is the old form's~~
+    was his first answer; shown that it left `fbi` and `alibi` one ending,
+    he chose "Never refuse these pairs" the same evening.
   * A silent u belongs to the ending (`guide` and `side`, `buy` and `my`
     stay two endings). Where the letter before the ending's vowel is a u
     that spells no sound and follows a consonant letter, the ending starts
@@ -455,9 +460,10 @@ def spelled_from(word, phones, vowel_from_end):
     TWO DECISIONS OF THE OWNER, 2026-11-27, both about the ending and neither
     about the line-up (`align` and `vowel_starts` are not changed by them).
 
-    A word said as its letters' names is left alone: None, so the caller
-    falls back to the old form, as for a word that does not line up. Almost
-    all of them do not line up anyway (`tv`); the few that happen to (`aol`,
+    A word said as its letters' names has no ending: None, as for a word
+    that does not line up. The ban asks `said_as_letters` first and gives
+    such a word a key of its own, so no pair with it is refused. Almost all
+    of them do not line up anyway (`tv`); the few that happen to (`aol`,
     `eu`, `iou`, `url`) would otherwise end in their last letter and meet
     every word that ends in it.
 

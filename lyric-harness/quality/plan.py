@@ -7763,10 +7763,20 @@ def _limit_same_spelled_ending(plan):
     # vowel, main stress or lighter (`Reviser._spelled_rime`), and the old
     # words read as the main stress alone, so a pair that shares a lighter
     # last syllable looked allowed and was then rejected.
+    # REWORDED AGAIN before that wording reached main (the owner's decisions
+    # of the same evening): ~~"(the same word, or two words that sound
+    # exactly alike, is never caught)"~~. That named whole words that sound
+    # alike and nothing else, while the ban also leaves alone every pair
+    # that sounds the same from the start of the stressed syllable (one word
+    # inside another, or two longer words: 41,226 pairs among the common
+    # words, which the owner decided stay allowed) and, by his decision,
+    # every pair with a word said letter by letter. A writer told those were
+    # stopped lost rhymes the grader accepts.
     return ("two different paired words whose endings sound alike are also "
             "spelled the same from the last stressed vowel on, main stress "
-            "or lighter (the same word, or two words that sound exactly "
-            "alike, is never caught)")
+            "or lighter (never caught: the same word, two words that sound "
+            "the same from the start of that vowel's syllable, or a pair "
+            "with a word said letter by letter)")
 
 
 def _limit_common_partner(plan):

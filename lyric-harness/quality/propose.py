@@ -274,14 +274,18 @@ WRITING_BAN_ROW = list(VERIFY_REJECTIONS).index("writing_ban") + 1
 #: sentence says ~~"from the stressed vowel on"~~ "from the last stressed
 #: vowel on, main stress or lighter", with the planner's copy. The change
 #: moves every question's bytes, so it has its own frozen undo
-#: (`lyric_harness._legacy_ban_ending`).
+#: (`lyric_harness._legacy_ban_ending`). The words in brackets were reworded
+#: the same evening, before the change reached main, with the planner's copy
+#: (what is never caught: `plan._limit_same_spelled_ending` says why); the
+#: one undo covers both.
 WRITING_BAN_PARTNERS = 3
 WRITING_BAN_RULES = {
     "HOMEOTELEUTON": (
         "two different paired words whose endings sound alike are also "
         "spelled the same from the last stressed vowel on, main stress or "
-        "lighter (the same word, or two words that sound exactly alike, is "
-        "never caught)"),
+        "lighter (never caught: the same word, two words that sound the "
+        "same from the start of that vowel's syllable, or a pair with a "
+        "word said letter by letter)"),
     "MODAL_RHYME": (
         f"two paired words whose endings sound alike, where one is among "
         f"the {WRITING_BAN_PARTNERS} or fewer differently spelled partners "

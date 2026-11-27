@@ -11053,6 +11053,13 @@ def _legacy_ban_partners(kind, prompt):
 #: so the line told a writer such a pair was allowed, and the grader then
 #: rejected it. `quality/propose.py` prints the new line. Both FROZEN as
 #: `_BAN_DEFINITIONS_1121` is, which keeps the old one.
+#: The new line's bracket was reworded the same evening, BEFORE the change
+#: reached main, so no held run carries the line as first reworded and the
+#: one undo below covers the whole change: it now lists what is never caught
+#: as the ban has it (the owner's decisions of 27 Nov 2026 on pairs that
+#: sound the same from the start of the stressed syllable, and on a word
+#: said letter by letter). ~~"(the same word, or two words that sound
+#: exactly alike, is never caught)"~~ stays in the old line, which is frozen.
 _BAN_ENDING_LINE_1121 = (
     "    HOMEOTELEUTON: two different paired words whose endings sound alike "
     "are also spelled the same from the stressed vowel on (the same word, or "
@@ -11060,8 +11067,9 @@ _BAN_ENDING_LINE_1121 = (
 _BAN_ENDING_LINE_1127 = (
     "    HOMEOTELEUTON: two different paired words whose endings sound alike "
     "are also spelled the same from the last stressed vowel on, main stress "
-    "or lighter (the same word, or two words that sound exactly alike, is "
-    "never caught).")
+    "or lighter (never caught: the same word, two words that sound the same "
+    "from the start of that vowel's syllable, or a pair with a word said "
+    "letter by letter).")
 
 
 def _legacy_ban_ending(kind, prompt):
@@ -13488,10 +13496,27 @@ def main():
                   f"{sum(len(v) for v in classes.values())} word(s), "
                   f"{len(classes)} spelling class(es) = chain_hi "
                   f"{len(classes)}")
-            print(f"  its class (-{mine}): "
-                  f"{', '.join(mates[:12])}{'…' if len(mates) > 12 else ''}"
-                  f" — ALL tier-1 banned against {word!r} "
-                  f"(HOMEOTELEUTON: same spelled ending)")
+            if mine != mine.lower():
+                # A word said as its letters' names: its key is its own
+                # letters in capitals (`Reviser._spelled_rime`), so it is a
+                # class of one and the line below would name the word as
+                # banned against itself.
+                print(f"  its class: {word!r} alone. It is said letter by "
+                      f"letter, so no pair with it is tier-1 banned "
+                      f"(HOMEOTELEUTON: same spelled ending)")
+            else:
+                # ~~"ALL tier-1 banned against"~~ CORRECTED 2026-11-27: the
+                # class of `night` lists `tonight` and `midnight`, which the
+                # ban never catches (they sound the same from the start of
+                # the stressed syllable; the owner decided that day that
+                # such pairs stay allowed).
+                print(f"  its class (-{mine}): "
+                      f"{', '.join(mates[:12])}"
+                      f"{'…' if len(mates) > 12 else ''}"
+                      f" — tier-1 banned against {word!r} "
+                      f"(HOMEOTELEUTON: same spelled ending), except a "
+                      f"word that sounds the same as it from the start of "
+                      f"the stressed syllable")
             if row and row["certified"]:
                 print(f"  certified chain_lo {row['chain_lo']} — a "
                       f"witness clique the grader accepted:")

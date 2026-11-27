@@ -4437,6 +4437,15 @@ class Reviser:
         # ban stays for different-sounding words on one spelled ending, but a
         # word rhyming with itself (returned above) or with a homophone
         # (knight/night, read as RIME_RICHE) is identical rhyme.
+        # WIDER THAN HOMOPHONES, AND MEANT (owner's decisions, 2026-11-27).
+        # RIME_RICHE is every pair that sounds the same from the start of the
+        # last stressed syllable: one word inside the other (day/today,
+        # ground/playground) and two longer words (location/vacation,
+        # inside/outside). Among the rhyming pairs of the common words that
+        # is 6,622 pairs of the first kind and 34,604 of the second, all on
+        # one spelled ending. Shown both with their counts, the owner decided
+        # both stay allowed. The sentence writers are shown lists them
+        # (`plan._limit_same_spelled_ending`).
         if ri and "RIME_RICHE" not in v["relations"]:
             return Finding(
                 "HOMEOTELEUTON", "note",
@@ -6235,7 +6244,19 @@ class Reviser:
         would merge the whole feminine -er space into one banned class, the
         "closing rhyme classes" the owner ruled out. An OOV word falls back
         to the bare form, and a word whose letters do not line up with its
-        sounds (an initialism) to the counted form used before."""
+        sounds to the counted form used before.
+
+        A WORD SAID AS ITS LETTERS' NAMES (`tv`, `fbi`, `tvs`) HAS A KEY OF
+        ITS OWN: its letters in capitals. The owner's decision, 2026-11-27
+        ("Never refuse these pairs"): a pair with such a word in it is never
+        refused by this ban. Every other key is in small letters, so no word
+        shares this one, and every reader of the key agrees without being
+        told: the ban, the search that may not offer what the ban refuses,
+        and the capacity table's classes. ~~the counted form used before~~
+        (his first answer the same evening): it cut `fbi` at `i`, the ending
+        of `hi` and `alibi`. The whole word in small letters would not do
+        either: `eu` would meet `bleu`. The word's FIRST reading decides, as
+        it decides the ending of every other word."""
         # A PURE FUNCTION OF (word, lexicon), asked 2.1 M times per warm fold
         # by `_rank_field` over every candidate of every field (M-217's
         # remainder, lever 3): remembered per lexicon identity for the
@@ -6268,6 +6289,8 @@ class Reviser:
         if anchor is None:
             anchor = len(vowels) - 1
         from_end = len(vowels) - anchor
+        if _LS.said_as_letters(word, phones):
+            return _LS.letters_of(word).upper()
         ending = _LS.spelled_from(word, phones, from_end)
         if ending is None:
             return spelled_rime(word, stress_from_end=from_end)
