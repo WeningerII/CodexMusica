@@ -26,29 +26,27 @@ their letters are found.
 
 Every cost is a whole number, so two readings tie exactly or not at all.
 
-A word that does not line up that way is tried once more with one thing
-added: a letter may also spell its own name (`tv`, `ok`). A word whose
-cheapest reading is still implausible (an abbreviation read as its full word,
-a numeral spelled in sounds) returns None, and the caller falls back to the
-old form.
+A word whose cheapest reading is implausible (an abbreviation said as its
+letters' names or read as its full word, a numeral spelled in sounds) returns
+None, and the caller falls back to the old form.
 
 WHERE THE TABLES COME FROM. Every table and every cost below was SET BY
 JUDGEMENT, not derived from data: written by reading the dictionary's own
 entries, then changed until the checks in `quality/test_letter_sound.py`
 came out as they stand. Those checks need no judge (words that end alike and
 sound alike are cut alike; a word inside a longer word keeps its vowels on
-its own letters; a spelled-out word puts each vowel on the letter whose name
-holds it; a name in Mc keeps the inner word's cut), and each lists by name
-the words that still break it, with the reason. They are the only evidence
-for the tables. A table entry that no check reaches is a guess.
+its own letters; a name in Mc keeps the inner word's cut), and each lists by
+name the words that still break it, with the reason. They are the only
+evidence for the tables. A table entry that no check reaches is a guess.
 
 REVISED 2026-11-27. Before, any vowel letter could spell any vowel sound at
 no cost, so a vowel sound sat on the first letter of a run of vowel letters
 even when that letter could not spell it: `takeover` was cut at `eover`,
 `buyout` at `yout`, `built` at `uilt`. The two vowel tables below say what a
 vowel letter does spell. Measured on the dictionary's 117,493 words: those
-that do not line up went from 835 to 95, and the words the first check flags
-from 416 to 81.
+that do not line up went from 835 to 354, and the words the first check
+flags from 416 to 75, not counting the 177 that the owner's two decisions
+below bring.
 
 REVISED AGAIN 2026-11-27, after review. The revision above read the first
 letter of a two-letter vowel as silent wherever that letter, alone, does not
@@ -58,10 +56,25 @@ one and found them. PAIR_SOUNDS and FINAL_PAIR_SOUNDS below name the pairs
 that spell one vowel. Measured on the dictionary: 100 words start a vowel
 one letter earlier (65 of them at the vowel the ending is cut at, 35 at an
 unstressed one, as in `monday`), and no other word moves. The first check
-flags 82 words, one more than before: `goette` against `joette`, each cut
-right. Three of the seventeen stay wrong on purpose and are declared by name
-in section 10 of the test file: `yeoman`, `seoul`, `yeah`. That section is
-the one part of the evidence that was judged word by word.
+flags one word more for it: `goette` against `joette`, each cut right. Three
+of the seventeen stay wrong on purpose and are declared by name in section
+10 of the test file: `yeoman`, `seoul`, `yeah`. That section is the one part
+of the evidence that was judged word by word.
+
+TWO DECISIONS OF THE OWNER, 2026-11-27. The rhyming pairs each choice would
+stop or allow were put to him that day, and both answers keep what the ban
+did before finding 17 was fixed. Both are about the ending, so both live in
+`spelled_from`; `align` and `vowel_starts` say what they said without them.
+
+  * A word said as its letters' names is left alone (`tv` and `mtv` stay two
+    endings). No letter is lined up with its own name, so almost all of
+    these words do not line up; `spelled_from` gives the rest no ending
+    either (`aol`, `eu`, `iou`). 214 dictionary words, section 8 of the test
+    file. The ban's key for each is the old form's.
+  * A silent u belongs to the ending (`guide` and `side`, `buy` and `my`
+    stay two endings). Where the letter before the ending's vowel is a u
+    that spells no sound and follows a consonant letter, the ending starts
+    at the u. 291 dictionary words, section 11 of the test file.
 
 Run the checks:  python3 quality/test_letter_sound.py
 """
@@ -128,10 +141,9 @@ FINAL_PAIR_SOUNDS = {
     "ie": {"EY"},
 }
 
-#: Letter -> the sounds of its name, said aloud. Used only for a word that
-#: does not line up without it, at LETTER_NAME a letter.
-#: Set by judgement; checked by section 8 of the test file, which holds its
-#: own copy and works out every answer from that.
+#: Letter -> the sounds of its name, said aloud. Used by `said_as_letters`
+#: alone: no letter is ever lined up with its name.
+#: Checked by section 8 of the test file, which holds its own copy.
 LETTER_NAMES = {
     "a": ("EY",), "b": ("B", "IY"), "c": ("S", "IY"), "d": ("D", "IY"),
     "e": ("IY",), "f": ("EH", "F"), "g": ("JH", "IY"), "h": ("EY", "CH"),
@@ -142,7 +154,6 @@ LETTER_NAMES = {
     "w": ("D", "AH", "B", "AH", "L", "Y", "UW"), "x": ("EH", "K", "S"),
     "y": ("W", "AY"), "z": ("Z", "IY"),
 }
-LETTER_NAME = 3
 #: What the second letter of `mc` costs when it spells the vowel no letter
 #: of Mc spells, alone or with the k sound after it. Checked by section 9.
 MC_VOWEL = 2
@@ -319,21 +330,9 @@ def align(word, phones):
     """-> [(letter index, first sound index, sounds spelled)] or None.
 
     One entry per letter of `letters_of(word)`, in order. `sounds spelled` is
-    0, 1 or 2, or the length of the letter's own name where the word lines up
-    only as letters named aloud. None when the word has no letters or no
-    sounds, or when the cheapest reading costs more than
-    `MAX_COST_PER_LETTER` a letter.
+    0, 1 or 2. None when the word has no letters or no sounds, or when the
+    cheapest reading costs more than `MAX_COST_PER_LETTER` a letter.
     """
-    rows = _align(word, phones, False)
-    if rows is None:
-        # Only a word that does not line up as a word is tried as letters
-        # named aloud, so no word that lined up before is read another way.
-        rows = _align(word, phones, True)
-    return rows
-
-
-def _align(word, phones, names):
-    """`align`, with a letter also allowed to spell its own name if `names`."""
     w = letters_of(word)
     phones = list(phones or ())
     n, m = len(w), len(phones)
@@ -386,13 +385,6 @@ def _align(word, phones, names):
                 if j + 1 < m and phones[j + 1] == "K":
                     offer(i + 1, j + 2, (cost + MC_VOWEL, where + 2 * i),
                           (i, j, 2))
-            if names:
-                name = LETTER_NAMES.get(ch)
-                if name and tuple(p.rstrip("012") for p
-                                  in phones[j:j + len(name)]) == name:
-                    offer(i + 1, j + len(name),
-                          (cost + LETTER_NAME, where + len(name) * i),
-                          (i, j, len(name)))
     if best[n][m] is None or best[n][m][0] > MAX_COST_PER_LETTER * n:
         return None
     out, i, j = [], n, m
@@ -411,7 +403,11 @@ def vowel_starts(word, phones):
     One entry per vowel sound of `phones`. None when the word does not line
     up, or when some vowel sound has no letter of its own.
     """
-    rows = align(word, phones)
+    return _starts(align(word, phones), phones)
+
+
+def _starts(rows, phones):
+    """`vowel_starts`, from a line-up already made."""
     if rows is None:
         return None
     start = {}
@@ -428,16 +424,65 @@ def vowel_starts(word, phones):
     return out
 
 
+def said_as_letters(word, phones):
+    """Whether the word is said as its letters' names in order (`tv`, `aol`),
+    alone or before a plural s (`tvs`). A one-letter word is not."""
+    w = letters_of(word)
+    bare = tuple(p.rstrip("012") for p in phones or ())
+
+    def names(letters):
+        out = []
+        for ch in letters:
+            if ch not in LETTER_NAMES:
+                return None
+            out.extend(LETTER_NAMES[ch])
+        return tuple(out)
+
+    if len(w) < 2:
+        return False
+    if names(w) == bare:
+        return True
+    return (len(w) > 2 and w[-1] == "s" and bare[-1:] in (("Z",), ("S",))
+            and names(w[:-1]) == bare[:-1])
+
+
 def spelled_from(word, phones, vowel_from_end):
     """-> the letters of `word` from one of its vowel sounds to the end.
 
     `vowel_from_end` counts vowel SOUNDS from the end, 1 for the last. None
     when the word does not line up, so the caller can fall back.
+
+    TWO DECISIONS OF THE OWNER, 2026-11-27, both about the ending and neither
+    about the line-up (`align` and `vowel_starts` are not changed by them).
+
+    A word said as its letters' names is left alone: None, so the caller
+    falls back to the old form, as for a word that does not line up. Almost
+    all of them do not line up anyway (`tv`); the few that happen to (`aol`,
+    `eu`, `iou`, `url`) would otherwise end in their last letter and meet
+    every word that ends in it.
+
+    A silent u belongs to the ending. Where the letter before that vowel is
+    a u that spells no sound, and the letter before the u is a consonant
+    letter, the ending starts at the u: `guide` is `uide`, `buy` is `uy`,
+    `built` is `uilt`, `bouquet` is `uet`. So `guide` and `side`, `buy` and
+    `my` stay two spelled endings, as they were before finding 17 was fixed.
+    A u that is said is no part of this (`queen` is `een`: its u is the w
+    sound), and neither is a u after a vowel letter (`louise` is `ise`). The
+    vowel of `guide` still starts at its i.
     """
-    starts = vowel_starts(word, phones)
+    phones = list(phones or ())
+    if said_as_letters(word, phones):
+        return None
+    rows = align(word, phones)
+    starts = _starts(rows, phones)
     if not starts:
         return None
     k = max(1, int(vowel_from_end))
     if k > len(starts):
         k = len(starts)
-    return letters_of(word)[starts[-k]:]
+    w = letters_of(word)
+    at = starts[-k]
+    if (at >= 2 and w[at - 1] == "u" and rows[at - 1][2] == 0
+            and w[at - 2] not in VOWEL_LETTERS):
+        at -= 1
+    return w[at:]

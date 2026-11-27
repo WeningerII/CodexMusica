@@ -190,28 +190,22 @@ class WritingRhymeBanTests(unittest.TestCase):
                 self.assertEqual(caught, (a, b) in blocked)
 
     def test_a_word_that_does_not_line_up_keeps_the_old_ending(self):
-        # A word whose letters cannot be lined up with its sounds keeps the
-        # ending counted before finding 17, and never a guess. Such words are
-        # an abbreviation read as the word it stands for (`ltd`, `mr`,
-        # `blvd`), a name English letters do not spell that way (`gorecki`,
-        # `kvamme`), and a word whose dictionary sounds are not its letters'
-        # (`gdp`, given a hard g).
-        # CORRECTED 2026-11-27 (the tables were improved): this comment began
-        # ~~An initialism has sounds no letter spells, so the letters cannot
-        # be lined up with them~~. A word said as its letters' names lines up
-        # now, each letter with its name.
+        # A word the line-up gives no ending keeps the ending counted before
+        # finding 17, and never a guess. Such words are an abbreviation said
+        # as its letters' names (`tv`, `nfl`: the owner's decision of
+        # 2026-11-27 is that these are left alone) or read as the word it
+        # stands for (`ltd`, `mr`, `blvd`), a name English letters do not
+        # spell that way (`gorecki`, `kvamme`), and a word whose dictionary
+        # sounds are not its letters' (`gdp`, given a hard g).
         # REPINNED 2026-11-27 (review of this change): ~~assertEqual(
         # _spelled_rime("tv"), LH.spelled_rime("tv", stress_from_end=1))~~.
         # Both sides are the whole word 'tv', so an ending that fell back to
         # the word unchanged passed, and nothing showed the line-up had
         # refused the word. The test now reads every dictionary word the
         # line-up refuses whose counted ending is shorter than the word
-        # (measured 2026-11-27: 633 of the 835 refused words).
-        # REPINNED 2026-11-27 (the tables were improved, same day): ~~633 of
-        # the 835 refused words~~ -> 64 of the 95 still refused. The premise
-        # below was ~~assertGreater(len(refused), 100)~~, a floor set by
-        # hand. It asks only what it is for now, that there is at least one
-        # such word, so no number is chosen.
+        # (measured 2026-11-27: 157 of the 367 refused words). Its premise
+        # asks only what it is for, that there is at least one such word, so
+        # no number is chosen by hand.
         from quality import letter_sound as LS
         lex = self.writer.lex
 
