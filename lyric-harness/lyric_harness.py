@@ -13496,11 +13496,12 @@ def main():
                   f"{sum(len(v) for v in classes.values())} word(s), "
                   f"{len(classes)} spelling class(es) = chain_hi "
                   f"{len(classes)}")
-            if mine != mine.lower():
+            from quality import letter_sound as _letters
+            if _letters.is_letters_key(mine):
                 # A word said as its letters' names: its key is its own
-                # letters in capitals (`Reviser._spelled_rime`), so it is a
-                # class of one and the line below would name the word as
-                # banned against itself.
+                # (`letter_sound.letters_key`), so it is a class of one and
+                # the line below would name the word as banned against
+                # itself.
                 print(f"  its class: {word!r} alone. It is said letter by "
                       f"letter, so no pair with it is tier-1 banned "
                       f"(HOMEOTELEUTON: same spelled ending)")

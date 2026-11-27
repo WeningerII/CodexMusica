@@ -90,8 +90,8 @@ is cut at `out`) and names the letter pairs that spell one vowel (`caesar`
 is cut at `aesar`). Two cases were put to the owner that day with the pairs
 each choice would stop or allow. A pair with a word said as its letters'
 names in it is never stopped by the same-spelled-ending ban, so each such
-word is a class of its own: its key is its own letters in capitals, which
-no other word's key can equal (section 8 of `quality/test_letter_sound.py`:
+word is a class of its own: its key is a mark and then its own letters,
+which no other word's key can equal (section 8 of `quality/test_letter_sound.py`:
 214 dictionary words, and every one against every word it rhymes with).
 On the counted cut `fbi` was filed under `i`, with `hi` and `alibi`. A
 silent u belongs to the ending, so `guide` is cut at `uide` and `guy` at

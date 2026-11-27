@@ -170,8 +170,8 @@ CERTIFY_ATTEMPT_CAP = 40
 #: The owner decided that day, with the pairs each choice would stop or
 #: allow before him, that a pair with a word said as its letters' names is
 #: never stopped by the same-spelled-ending ban, so each such word is a
-#: class of its own (`Reviser._spelled_rime` gives it its own letters in
-#: capitals; `fbi` had been filed under `i`), and that a silent u belongs
+#: class of its own (`Reviser._spelled_rime` gives it a key no spelling
+#: can make; `fbi` had been filed under `i`), and that a silent u belongs
 #: to the ending (`guide` ~~ide~~ -> uide, `guy` ~~y~~ -> uy). Against the
 #: 2026-11-22 table, 177 ordinary words of the population's 39,969 change
 #: spelling class (93 by the vowel tables, 79 with a silent u, 3 names in

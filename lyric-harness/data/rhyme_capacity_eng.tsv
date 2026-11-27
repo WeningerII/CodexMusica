@@ -1,5 +1,5 @@
 #judge	data/song_endword_en.tsv=85283645e989be61d0f05abc09b32c4d	data/song_rhymepair_en.tsv=fb851397681b69c06284e27c158d83f0
-#certification-source	5d5c4abb3edf4d3ecbecceeedbe7f90f852fc0776e776dc8524cb19fe70097d7
+#certification-source	16f0b33d16a9bdc94bef3f57d6d40138e3dff03e8aaa8552e6b818ea78987553
 relation	family	words	classes	chain_hi	certified	chain_lo	witness	examples
 RHYME	IY	342	73	73	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd pc hiv kgb suv ac leigh bc cc ip phd mit nbc lsd cdc ce abc mtv ap prix	we see probably tv key sea maggie li
 RHYME	EY	287	41	41	1	39	they okay ok dna re cia tae ballet yea weigh dj usa sensei uk renee bouquet lingerie olivier faye nba jfk fda baa chez mba dalai calais ama aaa epa oj dk andrzej parfait kkk rna wy aba usda	they okay ok dna re cia tae ballet

@@ -71,9 +71,9 @@ without them.
     letter is lined up with its own name, so almost all of these words do
     not line up; `spelled_from` gives the rest no ending either (`aol`,
     `eu`, `iou`). 214 dictionary words, section 8 of the test file. The
-    ban's key for each is the word's own letters in capitals
-    (`Reviser._spelled_rime`), which no other word shares: a pair with such
-    a word is never refused. ~~The ban's key for each is the old form's~~
+    ban's key for each is `letters_key(word)`, a mark that holds a space
+    and then the word's letters (`Reviser._spelled_rime`), which no other
+    word shares: a pair with such a word is never refused. ~~The ban's key for each is the old form's~~
     was his first answer; shown that it left `fbi` and `alibi` one ending,
     he chose "Never refuse these pairs" the same evening.
   * A silent u belongs to the ending (`guide` and `side`, `buy` and `my`
@@ -427,6 +427,25 @@ def _starts(rows, phones):
             return None
         out.append(start[j])
     return out
+
+
+#: What the same-spelled-ending key of a word said as its letters' names
+#: starts with (`letters_key`). It holds a space. No spelling holds one, and
+#: every other key is cut from a spelling, so no other word's key can equal
+#: such a key, in any letter case.
+LETTERS_KEY_MARK = "letters "
+
+
+def letters_key(word):
+    """The same-spelled-ending key of a word said as its letters' names:
+    the mark and then its letters (`fbi` -> 'letters fbi'). A key of the
+    word's own, so the ban never joins it to another word."""
+    return LETTERS_KEY_MARK + letters_of(word)
+
+
+def is_letters_key(key):
+    """Whether a same-spelled-ending key is one `letters_key` made."""
+    return isinstance(key, str) and key.startswith(LETTERS_KEY_MARK)
 
 
 def said_as_letters(word, phones):

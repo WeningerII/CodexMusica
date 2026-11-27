@@ -4442,9 +4442,10 @@ class Reviser:
         # last stressed syllable: one word inside the other (day/today,
         # ground/playground) and two longer words (location/vacation,
         # inside/outside). Among the rhyming pairs of the common words that
-        # is 6,622 pairs of the first kind and 34,604 of the second, all on
-        # one spelled ending. Shown both with their counts, the owner decided
-        # both stay allowed. The sentence writers are shown lists them
+        # is 6,606 pairs of the first kind and 34,506 of the second, all on
+        # one spelled ending (he was shown 6,622 and 34,604, counted before
+        # words said as letters left those endings). Shown both with their
+        # counts, the owner decided both stay allowed. The sentence writers are shown lists them
         # (`plan._limit_same_spelled_ending`).
         if ri and "RIME_RICHE" not in v["relations"]:
             return Finding(
@@ -6247,16 +6248,22 @@ class Reviser:
         sounds to the counted form used before.
 
         A WORD SAID AS ITS LETTERS' NAMES (`tv`, `fbi`, `tvs`) HAS A KEY OF
-        ITS OWN: its letters in capitals. The owner's decision, 2026-11-27
+        ITS OWN: `letter_sound.letters_key`, a mark that holds a space and
+        then its letters ('letters fbi'). The owner's decision, 2026-11-27
         ("Never refuse these pairs"): a pair with such a word in it is never
-        refused by this ban. Every other key is in small letters, so no word
-        shares this one, and every reader of the key agrees without being
-        told: the ban, the search that may not offer what the ban refuses,
-        and the capacity table's classes. ~~the counted form used before~~
-        (his first answer the same evening): it cut `fbi` at `i`, the ending
-        of `hi` and `alibi`. The whole word in small letters would not do
-        either: `eu` would meet `bleu`. The word's FIRST reading decides, as
-        it decides the ending of every other word."""
+        refused by this ban. Every other key is cut from a spelling, which
+        holds no space, so no word shares this one, and every reader of the
+        key agrees without being told: the ban, the search that may not
+        offer what the ban refuses, and the capacity table's classes. ~~the
+        counted form used before~~ (his first answer the same evening): it
+        cut `fbi` at `i`, the ending of `hi` and `alibi`. The whole word
+        would not do either, in small letters or in capitals: `eu` would
+        meet `bleu`, at once or after one fold of letter case. The word's
+        FIRST reading decides, as it decides the ending of every other word:
+        `ip` and `abs` are said as their letters first and as ordinary words
+        second, and no further reading of such a word sets a cut
+        (`_spelled_rime_readings` reads `letter_sound.spelled_from`, which
+        gives it no ending at any vowel)."""
         # A PURE FUNCTION OF (word, lexicon), asked 2.1 M times per warm fold
         # by `_rank_field` over every candidate of every field (M-217's
         # remainder, lever 3): remembered per lexicon identity for the
@@ -6290,7 +6297,7 @@ class Reviser:
             anchor = len(vowels) - 1
         from_end = len(vowels) - anchor
         if _LS.said_as_letters(word, phones):
-            return _LS.letters_of(word).upper()
+            return _LS.letters_key(word)
         ending = _LS.spelled_from(word, phones, from_end)
         if ending is None:
             return spelled_rime(word, stress_from_end=from_end)
