@@ -12,6 +12,17 @@ Sections:
   3  a word that does not line up says so, and the caller can fall back
   4  the whole dictionary: almost every word lines up, and every answer is
      a real ending of its own word
+  5  the ban reads these endings
+  6  words that end alike and sound alike are cut alike
+  7  a word inside a longer word keeps its vowels on its own letters
+  8  a word said as its letters' names
+  9  a name in Mc
+
+Sections 6 to 9 need no judge. Each states a rule that holds whatever the
+tables say, finds every dictionary word the rule covers, and takes the
+expected answer from the rule, never from the tables' own output. The words
+that break a rule are declared by name with the reason, so one row fixed and
+another broken cannot pass as "the same count".
 
 Run: python3 quality/test_letter_sound.py
 """
@@ -140,6 +151,118 @@ PAIRS = (
 )
 
 
+#: How each letter is named aloud. This file's own copy: section 8 works out
+#: where each vowel of a spelled-out word must start from these, without
+#: asking the module.
+LETTER_NAMES = {
+    "a": ("EY",), "b": ("B", "IY"), "c": ("S", "IY"), "d": ("D", "IY"),
+    "e": ("IY",), "f": ("EH", "F"), "g": ("JH", "IY"), "h": ("EY", "CH"),
+    "i": ("AY",), "j": ("JH", "EY"), "k": ("K", "EY"), "l": ("EH", "L"),
+    "m": ("EH", "M"), "n": ("EH", "N"), "o": ("OW",), "p": ("P", "IY"),
+    "q": ("K", "Y", "UW"), "r": ("AA", "R"), "s": ("EH", "S"),
+    "t": ("T", "IY"), "u": ("Y", "UW"), "v": ("V", "IY"),
+    "w": ("D", "AH", "B", "AH", "L", "Y", "UW"), "x": ("EH", "K", "S"),
+    "y": ("W", "AY"), "z": ("Z", "IY"),
+}
+NAME_VOWELS = frozenset(("AA", "AH", "AY", "EH", "EY", "IY", "OW", "UW"))
+
+#: Why a row of the three tables below is allowed to stand.
+BOTH = ("one word spells one vowel sound with these letters and the other "
+        "spells two, so both are cut right")
+NAMES = ("one of the two is said as its letters' names and the other is a "
+         "word, so both are cut right")
+THREE = ("three vowel letters, two sounds: the middle letter could go with "
+         "either, and the earlier letter wins. The longer key is the "
+         "doubtful one; left, because the same tie cuts `friend` at `iend`")
+JOIN = ("a compound whose join falls inside two letters that spell one "
+        "sound elsewhere (`heart`). The longer key is the wrong one; left, "
+        "because the tables cannot see the join")
+UNREAD = ("a word that does not line up, so its key is the old form's")
+GLIDE = ("y before a vowel letter is read as a glide and the next letter "
+         "takes the vowel: the cost of cutting `payee` at `ee`")
+INSIDE = ("the join falls inside letters that spell one sound together, so "
+          "the rule's premise does not hold and the cut at their first "
+          "letter stands")
+
+#: Section 6. (sounds from the stressed vowel on, shorter key, longer key)
+#: -> (how many words keyed the shorter way end in the longer key's letters,
+#: why). Declared 2026-11-27 from the run itself; before the tables were
+#: improved the same search found 111 such rows covering 416 words.
+ALIKE = {
+    ("EH L OW", "ello", "iello"): (23, THREE),
+    ("EY SH AH N Z", "ations", "uations"): (8, UNREAD),
+    ("EH F S K IY", "ewski", "iewski"): (6, BOTH),
+    ("EH N", "en", "ien"): (5, BOTH),
+    ("EH T AH", "etta", "ietta"): (4, THREE),
+    ("AE N", "an", "ahan"): (4, BOTH),
+    ("EH R OW", "ero", "iero"): (3, BOTH),
+    ("IY", "t", "it"): (2, NAMES),
+    ("EH L AH", "ella", "iella"): (2, THREE),
+    ("UW", "u", "eu"): (2, "one is said as two letter names; the other is "
+                           "the y-as-glide case: " + GLIDE),
+    ("IY CH IY", "ichi", "iichi"): (2, THREE),
+    ("AA R M", "arm", "earm"): (2, JOIN),
+    ("IH T S K IY", "ycki", "rzycki"): (2, UNREAD + "; the longer-keyed "
+                                        "word lines up badly (`rz`)"),
+    ("EY", "a", "ea"): (1, NAMES),
+    ("UW S", "use", "euse"): (1, BOTH),
+    ("IY", "i", "ii"): (1, BOTH),
+    ("EH L AH", "ela", "aela"): (1, BOTH),
+    ("UW", "u", "ou"): (1, NAMES),
+    ("UW", "u", "uu"): (1, NAMES),
+    ("AE M Z", "ams", "ahams"): (1, BOTH),
+    ("EH S", "s", "es"): (1, NAMES),
+    ("EY T ER", "ator", "eator"): (1, BOTH),
+    ("EY T ER", "ater", "eater"): (1, BOTH),
+    ("EH R AH", "ira", "eira"): (1, BOTH),
+    ("AY", "i", "ei"): (1, BOTH),
+    ("EH K S", "x", "rx"): (1, "one ends in the letter x said as its name; "
+                               "the other lines up badly, its r given the "
+                               "vowel of that name"),
+    ("EH T IY", "etti", "ietti"): (1, THREE),
+    ("AA R M Z", "arms", "earms"): (1, JOIN),
+    ("UH R IY", "uri", "ouri"): (1, BOTH),
+}
+
+#: Section 7. (the shorter word, the longer word that starts with it) -> why
+#: a stressed vowel of the shorter word starts at another letter in the
+#: longer. Before the tables were improved: 9 rows, 6 of them since fixed.
+PREFIX = {
+    ("diocese", "dioceses"): "the dictionary gives the plural the "
+                             "singular's sounds, so two letters are silent "
+                             "and the tables pick the wrong two",
+    ("pirouette", "pirouettes"): "the dictionary's singular has no final t "
+                                 "sound, so its last vowel lands on the "
+                                 "last letter",
+    ("vaugh", "vaughan"): "a silent a outside a group costs more than the "
+                          "whole `augh`, so the vowel moves to the second a",
+    ("dury", "duryea"): GLIDE,
+    ("dury", "duryee"): GLIDE,
+    ("ok", "okane"): NAMES, ("ok", "okasan"): NAMES, ("ok", "okay"): NAMES,
+    ("ok", "okayed"): NAMES, ("ok", "okays"): NAMES, ("ok", "oken"): NAMES,
+    ("uk", "ukase"): NAMES,
+}
+
+#: Section 7. (first word, second word) of a longer word that is the two in
+#: a row, letters and sounds -> why a stressed vowel of the second starts at
+#: another letter in the longer word. Before: 84 rows, 70 of them since fixed.
+JOINED = {
+    ("barbe", "au"): INSIDE, ("bute", "au"): INSIDE, ("come", "au"): INSIDE,
+    ("come", "aux"): INSIDE, ("loise", "au"): INSIDE,
+    ("mousse", "au"): INSIDE, ("rouge", "au"): INSIDE,
+    ("trude", "au"): INSIDE, ("paye", "ur"): INSIDE,
+    ("berne", "ice"): INSIDE,
+    ("fore", "arm"): JOIN, ("fore", "arms"): JOIN,
+    ("dai", "ichi"): THREE, ("mai", "etta"): THREE,
+}
+
+#: Section 9. The names in Mc that do not line up -> why.
+MC_UNREAD = {
+    "mclaughlin": "the dictionary reads its c as a g sound and its `gh` as "
+                  "a k sound, and no table has either",
+}
+
+
 def test_declared_endings(lex):
     print("\n1. the declared endings")
     for word, want, why in ENDINGS:
@@ -180,8 +303,17 @@ def test_earliest_letter():
 
 def test_refusals():
     print("\n3. a word that does not line up says so")
-    check("a spelled-out initialism returns None, not a guess",
-          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
+    # REPINNED 2026-11-27 (the tables now know how each letter is named
+    # aloud): ~~"a spelled-out initialism returns None, not a guess",
+    # `spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None`~~. Its last
+    # vowel is in the name of its last letter, so the ending is that letter.
+    check("a spelled-out initialism ends at the letter whose name holds "
+          "the vowel",
+          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) == "v")
+    check("letters that cannot spell the sounds return None, not a guess",
+          LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
+    check("a letter outside a to z is no error: the word does not line up",
+          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"]) is None)
     check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
     check("no sounds returns None", LS.vowel_starts("word", []) is None)
     check("a count past the first vowel sound gives the whole word from "
@@ -192,16 +324,29 @@ def test_refusals():
           and LS.letters_of("Don't!") == "dont")
 
 
-def test_whole_dictionary(lex):
-    print("\n4. the whole dictionary")
-    total = bad = wrong = 0
-    sample = []
+def walk(lex):
+    """Every dictionary word once, its first reading lined up.
+
+    -> {word: (sounds, sounds without stress marks, the letter each vowel
+               starts at or None, whether each vowel is stressed)}
+    """
+    out = {}
     for word, prons in lex.entries.items():
         if not word.isalpha():
             continue
-        total += 1
         phones = list(prons[0])
-        starts = LS.vowel_starts(word, phones)
+        out[word] = (phones, tuple(p.rstrip("012") for p in phones),
+                     LS.vowel_starts(word, phones),
+                     [p[-1] != "0" for p in phones if LS.is_vowel_sound(p)])
+    return out
+
+
+def test_whole_dictionary(lex, walked):
+    print("\n4. the whole dictionary")
+    total = bad = wrong = 0
+    sample = []
+    for word, (phones, _bare, starts, _stress) in walked.items():
+        total += 1
         if starts is None:
             bad += 1
             continue
@@ -211,14 +356,20 @@ def test_whole_dictionary(lex):
             wrong += 1
             if len(sample) < 5:
                 sample.append((word, phones, starts))
-    share = bad / max(total, 1)
-    check(f"at most 1% of the dictionary's words do not line up "
-          f"({bad} of {total}, {share:.2%})", total > 50000 and share <= 0.01)
+    # REPINNED 2026-11-27 (the tables were improved): ~~"at most 1% of the
+    # dictionary's words do not line up", `share <= 0.01`~~ (it was 835 of
+    # 117,493). A count, so a change that loses twenty words is seen.
+    check(f"at most 95 of the dictionary's words do not line up "
+          f"({bad} of {total}, {bad / max(total, 1):.3%})",
+          total > 50000 and bad <= 95)
     check("every answer has one start per vowel sound, in order, inside "
           "the word", wrong == 0, str(sample) if wrong else "")
     # The line-up behind those answers, on 5,000 words drawn by seed: one
-    # entry for each letter in order, each letter spelling 0, 1 or 2 sounds,
-    # and the sounds taken in order with none spelled twice.
+    # entry for each letter in order, and the sounds taken in order with
+    # none spelled twice.
+    # REPINNED 2026-11-27: ~~each letter spelling 0, 1 or 2 sounds~~. A
+    # letter may now spell the sounds of its own name, and the longest name
+    # (w) has seven.
     import random
     words = sorted(w for w in lex.entries if w.isalpha())
     drawn = random.Random(20261127).sample(words, 5000)
@@ -232,7 +383,10 @@ def test_whole_dictionary(lex):
         lined += 1
         ends = [first + count for _, first, count in rows]
         if ([i for i, _, _ in rows] != list(range(len(word)))
-                or any(count not in (0, 1, 2) for _, _, count in rows)
+                or any(not 0 <= count <= 7 for _, _, count in rows)
+                or any(count > 2 and tuple(
+                    p.rstrip("012") for p in phones[first:first + count])
+                    != LETTER_NAMES.get(word[i]) for i, first, count in rows)
                 or any(first < 0 for _, first, _ in rows)
                 or any(end > nxt for end, (_, nxt, _) in zip(ends, rows[1:]))
                 or ends[-1] > len(phones)):
@@ -260,15 +414,206 @@ def test_the_ban_reads_these_endings(reviser):
           not off, str(off))
 
 
+def same_set(name, found, declared, show=12):
+    """`found` and `declared` hold the same rows; print the ones that differ."""
+    new = sorted(set(found) - set(declared))
+    gone = sorted(set(declared) - set(found))
+    detail = ""
+    if new:
+        detail += (f"{len(new)} not declared: "
+                   + "; ".join(f"{k} {found[k]}" for k in new[:show])
+                   + (" ..." if len(new) > show else ""))
+    if gone:
+        detail += (" | " if detail else "") + (
+            f"{len(gone)} declared and no longer found: "
+            + "; ".join(str(k) for k in gone[:show]))
+    check(name, not new and not gone, detail)
+
+
+def test_alike(walked, reviser):
+    print("\n6. words that end alike and sound alike are cut alike")
+    # THE RULE. Two words with the same sounds from the stressed vowel on,
+    # ending in the same letters, start that vowel at the same letter. It is
+    # broken honestly only when the letters spell one sound in one word and
+    # two in the other; every such row is declared in ALIKE with its reason.
+    groups = {}
+    keyed = 0
+    for word, (phones, bare, starts, _stress) in walked.items():
+        vowels = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)]
+        if not vowels:
+            continue
+        k = latest_stress_from_end(phones)
+        # a word that does not line up has the ban's own fallback key
+        key = (reviser._spelled_rime(word) if starts is None
+               else word[starts[-k]:])
+        groups.setdefault(bare[vowels[-k]:], {}).setdefault(
+            key, []).append(word)
+        keyed += 1
+    found = {}
+    for sound, keys in groups.items():
+        for short in keys:
+            for long_ in keys:
+                if len(long_) > len(short) and long_.endswith(short):
+                    hits = sorted(w for w in keys[short]
+                                  if w.endswith(long_))
+                    if hits:
+                        found[(" ".join(sound), short, long_)] = (
+                            len(hits), hits[:3], keys[long_][:1])
+    check(f"the search covers the dictionary ({keyed} words in "
+          f"{len(groups)} groups of one sound)",
+          keyed > 100000 and len(groups) > 20000)
+    same_set(f"the rows that break the rule are the {len(ALIKE)} declared "
+             f"ones (found {len(found)}, covering "
+             f"{sum(v[0] for v in found.values())} words)", found, ALIKE)
+    off = sorted((k, found[k][0], ALIKE[k][0]) for k in found
+                 if k in ALIKE and found[k][0] != ALIKE[k][0])
+    check("...each with the declared number of words", not off, str(off))
+    # The key above is this file's own. The ban's is `Reviser._spelled_rime`;
+    # on 2,000 words drawn by seed the two must be one.
+    import random
+    drawn = random.Random(20261127).sample(sorted(walked), 2000)
+    apart = []
+    for word in drawn:
+        phones, _bare, starts, _stress = walked[word]
+        if starts is None or not any(LS.is_vowel_sound(p) for p in phones):
+            continue
+        mine = word[starts[-latest_stress_from_end(phones)]:]
+        if reviser._spelled_rime(word) != mine:
+            apart.append((word, reviser._spelled_rime(word), mine))
+    check("the ban's key is this section's key on 2,000 drawn words",
+          not apart, str(apart[:5]))
+
+
+def test_inside_a_longer_word(walked):
+    print("\n7. a word inside a longer word keeps its vowels on its own "
+          "letters")
+    # TWO RULES, both about a dictionary word found whole inside a longer
+    # one, letters and sounds (stress marks ignored).
+    #   AT THE START: every vowel of the shorter word starts, in the longer
+    #   word, at the letter it starts at in the shorter (view, viewed).
+    #   AT THE END, the longer word being two dictionary words in a row:
+    #   every vowel of the second starts where it starts in the second,
+    #   moved along by the length of the first (take + over).
+    # The expected letter comes from the shorter word's own line-up. A row
+    # broken at a STRESSED vowel of the longer word is declared by name,
+    # since that is the vowel the ban cuts at; a row broken only at
+    # unstressed vowels is counted under a ceiling, which is weaker (one
+    # fixed and one newly broken would pass) and is said to be.
+    pre_n = join_n = pre_weak = join_weak = 0
+    pre_bad, join_bad = {}, {}
+    for longer, (_p, bare, starts, stress) in walked.items():
+        if starts is None:
+            continue
+        for cut in range(2, len(longer)):
+            first = walked.get(longer[:cut])
+            if first is None:
+                continue
+            if first[2] and bare[:len(first[1])] == first[1]:
+                pre_n += 1
+                got = starts[:len(first[2])]
+                if got != first[2]:
+                    if any(g != x and s for g, x, s
+                           in zip(got, first[2], stress)):
+                        pre_bad[(longer[:cut], longer)] = (first[2], got)
+                    else:
+                        pre_weak += 1
+            second = walked.get(longer[cut:])
+            if (second is None or len(longer) - cut < 2 or not second[2]
+                    or first[1] + second[1] != bare):
+                continue
+            join_n += 1
+            want = [cut + at for at in second[2]]
+            got = starts[-len(want):]
+            if got != want:
+                if any(g != x and s for g, x, s
+                       in zip(got, want, stress[-len(want):])):
+                    join_bad[(longer[:cut], longer[cut:])] = (want, got)
+                else:
+                    join_weak += 1
+    check(f"the two rules cover the dictionary ({pre_n} words that start "
+          f"with a shorter word, {join_n} that are two words in a row)",
+          pre_n > 100000 and join_n > 20000)
+    same_set(f"at the start: the rows broken at a stressed vowel are the "
+             f"{len(PREFIX)} declared ones (found {len(pre_bad)})",
+             pre_bad, PREFIX)
+    same_set(f"at the end: the rows broken at a stressed vowel are the "
+             f"{len(JOINED)} declared ones (found {len(join_bad)})",
+             join_bad, JOINED)
+    check(f"at the start: at most 41 more rows are broken only at an "
+          f"unstressed vowel (found {pre_weak}; a ceiling, not a list)",
+          pre_weak <= 41)
+    check(f"at the end: at most 42 more rows are broken only at an "
+          f"unstressed vowel (found {join_weak}; a ceiling, not a list)",
+          join_weak <= 42)
+
+
+def test_letter_names(walked):
+    print("\n8. a word said as its letters' names")
+    # Every dictionary word of two letters or more whose sounds are its
+    # letters' names in order. Where each vowel must start is worked out
+    # here from LETTER_NAMES alone: at the letter whose name holds it.
+    rows = []
+    for word, (_phones, bare, starts, _stress) in walked.items():
+        if len(word) < 2 or any(ch not in LETTER_NAMES for ch in word):
+            continue
+        if tuple(p for ch in word for p in LETTER_NAMES[ch]) != bare:
+            continue
+        want = [at for at, ch in enumerate(word)
+                for p in LETTER_NAMES[ch] if p in NAME_VOWELS]
+        rows.append((word, starts, want))
+    check(f"the dictionary has the 203 such words this was declared on "
+          f"(found {len(rows)})", len(rows) == 203)
+    off = [(w, got, want) for w, got, want in rows if got != want]
+    check(f"each starts every vowel at the letter whose name holds it "
+          f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
+          str(off[:6]))
+
+
+def test_mc(walked):
+    print("\n9. a name in Mc")
+    # `Mc` is said with a vowel no letter spells. Every dictionary word
+    # that is `mc` and then a dictionary word, with that word's sounds at
+    # its end: the vowels of that word start where they start in it, two
+    # letters along.
+    rows = []
+    unread = {}
+    for word, (_phones, bare, starts, _stress) in walked.items():
+        if not word.startswith("mc"):
+            continue
+        if starts is None:
+            unread[word] = " ".join(bare)
+        rest = walked.get(word[2:])
+        if (len(word) < 4 or rest is None or not rest[2]
+                or len(bare) <= len(rest[1])
+                or bare[-len(rest[1]):] != rest[1]):
+            continue
+        want = [2 + at for at in rest[2]]
+        rows.append((word, starts and starts[-len(want):], want))
+    check(f"the dictionary has the 377 such words this was declared on "
+          f"(found {len(rows)})", len(rows) == 377)
+    off = [(w, got, want) for w, got, want in rows if got != want]
+    check(f"each keeps the inner word's vowels on its letters "
+          f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
+          str(off[:6]))
+    same_set(f"the names in Mc that do not line up are the "
+             f"{len(MC_UNREAD)} declared (found {len(unread)})",
+             unread, MC_UNREAD, show=6)
+
+
 def main():
     from quality.revise import Reviser
     lex = Lexicon()
     reviser = Reviser(lex=lex)
+    walked = walk(lex)
     test_declared_endings(lex)
     test_earliest_letter()
     test_refusals()
-    test_whole_dictionary(lex)
+    test_whole_dictionary(lex, walked)
     test_the_ban_reads_these_endings(reviser)
+    test_alike(walked, reviser)
+    test_inside_a_longer_word(walked)
+    test_letter_names(walked)
+    test_mc(walked)
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED:")
