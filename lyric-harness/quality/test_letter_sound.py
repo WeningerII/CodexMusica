@@ -908,7 +908,7 @@ def test_letter_names(walked, cuts, reviser):
     # (`fbi's`, `vs.`), not only the all-letter words this file walks.
     # Which entries are said as their letters is worked out here, on the
     # sounds the READER gives the entry typed as a word. That is not always
-    # the entry's own first line: typed `u.s.` is read as the word `us`.
+    # the entry's own first line: `u.s.` is looked up as the entry `u.s`.
     entries = reviser.lex.entries
     key_of = {}
     said = set()
