@@ -599,9 +599,15 @@ class AuditRegressions(unittest.TestCase):
             self.assertNotIn('HOMEOTELEUTON',
                              {f.code for fs in found['per_line'].values()
                               for f in fs}, (a, b_word))
-        self.assertIn("(never caught: the same word, two words that sound "
-                      "the same from the start of that vowel's syllable, or "
-                      "a pair with a word said letter by letter)", said)
+        # REWORDED 2026-11-28, before the sentence reached main: ~~"from
+        # the start of that vowel's syllable"~~. The apostrophe is a quote
+        # mark to `test_propose.py`'s check that the writer's block names
+        # no word, which failed on it. Same meaning, no mark.
+        self.assertIn('(never caught: the same word, two words that sound '
+                      'the same from the start of the syllable that vowel '
+                      'is in, or a pair with a word said letter by letter)',
+                      said)
+        self.assertNotIn("'", said)
         self.assertNotIn('sound exactly alike', said)
         # The undo's two lines are FROZEN, so neither can drift from the
         # block it edits: the old line is the one `_BAN_DEFINITIONS_1121`
