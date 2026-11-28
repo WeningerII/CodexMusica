@@ -7758,9 +7758,28 @@ def _limit_unjudged_line(plan):
 def _limit_same_spelled_ending(plan):
     # The same word and a homophone are never caught (owner's ruling,
     # 2026-11-20: a word may rhyme with itself).
+    # REWORDED 2026-11-27 (bug hunt 2026-11-21, finding 17): ~~"from the
+    # stressed vowel on"~~. The ban reads each word from its last stressed
+    # vowel, main stress or lighter (`Reviser._spelled_rime`), and the old
+    # words read as the main stress alone, so a pair that shares a lighter
+    # last syllable looked allowed and was then rejected.
+    # REWORDED AGAIN before that wording reached main (the owner's decisions
+    # of the same evening): ~~"(the same word, or two words that sound
+    # exactly alike, is never caught)"~~. That named whole words that sound
+    # alike and nothing else, while the ban also leaves alone every pair
+    # that sounds the same from the start of the stressed syllable (one word
+    # inside another, or two longer words: 41,358 pairs among the common
+    # words, which the owner decided stay allowed) and, by his decision,
+    # every pair with a word said letter by letter. A writer told those were
+    # stopped lost rhymes the grader accepts.
+    # (2026-11-28, still before main: ~~"that vowel's syllable"~~. The
+    # sentence may hold no quote mark, apostrophe included: the writer's
+    # block is checked to name no word, by its marks.)
     return ("two different paired words whose endings sound alike are also "
-            "spelled the same from the stressed vowel on (the same word, or "
-            "two words that sound exactly alike, is never caught)")
+            "spelled the same from the last stressed vowel on, main stress "
+            "or lighter (never caught: the same word, two words that sound "
+            "the same from the start of the syllable that vowel is in, or "
+            "a pair with a word said letter by letter)")
 
 
 def _limit_common_partner(plan):

@@ -11044,6 +11044,42 @@ def _legacy_ban_partners(kind, prompt):
     return prompt.replace(_BAN_PARTNERS_LINE_1122, _BAN_PARTNERS_LINE_1121)
 
 
+#: The same-spelled-ending line of the block `_BAN_DEFINITIONS_1121` holds, as
+#: it read until 2026-11-27 and as it reads since. The ban compares two words'
+#: spelling from each one's last stressed vowel, whether that stress is the
+#: word's main one or a lighter one (bug hunt 2026-11-21, finding 17, and the
+#: owner's ruling of 23 Nov 2026 that a pair sharing a lighter last syllable
+#: is stopped as well). "The stressed vowel" read as the main stress alone,
+#: so the line told a writer such a pair was allowed, and the grader then
+#: rejected it. `quality/propose.py` prints the new line. Both FROZEN as
+#: `_BAN_DEFINITIONS_1121` is, which keeps the old one.
+#: The new line's bracket was reworded the same evening, BEFORE the change
+#: reached main, so no held run carries the line as first reworded and the
+#: one undo below covers the whole change: it now lists what is never caught
+#: as the ban has it (the owner's decisions of 27 Nov 2026 on pairs that
+#: sound the same from the start of the stressed syllable, and on a word
+#: said letter by letter). ~~"(the same word, or two words that sound
+#: exactly alike, is never caught)"~~ stays in the old line, which is frozen.
+_BAN_ENDING_LINE_1121 = (
+    "    HOMEOTELEUTON: two different paired words whose endings sound alike "
+    "are also spelled the same from the stressed vowel on (the same word, or "
+    "two words that sound exactly alike, is never caught).")
+_BAN_ENDING_LINE_1127 = (
+    "    HOMEOTELEUTON: two different paired words whose endings sound alike "
+    "are also spelled the same from the last stressed vowel on, main stress "
+    "or lighter (never caught: the same word, two words that sound the same "
+    "from the start of the syllable that vowel is in, or a pair with a word "
+    "said letter by letter).")
+
+
+def _legacy_ban_ending(kind, prompt):
+    """-> the question as worded before the same-spelled-ending line said
+    which stressed vowel the two spellings are compared from."""
+    if _BAN_ENDING_LINE_1127 not in prompt:
+        return None
+    return prompt.replace(_BAN_ENDING_LINE_1127, _BAN_ENDING_LINE_1121)
+
+
 #: What a group question says since 2026-11-23 when the reply to its pivot's
 #: own line question never reached the grader (the review of the bug hunt's
 #: fixes), FROZEN as `_BAN_DEFINITIONS_1121` is. From 2026-11-21 until then
@@ -11176,6 +11212,9 @@ LEGACY_QUESTION_RENDERINGS = (
     ("2026-11-22 writer: the common-partner ban bans 3 partners, not 6 "
      "(owner's ruling)",
      _legacy_ban_partners),
+    ("2026-11-27 writer: the same-spelled-ending ban says it reads from the "
+     "last stressed vowel, main stress or lighter (bug hunt finding 17)",
+     _legacy_ban_ending),
 )
 
 
@@ -13457,10 +13496,28 @@ def main():
                   f"{sum(len(v) for v in classes.values())} word(s), "
                   f"{len(classes)} spelling class(es) = chain_hi "
                   f"{len(classes)}")
-            print(f"  its class (-{mine}): "
-                  f"{', '.join(mates[:12])}{'…' if len(mates) > 12 else ''}"
-                  f" — ALL tier-1 banned against {word!r} "
-                  f"(HOMEOTELEUTON: same spelled ending)")
+            from quality import letter_sound as _letters
+            if _letters.is_letters_key(mine):
+                # A word said as its letters' names: its key is its own
+                # (`letter_sound.letters_key`), so it is a class of one and
+                # the line below would name the word as banned against
+                # itself.
+                print(f"  its class: {word!r} alone. It is said letter by "
+                      f"letter, so no pair with it is tier-1 banned "
+                      f"(HOMEOTELEUTON: same spelled ending)")
+            else:
+                # ~~"ALL tier-1 banned against"~~ CORRECTED 2026-11-27: the
+                # class of `night` lists `tonight` and `midnight`, which the
+                # ban never catches (they sound the same from the start of
+                # the stressed syllable; the owner decided that day that
+                # such pairs stay allowed).
+                print(f"  its class (-{mine}): "
+                      f"{', '.join(mates[:12])}"
+                      f"{'…' if len(mates) > 12 else ''}"
+                      f" — tier-1 banned against {word!r} "
+                      f"(HOMEOTELEUTON: same spelled ending), except a "
+                      f"word that sounds the same as it from the start of "
+                      f"the stressed syllable")
             if row and row["certified"]:
                 print(f"  certified chain_lo {row['chain_lo']} — a "
                       f"witness clique the grader accepted:")
