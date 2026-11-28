@@ -11068,8 +11068,8 @@ _BAN_ENDING_LINE_1127 = (
     "    HOMEOTELEUTON: two different paired words whose endings sound alike "
     "are also spelled the same from the last stressed vowel on, main stress "
     "or lighter (never caught: the same word, two words that sound the same "
-    "from the start of that vowel's syllable, or a pair with a word said "
-    "letter by letter).")
+    "from the start of the syllable that vowel is in, or a pair with a word "
+    "said letter by letter).")
 
 
 def _legacy_ban_ending(kind, prompt):

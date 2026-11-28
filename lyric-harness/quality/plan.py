@@ -7772,11 +7772,14 @@ def _limit_same_spelled_ending(plan):
     # words, which the owner decided stay allowed) and, by his decision,
     # every pair with a word said letter by letter. A writer told those were
     # stopped lost rhymes the grader accepts.
+    # (2026-11-28, still before main: ~~"that vowel's syllable"~~. The
+    # sentence may hold no quote mark, apostrophe included: the writer's
+    # block is checked to name no word, by its marks.)
     return ("two different paired words whose endings sound alike are also "
             "spelled the same from the last stressed vowel on, main stress "
             "or lighter (never caught: the same word, two words that sound "
-            "the same from the start of that vowel's syllable, or a pair "
-            "with a word said letter by letter)")
+            "the same from the start of the syllable that vowel is in, or "
+            "a pair with a word said letter by letter)")
 
 
 def _limit_common_partner(plan):
