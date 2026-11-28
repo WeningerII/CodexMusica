@@ -83,13 +83,22 @@ SEED_CAP = 1000
 #: This section's drafts now ask for it (`build_draft(apart=False)`), and
 #: with the families read off the song pair census the walk's first is open
 #: seed 52, about 26 seconds on one process. The cap is left where it was.
+#: REPINNED 2026-11-28 (the same finding, the owner's decisions of 27 Nov
+#: 2026): the walk's first was ~~open seed 52~~. A silent `u` now belongs to
+#: the spelled ending and a word said as its letters has an ending of its
+#: own, so `witnesses` keeps other words in some families and the drafts
+#: drawn from them moved; seed 52's draft no longer has two groups heard as
+#: one around its copy. The walk's first is verse-chorus seed 234 now, about
+#: 110 seconds on one process.
 MERGE_SEED_CAP = 4200
 #: (seed, form) of the walk's first merge note that says more than the
 #: copy, and what the walk found there: the copied line, the note's groups
 #: and its lines. REPINNED 2026-11-23 (bug hunt finding 17), as above:
 #: ~~(4171, "verse-chorus")~~ and ~~(44, ("I", "N"), (27, 28, 43, 44))~~.
-MERGE_WITNESS = (52, "open")
-MERGE_WITNESS_SHAPE = (65, ("K", "S"), (40, 41, 65, 67, 69))
+#: REPINNED 2026-11-28, as above: ~~(52, "open")~~ and
+#: ~~(65, ("K", "S"), (40, 41, 65, 67, 69))~~.
+MERGE_WITNESS = (234, "verse-chorus")
+MERGE_WITNESS_SHAPE = (96, ("J", "Z"), (25, 33, 35, 93, 96))
 #: `--slow` walks the merge-note search instead of grading its witness
 SLOW = "--slow" in sys.argv
 
@@ -1602,7 +1611,8 @@ def test_a_merge_note_that_says_more_stands():
         # first draw (TWO_GROUPS_ONE_WORD), about seven more minutes on one
         # process. The witness is still drawn by seed, not picked: the
         # default run grades the walk's own find, and `--slow` walks again.
-        # (2026-11-23: the walk's find is open seed 52 now; `MERGE_WITNESS`.)
+        # (2026-11-23: the walk's find was open seed 52; 2026-11-28: it is
+        # verse-chorus seed 234 now; `MERGE_WITNESS` says why each moved.)
         case = next(_merge_notes_saying_more(k, [MERGE_WITNESS]), None)
         b, groups, locs = MERGE_WITNESS_SHAPE
         check(f"{MERGE_WITNESS[1]} seed {MERGE_WITNESS[0]}, the walk's first "
