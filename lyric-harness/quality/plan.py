@@ -7768,7 +7768,7 @@ def _limit_same_spelled_ending(plan):
     # exactly alike, is never caught)"~~. That named whole words that sound
     # alike and nothing else, while the ban also leaves alone every pair
     # that sounds the same from the start of the stressed syllable (one word
-    # inside another, or two longer words: 41,112 pairs among the common
+    # inside another, or two longer words: 41,358 pairs among the common
     # words, which the owner decided stay allowed) and, by his decision,
     # every pair with a word said letter by letter. A writer told those were
     # stopped lost rhymes the grader accepts.

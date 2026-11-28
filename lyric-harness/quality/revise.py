@@ -4441,10 +4441,11 @@ class Reviser:
         # RIME_RICHE is every pair that sounds the same from the start of the
         # last stressed syllable: one word inside the other (day/today,
         # ground/playground) and two longer words (location/vacation,
-        # inside/outside). Among the rhyming pairs of the common words that
-        # is 6,606 pairs of the first kind and 34,506 of the second, all on
-        # one spelled ending (he was shown 6,622 and 34,604, counted before
-        # words said as letters left those endings). Shown both with their
+        # inside/outside). Among the pairs of common words that rhyme on
+        # their first readings that is 6,636 pairs of the first kind and
+        # 34,722 of the second, all on one spelled ending (he was shown
+        # 6,622 and 34,604, counted before words said as letters left those
+        # endings and on first readings alone). Shown both with their
         # counts, the owner decided both stay allowed. The sentence writers are shown lists them
         # (`plan._limit_same_spelled_ending`).
         if ri and "RIME_RICHE" not in v["relations"]:
