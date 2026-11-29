@@ -751,8 +751,14 @@ export const planChanged = (w) => {
 // shape a grade that finds it leaves, and answers with the gate's own refusal
 // (planChangedResult), so every later call is told the same way on.
 export const PLAN_CHANGED = 'PLAN_CHANGED';
+// The tool says what it saw and the two ways it happens. It builds the plan
+// from the call's own settings, so a host that sends a revise other settings
+// than its plan's gets the same mismatch a changed planner gives, and the tool
+// cannot tell the two apart. The maintained client's gate restores the plan's
+// settings before the call, which is why its own words (planChanged) name the
+// planner alone.
 export const planChangedRefusal = (seed) =>
-  `${PLAN_CHANGED}: lyric_revise rebuilt seed ${seed}'s plan and got a different plan from the one this call was sent for (the planner changed after that plan was made). Nothing was run. Call lyric_plan again with seed ${seed}; then lyric_screen and lyric_grade under the new plan.`;
+  `${PLAN_CHANGED}: lyric_revise built seed ${seed}'s plan from this call's settings, and it is not the plan this call was sent for. That happens when the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan again with seed ${seed} and these settings; then lyric_screen and lyric_grade under the new plan.`;
 // -> the `_meta` a host sends beside a new song's lyric_revise, or undefined.
 export function expectedPlanMeta(task, name, args) {
   if (name !== 'lyric_revise' || isRecoveryOnly(name, args)) return undefined;

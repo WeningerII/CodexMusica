@@ -1026,12 +1026,16 @@ test(
       [0, 1, 2, 3].map((k) => POOL[(i * 2 + k) % POOL.length]).join(' ')
     );
     const said = (r) => r.content?.[0]?.text ?? '';
-    const revise = async (path, seed, meta) => {
+    const revise = async (path, seed, meta, settings = {}) => {
       const client = new Client({ name: 'plan-hash', version: '1' }, { capabilities: {} });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base}${path}`)));
       try {
         return await client.callTool(
-          { name: 'lyric_revise', arguments: { seed, draft }, ...(meta ? { _meta: meta } : {}) },
+          {
+            name: 'lyric_revise',
+            arguments: { seed, draft, ...settings },
+            ...(meta ? { _meta: meta } : {}),
+          },
           undefined,
           { timeout: 100_000 }
         );
@@ -1058,11 +1062,19 @@ test(
       for (const path of ['/mcp/lyrics', '/mcp']) {
         const refused = await revise(path, seed, { [EXPECTED_PLAN_META]: 'f'.repeat(64) });
         assert.equal(refused.isError, true, `${path}: ${said(refused)}`);
-        assert.equal(
-          said(refused),
-          `Error: PLAN_CHANGED: lyric_revise rebuilt seed ${seed}'s plan and got a different plan from the one this call was sent for (the planner changed after that plan was made). Nothing was run. Call lyric_plan again with seed ${seed}; then lyric_screen and lyric_grade under the new plan.`,
-          path
+        const refusal = `Error: PLAN_CHANGED: lyric_revise built seed ${seed}'s plan from this call's settings, and it is not the plan this call was sent for. That happens when the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan again with seed ${seed} and these settings; then lyric_screen and lyric_grade under the new plan.`;
+        assert.equal(said(refused), refusal, path);
+        // The second cause the sentence names: the plan's own hash, and one
+        // setting that was not the plan's. The tool builds another plan from
+        // it and cannot tell that from a changed planner, so it says both.
+        const other = await revise(
+          path,
+          seed,
+          { [EXPECTED_PLAN_META]: built.plan_sha256 },
+          { narrative: 'off' }
         );
+        assert.equal(other.isError, true, `${path}: ${said(other)}`);
+        assert.equal(said(other), refusal, path);
         // The hash of the plan the tool builds is not refused: the call is
         // answered as the one that sent none was.
         const same = await revise(path, seed, { [EXPECTED_PLAN_META]: built.plan_sha256 });
@@ -1071,6 +1083,20 @@ test(
         assert.equal(verdict.exit_code, built.exit_code, path);
         assert.equal(verdict.plan_sha256, built.plan_sha256, path);
       }
+      // A request no plan can be built for is not checked: there is no plan to
+      // compare, and the call is refused in the planner's own words exactly as
+      // it is with no hash sent. The planner refuses three interludes in a
+      // song of at most two lines whatever the seed.
+      const unplannable = { wants: ['sections.interlude=3', 'lines<=2'] };
+      const [bare, hashed] = [
+        await revise('/mcp/lyrics', seed, null, unplannable),
+        await revise('/mcp/lyrics', seed, { [EXPECTED_PLAN_META]: built.plan_sha256 }, unplannable),
+      ].map((r) => JSON.parse(said(r)));
+      assert.equal(bare.plan_sha256, undefined, 'the premise: this request builds no plan');
+      assert.ok(bare.refusal, 'the premise: the planner refuses this request');
+      assert.equal(hashed.plan_sha256, undefined);
+      assert.equal(hashed.exit_code, bare.exit_code);
+      assert.deepEqual(hashed.refusal, bare.refusal);
     } finally {
       try {
         await stopHTTP(child, exited, () => output);

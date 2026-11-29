@@ -1089,6 +1089,12 @@ function extractProposerRecord(stdout, record = null) {
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const JOURNAL_ID_RE = /^[0-9a-f]{32}$/;
 const sha256 = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
+// THE HASH A PLAN IS KNOWN BY, in one place: the plan as parsed from the
+// planner's own file. lyric_plan and lyric_grade stamp it on their verdicts,
+// lyric_revise compares it with the one a host sent beside the call, and the
+// host's gate checks a plan verdict's hash against its own of the same value
+// (lyric_workflow.js, recordCreation).
+const planSha256Of = (plan) => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
 // These are verifier receipts, not a count inferred from proposals, changed
 // words, or an unused attempt budget. Native journals retain the full reasons;
@@ -3218,7 +3224,7 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
-          verdict.plan_sha256 = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+          verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = plan.request;
           // How each thing a new song states was stated, and what the plan
           // holds for it (stage 3). `draw` never reaches the planner.
@@ -3346,7 +3352,7 @@ export function registerLyricTools(server, tool) {
         const p3 = await runVerb(songArgs);
         const render = extractRender(p2.stdout);
         const verdict = verdictOf(p3);
-        verdict.plan_sha256 = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+        verdict.plan_sha256 = planSha256Of(plan);
         verdict.plan_request = plan.request;
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
@@ -3965,9 +3971,7 @@ export function registerLyricTools(server, tool) {
                   `--out=${planPath}`,
                 ]);
                 if (built.code === 0) {
-                  planSha256 = createHash('sha256')
-                    .update(JSON.stringify(JSON.parse(await readFile(planPath, 'utf8'))))
-                    .digest('hex');
+                  planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
                   const expected = requestContext().expectedPlanSha256;
                   if (typeof expected === 'string' && expected !== planSha256)
                     throw refuse(planChangedRefusal(a.seed));
