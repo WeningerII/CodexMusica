@@ -397,7 +397,6 @@ function checkEvidenceRunner(w) {
   assert.equal(listing.status, 0, listing.stderr);
   const registry = JSON.parse(listing.stdout);
   const expected = [
-    ['python3', 'quality/expected_drift.py', 'song_profile_calibration-fast'],
     ...[
       'meter_bands',
       'search_null',
@@ -413,9 +412,9 @@ function checkEvidenceRunner(w) {
       `--part=random-${i + 1}/4`,
     ]),
   ];
-  assert.equal(registry.count, 12, 'every original fixed check and complete E5 panel must remain');
-  assert.equal(registry.commands.length, 12);
-  assert.equal(new Set(registry.commands.map((entry) => entry.name)).size, 12);
+  assert.equal(registry.count, 11, 'every original fixed check and complete E5 panel must remain');
+  assert.equal(registry.commands.length, 11);
+  assert.equal(new Set(registry.commands.map((entry) => entry.name)).size, 11);
   assert.deepEqual(
     registry.commands.map((entry) => JSON.stringify(entry.argv)).sort(),
     expected.map(JSON.stringify).sort(),
@@ -555,7 +554,7 @@ fs.appendFileSync(process.env.CI_EVIDENCE_CALLS,JSON.stringify({shard:process.en
     assert.match(subset.stderr, /unrecognized arguments.*--only/);
     assert.equal(
       calls().length,
-      12,
+      11,
       'listing, report verification and refusals must run no checks'
     );
   } finally {

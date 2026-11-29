@@ -856,8 +856,10 @@ PROFILES = [
         #: `test_discriminate.py` passed; the held-out AUCs are unmoved. It
         #: was found by `quality/pin_sweep.py` -- `MISSING.md` M-21's answer,
         #: built the same day -- on its first full run, through
-        #: `expected_drift.py`, whose own words are "Either argue and declare
-        #: it here, or repin the constant." This is the repin: the corrected
+        #: `expected_drift.py` (deleted 2026-11-29 with the comparator
+        #: fingerprint, as is `test_discriminate.py`), whose own words were
+        #: "Either argue and declare it here, or repin the constant." This is
+        #: the repin: the corrected
         #: reader gives the true MATTR of this corpus, so the constant moves
         #: rather than the drift being ruled.
         percentiles={'anaphora_max': 0.3086080586080586,

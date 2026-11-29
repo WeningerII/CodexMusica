@@ -11,7 +11,7 @@ This file is kept small on purpose. Load the section a task needs, not everythin
 1. The recipe engine and the lyrics never touch: no import, bridge or pipeline between them.
 2. This is a songwriter, not a grader. The order is plan, write, revise; the checks exist to serve the writing.
 3. No private instruments: any step used to produce a delivered song goes through a verb, not a scratch script.
-4. Batch comparator changes (anything that moves `comparator_fingerprint()` in `quality/song_profile_calibration.py` discards the predictability memo).
+4. ~~Batch comparator changes (anything that moves `comparator_fingerprint()` in `quality/song_profile_calibration.py` discards the predictability memo).~~ Struck 2026-11-29: the owner deleted the comparator fingerprint and this rule on 2026-11-22.
 5. A word passes if any way of singing it works: a check the song must pass holds under one whole dictionary reading; a collision counts only if every reading has it.
 
 House rules: never abbreviate project names (Codex Musica, Pantheon Registry, Deus ex Homine, Chocolate Secrets); no artist or producer names as descriptors in generation-facing output.
@@ -20,16 +20,16 @@ House rules: never abbreviate project names (Codex Musica, Pantheon Registry, De
 
 New song: `lyric_sweep` (pick a seed) → `lyric_plan` (song shape and rhyme plan) → `lyric_screen` (test rhyme words for that plan) → write the draft → `lyric_grade` → `lyric_revise` (asks for replacement lines until it stops). Pasted lyrics: `lyric_recover` → `lyric_check` → `lyric_revise` → `lyric_verify`.
 
-Slowest call per tool in the last traced run (2026-11-24, limit 600s per call): `lyric_sweep` 3s, `lyric_plan` 1s, `lyric_screen` 13s, `lyric_grade` 7s, `lyric_revise` 5s, `lyric_recover` 3s, `lyric_check` 5s, `lyric_verify` 5s, `lyric_types` 3s.
+Slowest call per tool in the last traced run (2026-11-29, limit 600s per call): `lyric_sweep` 3s, `lyric_plan` 1s, `lyric_screen` 7s, `lyric_grade` 6s, `lyric_revise` 4s, `lyric_recover` 2s, `lyric_check` 4s, `lyric_verify` 4s, `lyric_types` 3s.
 
 ## Map sections (read only what the task needs)
 
 | section | what it answers | tokens |
 |---|---|---:|
-| `map/song-path.md` | which functions run for each tool, and where the time goes | 3.9k |
+| `map/song-path.md` | which functions run for each tool, and where the time goes | 4k |
 | `map/rules.md` | every finding code, its severity, and whether it can stop a song; the section types and what each gets checked | 2.1k |
 | `map/limits.md` | every numeric cap, budget and time limit, with its file | 2.2k |
-| `map/files.md` | which files the song program uses, which it never loads, sizes | 3.4k |
+| `map/files.md` | which files the song program uses, which it never loads, sizes | 3.3k |
 | `map/timings.md` | seconds per tool call in the last traced run | <1k |
 
 ## Reading code without filling the context

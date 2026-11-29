@@ -157,9 +157,6 @@ jobs:
             mutation-14,
             mutation-15,
             mutation-16,
-            song,
-            short,
-            curves,
           ]
     env:
       OMP_NUM_THREADS: '1'

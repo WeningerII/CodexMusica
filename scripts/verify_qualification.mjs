@@ -12,9 +12,6 @@ import { pathToFileURL } from 'node:url';
 export const MUTATION_SHARDS = 16;
 export const COMPONENTS = Object.freeze([
   ...Array.from({ length: MUTATION_SHARDS }, (_, i) => `mutation-${i + 1}`),
-  'song',
-  'short',
-  'curves',
 ]);
 export function expectedCommand(component) {
   return fullCommand(component);
@@ -23,15 +20,9 @@ function fullCommand(component) {
   const shard = /^mutation-(\d+)$/.exec(component);
   if (shard && Number(shard[1]) >= 1 && Number(shard[1]) <= MUTATION_SHARDS)
     return ['quality/test_mutation.py', `--shard=${shard[1]}/${MUTATION_SHARDS}`];
-  if (component === 'song' || component === 'short')
-    return [
-      'quality/song_profile_calibration.py',
-      '--check',
-      `--profile=${component}`,
-      '--seeds=200',
-      '--draws=2000',
-    ];
-  return ['quality/length_curve_calibration.py', 'check'];
+  // ~~song, short and curves~~ -- the calibration components were deleted on
+  // 2026-11-29 with the comparator pin; an unknown component has no command.
+  throw new Error(`Unknown qualification component: ${component}`);
 }
 // What every matrix job must share (production_qualification.py's
 // SHARED_IDENTITY): jobs on one runner label can land on different image

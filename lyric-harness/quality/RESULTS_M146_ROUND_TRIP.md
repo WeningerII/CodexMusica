@@ -50,6 +50,7 @@ python3 -c "import lyric_harness; lyric_harness.fetch_data()"
 python3 quality/fetch_data.py --research
 python3 quality/test_plan.py
 python3 quality/test_slots.py
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/check_comparator_pin.py
 ```
 

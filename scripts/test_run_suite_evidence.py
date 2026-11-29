@@ -81,7 +81,6 @@ class _RunnerTests(unittest.TestCase):
         expected = {('python3', 'quality/' + name + '.py', '--check') for name in
                     ('meter_bands', 'search_null', 'schema_end_reading',
                      'schema_window', 'door_census', 'chance_rate')}
-        expected.add(('python3', 'quality/expected_drift.py', 'song_profile_calibration-fast'))
         expected.add(('python3', 'quality/e5_coda_adoption.py', '--part=canon'))
         expected.update(('python3', 'quality/e5_coda_adoption.py', f'--part=random-{k}/4')
                         for k in range(1, 5))
@@ -89,9 +88,9 @@ class _RunnerTests(unittest.TestCase):
         self.assertEqual(len(_RUNNER.COMMANDS), len(expected))
         self.assertEqual(len({name for name, _ in _RUNNER.COMMANDS}), len(expected))
         parts = [_RUNNER._selected({'index': k, 'count': 2}) for k in (1, 2)]
-        self.assertEqual([len(part) for part in parts], [7, 5])
+        self.assertEqual([len(part) for part in parts], [7, 4])
         self.assertEqual({item for part in parts for item in part}, set(_RUNNER.COMMANDS))
-        self.assertEqual(sum(map(len, parts)), 12)
+        self.assertEqual(sum(map(len, parts)), 11)
 
     def test_weighted_children_reserve_before_setup_and_continue_after_failure(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -108,16 +107,16 @@ class _RunnerTests(unittest.TestCase):
 
             with mock.patch.dict(os.environ, env), mock.patch.object(_RUNNER, '_run', delayed):
                 rows = _RUNNER._execute(_RUNNER.COMMANDS, 4, root)
-            self.assertEqual([row['exit_code'] for row in rows], [9] + [0] * 11)
+            self.assertEqual([row['exit_code'] for row in rows], [9] + [0] * 10)
             self.assertEqual([row['argv'] for row in rows], [list(argv) for _, argv in _RUNNER.COMMANDS])
             observations = [json.loads(Path(row['log_path']).read_text()) for row in rows]
-            self.assertEqual(len({row['cache'] for row in observations}), 12)
-            self.assertEqual(len({row['tmp'] for row in observations}), 12)
+            self.assertEqual(len({row['cache'] for row in observations}), 11)
+            self.assertEqual(len({row['tmp'] for row in observations}), 11)
             self.assertTrue(all(row['store'] == '1' for row in observations))
             self.assertTrue(all(Path(row['cwd']) == _RUNNER._HARNESS for row in observations))
-            self.assertEqual([row['canon_workers'] for row in observations], ['2'] + [None] * 11)
+            self.assertEqual([row['canon_workers'] for row in observations], ['2'] + [None] * 10)
             events = list(map(json.loads, (root / 'events.jsonl').read_text().splitlines()))
-            self.assertEqual(len(events), 24)
+            self.assertEqual(len(events), 22)
             self.assertEqual(max(sum(row['active'].values()) for row in events), 4)
             self.assertEqual(max(len(row['active']) for row in events), 4)
             canon_start = next(i for i, row in enumerate(events)
@@ -161,7 +160,7 @@ class _RunnerTests(unittest.TestCase):
 
             with mock.patch.dict(os.environ, _stub(root)), mock.patch.object(_RUNNER, '_run', raises):
                 rows = _RUNNER._execute(_RUNNER.COMMANDS, 4, root)
-            self.assertEqual(len(rows), 12)
+            self.assertEqual(len(rows), 11)
             self.assertEqual(rows[0]['exit_code'], 1)
             self.assertEqual(rows[0]['error'], 'planted setup failure')
             self.assertTrue(all(row['exit_code'] == 0 for row in rows[1:]))
@@ -215,7 +214,7 @@ class _RunnerTests(unittest.TestCase):
                 (directory / f'part-{index}.json').write_text(json.dumps(_RUNNER._seal(report)))
             result = _RUNNER._verify_reports(directory, 2, _BINDING)
             self.assertTrue(result['success'])
-            self.assertEqual(result['command_count'], 12)
+            self.assertEqual(result['command_count'], 11)
 
     def test_actual_two_producers_and_dependency_free_fan_in(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -242,7 +241,7 @@ class _RunnerTests(unittest.TestCase):
             self.assertEqual({tuple(row['argv']) for report in reports for row in report['commands']},
                              {argv for _, argv in _RUNNER.COMMANDS})
             self.assertEqual(reports[0]['binding'], reports[1]['binding'])
-            self.assertEqual(sum(report['completed_count'] for report in reports), 12)
+            self.assertEqual(sum(report['completed_count'] for report in reports), 11)
             failed = subprocess.run([sys.executable, str(_SCRIPT), '--shard=1/2',
                                      '--logs-dir=' + str(root / 'failed-logs'),
                                      '--report=' + str(receipts / 'suite-evidence-1.json')],
@@ -263,18 +262,18 @@ class _RunnerTests(unittest.TestCase):
                 status = _RUNNER._main(['--shard=2/2', '--logs-dir=' + str(root),
                                         '--report=' + str(root / 'report.json')])
             self.assertEqual(status, 1)
-            self.assertEqual(len(execute.call_args.args[0]), 5)
+            self.assertEqual(len(execute.call_args.args[0]), 4)
             report = json.loads((root / 'report.json').read_text())
             self.assertFalse(report['success'])
-            self.assertEqual(report['completed_count'], 5)
+            self.assertEqual(report['completed_count'], 4)
             self.assertEqual(len(report['errors']), 1)
 
     def test_list_and_invalid_options_do_not_execute_checks(self):
         listed = subprocess.run([sys.executable, str(_SCRIPT), '--list-json'],
                                 capture_output=True, text=True, check=True)
         data = json.loads(listed.stdout)
-        self.assertEqual(data['count'], 12)
-        self.assertEqual([len(part['names']) for part in data['partitions']], [7, 5])
+        self.assertEqual(data['count'], 11)
+        self.assertEqual([len(part['names']) for part in data['partitions']], [7, 4])
         for option in ('--workers=0', '--workers=5', '--workers=-1', '--shard=0/2',
                        '--shard=1/3', '--shard=3/2', '--only=e5-canon'):
             run = subprocess.run([sys.executable, str(_SCRIPT), option],

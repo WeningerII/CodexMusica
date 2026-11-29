@@ -479,8 +479,9 @@ def index_md(sections, ran, trace):
         "exist to serve the writing.",
         "3. No private instruments: any step used to produce a delivered song goes through a "
         "verb, not a scratch script.",
-        "4. Batch comparator changes (anything that moves `comparator_fingerprint()` in "
-        "`quality/song_profile_calibration.py` discards the predictability memo).",
+        "4. ~~Batch comparator changes (anything that moves `comparator_fingerprint()` in "
+        "`quality/song_profile_calibration.py` discards the predictability memo).~~ Struck "
+        "2026-11-29: the owner deleted the comparator fingerprint and this rule on 2026-11-22.",
         "5. A word passes if any way of singing it works: a check the song must pass holds "
         "under one whole dictionary reading; a collision counts only if every reading has it.",
         "",

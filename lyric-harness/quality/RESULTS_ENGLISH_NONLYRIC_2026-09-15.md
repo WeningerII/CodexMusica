@@ -169,6 +169,7 @@ python3 quality/results/english_nonlyric_2026-09-15/measure-bands.txt song
 python3 quality/results/english_nonlyric_2026-09-15/measure-bands.txt short
 python3 quality/length_curve_calibration.py fit quality/results/english_nonlyric_2026-09-15/current-calibration-rows.tsv --seeds 200 --workers 6 --picks predictability=CK --report quality/results/english_nonlyric_2026-09-15/curve-adoption.json
 python3 quality/results/english_nonlyric_2026-09-15/adopt-profiles.txt
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/length_curve_calibration.py check --rows quality/results/english_nonlyric_2026-09-15/current-calibration-rows.tsv
 python3 quality/meter_bands.py --check
 python3 quality/frequency.py --check

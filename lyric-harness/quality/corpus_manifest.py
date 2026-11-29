@@ -65,8 +65,11 @@ POPULATIONS = os.path.join(ROOT, "data", "calibration_populations.json")
 #: exists to adjudicate.
 CALIBRATED = (
     ("meter bands", "quality.meter_bands"),
-    ("the song floor profile", "quality.song_profile_calibration"),
-    ("the lyric length curves", "quality.length_curve_calibration"),
+    # ~~("the song floor profile", "quality.song_profile_calibration")~~ and
+    # ~~("the lyric length curves", "quality.length_curve_calibration")~~:
+    # both scripts were deleted on 2026-11-29 with the comparator pin, by the
+    # owner's ruling of 2026-11-22 ("the arbitrary bands of songs length do not
+    # make sense to keep"), so neither owns a population any more.
     ("the rhyme-position tables", "quality.build_song_frequency"),
     ("structure-census chance rates", "quality.structure_census"),
     ("certified rhyme-capacity witnesses", "quality.capacity"),

@@ -258,31 +258,11 @@ class RuntimeArithmetic(unittest.TestCase):
         self.assertEqual(LH.infer_chains(None, [], LH.Declaration()), [])
 
 
-class CalibrationHandoffs(unittest.TestCase):
-    def test_stanza_thresholds_and_ranges_rederive_after_token_normalization(self):
-        from quality.corpus import load_sonnets
-        from quality.floor import PROFILES
-        from quality import song_profile_calibration as C
-        # REPINNED 2026-11-22: ~~mattr_min and anaphora_max~~ are removed
-        # from the stanza rows with their checks (owner's ruling).
-        qf = QualityFeatures(features={'function_word_ratio'})
-        sonnets = list(load_sonnets().values())
-        for name, poems in (('sonnet', sonnets),
-                            ('section', [s[k:k+4] for s in sonnets for k in (0, 4, 8)])):
-            profile = next(p for p in PROFILES if p.name == name)
-            rows = []
-            counts = []
-            for lines in poems:
-                features = qf.extract(lines)
-                rows.append({'function_word_ratio_max': features['function_word_ratio'],
-                             'line_length_cv_min': C.line_cv(lines)})
-                counts.append(sum(len(qf._tokens(line)) for line in lines))
-            self.assertEqual(profile.n_human, len(rows))
-            self.assertEqual((profile.lo, profile.hi),
-                             (int(C.q(counts, .05)), int(C.q(counts, .95))))
-            for key in rows[0]:
-                tail = .05 if key.endswith('_min') else .95
-                self.assertEqual(profile.percentiles[key], C.q([r[key] for r in rows], tail))
+# ~~class CalibrationHandoffs~~ -- its one test re-derived the stanza
+# profiles' thresholds through `song_profile_calibration.line_cv` and `.q`.
+# That script was deleted on 2026-11-29 with the comparator pin, as one of
+# "the scripts that re-check them" in the owner's 2026-11-22 list; the
+# profiles themselves go in the next removal.
 
 
 class RecoveryHandoffs(unittest.TestCase):

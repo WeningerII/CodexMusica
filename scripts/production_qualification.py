@@ -55,8 +55,11 @@ HARNESS = ROOT / "lyric-harness"
 #: calibration components and the proof are 20 jobs, the account's
 #: concurrent cap, when the workflow runs alone.
 MUTATION_SHARDS = 16
-COMPONENTS = tuple([f"mutation-{i}" for i in range(1, MUTATION_SHARDS + 1)]
-                   + ["song", "short", "curves"])
+#: ~~+ ["song", "short", "curves"]~~ -- the three calibration components ran
+#: `song_profile_calibration.py --check` and `length_curve_calibration.py
+#: check`, deleted 2026-11-29 with the comparator pin by the owner's ruling of
+#: 2026-11-22 ("Delete all, strike rule 4").
+COMPONENTS = tuple(f"mutation-{i}" for i in range(1, MUTATION_SHARDS + 1))
 
 
 def spec(component):
@@ -99,167 +102,8 @@ def spec(component):
         # deal `mutation-10` as shard 0 the day this count reaches two digits.
         return ["quality/test_mutation.py",
                 f"--shard={component.split('-')[1]}/{MUTATION_SHARDS}"], 7200
-    # `song` WAS MOVED 9000 -> 14400 ON 2026-09-10 AND MOVED STRAIGHT BACK THE
-    # SAME MORNING, BECAUSE A RUN MEASURED IT WHILE THE CHANGE WAS IN FLIGHT.
-    # AND MOVED TO 14400 AGAIN THE SAME EVENING, BECAUSE THE NEXT RUN HIT
-    # 9000 (M-273). Both histories stay here; the second is the one a run
-    # disproved.
-    #
-    # ~~The argument was: `PROFILE_PRED_MAX` is `{"song": None, "short": 200}`,
-    # so song caps nothing and scores every item on the check the module says
-    # costs 96% of a cold run; ci.yml's 8,758.6 CPU-s was measured on
-    # `song_profile_calibration.py --check`; therefore 9,000 was 1.03x a
-    # measured cost.~~ The premise that the 8,758.6 s figure TRANSFERS to this
-    # invocation was an inference, and it is now falsified.
-    #
-    # MEASURED, qualification run 34436960370 at ab5db477, on a PROVABLY COLD
-    # memo (its restore missed -- that is M-264 -- and the job logged
-    # `predictability memo: 0 line(s)`): `qualification-song` COMPLETED in
-    # **4,847 s**, and `qualification-short` in **4,281 s**. ~~So 9,000 was
-    # 1.86x, not 1.03x, and this file's own standard (it rejected 1.03x and
-    # 1.28x, and accepts ~1.6x) is comfortably met without moving anything.~~
-    #
-    # AND 1.86x OF ONE RUNNER IS NOT A BOUND, BECAUSE RUNNERS ARE NOT ONE
-    # SPEED (M-273). Qualification run 34509181078 at a92e1897, memo cold
-    # again (this time by the fingerprint guard: M-270 touched
-    # quality/features.py, so the 8,548 restored entries were discarded by
-    # name), KILLED `qualification-song` at **9,000.8 s** with 8,003 of 8,545
-    # items memoised -- 94% done, at 1.9x run 34436960370's per-item rate --
-    # while `qualification-short` completed in 5,144 s (1.20x). The same run
-    # measured what a runner is worth: eight mutation shards each ran the
-    # IDENTICAL unmutated baseline, and it took 3,564 / 6,008 / 6,049 / 6,835
-    # / 8,396 / 8,508 / 8,621 s on seven of them -- a 2.4x spread for the same
-    # work in the same hour. 1.9x sits inside it. So 9,000 was 1.86x the
-    # FASTEST runner's cold cost and 0.78x the slowest's, and a bound the
-    # slow tail crosses is a coin toss, not a budget. The four one-process
-    # cold readings the curves paragraph below cites (6,506-9,072 CPU-s)
-    # already bracketed 9,000 from both sides; that should have been read as
-    # the warning it was.
-    #
-    # 14,400 IS 2.97x THE FASTEST COLD READING AND 1.24x THE SLOWEST-RUNNER
-    # EXTRAPOLATION (4,847 x 2.4 = 11,630). It is also the one figure this
-    # file has never seen a completed component exceed, and the job's
-    # `timeout-minutes: 300` (18,000 s) is the hard ceiling above it. `short`
-    # moves with `song`: 4,281 x 2.4 = 10,274 crosses 9,000 the same way, and
-    # one bound for the two profiles of one command is one place deciding
-    # (doctrine 1). The premise this rests on -- that the 1.9x is runner
-    # speed and not a cost regression in a92e1897 -- is checked by `short`'s
-    # 1.20x on the same commit and by M-270's change (a norm table loaded
-    # once, not per item); the next completed `song` reading is what
-    # confirms it, and the M-273 entry says what to do if it does not.
-    #
-    # AND THE 1.13x RATIO BETWEEN THEM IS THE SATURATION CURVE AGAIN, not an
-    # anomaly. `short` scores 63.6% of the items and `song` 100%, so a
-    # per-item cost model predicts 1.57x. It came out 1.13x because the 36.4%
-    # of items `song` adds are the LONGEST ones, reached late, when the
-    # in-process word cache is already warm and their marginal cost is near
-    # the floor.
-    #
-    # `curves` DOES NOT GET THE SAME TREATMENT, AND THE ASYMMETRY IS THE POINT.
-    # `song` has now completed cold and reported a number. ~~`curves` never
-    # has: every attempt was killed at 2,400 s mid-population.~~ `curves`
-    # COMPLETED for the first time on run 34509181078: **9,724 s**, cold, on a
-    # runner of unknown speed -- 14,400 is 1.48x that reading, and a slow
-    # runner's 2.4x would be 23,000 s, above the job ceiling. One reading
-    # cannot size it; the next completed reading on a different runner can.
-    # M-263 records what a kill costs -- "a killed run reports where it
-    # stopped, never what it needed" -- so its bound below stays GENEROUSLY
-    # ON PURPOSE. `song`'s 4,847 s is the best available proxy for the
-    # population phase they share; the curve fit on top of it is now
-    # measured once at 9,724 - population.
-    if component == "song":
-        return ["quality/song_profile_calibration.py", "--check", "--profile=song", "--seeds=200", "--draws=2000"], 14400
-    if component == "short":
-        return ["quality/song_profile_calibration.py", "--check", "--profile=short", "--seeds=200", "--draws=2000"], 14400
-    # THE CURVES BUDGET MOVED 2400 -> 14400 ON 2026-09-10, AND 2,400 WAS NEVER
-    # A BUDGET FOR THE WORK THIS COMPONENT DOES. production-qualification.yml
-    # said so in its own words -- "THE BUDGETS BELOW ARE WARM-MEMO BUDGETS" --
-    # and `curves` is the one component whose warm memo could not arrive: the
-    # nightly banks it under a one-entry `path:` list and the qualification
-    # restored under a two-entry one, which actions/cache hashes into a
-    # different cache VERSION (M-264). So every qualification of every new SHA
-    # ran this command cold against a bound sized for a hit.
-    #
-    # THIS PARAGRAPH WAS DELETED BY ACCIDENT AND IS RESTORED (doctrine 17): the
-    # commit that withdrew the `song` repin replaced a text range that reached
-    # past its own subject and took the whole curves rationale with it, leaving
-    # a bound with no recorded reason in the file that decides it. MISSING.md
-    # M-264 kept the record; this is the file that has to carry it.
-    #
-    # FOUR ONE-PROCESS COLD READINGS BRACKET 6,506-9,072 CPU-s, and 14,400 is
-    # 1.59x-2.21x that: ci.yml:3090-3099's TOTAL 8,758.6 (run 33305249323);
-    # the band cell's 9,072 for the same arm (`quality/RESULTS_SONG_FLOOR.md`);
-    # ~8,450 (`quality/RESULTS_CACHE_IDENTITY.md`); and CI run 34413319893's
-    # `population 6,505.6`. `qualification-song` then completed cold in 4,847 s
-    # on a real runner, which is the lowest reading yet and the closest in
-    # shape -- it shares `population()` with this command.
-    #
-    # THAT NIGHTLY READING LOOKS WARM AND IS NOT, AND ITS LOG SAYS SO IN WORDS.
-    # It was first deduced from `memo: 8663 -> 8545 items (+-118 banked this
-    # run)` against ci.yml's shell `"memo: $before -> $after items ..."` -- a
-    # DECREASE, and a memo cannot shrink because `PredictabilityCache.put`
-    # only assigns. The deduction was right and it did not need to be one: job
-    # 102678019020 prints `DISCARDED: comparator fingerprint moved ...
-    # recomputing from scratch`, then `hits 0, misses 8545`, then `population
-    # 6505.6 6505.3 ... TOTAL 6538.0 6537.8`. The nightly restored 8,663
-    # accumulated entries, threw them away on a moved comparator fingerprint,
-    # and paid a full cold corpus -- M-264's twin defect, stated outright, in
-    # the log of the run that was supposed to be the remedy for it.
-    #
-    # DO NOT AVERAGE THE FOUR-SHARD FIGURE IN WITH THOSE. An earlier draft
-    # called stage B's 4,854 + 5,892 + 4,348 + 5,229 = 20,323 CPU-s a reading
-    # that "agrees on ~1.0 CPU-s per item". It does not: 20,323 over 8,545
-    # items is 2.38, and `RESULTS_LENGTH_CURVE.md` §8 says why in the same
-    # sentence -- "each shard warms its own end-word memo". It measures a
-    # DIFFERENT workload and belongs only in the sharding argument.
-    #
-    # WHY NOT SHARD IT, AND THE ANSWER IS THAT SOMEBODY ALREADY DID AND BANKED
-    # THE PRICE. `compute --shard i/K` exists and `read_rows(verify=True)`
-    # refuses a missing, duplicated or mixed-K set by name, so a K-way cold
-    # population is buildable -- §8 IS one. It cost 20,323 CPU-s against
-    # ~9,000 for one process. On four separate runners the win is the largest
-    # shard, 5,892 s against 8,764: about a third off a wall this run does not
-    # spend, for 2.3x the compute, a new job, an artifact per shard, a
-    # reduction, and a check that trusts K saved TSVs instead of re-deriving
-    # every item in one process. The `component` matrix already budgets 14,400
-    # per mutation shard, so curves at 14,400 does not extend the critical
-    # path by a second.
-    #
-    # AND THE COST UNIT IS THE DISTINCT CALL WORD, NOT THE ITEM, WHICH IS WHY
-    # PER-ITEM RATES DISAGREE. `RhymeField.field()` memoises per distinct call
-    # word in `self._cache` (`quality/features.py`:277, 283-304), in-process,
-    # so an item's marginal cost falls as the run saturates the vocabulary --
-    # roughly 10.6 CPU-s per item over the first few dozen against ~0.76
-    # averaged over the corpus. This project's dev box cut at 3,000 s with 602
-    # items, and run 34436960370's ~8.8 KB of memo in 2,400 s, are the FRONT of
-    # that curve, not slower machines doing the same work. A rate read off the
-    # front and multiplied out is high by several times -- the 2026-08-20
-    # mistake ci.yml records ("a RATE read over two flush intervals and
-    # multiplied out"), one axis over. The bound is set from COMPLETED runs.
-    #
-    # WHAT THIS DOES NOT DECIDE. (1) Whether 14,400 holds on a slow runner: the
-    # readings span 1.4x between themselves, so a bad draw plus corpus growth
-    # could close 1.59x. production-qualification.yml now prints the memo line
-    # count AFTER the component as well as before, so the next run measures the
-    # rate rather than leaving it to a ratio of two compressed sizes (doctrine
-    # 58); if it is not enough the answer is the shard above, not 20,000.
-    # (2) Whether `curves` PASSES. A budget buys it the chance to finish, and
-    # finishing may well report MOVED (exit 1) rather than HOLDS: `cmd_check`
-    # exits 1 when `len(rows)` differs from the profile's `n_human`, and the
-    # comparator fingerprint has moved more than once this week. That is a real
-    # answer and a different repair; `curves` has still never returned one.
-    # (3) NOTHING ABOUT THE 11,941 PIN, and the flag that stood here is
-    # WITHDRAWN. A sweep during this work put the distinct-call-word count at
-    # 17,630 against that pin and this comment carried it as stale. It is not:
-    # `quality/features.py`:532 gates the scan -- `if not self._pronounceable
-    # (call) or not self._pronounceable(answer): continue` -- so a word absent
-    # from the pronunciation lexicon never reaches `field()` and costs nothing.
-    # 6,251 of the 17,630 are in that class, so the COMPARABLE count is 11,379,
-    # 4.7% BELOW the pin rather than 48% above it. A raw total was measured
-    # against a gated one. Leaving the flag would have sent somebody to repin a
-    # figure that is very nearly right, which is worse than saying nothing.
-    if component == "curves":
-        return ["quality/length_curve_calibration.py", "check"], 14400
+    # ~~`song`, `short` and `curves`~~ -- deleted 2026-11-29 with their scripts
+    # (see COMPONENTS above); their budget history is in this file's git log.
     raise ValueError("Unknown qualification component")
 
 

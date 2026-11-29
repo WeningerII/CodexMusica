@@ -741,6 +741,31 @@ def nulls(idx, replicates=NULL_REPLICATES, n=4, k=2):
 # §6 — period-reading and its positive control. BUILT 2026-08-14.
 # ---------------------------------------------------------------------------
 
+def spearman(xs, ys):
+    """Rank correlation, average ranks for ties. Moved here unchanged from
+    `quality/song_profile_calibration.py` on 2026-11-29, when that script was
+    deleted with the comparator pin; this module was its only other caller."""
+    def rank(v):
+        order = sorted(range(len(v)), key=lambda i: v[i])
+        r = [0.0] * len(v)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and v[order[j + 1]] == v[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[order[k]] = (i + j) / 2.0 + 1
+            i = j + 1
+        return r
+    rx, ry = rank(xs), rank(ys)
+    n = len(xs)
+    mx, my = sum(rx) / n, sum(ry) / n
+    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    dx = sum((a - mx) ** 2 for a in rx) ** 0.5
+    dy = sum((b - my) ** 2 for b in ry) ** 0.5
+    return num / (dx * dy) if dx and dy else 0.0
+
+
 def _pearson(xs, ys):
     n = len(xs)
     if n < 3:
@@ -765,10 +790,10 @@ def period(idx):
     lines and the SAME rate construction as the check, so the two differ in
     the statistic and in nothing else.
 
-    `spearman` is imported from `quality.song_profile_calibration` rather than
-    rewritten: two rank correlations in one repo is one too many.
+    ~~`spearman` is imported from `quality.song_profile_calibration` rather than
+    rewritten~~: it now lives in this module, moved there unchanged on
+    2026-11-29 when that script was deleted.
     """
-    from quality.song_profile_calibration import spearman
     rows = []
     for ai, meta in enumerate(idx.meta):
         died, lines = meta["died"], idx.by_author.get(ai, ())
