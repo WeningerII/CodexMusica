@@ -49,11 +49,28 @@ import { BRIEF_RETAIN_MS } from './brief_ledger.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INPUT = ['Cat', 'Dog', 'Sun'];
 // The accepted answers are drawn by seed: four filler tokens and an end word
-// from a table of rhymes for INPUT[0] (one-syllable rhymes of it would be
-// refused as a prohibited pair, so the table is of longer words). FIX ends
+// from a table of rhymes for INPUT[0] ~~(one-syllable rhymes of it would be
+// refused as a prohibited pair, so the table is of longer words)~~. FIX ends
 // on another word than FIX3, so the two answers do not repeat an end word.
+// REPINNED 2026-11-23: ~~['diplomat', 'acrobat', 'habitat', 'thermostat',
+// 'aristocrat', 'democrat']~~ — the same-spelled-ending ban now cuts a word's
+// spelling at the vowel its rhyme starts on, a lighter last syllable included
+// (bug hunt 2026-11-21, finding 17). Every word spelled -at is then one
+// spelled ending with 'Cat' and with each other, and the answers were refused
+// (measured: "L1 'cat' / L2 'diplomat' (HOMEOTELEUTON)"). Each word of the
+// table now spells the ending its own way. ~~The draw puts FIX on the first
+// and FIX3 on the second~~, the two not spelled like INPUT[0]; the third is
+// used where 'Cat' is not in the song, or where a draft is admitted and its
+// rhyme is not what the test reads.
+// REPINNED 2026-11-27 (review of this change): the end words are named by
+// their place in the table, ~~draw(2, 'end', RHYMES.length)~~. That draw
+// decided nothing: the table's order had been arranged so that it landed on
+// the first word, and another order or seed put 'diplomat' on FIX, which is
+// refused. The three lines are the same lines as before. The words are
+// fixed because each line is a whole scripted answer and the tests read
+// what the tool does with it; the filler words are still drawn by seed.
 const FILLER = ['blue', 'stone', 'river', 'paper', 'window', 'silver', 'garden', 'candle'];
-const RHYMES = ['diplomat', 'acrobat', 'habitat', 'thermostat', 'aristocrat', 'democrat'];
+const RHYMES = ['matte', 'batt', 'diplomat'];
 const draw = (seed, k, n) =>
   parseInt(
     createHash('sha256')
@@ -67,10 +84,10 @@ const seededLine = (seed, end) =>
 // Seeded filler alone: a line that ends on no rhyme word.
 const fillerLine = (seed, n) =>
   Array.from({ length: n }, (_, k) => FILLER[draw(seed, k, FILLER.length)]).join(' ');
-const FIX = seededLine(2, draw(2, 'end', RHYMES.length));
-const FIX3 = seededLine(3, (draw(2, 'end', RHYMES.length) + 1) % RHYMES.length);
+const FIX = seededLine(2, 0);
+const FIX3 = seededLine(3, 1);
 // Another text for line 2 than the one the loop accepted.
-const OTHER2 = seededLine(4, (draw(2, 'end', RHYMES.length) + 2) % RHYMES.length);
+const OTHER2 = seededLine(4, 2);
 const DECL = {
   scheme: 'AAA',
   relation: 'class:RHYME',

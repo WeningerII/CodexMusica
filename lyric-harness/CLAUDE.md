@@ -38,7 +38,7 @@ Slowest call per tool in the last traced run (2026-11-24, limit 600s per call): 
 
 ## Large files: search them, never load them whole
 
-- `HANDBOOK.md` (98k): the previous version of this file — design history, doctrines (numbered 1–96; the table is its last section), test discipline. Sections:
+- `HANDBOOK.md` (99k): the previous version of this file — design history, doctrines (numbered 1–96; the table is its last section), test discipline. Sections:
   - FIVE STANDING RULES FROM THE OWNER — read before proposing any architecture (5k)
   - The code graph (graphify) — what it answers, and what it cannot (1.7k)
   - The loop, and the MCP wrap plan (61k)
