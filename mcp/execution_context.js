@@ -6,6 +6,15 @@ import { performance } from 'node:perf_hooks';
 
 const execution = new AsyncLocalStorage();
 
+// THE PLAN A HOST RECORDED, SENT BESIDE A REVISE. A host that keeps a new
+// song's receipts sends the recorded plan's hash in the request's `_meta`
+// under this key; the tool wrapper puts it in the handler's context as
+// `expectedPlanSha256` (tools.js), and lyric_revise refuses before anything
+// runs when the seed's plan is no longer that one (lyric_tools.js). It rides
+// in `_meta`, never in the arguments: it is the host's, and no published
+// schema shows it to a model.
+export const EXPECTED_PLAN_META = 'codexmusica.com/expected-plan-sha256';
+
 export function requestContext() {
   return execution.getStore() || {};
 }

@@ -16,6 +16,7 @@ import { canonicalJSON } from './reader_scheduler.js';
 import { ReaderJobStore } from './reader_job_store.js';
 import { signReaderRequest } from './reader_routes.js';
 import { stated } from './statement_fixture.mjs';
+import { EXPECTED_PLAN_META } from './execution_context.js';
 
 async function freePort() {
   const listener = createServer();
@@ -979,6 +980,97 @@ test(
       const over = await post(batchOf(8, 'blues'));
       assert.equal(over.status, 429, 'a batch counts once per message');
       assert.match(over.headers.get('retry-after') || '', /^\d+$/);
+    } finally {
+      try {
+        await stopHTTP(child, exited, () => output);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+);
+
+// THE PLAN HASH A HOST SENDS BESIDE A REVISE REACHES THE TOOL OVER HTTP. The
+// maintained client sends the recorded plan's hash in the request's `_meta`
+// (lyric_workflow.js expectedPlanMeta), and test_creation_next.mjs runs that
+// chain in process. Here a plain client sends the key over the wire to both
+// raw surfaces a host can call: the lyrics endpoint, and the shared endpoint
+// without a session_id, which passes a raw call on in process.
+test(
+  'a plan hash sent beside a raw revise is checked on both raw HTTP surfaces',
+  { timeout: 120_000 },
+  async () => {
+    const port = await freePort(),
+      root = mkdtempSync(join(tmpdir(), 'connector-http-'));
+    const base = `http://127.0.0.1:${port}`;
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL('./server_http.js', import.meta.url))],
+      {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        env: { ...process.env, PORT: String(port), GEMINI_API_KEY: '', LYRIC_RUNTIME_DIR: root },
+      }
+    );
+    let output = '';
+    child.stdout.on('data', (c) => {
+      output += c;
+    });
+    child.stderr.on('data', (c) => {
+      output += c;
+    });
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    // Two lines put together from a word list by position: the call is
+    // answered before anything reads them.
+    const POOL = ['seven', 'lantern', 'gravel', 'copper', 'window', 'harbor'];
+    const draft = [0, 1].map((i) =>
+      [0, 1, 2, 3].map((k) => POOL[(i * 2 + k) % POOL.length]).join(' ')
+    );
+    const said = (r) => r.content?.[0]?.text ?? '';
+    const revise = async (path, seed, meta) => {
+      const client = new Client({ name: 'plan-hash', version: '1' }, { capabilities: {} });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}${path}`)));
+      try {
+        return await client.callTool(
+          { name: 'lyric_revise', arguments: { seed, draft }, ...(meta ? { _meta: meta } : {}) },
+          undefined,
+          { timeout: 100_000 }
+        );
+      } finally {
+        await client.close();
+      }
+    };
+    try {
+      await waitForHealth(base, child, () => output);
+      // THE PREMISE AND THE CONTROL: a seed whose raw revise builds a plan,
+      // read off the verdict, which names the plan it was built under.
+      let seed = 0;
+      let built = null;
+      while (!built && seed < 8) {
+        seed += 1;
+        const plain = await revise('/mcp/lyrics', seed, null);
+        assert.doesNotMatch(said(plain), /PLAN_CHANGED/, 'no hash sent, none checked');
+        try {
+          const verdict = JSON.parse(said(plain));
+          if (/^[a-f0-9]{64}$/.test(verdict.plan_sha256 ?? '')) built = verdict;
+        } catch {}
+      }
+      assert.ok(built, 'no seed from 1 to 8 builds a plan for a raw revise');
+      for (const path of ['/mcp/lyrics', '/mcp']) {
+        const refused = await revise(path, seed, { [EXPECTED_PLAN_META]: 'f'.repeat(64) });
+        assert.equal(refused.isError, true, `${path}: ${said(refused)}`);
+        assert.equal(
+          said(refused),
+          `Error: PLAN_CHANGED: lyric_revise rebuilt seed ${seed}'s plan and got a different plan from the one this call was sent for (the planner changed after that plan was made). Nothing was run. Call lyric_plan again with seed ${seed}; then lyric_screen and lyric_grade under the new plan.`,
+          path
+        );
+        // The hash of the plan the tool builds is not refused: the call is
+        // answered as the one that sent none was.
+        const same = await revise(path, seed, { [EXPECTED_PLAN_META]: built.plan_sha256 });
+        assert.doesNotMatch(said(same), /PLAN_CHANGED/, path);
+        const verdict = JSON.parse(said(same));
+        assert.equal(verdict.exit_code, built.exit_code, path);
+        assert.equal(verdict.plan_sha256, built.plan_sha256, path);
+      }
     } finally {
       try {
         await stopHTTP(child, exited, () => output);

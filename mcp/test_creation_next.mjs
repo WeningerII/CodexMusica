@@ -2099,3 +2099,235 @@ test(
     assert(Array.isArray(graded.blocking), 'this is the short verdict');
   }
 );
+
+// THE PLAN A REVISE RUNS UNDER (the owner's ruling of 29 Nov 2026). A grade
+// builds its seed's plan again and says when a planner changed since has made
+// it another plan. A revise built it again inside the engine and said
+// nothing: the gate compares the hashes the receipts hold, which are all the
+// recorded plan's. So the maintained client's saved session (the one host
+// with no engine identity on what it saves: a /mcp session and a /chat
+// conversation saved under another engine are refused whole) revised a
+// graded draft under a plan nobody had recorded, with no notice.
+//
+// THE STAND-IN FOR ANOTHER PLANNER. A session knows the plan it recorded by
+// its hash alone. Receipts that hold a hash today's planner does not build
+// for the seed are a session an earlier planner saved; the request and the
+// line count are unchanged, as when a planner moves a seed's sections or
+// groups and not its length.
+function savedUnderAnotherPlanner(task) {
+  const earlier = clone(task);
+  const w = earlier.workflow;
+  const sha256 = sha({ planner: 'earlier', plan: w.plan.sha256 });
+  for (const receipt of [w.screen, w.grade, w.started])
+    if (receipt?.plan_sha256 === w.plan.sha256) receipt.plan_sha256 = sha256;
+  if (earlier.plan?.sha256 === w.plan.sha256) earlier.plan.sha256 = sha256;
+  for (const key of ['sha256', 'last'])
+    if (w.first_plan?.[key] === w.plan.sha256) w.first_plan[key] = sha256;
+  w.plan.sha256 = sha256;
+  return earlier;
+}
+const reviseFoundPlanChanged = (seed, named = true) =>
+  `CREATION_ORDER: lyric_revise rebuilt seed ${seed}'s plan and got a different plan from the one on record (the planner changed after lyric_plan ran), so no revise under the recorded plan can be run. Call lyric_plan again${named ? ` with seed ${seed}` : ''}; then lyric_screen and lyric_grade under the new plan.`;
+
+test('a revise the tool built under another plan starts nothing: the receipts record a stale plan', () => {
+  for (const exit_code of [0, 3, 4]) {
+    const { t, p } = sweptAndPlanned();
+    recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+    recordCreation(t, 'lyric_grade', { seed: 16, draft: LINES }, gradeReceipt(p, LINES));
+    assert.equal(t.workflow.grade?.plan_sha256, p.plan_sha256);
+    assert.equal(creationRefusal(t, 'lyric_revise', { seed: 16 }), null);
+    // The same plan, or a verdict that names none (a call that continues a
+    // run builds no plan of its own), starts the run as before.
+    for (const verdict of [{ exit_code }, { exit_code, plan_sha256: p.plan_sha256 }]) {
+      const same = clone(t);
+      recordCreation(same, 'lyric_revise', { seed: 16, draft: LINES }, verdict);
+      assert.deepEqual(same.workflow.started, { plan_sha256: p.plan_sha256 });
+      assert.equal(same.workflow.grade?.plan_sha256, p.plan_sha256);
+      assert.equal(same.workflow.grade_attempt, undefined);
+    }
+    // Another plan: nothing is started, no grade stands, and every later
+    // grade or revise is told the way on, which is a new plan.
+    const other = sha({ another: p.plan_sha256 });
+    recordCreation(
+      t,
+      'lyric_revise',
+      { seed: 16, draft: LINES },
+      { exit_code, plan_sha256: other, final_draft: LINES }
+    );
+    assert.equal(t.workflow.started, null);
+    assert.equal(t.workflow.grade, null);
+    assert.equal(t.workflow.left ?? null, null);
+    assert.deepEqual(t.workflow.grade_attempt, {
+      plan_sha256: p.plan_sha256,
+      draft_sha256: sha(LINES),
+      exit_code: null,
+      cause: 'plan_changed',
+      found_by: 'lyric_revise',
+    });
+    assert.equal(creationQualified(t), false);
+    for (const [name, args] of [
+      ['lyric_grade', { seed: 16, draft: LINES }],
+      ['lyric_revise', { seed: 16 }],
+      ['lyric_revise', { seed: 16, draft: LINES }],
+      ['lyric_revise', { seed: 16, new_run: true }],
+    ])
+      assert.equal(creationRefusal(t, name, clone(args)), reviseFoundPlanChanged(16), name);
+    assert.equal(
+      followNext(t, reviseFoundPlanChanged(16), 'lyric_revise'),
+      `${reviseFoundPlanChanged(16)} NEXT: lyric_plan with seed 16, form ${FORM}.`
+    );
+    // The new plan clears it; its own screen, then its grade, are admitted.
+    const rebuilt = planReceipt(SHAPES.none, 16);
+    rebuilt.plan.sections = [{ name: 'VERSE' }, { name: 'VERSE' }];
+    rebuilt.plan_sha256 = sha(rebuilt.plan);
+    recordCreation(t, 'lyric_plan', { seed: 16 }, rebuilt);
+    assert.equal(t.workflow.plan.sha256, rebuilt.plan_sha256);
+    assert.equal(t.workflow.grade_attempt, undefined);
+    assert.equal(creationRefusal(t, 'lyric_grade', { seed: 16, draft: LINES }), GRADE_NEEDS_SCREEN);
+  }
+});
+
+test(
+  'the real chain: a revise from a saved grade is refused before it runs when the seed no longer plans as recorded',
+  { timeout: 420_000 },
+  async (t) => {
+    const connect = async (session) => {
+      const server = buildServer({ task: { domain: 'lyrics' } });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.connect(a);
+      const c = await connectConnector({ task: 'lyrics', transport: b, session });
+      return {
+        call: c.call,
+        snapshot: c.snapshot,
+        close: () => c.close().then(() => server.close()),
+      };
+    };
+    // The draft is put together here from dictionary words by position
+    // (the pool is quality/fixtures/seeded_lines.py's, as in mcp/test.mjs):
+    // no line of it was written.
+    const POOL = ['interview', 'pleasant', 'mill', 'owes', 'choice', 'tunnel', 'yoga', 'semester'];
+    const built = (i) => [0, 1, 2, 3, 4].map((k) => POOL[(i * 3 + k) % POOL.length]).join(' ');
+
+    // A new song up to its grade, on the real engine.
+    let c = await connect();
+    let saved, seed, plan_sha256;
+    try {
+      const swept = verdictOf(
+        await c.call('lyric_sweep', stated({ seed_from: 31, count: 1, lines: 12 }))
+      );
+      seed = swept.accepted_shown[0];
+      const planned = verdictOf(await c.call('lyric_plan', { seed, lines: 12 }));
+      assert.equal(planned.exit_code, 0, JSON.stringify(planned).slice(0, 2000));
+      plan_sha256 = planned.plan_sha256;
+      await c.call('lyric_screen', { words: ['mill', 'tunnel'], relation: 'class:ASSONANCE' });
+      const draft = Array.from({ length: c.snapshot().task.workflow.plan.lines }, (_, i) =>
+        built(i)
+      );
+      const graded = verdictOf(await c.call('lyric_grade', { seed, draft }));
+      assert.equal(graded.measurement_status, 'graded', JSON.stringify(graded).slice(0, 2000));
+      saved = c.snapshot();
+      assert.equal(saved.task.workflow.grade?.plan_sha256, plan_sha256);
+      assert.equal(saved.task.workflow.started, null);
+    } finally {
+      await c.close();
+    }
+
+    // THE FINDING: the same session, saved under another planner. Today's
+    // planner builds another plan for the seed than the one on record.
+    const earlier = { ...clone(saved), task: savedUnderAnotherPlanner(saved.task) };
+    const recorded = earlier.task.workflow.plan.sha256;
+    assert.notEqual(recorded, plan_sha256);
+    // Nothing the receipts hold tells the gate: it admits the revise.
+    assert.equal(creationRefusal(clone(earlier.task), 'lyric_revise', { seed }), null);
+    c = await connect(clone(earlier));
+    try {
+      const refused = await c.call('lyric_revise', { seed });
+      // Refused in the gate's own words, with the call that works. No run
+      // was started, no question was asked and no state came back.
+      assert.equal(refused.isError, true, JSON.stringify(refused).slice(0, 2000));
+      assert.equal(refused.content.length, 1);
+      const text = refused.content[0].text;
+      assert(
+        text.startsWith(`${reviseFoundPlanChanged(seed)} NEXT: lyric_plan with seed ${seed}, `),
+        text
+      );
+      assert.equal(verdictOf(refused), null);
+      const held = c.snapshot();
+      assert.equal(held.continuation, null);
+      const w = held.task.workflow;
+      assert.equal(w.started, null);
+      assert.equal(w.grade, null);
+      assert.equal(w.grade_attempt.cause, 'plan_changed');
+      assert.equal(w.grade_attempt.found_by, 'lyric_revise');
+      assert.equal(w.grade_attempt.plan_sha256, recorded);
+      // Every later grade or revise is refused before dispatch, the same way.
+      for (const [name, args] of [
+        ['lyric_revise', { seed }],
+        ['lyric_revise', { seed, new_run: true }],
+        ['lyric_grade', { seed, draft: saved.task.workflow.grade.draft }],
+      ])
+        await assert.rejects(
+          c.call(name, clone(args)),
+          (e) => e.beforeDispatch === true && e.message === text,
+          name
+        );
+      // Followed: the plan the NEXT names is admitted, and is today's plan.
+      const next = nextCreationCall(held.task, null, 'lyric_revise');
+      assert.equal(next.tool, 'lyric_plan');
+      const again = verdictOf(await c.call('lyric_plan', clone(next.args)));
+      assert.equal(again.exit_code, 0, JSON.stringify(again).slice(0, 2000));
+      assert.equal(again.plan_sha256, plan_sha256);
+      const after = c.snapshot().task.workflow;
+      assert.equal(after.plan.sha256, plan_sha256);
+      assert.equal(after.grade_attempt, undefined);
+    } finally {
+      await c.close();
+    }
+
+    // THE CONTROL: the session as it was saved. The revise runs, its verdict
+    // names the plan it ran under, and the run is started under that plan.
+    c = await connect(clone(saved));
+    try {
+      const ran = await c.call('lyric_revise', { seed });
+      assert(!ran.isError, JSON.stringify(ran).slice(0, 2000));
+      const v = verdictOf(ran);
+      assert(Number.isInteger(v?.exit_code), JSON.stringify(ran).slice(0, 2000));
+      assert.equal(v.plan_sha256, plan_sha256, 'the revise verdict names the plan it ran under');
+      assert.deepEqual(c.snapshot().task.workflow.started, { plan_sha256 });
+    } finally {
+      await c.close();
+    }
+
+    // A /mcp session runs the client in-process, so it answers the same way:
+    // the operation completes as a refusal and its session carries on. (A
+    // session saved under another ENGINE is refused whole before this; the
+    // one here is today's engine holding another plan's receipts.)
+    const directory = mkdtempSync(join(tmpdir(), 'plan-changed-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const sessions = new WorkflowSessions({ store: new JobStore(directory) });
+    let session_id = await legacySession(sessions, earlier.task);
+    const run = async (name, args) => {
+      const q = sessions.submit(session_id, 'lyrics', name, args);
+      await sessions.wait(q.operation_id);
+      const r = sessions.status(q.operation_id, 'lyrics');
+      if (r.session_id) session_id = r.session_id;
+      return r;
+    };
+    const first = await run('lyric_revise', { seed });
+    assert.equal(first.status, 'completed', JSON.stringify(first).slice(0, 2000));
+    assert.equal(first.tool_error, true);
+    assert(first.session_id, 'the refused call still continues the session');
+    const said = first.tool_result.content[0].text;
+    assert(
+      said.startsWith(`${reviseFoundPlanChanged(seed)} NEXT: lyric_plan with seed ${seed}, `),
+      said
+    );
+    const kept = sessions.record(session_id, 'lyrics').session.native.task.workflow;
+    assert.equal(kept.started, null);
+    assert.equal(kept.grade, null);
+    assert.equal(kept.grade_attempt.found_by, 'lyric_revise');
+    const second = await run('lyric_revise', { seed });
+    assert.equal(second.tool_error, true);
+    assert.equal(second.tool_result.content[0].text, said);
+  }
+);

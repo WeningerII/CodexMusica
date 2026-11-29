@@ -74,6 +74,7 @@ import {
   READING_FIELDS,
   gradeNext,
   planNext,
+  planChangedRefusal,
   planRefusedNext,
   SWEEP_COORDINATES,
   SWEEP_NEXT,
@@ -1609,6 +1610,29 @@ function refuse(msg) {
   const e = new Error(msg);
   e.isRefusal = true;
   return e;
+}
+
+// A revise verdict names the plan it ran under, as a grade's does. The verdict
+// is the returned object, or the JSON block of a ready result that holds an
+// exit code; a result with neither (a refusal in words) is returned as it is.
+function withPlanSha(out, planSha256) {
+  if (!planSha256 || !out || typeof out !== 'object') return out;
+  if (!Array.isArray(out.content))
+    return Number.isInteger(out.exit_code) ? { ...out, plan_sha256: planSha256 } : out;
+  let stamped = false;
+  const content = out.content.map((block) => {
+    if (stamped || block?.type !== 'text') return block;
+    let v;
+    try {
+      v = JSON.parse(block.text);
+    } catch {
+      return block;
+    }
+    if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code)) return block;
+    stamped = true;
+    return { ...block, text: JSON.stringify({ ...v, plan_sha256: planSha256 }) };
+  });
+  return stamped ? { ...out, content } : out;
 }
 
 function checkWords(words) {
@@ -3401,6 +3425,9 @@ export function registerLyricTools(server, tool) {
       // record or a state: only a declaration the caller made can be refused
       // as not belonging to the kind of run it opens.
       const sent = new Set(Object.keys(a).filter((k) => declared(a[k])));
+      // The hash of the plan a seeded call without a wire was built under
+      // (below), stamped on whatever that call returns.
+      let planSha256 = null;
       // A STATE THAT IS ITS RUN'S LATEST RECORD CONTINUES THAT RUN. The state
       // carries a digest of its run's capability, so an exact match names one
       // run: continuing by state then keeps the run_id and advances its
@@ -3918,6 +3945,34 @@ export function registerLyricTools(server, tool) {
               // already moved past, or one the ledger cannot check.
               if (continuing && !RUNS.ledgerHealthy) throw refuse(LEDGER_UNAVAILABLE_REFUSAL);
               if (continuing && RUNS.used(inputWires)) throw refuse(USED_WIRE_REFUSAL);
+              // THE PLAN THIS RUN STANDS ON (the owner's ruling of 29 Nov 2026).
+              // `finish` builds the seed's plan again, so a planner deployed
+              // since lyric_plan ran hands this run another plan than the one
+              // the draft was written and graded to, and nothing said so. A
+              // state or checkpoint names the engine it was made under
+              // (assertContinuationSemantics); a call that carries neither
+              // has only the plan itself to go by. It is built here as
+              // lyric_grade builds it, and its hash goes on the verdict. A
+              // host that keeps the plan's receipt sends the hash it recorded
+              // (EXPECTED_PLAN_META): another plan is refused here, before the
+              // loop or a writer runs. A plan the planner now refuses is left
+              // to `finish`, which refuses it in the planner's own words.
+              if (seeded && a.state == null && a.checkpoint == null) {
+                const planPath = path.join(dir, 'plan.json');
+                const built = await runVerb([
+                  'plan',
+                  ...(await seededPlanArgs(a)),
+                  `--out=${planPath}`,
+                ]);
+                if (built.code === 0) {
+                  planSha256 = createHash('sha256')
+                    .update(JSON.stringify(JSON.parse(await readFile(planPath, 'utf8'))))
+                    .digest('hex');
+                  const expected = requestContext().expectedPlanSha256;
+                  if (typeof expected === 'string' && expected !== planSha256)
+                    throw refuse(planChangedRefusal(a.seed));
+                }
+              }
               // BRIEF PROVENANCE (Refs #665), last before any work. A store
               // that cannot be read refuses every run. Then the lines this run
               // starts from are checked against what live runs flagged without
@@ -4486,7 +4541,7 @@ export function registerLyricTools(server, tool) {
                 }
               }
               return other;
-            })
+            }).then((out) => withPlanSha(out, planSha256))
           );
     }
   );

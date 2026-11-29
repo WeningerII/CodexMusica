@@ -14,7 +14,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
-import { FORM_ROWS, recordCreation } from './lyric_workflow.js';
+import {
+  FORM_ROWS,
+  planChangedRefusal,
+  planChangedResult,
+  recordCreation,
+} from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { _verdictInternals, BRIEFS } from './lyric_tools.js';
 import { JobStore } from './job_store.js';
@@ -294,6 +299,44 @@ row({
       seed: 16,
       draft,
     }),
+});
+// A revise whose tool built another plan than the one on record. The tool's
+// own refusal is given here as the tool words it, and converted as the client
+// converts it; test_creation_next.mjs runs the same chain on the real engine.
+const replanned = () => ({
+  execute: async (session, name, args) => {
+    if (name !== 'lyric_revise' || session.native.task.workflow?.grade_attempt)
+      return executeNative(session, name, args);
+    const next = structuredClone(session);
+    const result = planChangedResult(next.native.task, name, args, {
+      isError: true,
+      content: [{ type: 'text', text: `Error: ${planChangedRefusal(args.seed)}` }],
+    });
+    return { session: next, result };
+  },
+});
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js planChangedResult(): revise built another plan than the one on record',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: replanned,
+  reach: async (r) =>
+    r.call('lyric_revise', { session_id: r.seed('lyrics', lyrics(graded)), seed: 16, draft }),
+});
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js: revise after a revise found the plan changed',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: replanned,
+  // The refusal is the next call's, in the same session, before dispatch.
+  reach: async (r) => {
+    const id = r.seed('lyrics', lyrics(graded));
+    const first = await r.call('lyric_revise', { session_id: id, seed: 16, draft });
+    assert.match(first.text, /^CREATION_ORDER: lyric_revise rebuilt seed 16's plan/);
+    return r.call('lyric_revise', { session_id: first.value.session_id, seed: 16, draft });
+  },
 });
 row({
   code: 'CREATION_ORDER',
@@ -1148,10 +1191,13 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // The init text's receipt sentence (workflow_tools.js) against the rows a
   // published schema reaches: either change to it shows here.
   console.log(`receipt split, published schema: ${JSON.stringify(shapes)}`);
-  assert.deepEqual(shapes, { receipt: 30, bare: 24 });
+  // REPINNED 2026-11-29: receipt ~~30~~ 32. Two rows joined the table: the
+  // revise that built another plan than the one on record, and the revise
+  // after it.
+  assert.deepEqual(shapes, { receipt: 32, bare: 24 });
 });
 
-test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
+test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
   const rowsFor = (code) => ROWS.filter((r) => r.code === code).length;
   const sessions = source('./workflow_sessions.js');
   const sites = {};
@@ -1183,7 +1229,10 @@ test('every coded refusal in the source has a row, and the gate has 18 texts', (
       .match(/[`'"]CREATION_[A-Z]+: [^`'"$]*/g)
       .map((s) => s.slice(1));
   const gate = literals('./lyric_workflow.js');
-  assert.equal(gate.length, 18, gate.join('\n'));
+  // REPINNED 2026-11-29: ~~18~~ 19. The new text is planChangedResult's, the
+  // result a host returns when a revise built another plan than the one on
+  // record; its two rows are above.
+  assert.equal(gate.length, 19, gate.join('\n'));
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
   for (const prefix of [...gate, ...client]) {
