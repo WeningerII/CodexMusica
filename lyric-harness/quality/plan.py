@@ -164,6 +164,7 @@ import re
 from fractions import Fraction
 import contextvars
 import inspect
+import itertools
 from functools import lru_cache
 from itertools import accumulate
 
@@ -2726,18 +2727,35 @@ def bound_share_rows(shares):
     printed the same two rows 49 times more each. A section that differs
     from its kind's first keeps its own row, so every number is still
     printed and every section is still named."""
+    own = lambda sh: (f"    {sh['section']:<12} {sh['bound']:>3} of "
+                      f"{sh['capacity']:>3}  ({sh['share']:.2f})")
+    return said_once_rows(shares, lambda sh: sh["section"],
+                          lambda sh: (sh["bound"], sh["capacity"]), own,
+                          "    ")
+
+
+def said_once_rows(items, name_of, value_of, row_of, indent):
+    """-> the rows of a table in which an item whose value is the first
+    item's of its kind ("VERSE2" is a VERSE, "VERSE1" its first) has no row
+    of its own: one row after the table names every such item of a kind
+    and the item it is the same as ("VERSE2 to VERSE50: the same as
+    VERSE1"), `indent` before it. An item that differs keeps its row.
+
+    SHORTER ONLY (2026-11-30, the owner's ruling on #913: "Each said-once
+    row is used only where it makes that brief shorter"): a kind's row is
+    used only where it takes fewer characters than the rows it names, and
+    otherwise those rows print as they are."""
     first, same, rows = {}, {}, []
-    for sh in shares:
-        named = re.fullmatch(r"([A-Z_]+)(\d+)", sh["section"])
-        nums = (sh["bound"], sh["capacity"])
-        if named and first.get(named.group(1), (None, None))[1] == nums:
-            same.setdefault(named.group(1), []).append(int(named.group(2)))
+    for item in items:
+        named = re.fullmatch(r"([A-Z_]+)(\d+)", name_of(item))
+        if named and named.group(1) in first and first[named.group(1)][1] == value_of(item):
+            same.setdefault(named.group(1), []).append((int(named.group(2)), item))
             continue
         if named:
-            first.setdefault(named.group(1), (sh["section"], nums))
-        rows.append(f"    {sh['section']:<12} {sh['bound']:>3} of "
-                    f"{sh['capacity']:>3}  ({sh['share']:.2f})")
-    for kind, numbers in same.items():
+            first.setdefault(named.group(1), (name_of(item), value_of(item)))
+        rows.append((item, row_of(item)))
+    for kind, members in same.items():
+        numbers = [n for n, _item in members]
         runs, start = [], numbers[0]
         for prev, here in zip(numbers, numbers[1:] + [None]):
             if here != prev + 1:
@@ -2747,8 +2765,15 @@ def bound_share_rows(shares):
             f"{kind}{lo}" if lo == hi else
             f"{kind}{lo}, {kind}{hi}" if hi == lo + 1 else
             f"{kind}{lo} to {kind}{hi}" for lo, hi in runs)
-        rows.append(f"    {names}: the same as {first[kind][0]}")
-    return rows
+        row = f"{indent}{names}: the same as {first[kind][0]}"
+        if len(row) + 1 < sum(len(row_of(item)) + 1 for _n, item in members):
+            rows.append((None, row))
+        else:
+            # Each back in its place in the table, as it would print.
+            rows += [(item, row_of(item)) for _n, item in members]
+    place = {id(item): k for k, item in enumerate(items)}
+    table = sorted((x for x in rows if x[0] is not None), key=lambda x: place[id(x[0])])
+    return [r for _it, r in table] + [r for it, r in rows if it is None]
 
 
 def bound_placements(plan):
@@ -7645,13 +7670,18 @@ def _returns_named(plan, returns):
             later.append(returns[k][1])
             k += 1
         name = section_label(first)
-        if len(later) >= 2 and all(section_label(b) == name for b in later):
-            out.append(f"{_section_named(plan, first)} with each later "
-                       f"{name.lower().replace('_', ' ')} "
-                       f"({_lines_named(plan, later)})")
+        pairs = [f"{_section_named(plan, first)} with "
+                 f"{_section_named(plan, b)}" for b in later]
+        group = (f"{_section_named(plan, first)} with each later "
+                 f"{name.lower().replace('_', ' ')} "
+                 f"({_lines_named(plan, later)})")
+        # SHORTER ONLY (2026-11-30, the owner's ruling on #913): the group
+        # stands where it takes fewer characters than the pairs it names.
+        if (len(later) >= 2 and all(section_label(b) == name for b in later)
+                and len(group) < len("; ".join(pairs))):
+            out.append(group)
         else:
-            out += [f"{_section_named(plan, first)} with "
-                    f"{_section_named(plan, b)}" for b in later]
+            out += pairs
     return out
 
 
@@ -8273,18 +8303,26 @@ def score_division_rows(divisions):
                     best = (back, level, run)
             if best:
                 break
+        if best is not None:
+            back, level, run = best
+            before = ("the section before it" if back == 1 else
+                      f"the section {_COUNT_WORDS[back]} before it")
+            pattern = (f"  Score divisions of this section and the next "
+                       f"{run - 1} sections: each the same as {before}, "
+                       f"but with the {divisions[i][level][0]} number one "
+                       f"higher")
+            # SHORTER ONLY (2026-11-30, the owner's ruling on #913): the
+            # pattern stands where it takes fewer characters than the rows
+            # of the sections it covers.
+            if len(pattern) + 1 >= sum(len(full(divisions[k])) + 1 for k in
+                                       range(i + back, i + back + run)):
+                best = None
         if best is None:
             i += 1
             continue
-        back, level, run = best
         for k in range(i + 1, i + back):
             rows[k] = full(divisions[k])
-        before = ("the section before it" if back == 1 else
-                  f"the section {_COUNT_WORDS[back]} before it")
-        rows[i + back] = (f"  Score divisions of this section and the next "
-                          f"{run - 1} sections: each the same as {before}, "
-                          f"but with the {divisions[i][level][0]} number one "
-                          f"higher")
+        rows[i + back] = pattern
         i += back + run
     return rows
 
@@ -8581,88 +8619,152 @@ def writer_brief(plan):
     # place for place (counted from each section's first line) says that
     # every later one has them, a later one that repeats them prints no
     # role row, one that differs prints its own, and one with none says so.
-    body_first, timing_first, label_seen, said, first_of = {}, {}, {}, {}, {}
-    turn_rule = {}
-    voice_rule = None
+    # SHORTER ONLY (2026-11-30, the owner's ruling on #913: "Each said-once
+    # row is used only where it makes that brief shorter"). Every row below
+    # that names other rows, and every rule that says once what later
+    # sections would print, is used only where it takes fewer characters
+    # than what the brief would print without it: a rule's own sentence and
+    # each "none" row it needs count against it. Decided in this order, each
+    # on what the ones before it left: a section in one row, rows under a
+    # bracket that name an earlier section's, then the rules.
     sections = brief_sections(plan)
+    n = len(sections)
     divisions = score_division_rows([s["division"] for s in sections])
+    cost = lambda rows: sum(len(r) + 1 for r in rows)
+    whole_of = lambda s: tuple(s["body"] + s["rows"] + s["ceiling"])
+    label_seen, number = {}, []
+    for s in sections:
+        label_seen[s["label"]] = label_seen.get(s["label"], 0) + 1
+        number.append(label_seen[s["label"]])
+    named = lambda at: f"{_ordinal(number[at])} {sections[at]['label']}"
+    twin, said = [None] * n, {}
+    for at, s in enumerate(sections):
+        first = said.setdefault((s["header"], s["vocal"], whole_of(s)), at)
+        row = f"  {named(at)}: as in the {named(first)} above"
+        if first != at and len(row) + 1 < cost(
+                ([s["vocal"]] if s["vocal"] else []) + ["  " + s["header"]]
+                + list(whole_of(s))):
+            twin[at] = row
+    body_as, body_first = [None] * n, {}
+    for at, s in enumerate(sections):
+        if twin[at]:
+            continue
+        first = body_first.setdefault(whole_of(s), at)
+        row = f"    as in the {named(first)} above"
+        if whole_of(s) and first != at and len(row) + 1 < cost(whole_of(s)):
+            body_as[at] = row
+    printing = [at for at in range(n) if not twin[at] and not body_as[at]]
+
+    def voices_rule(voices):
+        return (f"    Scored voices {_and([p for p, _m in voices])}: "
+                f"this section's whole-section score, note for note, "
+                f"with each pitch multiplied by "
+                + _and([f"{multiple_text(m)} for {p}" for p, m in voices])
+                + ". Every later section with a whole-section score has "
+                "these scored voices, each made the same way from that "
+                "section's own whole-section score, unless the section "
+                "prints scored rows of its own or says it has no scored "
+                "voices.")
+    no_voices = "    No scored voices in this section."
+    voice_at = voice_rule = None
+    for h in printing:
+        if not sections[h]["voices"]:
+            continue
+        voices, saved = sections[h]["voices"], 0
+        spent = len(voices_rule(voices)) + 1
+        for at in printing[printing.index(h):]:
+            body = sections[at]["body"]
+            if sections[at]["voices"] == voices:
+                saved += cost([r for r in body if r.startswith("    Scored voice ")])
+            elif (not any(r.startswith("    Scored ") for r in body)
+                  and any(r.startswith("    Whole-section score for ") for r in body)):
+                spent += len(no_voices) + 1
+        if spent < saved:
+            voice_at, voice_rule = h, voices
+            break
+
+    def roles_rule(label):
+        return (f"  Every later {label} has these line roles too, line for "
+                f"line: each line has the role of the line in the same place "
+                f"here, unless that {label} prints its own role rows or says "
+                f"it has none.")
+    no_roles = "  Line roles: none"
+    timing_first, first_of, turn_rule = {}, {}, {}
     for at, (s, division) in enumerate(zip(sections, divisions)):
         if division:
             out.append(division)
         label = s["label"]
-        label_seen[label] = label_seen.get(label, 0) + 1
-        here = (label, label_seen[label])
         body, rows, ceiling = s["body"], s["rows"], s["ceiling"]
         pre = s["pre"]
         if label in turn_rule:
             if s["turns"] == turn_rule[label]:
                 pre = []
             elif not s["turns"]:
-                pre = ["  Line roles: none"]
-        elif s["turns"] and any(later["label"] == label and later["turns"] == s["turns"]
-                                for later in sections[at + 1:]):
-            turn_rule[label] = s["turns"]
-            pre = pre + [f"  Every later {label} has these line roles too, line for "
-                         f"line: each line has the role of the line in the same place "
-                         f"here, unless that {label} prints its own role rows or says "
-                         f"it has none."]
-        whole = tuple(body + rows + ceiling)
-        first = said.setdefault((s["header"], s["vocal"], whole), here)
-        if first != here:
+                pre = [no_roles]
+        elif s["turns"]:
+            later = [t for t in sections[at + 1:] if t["label"] == label]
+            saved = cost([r for t in later if t["turns"] == s["turns"] for r in t["pre"]])
+            spent = len(roles_rule(label)) + 1 + sum(
+                len(no_roles) + 1 for t in later if not t["turns"])
+            if spent < saved:
+                turn_rule[label] = s["turns"]
+                pre = pre + [roles_rule(label)]
+        if twin[at]:
             out.extend(pre)
-            out.append(f"  {_ordinal(here[1])} {label}: as in the "
-                       f"{_ordinal(first[1])} {label} above")
+            out.append(twin[at])
             continue
         own = first_of.setdefault(label, s)
-        first = body_first.setdefault(whole, here)
-        folded = bool(whole) and first != here
+        folded = body_as[at] is not None
         same = []
         if own is not s:
             if s["vocal"] and s["vocal"] == own["vocal"]:
-                same.append("assigned vocal parts")
+                same.append(("assigned vocal parts", [s["vocal"]]))
             if not folded and s["catalog"] and s["catalog"] == own["catalog"]:
-                same.append("catalog section")
+                same.append(("catalog section", [s["catalog"]]))
             if not folded and ceiling and ceiling == own["ceiling"]:
-                same.append("syllable ceiling")
+                same.append(("syllable ceiling", ceiling))
+        # The fields the row names: the set that prints fewest characters.
+        best = (cost([r for _f, rs in same for r in rs]), [])
+        for size in range(1, len(same) + 1):
+            for chosen in itertools.combinations(same, size):
+                names = _and([f for f, _rs in chosen])
+                spent = (len(f"    {names[0].upper() + names[1:]}: as in the "
+                             f"1st {label} above") + 1
+                         + cost([r for f, rs in same if (f, rs) not in chosen
+                                 for r in rs]))
+                if spent < best[0]:
+                    best = (spent, [f for f, _rs in chosen])
+        same = best[1]
         if s["vocal"] and "assigned vocal parts" not in same:
             out.append(s["vocal"])
         out.extend(pre)
         out.append("  " + s["header"])
         if folded:
-            out.append(f"    as in the {_ordinal(first[1])} {first[0]} above")
+            out.append(body_as[at])
         else:
-            voices = s["voices"]
-            follows = bool(voices) and voice_rule in (None, voices)
+            follows = voice_at is not None and at >= voice_at and s["voices"] == voice_rule
             scored = any(r.startswith("    Scored ") for r in body)
             stated = False
             for row in body:
                 if "catalog section" in same and row == s["catalog"]:
                     continue
                 if follows and row.startswith("    Scored voice "):
-                    if voice_rule is None:
-                        voice_rule = voices
-                        out.append(
-                            f"    Scored voices {_and([p for p, _m in voices])}: "
-                            f"this section's whole-section score, note for note, "
-                            f"with each pitch multiplied by "
-                            + _and([f"{multiple_text(m)} for {p}" for p, m in voices])
-                            + ". Every later section with a whole-section score has "
-                            "these scored voices, each made the same way from that "
-                            "section's own whole-section score, unless the section "
-                            "prints scored rows of its own or says it has no scored "
-                            "voices.")
+                    if at == voice_at and not stated:
+                        out.append(voices_rule(voice_rule))
+                        stated = True
                     continue
                 out.append(row)
-                if (voice_rule is not None and not scored and not stated
+                if (voice_at is not None and at > voice_at and not scored
+                        and not stated
                         and row.startswith("    Whole-section score for ")):
-                    out.append("    No scored voices in this section.")
+                    out.append(no_voices)
                     stated = True
-            first = timing_first.setdefault(tuple(rows), here)
-            if not rows or first == here:
+            first = timing_first.setdefault(tuple(rows), at)
+            pointer = f"      each line: as in the {named(first)} above"
+            if not rows or first == at or len(pointer) + 1 >= cost(rows):
                 out.extend(rows)
             else:
-                out.append(f"      each line: as in the {_ordinal(first[1])} "
-                           f"{first[0]} above")
+                out.append(pointer)
             if "syllable ceiling" not in same:
                 out.extend(ceiling)
         if same:
