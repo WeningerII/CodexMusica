@@ -5792,7 +5792,10 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         "declared" if lines is not None else
         "the length the first candidate drew, kept by the seed redraw" if _total is not None else
         ("the only line total the catalog form can fill" if catalog["total_from"] == 1 else
-         f"equal odds over the {catalog['total_from']} line totals the catalog form can fill")
+         f"equal odds over the {catalog['total_from']} line totals the catalog form can fill"
+         + ("; a length and split that make the closing ensemble reprise longer than the "
+            "solo verse before it are drawn again"
+            if song_form["sections"][-1].get("vocalDuty") == "reprise" else ""))
         if catalog is not None else
         f"equal odds over the {len(_GRADEABLE)} line totals this request allows")
     if _drawn is not None:
@@ -6173,6 +6176,9 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     _sung_kinds = [f for f in dict.fromkeys(funcs) if f not in WORDLESS_FUNCTIONS]
     _lines_from = (
         "the catalog form's section lengths; any it leaves open are split with equal odds"
+        + ("; a length and split that make the closing ensemble reprise longer than the "
+           "solo verse before it are drawn again"
+           if song_form["sections"][-1].get("vocalDuty") == "reprise" else "")
         if catalog is not None else
         f"equal odds over every split of the {total} lines among the "
         f"{len(_sung_kinds)} sung kinds, at least {_min_section} "
