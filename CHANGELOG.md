@@ -19,8 +19,11 @@ run: the call returns the refusal a grade gives for the same cause, naming `lyri
 the receipts mark the plan stale, so later calls are refused before they are sent. The
 verdict of a revise that starts a run from a seed now carries `plan_sha256`, the hash of the
 plan it ran under. A host that calls the raw tools itself can send the same key,
-`codexmusica.com/expected-plan-sha256`, on `/mcp/lyrics` or on `/mcp` without a `session_id`;
-a call that sends none is checked against nothing, as before. A `/mcp` session and the
+`codexmusica.com/expected-plan-sha256`, on `/mcp/lyrics` or on `/mcp` without a `session_id`.
+The tool compares it with the plan it builds from that call's own settings, so such a host
+sends the revise the settings its plan was made with; the tool's refusal names both ways the
+two can differ (the planner changed, or the settings are not the plan's). A call that sends
+no key is checked against nothing, as before. A `/mcp` session and the
 website chat already refuse lyric work recorded under another engine build as a whole; there
 this check is a second guard.
 

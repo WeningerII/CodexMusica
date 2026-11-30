@@ -34,7 +34,11 @@ qualification.
   mark the plan stale, as a grade that finds the same thing does. The hash
   rides in the request's `_meta` under `codexmusica.com/expected-plan-sha256`,
   never in the arguments; a host that calls the raw tools itself may send it
-  on `/mcp/lyrics` or on `/mcp` without a `session_id`.
+  on `/mcp/lyrics` or on `/mcp` without a `session_id`. The tool compares it
+  with the plan it builds from that call's own settings, so such a host sends
+  the revise the settings its plan was made with; the tool's refusal names
+  both ways the two can differ (the planner changed, or the settings are not
+  the plan's).
 * Declared-blueprint revision renders section/meter headers through the same
   header builder as generated plans. Repeated section names are matched by their
   start bar as well as name. Current revised words replace blueprint placeholder
