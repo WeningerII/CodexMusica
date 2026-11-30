@@ -1901,6 +1901,19 @@ test('the instructions say what a section said in one row of the brief is', asyn
       /a section the same as an earlier one of its name, bracket and every row, is one row that names that section/,
       said
     );
+    // AMENDED 2026-11-30 (the owner's ruling on #913): a later section's
+    // bracket that is the first of its name's is named in its own row, and
+    // the first section of a name can say every later one has its rows.
+    assert.match(
+      said,
+      /a later section whose bracket is the first of its name's says so in its own row instead of printing it/,
+      said
+    );
+    assert.match(
+      said,
+      /a later section that prints none of the rows the first of its name says every later one has, has those rows/,
+      said
+    );
   }
   const { client, close } = await rawClient();
   const plan = (await client.listTools()).tools.find((t) => t.name === 'lyric_plan').description;
@@ -1909,4 +1922,11 @@ test('the instructions say what a section said in one row of the brief is', asyn
     plan,
     /A row that names an earlier section stands for that section's bracket header and every row under it/
   );
+  // AMENDED 2026-11-30 (the owner's ruling on #913).
+  for (const sentence of [
+    /A section's own row that names only the bracket, or the bracket and score label, of the first section of its name stands for those, and its own rows follow it/,
+    /Where the first section of a name says every later one has its rows, a later one that prints none of them has those rows/,
+    /In the report, a row that names sections the same as another stands for that one's row, for each of them/,
+  ])
+    assert.match(plan, sentence);
 });
