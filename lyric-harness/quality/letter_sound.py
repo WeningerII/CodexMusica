@@ -84,6 +84,8 @@ without them.
 Run the checks:  python3 quality/test_letter_sound.py
 """
 
+import unicodedata
+
 VOWEL_LETTERS = frozenset("aeiouy")
 
 #: Vowel letter -> the vowel sounds it spells, wherever it stands. Any other
@@ -236,8 +238,14 @@ def is_vowel_sound(phone):
 
 
 def letters_of(word):
-    """The word's letters, lower case, with everything else dropped."""
-    return "".join(c for c in str(word).lower() if c.isalpha())
+    """The word's letters, lower case, with everything else dropped.
+
+    A letter carrying a mark counts as its plain letter: the spelling is
+    read under Unicode's canonical decomposition with the combining marks
+    (General_Category Mn) removed, as the reader reads it
+    (`lyric_harness.MARKED_LETTER_RULE`), so tr\u00e8s ends as tres does."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(word).lower())
+                   if c.isalpha() and unicodedata.category(c) != "Mn")
 
 
 def _pair_at(w, i):

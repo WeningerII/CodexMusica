@@ -79,6 +79,7 @@ Connector:
 | MIN_PER_PART | 4 | `../mcp/engine.js` |
 | MAX_COMPLETED_REVISE_KEYS | 4,096 | `../mcp/gemini_agent.js` |
 | RECIPE_FINISH_MS | 10,000 | `../mcp/gemini_agent.js` |
+| TYPED_QUOTE_CHARS | 120 | `../mcp/gemini_agent.js` |
 | DEFAULT_TTL_MS | 86,400,000 | `../mcp/job_store.js` |
 | MAX_RECORD_BYTES | 18,874,368 (18,432 KB) | `../mcp/job_store.js` |
 | INTENT_BYTES | 2,097,152 (2,048 KB) | `../mcp/job_store.js` |

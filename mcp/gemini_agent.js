@@ -30,7 +30,7 @@ import { decodeState } from './state_codec.js';
 import { catalogRunKey } from './run_store.js';
 import { requestContext } from './execution_context.js';
 import { toGeminiDeclarations, WORKSPACE_PROPERTY, STATE_PROPERTY } from './gemini_tools.js';
-import { draftFromText, normalizeDraftLines } from './lyric_text.js';
+import { draftFromText, normalizeDraftLines, textRows, withoutEdgeMarks } from './lyric_text.js';
 import { parkedChangeable, schemeGroups, declaredGroups, declaredReturns } from './parked_lines.js';
 // test_parked_lines.mjs and older callers import it from here.
 export { parkedChangeable };
@@ -1793,6 +1793,67 @@ const declaresFormat = (surface, name) =>
     (surface.tools || []).find((t) => t.name === name)?.inputSchema?.properties?.format ||
     (surface.declarations || []).find((d) => d.name === name)?.parameters?.properties?.format
   );
+// THE LINES SENT FOR CHECKING ARE THE LINES THE WRITER TYPED (the owner's
+// ruling of 29 Nov 2026 on the front-door faults). In a conversation about
+// lyrics the visitor supplied (phase 'edit'), the model types the lines it
+// sends to the two checking tools, lyric_recover and lyric_check, and a line it
+// changed, swapped, repeated or left out was checked as if the visitor had
+// written it. The rows of such a call,
+// read as the tool reads them, must be one unbroken run, in order, of the rows
+// of ONE source: everything the visitor typed in this conversation, read as
+// one text; the Lyrics page's document; or a song the service already holds
+// for this conversation (lines that passed this check, or that its own writer
+// wrote). Anything else is not run and the turn stops (TYPED_STOP).
+const TYPED_LINE_TOOLS = new Set(['lyric_recover', 'lyric_check']);
+export const TYPED_STOP = 'LINES_NOT_AS_TYPED';
+const TYPED_QUOTE_CHARS = 120;
+const rowsAsRead = (rows, form) =>
+  normalizeDraftLines(
+    rows.map((row) => (typeof row === 'string' ? withoutEdgeMarks(row) : String(row))),
+    form
+  );
+// The rows a gated call sends, or null when it sends none of its own (a
+// lyric_revise that leaves its draft to the carried run).
+function typedRowsSent(name, args, form) {
+  const field = 'lines';
+  if (Array.isArray(args[field])) return rowsAsRead(args[field], form);
+  if (typeof args[`${field}_text`] === 'string')
+    return rowsAsRead(textRows(args[`${field}_text`]), form);
+  return null;
+}
+// Where the rows first stop being one unbroken run of a source: null when
+// they are one, else the 1-based number of the first row that breaks every
+// source's run and whether that row is anywhere in any source.
+export function typedMismatch(sent, sources) {
+  // No line sent: nothing to compare; the tool answers an empty song itself.
+  if (!sent.length) return null;
+  let best = 0;
+  for (const source of sources)
+    for (let start = 0; start < source.length; start++) {
+      let n = 0;
+      while (n < sent.length && start + n < source.length && source[start + n] === sent[n]) n++;
+      if (n === sent.length) return null;
+      best = Math.max(best, n);
+    }
+  const row = sent[best];
+  return { line: best + 1, text: row, typed: sources.some((source) => source.includes(row)) };
+}
+const typedQuote = (text) =>
+  text.length > TYPED_QUOTE_CHARS ? `${text.slice(0, TYPED_QUOTE_CHARS)}…` : text;
+// What the visitor reads: no tool names, the line by its number among the
+// lines sent, and what to do.
+export function typedStopReply({ line, text, typed }) {
+  return (
+    `Nothing was checked: the lines sent for checking are not the lines you typed. ` +
+    (typed
+      ? `Line ${line}, "${typedQuote(text)}", is a line you typed, but not after the line before it: ` +
+        `the lines were reordered, repeated or one was left out. `
+      : `Line ${line} was sent as "${typedQuote(text)}", which you did not type. `) +
+    'Send the lyrics again exactly as you want them checked. A section name in square brackets, ' +
+    'like [Chorus], on a line of its own is not read as a line.'
+  );
+}
+
 export async function runTurn({
   // KITCHEN COOKS (M-254): who answers a revise question on this surface —
   // the declared default, overridable per call so a test drives both
@@ -1862,6 +1923,10 @@ export async function runTurn({
   // failed recovery). Each refusal is recorded once per turn, however often
   // the model repeats it. 'mandate' | 'stalled' | false.
   let reviewHalted = false;
+  // The first gated call whose lines were not typed (TYPED_STOP), and the
+  // songs this turn's tools returned, which a later call may check again.
+  let typedHalt = null;
+  const typedHeld = [];
   let reviewStalls = 0;
   let reviewRecoverFailed = false;
   const reviewRefusals = new Set();
@@ -2289,6 +2354,17 @@ export async function runTurn({
       for (const fc of functionCalls) {
         workerProgressSuperseded = false;
         const args = { ...(fc.args || {}) };
+        if (typedHalt) {
+          const error = `Not run: this turn stopped (${TYPED_STOP}) before this call.`;
+          calls.push({ name: fc.name, args, isError: true, not_run: true, error });
+          responses.push({
+            functionResponse: toFunctionResponse(fc.name, fc.id, {
+              isError: true,
+              content: [{ type: 'text', text: error }],
+            }),
+          });
+          continue;
+        }
         const recoveryOnly = isRecoveryOnly(fc.name, args);
         if (recoveryOnly) {
           const wire = recoveryWire(args, lyr);
@@ -2504,6 +2580,49 @@ export async function runTurn({
         if (!recoveryOnly && typeof args.draft_text === 'string' && !Array.isArray(args.draft)) {
           args.draft = splitDraftText(args.draft_text, args.catalog_form);
           delete args.draft_text;
+        }
+        if (
+          !recoveryOnly &&
+          !reviewContext &&
+          task?.domain === 'lyrics' &&
+          task.phase === 'edit' &&
+          TYPED_LINE_TOOLS.has(fc.name)
+        ) {
+          const form =
+            args.catalog_form ??
+            lyr?.decl?.catalog_form ??
+            task.lyric_context?.declarations?.catalog_form;
+          const sent = typedRowsSent(fc.name, args, form);
+          const mismatch =
+            sent &&
+            typedMismatch(sent, [
+              rowsAsRead(
+                (task.instructions || []).flatMap((m) => textRows(m)),
+                form
+              ),
+              ...(typeof task.lyric_context?.document === 'string'
+                ? [rowsAsRead(textRows(task.lyric_context.document), form)]
+                : []),
+              ...[lyr?.final_draft, lyr?.draft, artifact?.final_draft, ...typedHeld]
+                .filter((song) => Array.isArray(song))
+                .map((song) => rowsAsRead(song, form)),
+            ]);
+          if (mismatch) {
+            typedHalt = mismatch;
+            const error = typedStopReply(mismatch);
+            result = { isError: true, content: [{ type: 'text', text: error }] };
+            calls.push({
+              name: fc.name,
+              args,
+              isError: true,
+              not_run: true,
+              refused_by_connector: true,
+              error,
+            });
+            if (onEvent) onEvent({ type: 'tool', name: fc.name, isError: true, refused: true });
+            responses.push({ functionResponse: toFunctionResponse(fc.name, fc.id, result) });
+            continue;
+          }
         }
         if (
           restartingUncertain &&
@@ -2754,6 +2873,14 @@ export async function runTurn({
           if (!lyricVerdict && payload && typeof payload.exit_code === 'number') {
             lyricVerdict = payload;
           }
+          if (!isError && TYPED_LINE_TOOLS.has(fc.name))
+            for (const song of [
+              lyricVerdict?.lines,
+              lyricVerdict?.printed_lines,
+              lyricVerdict?.final_draft,
+            ])
+              if (Array.isArray(song) && song.every((row) => typeof row === 'string'))
+                typedHeld.push(song);
           if (reviewContext && fc.name === 'lyric_recover') {
             reviewParagraphText = lyricVerdict?.paragraph_text;
             const rows =
@@ -3133,7 +3260,7 @@ export async function runTurn({
       // refusal once and cannot get further).
       if (reviewContext && hopStalled && !hopProgress && ++reviewStalls >= 2)
         reviewHalted ||= 'stalled';
-      if (reviewHalted) break;
+      if (reviewHalted || typedHalt) break;
       // M-228: the brief the model just answered leaves the transcript before
       // the next request; the result it has not acted on yet stays whole.
       if (limits.pruneFolded) stubSupersededInPlace(contents);
@@ -3204,6 +3331,15 @@ export async function runTurn({
       binding: reviewContext.binding,
       standing: [],
     };
+  } else if (typedHalt) {
+    // The page shows a reply's words only when it carries no song, so the
+    // song this conversation holds is not sent with this stop: the visitor
+    // reads why nothing was checked. The conversation keeps it
+    // (task.artifact) for the next turn.
+    artifact = null;
+    reply = typedStopReply(typedHalt);
+    stopped = TYPED_STOP;
+    stoppedDetail = { line: typedHalt.line, typed: typedHalt.typed };
   } else if (task?.domain === 'lyrics') {
     // An interim render (a grade, an unfinished stop) is shown with its own
     // [GRADED]/[FINISHED] stamp on the page; it is never the reply's

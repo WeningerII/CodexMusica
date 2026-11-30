@@ -423,12 +423,30 @@ def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
         if by_role:
             raise plan.PlanRefused("catalog section bars cannot fit the declared lines, melody, and native section partition")
         raise plan.PlanRefused("catalog sections cannot fill the requested gradeable line total")
+    # A CLOSING ENSEMBLE REPRISE IS DRAWN NO LONGER THAN THE VERSE BEFORE IT
+    # (2026-11-30, the owner's list of 30 Nov, item 5). `make_plan` holds the
+    # reprise to no more lines than the solo verse before it, and the draw
+    # below did not know that, so it refused the seed: the automatic draw's
+    # consort song of 36 verses planned at 3 of seeds 1 to 300. A length and
+    # split that break the rule are now drawn again, both, from the same
+    # `rng`. A seed whose first draw kept the rule draws exactly what it drew
+    # before; a length no split can meet is refused here, as the request it
+    # is, before any draw. `make_plan`'s check stays as the guard.
+    reprise = parts[-1].get("vocalDuty") == "reprise"
+    if reprise and not any(_reprise_fits(funcs, option[1], option[2], option[3], option[4],
+                                         minimum, n)
+                           for option in options for n in option[-1]):
+        raise plan.PlanRefused("no split of the line total keeps the closing ensemble "
+                               "reprise no longer than the solo verse before it")
     feasible = sorted({n for *_, lengths in options for n in lengths})
-    total = rng.choice(feasible)
-    fitting = [option for option in options if total in option[-1]]
-    bars, fixed, free, weights, base, _ = fitting[0] if len(fitting) == 1 else rng.choice(fitting)
-    shares = plan._partition_uniform(weights, total - base, rng)
-    counts = {**fixed, **{f: k + minimum - 1 for f, k in zip(free, shares)}}
+    while True:
+        total = rng.choice(feasible)
+        fitting = [option for option in options if total in option[-1]]
+        bars, fixed, free, weights, base, _ = fitting[0] if len(fitting) == 1 else rng.choice(fitting)
+        shares = plan._partition_uniform(weights, total - base, rng)
+        counts = {**fixed, **{f: k + minimum - 1 for f, k in zip(free, shares)}}
+        if not reprise or counts[funcs[-1]] <= counts[funcs[-2]]:
+            break
     if counts.get("tag") and any(0 < k < counts["tag"] for f, k in counts.items() if f != "tag"):
         raise plan.SeedRefused("this catalog partition has a tag longer than an earlier section")
     result = {"total": total, "total_from": len(feasible), "sections": [
@@ -437,6 +455,20 @@ def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
         result["bars_per_line"] = bars
         result["wordless_phrases"] = {f: n // bars for f, n in by_role.items() if f in plan.WORDLESS_FUNCTIONS}
     return result
+
+
+def _reprise_fits(funcs, fixed, free, weights, base, minimum, total):
+    """Whether some split of `total` keeps the last section, a closing
+    reprise, no longer than the section before it (`resolve_catalog_shape`)."""
+    def fits(i, rest, chosen):
+        if i == len(free):
+            if rest:
+                return False
+            counts = {**fixed, **{f: k + minimum - 1 for f, k in zip(free, chosen)}}
+            return counts[funcs[-1]] <= counts[funcs[-2]]
+        return any(fits(i + 1, rest - weights[i] * k, chosen + (k,))
+                   for k in range(1, rest // weights[i] + 1))
+    return fits(0, total - base, ())
 
 
 def _partition_options(funcs, fixed, minimum, totals):

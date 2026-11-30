@@ -36,6 +36,7 @@ Run: python3 quality/test_plan.py
 """
 
 import ast
+import copy
 import json
 import math
 import os
@@ -4881,17 +4882,39 @@ def test_the_delegated_rulings(FAILURES=None):
                      == len(p["groups"].split(";"))
                      and {nm for _r, nm in cited} == names)
         lines_b = brief.splitlines()
-        hdr = [i for i, l in enumerate(lines_b)
-               if _re.match(r"^  \[[A-Z]", l) and l.rstrip().endswith("]")]
+        # REPINNED 2026-11-30 (the owner's answer of 29 Nov; Refs #913;
+        # measured: a section the same as an earlier one of its name, bracket
+        # and every row, is one row, "2nd VERSE: as in the 1st VERSE above"):
+        # ~~one bracket per section~~ one row per section, its bracket or that
+        # row, and that section's ceiling is the one it names.
+        # AMENDED the same day (the owner's ruling on #913: a later
+        # section's bracket that is its kind's first's is named, "2nd VERSE,
+        # bracket as the 1st VERSE's"): ~~its bracket or that row~~ its
+        # bracket, the row naming its kind's first bracket, or that row.
+        hdr = [i for i, l in enumerate(lines_b) if _own_row(l)]
         headers_ok = headers_ok and len(hdr) == len(p["sections"])
         ceiling_of, seen_label = {}, {}
+        # The kinds whose first section says every later one has its rows
+        # for each line.
+        ruled_lines = {m.group(1) for m in (_KIND_RULE.match(r) for r in lines_b)
+                       if m and "rows for each line" in m.group(2)}
         for i, sec in zip(hdr, p["sections"]):
             lab = _PL.section_label(sec)
             seen_label[lab] = seen_label.get(lab, 0) + 1
             slots = [s for s in p["line_slots"] if s["section"] == sec["name"]]
             headers_ok = headers_ok and "syllable" not in lines_b[i]
+            said = _SAID_ONCE_ROW.match(lines_b[i])
+            if said:
+                twin = (lab, int(said.group(3)))
+                headers_ok = (headers_ok and said.group(2) == lab
+                              and int(said.group(1)) == seen_label[lab])
+                if slots:
+                    ceiling_of[(lab, seen_label[lab])] = ceiling_of.get(twin)
+                    cap_ok = cap_ok and twin in ceiling_of
+                continue
             if not slots:
                 continue
+            ceiling_of[(lab, seen_label[lab])] = None
             # REPINNED 2026-11-22 (bug hunt F24): ~~one ceiling, the first
             # line's, under every section~~. A copy keeps its first line's
             # start and length, so a section whose lines start on different
@@ -4931,6 +4954,21 @@ def test_the_delegated_rulings(FAILURES=None):
                 key = (named.group(2), int(named.group(1)))
                 cap_ok = (cap_ok and key != (lab, seen_label[lab])
                           and ceiling_of.get(key) == exp)
+                continue
+            # REPINNED 2026-11-30 (Refs #913): ~~a ceiling that is the first
+            # section's of its name is said in that section's one row naming
+            # what is the same as its kind's first ("Syllable ceiling: as in
+            # the 1st VERSE above"); the ceiling it names is this one.~~
+            # AMENDED the same day (the owner's ruling on #913, the pointer
+            # rows said once per kind): a later section whose rows for each
+            # line, its ceiling among them, are its kind's first's prints
+            # none of them where that first section says every later one
+            # has them; the ceiling there is this one.
+            end = next((j for j in range(i + 1, len(lines_b))
+                        if not lines_b[j].startswith("    ")), len(lines_b))
+            if (lab in ruled_lines and seen_label[lab] > 1
+                    and not any(r.startswith("      ") for r in lines_b[i + 1:end])):
+                cap_ok = cap_ok and ceiling_of.get((lab, 1)) == exp
                 continue
             # REPINNED 2026-10-18 from ~~lines_b[i + 1]~~: the beat and
             # strong-beat rows lead and the ceiling follows them (Jony's
@@ -4972,8 +5010,13 @@ def test_the_delegated_rulings(FAILURES=None):
                         wants=["beats_per_line<=8"])
     _places = _FT.from_blueprint(_PL.fill_plan(_pp, ["x"] * 16))[1]
     _bl = _pp["writer_brief"].splitlines()
-    _hdr = [i for i, l in enumerate(_bl)
-            if re.match(r"^  \[[A-Z]", l) and l.rstrip().endswith("]")]
+    # REPINNED 2026-11-30 (Refs #913, measured): ~~one bracket per section~~
+    # one row per section, its bracket or the one row that says it is an
+    # earlier section of its name, bracket and every row.
+    # AMENDED the same day (the owner's ruling on #913): or the row naming
+    # its kind's first section's bracket ("2nd VERSE, bracket as the 1st
+    # VERSE's").
+    _hdr = [i for i, l in enumerate(_bl) if _own_row(l)]
     _rows_ok = len(_hdr) == len(_pp["sections"])
     _first, _once, _seen = {}, 0, {}
     for i, sec in zip(_hdr, _pp["sections"]):
@@ -4988,6 +5031,11 @@ def test_the_delegated_rulings(FAILURES=None):
         here = (_lab, _seen[_lab])
         first = _first.setdefault(tuple(rows), here)
         _once += first != here
+        if first != here and _SAID_ONCE_ROW.match(_bl[i]):
+            _rows_ok = (_rows_ok and _bl[i] ==
+                        f"  {_PL._ordinal(here[1])} {_lab}: as in the "
+                        f"{_PL._ordinal(first[1])} {first[0]} above")
+            continue
         if first != here:
             _rows_ok = (_rows_ok and _bl[i + 1] ==
                         f"    as in the {_PL._ordinal(first[1])} {first[0]} "
@@ -5006,9 +5054,13 @@ def test_the_delegated_rulings(FAILURES=None):
           "among the brackets that print its name (#902: songs of 68 to 115 "
           "sections printed the same rows once a section and outgrew what a "
           "client was seen to receive)",
+          # REPINNED 2026-11-30 (Refs #913, measured): ~~"\n    as in the
+          # 1st VERSE above\n" under the 2nd verse's own bracket~~ the 2nd
+          # verse and the 2nd chorus repeat their firsts' brackets and rows,
+          # so each is the one row that says so.
           _rows_ok and _once == 2
-          and "\n    as in the 1st VERSE above\n" in _pp["writer_brief"]
-          and "\n    as in the 1st CHORUS above\n" in _pp["writer_brief"]
+          and "\n  2nd VERSE: as in the 1st VERSE above\n" in _pp["writer_brief"]
+          and "\n  2nd CHORUS: as in the 1st CHORUS above\n" in _pp["writer_brief"]
           and [_PL._ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 102, 111)]
           == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st",
               "102nd", "111th"]
@@ -8726,6 +8778,1526 @@ class OnceGeneration(unittest.TestCase):
                                          {f.code for f in result['findings']})
                         self.assertEqual(p, PLN.make_plan(seed, form=form,
                                                        functions=roster, lines=24))
+
+
+class BoundTableSaysARepeatedRowOnce(unittest.TestCase):
+    """2026-11-30 (the owner's answer 11, "so every setting fits"; Refs
+    #913). The `plan` verb's BOUND table printed one row per section, and a
+    song of 100 sections printed the first verse's and the first chorus's
+    numbers 49 times more each. A section whose numbers are its kind's first
+    section's now has no row of its own: one row after the table names every
+    such section and the section it is the same as. No number is lost: a
+    section that differs keeps its own row."""
+
+    #: The seed of the seeds, printed so a failure can be replayed.
+    SEED = 20261130
+
+    def _population(self):
+        rng = random.Random(self.SEED)
+        seeds = sorted(rng.sample(range(1, 2000), 12))
+        print(f"\n  bound-table population: seed {self.SEED} drew {seeds}")
+        plans = []
+        for form in PLN.PLAN_FORMS:
+            for seed in seeds:
+                try:
+                    plans.append((form, seed, make_plan(seed, form=form)))
+                except PLN.PlanRefused:
+                    continue
+        self.assertTrue(plans)
+        return plans
+
+    @staticmethod
+    def _named(rows):
+        """-> {section: the row that names it} from the printed rows."""
+        named = {}
+        for row in rows:
+            own = re.fullmatch(r"    (\S+)\s+\d+ of\s+\d+  \(\d\.\d\d\)", row)
+            if own:
+                named.setdefault(own.group(1), []).append(row)
+                continue
+            same = re.fullmatch(r"    (.+): the same as (\S+)", row)
+            if not same:
+                raise AssertionError(f"a row of neither shape: {row!r}")
+            for part in same.group(1).split(", "):
+                ends = re.fullmatch(r"([A-Z_]+)(\d+)(?: to \1(\d+))?", part)
+                if not ends:
+                    raise AssertionError(f"a name the row cannot hold: {part!r}")
+                kind, lo = ends.group(1), int(ends.group(2))
+                hi = int(ends.group(3) or lo)
+                for n in range(lo, hi + 1):
+                    named.setdefault(f"{kind}{n}", []).append(row)
+        return named
+
+    def test_a_section_with_its_kinds_first_numbers_is_named_once(self):
+        """~~A later section with its kind's first numbers is always named
+        in the kind's row.~~ AMENDED 2026-11-30 (the owner's ruling on #913,
+        "Each said-once row is used only where it makes that brief
+        shorter"): it is, wherever that row takes fewer characters than the
+        rows it names; otherwise every one of them keeps its own row."""
+        said_once = differs = longer = 0
+        for form, seed, p in self._population():
+            with self.subTest(form=form, seed=seed):
+                shares = PLN.bound_token_share(p)
+                rows = PLN.bound_share_rows(shares)
+                named = self._named(rows)
+                # Every section is named exactly once, by its own row or by
+                # a row that says which section it is the same as.
+                self.assertEqual(sorted(named), sorted(s["section"] for s in shares))
+                self.assertTrue(all(len(v) == 1 for v in named.values()), named)
+                first, kept = {}, {}
+                for sh in shares:
+                    kind = re.fullmatch(r"([A-Z_]+)\d+", sh["section"]).group(1)
+                    nums = (sh["bound"], sh["capacity"])
+                    row = named[sh["section"]][0]
+                    if kind not in first:
+                        first[kind] = (sh["section"], nums)
+                        self.assertNotIn("the same as", row)
+                    elif nums == first[kind][1]:
+                        if "the same as" in row:
+                            self.assertEqual(row.rsplit(" ", 1)[1], first[kind][0], row)
+                            said_once += 1
+                        else:
+                            kept.setdefault(kind, []).append(row)
+                    else:
+                        self.assertNotIn("the same as", row)
+                        differs += 1
+                for kind, own in kept.items():
+                    # None of that kind is said once, and the kind's row
+                    # would not have been shorter than the rows it keeps.
+                    self.assertFalse(any(r.endswith(f"the same as {first[kind][0]}")
+                                         for r in rows), kind)
+                    numbers = [int(r.split()[0][len(kind):]) for r in own]
+                    runs = []
+                    for x in numbers:
+                        if runs and x == runs[-1][1] + 1:
+                            runs[-1][1] = x
+                        else:
+                            runs.append([x, x])
+                    listed = ", ".join(
+                        f"{kind}{a}" if a == b else f"{kind}{a}, {kind}{b}" if b == a + 1
+                        else f"{kind}{a} to {kind}{b}" for a, b in runs)
+                    would = f"    {listed}: the same as {first[kind][0]}"
+                    self.assertGreaterEqual(len(would) + 1, sum(len(r) + 1 for r in own), own)
+                    longer += len(own)
+                for row in rows:
+                    if "the same as" in row:
+                        # A kind's row is shorter than the rows it names.
+                        stood = [own for own in (
+                            f"    {sh['section']:<12} {sh['bound']:>3} of "
+                            f"{sh['capacity']:>3}  ({sh['share']:.2f})" for sh in shares)
+                            if named[own.split()[0]] == [row]]
+                        self.assertLess(len(row) + 1, sum(len(r) + 1 for r in stood), row)
+        # Not vacuous: the population has sections said once.
+        self.assertGreater(said_once, 0)
+        print(f"  {said_once} section rows said once; {differs} later sections "
+              f"differ from their kind's first and keep their own row; "
+              f"{longer} keep it because the kind's row would be no shorter")
+
+    def test_the_plan_verb_prints_those_rows(self):
+        import subprocess
+        for form, seed, p in self._population():
+            rows = PLN.bound_share_rows(PLN.bound_token_share(p))
+            if any("the same as" in r for r in rows):
+                break
+        else:
+            self.fail("no plan in the population has a section said once")
+        r = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", f"--seed={seed}",
+             f"--form={form}"],
+            capture_output=True, text=True, cwd=os.path.join(HERE, ".."),
+            timeout=560)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = r.stdout.split("\n")
+        at = next(i for i, line in enumerate(out) if line.startswith("  BOUND  :"))
+        self.assertEqual(out[at + 1:at + 1 + len(rows)], rows)
+        self.assertFalse(out[at + 1 + len(rows)].startswith("    "),
+                         out[at + 1 + len(rows)])
+
+
+
+#: A SCHEME row of its own, and one that names sections the same as another.
+_SCHEME_OWN = re.compile(r"  SCHEME (\S+): (.+)")
+_SCHEME_SAME = re.compile(r"  SCHEME (.+): the same as ([A-Z_]+\d+)")
+
+
+def _scheme_long(schemes):
+    """-> {section: its SCHEME row as the `plan` verb printed it before any
+    row was said once}, in plan order."""
+    long = {}
+    for func, sch in schemes.items():
+        note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
+                else "(a one-line section mandates no pair)" if sch["lines"] == 1
+                else "(no pair within this section)")
+        long[func] = (f"  SCHEME {func}: {sch['lines']} line(s), rgs "
+                      f"{tuple(sch['rgs'])} -- one of {sch['chosen_from']} "
+                      f"{note}")
+    return long
+
+
+def _scheme_read(rows):
+    """-> {section: its full SCHEME row}, read back from the printed rows
+    alone: a row that names sections the same as another stands for that
+    one's row with each name in its place. Raises on a row of neither shape
+    or a section named twice."""
+    own, same = {}, []
+    for row in rows:
+        m = _SCHEME_SAME.fullmatch(row)
+        if m:
+            same.append((row, m.group(1), m.group(2)))
+            continue
+        m = _SCHEME_OWN.fullmatch(row)
+        if not m:
+            raise AssertionError(f"a row of neither shape: {row!r}")
+        if m.group(1) in own:
+            raise AssertionError(f"a section named twice: {row!r}")
+        own[m.group(1)] = m.group(2)
+    full = {name: f"  SCHEME {name}: {text}" for name, text in own.items()}
+    for row, names, first in same:
+        for part in names.split(", "):
+            ends = re.fullmatch(r"([A-Z_]+)(\d+)(?: to \1(\d+))?", part)
+            if not ends:
+                raise AssertionError(f"a name the row cannot hold: {part!r}")
+            for n in range(int(ends.group(2)), int(ends.group(3) or ends.group(2)) + 1):
+                name = f"{ends.group(1)}{n}"
+                if name in full:
+                    raise AssertionError(f"a section named twice: {row!r}")
+                full[name] = f"  SCHEME {name}: {own[first]}"
+    return full
+
+
+class SchemeRowsSaidOnce(unittest.TestCase):
+    """2026-11-30 (the owner's ruling on #913: "the header's SCHEME rows said
+    once per kind: yes, same shape as the bound rows"). A section whose
+    SCHEME row says, after its name, what the first section of its kind's
+    says is named in one row after the others ("SCHEME VERSE2 to VERSE50:
+    the same as VERSE1"), only where that row is shorter than the rows it
+    names. Checked on every setting the automatic draw can choose."""
+
+    def test_the_rows_read_back_to_every_sections_full_row(self):
+        said = 0
+        for name, p in _every_setting():
+            with self.subTest(setting=name):
+                schemes = p["choices"]["schemes"]
+                long = _scheme_long(schemes)
+                rows = PLN.scheme_rows(schemes)
+                # Byte for byte, every section's row, and the rows of their
+                # own in plan order.
+                read = _scheme_read(rows)
+                self.assertEqual([read.get(f) for f in long], list(long.values()))
+                self.assertEqual(sorted(read), sorted(long))
+                own = [r for r in rows if not _SCHEME_SAME.fullmatch(r)]
+                self.assertEqual(own, [r for r in long.values() if r in own])
+                said += sum(1 for f in long if long[f] not in rows)
+        # Not vacuous: some settings say a section's scheme once.
+        self.assertGreater(said, 0)
+        print(f"\n  SCHEME rows: {said} sections named, not printed")
+
+    def test_each_row_that_names_sections_is_shorter_than_their_rows(self):
+        rows_checked = 0
+        for name, p in _every_setting():
+            with self.subTest(setting=name):
+                long = _scheme_long(p["choices"]["schemes"])
+                rows = PLN.scheme_rows(p["choices"]["schemes"])
+                for row in rows:
+                    same = _SCHEME_SAME.fullmatch(row)
+                    if same:
+                        # The rows it stands for: every section it names.
+                        first = same.group(2)
+                        stood = [long[f] for f in _scheme_read([long[first], row]) if f != first]
+                        self.assertLess(len(row) + 1, sum(len(r) + 1 for r in stood), row)
+                        rows_checked += 1
+                self.assertLessEqual(sum(len(r) + 1 for r in rows),
+                                     sum(len(r) + 1 for r in long.values()))
+        self.assertGreater(rows_checked, 0)
+        print(f"\n  {rows_checked} SCHEME rows that name sections, each shorter "
+              f"than the rows it names")
+
+    def test_a_scheme_that_differs_from_its_kinds_first_prints_its_own_row(self):
+        seed = 20261130
+        rng = random.Random(seed)
+        folded = [(name, p) for name, p in _every_setting()
+                  if any(_SCHEME_SAME.fullmatch(r) for r in PLN.scheme_rows(p["choices"]["schemes"]))]
+        drawn = sorted(rng.sample(range(len(folded)), min(12, len(folded))))
+        print(f"\n  SCHEME population: seed {seed} drew {drawn} of {len(folded)} "
+              f"settings with a row said once")
+        changed = {"chosen from": 0, "rgs": 0}
+        for k in drawn:
+            name, p = folded[k]
+            rows = PLN.scheme_rows(p["choices"]["schemes"])
+            named = sorted(f for f in _scheme_read(rows)
+                           if _scheme_long(p["choices"]["schemes"])[f] not in rows)
+            func = rng.choice(named)
+            for field in changed:
+                with self.subTest(setting=name, section=func, field=field):
+                    schemes = json.loads(json.dumps(p["choices"]["schemes"]))
+                    if field == "chosen from":
+                        schemes[func]["chosen_from"] = str(schemes[func]["chosen_from"]) + "0"
+                    else:
+                        schemes[func]["rgs"][-1] = max(schemes[func]["rgs"]) + 1
+                    rows = PLN.scheme_rows(schemes)
+                    long = _scheme_long(schemes)
+                    self.assertIn(long[func], rows)
+                    self.assertEqual(_scheme_read(rows), long)
+                    changed[field] += 1
+        print(f"  schemes changed and printed in full: {changed}")
+
+    def test_the_plan_verb_prints_those_rows(self):
+        import subprocess
+        for name, p in _every_setting():
+            rows = PLN.scheme_rows(p["choices"]["schemes"])
+            if "song_form" in p["request"] and any(_SCHEME_SAME.fullmatch(r) for r in rows):
+                break
+        else:
+            self.fail("no setting has a SCHEME row said once")
+        form = p["request"]["song_form"]
+        args = [f"--catalog-form={form['id']}", f"--catalog-variant={form.get('variant', 0)}"]
+        if form.get("counts"):
+            args.append("--catalog-counts=" + json.dumps(form["counts"]))
+        r = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", f"--seed={p['request']['seed']}", *args],
+            capture_output=True, text=True, cwd=os.path.join(HERE, ".."), timeout=560)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = r.stdout.split("\n")
+        at = next(i for i, line in enumerate(out) if line.startswith("  SCHEME "))
+        self.assertEqual(out[at:at + len(rows)], rows)
+        self.assertFalse(out[at + len(rows)].startswith("  SCHEME "), out[at + len(rows)])
+        print(f"\n  the plan verb prints the SCHEME rows of {name}")
+
+def _brief_population(seed, catalog_count=60):
+    """-> [(name, plan)]: plans of every native form at twelve seeds and of
+    `catalog_count` settings the automatic draw can choose (each at the
+    first of seeds 1 to 3 that plans), all drawn from `seed`, which is
+    printed so a failure can be replayed. Built once per seed."""
+    if seed in _BRIEF_POPULATIONS:
+        return _BRIEF_POPULATIONS[seed]
+    import subprocess
+    from pathlib import Path
+    rng = random.Random(seed)
+    seeds = sorted(rng.sample(range(1, 2000), 12))
+    form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
+    listed = subprocess.check_output(
+        ["node", "--input-type=module", "-e",
+         ("const { automaticFormCandidates } = await import(process.argv[1]);"
+          "console.log(JSON.stringify(await automaticFormCandidates({})));"),
+         form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
+    # The draw lists its settings in a random order of its own, the same
+    # set each time: sorted, so the printed seed replays the same sample.
+    settings = sorted(json.loads(listed), key=lambda c: json.dumps(c, sort_keys=True))
+    drawn = rng.sample(range(len(settings)), min(catalog_count, len(settings)))
+    print(f"\n  brief population: seed {seed} drew native seeds {seeds} and "
+          f"{len(drawn)} of {len(settings)} catalog settings")
+    plans = []
+    for form in PLN.PLAN_FORMS:
+        for s in seeds:
+            try:
+                plans.append((f"{form} seed {s}", make_plan(s, form=form)))
+            except PLN.PlanRefused:
+                continue
+    for k in drawn:
+        c = settings[k]
+        for s in (1, 2, 3):
+            try:
+                plans.append((f"{c['id']} variant {c.get('variant', 0)} "
+                              f"setting {k} seed {s}", make_plan(s, song_form=c)))
+                break
+            except PLN.PlanRefused:
+                continue
+    _BRIEF_POPULATIONS[seed] = plans
+    return plans
+
+
+_BRIEF_POPULATIONS = {}
+
+#: A section's own row in the brief: its bracket, or one row naming the
+#: earlier section of its kind it is the same as.
+_BRACKET_ROW = re.compile(r"^  \[[A-Z][A-Z0-9_]*(?: — .*)?\]$")
+_SAID_ONCE_ROW = re.compile(
+    r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*): as in the "
+    r"(\d+)(?:st|nd|rd|th) \2 above$")
+
+
+#: A later section's own row naming its kind's first section's bracket, alone
+#: or with its score label and its own notes, and a score row naming that
+#: section's label (2026-11-30, the owner's ruling on #913).
+_BRACKET_AS = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket as the 1st \2's$")
+_MERGED_AS = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket and score "
+                        r"label as the 1st \2's: (.+)$")
+_LABEL_AS = re.compile(r"^    Whole-section score, label as the 1st ([A-Z][A-Z0-9_]*)'s: (.+)$")
+
+
+def _own_row(row):
+    """A section's own row, of any shape: its bracket, the one row that says
+    it is an earlier section of its name, or the row that names its kind's
+    first section's bracket (with or without the score label)."""
+    return bool(_BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row)
+                or _BRACKET_AS.match(row) or _MERGED_AS.match(row))
+
+
+def _score_label(rec):
+    """-> the label of `rec`'s whole-section score row ("    Whole-section
+    score for solo at 1 ticks per beat"), or None."""
+    return next((r.partition(": ")[0] for r in rec["body"]
+                 if r.startswith("    Whole-section score for ")), None)
+
+
+def _section_rows(brief):
+    """-> [(line number, row)]: each section's own row, in order."""
+    return [(i, row) for i, row in enumerate(brief.splitlines()) if _own_row(row)]
+
+
+def _under(rec):
+    return (rec["vocal"], rec["body"], rec["rows"], rec["ceiling"])
+
+
+class RepeatedSectionSaidOnce(unittest.TestCase):
+    """2026-11-30 (the owner's answer of 29 Nov, "Print each section's
+    melody without the repeats so every setting fits"; Refs #913). A section
+    whose bracket and every row under it are byte for byte an earlier
+    section's of the same name is one row of its own, in its place: "2nd
+    VERSE: as in the 1st VERSE above". Every section still has its own row,
+    in order, naming its kind and number; a bracket that differs in one
+    character is printed whole."""
+
+    SEED = 20261130
+
+    def test_each_section_has_one_row_and_a_folded_one_names_its_twin(self):
+        folded = kept = 0
+        for name, p in _brief_population(self.SEED):
+            with self.subTest(plan=name):
+                recs = PLN.brief_sections(p)
+                rows = _section_rows(p["writer_brief"])
+                self.assertEqual(len(rows), len(recs))
+                seen, at = {}, {}
+                total = 0
+                for k, ((_i, row), rec) in enumerate(zip(rows, recs)):
+                    label = rec["label"]
+                    seen[label] = seen.get(label, 0) + 1
+                    at[(label, seen[label])] = k
+                    twin = [j for j in range(k) if recs[j]["header"] == rec["header"]
+                            and _under(recs[j]) == _under(rec)]
+                    m = _SAID_ONCE_ROW.match(row)
+                    if m:
+                        # Its own kind and number, then the earlier section
+                        # it is the same as: the first with its bracket and
+                        # every row under it.
+                        self.assertEqual((m.group(2), int(m.group(1))),
+                                         (label, seen[label]), row)
+                        named = at[(label, int(m.group(3)))]
+                        self.assertEqual(named, twin[0], row)
+                        self.assertEqual(recs[named]["header"], rec["header"])
+                        self.assertEqual(_under(recs[named]), _under(rec))
+                        folded += 1
+                    else:
+                        named = _BRACKET_AS.match(row) or _MERGED_AS.match(row)
+                        if named:
+                            # Its own kind and number, and a bracket the
+                            # first section of its kind printed.
+                            self.assertEqual((named.group(2), int(named.group(1))),
+                                             (label, seen[label]), row)
+                            self.assertEqual(recs[at[(label, 1)]]["header"], rec["header"])
+                        else:
+                            self.assertEqual(row, "  " + rec["header"])
+                        self.assertEqual(twin, [], f"{row} has a twin above")
+                        kept += any(recs[j]["header"] == rec["header"]
+                                    for j in range(k))
+                    n = re.search(r" — (\d+) lines? — ", rec["header"])
+                    total += int(n.group(1)) if n else 0
+                # Every line is in a section: a folded section's lines are
+                # its twin's count, which its bracket printed.
+                self.assertEqual(total, p["total_lines"])
+        self.assertGreater(folded, 0)
+        print(f"  {folded} sections said in one row; {kept} later sections "
+              f"repeat an earlier bracket with different rows and print it")
+
+    def test_a_section_that_differs_in_one_character_keeps_its_bracket(self):
+        """The fold is exact: the last folded section of each plan that has
+        one is changed in one place, its bar count (one character of its
+        bracket) or its lines' length (a row under its bracket, the bracket
+        unchanged), and the brief must then print its bracket whole."""
+        tried = 0
+        for name, p in _brief_population(self.SEED):
+            rows = _section_rows(p["writer_brief"])
+            last = max((k for k, (_i, row) in enumerate(rows)
+                        if _SAID_ONCE_ROW.match(row)), default=None)
+            if last is None:
+                continue
+            sec = p["sections"][last]
+            for change in ("bars", "length"):
+                q = copy.deepcopy(p)
+                qs = q["sections"][last]
+                if change == "bars":
+                    # Two bars or more, and the same number of digits after:
+                    # one character of the bracket changes ("6 bars" to "7
+                    # bars"), never its "bar"/"bars" spelling.
+                    if qs["bars"] < 2:
+                        continue
+                    qs["bars"] += 1 if qs["bars"] % 10 != 9 else -1
+                else:
+                    mine = [s for s in q["line_slots"] if s["section"] == sec["name"]]
+                    if not mine:
+                        continue
+                    for s in mine:
+                        s["duration"] = s["duration"] / 2
+                recs = PLN.brief_sections(q)
+                if change == "bars":
+                    before = PLN.brief_sections(p)[last]["header"]
+                    after = recs[last]["header"]
+                    self.assertEqual((len(before), sum(a != b for a, b in zip(before, after))),
+                                     (len(after), 1), (before, after))
+                else:
+                    self.assertEqual(recs[last]["header"], PLN.brief_sections(p)[last]["header"])
+                    self.assertNotEqual(_under(recs[last]), _under(PLN.brief_sections(p)[last]))
+                brief = PLN.writer_brief(q)
+                with self.subTest(plan=name, change=change):
+                    got = _section_rows(brief)
+                    self.assertEqual(len(got), len(recs))
+                    twin = any(recs[j]["header"] == recs[last]["header"]
+                               and _under(recs[j]) == _under(recs[last])
+                               for j in range(last))
+                    if not twin:
+                        label = recs[last]["label"]
+                        kind_first = next(r for r in recs if r["label"] == label)
+                        if kind_first["header"] == recs[last]["header"]:
+                            self.assertTrue(_BRACKET_AS.match(got[last][1])
+                                            or _MERGED_AS.match(got[last][1])
+                                            or got[last][1] == "  " + recs[last]["header"])
+                        else:
+                            self.assertEqual(got[last][1], "  " + recs[last]["header"])
+                        tried += 1
+        self.assertGreater(tried, 0)
+        print(f"  {tried} changed sections print their bracket whole")
+
+
+#: A score-division row: one section's own, or the row that says how the
+#: sections after it go on.
+_DIVISION_ROW = re.compile(r"^  Score divisions: (.+)$")
+_DIVISION_PATTERN = re.compile(
+    r"^  Score divisions of this section and the next (\d+) sections: each "
+    r"the same as the section (?:before it|(\w+) before it), but with the "
+    r"(\S+) number one higher$")
+_COUNT = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+
+
+def _divisions_read(brief):
+    """-> each section's score divisions as the brief says them, in song
+    order (None where it says none), read back from its full rows and its
+    pattern rows: a reader's listing of every section's divisions."""
+    said, pending, pattern = [], None, None
+    for row in brief.splitlines():
+        full = _DIVISION_ROW.match(row)
+        rule = _DIVISION_PATTERN.match(row)
+        if full or rule:
+            pending, pattern = (full.group(1), None) if full else (None, rule)
+            if rule:
+                pattern = [int(rule.group(1)) + 1,
+                           1 if rule.group(2) is None else _COUNT[rule.group(2)],
+                           rule.group(3)]
+            continue
+        if not _own_row(row):
+            continue
+        if pending is not None:
+            said.append(pending)
+        elif pattern and pattern[0] > 0:
+            left, back, unit = pattern
+            earlier = said[-back]
+            parts = earlier.split(" / ")
+            hit = [k for k, part in enumerate(parts) if part.split(" ")[0] == unit]
+            if len(hit) != 1:
+                raise AssertionError(f"{unit} is not one division of {earlier!r}")
+            head, number, *rest = parts[hit[0]].split(" ")
+            parts[hit[0]] = " ".join([head, str(int(number) + 1), *rest])
+            said.append(" / ".join(parts))
+            pattern[0] -= 1
+        else:
+            said.append(None)
+        pending = None
+    return said
+
+
+class ScoreDivisionsAsAPattern(unittest.TestCase):
+    """2026-11-30 (the owner's answer of 29 Nov; Refs #913). A run of
+    sections whose score divisions are, each, those of the section a fixed
+    number before it with one number one higher is said in one row, and a
+    section where that stops prints its own row. A reader lists every
+    section's divisions from the rows exactly as the plan holds them."""
+
+    SEED = 20261130
+
+    def test_every_sections_divisions_read_back_from_the_rows(self):
+        patterns = covered = 0
+        for name, p in _brief_population(self.SEED):
+            with self.subTest(plan=name):
+                recs = PLN.brief_sections(p)
+                want = [PLN.division_text(r["division"]) if r["division"] else None
+                        for r in recs]
+                self.assertEqual(_divisions_read(p["writer_brief"]), want)
+                rules = [m for m in map(_DIVISION_PATTERN.match,
+                                        p["writer_brief"].splitlines()) if m]
+                patterns += len(rules)
+                covered += sum(int(m.group(1)) + 1 for m in rules)
+        self.assertGreater(patterns, 0)
+        print(f"  {patterns} pattern rows say the divisions of {covered} sections")
+
+    def test_a_section_that_breaks_the_pattern_prints_its_own_row(self):
+        """One section inside each pattern is changed (its last division's
+        number moved by seven): the brief must print that section's own row
+        and still read back exactly."""
+        broken = 0
+        for name, p in _brief_population(self.SEED):
+            lines = p["writer_brief"].splitlines()
+            rows = [i for i, l in enumerate(lines) if _own_row(l)]
+            for i, l in enumerate(lines):
+                m = _DIVISION_PATTERN.match(l)
+                if not m:
+                    continue
+                first = next(k for k, r in enumerate(rows) if r > i)
+                k = first + (int(m.group(1)) + 1) // 2
+                q = copy.deepcopy(p)
+                mark = q["sections"][k]["divisionPath"][-1]
+                head, number = mark["address"].rsplit("[", 1)
+                mark["address"] = f"{head}[{int(number[:-1]) + 7}]"
+                recs = PLN.brief_sections(q)
+                want = [PLN.division_text(r["division"]) if r["division"] else None
+                        for r in recs]
+                brief = PLN.writer_brief(q)
+                with self.subTest(plan=name, section=k):
+                    self.assertEqual(_divisions_read(brief), want)
+                    self.assertIn("  Score divisions: " + want[k], brief.splitlines())
+                broken += 1
+                break
+        self.assertGreater(broken, 0)
+        print(f"  {broken} patterns broken in one section print that section's row")
+
+
+_ONE_SPAN = r"(?:line \d+|lines \d+ to \d+)"
+_SPAN_LIST = re.compile(_ONE_SPAN + r"(?:(?:, | and so on every \d+ lines to | and )"
+                        + _ONE_SPAN + r")*")
+_GROUPED = re.compile(r"(the ([a-z][a-z ]*?) at " + _ONE_SPAN + r") with each later \2 \(([^()]*)\)")
+
+
+def _spans_of(text):
+    """-> every span a list names, runs listed out: "line 3, line 6 and so
+    on every 3 lines to line 12" is line 3, 6, 9 and 12."""
+    tokens = re.findall(r"lines (\d+) to (\d+)|line (\d+)|and so on every (\d+) lines to", text)
+    spans, run = [], None
+    for a, b, one, every in tokens:
+        if every:
+            run = int(every)
+            continue
+        span = (int(a), int(b)) if a else (int(one), int(one))
+        if run:
+            (s0, e0) = spans[-1]
+            while s0 + run < span[0]:
+                s0, e0 = s0 + run, e0 + run
+                spans.append((s0, e0))
+            if (s0 + run, e0 + run) != span:
+                raise AssertionError(f"a run that does not reach its end: {text!r}")
+            run = None
+        spans.append(span)
+    return spans
+
+
+def _listed_long(spans):
+    one = lambda a, b: f"line {a}" if a == b else f"lines {a} to {b}"
+    parts = [one(*s) for s in spans]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _expand_runs(brief):
+    """-> `brief` with every run listed out and every "with each later"
+    group written pair by pair, as the brief printed them before."""
+    def pairs(m):
+        first, name = m.group(1), m.group(2)
+        return "; ".join(f"{first} with the {name} at {_listed_long([s])}"
+                         for s in _spans_of(m.group(3)))
+    brief = _GROUPED.sub(pairs, brief)
+    return _SPAN_LIST.sub(lambda m: (_listed_long(_spans_of(m.group(0)))
+                                     if "and so on every" in m.group(0)
+                                     else m.group(0)), brief)
+
+
+def _lines_named_long(plan, secs):
+    """The listing as it was before runs (the oracle the runs are read
+    back against): each section's lines, apart."""
+    spans = []
+    for sec in secs:
+        ln = [s["line"] for s in plan["line_slots"] if s["section"] == sec["name"]]
+        if ln:
+            spans.append((ln[0], ln[-1]))
+    return _listed_long(spans)
+
+
+def _returns_named_long(plan, returns):
+    return [f"{PLN._section_named(plan, a)} with {PLN._section_named(plan, b)}"
+            for a, b in returns]
+
+
+class LineListsAsRuns(unittest.TestCase):
+    """2026-11-30 (the owner's answer of 29 Nov; Refs #913). A list of
+    sections' lines that step evenly is printed as its first two, "and so on
+    every N lines", and its last; a section compared with each later one of
+    its kind is one group. Plain words and exact: the runs listed out are the
+    long brief, byte for byte."""
+
+    SEED = 20261130
+
+    def _longest_contract(self):
+        import subprocess
+        from pathlib import Path
+        form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
+        listed = subprocess.check_output(
+            ["node", "--input-type=module", "-e",
+             ("const { automaticFormCandidates } = await import(process.argv[1]);"
+              "console.log(JSON.stringify(await automaticFormCandidates({})));"),
+             form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
+        for c in sorted(json.loads(listed), key=lambda c: (-len(json.dumps(c)), json.dumps(c, sort_keys=True))):
+            for s in range(1, 7):
+                try:
+                    return (f"longest contract {c['id']} seed {s}", make_plan(s, song_form=c))
+                except PLN.PlanRefused:
+                    continue
+
+    def test_the_runs_listed_out_are_the_long_brief(self):
+        from unittest import mock
+        runs = grouped = 0
+        population = _brief_population(self.SEED) + [self._longest_contract()]
+        for name, p in population:
+            with self.subTest(plan=name):
+                with mock.patch.object(PLN, "_lines_named", _lines_named_long), \
+                        mock.patch.object(PLN, "_returns_named", _returns_named_long):
+                    long = PLN.writer_brief(p)
+                short = p["writer_brief"]
+                self.assertEqual(_expand_runs(short), long)
+                runs += short.count("and so on every")
+                grouped += len(_GROUPED.findall(short))
+        self.assertGreater(runs, 0)
+        self.assertGreater(grouped, 0)
+        print(f"  {runs} runs and {grouped} groups read back to the long lists")
+
+    def test_a_list_that_does_not_step_evenly_is_not_a_run(self):
+        """Every span is listed, whatever the list: a run never stands for a
+        span outside it, and a list with one span moved is read back with
+        that span where it is (drawn from the population's own lists)."""
+        rng = random.Random(self.SEED)
+        moved = 0
+        for name, p in _brief_population(self.SEED):
+            fns = {}
+            for sec in p["sections"]:
+                if any(s["section"] == sec["name"] for s in p["line_slots"]):
+                    fns.setdefault(sec["function"], []).append(sec)
+            for fn, secs in fns.items():
+                if len(secs) < 6:
+                    continue
+                k = rng.randrange(1, len(secs) - 1)
+                q = copy.deepcopy(p)
+                gone = secs[k]["name"]
+                # Drop one section's lines from the list: the step breaks there.
+                keep = [s for s in q["sections"] if s["name"] != gone and s["function"] == fn]
+                with self.subTest(plan=name, function=fn, dropped=gone):
+                    text = PLN._lines_named(q, keep)
+                    self.assertEqual(_listed_long(_spans_of(text)), _lines_named_long(q, keep))
+                moved += 1
+                break
+        self.assertGreater(moved, 0)
+        print(f"  {moved} lists with one section taken out read back exactly")
+
+
+#: The rows a section's own rows can name instead of printing them.
+_BODY_AS = re.compile(r"^    as in the (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*) above$")
+_ROWS_AS = re.compile(r"^      each line: as in the (\d+)(?:st|nd|rd|th) "
+                      r"([A-Z][A-Z0-9_]*) above$")
+#: ~~"Assigned vocal parts, catalog section and syllable ceiling: as in the
+#: 1st VERSE above"~~ (2026-11-30, the owner's ruling on #913: said once
+#: per kind, as a rule in the kind's first section, and "none" where a later
+#: one has none).
+_KIND_RULE = re.compile(r"^    Every later ([A-Z][A-Z0-9_]*) has this \1's (.+), unless "
+                        r"that \1 prints its own or says it has none\.$")
+_KIND_NONE = re.compile(r"^    ((?:Assigned vocal parts|Catalog section|Rows for each line)"
+                        r"(?:(?:, | and )(?:assigned vocal parts|catalog section|rows for each line))*): none$")
+_KIND_FIELD = {"assigned vocal parts": "vocal", "catalog section": "catalog",
+               "rows for each line": "lines"}
+_VOICES_FIRST = re.compile(
+    r"^    Scored voices (.+): this section's whole-section score, note for "
+    r"note, with each pitch multiplied by (.+)\. Every later section with a "
+    r"whole-section score has these scored voices, each made the same way "
+    r"from that section's own whole-section score, unless the section prints "
+    r"scored rows of its own or says it has no scored voices\.$")
+_NO_VOICES_ROW = "    No scored voices in this section."
+_WHOLE_SCORE = re.compile(r"^    Whole-section score for .+ at (\d+) ticks per beat: (.+)\.$")
+_CEILING_ROW = re.compile(r"^      up to \d+ syllables in the whole line$")
+_ONE_SECTION_ROW = re.compile(r"^  (?:Score divisions|Assigned vocal parts: |L\d+ · )")
+_ROLES_RULE = re.compile(
+    r"^  Every later ([A-Z][A-Z0-9_]*) has these line roles too, line for line: each "
+    r"line has the role of the line in the same place here, unless that \1 prints its "
+    r"own role rows or says it has none\.$")
+_NO_ROLES_ROW = "  Line roles: none"
+
+
+def _names(text):
+    """"v1, v2 and v3" -> ["v1", "v2", "v3"]."""
+    head, _, last = text.rpartition(" and ")
+    return (head.split(", ") if head else []) + [last]
+
+
+def _sections_read(brief):
+    """-> one record per section, rebuilt from the brief alone by following
+    every row that names another: a section said in one row, its rows "as in"
+    an earlier section, its vocal parts, catalog row and rows for each line
+    said for its kind by a rule in the kind's first section, and its scored
+    voices said as multiples of its whole-section score. Each record has the
+    fields `PLN.brief_sections` gives ("header", "vocal", "pre", "body",
+    "rows", "ceiling") and "said", the kinds of row it named rather than
+    printed ("vocal", "catalog" and "lines" for those its kind's rule
+    gave it)."""
+    recs, by, seen, rule = [], {}, {}, None
+    kind_rules = {}
+    vocal, pre, current = None, [], None
+
+    def close():
+        if current is None:
+            return
+        rec, raw = current
+        if rec.get("whole_of") is None:
+            body, six, stated, none = [], [], None, []
+            for row in raw:
+                if _BODY_AS.match(row):
+                    m = _BODY_AS.match(row)
+                    twin = by[(m.group(2), int(m.group(1)))]
+                    body, six = list(twin["body"]), None
+                    rec["rows"], rec["ceiling"] = list(twin["rows"]), list(twin["ceiling"])
+                    rec["said"].append("body")
+                elif _KIND_RULE.match(row):
+                    stated = [_KIND_FIELD[k] for k in _names(_KIND_RULE.match(row).group(2))]
+                elif _KIND_NONE.match(row):
+                    none = [_KIND_FIELD[k] for k in _names(_KIND_NONE.match(row).group(1).lower())]
+                elif row.startswith("      "):
+                    six.append(row)
+                else:
+                    body.append(row)
+            def voice_rows(score):
+                sub, events = score.group(1), score.group(2).split(", ")
+                return [f"    Scored voice {p} at {sub} ticks per beat: " + ", ".join(
+                            e if e.startswith("rest/") else
+                            f"{float(e.split(' Hz/')[0]) * m} Hz/{e.split(' Hz/')[1]}"
+                            for e in events) + "."
+                        for p, m in nonlocal_rule[0]]
+
+            own_scored = six is not None and any(
+                r.startswith("    Scored ") or r == _NO_VOICES_ROW for r in body)
+            expanded = []
+            for row in body:
+                first = _VOICES_FIRST.match(row)
+                if row == _NO_VOICES_ROW:
+                    continue
+                if not first:
+                    expanded.append(row)
+                    score = _WHOLE_SCORE.match(row)
+                    if (score and six is not None and not own_scored
+                            and nonlocal_rule[0] is not None):
+                        expanded += voice_rows(score)
+                        rec["said"].append("voices")
+                    continue
+                nonlocal_rule[0] = [(p, float(m)) for m, p in (
+                    part.split(" for ") for part in _names(first.group(2)))]
+                rec["said"].append("voices stated")
+                score = [_WHOLE_SCORE.match(r) for r in expanded if _WHOLE_SCORE.match(r)][-1]
+                expanded += voice_rows(score)
+            label = rec["header"][1:].split(" — ")[0]
+            ruled = kind_rules.get(label)
+            if ruled and "catalog" in ruled[0] and six is not None and "catalog" not in none \
+                    and not any(r.startswith("    Catalog section: ") for r in expanded):
+                expanded += [r for r in ruled[1]["body"] if r.startswith("    Catalog section: ")]
+                rec["said"].append("catalog")
+            rec["body"] = expanded
+            if six is not None:
+                if six and _ROWS_AS.match(six[0]):
+                    m = _ROWS_AS.match(six[0])
+                    rec["rows"] = list(by[(m.group(2), int(m.group(1)))]["rows"])
+                    rec["ceiling"] = six[1:]
+                    rec["said"].append("rows")
+                else:
+                    ups = [r for r in six if _CEILING_ROW.match(r)]
+                    one = len(ups) == 1 and six[-1] == ups[0]
+                    rec["rows"], rec["ceiling"] = (six[:-1], six[-1:]) if one else (six, [])
+            if ruled and "lines" in ruled[0] and six == [] and "lines" not in none:
+                rec["rows"], rec["ceiling"] = list(ruled[1]["rows"]), list(ruled[1]["ceiling"])
+                rec["said"].append("lines")
+            if ruled and "vocal" in ruled[0] and rec["vocal"] is None and "vocal" not in none:
+                rec["vocal"] = ruled[1]["vocal"]
+                rec["said"].append("vocal")
+            if stated:
+                kind_rules[label] = (stated, rec)
+                rec["said"].append("kind rule")
+        recs.append(rec)
+
+    nonlocal_rule = [rule]
+    start, roles, stated, none = 1, {}, None, False
+    for row in brief.splitlines():
+        said = _SAID_ONCE_ROW.match(row)
+        named = _BRACKET_AS.match(row) or _MERGED_AS.match(row)
+        label_as = _LABEL_AS.match(row)
+        if label_as and current is not None:
+            # The score row, its label the first section of its kind's.
+            row = _score_label(by[(label_as.group(1), 1)]) + ": " + label_as.group(2)
+            current[0]["said"].append("score label")
+        if named:
+            # The bracket the first section of its kind printed, and, in a
+            # row that names the score label too, the score row under it.
+            first = by[(named.group(2), 1)]
+            merged = _MERGED_AS.match(row)
+            row = "  " + first["header"]
+        if _BRACKET_ROW.match(row) or said:
+            close()
+            label = (said.group(2) if said else row[3:].split(" — ")[0].rstrip("]"))
+            seen[label] = seen.get(label, 0) + 1
+            folded_turns = False
+            if stated:
+                assert stated == label and pre, (stated, label, pre)
+            elif none:
+                assert label in roles and not pre, (label, pre)
+            elif label in roles and not pre:
+                twin = roles[label]
+                pre = [f"  L{int(x[3:].split(' · ')[0]) - twin['start'] + start} · "
+                       + x.split(" · ", 1)[1] for x in twin["pre"]]
+                folded_turns = True
+            if said:
+                twin = by[(label, int(said.group(3)))]
+                assert vocal is None, vocal
+                rec = dict(twin, pre=pre, said=["section"], whole_of=twin)
+            else:
+                rec = {"header": row[2:], "vocal": vocal, "pre": pre,
+                       "body": [], "rows": [], "ceiling": [], "said": []}
+            if folded_turns:
+                rec["said"] = rec["said"] + ["turns"]
+            rec["start"] = start
+            if stated:
+                roles[label] = rec
+            lines = re.search(r" — (\d+) lines? — ", rec["header"])
+            start += int(lines.group(1)) if lines else 0
+            current = (rec, [])
+            if named:
+                rec["said"].append("bracket")
+                if merged:
+                    current[1].append(_score_label(first) + ": " + merged.group(3))
+                    rec["said"].append("score label")
+            by[(label, seen[label])] = rec
+            vocal, pre, stated, none = None, [], None, False
+            continue
+        if current is not None and row.startswith("    ") and not current[0].get("whole_of"):
+            current[1].append(row)
+            continue
+        if row.startswith("  Assigned vocal parts: "):
+            close(); current = None
+            vocal = row
+        elif _ONE_SECTION_ROW.match(row):
+            close(); current = None
+            if row.startswith("  L"):
+                pre.append(row)
+        elif _ROLES_RULE.match(row):
+            close(); current = None
+            stated = _ROLES_RULE.match(row).group(1)
+        elif row == _NO_ROLES_ROW:
+            close(); current = None
+            none = True
+        elif current is not None:
+            close(); current = None
+    close()
+    return recs
+
+
+_READ_FIELDS = ("header", "vocal", "pre", "body", "rows", "ceiling")
+
+
+def _pre_rows_by_section(brief):
+    """-> for each section of `brief`, in order, the line-role rows printed
+    between the section before it and its own bracket."""
+    out, rows = [], []
+    for row in brief.splitlines():
+        if _own_row(row):
+            out.append(rows)
+            rows = []
+        elif re.match(r"^  L\d+ · ", row) or row == _NO_ROLES_ROW or _ROLES_RULE.match(row):
+            rows.append(row)
+    return out
+
+
+def _scored_rows_by_section(brief):
+    """-> for each section of `brief`, in order, the rows it prints about its
+    scored voices: its own scored rows, its no-scored-voices row, and the
+    song's scored-voices statement where it is the section that says it."""
+    out = []
+    for row in brief.splitlines():
+        if _own_row(row):
+            out.append([])
+        elif out and (row.startswith("    Scored ") or row == _NO_VOICES_ROW):
+            out[-1].append(row)
+    return out
+
+
+def _settings_where(seed, count, keep, tag):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose for
+    which `keep(setting)` holds, drawn with `seed` (printed), each at the
+    first of seeds 1 to 3 that plans."""
+    import subprocess
+    from pathlib import Path
+    form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
+    listed = subprocess.check_output(
+        ["node", "--input-type=module", "-e",
+         ("const { automaticFormCandidates } = await import(process.argv[1]);"
+          "console.log(JSON.stringify(await automaticFormCandidates({})));"),
+         form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
+    settings = sorted((c for c in json.loads(listed) if keep(c)),
+                      key=lambda c: json.dumps(c, sort_keys=True))
+    rng = random.Random(seed)
+    drawn = sorted(rng.sample(range(len(settings)), min(count, len(settings))))
+    print(f"\n  {tag} settings: seed {seed} drew {drawn} of {len(settings)}")
+    plans = []
+    for k in drawn:
+        c = settings[k]
+        for s in (1, 2, 3):
+            try:
+                plans.append((f"{c['id']} variant {c.get('variant', 0)} {tag} {k} seed {s}",
+                              make_plan(s, song_form=c)))
+                break
+            except PLN.PlanRefused:
+                continue
+    return plans
+
+
+def _voiced_settings(seed, count=12):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose
+    whose sections a group of voices sings (an ensemble section), drawn with
+    `seed`, each at the first of seeds 1 to 3 that plans."""
+    return _settings_where(seed, count, lambda c: any(
+        s.get("vocalDuty") == "ensemble" for s in c.get("sections", ())), "voiced")
+
+
+def _turned_settings(seed, count=12):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose
+    that give their lines turns (a call and its reply), drawn with `seed`,
+    each at the first of seeds 1 to 3 that plans."""
+    return _settings_where(seed, count, lambda c: any(
+        "linePaths" in s for s in c.get("sections", ())), "turned")
+
+
+def _one_character_changed(row):
+    """-> `row` with its last letter or digit moved one on (9 to 0, z to a)."""
+    k = max(i for i, ch in enumerate(row) if ch.isalnum())
+    ch = row[k]
+    new = (str((int(ch) + 1) % 10) if ch.isdigit()
+           else chr((ord(ch.lower()) - 97 + 1) % 26 + 97))
+    return row[:k] + new + row[k + 1:]
+
+
+class EachSectionReadsBackWhole(unittest.TestCase):
+    """2026-11-30 (the owner's answer of 29 Nov, "Print each section's melody
+    without the repeats so every setting fits"; Refs #913). Every row the
+    brief says once, it says for its kind: a section's vocal parts, catalog
+    row and syllable ceiling where they are the first section's of its name,
+    and scored voices that sing the whole-section score at one multiple of
+    each pitch, said once for the song. A reader who follows every row that
+    names another gets each section's rows back byte for byte; a row that
+    differs is printed in full."""
+
+    SEED = 20261130
+
+    def _population(self):
+        return (_brief_population(self.SEED) + _voiced_settings(self.SEED)
+                + _turned_settings(self.SEED))
+
+    def _read_back(self, name, brief, recs):
+        got = _sections_read(brief)
+        self.assertEqual(len(got), len(recs), name)
+        for k, (g, r) in enumerate(zip(got, recs)):
+            for field in _READ_FIELDS:
+                self.assertEqual(g[field], r[field], f"{name}: section {k + 1} {field}")
+        return got
+
+    def test_every_section_reads_back_from_the_brief(self):
+        said, natives = {}, 0
+        for name, p in self._population():
+            natives += " seed " in name and " variant " not in name
+            with self.subTest(plan=name):
+                for g in self._read_back(name, p["writer_brief"], PLN.brief_sections(p)):
+                    for kind in g["said"]:
+                        said[kind] = said.get(kind, 0) + 1
+        print(f"  {natives} native plans; rows named, not printed, by kind: {said}")
+        for kind in ("section", "body", "rows", "vocal", "catalog", "lines",
+                     "kind rule", "voices stated", "voices", "turns",
+                     "bracket", "score label"):
+            self.assertGreater(said.get(kind, 0), 0, kind)
+
+    def test_a_row_that_differs_from_its_kinds_first_prints_in_full(self):
+        """Each of the three fields a kind's rule gives its later sections
+        (vocal parts, catalog section, rows for each line) is changed in the
+        last section that takes it from the rule: in one character, or
+        taken away. The brief must then print that section's row whole, or
+        say it has none (or, where the rule no longer pays, print every
+        section's own), and still read back exactly."""
+        from unittest import mock
+        changed = {}
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            got = _sections_read(p["writer_brief"])
+            for kind in ("vocal", "catalog", "lines"):
+                at = [k for k, g in enumerate(got) if kind in g["said"]]
+                if not at:
+                    continue
+                k = at[-1]
+                for change in ("one character", "none"):
+                    mutated = copy.deepcopy(recs)
+                    rec = mutated[k]
+                    if kind == "catalog":
+                        i = rec["body"].index(rec["catalog"])
+                        if change == "none":
+                            del rec["body"][i]
+                            rec["catalog"] = want = None
+                        else:
+                            rec["catalog"] = rec["body"][i] = want = _one_character_changed(rec["catalog"])
+                    elif kind == "vocal":
+                        rec["vocal"] = want = (None if change == "none"
+                                               else _one_character_changed(rec["vocal"]))
+                    elif change == "none":
+                        rec["rows"], rec["ceiling"], want = [], [], None
+                    else:
+                        last = rec["ceiling"] or rec["rows"]
+                        last[-1] = want = _one_character_changed(last[-1])
+                    with self.subTest(plan=name, kind=kind, change=change, section=k + 1), \
+                            mock.patch.object(PLN, "brief_sections", lambda _plan, m=mutated: m):
+                        brief = PLN.writer_brief(p)
+                        back = self._read_back(name, brief, mutated)
+                        self.assertNotIn(kind, back[k]["said"])
+                        if want is not None:
+                            self.assertIn(want, brief.splitlines())
+                        changed[(kind, change)] = changed.get((kind, change), 0) + 1
+        print(f"  rows changed or taken away and printed as they are: {changed}")
+        for kind in ("vocal", "catalog", "lines"):
+            for change in ("one character", "none"):
+                self.assertGreater(changed.get((kind, change), 0), 0, (kind, change))
+
+    def test_a_bracket_or_score_label_that_differs_prints_in_full(self):
+        """The bracket of the last section that names its kind's first
+        bracket is changed in one character, and so is the score label of
+        the last section whose own row names both (the role in its label,
+        so the row is still a whole-section score). The brief must then
+        print that bracket whole, or the score row with its own label (its
+        bracket still named where naming it is shorter), and read back
+        exactly."""
+        from unittest import mock
+        changed = {}
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            got = _sections_read(p["writer_brief"])
+            for kind in ("bracket", "score label"):
+                at = [k for k, g in enumerate(got) if kind in g["said"]
+                      and (kind == "bracket" or "bracket" in g["said"])]
+                if not at:
+                    continue
+                k = at[-1]
+                mutated = copy.deepcopy(recs)
+                rec = mutated[k]
+                if kind == "bracket":
+                    rec["header"] = _one_character_changed(rec["header"])
+                    want = "  " + rec["header"]
+                else:
+                    i = next(j for j, r in enumerate(rec["body"])
+                             if r.startswith("    Whole-section score for "))
+                    role, _, rest = rec["body"][i].partition(" at ")
+                    rec["body"][i] = want = _one_character_changed(role) + " at " + rest
+                with self.subTest(plan=name, kind=kind, section=k + 1), \
+                        mock.patch.object(PLN, "brief_sections", lambda _plan, m=mutated: m):
+                    brief = PLN.writer_brief(p)
+                    back = self._read_back(name, brief, mutated)
+                    self.assertNotIn(kind, back[k]["said"])
+                    self.assertIn(want, brief.splitlines())
+                    changed[kind] = changed.get(kind, 0) + 1
+        print(f"  brackets and score labels changed and printed whole: {changed}")
+        for kind in ("bracket", "score label"):
+            self.assertGreater(changed.get(kind, 0), 0, kind)
+
+    def test_a_role_that_differs_prints_its_sections_rows(self):
+        """Line roles are said once per kind: a later section whose roles
+        repeat its kind's, place for place, prints no role row. In the last
+        such section one line's role is changed to another role of the song,
+        one line loses its role, or every line does. That section then prints
+        its own role rows, the changed one among them, or says it has none,
+        and the brief still reads back exactly."""
+        changed = {}
+        for name, p in self._population():
+            got = _sections_read(p["writer_brief"])
+            at = [k for k, g in enumerate(got) if "turns" in g["said"]]
+            if not at:
+                continue
+            k = at[-1]
+            for change in ("turn", "one", "every"):
+                q = copy.deepcopy(p)
+                sec = q["sections"][k]["name"]
+                slots = [s for s in q["line_slots"]
+                         if s["section"] == sec and "divisionPath" in s]
+                slot = slots[-1]
+                if change == "turn":
+                    turns = sorted({s["divisionPath"][-1]["role"] for s in q["line_slots"]
+                                    if "divisionPath" in s})
+                    mine = slot["divisionPath"][-1]["role"]
+                    other = [r for r in turns if r != mine]
+                    if not other:
+                        continue
+                    slot["divisionPath"][-1]["role"] = other[0]
+                    want = f"  L{slot['line']} · {other[0]}"
+                elif change == "one":
+                    if len(slots) < 2:
+                        continue
+                    del slot["divisionPath"]
+                    want = f"  L{slots[0]['line']} · {slots[0]['divisionPath'][-1]['role']}"
+                else:
+                    for s in slots:
+                        del s["divisionPath"]
+                    want = None
+                recs = PLN.brief_sections(q)
+                with self.subTest(plan=name, change=change, section=k + 1):
+                    brief = PLN.writer_brief(q)
+                    back = self._read_back(name, brief, recs)
+                    self.assertNotIn("turns", back[k]["said"])
+                    if want is None:
+                        # With no rule left for its kind (it was the only
+                        # repeat), the section prints nothing, as the long
+                        # brief does; with one, it says it has none.
+                        label = back[k]["header"][1:].split(" — ")[0]
+                        ruled = any(_ROLES_RULE.match(r) and _ROLES_RULE.match(r).group(1) == label
+                                    for r in brief.splitlines())
+                        want = [_NO_ROLES_ROW] if ruled else []
+                        self.assertEqual(_pre_rows_by_section(brief)[k], want)
+                        change += " (ruled)" if ruled else " (no rule left)"
+                    else:
+                        self.assertIn(want, brief.splitlines())
+                    changed[change] = changed.get(change, 0) + 1
+        print(f"  line roles changed and printed in full: {changed}")
+        self.assertEqual(set(changed), {"turn", "one", "every (ruled)", "every (no rule left)"})
+
+    def test_roles_that_repeat_their_kinds_print_no_row(self):
+        """A later section whose line roles are its kind's first's, place for
+        place, prints no row about them: between the section before it and
+        its own bracket there is no role row."""
+        silent = 0
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            got = _sections_read(p["writer_brief"])
+            printed = _pre_rows_by_section(p["writer_brief"])
+            for k, g in enumerate(got):
+                if "turns" in g["said"]:
+                    with self.subTest(plan=name, section=k + 1):
+                        self.assertEqual(printed[k], [])
+                        self.assertTrue(recs[k]["turns"])
+                    silent += 1
+        print(f"  later sections whose line roles repeat their kind's: {silent}")
+        self.assertGreater(silent, 0)
+
+    def test_voices_that_follow_the_song_rule_print_no_row(self):
+        """Scored voices are said once for the song, and a later section
+        whose voices follow that rule exactly (the same voices, in the same
+        order, each at the rule's multiple) prints no row about them at all:
+        a row prints only where a section differs."""
+        silent = 0
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            first = next((k for k, r in enumerate(recs) if r["voices"]), None)
+            if first is None:
+                continue
+            scored = _scored_rows_by_section(p["writer_brief"])
+            for k in range(first + 1, len(recs)):
+                if recs[k]["voices"] == recs[first]["voices"]:
+                    with self.subTest(plan=name, section=k + 1):
+                        self.assertEqual(scored[k], [])
+                    silent += 1
+        print(f"  later sections whose voices follow the song's rule: {silent}")
+        self.assertGreater(silent, 0)
+
+    def test_a_voice_that_differs_prints_its_own_rows(self):
+        """In the last section whose voices follow the song's rule, the
+        voices are changed: one voice's last sounded pitch moved by one hertz
+        (its first still at the rule's multiple, the rest no longer), every
+        pitch of one voice at a multiple the rule does not give, the last
+        voice dropped, or every voice dropped. The section then prints its
+        own scored rows, or says it has none, and the brief still reads
+        back exactly."""
+        changed = {}
+        for name, p in self._population():
+            got = _sections_read(p["writer_brief"])
+            at = [k for k, g in enumerate(got) if "voices" in g["said"]]
+            if not at:
+                continue
+            k = at[-1]
+            for change in ("pitch", "multiple", "dropped", "none"):
+                q = copy.deepcopy(p)
+                sec = q["sections"][k]
+                parts = sec["section_parts"]
+                whole = sec["section_melody"]["notes"]
+                notes = parts[-1]["melody"]["notes"]
+                if change == "pitch":
+                    sounded = [j for j, n in enumerate(notes) if n["pitch_hz"] is not None]
+                    if len(sounded) < 2:
+                        continue
+                    notes[sounded[-1]]["pitch_hz"] += 1
+                elif change == "multiple":
+                    for n, w in zip(notes, whole):
+                        if w["pitch_hz"] is not None:
+                            n["pitch_hz"] = w["pitch_hz"] * 2.5
+                elif change == "dropped":
+                    if len(parts) < 2:
+                        continue
+                    parts.pop()
+                else:
+                    del sec["section_parts"]
+                recs = PLN.brief_sections(q)
+                with self.subTest(plan=name, change=change, section=k + 1):
+                    brief = PLN.writer_brief(q)
+                    back = self._read_back(name, brief, recs)
+                    self.assertNotIn("voices", back[k]["said"])
+                    scored = [r for r in recs[k]["body"] if r.startswith("    Scored voice ")]
+                    self.assertEqual(_scored_rows_by_section(brief)[k],
+                                     scored or [_NO_VOICES_ROW])
+                    changed[change] = changed.get(change, 0) + 1
+        print(f"  voices changed and printed in full: {changed}")
+        self.assertEqual(set(changed), {"pitch", "multiple", "dropped", "none"})
+
+
+def _every_setting():
+    """-> [(name, plan)]: EVERY setting the automatic draw can choose, each
+    at the first of seeds 1 to 3 that plans it, and the native forms of
+    `_brief_population`. Built once per run (about 20 seconds). No sample:
+    a fold that is longer than what it replaces in one setting is found in
+    that setting."""
+    global _EVERY_SETTING
+    if _EVERY_SETTING is not None:
+        return _EVERY_SETTING
+    import subprocess
+    from pathlib import Path
+    form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
+    listed = subprocess.check_output(
+        ["node", "--input-type=module", "-e",
+         ("const { automaticFormCandidates } = await import(process.argv[1]);"
+          "console.log(JSON.stringify(await automaticFormCandidates({})));"),
+         form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
+    settings = sorted(json.loads(listed), key=lambda c: json.dumps(c, sort_keys=True))
+    plans = [(name, p) for name, p in _brief_population(20261130)
+             if " variant " not in name]
+    for k, c in enumerate(settings):
+        for s in (1, 2, 3):
+            try:
+                plans.append((f"{c['id']} variant {c.get('variant', 0)} "
+                              f"setting {k} seed {s}", make_plan(s, song_form=c)))
+                break
+            except PLN.PlanRefused:
+                continue
+    print(f"\n  every setting: {len(plans)} plans ({len(settings)} settings "
+          f"the automatic draw can choose, and native forms)")
+    _EVERY_SETTING = plans
+    return plans
+
+
+_EVERY_SETTING = None
+
+#: The first row of the brief's sections, and the first row after them.
+_SECTIONS_START = re.compile(r"^  (?:Score divisions|Assigned vocal parts|L\d+ · |\[)")
+_SECTIONS_END = re.compile(r"^(?:The request allowed these functions|Feel: )")
+
+
+def _cost(rows):
+    """-> the characters `rows` take in the brief, each with its newline."""
+    return sum(len(r) + 1 for r in rows)
+
+
+def _section_parts(brief):
+    """-> one record per section, in order, of the rows the brief prints
+    for it: "pre" (the rows before its own row: score divisions, vocal
+    parts, line roles), "own" (its own row) and "under" (the rows after it,
+    indented under it)."""
+    lines = brief.split("\n")
+    start = next(i for i, l in enumerate(lines) if _SECTIONS_START.match(l))
+    end = next(i for i, l in enumerate(lines) if _SECTIONS_END.match(l))
+    parts, pre = [], []
+    for row in lines[start:end]:
+        if _own_row(row):
+            parts.append({"pre": pre, "own": row, "under": []})
+            pre = []
+        elif row.startswith("    ") and parts and not pre:
+            parts[-1]["under"].append(row)
+        else:
+            pre.append(row)
+    assert not pre, pre
+    return parts
+
+
+def _unfolded_brief(plan):
+    """-> the brief with nothing said once: every section's rows as
+    `PLN.brief_sections` gives them, each score division in full, and every
+    line list and comparison listed out (`_expand_runs`)."""
+    lines = plan["writer_brief"].split("\n")
+    start = next(i for i, l in enumerate(lines) if _SECTIONS_START.match(l))
+    end = next(i for i, l in enumerate(lines) if _SECTIONS_END.match(l))
+    block = []
+    for r in PLN.brief_sections(plan):
+        if r["division"]:
+            block.append("  Score divisions: " + PLN.division_text(r["division"]))
+        block += ([r["vocal"]] if r["vocal"] else []) + r["pre"]
+        block += ["  " + r["header"]] + r["body"] + r["rows"] + r["ceiling"]
+    return _expand_runs("\n".join(lines[:start] + block + lines[end:]))
+
+
+def _said_once_costs(plan):
+    """-> [(kind, section, cost, replaced)]: each said-once row of `plan`'s
+    brief, the characters it and the rows it brings take (a rule's "none"
+    rows among them), and the characters of the rows it stands for, as the
+    brief would print them without it."""
+    brief = plan["writer_brief"]
+    recs, parts = PLN.brief_sections(plan), _section_parts(brief)
+    assert len(recs) == len(parts), (len(recs), len(parts))
+    read = _sections_read(brief)
+    seen, number = {}, []
+    for r in recs:
+        seen[r["label"]] = seen.get(r["label"], 0) + 1
+        number.append(seen[r["label"]])
+    # The sections that print the rows under their own bracket.
+    printing = [k for k, part in enumerate(parts) if not _SAID_ONCE_ROW.match(part["own"])
+                and not any(_BODY_AS.match(r) for r in part["under"])]
+    _ordinal = PLN._ordinal
+    out = []
+    for k, (rec, part) in enumerate(zip(recs, parts)):
+        label = rec["label"]
+        score = [r for r in rec["body"] if r.startswith("    Whole-section score for ")]
+        if _BRACKET_AS.match(part["own"]):
+            out.append(("bracket", k, _cost([part["own"]]), _cost(["  " + rec["header"]])))
+        if _MERGED_AS.match(part["own"]):
+            out.append(("bracket and score label", k, _cost([part["own"]]),
+                        _cost(["  " + rec["header"]] + score[:1])))
+        for row in part["under"]:
+            if _LABEL_AS.match(row):
+                out.append(("score label", k, _cost([row]), _cost(score[:1])))
+        if _SAID_ONCE_ROW.match(part["own"]):
+            out.append(("section", k, _cost([part["own"]]),
+                        _cost(([rec["vocal"]] if rec["vocal"] else [])
+                              + ["  " + rec["header"]] + rec["body"]
+                              + rec["rows"] + rec["ceiling"])))
+        for row in part["under"]:
+            if _BODY_AS.match(row):
+                out.append(("body", k, _cost([row]),
+                            _cost(rec["body"] + rec["rows"] + rec["ceiling"])))
+            elif _ROWS_AS.match(row):
+                out.append(("each line", k, _cost([row]), _cost(rec["rows"])))
+            elif _KIND_RULE.match(row):
+                # The rule and every "none" row it needs, against what the
+                # later sections that take a field from it would print
+                # without it: the row itself, or for rows for each line the
+                # earlier section's they would name ("each line: as in the
+                # 2nd CHORUS above") where that is shorter, and the ceiling.
+                cost, replaced = _cost([row]), 0
+                for j in range(k + 1, len(recs)):
+                    if recs[j]["label"] != label:
+                        continue
+                    cost += _cost([r for r in parts[j]["under"] if _KIND_NONE.match(r)])
+                    took = read[j]["said"]
+                    replaced += _cost([recs[j]["vocal"]]) if "vocal" in took else 0
+                    replaced += _cost([recs[j]["catalog"]]) if "catalog" in took else 0
+                    if "lines" in took:
+                        rows = recs[j]["rows"]
+                        first = next(i for i in printing if recs[i]["rows"] == rows)
+                        pointer = (f"      each line: as in the {_ordinal(number[first])} "
+                                   f"{recs[first]['label']} above")
+                        named = rows and first != j and len(pointer) + 1 < _cost(rows)
+                        replaced += (_cost([pointer]) if named else _cost(rows)) + _cost(recs[j]["ceiling"])
+                out.append(("kind rule", k, cost, replaced))
+        for row in part["pre"]:
+            m = _DIVISION_PATTERN.match(row)
+            if m:
+                covered = recs[k:k + int(m.group(1)) + 1]
+                out.append(("divisions", k, _cost([row]), _cost(
+                    ["  Score divisions: " + PLN.division_text(r["division"])
+                     for r in covered])))
+            if _ROLES_RULE.match(row):
+                cost, replaced = _cost([row]), 0
+                for j in range(k + 1, len(recs)):
+                    if recs[j]["label"] != label:
+                        continue
+                    roles = [r for r in parts[j]["pre"]
+                             if re.match(r"^  L\d+ · ", r) or r == _NO_ROLES_ROW]
+                    cost += _cost([r for r in roles if r == _NO_ROLES_ROW])
+                    if recs[j]["pre"] and not roles:
+                        replaced += _cost(recs[j]["pre"])
+                out.append(("roles", k, cost, replaced))
+        if any(_VOICES_FIRST.match(r) for r in part["under"]):
+            cost = _cost([r for r in part["under"] if _VOICES_FIRST.match(r)])
+            replaced = 0
+            for j in range(k, len(recs)):
+                printed = parts[j]["under"]
+                cost += _cost([r for r in printed if r == _NO_VOICES_ROW])
+                folded = (_SAID_ONCE_ROW.match(parts[j]["own"])
+                          or any(_BODY_AS.match(r) for r in printed))
+                voices = [r for r in recs[j]["body"] if r.startswith("    Scored voice ")]
+                if (voices and not folded
+                        and not any(r.startswith("    Scored voice ") for r in printed)):
+                    replaced += _cost(voices)
+            out.append(("voices", k, cost, replaced))
+    return out
+
+
+class EachSaidOnceRowIsShorter(unittest.TestCase):
+    """2026-11-30 (the owner's ruling of 30 Nov on #913: "Each said-once row
+    is used only where it makes that brief shorter"). A row that names other
+    rows instead of printing them, or a rule that says once what later
+    sections would print, is printed only where it takes fewer characters
+    than the rows it stands for: a rule's own sentence and every "none" row
+    it needs count against it. Checked on EVERY setting the automatic draw
+    can choose, so the setting where a fold does not pay is in the test."""
+
+    def test_each_said_once_row_takes_fewer_characters_than_it_saves(self):
+        seen, longer = {}, []
+        for name, p in _every_setting():
+            for kind, k, cost, replaced in _said_once_costs(p):
+                seen[kind] = seen.get(kind, 0) + 1
+                if cost >= replaced:
+                    longer.append(f"{name}: {kind} in section {k + 1}, "
+                                  f"{cost} characters for {replaced}")
+        print(f"  said-once rows checked, by kind: {seen}; "
+              f"not shorter: {len(longer)}")
+        self.assertEqual(longer, [], "\n".join(longer[:40]))
+        for kind in ("section", "body", "divisions", "roles", "voices", "kind rule",
+                     "bracket", "bracket and score label"):
+            self.assertGreater(seen.get(kind, 0), 0, kind)
+
+    def test_each_run_and_group_is_shorter_than_its_list(self):
+        """A run of line spans and a group of comparisons (`LineListsAsRuns`)
+        each take fewer characters than the list they stand for."""
+        runs = groups = 0
+        for name, p in _every_setting():
+            brief = p["writer_brief"]
+            for m in _GROUPED.finditer(brief):
+                listed = "; ".join(f"{m.group(1)} with the {m.group(2)} at {_listed_long([s])}"
+                                   for s in _spans_of(m.group(3)))
+                with self.subTest(plan=name, group=m.group(0)[:80]):
+                    self.assertLess(len(m.group(0)), len(listed))
+                groups += 1
+            for m in _SPAN_LIST.finditer(brief):
+                if "and so on every" in m.group(0):
+                    with self.subTest(plan=name, run=m.group(0)[:80]):
+                        self.assertLess(len(m.group(0)), len(_listed_long(_spans_of(m.group(0)))))
+                    runs += 1
+        print(f"  {runs} runs and {groups} groups, each shorter than its list")
+        self.assertGreater(runs, 0)
+        self.assertGreater(groups, 0)
+
+    def test_no_setting_is_longer_than_its_unfolded_brief(self):
+        """The population test: no setting's brief is longer than the same
+        brief with nothing said once."""
+        longer, saved = [], []
+        for name, p in _every_setting():
+            short, long = len(p["writer_brief"]), len(_unfolded_brief(p))
+            saved.append(long - short)
+            if short > long:
+                longer.append(f"{name}: {short} > {long}")
+        print(f"  {len(saved)} briefs; characters saved: least {min(saved)}, "
+              f"most {max(saved)}")
+        self.assertEqual(longer, [], "\n".join(longer[:40]))
 
 
 class IncrementalRepetitionRule(unittest.TestCase):

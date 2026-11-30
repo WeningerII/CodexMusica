@@ -6,6 +6,29 @@ All notable changes to this project are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed — a main commit whose test run was partly re-run can be deployed
+
+When "re-run failed jobs" re-ran one job of a main test run, the image built in the run's first
+attempt was refused by the qualification and the deploy ("Image manifest belongs to a different
+verified CI attempt."), because the release id they admit it under named the run's latest attempt.
+`scripts/verify_ci.mjs` now also returns `image_attempt`, the attempt that built the image, found by
+the job's start time as `scripts/qualification_provenance.mjs` already finds its own components;
+`scripts/qualification_image.mjs` and `.github/workflows/deploy-connector.yml` build the release id
+from it. The manifest check itself is unchanged.
+
+### Fixed — the website checks only the lines the visitor typed
+
+The fourth front-door fault of the owner's ruling of 29 Nov 2026. In a conversation about lyrics the
+visitor supplied, the website's model types the lines it sends to the checking tools, `lyric_recover`
+and `lyric_check`. A line it changed, swapped, repeated or left out was checked as if the visitor had
+written it.
+
+Now (`mcp/gemini_agent.js`) the lines such a call sends, read as the tool reads them, must be one
+unbroken run, in order, of the lines of one source: what the visitor typed in this conversation, the
+Lyrics page's document, or a song the service already holds for the conversation. Otherwise the call is
+not run and the turn stops (`LINES_NOT_AS_TYPED`). The reply says, with no tool names, that nothing was
+checked, which line differs and how, and to send the lyrics again exactly as they should be checked.
+
 ### Fixed — the lyric tools' front door: a leading apostrophe, the byte order mark, and what the tool text says of a row
 
 Three of the four front-door faults the owner ruled on (29 Nov 2026). The fourth, on the

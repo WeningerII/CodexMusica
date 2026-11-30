@@ -1675,6 +1675,50 @@ async function longestSetting() {
   }
   assert.fail('no setting of the automatic draw plans seeds 1 to 6');
 }
+// THE LONGEST BRIEFS (2026-11-30, the owner's answer of 29 Nov: "so every
+// setting fits"). The longest contract is not the longest brief. On main
+// 476393d5fb the setting named above, halyard shanty 0000, published 42,089
+// characters, while glee 0019 published 60,459 and glee 0021 56,280: this
+// test was green with two settings over the bound. So the planner ranks every
+// setting of the automatic draw by its writer brief, at the first of seeds 1
+// to 6 that plans it, and the LONGEST_BRIEFS longest are published below.
+const LONGEST_BRIEFS = 3;
+const BRIEF_CENSUS = `
+import json, sys
+import quality.plan as P
+out = []
+for i, c in enumerate(json.load(sys.stdin)):
+    for seed in range(1, 7):
+        try:
+            p = P.make_plan(seed=seed, song_form=c)
+        except P.PlanRefused:
+            continue
+        out.append([i, seed, len(p["writer_brief"])])
+        break
+print(json.dumps(out))
+`;
+async function longestBriefSettings() {
+  const all = await automaticFormCandidates({});
+  const ranked = JSON.parse(
+    execFileSync('python3', ['-B', '-c', BRIEF_CENSUS], {
+      cwd: fileURLToPath(new URL('../lyric-harness', import.meta.url)),
+      input: JSON.stringify(all),
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  );
+  assert.ok(ranked.length > all.length / 2, `${ranked.length} of ${all.length} settings plan`);
+  return ranked
+    .map(([i, seed, chars]) => ({ contract: all[i], seed, chars }))
+    .sort((x, y) => y.chars - x.chars || (settingKey(x.contract) < settingKey(y.contract) ? -1 : 1))
+    .slice(0, LONGEST_BRIEFS)
+    .map(({ contract, seed, chars }) => ({
+      name: `${contract.id} ${contract.variant ?? 0}`,
+      selection: catalogSelection({ song_form: contract }),
+      seed,
+      chars,
+    }));
+}
 test(
   'a session publishes a plan as its brief and a verdict that does not grow with it',
   { timeout: 900_000 },
@@ -1707,7 +1751,7 @@ test(
     };
     const longest_ = await longestSetting();
     assert.ok(longest_.size > 2000, `the longest contract has ${longest_.size} characters`);
-    const named = async () => {
+    const named = (setting) => async () => {
       let at = await send(client, 'begin_lyrics', {});
       at = await settled(
         await send(
@@ -1715,16 +1759,22 @@ test(
           'lyric_sweep',
           stated({
             session_id: at.session_id,
-            seed_from: longest_.seed,
+            seed_from: setting.seed,
             count: 1,
-            ...longest_.selection,
+            ...setting.selection,
           })
         )
       );
       assert.equal(at.tool_error, undefined, at.tool_result.content[0].text.slice(0, 300));
       return at.session_id;
     };
-    const jobs = [[longest_.seed, named]];
+    const jobs = [[longest_.seed, named(longest_)]];
+    for (const brief of await longestBriefSettings()) {
+      t.diagnostic(
+        `longest writer brief: ${brief.name}, seed ${brief.seed}, ${brief.chars} characters`
+      );
+      jobs.push([brief.seed, named(brief)]);
+    }
     for (let seed = 1; seed <= 6; seed++) jobs.push([seed, newSong], [seed, savedJob]);
     for (const [seed, open] of jobs) {
       const plan = await settled(

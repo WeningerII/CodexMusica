@@ -1731,7 +1731,31 @@ class Lexicon:
         for phones in reduced:
             if phones not in prons:
                 prons.append(phones)
-        return own + [p for p in prons if p not in own]
+        out = own + [p for p in prons if p not in own]
+        if not out:
+            # Nothing under the spelling as written: a marked letter is read
+            # through its plain spelling, where the marks allow (above
+            # `normalise_word`). Scheme v1 answers nothing, as before.
+            return Lexicon.marked_letter_readings(self, word)
+        return out
+
+    def marked_letter_readings(self, word):
+        """-> the readings the marked-letter fold gives `word` (scheme v2): its
+        plain spelling's entry, narrowed by the marks, or [] when the word
+        carries no mark, the marks leave nothing, or the scheme is v1."""
+        if _scheme_of(self) != "v2":
+            return []
+        key = fold_apostrophes(normalise_word(word)).lower()
+        split = _mark_split(key.strip('"“”.,;:!?()[]').strip("'"))
+        if split is None or not split[1]:
+            return []
+        plain, marks = split
+        for suffix in ("'s", "s"):
+            at = len(plain) - len(suffix) - 1
+            if plain.endswith(suffix) and at >= 0 and any(i == at for i, _ in marks):
+                return [p + plural_s_tail(p)
+                        for p in _marked_stem_readings(self.entries, plain[:at + 1], marks)]
+        return _marked_stem_readings(self.entries, plain, marks)
 
     def dictionary_readings(self, word):
         """-> the readings a `basis: dictionary` choice may name for `word`:
@@ -1743,7 +1767,7 @@ class Lexicon:
         for p in self.cmu_raw_entries.get(key, ()):
             if list(p) not in out:
                 out.append(list(p))
-        return out
+        return out or Lexicon.marked_letter_readings(self, word)
 
     def reading_source(self, word, phones):
         """-> 'cmudict' for one of CMUdict's own readings, 'rule:<name>' for a
@@ -1755,6 +1779,8 @@ class Lexicon:
             return f"rule:{rule}"
         if any(tuple(p) == phones for p in self.cmu_raw_entries.get(key, ())):
             return "cmudict"
+        if list(phones) in Lexicon.marked_letter_readings(self, word):
+            return f"rule:{MARKED_LETTER_RULE}"
         return None
 
     def transcribe_word(self, word):
@@ -3050,6 +3076,87 @@ def _reader_fold(ch):
     if ch in "\u2010\u2011":
         return "-"
     return ch
+
+
+# THE MARKED-LETTER FOLD (scheme v2, 2026-11-27). CMUdict spells every word
+# in plain ASCII letters, so a word written with a mark on a letter (an
+# acute, a grave, a diaeresis, a circumflex, a tilde, a cedilla, a ring) had
+# no entry and was refused although its plain spelling is a dictionary word.
+# `Lexicon.marked_letter_readings` reads such a word through its plain
+# spelling: Unicode's canonical decomposition with its combining marks
+# (General_Category Mn) removed. A letter NFD gives no mark to remove (a
+# stroke, a barred or dotless letter, a sharp s) stays a letter of its own.
+#
+# THE FOLD CAN SAY NO. A mark is often there because the plain spelling is
+# another word with another sound, and three rules about spelling turn those
+# readings away:
+#   * a marked vowel letter at the end of the word is sounded, so only a
+#     reading that ends in a vowel is kept (the plain entry of a marked final
+#     e is often a word whose e is silent);
+#   * a marked e in a final -ed is sounded, so only a reading that ends in a
+#     vowel and D is kept;
+#   * an n carrying a tilde is sounded n-y, so only a reading with N then Y
+#     is kept (the plain spelling is often an English word with a plain n);
+#   * a grave mark anywhere else marks a letter sounded where the plain
+#     spelling is silent, and the plain entry cannot say which reading that
+#     is, so the word is refused.
+# A mark on the letter before a final s or 's applies these rules to the stem
+# and adds the regular -s; the plain plural, often a dictionary word of its
+# own, never answers for the marked one. When no reading is left the word is
+# refused, as it was before. Measured over the English song corpus and
+# checked by seeded draws (`quality/test_reader.py`, `MarkedLetters`).
+_GRAVE_MARK = "\u0300"
+_TILDE_MARK = "\u0303"
+_VOWEL_LETTERS = frozenset("aeiouy")
+MARKED_LETTER_RULE = "marked_letter_fold"
+
+
+def _mark_split(text):
+    """-> (plain, [(i, mark)]): `text` under NFD with its combining marks
+    removed, each mark named with the index of the plain letter it sat on; or
+    None when a mark sits on no letter."""
+    plain, marks = [], []
+    for ch in unicodedata.normalize("NFD", text):
+        if unicodedata.category(ch) == "Mn":
+            if not plain or not plain[-1].isalpha():
+                return None
+            marks.append((len(plain) - 1, ch))
+        else:
+            plain.append(ch)
+    return unicodedata.normalize("NFC", "".join(plain)), marks
+
+
+def _sounded_final_vowel(phones):
+    return bool(phones) and phones[-1][-1].isdigit()
+
+
+def _sounded_ed(phones):
+    return len(phones) >= 2 and phones[-1] == "D" and phones[-2][-1].isdigit()
+
+
+def _sounded_ny(phones):
+    return any(a == "N" and b == "Y" for a, b in zip(phones, phones[1:]))
+
+
+def _marked_stem_readings(entries, stem, marks):
+    """-> the readings of `stem`'s plain entry the marks on it allow."""
+    readings = [list(p) for p in entries.get(stem, ())]
+    last = len(stem) - 1
+    for i, mark in marks:
+        if i > last:
+            continue
+        if i == last and stem[i] in _VOWEL_LETTERS:
+            keep = _sounded_final_vowel
+        elif i == last - 1 and stem.endswith("ed"):
+            keep = _sounded_ed
+        elif mark == _TILDE_MARK and stem[i] == "n":
+            keep = _sounded_ny
+        elif mark == _GRAVE_MARK:
+            return []
+        else:
+            continue
+        readings = [p for p in readings if keep(p)]
+    return readings
 
 
 def normalise_word(word):
@@ -4683,7 +4790,10 @@ def spelled_rime(word, stress_from_end=None):
     syllables and the from-end count transfers.
     """
     w = fold_apostrophes(str(word)).lower().strip("'\"“”‘’.,;:!?()[]-")
-    letters = [c for c in w if c.isalpha()]
+    # a marked letter is its plain letter, as the reader's fold reads it
+    # (MARKED_LETTER_RULE): tr\u00e8s ends as tres does.
+    letters = [c for c in unicodedata.normalize("NFD", w)
+               if c.isalpha() and unicodedata.category(c) != "Mn"]
     w = "".join(letters)
     if not w:
         return ""
@@ -14023,13 +14133,10 @@ def main():
               f"{the_plan['choices']['meter']['chosen_from']}; "
               f"subdivision {the_plan['subdivision']}, "
               f"{the_plan['choices']['bars_per_line']} bar(s) per line")
-        for func, sch in the_plan["choices"]["schemes"].items():
-            note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
-                    else "(a one-line section mandates no pair)" if sch["lines"] == 1
-                    else "(no pair within this section)")
-            print(f"  SCHEME {func}: {sch['lines']} line(s), rgs "
-                  f"{tuple(sch['rgs'])} -- one of {sch['chosen_from']} "
-                  f"{note}")
+        # A section whose scheme its kind's first section already says is
+        # named once after the others (`scheme_rows`, 2026-11-30).
+        for _row in PLN.scheme_rows(the_plan["choices"]["schemes"]):
+            print(_row)
         print(f"  GROUPS : {the_plan['groups']}")
         print(f"  RETURNS: {the_plan['returns'] or '(none)'}")
         # No plan has drawn a density since 2026-10-04 (rhymes tie only line
@@ -14065,9 +14172,10 @@ def main():
         if _shares:
             print("  BOUND  : distinct bound words / token capacity, per "
                   "section (a disclosure — no calibrated ceiling exists):")
-            for _sh in _shares:
-                print(f"    {_sh['section']:<12} {_sh['bound']:>3} of "
-                      f"{_sh['capacity']:>3}  ({_sh['share']:.2f})")
+            # A row its kind's first section already says is named once
+            # after the table (`bound_share_rows`, 2026-11-30).
+            for _row in PLN.bound_share_rows(_shares):
+                print(_row)
         print()
         print(the_plan["writer_brief"])
         print()
