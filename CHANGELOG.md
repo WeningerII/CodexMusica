@@ -52,6 +52,19 @@ keeps are otherwise unchanged.
 `mcp/test_connector_http.mjs` at their hosted walls, 140.3 and 169.9 seconds. The first
 weights were part local and too low.
 
+### Fixed — a Genres page check no longer fails by when the descriptions file lands
+
+`scripts/check_genre_hydration_browser.js` typed its search as soon as the page was up. On a
+loaded hosted machine the descriptions file (`api/browse_prose.json`) landed after the
+check's click, the page redrew the whole list, and the check failed at its scroll: twice, on
+two runs of main's tree of 30 Nov 2026. Each case now starts once the descriptions are in.
+Every assertion of the check is unchanged.
+
+Not fixed here, and no longer seen by any check: the page loses a press that is in progress
+when the descriptions land after a search was typed. The redraw replaces the control between
+the press and the lift, so no click arrives, on a search result and on an open genre's tab
+alike. Pressing again works.
+
 ### Fixed — a revise from a saved session file stops when the planner no longer builds the plan the file recorded
 
 The maintained client (the SDK client and the CLI's `--session-file`) keeps a new song's
