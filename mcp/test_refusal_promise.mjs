@@ -18,6 +18,7 @@ import {
   FORM_ROWS,
   planChangedRefusal,
   planChangedResult,
+  planRefusedRefusal,
   recordCreation,
 } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
@@ -303,18 +304,23 @@ row({
 // A revise whose tool built another plan than the one on record. The tool's
 // own refusal is given here as the tool words it, and converted as the client
 // converts it; test_creation_next.mjs runs the same chain on the real engine.
-const replanned = () => ({
+const replannedWith = (refusal) => () => ({
   execute: async (session, name, args) => {
     if (name !== 'lyric_revise' || session.native.task.workflow?.grade_attempt)
       return executeNative(session, name, args);
     const next = structuredClone(session);
     const result = planChangedResult(next.native.task, name, args, {
       isError: true,
-      content: [{ type: 'text', text: `Error: ${planChangedRefusal(args.seed)}` }],
+      content: [{ type: 'text', text: `Error: ${refusal(args.seed)}` }],
     });
     return { session: next, result };
   },
 });
+const replanned = replannedWith(planChangedRefusal);
+// The same, when the planner gave no plan at all for the recorded settings.
+const planRefused = replannedWith((seed) =>
+  planRefusedRefusal(seed, 'these counts fit no section pattern the planner builds')
+);
 row({
   code: 'CREATION_ORDER',
   where: 'lyric_workflow.js planChangedResult(): revise built another plan than the one on record',
@@ -335,6 +341,29 @@ row({
     const id = r.seed('lyrics', lyrics(graded));
     const first = await r.call('lyric_revise', { session_id: id, seed: 16, draft });
     assert.match(first.text, /^CREATION_ORDER: lyric_revise rebuilt seed 16's plan/);
+    return r.call('lyric_revise', { session_id: first.value.session_id, seed: 16, draft });
+  },
+});
+row({
+  code: 'CREATION_ORDER',
+  where:
+    'lyric_workflow.js planChangedResult(): the planner refuses the settings the plan was made with',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: planRefused,
+  reach: async (r) =>
+    r.call('lyric_revise', { session_id: r.seed('lyrics', lyrics(graded)), seed: 16, draft }),
+});
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js: revise after a revise found the planner refuses the recorded settings',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: planRefused,
+  reach: async (r) => {
+    const id = r.seed('lyrics', lyrics(graded));
+    const first = await r.call('lyric_revise', { session_id: id, seed: 16, draft });
+    assert.match(first.text, /^CREATION_ORDER: lyric_revise could not rebuild seed 16's plan/);
     return r.call('lyric_revise', { session_id: first.value.session_id, seed: 16, draft });
   },
 });
@@ -1194,7 +1223,9 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // REPINNED 2026-11-29: receipt ~~30~~ 32. Two rows joined the table: the
   // revise that built another plan than the one on record, and the revise
   // after it.
-  assert.deepEqual(shapes, { receipt: 32, bare: 24 });
+  // REPINNED 2026-11-30: receipt ~~32~~ 34. The same two for a revise whose
+  // recorded settings the planner now refuses.
+  assert.deepEqual(shapes, { receipt: 34, bare: 24 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 19 texts', () => {

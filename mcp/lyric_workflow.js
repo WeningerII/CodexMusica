@@ -738,6 +738,12 @@ export const stalePlanSweep = (w) => (w.grade_attempt?.swept_after ? null : plan
 export const planChanged = (w) => {
   const seed = w.plan.request.seed;
   const revise = w.grade_attempt?.found_by === 'lyric_revise';
+  // The planner gave no plan at all for the recorded settings (the tool's
+  // planRefusedRefusal): said as that, with the planner's own first line.
+  // A sweep recorded since makes the next plan that sweep's own (stalePlanSweep),
+  // so the planner's answer for these settings is promised only without one.
+  if (w.grade_attempt?.planner_refused)
+    return `lyric_revise could not rebuild seed ${seed}'s plan: the planner now refuses the settings the plan on record was made with (the planner changed after lyric_plan ran), so no revise under the recorded plan can be run.${w.grade_attempt.planner_reason ? ` ${PLANNER_REASON}${w.grade_attempt.planner_reason}` : ''} ${stalePlanSweep(w) ? `Call lyric_plan again with seed ${seed}: ${PLAN_ANSWER}` : 'Call lyric_plan again; then lyric_screen and lyric_grade under the new plan.'}`;
   return `${revise ? 'lyric_revise' : 'lyric_grade'} rebuilt seed ${seed}'s plan and got a different plan from the one on record (the planner changed after lyric_plan ran), so no ${revise ? 'revise under the recorded plan can be run' : 'grade under the recorded plan can be written'}. Call lyric_plan again${stalePlanSweep(w) ? ` with seed ${seed}` : ''}; then lyric_screen and lyric_grade under the new plan.`;
 };
 // THE PLAN A REVISE RUNS UNDER (the owner's ruling of 29 Nov 2026). The revise
@@ -759,6 +765,27 @@ export const PLAN_CHANGED = 'PLAN_CHANGED';
 // planner alone.
 export const planChangedRefusal = (seed) =>
   `${PLAN_CHANGED}: lyric_revise built seed ${seed}'s plan from this call's settings, and it is not the plan this call was sent for. That happens when the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan again with seed ${seed} and these settings; then lyric_screen and lyric_grade under the new plan.`;
+// THE PLANNER REFUSES THE SETTINGS. The same code, because the host's position
+// is the same: it holds a plan for settings that give no such plan today. The
+// planner's first line goes with it, between two fixed phrases, so a host can
+// keep it with its receipts (plannerReasonIn). Its way on is lyric_plan, which
+// answers in the planner's own words.
+const PLAN_REFUSED_LEAD = 'lyric_revise could not build';
+const PLANNER_REASON = "The planner's reason: ";
+const PLANNER_REASON_END = ' That happens when ';
+const PLAN_ANSWER =
+  "it gives the planner's answer in full. A new plan then needs its own lyric_screen and lyric_grade.";
+const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+export const planRefusedRefusal = (seed, reason) =>
+  `${PLAN_CHANGED}: ${PLAN_REFUSED_LEAD} seed ${seed}'s plan from this call's settings, because the planner refuses them, so the plan this call was sent for is not a plan these settings give.${reason ? ` ${PLANNER_REASON}${sentence(reason)}` : ''}${PLANNER_REASON_END}the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan with seed ${seed} and these settings: ${PLAN_ANSWER}`;
+// -> what the tool's PLAN_CHANGED words say of the planner: null when it built
+// another plan, else { reason } with the planner's first line ('' if none).
+function plannerReasonIn(said) {
+  if (!said.startsWith(PLAN_REFUSED_LEAD)) return null;
+  const from = said.indexOf(PLANNER_REASON);
+  const to = said.lastIndexOf(PLANNER_REASON_END);
+  return { reason: from >= 0 && to > from ? said.slice(from + PLANNER_REASON.length, to) : '' };
+}
 // -> the `_meta` a host sends beside a new song's lyric_revise, or undefined.
 export function expectedPlanMeta(task, name, args) {
   if (name !== 'lyric_revise' || isRecoveryOnly(name, args)) return undefined;
@@ -766,8 +793,16 @@ export function expectedPlanMeta(task, name, args) {
   return typeof sha256 === 'string' ? { [EXPECTED_PLAN_META]: sha256 } : undefined;
 }
 // The recorded plan is stale and a revise found it: no grade under it stands,
-// no run is started under it, and the attempt says who found it.
-function recordPlanChanged(w, args) {
+// no run is started under it, and the attempt says who found it. `refused` is
+// set when the planner gave no plan for the recorded settings, with its reason.
+// The reason is kept with the receipts, which are saved, so it is bounded: a
+// longer one is cut and marked as cut (lyric_plan gives it whole).
+const PLANNER_REASON_KEPT = 1200;
+const keptReason = (reason) =>
+  reason.length > PLANNER_REASON_KEPT
+    ? `${reason.slice(0, PLANNER_REASON_KEPT).trimEnd()}…`
+    : reason;
+function recordPlanChanged(w, args, refused = null) {
   w.grade = null;
   w.started = null;
   w.grade_attempt = {
@@ -776,6 +811,8 @@ function recordPlanChanged(w, args) {
     exit_code: null,
     cause: 'plan_changed',
     found_by: 'lyric_revise',
+    ...(refused ? { planner_refused: true } : {}),
+    ...(refused?.reason ? { planner_reason: keptReason(refused.reason) } : {}),
   };
 }
 // -> the result a host returns in place of the tool's PLAN_CHANGED refusal,
@@ -785,8 +822,9 @@ export function planChangedResult(task, name, args, result, carried = null) {
   const w = workflowFor(task);
   if (!w?.plan) return null;
   const said = (result.content || []).find((block) => block?.type === 'text')?.text ?? '';
-  if (!said.startsWith(`Error: ${PLAN_CHANGED}: `)) return null;
-  recordPlanChanged(w, args);
+  const lead = `Error: ${PLAN_CHANGED}: `;
+  if (!said.startsWith(lead)) return null;
+  recordPlanChanged(w, args, plannerReasonIn(said.slice(lead.length)));
   return {
     isError: true,
     content: [

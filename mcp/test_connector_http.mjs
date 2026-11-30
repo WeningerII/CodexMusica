@@ -1083,20 +1083,193 @@ test(
         assert.equal(verdict.exit_code, built.exit_code, path);
         assert.equal(verdict.plan_sha256, built.plan_sha256, path);
       }
-      // A request no plan can be built for is not checked: there is no plan to
-      // compare, and the call is refused in the planner's own words exactly as
-      // it is with no hash sent. The planner refuses three interludes in a
-      // song of at most two lines whatever the seed.
+      // A REQUEST THE PLANNER REFUSES (review, 30 Nov 2026). With no hash sent
+      // it is answered as before: the planner's own refusal, at exit 2. With a
+      // hash sent the host named a plan, and these settings give none: it is
+      // refused under the same code, with the planner's first line, so a host
+      // that keeps receipts is sent to lyric_plan and not back to this revise.
+      // The planner refuses three interludes in a song of at most two lines
+      // whatever the seed.
       const unplannable = { wants: ['sections.interlude=3', 'lines<=2'] };
-      const [bare, hashed] = [
-        await revise('/mcp/lyrics', seed, null, unplannable),
-        await revise('/mcp/lyrics', seed, { [EXPECTED_PLAN_META]: built.plan_sha256 }, unplannable),
-      ].map((r) => JSON.parse(said(r)));
+      const bare = JSON.parse(said(await revise('/mcp/lyrics', seed, null, unplannable)));
       assert.equal(bare.plan_sha256, undefined, 'the premise: this request builds no plan');
-      assert.ok(bare.refusal, 'the premise: the planner refuses this request');
-      assert.equal(hashed.plan_sha256, undefined);
-      assert.equal(hashed.exit_code, bare.exit_code);
-      assert.deepEqual(hashed.refusal, bare.refusal);
+      assert.equal(bare.exit_code, 2, 'the premise: the planner refuses this request');
+      const line = String(bare.refusal).split('\n')[0].trim();
+      assert.ok(line, 'the premise: the refusal has a first line');
+      const reason = /[.!?]$/.test(line) ? line : `${line}.`;
+      for (const path of ['/mcp/lyrics', '/mcp']) {
+        const hashed = await revise(
+          path,
+          seed,
+          { [EXPECTED_PLAN_META]: built.plan_sha256 },
+          unplannable
+        );
+        assert.equal(hashed.isError, true, `${path}: ${said(hashed)}`);
+        assert.equal(
+          said(hashed),
+          `Error: PLAN_CHANGED: lyric_revise could not build seed ${seed}'s plan from this call's settings, because the planner refuses them, so the plan this call was sent for is not a plan these settings give. The planner's reason: ${reason} That happens when the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan with seed ${seed} and these settings: it gives the planner's answer in full. A new plan then needs its own lyric_screen and lyric_grade.`,
+          path
+        );
+        const again = JSON.parse(said(await revise(path, seed, null, unplannable)));
+        assert.equal(again.exit_code, bare.exit_code, path);
+        assert.deepEqual(again.refusal, bare.refusal, path);
+      }
+    } finally {
+      try {
+        await stopHTTP(child, exited, () => output);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+);
+
+// THE PLAN STEP DIES (review, 30 Nov 2026). A host that named its plan asked
+// for the check, so a plan step that crashed stops the call with that step's
+// own verdict, as lyric_grade's does, and the loop is not run on a plan nobody
+// compared. A call that named no plan goes on to the loop as before. The
+// interpreter here is the real one behind a wrapper that writes down each
+// verb it is started for, and ends the plan verb, at the exit code a flag file
+// holds, while that file exists. One process per verb (no warm worker), so the
+// wrapper sees each.
+//
+// An exit 2 is not by itself the planner refusing the settings: the engine
+// also ends at 2 when a word file it needs is not staged. Only the planner's
+// own record says the planner refused, so a plan step that ends at 2 without
+// one is answered as a step that died is, and is never reported as a refusal.
+test(
+  'a plan step that dies stops a revise that named its plan, and no other',
+  { timeout: 120_000 },
+  async () => {
+    const port = await freePort(),
+      root = mkdtempSync(join(tmpdir(), 'connector-http-'));
+    const base = `http://127.0.0.1:${port}`;
+    const wrapper = join(root, 'python-plan-dies.sh'),
+      flag = join(root, 'plan-dies'),
+      verbs = join(root, 'verbs.log');
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh
+if [ "$2" = "lyric_harness.py" ]; then
+  echo "$3" >> "$PLAN_DIES_VERBS"
+  if [ "$3" = "plan" ] && [ -e "$PLAN_DIES_FLAG" ]; then
+    echo "fixture: the plan step died" >&2
+    exit "$(cat "$PLAN_DIES_FLAG")"
+  fi
+fi
+exec "$PLAN_DIES_PYTHON" "$@"
+`,
+      { mode: 0o700 }
+    );
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL('./server_http.js', import.meta.url))],
+      {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        env: {
+          ...process.env,
+          PORT: String(port),
+          GEMINI_API_KEY: '',
+          LYRIC_RUNTIME_DIR: root,
+          LYRIC_WORKER: '0',
+          LYRIC_PYTHON: wrapper,
+          PLAN_DIES_PYTHON: process.env.LYRIC_PYTHON || 'python3',
+          PLAN_DIES_FLAG: flag,
+          PLAN_DIES_VERBS: verbs,
+        },
+      }
+    );
+    let output = '';
+    child.stdout.on('data', (c) => {
+      output += c;
+    });
+    child.stderr.on('data', (c) => {
+      output += c;
+    });
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    const POOL = ['seven', 'lantern', 'gravel', 'copper', 'window', 'harbor'];
+    const draft = [0, 1].map((i) =>
+      [0, 1, 2, 3].map((k) => POOL[(i * 2 + k) % POOL.length]).join(' ')
+    );
+    const said = (r) => r.content?.[0]?.text ?? '';
+    // -> the call's result and the verbs the interpreter was started for.
+    const revise = async (seed, meta) => {
+      writeFileSync(verbs, '');
+      const client = new Client({ name: 'plan-dies', version: '1' }, { capabilities: {} });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp/lyrics`)));
+      try {
+        const result = await client.callTool(
+          { name: 'lyric_revise', arguments: { seed, draft }, ...(meta ? { _meta: meta } : {}) },
+          undefined,
+          { timeout: 100_000 }
+        );
+        return { result, ran: readFileSync(verbs, 'utf8').split('\n').filter(Boolean) };
+      } finally {
+        await client.close();
+      }
+    };
+    try {
+      await waitForHealth(base, child, () => output);
+      // THE PREMISE: a seed whose raw revise builds a plan and runs the loop.
+      let seed = 0;
+      let built = null;
+      let loop = null;
+      while (!built && seed < 8) {
+        seed += 1;
+        const plain = await revise(seed, null);
+        try {
+          const verdict = JSON.parse(said(plain.result));
+          if (/^[a-f0-9]{64}$/.test(verdict.plan_sha256 ?? '')) {
+            built = verdict;
+            loop = plain.ran;
+          }
+        } catch {}
+      }
+      assert.ok(built, 'no seed from 1 to 8 builds a plan for a raw revise');
+      assert.equal(loop[0], 'plan', `the premise: the plan step runs first (${loop})`);
+      assert.ok(loop.length > 1, `the premise: the loop runs after it (${loop})`);
+      const sent = { [EXPECTED_PLAN_META]: built.plan_sha256 };
+      // The control, with the plan step alive: the named plan is the one
+      // built, and the call is answered as the one that named none was.
+      const alive = await revise(seed, sent);
+      assert.equal(JSON.parse(said(alive.result)).exit_code, built.exit_code);
+      assert.deepEqual(alive.ran, loop);
+
+      writeFileSync(flag, '1');
+      // A plan was named: the step's own verdict comes back and nothing else
+      // was started.
+      const stopped = await revise(seed, sent);
+      const verdict = JSON.parse(said(stopped.result));
+      assert.equal(verdict.exit_code, 1, said(stopped.result).slice(0, 2000));
+      assert.match(verdict.meaning, /^CRASHED/);
+      assert.match(verdict.stderr, /fixture: the plan step died/);
+      assert.equal(verdict.plan_sha256, undefined);
+      assert.deepEqual(stopped.ran, ['plan']);
+      // No plan was named: the loop goes ahead as it did before, and its
+      // verdict names no plan, since none was built to name.
+      const unnamed = await revise(seed, null);
+      const went = JSON.parse(said(unnamed.result));
+      assert.equal(went.exit_code, built.exit_code, said(unnamed.result).slice(0, 2000));
+      assert.equal(went.plan_sha256, undefined);
+      assert.deepEqual(unnamed.ran, loop);
+
+      // The plan step ends at 2 and leaves no planner's record. A plan was
+      // named: the step's own verdict again, not a refusal that says the
+      // planner refused these settings, which nothing here shows.
+      writeFileSync(flag, '2');
+      const unsaid = await revise(seed, sent);
+      assert.notEqual(unsaid.result.isError, true, said(unsaid.result).slice(0, 2000));
+      const bare = JSON.parse(said(unsaid.result));
+      assert.equal(bare.exit_code, 2);
+      assert.equal(bare.measurement_status, 'no_authenticated_verdict');
+      assert.equal(bare.plan_refusal, undefined);
+      assert.equal(bare.plan_sha256, undefined);
+      assert.doesNotMatch(said(unsaid.result), /PLAN_CHANGED|planner refuses/);
+      assert.deepEqual(unsaid.ran, ['plan']);
+      // And with no plan named the loop goes ahead, as above.
+      const onward = await revise(seed, null);
+      assert.equal(JSON.parse(said(onward.result)).exit_code, built.exit_code);
+      assert.deepEqual(onward.ran, loop);
     } finally {
       try {
         await stopHTTP(child, exited, () => output);

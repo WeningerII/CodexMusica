@@ -28,6 +28,8 @@ import {
   withNextCall,
   withSweepNext,
   planNext,
+  planChangedResult,
+  planRefusedRefusal,
   sessionOutcome,
 } from './lyric_workflow.js';
 import { runTurn, LIMITS } from './gemini_agent.js';
@@ -2187,6 +2189,128 @@ test('a revise the tool built under another plan starts nothing: the receipts re
   }
 });
 
+// THE PLANNER GIVES NO PLAN FOR THE RECORDED SETTINGS (review of the check
+// above, 30 Nov 2026). The tool stopped a revise whose plan it could build and
+// which was another one. A plan step the planner refused was passed by, the
+// loop refused in the planner's words, and the receipts were never told: the
+// plan, screen and grade stood, so the next call the gate named was the same
+// revise, refused the same way each time.
+const reviseFoundPlanRefused = (seed, reason, named = true) =>
+  `CREATION_ORDER: lyric_revise could not rebuild seed ${seed}'s plan: the planner now refuses the settings the plan on record was made with (the planner changed after lyric_plan ran), so no revise under the recorded plan can be run.${reason ? ` The planner's reason: ${reason}` : ''} ${named ? `Call lyric_plan again with seed ${seed}: it gives the planner's answer in full. A new plan then needs its own lyric_screen and lyric_grade.` : 'Call lyric_plan again; then lyric_screen and lyric_grade under the new plan.'}`;
+
+test('a revise whose recorded settings the planner now refuses: the receipts record a stale plan and name lyric_plan', () => {
+  const LINE = 'these counts fit no section pattern the planner builds';
+  // The planner's line is kept as it was given, closed with a full stop once.
+  for (const [given, kept] of [
+    [LINE, `${LINE}.`],
+    [`${LINE}.`, `${LINE}.`],
+    [
+      `${LINE}. That happens when a count is too large`,
+      `${LINE}. That happens when a count is too large.`,
+    ],
+    ['', ''],
+    // A line longer than the receipts keep is cut there and marked as cut.
+    [`${'count '.repeat(300)}end`, `${'count '.repeat(200).trimEnd()}…`],
+  ]) {
+    const { t, p } = sweptAndPlanned();
+    recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+    recordCreation(t, 'lyric_grade', { seed: 16, draft: LINES }, gradeReceipt(p, LINES));
+    const tool = planRefusedRefusal(16, given);
+    // The tool's words: the one code a host matches, what the tool saw, the
+    // planner's line whole and closed with one full stop, both ways it
+    // happens, that nothing ran, and the call.
+    const whole = given && !/[.!?]$/.test(given) ? `${given}.` : given;
+    assert.equal(
+      tool,
+      `PLAN_CHANGED: lyric_revise could not build seed 16's plan from this call's settings, because the planner refuses them, so the plan this call was sent for is not a plan these settings give.${whole ? ` The planner's reason: ${whole}` : ''} That happens when the planner changed after that plan was made, or when this call's settings are not the ones that plan was made with. Nothing was run. Call lyric_plan with seed 16 and these settings: it gives the planner's answer in full. A new plan then needs its own lyric_screen and lyric_grade.`
+    );
+    const result = planChangedResult(
+      t,
+      'lyric_revise',
+      { seed: 16, draft: LINES },
+      { isError: true, content: [{ type: 'text', text: `Error: ${tool}` }] }
+    );
+    const said = reviseFoundPlanRefused(16, kept);
+    assert.equal(result.isError, true);
+    assert.equal(result.content[0].text, `${said} NEXT: lyric_plan with seed 16, form ${FORM}.`);
+    assert.equal(t.workflow.started, null);
+    assert.equal(t.workflow.grade, null);
+    assert.deepEqual(t.workflow.grade_attempt, {
+      plan_sha256: p.plan_sha256,
+      draft_sha256: sha(LINES),
+      exit_code: null,
+      cause: 'plan_changed',
+      found_by: 'lyric_revise',
+      planner_refused: true,
+      ...(kept ? { planner_reason: kept } : {}),
+    });
+    assert.equal(creationQualified(t), false);
+    for (const [name, args] of [
+      ['lyric_grade', { seed: 16, draft: LINES }],
+      ['lyric_revise', { seed: 16 }],
+      ['lyric_revise', { seed: 16, draft: LINES }],
+      ['lyric_revise', { seed: 16, new_run: true }],
+    ])
+      assert.equal(creationRefusal(t, name, clone(args)), said, name);
+    assert.equal(
+      followNext(t, said, 'lyric_revise'),
+      `${said} NEXT: lyric_plan with seed 16, form ${FORM}.`
+    );
+    // A plan the planner accepts clears it, as it clears a plan found changed.
+    const rebuilt = planReceipt(SHAPES.none, 16);
+    rebuilt.plan.sections = [{ name: 'VERSE' }, { name: 'VERSE' }];
+    rebuilt.plan_sha256 = sha(rebuilt.plan);
+    recordCreation(t, 'lyric_plan', { seed: 16 }, rebuilt);
+    assert.equal(t.workflow.grade_attempt, undefined);
+    assert.equal(creationRefusal(t, 'lyric_grade', { seed: 16, draft: LINES }), GRADE_NEEDS_SCREEN);
+  }
+  // A sweep recorded after it: the plan named next is that sweep's own, so
+  // the sentence does not promise the planner's answer for the old settings.
+  {
+    const { t, p } = sweptAndPlanned();
+    recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+    recordCreation(t, 'lyric_grade', { seed: 16, draft: LINES }, gradeReceipt(p, LINES));
+    planChangedResult(
+      t,
+      'lyric_revise',
+      { seed: 16, draft: LINES },
+      { isError: true, content: [{ type: 'text', text: `Error: ${planRefusedRefusal(16, LINE)}` }] }
+    );
+    assert.equal(
+      creationRefusal(t, 'lyric_revise', { seed: 16 }),
+      reviseFoundPlanRefused(16, `${LINE}.`)
+    );
+    recordCreation(t, 'lyric_sweep', WALK.sweepArgs, { exit_code: 0, accepted_shown: [16, 17] });
+    assert.equal(t.workflow.grade_attempt.swept_after, true);
+    const said = reviseFoundPlanRefused(16, `${LINE}.`, false);
+    assert.match(
+      said,
+      /can be run\. The planner's reason: .*\. Call lyric_plan again; then lyric_screen and lyric_grade under the new plan\.$/
+    );
+    for (const [name, args] of [
+      ['lyric_grade', { seed: 16, draft: LINES }],
+      ['lyric_revise', { seed: 16 }],
+    ])
+      assert.equal(creationRefusal(t, name, clone(args)), said, name);
+    followNext(t, said, 'lyric_revise');
+  }
+  // Any other refusal of a revise is not this one, and records nothing.
+  const { t, p } = sweptAndPlanned();
+  recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+  recordCreation(t, 'lyric_grade', { seed: 16, draft: LINES }, gradeReceipt(p, LINES));
+  const before = clone(t);
+  assert.equal(
+    planChangedResult(
+      t,
+      'lyric_revise',
+      { seed: 16 },
+      { isError: true, content: [{ type: 'text', text: 'Error: REFUSED: something else' }] }
+    ),
+    null
+  );
+  assert.deepEqual(t, before);
+});
+
 test(
   'the real chain: a revise from a saved grade is refused before it runs when the seed no longer plans as recorded',
   { timeout: 420_000 },
@@ -2329,5 +2453,81 @@ test(
     const second = await run('lyric_revise', { seed });
     assert.equal(second.tool_error, true);
     assert.equal(second.tool_result.content[0].text, said);
+
+    // THE PLANNER GIVES NO PLAN FOR THE RECORDED SETTINGS (review, 30 Nov
+    // 2026). The stand-in: the same session, recorded with one more wanted
+    // count that today's planner refuses for a song of this length, as a
+    // session saved under a planner that planned it would hold. The sweep and
+    // the plan both carry it, so the receipts agree with each other.
+    const UNPLANNED = 'sections.interlude=13';
+    const unplanned = clone(saved);
+    for (const s of unplanned.task.workflow.sweeps) s.args.want = [UNPLANNED];
+    unplanned.task.workflow.plan.request.wants = [UNPLANNED];
+    assert.equal(creationRefusal(clone(unplanned.task), 'lyric_revise', { seed }), null);
+    c = await connect(clone(unplanned));
+    try {
+      const refused = await c.call('lyric_revise', { seed });
+      // The tool's refusal reached the receipts: the plan is stale, and the
+      // call named is lyric_plan. It was the same revise before, every time.
+      assert.equal(refused.isError, true, JSON.stringify(refused).slice(0, 2000));
+      assert.equal(refused.content.length, 1);
+      const text = refused.content[0].text;
+      const w = c.snapshot().task.workflow;
+      assert.equal(w.grade_attempt?.planner_refused, true, text);
+      const reason = w.grade_attempt.planner_reason;
+      assert.match(reason, /^sections\.interlude=13 can't be /);
+      assert(
+        text.startsWith(
+          `${reviseFoundPlanRefused(seed, reason)} NEXT: lyric_plan with seed ${seed}, `
+        ),
+        text
+      );
+      assert.equal(verdictOf(refused), null);
+      assert.equal(c.snapshot().continuation, null);
+      assert.equal(w.started, null);
+      assert.equal(w.grade, null);
+      assert.equal(w.grade_attempt.cause, 'plan_changed');
+      assert.equal(w.grade_attempt.found_by, 'lyric_revise');
+      assert.equal(w.grade_attempt.plan_sha256, plan_sha256);
+      for (const [name, args] of [
+        ['lyric_revise', { seed }],
+        ['lyric_revise', { seed, new_run: true }],
+        ['lyric_grade', { seed, draft: saved.task.workflow.grade.draft }],
+      ])
+        await assert.rejects(
+          c.call(name, clone(args)),
+          (e) => e.beforeDispatch === true && e.message === text,
+          name
+        );
+      // The command-line client loads its session file afresh on every call,
+      // so the record has to survive a save and a load: a connection made
+      // from what this one would save refuses the same way.
+      const reloaded = await connect(clone(c.snapshot()));
+      try {
+        await assert.rejects(
+          reloaded.call('lyric_revise', { seed }),
+          (e) => e.beforeDispatch === true && e.message === text,
+          'after a save and a load'
+        );
+      } finally {
+        await reloaded.close();
+      }
+      // Followed: the plan the NEXT names is admitted, and it is the
+      // planner's own answer, whose first line is the reason the refusal gave.
+      const next = nextCreationCall(c.snapshot().task, null, 'lyric_revise');
+      assert.equal(next.tool, 'lyric_plan');
+      assert.deepEqual(next.args.wants, [UNPLANNED]);
+      const again = verdictOf(await c.call('lyric_plan', clone(next.args)));
+      assert.equal(again.exit_code, 2, JSON.stringify(again).slice(0, 2000));
+      const first = String(again.refusal).split('\n')[0].trim();
+      assert.equal(reason, /[.!?]$/.test(first) ? first : `${first}.`);
+      // No plan is on record now, so no revise is named again.
+      const after = c.snapshot().task;
+      assert.equal(after.workflow.plan, null);
+      assert.equal(after.workflow.grade_attempt, undefined);
+      assert.notEqual(nextCreationCall(after, null, 'lyric_plan')?.tool, 'lyric_revise');
+    } finally {
+      await c.close();
+    }
   }
 );

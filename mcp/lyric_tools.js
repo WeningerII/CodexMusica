@@ -75,6 +75,7 @@ import {
   gradeNext,
   planNext,
   planChangedRefusal,
+  planRefusedRefusal,
   planRefusedNext,
   SWEEP_COORDINATES,
   SWEEP_NEXT,
@@ -3961,8 +3962,19 @@ export function registerLyricTools(server, tool) {
               // lyric_grade builds it, and its hash goes on the verdict. A
               // host that keeps the plan's receipt sends the hash it recorded
               // (EXPECTED_PLAN_META): another plan is refused here, before the
-              // loop or a writer runs. A plan the planner now refuses is left
-              // to `finish`, which refuses it in the planner's own words.
+              // loop or a writer runs.
+              // A PLAN STEP THAT GIVES NO PLAN. A host that named its plan
+              // asked for this check, so the call stops here either way. The
+              // planner refuses these settings: the plan the host holds is
+              // not one they give, said under the same code with the
+              // planner's first line, so the host is sent to lyric_plan and
+              // not back to the same revise. Only the planner's own record
+              // (`plan_refusal`) says so: the engine also ends at 2 when a
+              // word file it needs is not staged, which is no refusal of the
+              // settings. The step ended any other way: its own verdict is
+              // returned, as lyric_grade returns it, and no run goes ahead on
+              // a plan nobody compared. A call that named no plan is left to
+              // `finish` as before, which refuses in the planner's words.
               if (seeded && a.state == null && a.checkpoint == null) {
                 const planPath = path.join(dir, 'plan.json');
                 const built = await runVerb([
@@ -3970,11 +3982,18 @@ export function registerLyricTools(server, tool) {
                   ...(await seededPlanArgs(a)),
                   `--out=${planPath}`,
                 ]);
+                const expected = requestContext().expectedPlanSha256;
+                const named = typeof expected === 'string';
                 if (built.code === 0) {
                   planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
-                  const expected = requestContext().expectedPlanSha256;
-                  if (typeof expected === 'string' && expected !== planSha256)
-                    throw refuse(planChangedRefusal(a.seed));
+                  if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
+                } else if (named) {
+                  const stopped = verdictOf(built);
+                  if (!stopped.plan_refusal) return stopped;
+                  const reason = String(stopped.refusal ?? '')
+                    .split('\n')[0]
+                    .trim();
+                  throw refuse(planRefusedRefusal(a.seed, reason));
                 }
               }
               // BRIEF PROVENANCE (Refs #665), last before any work. A store

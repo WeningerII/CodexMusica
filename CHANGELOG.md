@@ -22,8 +22,14 @@ plan it ran under. A host that calls the raw tools itself can send the same key,
 `codexmusica.com/expected-plan-sha256`, on `/mcp/lyrics` or on `/mcp` without a `session_id`.
 The tool compares it with the plan it builds from that call's own settings, so such a host
 sends the revise the settings its plan was made with; the tool's refusal names both ways the
-two can differ (the planner changed, or the settings are not the plan's). A call that sends
-no key is checked against nothing, as before. A `/mcp` session and the
+two can differ (the planner changed, or the settings are not the plan's). When a key was
+sent and the plan step gives no plan, the call also stops there. If the planner refuses the
+settings, the refusal is the same code with the planner's first line, and the client marks
+the plan stale and names `lyric_plan`, where it named the same revise again before. If the
+step ended any other way (it died, or it stopped for something that is not the planner's
+refusal, such as a word file that is not staged), its own verdict is returned and no run is
+started, as `lyric_grade` does. A call that sends no key is checked against nothing, as
+before. A `/mcp` session and the
 website chat already refuse lyric work recorded under another engine build as a whole; there
 this check is a second guard.
 

@@ -38,7 +38,12 @@ qualification.
   with the plan it builds from that call's own settings, so such a host sends
   the revise the settings its plan was made with; the tool's refusal names
   both ways the two can differ (the planner changed, or the settings are not
-  the plan's).
+  the plan's). A plan step that gives no plan also stops a call that sent the
+  key: when the planner refuses the settings, the refusal carries the same
+  code and the planner's first line, and the receipts mark the plan stale and
+  name `lyric_plan`; when the step ended any other way (it died, or it
+  stopped for something that is not the planner's refusal), its own verdict
+  is returned and no run is started.
 * Declared-blueprint revision renders section/meter headers through the same
   header builder as generated plans. Repeated section names are matched by their
   start bar as well as name. Current revised words replace blueprint placeholder
