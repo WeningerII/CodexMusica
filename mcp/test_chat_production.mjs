@@ -1858,6 +1858,58 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
       assert.equal(refused.body.artifact.certified, false);
       assert.equal(router.recoverCheckpoint({ checkpoint: { ...envelope, sig } }), null);
     }
+    // THE STOP IN A VISITOR'S WORDS (the owner's ruling of 29 Nov 2026: the
+    // run still stops, and the message says in plain English what happened,
+    // that the lines are safe, how to get them and how to start the check
+    // again). The website's reader holds no state and calls no tool, so the
+    // sentence names what is on the page: the lines under the message, their
+    // Copy lyrics button and a new conversation. Which sentence is sent
+    // follows what the page will show: lines, or none. Both stops of a lyric
+    // conversation (another engine, another contract number) say the same
+    // thing; their codes stay apart. Each sentence is pinned whole.
+    const WITH_LINES =
+      "The lyric engine changed since this conversation's last reply, so the conversation cannot continue. Your lines are safe: the conversation shows them with this message. To check them again, use the Copy lyrics button there, start a new conversation, and paste the lines in.";
+    const NO_LINES =
+      "The lyric engine changed since this conversation's last reply, so the conversation cannot continue. This conversation has no saved lines, so there is nothing to copy over. Start a new conversation and ask again.";
+    for (const text of [WITH_LINES, NO_LINES]) {
+      assert.doesNotMatch(
+        text,
+        /lyric_|recover_only|checkpoint|\bstate\b|journal|contract|semantic|scorer|replay/i
+      );
+      // The Lyrics page reprints the sentence cut at 300 characters.
+      assert.ok(text.length <= 300, String(text.length));
+    }
+    const kept = ['kept line one', 'kept line two'];
+    const stopped = async (change) => {
+      const envelope = { history: fresh.body.history, workspace: fresh.body.workspace };
+      if (fresh.body.lyric != null) envelope.lyric = fresh.body.lyric;
+      envelope.task = { ...fresh.body.task, ...change };
+      const sig = crypto
+        .createHmac('sha256', fixtureSecret)
+        .update(JSON.stringify(envelope))
+        .digest('hex');
+      const refused = await post({ message: 'continue', ...envelope, sig });
+      assert.equal(refused.status, 409);
+      return refused.body;
+    };
+    for (const [code, change] of [
+      ['CONTINUATION_MIGRATION_REQUIRED', { connector_semantic_identity: '0'.repeat(64) }],
+      ['LYRIC_CONTRACT_CHANGED', { version: fresh.body.task.version + 1 }],
+    ]) {
+      for (const artifact of [{ final_draft: kept }, { text: kept.join('\n') }]) {
+        const body = await stopped({ ...change, artifact });
+        assert.equal(body.code, code);
+        assert.equal(body.error, WITH_LINES);
+        assert.deepEqual(body.artifact.final_draft ?? body.artifact.text.split('\n'), kept);
+      }
+      for (const artifact of [undefined, { final_draft: [] }, { final_draft: null }]) {
+        const body = await stopped({ ...change, artifact });
+        assert.equal(body.code, code);
+        assert.equal(body.error, NO_LINES);
+        // The page shows a stopped reply through its artifact: it stays.
+        assert.equal(typeof body.artifact, 'object');
+      }
+    }
     assert.equal(requests, 1, 'only the fresh request can reach the provider');
   } finally {
     globalThis.fetch = nativeFetch;

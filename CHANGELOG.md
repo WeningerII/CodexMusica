@@ -6,6 +6,65 @@ All notable changes to this project are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed — the stop after an engine update says in plain words what happened and what to do
+
+Lyric work recorded under one build of the engine is not continued under another. That stop
+is kept (the owner's ruling of 29 Nov 2026). Its message is rewritten, once for each reader:
+
+- **A raw `state` or `checkpoint`** (`mcp/state_codec.js`): the engine changed after the run
+  was saved, nothing the run holds is lost, and `lyric_revise` with `recover_only: true` and
+  only that state or checkpoint returns its lines and answers. Then `lyric_grade` for a
+  planned song, or `lyric_check` for supplied lyrics. A run saved under another version of
+  the connector gets the same route in its own sentence.
+- **A session** (`mcp/workflow_sessions.js`): the same, addressed by `session_id`, and it says
+  how to start again in a new session: plan the song again with `lines` set to the number of
+  lines kept and grade the lines against that plan, for a new song, or `lyric_recover` and
+  `lyric_check` for supplied lyrics. (A song planned at a length the sweep drew for itself
+  would have `lyric_grade` refuse the kept lines by their count.) A session with no revision
+  is told the export will say so.
+- **One interrupted operation whose saved progress another engine wrote**, in a session the
+  running engine recorded: only that operation stops. Its sentence says so and names the
+  accepted lines, the export, and the calls that go on in the same session. It gave the raw
+  sentence before, which names a state or a checkpoint a session caller does not hold. Its
+  ending, and the same ending in the two older refusals beside it ("no safe revision
+  checkpoint", "the last revision's outcome is unknown"), now says "call lyric_revise with
+  that draft … using the session_id the grade's receipt returns" where the older two said
+  "with it", which could be read as the id, and did not say which id the second call takes.
+- **The website chat** (`mcp/chat.js`): two sentences with no tool names. One says the lines
+  are safe, that the conversation shows them with the message, and to copy them into a new
+  conversation. The other, for a conversation with no saved lines, says to start a new
+  conversation and ask again. The stop reached through a changed engine identity gave a
+  visitor the raw sentence, code included, before. `scripts/check_lyrics_page.js` gains a
+  browser step that reads both sentences out of `mcp/chat.js` and drives what each names on
+  the Lyrics page: the message with the lines and their Copy lyrics button, what that button
+  copies, the writer card that reprints the sentence, and a new conversation that starts
+  clean.
+
+Some refusals moved from `CONTINUATION_MIGRATION_REQUIRED` to `CONTINUATION_INVALID`. The
+raw stop now names the export, so it is given only for a continuation the export reads. One
+the export refuses is refused as invalid, in the export's own words: a value that is not a
+JSON object; a continuation of another connector version that is damaged, uses a codec this
+build does not know, or is a version number with nothing behind it; and a damaged
+continuation of this version that another engine wrote. Codes, statuses and what each stop
+keeps are otherwise unchanged.
+
+`scripts/ci_verify_costs.json` weights `mcp/test_creation_next.mjs` and
+`mcp/test_connector_http.mjs` at their hosted walls, 140.3 and 169.9 seconds. The first
+weights were part local and too low.
+
+### Fixed — a Genres page check no longer fails by when the descriptions file lands
+
+`scripts/check_genre_hydration_browser.js` typed its search as soon as the page was up. On a
+loaded hosted machine the descriptions file (`api/browse_prose.json`) landed after the
+check's click, the page redrew the whole list, and the check failed at its scroll: twice, on
+two runs of main's tree of 30 Nov 2026. Each case now starts once the descriptions are in.
+Every assertion of the check is unchanged.
+
+Not fixed here, and no longer seen by any check: the page loses a press that is in progress
+when the descriptions land after a search was typed. The redraw replaces the control between
+the press and the lift, so no click arrives, on a search result and on an open genre's tab
+alike. Pressing again works.
+
 ### Fixed — a revise from a saved session file stops when the planner no longer builds the plan the file recorded
 
 The maintained client (the SDK client and the CLI's `--session-file`) keeps a new song's

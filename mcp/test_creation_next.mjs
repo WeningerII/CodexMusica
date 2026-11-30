@@ -522,6 +522,34 @@ function followNext(task, refusal, name, ctx = WALK) {
   return text;
 }
 
+// THE WAY ON AFTER AN ENGINE CHANGE STOPS A HELD RUN, in the maintained
+// client (the owner's ruling of 29 Nov 2026; the stop's own words are pinned
+// in test_state_codec.mjs). The stop names two calls: the export, and for a
+// planned song a grade of the lines it returns. A guard: the gate lets the
+// export through, admits that grade while the stopped run is still held, and
+// then admits a new run of those lines.
+test('a held run an engine change stopped: the export is not gated and the grade the stop names is admitted', () => {
+  const { t, p } = sweptAndPlanned();
+  recordCreation(t, 'lyric_screen', clone(WORDS), { exit_code: 0 });
+  recordCreation(t, 'lyric_grade', { seed: 16, draft: LINES }, gradeReceipt(p, LINES));
+  const held = { seed: 16, args: { seed: 16, draft: LINES, state: 'carried-state' } };
+  const before = JSON.stringify(t);
+  assert.equal(
+    creationRefusal(t, 'lyric_revise', { recover_only: true, state: 'carried-state' }, held),
+    null
+  );
+  recordCreation(t, 'lyric_revise', { recover_only: true, state: 'carried-state' }, null);
+  assert.equal(JSON.stringify(t), before, 'the export leaves the receipts as they were');
+  // The lines the export returns are the run's accepted lines, not the graded draft.
+  const recovered = [...LINES.slice(1), LINES[0]];
+  assert.equal(creationRefusal(t, 'lyric_grade', { seed: 16, draft: recovered }, held), null);
+  recordCreation(t, 'lyric_grade', { seed: 16, draft: recovered }, gradeReceipt(p, recovered));
+  assert.equal(
+    creationRefusal(t, 'lyric_revise', { seed: 16, draft: recovered, new_run: true }, held),
+    null
+  );
+});
+
 test('the word-check follows the plan: a screen before it and a grade without it are refused, and each NEXT is admitted', () => {
   const shape = SHAPES.want;
   const ctx = { ...WALK, sweepArgs: { seed_from: 10, count: 10, ...shape.sweep } };

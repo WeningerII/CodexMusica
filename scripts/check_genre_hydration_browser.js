@@ -1,7 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-/* global document, window, requestAnimationFrame, G, location */
+/* global document, window, requestAnimationFrame, G, Catalog, location */
 // Real pointer input across optional geo hydration. Long/missing labels are authored cases.
+//
+// Each case starts once the descriptions file (api/browse_prose.json) is in.
+// The page asks for it at boot. A search typed before it lands is drawn from
+// names alone and redrawn whole when it lands, and that redraw replaces every
+// control in the list, an open genre's tabs included. When the file landed
+// after this check's click, the check failed: at its scroll if the file landed
+// then (the tab it held was gone), at its "activates" assertion if the file
+// landed during the press (the press lost its click). The place names are this
+// check's subject, so it waits. A press that spans the arrival of the
+// descriptions is NOT covered here or by any other check.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -80,6 +90,7 @@ const server = http.createServer((req, res) => {
         });
         try {
           await page.goto(`http://127.0.0.1:${server.address().port}/codex.html#genre`);
+          await page.waitForFunction(() => typeof Catalog !== 'undefined' && Catalog.proseLoaded());
           await page.locator('#genre-search').fill('Delta blues');
           await page.locator('.cm-tile-name[data-id="delta_blues"]').first().click();
           const tab = page.locator('#gp-tab-instruments');

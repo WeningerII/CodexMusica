@@ -120,15 +120,47 @@ for (const boundedWire of [JSON.stringify(escaped), encodeState(escaped)]) {
 }
 large.answered += 'x';
 assert.throws(() => encodeState(large), { code: 'CONTINUATION_CAPACITY' });
-for (const value of [JSON.stringify(checkpoint), '{}', JSON.stringify({ connector_contract: 1 })])
+for (const value of [JSON.stringify(checkpoint), '{}'])
   assert.throws(() => decodeState(value), { code: 'CONTINUATION_MIGRATION_REQUIRED' });
+// REPINNED 2026-11-30: ~~CONTINUATION_MIGRATION_REQUIRED~~ CONTINUATION_INVALID
+// for a version number with nothing behind it. The stop now names
+// recover_only, so it is given only to a wire recover_only reads, and
+// recover_only refuses this one.
+assert.throws(() => decodeState(JSON.stringify({ connector_contract: 1 })), {
+  code: 'CONTINUATION_INVALID',
+});
 for (const identity of [undefined, '0'.repeat(64)]) {
   const old = { ...JSON.parse(wire), semantic_identity: identity };
   assert.throws(() => decodeState(JSON.stringify(old)), {
     code: 'CONTINUATION_MIGRATION_REQUIRED',
   });
 }
-for (const mutate of [
+// THE STOP'S OWN WORDS (the owner's ruling of 29 Nov 2026: the run still
+// stops, and the message says in plain English what happened, that the lines
+// are kept, how to read them and how to start the check again). Each sentence
+// is pinned whole, so a reword is a decision. The route is one sentence for
+// both stops, and every wire either stop refuses is one recover_only reads.
+const RECOVER_ROUTE =
+  'Call lyric_revise with recover_only: true and only the state or checkpoint you were given, unchanged. It returns the lines and answers stored in it. Then check those lines again: lyric_grade for a planned song, lyric_check for lyrics you supplied.';
+const ENGINE_CHANGED = `CONTINUATION_MIGRATION_REQUIRED: The lyric engine changed after this run was saved, so the run cannot continue. Answers from the earlier engine are not carried into this one, but nothing the run holds is lost. ${RECOVER_ROUTE}`;
+const CONNECTOR_CHANGED = `CONTINUATION_MIGRATION_REQUIRED: This run was saved under another version of the connector, so it cannot continue here. Nothing the run holds is lost. ${RECOVER_ROUTE}`;
+const otherEngine = JSON.stringify({ ...JSON.parse(wire), semantic_identity: '0'.repeat(64) });
+assert.throws(() => decodeState(otherEngine), { message: ENGINE_CHANGED });
+assert.deepEqual(recoverState(otherEngine).final_draft, checkpoint.accepted_lines);
+assert.throws(() => encodeState({ ...checkpoint, connector_semantic_identity: '0'.repeat(64) }), {
+  message: ENGINE_CHANGED,
+});
+for (const value of [oldWire, JSON.stringify(checkpoint), '{}']) {
+  assert.throws(() => decodeState(value), { message: CONNECTOR_CHANGED });
+  assert.equal(recoverState(value).status, 'recovered_artifact');
+}
+// A value that is not a JSON object is no run of any version: recover_only
+// refuses it too, so the stop that names recover_only is not the one it gets.
+for (const value of ['5', '[1,2]', '"x"', 'null']) {
+  assert.throws(() => decodeState(value), { code: 'CONTINUATION_INVALID' });
+  assert.throws(() => recoverState(value), { code: 'CONTINUATION_INVALID' });
+}
+const DAMAGE = [
   (e) => {
     e.sha256 = 'f'.repeat(64);
   },
@@ -147,11 +179,64 @@ for (const mutate of [
   (e) => {
     e.codec = 99;
   },
-]) {
+];
+for (const mutate of DAMAGE) {
   const envelope = JSON.parse(wire);
   mutate(envelope);
   assert.throws(() => decodeState(JSON.stringify(envelope)), { code: 'CONTINUATION_INVALID' });
   assert.throws(() => recoverState(JSON.stringify(envelope)), { code: 'CONTINUATION_INVALID' });
+}
+// EACH STOP NAMES THE EXPORT, SO NEITHER IS SAID OF A WIRE THE EXPORT REFUSES.
+// The same damage on a wire of another version, and on a wire of this version
+// that another engine wrote, is refused as damage. Before, the version or the
+// engine was compared first, and the stop sent the caller to an export that
+// refused the wire.
+for (const base of [oldWire, oldBodyWire, otherEngine])
+  for (const mutate of DAMAGE) {
+    const envelope = JSON.parse(base);
+    mutate(envelope);
+    const damaged = JSON.stringify(envelope);
+    assert.throws(() => recoverState(damaged), { code: 'CONTINUATION_INVALID' });
+    assert.throws(() => decodeState(damaged), { code: 'CONTINUATION_INVALID' });
+  }
+// And over every wire built here, damaged or not: a wire that gets the stop is
+// a wire the export reads.
+{
+  const bases = [
+    wire,
+    oldWire,
+    oldBodyWire,
+    otherEngine,
+    JSON.stringify({ ...JSON.parse(wire), connector_contract: CONNECTOR_CONTRACT_VERSION + 1 }),
+    JSON.stringify({ ...JSON.parse(wire), semantic_identity: undefined }),
+  ];
+  const wires = [JSON.stringify(checkpoint), '{}', JSON.stringify({ connector_contract: 1 })];
+  for (const base of bases)
+    for (const mutate of [() => {}, ...DAMAGE]) {
+      const envelope = JSON.parse(base);
+      mutate(envelope);
+      wires.push(JSON.stringify(envelope));
+    }
+  const seen = { stopped: 0, invalid: 0, read: 0 };
+  for (const value of wires) {
+    let code = null;
+    try {
+      decodeState(value);
+    } catch (error) {
+      code = error.code;
+    }
+    if (code === 'CONTINUATION_MIGRATION_REQUIRED') {
+      seen.stopped++;
+      assert.equal(recoverState(value).status, 'recovered_artifact', value.slice(0, 120));
+    } else if (code === 'CONTINUATION_INVALID') seen.invalid++;
+    else {
+      assert.equal(code, null, value.slice(0, 120));
+      seen.read++;
+    }
+  }
+  // 7 stopped: the old journal, the empty object, and the five undamaged wires
+  // that are not this version's and this engine's. 1 read: the wire itself.
+  assert.deepEqual(seen, { stopped: 7, invalid: 37, read: 1 });
 }
 // A small compressed bomb lies about its length. gunzip must refuse while
 // enforcing maxOutputLength, before it can materialize the claimed journal.
