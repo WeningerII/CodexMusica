@@ -8964,9 +8964,9 @@ _WHOLE_SCORE = re.compile(r"^    Whole-section score for .+ at (\d+) ticks per b
 _CEILING_ROW = re.compile(r"^      up to \d+ syllables in the whole line$")
 _ONE_SECTION_ROW = re.compile(r"^  (?:Score divisions|Assigned vocal parts: |L\d+ · )")
 _ROLES_RULE = re.compile(
-    r"^  Every later ([A-Z][A-Z0-9_]*) has these line roles too: its first line has "
-    r"the role of this section's first line, its second the second's, and so on, "
-    r"unless that \1 prints its own role rows or says it has none\.$")
+    r"^  Every later ([A-Z][A-Z0-9_]*) has these line roles too, line for line: each "
+    r"line has the role of the line in the same place here, unless that \1 prints its "
+    r"own role rows or says it has none\.$")
 _NO_ROLES_ROW = "  Line roles: none"
 
 

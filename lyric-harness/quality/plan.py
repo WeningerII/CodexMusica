@@ -8503,10 +8503,10 @@ def writer_brief(plan):
         elif s["turns"] and any(later["label"] == label and later["turns"] == s["turns"]
                                 for later in sections[at + 1:]):
             turn_rule[label] = s["turns"]
-            pre = pre + [f"  Every later {label} has these line roles too: its first "
-                         f"line has the role of this section's first line, its second "
-                         f"the second's, and so on, unless that {label} prints its "
-                         f"own role rows or says it has none."]
+            pre = pre + [f"  Every later {label} has these line roles too, line for "
+                         f"line: each line has the role of the line in the same place "
+                         f"here, unless that {label} prints its own role rows or says "
+                         f"it has none."]
         whole = tuple(body + rows + ceiling)
         first = said.setdefault((s["header"], s["vocal"], whole), here)
         if first != here:
