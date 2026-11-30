@@ -8955,15 +8955,19 @@ _KIND_FIELD = {"assigned vocal parts": "vocal", "catalog section": "catalog",
                "syllable ceiling": "ceiling"}
 _VOICES_FIRST = re.compile(
     r"^    Scored voices (.+): this section's whole-section score, note for "
-    r"note, with each pitch multiplied by (.+)\. A later section's row that "
-    r"names its scored voices this way means the same of its own "
-    r"whole-section score\.$")
-_VOICES_LATER = re.compile(
-    r"^    Scored voices (.+): this section's whole-section score, each pitch "
-    r"multiplied as in the first scored-voices row above\.$")
+    r"note, with each pitch multiplied by (.+)\. Every later section with a "
+    r"whole-section score has these scored voices, each made the same way "
+    r"from that section's own whole-section score, unless the section prints "
+    r"scored rows of its own or says it has no scored voices\.$")
+_NO_VOICES_ROW = "    No scored voices in this section."
 _WHOLE_SCORE = re.compile(r"^    Whole-section score for .+ at (\d+) ticks per beat: (.+)\.$")
 _CEILING_ROW = re.compile(r"^      up to \d+ syllables in the whole line$")
 _ONE_SECTION_ROW = re.compile(r"^  (?:Score divisions|Assigned vocal parts: |L\d+ · )")
+_ROLES_RULE = re.compile(
+    r"^  Every later ([A-Z][A-Z0-9_]*) has these line roles too: its first line has "
+    r"the role of this section's first line, its second the second's, and so on, "
+    r"unless that \1 prints its own role rows or says it has none\.$")
+_NO_ROLES_ROW = "  Line roles: none"
 
 
 def _names(text):
@@ -9004,27 +9008,34 @@ def _sections_read(brief):
                     six.append(row)
                 else:
                     body.append(row)
+            def voice_rows(score):
+                sub, events = score.group(1), score.group(2).split(", ")
+                return [f"    Scored voice {p} at {sub} ticks per beat: " + ", ".join(
+                            e if e.startswith("rest/") else
+                            f"{float(e.split(' Hz/')[0]) * m} Hz/{e.split(' Hz/')[1]}"
+                            for e in events) + "."
+                        for p, m in nonlocal_rule[0]]
+
+            own_scored = six is not None and any(
+                r.startswith("    Scored ") or r == _NO_VOICES_ROW for r in body)
             expanded = []
             for row in body:
-                first, later = _VOICES_FIRST.match(row), _VOICES_LATER.match(row)
-                if not (first or later):
-                    expanded.append(row)
+                first = _VOICES_FIRST.match(row)
+                if row == _NO_VOICES_ROW:
                     continue
-                if first:
-                    nonlocal_rule[0] = {p: float(m) for m, p in (
-                        part.split(" for ") for part in _names(first.group(2)))}
-                    rec["said"].append("voices stated")
-                else:
-                    rec["said"].append("voices")
-                whole = [_WHOLE_SCORE.match(r) for r in expanded if _WHOLE_SCORE.match(r)][-1]
-                sub, events = whole.group(1), whole.group(2).split(", ")
-                for p in _names((first or later).group(1)):
-                    m = nonlocal_rule[0][p]
-                    values = [e if e.startswith("rest/") else
-                              f"{float(e.split(' Hz/')[0]) * m} Hz/{e.split(' Hz/')[1]}"
-                              for e in events]
-                    expanded.append(f"    Scored voice {p} at {sub} ticks per beat: "
-                                    + ", ".join(values) + ".")
+                if not first:
+                    expanded.append(row)
+                    score = _WHOLE_SCORE.match(row)
+                    if (score and six is not None and not own_scored
+                            and nonlocal_rule[0] is not None):
+                        expanded += voice_rows(score)
+                        rec["said"].append("voices")
+                    continue
+                nonlocal_rule[0] = [(p, float(m)) for m, p in (
+                    part.split(" for ") for part in _names(first.group(2)))]
+                rec["said"].append("voices stated")
+                score = [_WHOLE_SCORE.match(r) for r in expanded if _WHOLE_SCORE.match(r)][-1]
+                expanded += voice_rows(score)
             if "catalog" in kinds:
                 expanded += [r for r in own["body"] if r.startswith("    Catalog section: ")]
             rec["body"] = expanded
@@ -9047,23 +9058,40 @@ def _sections_read(brief):
         recs.append(rec)
 
     nonlocal_rule = [rule]
+    start, roles, stated, none = 1, {}, None, False
     for row in brief.splitlines():
         said = _SAID_ONCE_ROW.match(row)
         if _BRACKET_ROW.match(row) or said:
             close()
             label = (said.group(2) if said else row[3:].split(" — ")[0].rstrip("]"))
             seen[label] = seen.get(label, 0) + 1
+            folded_turns = False
+            if stated:
+                assert stated == label and pre, (stated, label, pre)
+            elif none:
+                assert label in roles and not pre, (label, pre)
+            elif label in roles and not pre:
+                twin = roles[label]
+                pre = [f"  L{int(x[3:].split(' · ')[0]) - twin['start'] + start} · "
+                       + x.split(" · ", 1)[1] for x in twin["pre"]]
+                folded_turns = True
             if said:
                 twin = by[(label, int(said.group(3)))]
                 assert vocal is None, vocal
                 rec = dict(twin, pre=pre, said=["section"], whole_of=twin)
-                current = (rec, [])
             else:
                 rec = {"header": row[2:], "vocal": vocal, "pre": pre,
                        "body": [], "rows": [], "ceiling": [], "said": []}
-                current = (rec, [])
+            if folded_turns:
+                rec["said"] = rec["said"] + ["turns"]
+            rec["start"] = start
+            if stated:
+                roles[label] = rec
+            lines = re.search(r" — (\d+) lines? — ", rec["header"])
+            start += int(lines.group(1)) if lines else 0
+            current = (rec, [])
             by[(label, seen[label])] = rec
-            vocal, pre = None, []
+            vocal, pre, stated, none = None, [], None, False
             continue
         if current is not None and row.startswith("    ") and not current[0].get("whole_of"):
             current[1].append(row)
@@ -9075,6 +9103,12 @@ def _sections_read(brief):
             close(); current = None
             if row.startswith("  L"):
                 pre.append(row)
+        elif _ROLES_RULE.match(row):
+            close(); current = None
+            stated = _ROLES_RULE.match(row).group(1)
+        elif row == _NO_ROLES_ROW:
+            close(); current = None
+            none = True
         elif current is not None:
             close(); current = None
     close()
@@ -9084,10 +9118,36 @@ def _sections_read(brief):
 _READ_FIELDS = ("header", "vocal", "pre", "body", "rows", "ceiling")
 
 
-def _voiced_settings(seed, count=12):
-    """-> [(name, plan)]: `count` settings the automatic draw can choose
-    whose sections a group of voices sings (an ensemble section), drawn with
-    `seed`, each at the first of seeds 1 to 3 that plans."""
+def _pre_rows_by_section(brief):
+    """-> for each section of `brief`, in order, the line-role rows printed
+    between the section before it and its own bracket."""
+    out, rows = [], []
+    for row in brief.splitlines():
+        if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row):
+            out.append(rows)
+            rows = []
+        elif re.match(r"^  L\d+ · ", row) or row == _NO_ROLES_ROW or _ROLES_RULE.match(row):
+            rows.append(row)
+    return out
+
+
+def _scored_rows_by_section(brief):
+    """-> for each section of `brief`, in order, the rows it prints about its
+    scored voices: its own scored rows, its no-scored-voices row, and the
+    song's scored-voices statement where it is the section that says it."""
+    out = []
+    for row in brief.splitlines():
+        if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row):
+            out.append([])
+        elif out and (row.startswith("    Scored ") or row == _NO_VOICES_ROW):
+            out[-1].append(row)
+    return out
+
+
+def _settings_where(seed, count, keep, tag):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose for
+    which `keep(setting)` holds, drawn with `seed` (printed), each at the
+    first of seeds 1 to 3 that plans."""
     import subprocess
     from pathlib import Path
     form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
@@ -9096,23 +9156,38 @@ def _voiced_settings(seed, count=12):
          ("const { automaticFormCandidates } = await import(process.argv[1]);"
           "console.log(JSON.stringify(await automaticFormCandidates({})));"),
          form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
-    settings = sorted((c for c in json.loads(listed)
-                       if any(s.get("vocalDuty") == "ensemble" for s in c.get("sections", ()))),
+    settings = sorted((c for c in json.loads(listed) if keep(c)),
                       key=lambda c: json.dumps(c, sort_keys=True))
     rng = random.Random(seed)
     drawn = sorted(rng.sample(range(len(settings)), min(count, len(settings))))
-    print(f"\n  voiced settings: seed {seed} drew {drawn} of {len(settings)}")
+    print(f"\n  {tag} settings: seed {seed} drew {drawn} of {len(settings)}")
     plans = []
     for k in drawn:
         c = settings[k]
         for s in (1, 2, 3):
             try:
-                plans.append((f"{c['id']} variant {c.get('variant', 0)} voiced {k} seed {s}",
+                plans.append((f"{c['id']} variant {c.get('variant', 0)} {tag} {k} seed {s}",
                               make_plan(s, song_form=c)))
                 break
             except PLN.PlanRefused:
                 continue
     return plans
+
+
+def _voiced_settings(seed, count=12):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose
+    whose sections a group of voices sings (an ensemble section), drawn with
+    `seed`, each at the first of seeds 1 to 3 that plans."""
+    return _settings_where(seed, count, lambda c: any(
+        s.get("vocalDuty") == "ensemble" for s in c.get("sections", ())), "voiced")
+
+
+def _turned_settings(seed, count=12):
+    """-> [(name, plan)]: `count` settings the automatic draw can choose
+    that give their lines turns (a call and its reply), drawn with `seed`,
+    each at the first of seeds 1 to 3 that plans."""
+    return _settings_where(seed, count, lambda c: any(
+        "linePaths" in s for s in c.get("sections", ())), "turned")
 
 
 def _one_character_changed(row):
@@ -9137,7 +9212,8 @@ class EachSectionReadsBackWhole(unittest.TestCase):
     SEED = 20261130
 
     def _population(self):
-        return _brief_population(self.SEED) + _voiced_settings(self.SEED)
+        return (_brief_population(self.SEED) + _voiced_settings(self.SEED)
+                + _turned_settings(self.SEED))
 
     def _read_back(self, name, brief, recs):
         got = _sections_read(brief)
@@ -9157,7 +9233,7 @@ class EachSectionReadsBackWhole(unittest.TestCase):
                         said[kind] = said.get(kind, 0) + 1
         print(f"  {natives} native plans; rows named, not printed, by kind: {said}")
         for kind in ("section", "body", "rows", "vocal", "catalog", "ceiling",
-                     "voices stated", "voices"):
+                     "voices stated", "voices", "turns"):
             self.assertGreater(said.get(kind, 0), 0, kind)
 
     def test_a_row_that_differs_from_its_kinds_first_prints_in_full(self):
@@ -9197,12 +9273,111 @@ class EachSectionReadsBackWhole(unittest.TestCase):
         for kind in ("vocal", "catalog", "ceiling"):
             self.assertGreater(changed.get(kind, 0), 0, kind)
 
+    def test_a_role_that_differs_prints_its_sections_rows(self):
+        """Line roles are said once per kind: a later section whose roles
+        repeat its kind's, place for place, prints no role row. In the last
+        such section one line's role is changed to another role of the song,
+        one line loses its role, or every line does. That section then prints
+        its own role rows, the changed one among them, or says it has none,
+        and the brief still reads back exactly."""
+        changed = {}
+        for name, p in self._population():
+            got = _sections_read(p["writer_brief"])
+            at = [k for k, g in enumerate(got) if "turns" in g["said"]]
+            if not at:
+                continue
+            k = at[-1]
+            for change in ("turn", "one", "every"):
+                q = copy.deepcopy(p)
+                sec = q["sections"][k]["name"]
+                slots = [s for s in q["line_slots"]
+                         if s["section"] == sec and "divisionPath" in s]
+                slot = slots[-1]
+                if change == "turn":
+                    turns = sorted({s["divisionPath"][-1]["role"] for s in q["line_slots"]
+                                    if "divisionPath" in s})
+                    mine = slot["divisionPath"][-1]["role"]
+                    other = [r for r in turns if r != mine]
+                    if not other:
+                        continue
+                    slot["divisionPath"][-1]["role"] = other[0]
+                    want = f"  L{slot['line']} · {other[0]}"
+                elif change == "one":
+                    if len(slots) < 2:
+                        continue
+                    del slot["divisionPath"]
+                    want = f"  L{slots[0]['line']} · {slots[0]['divisionPath'][-1]['role']}"
+                else:
+                    for s in slots:
+                        del s["divisionPath"]
+                    want = None
+                recs = PLN.brief_sections(q)
+                with self.subTest(plan=name, change=change, section=k + 1):
+                    brief = PLN.writer_brief(q)
+                    back = self._read_back(name, brief, recs)
+                    self.assertNotIn("turns", back[k]["said"])
+                    if want is None:
+                        # With no rule left for its kind (it was the only
+                        # repeat), the section prints nothing, as the long
+                        # brief does; with one, it says it has none.
+                        label = back[k]["header"][1:].split(" — ")[0]
+                        ruled = any(_ROLES_RULE.match(r) and _ROLES_RULE.match(r).group(1) == label
+                                    for r in brief.splitlines())
+                        want = [_NO_ROLES_ROW] if ruled else []
+                        self.assertEqual(_pre_rows_by_section(brief)[k], want)
+                        change += " (ruled)" if ruled else " (no rule left)"
+                    else:
+                        self.assertIn(want, brief.splitlines())
+                    changed[change] = changed.get(change, 0) + 1
+        print(f"  line roles changed and printed in full: {changed}")
+        self.assertEqual(set(changed), {"turn", "one", "every (ruled)", "every (no rule left)"})
+
+    def test_roles_that_repeat_their_kinds_print_no_row(self):
+        """A later section whose line roles are its kind's first's, place for
+        place, prints no row about them: between the section before it and
+        its own bracket there is no role row."""
+        silent = 0
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            got = _sections_read(p["writer_brief"])
+            printed = _pre_rows_by_section(p["writer_brief"])
+            for k, g in enumerate(got):
+                if "turns" in g["said"]:
+                    with self.subTest(plan=name, section=k + 1):
+                        self.assertEqual(printed[k], [])
+                        self.assertTrue(recs[k]["turns"])
+                    silent += 1
+        print(f"  later sections whose line roles repeat their kind's: {silent}")
+        self.assertGreater(silent, 0)
+
+    def test_voices_that_follow_the_song_rule_print_no_row(self):
+        """Scored voices are said once for the song, and a later section
+        whose voices follow that rule exactly (the same voices, in the same
+        order, each at the rule's multiple) prints no row about them at all:
+        a row prints only where a section differs."""
+        silent = 0
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            first = next((k for k, r in enumerate(recs) if r["voices"]), None)
+            if first is None:
+                continue
+            scored = _scored_rows_by_section(p["writer_brief"])
+            for k in range(first + 1, len(recs)):
+                if recs[k]["voices"] == recs[first]["voices"]:
+                    with self.subTest(plan=name, section=k + 1):
+                        self.assertEqual(scored[k], [])
+                    silent += 1
+        print(f"  later sections whose voices follow the song's rule: {silent}")
+        self.assertGreater(silent, 0)
+
     def test_a_voice_that_differs_prints_its_own_rows(self):
-        """In the last section that names its voices by the song's rule, one
-        voice is changed: its last sounded pitch moved by one hertz (its
-        first still at the rule's multiple, the rest no longer), or every
-        pitch of it at a multiple the rule does not give. Its rows then print
-        in full, and the brief still reads back exactly."""
+        """In the last section whose voices follow the song's rule, the
+        voices are changed: one voice's last sounded pitch moved by one hertz
+        (its first still at the rule's multiple, the rest no longer), every
+        pitch of one voice at a multiple the rule does not give, the last
+        voice dropped, or every voice dropped. The section then prints its
+        own scored rows, or says it has none, and the brief still reads
+        back exactly."""
         changed = {}
         for name, p in self._population():
             got = _sections_read(p["writer_brief"])
@@ -9210,31 +9385,38 @@ class EachSectionReadsBackWhole(unittest.TestCase):
             if not at:
                 continue
             k = at[-1]
-            for change in ("pitch", "multiple"):
+            for change in ("pitch", "multiple", "dropped", "none"):
                 q = copy.deepcopy(p)
-                parts = q["sections"][k]["section_parts"]
-                whole = q["sections"][k]["section_melody"]["notes"]
+                sec = q["sections"][k]
+                parts = sec["section_parts"]
+                whole = sec["section_melody"]["notes"]
                 notes = parts[-1]["melody"]["notes"]
                 if change == "pitch":
                     sounded = [j for j, n in enumerate(notes) if n["pitch_hz"] is not None]
                     if len(sounded) < 2:
                         continue
                     notes[sounded[-1]]["pitch_hz"] += 1
-                else:
+                elif change == "multiple":
                     for n, w in zip(notes, whole):
                         if w["pitch_hz"] is not None:
                             n["pitch_hz"] = w["pitch_hz"] * 2.5
+                elif change == "dropped":
+                    if len(parts) < 2:
+                        continue
+                    parts.pop()
+                else:
+                    del sec["section_parts"]
                 recs = PLN.brief_sections(q)
                 with self.subTest(plan=name, change=change, section=k + 1):
                     brief = PLN.writer_brief(q)
                     back = self._read_back(name, brief, recs)
                     self.assertNotIn("voices", back[k]["said"])
                     scored = [r for r in recs[k]["body"] if r.startswith("    Scored voice ")]
-                    for row in scored:
-                        self.assertIn(row, brief.splitlines())
+                    self.assertEqual(_scored_rows_by_section(brief)[k],
+                                     scored or [_NO_VOICES_ROW])
                     changed[change] = changed.get(change, 0) + 1
         print(f"  voices changed and printed in full: {changed}")
-        self.assertEqual(set(changed), {"pitch", "multiple"})
+        self.assertEqual(set(changed), {"pitch", "multiple", "dropped", "none"})
 
 
 class IncrementalRepetitionRule(unittest.TestCase):

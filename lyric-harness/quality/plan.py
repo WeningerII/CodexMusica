@@ -8246,7 +8246,9 @@ def brief_sections(plan):
     - "catalog": its catalog section row (the last of "body"), or None;
     - "voices": [(performer, multiple)] when every scored voice sings the
       whole-section score at one multiple of each pitch (`_voice_multiples`),
-      else None.
+      else None;
+    - "turns": each line's role as (its place in the section, counted from
+      the section's first line, role), for the lines "pre" names.
 
     ONE builder for those rows (2026-11-30, Refs #913), so the brief and
     the tests that hold its said-once rows exact read the same rows."""
@@ -8257,13 +8259,14 @@ def brief_sections(plan):
         division = ([(mark["unit"], mark["address"].rsplit("[", 1)[1][:-1],
                       mark.get("role")) for mark in sec["divisionPath"]]
                     if "divisionPath" in sec else None)
-        pre = []
+        pre, turns = [], []
         vocal = ("  Assigned vocal parts: " + ", ".join(sec["performers"])
                  if "performers" in sec else None)
-        for slot in slots:
+        for place, slot in enumerate(slots, 1):
             if "divisionPath" in slot:
                 turn = slot["divisionPath"][-1]["role"]
                 pre.append(f"  L{slot['line']} · {turn}")
+                turns.append((place, turn))
         body = []
         if "accompaniment" in sec:
             figure = sec["accompaniment"]["figures"][0]
@@ -8344,7 +8347,8 @@ def brief_sections(plan):
                         "header": section_header(sec, slots),
                         "division": division, "vocal": vocal, "pre": pre,
                         "body": body, "rows": rows, "ceiling": ceiling,
-                        "catalog": catalog, "voices": _voice_multiples(sec)})
+                        "catalog": catalog, "voices": _voice_multiples(sec),
+                        "turns": tuple(turns)})
     return records
 
 
@@ -8469,23 +8473,44 @@ def writer_brief(plan):
     # ("Assigned vocal parts, catalog section and syllable ceiling: as in the
     # 1st VERSE above"); a row that differs prints in full. Scored voices
     # that sing the whole-section score at one multiple of each pitch are
-    # said once for the song, in the first section that has them, and each
-    # later section with voices that follow that rule names them in one row.
+    # said once for the song, in the first section that has them; a later
+    # section with a whole-section score whose voices follow that rule
+    # exactly (the same voices, in order, at the same multiples) prints no
+    # row about them, one whose voices differ prints its own scored rows,
+    # and one with none says so. Line roles are said once per kind: the
+    # first section of a name whose roles a later one of that name repeats
+    # place for place (counted from each section's first line) says that
+    # every later one has them, a later one that repeats them prints no
+    # role row, one that differs prints its own, and one with none says so.
     body_first, timing_first, label_seen, said, first_of = {}, {}, {}, {}, {}
+    turn_rule = {}
     voice_rule = None
     sections = brief_sections(plan)
     divisions = score_division_rows([s["division"] for s in sections])
-    for s, division in zip(sections, divisions):
+    for at, (s, division) in enumerate(zip(sections, divisions)):
         if division:
             out.append(division)
         label = s["label"]
         label_seen[label] = label_seen.get(label, 0) + 1
         here = (label, label_seen[label])
         body, rows, ceiling = s["body"], s["rows"], s["ceiling"]
+        pre = s["pre"]
+        if label in turn_rule:
+            if s["turns"] == turn_rule[label]:
+                pre = []
+            elif not s["turns"]:
+                pre = ["  Line roles: none"]
+        elif s["turns"] and any(later["label"] == label and later["turns"] == s["turns"]
+                                for later in sections[at + 1:]):
+            turn_rule[label] = s["turns"]
+            pre = pre + [f"  Every later {label} has these line roles too: its first "
+                         f"line has the role of this section's first line, its second "
+                         f"the second's, and so on, unless that {label} prints its "
+                         f"own role rows or says it has none."]
         whole = tuple(body + rows + ceiling)
         first = said.setdefault((s["header"], s["vocal"], whole), here)
         if first != here:
-            out.extend(s["pre"])
+            out.extend(pre)
             out.append(f"  {_ordinal(here[1])} {label}: as in the "
                        f"{_ordinal(first[1])} {label} above")
             continue
@@ -8502,39 +8527,37 @@ def writer_brief(plan):
                 same.append("syllable ceiling")
         if s["vocal"] and "assigned vocal parts" not in same:
             out.append(s["vocal"])
-        out.extend(s["pre"])
+        out.extend(pre)
         out.append("  " + s["header"])
         if folded:
             out.append(f"    as in the {_ordinal(first[1])} {first[0]} above")
         else:
             voices = s["voices"]
-            follows = voices and (voice_rule is None or all(
-                voice_rule.get(p) == m for p, m in voices))
-            names = _and([p for p, _m in voices]) if follows else ""
+            follows = bool(voices) and voice_rule in (None, voices)
+            scored = any(r.startswith("    Scored ") for r in body)
             stated = False
             for row in body:
                 if "catalog section" in same and row == s["catalog"]:
                     continue
                 if follows and row.startswith("    Scored voice "):
-                    if not stated:
-                        if voice_rule is None:
-                            voice_rule = dict(voices)
-                            out.append(
-                                f"    Scored voices {names}: this section's "
-                                f"whole-section score, note for note, with each "
-                                f"pitch multiplied by "
-                                + _and([f"{multiple_text(m)} for {p}"
-                                        for p, m in voices])
-                                + ". A later section's row that names its scored "
-                                "voices this way means the same of its own "
-                                "whole-section score.")
-                        else:
-                            out.append(f"    Scored voices {names}: this section's "
-                                       f"whole-section score, each pitch multiplied "
-                                       f"as in the first scored-voices row above.")
-                        stated = True
+                    if voice_rule is None:
+                        voice_rule = voices
+                        out.append(
+                            f"    Scored voices {_and([p for p, _m in voices])}: "
+                            f"this section's whole-section score, note for note, "
+                            f"with each pitch multiplied by "
+                            + _and([f"{multiple_text(m)} for {p}" for p, m in voices])
+                            + ". Every later section with a whole-section score has "
+                            "these scored voices, each made the same way from that "
+                            "section's own whole-section score, unless the section "
+                            "prints scored rows of its own or says it has no scored "
+                            "voices.")
                     continue
                 out.append(row)
+                if (voice_rule is not None and not scored and not stated
+                        and row.startswith("    Whole-section score for ")):
+                    out.append("    No scored voices in this section.")
+                    stated = True
             first = timing_first.setdefault(tuple(rows), here)
             if not rows or first == here:
                 out.extend(rows)
