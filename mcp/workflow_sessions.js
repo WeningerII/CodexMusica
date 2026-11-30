@@ -759,7 +759,7 @@ export class WorkflowSessions {
         "The lyric engine changed after this session was recorded, so the session cannot continue. What it recorded was judged by the earlier engine and is not carried into this one, but nothing it holds is lost. Call lyric_revise with this session_id and recover_only: true: it returns the lines and answers of the session's revision, or says that no revision has run. " +
           (session.task.phase === 'edit'
             ? 'Then call begin_lyrics with phase edit for a new session, and check the lines there with lyric_recover and lyric_check.'
-            : 'Then call begin_lyrics for a new session, plan the song again there (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.')
+            : 'Then call begin_lyrics for a new session, plan the song again there with lines set to the number of lines you keep (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.')
       );
     }
   }

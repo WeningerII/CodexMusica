@@ -1113,7 +1113,7 @@ test('a session an engine change stopped says so in plain words and names calls 
   const { store } = storeFor(t);
   const STOPPED =
     "CONTINUATION_MIGRATION_REQUIRED: The lyric engine changed after this session was recorded, so the session cannot continue. What it recorded was judged by the earlier engine and is not carried into this one, but nothing it holds is lost. Call lyric_revise with this session_id and recover_only: true: it returns the lines and answers of the session's revision, or says that no revision has run.";
-  const CREATE = `${STOPPED} Then call begin_lyrics for a new session, plan the song again there (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.`;
+  const CREATE = `${STOPPED} Then call begin_lyrics for a new session, plan the song again there with lines set to the number of lines you keep (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.`;
   const EDIT = `${STOPPED} Then call begin_lyrics with phase edit for a new session, and check the lines there with lyric_recover and lyric_check.`;
   const kept = ['kept line one', 'kept line two'];
   const journal = {
@@ -1134,10 +1134,12 @@ test('a session an engine change stopped says so in plain words and names calls 
       if (recovery) session.recovery = recovery;
     });
   let executions = 0;
+  const ran = [];
   const sessions = new WorkflowSessions({
     store,
-    execute: async (session) => {
+    execute: async (session, name, args) => {
       executions++;
+      ran.push([name, args]);
       return { session, result: { content: [] } };
     },
   });
@@ -1170,12 +1172,18 @@ test('a session an engine change stopped says so in plain words and names calls 
   );
   assert.equal(executions, 0, 'nothing ran in a stopped session');
   // The way on, as each sentence names it: a new session takes the first call.
+  // The new song is planned at the length of the lines kept, as its sentence
+  // says: a sweep left to draw its own length plans a song lyric_grade would
+  // refuse those lines for, by their count.
   const again = sessions.open('lyrics');
   const swept = sessions.submit(again.session_id, 'lyrics', 'lyric_sweep', {
     seed_from: 1,
     count: 1,
+    lines: kept.length,
   });
   await sessions.wait(swept.operation_id);
+  assert.equal(ran[0][0], 'lyric_sweep');
+  assert.equal(ran[0][1].lines, kept.length, 'the sweep ran at the kept length');
   const supplied = sessions.open('lyrics', { phase: 'edit' });
   const read = sessions.submit(supplied.session_id, 'lyrics', 'lyric_recover', {
     draft_text: kept.join('\n'),

@@ -17,8 +17,10 @@ is kept (the owner's ruling of 29 Nov 2026). Its message is rewritten, once for 
   planned song, or `lyric_check` for supplied lyrics. A run saved under another version of
   the connector gets the same route in its own sentence.
 - **A session** (`mcp/workflow_sessions.js`): the same, addressed by `session_id`, and it says
-  how to start again in a new session: plan the song again and grade the lines for a new
-  song, or `lyric_recover` and `lyric_check` for supplied lyrics. A session with no revision
+  how to start again in a new session: plan the song again with `lines` set to the number of
+  lines kept and grade the lines against that plan, for a new song, or `lyric_recover` and
+  `lyric_check` for supplied lyrics. (A song planned at a length the sweep drew for itself
+  would have `lyric_grade` refuse the kept lines by their count.) A session with no revision
   is told the export will say so.
 - **One interrupted operation whose saved progress another engine wrote**, in a session the
   running engine recorded: only that operation stops. Its sentence says so and names the
