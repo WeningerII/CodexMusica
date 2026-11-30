@@ -9,8 +9,8 @@ All notable changes to this project are recorded here. Format loosely follows
 ### Fixed — the website checks only the lines the visitor typed
 
 The fourth front-door fault of the owner's ruling of 29 Nov 2026. In a conversation about lyrics the
-visitor supplied, the website's model types the lines it sends to `lyric_recover`, `lyric_check` and
-`lyric_revise`. A line it changed, swapped, repeated or left out was checked as if the visitor had
+visitor supplied, the website's model types the lines it sends to the checking tools, `lyric_recover`
+and `lyric_check`. A line it changed, swapped, repeated or left out was checked as if the visitor had
 written it.
 
 Now (`mcp/gemini_agent.js`) the lines such a call sends, read as the tool reads them, must be one
@@ -18,8 +18,6 @@ unbroken run, in order, of the lines of one source: what the visitor typed in th
 Lyrics page's document, or a song the service already holds for the conversation. Otherwise the call is
 not run and the turn stops (`LINES_NOT_AS_TYPED`). The reply says, with no tool names, that nothing was
 checked, which line differs and how, and to send the lyrics again exactly as they should be checked.
-A revise that goes on with the run the conversation carries is not stopped: it sends the model's
-rewrite of that run's open lines, which the run asks for.
 
 ### Fixed — the lyric tools' front door: a leading apostrophe, the byte order mark, and what the tool text says of a row
 

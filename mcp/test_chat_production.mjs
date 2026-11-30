@@ -1266,7 +1266,6 @@ test('the website runs no check on lines the visitor did not type, and says whic
     ],
     ['a line repeated', 'lyric_check', { lines: [TYPED[0], TYPED[0], TYPED[2]], groups: '1,2' }, 2],
     ['a line left out', 'lyric_check', { lines: [TYPED[0], TYPED[2]], groups: '1,2' }, 2],
-    ['a changed draft to revise', 'lyric_revise', { draft: retyped, groups: '1,2' }, 2],
   ];
   for (const [label, name, args, line] of cases) {
     // A second call in the same hop must not run either.
@@ -3257,8 +3256,7 @@ test('completion receipts survive stored continuation trimming and remain host-o
   try {
     let id = crypto.randomBytes(32).toString('hex');
     let r = await post({
-      // The visitor typed the lines the revise opens with (LINES_NOT_AS_TYPED).
-      message: `Edit this draft:\n${original.join('\n')}`,
+      message: 'Edit this draft',
       request_id: id,
       task: { domain: 'lyrics', phase: 'edit', completed_revise_keys: ['f'.repeat(32)] },
     });

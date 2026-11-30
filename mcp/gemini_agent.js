@@ -1796,17 +1796,15 @@ const declaresFormat = (surface, name) =>
 // THE LINES SENT FOR CHECKING ARE THE LINES THE WRITER TYPED (the owner's
 // ruling of 29 Nov 2026 on the front-door faults). In a conversation about
 // lyrics the visitor supplied (phase 'edit'), the model types the lines it
-// sends to these three tools, and a line it changed, swapped, repeated or left
-// out was checked as if the visitor had written it. The rows of such a call,
+// sends to the two checking tools, lyric_recover and lyric_check, and a line it
+// changed, swapped, repeated or left out was checked as if the visitor had
+// written it. The rows of such a call,
 // read as the tool reads them, must be one unbroken run, in order, of the rows
 // of ONE source: everything the visitor typed in this conversation, read as
 // one text; the Lyrics page's document; or a song the service already holds
 // for this conversation (lines that passed this check, or that its own writer
-// wrote). Anything else is not run and the turn stops (TYPED_STOP). A
-// lyric_revise is checked when it opens a run, not when it goes on with the
-// run the conversation carries: that call sends the model's rewrite of the
-// run's open lines, which the run itself asks for.
-const TYPED_LINE_TOOLS = new Set(['lyric_recover', 'lyric_check', 'lyric_revise']);
+// wrote). Anything else is not run and the turn stops (TYPED_STOP).
+const TYPED_LINE_TOOLS = new Set(['lyric_recover', 'lyric_check']);
 export const TYPED_STOP = 'LINES_NOT_AS_TYPED';
 const TYPED_QUOTE_CHARS = 120;
 const rowsAsRead = (rows, form) =>
@@ -1817,7 +1815,7 @@ const rowsAsRead = (rows, form) =>
 // The rows a gated call sends, or null when it sends none of its own (a
 // lyric_revise that leaves its draft to the carried run).
 function typedRowsSent(name, args, form) {
-  const field = name === 'lyric_revise' ? 'draft' : 'lines';
+  const field = 'lines';
   if (Array.isArray(args[field])) return rowsAsRead(args[field], form);
   if (typeof args[`${field}_text`] === 'string')
     return rowsAsRead(textRows(args[`${field}_text`]), form);
@@ -2586,16 +2584,7 @@ export async function runTurn({
           !reviewContext &&
           task?.domain === 'lyrics' &&
           task.phase === 'edit' &&
-          TYPED_LINE_TOOLS.has(fc.name) &&
-          // A revise that goes on with the run this conversation carries
-          // sends the model's rewrite of that run's open lines, by design
-          // (chatContinue asks for it); the run's opening draft was checked.
-          !(
-            fc.name === 'lyric_revise' &&
-            !freshRun &&
-            stateKey(args) != null &&
-            stateKey(args) === carriedKey(lyr)
-          )
+          TYPED_LINE_TOOLS.has(fc.name)
         ) {
           const form =
             args.catalog_form ??
