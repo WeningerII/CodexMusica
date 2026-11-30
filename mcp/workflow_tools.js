@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer, guardEditKeys } from './tools.js';
 import { runtimeAssets } from './runtime_assets.js';
-import { requestContext } from './execution_context.js';
+import { requestContext, EXPECTED_PLAN_META } from './execution_context.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { TOOL_SCHEMAS } from './schemas.js';
@@ -228,19 +228,31 @@ const SESSION_PARAMETERS = {
     'true starts a new run on the draft you send, setting aside any run the session holds (for a new song, grade that draft first).',
 };
 
+// What a host sends BESIDE a raw call goes on with it, and only this: the hash
+// of the plan a revise is checked against (execution_context.js). A raw call
+// here and one on the lyrics endpoint are then checked alike.
+function hostMeta(extra) {
+  const expected = extra?._meta?.[EXPECTED_PLAN_META];
+  return typeof expected === 'string' ? { [EXPECTED_PLAN_META]: expected } : undefined;
+}
+
 // Compatibility dispatch invokes the same tool engine with the caller's original
 // state. It does not manufacture create-phase receipts or reinterpret old runs.
-async function rawCall(name, args) {
+async function rawCall(name, args, meta) {
   const server = buildServer();
   const client = new Client({ name: 'codex-musica-compatibility', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   try {
     await server.connect(a);
     await client.connect(b);
-    return await client.callTool({ name, arguments: args }, undefined, {
-      timeout: 630000,
-      signal: requestContext()?.signal,
-    });
+    return await client.callTool(
+      { name, arguments: args, ...(meta ? { _meta: meta } : {}) },
+      undefined,
+      {
+        timeout: 630000,
+        signal: requestContext()?.signal,
+      }
+    );
   } finally {
     await client.close();
     await server.close();
@@ -271,9 +283,9 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
     { instructions }
   );
   const register = (name, config, handler) =>
-    server.registerTool(name, config, async (args) => {
+    server.registerTool(name, config, async (args, extra) => {
       try {
-        return await handler(args);
+        return await handler(args, extra);
       } catch (error) {
         // An id the refusal needs (see fail() in workflow_sessions.js) rides in
         // a JSON block after the text, never in the text itself. It holds no
@@ -496,7 +508,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
           openWorldHint: false,
         },
       },
-      async ({ session_id, ...args }) => {
+      async ({ session_id, ...args }, extra) => {
         if (compatibility && session_id) {
           // A refusal names the field it refuses, so a caller mirroring the
           // published schema can tell which of its arguments to drop.
@@ -513,7 +525,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
             throw new Error(
               'Pass the latest session_id (start_recipe returns one), or the caller-managed workspace.'
             );
-          return rawCall(tool.name, args);
+          return rawCall(tool.name, args, hostMeta(extra));
         }
         if (taskDomain === 'recipe') return recipeCall(tool.name, session_id, args);
         if (tool.name === 'lyric_revise' && args.recover_only) {

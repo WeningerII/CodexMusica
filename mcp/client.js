@@ -6,6 +6,8 @@ import { assertToolTask, instructionsForTask, taskDomain } from './task_contract
 import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
+  expectedPlanMeta,
+  planChangedResult,
   sameDeclaration,
   recordCreation,
   withNextCall,
@@ -172,10 +174,24 @@ export async function connectConnector({
         }
         inFlight = true;
         try {
-          const result = await client.callTool({ name, arguments: args }, undefined, {
-            timeout: TOOL_BUDGET_MS + TOOL_DELIVERY_MARGIN_MS,
-            ...options,
-          });
+          // A new song's revise goes with the recorded plan's hash beside it:
+          // the tool builds the seed's plan again and refuses, before its
+          // loop runs, when a planner changed since has made it another plan.
+          const planMeta = expectedPlanMeta(workflowTask, name, args);
+          const result = await client.callTool(
+            { name, arguments: args, ...(planMeta ? { _meta: planMeta } : {}) },
+            undefined,
+            {
+              timeout: TOOL_BUDGET_MS + TOOL_DELIVERY_MARGIN_MS,
+              ...options,
+            }
+          );
+          // That refusal is recorded (the plan is stale, and nothing graded
+          // or started under it stands) and answered as the gate answers
+          // every later call: the way on is a new plan. It is returned, not
+          // thrown: the receipts changed, and a host keeps this snapshot.
+          const planChange = planChangedResult(workflowTask, name, args, result, continuation);
+          if (planChange) return planChange;
           let verdict = null;
           for (const block of result.content || []) {
             if (block.type !== 'text') continue;
