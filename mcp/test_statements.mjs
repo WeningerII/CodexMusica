@@ -1883,3 +1883,50 @@ test(
     assert.equal(taskOf(id).workflow.sweeps[0].args.form, form);
   }
 );
+
+test('the instructions say what a section said in one row of the brief is', async () => {
+  // 2026-11-30 (the owner's answer of 29 Nov; Refs #913). A section the same
+  // as an earlier one of its name, its bracket and every row under it, is one
+  // row of the plan's brief that names that section (the planner's
+  // RepeatedSectionSaidOnce and EachSectionReadsBackWhole tests prove the
+  // rows). A caller told that every section of the brief sits under its own
+  // bracket header would miss the sections said that way.
+  for (const kitchen of [false, true]) {
+    const text = lyricInstructions({ kitchen });
+    const at = text.indexOf("lyric_plan's first block");
+    assert.ok(at >= 0, 'the instructions describe the plan result');
+    const said = text.slice(at, text.indexOf('. For ', at) + 1);
+    assert.match(
+      said,
+      /a section the same as an earlier one of its name, bracket and every row, is one row that names that section/,
+      said
+    );
+    // AMENDED 2026-11-30 (the owner's ruling on #913): a later section's
+    // bracket that is the first of its name's is named in its own row, and
+    // the first section of a name can say every later one has its rows.
+    assert.match(
+      said,
+      /a later section whose bracket is the first of its name's says so in its own row instead of printing it/,
+      said
+    );
+    assert.match(
+      said,
+      /a later section that prints none of the rows the first of its name says every later one has, has those rows/,
+      said
+    );
+  }
+  const { client, close } = await rawClient();
+  const plan = (await client.listTools()).tools.find((t) => t.name === 'lyric_plan').description;
+  await close();
+  assert.match(
+    plan,
+    /A row that names an earlier section stands for that section's bracket header and every row under it/
+  );
+  // AMENDED 2026-11-30 (the owner's ruling on #913).
+  for (const sentence of [
+    /A section's own row that names only the bracket, or the bracket and score label, of the first section of its name stands for those, and its own rows follow it/,
+    /Where the first section of a name says every later one has its rows, a later one that prints none of them has those rows/,
+    /In the report, a row that names sections the same as another stands for that one's row, for each of them/,
+  ])
+    assert.match(plan, sentence);
+});

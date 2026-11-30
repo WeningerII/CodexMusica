@@ -8387,16 +8387,41 @@ if (!runs('offline') || PART === null) {
           'the report still ends before the CLI apparatus'
         );
 
-        // The bracket header rows ARE the shape, and their line counts must sum
-        // to the declared total -- an invariant of the report rather than a
+        // The section rows ARE the shape, and their line counts must sum to
+        // the declared total -- an invariant of the report rather than a
         // remembered section list, so a planner that re-derives its patterns
-        // still has to satisfy it.
-        const headers = [...planReport.matchAll(/\[([A-Z_]+) — (\d+) lines? — /g)];
+        // still has to satisfy it. REPINNED 2026-11-30 (the owner's answer of
+        // 29 Nov; Refs #913; measured): ~~the bracket header rows alone~~ a
+        // section the same as an earlier one of its name, bracket and every
+        // row, is one row naming that section, and its lines are that
+        // section's count. AMENDED the same day (the owner's ruling on #913):
+        // a later section whose bracket is its kind's first's names that
+        // bracket in its own row ("2nd VERSE, bracket as the 1st VERSE's"),
+        // and its lines are that first section's count.
+        const sectionRows = [
+          ...planReport.matchAll(
+            /^\s*(?:\[([A-Z_]+) — (\d+) lines? — |(\d+)(?:st|nd|rd|th) ([A-Z_]+): as in the (\d+)(?:st|nd|rd|th) \4 above$|(\d+)(?:st|nd|rd|th) ([A-Z_]+), bracket (?:and score label )?as the 1st \7's)/gm
+          ),
+        ];
+        // The bracket rows among them; the first section always prints its own.
+        const headers = sectionRows.filter((r) => r[1]);
         assert.ok(headers.length > 0, 'the plan brief carries bracket section headers');
+        const linesOf = {};
+        const counted = sectionRows.map((r) => {
+          const label = r[1] ?? r[4] ?? r[7];
+          const n = r[1]
+            ? Number(r[2])
+            : r[4]
+              ? linesOf[label]?.[Number(r[5]) - 1]
+              : linesOf[label]?.[0];
+          assert.ok(n !== undefined, `${r[0].trim()} names a section printed above it`);
+          (linesOf[label] ??= []).push(n);
+          return n;
+        });
         assert.equal(
-          headers.reduce((t, h) => t + Number(h[2]), 0),
+          counted.reduce((t, n) => t + n, 0),
           nLines,
-          'the section headers account for every declared line'
+          'the section rows account for every declared line'
         );
 
         // RETURNS is the plan's own verbatim-return declaration. `(none)` is an

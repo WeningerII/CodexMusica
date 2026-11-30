@@ -86,7 +86,7 @@ class CatalogPlannerTests(unittest.TestCase):
                 ["node", str(script), "create", form_id], input=json.dumps({"counts": counts}),
                 capture_output=True, text=True).stdout)
 
-        named_later = pulses_named = whole_named = 0
+        named_later = pulses_named = whole_named = taken_by_rule = 0
         for form in forms:
             # A form that needs repeat counts gets each at its least.
             made = create(form["id"], {})
@@ -99,11 +99,31 @@ class CatalogPlannerTests(unittest.TestCase):
             except plan.SeedRefused:
                 continue
             lines = built["writer_brief"].splitlines()
-            brackets = [i for i, line in enumerate(lines)
-                        if re.match(r"^  \[[A-Z]", line) and line.endswith("]")]
-            self.assertEqual(len(brackets), len(built["sections"]), form["id"])
-            seen, rows_of, beats_of = {}, {}, {}
-            for i, sec in zip(brackets, built["sections"]):
+            # REPINNED 2026-11-30 (the owner's answer of 29 Nov; Refs #913;
+            # measured: a section the same as an earlier one of its name, bracket
+            # and every row, is one row of its own, "2nd VERSE: as in the 1st
+            # VERSE above"): ~~one bracket per section~~ one row per section, its
+            # bracket or that row.
+            said_once = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*): "
+                                   r"as in the (\d+)(?:st|nd|rd|th) \2 above$")
+            # AMENDED the same day (the owner's ruling on #913): or the row
+            # naming its kind's first section's bracket, with or without its
+            # score label ("2nd VERSE, bracket as the 1st VERSE's").
+            named_bracket = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket "
+                                       r"(?:and score label )?as the 1st \2's(?:: .+)?$")
+            rows = [i for i, line in enumerate(lines)
+                    if (re.match(r"^  \[[A-Z]", line) and line.endswith("]"))
+                    or said_once.match(line) or named_bracket.match(line)]
+            self.assertEqual(len(rows), len(built["sections"]), form["id"])
+            brackets = [i for i in rows if not said_once.match(lines[i])]
+            seen, rows_of, beats_of, key_of, first_lines = {}, {}, {}, {}, {}
+            # The kinds whose first section says every later one has its
+            # rows for each line.
+            ruled = {m.group(1) for m in (
+                re.match(r"^    Every later (\S+) has this \1's (.+), unless that \1 "
+                         r"prints its own or says it has none\.$", line) for line in lines)
+                if m and "rows for each line" in m.group(2)}
+            for i, sec in zip(rows, built["sections"]):
                 label = plan.section_label(sec)
                 seen[label] = seen.get(label, 0) + 1
                 here = (label, seen[label])
@@ -117,11 +137,29 @@ class CatalogPlannerTests(unittest.TestCase):
                 ceiling = (int(plan.line_syllable_ceiling(slots[0]["duration"] * built["subdivision"]))
                            if slots else None)
                 key = (json.dumps(own, sort_keys=True), repr(beats), ceiling)
+                # Its rows for each line: every line's beats and syllable ceiling.
+                each = (tuple(repr(plan.line_pulses_and_heads(sec, s)) for s in slots),
+                        tuple(int(plan.line_syllable_ceiling(s["duration"] * built["subdivision"]))
+                              for s in slots))
+                if here[1] == 1:
+                    first_lines[label] = each
+                key_of[here] = key
                 if not slots and not any(own.values()):
                     continue
                 first = rows_of.setdefault(key, here)
                 under = lines[i + 1:i + 2]
                 with self.subTest(form=form["id"], section=sec["name"]):
+                    m = said_once.match(lines[i])
+                    if m:
+                        # Its own name and number, and an earlier section of its
+                        # name with the same rows.
+                        self.assertEqual((m.group(2), int(m.group(1))), here)
+                        named = (label, int(m.group(3)))
+                        self.assertLess(named[1], here[1])
+                        self.assertEqual(key_of[named], key)
+                        whole_named += 1
+                        named_later += named[1] > 1
+                        continue
                     if first != here:
                         self.assertEqual(under, [f"    as in the {plan._ordinal(first[1])} {first[0]} above"])
                         whole_named += 1
@@ -135,6 +173,18 @@ class CatalogPlannerTests(unittest.TestCase):
                               f"{seen_beats[0]} above")
                     shown = lines[i + 1:brackets[brackets.index(i) + 1]
                                   if i != brackets[-1] else len(lines)]
+                    # REPINNED 2026-11-30 (the owner's ruling on #913, "the two
+                    # pointer rows said once per kind"; measured): a later
+                    # section whose rows for each line, every line's beats and
+                    # syllable ceiling, are its kind's first section's prints
+                    # none of them where that first section prints the rule
+                    # that every later one of its name has them; ~~it always
+                    # named the section it repeats~~ otherwise it still names
+                    # the section whose beats it repeats.
+                    if label in ruled and here[1] > 1 and each == first_lines[label]:
+                        self.assertFalse([r for r in shown if r.startswith("      ")], shown[:6])
+                        taken_by_rule += 1
+                        continue
                     self.assertEqual(expect in shown, seen_beats != here, shown[:6])
                     pulses_named += seen_beats != here
         # The two cases this test is for are present: a section names a later
@@ -143,6 +193,9 @@ class CatalogPlannerTests(unittest.TestCase):
         self.assertGreater(named_later, 0)
         self.assertGreater(pulses_named, 0)
         self.assertGreater(whole_named, named_later)
+        print(f"\n  sections that name another: {whole_named}; name a section for its "
+              f"beats: {pulses_named}; take their rows for each line by their kind's "
+              f"rule: {taken_by_rule}")
 
     def test_multi_voice_scores_use_actual_written_parts(self):
         import json
@@ -162,7 +215,13 @@ class CatalogPlannerTests(unittest.TestCase):
                 rows = _sections(plan.fill_plan(built, words), [{} for _ in words])
                 score = lambda parts: run("grade-observations", sections=parts)["verdict"]
                 self.assertEqual(score(rows), "pass")
-                self.assertIn("Scored voice v2", built["writer_brief"])
+                # REPINNED 2026-11-30 (Refs #913; measured: voices that sing the
+                # whole-section score at one multiple of each pitch are said for
+                # the song, "Scored voices v1, v2 and v3: ... multiplied by 1 for
+                # v1, 1.25 for v2 ..."): ~~"Scored voice v2" row~~ v2 is named
+                # with its written part, in its own row or in that statement.
+                self.assertRegex(built["writer_brief"],
+                                 r"Scored voice v2 at |Scored voices [^:\n]*\bv2\b[^\n]* for v2\b")
                 missing = deepcopy(rows)
                 del missing[0]["sectionParts"]
                 self.assertEqual(score(missing), "unknown")
