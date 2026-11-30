@@ -1,87 +1,81 @@
 #judge	data/song_endword_en.tsv=85283645e989be61d0f05abc09b32c4d	data/song_rhymepair_en.tsv=fb851397681b69c06284e27c158d83f0
-#certification-source	4f36930708d70b0d558aa53c62fceb07db46e7b93167c0027325afbef189297f
+#certification-source	61e4f5fd7b101ae0a480180d5c897cc52f11da01be378fa38305109921f8a4cb
 relation	family	words	classes	chain_hi	certified	chain_lo	witness	examples
-RHYME	IY	347	77	77	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd sí pc hiv kgb suv ac leigh bc cc ip phd mit nbc lsd cdc ce abc mtv ap	we see probably tv key sea maggie li
-RHYME	EY	304	51	51	1	39	they okay ok dna re cia tae ballet yea weigh dj fiancé usa café sensei uk josé renee bouquet andré lingerie olivier faye rené nba jfk fda résumé baa olé chez mba dalai calais ama aaa epa protégé oj	they okay ok dna re cia tae ballet
-RHYME	IY-Z	137	41	41	1	40	disease chinese keys degrees cheese freeze companies jeez louise hercules seize peas portuguese ds cds ruiz ids dvds skis tvs gs ps keyes trapeze vips belize cs sleaze stds ips zs suvs acs ces cvs thís lps reis pcs dcs	please these keys sees cheese freeze companies jeez
-RHYME	UW	233	29	29	1	28	lou to tattoo new through sue ooh canoe fu mchugh oooh rendezvous coup debut eu iq adieu sioux qué deux jus iou bbq ewe yoú cpu tú suu	you to too new through true ooh shoe
+RHYME	IY	347	73	73	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd pc hiv kgb suv ac leigh bc cc ip phd mit nbc lsd cdc ce abc mtv ap prix	we see probably tv key sea maggie li
+RHYME	EY	304	41	41	1	39	they okay ok dna re cia tae ballet yea weigh dj usa sensei uk renee bouquet lingerie olivier faye nba jfk fda baa chez mba dalai calais ama aaa epa oj dk andrzej communiqué parfait kkk rna wy aba	they okay ok dna re cia tae ballet
+RHYME	IY-Z	137	40	40	1	40	disease chinese keys degrees cheese freeze companies jeez louise hercules seize peas portuguese ds cds ruiz ids dvds skis tvs gs ps keyes trapeze vips belize cs sleaze stds ips zs suvs acs ces cvs lps reis pcs dcs tacs	please these keys sees cheese freeze companies jeez
 RHYME	OW	317	27	27	1	27	hello show oh though whoa joe owe ohh ceo au poirot sew ufo beau gogh bordeaux renault hbo margaux arnaud cfo truffaut apropos apo pernod shindou clo	no know oh though whoa joe owe ohh
+RHYME	UW	233	26	26	1	25	lou to tattoo new through sue ooh canoe fu mchugh oooh rendezvous coup debut eu iq adieu sioux deux jus iou bbq ewe cpu suu	you to too new through true ooh shoe
 RHYME	UW-Z	82	22	22	1	22	news whose canoes choose fuse booze cruise blues tattoos cruz hughes hewes hindus twos sous toulouse breakthroughs queues luiz ious chartreuse oohs	news lose shoes choose refuse booze cruise blues
-RHYME	EY-Z	113	21	21	1	21	always raise phase hayes gaze weighs tres entrees andrés surveys très bas sais djs bouquets maize swayze ks cafés claes valets	always raise phase hayes gaze weighs tres entrees
 RHYME	EH-S	72	19	19	0			yes guess less ls gps ss abs irs
+RHYME	EY-Z	113	18	18	0			always raise phase hayes gaze weighs tres entrees
 RHYME	AY	170	17	17	0			my guy hi die high bye eye aye
-RHYME	AA	94	16	16	0			ah ma ahh raw françois awe moi voilà
-RHYME	AO-R	113	16	16	0			for your more door war drawer corps roar
-RHYME	AY-Z	143	15	15	0			guys eyes sighs surprise realize lies disguise analyze
-RHYME	IY-N	165	15	15	0			mean seen scene machine protein greene jeanne bien
-RHYME	EH-R-IY	136	14	14	0			very marry mary jerry bury fairy carrie kari
+RHYME	AO-R	113	15	15	0			for your more door war drawer corps roar
+RHYME	AY-Z	143	14	14	0			guys eyes sighs surprise realize lies disguise analyze
 RHYME	EY-N	136	14	14	0			explain plane champagne campaign wayne ln cocaine reign
+RHYME	IY-N	165	14	14	0			mean seen scene machine protein greene jeanne bien
 RHYME	AO-R-IY	58	13	13	0			story laurie lori corey quarry salvatore lorry maury
 RHYME	AY-ER	51	13	13	0			fire liar higher prior choir buyer dryer meyer
 RHYME	EA-R	111	13	13	0			there their care hair wear claire prayer herr
 RHYME	EH-R-AH-L	16	13	13	0			cheryl darryl daryl sterile peril errol darrell merrill
+RHYME	EH-R-IY	136	13	13	0			very marry mary jerry bury fairy carrie kari
 RHYME	IY-S	40	13	13	0			police piece peace release denise luis reese greece
-RHYME	AA-N	117	12	12	0			on john han antoine yvonne kahn spawn swann
+RHYME	AA	94	12	12	0			ah ma ahh raw françois awe moi arkansas
 RHYME	AA-R	91	12	12	0			are car bizarre pr revoir carr hr bazaar
-RHYME	IY-AH	48	12	12	0			idea maria leah maría libya valkyrie tortilla diarrhoea
 RHYME	IY-K	51	12	12	0			week speak unique zeke chic baek tariq sheik
 RHYME	IY-L	56	12	12	0			feel real neil camille steele automobile emil gilles
 RHYME	OW-Z	104	12	12	0			those knows goes photos owes froze ufos apos
+RHYME	AA-N	117	11	11	0			on john han antoine yvonne kahn spawn swann
 RHYME	EH-M	25	11	11	0			them pm atm condemn fm gm ibm femme
-RHYME	OW-N	107	11	11	0			own alone loan mon cologne sloane sewn ramón
 RHYME	AA-T	64	10	10	0			not caught bought scott yacht astronaut swat lotte
 RHYME	EH-N	55	10	10	0			when again glenn madeleine cheyenne cnn julianne chien
 RHYME	ER	53	10	10	0			her were sir monsieur fur burr liqueur kerr
 RHYME	ER-D	36	10	10	0			heard third occurred transferred absurd password herd stirred
-RHYME	IH-N	70	10	10	0			in been quinn flynn jocelyn lynne therein minh
+RHYME	OW-N	107	10	10	0			own alone loan mon cologne sloane sewn cohn
 RHYME	UW-S	35	10	10	0			use introduce loose juice zeus yous deuce mousse
 RHYME	AA-K	72	9	9	0			rock doc iraq jacques chalk bangkok bach locke
-RHYME	AO-L	82	9	9	0			all paul crawl montreal wormhole cholesterol gaulle kroll
 RHYME	AO-R-D	65	9	9	0			lord board bored reward poured horde gourd floored
 RHYME	AO-R-Z	34	9	9	0			doors wars stores roars dinosaurs drawers fours hors
 RHYME	AY-ER-Z	24	9	9	0			tires liars tyres buyers flyers priors meyers suppliers
 RHYME	AY-L	46	9	9	0			while style aisle heil isle marseille guile niall
 RHYME	EH-R-IY-Z	34	9	9	0			strawberries aires fairies marries mercenaries marys cemeteries buries
-RHYME	EY-D	102	9	9	0			made afraid played weighed aide obeyed suede sauteed
 RHYME	EY-N-Z	45	9	9	0			remains planes veins raines campaigns reigns haynes keynes
 RHYME	EY-T-ER	74	9	9	0			later elevator greater traitor waiter freighter carburetor straighter
 RHYME	IA-R	91	9	9	0			here hear beer shakespeare pier souvenir premiere weir
+RHYME	IH-N	70	9	9	0			in been quinn flynn jocelyn lynne therein minh
 RHYME	IY-D	61	9	9	0			need plead reid siegfried meade rashid concede keyed
 RHYME	IY-M-AH-N	10	9	9	0			demon freeman semen seaman seamen lehman neiman eamon
-RHYME	IY-V	27	9	9	0			leave believe steve receive naive sleeve aviv yves
 RHYME	OW-L-IY	19	9	9	0			holy slowly foley wholly goalie ravioli guacamole rollie
 RHYME	UA-R	47	9	9	0			sure poor tour moore grandeur muir doer coeur
 RHYME	AA-M	33	8	8	0			mom calm bomb vietnam comm salaam palme bohm
 RHYME	AH-N	51	8	8	0			one won run dunn lightman dunne tonne youn
-RHYME	AW	61	8	8	0			now thou ciao frau howe plough são southpaw
+RHYME	AO-L	82	8	8	0			all paul crawl montreal wormhole cholesterol gaulle kroll
 RHYME	AY-D	159	8	8	0			inside died guide clyde dyed eyed eid sighed
 RHYME	EA-R-Z	47	8	8	0			upstairs cares tears prayers theirs millionaires theres ayres
 RHYME	EH-L	134	8	8	0			well hotel michelle miguel michele nfl ul aol
 RHYME	EH-N-IY	18	8	8	0			any jenny jennie antennae leonie jenni yevgeny beni
 RHYME	ER-K	40	8	8	0			work jerk kirk burke turk merc cirque quirke
 RHYME	ER-S-T	19	8	8	0			first worst burst cursed reversed rehearsed hearst coerced
+RHYME	EY-D	102	8	8	0			made afraid played weighed aide obeyed suede sauteed
 RHYME	EY-L-IY	15	8	8	0			daily bailey haley daly hayley israeli kaylie ukulele
-RHYME	EY-T	260	8	8	0			wait great late straight eight fete braithwaite plaît
 RHYME	IH-L-IY	30	8	8	0			really silly lily willie chili chile willi achille
 RHYME	IH-R-IY	16	8	8	0			theory eerie weary siri cheery erie cavaliere wiry
+RHYME	IY-AH	48	8	8	0			idea maria leah libya valkyrie tortilla diarrhoea cassiopeia
 RHYME	IY-N-IY	33	8	8	0			jeannie martini genie teeny sweeney queenie delphine jeanie
 RHYME	IY-T	64	8	8	0			meet eat complete st suite receipt deceit amit
+RHYME	IY-V	27	8	8	0			leave believe steve receive naive sleeve aviv yves
 RHYME	UW-IY	17	8	8	0			dewey huey shui buoy screwy gooey hughie grenouille
 RHYME	UW-L-IY	13	8	8	0			truly julie newly dooley cruelly juli coolly tulley
 RHYME	UW-T-IY	10	8	8	0			duty beauty booty cutie fruity tutti maruti bootie
 RHYME	UW-Z-IY	10	8	8	0			susie suzy jacuzzi woozy choosy uzi susy bluesy
-RHYME	AA-L-IY	29	7	7	0			molly ali ollie melancholy trolley dalí rolli
-RHYME	AA-N-ER	9	7	7	0			honor honour connor conner goner honore honoré
 RHYME	AA-N-IY	21	7	7	0			johnny bonnie donny dani giovanni johnnie tawny
 RHYME	AE-K-S	59	7	7	0			relax tracks axe maniacs sachs plaques saks
-RHYME	AE-L-ER-IY	7	7	7	0			salary gallery valerie mallory calorie valery valérie
 RHYME	AE-M	68	7	7	0			am damn lamb programme diaphragm damm rahm
 RHYME	AE-N	122	7	7	0			can anne ann diane ahn moulin toussaint
 RHYME	AE-S-IY	11	7	7	0			cassie classy kasey chassis massey tallahassee efficacy
-RHYME	AH	22	7	7	0			the uh papa uhh dah delacroix papá
 RHYME	AH-M	37	7	7	0			come from um dumb umm mhm maam
 RHYME	AO-L-IY	11	7	7	0			wally callie pauly crawley raleigh mccauley macaulay
-RHYME	AO-N	39	7	7	0			gone dawn sean von vaughn shaun perón
+RHYME	AW	61	7	7	0			now thou ciao frau howe plough southpaw
 RHYME	AW-Z	15	7	7	0			cows kaos arouse menopause browse raus boughs
 RHYME	AY-AH-N	15	7	7	0			ryan brian lion hyun hawaiian lyon mayan
 RHYME	AY-T	117	7	7	0			right quite height fahrenheit indict apartheid whyte
@@ -94,34 +88,33 @@ RHYME	ER-D-IY	8	7	7	0			birdie sturdy verde nerdy birdy wordy ferdie
 RHYME	EY-B-ER	11	7	7	0			neighbor labor labour neighbour saber sabre lefebvre
 RHYME	EY-L	84	7	7	0			jail female veil gayle mikael valle braille
 RHYME	EY-N-IY	12	7	7	0			rainy janey janie cheney rainey khomeini zany
-RHYME	IH-T	58	7	7	0			it schmidt kitt hypocrite counterfeit ít lafitte
+RHYME	EY-T	260	7	7	0			wait great late straight eight fete braithwaite
 RHYME	IY-L-IY	12	7	7	0			freely healy ideally swahili healey seeley demille
 RHYME	IY-M	40	7	7	0			team seem theme regime ibrahim diem joaquim
-RHYME	OW-IY	10	7	7	0			joey chloe bowie snowy chloé zooey zoë
 RHYME	OW-L	52	7	7	0			whole control soul roll goal bowl kohl
 RHYME	OW-L-Z	26	7	7	0			holes souls rolls controls goals bowls knowles
-RHYME	OW-M	22	7	7	0			home comb foam shalom holm ohm jérôme
 RHYME	UW-D	56	7	7	0			food dude screwed sued tattooed feud shrewd
 RHYME	UW-M	49	7	7	0			room whom assume tomb blum khartoum broome
 RHYME	UW-T	56	7	7	0			shoot cute suit route beirut newt butte
 RHYME	UW-T-ER	14	7	7	0			computer prosecutor shooter suitor recruiter router neuter
 RHYME	AA-L	29	6	6	0			alcohol doll jamal rupaul rahl paintball
+RHYME	AA-L-IY	29	6	6	0			molly ali ollie melancholy trolley rolli
+RHYME	AA-N-ER	9	6	6	0			honor honour connor conner goner honore
 RHYME	AA-S	20	6	6	0			boss pos las haas alsace grosse
 RHYME	AA-T-IY	13	6	6	0			scotty karate dottie maserati gotti bugatti
-RHYME	AA-Z	19	6	6	0			was cause oz françoise paz más
 RHYME	AE-F	26	6	6	0			half laugh staff photograph giraffe raf
 RHYME	AE-K	97	6	6	0			back mac zach plaque tak shaq
+RHYME	AE-L-ER-IY	7	6	6	0			salary gallery valerie mallory calorie valery
+RHYME	AH	22	6	6	0			the uh papa uhh dah delacroix
 RHYME	AO-K-S	13	6	6	0			talks hawks hawkes botox goldilocks faux
 RHYME	AO-L-Z	31	6	6	0			calls protocols neanderthals crawls wormholes gauls
+RHYME	AO-N	39	6	6	0			gone dawn sean von vaughn shaun
 RHYME	AO-R-AH-L	12	6	6	0			moral quarrel laurel sorrel norrell morell
-RHYME	AO-R-AH-N	11	6	6	0			foreign warren lauren loren goran göran
 RHYME	AO-R-AH-S	8	6	6	0			morris chorus doris horace taurus porous
-RHYME	AO-R-IH-NG	17	6	6	0			boring roaring pouring warring flooring göring
 RHYME	AY-M	46	6	6	0			time climb rhyme paradigm guggenheim haim
 RHYME	AY-Z-ER	19	6	6	0			supervisor wiser kaiser fertilizer geyser analyzer
 RHYME	EH-D-IY	15	6	6	0			already eddie teddy edie tancredi mehdi
 RHYME	EH-L-AH-N	11	6	6	0			helen ellen melon whelan magellan mellon
-RHYME	EH-M-IY	9	6	6	0			emmy remy semi rémi rémy emmie
 RHYME	EH-P-ER-D	6	6	6	0			shepherd leopard sheppard shepard peppered shephard
 RHYME	EH-R-AH-T	8	6	6	0			parrot inherit ferret beret jarrett carat
 RHYME	EH-R-ER	9	6	6	0			terror bearer fairer carer ferrer philanderer
@@ -134,6 +127,7 @@ RHYME	EY-T-IY	8	6	6	0			katie katy eighty haiti matey kati
 RHYME	IA-R-Z	41	6	6	0			years cheers souvenirs piers spheres premieres
 RHYME	IH-K-IY	22	6	6	0			mickey nicky nikki vicki dickie niki
 RHYME	IH-N-IY	15	6	6	0			skinny mini guinea winnie kinney pliny
+RHYME	IH-T	58	6	6	0			it schmidt kitt hypocrite counterfeit lafitte
 RHYME	IH-Z	13	6	6	0			is liz ms pisses fizz chandeliers
 RHYME	IY-L-AH	9	6	6	0			sheila tequila lila isla lela sheela
 RHYME	IY-M-Z	19	6	6	0			seems dreams schemes eames regimes reims
@@ -142,9 +136,9 @@ RHYME	IY-S-T	18	6	6	0			least priest released pieced trieste fleeced
 RHYME	IY-T-ER	18	6	6	0			peter heater sweeter liter metre dieter
 RHYME	IY-T-S	33	6	6	0			streets seats receipts athletes suites dietz
 RHYME	IY-V-AH-L	7	6	6	0			evil medieval upheaval primeval knievel weevil
-RHYME	IY-Z-ER	6	6	6	0			caesar freezer cesar césar ebenezer teaser
 RHYME	OW-K-IY	12	6	6	0			karaoke smokey smoky aoki gnocchi okie
 RHYME	OW-L-D	42	6	6	0			told controlled holed mould bowled olde
+RHYME	OW-M	22	6	6	0			home comb foam shalom holm ohm
 RHYME	OY	56	6	6	0			boy oi illinois oye foie lacroix
 RHYME	UW-IH-NG	23	6	6	0			doing screwing pursuing booing queuing canoeing
 RHYME	UW-K	15	6	6	0			luke luc spook baruch farouk duque
@@ -165,10 +159,10 @@ RHYME	AA-R-K-S	16	5	5	0			marks marx monarchs parkes narcs
 RHYME	AA-R-L-AH-N	5	5	5	0			marlon harlan marlin arlen macfarlane
 RHYME	AA-R-M-AH-N	8	5	5	0			carmen harmon carmine barman armin
 RHYME	AA-R-T	34	5	5	0			start heart bonaparte reinhardt descartes
-RHYME	AA-R-T-AH-N	10	5	5	0			martin kindergarten barton spartan martín
 RHYME	AA-R-Z	22	5	5	0			stars rs ares memoirs hrs
 RHYME	AA-S-AH-L	6	5	5	0			fossil colossal apostle docile vasile
 RHYME	AA-T-S	30	5	5	0			lots watts potts yachts squats
+RHYME	AA-Z	19	5	5	0			was cause oz françoise paz
 RHYME	AE-B-AH-T	7	5	5	0			rabbit habit abbott abbot cabot
 RHYME	AE-D	46	5	5	0			had add comrade plaid riyadh
 RHYME	AE-F-IY	6	5	5	0			daffy rafi raffi jaffe caffee
@@ -188,8 +182,10 @@ RHYME	AO-D	18	5	5	0			fraud abroad claude flawed mod
 RHYME	AO-L-D	17	5	5	0			called bald crawled hauled auld
 RHYME	AO-N-IY	6	5	5	0			connie scrawny lonny shawnee tawney
 RHYME	AO-R-AH	32	5	5	0			laura nora torah gomorrah camorra
+RHYME	AO-R-AH-N	11	5	5	0			foreign warren lauren loren goran
 RHYME	AO-R-AH-N-S	5	5	5	0			lawrence florence laurence torrance torrence
 RHYME	AO-R-D-Z	22	5	5	0			towards records boards lourdes hordes
+RHYME	AO-R-IH-NG	17	5	5	0			boring roaring pouring warring flooring
 RHYME	AO-R-K	12	5	5	0			york torque rourke roark roarke
 RHYME	AO-R-M-AH-N	8	5	5	0			norman foreman mormon corpsman bormann
 RHYME	AO-R-N	37	5	5	0			born warn mourn airborne bourne
@@ -207,12 +203,10 @@ RHYME	AY-F-ER	6	5	5	0			decipher pfeiffer heifer lifer cypher
 RHYME	AY-IH-NG	48	5	5	0			trying buying sighing eyeing dyeing
 RHYME	AY-L-IY	9	5	5	0			highly riley reilly wylie wily
 RHYME	AY-L-Z	22	5	5	0			miles styles isles aisles geils
-RHYME	AY-M-AH-N	5	5	5	0			simon lyman hymen simón iman
 RHYME	AY-N	119	5	5	0			fine sign frankenstein jain tyne
 RHYME	AY-N-ER	17	5	5	0			minor designer diner steiner einar
 RHYME	AY-T-AH-N	9	5	5	0			frighten titan brighton triton heighten
 RHYME	EH-D	80	5	5	0			said dead bed freda reade
-RHYME	EH-D-R-IH-K	5	5	5	0			frederick cedric frederic frédéric fredrick
 RHYME	EH-F	8	5	5	0			jeff chef deaf geoff steph
 RHYME	EH-K	40	5	5	0			check sec tech cheque trek
 RHYME	EH-K-OW	7	5	5	0			echo gecko greco eko gekko
@@ -236,7 +230,6 @@ RHYME	ER-Z	18	5	5	0			hers occurs amateurs stirs purrs
 RHYME	EY-B-ER-Z	5	5	5	0			neighbors neighbours labors labours sabers
 RHYME	EY-CH	5	5	5	0			th ach ph mph mh
 RHYME	EY-K	60	5	5	0			take break headache opaque naik
-RHYME	EY-K-AH-N	13	5	5	0			taken bacon jamaican hakan håkan
 RHYME	EY-M-AH-N	8	5	5	0			damon shaman cayman goemon lehmann
 RHYME	EY-S-IY	15	5	5	0			casey tracy lacey gracie traci
 RHYME	EY-SH-AH-N	399	5	5	0			information fyi croatian haitian crustacean
@@ -254,7 +247,6 @@ RHYME	IH-M	28	5	5	0			him gym limb hymn grimm
 RHYME	IH-M-Z	8	5	5	0			limbs simms sims hymns gyms
 RHYME	IH-S-IH-Z	5	5	5	0			mrs missus hisses missis priss
 RHYME	IH-S-T	30	5	5	0			list missed baptiste cyst liszt
-RHYME	IY-AA-N	7	5	5	0			leon léon león gian dionne
 RHYME	IY-AH-N	14	5	5	0			ian korean libyan peon sheehan
 RHYME	IY-CH-IY	9	5	5	0			peachy nietzsche koichi ricci keiichi
 RHYME	IY-D-IY	8	5	5	0			greedy didi beady edi hedy
@@ -270,10 +262,12 @@ RHYME	IY-T-AH	34	5	5	0			rita greta cheetah gaeta julieta
 RHYME	IY-T-AH-N	8	5	5	0			eaten keaton cretin sweeten eton
 RHYME	IY-T-IY	7	5	5	0			sweetie treaty graffiti petey beatty
 RHYME	IY-V-ER	9	5	5	0			fever weaver believer receiver mckeever
+RHYME	IY-Z-ER	6	5	5	0			caesar freezer cesar ebenezer teaser
 RHYME	IY-Z-IY	7	5	5	0			easy cheesy sleazy breezy marchese
 RHYME	OW-AH-N	7	5	5	0			owen cohen rowan rohan samoan
 RHYME	OW-D	53	5	5	0			road showed code sewed radioed
 RHYME	OW-D-ER	9	5	5	0			odor odour schroeder loader decoder
+RHYME	OW-IY	10	5	5	0			joey chloe bowie snowy zooey
 RHYME	OW-K-S	21	5	5	0			folks jokes hoax oaks oakes
 RHYME	OW-N-IY	30	5	5	0			tony toni bologna baloney hermione
 RHYME	UH-L-F	6	5	5	0			wolf wolfe beowulf wolff woolf
@@ -298,6 +292,7 @@ RHYME	AA-N-T-IY	7	4	4	0			monte conti escalante avanti
 RHYME	AA-N-Y-AH	5	4	4	0			tanya lasagna tonya tania
 RHYME	AA-R-D	55	4	4	0			hard guard barred garde
 RHYME	AA-R-L-IY	10	4	4	0			charlie charley carly carli
+RHYME	AA-R-T-AH-N	10	4	4	0			martin kindergarten barton spartan
 RHYME	AA-R-T-IY	9	4	4	0			party artie hearty marti
 RHYME	AA-T-AH	20	4	4	0			gotta renata fatah regatta
 RHYME	AA-V	9	4	4	0			improv suave salve yugoslav
@@ -312,7 +307,6 @@ RHYME	AE-M-Z	22	4	4	0			slams lambs programmes mesdames
 RHYME	AE-N-D-AH-L	11	4	4	0			handle scandal randall handel
 RHYME	AE-N-IY	20	4	4	0			danny annie pakistani nanni
 RHYME	AE-N-S-AH-N	11	4	4	0			hanson hansen janssen hansson
-RHYME	AE-N-S-IY	7	4	4	0			fancy fiancée fiancee yancey
 RHYME	AE-N-T	23	4	4	0			aunt plant rembrandt confidante
 RHYME	AE-N-T-IY	9	4	4	0			auntie vigilante shanti panty
 RHYME	AE-N-T-S	14	4	4	0			pants aunts nantes krantz
@@ -322,7 +316,6 @@ RHYME	AE-S-AH-L-Z	4	4	4	0			castles hassles vassals tassels
 RHYME	AE-S-AH-N	4	4	4	0			assassin fasten masson lassen
 RHYME	AE-T-IY	13	4	4	0			patty patti mattie cincinnati
 RHYME	AH-K	31	4	4	0			fuck suk amok duc
-RHYME	AH-L-ER	5	4	4	0			color colour muller müller
 RHYME	AH-M-ER	11	4	4	0			summer plumber newcomer sommer
 RHYME	AH-N-IY	9	4	4	0			money funny sonny tunney
 RHYME	AH-N-Z	17	4	4	0			ones guns sons tonnes
@@ -343,6 +336,7 @@ RHYME	AY-AH-S	10	4	4	0			darius tobias pious himalayas
 RHYME	AY-K	27	4	4	0			like psych reich dyke
 RHYME	AY-K-IY	4	4	4	0			mikey psyche nike spiky
 RHYME	AY-L-D	17	4	4	0			child filed wilde styled
+RHYME	AY-M-AH-N	5	4	4	0			simon lyman hymen iman
 RHYME	AY-N-AH-S	6	4	4	0			highness minus shyness aquinas
 RHYME	AY-N-ER-Z	7	4	4	0			miners designers minors dinars
 RHYME	AY-N-Z	35	4	4	0			lines signs heinz eins
@@ -353,10 +347,12 @@ RHYME	AY-Z-ER-Z	12	4	4	0			appetizers advisors advisers geysers
 RHYME	AY-Z-IH-NG	45	4	4	0			rising apologizing analyzing disguising
 RHYME	EA-R-D	22	4	4	0			scared repaired laird erred
 RHYME	EH-D-ER	7	4	4	0			shredder cheddar header fedor
+RHYME	EH-D-R-IH-K	5	4	4	0			frederick cedric frederic fredrick
 RHYME	EH-G-ER	6	4	4	0			beggar gregor jaeger bootlegger
 RHYME	EH-K-T-ER	21	4	4	0			director nectar specter spectre
 RHYME	EH-L-AH-S	6	4	4	0			jealous fellas marcellus trellis
 RHYME	EH-L-OW	18	4	4	0			fellow cello marshmallow marcelo
+RHYME	EH-M-IY	9	4	4	0			emmy remy semi emmie
 RHYME	EH-N-D-AH-L	5	4	4	0			kendall wendell kendal mendel
 RHYME	EH-N-S-AH-N	7	4	4	0			benson ensign jensen svensson
 RHYME	EH-N-Z	12	4	4	0			lens cleanse benz ns
@@ -395,6 +391,7 @@ RHYME	EY-ER	16	4	4	0			mayor player surveyor dreyer
 RHYME	EY-G-AH-N	9	4	4	0			megan reagan copenhagen pagan
 RHYME	EY-G-ER	6	4	4	0			schwarzenegger yeager rager yegor
 RHYME	EY-IH-NG	26	4	4	0			saying weighing obeying ricocheting
+RHYME	EY-K-AH-N	13	4	4	0			taken bacon jamaican hakan
 RHYME	EY-L-ER	12	4	4	0			taylor trailer sailor inhaler
 RHYME	EY-L-IH-NG	21	4	4	0			wailing inhaling unveiling surveilling
 RHYME	EY-L-Z	39	4	4	0			details exhales veils alles
@@ -439,7 +436,6 @@ RHYME	IY-G-ER	5	4	4	0			eager krieger seeger seger
 RHYME	IY-K-OW	12	4	4	0			rico niko eco nikko
 RHYME	IY-L-Z	23	4	4	0			feels deals niels automobiles
 RHYME	IY-M-ER	10	4	4	0			dreamer femur bremer beemer
-RHYME	IY-OW	22	4	4	0			leo antonio castillo léo
 RHYME	IY-SH-AH-N	6	4	4	0			completion venetian grecian phoenician
 RHYME	IY-T-AH-D	8	4	4	0			cheated completed greeted conceited
 RHYME	IY-T-ER-Z	11	4	4	0			meters metres liters eaters
@@ -462,11 +458,8 @@ RHYME	OW-S-T	20	4	4	0			most toast diagnosed grossed
 RHYME	OW-TH	8	4	4	0			both oath growth goethe
 RHYME	OW-Z-IY	9	4	4	0			rosie cozy nosy mosey
 RHYME	OY-D	26	4	4	0			destroyed avoid lloyd freud
-RHYME	OY-T	6	4	4	0			detroit hoyt voight benoît
-RHYME	UH-R-ER	4	4	4	0			fuhrer führer juror purer
 RHYME	UH-R-IY	7	4	4	0			jury yuri missouri fleury
 RHYME	UW-D-IY	8	4	4	0			judy moody rudi foodie
-RHYME	UW-G-ER	6	4	4	0			cougar kruger krueger krüger
 RHYME	UW-K-AH	7	4	4	0			luca luka bazooka lucca
 RHYME	UW-L-Z	12	4	4	0			rules fools ghouls joules
 RHYME	UW-M-ER	8	4	4	0			humor humour consumer boomer
@@ -517,7 +510,6 @@ RHYME	AA-P-T	16	3	3	0			stopped adopt swapped
 RHYME	AA-R-B-ER	6	3	3	0			harbor barber harbour
 RHYME	AA-R-B-ER-Z	3	3	3	0			harbors barbers harbours
 RHYME	AA-R-IY	14	3	3	0			sorry ari centauri
-RHYME	AA-R-IY-OW	4	3	3	0			mario barrio mário
 RHYME	AA-R-JH-AH-N-T	3	3	3	0			sergeant sgt sargent
 RHYME	AA-R-K-AH-S	3	3	3	0			marcus carcass markus
 RHYME	AA-R-L-AH-T	4	3	3	0			charlotte scarlet harlot
@@ -569,6 +561,7 @@ RHYME	AE-N-IY-Z	4	3	3	0			nannies pakistanis yannis
 RHYME	AE-N-JH-IY	3	3	3	0			angie kanji angy
 RHYME	AE-N-S-AH-M	3	3	3	0			handsome ransom ransome
 RHYME	AE-N-S-ER	8	3	3	0			answer cancer mansour
+RHYME	AE-N-S-IY	7	3	3	0			fancy fiancée yancey
 RHYME	AE-N-T-AH-L	4	3	3	0			mantle chantal mantel
 RHYME	AE-N-T-IY-Z	3	3	3	0			panties vigilantes aunties
 RHYME	AE-N-Y-UW-AH-L	4	3	3	0			manual annual emmanuel
@@ -581,7 +574,6 @@ RHYME	AE-P-S	31	3	3	0			perhaps collapse schnapps
 RHYME	AE-R-AH	6	3	3	0			clara jarrod darrah
 RHYME	AE-R-IH-N	4	3	3	0			darrin daren darin
 RHYME	AE-S	39	3	3	0			ass gas impasse
-RHYME	AE-S-CH-AH-N	3	3	3	0			sebastian bastion sebastián
 RHYME	AE-S-T	31	3	3	0			last passed caste
 RHYME	AE-SH	33	3	3	0			cash mustache ashe
 RHYME	AE-SH-AH-N	4	3	3	0			passion fashion ration
@@ -602,6 +594,7 @@ RHYME	AH-G	24	3	3	0			drug ugh doug
 RHYME	AH-K-IY	9	3	3	0			lucky chuckie stuckey
 RHYME	AH-K-S	20	3	3	0			bucks tux deluxe
 RHYME	AH-L	17	3	3	0			skull chul paypal
+RHYME	AH-L-ER	5	3	3	0			color colour muller
 RHYME	AH-M-ER-Z	6	3	3	0			summers newcomers plumbers
 RHYME	AH-M-IH-NG	15	3	3	0			coming humming plumbing
 RHYME	AH-M-Z	19	3	3	0			comes drums thumbs
@@ -649,7 +642,6 @@ RHYME	AO-R-T-ER	9	3	3	0			reporter quarter mortar
 RHYME	AO-R-T-ER-Z	7	3	3	0			headquarters reporters mortars
 RHYME	AO-R-T-IH-D	14	3	3	0			reported thwarted courted
 RHYME	AO-S-T	7	3	3	0			lost crossed exhaust
-RHYME	AO-S-T-IH-N	3	3	3	0			austen agustin agustín
 RHYME	AO-SH	3	3	3	0			bosch macintosh quash
 RHYME	AO-T-IY	4	3	3	0			naughty biscotti zloty
 RHYME	AO-T-S	3	3	3	0			thoughts astronauts bots
@@ -689,7 +681,6 @@ RHYME	AY-R-AH-S	4	3	3	0			virus iris cyrus
 RHYME	AY-S-T	13	3	3	0			christ sacrificed heist
 RHYME	AY-T-AH-L	5	3	3	0			title vital keitel
 RHYME	AY-T-IH-D	18	3	3	0			united sighted indicted
-RHYME	AY-V-AH-N	3	3	3	0			ivan liven iván
 RHYME	AY-V-ER	6	3	3	0			driver survivor macgyver
 RHYME	AY-Z-AH-B-AH-L	5	3	3	0			advisable recognizable sizeable
 RHYME	AY-Z-IH-Z	13	3	3	0			surprises realizes disguises
@@ -705,7 +696,6 @@ RHYME	EH-L-IY-AH-T	3	3	3	0			elliot elliott eliot
 RHYME	EH-L-OW-Z	5	3	3	0			fellows marshmallows delos
 RHYME	EH-L-S-IY	3	3	3	0			chelsea kelsey elsie
 RHYME	EH-L-Z	25	3	3	0			tells hotels welles
-RHYME	EH-M-AH-N-T	3	3	3	0			clement clément hemant
 RHYME	EH-M-IH-NG	5	3	3	0			fleming condemning flemming
 RHYME	EH-M-IH-T	3	3	3	0			emmett emmet emmit
 RHYME	EH-N-AH	17	3	3	0			jenna bene lorena
@@ -748,7 +738,6 @@ RHYME	ER-AH-L-Z	3	3	3	0			squirrels liberals referrals
 RHYME	ER-AH-N-S	4	3	3	0			severance occurrence transference
 RHYME	ER-B-IY	3	3	3	0			kirby derby herbie
 RHYME	ER-F	5	3	3	0			surf murph serf
-RHYME	ER-G-AH-N	3	3	3	0			bergen jurgen jürgen
 RHYME	ER-IY-Z	3	3	3	0			worries ovaries hurries
 RHYME	ER-L-IH-NG	9	3	3	0			sterling swirling curling
 RHYME	ER-L-Z	7	3	3	0			girls pearls curls
@@ -756,7 +745,6 @@ RHYME	ER-M-AH-N-Z	3	3	3	0			germans determines sermons
 RHYME	ER-M-AH-T	3	3	3	0			hermit dermot mcdermott
 RHYME	ER-M-Z	7	3	3	0			terms worms confirms
 RHYME	ER-N-AH-L-Z	3	3	3	0			journals colonels kernels
-RHYME	ER-N-AH-N	3	3	3	0			vernon hernán hernan
 RHYME	ER-N-ER	6	3	3	0			turner werner learner
 RHYME	ER-N-IH-NG	9	3	3	0			turning learning concerning
 RHYME	ER-N-T	3	3	3	0			burnt learnt bernd
@@ -857,6 +845,7 @@ RHYME	IH-T-S-IY	4	3	3	0			mitzi bitsy ritzy
 RHYME	IH-V	8	3	3	0			give liv sieve
 RHYME	IH-Z-AH-M	62	3	3	0			mechanism aneurysm chisholm
 RHYME	IH-Z-IY	7	3	3	0			busy dizzy lizzie
+RHYME	IY-AA-N	7	3	3	0			leon gian dionne
 RHYME	IY-AH-M	6	3	3	0			museum liam cranium
 RHYME	IY-AH-N-Z	6	3	3	0			koreans eons vegetarians
 RHYME	IY-AH-S	5	3	3	0			prometheus insidious scorpius
@@ -894,7 +883,7 @@ RHYME	IY-N-ER-Z	3	3	3	0			cleaners wieners misdemeanors
 RHYME	IY-N-IH-NG	7	3	3	0			meaning screening intervening
 RHYME	IY-N-L-IY	3	3	3	0			routinely cleanly keenly
 RHYME	IY-N-Y-ER	3	3	3	0			senior monsignor sr
-RHYME	IY-N-Y-OW	3	3	3	0			niño jalapeño jalapeno
+RHYME	IY-OW	22	3	3	0			leo antonio castillo
 RHYME	IY-P	23	3	3	0			keep cheap felipe
 RHYME	IY-P-OW	3	3	3	0			depot filippo repo
 RHYME	IY-S-AH	12	3	3	0			lisa teresa larissa
@@ -912,7 +901,6 @@ RHYME	IY-T-OW-Z	4	3	3	0			mosquitoes carlitos mosquitos
 RHYME	IY-TH	9	3	3	0			teeth underneath keith
 RHYME	IY-V-IH-N	3	3	3	0			even leavin believin
 RHYME	IY-V-IH-NG	12	3	3	0			leaving believing receiving
-RHYME	IY-Z-AH	7	3	3	0			visa liza luísa
 RHYME	IY-Z-AH-Z	3	3	3	0			diseases visas wheezes
 RHYME	IY-Z-D	9	3	3	0			pleased seized squeezed
 RHYME	IY-Z-IH-NG	8	3	3	0			freezing teasing seizing
@@ -949,12 +937,14 @@ RHYME	OW-T-S	20	3	3	0			notes boats oates
 RHYME	OW-Z-AH-N	4	3	3	0			chosen frozen chosun
 RHYME	OY-N-Z	6	3	3	0			coins moines hoynes
 RHYME	OY-S	8	3	3	0			voice joyce dubois
+RHYME	OY-T	6	3	3	0			detroit hoyt voight
 RHYME	OY-Z	17	3	3	0			boys noise boyz
 RHYME	UA-R-D	14	3	3	0			cured toured moored
 RHYME	UA-R-Z	12	3	3	0			yours cures moors
 RHYME	UH-D	59	3	3	0			good would goode
 RHYME	UH-L	10	3	3	0			full handful wool
 RHYME	UH-R-AH-L	5	3	3	0			neural rural durrell
+RHYME	UH-R-ER	4	3	3	0			fuhrer juror purer
 RHYME	UH-R-IH-NG	14	3	3	0			during touring mooring
 RHYME	UW-AH-L-Z	4	3	3	0			jewels homosexuals fuels
 RHYME	UW-AH-N	3	3	3	0			ruin ewan mcluhan
@@ -967,6 +957,7 @@ RHYME	UW-D-IH-NG	9	3	3	0			including brooding feuding
 RHYME	UW-D-Z	12	3	3	0			dudes foods feuds
 RHYME	UW-ER	12	3	3	0			sewer truer dewar
 RHYME	UW-ER-Z	7	3	3	0			viewers rescuers evildoers
+RHYME	UW-G-ER	6	3	3	0			cougar kruger krueger
 RHYME	UW-K-AH-S	3	3	3	0			lucas mucus mucous
 RHYME	UW-K-IY	7	3	3	0			spooky suzuki keisuke
 RHYME	UW-K-S	6	3	3	0			dukes spooks fuchs
@@ -974,7 +965,6 @@ RHYME	UW-L-AH	6	3	3	0			hula beulah tallulah
 RHYME	UW-L-D	8	3	3	0			fooled ruled gould
 RHYME	UW-L-ER	4	3	3	0			cooler ruler mueller
 RHYME	UW-L-IH-NG	9	3	3	0			fooling ruling dueling
-RHYME	UW-L-IY-AH-N	3	3	3	0			julian julien julián
 RHYME	UW-M-D	11	3	3	0			assumed doomed entombed
 RHYME	UW-M-ER-AH-S	3	3	3	0			numerous humorous humerus
 RHYME	UW-N-AH	8	3	3	0			tuna oona buena
@@ -989,7 +979,6 @@ RHYME	UW-S-IH-Z	6	3	3	0			excuses introduces deuces
 RHYME	UW-S-OW	4	3	3	0			russo crusoe caruso
 RHYME	UW-S-T	10	3	3	0			introduced boost loosed
 RHYME	UW-S-T-ER	5	3	3	0			rooster brewster schuster
-RHYME	UW-SH-AH	3	3	3	0			lucia lucía boucher
 RHYME	UW-T-AH-N	4	3	3	0			newton gluten hooten
 RHYME	UW-T-IY-Z	4	3	3	0			duties beauties booties
 RHYME	UW-V	9	3	3	0			move groove juve
@@ -1117,6 +1106,7 @@ RHYME	AA-R-G-AH-N	2	2	2	0			bargain jargon
 RHYME	AA-R-G-AH-S	2	2	2	0			vargas argus
 RHYME	AA-R-G-OW	6	2	2	0			margot margo
 RHYME	AA-R-IH-S-T	2	2	2	0			florist guitarist
+RHYME	AA-R-IY-OW	4	2	2	0			mario barrio
 RHYME	AA-R-JH-AH-N	2	2	2	0			arjun margin
 RHYME	AA-R-JH-ER-IY	2	2	2	0			marjorie margery
 RHYME	AA-R-JH-IY	2	2	2	0			margie georgi
@@ -1257,7 +1247,6 @@ RHYME	AE-N-AH-N-Z	2	2	2	0			cannons canons
 RHYME	AE-N-AH-S-T-ER	2	2	2	0			canister bannister
 RHYME	AE-N-AH-Z	2	2	2	0			bananas annas
 RHYME	AE-N-CH	4	2	2	0			branch blanche
-RHYME	AE-N-CH-EH-Z	2	2	2	0			sanchez sánchez
 RHYME	AE-N-D-AH-B-AH-L	2	2	2	0			understandable mandible
 RHYME	AE-N-D-AH-D	5	2	2	0			landed candid
 RHYME	AE-N-D-AH-L-Z	5	2	2	0			candles sandals
@@ -1270,7 +1259,6 @@ RHYME	AE-N-IH-B-AH-L	2	2	2	0			hannibal anibal
 RHYME	AE-N-IH-K	12	2	2	0			panic yannick
 RHYME	AE-N-IH-K-AH-L	4	2	2	0			mechanical tyrannical
 RHYME	AE-N-IH-K-S	4	2	2	0			mannix mechanics
-RHYME	AE-N-JH-AH-L-IH-S	2	2	2	0			angeles ángeles
 RHYME	AE-N-L-AH-N	3	2	2	0			scanlon scanlan
 RHYME	AE-N-L-IY	4	2	2	0			stanley manly
 RHYME	AE-N-S	20	2	2	0			chance expanse
@@ -1305,7 +1293,6 @@ RHYME	AE-P	40	2	2	0			crap app
 RHYME	AE-P-AH	4	2	2	0			kappa napa
 RHYME	AE-P-AH-L-IY	3	2	2	0			happily napoli
 RHYME	AE-P-AH-S	2	2	2	0			pappas lapis
-RHYME	AE-P-IH-T-AH-N	2	2	2	0			capitan capitán
 RHYME	AE-P-IY	6	2	2	0			happy chappie
 RHYME	AE-P-L-IH-NG	2	2	2	0			grappling sapling
 RHYME	AE-P-T	18	2	2	0			trapped adapt
@@ -1319,6 +1306,7 @@ RHYME	AE-R-IY	4	2	2	0			carry barrie
 RHYME	AE-S-AH	2	2	2	0			nasa massa
 RHYME	AE-S-AH-D	4	2	2	0			acid prasad
 RHYME	AE-S-AH-Z	9	2	2	0			glasses gases
+RHYME	AE-S-CH-AH-N	3	2	2	0			sebastian bastion
 RHYME	AE-S-ER	4	2	2	0			nasser vassar
 RHYME	AE-S-IH-K	3	2	2	0			classic thoracic
 RHYME	AE-S-IH-N	3	2	2	0			chasin passin
@@ -1503,7 +1491,6 @@ RHYME	AO-R-IY-OW	3	2	2	0			vittorio oreo
 RHYME	AO-R-JH-AH-Z	3	2	2	0			georges borgias
 RHYME	AO-R-JH-IY	3	2	2	0			georgie orgy
 RHYME	AO-R-L-AH-N-D	3	2	2	0			moreland morland
-RHYME	AO-R-L-IY-AH-N-Z	2	2	2	0			orleans orléans
 RHYME	AO-R-M	22	2	2	0			form warm
 RHYME	AO-R-M-AH-N-D-IY	2	2	2	0			normandy normandie
 RHYME	AO-R-M-AH-N-Z	2	2	2	0			mormons normans
@@ -1534,6 +1521,7 @@ RHYME	AO-S-AH-Z	2	2	2	0			losses sauces
 RHYME	AO-S-K-ER	2	2	2	0			oscar oskar
 RHYME	AO-S-T-ER	2	2	2	0			impostor imposter
 RHYME	AO-S-T-ER-Z	2	2	2	0			impostors imposters
+RHYME	AO-S-T-IH-N	3	2	2	0			austen agustin
 RHYME	AO-S-T-IH-NG	3	2	2	0			exhausting costing
 RHYME	AO-SH-AH-S	2	2	2	0			cautious nauseous
 RHYME	AO-T-AH-N	2	2	2	0			lawton houghton
@@ -1570,7 +1558,6 @@ RHYME	AY-AH-S-AH-S	2	2	2	0			archdiocese psoriasis
 RHYME	AY-AH-T-ER	2	2	2	0			quieter proprietor
 RHYME	AY-AH-T-IH-NG	2	2	2	0			rioting dieting
 RHYME	AY-AH-T-S	2	2	2	0			riots quiets
-RHYME	AY-AH-Z	2	2	2	0			dias días
 RHYME	AY-B-ER-Z	3	2	2	0			fibers fibres
 RHYME	AY-D-AH-D	2	2	2	0			guided coincided
 RHYME	AY-D-IH-D	14	2	2	0			decided misguided
@@ -1641,6 +1628,7 @@ RHYME	AY-T-L-IY	8	2	2	0			slightly politely
 RHYME	AY-T-M-AH-N-T	2	2	2	0			excitement indictment
 RHYME	AY-T-N-AH-S	5	2	2	0			brightness politeness
 RHYME	AY-V	21	2	2	0			live dr
+RHYME	AY-V-AH-N	3	2	2	0			ivan liven
 RHYME	AY-V-ER-Z	3	2	2	0			survivors drivers
 RHYME	AY-Z-AH-Z	7	2	2	0			rises prizes
 RHYME	EA-R-L-AH-S	2	2	2	0			careless hairless
@@ -1706,7 +1694,6 @@ RHYME	EH-L-D-AH-N	3	2	2	0			sheldon belden
 RHYME	EH-L-ER	17	2	2	0			cellar keller
 RHYME	EH-L-ER-IY	2	2	2	0			celery ellery
 RHYME	EH-L-ER-Z	7	2	2	0			sellers cellars
-RHYME	EH-L-EY	3	2	2	0			pelé raffaele
 RHYME	EH-L-IH-K	4	2	2	0			relic selleck
 RHYME	EH-L-IH-N	5	2	2	0			tellin llewellyn
 RHYME	EH-L-IH-NG	15	2	2	0			telling schmeling
@@ -1718,6 +1705,7 @@ RHYME	EH-L-M-Z	3	2	2	0			realms overwhelms
 RHYME	EH-L-T	11	2	2	0			felt dealt
 RHYME	EH-M-AH	4	2	2	0			emma lemme
 RHYME	EH-M-AH-N	3	2	2	0			lemon yemen
+RHYME	EH-M-AH-N-T	3	2	2	0			clement hemant
 RHYME	EH-M-AH-N-Z	2	2	2	0			lemons clemens
 RHYME	EH-M-B-L-IY	2	2	2	0			assembly wembley
 RHYME	EH-M-D	2	2	2	0			condemned hemmed
@@ -1810,8 +1798,6 @@ RHYME	EH-S-ER-Z	7	2	2	0			professors hairdressers
 RHYME	EH-S-IH-NG	24	2	2	0			messing guessing
 RHYME	EH-S-K	3	2	2	0			desk grotesque
 RHYME	EH-S-K-Y-UW	2	2	2	0			rescue ceausescu
-RHYME	EH-S-T-AH	6	2	2	0			fiesta está
-RHYME	EH-S-T-AH-Z	2	2	2	0			estas estás
 RHYME	EH-S-T-ER-Z	7	2	2	0			ancestors protesters
 RHYME	EH-SH	11	2	2	0			fresh marrakech
 RHYME	EH-SH-AH-N-Z	12	2	2	0			sessions indiscretions
@@ -1859,6 +1845,7 @@ RHYME	ER-D-L-IY	2	2	2	0			thirdly absurdly
 RHYME	ER-DH-ER	2	2	2	0			further werther
 RHYME	ER-F-S	2	2	2	0			smurfs serfs
 RHYME	ER-G	4	2	2	0			berg burg
+RHYME	ER-G-AH-N	3	2	2	0			bergen jurgen
 RHYME	ER-G-ER	2	2	2	0			burger berger
 RHYME	ER-G-OW	2	2	2	0			ergo virgo
 RHYME	ER-IH-SH	3	2	2	0			flourish amateurish
@@ -1883,6 +1870,7 @@ RHYME	ER-M-D	3	2	2	0			confirmed termed
 RHYME	ER-M-ER	2	2	2	0			murmur firmer
 RHYME	ER-M-IY	2	2	2	0			taxidermy hermie
 RHYME	ER-N-AH	3	2	2	0			myrna verna
+RHYME	ER-N-AH-N	3	2	2	0			vernon hernán
 RHYME	ER-N-IY-Z	2	2	2	0			attorneys journeys
 RHYME	ER-N-M-AH-N-T	2	2	2	0			internment adjournment
 RHYME	ER-P-IH-NG	2	2	2	0			chirping burping
@@ -1909,7 +1897,6 @@ RHYME	ER-V-IH-NG	6	2	2	0			serving irving
 RHYME	ER-V-IH-S	2	2	2	0			jervis purvis
 RHYME	ER-V-Z	7	2	2	0			deserves curves
 RHYME	ER-Z-IY	2	2	2	0			jersey jerzy
-RHYME	EY-AA-N-S	2	2	2	0			séance seance
 RHYME	EY-AH-N	2	2	2	0			mcmahon himalayan
 RHYME	EY-AH-S	2	2	2	0			andreas amadeus
 RHYME	EY-B-AH-L	17	2	2	0			able label
@@ -1957,7 +1944,6 @@ RHYME	EY-N-AH-S	3	2	2	0			heinous anus
 RHYME	EY-N-ER	7	2	2	0			container traynor
 RHYME	EY-N-ER-D	2	2	2	0			maynard reynard
 RHYME	EY-N-IY-AH-N-Z	4	2	2	0			iranians ukrainians
-RHYME	EY-N-JH-AH-L	3	2	2	0			angel ángel
 RHYME	EY-N-M-AH-N-T	3	2	2	0			entertainment arraignment
 RHYME	EY-N-OW	3	2	2	0			volcano bueno
 RHYME	EY-N-OW-Z	2	2	2	0			volcanoes manos
@@ -1992,7 +1978,6 @@ RHYME	EY-T-IH-NG	142	2	2	0			waiting dating
 RHYME	EY-T-IY-Z	2	2	2	0			eighties euphrates
 RHYME	EY-T-L-IY	3	2	2	0			lately greatly
 RHYME	EY-T-N-AH-S	2	2	2	0			greatness lateness
-RHYME	EY-T-R-AH	2	2	2	0			maitre maître
 RHYME	EY-V	27	2	2	0			gave waive
 RHYME	EY-V-AH	4	2	2	0			eva ava
 RHYME	EY-V-AH-L	2	2	2	0			naval navel
@@ -2201,7 +2186,6 @@ RHYME	IY-AH-N-T	2	2	2	0			radiant leant
 RHYME	IY-AH-T	3	2	2	0			idiot immediate
 RHYME	IY-AH-T-ER	2	2	2	0			theater theatre
 RHYME	IY-AH-T-ER-Z	2	2	2	0			theaters theatres
-RHYME	IY-AH-T-R-AH-S	2	2	2	0			beatrice béatrice
 RHYME	IY-AH-T-S	2	2	2	0			idiots opiates
 RHYME	IY-B-AH-S	2	2	2	0			rebus phoebus
 RHYME	IY-CH	18	2	2	0			each speech
@@ -2223,7 +2207,6 @@ RHYME	IY-G-AH-L-Z	2	2	2	0			eagles illegals
 RHYME	IY-G-OW	3	2	2	0			ego rodrigo
 RHYME	IY-G-R-OW-Z	2	2	2	0			negroes negros
 RHYME	IY-G-Z	3	2	2	0			leagues intrigues
-RHYME	IY-JH-AH	2	2	2	0			deja déjà
 RHYME	IY-JH-AH-N	3	2	2	0			region norwegian
 RHYME	IY-JH-AH-N-Z	3	2	2	0			regions norwegians
 RHYME	IY-JH-AH-S	2	2	2	0			egregious aegis
@@ -2237,7 +2220,6 @@ RHYME	IY-K-W-AH-L-Z	2	2	2	0			equals sequels
 RHYME	IY-L-AY	2	2	2	0			eli ely
 RHYME	IY-L-ER	6	2	2	0			dealer wheeler
 RHYME	IY-L-ER-Z	4	2	2	0			dealers feelers
-RHYME	IY-L-IH-K-S	3	2	2	0			felix félix
 RHYME	IY-L-IH-N	3	2	2	0			feelin dealin
 RHYME	IY-L-IY-OW	3	2	2	0			emilio rogelio
 RHYME	IY-L-Y-AH	7	2	2	0			amelia cecilia
@@ -2250,6 +2232,7 @@ RHYME	IY-N-IY-AH	6	2	2	0			schizophrenia sardinia
 RHYME	IY-N-IY-Z	3	2	2	0			martinis genies
 RHYME	IY-N-OW	38	2	2	0			casino reno
 RHYME	IY-N-Y-AH-S	2	2	2	0			genius ingenious
+RHYME	IY-N-Y-OW	3	2	2	0			niño jalapeño
 RHYME	IY-P-AH-L	3	2	2	0			people steeple
 RHYME	IY-P-AH-S-T	2	2	2	0			deepest cheapest
 RHYME	IY-P-ER	19	2	2	0			deeper cheaper
@@ -2281,6 +2264,7 @@ RHYME	IY-V-AH-N-S-AH-N	2	2	2	0			stevenson stephenson
 RHYME	IY-V-AH-N-Z	3	2	2	0			stevens stephens
 RHYME	IY-V-AH-S	2	2	2	0			grievous beavis
 RHYME	IY-V-M-AH-N-T	2	2	2	0			achievement bereavement
+RHYME	IY-Z-AH	7	2	2	0			visa liza
 RHYME	IY-Z-AH-L-Z	2	2	2	0			measles weasels
 RHYME	IY-Z-ER-Z	3	2	2	0			tweezers caesars
 RHYME	IY-Z-L-IY	2	2	2	0			measly beasley
@@ -2308,7 +2292,6 @@ RHYME	OW-JH-AH-N-Z	2	2	2	0			trojans theologians
 RHYME	OW-K-AH-N	9	2	2	0			broken jochen
 RHYME	OW-K-AH-S-T	3	2	2	0			focused locust
 RHYME	OW-K-ER	8	2	2	0			poker mediocre
-RHYME	OW-K-EY-M-AH-N	2	2	2	0			pokémon pokemon
 RHYME	OW-K-IH-NG	10	2	2	0			joking soaking
 RHYME	OW-K-T	13	2	2	0			smoked soaked
 RHYME	OW-L-AH	15	2	2	0			lola ayatollah
@@ -2324,15 +2307,11 @@ RHYME	OW-L-T	7	2	2	0			bolt humboldt
 RHYME	OW-L-T-ER	2	2	2	0			coulter colter
 RHYME	OW-L-T-S	5	2	2	0			bolts holtz
 RHYME	OW-M-AH-N-Z	3	2	2	0			romans omens
-RHYME	OW-M-AH-Z	3	2	2	0			tomás diplomas
 RHYME	OW-M-D	2	2	2	0			combed roamed
-RHYME	OW-M-OW	3	2	2	0			homo cómo
 RHYME	OW-N-AH-S	2	2	2	0			bonus jonas
 RHYME	OW-N-L-IY	2	2	2	0			only lonely
 RHYME	OW-N-Y-AH	4	2	2	0			pneumonia sonya
-RHYME	OW-OW	2	2	2	0			joão joao
 RHYME	OW-P-AH-L	2	2	2	0			constantinople opal
-RHYME	OW-P-EH-Z	2	2	2	0			lopez lópez
 RHYME	OW-P-S	10	2	2	0			hopes soaps
 RHYME	OW-S-AH-F	3	2	2	0			joseph josef
 RHYME	OW-S-AH-Z	3	2	2	0			doses mimosas
@@ -2356,7 +2335,6 @@ RHYME	OW-T-AH-S-T	2	2	2	0			noticed remotest
 RHYME	OW-T-ER-Z	4	2	2	0			voters motors
 RHYME	OW-T-IH-D	6	2	2	0			voted bloated
 RHYME	OW-T-IH-NG	11	2	2	0			floating voting
-RHYME	OW-T-OW	17	2	2	0			kyoto totò
 RHYME	OW-V	13	2	2	0			drove tov
 RHYME	OW-V-AA-K	2	2	2	0			kovach czechoslovak
 RHYME	OW-V-AH	5	2	2	0			nova jehovah
@@ -2428,7 +2406,7 @@ RHYME	UW-JH-IH-Z	2	2	2	0			stooges bruges
 RHYME	UW-L-AH-S-T	2	2	2	0			coolest cruelest
 RHYME	UW-L-ER-Z	2	2	2	0			rulers coolers
 RHYME	UW-L-IH-SH	2	2	2	0			foolish ghoulish
-RHYME	UW-L-IY-M-AH-N	2	2	2	0			süleyman suleyman
+RHYME	UW-L-IY-AH-N	3	2	2	0			julian julien
 RHYME	UW-M-AH	8	2	2	0			uma summa
 RHYME	UW-M-IH-N	2	2	2	0			crewmen bloomin
 RHYME	UW-M-IH-NG	12	2	2	0			assuming booming
@@ -2449,6 +2427,7 @@ RHYME	UW-S-IH-NG	7	2	2	0			producing loosing
 RHYME	UW-S-IH-V	9	2	2	0			exclusive conducive
 RHYME	UW-S-L-IY	2	2	2	0			loosely profusely
 RHYME	UW-SH	4	2	2	0			douche whoosh
+RHYME	UW-SH-AH	3	2	2	0			lucia boucher
 RHYME	UW-SH-AH-N	20	2	2	0			solution lucian
 RHYME	UW-T-AH-B-AH-L	6	2	2	0			suitable irrefutable
 RHYME	UW-T-AH-D	7	2	2	0			rooted diluted
@@ -4521,6 +4500,7 @@ RHYME	AE-N-B-ER-IY	1	1	1	0			danbury
 RHYME	AE-N-B-IY	1	1	1	0			danby
 RHYME	AE-N-CH-AH-N-Z	1	1	1	0			mansions
 RHYME	AE-N-CH-AH-Z	2	1	1	0			branches
+RHYME	AE-N-CH-EH-Z	2	1	1	0			sanchez
 RHYME	AE-N-CH-ER	1	1	1	0			rancher
 RHYME	AE-N-CH-ER-D	1	1	1	0			blanchard
 RHYME	AE-N-CH-ER-Z	1	1	1	0			ranchers
@@ -4649,6 +4629,7 @@ RHYME	AE-N-JH	1	1	1	0			flange
 RHYME	AE-N-JH-AH-B-AH-L	2	1	1	0			tangible
 RHYME	AE-N-JH-AH-L-AH	1	1	1	0			angela
 RHYME	AE-N-JH-AH-L-ER	1	1	1	0			glandular
+RHYME	AE-N-JH-AH-L-IH-S	2	1	1	0			angeles
 RHYME	AE-N-JH-AH-N-T	1	1	1	0			tangent
 RHYME	AE-N-JH-EY	1	1	1	0			sanjay
 RHYME	AE-N-JH-IH-N	1	1	1	0			tianjin
@@ -4876,6 +4857,7 @@ RHYME	AE-P-IH-NG	17	1	1	0			kidnapping
 RHYME	AE-P-IH-NG-Z	2	1	1	0			kidnappings
 RHYME	AE-P-IH-T-AH	1	1	1	0			capita
 RHYME	AE-P-IH-T-AH-L	1	1	1	0			capitol
+RHYME	AE-P-IH-T-AH-N	2	1	1	0			capitan
 RHYME	AE-P-IY-AH-S-T	1	1	1	0			happiest
 RHYME	AE-P-IY-ER	1	1	1	0			happier
 RHYME	AE-P-IY-N-AH-S	1	1	1	0			happiness
@@ -6362,6 +6344,7 @@ RHYME	AO-R-K-SH-ER	1	1	1	0			yorkshire
 RHYME	AO-R-K-T	1	1	1	0			forked
 RHYME	AO-R-L-AH	1	1	1	0			orla
 RHYME	AO-R-L-AO-V	1	1	1	0			orlov
+RHYME	AO-R-L-IY-AH-N-Z	2	1	1	0			orleans
 RHYME	AO-R-M-AH	1	1	1	0			norma
 RHYME	AO-R-M-AH-D-AH-B-AH-L	1	1	1	0			formidable
 RHYME	AO-R-M-AH-K	1	1	1	0			mccormack
@@ -6790,6 +6773,7 @@ RHYME	AY-AH-T-R-IY	1	1	1	0			psychiatry
 RHYME	AY-AH-TH	1	1	1	0			goliath
 RHYME	AY-AH-TH-AH-N	1	1	1	0			leviathan
 RHYME	AY-AH-W-AH	1	1	1	0			iowa
+RHYME	AY-AH-Z	2	1	1	0			dias
 RHYME	AY-B	7	1	1	0			describe
 RHYME	AY-B-AH-B-AH-L	1	1	1	0			indescribable
 RHYME	AY-B-AH-L-Z	1	1	1	0			bibles
@@ -7613,6 +7597,7 @@ RHYME	EH-L-D-M-AH-N	1	1	1	0			feldman
 RHYME	EH-L-D-R-AH-M	1	1	1	0			meldrum
 RHYME	EH-L-ER-AH-N-T	1	1	1	0			accelerant
 RHYME	EH-L-ER-M-AH-N	1	1	1	0			kellerman
+RHYME	EH-L-EY	3	1	1	0			pelé
 RHYME	EH-L-F	14	1	1	0			yourself
 RHYME	EH-L-F-AY	1	1	1	0			delphi
 RHYME	EH-L-F-ER-D	1	1	1	0			telford
@@ -8417,6 +8402,7 @@ RHYME	EH-S-P-IY	1	1	1	0			gillespie
 RHYME	EH-S-P-IY-AH-N	1	1	1	0			thespian
 RHYME	EH-S-P-IY-AH-N-AA-JH	1	1	1	0			espionage
 RHYME	EH-S-P-R-IH-T	1	1	1	0			desperate
+RHYME	EH-S-T-AH	6	1	1	0			fiesta
 RHYME	EH-S-T-AH-B-AA-N	1	1	1	0			esteban
 RHYME	EH-S-T-AH-D	6	1	1	0			invested
 RHYME	EH-S-T-AH-L	1	1	1	0			vestal
@@ -8434,6 +8420,7 @@ RHYME	EH-S-T-AH-N-Z	1	1	1	0			intestines
 RHYME	EH-S-T-AH-S	1	1	1	0			asbestos
 RHYME	EH-S-T-AH-V-AH-L	1	1	1	0			festival
 RHYME	EH-S-T-AH-V-AH-L-Z	1	1	1	0			festivals
+RHYME	EH-S-T-AH-Z	2	1	1	0			estas
 RHYME	EH-S-T-AY-T	1	1	1	0			transvestite
 RHYME	EH-S-T-AY-T-S	1	1	1	0			transvestites
 RHYME	EH-S-T-ER-D	2	1	1	0			sequestered
@@ -9079,6 +9066,7 @@ RHYME	ER-Z-AH	1	1	1	0			mirza
 RHYME	ER-Z-D-EY-Z	1	1	1	0			thursdays
 RHYME	ER-Z-IY-Z	1	1	1	0			jerseys
 RHYME	ER-ZH-AH	1	1	1	0			persia
+RHYME	EY-AA-N-S	2	1	1	0			séance
 RHYME	EY-AA-S	1	1	1	0			chaos
 RHYME	EY-AE-D	1	1	1	0			sinead
 RHYME	EY-AH-B-AH-L	1	1	1	0			payable
@@ -9295,6 +9283,7 @@ RHYME	EY-N-IY-K-OW	1	1	1	0			domenico
 RHYME	EY-N-IY-Z	1	1	1	0			deniz
 RHYME	EY-N-JH	10	1	1	0			change
 RHYME	EY-N-JH-AH-B-AH-L	2	1	1	0			interchangeable
+RHYME	EY-N-JH-AH-L	3	1	1	0			angel
 RHYME	EY-N-JH-AH-L-Z	1	1	1	0			angels
 RHYME	EY-N-JH-AH-Z	3	1	1	0			changes
 RHYME	EY-N-JH-D	9	1	1	0			changed
@@ -9453,6 +9442,7 @@ RHYME	EY-T-M-AH-N-T-S	1	1	1	0			statements
 RHYME	EY-T-OW	4	1	1	0			nato
 RHYME	EY-T-OW-V-AH-N	1	1	1	0			beethoven
 RHYME	EY-T-OW-Z	2	1	1	0			potatoes
+RHYME	EY-T-R-AH	2	1	1	0			maitre
 RHYME	EY-T-R-AH-D	1	1	1	0			hatred
 RHYME	EY-T-R-AH-N	2	1	1	0			patron
 RHYME	EY-T-R-AH-N-Z	1	1	1	0			patrons
@@ -10945,6 +10935,7 @@ RHYME	IY-AH-P-L-AY	1	1	1	0			reapply
 RHYME	IY-AH-T-IY	2	1	1	0			deity
 RHYME	IY-AH-T-IY-Z	1	1	1	0			deities
 RHYME	IY-AH-T-L-IY	1	1	1	0			immediately
+RHYME	IY-AH-T-R-AH-S	2	1	1	0			beatrice
 RHYME	IY-AO-NG	1	1	1	0			cheong
 RHYME	IY-B-AH-L	1	1	1	0			feeble
 RHYME	IY-B-ER	2	1	1	0			bieber
@@ -11056,6 +11047,7 @@ RHYME	IY-IH-S-T-ER	1	1	1	0			keister
 RHYME	IY-IH-T	1	1	1	0			albeit
 RHYME	IY-IY	1	1	1	0			fujii
 RHYME	IY-JH	2	1	1	0			siege
+RHYME	IY-JH-AH	2	1	1	0			deja
 RHYME	IY-JH-AH-N-AH-L	1	1	1	0			regional
 RHYME	IY-JH-AH-N-AH-L-Z	1	1	1	0			regionals
 RHYME	IY-JH-AH-N-S	1	1	1	0			allegiance
@@ -11110,6 +11102,7 @@ RHYME	IY-L-D-ER	1	1	1	0			fielder
 RHYME	IY-L-D-IH-D	3	1	1	0			shielded
 RHYME	IY-L-D-IH-NG	5	1	1	0			fielding
 RHYME	IY-L-D-Z	7	1	1	0			fields
+RHYME	IY-L-IH-K-S	3	1	1	0			felix
 RHYME	IY-L-IH-S-T	1	1	1	0			idealist
 RHYME	IY-L-IH-Z-AH-M	2	1	1	0			idealism
 RHYME	IY-L-IY-AH	1	1	1	0			emilia
@@ -11484,6 +11477,7 @@ RHYME	OW-K-EH-L-Z	1	1	1	0			yokels
 RHYME	OW-K-ER-D	1	1	1	0			brokered
 RHYME	OW-K-ER-IH-JH	1	1	1	0			brokerage
 RHYME	OW-K-ER-Z	3	1	1	0			jokers
+RHYME	OW-K-EY-M-AH-N	2	1	1	0			pokémon
 RHYME	OW-K-EY-T	1	1	1	0			relocate
 RHYME	OW-K-EY-T-IH-D	1	1	1	0			relocated
 RHYME	OW-K-EY-T-IH-NG	1	1	1	0			relocating
@@ -11579,6 +11573,7 @@ RHYME	OW-M-AH-K	1	1	1	0			potomac
 RHYME	OW-M-AH-N-T	1	1	1	0			moment
 RHYME	OW-M-AH-N-T-S	1	1	1	0			moments
 RHYME	OW-M-AH-S-IY	1	1	1	0			diplomacy
+RHYME	OW-M-AH-Z	3	1	1	0			tomás
 RHYME	OW-M-AO-N-T	1	1	1	0			beaumont
 RHYME	OW-M-EH-K	1	1	1	0			tomek
 RHYME	OW-M-EH-Z	1	1	1	0			gomez
@@ -11589,6 +11584,7 @@ RHYME	OW-M-IY-Z	1	1	1	0			homeys
 RHYME	OW-M-L-AH-S	1	1	1	0			homeless
 RHYME	OW-M-L-AH-S-N-AH-S	1	1	1	0			homelessness
 RHYME	OW-M-L-IY	1	1	1	0			homely
+RHYME	OW-M-OW	3	1	1	0			homo
 RHYME	OW-M-OW-Z	1	1	1	0			homos
 RHYME	OW-M-UW	1	1	1	0			tsutomu
 RHYME	OW-M-W-ER-D	1	1	1	0			homeward
@@ -11621,6 +11617,7 @@ RHYME	OW-N-S-T	1	1	1	0			unbeknownst
 RHYME	OW-N-T	1	1	1	0			wont
 RHYME	OW-N-T-IY	1	1	1	0			visconti
 RHYME	OW-N-Y-AH-N	1	1	1	0			macedonian
+RHYME	OW-OW	2	1	1	0			joão
 RHYME	OW-P-AE-N	1	1	1	0			chopin
 RHYME	OW-P-AH	2	1	1	0			europa
 RHYME	OW-P-AH-N	2	1	1	0			open
@@ -11636,6 +11633,7 @@ RHYME	OW-P-AH-S	1	1	1	0			opus
 RHYME	OW-P-AH-V	1	1	1	0			popov
 RHYME	OW-P-AY-L-AH-T	1	1	1	0			copilot
 RHYME	OW-P-D	1	1	1	0			eloped
+RHYME	OW-P-EH-Z	2	1	1	0			lopez
 RHYME	OW-P-ER	2	1	1	0			roper
 RHYME	OW-P-F-AH-L	1	1	1	0			hopeful
 RHYME	OW-P-F-AH-L-IY	1	1	1	0			hopefully
@@ -11724,6 +11722,7 @@ RHYME	OW-T-IY-S	1	1	1	0			coyotes
 RHYME	OW-T-L-IY	1	1	1	0			remotely
 RHYME	OW-T-M-AH-N	1	1	1	0			boatman
 RHYME	OW-T-N-IY	1	1	1	0			novotny
+RHYME	OW-T-OW	17	1	1	0			kyoto
 RHYME	OW-T-R-AH	1	1	1	0			notre
 RHYME	OW-T-S-IY	1	1	1	0			fantozzi
 RHYME	OW-T-S-W-EY-N	1	1	1	0			boatswain
@@ -12163,6 +12162,7 @@ RHYME	UW-L-IH-SH-L-IY	1	1	1	0			foolishly
 RHYME	UW-L-IH-SH-N-AH-S	1	1	1	0			foolishness
 RHYME	UW-L-IH-T	1	1	1	0			hewlett
 RHYME	UW-L-IY-AA-R-D	1	1	1	0			juilliard
+RHYME	UW-L-IY-M-AH-N	2	1	1	0			süleyman
 RHYME	UW-L-IY-OW	2	1	1	0			julio
 RHYME	UW-L-N-AH-S	1	1	1	0			coolness
 RHYME	UW-L-T-IY	1	1	1	0			cruelty

@@ -198,12 +198,13 @@ ADOPTED = {
     # owner (the note above).
     # REPINNED (the marked-letter fold, the note at `population`)
     # ~~{2: 2440, 5: 276, 8: 67, 12: 24, 16: 9, 20: 6}~~.
-    "chain_hi_at_least": {2: 2463, 5: 282, 8: 69, 12: 26, 16: 11,
-                          20: 7},
+    "chain_hi_at_least": {2: 2442, 5: 276, 8: 67, 12: 24, 16: 9,
+                          20: 6},
     # ~~81~~ 2026-10-30 (IA-R joins). REPINNED 2026-11-22 ~~82~~: six
     # families still hold 20 spelling classes under the corrected key.
-    # REPINNED (the marked-letter fold) ~~6~~: EY-Z reaches 21 classes.
-    "certified": 7,
+    # The marked-letter fold leaves it at 6: a marked spelling ends as its
+    # plain spelling does, so it makes no spelling class of its own.
+    "certified": 6,
     # REPINNED 2026-09-23 ~~22~~ ~~38~~ (N-relation). REPINNED 2026-11-22
     # ~~39~~: IY's 40-word witness, constructed under the corrected key.
     "max_chain_lo": 40,

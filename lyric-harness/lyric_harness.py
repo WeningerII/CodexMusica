@@ -4790,7 +4790,10 @@ def spelled_rime(word, stress_from_end=None):
     syllables and the from-end count transfers.
     """
     w = fold_apostrophes(str(word)).lower().strip("'\"“”‘’.,;:!?()[]-")
-    letters = [c for c in w if c.isalpha()]
+    # a marked letter is its plain letter, as the reader's fold reads it
+    # (MARKED_LETTER_RULE): tr\u00e8s ends as tres does.
+    letters = [c for c in unicodedata.normalize("NFD", w)
+               if c.isalpha() and unicodedata.category(c) != "Mn"]
     w = "".join(letters)
     if not w:
         return ""

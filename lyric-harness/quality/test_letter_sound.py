@@ -506,8 +506,16 @@ def test_refusals():
           LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
-    check("a letter outside a to z is no error: the word does not line up",
-          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"]) is None)
+    # REPINNED 2026-11-30 (marked letters read as their plain letters, as
+    # the reader's fold reads them): ~~"a letter outside a to z is no error:
+    # the word does not line up", `vowel_starts("caf\u00e9", ...) is None`~~.
+    # That pinned the refusal the fold removes; a letter NFD gives no mark
+    # to remove (a stroke) still does not line up.
+    check("a marked letter is its plain letter: caf\u00e9 lines up as cafe",
+          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"])
+          == LS.vowel_starts("cafe", ["K", "AE0", "F", "EY1"]) == [1, 3])
+    check("a letter NFD leaves whole is no error: the word does not line up",
+          LS.vowel_starts("caf\u00f8", ["K", "AE0", "F", "EY1"]) is None)
     check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
     check("no sounds returns None", LS.vowel_starts("word", []) is None)
     check("a count past the first vowel sound gives the whole word from "

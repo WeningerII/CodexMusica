@@ -4203,6 +4203,28 @@ class MarkedLetters(unittest.TestCase):
             self.assertEqual(self.v1.pronunciation_variants(marked), [], marked)
             self.assertEqual(self.v1.transcribe_word(marked), ([], True), marked)
 
+    def test_a_marked_spelling_ends_as_its_plain_spelling(self):
+        # The spelled ending (the same-spelled-ending ban, the capacity
+        # table's spelling classes) is read over the plain spelling too, so
+        # a mark never makes a spelling class of its own.
+        from quality import letter_sound as LS
+        from quality.revise import Reviser
+        rv = Reviser(self.lex)
+        for word in self.draw[:120]:
+            i = self.rng.randrange(len(word))
+            marked = _marked(word, i, self.rng.choice(_FOLDING_MARKS))
+            self.assertEqual(LS.letters_of(marked), word, marked)
+            self.assertEqual(LH.spelled_rime(marked), LH.spelled_rime(word),
+                             marked)
+            j = self.rng.choice(self._inner(word))
+            inner = _marked(word, j, self.rng.choice(_FOLDING_MARKS))
+            self.assertEqual(rv._spelled_rime(inner), rv._spelled_rime(word),
+                             inner)
+        for marked, plain in (("tr\u00e8s", "tres"), ("caf\u00e9s", "cafes"),
+                              ("caf\u00e9", "cafe")):
+            self.assertEqual(LH.spelled_rime(marked), LH.spelled_rime(plain))
+            self.assertTrue(rv._spelled_rime(marked).isascii(), marked)
+
     def test_a_letter_with_no_decomposition_is_not_folded(self):
         # NFD gives some letters no mark to remove (a stroke, a barred or
         # dotless letter, a sharp s): they stay letters of their own.
