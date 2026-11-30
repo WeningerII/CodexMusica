@@ -18,6 +18,15 @@ export function admitImage(manifest, { sha, repository, releaseId, source }) {
   return reference;
 }
 
+// The release id the CI image was built under: its run, and the attempt of
+// that run that built it (verify_ci.mjs `imageAttempt`), which is not the run's
+// latest attempt when only failed jobs were re-run.
+export function releaseIdOf(repositoryId, ci) {
+  if (!Number.isSafeInteger(ci?.image_attempt) || ci.image_attempt < 1)
+    throw new Error('The verified CI evidence names no image attempt.');
+  return `${repositoryId}:${ci.run_id}:${ci.image_attempt}:lyrics-image`;
+}
+
 export function checkPulledImage(manifest, imageId, build, repoDigests) {
   // Docker's classic store reports the config digest as Id; the containerd
   // store may report the manifest digest. The immutable registry reference
@@ -46,10 +55,7 @@ async function main() {
       if (!/^[1-9][0-9]*$/.test(process.env.GITHUB_REPOSITORY_ID || ''))
         throw new Error('Missing repository ID.');
       output('run_id', ci.run_id);
-      output(
-        'release_id',
-        `${process.env.GITHUB_REPOSITORY_ID}:${ci.run_id}:${ci.run_attempt}:lyrics-image`
-      );
+      output('release_id', releaseIdOf(process.env.GITHUB_REPOSITORY_ID, ci));
     } catch (error) {
       console.log(
         `No reusable exact-commit CI image selected: ${error.message}; rebuild required.`

@@ -6,6 +6,16 @@ All notable changes to this project are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed — a main commit whose test run was partly re-run can be deployed
+
+When "re-run failed jobs" re-ran one job of a main test run, the image built in the run's first
+attempt was refused by the qualification and the deploy ("Image manifest belongs to a different
+verified CI attempt."), because the release id they admit it under named the run's latest attempt.
+`scripts/verify_ci.mjs` now also returns `image_attempt`, the attempt that built the image, found by
+the job's start time as `scripts/qualification_provenance.mjs` already finds its own components;
+`scripts/qualification_image.mjs` and `.github/workflows/deploy-connector.yml` build the release id
+from it. The manifest check itself is unchanged.
+
 ### Fixed — the website checks only the lines the visitor typed
 
 The fourth front-door fault of the owner's ruling of 29 Nov 2026. In a conversation about lyrics the
