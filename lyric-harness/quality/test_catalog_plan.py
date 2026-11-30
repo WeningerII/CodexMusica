@@ -1040,6 +1040,57 @@ class CatalogPlannerTests(unittest.TestCase):
         self.assertEqual(moved[:8], [], f"{len(moved)} of {kept} working plans moved")
         self.assertEqual(changed[:8], [], f"{len(changed)} refused seeds changed their codes")
 
+    def test_an_ensemble_reprise_is_drawn_no_longer_than_the_solo_verse_before_it(self):
+        """2026-11-30 (the owner's list of 30 Nov, item 5: consort song
+        setting 0044 is offered but never plans). A setting that closes on an
+        ensemble reprise holds the reprise to no more lines than the solo verse
+        before it (`make_plan`). The resolver drew the two lengths without that
+        rule, and the planner then refused the seed: the automatic draw's
+        setting of 36 verses planned at 3 of seeds 1 to 300 on main
+        b70453ca8c, and every one of its 8 settings lost most seeds the same
+        way. A split that breaks the rule is now drawn again, so every such
+        setting plans at every seed of a printed population, with its reprise
+        no longer than the verse before it. A length no split can fill is
+        refused as the request it is, not as a seed."""
+        import json
+        import random
+        import subprocess
+        from collections import Counter
+        from pathlib import Path
+        form_js = Path(__file__).resolve().parents[2] / "mcp" / "lyric_form.js"
+        listed = subprocess.check_output(
+            ["node", "--input-type=module", "-e",
+             ("const { automaticFormCandidates } = await import(process.argv[1]);"
+              "const all = await automaticFormCandidates({});"
+              "console.log(JSON.stringify(all.filter("
+              "(c) => c.sections.at(-1).vocalDuty === 'reprise')));"),
+             form_js.as_uri()], text=True, stdin=subprocess.DEVNULL)
+        settings = json.loads(listed)
+        self.assertGreaterEqual(len(settings), 2)
+        seed_of_seeds = 20261130
+        seeds = sorted(random.Random(seed_of_seeds).sample(range(1, 2000), 12))
+        print(f"\n  ensemble-reprise population: seed {seed_of_seeds} drew {seeds}")
+        refused = []
+        for setting in settings:
+            for seed in seeds:
+                try:
+                    built = plan.make_plan(seed, song_form=setting)
+                except plan.SeedRefused as exc:
+                    refused.append((setting["counts"], seed, str(exc)))
+                    continue
+                sizes = Counter(slot["section"] for slot in built["line_slots"])
+                last, before = built["sections"][-1]["name"], built["sections"][-2]["name"]
+                self.assertLessEqual(sizes[last], sizes[before], (setting["counts"], seed))
+        self.assertEqual(refused[:4], [], f"{len(refused)} of {len(settings) * len(seeds)} refused")
+        # The setting with the most verses: 36 of them fill at most 144 of
+        # 150 lines with 4 each, which leaves a reprise of 6, longer than
+        # its verse; fewer lines a verse leave more. No seed can fill it.
+        widest = max(settings, key=lambda s: sum(s["counts"].values()))
+        with self.assertRaises(plan.PlanRefused) as cm:
+            plan.make_plan(1, song_form=widest, lines=150)
+        self.assertNotIsInstance(cm.exception, plan.SeedRefused)
+        self.assertIn("closing ensemble reprise", str(cm.exception))
+
     def test_conflicting_declaration_and_unknown_fields_refuse(self):
         base = catalog("hookless-rap-track", [{"unit": "section", "role": "verse", "lines": 2}])
         with self.assertRaises(plan.PlanRefused):
