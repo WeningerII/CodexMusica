@@ -29,8 +29,9 @@ website, is its own change.
   is a sung line exactly as written" while the tool removed the white space at a row's ends.
   They now say that the white space at its two ends is removed (only at its end when the song's
   catalog form reads a line's indentation) and the rest of the row is kept as written.
-  `lyric_check`'s description now says it sets no row aside: a row `lyric_recover` would set
-  aside is counted there as a sung line, so the lines `lyric_recover` returned are what to send.
+  `lyric_check`'s description now says it sets no row aside: every row but a blank one or one
+  that is only a bracketed marker is a sung line there, a row `lyric_recover` sets aside included,
+  so the lines `lyric_recover` returned are what to send.
   That difference is by design and is not changed; a test pins it so the sentence cannot go
   stale.
 

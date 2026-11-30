@@ -4870,8 +4870,9 @@ export function registerLyricTools(server, tool) {
         'and get the same writing checks and slop floor the full pipeline runs, including mandatory HOMEOTELEUTON and MODAL_RHYME flags. ' +
         'After lyric_recover, pass its `lines` ' +
         'with its mandate, so the line numbers name the same lines. ' +
-        'lyric_check sets no row aside: a row lyric_recover would set aside is counted here as a sung line, so send ' +
-        'the `lines` lyric_recover returned, not the paste. ' +
+        'lyric_check sets no row aside: every row but a blank one or one that is only a bracketed [SECTION] marker ' +
+        'is a sung line here, a row lyric_recover sets aside included, so send the `lines` lyric_recover returned, ' +
+        'not the paste. ' +
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
         'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +

@@ -939,24 +939,35 @@ test('the draft fields say how a row is read, and it is read that way', async (t
 // is handed. Its description says so, and the difference is pinned so the
 // sentence cannot go stale.
 const NOT_SET_ASIDE =
-  'lyric_check sets no row aside: a row lyric_recover would set aside is counted here as a sung line, so send the `lines` lyric_recover returned, not the paste. ';
+  'lyric_check sets no row aside: every row but a blank one or one that is only a bracketed [SECTION] marker is a sung line here, a row lyric_recover sets aside included, so send the `lines` lyric_recover returned, not the paste. ';
 test('lyric_check says it counts the rows lyric_recover sets aside, and does', async (t) => {
   const call = await door(t);
   const listed = await call.client.listTools();
   const check = listed.tools.find((tool) => tool.name === 'lyric_check');
   assert.ok(check.description.includes(NOT_SET_ASIDE), check.description);
   const notes = ['# a note', '--- a source', '[an unclosed note'];
-  const lines_text = [DOOR_ROWS[0], notes[0], DOOR_ROWS[1], notes[1], notes[2], DOOR_ROWS[2]].join(
-    '\n'
-  );
+  // A row that is only brackets is set aside by lyric_recover and, as a
+  // bracketed marker, dropped by lyric_check: the one set-aside row the
+  // sentence's first clause excepts.
+  const marker = '[]';
+  const lines_text = [
+    DOOR_ROWS[0],
+    notes[0],
+    DOOR_ROWS[1],
+    notes[1],
+    notes[2],
+    DOOR_ROWS[2],
+    marker,
+  ].join('\n');
   const recovered = verdictIn(await call('lyric_recover', { lines_text }));
   assert.deepEqual(recovered.lines, DOOR_ROWS);
   assert.deepEqual(
     recovered.set_aside.map((row) => row.text),
-    notes
+    [...notes, marker]
   );
   const checked = verdictIn(await call('lyric_check', { lines_text, groups: '1,2' }));
   assert.equal(checked.final_draft.length, DOOR_ROWS.length + notes.length);
+  assert.equal(checked.final_draft.includes(marker), false);
   const handed = verdictIn(await call('lyric_check', { lines: recovered.lines, groups: '1,2' }));
   assert.deepEqual(handed.final_draft, DOOR_ROWS);
 });
