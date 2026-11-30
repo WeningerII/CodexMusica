@@ -27,6 +27,7 @@ import { runRefusal } from './run_store.js';
 import { buildSurface, declarationsFor } from './gemini_agent.js';
 import { instructionsForTask } from './task_contract.js';
 import { toGeminiDeclarations } from './gemini_tools.js';
+import { draftFromText, normalizeDraftLines } from './lyric_text.js';
 
 const HARNESS = new URL('../lyric-harness/', import.meta.url).pathname;
 
@@ -818,4 +819,155 @@ test("the website chat's lyric text matches the fields its kitchen declarations 
     'the brief offers no answer that does not exist'
   );
   assert.match(brief, /at most \{MAX_LINE_CHARS\} characters/, 'and states the line bound');
+});
+
+// ── THE FRONT DOOR: what the lyric tools take in, read at the real tools ────
+// (The owner's ruling of 29 Nov 2026 on the front-door faults.)
+async function door(t) {
+  const { server, client } = await connect({ task: { domain: 'lyrics' } });
+  t.after(async () => {
+    _workerInternals.kill();
+    await client.close();
+    await server.close();
+  });
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  call.client = client;
+  return call;
+}
+const textOf = (r) => r.content.map((x) => x.text || '').join('\n');
+
+// A WORD THAT BEGINS WITH AN APOSTROPHE. The dictionary holds fifteen such
+// words under entries of their own, and the engine reads each by its own
+// entry, alone and at a line's end. The word tools refused every one of them
+// before the engine ran. The two words below are read differently from their
+// plain spellings, so a door that dropped the apostrophe on the way in would
+// fail here: one has no stressed syllable where its plain spelling has one,
+// and the other has a second reading its plain spelling lacks.
+test('the word tools take a word that begins with an apostrophe and read its own entry', async (t) => {
+  const call = await door(t);
+  const types = async (word_a, word_b) => {
+    const r = await call('lyric_types', { word_a, word_b });
+    assert.notEqual(r.isError, true, `${word_a} / ${word_b}: ${textOf(r).slice(0, 200)}`);
+    return textOf(r);
+  };
+  assert.match(await types("'em", 'hem'), /INDETERMINATE: no prominent syllable/);
+  assert.match(await types('em', 'hem'), /perfect rhyme/);
+  assert.doesNotMatch(await types('gain', 'ten'), /perfect rhyme/);
+  // Each apostrophe a keyboard or a word processor puts there.
+  for (const mark of ["'", '\u2019', '\u2018', '\u02bc'])
+    assert.match(
+      await types(`${mark}gain`, 'ten'),
+      /whole reading \d+: [^\n]*perfect rhyme/,
+      `U+${mark.codePointAt(0).toString(16)} before the word`
+    );
+  const screened = await call('lyric_screen', { words: ["'til", 'until'] });
+  assert.notEqual(screened.isError, true, textOf(screened).slice(0, 200));
+  assert.match(textOf(screened), /'til ~ until/);
+  // What stays refused, and the refusal says what a word may be.
+  for (const word of ["'", "''em", "'-em", '-em', "'em--hem", "'9"]) {
+    const r = await call('lyric_types', { word_a: word, word_b: 'coat' });
+    assert.equal(r.isError, true, word);
+    assert.ok(
+      textOf(r).includes(
+        `'${word}' is not a single bare word (letters, apostrophes and single hyphens; a letter first, or one apostrophe and then a letter; no '--')`
+      ),
+      textOf(r).slice(0, 200)
+    );
+  }
+});
+
+// THE TWO TOOLS A PASTED SONG GOES THROUGH READ ITS ROWS THE SAME WAY.
+// lyric_recover hands its rows to the engine's reader and lyric_check trims
+// them here, and the two trims differ on one character: the byte order mark
+// (U+FEFF) is white space to this tool's trim and an ordinary character to
+// the engine's. So a paste that began with one (a text file saved with it)
+// had a first line that differed between the two tools by that mark, and a
+// row holding only the mark was a blank row to one and a sung line to the
+// other. Ordinary spaces, tabs, no-break spaces and blank rows never differed;
+// they are pinned beside it. The rows are placeholders, not lyrics.
+const DOOR_ROWS = ['placeholder row one', 'placeholder row two', 'placeholder row three'];
+test('lyric_recover and lyric_check read the same sung lines out of one paste', async (t) => {
+  const call = await door(t);
+  // Spaces, a tab and a no-break space at the ends of rows; rows that are
+  // empty, or hold only spaces; the mark first, last, inside a run of spaces,
+  // and alone on a row.
+  const lines_text = `\uFEFF${DOOR_ROWS[0]}  \n\n   \n\t${DOOR_ROWS[1]}\u00A0\n\uFEFF\n \uFEFF ${DOOR_ROWS[2]} \uFEFF \n`;
+  const recovered = await call('lyric_recover', { lines_text });
+  assert.notEqual(recovered.isError, true, textOf(recovered).slice(0, 300));
+  const checked = await call('lyric_check', { lines_text, groups: '1,2' });
+  assert.notEqual(checked.isError, true, textOf(checked).slice(0, 300));
+  assert.deepEqual(verdictIn(checked).final_draft, DOOR_ROWS, 'lyric_check');
+  assert.deepEqual(verdictIn(recovered).lines, DOOR_ROWS, 'lyric_recover');
+});
+
+// THE TOOL TEXT SAYS WHAT THE TOOLS DO WITH A ROW. The fields that take a
+// draft said "every other row is a sung line exactly as written" while the
+// tool removed the white space at a row's ends. The sentence is pinned whole,
+// beside the reading it describes.
+const SUNG_ROWS_SAID =
+  "Blank rows and rows that are only a bracketed [SECTION] marker are dropped. Every other row is a sung line: the white space at its two ends is removed (only at its end when the song's catalog form reads a line's indentation), and the rest of the row is kept as written.";
+test('the draft fields say how a row is read, and it is read that way', async (t) => {
+  const call = await door(t);
+  const { tools } = await call.client.listTools();
+  const carriers = [];
+  for (const tool of tools)
+    for (const [field, schema] of Object.entries(tool.inputSchema.properties || {})) {
+      const text = schema.description || '';
+      assert.doesNotMatch(text, /sung line exactly as written/, `${tool.name}.${field}`);
+      if (text.includes(SUNG_ROWS_SAID)) carriers.push(`${tool.name}.${field}`);
+    }
+  // Every field that takes a draft as an array says it, and one text twin.
+  assert.deepEqual(carriers.sort(), [
+    'lyric_check.lines',
+    'lyric_grade.draft',
+    'lyric_revise.draft',
+    'lyric_revise.draft_text',
+  ]);
+  const rows = ['  placeholder row  ', '', '   ', '[MARK]', ' [MARK] ', ' [MARK] placeholder\t'];
+  assert.deepEqual(normalizeDraftLines(rows), ['placeholder row', '[MARK] placeholder']);
+  // The one catalog form whose reading keeps a line's indentation.
+  assert.deepEqual(normalizeDraftLines(rows, 'triadic-line'), [
+    '  placeholder row',
+    ' [MARK] placeholder',
+  ]);
+  assert.deepEqual(draftFromText(rows.join('\n')), normalizeDraftLines(rows));
+});
+
+// WHAT lyric_recover SETS ASIDE, lyric_check COUNTS. The two tools agree on
+// spaces and blank rows and differ here, by design: lyric_recover reads a
+// paste as printed and sets its notes aside, lyric_check reads the lines it
+// is handed. Its description says so, and the difference is pinned so the
+// sentence cannot go stale.
+const NOT_SET_ASIDE =
+  'lyric_check sets no row aside: every row but a blank one or one that is only a bracketed [SECTION] marker is a sung line here, a row lyric_recover sets aside included, so send the `lines` lyric_recover returned, not the paste. ';
+test('lyric_check says it counts the rows lyric_recover sets aside, and does', async (t) => {
+  const call = await door(t);
+  const listed = await call.client.listTools();
+  const check = listed.tools.find((tool) => tool.name === 'lyric_check');
+  assert.ok(check.description.includes(NOT_SET_ASIDE), check.description);
+  const notes = ['# a note', '--- a source', '[an unclosed note'];
+  // A row that is only brackets is set aside by lyric_recover and, as a
+  // bracketed marker, dropped by lyric_check: the one set-aside row the
+  // sentence's first clause excepts.
+  const marker = '[]';
+  const lines_text = [
+    DOOR_ROWS[0],
+    notes[0],
+    DOOR_ROWS[1],
+    notes[1],
+    notes[2],
+    DOOR_ROWS[2],
+    marker,
+  ].join('\n');
+  const recovered = verdictIn(await call('lyric_recover', { lines_text }));
+  assert.deepEqual(recovered.lines, DOOR_ROWS);
+  assert.deepEqual(
+    recovered.set_aside.map((row) => row.text),
+    [...notes, marker]
+  );
+  const checked = verdictIn(await call('lyric_check', { lines_text, groups: '1,2' }));
+  assert.equal(checked.final_draft.length, DOOR_ROWS.length + notes.length);
+  assert.equal(checked.final_draft.includes(marker), false);
+  const handed = verdictIn(await call('lyric_check', { lines: recovered.lines, groups: '1,2' }));
+  assert.deepEqual(handed.final_draft, DOOR_ROWS);
 });
