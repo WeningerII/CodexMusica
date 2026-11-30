@@ -658,7 +658,8 @@ await check('actual HTTP and SDK preserve signed continuation and stop on discon
 
     const firstModelBody = modelBodies.length;
     const first = await post({
-      message: 'edit these existing lyrics',
+      // The visitor typed the lines the revise opens with (LINES_NOT_AS_TYPED).
+      message: 'edit these existing lyrics:\noriginal A\noriginal B',
       task: { domain: 'lyrics', phase: 'edit' },
     });
     assert.equal(first.status, 200);
