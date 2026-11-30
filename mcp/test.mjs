@@ -8400,10 +8400,9 @@ if (!runs('offline') || PART === null) {
             /^\s*(?:\[([A-Z_]+) — (\d+) lines? — |(\d+)(?:st|nd|rd|th) ([A-Z_]+): as in the (\d+)(?:st|nd|rd|th) \4 above$)/gm
           ),
         ];
-        assert.ok(
-          sectionRows.some((r) => r[1]),
-          'the plan brief carries bracket section headers'
-        );
+        // The bracket rows among them; the first section always prints its own.
+        const headers = sectionRows.filter((r) => r[1]);
+        assert.ok(headers.length > 0, 'the plan brief carries bracket section headers');
         const linesOf = {};
         const counted = sectionRows.map((r) => {
           const label = r[1] ?? r[4];
