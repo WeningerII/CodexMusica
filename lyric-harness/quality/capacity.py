@@ -184,6 +184,10 @@ CERTIFY_ATTEMPT_CAP = 40
 #: ~~24~~ -> 27, UW ~~27~~ -> 26, UW-Z ~~21~~ -> 22. The same six families
 #: hold 20 classes and were CONSTRUCTED afresh: IY 40 words (the attempt
 #: cap), IY-Z 40 (every class it has), EY 39, OW 27, UW 25, UW-Z 22.
+#: REPINNED (the `io` and `ie` pairs in `letter_sound.PAIR_SOUNDS`:
+#: sioux, lieu, adieu, richelieu cut where their vowel starts): UW
+#: ~~26~~ -> 28 classes, its witness ~~25~~ -> 27 words; nothing above
+#: moves.
 ADOPTED = {
     # REPINNED (the marked-letter fold): a word written with a mark on a
     # letter now reads through its plain spelling, so marked spellings in

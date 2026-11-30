@@ -1,11 +1,11 @@
 #judge	data/song_endword_en.tsv=85283645e989be61d0f05abc09b32c4d	data/song_rhymepair_en.tsv=fb851397681b69c06284e27c158d83f0
-#certification-source	998e842eacaf30cf533eaa7195998e115e523bba1e9a59f77fc7091def000ddd
+#certification-source	e3599d7f0bcff0fda6368a68a7c35fd3a2af4353be442c45e50ba14f6a78dbfb
 relation	family	words	classes	chain_hi	certified	chain_lo	witness	examples
 RHYME	IY	347	73	73	1	40	we three probably tv key tea maggie li hawaii cd dvd dc nypd debris bbc vip marquis asap bp cctv lapd pc hiv kgb suv ac leigh bc cc ip phd mit nbc lsd cdc ce abc mtv ap prix	we see probably tv key sea maggie li
 RHYME	EY	304	41	41	1	39	they okay ok dna re cia tae ballet yea weigh dj usa sensei uk renee bouquet lingerie olivier faye nba jfk fda baa chez mba dalai calais ama aaa epa oj dk andrzej communiqué parfait kkk rna wy aba	they okay ok dna re cia tae ballet
 RHYME	IY-Z	137	40	40	1	40	disease chinese keys degrees cheese freeze companies jeez louise hercules seize peas portuguese ds cds ruiz ids dvds skis tvs gs ps keyes trapeze vips belize cs sleaze stds ips zs suvs acs ces cvs lps reis pcs dcs tacs	please these keys sees cheese freeze companies jeez
+RHYME	UW	233	28	28	1	27	lou to boo knew through sue ooh canoe fu hugh oooh rendezvous coup debut eu iq adieu sioux deux jus bleu iou bbq ewe cpu roux suu	you to too new through true ooh shoe
 RHYME	OW	317	27	27	1	27	hello show oh though whoa joe owe ohh ceo au poirot sew ufo beau gogh bordeaux renault hbo margaux arnaud cfo truffaut apropos apo pernod shindou clo	no know oh though whoa joe owe ohh
-RHYME	UW	233	26	26	1	25	lou to tattoo new through sue ooh canoe fu mchugh oooh rendezvous coup debut eu iq adieu sioux deux jus iou bbq ewe cpu suu	you to too new through true ooh shoe
 RHYME	UW-Z	82	22	22	1	22	news whose canoes choose fuse booze cruise blues tattoos cruz hughes hewes hindus twos sous toulouse breakthroughs queues luiz ious chartreuse oohs	news lose shoes choose refuse booze cruise blues
 RHYME	EH-S	72	19	19	0			yes guess less ls gps ss abs irs
 RHYME	EY-Z	113	18	18	0			always raise phase hayes gaze weighs tres entrees
