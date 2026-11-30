@@ -763,8 +763,13 @@ export async function createChatRouter({
         (priorLyric || priorTask?.domain === 'lyrics') &&
         priorTask?.version !== CONNECTOR_CONTRACT_VERSION
       ) {
-        const artifact = priorTask?.artifact ?? {
-          final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
+        // A song the conversation had finished is not finished in a
+        // conversation that cannot go on: marked as the engine-changed stop
+        // below marks it.
+        const artifact = {
+          ...(priorTask?.artifact ?? {
+            final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
+          }),
           certified: false,
           status: 'contract_changed',
         };
