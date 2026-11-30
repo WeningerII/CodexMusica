@@ -1484,7 +1484,7 @@ still reaches the discriminator and not the writing path
 (`quality/triage.py`).
 **CORRECTED 2026-08-10 — the original entry was WRONG.** `concreteness.txt` IS
 used: `quality/features.py` computes `concreteness_mean` and
-`concreteness_p90`, and `quality/discriminate.py` consumes them. The true and
+`concreteness_p90`, and `quality/discriminate.py` (has been deleted, 2026-11-29) consumes them. The true and
 narrower claim: concreteness reaches the DISCRIMINATOR and never reaches the
 writing path. The slop floor's own checks are MATTR, function-word ratio,
 anaphora, line-length CV and predictable pairs — concreteness is not among
@@ -7332,7 +7332,7 @@ the seven gaps now on record re-checked against the 0.062 claim (none produces
 it; the nearest is still 0.063).
 
 **THE DEFECT IS NOT THE STALE DIGITS, IT IS THAT NOTHING COULD HAVE CAUGHT
-THEM.** `quality/test_discriminate.py` pins these AUCs to 5e-4 and would go red
+THEM.** `quality/test_discriminate.py` (has been deleted, 2026-11-29) pins these AUCs to 5e-4 and would go red
 the instant the _measurement_ drifted. Nothing relates that pin to the eleven
 places `RESULTS.md` writes the same number in prose, so a repin is a manual
 grep and a manual grep is a thing that gets tired. This is doctrine 1 at
@@ -7352,7 +7352,7 @@ declared form, which is a sitting of its own.
 that cites it, and a declared way for a document to say "this figure is quoted
 as a superseded reading" that the instrument can read.
 
-**CLOSED 2026-08-28: `quality/verify_figures.py`, and both asked-for halves
+**CLOSED 2026-08-28: `quality/verify_figures.py` (has been deleted, 2026-11-29), and both asked-for halves
 ship as declarations.** The RELATION: each tracked quantity's current prose
 spelling is DERIVED from `test_discriminate.PINNED` at the precision the
 prose quotes (this file holds no second copy of the number — doctrine 1), so
@@ -7388,7 +7388,7 @@ the exclusion to its reason: it checks the ladder is still there, so the
 exclusion cannot outlive its cause in silence.
 *Note (2026-11-19): `CLAUDE.md` is now a generated pointer file and the
 doctrine-7 ladder lives in `HANDBOOK.md`, so the excluded document is
-`HANDBOOK.md`; `quality/test_verify_figures.py` §4 reads `HANDBOOK.md` for the
+`HANDBOOK.md`; `quality/test_verify_figures.py` (has been deleted, 2026-11-29) §4 reads `HANDBOOK.md` for the
 ladder. `verify_figures.DOCUMENTS` is `("quality/RESULTS.md",)`.*
 
 **GATES:** `test_verify_figures.py`, 13 checks over 4 sections — the
@@ -7741,7 +7741,7 @@ its own "past the end" and a future swap cannot leave it behind (doctrine 1).
 `MAX_RANK` is struck in place rather than deleted (doctrine 17).
 
 **AND THE SAME SWAP LEFT A SECOND READER STALE**, found in the same pass:
-`quality/discriminate.py`'s `RESOURCE_FILES` — the tuple whose own comment
+`RESOURCE_FILES` in `quality/discriminate.py` (has been deleted, 2026-11-29) — the tuple whose own comment
 reads _"Re-fetching a norm set silently re-scales concreteness and frequency;
 doctrine 58 -- the resource is a coordinate of the number just as much as a
 threshold is"_ — digested `wordfreq20k.txt`, a file no feature reads, and did
@@ -11686,7 +11686,7 @@ the merged tree in four isolated shards (8,536 items, 1,297 files, 17,811
 CPU-s, no invalidated memo reused) and returned `RESULT: HOLDS — the lyric
 row's 5 curves re-derive from the corpus`; the data lines of each shard's row
 file are byte-identical to the 2026-09-16 repin's, so no feature value moved.
-`quality/comparator_pin.json` was advanced on that receipt
+`quality/comparator_pin.json` (has been deleted, 2026-11-29) was advanced on that receipt
 (`verified_by: quality/results/m78_2026-09-17/curve-check.txt`,
 `pinned_on: 2026-09-17`). Nothing was tuned and no constant was touched
 (doctrine 58). Evidence, shard logs and row files are banked under
@@ -13636,7 +13636,7 @@ standards, and a dirty tree is stamped `<sha>-WORKING` rather than passing as
 a commit.
 
 **WHAT IS REFUSED, AND THE REFUSAL IS STRUCTURAL.** No corpus-relative
-"quality score". `quality/discriminate.py` is fitted on **152 sonnets** —
+"quality score". `quality/discriminate.py` (has been deleted, 2026-11-29) is fitted on **152 sonnets** —
 `quality/corpus.py` exposes only `load_sonnets`, `labelled_sonnets` and
 `load_generated`, and every extraction passes one fixed `SONNET_SCHEME`.
 Scoring a 25-line song in 8/8 through it would be a measurement laundered out
@@ -22362,7 +22362,7 @@ committed path and are not fetched.
 **WHAT SHIPS.** `quality/features.py` (`DATA`/`NLTK_DIR`,
 `STAGING_COMMANDS`, `STAGED_RESOURCES`, `nltk_data_dir`,
 `staged_resources_or_refuse`, the constructor call, the struck guard);
-`quality/fetch_data.py` and `quality/discriminate.py` reading the one
+`quality/fetch_data.py` and `quality/discriminate.py` (has been deleted, 2026-11-29) reading the one
 `DATA`; `README.md` §Setup struck and rewritten with the measured rosters;
 `quality/test_verbs.py` §47 — thirteen checks over §7's own roster, lifted
 into `_every_verb_fixture()` so the two sections cannot drift: the three
@@ -24052,7 +24052,7 @@ upper bound; the pick is the fewest parameters passing EVERY bin; limits
 derived from the passing bins; five falsifiers.
 
 **MEASURED** (`quality/RESULTS_LENGTH_CURVE.md`; the instrument is
-`quality/length_curve_calibration.py`, standard library only):
+`quality/length_curve_calibration.py` (has been deleted, 2026-11-29), standard library only):
 
 | check | drift, bin 0 → bin 21 | C0 passes | pick | held-out rate, all items |
 |---|---|--:|---|--:|
@@ -27213,11 +27213,11 @@ good lyric child (34 tests, all green).
 
 **THE MECHANISM, DERIVED RATHER THAN SURVEYED.** Under `"gift"` two EMPTY codas answered `cluster_sim([], []) == 1.0`: **absence scored as agreement**. Under `"cannot_tell"` the branch sets `cs = 0.0`, sets `_drop` to the coda weight and renormalises the syllable total over the weights that were actually asked. Write `base` for the non-coda part: `"gift"` gives `base + w_coda`, `"cannot_tell"` gives `base * W/(W - w_coda)`, and the second is <= the first exactly when `base <= W - w_coda` — which holds for EVERY pair, because `base` is a weighted sum of channel similarities each at most 1 over those same weights, with equality only where every other channel is a perfect 1.0. **So a scalar can only FALL, a rhyme field can only SHRINK, and `admits()` can only flip admits->rejects.** But `_predictability()` is `1.0 - pos / max(1, len(words))`: a shrinking field moves the RANK and the DENOMINATOR together, so that quotient moves BOTH WAYS. One-way in the scalar and two-way in the derived rate is not a contradiction; it is what that quotient does, and it is why the census below moved in one direction while the AUCs moved in two.
 
-**WHAT ACTUALLY WENT RED, and it is exactly three commands.** `quality/structure_census.py --check`, `quality/test_discriminate.py` and `quality/audit_joint_auc_null.py --check`. Each appears EXACTLY ONCE in `.github/workflows/ci.yml` and all three appearances are inside the `nightly` job, priced out of the per-PR jobs on purpose — the discrimination pins alone are ~17.6 CPU-minutes. `E5_CODA_ADOPTION.md` records SIXTEEN validation commands run before the adoption, including `door_census.py --check`; none of the three is among them. So the change was validated, carefully, against the checks its author could reach in a pull request.
+**WHAT ACTUALLY WENT RED, and it is exactly three commands.** `quality/structure_census.py --check`, `quality/test_discriminate.py` (has been deleted, 2026-11-29) and `quality/audit_joint_auc_null.py --check`. Each appears EXACTLY ONCE in `.github/workflows/ci.yml` and all three appearances are inside the `nightly` job, priced out of the per-PR jobs on purpose — the discrimination pins alone are ~17.6 CPU-minutes. `E5_CODA_ADOPTION.md` records SIXTEEN validation commands run before the adoption, including `door_census.py --check`; none of the three is among them. So the change was validated, carefully, against the checks its author could reach in a pull request.
 
 **THE TIMING IS THE WHOLE OF WHY NOTHING CAUGHT IT.** The last green nightly is run `35078809014`, job `104780414165`, head sha `4d1c4181`; its checkout step ran at **2026-09-16T12:13:27Z**. The merge landed at 12:43:46Z — **thirty minutes and nineteen seconds later**. The flip therefore arrived on a sha that no nightly has ever checked out, and the next nightly was the first instrument in this repository to see it.
 
-**AND THE COMPARATOR PIN SAID `HOLDS` THE WHOLE TIME — IT IS NOT A CONTROL AND NOTHING IN ITS OUTPUT SAYS SO.** `quality/comparator_pin.json` hashes the seven `comparator_fingerprint` inputs, `repr(Declaration())` among them, and was created at `f0ddee86` on **2026-09-17 00:53:42**, some thirty-six hours AFTER the flip. **It therefore ENCODES `"cannot_tell"`**: measured, `sha256(repr(Declaration()))` is `0d2b763159fb40fbb213523181556d98` here and `0c7c170d6de0b33519c95f945830b846` under `"gift"`, and the pin carries the first. Its `HOLDS` means *unchanged since 2026-09-17 00:53*, which is a different claim from *unchanged*, and the two are indistinguishable from the gate's output. **This session read it the second way and said so out loud to the owner before checking, which is the error this paragraph exists to record** (doctrine 58, one axis out: a PIN is a coordinate of the moment it was minted). A pin minted after the change it would have caught cannot catch it, and the remedy is a date in the reading, not a louder gate.
+**AND THE COMPARATOR PIN SAID `HOLDS` THE WHOLE TIME — IT IS NOT A CONTROL AND NOTHING IN ITS OUTPUT SAYS SO.** `quality/comparator_pin.json` (has been deleted, 2026-11-29) hashes the seven `comparator_fingerprint` inputs, `repr(Declaration())` among them, and was created at `f0ddee86` on **2026-09-17 00:53:42**, some thirty-six hours AFTER the flip. **It therefore ENCODES `"cannot_tell"`**: measured, `sha256(repr(Declaration()))` is `0d2b763159fb40fbb213523181556d98` here and `0c7c170d6de0b33519c95f945830b846` under `"gift"`, and the pin carries the first. Its `HOLDS` means *unchanged since 2026-09-17 00:53*, which is a different claim from *unchanged*, and the two are indistinguishable from the gate's output. **This session read it the second way and said so out loud to the owner before checking, which is the error this paragraph exists to record** (doctrine 58, one axis out: a PIN is a coordinate of the moment it was minted). A pin minted after the change it would have caught cannot catch it, and the remedy is a date in the reading, not a louder gate.
 
 **WHAT MOVED, MEASURED, AND THE THIRTY THAT DID NOT ARE THE CONTROL.**
 
@@ -27741,7 +27741,7 @@ nothing reachable mentions are dropped.
 
 **THE ASSUMPTION THAT WOULD BREAK IT IS CHECKED, NOT ASSUMED.** A closure taken
 by name is complete only while the reachable definitions look their
-collaborators up by name. `quality/test_source_identity.py` §4 parses the
+collaborators up by name. `quality/test_source_identity.py` (has been deleted, 2026-11-29) §4 parses the
 closure and counts every `getattr`/`globals`/`eval`/`exec`/`vars` call whose
 target is a module rather than an instance: **0 over 62 definitions and 104,556
 characters**, with the population printed beside the verdict so the section
@@ -28766,7 +28766,7 @@ remainder, in their old order, for the OFFER. Consistent surfaces, one commit (`
   `quality/RESULTS_SONG_FREQUENCY.md`, which quotes "the most frequent
   band-passing candidate" as the question that document answered with the
   conditional; `predictability_frac`'s "frequency-ranked candidate field" in
-  `quality/song_profile_calibration.py` (floor.py's PREDICTABLE_RHYME, not
+  `quality/song_profile_calibration.py` (has been deleted, 2026-11-29) (floor.py's PREDICTABLE_RHYME, not
   this ban, and a comparator-fingerprint input); BACKLOG RULINGS WANTED
   #26's "most frequent rhymes" (candidate B's proposal, not the ban); dated
   logs under `quality/results/`; and older dated MISSING entries (e.g.
@@ -29472,7 +29472,7 @@ over the current lyric range, which `floor.py` already says is owed (M-239).
 * (a) Read a word-final secondary stress that follows an unstressed syllable as promoted. *company*, *reality* and *liberty* then fail perfect rhyme with *sea* and keep PROMOTED_RHYME, as *harmony* does.
 * (b) Let a mandate's perfect rhyme admit a promoted final. The IY0 words then pass as well.
 
-Either one changes verdicts on every song that holds such a pair, and neither is measured here. Before either lands, run `quality/check_comparator_pin.py` to see whether it moves `comparator_fingerprint()`. If it does, standing rule 4 batches it with the next comparator change.
+Either one changes verdicts on every song that holds such a pair, and neither is measured here. Before either lands, run `quality/check_comparator_pin.py` (has been deleted, 2026-11-29) to see whether it moves `comparator_fingerprint()`. If it does, standing rule 4 batches it with the next comparator change.
 
 **IMPACT, from the run and not re-measured:** a writer who takes an offered word can satisfy a declared perfect-rhyme mandate with a stressed-against-promoted pair, and the verdict certifies it.
 
@@ -29549,7 +29549,7 @@ Connector, `lyric_types {word_a: "streetlights", word_b: "nights"}` on a local s
 
 Screen and grade agree on a supplement-only word under a declared schema: `streetlights ~ nights` screens SATISFIES and grades with no violation or refusal; `streetlights ~ seat` screens VIOLATES and grades as a violation (`Reviser(lex=v2).grade` on the screen's carrier lines, `default_relation="schema:perfect rhyme"`).
 
-`comparator_fingerprint()` HOLDS (`quality/check_comparator_pin.py`, unchanged at 9d5d8146…).
+`comparator_fingerprint()` HOLDS (`quality/check_comparator_pin.py` (has been deleted, 2026-11-29), unchanged at 9d5d8146…).
 
 **TESTS.** `quality/test_lexicon_supplement.py` §14 (one helper for both readers; screen = grade, both directions, on `streetlights`; `perfect rhyme` in the screen's schema column; `sixty-six ~ tricks`; CMUdict alone still refuses; the `night ~ light` control identical with and without the supplement; the `types` record carries the basis under v2 and a null basis with `unreadable` on CMUdict alone). `mcp/test_lexicon_basis.mjs`: `lyric_types` joins the readers whose schema declares the basis, and a new end-to-end test drives it on the raw and session surfaces (default v2, `none`, a forged sha256, an unshipped id). `mcp/test_lookup_queue.mjs`'s stand-in Python recognises `types` after the globals the handler now spells ahead of it.
 

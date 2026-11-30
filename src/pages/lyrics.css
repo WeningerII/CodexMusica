@@ -143,6 +143,11 @@
   border-radius: var(--cm-radius-md);
   background: var(--cm-surface);
 }
+/* The Library source card keeps the page's own left and right edge (20px wide, 16px narrow),
+   so its box lines up with the document editor's. */
+#surface-lyrics #ly-library-source {
+  padding: 0 20px;
+}
 #surface-lyrics .ly-card[data-tone='warning'] {
   border-color: var(--cm-warning);
   background: var(--cm-warning-soft);
@@ -1637,6 +1642,9 @@
 }
 #surface-lyrics .ly-page[data-size='narrow'] .ly-song-forms:not([open]) {
   margin-left: 16px;
+}
+#surface-lyrics .ly-page[data-size='narrow'] #ly-library-source {
+  padding: 0 16px;
 }
 #surface-lyrics .ly-page[data-size='narrow'] .ly-toolbar [data-ui='ly-undo'],
 #surface-lyrics .ly-page[data-size='narrow'] .ly-toolbar [data-ui='ly-redo'] {

@@ -97,10 +97,13 @@ quote a threshold without it.
 
 WHERE EVERY AUC ABOVE CAME FROM — REPINNED 2026-08-14, MEASURED 2026-08-13
 
-Every AUC in this module is now the COLD reading, pinned in
+Every AUC in this module is now the COLD reading, ~~pinned in
 `quality/test_discriminate.py` and reproducible with `python3
-quality/test_discriminate.py` (grades eight joint AUCs and thirty-six
-per-feature AUCs cold, reading no cache). Until 2026-08-14 this module quoted
+quality/test_discriminate.py`~~ pinned by the discriminate test until
+2026-11-29, when it and the experiment were deleted with the comparator
+fingerprint (the owner's ruling of 2026-11-22); nothing reproduces these
+AUCs now (it graded eight joint AUCs and thirty-six per-feature AUCs cold,
+reading no cache). Until 2026-08-14 this module quoted
 the PRE-FIX and WARM readings, and two of the sentences built on them were
 arithmetic on numbers nothing now produces. Superseded, kept rather than
 overwritten (doctrine 17):
@@ -856,8 +859,10 @@ PROFILES = [
         #: `test_discriminate.py` passed; the held-out AUCs are unmoved. It
         #: was found by `quality/pin_sweep.py` -- `MISSING.md` M-21's answer,
         #: built the same day -- on its first full run, through
-        #: `expected_drift.py`, whose own words are "Either argue and declare
-        #: it here, or repin the constant." This is the repin: the corrected
+        #: `expected_drift.py` (deleted 2026-11-29 with the comparator
+        #: fingerprint, as is `test_discriminate.py`), whose own words were
+        #: "Either argue and declare it here, or repin the constant." This is
+        #: the repin: the corrected
         #: reader gives the true MATTR of this corpus, so the constant moves
         #: rather than the drift being ruled.
         percentiles={'anaphora_max': 0.3086080586080586,
@@ -1062,9 +1067,9 @@ PROFILES.append(
  'of the band (Watts 421, Herrick 348, Burns 262, Durfey 171, Hemans); leave-one-author-out moves '
  'the thresholds by at most 0.0115 (mattr), 0.0026 (fwr), 0.0000 (anaphora), 0.0020 (cv). '
  'Author-weighted alternative 0.6893 / 0.4882 / 0.3559 / 0.1011; item-weighted ships because the '
- 'rate the gate delivers is an item rate. Re-derived by `python3 '
- 'quality/song_profile_calibration.py --profile short --check --without-predictability` (~150 '
- 'CPU-s cold).\n'
+ 'rate the gate delivers is an item rate. ~~Re-derived by the song-profile calibration script~~: '
+ 'that script was deleted 2026-11-29 with the comparator fingerprint, and nothing re-derives '
+ 'these thresholds until this profile goes in the next removal.\n'
  'Historical notes: THE TOLERANCE RUNS THE OTHER WAY HERE, AND IT IS SAID RATHER THAN COPIED: '
  'carrying these thresholds out by 1.10 / 1.25 / 1.50 / 2.00 / 3.00 takes the union held-out FPR '
  '16.18% -> 15.76 / 15.19 / 14.22 / 13.62 / 12.69%, FALLING, because a floor calibrated on short '

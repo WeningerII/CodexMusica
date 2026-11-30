@@ -25,6 +25,25 @@ qualification.
   executed receipts across reconnects. Session files contain private continuation
   capabilities; writes are atomic and mode 0600. One process owns a session file;
   concurrent processes writing the same file are not supported.
+* Saved receipts and the planner: a session file is checked at load for its
+  version, contract number, task and phase, not for the planner it was saved
+  under. Beside a new song's `lyric_revise` the client therefore sends the hash
+  of the plan its receipts record. The tool rebuilds the seed's plan before its
+  loop starts; when the planner now builds another plan, nothing is run, the
+  call returns the stale-plan refusal naming `lyric_plan`, and the receipts
+  mark the plan stale, as a grade that finds the same thing does. The hash
+  rides in the request's `_meta` under `codexmusica.com/expected-plan-sha256`,
+  never in the arguments; a host that calls the raw tools itself may send it
+  on `/mcp/lyrics` or on `/mcp` without a `session_id`. The tool compares it
+  with the plan it builds from that call's own settings, so such a host sends
+  the revise the settings its plan was made with; the tool's refusal names
+  both ways the two can differ (the planner changed, or the settings are not
+  the plan's). A plan step that gives no plan also stops a call that sent the
+  key: when the planner refuses the settings, the refusal carries the same
+  code and the planner's first line, and the receipts mark the plan stale and
+  name `lyric_plan`; when the step ended any other way (it died, or it
+  stopped for something that is not the planner's refusal), its own verdict
+  is returned and no run is started.
 * Declared-blueprint revision renders section/meter headers through the same
   header builder as generated plans. Repeated section names are matched by their
   start bar as well as name. Current revised words replace blueprint placeholder

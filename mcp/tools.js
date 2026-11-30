@@ -19,7 +19,11 @@ import * as E from './engine.js';
 import { TOOL_SCHEMAS } from './schemas.js';
 import { registerLyricTools, lyricInstructions, admitLyricCall } from './lyric_tools.js';
 import { withOutcome } from './lyric_workflow.js';
-import { withExecutionContext, childExecutionContext } from './execution_context.js';
+import {
+  withExecutionContext,
+  childExecutionContext,
+  EXPECTED_PLAN_META,
+} from './execution_context.js';
 import { performance } from 'node:perf_hooks';
 import { TOOL_BUDGET_MS } from './budget.js';
 import {
@@ -152,11 +156,15 @@ function tool(server, name, config, fn) {
       // The recognition caps (#677 W5): refused here, before the handler can
       // reach the Python bridge's queue, with RESOURCE_LIMIT and its cause.
       if (name.startsWith('lyric_')) admitLyricCall(name, args ?? {});
+      const expectedPlan = extra?._meta?.[EXPECTED_PLAN_META];
       const out = await withExecutionContext(
         childExecutionContext({
           signal: extra?.signal,
           task,
           inputBytes,
+          // Set on every call, so no enclosing context's value reaches a
+          // handler whose own request sent none.
+          expectedPlanSha256: typeof expectedPlan === 'string' ? expectedPlan : undefined,
           ...(name.startsWith('lyric_')
             ? {
                 deadlineAt: performance.now() + TOOL_BUDGET_MS,

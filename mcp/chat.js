@@ -237,6 +237,31 @@ try {
   secretError = err;
 }
 
+// THE STOP IN A VISITOR'S WORDS (the owner's ruling of 29 Nov 2026: the run
+// still stops, and the message says in plain English what happened, that the
+// lines are safe, how to get them and how to start the check again). The
+// codec's sentence is written for a caller that holds a state or a checkpoint
+// and calls tools; the website's reader does neither. Theirs names what is on
+// the page: the lines the conversation prints with the message, the Copy
+// lyrics button beside them and a new conversation. It says "the
+// conversation", not "below": the Lyrics page prints the sentence a second
+// time in its writer card, cut at 300 characters, apart from the conversation
+// that holds the lines and the button. `shown` mirrors the page (src/app.js,
+// _chatRenderReply): the text it prints under the message, or none.
+const STOP_WITH_LINES =
+  "The lyric engine changed since this conversation's last reply, so the conversation cannot continue. Your lines are safe: the conversation shows them with this message. To check them again, use the Copy lyrics button there, start a new conversation, and paste the lines in.";
+const STOP_NO_LINES =
+  "The lyric engine changed since this conversation's last reply, so the conversation cannot continue. This conversation has no saved lines, so there is nothing to copy over. Start a new conversation and ask again.";
+function engineChangedStop(artifact) {
+  const shown =
+    typeof artifact?.text === 'string' && artifact.text
+      ? artifact.text
+      : Array.isArray(artifact?.final_draft)
+        ? artifact.final_draft.join('\n')
+        : '';
+  return shown.trim() ? STOP_WITH_LINES : STOP_NO_LINES;
+}
+
 function sign(payload) {
   return crypto.createHmac('sha256', SECRET).update(JSON.stringify(payload)).digest('hex');
 }
@@ -737,31 +762,33 @@ export async function createChatRouter({
       if (
         (priorLyric || priorTask?.domain === 'lyrics') &&
         priorTask?.version !== CONNECTOR_CONTRACT_VERSION
-      )
+      ) {
+        const artifact = priorTask?.artifact ?? {
+          final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
+          certified: false,
+          status: 'contract_changed',
+        };
         return res.status(409).json({
           code: 'LYRIC_CONTRACT_CHANGED',
-          error:
-            'This lyric continuation uses an earlier planning contract. Recover and keep its accepted draft; start explicit new work under the current contract. The old seed and journal will not be reinterpreted.',
-          artifact: priorTask?.artifact ?? {
-            final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
-            certified: false,
-            status: 'contract_changed',
-          },
+          error: engineChangedStop(artifact),
+          artifact,
         });
+      }
       if (priorLyric || priorTask?.domain === 'lyrics') {
         try {
           assertContinuationSemantics(priorTask?.connector_semantic_identity);
         } catch (error) {
+          const artifact = {
+            ...(priorTask?.artifact ?? {
+              final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
+            }),
+            certified: false,
+            status: 'contract_changed',
+          };
           return res.status(409).json({
             code: error.code,
-            error: error.message,
-            artifact: {
-              ...(priorTask?.artifact ?? {
-                final_draft: priorLyric?.final_draft ?? priorLyric?.draft ?? null,
-              }),
-              certified: false,
-              status: 'contract_changed',
-            },
+            error: engineChangedStop(artifact),
+            artifact,
           });
         }
       }

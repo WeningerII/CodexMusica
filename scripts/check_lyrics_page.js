@@ -59,6 +59,9 @@
 //   6. Progress is read from the receipt while the POST is out: a stage, the
 //      elapsed and last-update times, no percentage, and no second POST.
 //   7. Phone: Song / Tools / Writer / Review at the bottom, no sideways scroll.
+//   V. The stop after an engine change: the sentence mcp/chat.js sends is on
+//      the page with the lines and their Copy lyrics button, the writer card
+//      carries it whole, and a new conversation starts clean.
 //
 // Usage: node scripts/check_lyrics_page.js [--html=codex.html] [--shots=DIR]
 // --unit-source=FILE loads historical page source for the VM unit probes.
@@ -3899,6 +3902,29 @@ async function browserChecks(chromium) {
           edge.forms.left === edge.view.left,
         `an open tool's heading is not below Song forms on the view's left edge: ${JSON.stringify(edge)}`
       );
+      // The Library source card keeps the page's own left edge: the card's box starts
+      // where the brief's text starts (a stand-in card, no import).
+      const cardEdge = await page.evaluate(() => {
+        const host = document.getElementById('ly-library-source');
+        const was = [host.innerHTML, host.hidden];
+        host.innerHTML = '<section class="ly-card"><p>Library source</p></section>';
+        host.hidden = false;
+        const left = (selector) => {
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          return r && r.width ? Math.round(r.left) : null;
+        };
+        const out = {
+          card: left('#ly-library-source .ly-card'),
+          brief: left('#surface-lyrics .ly-brief-label'),
+        };
+        host.innerHTML = was[0];
+        host.hidden = was[1];
+        return out;
+      });
+      check(
+        cardEdge.card !== null && cardEdge.card === cardEdge.brief,
+        `the Library source card is off the page's left edge: ${JSON.stringify(cardEdge)}`
+      );
       w = await press('[data-ui="ly-rhythm-copy"]');
       check(w.ui === 'ly-rhythm-copy', `Copy to other sections drops focus: ${JSON.stringify(w)}`);
       await page.locator('#ly-r-meter').fill('3/4');
@@ -5073,6 +5099,27 @@ async function browserChecks(chromium) {
       check(
         inset.forms !== null && inset.forms === inset.brief,
         `the phone Song forms control is off the brief's left edge: ${JSON.stringify(inset)}`
+      );
+      const phoneCard = await page.evaluate(() => {
+        const host = document.getElementById('ly-library-source');
+        const was = [host.innerHTML, host.hidden];
+        host.innerHTML = '<section class="ly-card"><p>Library source</p></section>';
+        host.hidden = false;
+        const left = (selector) => {
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          return r && r.width ? Math.round(r.left) : null;
+        };
+        const out = {
+          card: left('#ly-library-source .ly-card'),
+          brief: left('#surface-lyrics .ly-brief-label'),
+        };
+        host.innerHTML = was[0];
+        host.hidden = was[1];
+        return out;
+      });
+      check(
+        phoneCard.card !== null && phoneCard.card === phoneCard.brief,
+        `the phone Library source card is off the brief's left edge: ${JSON.stringify(phoneCard)}`
       );
       await page.evaluate(() => LY_ACTIONS['ly-mobile']('tools'));
       const tools = await page.evaluate(() => ({
@@ -8652,6 +8699,226 @@ async function browserChecks(chromium) {
         check(
           tool.menu === '' && tool.open === 0 && tool.item === 'ly-tool',
           `${how}: a tool chosen from Line actions left the menu set: ${JSON.stringify(tool)}`
+        );
+        await ctx.close();
+      }
+    });
+
+    // THE STOP AFTER AN ENGINE CHANGE NAMES WHAT IS ON THE PAGE (the owner's
+    // ruling of 29 Nov 2026: the run still stops, and the message says in plain
+    // English what happened, that the lines are safe, how to get them and how
+    // to start the check again). The website's reader calls no tool, so the
+    // two sentences in mcp/chat.js name things on this page: the conversation
+    // that shows the lines with the message, its Copy lyrics button, and a new
+    // conversation. The fixture's text is read out of that file, so the words
+    // driven here are the words the server sends, and each thing a sentence
+    // names is found on the page and used: a renamed button or a reworded
+    // sentence fails this step until the two agree again.
+    await step('V. the engine-changed stop names what the page shows', async () => {
+      const chatSource = fs.readFileSync(path.join(ROOT, 'mcp', 'chat.js'), 'utf8');
+      const sentenceOf = (name) =>
+        (chatSource.match(new RegExp(`const ${name} =\\s*"([^"\\\\]+)";`)) || [])[1] || '';
+      const withLines = sentenceOf('STOP_WITH_LINES');
+      const noLines = sentenceOf('STOP_NO_LINES');
+      check(
+        /the conversation shows them with this message/.test(withLines) &&
+          /use the Copy lyrics button there/.test(withLines) &&
+          /start a new conversation, and paste the lines in/.test(withLines),
+        `the stop with lines no longer names the three things this step drives: ${withLines}`
+      );
+      check(
+        /no saved lines/.test(noLines) && /Start a new conversation and ask again/.test(noLines),
+        `the stop without lines no longer names what this step drives: ${noLines}`
+      );
+      const kept = ['kept line one', 'kept line two'];
+      const stopped = { certified: false, status: 'contract_changed' };
+      for (const [name, code, error, artifact] of [
+        [
+          'engine, a list',
+          'CONTINUATION_MIGRATION_REQUIRED',
+          withLines,
+          { final_draft: kept, ...stopped },
+        ],
+        [
+          'version, a text',
+          'LYRIC_CONTRACT_CHANGED',
+          withLines,
+          { text: kept.join('\n'), certified: true },
+        ],
+        [
+          'engine, none',
+          'CONTINUATION_MIGRATION_REQUIRED',
+          noLines,
+          { final_draft: null, ...stopped },
+        ],
+        ['version, none', 'LYRIC_CONTRACT_CHANGED', noLines, { final_draft: null, ...stopped }],
+      ]) {
+        const { ctx, page } = await boot({ theme: 'light' });
+        const calls = [];
+        const replies = [
+          [
+            200,
+            {
+              reply: 'Fixture reply.',
+              history: [{ role: 'user', parts: [{ text: 'fixture' }] }],
+              sig: 'fixture',
+              task: { domain: 'lyrics', phase: 'create' },
+            },
+          ],
+          // The server's own answer to a conversation another engine recorded:
+          // HTTP 409 with a code, the sentence and the lines object.
+          [409, { code, error, artifact }],
+          [409, { code, error, artifact }],
+          [
+            200,
+            {
+              reply: 'Fresh fixture reply.',
+              history: [],
+              sig: 'fixture-2',
+              task: { domain: 'lyrics', phase: 'edit' },
+            },
+          ],
+        ];
+        await ctx.route(/mcp\.codexmusica\.com\/chat$/, async (route) => {
+          calls.push(JSON.parse(route.request().postData() || '{}'));
+          const [status, body] = replies.shift() || [
+            200,
+            { reply: 'no fixture', history: [], sig: 'x' },
+          ];
+          await route.fulfill({
+            status,
+            contentType: 'application/json',
+            body: JSON.stringify(body),
+          });
+        });
+        await page.evaluate(() => LY_ACTIONS['ly-tab']('writer'));
+        const say = async (text) => {
+          await page.fill('#chat-input', text);
+          await page.locator('#chat-send').click();
+          await page.waitForFunction(() => !chatState.busy, null, { timeout: 20000 });
+        };
+        await say('a first request');
+        await say('continue');
+        check(
+          calls.length === 2 && calls[0].task?.domain === 'lyrics' && !!calls[1].continuation_id,
+          `${name}: the second message did not continue a lyric conversation: ${JSON.stringify(calls.map((c) => Object.keys(c)))}`
+        );
+        const seen = await page.evaluate(() => {
+          const visible = (el) => {
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            const s = getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+          };
+          const rows = [...document.getElementById('chat-log').children];
+          const message = rows.filter((row) => row.matches('.chat-msg-error')).at(-1);
+          // "With this message": the reply drawn straight after it.
+          const reply = message ? rows[rows.indexOf(message) + 1] : null;
+          const lines = reply?.querySelector('pre');
+          const copy = [...(reply?.querySelectorAll('button') || [])].find(
+            (b) => b.textContent === 'Copy lyrics'
+          );
+          const fresh = document.getElementById('chat-reset');
+          return {
+            message: message?.textContent ?? null,
+            messageVisible: visible(message),
+            heading: reply?.querySelector('.chat-recipe-foot')?.textContent ?? '',
+            lines: lines?.textContent ?? '',
+            linesVisible: visible(lines),
+            copyVisible: visible(copy),
+            fresh: fresh?.textContent.trim() ?? null,
+            freshVisible: visible(fresh),
+          };
+        });
+        check(
+          seen.message === error && seen.messageVisible,
+          `${name}: the conversation does not show the stop's sentence: ${JSON.stringify(seen)}`
+        );
+        check(
+          seen.fresh === 'New conversation' && seen.freshVisible,
+          `${name}: no visible New conversation control: ${JSON.stringify(seen)}`
+        );
+        // A stopped reply is never headed as a finished, certified one, also
+        // when the lines object the server kept says certified.
+        check(
+          !/^Finished/.test(seen.heading),
+          `${name}: the stopped reply is headed ${JSON.stringify(seen.heading)}`
+        );
+        if (error === withLines) {
+          const shown = check(
+            seen.lines === kept.join('\n') && seen.linesVisible && seen.copyVisible,
+            `${name}: the lines and their Copy lyrics button are not shown with the message: ${JSON.stringify(seen)}`
+          );
+          // A missing button is reported above, once; it is not waited for.
+          // The clipboard is a stand-in that records what the button writes
+          // (the browser's own needs a permission that differs by build).
+          if (shown) {
+            await page.evaluate(() => {
+              globalThis.__copied = [];
+              Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async (text) => void globalThis.__copied.push(text) },
+              });
+            });
+            await page.locator('#chat-log button', { hasText: 'Copy lyrics' }).last().click();
+            await page.waitForFunction(() => globalThis.__copied.length > 0, null, {
+              timeout: 5000,
+            });
+            const copied = await page.evaluate(() => globalThis.__copied);
+            check(
+              copied.length === 1 && copied[0] === kept.join('\n'),
+              `${name}: Copy lyrics copied ${JSON.stringify(copied)}`
+            );
+          }
+        } else {
+          check(
+            seen.lines === '',
+            `${name}: "no saved lines", yet lines are shown: ${JSON.stringify(seen)}`
+          );
+        }
+        // The Lyrics page prints the sentence a second time, in its writer
+        // card, cut at 300 characters: each sentence fits, so it is whole there.
+        const card = await page
+          .waitForFunction(
+            (text) => $ui('ly-writer-status').textContent.replace(/\s+/g, ' ').includes(text),
+            error,
+            { timeout: 5000 }
+          )
+          .then(
+            () => true,
+            () => false
+          );
+        check(
+          error.length <= 300 && card,
+          `${name}: the writer card does not carry the whole sentence`
+        );
+        // "The conversation cannot continue": a further message goes out under
+        // the same continuation, the one the server stops.
+        await say('continue again');
+        check(
+          calls.length === 3 && calls[2].continuation_id === calls[1].continuation_id,
+          `${name}: a further message left the stopped conversation: ${JSON.stringify(calls.at(-1))}`
+        );
+        // "Start a new conversation, and paste the lines in" (or "ask again"):
+        // the new conversation carries nothing of the stopped one.
+        await page.locator('#chat-reset').click();
+        await say(
+          error === withLines ? 'Check these lines:\n' + kept.join('\n') : 'a first request'
+        );
+        const sent = calls.at(-1) || {};
+        const after = await page.evaluate(() => ({
+          errors: document.querySelectorAll('#chat-log .chat-msg-error').length,
+          reply: document.querySelector('#chat-log .chat-msg-engine')?.textContent || '',
+        }));
+        check(
+          calls.length === 4 &&
+            !('continuation_id' in sent) &&
+            !('sig' in sent) &&
+            !('history' in sent) &&
+            (error !== withLines || sent.message.endsWith(kept.join('\n'))) &&
+            after.errors === 0 &&
+            after.reply.includes('Fresh fixture reply.'),
+          `${name}: a new conversation did not start clean: ${JSON.stringify({ keys: Object.keys(sent), after })}`
         );
         await ctx.close();
       }

@@ -74,6 +74,7 @@ python3 lyric_harness.py plan --sweep=0-200 '--want=pins_per_line<=4'
 python3 lyric_harness.py plan --sweep=0-200 '--want=bound_words_per_line<=1.5'
 python3 lyric_harness.py plan --sweep=0-200 '--want=before=chorus,verse'
 python3 lyric_harness.py plan --sweep=0-200 '--want=uses=verse,chorus'
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/check_comparator_pin.py
 ```
 

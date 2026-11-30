@@ -44,6 +44,7 @@ import {
   draftFromText,
   normalizeDraftLines,
   serializeWritingDraft,
+  withoutEdgeMarks,
 } from './lyric_text.js';
 import { admitRecognitionArgs, pastedRowsOf } from './meter_admission.js';
 import {
@@ -74,6 +75,8 @@ import {
   READING_FIELDS,
   gradeNext,
   planNext,
+  planChangedRefusal,
+  planRefusedRefusal,
   planRefusedNext,
   SWEEP_COORDINATES,
   SWEEP_NEXT,
@@ -280,7 +283,12 @@ const MAX_OUTPUT_BYTES = 9 * 1024 * 1024;
 // flag; there is no shell (execFile), so this is belt on top of braces.
 // Never two hyphens in a row: `--` is the separator `lyric_types` puts
 // between its two words, and a word holding one split into three (#871).
-const WORD_RE = /^[A-Za-z](?:[A-Za-z'’‘ʼ]|-(?!-))*$/;
+// ~~a letter first~~ -> a letter first, or ONE apostrophe and then a letter,
+// 2026-11-30 (the owner's ruling of 29 Nov): the dictionary holds words that
+// begin with an apostrophe under entries of their own, the engine reads them
+// by those entries, and this pattern refused each before the engine ran. A
+// hyphen still cannot lead, with or without the apostrophe.
+const WORD_RE = /^['’‘ʼ]?[A-Za-z](?:[A-Za-z'’‘ʼ]|-(?!-))*$/;
 // Mandate strings (--groups=/--returns=). A member is a LINE NUMBER, or a
 // line and a PLACE IN IT since 2026-08-23 — `3.head`, `3.T2`, `3.end`,
 // `3.endword`, `3.line`, `3.headrime` (`quality/slots.py`). The owner's
@@ -1088,6 +1096,12 @@ function extractProposerRecord(stdout, record = null) {
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const JOURNAL_ID_RE = /^[0-9a-f]{32}$/;
 const sha256 = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
+// THE HASH A PLAN IS KNOWN BY, in one place: the plan as parsed from the
+// planner's own file. lyric_plan and lyric_grade stamp it on their verdicts,
+// lyric_revise compares it with the one a host sent beside the call, and the
+// host's gate checks a plan verdict's hash against its own of the same value
+// (lyric_workflow.js, recordCreation).
+const planSha256Of = (plan) => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
 // These are verifier receipts, not a count inferred from proposals, changed
 // words, or an unused attempt budget. Native journals retain the full reasons;
@@ -1611,6 +1625,29 @@ function refuse(msg) {
   return e;
 }
 
+// A revise verdict names the plan it ran under, as a grade's does. The verdict
+// is the returned object, or the JSON block of a ready result that holds an
+// exit code; a result with neither (a refusal in words) is returned as it is.
+function withPlanSha(out, planSha256) {
+  if (!planSha256 || !out || typeof out !== 'object') return out;
+  if (!Array.isArray(out.content))
+    return Number.isInteger(out.exit_code) ? { ...out, plan_sha256: planSha256 } : out;
+  let stamped = false;
+  const content = out.content.map((block) => {
+    if (stamped || block?.type !== 'text') return block;
+    let v;
+    try {
+      v = JSON.parse(block.text);
+    } catch {
+      return block;
+    }
+    if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code)) return block;
+    stamped = true;
+    return { ...block, text: JSON.stringify({ ...v, plan_sha256: planSha256 }) };
+  });
+  return stamped ? { ...out, content } : out;
+}
+
 function checkWords(words) {
   if (words.length < 2 || words.length > MAX_WORDS)
     throw refuse(`between 2 and ${MAX_WORDS} words — got ${words.length}`);
@@ -1618,7 +1655,7 @@ function checkWords(words) {
     if (w.length > MAX_WORD_CHARS) throw refuse(`word too long: ${w.slice(0, 20)}…`);
     if (!WORD_RE.test(w))
       throw refuse(
-        `'${w}' is not a single bare word (letters, apostrophes and single hyphens; no leading '-', no '--')`
+        `'${w}' is not a single bare word (letters, apostrophes and single hyphens; a letter first, or one apostrophe and then a letter; no '--')`
       );
   }
 }
@@ -2387,8 +2424,12 @@ const subdivisionField = z
 
 // ONE READING FOR BOTH SPELLINGS: `draft` and `draft_text` drop the same
 // rows (blank, or only a bracketed [SECTION] marker) — `lyric_text.js`.
+// ~~every other row is a sung line exactly as written~~ REPINNED 2026-11-30
+// (the owner's ruling of 29 Nov: the tool text says what really happens): a
+// row's ends are trimmed (`normalizeDraftLines`), so "exactly as written" was
+// untrue of every row that had white space there.
 const SUNG_ROWS =
-  'Blank rows and rows that are only a bracketed [SECTION] marker are dropped; every other row is a sung line exactly as written.';
+  "Blank rows and rows that are only a bracketed [SECTION] marker are dropped. Every other row is a sung line: the white space at its two ends is removed (only at its end when the song's catalog form reads a line's indentation), and the rest of the row is kept as written.";
 const draftField = z
   .array(z.string().max(MAX_LINE_CHARS))
   .min(1)
@@ -2429,11 +2470,15 @@ export function takeLines(
   textName,
   { preserveStructure = false, form = a.catalog_form } = {}
 ) {
-  if (!preserveStructure && Array.isArray(a[arrayName]))
-    a[arrayName] = normalizeDraftLines(a[arrayName], form);
+  if (Array.isArray(a[arrayName]))
+    a[arrayName] = preserveStructure
+      ? a[arrayName].map(withoutEdgeMarks)
+      : normalizeDraftLines(a[arrayName], form);
   if (typeof a[textName] === 'string') {
     // A final break ends the last pasted row; it opens no blank row after it.
-    const lines = preserveStructure ? pastedRowsOf(a[textName]) : draftFromText(a[textName], form);
+    const lines = preserveStructure
+      ? pastedRowsOf(a[textName]).map(withoutEdgeMarks)
+      : draftFromText(a[textName], form);
     if (Array.isArray(a[arrayName]) && JSON.stringify(a[arrayName]) !== JSON.stringify(lines))
       throw refuse(
         `Conflicting ${arrayName} and ${textName}: send one exact draft representation.`
@@ -3194,7 +3239,7 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
-          verdict.plan_sha256 = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+          verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = plan.request;
           // How each thing a new song states was stated, and what the plan
           // holds for it (stage 3). `draw` never reaches the planner.
@@ -3322,7 +3367,7 @@ export function registerLyricTools(server, tool) {
         const p3 = await runVerb(songArgs);
         const render = extractRender(p2.stdout);
         const verdict = verdictOf(p3);
-        verdict.plan_sha256 = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+        verdict.plan_sha256 = planSha256Of(plan);
         verdict.plan_request = plan.request;
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
@@ -3401,6 +3446,9 @@ export function registerLyricTools(server, tool) {
       // record or a state: only a declaration the caller made can be refused
       // as not belonging to the kind of run it opens.
       const sent = new Set(Object.keys(a).filter((k) => declared(a[k])));
+      // The hash of the plan a seeded call without a wire was built under
+      // (below), stamped on whatever that call returns.
+      let planSha256 = null;
       // A STATE THAT IS ITS RUN'S LATEST RECORD CONTINUES THAT RUN. The state
       // carries a digest of its run's capability, so an exact match names one
       // run: continuing by state then keeps the run_id and advances its
@@ -3918,6 +3966,50 @@ export function registerLyricTools(server, tool) {
               // already moved past, or one the ledger cannot check.
               if (continuing && !RUNS.ledgerHealthy) throw refuse(LEDGER_UNAVAILABLE_REFUSAL);
               if (continuing && RUNS.used(inputWires)) throw refuse(USED_WIRE_REFUSAL);
+              // THE PLAN THIS RUN STANDS ON (the owner's ruling of 29 Nov 2026).
+              // `finish` builds the seed's plan again, so a planner deployed
+              // since lyric_plan ran hands this run another plan than the one
+              // the draft was written and graded to, and nothing said so. A
+              // state or checkpoint names the engine it was made under
+              // (assertContinuationSemantics); a call that carries neither
+              // has only the plan itself to go by. It is built here as
+              // lyric_grade builds it, and its hash goes on the verdict. A
+              // host that keeps the plan's receipt sends the hash it recorded
+              // (EXPECTED_PLAN_META): another plan is refused here, before the
+              // loop or a writer runs.
+              // A PLAN STEP THAT GIVES NO PLAN. A host that named its plan
+              // asked for this check, so the call stops here either way. The
+              // planner refuses these settings: the plan the host holds is
+              // not one they give, said under the same code with the
+              // planner's first line, so the host is sent to lyric_plan and
+              // not back to the same revise. Only the planner's own record
+              // (`plan_refusal`) says so: the engine also ends at 2 when a
+              // word file it needs is not staged, which is no refusal of the
+              // settings. The step ended any other way: its own verdict is
+              // returned, as lyric_grade returns it, and no run goes ahead on
+              // a plan nobody compared. A call that named no plan is left to
+              // `finish` as before, which refuses in the planner's words.
+              if (seeded && a.state == null && a.checkpoint == null) {
+                const planPath = path.join(dir, 'plan.json');
+                const built = await runVerb([
+                  'plan',
+                  ...(await seededPlanArgs(a)),
+                  `--out=${planPath}`,
+                ]);
+                const expected = requestContext().expectedPlanSha256;
+                const named = typeof expected === 'string';
+                if (built.code === 0) {
+                  planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
+                  if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
+                } else if (named) {
+                  const stopped = verdictOf(built);
+                  if (!stopped.plan_refusal) return stopped;
+                  const reason = String(stopped.refusal ?? '')
+                    .split('\n')[0]
+                    .trim();
+                  throw refuse(planRefusedRefusal(a.seed, reason));
+                }
+              }
               // BRIEF PROVENANCE (Refs #665), last before any work. A store
               // that cannot be read refuses every run. Then the lines this run
               // starts from are checked against what live runs flagged without
@@ -4486,7 +4578,7 @@ export function registerLyricTools(server, tool) {
                 }
               }
               return other;
-            })
+            }).then((out) => withPlanSha(out, planSha256))
           );
     }
   );
@@ -4777,7 +4869,11 @@ export function registerLyricTools(server, tool) {
         'letter scheme (one letter per line, X = free) OR groups by line number (N,N;N,N), optionally verbatim-return classes — ' +
         'and get the same writing checks and slop floor the full pipeline runs, including mandatory HOMEOTELEUTON and MODAL_RHYME flags. ' +
         'After lyric_recover, pass its `lines` ' +
-        'with its mandate, so the line numbers name the same lines. A declaration is REQUIRED: nothing declared means ' +
+        'with its mandate, so the line numbers name the same lines. ' +
+        'lyric_check sets no row aside: every row but a blank one or one that is only a bracketed [SECTION] marker ' +
+        'is a sung line here, a row lyric_recover sets aside included, so send the `lines` lyric_recover returned, ' +
+        'not the paste. ' +
+        'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
         'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +

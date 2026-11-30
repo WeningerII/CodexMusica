@@ -100,6 +100,7 @@ python3 quality/time_attainable.py --verify
 python3 quality/fwer_family.py --calibrate
 python3 quality/length_curve_calibration.py check --rows quality/results/computational_audit_2026-09-14/current-calibration-rows.tsv
 python3 quality/calibration_rebuild.py --output-dir /tmp/lyrics-audit-calibration --workers 6
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/length_curve_calibration.py fit /tmp/lyrics-audit-calibration/current-calibration-rows.tsv --seeds 200 --workers 6 --picks predictability=CK --report /tmp/lyrics-audit-calibration/curves.json
 python3 quality/results/computational_audit_2026-09-14/measure-bands.txt --cache /tmp/lyrics-audit-calibration/current-predictability.tsv --report /tmp/lyrics-audit-calibration/bands.json
 ```

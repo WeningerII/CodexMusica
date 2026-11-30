@@ -389,28 +389,6 @@ print("WordNet staging contract holds")
             self.assertEqual(full.extract(lines, features=floor_features), expected)
             self.assertEqual(set(full.extract([], features=floor_features)), set(floor_features))
 
-    def test_saved_rows_require_current_input_provenance_and_exact_bytes(self):
-        from quality import length_curve_calibration as lc
-        provenance = {"version": 1, "with_predictability": True, "comparator_fingerprint": "scorer-a",
-                      "population_fingerprint": "reader-a", "corpus_sha256": "corpus-a"}
-        row = {"file": "fixture", "author": "author", "title": "song", "n_lines": 2,
-               "n_tokens": 10, "mattr": .8, "fwr": .3, "anaphora": 0,
-               "cv": .1, "predictability": .2}
-        with tempfile.TemporaryDirectory() as directory, patch.object(lc, "row_provenance", return_value=provenance):
-            path = Path(directory) / "rows.tsv"
-            lc.write_rows([row], path)
-            self.assertEqual(len(lc.read_rows([path], verify=True)), 1)
-            self.assertEqual(lc.verify_rows(path)["items"], 1)
-            with patch.object(lc, "row_provenance", return_value={**provenance, "corpus_sha256": "changed"}):
-                with self.assertRaisesRegex(ValueError, "stale.*corpus_sha256"):
-                    lc.read_rows([path], verify=True)
-            path.write_text(path.read_text().replace("0.8", "0.9"))
-            with self.assertRaisesRegex(ValueError, "changed bytes"):
-                lc.read_rows([path], verify=True)
-            path.with_suffix(".meta.json").unlink()
-            with self.assertRaisesRegex(ValueError, "lack verified provenance"):
-                lc.read_rows([path], verify=True)
-
     def test_the_tagger_prepends_its_directory_once_and_keeps_it_first(self):
         """Two properties, and the second is why the obvious fix is wrong.
 
@@ -446,77 +424,6 @@ print("WordNet staging contract holds")
         self.assertEqual(nltk.data.path[0], staged)
         self.assertEqual(nltk.data.path.count(staged), 1)
 
-    def test_calibration_provenance_reads_the_staged_tagger_with_no_ambient_pointer(self):
-        """The model the sidecar names must be the model the tagging uses.
-
-        `row_provenance` used to call `nltk.data.find` on nltk's ambient search
-        path, which never consults `features.nltk_data_dir` -- the ONE place
-        the staged directory is decided (doctrine 1). Production qualification
-        run 1 staged the model under `lyric-harness/data/nltk`, exported no
-        `NLTK_DATA`, and `curves` refused in 1.8s of a 2400s budget.
-
-        The assertion is EQUALITY between an environment that points at the
-        staged model and one that says nothing, not merely "it did not
-        raise" -- because the silent half of the defect is a box that HAS an
-        ambient copy, where the old code returned a fingerprint of bytes no
-        measurement ever touched. Neither half survives an equal sha. `HOME`
-        moves so a stray `~/nltk_data` cannot decide the answer either way.
-        """
-        import subprocess
-        staged = os.path.abspath(os.path.join(ROOT, "data", "nltk"))
-        script = ("import json,sys;sys.path.insert(0,%r);"
-                  "from quality import length_curve_calibration as lc;"
-                  "print(json.dumps(lc.row_provenance()))" % str(ROOT))
-
-        def provenance(**overrides):
-            env = {k: v for k, v in os.environ.items() if k != "NLTK_DATA"}
-            with tempfile.TemporaryDirectory() as elsewhere:
-                env["HOME"] = elsewhere
-                env.update({k: v for k, v in overrides.items() if v is not None})
-                return subprocess.run([sys.executable, "-c", script], cwd=str(ROOT),
-                                      env=env, capture_output=True, text=True)
-
-        silent = provenance()
-        self.assertEqual(silent.returncode, 0, silent.stderr)
-        told = provenance(NLTK_DATA=staged)
-        self.assertEqual(told.returncode, 0, told.stderr)
-        self.assertEqual(json.loads(silent.stdout)["tagger_sha256"],
-                         json.loads(told.stdout)["tagger_sha256"])
-        self.assertTrue(json.loads(silent.stdout)["tagger_sha256"])
-
-        # And the refusal still reaches an operator who really has no model:
-        # a guard whose failing branch cannot fire is decoration (doctrine 48).
-        with tempfile.TemporaryDirectory() as bare:
-            hidden = provenance(LYRIC_STAGED_DATA=bare, NLTK_DATA=bare)
-            self.assertNotEqual(hidden.returncode, 0)
-            self.assertIn("requires the staged English tagger", hidden.stderr)
-
-    def test_saved_rows_refuse_missing_and_duplicate_shards(self):
-        from quality import length_curve_calibration as lc
-        row = {"file": "fixture", "author": "author", "title": "song", "n_lines": 2,
-               "n_tokens": 10, "mattr": .8, "fwr": .3, "anaphora": 0,
-               "cv": .1, "predictability": .2}
-        with tempfile.TemporaryDirectory() as directory, patch.object(lc, "row_provenance", return_value={"version": 1}):
-            first, second = (Path(directory) / name for name in ("first.tsv", "second.tsv"))
-            lc.write_rows([row], first, shard="1/2")
-            lc.write_rows([{**row, "title": "second"}], second, shard="2/2")
-            self.assertEqual(len(lc.read_rows([first, second], verify=True)), 2)
-            for paths in ([first], [first, first], [first, second, second]):
-                with self.assertRaisesRegex(ValueError, "complete, unique shard coverage"):
-                    lc.read_rows(paths, verify=True)
-
-    def test_parallel_held_out_is_exactly_the_sequential_seed_population(self):
-        from quality import length_curve_calibration as lc
-        import math
-        rows = [{"file": str(i // 4), "n_tokens": 10 + i, "x": math.log(10 + i),
-                 "i": i, "bin": 0, "mattr": .5 + (i % 11) / 25} for i in range(120)]
-        bins = [{"k": 0, "x_med": math.log(70)}]
-        sequential = lc.held_out(rows, bins, ["mattr"], 2, verbose=False, bands=[("fixture", 10, 129)])
-        parallel = lc.held_out(rows, bins, ["mattr"], 2, verbose=False, bands=[("fixture", 10, 129)], workers=2)
-        self.assertEqual(parallel, sequential)
-        self.assertEqual(sequential[3], 2)
-        self.assertNotEqual(sequential[5][0], sequential[5][1])
-
     def test_structure_parts_bind_source_and_comparator(self):
         from quality import structure_census as census
         with tempfile.TemporaryDirectory() as directory:
@@ -546,97 +453,9 @@ print("WordNet staging contract holds")
                 with self.assertRaises(ValueError):
                     assets.manifest(path)
 
-    def test_band_check_proves_population_count_and_refuses_missing_measurements(self):
-        from quality import song_profile_calibration as calibration
-        profile = next(p for p in calibration.PROFILES if p.name == "song")
-        full = {f: profile.percentiles[key] for f, key in calibration.FLOOR_KEY.items()}
-        keys = {"mattr": "mattr", "fwr": "function_word_ratio", "anaphora": "anaphora",
-                "cv": "line_length_cv", "predictability": "predictability", "ANY": "ANY", "cliche": "cliche"}
-        rates = {name: profile.held_out_fpr[key] for name, key in keys.items()}
-        slopes = {"anaphora": calibration.PROFILE_PERIOD["song"]}
-        def check(count, values=full):
-            with contextlib.redirect_stdout(io.StringIO()):
-                return calibration.check_shipped(profile.lo, profile.hi, values, rates, slopes, n_human=count)
-        self.assertEqual(check(profile.n_human), calibration.EXIT_OK)
-        self.assertEqual(check(profile.n_human + 1), calibration.EXIT_DRIFT)
-        self.assertEqual(check(None), calibration.EXIT_NO_VERDICT)
-        self.assertEqual(check(profile.n_human, {**full, "mattr": float("nan")}), calibration.EXIT_NO_VERDICT)
-
-    def test_short_band_proves_its_declared_unadopted_predictability_disposition(self):
-        from quality import song_profile_calibration as calibration
-        profile = next(p for p in calibration.PROFILES if p.name == "short")
-        full = {f: profile.percentiles.get(key, 1.0) for f, key in calibration.FLOOR_KEY.items()}
-        keys = {"mattr": "mattr", "fwr": "function_word_ratio", "anaphora": "anaphora",
-                "cv": "line_length_cv", "ANY": "ANY", "cliche": "cliche"}
-        rates = {name: profile.held_out_fpr[key] for name, key in keys.items()}
-        rates["predictability"] = (0.0, 0.0, 0.0)
-        def check(values):
-            with contextlib.redirect_stdout(io.StringIO()):
-                return calibration.check_shipped(profile.lo, profile.hi, values, rates,
-                    {"anaphora": calibration.PROFILE_PERIOD["short"]}, name="short", n_human=profile.n_human)
-        self.assertEqual(check(full), calibration.EXIT_OK)
-        self.assertEqual(check({**full, "predictability": .9}), calibration.EXIT_DRIFT)
-
-    def test_curve_gate_reads_no_ttr_population_and_still_checks_its_range(self):
-        # REPINNED 2026-11-22, renamed from
-        # ~~test_curve_gate_checks_ttr_population_at_inclusive_window_boundary~~:
-        # the word-variety check is removed (owner's ruling), and with it the
-        # row's `mattr_ttr_population` and the gate's TTR-mix refusal, so ~~a
-        # stale population refuses with exit 1~~ — any value now reaches the
-        # curve fit. The range half is unchanged.
-        from quality import length_curve_calibration as curve, floor
-        from types import SimpleNamespace
-        from contextlib import redirect_stdout
-        import io
-        rows = [{"n_tokens": n} for n in (49, 50, 51)]
-        profile = SimpleNamespace(n_lines=0, curves={"fixture": True}, n_human=3, lo=49, hi=51)
-        args = SimpleNamespace(rows=["fixture.tsv"])
-        with patch.object(floor, "PROFILES", [profile]), patch.object(curve, "read_rows", return_value=rows), \
-                patch.object(curve, "make_bins", side_effect=RuntimeError("reached curve fitting")), \
-                redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(RuntimeError, "reached curve fitting"):
-                curve.cmd_check(args)
-            for stale in ({"window": 50, "items": 1}, {"window": 49, "items": 2}, {}):
-                profile.mattr_ttr_population = stale
-                with self.assertRaisesRegex(RuntimeError, "reached curve fitting"):
-                    curve.cmd_check(args)
-            del profile.mattr_ttr_population
-            import dataclasses
-            self.assertNotIn("mattr_ttr_population",
-                             {f.name for f in dataclasses.fields(floor.Profile)})
-
-            for profile.lo, profile.hi in ((48, 51), (49, 52), (50, 51)):
-                with self.assertRaises(SystemExit) as refused:
-                    curve.cmd_check(args)
-                self.assertEqual(refused.exception.code, 1)
-
-    def test_source_identity_survives_line_movement_and_detects_body_change(self):
-        import importlib.util
-        import inspect
-        from quality.source_identity import definition_source
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "identity_fixture.py"
-            source = "def preceding():\n    return 1\n\ndef measured():\n    return 2\n"
-            path.write_text(source)
-            spec = importlib.util.spec_from_file_location("identity_fixture", path)
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = module
-            try:
-                spec.loader.exec_module(module)
-                expected = inspect.getsource(module.measured)
-                self.assertEqual(definition_source(module.measured), expected)
-                path.write_text("# unrelated line\n# another unrelated line\n" + source)
-                self.assertNotEqual(inspect.getsource(module.measured), expected,
-                                    "the old line-offset mechanism hashes the wrong definition")
-                self.assertEqual(definition_source(module.measured), expected)
-                path.write_text(path.read_text().replace("return 2", "return 3"))
-                self.assertNotEqual(definition_source(module.measured), expected)
-            finally:
-                sys.modules.pop(spec.name, None)
-
     def test_sqlite_field_cache_eviction_preserves_exact_values_and_namespaces(self):
         import sqlite3
-        from quality.calibration_rebuild import SQLiteFields, BoundedCache
+        from quality.field_store import SQLiteFields, BoundedCache
         database = sqlite3.connect(":memory:")
         database.execute("CREATE TABLE fields (fingerprint TEXT, word TEXT, value BLOB, PRIMARY KEY(fingerprint,word))")
         cache = SQLiteFields(database, "judge-a", 1)
@@ -656,7 +475,7 @@ print("WordNet staging contract holds")
         database.close()
 
     def test_field_checkpoint_rejects_executable_pickle_globals(self):
-        from quality.calibration_rebuild import decode_field
+        from quality.field_store import decode_field
         value = [("love", 4, .8)]
         self.assertEqual(decode_field(pickle.dumps(value)), value)
         with self.assertRaisesRegex(ValueError, "primitive values only"):
@@ -987,8 +806,7 @@ print("WordNet staging contract holds")
     def test_removed_english_member_still_owes_every_previous_adoption(self):
         deleted = "corpus/song/eng_hymn_watts.txt"
         self.assertEqual({module for _label, module in cm.CALIBRATED}, {
-            "quality.meter_bands", "quality.song_profile_calibration",
-            "quality.length_curve_calibration", "quality.build_song_frequency",
+            "quality.meter_bands", "quality.build_song_frequency",
             "quality.structure_census", "quality.capacity"})
         historical = {module: [deleted] for _label, module in cm.CALIBRATED}
         with patch.object(cm, "_population", return_value=set()):
@@ -1015,7 +833,7 @@ print("WordNet staging contract holds")
 
     def test_current_calibration_readers_match_runtime_source_rows(self):
         import lyric_harness as lh
-        from quality import meter_bands as mb, song_profile_calibration as sp, structure_census as sc
+        from quality import meter_bands as mb, structure_census as sc
         from quality.lyric_reader import normalized_rows, calibration_items
         for name in ["eng_parlour_daniel_decatur_emmett.txt", "eng_british_richard_lovelace.txt",
                      "eng_hymn_watts.txt", "eng_hall_thomas_durfey.txt"]:
@@ -1024,7 +842,6 @@ print("WordNet staging contract holds")
             self.assertEqual([r.text for r in normalized_rows(path) if r.kind == "lyric"], expected)
             expected = [row.text for _title, _at, body in calibration_items(path) for row in body]
             self.assertEqual([text for _number, text in mb.lyric_lines(path)], expected)
-            self.assertEqual([text for _title, body in sp.items_in(path) for text in body], expected)
             self.assertEqual([text for body in sc.items_of(path) for text in body], expected)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plain.txt"

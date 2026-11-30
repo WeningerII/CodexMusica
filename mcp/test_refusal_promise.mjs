@@ -14,7 +14,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
-import { FORM_ROWS, recordCreation } from './lyric_workflow.js';
+import {
+  FORM_ROWS,
+  planChangedRefusal,
+  planChangedResult,
+  planRefusedRefusal,
+  recordCreation,
+} from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { _verdictInternals, BRIEFS } from './lyric_tools.js';
 import { JobStore } from './job_store.js';
@@ -294,6 +300,72 @@ row({
       seed: 16,
       draft,
     }),
+});
+// A revise whose tool built another plan than the one on record. The tool's
+// own refusal is given here as the tool words it, and converted as the client
+// converts it; test_creation_next.mjs runs the same chain on the real engine.
+const replannedWith = (refusal) => () => ({
+  execute: async (session, name, args) => {
+    if (name !== 'lyric_revise' || session.native.task.workflow?.grade_attempt)
+      return executeNative(session, name, args);
+    const next = structuredClone(session);
+    const result = planChangedResult(next.native.task, name, args, {
+      isError: true,
+      content: [{ type: 'text', text: `Error: ${refusal(args.seed)}` }],
+    });
+    return { session: next, result };
+  },
+});
+const replanned = replannedWith(planChangedRefusal);
+// The same, when the planner gave no plan at all for the recorded settings.
+const planRefused = replannedWith((seed) =>
+  planRefusedRefusal(seed, 'these counts fit no section pattern the planner builds')
+);
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js planChangedResult(): revise built another plan than the one on record',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: replanned,
+  reach: async (r) =>
+    r.call('lyric_revise', { session_id: r.seed('lyrics', lyrics(graded)), seed: 16, draft }),
+});
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js: revise after a revise found the plan changed',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: replanned,
+  // The refusal is the next call's, in the same session, before dispatch.
+  reach: async (r) => {
+    const id = r.seed('lyrics', lyrics(graded));
+    const first = await r.call('lyric_revise', { session_id: id, seed: 16, draft });
+    assert.match(first.text, /^CREATION_ORDER: lyric_revise rebuilt seed 16's plan/);
+    return r.call('lyric_revise', { session_id: first.value.session_id, seed: 16, draft });
+  },
+});
+row({
+  code: 'CREATION_ORDER',
+  where:
+    'lyric_workflow.js planChangedResult(): the planner refuses the settings the plan was made with',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: planRefused,
+  reach: async (r) =>
+    r.call('lyric_revise', { session_id: r.seed('lyrics', lyrics(graded)), seed: 16, draft }),
+});
+row({
+  code: 'CREATION_ORDER',
+  where: 'lyric_workflow.js: revise after a revise found the planner refuses the recorded settings',
+  shape: 'receipt',
+  phrases: ['Call lyric_plan again with seed 16', 'NEXT: lyric_plan with seed 16'],
+  rig: planRefused,
+  reach: async (r) => {
+    const id = r.seed('lyrics', lyrics(graded));
+    const first = await r.call('lyric_revise', { session_id: id, seed: 16, draft });
+    assert.match(first.text, /^CREATION_ORDER: lyric_revise could not rebuild seed 16's plan/);
+    return r.call('lyric_revise', { session_id: first.value.session_id, seed: 16, draft });
+  },
 });
 row({
   code: 'CREATION_ORDER',
@@ -625,7 +697,7 @@ row({
   },
 });
 // An interrupted lyric operation, written as the store writes one.
-function interrupted(r, tool, edit) {
+function interrupted(r, tool, edit, progress = null) {
   const id = hex();
   const session = edit(r.sessions.fresh('lyrics'));
   r.store.begin(
@@ -634,6 +706,7 @@ function interrupted(r, tool, edit) {
     {},
     { session }
   );
+  if (progress) r.store.checkpoint(id, progress);
   r.store.interrupt(id, 'operation_interrupted');
   return id;
 }
@@ -656,6 +729,24 @@ row({
   phrases: ['lyric_grade', 'new_run: true'],
   reach: async (r) =>
     r.call('resume_operation', { operation_id: interrupted(r, 'lyric_revise', (s) => s) }),
+});
+row({
+  code: 'CONTINUATION_MIGRATION_REQUIRED',
+  where: 'workflow_sessions.js resumeSnapshot(): saved progress another engine wrote',
+  shape: 'bare',
+  phrases: ['accepted_draft', 'recover_only: true', 'lyric_grade', 'new_run: true'],
+  reach: async (r) =>
+    r.call('resume_operation', {
+      operation_id: interrupted(r, 'lyric_revise', (s) => s, {
+        version: 1,
+        status: 'accepted',
+        input_draft: ['A line of song'],
+        accepted_lines: ['A line of song'],
+        answered: { propose: [], propose_group: [] },
+        connector_declarations: { seed: 16 },
+        connector_semantic_identity: 'an older scorer',
+      }),
+    }),
 });
 row({
   code: 'CONTINUATION_UNCERTAIN',
@@ -1148,10 +1239,17 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // The init text's receipt sentence (workflow_tools.js) against the rows a
   // published schema reaches: either change to it shows here.
   console.log(`receipt split, published schema: ${JSON.stringify(shapes)}`);
-  assert.deepEqual(shapes, { receipt: 30, bare: 24 });
+  // REPINNED 2026-11-29: receipt ~~30~~ 32. Two rows joined the table: the
+  // revise that built another plan than the one on record, and the revise
+  // after it.
+  // REPINNED 2026-11-30: receipt ~~32~~ 34. The same two for a revise whose
+  // recorded settings the planner now refuses.
+  // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
+  // of an operation whose saved progress another engine wrote.
+  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
 });
 
-test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
+test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
   const rowsFor = (code) => ROWS.filter((r) => r.code === code).length;
   const sessions = source('./workflow_sessions.js');
   const sites = {};
@@ -1183,7 +1281,10 @@ test('every coded refusal in the source has a row, and the gate has 18 texts', (
       .match(/[`'"]CREATION_[A-Z]+: [^`'"$]*/g)
       .map((s) => s.slice(1));
   const gate = literals('./lyric_workflow.js');
-  assert.equal(gate.length, 18, gate.join('\n'));
+  // REPINNED 2026-11-29: ~~18~~ 19. The new text is planChangedResult's, the
+  // result a host returns when a revise built another plan than the one on
+  // record; its two rows are above.
+  assert.equal(gate.length, 19, gate.join('\n'));
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
   for (const prefix of [...gate, ...client]) {

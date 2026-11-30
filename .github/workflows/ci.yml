@@ -2076,20 +2076,9 @@ jobs:
         working-directory: lyric-harness
         run: python3 quality/counters.py --check
 
-      # THE COMPARATOR PIN (2026-09-17). Cheap — four file hashes, a repr and
-      # two function sources — and it turns a LATE, DISPLACED refusal into an
-      # immediate red on the pull request that actually moved the comparator.
-      # MEASURED CAUSE: on 2026-09-16 six PRs touched `lyric_harness.py` in a
-      # day, each discarding the ~2.1-CPU-hour predictability memo; one moved
-      # the shipped `lyric` row, and nothing said so until a 134-minute
-      # `curves` component went red on an unrelated commit and blocked every
-      # deploy behind it. It runs HERE because the lexicon is staged above:
-      # `cmudict.dict` is fetched, not committed, so a job without it exits 2
-      # CANNOT TELL rather than accusing a pull request of a move.
-      - name: The comparator is where the pin says (a moved comparator owns its re-verification)
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/check_comparator_pin.py
+      # ~~THE COMPARATOR PIN (2026-09-17)~~ — the step that ran
+      # `quality/check_comparator_pin.py` is deleted with the pin (2026-11-29,
+      # the owner's ruling of 2026-11-22, "Delete all, strike rule 4").
 
       # THE SWEEP'S ARGV IS PROVEN, NOT ASSUMED (M-21's close, 2026-08-28).
       # pin_sweep discovers instruments by the STRING `--check`; that string
@@ -2105,18 +2094,10 @@ jobs:
         working-directory: lyric-harness
         run: python3 quality/pin_sweep.py --verify-argv
 
-      # THE PROSE ANSWERS TO THE PIN (M-33, 2026-08-28). One joint AUC pair
-      # was written in twelve places in quality/RESULTS.md and a careful
-      # repin left seven stale — one labelled "COLD, current". The
-      # instrument derives the current spelling from
-      # test_discriminate.PINNED (so a measurement repin goes red HERE
-      # until the prose moves with it) and polices the immediately-prior
-      # reading against the two declared history forms (struck or
-      # blockquote); older generations are retired — listed, not policed.
-      - name: Tracked figures in prose against the pin (live/history declared, M-33)
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/verify_figures.py --check
+      # ~~THE PROSE ANSWERS TO THE PIN (M-33)~~ — `verify_figures.py` checked
+      # prose against `test_discriminate.PINNED`; both are deleted with the
+      # famous-against-forgotten experiment (2026-11-29, the owner's "delete
+      # it" of 2026-11-22).
 
       # HOW MUCH OF THIS HARNESS CAN REFUSE ANYTHING. Added 2026-08-23 under
       # the owner's standing rule that a note is a RECORD and only a gate is
@@ -3220,7 +3201,7 @@ jobs:
       #   (2026-11-12, #851: the line limit rose from 200 to 512 characters,
       #   so its exact search of the letter layer runs to 512 letters; 125 s
       #   wall on a 4-vCPU machine, up from 57 s)
-      - name: The 119 cheap suites (their history is the comment above; 111 until 2026-10-27, when the five bank suites were deleted with the song bank; sound_inventory joined 2026-10-30; connection_schemas the same day; schema_report 2026-10-31; mosaic_rhyme and sequence_unread 2026-10-31; meter_honesty 2026-11-02; bias_census 2026-11-03; meter_strict 2026-11-04; function_disclosure 2026-11-04; p2_full_floor 2026-11-06; meter_digit_bound 2026-11-06)
+      - name: The 116 cheap suites (their history is the comment above; 111 until 2026-10-27, when the five bank suites were deleted with the song bank; sound_inventory joined 2026-10-30; connection_schemas the same day; schema_report 2026-10-31; mosaic_rhyme and sequence_unread 2026-10-31; meter_honesty 2026-11-02; bias_census 2026-11-03; meter_strict 2026-11-04; function_disclosure 2026-11-04; p2_full_floor 2026-11-06; meter_digit_bound 2026-11-06; letter_sound 2026-11-23, 119 until then; comparator_pin, source_identity, expected_drift and verify_figures left 2026-11-29 with the comparator pin, 120 until then)
         working-directory: lyric-harness
         env:
           OMP_NUM_THREADS: '1'
@@ -3330,18 +3311,18 @@ jobs:
                homograph reader_quotes null_shapes mut_oracle production_revision capacity_receipt \
                field_store bias_census high_report floor_window relation_index narrative mandate_relation \
                p2_full_floor writing_rhyme_bans fwer floor nucleus recover homeoteleuton audit_regressions \
-               placement meter_digit_bound corpus_audit readings_seam comparator_pin shard song_function \
+               placement meter_digit_bound corpus_audit readings_seam shard song_function \
                schema_instance_evidence schema_report cross_song msa_fin propose pin_sweep meter_strict \
                mosaic_rhyme provenance door_census capabilities relations production_data corpus_taxonomy \
-               production_journal source_identity align sentencehood melody meter_bands production_relations \
+               production_journal align sentencehood melody meter_bands production_relations \
                stub_resolution within_item sound_inventory sequence_unread taxonomy nc_census chance_rate \
                crosslinguistic brief_provenance tempo declared_inputs slots time_layer cym production_harness \
                phrase_commonplace controls meter figure_exhibits fit mut_band function_disclosure suite_sweep \
                structures e5_coda_adoption positive_control moby_convert computational_audit phon_msa \
                data_row_claims meter_honesty ltc english_text band rhyme_organization phonology pilot_frame \
                phon_san interlocking_chain verify_entries phon_fas connection_schemas render_form coda \
-               type_canon register_audit section_marks expected_drift phon_non mandate_language matrix \
-               candidate_pair_projection verify_figures relation_shapes staging; do
+               type_canon register_audit section_marks phon_non mandate_language matrix \
+               candidate_pair_projection relation_shapes staging letter_sound; do
             # SHARDED ACROSS RUNNERS, 2026-09-01. The list above is already
             # run FOUR-WIDE on one runner (below), so this job was 5,612
             # CPU-s packed into 4 lanes = 1,403s wall — the measured
@@ -4545,12 +4526,10 @@ jobs:
           python-version: '3.11.16'
           architecture: 'x64'
 
-      # RESTORE ONLY, SINCE 2026-10-30: the song-profile calibration, the
-      # length-curve check that reads its memo, and the bank step moved to
-      # `nightly-calibration` below. This job still restores the directory
-      # (its steps read the field store kept there) but never saves it, so a
-      # save from here can never become the newest entry and hand tomorrow's
-      # calibration an older memo than the one it banked.
+      # ~~RESTORE ONLY, SINCE 2026-10-30~~: the calibration job that banked
+      # this directory was deleted on 2026-11-29 with the comparator pin, so
+      # this job restores it here and banks it at its end (the field store
+      # its steps read is kept there).
       - name: Restore the predictability memo
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -4608,31 +4587,9 @@ jobs:
         working-directory: lyric-harness
         run: python3 quality/fetch_data.py --research
 
-      # discriminate.py is the ONLY caller of save_cache, and
-      # data/feature_cache.json is gitignored. Its consumer here was
-      # audit_joint_auc_null.py --check, DELETED 2026-10-27 with Experiment 2
-      # (the owner-approved deletion of the tool that compares AI-written poems
-      # with human ones); discriminate.py now runs Experiment 1 only.
-      - name: Warm the feature cache (the only save_cache caller)
-        working-directory: lyric-harness
-        env:
-          OMP_NUM_THREADS: '1'
-          MKL_NUM_THREADS: '1'
-          OPENBLAS_NUM_THREADS: '1'
-        run: python3 quality/discriminate.py
-
-      # 22 AUCs (Experiment 1; ~~44~~ until Experiment 2 was deleted
-      # 2026-10-27) pinned FULL-PRECISION at a 0.0005 tolerance, cold. Nearly
-      # all of it is the 264 feature extractions, and the extractions ARE the
-      # cold guarantee.
-      - name: Every discrimination AUC against its cold pin
-        if: always()
-        working-directory: lyric-harness
-        env:
-          OMP_NUM_THREADS: '1'
-          MKL_NUM_THREADS: '1'
-          OPENBLAS_NUM_THREADS: '1'
-        run: python3 quality/test_discriminate.py
+      # ~~Warm the feature cache~~ and ~~Every discrimination AUC against its
+      # cold pin~~ — both steps ran the famous-against-forgotten experiment,
+      # deleted 2026-11-29 by the owner's "delete it" of 2026-11-22.
 
       # ~~Adversary 4 for real: the suite re-run once per mutation. ~53 CPU-min.
       # `record` runs --static (0.06 CPU-s) to prove the anchors still attach;
@@ -4908,6 +4865,22 @@ jobs:
         working-directory: mcp
         run: node check_live.mjs
 
+      # THE HARNESS CACHE IS BANKED HERE NOW (2026-11-29). `nightly-calibration`
+      # was the only job that saved `~/.cache/lyric-harness`; it ran
+      # `song_profile_calibration.py --check` and `length_curve_calibration.py
+      # check`, and was deleted with those scripts and the comparator pin by
+      # the owner's ruling of 2026-11-22. The directory still holds the floor
+      # field store that this job's steps and the production qualification
+      # restore, so the save moves here, whatever this job's verdict. The key
+      # keeps its old prefix because production-qualification.yml restores by
+      # that prefix.
+      - name: Bank the harness cache — whatever this job's verdict was
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: always()
+        with:
+          path: ~/.cache/lyric-harness
+          key: lyric-harness-predictability-v1-${{ github.run_id }}
+
       # ~~CURRENT LIMITATION (BCI-10): the older 77.4m non-song measurement plus
       # the 150m song and newer 40m curve bounds totals 267.4m before setup/save,
       # exceeding this 240m job by 27.4m. This is bound arithmetic, not a current
@@ -4963,251 +4936,3 @@ jobs:
       # than the design — "advances a slice per nightly until warm" (M-260)
       # was never true across a moved fingerprint, and M-299 is the entry
       # that measured why.
-
-  # THE SONG-PROFILE CALIBRATION AND THE LENGTH-CURVE CHECK THAT READS ITS MEMO,
-  # AS THEIR OWN JOB (2026-10-30, owner-approved on #637, built on a branch
-  # first). In one job they ran after every other nightly step: run
-  # 41069727105 spent 204 min in `nightly`, 129.7 of them in this calibration
-  # (its memo cold: the comparator fingerprint had moved, which discards it by
-  # design). Neither step reads anything the other nightly steps write, and
-  # the length-curve check reads only the memo the calibration warms, so the
-  # two run here, in their original order, beside `nightly` instead of after
-  # it. Same commands, same bounds, same exits; the memo is restored and
-  # banked here exactly as it was there.
-  nightly-calibration:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'schedule' && github.event.schedule == '17 3 * * *')
-    runs-on: ubuntu-24.04
-    # The two bounds inside the steps (200m and 40m) plus setup.
-    timeout-minutes: 270
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.11.16'
-          architecture: 'x64'
-
-      # song_profile_calibration's memo lives OUTSIDE the repo, at
-      # ~/.cache/lyric-harness/song_predictability_v1.tsv, which is what makes
-      # a nightly full --check affordable at all: ~85 CPU-s warm against a
-      # cold cost that is ~~now ~18 CPU-HOURS~~ ~2.4 CPU-HOURS (REPINNED
-      # 2026-09-01, two paragraphs down), and it is explicitly resumable.
-      # Restoring this is the difference between a job that finishes and one
-      # that times out.
-      #
-      # REPINNED 2026-08-20: the cold figure read "2.0-2.2 CPU-HOURS" and was
-      # measured over a 4,930-item corpus. The loading campaign took that to
-      # 8,667 items, ~~and the per-item cost was MEASURED at ~7.5 CPU-s over
-      # two flush intervals -- so cold is ~18 hours, not two,~~ and the step
-      # below pays it in bounded nightly slices rather than pretending it fits.
-      #
-      # REPINNED AGAIN 2026-09-01 (`MISSING.md` M-187), and the 2026-08-20
-      # figure was 7.5x too high by the exact mechanism the `record` job's
-      # 2026-08-14 paragraph warns about: a RATE read over two flush intervals
-      # and multiplied out, then quoted beside a command nobody re-ran. The
-      # 2026-08-30 nightly (run #1165) DISCARDED its memo on a comparator
-      # fingerprint move and recomputed the whole corpus cold — its own PHASE
-      # COST table reads `hits 4, misses 8663`, population 8,718.7 CPU-s
-      # (8,719.5 wall), TOTAL 8,758.6 CPU-s, and the step took 8,764 s: ~1.0
-      # CPU-s per item, ~2.4 CPU-hours, COMPLETE inside one 150-minute slice
-      # with 236 s to spare. Reproduce: that run's step log (`gh run view
-      # 33305249323 --log`, the song-profile step), or `python3
-      # quality/song_profile_calibration.py --check` on a cold memo, which
-      # prints the same table. The bound below stays: 146 of 150 minutes is
-      # not headroom, and the corpus still grows.
-      # RESTORE AND SAVE ARE SPLIT, AND THE SAVE IS `if: always()` — 2026-08-27.
-      # `actions/cache@v4` declares `post-if: success()`, so its save runs ONLY
-      # when the job passed. That turned the memo into a PERMANENT DEADLOCK and
-      # the evidence is run #966 (2026-08-26): the song-profile step banked
-      # `memo: 0 -> 8663 items (+8663 banked this run)` after 146 minutes of
-      # work, the job then failed on the drift the same step reported, the save
-      # was skipped, and the next night started cold and paid the 146 minutes
-      # again. Every scheduled run from 2026-08-15 to 2026-08-26 is red, and
-      # this is why none of them could ever get further than the last.
-      #
-      # THE STEP'S OWN CONTRACT ALREADY ASSUMED THIS AND COULD NOT GET IT: its
-      # `124` arm reads "the run hit its 150m budget with the memo advanced and
-      # banked. The next nightly resumes from it" — true of the file on disk,
-      # false of the cache, because a timeout is not a success either. A
-      # resumable slice whose resume point is discarded on every failure is not
-      # resumable; it is the same first slice, forever.
-      - name: Restore the predictability memo
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/lyric-harness
-          key: lyric-harness-predictability-v1-${{ github.run_id }}
-          restore-keys: lyric-harness-predictability-v1-
-
-      - name: Install the three packages the nightly instruments need
-        run: |
-          python3 -m pip install --disable-pip-version-check --require-hashes -r "$GITHUB_WORKSPACE/mcp/requirements-runtime.txt"
-          python3 -m pip install --disable-pip-version-check numpy scikit-learn
-
-      - name: Stage the pronunciation dictionary
-        working-directory: lyric-harness
-        run: python3 -c "import lyric_harness; lyric_harness.fetch_data()"
-
-      # The one instrument that needs the quality-layer resources: concreteness
-      # norms and the frequency list. `record` deliberately does NOT run this.
-      - name: Fetch the quality-layer resources
-        working-directory: lyric-harness
-        run: python3 quality/fetch_data.py --research
-
-      # THE FULL ARM IS NOW BOUNDED AND RESUMABLE, HANDED HERE BY THE OWNER
-      # 2026-08-20 because it cannot finish anywhere else. The corpus grew
-      # 4,930 -> 8,667 items in the loading campaign, and the cold cost grew
-      # with it: ~~MEASURED at ~7.5 CPU-s per item over two flush intervals,
-      # so ~18 CPU-HOURS cold, against the 2.0-2.2 the comment on the cache
-      # step above still quotes for the old corpus. That does not fit this
-      # job's 240-minute budget~~ STRUCK 2026-09-01 (`MISSING.md` M-187):
-      # MEASURED off the 2026-08-30 nightly's own PHASE COST table (run
-      # #1165, memo discarded on a fingerprint move, 8,663 items recomputed)
-      # at 8,718.7 CPU-s — ~1.0 CPU-s per item, ~2.4 CPU-HOURS cold, and it
-      # COMPLETED in one slice, 8,764 s of the 9,000. The two-interval rate
-      # was 7.5x too high; the cache-step comment above carries the full
-      # figure and the command. It still does not fit a dev container -- two
-      # attempts there died, one to an orphaned process and one to a
-      # container restart.
-      #
-      # WHY A BOUND MAKES IT FINISHABLE RATHER THAN GIVING UP. The memo flushes
-      # ATOMICALLY EVERY 200 ITEMS and is keyed per item, so a run that is cut
-      # short still advances it permanently; `actions/cache` above restores the
-      # newest previous memo by prefix and saves a fresh one under this run's
-      # id. So each nightly pays a bounded slice, banks it, and the next one
-      # starts further along -- the module's own docstring calls this "payable
-      # in chunks by someone who does not have 2.1 CPU-hours at once", and this
-      # is that sentence wired up. ~~Roughly five nights of slices covers 8,667
-      # items,~~ ONE slice covered all 8,663 on 2026-08-30 (the strike above
-      # is dated), after which the run completes warm in ~85 CPU-s and STAYS
-      # warm.
-      #
-      # THE BOUND IS INSIDE THE STEP, NOT THE JOB, AND THAT IS THE WHOLE TRICK.
-      # If the JOB hits `timeout-minutes` it is cancelled and the cache's post
-      # step can be skipped -- the slice would be computed and thrown away,
-      # every night, forever. A `timeout` inside the step makes the process
-      # exit cleanly well inside the budget, so the post step always runs and
-      # the slice is always banked.
-      #
-      # THREE OUTCOMES, KEPT APART (doctrine 79). 0 = the constants re-derive.
-      # 1 = DRIFT, a real answer and a real failure. 124 = the slice ran out of
-      # time, which is neither: it is progress, and it reports how much.
-      - name: Song-profile calibration, full (bounded slice, resumable memo)
-        if: always()
-        working-directory: lyric-harness
-        env:
-          OMP_NUM_THREADS: '1'
-          MKL_NUM_THREADS: '1'
-          OPENBLAS_NUM_THREADS: '1'
-        run: |
-          MEMO=~/.cache/lyric-harness/song_predictability_v1.tsv
-          # `grep -c` EXITS 1 ON A ZERO COUNT, so the obvious
-          # `$(grep -vc ... || echo 0)` yields the two-line string "0\n0" on a
-          # fresh memo and breaks the arithmetic below. Proven locally before
-          # this shipped; the default-expansion form is the one that holds.
-          #
-          # AND IT EXITS **2** WHEN THE FILE IS ABSENT, WHICH IS A DIFFERENT
-          # CASE AND WAS UNHANDLED — FIXED 2026-08-23, found by reading why
-          # main's nightly had been red for days. The shell is `bash -e`, so
-          # under a COLD `actions/cache` the very first line of this step
-          # aborted the whole job at exit 2: before `set +e`, before the
-          # calibration ran, and before the `case` below could say anything —
-          # with grep's own message swallowed by `2>/dev/null`. The job could
-          # therefore never bank its first slice, so the cache could never
-          # warm, so it failed again the next night. A permanent deadlock whose
-          # only symptom was a bare `exit code 2`.
-          #
-          # `|| true` covers BOTH exits without reintroducing the defect the
-          # paragraph above records: on a zero count grep still prints `0`, and
-          # on an absent file it prints NOTHING, so the default expansion is
-          # what supplies the 0 — one value either way, never "0\n0".
-          # Measured, both arms, under `bash -e`.
-          before=$(grep -vc '^#' "$MEMO" 2>/dev/null || true); before=${before:-0}
-          set +e
-          # ~~180m~~ 200m, RAISED FROM 150 ON 2026-09-22 SO A COLD REBUILD FITS
-          # IN ONE NIGHT, and the number is the corpus's own cost rather than a
-          # round figure: run 2338 reached 7,800 of 8,536 items in exactly 150m,
-          # so the whole corpus from scratch is ~164m and 150 was ~14m short —
-          # every cold night spent 150 minutes and exited 124 by ~9%. 180 gave
-          # that ~10% headroom; 200 gives ~22%, taken from the job ceiling's own
-          # raise to the platform maximum the same day (see `timeout-minutes`).
-          # The job ceiling above is what pays for it; the paragraph there is
-          # the arithmetic. The bound STAYS inside the step for the reason the
-          # comment above gives — a step that exits cleanly always reaches the
-          # save, and a job that is cancelled does not.
-          timeout 200m python3 quality/song_profile_calibration.py --check
-          rc=$?
-          set -e
-          # Same guard, same reason: if the run above refused before writing
-          # a memo, this line would abort at 2 and skip the `case` that is the
-          # only thing able to report what happened.
-          after=$(grep -vc '^#' "$MEMO" 2>/dev/null || true); after=${after:-0}
-          # THE SIGN IS RENDERED, NOT ASSUMED (M-299, doctrine 91: a count is a
-          # coordinate of its RENDERING). `+$((after - before))` prints the
-          # literal `+` in front of a negative, so `+-536` on 2026-09-18 and
-          # `+-600` on 2026-09-19 read as progress. THE CAUSE IS KNOWN NOW and
-          # the first reading of it here was wrong: the memo is NOT losing
-          # rows. A moved comparator fingerprint makes `_Memo.open()` discard
-          # the WHOLE file and `flush()` rewrite it from a from-scratch
-          # rebuild, so `before` and `after` count two DIFFERENT populations
-          # and their difference was never a progress measure. This block only
-          # DISCLOSES: the exit code below is unchanged.
-          delta=$((after - before))
-          if [ "$delta" -lt 0 ]; then
-            echo "memo: $before -> $after items (MEMO SHRANK BY $((-delta)) THIS RUN)"
-            echo "A NEGATIVE delta means the comparator fingerprint MOVED: the memo"
-            echo "was discarded WHOLE and rebuilt from scratch, so these two counts are"
-            echo "under DIFFERENT fingerprints and their difference is not progress."
-            echo "The defect is NON-COMPLETION, not regression -- a 150m slice must"
-            echo "finish the whole corpus from scratch or lose it, and M-260's \"advances"
-            echo "a slice per nightly until warm\" does not hold across a moved"
-            echo "fingerprint. MISSING.md M-299 has the mechanism and rules on no fix."
-          else
-            echo "memo: $before -> $after items (+$delta banked this run)"
-          fi
-          case $rc in
-            0) echo "COMPLETE — the shipped constants re-derive over the whole corpus." ;;
-            1) echo "DRIFT — the constants no longer describe corpus/song/."
-               echo "Argue it and repin as a SET; do not tune to it (doctrine 58)."
-               exit 1 ;;
-            124) echo "INCOMPLETE — bounded memo progress is retained but cannot qualify calibration."; exit 124 ;;
-            *) echo "UNEXPECTED exit $rc"; exit $rc ;;
-          esac
-
-      # THE LENGTH-CURVE ROW RE-DERIVES (M-239, 2026-09-04). The `lyric`
-      # profile's five curves are ADOPTED figures of the same species as the
-      # band rows above, and this is their `--check`: re-fit the polynomials
-      # (two starts, the banked procedure) and the predictability knot
-      # table from the whole corpus and compare to the digit. It runs AFTER
-      # the band check on purpose — that step warms the predictability memo
-      # this one reads, so a cold night bounds the band check and this one
-      # inherits whatever it banked. Exit 0 HOLDS, 1 MOVED (argue and repin
-      # as a set, doctrine 58), 2 cannot tell, 124 the memo was still cold.
-      - name: length-curve row re-derives from the corpus (M-239)
-        working-directory: lyric-harness
-        run: |
-          set +e
-          timeout 40m python3 quality/length_curve_calibration.py check
-          rc=$?
-          set -e
-          case $rc in
-            0) echo "HOLDS — the lyric row's curves re-derive over the whole corpus." ;;
-            1) echo "MOVED — the curves no longer describe corpus/song/. Argue it and repin as a SET (doctrine 58)."; exit 1 ;;
-            2) echo "CANNOT TELL — the check refused before comparing; read its print."; exit 2 ;;
-            124) echo "INCOMPLETE — the memo remains resumable, but the full comparison did not finish."; exit 124 ;;
-            *) echo "UNEXPECTED exit $rc"; exit $rc ;;
-          esac
-
-      # THE OTHER HALF OF THE SPLIT ABOVE, and it is the half that ends the
-      # deadlock: the memo is banked whatever the job's verdict, so a DRIFT
-      # (exit 1) or a bounded slice that overran (exit 124) still advances the
-      # resume point. The key carries `github.run_id`, so it never hits exactly
-      # and this step always writes a new entry — the restore-keys prefix is
-      # what picks up the newest one next night.
-      - name: Bank the predictability memo — whatever this job's verdict was
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: always()
-        with:
-          path: ~/.cache/lyric-harness
-          key: lyric-harness-predictability-v1-${{ github.run_id }}

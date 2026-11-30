@@ -27,7 +27,6 @@ COMMANDS = (
     ("chance-rate", ("python3", "quality/chance_rate.py", "--check")),
     ("schema-end-reading", ("python3", "quality/schema_end_reading.py", "--check")),
     ("schema-window", ("python3", "quality/schema_window.py", "--check")),
-    ("song-profile-calibration", ("python3", "quality/expected_drift.py", "song_profile_calibration-fast")),
     ("e5-random-1", ("python3", "quality/e5_coda_adoption.py", "--part=random-1/4")),
     ("e5-random-2", ("python3", "quality/e5_coda_adoption.py", "--part=random-2/4")),
     ("e5-random-3", ("python3", "quality/e5_coda_adoption.py", "--part=random-3/4")),
@@ -37,7 +36,7 @@ COMMANDS = (
 )
 _PARTITIONS = (
     ("e5-canon", "e5-random-1", "e5-random-2", "e5-random-3", "e5-random-4", "search-null", "door-census"),
-    ("meter-bands", "chance-rate", "schema-end-reading", "schema-window", "song-profile-calibration"),
+    ("meter-bands", "chance-rate", "schema-end-reading", "schema-window"),
 )
 _ROOT = Path(__file__).resolve().parents[1]
 _HARNESS = _ROOT / "lyric-harness"

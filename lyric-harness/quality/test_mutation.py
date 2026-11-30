@@ -1087,7 +1087,8 @@ def test_the_bounds_are_declared_and_reachable():
     # `test_revise` was the 309s example the 600 default was sized against;
     # it grew 2.5x under §40-45 and nothing re-asked the measurement until
     # the shard died over it.
-    MEASURED_OVER_DEFAULT = {"test_verbs", "test_discriminate",
+    # ~~"test_discriminate"~~ left 2026-11-29 with its experiment.
+    MEASURED_OVER_DEFAULT = {"test_verbs",
                              "test_capacity", "test_loop",
                              "test_plan", "test_revise"}
     listed = {os.path.basename(k)[:-3] for k in mutate.SUITE_TIMEOUT}

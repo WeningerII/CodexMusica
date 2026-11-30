@@ -24,6 +24,29 @@ const ROW_BREAK_CHAR = /\n|\r(?!\n)|[\u2028\u2029]/u;
 // Each of them now calls this.
 export const textRows = (text) => String(text).split(ROW_BREAK);
 
+// THE ONE CHARACTER THE TWO TRIMS DISAGREE ON (2026-11-30). A pasted row's
+// ends are trimmed by the engine's reader (Python `str.strip`); every other
+// row's by this tool (`String.prototype.trim`). The byte order mark, U+FEFF,
+// is white space to the second and an ordinary character to the first. So a
+// paste that began with one kept it in lyric_recover's first line and lost it
+// in lyric_check's, and a row holding only the mark was a sung line to one
+// tool and a blank row to the other. This takes the mark out of the white
+// space at a row's two ends, where this tool's trim would take it, and leaves
+// the row otherwise as printed; what is left, the engine's reader trims as
+// this tool would. (The characters the engine's reader strips and this tool
+// does not are refused: `READER_CONTROLS` in lyric_tools.js.)
+export const withoutEdgeMarks = (row) => {
+  if (typeof row !== 'string' || !row.includes('\uFEFF')) return row;
+  const lead = row.length - row.trimStart().length;
+  const tail = row.trimEnd().length;
+  if (tail <= lead) return row.replaceAll('\uFEFF', '');
+  return (
+    row.slice(0, lead).replaceAll('\uFEFF', '') +
+    row.slice(lead, tail) +
+    row.slice(tail).replaceAll('\uFEFF', '')
+  );
+};
+
 // The lines an interview answer carries, labels stripped (`L3: …`, `LINE: …`).
 // A row that is blank, or only its label, carries no line.
 export const answeredLines = (answer) =>

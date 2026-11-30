@@ -14,6 +14,7 @@ Numeric caps and budgets: module-level constants in the harness files that ran f
 | JOURNAL_LINE_CHARS | 200 | `lyric_harness.py` |
 | LINE_CHARS | 512 | `lyric_harness.py` |
 | MATTR_WINDOW | 50 | `quality/features.py` |
+| MAX_COST_PER_LETTER | 7.5 | `quality/letter_sound.py` |
 | MAX_EXPANDED_POSITIONS | 100,000 | `quality/meter.py` |
 | MAX_FIT_DP_CELLS | 1,000,000 | `quality/meter.py` |
 | MAX_BLUEPRINT_ITEMS | 10,000 | `quality/meter.py` |
