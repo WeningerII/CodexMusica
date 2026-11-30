@@ -102,7 +102,7 @@ export function validateQualification(value, image, verified, repository, proven
     )
   ) {
     throw new Error(
-      'Production requires complete mutation/calibration evidence for this exact source and verified attempt.'
+      'Production requires complete mutation evidence for this exact source and verified attempt.'
     );
   }
   return true;

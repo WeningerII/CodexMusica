@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Run/attest the complete maintained mutation and calibration comparisons.
+"""Run/attest the complete maintained mutation comparisons (~~and calibration~~:
+the three calibration comparisons were deleted 2026-11-29 with the comparator
+fingerprint, by the owner's ruling of 2026-11-22).
 
 No caller-supplied commands or reduced calibration scopes are accepted. A timeout
 is an incomplete receipt, never qualification. This does not attest a fresh
@@ -95,8 +97,9 @@ def spec(component):
     # the reading. A kill at 7,200 is a hang or an escalation on a slow runner
     # (2B on that path, M-276), and both are reds a developer reproduces
     # locally -- the point of halving the bound is that they are reported in
-    # two hours, not four. The job's `timeout-minutes` stays 300 because the
-    # song/short/curves budgets below still need it.
+    # two hours, not four. The job's `timeout-minutes` stays 300, ~~because the
+    # song/short/curves budgets below still need it~~ (those three were deleted
+    # 2026-11-29; 300 still clears the mutation bound plus setup).
     if component.startswith("mutation-"):
         # SPLIT, not `component[-1]`: that read the last CHARACTER and would
         # deal `mutation-10` as shard 0 the day this count reaches two digits.
@@ -209,7 +212,7 @@ def validate_provenance(provenance, attempt):
 
 def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, provenance=None):
     if len(receipts) != len(COMPONENTS) or sorted(r.get("component", "") for r in receipts) != sorted(COMPONENTS):
-        raise ValueError(f"Every one of {MUTATION_SHARDS} unique mutation shards and all three full calibration comparisons is required")
+        raise ValueError(f"Every one of {MUTATION_SHARDS} unique mutation shards is required")
     if not names or len(set(names)) != len(names):
         raise ValueError("Mutation inventory is missing or duplicated")
     common = shared_identity(receipts[0].get("identity"))
@@ -245,6 +248,10 @@ def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, prove
             raise ValueError("Qualification commit mismatch")
     return {"version": 2 if provenance is not None else 1,
             **({"provenance": provenance} if provenance is not None else {}),
+            # The scope string keeps its old name on purpose (2026-11-29): it is
+            # a receipt field verify_qualification.mjs checks byte for byte, and
+            # renaming it would mean a new receipt version for no change in
+            # meaning. It now covers the mutation comparisons alone.
             "scope": "complete-maintained-mutation-and-calibration-comparisons",
             "completed": True, "identity": common, "repository": repository,
             "run_id": run_id, "run_attempt": run_attempt, "components": list(COMPONENTS),

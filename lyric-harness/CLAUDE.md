@@ -20,7 +20,7 @@ House rules: never abbreviate project names (Codex Musica, Pantheon Registry, De
 
 New song: `lyric_sweep` (pick a seed) → `lyric_plan` (song shape and rhyme plan) → `lyric_screen` (test rhyme words for that plan) → write the draft → `lyric_grade` → `lyric_revise` (asks for replacement lines until it stops). Pasted lyrics: `lyric_recover` → `lyric_check` → `lyric_revise` → `lyric_verify`.
 
-Slowest call per tool in the last traced run (2026-11-29, limit 600s per call): `lyric_sweep` 3s, `lyric_plan` 1s, `lyric_screen` 7s, `lyric_grade` 6s, `lyric_revise` 4s, `lyric_recover` 2s, `lyric_check` 4s, `lyric_verify` 4s, `lyric_types` 3s.
+Slowest call per tool in the last traced run (2026-11-30, limit 600s per call): `lyric_sweep` 3s, `lyric_plan` 1s, `lyric_screen` 7s, `lyric_grade` 6s, `lyric_revise` 5s, `lyric_recover` 3s, `lyric_check` 4s, `lyric_verify` 4s, `lyric_types` 4s.
 
 ## Map sections (read only what the task needs)
 
@@ -39,7 +39,7 @@ Slowest call per tool in the last traced run (2026-11-29, limit 600s per call): 
 ## Large files: search them, never load them whole
 
 - `HANDBOOK.md` (99k): the previous version of this file — design history, doctrines (numbered 1–96; the table is its last section), test discipline. Sections:
-  - FIVE STANDING RULES FROM THE OWNER — read before proposing any architecture (5k)
+  - FIVE STANDING RULES FROM THE OWNER — read before proposing any architecture (5.1k)
   - The code graph (graphify) — what it answers, and what it cannot (1.7k)
   - The loop, and the MCP wrap plan (61k)
   - Commands (python3 lyric_harness.py ...) (2k)

@@ -185,7 +185,12 @@ stale.
    of its seed. `test_plan.py` §10 holds the API and `test_verbs.py` §40
    holds the half this rule is actually about — that a person can RUN it.
 
-4. **BATCH THE COMPARATOR CHANGES.** Owner, 2026-09-16, verbatim: *"batch the
+4. ~~**BATCH THE COMPARATOR CHANGES.**~~ **STRUCK 2026-11-29.** On 2026-11-22
+   the owner chose "Delete all, strike rule 4" for the comparator
+   fingerprint, its saved results and this rule; the fingerprint and the
+   calibration scripts were deleted on 2026-11-29. Nothing is batched for
+   it any more. The rule as it stood, kept as history: Owner, 2026-09-16,
+   verbatim: *"batch the
    comparator changes going forward."* `comparator_fingerprint()` in
    `quality/song_profile_calibration.py` (has been deleted, 2026-11-29) hashes SEVEN inputs — ~~the WHOLE of
    `lyric_harness.py`~~ **the comparator's dependency CLOSURE in
