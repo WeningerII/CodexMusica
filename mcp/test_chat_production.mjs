@@ -2065,11 +2065,19 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
       ['CONTINUATION_MIGRATION_REQUIRED', { connector_semantic_identity: '0'.repeat(64) }],
       ['LYRIC_CONTRACT_CHANGED', { version: fresh.body.task.version + 1 }],
     ]) {
-      for (const artifact of [{ final_draft: kept }, { text: kept.join('\n') }]) {
+      for (const artifact of [
+        { final_draft: kept },
+        { text: kept.join('\n') },
+        // A song the conversation finished is no longer finished once the
+        // conversation cannot continue: both stops say so the same way.
+        { final_draft: kept, certified: true, status: 'certified' },
+      ]) {
         const body = await stopped({ ...change, artifact });
         assert.equal(body.code, code);
         assert.equal(body.error, WITH_LINES);
         assert.deepEqual(body.artifact.final_draft ?? body.artifact.text.split('\n'), kept);
+        assert.equal(body.artifact.certified, false, code);
+        assert.equal(body.artifact.status, 'contract_changed', code);
       }
       for (const artifact of [undefined, { final_draft: [] }, { final_draft: null }]) {
         const body = await stopped({ ...change, artifact });

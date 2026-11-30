@@ -8752,6 +8752,13 @@ async function browserChecks(chromium) {
           { final_draft: null, ...stopped },
         ],
         ['version, none', 'LYRIC_CONTRACT_CHANGED', noLines, { final_draft: null, ...stopped }],
+        // An empty list is no lines: no lines box, and no "0 lines" anywhere.
+        [
+          'engine, an empty list',
+          'CONTINUATION_MIGRATION_REQUIRED',
+          noLines,
+          { final_draft: [], ...stopped },
+        ],
       ]) {
         const { ctx, page } = await boot({ theme: 'light' });
         const calls = [];
@@ -8792,6 +8799,15 @@ async function browserChecks(chromium) {
           });
         });
         await page.evaluate(() => LY_ACTIONS['ly-tab']('writer'));
+        // The visitor's own draft, unchanged from the request: a stop never
+        // replaces it (the kept lines are offered, not loaded).
+        const OWN = 'my own first row\nmy own second row';
+        await page.evaluate((t) => {
+          $ui('lyrics-draft').value = t;
+          uiSaveLyrics();
+          pushHistory();
+          lyRefresh(true);
+        }, OWN);
         const say = async (text) => {
           await page.fill('#chat-input', text);
           await page.locator('#chat-send').click();
@@ -8819,7 +8835,14 @@ async function browserChecks(chromium) {
             (b) => b.textContent === 'Copy lyrics'
           );
           const fresh = document.getElementById('chat-reset');
+          const note = rows.at(-1);
           return {
+            box: !!reply?.querySelector('.chat-recipe'),
+            editor: document.getElementById('lyrics-draft')?.value ?? null,
+            use: [...(reply?.querySelectorAll('button') || [])].some(
+              (b) => b.textContent === 'Use these lyrics'
+            ),
+            note: note?.matches('.chat-msg-note') ? note.textContent : '',
             message: message?.textContent ?? null,
             messageVisible: visible(message),
             heading: reply?.querySelector('.chat-recipe-foot')?.textContent ?? '',
@@ -8843,6 +8866,21 @@ async function browserChecks(chromium) {
         check(
           !/^Finished/.test(seen.heading),
           `${name}: the stopped reply is headed ${JSON.stringify(seen.heading)}`
+        );
+        // The heading says what happened, in the page's words; the visitor's
+        // draft stays as it was; the next message starts a new conversation,
+        // and the conversation says so.
+        check(
+          error !== withLines || seen.heading === 'Stopped · the lyric engine changed',
+          `${name}: the lines box is headed ${JSON.stringify(seen.heading)}`
+        );
+        check(
+          seen.editor === OWN && (error !== withLines || seen.use),
+          `${name}: the stop replaced the draft, or offered no "Use these lyrics": ${JSON.stringify(seen)}`
+        );
+        check(
+          seen.note === 'Your next message starts a new conversation.',
+          `${name}: the conversation does not say the next message starts a new one: ${JSON.stringify(seen.note)}`
         );
         if (error === withLines) {
           const shown = check(
@@ -8872,8 +8910,8 @@ async function browserChecks(chromium) {
           }
         } else {
           check(
-            seen.lines === '',
-            `${name}: "no saved lines", yet lines are shown: ${JSON.stringify(seen)}`
+            seen.lines === '' && !seen.box,
+            `${name}: "no saved lines", yet a lines box is shown: ${JSON.stringify(seen)}`
           );
         }
         // The Lyrics page prints the sentence a second time, in its writer
@@ -8892,12 +8930,24 @@ async function browserChecks(chromium) {
           error.length <= 300 && card,
           `${name}: the writer card does not carry the whole sentence`
         );
-        // "The conversation cannot continue": a further message goes out under
-        // the same continuation, the one the server stops.
-        await say('continue again');
+        const cardText = await page.evaluate(() => $ui('ly-writer-status').textContent);
         check(
-          calls.length === 3 && calls[2].continuation_id === calls[1].continuation_id,
-          `${name}: a further message left the stopped conversation: ${JSON.stringify(calls.at(-1))}`
+          !/\b0 lines\b/.test(cardText),
+          `${name}: the writer card counts 0 lines: ${cardText.replace(/\s+/g, ' ').slice(0, 200)}`
+        );
+        // "The conversation cannot continue": a further message starts a new
+        // conversation, carrying nothing of the stopped one.
+        // ~~goes out under the same continuation, the one the server stops~~
+        // REPINNED 2026-11-30 (leftover 46 of the owner's "do them all"): every
+        // further message met the same stop until New conversation was pressed.
+        await say('continue again');
+        const further = calls[2] || {};
+        check(
+          calls.length === 3 &&
+            !('continuation_id' in further) &&
+            !('sig' in further) &&
+            !('history' in further),
+          `${name}: a further message went into the stopped conversation: ${JSON.stringify(Object.keys(further))}`
         );
         // "Start a new conversation, and paste the lines in" (or "ask again"):
         // the new conversation carries nothing of the stopped one.
