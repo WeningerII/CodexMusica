@@ -3902,6 +3902,29 @@ async function browserChecks(chromium) {
           edge.forms.left === edge.view.left,
         `an open tool's heading is not below Song forms on the view's left edge: ${JSON.stringify(edge)}`
       );
+      // The Library source card keeps the page's own left edge: the card's box starts
+      // where the brief's text starts (a stand-in card, no import).
+      const cardEdge = await page.evaluate(() => {
+        const host = document.getElementById('ly-library-source');
+        const was = [host.innerHTML, host.hidden];
+        host.innerHTML = '<section class="ly-card"><p>Library source</p></section>';
+        host.hidden = false;
+        const left = (selector) => {
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          return r && r.width ? Math.round(r.left) : null;
+        };
+        const out = {
+          card: left('#ly-library-source .ly-card'),
+          brief: left('#surface-lyrics .ly-brief-label'),
+        };
+        host.innerHTML = was[0];
+        host.hidden = was[1];
+        return out;
+      });
+      check(
+        cardEdge.card !== null && cardEdge.card === cardEdge.brief,
+        `the Library source card is off the page's left edge: ${JSON.stringify(cardEdge)}`
+      );
       w = await press('[data-ui="ly-rhythm-copy"]');
       check(w.ui === 'ly-rhythm-copy', `Copy to other sections drops focus: ${JSON.stringify(w)}`);
       await page.locator('#ly-r-meter').fill('3/4');
@@ -5076,6 +5099,27 @@ async function browserChecks(chromium) {
       check(
         inset.forms !== null && inset.forms === inset.brief,
         `the phone Song forms control is off the brief's left edge: ${JSON.stringify(inset)}`
+      );
+      const phoneCard = await page.evaluate(() => {
+        const host = document.getElementById('ly-library-source');
+        const was = [host.innerHTML, host.hidden];
+        host.innerHTML = '<section class="ly-card"><p>Library source</p></section>';
+        host.hidden = false;
+        const left = (selector) => {
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          return r && r.width ? Math.round(r.left) : null;
+        };
+        const out = {
+          card: left('#ly-library-source .ly-card'),
+          brief: left('#surface-lyrics .ly-brief-label'),
+        };
+        host.innerHTML = was[0];
+        host.hidden = was[1];
+        return out;
+      });
+      check(
+        phoneCard.card !== null && phoneCard.card === phoneCard.brief,
+        `the phone Library source card is off the brief's left edge: ${JSON.stringify(phoneCard)}`
       );
       await page.evaluate(() => LY_ACTIONS['ly-mobile']('tools'));
       const tools = await page.evaluate(() => ({
