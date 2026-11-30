@@ -86,7 +86,7 @@ class CatalogPlannerTests(unittest.TestCase):
                 ["node", str(script), "create", form_id], input=json.dumps({"counts": counts}),
                 capture_output=True, text=True).stdout)
 
-        named_later = pulses_named = whole_named = 0
+        named_later = pulses_named = whole_named = taken_by_rule = 0
         for form in forms:
             # A form that needs repeat counts gets each at its least.
             made = create(form["id"], {})
@@ -111,7 +111,13 @@ class CatalogPlannerTests(unittest.TestCase):
                     or said_once.match(line)]
             self.assertEqual(len(rows), len(built["sections"]), form["id"])
             brackets = [i for i in rows if not said_once.match(lines[i])]
-            seen, rows_of, beats_of, key_of = {}, {}, {}, {}
+            seen, rows_of, beats_of, key_of, first_lines = {}, {}, {}, {}, {}
+            # The kinds whose first section says every later one has its
+            # rows for each line.
+            ruled = {m.group(1) for m in (
+                re.match(r"^    Every later (\S+) has this \1's (.+), unless that \1 "
+                         r"prints its own or says it has none\.$", line) for line in lines)
+                if m and "rows for each line" in m.group(2)}
             for i, sec in zip(rows, built["sections"]):
                 label = plan.section_label(sec)
                 seen[label] = seen.get(label, 0) + 1
@@ -126,6 +132,12 @@ class CatalogPlannerTests(unittest.TestCase):
                 ceiling = (int(plan.line_syllable_ceiling(slots[0]["duration"] * built["subdivision"]))
                            if slots else None)
                 key = (json.dumps(own, sort_keys=True), repr(beats), ceiling)
+                # Its rows for each line: every line's beats and syllable ceiling.
+                each = (tuple(repr(plan.line_pulses_and_heads(sec, s)) for s in slots),
+                        tuple(int(plan.line_syllable_ceiling(s["duration"] * built["subdivision"]))
+                              for s in slots))
+                if here[1] == 1:
+                    first_lines[label] = each
                 key_of[here] = key
                 if not slots and not any(own.values()):
                     continue
@@ -156,6 +168,18 @@ class CatalogPlannerTests(unittest.TestCase):
                               f"{seen_beats[0]} above")
                     shown = lines[i + 1:brackets[brackets.index(i) + 1]
                                   if i != brackets[-1] else len(lines)]
+                    # REPINNED 2026-11-30 (the owner's ruling on #913, "the two
+                    # pointer rows said once per kind"; measured): a later
+                    # section whose rows for each line, every line's beats and
+                    # syllable ceiling, are its kind's first section's prints
+                    # none of them where that first section prints the rule
+                    # that every later one of its name has them; ~~it always
+                    # named the section it repeats~~ otherwise it still names
+                    # the section whose beats it repeats.
+                    if label in ruled and here[1] > 1 and each == first_lines[label]:
+                        self.assertFalse([r for r in shown if r.startswith("      ")], shown[:6])
+                        taken_by_rule += 1
+                        continue
                     self.assertEqual(expect in shown, seen_beats != here, shown[:6])
                     pulses_named += seen_beats != here
         # The two cases this test is for are present: a section names a later
@@ -164,6 +188,9 @@ class CatalogPlannerTests(unittest.TestCase):
         self.assertGreater(named_later, 0)
         self.assertGreater(pulses_named, 0)
         self.assertGreater(whole_named, named_later)
+        print(f"\n  sections that name another: {whole_named}; name a section for its "
+              f"beats: {pulses_named}; take their rows for each line by their kind's "
+              f"rule: {taken_by_rule}")
 
     def test_multi_voice_scores_use_actual_written_parts(self):
         import json

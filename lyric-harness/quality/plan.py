@@ -8604,11 +8604,12 @@ def writer_brief(plan):
     # is printed whole, and so is the bracket of a section whose rows
     # differ. The rendered song keeps every bracket (`render_song`).
     # SAID ONCE PER KIND (2026-11-30, the owner's answer of 29 Nov; Refs
-    # #913): in a section printed under its own bracket, its assigned vocal
+    # #913): ~~in a section printed under its own bracket, its assigned vocal
     # parts, its catalog section row and its syllable ceiling, where each
     # is the first section of its kind's, are one row naming that section
     # ("Assigned vocal parts, catalog section and syllable ceiling: as in the
-    # 1st VERSE above"); a row that differs prints in full. Scored voices
+    # 1st VERSE above"); a row that differs prints in full~~ REPLACED the same
+    # day by the kind's rule below (the owner's ruling on #913). Scored voices
     # that sing the whole-section score at one multiple of each pitch are
     # said once for the song, in the first section that has them; a later
     # section with a whole-section score whose voices follow that rule
@@ -8683,13 +8684,87 @@ def writer_brief(plan):
             voice_at, voice_rule = h, voices
             break
 
+    # SAID ONCE PER KIND, AS A RULE (2026-11-30, the owner's ruling on #913,
+    # "the two pointer rows said once per kind ... same shape as the line
+    # roles"): ~~a later section names its kind's first for its vocal parts,
+    # catalog section and syllable ceiling ("Assigned vocal parts, catalog
+    # section and syllable ceiling: as in the 1st VERSE above") and for its
+    # rows for each line ("each line: as in the 1st VERSE above")~~. The
+    # first section of a kind says once that every later one has its
+    # assigned vocal parts, catalog section and rows for each line (the
+    # beat rows and the syllable ceiling under its bracket); a later one
+    # that has them prints none of them, one that differs prints its own,
+    # and one that has none says so. Each of the three is in the rule only
+    # where the rule, with its "none" rows, takes fewer characters than
+    # what the later sections would print without it.
+    timing_first = {}
+    for at in printing:
+        timing_first.setdefault(tuple(sections[at]["rows"]), at)
+
+    def lines_printed(at):
+        s, first = sections[at], timing_first[tuple(sections[at]["rows"])]
+        pointer = f"      each line: as in the {named(first)} above"
+        rows = ([pointer] if s["rows"] and first != at
+                and len(pointer) + 1 < cost(s["rows"]) else s["rows"])
+        return rows + s["ceiling"]
+    fields = (("vocal", "assigned vocal parts"), ("catalog", "catalog section"),
+              ("lines", "rows for each line"))
+    value = {"vocal": lambda s: s["vocal"], "catalog": lambda s: s["catalog"],
+             "lines": lambda s: (tuple(s["rows"]), tuple(s["ceiling"])) if (s["rows"] or s["ceiling"]) else None}
+
+    def kind_rule(label, chosen):
+        names = _and([w for f, w in fields if f in chosen])
+        return (f"    Every later {label} has this {label}'s {names}, unless "
+                f"that {label} prints its own or says it has none.")
+
+    def none_row(missing):
+        names = _and([w for f, w in fields if f in missing])
+        return f"    {names[0].upper() + names[1:]}: none"
+
+    def kind_rows(at, chosen, first):
+        """-> (rows the rule leaves section `at` printing for the three
+        fields, the fields it says it has none of)."""
+        s, rows, missing = sections[at], [], []
+        for f, _w in fields:
+            if f != "vocal" and at not in printing:
+                continue
+            own = value[f](s)
+            if f in chosen and own == value[f](sections[first]):
+                continue
+            if own is None:
+                if f in chosen:
+                    missing.append(f)
+                continue
+            rows += ([own] if f != "lines" else lines_printed(at))
+        return rows, missing
+    kind_said = {}
+    for label in dict.fromkeys(s["label"] for s in sections):
+        first = next(at for at in range(n) if sections[at]["label"] == label)
+        later = [at for at in range(first + 1, n)
+                 if sections[at]["label"] == label and not twin[at]]
+        held = [f for f, _w in fields if value[f](sections[first]) is not None]
+
+        def spent(chosen):
+            total = len(kind_rule(label, chosen)) + 1 if chosen else 0
+            for at in later:
+                rows, missing = kind_rows(at, chosen, first)
+                total += cost(rows) + (len(none_row(missing)) + 1 if missing else 0)
+            return total
+        best = (spent(()), ())
+        for size in range(1, len(held) + 1):
+            for chosen in itertools.combinations(held, size):
+                if spent(chosen) < best[0]:
+                    best = (spent(chosen), chosen)
+        if best[1]:
+            kind_said[label] = (first, best[1])
+
     def roles_rule(label):
         return (f"  Every later {label} has these line roles too, line for "
                 f"line: each line has the role of the line in the same place "
                 f"here, unless that {label} prints its own role rows or says "
                 f"it has none.")
     no_roles = "  Line roles: none"
-    timing_first, first_of, turn_rule = {}, {}, {}
+    turn_rule = {}
     for at, (s, division) in enumerate(zip(sections, divisions)):
         if division:
             out.append(division)
@@ -8713,29 +8788,13 @@ def writer_brief(plan):
             out.extend(pre)
             out.append(twin[at])
             continue
-        own = first_of.setdefault(label, s)
+        rule = kind_said.get(label)
+        later = rule is not None and at != rule[0]
+        covered = lambda f: (later and f in rule[1]
+                             and value[f](s) == value[f](sections[rule[0]]))
+        missing = kind_rows(at, rule[1], rule[0])[1] if later else []
         folded = body_as[at] is not None
-        same = []
-        if own is not s:
-            if s["vocal"] and s["vocal"] == own["vocal"]:
-                same.append(("assigned vocal parts", [s["vocal"]]))
-            if not folded and s["catalog"] and s["catalog"] == own["catalog"]:
-                same.append(("catalog section", [s["catalog"]]))
-            if not folded and ceiling and ceiling == own["ceiling"]:
-                same.append(("syllable ceiling", ceiling))
-        # The fields the row names: the set that prints fewest characters.
-        best = (cost([r for _f, rs in same for r in rs]), [])
-        for size in range(1, len(same) + 1):
-            for chosen in itertools.combinations(same, size):
-                names = _and([f for f, _rs in chosen])
-                spent = (len(f"    {names[0].upper() + names[1:]}: as in the "
-                             f"1st {label} above") + 1
-                         + cost([r for f, rs in same if (f, rs) not in chosen
-                                 for r in rs]))
-                if spent < best[0]:
-                    best = (spent, [f for f, _rs in chosen])
-        same = best[1]
-        if s["vocal"] and "assigned vocal parts" not in same:
+        if s["vocal"] and not covered("vocal"):
             out.append(s["vocal"])
         out.extend(pre)
         out.append("  " + s["header"])
@@ -8746,7 +8805,7 @@ def writer_brief(plan):
             scored = any(r.startswith("    Scored ") for r in body)
             stated = False
             for row in body:
-                if "catalog section" in same and row == s["catalog"]:
+                if covered("catalog") and row == s["catalog"]:
                     continue
                 if follows and row.startswith("    Scored voice "):
                     if at == voice_at and not stated:
@@ -8759,17 +8818,12 @@ def writer_brief(plan):
                         and row.startswith("    Whole-section score for ")):
                     out.append(no_voices)
                     stated = True
-            first = timing_first.setdefault(tuple(rows), at)
-            pointer = f"      each line: as in the {named(first)} above"
-            if not rows or first == at or len(pointer) + 1 >= cost(rows):
-                out.extend(rows)
-            else:
-                out.append(pointer)
-            if "syllable ceiling" not in same:
-                out.extend(ceiling)
-        if same:
-            out.append(f"    {_and(same)[0].upper() + _and(same)[1:]}: as in the "
-                       f"1st {label} above")
+            if not covered("lines"):
+                out.extend(lines_printed(at))
+        if missing:
+            out.append(none_row(missing))
+        if rule is not None and at == rule[0]:
+            out.append(kind_rule(label, rule[1]))
     # Report the request after the drawn song, without changing its roster,
     # sampling or stored declarations. Blank inputs remain in request only.
     from quality.function_disclosure import disclose_functions

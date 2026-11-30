@@ -4892,6 +4892,10 @@ def test_the_delegated_rulings(FAILURES=None):
                or _SAID_ONCE_ROW.match(l)]
         headers_ok = headers_ok and len(hdr) == len(p["sections"])
         ceiling_of, seen_label = {}, {}
+        # The kinds whose first section says every later one has its rows
+        # for each line.
+        ruled_lines = {m.group(1) for m in (_KIND_RULE.match(r) for r in lines_b)
+                       if m and "rows for each line" in m.group(2)}
         for i, sec in zip(hdr, p["sections"]):
             lab = _PL.section_label(sec)
             seen_label[lab] = seen_label.get(lab, 0) + 1
@@ -4949,17 +4953,20 @@ def test_the_delegated_rulings(FAILURES=None):
                 cap_ok = (cap_ok and key != (lab, seen_label[lab])
                           and ceiling_of.get(key) == exp)
                 continue
-            # REPINNED 2026-11-30 (Refs #913): a ceiling that is the first
+            # REPINNED 2026-11-30 (Refs #913): ~~a ceiling that is the first
             # section's of its name is said in that section's one row naming
             # what is the same as its kind's first ("Syllable ceiling: as in
-            # the 1st VERSE above"); the ceiling it names is this one.
+            # the 1st VERSE above"); the ceiling it names is this one.~~
+            # AMENDED the same day (the owner's ruling on #913, the pointer
+            # rows said once per kind): a later section whose rows for each
+            # line, its ceiling among them, are its kind's first's prints
+            # none of them where that first section says every later one
+            # has them; the ceiling there is this one.
             end = next((j for j in range(i + 1, len(lines_b))
                         if not lines_b[j].startswith("    ")), len(lines_b))
-            kinds = [_KINDS_AS.match(r) for r in lines_b[i + 1:end] if _KINDS_AS.match(r)]
-            if kinds and "syllable ceiling" in kinds[0].group(1).lower():
-                cap_ok = (cap_ok and kinds[0].group(2) == lab
-                          and ceiling_of.get((lab, 1)) == exp
-                          and exp not in lines_b[i + 1:end])
+            if (lab in ruled_lines and seen_label[lab] > 1
+                    and not any(r.startswith("      ") for r in lines_b[i + 1:end])):
+                cap_ok = cap_ok and ceiling_of.get((lab, 1)) == exp
                 continue
             # REPINNED 2026-10-18 from ~~lines_b[i + 1]~~: the beat and
             # strong-beat rows lead and the ceiling follows them (Jony's
@@ -9311,10 +9318,16 @@ class LineListsAsRuns(unittest.TestCase):
 _BODY_AS = re.compile(r"^    as in the (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*) above$")
 _ROWS_AS = re.compile(r"^      each line: as in the (\d+)(?:st|nd|rd|th) "
                       r"([A-Z][A-Z0-9_]*) above$")
-_KINDS_AS = re.compile(r"^    ([A-Z][a-z]+(?: [a-z]+)*(?:(?:, | and )[a-z]+(?: [a-z]+)*)*): "
-                       r"as in the 1st ([A-Z][A-Z0-9_]*) above$")
+#: ~~"Assigned vocal parts, catalog section and syllable ceiling: as in the
+#: 1st VERSE above"~~ (2026-11-30, the owner's ruling on #913: said once
+#: per kind, as a rule in the kind's first section, and "none" where a later
+#: one has none).
+_KIND_RULE = re.compile(r"^    Every later ([A-Z][A-Z0-9_]*) has this \1's (.+), unless "
+                        r"that \1 prints its own or says it has none\.$")
+_KIND_NONE = re.compile(r"^    ((?:Assigned vocal parts|Catalog section|Rows for each line)"
+                        r"(?:(?:, | and )(?:assigned vocal parts|catalog section|rows for each line))*): none$")
 _KIND_FIELD = {"assigned vocal parts": "vocal", "catalog section": "catalog",
-               "syllable ceiling": "ceiling"}
+               "rows for each line": "lines"}
 _VOICES_FIRST = re.compile(
     r"^    Scored voices (.+): this section's whole-section score, note for "
     r"note, with each pitch multiplied by (.+)\. Every later section with a "
@@ -9341,12 +9354,15 @@ def _names(text):
 def _sections_read(brief):
     """-> one record per section, rebuilt from the brief alone by following
     every row that names another: a section said in one row, its rows "as in"
-    an earlier section, its vocal parts, catalog row and ceiling said for its
-    kind, and its scored voices said as multiples of its whole-section
-    score. Each record has the fields `PLN.brief_sections` gives
-    ("header", "vocal", "pre", "body", "rows", "ceiling") and "said", the
-    kinds of row it named rather than printed."""
+    an earlier section, its vocal parts, catalog row and rows for each line
+    said for its kind by a rule in the kind's first section, and its scored
+    voices said as multiples of its whole-section score. Each record has the
+    fields `PLN.brief_sections` gives ("header", "vocal", "pre", "body",
+    "rows", "ceiling") and "said", the kinds of row it named rather than
+    printed ("vocal", "catalog" and "lines" for those its kind's rule
+    gave it)."""
     recs, by, seen, rule = [], {}, {}, None
+    kind_rules = {}
     vocal, pre, current = None, [], None
 
     def close():
@@ -9354,7 +9370,7 @@ def _sections_read(brief):
             return
         rec, raw = current
         if rec.get("whole_of") is None:
-            body, six, kinds = [], [], []
+            body, six, stated, none = [], [], None, []
             for row in raw:
                 if _BODY_AS.match(row):
                     m = _BODY_AS.match(row)
@@ -9362,10 +9378,10 @@ def _sections_read(brief):
                     body, six = list(twin["body"]), None
                     rec["rows"], rec["ceiling"] = list(twin["rows"]), list(twin["ceiling"])
                     rec["said"].append("body")
-                elif _KINDS_AS.match(row):
-                    m = _KINDS_AS.match(row)
-                    kinds = [_KIND_FIELD[k] for k in _names(m.group(1).lower())]
-                    own = by[(m.group(2), 1)]
+                elif _KIND_RULE.match(row):
+                    stated = [_KIND_FIELD[k] for k in _names(_KIND_RULE.match(row).group(2))]
+                elif _KIND_NONE.match(row):
+                    none = [_KIND_FIELD[k] for k in _names(_KIND_NONE.match(row).group(1).lower())]
                 elif row.startswith("      "):
                     six.append(row)
                 else:
@@ -9398,8 +9414,12 @@ def _sections_read(brief):
                 rec["said"].append("voices stated")
                 score = [_WHOLE_SCORE.match(r) for r in expanded if _WHOLE_SCORE.match(r)][-1]
                 expanded += voice_rows(score)
-            if "catalog" in kinds:
-                expanded += [r for r in own["body"] if r.startswith("    Catalog section: ")]
+            label = rec["header"][1:].split(" — ")[0]
+            ruled = kind_rules.get(label)
+            if ruled and "catalog" in ruled[0] and six is not None and "catalog" not in none \
+                    and not any(r.startswith("    Catalog section: ") for r in expanded):
+                expanded += [r for r in ruled[1]["body"] if r.startswith("    Catalog section: ")]
+                rec["said"].append("catalog")
             rec["body"] = expanded
             if six is not None:
                 if six and _ROWS_AS.match(six[0]):
@@ -9411,12 +9431,15 @@ def _sections_read(brief):
                     ups = [r for r in six if _CEILING_ROW.match(r)]
                     one = len(ups) == 1 and six[-1] == ups[0]
                     rec["rows"], rec["ceiling"] = (six[:-1], six[-1:]) if one else (six, [])
-            if "ceiling" in kinds:
-                rec["ceiling"] = list(own["ceiling"])
-            if "vocal" in kinds:
-                assert rec["vocal"] is None, rec["vocal"]
-                rec["vocal"] = own["vocal"]
-            rec["said"] += kinds
+            if ruled and "lines" in ruled[0] and six == [] and "lines" not in none:
+                rec["rows"], rec["ceiling"] = list(ruled[1]["rows"]), list(ruled[1]["ceiling"])
+                rec["said"].append("lines")
+            if ruled and "vocal" in ruled[0] and rec["vocal"] is None and "vocal" not in none:
+                rec["vocal"] = ruled[1]["vocal"]
+                rec["said"].append("vocal")
+            if stated:
+                kind_rules[label] = (stated, rec)
+                rec["said"].append("kind rule")
         recs.append(rec)
 
     nonlocal_rule = [rule]
@@ -9594,46 +9617,57 @@ class EachSectionReadsBackWhole(unittest.TestCase):
                     for kind in g["said"]:
                         said[kind] = said.get(kind, 0) + 1
         print(f"  {natives} native plans; rows named, not printed, by kind: {said}")
-        for kind in ("section", "body", "rows", "vocal", "catalog", "ceiling",
-                     "voices stated", "voices", "turns"):
+        for kind in ("section", "body", "rows", "vocal", "catalog", "lines",
+                     "kind rule", "voices stated", "voices", "turns"):
             self.assertGreater(said.get(kind, 0), 0, kind)
 
     def test_a_row_that_differs_from_its_kinds_first_prints_in_full(self):
-        """Each kind of row the brief says for its kind is changed, in one
-        character, in the last section that says it so, and the brief must
-        then print that section's row whole and still read back exactly."""
+        """Each of the three fields a kind's rule gives its later sections
+        (vocal parts, catalog section, rows for each line) is changed in the
+        last section that takes it from the rule: in one character, or
+        taken away. The brief must then print that section's row whole, or
+        say it has none (or, where the rule no longer pays, print every
+        section's own), and still read back exactly."""
         from unittest import mock
         changed = {}
         for name, p in self._population():
             recs = PLN.brief_sections(p)
             got = _sections_read(p["writer_brief"])
-            for kind in ("vocal", "catalog", "ceiling"):
+            for kind in ("vocal", "catalog", "lines"):
                 at = [k for k, g in enumerate(got) if kind in g["said"]]
                 if not at:
                     continue
                 k = at[-1]
-                mutated = copy.deepcopy(recs)
-                rec = mutated[k]
-                if kind == "catalog":
-                    row = rec["catalog"]
-                    i = rec["body"].index(row)
-                    rec["catalog"] = rec["body"][i] = _one_character_changed(row)
-                    want = rec["catalog"]
-                elif kind == "vocal":
-                    rec["vocal"] = want = _one_character_changed(rec["vocal"])
-                else:
-                    rec["ceiling"] = [_one_character_changed(rec["ceiling"][0])]
-                    want = rec["ceiling"][0]
-                with self.subTest(plan=name, kind=kind, section=k + 1), \
-                        mock.patch.object(PLN, "brief_sections", lambda _plan, m=mutated: m):
-                    brief = PLN.writer_brief(p)
-                    back = self._read_back(name, brief, mutated)
-                    self.assertNotIn(kind, back[k]["said"])
-                    self.assertIn(want, brief.splitlines())
-                    changed[kind] = changed.get(kind, 0) + 1
-        print(f"  rows changed in one character and printed whole: {changed}")
-        for kind in ("vocal", "catalog", "ceiling"):
-            self.assertGreater(changed.get(kind, 0), 0, kind)
+                for change in ("one character", "none"):
+                    mutated = copy.deepcopy(recs)
+                    rec = mutated[k]
+                    if kind == "catalog":
+                        i = rec["body"].index(rec["catalog"])
+                        if change == "none":
+                            del rec["body"][i]
+                            rec["catalog"] = want = None
+                        else:
+                            rec["catalog"] = rec["body"][i] = want = _one_character_changed(rec["catalog"])
+                    elif kind == "vocal":
+                        rec["vocal"] = want = (None if change == "none"
+                                               else _one_character_changed(rec["vocal"]))
+                    elif change == "none":
+                        rec["rows"], rec["ceiling"], want = [], [], None
+                    else:
+                        last = rec["ceiling"] or rec["rows"]
+                        last[-1] = want = _one_character_changed(last[-1])
+                    with self.subTest(plan=name, kind=kind, change=change, section=k + 1), \
+                            mock.patch.object(PLN, "brief_sections", lambda _plan, m=mutated: m):
+                        brief = PLN.writer_brief(p)
+                        back = self._read_back(name, brief, mutated)
+                        self.assertNotIn(kind, back[k]["said"])
+                        if want is not None:
+                            self.assertIn(want, brief.splitlines())
+                        changed[(kind, change)] = changed.get((kind, change), 0) + 1
+        print(f"  rows changed or taken away and printed as they are: {changed}")
+        for kind in ("vocal", "catalog", "lines"):
+            for change in ("one character", "none"):
+                self.assertGreater(changed.get((kind, change), 0), 0, (kind, change))
 
     def test_a_role_that_differs_prints_its_sections_rows(self):
         """Line roles are said once per kind: a later section whose roles
@@ -9872,6 +9906,15 @@ def _said_once_costs(plan):
     brief = plan["writer_brief"]
     recs, parts = PLN.brief_sections(plan), _section_parts(brief)
     assert len(recs) == len(parts), (len(recs), len(parts))
+    read = _sections_read(brief)
+    seen, number = {}, []
+    for r in recs:
+        seen[r["label"]] = seen.get(r["label"], 0) + 1
+        number.append(seen[r["label"]])
+    # The sections that print the rows under their own bracket.
+    printing = [k for k, part in enumerate(parts) if _BRACKET_ROW.match(part["own"])
+                and not any(_BODY_AS.match(r) for r in part["under"])]
+    _ordinal = PLN._ordinal
     out = []
     for k, (rec, part) in enumerate(zip(recs, parts)):
         label = rec["label"]
@@ -9886,12 +9929,28 @@ def _said_once_costs(plan):
                             _cost(rec["body"] + rec["rows"] + rec["ceiling"])))
             elif _ROWS_AS.match(row):
                 out.append(("each line", k, _cost([row]), _cost(rec["rows"])))
-            elif _KINDS_AS.match(row):
-                kinds = [_KIND_FIELD[x] for x in _names(_KINDS_AS.match(row).group(1).lower())]
-                stood = ([rec["vocal"]] if "vocal" in kinds else []) + (
-                    [rec["catalog"]] if "catalog" in kinds else []) + (
-                    rec["ceiling"] if "ceiling" in kinds else [])
-                out.append(("kinds", k, _cost([row]), _cost(stood)))
+            elif _KIND_RULE.match(row):
+                # The rule and every "none" row it needs, against what the
+                # later sections that take a field from it would print
+                # without it: the row itself, or for rows for each line the
+                # earlier section's they would name ("each line: as in the
+                # 2nd CHORUS above") where that is shorter, and the ceiling.
+                cost, replaced = _cost([row]), 0
+                for j in range(k + 1, len(recs)):
+                    if recs[j]["label"] != label:
+                        continue
+                    cost += _cost([r for r in parts[j]["under"] if _KIND_NONE.match(r)])
+                    took = read[j]["said"]
+                    replaced += _cost([recs[j]["vocal"]]) if "vocal" in took else 0
+                    replaced += _cost([recs[j]["catalog"]]) if "catalog" in took else 0
+                    if "lines" in took:
+                        rows = recs[j]["rows"]
+                        first = next(i for i in printing if recs[i]["rows"] == rows)
+                        pointer = (f"      each line: as in the {_ordinal(number[first])} "
+                                   f"{recs[first]['label']} above")
+                        named = rows and first != j and len(pointer) + 1 < _cost(rows)
+                        replaced += (_cost([pointer]) if named else _cost(rows)) + _cost(recs[j]["ceiling"])
+                out.append(("kind rule", k, cost, replaced))
         for row in part["pre"]:
             m = _DIVISION_PATTERN.match(row)
             if m:
@@ -9946,7 +10005,7 @@ class EachSaidOnceRowIsShorter(unittest.TestCase):
         print(f"  said-once rows checked, by kind: {seen}; "
               f"not shorter: {len(longer)}")
         self.assertEqual(longer, [], "\n".join(longer[:40]))
-        for kind in ("section", "body", "each line", "divisions", "roles", "voices"):
+        for kind in ("section", "body", "divisions", "roles", "voices", "kind rule"):
             self.assertGreater(seen.get(kind, 0), 0, kind)
 
     def test_each_run_and_group_is_shorter_than_its_list(self):
