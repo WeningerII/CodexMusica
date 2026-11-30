@@ -44,6 +44,7 @@ import {
   draftFromText,
   normalizeDraftLines,
   serializeWritingDraft,
+  withoutEdgeMarks,
 } from './lyric_text.js';
 import { admitRecognitionArgs, pastedRowsOf } from './meter_admission.js';
 import {
@@ -282,7 +283,12 @@ const MAX_OUTPUT_BYTES = 9 * 1024 * 1024;
 // flag; there is no shell (execFile), so this is belt on top of braces.
 // Never two hyphens in a row: `--` is the separator `lyric_types` puts
 // between its two words, and a word holding one split into three (#871).
-const WORD_RE = /^[A-Za-z](?:[A-Za-z'’‘ʼ]|-(?!-))*$/;
+// ~~a letter first~~ -> a letter first, or ONE apostrophe and then a letter,
+// 2026-11-30 (the owner's ruling of 29 Nov): the dictionary holds words that
+// begin with an apostrophe under entries of their own, the engine reads them
+// by those entries, and this pattern refused each before the engine ran. A
+// hyphen still cannot lead, with or without the apostrophe.
+const WORD_RE = /^['’‘ʼ]?[A-Za-z](?:[A-Za-z'’‘ʼ]|-(?!-))*$/;
 // Mandate strings (--groups=/--returns=). A member is a LINE NUMBER, or a
 // line and a PLACE IN IT since 2026-08-23 — `3.head`, `3.T2`, `3.end`,
 // `3.endword`, `3.line`, `3.headrime` (`quality/slots.py`). The owner's
@@ -1649,7 +1655,7 @@ function checkWords(words) {
     if (w.length > MAX_WORD_CHARS) throw refuse(`word too long: ${w.slice(0, 20)}…`);
     if (!WORD_RE.test(w))
       throw refuse(
-        `'${w}' is not a single bare word (letters, apostrophes and single hyphens; no leading '-', no '--')`
+        `'${w}' is not a single bare word (letters, apostrophes and single hyphens; a letter first, or one apostrophe and then a letter; no '--')`
       );
   }
 }
@@ -2418,8 +2424,12 @@ const subdivisionField = z
 
 // ONE READING FOR BOTH SPELLINGS: `draft` and `draft_text` drop the same
 // rows (blank, or only a bracketed [SECTION] marker) — `lyric_text.js`.
+// ~~every other row is a sung line exactly as written~~ REPINNED 2026-11-30
+// (the owner's ruling of 29 Nov: the tool text says what really happens): a
+// row's ends are trimmed (`normalizeDraftLines`), so "exactly as written" was
+// untrue of every row that had white space there.
 const SUNG_ROWS =
-  'Blank rows and rows that are only a bracketed [SECTION] marker are dropped; every other row is a sung line exactly as written.';
+  "Blank rows and rows that are only a bracketed [SECTION] marker are dropped. Every other row is a sung line: the white space at its two ends is removed (only at its end when the song's catalog form reads a line's indentation), and the rest of the row is kept as written.";
 const draftField = z
   .array(z.string().max(MAX_LINE_CHARS))
   .min(1)
@@ -2460,11 +2470,15 @@ export function takeLines(
   textName,
   { preserveStructure = false, form = a.catalog_form } = {}
 ) {
-  if (!preserveStructure && Array.isArray(a[arrayName]))
-    a[arrayName] = normalizeDraftLines(a[arrayName], form);
+  if (Array.isArray(a[arrayName]))
+    a[arrayName] = preserveStructure
+      ? a[arrayName].map(withoutEdgeMarks)
+      : normalizeDraftLines(a[arrayName], form);
   if (typeof a[textName] === 'string') {
     // A final break ends the last pasted row; it opens no blank row after it.
-    const lines = preserveStructure ? pastedRowsOf(a[textName]) : draftFromText(a[textName], form);
+    const lines = preserveStructure
+      ? pastedRowsOf(a[textName]).map(withoutEdgeMarks)
+      : draftFromText(a[textName], form);
     if (Array.isArray(a[arrayName]) && JSON.stringify(a[arrayName]) !== JSON.stringify(lines))
       throw refuse(
         `Conflicting ${arrayName} and ${textName}: send one exact draft representation.`
@@ -4855,7 +4869,11 @@ export function registerLyricTools(server, tool) {
         'letter scheme (one letter per line, X = free) OR groups by line number (N,N;N,N), optionally verbatim-return classes — ' +
         'and get the same writing checks and slop floor the full pipeline runs, including mandatory HOMEOTELEUTON and MODAL_RHYME flags. ' +
         'After lyric_recover, pass its `lines` ' +
-        'with its mandate, so the line numbers name the same lines. A declaration is REQUIRED: nothing declared means ' +
+        'with its mandate, so the line numbers name the same lines. ' +
+        'lyric_check sets no row aside: every row but a blank one or one that is only a bracketed [SECTION] marker ' +
+        'is a sung line here, a row lyric_recover sets aside included, so send the `lines` lyric_recover returned, ' +
+        'not the paste. ' +
+        'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
         'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +

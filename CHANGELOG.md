@@ -6,6 +6,35 @@ All notable changes to this project are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed — the lyric tools' front door: a leading apostrophe, the byte order mark, and what the tool text says of a row
+
+Three of the four front-door faults the owner ruled on (29 Nov 2026). The fourth, on the
+website, is its own change.
+
+- **A word that begins with an apostrophe** (`mcp/lyric_tools.js`, `WORD_RE`). `lyric_types` and
+  `lyric_screen` refused every such word before the engine ran. The dictionary holds fifteen of
+  them under entries of their own, and the engine reads each by its own entry. A word may now
+  begin with a letter, or with one apostrophe and then a letter; any of the four apostrophe
+  characters a keyboard or a word processor types is taken. A lone apostrophe, two in a row, a
+  hyphen after the apostrophe, a leading hyphen and `--` stay refused, and the refusal says what
+  a word may be.
+- **The byte order mark at a row's ends** (`mcp/lyric_text.js`, `withoutEdgeMarks`). The two tools
+  a pasted song goes through trimmed a row differently on this one character: `lyric_check`
+  dropped it and `lyric_recover` kept it, so a paste that began with one had a first line that
+  differed between the two by that mark, and a row holding only the mark was a blank row to one
+  and a sung line to the other. `lyric_recover` now drops the mark from the white space at a
+  row's two ends. Spaces, tabs, no-break spaces and blank rows never differed; a test pins them
+  beside it.
+- **The tool text says how a row is read.** The fields that take a draft said "every other row
+  is a sung line exactly as written" while the tool removed the white space at a row's ends.
+  They now say that the white space at its two ends is removed (only at its end when the song's
+  catalog form reads a line's indentation) and the rest of the row is kept as written.
+  `lyric_check`'s description now says it sets no row aside: every row but a blank one or one
+  that is only a bracketed marker is a sung line there, a row `lyric_recover` sets aside included,
+  so the lines `lyric_recover` returned are what to send.
+  That difference is by design and is not changed; a test pins it so the sentence cannot go
+  stale.
+
 ### Changed — the stop after an engine update says in plain words what happened and what to do
 
 Lyric work recorded under one build of the engine is not continued under another. That stop
