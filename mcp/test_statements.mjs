@@ -1883,3 +1883,30 @@ test(
     assert.equal(taskOf(id).workflow.sweeps[0].args.form, form);
   }
 );
+
+test('the instructions say what a section said in one row of the brief is', async () => {
+  // 2026-11-30 (the owner's answer of 29 Nov; Refs #913). A section the same
+  // as an earlier one of its name, its bracket and every row under it, is one
+  // row of the plan's brief that names that section (the planner's
+  // RepeatedSectionSaidOnce and EachSectionReadsBackWhole tests prove the
+  // rows). A caller told that every section of the brief sits under its own
+  // bracket header would miss the sections said that way.
+  for (const kitchen of [false, true]) {
+    const text = lyricInstructions({ kitchen });
+    const at = text.indexOf("lyric_plan's first block");
+    assert.ok(at >= 0, 'the instructions describe the plan result');
+    const said = text.slice(at, text.indexOf('. For ', at) + 1);
+    assert.match(
+      said,
+      /a section the same as an earlier one of its name, bracket and every row, is one row that names that section/,
+      said
+    );
+  }
+  const { client, close } = await rawClient();
+  const plan = (await client.listTools()).tools.find((t) => t.name === 'lyric_plan').description;
+  await close();
+  assert.match(
+    plan,
+    /A row that names an earlier section stands for that section's bracket header and every row under it/
+  );
+});

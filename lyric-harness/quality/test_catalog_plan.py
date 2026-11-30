@@ -99,11 +99,20 @@ class CatalogPlannerTests(unittest.TestCase):
             except plan.SeedRefused:
                 continue
             lines = built["writer_brief"].splitlines()
-            brackets = [i for i, line in enumerate(lines)
-                        if re.match(r"^  \[[A-Z]", line) and line.endswith("]")]
-            self.assertEqual(len(brackets), len(built["sections"]), form["id"])
-            seen, rows_of, beats_of = {}, {}, {}
-            for i, sec in zip(brackets, built["sections"]):
+            # REPINNED 2026-11-30 (the owner's answer of 29 Nov; Refs #913;
+            # measured: a section the same as an earlier one of its name, bracket
+            # and every row, is one row of its own, "2nd VERSE: as in the 1st
+            # VERSE above"): ~~one bracket per section~~ one row per section, its
+            # bracket or that row.
+            said_once = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*): "
+                                   r"as in the (\d+)(?:st|nd|rd|th) \2 above$")
+            rows = [i for i, line in enumerate(lines)
+                    if (re.match(r"^  \[[A-Z]", line) and line.endswith("]"))
+                    or said_once.match(line)]
+            self.assertEqual(len(rows), len(built["sections"]), form["id"])
+            brackets = [i for i in rows if not said_once.match(lines[i])]
+            seen, rows_of, beats_of, key_of = {}, {}, {}, {}
+            for i, sec in zip(rows, built["sections"]):
                 label = plan.section_label(sec)
                 seen[label] = seen.get(label, 0) + 1
                 here = (label, seen[label])
@@ -117,11 +126,23 @@ class CatalogPlannerTests(unittest.TestCase):
                 ceiling = (int(plan.line_syllable_ceiling(slots[0]["duration"] * built["subdivision"]))
                            if slots else None)
                 key = (json.dumps(own, sort_keys=True), repr(beats), ceiling)
+                key_of[here] = key
                 if not slots and not any(own.values()):
                     continue
                 first = rows_of.setdefault(key, here)
                 under = lines[i + 1:i + 2]
                 with self.subTest(form=form["id"], section=sec["name"]):
+                    m = said_once.match(lines[i])
+                    if m:
+                        # Its own name and number, and an earlier section of its
+                        # name with the same rows.
+                        self.assertEqual((m.group(2), int(m.group(1))), here)
+                        named = (label, int(m.group(3)))
+                        self.assertLess(named[1], here[1])
+                        self.assertEqual(key_of[named], key)
+                        whole_named += 1
+                        named_later += named[1] > 1
+                        continue
                     if first != here:
                         self.assertEqual(under, [f"    as in the {plan._ordinal(first[1])} {first[0]} above"])
                         whole_named += 1
@@ -162,7 +183,13 @@ class CatalogPlannerTests(unittest.TestCase):
                 rows = _sections(plan.fill_plan(built, words), [{} for _ in words])
                 score = lambda parts: run("grade-observations", sections=parts)["verdict"]
                 self.assertEqual(score(rows), "pass")
-                self.assertIn("Scored voice v2", built["writer_brief"])
+                # REPINNED 2026-11-30 (Refs #913; measured: voices that sing the
+                # whole-section score at one multiple of each pitch are said for
+                # the song, "Scored voices v1, v2 and v3: ... multiplied by 1 for
+                # v1, 1.25 for v2 ..."): ~~"Scored voice v2" row~~ v2 is named
+                # with its written part, in its own row or in that statement.
+                self.assertRegex(built["writer_brief"],
+                                 r"Scored voice v2 at |Scored voices [^:\n]*\bv2\b[^\n]* for v2\b")
                 missing = deepcopy(rows)
                 del missing[0]["sectionParts"]
                 self.assertEqual(score(missing), "unknown")
