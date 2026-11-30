@@ -52,6 +52,7 @@ isolated shards with fresh memo files and no reuse of any invalidated memo:
         --out quality/results/m78_2026-09-17/calibration-rows.1.tsv \
         --cache-path memo-1.tsv          # likewise 2/4, 3/4, 4/4; the memos
                                          # are scratch and were not banked
+    # CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
     python3 quality/length_curve_calibration.py check \
         --rows quality/results/m78_2026-09-17/calibration-rows.1.tsv \
                quality/results/m78_2026-09-17/calibration-rows.2.tsv \
@@ -85,6 +86,7 @@ rather than argued (doctrine 58: no constant was touched, nothing was tuned).
 
 The pin was advanced against that receipt:
 
+    # CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
     python3 quality/check_comparator_pin.py --write --pinned-on 2026-09-17 \
         --verified-by quality/results/m78_2026-09-17/curve-check.txt \
         --verdict "RESULT: HOLDS — the lyric row's 5 curves re-derive from the corpus"

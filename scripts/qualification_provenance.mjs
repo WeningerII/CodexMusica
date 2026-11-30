@@ -5,12 +5,11 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 // Fixed complete scope, also checked against the independent deploy table by
 // test_qualification_provenance.mjs. Callers cannot request a subset here.
-const COMPONENTS = [
-  ...Array.from({ length: 16 }, (_, i) => `mutation-${i + 1}`),
-  'song',
-  'short',
-  'curves',
-];
+// ~~'song', 'short', 'curves'~~ -- the three calibration comparisons ran the
+// calibration scripts deleted 2026-11-29 with the comparator fingerprint (the
+// owner's ruling of 2026-11-22). A recorded run that still carries their jobs
+// resolves: jobs are looked up by component name, so those three are not read.
+const COMPONENTS = [...Array.from({ length: 16 }, (_, i) => `mutation-${i + 1}`)];
 
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 function requireThat(ok, reason) {

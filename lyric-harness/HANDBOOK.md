@@ -185,9 +185,14 @@ stale.
    of its seed. `test_plan.py` §10 holds the API and `test_verbs.py` §40
    holds the half this rule is actually about — that a person can RUN it.
 
-4. **BATCH THE COMPARATOR CHANGES.** Owner, 2026-09-16, verbatim: *"batch the
+4. ~~**BATCH THE COMPARATOR CHANGES.**~~ **STRUCK 2026-11-29.** On 2026-11-22
+   the owner chose "Delete all, strike rule 4" for the comparator
+   fingerprint, its saved results and this rule; the fingerprint and the
+   calibration scripts were deleted on 2026-11-29. Nothing is batched for
+   it any more. The rule as it stood, kept as history: Owner, 2026-09-16,
+   verbatim: *"batch the
    comparator changes going forward."* `comparator_fingerprint()` in
-   `quality/song_profile_calibration.py` hashes SEVEN inputs — ~~the WHOLE of
+   `quality/song_profile_calibration.py` (has been deleted, 2026-11-29) hashes SEVEN inputs — ~~the WHOLE of
    `lyric_harness.py`~~ **the comparator's dependency CLOSURE in
    `lyric_harness.py` (REPINNED 2026-09-22, `MISSING.md` M-299)**, the WHOLE of
    `quality/features.py`, `cmudict.dict`,
@@ -222,7 +227,7 @@ stale.
    THEREFORE UNCHANGED and what is dropped is provably unreachable; the
    assumption that would break it — a module-level lookup through
    `getattr`/`globals`/`eval` — is CHECKED rather than assumed, in
-   `quality/test_source_identity.py` §4, which measures 0 over the whole
+   `quality/test_source_identity.py` (has been deleted, 2026-11-29) §4, which measures 0 over the whole
    closure. WHAT IT BOUGHT, measured over the 60 commits before it: of the 10
    that changed `lyric_harness.py`, **7 changed nothing the comparator can
    see** and each of those discarded a ~2.4-CPU-hour memo and took the

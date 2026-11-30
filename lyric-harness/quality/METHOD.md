@@ -339,7 +339,7 @@ looking right.
    this doctrine's whole point. Medians pinned in
    `quality/audit_joint_auc_null.py` (was deleted 2026-10-27, with Exp 2)'s
    `PINNED` (`seed_median`), observations
-   in `quality/test_discriminate.py`'s `PINNED` (`joint_all`);
+   in `quality/test_discriminate.py` (has been deleted, 2026-11-29), whose `PINNED` held it (`joint_all`);
    `quality/RESULTS_WITHIN_ITEM.md` P1/P2 carries both readings.
 
    WHAT IS NOT REPINNED HERE: the label-permutation nulls the parenthesis
@@ -470,7 +470,7 @@ without them.
    **Experiment 2**, at the one hard-coded CV seed, COLD. Their ABSOLUTE
    ten-feature twins are 0.717 and 0.964 and are a different feature set, not a
    different reading of these. Pinned as `wi_exp1`/`wi_exp2` `joint_all` in
-   `quality/test_discriminate.py` and RECORDED in
+   `quality/test_discriminate.py` (has been deleted, 2026-11-29) and RECORDED in
    `quality/audit_joint_auc_null.py` (was deleted 2026-10-27, with Exp 2);
    `quality/RESULTS_WITHIN_ITEM.md` carries
    both readings side by side.
@@ -518,7 +518,7 @@ without them.
    **0.583** in Experiment 1 and **0.833** in Experiment 2, wrong-signed, both
    essentially unmoved from their warm readings. It is still an Early Modern
    English archaism detector and should still be retired rather than ported.
-   (`quality/test_discriminate.py` PINNED, `abs_exp1`/`abs_exp2`.)
+   (`quality/test_discriminate.py` (has been deleted, 2026-11-29) PINNED, `abs_exp1`/`abs_exp2`.)
 
    **CLAUSE 2 IS SUPERSEDED -- `rhyme_predictability`.** The OOV defect was
    real, the fix is real and both are still in the code; what is wrong is the
@@ -543,7 +543,7 @@ without them.
    feature. `wi_predictability_advantage` is `mean(pred) - 0.5`, a monotone
    transform, so its AUC is **bit-identical** to the absolute feature's in both
    experiments: 0.26153846153846155 and 0.33963815789473684, the same floats,
-   pinned as such in `quality/test_discriminate.py`. It is the same measurement
+   pinned as such in `quality/test_discriminate.py` (has been deleted, 2026-11-29). It is the same measurement
    under another name and it cannot corroborate anything. **UNMET, not met** --
    doctrine 20, and "cannot tell" is not "none".
 

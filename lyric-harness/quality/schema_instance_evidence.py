@@ -302,11 +302,17 @@ def _for_grade(rv, lines, mandate, *, blueprint=None, provenance=None):
     bearing = sorted({ln - 1 for group in mandate.groups for ln in group if 1 <= ln <= len(lines)})
     if bearing:
         RL.mark_refrain_tail(stream, lines=bearing)
-    from quality.song_profile_calibration import comparator_fingerprint
+    # ~~basis["comparator_fingerprint"] = comparator_fingerprint()~~ -- the
+    # comparator fingerprint was deleted on 2026-11-29 with the comparator pin
+    # (the owner's ruling of 2026-11-22, "Delete all, strike rule 4"). The two
+    # source files it hashed whole, the harness and the feature extractor,
+    # join the implementation hashes below instead, so the basis still names
+    # the scorer by its bytes.
     basis = dict(provenance or {})
-    basis["comparator_fingerprint"] = comparator_fingerprint()
+    here = Path(__file__)
     basis["implementation"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in (Path(__file__), Path(RL.__file__), Path(__file__).parents[1] / "library" / "analysis.py")}
+        for p in (here, Path(RL.__file__), here.parents[1] / "library" / "analysis.py",
+                  here.parents[1] / "lyric_harness.py", here.parent / "features.py")}
     # A disowned schema (`relations.disowned`) is not censused onto the
     # writer's pairs: it lands in `not_requested_schemas`, by its field, not
     # its name (#671 row 7, under #627 D6).

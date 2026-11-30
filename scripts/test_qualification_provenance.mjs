@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { qualificationProvenance } from './qualification_provenance.mjs';
 import { COMPONENTS, expectedCommand, validateQualification } from './verify_qualification.mjs';
+import { QUALIFICATION_JOBS } from './verify_ci.mjs';
 
 const repository = 'WeningerII/CodexMusica',
   runId = 44462290084;
@@ -44,7 +45,11 @@ function rerun(f, component) {
   f.artifacts.total_count++;
 }
 
-test('#883 recorded partial retry selects all nineteen original executions, not relisted ids', async () => {
+// REPINNED 2026-11-29: ~~nineteen~~ sixteen components. The three calibration
+// comparisons (song, short, curves) were deleted with the scripts they ran, by
+// the owner's ruling of 2026-11-22. The recorded run below still lists their
+// jobs; the reader looks jobs up by component name, so it does not read them.
+test('#883 recorded partial retry selects every original execution, not relisted ids', async () => {
   const p = await resolve();
   assert.deepEqual(
     p.map((x) => x.component),
@@ -57,6 +62,28 @@ test('#883 recorded partial retry selects all nineteen original executions, not 
     )
   );
   assert.equal(p.find((x) => x.component === 'mutation-7').artifact_id, 14501419609);
+});
+test('a recorded run that still lists the deleted calibration jobs resolves without reading them', async () => {
+  const f = fixture();
+  const old = ['song', 'short', 'curves'];
+  assert(old.every((c) => f.jobs[1].jobs.some((j) => j.name === `qualification-${c}`)));
+  const p = await resolve(f);
+  assert.deepEqual(
+    p.map((x) => x.component),
+    COMPONENTS
+  );
+  assert(!p.some((x) => old.includes(x.component)));
+  // The same run with those jobs and artifacts gone resolves to the same answer.
+  const g = fixture();
+  for (const list of g.jobs) {
+    list.jobs = list.jobs.filter((j) => !old.some((c) => j.name === `qualification-${c}`));
+    list.total_count = list.jobs.length;
+  }
+  g.artifacts.artifacts = g.artifacts.artifacts.filter(
+    (a) => !old.some((c) => a.name.startsWith(`qualification-${c}-`))
+  );
+  g.artifacts.total_count = g.artifacts.artifacts.length;
+  assert.deepEqual(await resolve(g), p);
 });
 test('mixed and full retries select latest executions only', async () => {
   assert(
@@ -96,7 +123,8 @@ test('current job listing lag settles within a bound and still fails closed afte
         pauses++;
       },
     });
-    if (recovers) assert.equal((await pending).length, 19);
+    // REPINNED 2026-11-29: ~~19~~ the components' count, 16 (see the first test).
+    if (recovers) assert.equal((await pending).length, COMPONENTS.length);
     else await assert.rejects(pending);
     assert.equal(reads, 2);
     assert.equal(pauses, 1);
@@ -257,4 +285,66 @@ test('deployment requires independent provenance and keeps exact source, complet
     corrupt(v);
     assert.throws(() => validateQualification(v, image, verified, repository, p));
   }
+});
+
+// ADDED 2026-11-29, with the calibration components' deletion. The deploy
+// gate's job list (verify_ci.mjs), the component list (verify_qualification)
+// and the workflow that runs the jobs were three copies kept by hand, and the
+// first kept three deleted jobs while every test read it against itself.
+// Each qualification-<component> job name is a component, each component has
+// its job, and the workflow runs exactly the jobs the deploy gate requires.
+test('the deploy gate requires exactly the jobs the qualification workflow runs, one per component', () => {
+  const own = new Set(['capacity-proof', 'capacity-matrix', 'result']);
+  const named = QUALIFICATION_JOBS.map((j) => {
+    assert.match(j, /^qualification-/, j);
+    return j.slice('qualification-'.length);
+  });
+  assert.equal(new Set(named).size, named.length, 'a job name repeats');
+  assert.deepEqual(
+    named.filter((c) => !own.has(c)),
+    [...COMPONENTS],
+    'every qualification-<component> job is a component, and every component has its job'
+  );
+  // Read as text: the job that runs this file installs no npm packages, so
+  // a YAML library is not there. Only two things are read: each job's id and
+  // its job-level `name:` (four spaces in), and the component matrix list.
+  const lines = readFileSync(
+    new URL('../.github/workflows/production-qualification.yml', import.meta.url),
+    'utf8'
+  ).split('\n');
+  const jobs = new Map();
+  let job = null;
+  let inJobs = false;
+  let matrix = null;
+  let matrixDone = false;
+  for (const line of lines) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    if (/^\S/.test(line)) break;
+    const id = /^ {2}([a-z][a-z0-9_-]*):\s*$/.exec(line);
+    if (id) {
+      job = id[1];
+      jobs.set(job, job);
+      continue;
+    }
+    const name = /^ {4}name:\s*(\S.*?)\s*$/.exec(line);
+    if (name && job) jobs.set(job, name[1]);
+    if (job === 'component' && !matrixDone) {
+      if (/^ {8}component:\s*$/.test(line)) matrix = [];
+      else if (matrix && /^\s*\]\s*$/.test(line)) matrixDone = true;
+      else if (matrix) {
+        const c = /^\s+([a-z0-9-]+),?\s*$/.exec(line);
+        if (c) matrix.push(c[1]);
+      }
+    }
+  }
+  assert.deepEqual(matrix, [...COMPONENTS]);
+  assert.equal(jobs.get('component'), 'qualification-${{ matrix.component }}');
+  const ran = [...jobs.entries()]
+    .flatMap(([id, n]) => (id === 'component' ? COMPONENTS.map((c) => `qualification-${c}`) : [n]))
+    .filter((n) => n.startsWith('qualification-'));
+  assert.deepEqual([...ran].sort(), [...QUALIFICATION_JOBS].sort());
 });

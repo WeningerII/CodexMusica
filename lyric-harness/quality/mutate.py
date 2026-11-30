@@ -1778,7 +1778,7 @@ GATE = Gate()
 #: 2026-08-22 by `quality/suite_sweep.py` over the whole tree.
 SUITE_TIMEOUT = {
     os.path.join("quality", "test_verbs.py"): 3000,        # measured 1,469s
-    os.path.join("quality", "test_discriminate.py"): 1800,  # measured   892s
+    # ~~test_discriminate.py: 1800~~ -- deleted 2026-11-29 with its experiment.
     os.path.join("quality", "test_capacity.py"): 1000,      # measured   455s
     os.path.join("quality", "test_loop.py"): 900,           # measured   428s
     # BOTH MEASURED 2026-08-30 (`MISSING.md` M-178), and both were

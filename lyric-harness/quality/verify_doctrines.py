@@ -284,18 +284,14 @@ REGISTRY = {
         "from 2026-08-11) -- and verify() rejects a revision that lands on "
         "one. ~15 min -- not a per-PR gate."),
     10: (ASSERTED, None, None,
-         "the AUCs are now PINNED cold -- quality/test_discriminate.py grades "
-         "Exp 1 at 0.638 with n=15 and Exp 2 at 0.891 against committed "
-         "values, and the joint-AUC null audit graded four of them against "
-         "a null and a 200-seed sweep (that audit and Exp 2, the "
-         "human-versus-model comparison, were DELETED 2026-10-27 with the "
-         "owner's approval; quality/test_discriminate.py pins Exp 1 alone "
-         "now) (REPINNED 2026-08-13 from the "
-         "warm 0.604/0.877 this row quoted). The doctrine is still ASSERTED "
-         "and not MECHANICAL, because what those commands pin is the "
-         "measurement, not the RULE: the '1/8 hits' tally is warm and no "
-         "command re-derives it, and nothing goes red if a later session "
-         "builds on the features anyway."),
+         "nothing pins the AUCs now: the discriminate test that graded Exp 1 "
+         "cold, and the experiment it graded, were DELETED 2026-11-29 with "
+         "the comparator fingerprint, by the owner's ruling of 2026-11-22. "
+         "(Struck 2026-11-29: this row said that test pinned Exp 1 at 0.638 "
+         "with n=15; Exp 2 and the joint-AUC null audit went 2026-10-27.) "
+         "The doctrine is ASSERTED and not MECHANICAL: the '1/8 hits' tally "
+         "is warm and no command re-derives it, and nothing goes red if a "
+         "later session builds on the features anyway."),
     11: (MECHANICAL, "python3 quality/test_floor.py", CITED,
          "anaphora's author-level Spearman against birth year -- the "
          "period-reading test the caught feature failed. ONE feature, not the "
@@ -526,10 +522,12 @@ REGISTRY = {
          "the alpha claim is measured at n=20 with a tolerance set from the "
          "CLAIM, at a width where the 2x miss this doctrine recorded FAILS"),
     73: (ASSERTED, None, None,
-         "quality/song_profile_calibration.py's --seeds and the seed arguments "
-         "in quality/floor.py make the seed a declared coordinate and the "
-         "multi-seed distribution reachable. Nothing fails when a verdict is "
-         "read off a single seed anyway."),
+         "the seed arguments in quality/floor.py make the seed a declared "
+         "coordinate and the multi-seed distribution reachable. (Struck "
+         "2026-11-29: this row also named the song-profile calibration "
+         "script's --seeds; that script was deleted with the comparator "
+         "fingerprint.) Nothing fails when a verdict is read off a single "
+         "seed anyway."),
     74: (MECHANICAL, "python3 quality/audit_time_pooled_null.py --check",
          CITED,
          "the per-item p under H0 is measured for uniformity before a pooled "

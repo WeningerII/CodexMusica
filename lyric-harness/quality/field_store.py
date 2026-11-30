@@ -28,11 +28,13 @@ cold re-verification. A cache that could only be installed by invalidating
 every calibration that depends on it is not a cache. So the attach site is the
 CALLER — `quality/floor.py` `SlopFloor.__init__` — and this file.
 
-WHAT IT REUSES. `quality/calibration_rebuild.py` already carries a working
-persistent field store: `SQLiteFields` over a `fields(fingerprint, word,
+WHAT IT REUSES. ~~`quality/calibration_rebuild.py` already carries a working
+persistent field store~~ (that script was deleted on 2026-11-29 with the
+comparator pin, by the owner's ruling of 2026-11-22; its four store pieces
+moved here unchanged): `SQLiteFields` over a `fields(fingerprint, word,
 value BLOB, PRIMARY KEY(fingerprint, word))` table, `PrimitiveUnpickler` and
 `decode_field` (which refuse a blob that is not a list of (str, int, number)),
-and `BoundedCache`. Those are imported, not rewritten. The table shape is
+and `BoundedCache`. They were imported, not rewritten, and now live below. The table shape is
 literally the same one, so a file written by either is readable by the other —
 and nothing can be SERVED across them, because the fingerprint column is the
 namespace and the two modules spell different identities into it.
@@ -107,8 +109,12 @@ and `LYRIC_PAIR_MEMO`. `disclosure()` is the one line a caller prints: served,
 scored and held, three counts and never a sum (doctrine 79).
 """
 import ast
+from collections import OrderedDict
+from collections.abc import MutableMapping
 import hashlib
+import io
 import os
+import pickle
 import sqlite3
 import sys
 import weakref
@@ -498,29 +504,90 @@ class _Tallying:
         return got
 
 
-_FIELDS_CLASS = None
+#: THE FOUR STORE PIECES, moved here unchanged from `quality/calibration_rebuild.py`
+#: on 2026-11-29, when that script was deleted with the comparator pin. The
+#: deferred import that bound them (a cycle through `song_profile_calibration`
+#: into `floor.py`) went with the script: they are plain module definitions now.
+class PrimitiveUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        raise ValueError("field checkpoint may contain primitive values only")
+
+
+def decode_field(raw):
+    value = PrimitiveUnpickler(io.BytesIO(raw)).load()
+    if not isinstance(value, list) or any(
+        not isinstance(row, (list, tuple)) or len(row) != 3
+        or not isinstance(row[0], str) or type(row[1]) is not int
+        or type(row[2]) not in (int, float) for row in value
+    ):
+        raise ValueError("invalid field checkpoint shape")
+    return value
+
+
+class BoundedCache(OrderedDict):
+    """Operational memory bound; eviction changes only repeated lookup cost."""
+
+    def __init__(self, limit):
+        super().__init__()
+        self.limit = limit
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        self.move_to_end(key)
+        return value
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.move_to_end(key)
+        if len(self) > self.limit:
+            self.popitem(last=False)
+
+
+class SQLiteFields(MutableMapping):
+    """Exact prewarmed fields, decoded on demand rather than all into RAM."""
+
+    def __init__(self, database, fingerprint, limit):
+        self.database, self.fingerprint = database, fingerprint
+        self.keys_available = {word for (word,) in database.execute(
+            "SELECT word FROM fields WHERE fingerprint=?", (fingerprint,))}
+        self.decoded = BoundedCache(limit)
+
+    def __contains__(self, key):
+        return key in self.keys_available
+
+    def __len__(self):
+        return len(self.keys_available)
+
+    def __iter__(self):
+        return iter(self.keys_available)
+
+    def __getitem__(self, key):
+        if key not in self.decoded:
+            row = self.database.execute("SELECT value FROM fields WHERE fingerprint=? AND word=?",
+                                        (self.fingerprint, key)).fetchone()
+            if row is None:
+                raise KeyError(key)
+            self.decoded[key] = decode_field(row[0])
+        return self.decoded[key]
+
+    def __setitem__(self, key, value):
+        raw = pickle.dumps(value, protocol=5)
+        decode_field(raw)
+        self.database.execute("INSERT OR REPLACE INTO fields VALUES (?,?,?)",
+                              (self.fingerprint, key, raw))
+        self.database.commit()
+        self.keys_available.add(key)
+        self.decoded[key] = value
+
+    def __delitem__(self, key):
+        raise TypeError("persistent exact fields are not deleted by an in-memory cache eviction")
+
+
+_FIELDS_CLASS = type("TallyingFields", (_Tallying, SQLiteFields), {})
 
 
 def _fields_class():
-    """-> `_Tallying` over `calibration_rebuild.SQLiteFields`, bound on first
-    use and then cached.
-
-    THE DEFERRED IMPORT IS STRUCTURAL AND NOT A STYLE CHOICE.
-    `quality/calibration_rebuild.py` imports `song_profile_calibration`, which
-    imports `quality/floor.py` -- this store's own attach site. Taken at module
-    scope the cycle is unresolvable and `floor.py` stops importing at all,
-    which is how this was FOUND rather than reasoned: the first attach site
-    edit made every floor caller in the tree an ImportError. Only the BASE is
-    deferred; the counting above stays at module scope where a reader looking
-    for it will look. It also means a caller that never attaches -- a bypassed
-    run, a refused identity -- never pays to import the calibration modules.
-    """
-    global _FIELDS_CLASS
-    if _FIELDS_CLASS is None:
-        # `SQLiteFields` brings `BoundedCache`, `decode_field` and
-        # `PrimitiveUnpickler` with it; none of the four is rewritten here.
-        from quality.calibration_rebuild import SQLiteFields
-        _FIELDS_CLASS = type("TallyingFields", (_Tallying, SQLiteFields), {})
+    """-> `_Tallying` over `SQLiteFields`."""
     return _FIELDS_CLASS
 
 

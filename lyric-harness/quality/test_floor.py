@@ -976,7 +976,8 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # THIS CHECK DID NOT FIND IT AND COULD NOT: it pins the CONSTANT against
     # itself, so it moves only when someone edits `floor.py`. The drift was
     # found by `quality/pin_sweep.py` (`MISSING.md` M-21) through
-    # `expected_drift.py`, which re-DERIVES. A pin and a re-derivation are
+    # `expected_drift.py`, which re-DERIVED (deleted 2026-11-29 with the
+    # comparator fingerprint). A pin and a re-derivation are
     # different instruments and this file holds the first kind.
     # REPINNED 2026-09-24 WITH THE BAND: the N-relation comparator (M-309,
     # #375; PR #380) moved the five-check band rule's answer back to 150-400
