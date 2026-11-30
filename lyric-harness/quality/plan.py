@@ -8517,6 +8517,55 @@ def brief_sections(plan):
     return records
 
 
+def _named_like_first(out, bracket_at, score_at, here, label, first_header,
+                      first_label):
+    """Rewrite, in `out`, a later section's bracket and score label to name
+    its kind's first section's, where each is that section's and naming it
+    takes fewer characters; `out[bracket_at]` is the section's bracket row
+    and `out[score_at]` its whole-section score row (None when it prints
+    none).
+
+    THE BRACKET AND THE SCORE LABEL NAMED (2026-11-30, the owner's ruling on
+    #913, "in a later section, the bracket is named when it equals its
+    kind's first section's bracket, and the score label is named when it
+    equals that section's label, each on its own test; the section always
+    keeps its own row naming kind and number, and its own notes"):
+    "2nd SOLO, bracket as the 1st SOLO's" stands for the bracket, "Whole-
+    section score, label as the 1st SOLO's: <notes>" for the score row, and
+    where the score row is the first row under the bracket the two are one
+    row, "2nd SOLO, bracket and score label as the 1st SOLO's: <notes>".
+    Of the ways that apply, the one that takes fewest characters is used,
+    and the rows as they are where none is shorter. The rendered song keeps
+    every bracket (`render_song`)."""
+    cost = lambda rows: sum(len(r) + 1 for r in rows)
+    bracket = out[bracket_at]
+    score = out[score_at] if score_at is not None else None
+    head, _, notes = (score or "").partition(": ")
+    same_bracket = bracket == "  " + first_header
+    same_label = score is not None and first_label is not None and head == first_label
+    b_row = f"  {here}, bracket as the 1st {label}'s"
+    l_row = f"    Whole-section score, label as the 1st {label}'s: {notes}"
+    m_row = f"  {here}, bracket and score label as the 1st {label}'s: {notes}"
+    kept = [score] if score is not None else []
+    choices = [(cost([bracket] + kept), "as they are")]
+    if same_bracket:
+        choices.append((cost([b_row] + kept), "bracket"))
+    if same_label:
+        choices.append((cost([bracket, l_row]), "label"))
+        if same_bracket:
+            choices.append((cost([b_row, l_row]), "both"))
+            if score_at == bracket_at + 1:
+                choices.append((cost([m_row]), "one row"))
+    pick = min(choices, key=lambda c: c[0])[1]
+    if pick in ("bracket", "both"):
+        out[bracket_at] = b_row
+    if pick in ("label", "both"):
+        out[score_at] = l_row
+    if pick == "one row":
+        out[bracket_at] = m_row
+        del out[score_at]
+
+
 def writer_brief(plan):
     """The plan as a blind writer's seed — shape and rhyme plan, nothing
     about the harness (the coverage experiment's bias rule, kept)."""
@@ -8666,6 +8715,12 @@ def writer_brief(plan):
         label_seen[s["label"]] = label_seen.get(s["label"], 0) + 1
         number.append(label_seen[s["label"]])
     named = lambda at: f"{_ordinal(number[at])} {sections[at]['label']}"
+    first_at = {}
+    for at, s in enumerate(sections):
+        first_at.setdefault(s["label"], at)
+    score_label = [next((r.partition(": ")[0] for r in s["body"]
+                         if r.startswith("    Whole-section score for ")), None)
+                   for s in sections]
     twin, said = [None] * n, {}
     for at, s in enumerate(sections):
         first = said.setdefault((s["header"], s["vocal"], whole_of(s)), at)
@@ -8825,6 +8880,7 @@ def writer_brief(plan):
         if s["vocal"] and not covered("vocal"):
             out.append(s["vocal"])
         out.extend(pre)
+        bracket_at, score_at = len(out), None
         out.append("  " + s["header"])
         if folded:
             out.append(body_as[at])
@@ -8840,6 +8896,8 @@ def writer_brief(plan):
                         out.append(voices_rule(voice_rule))
                         stated = True
                     continue
+                if row.startswith("    Whole-section score for "):
+                    score_at = len(out)
                 out.append(row)
                 if (voice_at is not None and at > voice_at and not scored
                         and not stated
@@ -8852,6 +8910,10 @@ def writer_brief(plan):
             out.append(none_row(missing))
         if rule is not None and at == rule[0]:
             out.append(kind_rule(label, rule[1]))
+        first = first_at[label]
+        if at != first:
+            _named_like_first(out, bracket_at, score_at, named(at), label,
+                              sections[first]["header"], score_label[first])
     # Report the request after the drawn song, without changing its roster,
     # sampling or stored declarations. Blank inputs remain in request only.
     from quality.function_disclosure import disclose_functions

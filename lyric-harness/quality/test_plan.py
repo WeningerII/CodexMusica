@@ -4887,9 +4887,11 @@ def test_the_delegated_rulings(FAILURES=None):
         # and every row, is one row, "2nd VERSE: as in the 1st VERSE above"):
         # ~~one bracket per section~~ one row per section, its bracket or that
         # row, and that section's ceiling is the one it names.
-        hdr = [i for i, l in enumerate(lines_b)
-               if (_re.match(r"^  \[[A-Z]", l) and l.rstrip().endswith("]"))
-               or _SAID_ONCE_ROW.match(l)]
+        # AMENDED the same day (the owner's ruling on #913: a later
+        # section's bracket that is its kind's first's is named, "2nd VERSE,
+        # bracket as the 1st VERSE's"): ~~its bracket or that row~~ its
+        # bracket, the row naming its kind's first bracket, or that row.
+        hdr = [i for i, l in enumerate(lines_b) if _own_row(l)]
         headers_ok = headers_ok and len(hdr) == len(p["sections"])
         ceiling_of, seen_label = {}, {}
         # The kinds whose first section says every later one has its rows
@@ -5011,9 +5013,10 @@ def test_the_delegated_rulings(FAILURES=None):
     # REPINNED 2026-11-30 (Refs #913, measured): ~~one bracket per section~~
     # one row per section, its bracket or the one row that says it is an
     # earlier section of its name, bracket and every row.
-    _hdr = [i for i, l in enumerate(_bl)
-            if (re.match(r"^  \[[A-Z]", l) and l.rstrip().endswith("]"))
-            or _SAID_ONCE_ROW.match(l)]
+    # AMENDED the same day (the owner's ruling on #913): or the row naming
+    # its kind's first section's bracket ("2nd VERSE, bracket as the 1st
+    # VERSE's").
+    _hdr = [i for i, l in enumerate(_bl) if _own_row(l)]
     _rows_ok = len(_hdr) == len(_pp["sections"])
     _first, _once, _seen = {}, 0, {}
     for i, sec in zip(_hdr, _pp["sections"]):
@@ -9113,10 +9116,33 @@ _SAID_ONCE_ROW = re.compile(
     r"(\d+)(?:st|nd|rd|th) \2 above$")
 
 
+#: A later section's own row naming its kind's first section's bracket, alone
+#: or with its score label and its own notes, and a score row naming that
+#: section's label (2026-11-30, the owner's ruling on #913).
+_BRACKET_AS = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket as the 1st \2's$")
+_MERGED_AS = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket and score "
+                        r"label as the 1st \2's: (.+)$")
+_LABEL_AS = re.compile(r"^    Whole-section score, label as the 1st ([A-Z][A-Z0-9_]*)'s: (.+)$")
+
+
+def _own_row(row):
+    """A section's own row, of any shape: its bracket, the one row that says
+    it is an earlier section of its name, or the row that names its kind's
+    first section's bracket (with or without the score label)."""
+    return bool(_BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row)
+                or _BRACKET_AS.match(row) or _MERGED_AS.match(row))
+
+
+def _score_label(rec):
+    """-> the label of `rec`'s whole-section score row ("    Whole-section
+    score for solo at 1 ticks per beat"), or None."""
+    return next((r.partition(": ")[0] for r in rec["body"]
+                 if r.startswith("    Whole-section score for ")), None)
+
+
 def _section_rows(brief):
     """-> [(line number, row)]: each section's own row, in order."""
-    return [(i, row) for i, row in enumerate(brief.splitlines())
-            if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row)]
+    return [(i, row) for i, row in enumerate(brief.splitlines()) if _own_row(row)]
 
 
 def _under(rec):
@@ -9162,7 +9188,15 @@ class RepeatedSectionSaidOnce(unittest.TestCase):
                         self.assertEqual(_under(recs[named]), _under(rec))
                         folded += 1
                     else:
-                        self.assertEqual(row, "  " + rec["header"])
+                        named = _BRACKET_AS.match(row) or _MERGED_AS.match(row)
+                        if named:
+                            # Its own kind and number, and a bracket the
+                            # first section of its kind printed.
+                            self.assertEqual((named.group(2), int(named.group(1))),
+                                             (label, seen[label]), row)
+                            self.assertEqual(recs[at[(label, 1)]]["header"], rec["header"])
+                        else:
+                            self.assertEqual(row, "  " + rec["header"])
                         self.assertEqual(twin, [], f"{row} has a twin above")
                         kept += any(recs[j]["header"] == rec["header"]
                                     for j in range(k))
@@ -9221,7 +9255,14 @@ class RepeatedSectionSaidOnce(unittest.TestCase):
                                and _under(recs[j]) == _under(recs[last])
                                for j in range(last))
                     if not twin:
-                        self.assertEqual(got[last][1], "  " + recs[last]["header"])
+                        label = recs[last]["label"]
+                        kind_first = next(r for r in recs if r["label"] == label)
+                        if kind_first["header"] == recs[last]["header"]:
+                            self.assertTrue(_BRACKET_AS.match(got[last][1])
+                                            or _MERGED_AS.match(got[last][1])
+                                            or got[last][1] == "  " + recs[last]["header"])
+                        else:
+                            self.assertEqual(got[last][1], "  " + recs[last]["header"])
                         tried += 1
         self.assertGreater(tried, 0)
         print(f"  {tried} changed sections print their bracket whole")
@@ -9253,7 +9294,7 @@ def _divisions_read(brief):
                            1 if rule.group(2) is None else _COUNT[rule.group(2)],
                            rule.group(3)]
             continue
-        if not (_BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row)):
+        if not _own_row(row):
             continue
         if pending is not None:
             said.append(pending)
@@ -9305,8 +9346,7 @@ class ScoreDivisionsAsAPattern(unittest.TestCase):
         broken = 0
         for name, p in _brief_population(self.SEED):
             lines = p["writer_brief"].splitlines()
-            rows = [i for i, l in enumerate(lines)
-                    if _BRACKET_ROW.match(l) or _SAID_ONCE_ROW.match(l)]
+            rows = [i for i, l in enumerate(lines) if _own_row(l)]
             for i, l in enumerate(lines):
                 m = _DIVISION_PATTERN.match(l)
                 if not m:
@@ -9595,6 +9635,18 @@ def _sections_read(brief):
     start, roles, stated, none = 1, {}, None, False
     for row in brief.splitlines():
         said = _SAID_ONCE_ROW.match(row)
+        named = _BRACKET_AS.match(row) or _MERGED_AS.match(row)
+        label_as = _LABEL_AS.match(row)
+        if label_as and current is not None:
+            # The score row, its label the first section of its kind's.
+            row = _score_label(by[(label_as.group(1), 1)]) + ": " + label_as.group(2)
+            current[0]["said"].append("score label")
+        if named:
+            # The bracket the first section of its kind printed, and, in a
+            # row that names the score label too, the score row under it.
+            first = by[(named.group(2), 1)]
+            merged = _MERGED_AS.match(row)
+            row = "  " + first["header"]
         if _BRACKET_ROW.match(row) or said:
             close()
             label = (said.group(2) if said else row[3:].split(" — ")[0].rstrip("]"))
@@ -9624,6 +9676,11 @@ def _sections_read(brief):
             lines = re.search(r" — (\d+) lines? — ", rec["header"])
             start += int(lines.group(1)) if lines else 0
             current = (rec, [])
+            if named:
+                rec["said"].append("bracket")
+                if merged:
+                    current[1].append(_score_label(first) + ": " + merged.group(3))
+                    rec["said"].append("score label")
             by[(label, seen[label])] = rec
             vocal, pre, stated, none = None, [], None, False
             continue
@@ -9657,7 +9714,7 @@ def _pre_rows_by_section(brief):
     between the section before it and its own bracket."""
     out, rows = [], []
     for row in brief.splitlines():
-        if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row):
+        if _own_row(row):
             out.append(rows)
             rows = []
         elif re.match(r"^  L\d+ · ", row) or row == _NO_ROLES_ROW or _ROLES_RULE.match(row):
@@ -9671,7 +9728,7 @@ def _scored_rows_by_section(brief):
     song's scored-voices statement where it is the section that says it."""
     out = []
     for row in brief.splitlines():
-        if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row):
+        if _own_row(row):
             out.append([])
         elif out and (row.startswith("    Scored ") or row == _NO_VOICES_ROW):
             out[-1].append(row)
@@ -9767,7 +9824,8 @@ class EachSectionReadsBackWhole(unittest.TestCase):
                         said[kind] = said.get(kind, 0) + 1
         print(f"  {natives} native plans; rows named, not printed, by kind: {said}")
         for kind in ("section", "body", "rows", "vocal", "catalog", "lines",
-                     "kind rule", "voices stated", "voices", "turns"):
+                     "kind rule", "voices stated", "voices", "turns",
+                     "bracket", "score label"):
             self.assertGreater(said.get(kind, 0), 0, kind)
 
     def test_a_row_that_differs_from_its_kinds_first_prints_in_full(self):
@@ -9817,6 +9875,46 @@ class EachSectionReadsBackWhole(unittest.TestCase):
         for kind in ("vocal", "catalog", "lines"):
             for change in ("one character", "none"):
                 self.assertGreater(changed.get((kind, change), 0), 0, (kind, change))
+
+    def test_a_bracket_or_score_label_that_differs_prints_in_full(self):
+        """The bracket of the last section that names its kind's first
+        bracket is changed in one character, and so is the score label of
+        the last section whose own row names both (the role in its label,
+        so the row is still a whole-section score). The brief must then
+        print that bracket whole, or the score row with its own label (its
+        bracket still named where naming it is shorter), and read back
+        exactly."""
+        from unittest import mock
+        changed = {}
+        for name, p in self._population():
+            recs = PLN.brief_sections(p)
+            got = _sections_read(p["writer_brief"])
+            for kind in ("bracket", "score label"):
+                at = [k for k, g in enumerate(got) if kind in g["said"]
+                      and (kind == "bracket" or "bracket" in g["said"])]
+                if not at:
+                    continue
+                k = at[-1]
+                mutated = copy.deepcopy(recs)
+                rec = mutated[k]
+                if kind == "bracket":
+                    rec["header"] = _one_character_changed(rec["header"])
+                    want = "  " + rec["header"]
+                else:
+                    i = next(j for j, r in enumerate(rec["body"])
+                             if r.startswith("    Whole-section score for "))
+                    role, _, rest = rec["body"][i].partition(" at ")
+                    rec["body"][i] = want = _one_character_changed(role) + " at " + rest
+                with self.subTest(plan=name, kind=kind, section=k + 1), \
+                        mock.patch.object(PLN, "brief_sections", lambda _plan, m=mutated: m):
+                    brief = PLN.writer_brief(p)
+                    back = self._read_back(name, brief, mutated)
+                    self.assertNotIn(kind, back[k]["said"])
+                    self.assertIn(want, brief.splitlines())
+                    changed[kind] = changed.get(kind, 0) + 1
+        print(f"  brackets and score labels changed and printed whole: {changed}")
+        for kind in ("bracket", "score label"):
+            self.assertGreater(changed.get(kind, 0), 0, kind)
 
     def test_a_role_that_differs_prints_its_sections_rows(self):
         """Line roles are said once per kind: a later section whose roles
@@ -10020,7 +10118,7 @@ def _section_parts(brief):
     end = next(i for i, l in enumerate(lines) if _SECTIONS_END.match(l))
     parts, pre = [], []
     for row in lines[start:end]:
-        if _BRACKET_ROW.match(row) or _SAID_ONCE_ROW.match(row):
+        if _own_row(row):
             parts.append({"pre": pre, "own": row, "under": []})
             pre = []
         elif row.startswith("    ") and parts and not pre:
@@ -10061,12 +10159,21 @@ def _said_once_costs(plan):
         seen[r["label"]] = seen.get(r["label"], 0) + 1
         number.append(seen[r["label"]])
     # The sections that print the rows under their own bracket.
-    printing = [k for k, part in enumerate(parts) if _BRACKET_ROW.match(part["own"])
+    printing = [k for k, part in enumerate(parts) if not _SAID_ONCE_ROW.match(part["own"])
                 and not any(_BODY_AS.match(r) for r in part["under"])]
     _ordinal = PLN._ordinal
     out = []
     for k, (rec, part) in enumerate(zip(recs, parts)):
         label = rec["label"]
+        score = [r for r in rec["body"] if r.startswith("    Whole-section score for ")]
+        if _BRACKET_AS.match(part["own"]):
+            out.append(("bracket", k, _cost([part["own"]]), _cost(["  " + rec["header"]])))
+        if _MERGED_AS.match(part["own"]):
+            out.append(("bracket and score label", k, _cost([part["own"]]),
+                        _cost(["  " + rec["header"]] + score[:1])))
+        for row in part["under"]:
+            if _LABEL_AS.match(row):
+                out.append(("score label", k, _cost([row]), _cost(score[:1])))
         if _SAID_ONCE_ROW.match(part["own"]):
             out.append(("section", k, _cost([part["own"]]),
                         _cost(([rec["vocal"]] if rec["vocal"] else [])
@@ -10154,7 +10261,8 @@ class EachSaidOnceRowIsShorter(unittest.TestCase):
         print(f"  said-once rows checked, by kind: {seen}; "
               f"not shorter: {len(longer)}")
         self.assertEqual(longer, [], "\n".join(longer[:40]))
-        for kind in ("section", "body", "divisions", "roles", "voices", "kind rule"):
+        for kind in ("section", "body", "divisions", "roles", "voices", "kind rule",
+                     "bracket", "bracket and score label"):
             self.assertGreater(seen.get(kind, 0), 0, kind)
 
     def test_each_run_and_group_is_shorter_than_its_list(self):

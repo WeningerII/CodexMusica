@@ -106,9 +106,14 @@ class CatalogPlannerTests(unittest.TestCase):
             # bracket or that row.
             said_once = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*): "
                                    r"as in the (\d+)(?:st|nd|rd|th) \2 above$")
+            # AMENDED the same day (the owner's ruling on #913): or the row
+            # naming its kind's first section's bracket, with or without its
+            # score label ("2nd VERSE, bracket as the 1st VERSE's").
+            named_bracket = re.compile(r"^  (\d+)(?:st|nd|rd|th) ([A-Z][A-Z0-9_]*), bracket "
+                                       r"(?:and score label )?as the 1st \2's(?:: .+)?$")
             rows = [i for i, line in enumerate(lines)
                     if (re.match(r"^  \[[A-Z]", line) and line.endswith("]"))
-                    or said_once.match(line)]
+                    or said_once.match(line) or named_bracket.match(line)]
             self.assertEqual(len(rows), len(built["sections"]), form["id"])
             brackets = [i for i in rows if not said_once.match(lines[i])]
             seen, rows_of, beats_of, key_of, first_lines = {}, {}, {}, {}, {}

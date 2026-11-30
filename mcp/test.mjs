@@ -8394,10 +8394,13 @@ if (!runs('offline') || PART === null) {
         // 29 Nov; Refs #913; measured): ~~the bracket header rows alone~~ a
         // section the same as an earlier one of its name, bracket and every
         // row, is one row naming that section, and its lines are that
-        // section's count.
+        // section's count. AMENDED the same day (the owner's ruling on #913):
+        // a later section whose bracket is its kind's first's names that
+        // bracket in its own row ("2nd VERSE, bracket as the 1st VERSE's"),
+        // and its lines are that first section's count.
         const sectionRows = [
           ...planReport.matchAll(
-            /^\s*(?:\[([A-Z_]+) — (\d+) lines? — |(\d+)(?:st|nd|rd|th) ([A-Z_]+): as in the (\d+)(?:st|nd|rd|th) \4 above$)/gm
+            /^\s*(?:\[([A-Z_]+) — (\d+) lines? — |(\d+)(?:st|nd|rd|th) ([A-Z_]+): as in the (\d+)(?:st|nd|rd|th) \4 above$|(\d+)(?:st|nd|rd|th) ([A-Z_]+), bracket (?:and score label )?as the 1st \7's)/gm
           ),
         ];
         // The bracket rows among them; the first section always prints its own.
@@ -8405,8 +8408,12 @@ if (!runs('offline') || PART === null) {
         assert.ok(headers.length > 0, 'the plan brief carries bracket section headers');
         const linesOf = {};
         const counted = sectionRows.map((r) => {
-          const label = r[1] ?? r[4];
-          const n = r[1] ? Number(r[2]) : linesOf[label]?.[Number(r[5]) - 1];
+          const label = r[1] ?? r[4] ?? r[7];
+          const n = r[1]
+            ? Number(r[2])
+            : r[4]
+              ? linesOf[label]?.[Number(r[5]) - 1]
+              : linesOf[label]?.[0];
           assert.ok(n !== undefined, `${r[0].trim()} names a section printed above it`);
           (linesOf[label] ??= []).push(n);
           return n;
