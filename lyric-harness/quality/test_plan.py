@@ -8401,6 +8401,105 @@ class OnceGeneration(unittest.TestCase):
                                                        functions=roster, lines=24))
 
 
+class BoundTableSaysARepeatedRowOnce(unittest.TestCase):
+    """2026-11-30 (the owner's answer 11, "so every setting fits"; Refs
+    #913). The `plan` verb's BOUND table printed one row per section, and a
+    song of 100 sections printed the first verse's and the first chorus's
+    numbers 49 times more each. A section whose numbers are its kind's first
+    section's now has no row of its own: one row after the table names every
+    such section and the section it is the same as. No number is lost: a
+    section that differs keeps its own row."""
+
+    #: The seed of the seeds, printed so a failure can be replayed.
+    SEED = 20261130
+
+    def _population(self):
+        rng = random.Random(self.SEED)
+        seeds = sorted(rng.sample(range(1, 2000), 12))
+        print(f"\n  bound-table population: seed {self.SEED} drew {seeds}")
+        plans = []
+        for form in PLN.PLAN_FORMS:
+            for seed in seeds:
+                try:
+                    plans.append((form, seed, make_plan(seed, form=form)))
+                except PLN.PlanRefused:
+                    continue
+        self.assertTrue(plans)
+        return plans
+
+    @staticmethod
+    def _named(rows):
+        """-> {section: the row that names it} from the printed rows."""
+        named = {}
+        for row in rows:
+            own = re.fullmatch(r"    (\S+)\s+\d+ of\s+\d+  \(\d\.\d\d\)", row)
+            if own:
+                named.setdefault(own.group(1), []).append(row)
+                continue
+            same = re.fullmatch(r"    (.+): the same as (\S+)", row)
+            if not same:
+                raise AssertionError(f"a row of neither shape: {row!r}")
+            for part in same.group(1).split(", "):
+                ends = re.fullmatch(r"([A-Z_]+)(\d+)(?: to \1(\d+))?", part)
+                if not ends:
+                    raise AssertionError(f"a name the row cannot hold: {part!r}")
+                kind, lo = ends.group(1), int(ends.group(2))
+                hi = int(ends.group(3) or lo)
+                for n in range(lo, hi + 1):
+                    named.setdefault(f"{kind}{n}", []).append(row)
+        return named
+
+    def test_a_section_with_its_kinds_first_numbers_is_named_once(self):
+        said_once = differs = 0
+        for form, seed, p in self._population():
+            with self.subTest(form=form, seed=seed):
+                shares = PLN.bound_token_share(p)
+                rows = PLN.bound_share_rows(shares)
+                named = self._named(rows)
+                # Every section is named exactly once, by its own row or by
+                # a row that says which section it is the same as.
+                self.assertEqual(sorted(named), sorted(s["section"] for s in shares))
+                self.assertTrue(all(len(v) == 1 for v in named.values()), named)
+                first = {}
+                for sh in shares:
+                    kind = re.fullmatch(r"([A-Z_]+)\d+", sh["section"]).group(1)
+                    nums = (sh["bound"], sh["capacity"])
+                    row = named[sh["section"]][0]
+                    if kind not in first:
+                        first[kind] = (sh["section"], nums)
+                        self.assertNotIn("the same as", row)
+                    elif nums == first[kind][1]:
+                        self.assertEqual(row.rsplit(" ", 1)[1], first[kind][0], row)
+                        said_once += 1
+                    else:
+                        self.assertNotIn("the same as", row)
+                        differs += 1
+        # Not vacuous: the population has sections said once.
+        self.assertGreater(said_once, 0)
+        print(f"  {said_once} section rows said once; {differs} later sections "
+              f"differ from their kind's first and keep their own row")
+
+    def test_the_plan_verb_prints_those_rows(self):
+        import subprocess
+        for form, seed, p in self._population():
+            rows = PLN.bound_share_rows(PLN.bound_token_share(p))
+            if any("the same as" in r for r in rows):
+                break
+        else:
+            self.fail("no plan in the population has a section said once")
+        r = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", f"--seed={seed}",
+             f"--form={form}"],
+            capture_output=True, text=True, cwd=os.path.join(HERE, ".."),
+            timeout=560)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = r.stdout.split("\n")
+        at = next(i for i, line in enumerate(out) if line.startswith("  BOUND  :"))
+        self.assertEqual(out[at + 1:at + 1 + len(rows)], rows)
+        self.assertFalse(out[at + 1 + len(rows)].startswith("    "),
+                         out[at + 1 + len(rows)])
+
+
 class IncrementalRepetitionRule(unittest.TestCase):
     """STAGE 4: the line and its partner differ in exactly one word. For
     every group size the planner deals, lines built from dictionary words

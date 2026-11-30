@@ -14065,9 +14065,10 @@ def main():
         if _shares:
             print("  BOUND  : distinct bound words / token capacity, per "
                   "section (a disclosure — no calibrated ceiling exists):")
-            for _sh in _shares:
-                print(f"    {_sh['section']:<12} {_sh['bound']:>3} of "
-                      f"{_sh['capacity']:>3}  ({_sh['share']:.2f})")
+            # A row its kind's first section already says is named once
+            # after the table (`bound_share_rows`, 2026-11-30).
+            for _row in PLN.bound_share_rows(_shares):
+                print(_row)
         print()
         print(the_plan["writer_brief"])
         print()

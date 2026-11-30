@@ -2713,6 +2713,43 @@ def bound_token_share(plan):
     return out
 
 
+def bound_share_rows(shares):
+    """-> the rows the `plan` verb prints under BOUND, from
+    `bound_token_share`'s list, in plan order.
+
+    SAID ONCE (2026-11-30, the owner's answer 11, "so every setting fits";
+    Refs #913). A section whose bound words and capacity are those of the
+    first section of its kind has no row of its own: one row after the
+    table names every such section and the section it is the same as
+    ("VERSE2 to VERSE50: the same as VERSE1"). A song of 100 sections
+    printed the same two rows 49 times more each. A section that differs
+    from its kind's first keeps its own row, so every number is still
+    printed and every section is still named."""
+    first, same, rows = {}, {}, []
+    for sh in shares:
+        named = re.fullmatch(r"([A-Z_]+)(\d+)", sh["section"])
+        nums = (sh["bound"], sh["capacity"])
+        if named and first.get(named.group(1), (None, None))[1] == nums:
+            same.setdefault(named.group(1), []).append(int(named.group(2)))
+            continue
+        if named:
+            first.setdefault(named.group(1), (sh["section"], nums))
+        rows.append(f"    {sh['section']:<12} {sh['bound']:>3} of "
+                    f"{sh['capacity']:>3}  ({sh['share']:.2f})")
+    for kind, numbers in same.items():
+        runs, start = [], numbers[0]
+        for prev, here in zip(numbers, numbers[1:] + [None]):
+            if here != prev + 1:
+                runs.append((start, prev))
+                start = here
+        names = ", ".join(
+            f"{kind}{lo}" if lo == hi else
+            f"{kind}{lo}, {kind}{hi}" if hi == lo + 1 else
+            f"{kind}{lo} to {kind}{hi}" for lo, hi in runs)
+        rows.append(f"    {names}: the same as {first[kind][0]}")
+    return rows
+
+
 def bound_placements(plan):
     """-> {line: [placement, ...]} — every placement each line already binds.
 
