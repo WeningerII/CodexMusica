@@ -36,6 +36,8 @@ const G = {
   optionalScheduled: false, // gpLoadOptional is queued for after the first paint
   namesOnly: false, // the list on screen is a search over names only (prose still to come)
   proseRetry: null, // { id, key }: the prose slot whose Retry was pressed; focus follows it
+  pressed: false, // a pointer is down on this page: a redraw would replace the control it will release over
+  redrawAfterPress: false, // the descriptions arrived during that press; the redraw waits for the release
 };
 const GP_FEATURED_AXES = ['soundTech', 'density', 'voice'];
 const GP_ROOTS_SHOWN = 10;
@@ -598,7 +600,13 @@ function gpApplyProse() {
     }
     if (Catalog.proseState(want.id) !== 'loading') G.proseRetry = null;
   }
-  if (G.namesOnly) gpScheduleList();
+  // The redraw replaces every control in the list. A press that is down when
+  // it runs would release over a new element and lose its click, so it waits
+  // for the release (the click is dispatched before the next frame).
+  if (G.namesOnly) {
+    if (G.pressed) G.redrawAfterPress = true;
+    else gpScheduleList();
+  }
 }
 // Refresh only the detail's place line once the map's place names arrive.
 function gpRefreshDetail() {
@@ -1306,6 +1314,18 @@ uiRegisterPage({
       },
       true
     );
+    surface.addEventListener('pointerdown', () => (G.pressed = true), true);
+    for (const type of ['pointerup', 'pointercancel'])
+      window.addEventListener(
+        type,
+        () => {
+          G.pressed = false;
+          if (!G.redrawAfterPress) return;
+          G.redrawAfterPress = false;
+          if (G.namesOnly) gpScheduleList();
+        },
+        true
+      );
     gpWatchRecipe();
     Catalog.onProse(gpApplyProse);
   },

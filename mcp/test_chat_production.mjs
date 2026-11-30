@@ -1200,6 +1200,175 @@ test('the website binds the selected catalog to a creation sweep and edit review
   }
 });
 
+// THE LINES SENT FOR CHECKING ARE THE LINES THE WRITER TYPED (the owner's
+// ruling of 29 Nov 2026 on the front-door faults). In a conversation about
+// lyrics the visitor supplied, the website's model types the lines it sends to
+// the checking tools, lyric_recover and lyric_check. A line it changed, swapped,
+// repeated or left out was checked as if the visitor had written it. Now the
+// lines sent must be lines the visitor typed, in the order typed with none
+// left out between them, or a song the service already holds for this
+// conversation; otherwise nothing is run and the turn stops and says which
+// line differs. The rows are placeholders, not lyrics.
+const TYPED = ['placeholder row one', 'placeholder row two', 'placeholder row three'];
+const TYPED_MESSAGE = `Check these lyrics, please:\n\n[VERSE]\n  ${TYPED[0]}\n${TYPED[1]}\t\n\n${TYPED[2]}`;
+async function typedTurn(script, { userText = TYPED_MESSAGE, taskFields = {}, lyric = null } = {}) {
+  const parameters = {
+    type: 'object',
+    properties: { lines: {}, lines_text: {}, groups: {}, draft: {}, draft_text: {} },
+  };
+  const ran = [];
+  let hop = 0;
+  globalThis.fetch = async () => {
+    const step = script[hop++];
+    return response(step ? step.map(([name, args]) => fc(name, args)) : [{ text: 'Done.' }]);
+  };
+  try {
+    const out = await runTurn({
+      ...opts,
+      userText,
+      lyric,
+      limits: { ...opts.limits, maxSteps: 4 },
+      surface: {
+        ...surface,
+        declarations: ['lyric_recover', 'lyric_check', 'lyric_revise'].map((name) => ({
+          name,
+          parameters,
+        })),
+      },
+      task: { ...task('lyrics'), phase: 'edit', ...taskFields },
+      callTool: async (name, args) => {
+        ran.push({ name, lines: args.lines ?? args.lines_text ?? args.draft ?? args.draft_text });
+        const lines = Array.isArray(args.lines) ? args.lines : TYPED;
+        const verdict =
+          name === 'lyric_recover'
+            ? { exit_code: 0, lines, mandate: {} }
+            : { exit_code: 0, final_draft: args.lines ?? args.draft ?? TYPED };
+        return { content: [{ type: 'text', text: JSON.stringify(verdict) }] };
+      },
+    });
+    return { out, ran };
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+}
+const RETYPED_STOP = 'LINES_NOT_AS_TYPED';
+
+test('the website runs no check on lines the visitor did not type, and says which line differs', async () => {
+  const retyped = [TYPED[0], 'placeholder row too', TYPED[2]];
+  const cases = [
+    ['a changed word, sent as one text', 'lyric_recover', { lines_text: retyped.join('\n') }, 2],
+    ['a changed word, sent as rows', 'lyric_check', { lines: retyped, groups: '1,2' }, 2],
+    [
+      'two lines swapped',
+      'lyric_check',
+      { lines: [TYPED[1], TYPED[0], TYPED[2]], groups: '1,2' },
+      2,
+    ],
+    ['a line repeated', 'lyric_check', { lines: [TYPED[0], TYPED[0], TYPED[2]], groups: '1,2' }, 2],
+    ['a line left out', 'lyric_check', { lines: [TYPED[0], TYPED[2]], groups: '1,2' }, 2],
+  ];
+  for (const [label, name, args, line] of cases) {
+    // A second call in the same hop must not run either.
+    const { out, ran } = await typedTurn([
+      [
+        [name, args],
+        ['lyric_check', { lines: TYPED, groups: '1,2' }],
+      ],
+    ]);
+    assert.deepEqual(ran, [], label);
+    assert.equal(out.stopped, RETYPED_STOP, label);
+    assert.equal(out.stoppedDetail?.line, line, label);
+    const refused = out.calls.filter((c) => c.not_run);
+    assert.deepEqual(
+      refused.map((c) => c.name),
+      [name, 'lyric_check'],
+      label
+    );
+    // Plain words to the visitor: nothing was checked, which line, and what to do.
+    assert.match(out.reply, /^Nothing was checked: /, label);
+    assert.match(out.reply, new RegExp(`\\bLine ${line}\\b`), label);
+    assert.doesNotMatch(out.reply, /lyric_|`/, label);
+  }
+  // In a conversation that holds a song, the stop is sent without it (the
+  // page shows a reply's words only when no song comes with it), and the
+  // conversation keeps it for the next turn.
+  const held = { text: 'a held song row', final_draft: ['a held song row'] };
+  const { out } = await typedTurn(
+    [[['lyric_check', { lines: [TYPED[0], 'placeholder row too'], groups: '1,2' }]]],
+    {
+      taskFields: { artifact: held },
+    }
+  );
+  assert.equal(out.stopped, RETYPED_STOP);
+  assert.equal(out.artifact, null);
+  assert.deepEqual(out.task.artifact.final_draft, held.final_draft);
+  assert.match(out.reply, /^Nothing was checked: /);
+});
+
+test('the website checks lines the visitor typed, however they were spaced or split, and a song it holds', async () => {
+  const runs = async (script, options) => {
+    const { out, ran } = await typedTurn(script, options);
+    assert.notEqual(out.stopped, RETYPED_STOP, JSON.stringify(out.stoppedDetail));
+    return ran;
+  };
+  // The message's own words and its section marker left out; spaces at the
+  // ends of rows differ from what was typed.
+  let ran = await runs([
+    [['lyric_check', { lines: [` ${TYPED[0]}`, `${TYPED[1]}  `, TYPED[2]], groups: '1,2' }]],
+  ]);
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+  // The pasted text as typed, to recovery; then part of the song, in order.
+  ran = await runs([
+    [['lyric_recover', { lines_text: TYPED_MESSAGE }]],
+    [['lyric_check', { lines: TYPED.slice(1), groups: '1,2' }]],
+  ]);
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_recover', 'lyric_check']
+  );
+  // A song typed over two messages.
+  ran = await runs([[['lyric_check', { lines: TYPED, groups: '1,2' }]]], {
+    userText: TYPED[2],
+    taskFields: { instructions: [`Here is a song:\n${TYPED[0]}\n${TYPED[1]}`] },
+  });
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+  // The page's own document.
+  ran = await runs([[['lyric_check', { lines: TYPED, groups: '1,2' }]]], {
+    userText: 'Check it.',
+    taskFields: {
+      lyric_context: { version: 1, document: TYPED.join('\n'), notes: [], declarations: {} },
+    },
+  });
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+  // A song the service holds for this conversation: its writer's lines.
+  const held = ['the service wrote this row', 'and this one'];
+  ran = await runs([[['lyric_check', { lines: held, groups: '1,2' }]]], {
+    userText: 'Check the new version.',
+    taskFields: { artifact: { text: held.join('\n'), final_draft: held } },
+  });
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+  // No line sent and none typed: the tool, not this comparison, answers.
+  ran = await runs([[['lyric_check', { lines: ['', '  '], groups: '1,2' }]]], {
+    userText: '[Chorus]',
+  });
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+});
+
 test('a website revision can resume from its carried catalog without restating the form', async () => {
   const decl = { catalog_form: 'couplet', catalog_variant: 1, writer: 'interview' };
   const lyric = {
@@ -2244,7 +2413,9 @@ test('every tool family the chat calls is sent only declared arguments, its own 
             })
           : task(turn.domain),
         lyric: turn.lyric,
-        userText: 'Every family.',
+        // The lines an edit task checks are lines the visitor typed (the
+        // website refuses others, LINES_NOT_AS_TYPED), so they are in the message.
+        userText: `Every family.\n${draft.join('\n')}`,
         limits: { ...LIMITS, maxSteps: 2, maxTurnMs: 120000, maxTurnUsd: 0 },
         callTool: async (name, args) => {
           const result = await client.callTool({ name, arguments: args });

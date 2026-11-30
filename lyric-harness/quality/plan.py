@@ -164,6 +164,7 @@ import re
 from fractions import Fraction
 import contextvars
 import inspect
+import itertools
 from functools import lru_cache
 from itertools import accumulate
 
@@ -2712,6 +2713,95 @@ def bound_token_share(plan):
                     "capacity": cap,
                     "share": round(bound / cap, 4) if cap else 0.0})
     return out
+
+
+def bound_share_rows(shares):
+    """-> the rows the `plan` verb prints under BOUND, from
+    `bound_token_share`'s list, in plan order.
+
+    SAID ONCE (2026-11-30, the owner's answer 11, "so every setting fits";
+    Refs #913). A section whose bound words and capacity are those of the
+    first section of its kind has no row of its own: one row after the
+    table names every such section and the section it is the same as
+    ("VERSE2 to VERSE50: the same as VERSE1"). A song of 100 sections
+    printed the same two rows 49 times more each. A section that differs
+    from its kind's first keeps its own row, so every number is still
+    printed and every section is still named."""
+    own = lambda sh: (f"    {sh['section']:<12} {sh['bound']:>3} of "
+                      f"{sh['capacity']:>3}  ({sh['share']:.2f})")
+    return said_once_rows(shares, lambda sh: sh["section"],
+                          lambda sh: (sh["bound"], sh["capacity"]), own,
+                          "    ")
+
+
+
+def scheme_text(sch):
+    """-> what the `plan` verb prints after "SCHEME <section>: " for one
+    section's drawn scheme (`choices["schemes"]`)."""
+    note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
+            else "(a one-line section mandates no pair)" if sch["lines"] == 1
+            else "(no pair within this section)")
+    return (f"{sch['lines']} line(s), rgs {tuple(sch['rgs'])} -- one of "
+            f"{sch['chosen_from']} {note}")
+
+
+def scheme_rows(schemes):
+    """-> the SCHEME rows the `plan` verb prints, from `choices["schemes"]`,
+    in plan order.
+
+    SAID ONCE PER KIND (2026-11-30, the owner's ruling on #913: "the
+    header's SCHEME rows said once per kind: yes, same shape as the bound
+    rows"). A section whose scheme row says, after its name, exactly what
+    the first section of its kind's says has no row of its own: one row
+    after the others names every such section and the section it is the
+    same as ("SCHEME VERSE2 to VERSE50: the same as VERSE1"), where that
+    row takes fewer characters than the rows it names (`said_once_rows`).
+    A section that differs keeps its own row."""
+    items = list(schemes.items())
+    return said_once_rows(items, lambda it: it[0], lambda it: scheme_text(it[1]),
+                          lambda it: f"  SCHEME {it[0]}: {scheme_text(it[1])}",
+                          "  SCHEME ")
+
+def said_once_rows(items, name_of, value_of, row_of, indent):
+    """-> the rows of a table in which an item whose value is the first
+    item's of its kind ("VERSE2" is a VERSE, "VERSE1" its first) has no row
+    of its own: one row after the table names every such item of a kind
+    and the item it is the same as ("VERSE2 to VERSE50: the same as
+    VERSE1"), `indent` before it. An item that differs keeps its row.
+
+    SHORTER ONLY (2026-11-30, the owner's ruling on #913: "Each said-once
+    row is used only where it makes that brief shorter"): a kind's row is
+    used only where it takes fewer characters than the rows it names, and
+    otherwise those rows print as they are."""
+    first, same, rows = {}, {}, []
+    for item in items:
+        named = re.fullmatch(r"([A-Z_]+)(\d+)", name_of(item))
+        if named and named.group(1) in first and first[named.group(1)][1] == value_of(item):
+            same.setdefault(named.group(1), []).append((int(named.group(2)), item))
+            continue
+        if named:
+            first.setdefault(named.group(1), (name_of(item), value_of(item)))
+        rows.append((item, row_of(item)))
+    for kind, members in same.items():
+        numbers = [n for n, _item in members]
+        runs, start = [], numbers[0]
+        for prev, here in zip(numbers, numbers[1:] + [None]):
+            if here != prev + 1:
+                runs.append((start, prev))
+                start = here
+        names = ", ".join(
+            f"{kind}{lo}" if lo == hi else
+            f"{kind}{lo}, {kind}{hi}" if hi == lo + 1 else
+            f"{kind}{lo} to {kind}{hi}" for lo, hi in runs)
+        row = f"{indent}{names}: the same as {first[kind][0]}"
+        if len(row) + 1 < sum(len(row_of(item)) + 1 for _n, item in members):
+            rows.append((None, row))
+        else:
+            # Each back in its place in the table, as it would print.
+            rows += [(item, row_of(item)) for _n, item in members]
+    place = {id(item): k for k, item in enumerate(items)}
+    table = sorted((x for x in rows if x[0] is not None), key=lambda x: place[id(x[0])])
+    return [r for _it, r in table] + [r for it, r in rows if it is None]
 
 
 def bound_placements(plan):
@@ -5702,7 +5792,10 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         "declared" if lines is not None else
         "the length the first candidate drew, kept by the seed redraw" if _total is not None else
         ("the only line total the catalog form can fill" if catalog["total_from"] == 1 else
-         f"equal odds over the {catalog['total_from']} line totals the catalog form can fill")
+         f"equal odds over the {catalog['total_from']} line totals the catalog form can fill"
+         + ("; a length and split that make the closing ensemble reprise longer than the "
+            "solo verse before it are drawn again"
+            if song_form["sections"][-1].get("vocalDuty") == "reprise" else ""))
         if catalog is not None else
         f"equal odds over the {len(_GRADEABLE)} line totals this request allows")
     if _drawn is not None:
@@ -6083,6 +6176,9 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     _sung_kinds = [f for f in dict.fromkeys(funcs) if f not in WORDLESS_FUNCTIONS]
     _lines_from = (
         "the catalog form's section lengths; any it leaves open are split with equal odds"
+        + ("; a length and split that make the closing ensemble reprise longer than the "
+           "solo verse before it are drawn again"
+           if song_form["sections"][-1].get("vocalDuty") == "reprise" else "")
         if catalog is not None else
         f"equal odds over every split of the {total} lines among the "
         f"{len(_sung_kinds)} sung kinds, at least {_min_section} "
@@ -7559,16 +7655,68 @@ def _compared_sections(plan):
 
 def _lines_named(plan, secs):
     """-> "line 11" or "lines 1 to 7", over the lines of `secs` in order;
-    sections apart are listed apart ("line 11 and line 15")."""
-    parts = []
+    sections apart are listed apart ("line 11 and line 15").
+
+    RUNS (2026-11-30, the owner's answer of 29 Nov, "so every setting
+    fits"; Refs #913): sections of the same length whose first lines step
+    evenly are said as the first two, "and so on every N lines", and the
+    last ("line 3, line 6 and so on every 3 lines to line 150"), wherever
+    that is shorter than listing them. A reader lists every line from it;
+    test_plan reads each run back to the long list."""
+    spans = []
     for sec in secs:
         ln = [s["line"] for s in plan["line_slots"]
               if s["section"] == sec["name"]]
         if ln:
-            parts.append(f"line {ln[0]}" if len(ln) == 1
-                         else f"lines {ln[0]} to {ln[-1]}")
+            spans.append((ln[0], ln[-1]))
+    one = lambda a, b: f"line {a}" if a == b else f"lines {a} to {b}"
+    parts, i = [], 0
+    while i < len(spans):
+        j = i + 1
+        while (j < len(spans) and spans[j][1] - spans[j][0] == spans[i][1] - spans[i][0]
+               and spans[j][0] - spans[j - 1][0] == spans[i + 1][0] - spans[i][0]):
+            j += 1
+        listed = [one(*s) for s in spans[i:j]]
+        run = (f"{listed[0]}, {listed[1]} and so on every "
+               f"{spans[i + 1][0] - spans[i][0]} lines to {listed[-1]}"
+               if j - i >= 3 else None)
+        if run and len(run) < len(", ".join(listed)):
+            parts.append(run)
+            i = j
+        else:
+            parts.append(listed[0])
+            i += 1
     return (parts[0] if len(parts) == 1
             else ", ".join(parts[:-1]) + " and " + parts[-1])
+
+
+def _returns_named(plan, returns):
+    """-> one phrase per comparison of a section with a later one of its
+    function, in order, from `_compared_sections`' "returns": a first
+    section compared with two or more later ones of the same name is ONE
+    phrase, "the chorus at line 3 with each later chorus (line 6, line 9
+    and so on every 3 lines to line 150)" (2026-11-30, Refs #913), and
+    any other is "the chorus at line 3 with the chorus at line 6"."""
+    out, k = [], 0
+    while k < len(returns):
+        first, later = returns[k][0], []
+        while k < len(returns) and returns[k][0] is first:
+            later.append(returns[k][1])
+            k += 1
+        name = section_label(first)
+        pairs = [f"{_section_named(plan, first)} with "
+                 f"{_section_named(plan, b)}" for b in later]
+        group = (f"{_section_named(plan, first)} with each later "
+                 f"{name.lower().replace('_', ' ')} "
+                 f"({_lines_named(plan, later)})")
+        # SHORTER ONLY (2026-11-30, the owner's ruling on #913): the group
+        # stands where it takes fewer characters than the pairs it names.
+        if (len(later) >= 2 and all(section_label(b) == name for b in later)
+                and len(group) < len("; ".join(pairs))):
+            out.append(group)
+        else:
+            out += pairs
+    return out
 
 
 def _section_named(plan, sec, first=False):
@@ -7951,8 +8099,7 @@ def _returned_named(plan):
 
 def _limit_end_word_unreadable(plan):
     c = _compared_sections(plan)
-    pairs = ([f"{_section_named(plan, a)} with {_section_named(plan, b)}"
-              for a, b in c["returns"]]
+    pairs = (_returns_named(plan, c["returns"])
              + [f"{_section_named(plan, b)} with "
                 f"{_section_named(plan, a, _first_if_more(plan, a))}"
                 for a, b in c["reprises"]])
@@ -8132,6 +8279,299 @@ def _stop_block(plan):
     return out
 
 
+def division_text(marks):
+    """-> "song 1 / cycle 2 / section 1 · verse": a section's score-division
+    labels as the brief prints them, from `brief_sections`' marks."""
+    return " / ".join(f"{unit} {number}" + (f" · {role}" if role else "")
+                      for unit, number, role in marks)
+
+
+#: Small counts said in words in the brief's pattern rows.
+_COUNT_WORDS = ("zero one two three four five six seven eight nine ten "
+                "eleven twelve").split()
+
+
+def score_division_rows(divisions):
+    """-> the score-division row each section prints, in song order, None
+    where it prints none, from each section's `brief_sections` marks.
+
+    A PATTERN SAID ONCE (2026-11-30, the owner's answer of 29 Nov, "so every
+    setting fits"; Refs #913). Where, from some section on, each section's
+    divisions are those of the section a fixed number before it with one
+    division's number one higher (a shanty's verse and chorus, cycle after
+    cycle), the first of those sections prints one row that says so and how
+    many sections it covers: "Score divisions of this section and the next
+    97 sections: each the same as the section two before it, but with the
+    cycle number one higher". The sections it rests on print their own rows
+    first, and a section where the pattern stops prints its own row again,
+    so a reader can list every section's divisions from the rows exactly. A
+    run must cover three sections or more to be said this way."""
+    def step(marks, level):
+        unit, number, role = marks[level]
+        return marks[:level] + [(unit, str(int(number) + 1), role)] + marks[level + 1:]
+
+    def steps_from(marks, level, unit):
+        return (marks is not None and level < len(marks)
+                and marks[level][0] == unit and marks[level][1].isdigit()
+                and [m[0] for m in marks].count(unit) == 1)
+
+    full = lambda marks: "  Score divisions: " + division_text(marks)
+    n, rows, i = len(divisions), [None] * len(divisions), 0
+    while i < n:
+        if divisions[i] is None:
+            i += 1
+            continue
+        rows[i] = full(divisions[i])
+        best = None
+        for back in range(1, len(_COUNT_WORDS)):
+            if i + back >= n or any(d is None for d in divisions[i:i + back]):
+                break
+            for level, (unit, _number, _role) in enumerate(divisions[i]):
+                run = 0
+                while (i + back + run < n
+                       and steps_from(divisions[i + run], level, unit)
+                       and divisions[i + back + run]
+                       == step(divisions[i + run], level)):
+                    run += 1
+                if run >= 3 and (best is None or run > best[2]):
+                    best = (back, level, run)
+            if best:
+                break
+        if best is not None:
+            back, level, run = best
+            before = ("the section before it" if back == 1 else
+                      f"the section {_COUNT_WORDS[back]} before it")
+            pattern = (f"  Score divisions of this section and the next "
+                       f"{run - 1} sections: each the same as {before}, "
+                       f"but with the {divisions[i][level][0]} number one "
+                       f"higher")
+            # SHORTER ONLY (2026-11-30, the owner's ruling on #913): the
+            # pattern stands where it takes fewer characters than the rows
+            # of the sections it covers.
+            if len(pattern) + 1 >= sum(len(full(divisions[k])) + 1 for k in
+                                       range(i + back, i + back + run)):
+                best = None
+        if best is None:
+            i += 1
+            continue
+        for k in range(i + 1, i + back):
+            rows[k] = full(divisions[k])
+        rows[i + back] = pattern
+        i += back + run
+    return rows
+
+
+def _voice_multiples(sec):
+    """-> [(performer, multiple)], one per scored voice of `sec` in order,
+    when EVERY voice sings the section's whole-section score note for note
+    (same lengths, same rests, same ticks per beat) at one multiple of each
+    pitch, exactly as printed; else None. `melody.assign_section_melodies`
+    scores voice i at (1 + i/4) times each pitch, a multiple a float holds
+    exactly, so the product prints the same digits the brief printed."""
+    parts, melody = sec.get("section_parts"), sec.get("section_melody")
+    if not parts or not melody:
+        return None
+    whole, out = melody["notes"], []
+    for part in parts:
+        notes = part["melody"]["notes"]
+        sung = [(n["pitch_hz"], w["pitch_hz"]) for n, w in zip(notes, whole)
+                if w["pitch_hz"] is not None and n["pitch_hz"] is not None]
+        if (part.get("kind") != "voice" or not sung or not sung[0][1]
+                or part["melody"]["subdivision"] != melody["subdivision"]
+                or len(notes) != len(whole)):
+            return None
+        m = sung[0][0] / sung[0][1]
+        if not all(n["ticks"] == w["ticks"]
+                   and (n["pitch_hz"] is None) == (w["pitch_hz"] is None)
+                   and (w["pitch_hz"] is None or n["pitch_hz"] == w["pitch_hz"] * m)
+                   for n, w in zip(notes, whole)):
+            return None
+        out.append((part["performer"], m))
+    return out
+
+
+def multiple_text(m):
+    """-> "1", "1.25": a voice's multiple as the brief prints it; `float`
+    of the text is the multiple itself, so a reader's product is exact."""
+    return str(int(m)) if float(m).is_integer() else repr(float(m))
+
+
+def _and(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def brief_sections(plan):
+    """-> one record per section of `plan`, in song order: every row the
+    writer brief can print for that section before any row is said once.
+
+    - "label": the name its bracket prints (`section_label`);
+    - "header": its bracket (`section_header`), the builder the rendered
+      song uses too;
+    - "division": its score divisions as (unit, number, role or None)
+      marks, or None;
+    - "vocal": its assigned vocal parts row, or None;
+    - "pre": the rows between its vocal parts and its bracket (each line's
+      turn);
+    - "body", "rows", "ceiling": the rows under its bracket (its own
+      scores and notes, its beat rows, its syllable ceiling);
+    - "catalog": its catalog section row (the last of "body"), or None;
+    - "voices": [(performer, multiple)] when every scored voice sings the
+      whole-section score at one multiple of each pitch (`_voice_multiples`),
+      else None;
+    - "turns": each line's role as (its place in the section, counted from
+      the section's first line, role), for the lines "pre" names.
+
+    ONE builder for those rows (2026-11-30, Refs #913), so the brief and
+    the tests that hold its said-once rows exact read the same rows."""
+    records = []
+    for sec in plan["sections"]:
+        slots = [s for s in plan["line_slots"]
+                 if s["section"] == sec["name"]]
+        division = ([(mark["unit"], mark["address"].rsplit("[", 1)[1][:-1],
+                      mark.get("role")) for mark in sec["divisionPath"]]
+                    if "divisionPath" in sec else None)
+        pre, turns = [], []
+        vocal = ("  Assigned vocal parts: " + ", ".join(sec["performers"])
+                 if "performers" in sec else None)
+        for place, slot in enumerate(slots, 1):
+            if "divisionPath" in slot:
+                turn = slot["divisionPath"][-1]["role"]
+                pre.append(f"  L{slot['line']} · {turn}")
+                turns.append((place, turn))
+        body = []
+        if "accompaniment" in sec:
+            figure = sec["accompaniment"]["figures"][0]
+            body.append("    Repeat the guitar figure twice from the opening (four ticks per beat): " +
+                        ", ".join(f"{e['pitch_hz']} Hz for {e['ticks']} ticks" for e in figure) + ".")
+            speech = slots[-1]["speech_event"]
+            body.append(f"    Speak the closing line at section tick {speech['start']} for {speech['ticks']} ticks.")
+        if "closing_chord" in sec:
+            body.append("    Hold the closing chord to the end of the final line (four ticks per beat).")
+            for note in sec["closing_chord"]:
+                body.append(f"    {note['performer']}: {note['pitch_hz']} Hz at section tick "
+                            f"{note['start']} for {note['ticks']} ticks.")
+        if "voice_score" in sec:
+            body.append("    Literal imitative score, four ticks per beat; each part enters while the preceding part sounds.")
+            for track in sec["voice_score"]["tracks"]:
+                events = ", ".join(f"{hz} Hz/{ticks} ticks" for hz, ticks in track["phrases"][0])
+                body.append(f"    {track['performer']}: enter at tick {track['start']}; play {events}, "
+                            f"{len(track['phrases'])} time(s).")
+        if "section_melody" in sec:
+            phrase = sec["section_melody"]
+            events = ", ".join(f"{note['pitch_hz']} Hz/{note['ticks']}" if note["pitch_hz"] is not None
+                               else f"rest/{note['ticks']}" for note in phrase["notes"])
+            body.append(f"    Whole-section score for {sec.get('source_role', sec['function'])} at {phrase['subdivision']} ticks per beat: {events}.")
+        for part in sec.get("section_parts", ()):
+            phrase = part["melody"]
+            values = [f"{n['pitch_hz']} Hz/{n['ticks']}" if n['pitch_hz'] is not None else f"rest/{n['ticks']}"
+                      for n in phrase['notes']]
+            body.append(f"    Scored {part['kind']} {part['performer']} at {phrase['subdivision']} ticks per beat: "
+                        + ", ".join(values) + ".")
+        if "source_role" in sec:
+            body.append(f"    Catalog section: {sec['source_role']}. Native writing function: {sec['function']}.")
+        rows, ceiling = [], []
+        if slots:
+            # THE TWO NUMBERS THE DENSITY AND PROMINENCE NOTES COUNT
+            # AGAINST, read FIRST (2026-10-18): four songs written to the
+            # ceiling alone ("up to 15", "up to 122 syllables") drew
+            # CROWDED, SPARSE or PROMINENCE_EXCEEDS_HEADS on nearly every
+            # line, because the ceiling is slots and those notes read pulses
+            # and group heads (`quality/fit.py`). The grid leads and the
+            # ceiling follows, so the writer meets the beat before the room
+            # (Jony's review of #587). Computed as fit's Placement computes
+            # them, and held equal to it by test_plan.
+            # THE NUMBER SLOTS_EXCEEDED GRADES AGAINST, where the writer reads
+            # (`MISSING.md` M-192): the METER row says 8, the line holds 5 after
+            # a late start, and the flag is hard. ~~"a line after the
+            # pickup"~~ REPLACED 2026-11-21 (bug hunt F4): the count is every
+            # syllable of the line, and it was printed under sections with no
+            # late start too. Printed UNDER the bracket, never
+            # inside it — the bracket is the measurement carrier every gate
+            # reads byte for byte (M-97, check_render_form) — or under the
+            # earlier bracket a section with the same rows names.
+            def _room(slot):
+                return int(line_syllable_ceiling(
+                    slot["duration"] * plan["subdivision"]))
+            # ~~the first line's rows stood for the section~~ (bug hunt F24):
+            # a line that comes back word for word keeps its first line's
+            # start and length, so a section may start its lines on
+            # different beats. Each start then gets its own head row, beats
+            # and room, in the order the section first reaches it.
+            timings = list(dict.fromkeys((s["beat"], s["duration"])
+                                         for s in slots))
+            if len(timings) == 1:
+                rows = _pulse_rows(sec, slots[0])
+                ceiling = [f"      up to {_room(slots[0])} syllables in the "
+                           f"whole line"]
+            else:
+                for beat, dur in timings:
+                    these = [s for s in slots
+                             if (s["beat"], s["duration"]) == (beat, dur)]
+                    rows += (["      " + timing_head(
+                                 [s["line"] for s in these], beat)]
+                             + _pulse_rows(sec, these[0])
+                             + [f"      up to {_room(these[0])} syllables "
+                                f"in the whole line"])
+        catalog = (f"    Catalog section: {sec['source_role']}. Native writing "
+                   f"function: {sec['function']}." if "source_role" in sec else None)
+        records.append({"label": section_label(sec),
+                        "header": section_header(sec, slots),
+                        "division": division, "vocal": vocal, "pre": pre,
+                        "body": body, "rows": rows, "ceiling": ceiling,
+                        "catalog": catalog, "voices": _voice_multiples(sec),
+                        "turns": tuple(turns)})
+    return records
+
+
+def _named_like_first(out, bracket_at, score_at, here, label, first_header,
+                      first_label):
+    """Rewrite, in `out`, a later section's bracket and score label to name
+    its kind's first section's, where each is that section's and naming it
+    takes fewer characters; `out[bracket_at]` is the section's bracket row
+    and `out[score_at]` its whole-section score row (None when it prints
+    none).
+
+    THE BRACKET AND THE SCORE LABEL NAMED (2026-11-30, the owner's ruling on
+    #913, "in a later section, the bracket is named when it equals its
+    kind's first section's bracket, and the score label is named when it
+    equals that section's label, each on its own test; the section always
+    keeps its own row naming kind and number, and its own notes"):
+    "2nd SOLO, bracket as the 1st SOLO's" stands for the bracket, "Whole-
+    section score, label as the 1st SOLO's: <notes>" for the score row, and
+    where the score row is the first row under the bracket the two are one
+    row, "2nd SOLO, bracket and score label as the 1st SOLO's: <notes>".
+    Of the ways that apply, the one that takes fewest characters is used,
+    and the rows as they are where none is shorter. The rendered song keeps
+    every bracket (`render_song`)."""
+    cost = lambda rows: sum(len(r) + 1 for r in rows)
+    bracket = out[bracket_at]
+    score = out[score_at] if score_at is not None else None
+    head, _, notes = (score or "").partition(": ")
+    same_bracket = bracket == "  " + first_header
+    same_label = score is not None and first_label is not None and head == first_label
+    b_row = f"  {here}, bracket as the 1st {label}'s"
+    l_row = f"    Whole-section score, label as the 1st {label}'s: {notes}"
+    m_row = f"  {here}, bracket and score label as the 1st {label}'s: {notes}"
+    kept = [score] if score is not None else []
+    choices = [(cost([bracket] + kept), "as they are")]
+    if same_bracket:
+        choices.append((cost([b_row] + kept), "bracket"))
+    if same_label:
+        choices.append((cost([bracket, l_row]), "label"))
+        if same_bracket:
+            choices.append((cost([b_row, l_row]), "both"))
+            if score_at == bracket_at + 1:
+                choices.append((cost([m_row]), "one row"))
+    pick = min(choices, key=lambda c: c[0])[1]
+    if pick in ("bracket", "both"):
+        out[bracket_at] = b_row
+    if pick in ("label", "both"):
+        out[score_at] = l_row
+    if pick == "one row":
+        out[bracket_at] = m_row
+        del out[score_at]
+
+
 def writer_brief(plan):
     """The plan as a blind writer's seed — shape and rhyme plan, nothing
     about the harness (the coverage experiment's bias rule, kept)."""
@@ -8233,116 +8673,253 @@ def writer_brief(plan):
     # SAID ONCE (#902, John: "say repeated lines once"): a section whose
     # rows under its bracket are the same as an earlier section's names
     # that section in one row instead of printing them again, counted among
-    # the brackets of its own name ("the 3rd VERSE above"); the bracket
-    # itself stays as it is (M-97). Where only the beats and strong beats
-    # repeat, those rows alone are named. Songs of 68 to 115 sections
-    # printed the same rows once a section, and their plans grew past what
-    # a client was seen to drop.
-    body_first, timing_first, label_seen = {}, {}, {}
-    for sec in plan["sections"]:
-        slots = [s for s in plan["line_slots"]
-                 if s["section"] == sec["name"]]
-        if "divisionPath" in sec:
-            labels = [f"{mark['unit']} {mark['address'].rsplit('[', 1)[1][:-1]}" +
-                      (" · " + mark["role"] if "role" in mark else "") for mark in sec["divisionPath"]]
-            out.append("  Score divisions: " + " / ".join(labels))
-        if "performers" in sec:
-            out.append("  Assigned vocal parts: " + ", ".join(sec["performers"]))
-        for slot in slots:
-            if "divisionPath" in slot:
-                turn = slot["divisionPath"][-1]["role"]
-                out.append(f"  L{slot['line']} · {turn}")
-        out.append("  " + section_header(sec, slots))
-        label = section_label(sec)
-        label_seen[label] = label_seen.get(label, 0) + 1
-        here = (label, label_seen[label])
-        body = []
-        if "accompaniment" in sec:
-            figure = sec["accompaniment"]["figures"][0]
-            body.append("    Repeat the guitar figure twice from the opening (four ticks per beat): " +
-                        ", ".join(f"{e['pitch_hz']} Hz for {e['ticks']} ticks" for e in figure) + ".")
-            speech = slots[-1]["speech_event"]
-            body.append(f"    Speak the closing line at section tick {speech['start']} for {speech['ticks']} ticks.")
-        if "closing_chord" in sec:
-            body.append("    Hold the closing chord to the end of the final line (four ticks per beat).")
-            for note in sec["closing_chord"]:
-                body.append(f"    {note['performer']}: {note['pitch_hz']} Hz at section tick "
-                            f"{note['start']} for {note['ticks']} ticks.")
-        if "voice_score" in sec:
-            body.append("    Literal imitative score, four ticks per beat; each part enters while the preceding part sounds.")
-            for track in sec["voice_score"]["tracks"]:
-                events = ", ".join(f"{hz} Hz/{ticks} ticks" for hz, ticks in track["phrases"][0])
-                body.append(f"    {track['performer']}: enter at tick {track['start']}; play {events}, "
-                            f"{len(track['phrases'])} time(s).")
-        if "section_melody" in sec:
-            phrase = sec["section_melody"]
-            events = ", ".join(f"{note['pitch_hz']} Hz/{note['ticks']}" if note["pitch_hz"] is not None
-                               else f"rest/{note['ticks']}" for note in phrase["notes"])
-            body.append(f"    Whole-section score for {sec.get('source_role', sec['function'])} at {phrase['subdivision']} ticks per beat: {events}.")
-        for part in sec.get("section_parts", ()):
-            phrase = part["melody"]
-            values = [f"{n['pitch_hz']} Hz/{n['ticks']}" if n['pitch_hz'] is not None else f"rest/{n['ticks']}"
-                      for n in phrase['notes']]
-            body.append(f"    Scored {part['kind']} {part['performer']} at {phrase['subdivision']} ticks per beat: "
-                        + ", ".join(values) + ".")
-        if "source_role" in sec:
-            body.append(f"    Catalog section: {sec['source_role']}. Native writing function: {sec['function']}.")
-        rows, ceiling = [], []
-        if slots:
-            # THE TWO NUMBERS THE DENSITY AND PROMINENCE NOTES COUNT
-            # AGAINST, read FIRST (2026-10-18): four songs written to the
-            # ceiling alone ("up to 15", "up to 122 syllables") drew
-            # CROWDED, SPARSE or PROMINENCE_EXCEEDS_HEADS on nearly every
-            # line, because the ceiling is slots and those notes read pulses
-            # and group heads (`quality/fit.py`). The grid leads and the
-            # ceiling follows, so the writer meets the beat before the room
-            # (Jony's review of #587). Computed as fit's Placement computes
-            # them, and held equal to it by test_plan.
-            # THE NUMBER SLOTS_EXCEEDED GRADES AGAINST, where the writer reads
-            # (`MISSING.md` M-192): the METER row says 8, the line holds 5 after
-            # a late start, and the flag is hard. ~~"a line after the
-            # pickup"~~ REPLACED 2026-11-21 (bug hunt F4): the count is every
-            # syllable of the line, and it was printed under sections with no
-            # late start too. Printed UNDER the bracket, never
-            # inside it — the bracket is the measurement carrier every gate
-            # reads byte for byte (M-97, check_render_form) — or under the
-            # earlier bracket a section with the same rows names.
-            def _room(slot):
-                return int(line_syllable_ceiling(
-                    slot["duration"] * plan["subdivision"]))
-            # ~~the first line's rows stood for the section~~ (bug hunt F24):
-            # a line that comes back word for word keeps its first line's
-            # start and length, so a section may start its lines on
-            # different beats. Each start then gets its own head row, beats
-            # and room, in the order the section first reaches it.
-            timings = list(dict.fromkeys((s["beat"], s["duration"])
-                                         for s in slots))
-            if len(timings) == 1:
-                rows = _pulse_rows(sec, slots[0])
-                ceiling = [f"      up to {_room(slots[0])} syllables in the "
-                           f"whole line"]
-            else:
-                for beat, dur in timings:
-                    these = [s for s in slots
-                             if (s["beat"], s["duration"]) == (beat, dur)]
-                    rows += (["      " + timing_head(
-                                 [s["line"] for s in these], beat)]
-                             + _pulse_rows(sec, these[0])
-                             + [f"      up to {_room(these[0])} syllables "
-                                f"in the whole line"])
-        whole = tuple(body + rows + ceiling)
-        first = body_first.setdefault(whole, here)
-        if whole and first != here:
-            out.append(f"    as in the {_ordinal(first[1])} {first[0]} above")
+    # the brackets of its own name ("the 3rd VERSE above"). Where only the
+    # beats and strong beats repeat, those rows alone are named. Songs of 68
+    # to 115 sections printed the same rows once a section, and their plans
+    # grew past what a client was seen to drop.
+    # ~~the bracket itself stays as it is (M-97)~~ SUPERSEDED 2026-11-30 by
+    # the owner's answer of 29 Nov ("Print each section's melody without the
+    # repeats so every setting fits"; Refs #913) for a section whose bracket
+    # AND every row under it are byte for byte an earlier section's of the
+    # same name: that section is one row of its own, in its place, naming
+    # its kind, its number and the section it is the same as ("2nd VERSE:
+    # as in the 1st VERSE above"). A bracket that differs in one character
+    # is printed whole, and so is the bracket of a section whose rows
+    # differ. The rendered song keeps every bracket (`render_song`).
+    # SAID ONCE PER KIND (2026-11-30, the owner's answer of 29 Nov; Refs
+    # #913): ~~in a section printed under its own bracket, its assigned vocal
+    # parts, its catalog section row and its syllable ceiling, where each
+    # is the first section of its kind's, are one row naming that section
+    # ("Assigned vocal parts, catalog section and syllable ceiling: as in the
+    # 1st VERSE above"); a row that differs prints in full~~ REPLACED the same
+    # day by the kind's rule below (the owner's ruling on #913). Scored voices
+    # that sing the whole-section score at one multiple of each pitch are
+    # said once for the song, in the first section that has them; a later
+    # section with a whole-section score whose voices follow that rule
+    # exactly (the same voices, in order, at the same multiples) prints no
+    # row about them, one whose voices differ prints its own scored rows,
+    # and one with none says so. Line roles are said once per kind: the
+    # first section of a name whose roles a later one of that name repeats
+    # place for place (counted from each section's first line) says that
+    # every later one has them, a later one that repeats them prints no
+    # role row, one that differs prints its own, and one with none says so.
+    # SHORTER ONLY (2026-11-30, the owner's ruling on #913: "Each said-once
+    # row is used only where it makes that brief shorter"). Every row below
+    # that names other rows, and every rule that says once what later
+    # sections would print, is used only where it takes fewer characters
+    # than what the brief would print without it: a rule's own sentence and
+    # each "none" row it needs count against it. Decided in this order, each
+    # on what the ones before it left: a section in one row, rows under a
+    # bracket that name an earlier section's, then the rules.
+    sections = brief_sections(plan)
+    n = len(sections)
+    divisions = score_division_rows([s["division"] for s in sections])
+    cost = lambda rows: sum(len(r) + 1 for r in rows)
+    whole_of = lambda s: tuple(s["body"] + s["rows"] + s["ceiling"])
+    label_seen, number = {}, []
+    for s in sections:
+        label_seen[s["label"]] = label_seen.get(s["label"], 0) + 1
+        number.append(label_seen[s["label"]])
+    named = lambda at: f"{_ordinal(number[at])} {sections[at]['label']}"
+    first_at = {}
+    for at, s in enumerate(sections):
+        first_at.setdefault(s["label"], at)
+    score_label = [next((r.partition(": ")[0] for r in s["body"]
+                         if r.startswith("    Whole-section score for ")), None)
+                   for s in sections]
+    twin, said = [None] * n, {}
+    for at, s in enumerate(sections):
+        first = said.setdefault((s["header"], s["vocal"], whole_of(s)), at)
+        row = f"  {named(at)}: as in the {named(first)} above"
+        if first != at and len(row) + 1 < cost(
+                ([s["vocal"]] if s["vocal"] else []) + ["  " + s["header"]]
+                + list(whole_of(s))):
+            twin[at] = row
+    body_as, body_first = [None] * n, {}
+    for at, s in enumerate(sections):
+        if twin[at]:
             continue
-        out.extend(body)
-        first = timing_first.setdefault(tuple(rows), here)
-        if not rows or first == here:
-            out.extend(rows)
+        first = body_first.setdefault(whole_of(s), at)
+        row = f"    as in the {named(first)} above"
+        if whole_of(s) and first != at and len(row) + 1 < cost(whole_of(s)):
+            body_as[at] = row
+    printing = [at for at in range(n) if not twin[at] and not body_as[at]]
+
+    def voices_rule(voices):
+        return (f"    Scored voices {_and([p for p, _m in voices])}: "
+                f"this section's whole-section score, note for note, "
+                f"with each pitch multiplied by "
+                + _and([f"{multiple_text(m)} for {p}" for p, m in voices])
+                + ". Every later section with a whole-section score has "
+                "these scored voices, each made the same way from that "
+                "section's own whole-section score, unless the section "
+                "prints scored rows of its own or says it has no scored "
+                "voices.")
+    no_voices = "    No scored voices in this section."
+    voice_at = voice_rule = None
+    for h in printing:
+        if not sections[h]["voices"]:
+            continue
+        voices, saved = sections[h]["voices"], 0
+        spent = len(voices_rule(voices)) + 1
+        for at in printing[printing.index(h):]:
+            body = sections[at]["body"]
+            if sections[at]["voices"] == voices:
+                saved += cost([r for r in body if r.startswith("    Scored voice ")])
+            elif (not any(r.startswith("    Scored ") for r in body)
+                  and any(r.startswith("    Whole-section score for ") for r in body)):
+                spent += len(no_voices) + 1
+        if spent < saved:
+            voice_at, voice_rule = h, voices
+            break
+
+    # SAID ONCE PER KIND, AS A RULE (2026-11-30, the owner's ruling on #913,
+    # "the two pointer rows said once per kind ... same shape as the line
+    # roles"): ~~a later section names its kind's first for its vocal parts,
+    # catalog section and syllable ceiling ("Assigned vocal parts, catalog
+    # section and syllable ceiling: as in the 1st VERSE above") and for its
+    # rows for each line ("each line: as in the 1st VERSE above")~~. The
+    # first section of a kind says once that every later one has its
+    # assigned vocal parts, catalog section and rows for each line (the
+    # beat rows and the syllable ceiling under its bracket); a later one
+    # that has them prints none of them, one that differs prints its own,
+    # and one that has none says so. Each of the three is in the rule only
+    # where the rule, with its "none" rows, takes fewer characters than
+    # what the later sections would print without it.
+    timing_first = {}
+    for at in printing:
+        timing_first.setdefault(tuple(sections[at]["rows"]), at)
+
+    def lines_printed(at):
+        s, first = sections[at], timing_first[tuple(sections[at]["rows"])]
+        pointer = f"      each line: as in the {named(first)} above"
+        rows = ([pointer] if s["rows"] and first != at
+                and len(pointer) + 1 < cost(s["rows"]) else s["rows"])
+        return rows + s["ceiling"]
+    fields = (("vocal", "assigned vocal parts"), ("catalog", "catalog section"),
+              ("lines", "rows for each line"))
+    value = {"vocal": lambda s: s["vocal"], "catalog": lambda s: s["catalog"],
+             "lines": lambda s: (tuple(s["rows"]), tuple(s["ceiling"])) if (s["rows"] or s["ceiling"]) else None}
+
+    def kind_rule(label, chosen):
+        names = _and([w for f, w in fields if f in chosen])
+        return (f"    Every later {label} has this {label}'s {names}, unless "
+                f"that {label} prints its own or says it has none.")
+
+    def none_row(missing):
+        names = _and([w for f, w in fields if f in missing])
+        return f"    {names[0].upper() + names[1:]}: none"
+
+    def kind_rows(at, chosen, first):
+        """-> (rows the rule leaves section `at` printing for the three
+        fields, the fields it says it has none of)."""
+        s, rows, missing = sections[at], [], []
+        for f, _w in fields:
+            if f != "vocal" and at not in printing:
+                continue
+            own = value[f](s)
+            if f in chosen and own == value[f](sections[first]):
+                continue
+            if own is None:
+                if f in chosen:
+                    missing.append(f)
+                continue
+            rows += ([own] if f != "lines" else lines_printed(at))
+        return rows, missing
+    kind_said = {}
+    for label in dict.fromkeys(s["label"] for s in sections):
+        first = next(at for at in range(n) if sections[at]["label"] == label)
+        later = [at for at in range(first + 1, n)
+                 if sections[at]["label"] == label and not twin[at]]
+        held = [f for f, _w in fields if value[f](sections[first]) is not None]
+
+        def spent(chosen):
+            total = len(kind_rule(label, chosen)) + 1 if chosen else 0
+            for at in later:
+                rows, missing = kind_rows(at, chosen, first)
+                total += cost(rows) + (len(none_row(missing)) + 1 if missing else 0)
+            return total
+        best = (spent(()), ())
+        for size in range(1, len(held) + 1):
+            for chosen in itertools.combinations(held, size):
+                if spent(chosen) < best[0]:
+                    best = (spent(chosen), chosen)
+        if best[1]:
+            kind_said[label] = (first, best[1])
+
+    def roles_rule(label):
+        return (f"  Every later {label} has these line roles too, line for "
+                f"line: each line has the role of the line in the same place "
+                f"here, unless that {label} prints its own role rows or says "
+                f"it has none.")
+    no_roles = "  Line roles: none"
+    turn_rule = {}
+    for at, (s, division) in enumerate(zip(sections, divisions)):
+        if division:
+            out.append(division)
+        label = s["label"]
+        body, rows, ceiling = s["body"], s["rows"], s["ceiling"]
+        pre = s["pre"]
+        if label in turn_rule:
+            if s["turns"] == turn_rule[label]:
+                pre = []
+            elif not s["turns"]:
+                pre = [no_roles]
+        elif s["turns"]:
+            later = [t for t in sections[at + 1:] if t["label"] == label]
+            saved = cost([r for t in later if t["turns"] == s["turns"] for r in t["pre"]])
+            spent = len(roles_rule(label)) + 1 + sum(
+                len(no_roles) + 1 for t in later if not t["turns"])
+            if spent < saved:
+                turn_rule[label] = s["turns"]
+                pre = pre + [roles_rule(label)]
+        if twin[at]:
+            out.extend(pre)
+            out.append(twin[at])
+            continue
+        rule = kind_said.get(label)
+        later = rule is not None and at != rule[0]
+        covered = lambda f: (later and f in rule[1]
+                             and value[f](s) == value[f](sections[rule[0]]))
+        missing = kind_rows(at, rule[1], rule[0])[1] if later else []
+        folded = body_as[at] is not None
+        if s["vocal"] and not covered("vocal"):
+            out.append(s["vocal"])
+        out.extend(pre)
+        bracket_at, score_at = len(out), None
+        out.append("  " + s["header"])
+        if folded:
+            out.append(body_as[at])
         else:
-            out.append(f"      each line: as in the {_ordinal(first[1])} "
-                       f"{first[0]} above")
-        out.extend(ceiling)
+            follows = voice_at is not None and at >= voice_at and s["voices"] == voice_rule
+            scored = any(r.startswith("    Scored ") for r in body)
+            stated = False
+            for row in body:
+                if covered("catalog") and row == s["catalog"]:
+                    continue
+                if follows and row.startswith("    Scored voice "):
+                    if at == voice_at and not stated:
+                        out.append(voices_rule(voice_rule))
+                        stated = True
+                    continue
+                if row.startswith("    Whole-section score for "):
+                    score_at = len(out)
+                out.append(row)
+                if (voice_at is not None and at > voice_at and not scored
+                        and not stated
+                        and row.startswith("    Whole-section score for ")):
+                    out.append(no_voices)
+                    stated = True
+            if not covered("lines"):
+                out.extend(lines_printed(at))
+        if missing:
+            out.append(none_row(missing))
+        if rule is not None and at == rule[0]:
+            out.append(kind_rule(label, rule[1]))
+        first = first_at[label]
+        if at != first:
+            _named_like_first(out, bracket_at, score_at, named(at), label,
+                              sections[first]["header"], score_label[first])
     # Report the request after the drawn song, without changing its roster,
     # sampling or stored declarations. Blank inputs remain in request only.
     from quality.function_disclosure import disclose_functions

@@ -3213,7 +3213,12 @@ export function registerLyricTools(server, tool) {
         "title in the hook?' — and the answer can be NO, which is a FLAG, so write the hook line to contain the title's words as a " +
         'contiguous run. On a plan with no hook slot (the plan can omit one) a title only names the song and that ' +
         "question is not asked. The tool result's first text block is the plan report and writer brief: when showing the shape, " +
-        'keep the bracket header rows exactly as written (they carry lines/bars/meter/start beat). The second block is the ' +
+        'keep the bracket header rows exactly as written (they carry lines/bars/meter/start beat). A row that names an ' +
+        "earlier section stands for that section's bracket header and every row under it. A section's own row that " +
+        'names only the bracket, or the bracket and score label, of the first section of its name stands for those, ' +
+        'and its own rows follow it. Where the first section of a name says every later one has its rows, a later one ' +
+        'that prints none of them has those rows. In the report, a row that names sections the same as another stands ' +
+        "for that one's row, for each of them. The second block is the " +
         "verdict. Its `next` names the next call: lyric_grade on the complete draft, or in a creation session this plan's " +
         "lyric_screen, which its grade needs first. `next_call` names that call's tool and the arguments the server sets.",
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_plan,
@@ -5072,7 +5077,10 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'result at a stop condition, is the deliverable: the song under its bracket headers ([NAME — N lines — B bars ' +
     'of METER, START BEAT], which are measurements) and its stamp. Finished means `certified` true at lyric_revise ' +
     "exit 0, which the stamp shows. lyric_plan's first block is its plan report and brief, under the same bracket " +
-    'header rows. For ' +
+    'header rows; in the brief, a section the same as an earlier one of its name, bracket and every row, is one ' +
+    "row that names that section, in its place; a later section whose bracket is the first of its name's says so " +
+    'in its own row instead of printing it; and a later section that prints none of the rows the first of its name ' +
+    'says every later one has, has those rows. For ' +
     'lyrics a user pastes, the SAME steps as a planned song: lyric_recover FIRST to structure them (blank stanza ' +
     'breaks as empty entries, [SECTION] rows as they are; fewer `placements` for a long paste) — ' +
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +

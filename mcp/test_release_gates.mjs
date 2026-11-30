@@ -435,6 +435,146 @@ test('CI evidence addresses the actual attempt and refuses a missing attempt bef
   assert.equal(requests, 1);
 });
 
+// THE IMAGE IS BOUND TO THE ATTEMPT IT WAS BUILT IN (2026-11-30). MEASURED on
+// main at a9f8afc697: run 46337344538 failed one browser check on attempt 1,
+// and "re-run failed jobs" re-ran that one job as attempt 2. GitHub lists the
+// jobs it did not re-run again under attempt 2, as new job records stamped
+// run_attempt 2 with the SAME started_at as the attempt-1 job that really ran
+// (lyrics-image: id 141601543020 stamped 2, started 02:23:52Z, like attempt
+// 1's 141591118686). The image's manifest carries attempt 1's release id, the
+// release id was built from the run's latest attempt (2), and Production
+// qualification 313 refused the image in all eight capacity cells: "Image
+// manifest belongs to a different verified CI attempt." The image attempt is
+// now resolved as the qualification already resolves its own components: by
+// the attempt whose start precedes the job's start, every later listing's copy
+// carrying the same execution.
+const attemptStart = ['2026-11-30T02:19:00Z', '2026-11-30T02:55:00Z', '2026-11-30T03:20:00Z'];
+const imageRun = {
+  ...run,
+  run_attempt: 2,
+  run_started_at: attemptStart[1],
+};
+const imageJob = (fields) => ({
+  name: 'lyrics-image',
+  status: 'completed',
+  conclusion: 'success',
+  ...fields,
+});
+const carried = imageJob({
+  started_at: '2026-11-30T02:23:52Z',
+  completed_at: '2026-11-30T02:50:01Z',
+});
+const withImage = (job) => [...jobs.filter((j) => j.name !== 'lyrics-image'), job];
+function attemptsServer(byAttempt, metas = {}) {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    const attemptJobs = /\/attempts\/(\d+)\/jobs/.exec(url);
+    const attemptMeta = /\/attempts\/(\d+)$/.exec(url.split('?')[0]);
+    const body = url.includes('/runs?')
+      ? { workflow_runs: [imageRun] }
+      : attemptJobs
+        ? { jobs: byAttempt[attemptJobs[1]], total_count: byAttempt[attemptJobs[1]].length }
+        : attemptMeta
+          ? (metas[attemptMeta[1]] ?? {
+              id: imageRun.id,
+              run_attempt: Number(attemptMeta[1]),
+              head_sha: sha,
+              head_branch: 'main',
+              run_started_at: attemptStart[Number(attemptMeta[1]) - 1],
+            })
+          : {};
+    return { ok: true, json: async () => body };
+  };
+  return { urls, fetchImpl };
+}
+
+test('a CI run re-run in part binds the image to the attempt that built it', async () => {
+  // Only a failed job was re-run: the image ran in attempt 1.
+  const partial = attemptsServer({ 1: withImage(carried), 2: withImage({ ...carried }) });
+  const result = await verifyCI(sha, {
+    repository,
+    token: 'fixture',
+    fetchImpl: partial.fetchImpl,
+  });
+  assert.equal(result.run_attempt, 2);
+  assert.equal(result.image_attempt, 1);
+  // Every job re-run: the image ran again in attempt 2, and no earlier
+  // attempt is read.
+  const rebuilt = imageJob({
+    started_at: '2026-11-30T02:58:10Z',
+    completed_at: '2026-11-30T03:19:00Z',
+  });
+  const full = attemptsServer({ 1: withImage(carried), 2: withImage(rebuilt) });
+  const again = await verifyCI(sha, { repository, token: 'fixture', fetchImpl: full.fetchImpl });
+  assert.equal(again.image_attempt, 2);
+  assert(!full.urls.some((u) => /\/attempts\/1/.test(u)), full.urls.join('\n'));
+  // A first attempt reads nothing more.
+  const first = attemptsServer({ 1: withImage(carried) });
+  const once = await verifyCI(sha, {
+    repository,
+    token: 'fixture',
+    fetchImpl: async (url) =>
+      url.includes('/runs?')
+        ? {
+            ok: true,
+            json: async () => ({
+              workflow_runs: [{ ...imageRun, run_attempt: 1, run_started_at: attemptStart[0] }],
+            }),
+          }
+        : first.fetchImpl(url),
+  });
+  assert.equal(once.image_attempt, 1);
+  // Refused: a copy that disagrees with the execution it copies, and a start
+  // before the run's first attempt.
+  await assert.rejects(
+    verifyCI(sha, {
+      repository,
+      token: 'fixture',
+      fetchImpl: attemptsServer({
+        1: withImage({ ...carried, completed_at: '2026-11-30T02:51:00Z' }),
+        2: withImage(carried),
+      }).fetchImpl,
+    }),
+    /lyrics image/
+  );
+  await assert.rejects(
+    verifyCI(sha, {
+      repository,
+      token: 'fixture',
+      fetchImpl: attemptsServer(
+        { 1: withImage(carried), 2: withImage(carried) },
+        {
+          1: {
+            id: imageRun.id,
+            run_attempt: 1,
+            head_sha: sha,
+            head_branch: 'main',
+            run_started_at: '2026-11-30T02:30:00Z',
+          },
+        }
+      ).fetchImpl,
+    }),
+    /lyrics image/
+  );
+});
+
+test('the image is admitted and deployed under the attempt that built it', async () => {
+  const { releaseIdOf } = await import('../scripts/qualification_image.mjs');
+  assert.equal(
+    releaseIdOf('77', { run_id: 12, run_attempt: 2, image_attempt: 1 }),
+    '77:12:1:lyrics-image'
+  );
+  assert.throws(() => releaseIdOf('77', { run_id: 12, run_attempt: 2 }), /image attempt/);
+  const deploy = readFileSync(
+    join(import.meta.dirname, '..', '.github', 'workflows', 'deploy-connector.yml'),
+    'utf8'
+  );
+  const line = deploy.split('\n').find((l) => l.includes('echo "release_id='));
+  assert.match(line, /\.image_attempt'\)/);
+  assert.doesNotMatch(line, /\.run_attempt'\)/);
+});
+
 test('a newer failed CI run cannot be replaced by an older success', async () => {
   const failed = { ...run, id: 13, conclusion: 'failure' };
   await assert.rejects(
