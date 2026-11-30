@@ -6,10 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { qualificationProvenance } from './qualification_provenance.mjs';
 import { COMPONENTS, expectedCommand, validateQualification } from './verify_qualification.mjs';
-import { createRequire } from 'node:module';
 import { QUALIFICATION_JOBS } from './verify_ci.mjs';
-// js-yaml is installed by the root lockfile's ESLint dependency tree.
-const yaml = createRequire(import.meta.url)('js-yaml');
 
 const repository = 'WeningerII/CodexMusica',
   runId = 44462290084;
@@ -308,14 +305,46 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
     [...COMPONENTS],
     'every qualification-<component> job is a component, and every component has its job'
   );
-  const wf = yaml.load(
-    readFileSync(new URL('../.github/workflows/production-qualification.yml', import.meta.url))
-  );
-  assert.deepEqual(wf.jobs.component.strategy.matrix.component, [...COMPONENTS]);
-  const ran = Object.entries(wf.jobs)
-    .flatMap(([id, j]) =>
-      id === 'component' ? COMPONENTS.map((c) => `qualification-${c}`) : [String(j.name ?? id)]
-    )
+  // Read as text: the job that runs this file installs no npm packages, so
+  // a YAML library is not there. Only two things are read: each job's id and
+  // its job-level `name:` (four spaces in), and the component matrix list.
+  const lines = readFileSync(
+    new URL('../.github/workflows/production-qualification.yml', import.meta.url),
+    'utf8'
+  ).split('\n');
+  const jobs = new Map();
+  let job = null;
+  let inJobs = false;
+  let matrix = null;
+  let matrixDone = false;
+  for (const line of lines) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    if (/^\S/.test(line)) break;
+    const id = /^ {2}([a-z][a-z0-9_-]*):\s*$/.exec(line);
+    if (id) {
+      job = id[1];
+      jobs.set(job, job);
+      continue;
+    }
+    const name = /^ {4}name:\s*(\S.*?)\s*$/.exec(line);
+    if (name && job) jobs.set(job, name[1]);
+    if (job === 'component' && !matrixDone) {
+      if (/^ {8}component:\s*$/.test(line)) matrix = [];
+      else if (matrix && /^\s*\]\s*$/.test(line)) matrixDone = true;
+      else if (matrix) {
+        const c = /^\s+([a-z0-9-]+),?\s*$/.exec(line);
+        if (c) matrix.push(c[1]);
+      }
+    }
+  }
+  assert.deepEqual(matrix, [...COMPONENTS]);
+  assert.equal(jobs.get('component'), 'qualification-${{ matrix.component }}');
+  const ran = [...jobs.entries()]
+    .flatMap(([id, n]) => (id === 'component' ? COMPONENTS.map((c) => `qualification-${c}`) : [n]))
     .filter((n) => n.startsWith('qualification-'));
   assert.deepEqual([...ran].sort(), [...QUALIFICATION_JOBS].sort());
 });
