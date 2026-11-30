@@ -61,11 +61,20 @@ export function createContinuationIdentity(assets = runtimeAssets) {
 }
 export const continuationSemanticIdentity = createContinuationIdentity();
 
+// THE STOP'S OWN WORDS (the owner's ruling of 29 Nov 2026: the run still
+// stops; the message says in plain English what happened, that the lines are
+// kept, how to read them and how to start the check again). One route for the
+// two stops below, and every wire either one refuses is a wire recover_only
+// reads. A session and the website chat catch this stop and say it in their
+// own words: neither of their readers holds a state or a checkpoint.
+const RECOVER_ROUTE =
+  'Call lyric_revise with recover_only: true and only the state or checkpoint you were given, unchanged. It returns the lines and answers stored in it. Then check those lines again: lyric_grade for a planned song, lyric_check for lyrics you supplied.';
+
 export function assertContinuationSemantics(identity) {
   if (identity !== continuationSemanticIdentity())
     throw new StateCodecError(
       'CONTINUATION_MIGRATION_REQUIRED',
-      'The scorer source, lexical data or runtime differs from this continuation. Keep the original state/checkpoint and accepted lyrics as recovery artifacts; automatic replay under changed semantics is refused. To extract the stored lyrics and journal without replay, call lyric_revise with recover_only:true and only that original state or checkpoint.'
+      `The lyric engine changed after this run was saved, so the run cannot continue. Answers from the earlier engine are not carried into this one, but nothing the run holds is lost. ${RECOVER_ROUTE}`
     );
 }
 
@@ -142,15 +151,26 @@ function readWire(wire) {
 
 export function decodeState(wire) {
   const envelope = readWire(wire);
-  if (!object(envelope) || envelope.connector_contract !== CONNECTOR_CONTRACT_VERSION)
+  // No run of any version: recover_only refuses it as well (recoverState).
+  if (!object(envelope))
+    throw invalid(
+      'The continuation is not a JSON object. Pass the returned continuation string verbatim.'
+    );
+  // BOTH STOPS NAME THE EXPORT, SO EACH IS SAID ONLY OF A WIRE THE EXPORT
+  // READS. A wire of another version is put through the export first: one it
+  // refuses (a codec this build does not know, a damaged payload, a version
+  // number with nothing behind it) is refused here in the export's own words.
+  // A wire of this version is decoded before its engine is compared, so a
+  // damaged one is refused as damaged whichever engine wrote it.
+  if (envelope.connector_contract !== CONNECTOR_CONTRACT_VERSION) {
+    recoverState(wire);
     throw new StateCodecError(
       'CONTINUATION_MIGRATION_REQUIRED',
-      `This continuation predates connector contract ${CONNECTOR_CONTRACT_VERSION} or belongs to another contract. Keep the original state/checkpoint unchanged as a recovery artifact. Call lyric_revise with recover_only:true and only that original state or checkpoint to extract its accepted lyrics and journal; automatic replay under changed planner or grading semantics is refused.`
+      `This run was saved under another version of the connector, so it cannot continue here. Nothing the run holds is lost. ${RECOVER_ROUTE}`
     );
-  if (envelope.codec !== STATE_CODEC_VERSION || envelope.encoding !== 'gzip+base64')
-    throw invalid('Unknown continuation codec; keep the original recovery artifact.');
-  assertContinuationSemantics(envelope.semantic_identity);
+  }
   const state = decodePayload(envelope);
+  assertContinuationSemantics(envelope.semantic_identity);
   if (state.connector_semantic_identity != null)
     assertContinuationSemantics(state.connector_semantic_identity);
   return state;

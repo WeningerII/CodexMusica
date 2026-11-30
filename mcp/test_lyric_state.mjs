@@ -441,6 +441,15 @@ try {
       });
       assert.equal(incompatible.isError, true);
       assert.match(message(incompatible), /CONTINUATION_MIGRATION_REQUIRED/);
+      // The stop's own words as the tool returns them (the owner's ruling of
+      // 29 Nov 2026; the two sentences are pinned whole in
+      // test_state_codec.mjs): what happened, that nothing is lost, the call
+      // that reads the lines and the calls that check them again.
+      assert.match(
+        message(incompatible),
+        /^Error: CONTINUATION_MIGRATION_REQUIRED: The lyric engine changed after this run was saved, so the run cannot continue\. .* nothing the run holds is lost\. Call lyric_revise with recover_only: true and only the state or checkpoint you were given, unchanged\. .* lyric_grade for a planned song, lyric_check for lyrics you supplied\.$/
+      );
+      assert.doesNotMatch(message(incompatible), /scorer|semantic|replay|artifact|lexical/i);
       assert.equal(calls, 2, 'semantic mismatch refuses before another provider request');
       const recoveredReply = await a.callTool({
         name: 'lyric_revise',
@@ -456,6 +465,19 @@ try {
       assert.equal(recoveredCheckpoint.resumable, false);
       assert.equal(recoveredCheckpoint.certified, false);
       assert.equal(calls, 2, 'recovery-only export never makes a provider request');
+      // A guard: the call the stop names for supplied lyrics takes the
+      // recovered lines and checks them under this engine.
+      const rechecked = await a.callTool({
+        name: 'lyric_check',
+        arguments: {
+          lines: recoveredCheckpoint.final_draft,
+          scheme: 'AABB',
+          relation: 'class:RHYME',
+        },
+      });
+      assert.notEqual(rechecked.isError, true, message(rechecked));
+      assert.equal(typeof verdict(rechecked).exit_code, 'number');
+      assert.equal(calls, 2, 'the check makes no provider request');
       assert.equal(first.song_at_stop, accepted.join('\n'));
       assert.equal(first.proposer_tokens_thoughts, 6);
       assert.equal(first.coverage.pairs_mandated, 2);

@@ -740,6 +740,14 @@ export class WorkflowSessions {
 
   // Lyric continuations are bound to the scorer that produced them; a recipe
   // workspace is plain data that any release of the engine renders.
+  //
+  // The stop in a session's own words (the owner's ruling of 29 Nov 2026: the
+  // run still stops, and the message says in plain English what happened,
+  // that the lines are kept, how to read them and how to start the check
+  // again). The codec's sentence names a state or a checkpoint, and a session
+  // caller holds neither. The export is named for every session: where no
+  // revision has returned it says so itself (NOTHING_TO_RECOVER). How to
+  // start the check again follows what the session was opened for.
   assertSemantics(session) {
     if (session.task.domain !== 'lyrics') return;
     try {
@@ -748,7 +756,10 @@ export class WorkflowSessions {
       if (error.code !== 'CONTINUATION_MIGRATION_REQUIRED') throw error;
       throw fail(
         'CONTINUATION_MIGRATION_REQUIRED',
-        'The scorer, its lexical data or its runtime changed after this session was recorded, and its receipts cannot be replayed under the new ones. lyric_revise with this session_id and recover_only: true exports the lyrics and journal it holds; then call begin_lyrics for a new session.'
+        "The lyric engine changed after this session was recorded, so the session cannot continue. What it recorded was judged by the earlier engine and is not carried into this one, but nothing it holds is lost. Call lyric_revise with this session_id and recover_only: true: it returns the lines and answers of the session's revision, or says that no revision has run. " +
+          (session.task.phase === 'edit'
+            ? 'Then call begin_lyrics with phase edit for a new session, and check the lines there with lyric_recover and lyric_check.'
+            : 'Then call begin_lyrics for a new session, plan the song again there (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.')
       );
     }
   }
@@ -863,7 +874,7 @@ export class WorkflowSessions {
           "The last revision's outcome is unknown, so its run cannot continue and nothing of it is replayed. Its accepted lines are in get_operation's accepted_draft (or the last verdict's final_draft). To go on, " +
             (session.task.phase === 'edit'
               ? 'call lyric_revise with the draft you keep, its mandate and new_run: true.'
-              : 'grade the draft you keep with lyric_grade, then call lyric_revise with it and new_run: true.')
+              : "grade the draft you keep with lyric_grade, then call lyric_revise with that draft and new_run: true, using the session_id the grade's receipt returns.")
         );
       if ((args.answer != null || args.answers != null) && !args.new_run) {
         if (!session.native.continuation)
@@ -1035,6 +1046,10 @@ export class WorkflowSessions {
     if (record.intent.action.tool !== 'lyric_revise') return session;
     if (session.writer === 'kitchen') throw retiredWriter();
     const progress = record.progress;
+    const goOn =
+      session.task.phase === 'edit'
+        ? 'call lyric_revise with the draft you keep, its mandate and new_run: true.'
+        : "grade the draft you keep with lyric_grade, then call lyric_revise with that draft and new_run: true, using the session_id the grade's receipt returns.";
     if (
       !progress ||
       record.uncertain_proposal ||
@@ -1052,12 +1067,24 @@ export class WorkflowSessions {
       throw fail(
         'CONTINUATION_UNCERTAIN',
         "This operation has no safe revision checkpoint, so it cannot resume and nothing of it is replayed. Its accepted lines are in get_operation's accepted_draft; lyric_revise with this id as session_id and recover_only: true exports its journal. To go on, pass this id as the session_id: " +
-          (session.task.phase === 'edit'
-            ? 'call lyric_revise with the draft you keep, its mandate and new_run: true.'
-            : 'grade the draft you keep with lyric_grade, then call lyric_revise with it and new_run: true.')
+          goOn
       );
     }
-    assertContinuationSemantics(progress.connector_semantic_identity);
+    // The session is the running engine's (assertSemantics above passed) and
+    // this one operation's saved progress is not: only the operation stops,
+    // so the sentence is about the operation, and the session goes on. The
+    // codec's sentence names a state or a checkpoint, which a session caller
+    // does not hold.
+    try {
+      assertContinuationSemantics(progress.connector_semantic_identity);
+    } catch (error) {
+      if (error.code !== 'CONTINUATION_MIGRATION_REQUIRED') throw error;
+      throw fail(
+        'CONTINUATION_MIGRATION_REQUIRED',
+        "This operation's saved progress was not written by the lyric engine that is running now, so it cannot resume and nothing of it is replayed. Nothing it holds is lost: its accepted lines are in get_operation's accepted_draft, and lyric_revise with this id as session_id and recover_only: true returns its lines and answers. To go on, pass this id as the session_id: " +
+          goOn
+      );
+    }
     // The journal's declarations are declarationsOf's, which writes the
     // planner's defaults into every run; a pasted song's (unseeded) run is
     // refused a plan-only field, so none is carried for one (as the chat's

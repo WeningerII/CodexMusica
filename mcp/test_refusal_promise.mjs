@@ -697,7 +697,7 @@ row({
   },
 });
 // An interrupted lyric operation, written as the store writes one.
-function interrupted(r, tool, edit) {
+function interrupted(r, tool, edit, progress = null) {
   const id = hex();
   const session = edit(r.sessions.fresh('lyrics'));
   r.store.begin(
@@ -706,6 +706,7 @@ function interrupted(r, tool, edit) {
     {},
     { session }
   );
+  if (progress) r.store.checkpoint(id, progress);
   r.store.interrupt(id, 'operation_interrupted');
   return id;
 }
@@ -728,6 +729,24 @@ row({
   phrases: ['lyric_grade', 'new_run: true'],
   reach: async (r) =>
     r.call('resume_operation', { operation_id: interrupted(r, 'lyric_revise', (s) => s) }),
+});
+row({
+  code: 'CONTINUATION_MIGRATION_REQUIRED',
+  where: 'workflow_sessions.js resumeSnapshot(): saved progress another engine wrote',
+  shape: 'bare',
+  phrases: ['accepted_draft', 'recover_only: true', 'lyric_grade', 'new_run: true'],
+  reach: async (r) =>
+    r.call('resume_operation', {
+      operation_id: interrupted(r, 'lyric_revise', (s) => s, {
+        version: 1,
+        status: 'accepted',
+        input_draft: ['A line of song'],
+        accepted_lines: ['A line of song'],
+        answered: { propose: [], propose_group: [] },
+        connector_declarations: { seed: 16 },
+        connector_semantic_identity: 'an older scorer',
+      }),
+    }),
 });
 row({
   code: 'CONTINUATION_UNCERTAIN',
@@ -1225,7 +1244,9 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // after it.
   // REPINNED 2026-11-30: receipt ~~32~~ 34. The same two for a revise whose
   // recorded settings the planner now refuses.
-  assert.deepEqual(shapes, { receipt: 34, bare: 24 });
+  // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
+  // of an operation whose saved progress another engine wrote.
+  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 19 texts', () => {

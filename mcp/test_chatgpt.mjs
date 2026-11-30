@@ -13,7 +13,7 @@ import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
 import { requestContext } from './execution_context.js';
-import { continuationSemanticIdentity, decodeState } from './state_codec.js';
+import { continuationSemanticIdentity, decodeState, encodeState } from './state_codec.js';
 import { PaidLedger, createOperationBudget } from './paid_budget.js';
 
 function storeFor(t) {
@@ -1016,7 +1016,9 @@ test('an uncertain revision blocks only its own replay; free work and a new run 
   assert.equal(read.session_id, first.operation_id);
   assert.throws(
     () => sessions.submit(first.operation_id, 'lyrics', 'lyric_revise', { answer: 'x' }),
-    /CONTINUATION_UNCERTAIN: .*grade the draft you keep with lyric_grade, then call lyric_revise with it and new_run: true/
+    // REPINNED 2026-11-30: ~~with it and~~ "with that draft and". "It" could be
+    // read as the id the sentence has just named.
+    /CONTINUATION_UNCERTAIN: .*grade the draft you keep with lyric_grade, then call lyric_revise with that draft and new_run: true/
   );
   const free = sessions.submit(first.operation_id, 'lyrics', 'lyric_sweep', { seed_from: 1 });
   await sessions.wait(free.operation_id);
@@ -1097,6 +1099,177 @@ test('a changed scorer refuses old lyric sessions with an export, and never bloc
     () => sessions.submit(lyricId, 'lyrics', 'lyric_sweep', { seed_from: 1 }),
     /CONTINUATION_MIGRATION_REQUIRED: .*recover_only: true.*begin_lyrics/
   );
+});
+
+// THE SESSION'S STOP IN PLAIN WORDS (the owner's ruling of 29 Nov 2026: the
+// run still stops, and the message says in plain English what happened, that
+// the lines are kept, how to read them and how to start the check again). How
+// to start the check again depends on what the session was opened for, so the
+// last sentence is chosen by its phase: a new song is planned again and its
+// lines graded against that plan, and supplied lyrics are checked as supplied
+// lyrics. Each sentence is pinned whole, so a reword is a decision. The checks
+// after each pin are guards: every call the sentence names is admitted.
+test('a session an engine change stopped says so in plain words and names calls that work', async (t) => {
+  const { store } = storeFor(t);
+  const STOPPED =
+    "CONTINUATION_MIGRATION_REQUIRED: The lyric engine changed after this session was recorded, so the session cannot continue. What it recorded was judged by the earlier engine and is not carried into this one, but nothing it holds is lost. Call lyric_revise with this session_id and recover_only: true: it returns the lines and answers of the session's revision, or says that no revision has run.";
+  const CREATE = `${STOPPED} Then call begin_lyrics for a new session, plan the song again there (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.`;
+  const EDIT = `${STOPPED} Then call begin_lyrics with phase edit for a new session, and check the lines there with lyric_recover and lyric_check.`;
+  const kept = ['kept line one', 'kept line two'];
+  const journal = {
+    version: 1,
+    input_draft: ['first line one', 'first line two'],
+    accepted_lines: kept,
+    answered: { propose: [], propose_group: [] },
+  };
+  const held = JSON.stringify({
+    ...JSON.parse(encodeState(journal)),
+    semantic_identity: 'f'.repeat(64),
+  });
+  const stopped = (phase, recovery) =>
+    seededRecord(store, 'lyrics', (session) => {
+      session.semantic_identity = 'f'.repeat(64);
+      session.task.phase = phase;
+      session.native.task.phase = phase;
+      if (recovery) session.recovery = recovery;
+    });
+  let executions = 0;
+  const sessions = new WorkflowSessions({
+    store,
+    execute: async (session) => {
+      executions++;
+      return { session, result: { content: [] } };
+    },
+  });
+  const refusedWith = (id, tool, args, message) => {
+    const before = JSON.stringify(store.get(id));
+    assert.throws(() => sessions.submit(id, 'lyrics', tool, args), { message });
+    assert.equal(JSON.stringify(store.get(id)), before, 'the stopped session is left as it was');
+  };
+  // A new song whose revision had returned: every call stops, the lines read back.
+  const song = stopped('create', held);
+  refusedWith(song, 'lyric_revise', { answer: 'another line' }, CREATE);
+  refusedWith(song, 'lyric_grade', { seed: 1, draft: kept }, CREATE);
+  const exported = JSON.parse(sessions.recover(song, 'lyrics').content[0].text);
+  assert.deepEqual(exported.final_draft, kept);
+  assert.deepEqual(exported.journal, journal);
+  // A session stopped before any revision: the same sentence, and the call it
+  // names says that no revision has run.
+  const early = stopped('create', null);
+  refusedWith(early, 'lyric_sweep', { seed_from: 1, count: 1 }, CREATE);
+  assert.throws(
+    () => sessions.recover(early, 'lyrics'),
+    /NOTHING_TO_RECOVER: This session holds no revision journal yet: no lyric_revise has returned in it\./
+  );
+  // Lyrics the person supplied.
+  const pasted = stopped('edit', held);
+  refusedWith(pasted, 'lyric_revise', { answer: 'another line' }, EDIT);
+  assert.deepEqual(
+    JSON.parse(sessions.recover(pasted, 'lyrics').content[0].text).final_draft,
+    kept
+  );
+  assert.equal(executions, 0, 'nothing ran in a stopped session');
+  // The way on, as each sentence names it: a new session takes the first call.
+  const again = sessions.open('lyrics');
+  const swept = sessions.submit(again.session_id, 'lyrics', 'lyric_sweep', {
+    seed_from: 1,
+    count: 1,
+  });
+  await sessions.wait(swept.operation_id);
+  const supplied = sessions.open('lyrics', { phase: 'edit' });
+  const read = sessions.submit(supplied.session_id, 'lyrics', 'lyric_recover', {
+    draft_text: kept.join('\n'),
+  });
+  await sessions.wait(read.operation_id);
+  assert.equal(executions, 2, 'each new session ran the call its sentence names first');
+});
+
+// ONE OPERATION'S SAVED PROGRESS, NOT THE SESSION. The session here is the
+// running engine's, and the progress its interrupted revision saved is not. So
+// only that operation stops, and the sentence is about the operation: it does
+// not say the session cannot continue, because the session can. The sentence is
+// pinned whole for each kind of session, and each call it names is made. The
+// session holds a suspended run when the operation is cut, so "nothing of it is
+// replayed" is checked on a session that had something to replay: the work
+// that follows starts with no run carried.
+test('saved progress another engine wrote stops the resume, not the session', async (t) => {
+  const STOPPED =
+    "CONTINUATION_MIGRATION_REQUIRED: This operation's saved progress was not written by the lyric engine that is running now, so it cannot resume and nothing of it is replayed. Nothing it holds is lost: its accepted lines are in get_operation's accepted_draft, and lyric_revise with this id as session_id and recover_only: true returns its lines and answers. To go on, pass this id as the session_id:";
+  const CREATE = `${STOPPED} grade the draft you keep with lyric_grade, then call lyric_revise with that draft and new_run: true, using the session_id the grade's receipt returns.`;
+  const EDIT = `${STOPPED} call lyric_revise with the draft you keep, its mandate and new_run: true.`;
+  const saved = checkpoint({ connector_semantic_identity: '0'.repeat(64) });
+  const suspended = { seed: 31, args: { seed: 31, draft: ['original'], state: 'a suspended run' } };
+  for (const [phase, sentence] of [
+    ['create', CREATE],
+    ['edit', EDIT],
+  ]) {
+    const ran = [];
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      execute: async (session, name) => {
+        ran.push(name);
+        // 1: a revision that returns a question, so the session holds a run.
+        if (ran.length === 1)
+          return {
+            session: { ...session, native: { ...session.native, continuation: suspended } },
+            result: lyricResult('a question'),
+          };
+        // 2: the answer's operation saves progress and is cut.
+        if (ran.length === 2) {
+          assert.deepEqual(session.native.continuation, suspended);
+          requestContext().onCheckpoint(saved);
+          throw new Error('lost result');
+        }
+        assert.equal(session.native.continuation, null, 'no run is carried into new work');
+        return { session, result: lyricResult(name) };
+      },
+    });
+    const opened = sessions.open('lyrics', { phase });
+    const asked = sessions.submit(opened.session_id, 'lyrics', 'lyric_revise', { seed: 31 });
+    await sessions.wait(asked.operation_id);
+    const lost = sessions.submit(asked.operation_id, 'lyrics', 'lyric_revise', {
+      answer: 'another line',
+    });
+    await sessions.wait(lost.operation_id);
+    const read = sessions.status(lost.operation_id, 'lyrics');
+    assert.equal(read.status, 'interrupted');
+    assert.equal(read.resumable, false);
+    assert.throws(() => sessions.resume(lost.operation_id, 'lyrics'), { message: sentence });
+    assert.equal(ran.length, 2, 'the refused resume ran nothing');
+    // What the sentence names: the accepted lines, the export, and the way on.
+    assert.deepEqual(read.accepted_draft, ['accepted']);
+    const exported = JSON.parse(sessions.recover(lost.operation_id, 'lyrics').content[0].text);
+    assert.deepEqual(exported.final_draft, ['accepted']);
+    assert.deepEqual(exported.journal.answered, saved.answered);
+    assert.equal(read.session_id, lost.operation_id);
+    let from = lost.operation_id;
+    if (phase === 'create') {
+      const graded = sessions.submit(from, 'lyrics', 'lyric_grade', { seed: 31 });
+      await sessions.wait(graded.operation_id);
+      assert.equal(sessions.status(graded.operation_id, 'lyrics').status, 'completed');
+      // "using the session_id the grade's receipt returns": the id the grade
+      // was sent with has advanced, and is refused.
+      assert.equal(sessions.status(graded.operation_id, 'lyrics').session_id, graded.operation_id);
+      assert.throws(
+        () =>
+          sessions.submit(from, 'lyrics', 'lyric_revise', { new_run: true, draft: ['accepted'] }),
+        /STALE_SESSION: /
+      );
+      from = graded.operation_id;
+    }
+    const again = sessions.submit(from, 'lyrics', 'lyric_revise', {
+      new_run: true,
+      draft: ['accepted'],
+    });
+    await sessions.wait(again.operation_id);
+    assert.equal(sessions.status(again.operation_id, 'lyrics').status, 'completed');
+    assert.deepEqual(
+      ran,
+      phase === 'create'
+        ? ['lyric_revise', 'lyric_revise', 'lyric_grade', 'lyric_revise']
+        : ['lyric_revise', 'lyric_revise', 'lyric_revise']
+    );
+  }
 });
 
 test('retired and unknown ids read as such and name the next step', async (t) => {
