@@ -1203,7 +1203,7 @@ test('the website binds the selected catalog to a creation sweep and edit review
 // THE LINES SENT FOR CHECKING ARE THE LINES THE WRITER TYPED (the owner's
 // ruling of 29 Nov 2026 on the front-door faults). In a conversation about
 // lyrics the visitor supplied, the website's model types the lines it sends to
-// lyric_recover, lyric_check and lyric_revise. A line it changed, swapped,
+// the checking tools, lyric_recover and lyric_check. A line it changed, swapped,
 // repeated or left out was checked as if the visitor had written it. Now the
 // lines sent must be lines the visitor typed, in the order typed with none
 // left out between them, or a song the service already holds for this
@@ -1354,6 +1354,14 @@ test('the website checks lines the visitor typed, however they were spaced or sp
   ran = await runs([[['lyric_check', { lines: held, groups: '1,2' }]]], {
     userText: 'Check the new version.',
     taskFields: { artifact: { text: held.join('\n'), final_draft: held } },
+  });
+  assert.deepEqual(
+    ran.map((r) => r.name),
+    ['lyric_check']
+  );
+  // No line sent and none typed: the tool, not this comparison, answers.
+  ran = await runs([[['lyric_check', { lines: ['', '  '], groups: '1,2' }]]], {
+    userText: '[Chorus]',
   });
   assert.deepEqual(
     ran.map((r) => r.name),

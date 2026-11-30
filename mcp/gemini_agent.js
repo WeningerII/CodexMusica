@@ -1825,6 +1825,8 @@ function typedRowsSent(name, args, form) {
 // they are one, else the 1-based number of the first row that breaks every
 // source's run and whether that row is anywhere in any source.
 export function typedMismatch(sent, sources) {
+  // No line sent: nothing to compare; the tool answers an empty song itself.
+  if (!sent.length) return null;
   let best = 0;
   for (const source of sources)
     for (let start = 0; start < source.length; start++) {
