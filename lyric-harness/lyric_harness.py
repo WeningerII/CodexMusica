@@ -14023,13 +14023,10 @@ def main():
               f"{the_plan['choices']['meter']['chosen_from']}; "
               f"subdivision {the_plan['subdivision']}, "
               f"{the_plan['choices']['bars_per_line']} bar(s) per line")
-        for func, sch in the_plan["choices"]["schemes"].items():
-            note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
-                    else "(a one-line section mandates no pair)" if sch["lines"] == 1
-                    else "(no pair within this section)")
-            print(f"  SCHEME {func}: {sch['lines']} line(s), rgs "
-                  f"{tuple(sch['rgs'])} -- one of {sch['chosen_from']} "
-                  f"{note}")
+        # A section whose scheme its kind's first section already says is
+        # named once after the others (`scheme_rows`, 2026-11-30).
+        for _row in PLN.scheme_rows(the_plan["choices"]["schemes"]):
+            print(_row)
         print(f"  GROUPS : {the_plan['groups']}")
         print(f"  RETURNS: {the_plan['returns'] or '(none)'}")
         # No plan has drawn a density since 2026-10-04 (rhymes tie only line

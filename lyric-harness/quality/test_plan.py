@@ -8911,6 +8911,155 @@ class BoundTableSaysARepeatedRowOnce(unittest.TestCase):
                          out[at + 1 + len(rows)])
 
 
+
+#: A SCHEME row of its own, and one that names sections the same as another.
+_SCHEME_OWN = re.compile(r"  SCHEME (\S+): (.+)")
+_SCHEME_SAME = re.compile(r"  SCHEME (.+): the same as ([A-Z_]+\d+)")
+
+
+def _scheme_long(schemes):
+    """-> {section: its SCHEME row as the `plan` verb printed it before any
+    row was said once}, in plan order."""
+    long = {}
+    for func, sch in schemes.items():
+        note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
+                else "(a one-line section mandates no pair)" if sch["lines"] == 1
+                else "(no pair within this section)")
+        long[func] = (f"  SCHEME {func}: {sch['lines']} line(s), rgs "
+                      f"{tuple(sch['rgs'])} -- one of {sch['chosen_from']} "
+                      f"{note}")
+    return long
+
+
+def _scheme_read(rows):
+    """-> {section: its full SCHEME row}, read back from the printed rows
+    alone: a row that names sections the same as another stands for that
+    one's row with each name in its place. Raises on a row of neither shape
+    or a section named twice."""
+    own, same = {}, []
+    for row in rows:
+        m = _SCHEME_SAME.fullmatch(row)
+        if m:
+            same.append((row, m.group(1), m.group(2)))
+            continue
+        m = _SCHEME_OWN.fullmatch(row)
+        if not m:
+            raise AssertionError(f"a row of neither shape: {row!r}")
+        if m.group(1) in own:
+            raise AssertionError(f"a section named twice: {row!r}")
+        own[m.group(1)] = m.group(2)
+    full = {name: f"  SCHEME {name}: {text}" for name, text in own.items()}
+    for row, names, first in same:
+        for part in names.split(", "):
+            ends = re.fullmatch(r"([A-Z_]+)(\d+)(?: to \1(\d+))?", part)
+            if not ends:
+                raise AssertionError(f"a name the row cannot hold: {part!r}")
+            for n in range(int(ends.group(2)), int(ends.group(3) or ends.group(2)) + 1):
+                name = f"{ends.group(1)}{n}"
+                if name in full:
+                    raise AssertionError(f"a section named twice: {row!r}")
+                full[name] = f"  SCHEME {name}: {own[first]}"
+    return full
+
+
+class SchemeRowsSaidOnce(unittest.TestCase):
+    """2026-11-30 (the owner's ruling on #913: "the header's SCHEME rows said
+    once per kind: yes, same shape as the bound rows"). A section whose
+    SCHEME row says, after its name, what the first section of its kind's
+    says is named in one row after the others ("SCHEME VERSE2 to VERSE50:
+    the same as VERSE1"), only where that row is shorter than the rows it
+    names. Checked on every setting the automatic draw can choose."""
+
+    def test_the_rows_read_back_to_every_sections_full_row(self):
+        said = 0
+        for name, p in _every_setting():
+            with self.subTest(setting=name):
+                schemes = p["choices"]["schemes"]
+                long = _scheme_long(schemes)
+                rows = PLN.scheme_rows(schemes)
+                # Byte for byte, every section's row, and the rows of their
+                # own in plan order.
+                read = _scheme_read(rows)
+                self.assertEqual([read.get(f) for f in long], list(long.values()))
+                self.assertEqual(sorted(read), sorted(long))
+                own = [r for r in rows if not _SCHEME_SAME.fullmatch(r)]
+                self.assertEqual(own, [r for r in long.values() if r in own])
+                said += sum(1 for f in long if long[f] not in rows)
+        # Not vacuous: some settings say a section's scheme once.
+        self.assertGreater(said, 0)
+        print(f"\n  SCHEME rows: {said} sections named, not printed")
+
+    def test_each_row_that_names_sections_is_shorter_than_their_rows(self):
+        rows_checked = 0
+        for name, p in _every_setting():
+            with self.subTest(setting=name):
+                long = _scheme_long(p["choices"]["schemes"])
+                rows = PLN.scheme_rows(p["choices"]["schemes"])
+                for row in rows:
+                    same = _SCHEME_SAME.fullmatch(row)
+                    if same:
+                        # The rows it stands for: every section it names.
+                        first = same.group(2)
+                        stood = [long[f] for f in _scheme_read([long[first], row]) if f != first]
+                        self.assertLess(len(row) + 1, sum(len(r) + 1 for r in stood), row)
+                        rows_checked += 1
+                self.assertLessEqual(sum(len(r) + 1 for r in rows),
+                                     sum(len(r) + 1 for r in long.values()))
+        self.assertGreater(rows_checked, 0)
+        print(f"\n  {rows_checked} SCHEME rows that name sections, each shorter "
+              f"than the rows it names")
+
+    def test_a_scheme_that_differs_from_its_kinds_first_prints_its_own_row(self):
+        seed = 20261130
+        rng = random.Random(seed)
+        folded = [(name, p) for name, p in _every_setting()
+                  if any(_SCHEME_SAME.fullmatch(r) for r in PLN.scheme_rows(p["choices"]["schemes"]))]
+        drawn = sorted(rng.sample(range(len(folded)), min(12, len(folded))))
+        print(f"\n  SCHEME population: seed {seed} drew {drawn} of {len(folded)} "
+              f"settings with a row said once")
+        changed = {"chosen from": 0, "rgs": 0}
+        for k in drawn:
+            name, p = folded[k]
+            rows = PLN.scheme_rows(p["choices"]["schemes"])
+            named = sorted(f for f in _scheme_read(rows)
+                           if _scheme_long(p["choices"]["schemes"])[f] not in rows)
+            func = rng.choice(named)
+            for field in changed:
+                with self.subTest(setting=name, section=func, field=field):
+                    schemes = json.loads(json.dumps(p["choices"]["schemes"]))
+                    if field == "chosen from":
+                        schemes[func]["chosen_from"] = str(schemes[func]["chosen_from"]) + "0"
+                    else:
+                        schemes[func]["rgs"][-1] = max(schemes[func]["rgs"]) + 1
+                    rows = PLN.scheme_rows(schemes)
+                    long = _scheme_long(schemes)
+                    self.assertIn(long[func], rows)
+                    self.assertEqual(_scheme_read(rows), long)
+                    changed[field] += 1
+        print(f"  schemes changed and printed in full: {changed}")
+
+    def test_the_plan_verb_prints_those_rows(self):
+        import subprocess
+        for name, p in _every_setting():
+            rows = PLN.scheme_rows(p["choices"]["schemes"])
+            if "song_form" in p["request"] and any(_SCHEME_SAME.fullmatch(r) for r in rows):
+                break
+        else:
+            self.fail("no setting has a SCHEME row said once")
+        form = p["request"]["song_form"]
+        args = [f"--catalog-form={form['id']}", f"--catalog-variant={form.get('variant', 0)}"]
+        if form.get("counts"):
+            args.append("--catalog-counts=" + json.dumps(form["counts"]))
+        r = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", f"--seed={p['request']['seed']}", *args],
+            capture_output=True, text=True, cwd=os.path.join(HERE, ".."), timeout=560)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        out = r.stdout.split("\n")
+        at = next(i for i, line in enumerate(out) if line.startswith("  SCHEME "))
+        self.assertEqual(out[at:at + len(rows)], rows)
+        self.assertFalse(out[at + len(rows)].startswith("  SCHEME "), out[at + len(rows)])
+        print(f"\n  the plan verb prints the SCHEME rows of {name}")
+
 def _brief_population(seed, catalog_count=60):
     """-> [(name, plan)]: plans of every native form at twelve seeds and of
     `catalog_count` settings the automatic draw can choose (each at the

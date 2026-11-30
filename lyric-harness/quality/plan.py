@@ -2734,6 +2734,34 @@ def bound_share_rows(shares):
                           "    ")
 
 
+
+def scheme_text(sch):
+    """-> what the `plan` verb prints after "SCHEME <section>: " for one
+    section's drawn scheme (`choices["schemes"]`)."""
+    note = ("with a mandated pair" if len(set(sch["rgs"])) < sch["lines"]
+            else "(a one-line section mandates no pair)" if sch["lines"] == 1
+            else "(no pair within this section)")
+    return (f"{sch['lines']} line(s), rgs {tuple(sch['rgs'])} -- one of "
+            f"{sch['chosen_from']} {note}")
+
+
+def scheme_rows(schemes):
+    """-> the SCHEME rows the `plan` verb prints, from `choices["schemes"]`,
+    in plan order.
+
+    SAID ONCE PER KIND (2026-11-30, the owner's ruling on #913: "the
+    header's SCHEME rows said once per kind: yes, same shape as the bound
+    rows"). A section whose scheme row says, after its name, exactly what
+    the first section of its kind's says has no row of its own: one row
+    after the others names every such section and the section it is the
+    same as ("SCHEME VERSE2 to VERSE50: the same as VERSE1"), where that
+    row takes fewer characters than the rows it names (`said_once_rows`).
+    A section that differs keeps its own row."""
+    items = list(schemes.items())
+    return said_once_rows(items, lambda it: it[0], lambda it: scheme_text(it[1]),
+                          lambda it: f"  SCHEME {it[0]}: {scheme_text(it[1])}",
+                          "  SCHEME ")
+
 def said_once_rows(items, name_of, value_of, row_of, indent):
     """-> the rows of a table in which an item whose value is the first
     item's of its kind ("VERSE2" is a VERSE, "VERSE1" its first) has no row
