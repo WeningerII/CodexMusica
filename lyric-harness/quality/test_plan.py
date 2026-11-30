@@ -7549,6 +7549,11 @@ class OnceGeneration(unittest.TestCase):
         forms = [f for f in PLN.PLAN_FORMS
                  if not PLN.FORM_REQUIRES.get(f) and not PLN.FORM_RECURS.get(f)]
         self.assertTrue(blocked and ends and forms)
+        # Premise of "every way this planner can add one": a try states one
+        # wordless row (`_wordless_tried`), so the tries are every way only
+        # while one wordless row may stand at an end. With two, an edge could
+        # take one of each, which no try states; this goes red first.
+        self.assertEqual(len(ends), 1, ends)
         seeds = [rng.randint(1, 9999) for _ in range(4)]
 
         def seed_free(form, wants):
@@ -7665,11 +7670,61 @@ class OnceGeneration(unittest.TestCase):
                         self.assertIn('bounded candidate draws', said)
                         self.assertRegex(said, _EDGE_CLAUSE)
                         self.assertRegex(said, r"stated, this seed (plans$|does not plan either)")
-                        self.assertNotIn('every way this planner can add one', said)
+                        self.assertNotIn('every way this planner can add', said)
             closed += shut
             opened += not shut
         self.assertGreaterEqual(closed, 1)
         self.assertGreaterEqual(opened, 1)
+
+    def test_every_wordless_route_must_close_before_any_draw(self):
+        """2026-11-30 (Refs #913). `_wordless_routes_closed` answers closed
+        only when EVERY try is refused before anything was drawn, whatever the
+        table holds: it makes each try, in order, until one is open. Stub
+        tries stand in for the planner: a refusal marked `before_draw`, one
+        raised after the draw (unmarked), and a try that planned."""
+        def shut(why):
+            exc = PLN.PlanRefused(why)
+            exc.before_draw = True
+            return why, exc
+
+        def after(why):
+            return why, PLN.PlanRefused(why)
+
+        def planned(why):
+            return why, None
+        kinds = {'shut': shut, 'after': after, 'planned': planned}
+        rng = random.Random('wordless-routes-closed')
+        rows = [f for f in G.SECTION_FUNCTIONS if f in PLN.ZERO_LINE_FUNCTIONS]
+        self.assertTrue(rows)
+        seen = {'all shut, several': 0, 'shut, then open': 0}
+        for _ in range(40):
+            routes = [(rng.choice(rows), rng.randint(1, 3))
+                      for _ in range(rng.randint(1, 4))]
+            said = [rng.choice(sorted(kinds)) for _ in routes]
+            options = [(w, [r]) for r, w in routes]
+            made = []
+
+            def attempt(r, w):
+                i = len(made)
+                made.append((r, w))
+                self.assertTrue(PLN._WORDLESS_PROBE.get())
+                return kinds[said[i]](f'try {i}')
+            with self.subTest(routes=routes, said=said):
+                got = PLN._wordless_routes_closed(options, attempt)
+                if all(k == 'shut' for k in said):
+                    self.assertEqual(got, (routes[0][0], routes[0][1], 'try 0'))
+                    self.assertEqual(made, routes)
+                else:
+                    self.assertIsNone(got)
+                    first_open = next(i for i, k in enumerate(said) if k != 'shut')
+                    self.assertEqual(made, routes[:first_open + 1])
+                if len(said) > 1 and all(k == 'shut' for k in said):
+                    seen['all shut, several'] += 1
+                if said[0] == 'shut' and any(k != 'shut' for k in said):
+                    seen['shut, then open'] += 1
+        # Both cases the rule rests on were drawn: a first try closed and a
+        # later one open, and every one of several closed.
+        self.assertTrue(all(seen.values()), seen)
 
     def test_a_wordless_try_refused_after_its_draw_leaves_the_route_open(self):
         """2026-11-30 (Refs #913). A plain PlanRefused is also raised after the

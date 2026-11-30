@@ -5624,6 +5624,8 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
                         + f" is refused before any draw: with "
                         f"sections.{_row}={_w} stated, {_why}")
         except PlanRefused as exc:
+            # No SeedRefused is raised inside this block today; the check is
+            # a defence, so that a seed's refusal can never read as seed-free.
             if not isinstance(exc, SeedRefused):
                 exc.before_draw = True
             raise
