@@ -6716,6 +6716,26 @@ def _dictionary_words():
                        and 4 <= len(ln.split()[0]) <= 8})
 
 
+#: The edge clause `_wordless_edges` writes, for one wordless section or two.
+_EDGE_CLAUSE = (r"only if (a wordless section the counts do not deal opens or "
+                r"closes|wordless sections the counts do not deal open and "
+                r"close) the song")
+
+
+class _NoDraw(random.Random):
+    """A random source that fails the moment anything is drawn from it:
+    seeding is allowed, drawing is not (2026-11-30; Refs #913)."""
+
+    def seed(self, a=None, version=2):
+        self._seed_given = a
+
+    def random(self):
+        raise AssertionError('a value was drawn')
+
+    def getrandbits(self, k):
+        raise AssertionError('a value was drawn')
+
+
 class OnceGeneration(unittest.TestCase):
     """STAGE 4 (owner's rulings, 16 Nov 2026). Only intro, outro and coda are
     dealt at most once, because the section table says so; any other row may
@@ -7311,37 +7331,97 @@ class OnceGeneration(unittest.TestCase):
                 and f not in PLN.ZERO_LINE_FUNCTIONS]
         self.assertTrue(rows)
         real_tried = PLN._wordless_tried
+        real_closed = PLN._wordless_routes_closed
         named = 0
         for row in rows:
-            calls = {'tried': 0, 'request_tries': 0}
+            calls = {'tried': 0, 'request_tries': 0,
+                     'up_front': 0, 'up_front_tries': 0, 'up_front_due': 0,
+                     'inside': 0, 'nested': 0}
+
+            def inside(fn):
+                # While a try plans, no try may start (never deeper).
+                def run(r, w):
+                    calls['inside'] += 1
+                    try:
+                        return fn(r, w)
+                    finally:
+                        calls['inside'] -= 1
+                run.__name__ = fn.__name__
+                return run
+
+            def closed(options, attempt):
+                if calls['inside']:
+                    calls['nested'] += 1
+                # REPINNED 2026-11-30 (Refs #913): the request's routes are
+                # also tried up front (`_wordless_routes_closed`), each once,
+                # in table order, until the first that is not refused before
+                # any draw.
+                calls['up_front'] += 1
+                calls['memo'] = PLN._EDGE_VERDICTS.get()
+                routes = [(r, w) for w, rs in options for r in rs]
+                seen = []
+
+                def counted(r, w):
+                    calls['up_front_tries'] += 1
+                    why, exc = inside(attempt)(r, w)
+                    seen.append(exc is not None
+                                and getattr(exc, 'before_draw', False))
+                    return why, exc
+                got = real_closed(options, counted)
+                calls['up_front_due'] += (len(routes) if all(seen)
+                                          else seen.index(False) + 1)
+                return got
 
             def tried(options, attempt):
                 calls['tried'] += 1
+                if calls['inside']:
+                    calls['nested'] += 1
                 if attempt.__name__ != 'attempt':
                     # A candidate's own clause (`_with`), not the request's.
-                    return real_tried(options, attempt)
+                    return real_tried(options, inside(attempt))
 
                 def counted(r, w):
                     calls['request_tries'] += 1
-                    return attempt(r, w)
+                    return inside(attempt)(r, w)
                 counted.__name__ = attempt.__name__
                 return real_tried(options, counted)
 
             kw = dict(lines=2, wants=[f'sections.{row}=1'])
             with self.subTest(row=row), \
-                    patch.object(PLN, '_wordless_tried', tried):
+                    patch.object(PLN, '_wordless_tried', tried), \
+                    patch.object(PLN, '_wordless_routes_closed', closed):
                 try:
                     make_plan(1, **kw)
+                    self.assertEqual(calls['nested'], 0, calls)
                     continue
                 except PLN.PlanRefused as exc:
                     text = str(exc)
+                self.assertEqual(calls['nested'], 0, calls)
                 if 'only if a wordless section' not in text \
                         and 'only if wordless sections' not in text:
                     continue
                 named += 1
-                # One inner plan per row and count the request's text names.
-                self.assertEqual(calls['request_tries'], 1, calls)
-                calls.update(tried=0, request_tries=0)
+                # REPINNED 2026-11-30 (Refs #913). ~~One inner plan per row
+                # and count the request's text names.~~ The routes are now
+                # also tried up front, so the request plans more than once.
+                # Exactly: up front, each route once, in table order, up to
+                # and including the first not refused before any draw, once
+                # per request. A request refused there plans nothing more;
+                # one that misses tries again once per row and count its text
+                # names.
+                # Once per set of arguments the planner is called with, not
+                # once per candidate draw (`_EDGE_VERDICTS`): every check
+                # adds a verdict the memo did not hold.
+                self.assertEqual(calls['up_front'], len(calls.get('memo') or ()),
+                                 calls)
+                self.assertEqual(calls['up_front_tries'],
+                                 calls['up_front_due'], calls)
+                if 'every way this planner can add' in text:
+                    self.assertEqual(calls['request_tries'], 0, calls)
+                else:
+                    self.assertEqual(calls['request_tries'], 1, calls)
+                calls.update(tried=0, request_tries=0, up_front=0,
+                             up_front_tries=0, up_front_due=0)
                 token = PLN._WORDLESS_PROBE.set(True)
                 try:
                     with self.assertRaises(PLN.PlanRefused) as inner:
@@ -7349,6 +7429,7 @@ class OnceGeneration(unittest.TestCase):
                 finally:
                     PLN._WORDLESS_PROBE.reset(token)
                 self.assertEqual(calls['tried'], 0, calls)
+                self.assertEqual(calls['up_front'], 0, calls)
                 self.assertNotIn('only if a wordless section',
                                  str(inner.exception))
                 self.assertNotIn('only if wordless sections',
@@ -7403,7 +7484,16 @@ class OnceGeneration(unittest.TestCase):
                 continue
             except PLN.PlanRefused as exc:
                 said = str(exc).split('; outcomes=', 1)[0]
+                closed = getattr(exc, 'before_draw', False)
             with self.subTest(form=form, wants=wants, seed=seed, said=said):
+                # REPINNED 2026-11-30 (Refs #913): ~~every such request
+                # missed~~. One whose every wordless route is refused before
+                # any draw is now refused up front, which
+                # test_a_request_every_wordless_edge_closes_is_refused_up_front
+                # covers; it is no miss, so it is not counted as one here.
+                if closed and 'bounded candidate draws' not in said:
+                    self.assertIn('every way this planner can add', said)
+                    continue
                 self.assertIn('bounded candidate draws', said)
                 misses += 1
                 self.assertIn(f'the counts fit at most {cap} lines only if ', said)
@@ -7471,6 +7561,243 @@ class OnceGeneration(unittest.TestCase):
                     'a declaration named here, or declare the shape by '
                     'hand.'), said)
                 self.assertNotIn('wordless', said)
+
+    _EDGE_REQUESTS = None
+
+    def _wordless_edge_requests(self):
+        """-> [(form, wants, closed, seeds)] for every row of the table, sung
+        or wordless, that may stand at neither end of a song (`_can_stand`,
+        read from its own placement fields), stated alone at 1 to `cap` copies,
+        `cap` the form's fewest lines and one more, in every form that
+        deals no sung row of its own. `closed` is read from outside the
+        planner: the request with every wordless row that may stand at an
+        end stated 0 times is refused at every drawn seed with one first
+        line, and no request with one of them stated once or twice plans at
+        any drawn seed. A request refused at every seed by an older proof,
+        whose text never reaches the edge clause, is left out. Every other
+        closed request is kept; an open one is kept only when it misses at
+        every drawn seed, since one that plans has no miss to read."""
+        if OnceGeneration._EDGE_REQUESTS is not None:
+            return OnceGeneration._EDGE_REQUESTS
+        rng = random.Random('wordless-edge-proof')
+        SF = G.SECTION_FUNCTIONS
+        quiet = [f for f in SF if f in PLN.ZERO_LINE_FUNCTIONS]
+        ends = [f for f in quiet if PLN._can_stand(SF[f], 'first', 2)
+                or PLN._can_stand(SF[f], 'last', 2)]
+        # Every row that may stand at neither end, sung or wordless.
+        blocked = [f for f in SF if f not in ends
+                   and not PLN._can_stand(SF[f], 'first', 2)
+                   and not PLN._can_stand(SF[f], 'last', 2)]
+        forms = [f for f in PLN.PLAN_FORMS
+                 if not PLN.FORM_REQUIRES.get(f) and not PLN.FORM_RECURS.get(f)]
+        self.assertTrue(blocked and ends and forms)
+        # Premise of "every way this planner can add one": a try states one
+        # wordless row (`_wordless_tried`), so the tries are every way only
+        # while one wordless row may stand at an end. With two, an edge could
+        # take one of each, which no try states; this goes red first.
+        self.assertEqual(len(ends), 1, ends)
+        seeds = [rng.randint(1, 9999) for _ in range(4)]
+
+        def seed_free(form, wants):
+            said = set()
+            for s in seeds:
+                try:
+                    make_plan(s, form=form, wants=wants)
+                    return False
+                except PLN.SeedRefused:
+                    return False
+                except PLN.PlanRefused as exc:
+                    first = str(exc).split('\n', 1)[0]
+                    if 'bounded candidate draws' in first:
+                        return False
+                    said.add(first)
+            return len(said) == 1
+
+        def never_plans(form, wants):
+            for s in seeds:
+                try:
+                    make_plan(s, form=form, wants=wants)
+                    return False
+                except PLN.PlanRefused:
+                    pass
+            return True
+
+        def edge_free_refusal(form, wants):
+            said = set()
+            for s in seeds:
+                try:
+                    make_plan(s, form=form, wants=wants)
+                    return False
+                except PLN.PlanRefused as exc:
+                    said.add(str(exc).split('\n', 1)[0])
+            return len(said) == 1 and not any(
+                'only if a wordless section' in t
+                or 'only if wordless sections' in t
+                or 'bounded candidate draws' in t for t in said)
+
+        def misses(form, wants, seed):
+            try:
+                make_plan(seed, form=form, wants=wants)
+            except PLN.PlanRefused as exc:
+                return 'bounded candidate draws' in str(exc).split('\n', 1)[0]
+            return False
+
+        got = []
+        for form in forms:
+            lo = min(PLN.fillable_line_counts(form))
+            for w in blocked:
+                for cap in (lo, lo + 1):
+                    for k in range(1, cap + 1):
+                        wants = [f'sections.{w}={k}', f'lines<={cap}']
+                        if edge_free_refusal(form, wants):
+                            continue
+                        closed = seed_free(form, wants + [
+                            f'sections.{e}=0' for e in ends]) and all(
+                            never_plans(form, wants + [f'sections.{e}={c}'])
+                            for e in ends for c in (1, 2))
+                        if closed or all(misses(form, wants, s) for s in seeds):
+                            got.append((form, wants, closed, seeds))
+        OnceGeneration._EDGE_REQUESTS = got
+        return got
+
+    def test_a_request_every_wordless_edge_closes_is_refused_up_front(self):
+        """2026-11-30 (the owner's standing rule that a refusal or a miss says
+        what is true; Refs #913). When the counts fit only with a wordless
+        section at an edge they do not deal, the miss tries the request again
+        with each such row stated. When every one of those requests is
+        refused before anything is drawn, no seed reaches a plan: the request
+        is refused up front, in the planner's own words for its limit ("can't
+        be planned", never "can't be met", since the counts fit a pattern this
+        planner does not build), and names no seed. Until this, it missed on
+        every draw and named the seed. A request with a try that plans keeps
+        its miss, and the miss still says which row to state."""
+        closed = opened = 0
+        for form, wants, shut, seeds in self._wordless_edge_requests():
+            for seed in seeds:
+                with self.subTest(form=form, wants=wants, seed=seed, closed=shut):
+                    with self.assertRaises(PLN.PlanRefused) as raised:
+                        make_plan(seed, form=form, wants=wants)
+                    said = str(raised.exception).split('; outcomes=', 1)[0]
+                    if shut:
+                        self.assertTrue(said.startswith(
+                            f"{wants[0]} can't be planned: the counts fit "), said)
+                        self.assertNotIsInstance(raised.exception, PLN.SeedRefused)
+                        self.assertTrue(getattr(raised.exception, 'before_draw', False))
+                        self.assertRegex(said, _EDGE_CLAUSE)
+                        self.assertRegex(said, r", and every way this planner can add "
+                                               r"(one|them) is refused before any draw: "
+                                               r"with sections\.")
+                        self.assertNotIn("can't be met", said)
+                        self.assertNotIn('bounded candidate draws', said)
+                        self.assertNotIn('seed', said)
+                        # By construction, not by measurement: with the
+                        # length given as `lines`, the same request is refused
+                        # with a random source that fails the moment anything
+                        # is drawn from it. (Stated as a `lines<=` want, the
+                        # seed's own plan without the wants is drawn first, as
+                        # for every request with wants, and set aside when it
+                        # misses them; the refusal reads nothing it drew.)
+                        cap = int(wants[1].split('<=')[1])
+                        with patch.object(PLN.random, 'Random', _NoDraw):
+                            with self.assertRaises(PLN.PlanRefused) as exact:
+                                make_plan(seed, form=form, wants=wants[:1],
+                                          lines=cap)
+                        said_exact = str(exact.exception)
+                        self.assertTrue(said_exact.startswith(
+                            f"{wants[0]} can't be planned: the counts fit "),
+                            said_exact)
+                        self.assertIn("every way this planner can add", said_exact)
+                        self.assertTrue(getattr(exact.exception, 'before_draw', False))
+                    else:
+                        self.assertIn('bounded candidate draws', said)
+                        self.assertRegex(said, _EDGE_CLAUSE)
+                        self.assertRegex(said, r"stated, this seed (plans$|does not plan either)")
+                        self.assertNotIn('every way this planner can add', said)
+            closed += shut
+            opened += not shut
+        self.assertGreaterEqual(closed, 1)
+        self.assertGreaterEqual(opened, 1)
+
+    def test_every_wordless_route_must_close_before_any_draw(self):
+        """2026-11-30 (Refs #913). `_wordless_routes_closed` answers closed
+        only when EVERY try is refused before anything was drawn, whatever the
+        table holds: it makes each try, in order, until one is open. Stub
+        tries stand in for the planner: a refusal marked `before_draw`, one
+        raised after the draw (unmarked), and a try that planned."""
+        def shut(why):
+            exc = PLN.PlanRefused(why)
+            exc.before_draw = True
+            return why, exc
+
+        def after(why):
+            return why, PLN.PlanRefused(why)
+
+        def planned(why):
+            return why, None
+        kinds = {'shut': shut, 'after': after, 'planned': planned}
+        rng = random.Random('wordless-routes-closed')
+        rows = [f for f in G.SECTION_FUNCTIONS if f in PLN.ZERO_LINE_FUNCTIONS]
+        self.assertTrue(rows)
+        seen = {'all shut, several': 0, 'shut, then open': 0}
+        for _ in range(40):
+            routes = [(rng.choice(rows), rng.randint(1, 3))
+                      for _ in range(rng.randint(1, 4))]
+            said = [rng.choice(sorted(kinds)) for _ in routes]
+            options = [(w, [r]) for r, w in routes]
+            made = []
+
+            def attempt(r, w):
+                i = len(made)
+                made.append((r, w))
+                self.assertTrue(PLN._WORDLESS_PROBE.get())
+                return kinds[said[i]](f'try {i}')
+            with self.subTest(routes=routes, said=said):
+                got = PLN._wordless_routes_closed(options, attempt)
+                if all(k == 'shut' for k in said):
+                    self.assertEqual(got, (routes[0][0], routes[0][1], 'try 0'))
+                    self.assertEqual(made, routes)
+                else:
+                    self.assertIsNone(got)
+                    first_open = next(i for i, k in enumerate(said) if k != 'shut')
+                    self.assertEqual(made, routes[:first_open + 1])
+                if len(said) > 1 and all(k == 'shut' for k in said):
+                    seen['all shut, several'] += 1
+                if said[0] == 'shut' and any(k != 'shut' for k in said):
+                    seen['shut, then open'] += 1
+        # Both cases the rule rests on were drawn: a first try closed and a
+        # later one open, and every one of several closed.
+        self.assertTrue(all(seen.values()), seen)
+
+    def test_a_wordless_try_refused_after_its_draw_leaves_the_route_open(self):
+        """2026-11-30 (Refs #913). A plain PlanRefused is also raised after the
+        pattern draw, where what the seed drew decides it, so a try refused
+        there is a seed's outcome and leaves the route open: the request is
+        not refused up front. Made here by refusing every wordless try at
+        the end of its plan (`writer_brief`), on the requests whose tries
+        plan; each still misses with the miss text, and none is refused
+        up front."""
+        real = PLN.writer_brief
+
+        def late(plan):
+            if PLN._WORDLESS_PROBE.get():
+                raise PLN.PlanRefused('refused after the draw')
+            return real(plan)
+
+        opened = [(f, w, s) for f, w, shut, s in self._wordless_edge_requests()
+                  if not shut]
+        self.assertTrue(opened)
+        with patch.object(PLN, 'writer_brief', late):
+            for form, wants, seeds in opened:
+                for seed in seeds:
+                    with self.subTest(form=form, wants=wants, seed=seed):
+                        with self.assertRaises(PLN.PlanRefused) as raised:
+                            make_plan(seed, form=form, wants=wants)
+                        said = str(raised.exception)
+                        self.assertIn('bounded candidate draws', said)
+                        self.assertIn('this seed does not plan either: '
+                                      'refused after the draw', said)
+                        self.assertFalse(getattr(raised.exception,
+                                                 'before_draw', False))
 
     def test_wordless_sections_past_the_line_bound_are_named(self):
         """2026-11-18, stage 4 fix round. The pattern ceiling counts every
