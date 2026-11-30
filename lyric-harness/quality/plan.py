@@ -163,6 +163,7 @@ import random
 import re
 from fractions import Fraction
 import contextvars
+import inspect
 from functools import lru_cache
 from itertools import accumulate
 
@@ -3833,6 +3834,16 @@ def _wordless_edges(policy, form, most_lines, per_section, exact):
 #: never plans again itself (2026-11-18, stage 4 fix round; R2).
 _WORDLESS_PROBE = contextvars.ContextVar("wordless_probe", default=False)
 
+#: ONE UP-FRONT VERDICT PER REQUEST (2026-11-30; Refs #913). The up-front
+#: wordless-edge check in `_make_plan_candidate` reads only refusals raised
+#: before anything is drawn, so its verdict is the same at every candidate
+#: seed of one request. `make_plan` opens this dict for the length of one
+#: call, and the check keys it by every argument the candidate receives but
+#: its seed (`_CANDIDATE_KEY`), so a request's candidate draws make the check
+#: once, not once each. None outside a `make_plan` call: the check then runs
+#: unmemoized.
+_EDGE_VERDICTS = contextvars.ContextVar("edge_verdicts", default=None)
+
 
 def _wordless_tried(options, attempt):
     """-> the clause that says which wordless row, once stated, lets this
@@ -3860,6 +3871,32 @@ def _wordless_tried(options, attempt):
     row, w, why = first
     return (f"with sections.{row}={w} stated, this seed does not plan "
             f"either: {why}")
+
+
+def _wordless_routes_closed(options, attempt):
+    """-> (row, w, why) of the first try when EVERY try `_wordless_tried`
+    would make is refused before anything was drawn, else None (2026-11-30;
+    Refs #913). `options` is `_wordless_edges`'; `attempt(row, w)` is the
+    same try the miss makes, answering (why, exc): `exc` the PlanRefused
+    that refused it, or None when it planned or only missed the sweep.
+
+    A try is closed only when its refusal carries `before_draw`, which only
+    the stated-counts proofs of `_make_plan_candidate` set: a PlanRefused
+    raised after the pattern draw is a seed's outcome, whatever its class,
+    and leaves the route open."""
+    first = None
+    for w, rows in options:
+        for row in rows:
+            token = _WORDLESS_PROBE.set(True)
+            try:
+                why, exc = attempt(row, w)
+            finally:
+                _WORDLESS_PROBE.reset(token)
+            if exc is None or not getattr(exc, "before_draw", False):
+                return None
+            if first is None:
+                first = (row, w, why)
+    return first
 
 
 def _count_length_proof(policy, form, most_lines, per_section, exact):
@@ -5014,6 +5051,14 @@ def make_plan(seed, form=None, lines=None, relation=None,
     feasible draw directly. Remaining predicates reject complete candidates.
     Candidate seeds and every rejection are disclosed; no candidates are ranked.
     """
+    if _EDGE_VERDICTS.get() is None:
+        # One dict for this call and the plans it makes, gone when it ends.
+        _call = dict(locals())
+        token = _EDGE_VERDICTS.set({})
+        try:
+            return make_plan(**_call)
+        finally:
+            _EDGE_VERDICTS.reset(token)
     if seed is None:
         raise PlanRefused("a plan needs an explicit integer `seed`, given to "
                           "lyric_plan or lyric_grade")
@@ -5266,6 +5311,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     is exactly the inference `TITLE_UNDECLARED` exists to refuse, so `None`
     stays `""` and the finding stays.
     """
+    _called = dict(locals())
     if seed is None:
         raise PlanRefused(
             "a plan needs a `seed`, given to lyric_plan or lyric_grade — "
@@ -5444,81 +5490,143 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     # STATED COUNTS ARE BUILT, NOT FILTERED FOR (stage 4). The proofs run
     # first and name what cannot fit; the length is then drawn only from
     # totals that carry the sung sections the counts need.
+    def _wordless_try(row, w):
+        """-> (why, exc) for this request planned with `sections.<row>=w`
+        added to the counts it was asked for: `why` is "" when it plans,
+        else why not; `exc` is the PlanRefused that refused it, or None.
+        The miss's `_wordless_tried` reads `why`; the proof below reads
+        `exc` (`_wordless_routes_closed`)."""
+        extra = [(f"sections.{row}", "=", str(w))]
+        asked = list(_recurrence_wants if _recurrence_wants is not None
+                     else _wants)
+        held = list(_wants) + (
+            extra if any(n.startswith("sections") for n, _o, _v
+                         in _wants) else [])
+        try:
+            p = _make_plan_candidate(
+                seed, form=form, lines=lines, relation=relation,
+                functions=functions, title=title,
+                narrative=narrative, _wants=held, melody=melody,
+                relations=relations, _recurrence_wants=asked + extra)
+        except PlanRefused as exc:
+            return (str(exc).split("\n", 1)[0]
+                    .split("; outcomes=", 1)[0].rstrip(".")), exc
+        missed = [n + o + v for n, o, v in held + asked + extra
+                  if not sweep_holds(p, (n, o, v))]
+        return ("the plan misses " + "; ".join(missed) if missed else ""), None
+
     if recurrence.stated and song_form is None:
-        # The bound the proof reads, kept for a miss's text (2026-11-18,
-        # stage 4 fix round): `_wordless_edges` reads the same one.
-        _most = lines if lines is not None else max(_GRADEABLE)
-        _sung_min, _pair = _count_length_proof(
-            recurrence, form, _most, _min_section, exact=lines is not None)
-        _GRADEABLE = {k for k in _GRADEABLE
-                      if k >= _sung_min * _min_section + _pair}
-        # FIXED SUNG SECTIONS, FIXED ARITHMETIC: when no further sung
-        # section fits, the lengths must share the total kind by kind.
-        _why_not = {k: _fixed_lengths_proof(recurrence, form, k, _min_section)
-                    for k in ([lines] if lines is not None else _GRADEABLE)}
-        _fits = {k for k, why in _why_not.items() if not why}
-        if not _fits:
-            raise PlanRefused(
-                _why_not[lines] if lines is not None else
-                _why_not[max(_GRADEABLE)].rsplit(", and ", 1)[0]
-                + ", and no length the line bounds allow can be shared that way")
-        if lines is None:
-            _GRADEABLE = _fits
-        # NO PATTERN AT THE LONGEST LENGTH, NONE AT ALL: the cell grammar
-        # can carry the counts at a total only if it can at the longest
-        # total the bounds allow (more lines bound fewer patterns out).
-        _top = lines if lines is not None else max(_GRADEABLE)
-        _cells_r = _CELLS if roster is None else tuple(
-            c for c in _CELLS if all(f in roster for f in c))
-        _ends_r = ((None,) + tuple(f for f in _edges()[0]
-                                   if roster is None or f in roster),
-                   (None,) + tuple(f for f in _edges()[1]
-                                   if roster is None or f in roster))
-        if _cells_r and _built_min_cells(
-                recurrence, form, _cells_r, *_ends_r,
-                _top, _top // _min_section) is None:
-            # WORDLESS SECTIONS PAST THE LINE BOUND (2026-11-18, stage 4 fix
-            # round). The ceiling above counts every section against the
-            # lines, a wordless one too, and it stays. ~~It was always "can't
-            # be met"~~: `sections.solo=3; lines<=2` fits three solos and a
-            # sung section of 2 lines. When the same search finds a pattern
-            # once there is room for the wordless sections the counts deal
-            # and one at each edge, with the sung sections still held to the
-            # lines, the wordless sections are what overflow, and the
-            # refusal says that. Otherwise it is unchanged.
-            _quiet = sum(lo for f, (lo, hi) in
-                         _folded_rows(recurrence, form).items()
-                         if f in ZERO_LINE_FUNCTIONS)
-            try:
-                _over = _built_min_cells(
-                    recurrence, form, _cells_r, *_ends_r,
-                    min(ENVELOPE["sections"][1],
-                        _top // _min_section + _quiet + 2),
-                    _top // _min_section) is not None
-            except CountSearchPastBound:
-                _over = False
-            if _over:
+        # RAISED BEFORE ANYTHING WAS DRAWN (2026-11-30; Refs #913): every
+        # refusal of this block, and only of this block, carries
+        # `before_draw`, which `_wordless_routes_closed` reads. The catalog
+        # song-form branch after it draws with `rng` and is not marked.
+        try:
+            # The bound the proof reads, kept for a miss's text (2026-11-18,
+            # stage 4 fix round): `_wordless_edges` reads the same one.
+            _most = lines if lines is not None else max(_GRADEABLE)
+            _sung_min, _pair = _count_length_proof(
+                recurrence, form, _most, _min_section, exact=lines is not None)
+            _GRADEABLE = {k for k in _GRADEABLE
+                          if k >= _sung_min * _min_section + _pair}
+            # FIXED SUNG SECTIONS, FIXED ARITHMETIC: when no further sung
+            # section fits, the lengths must share the total kind by kind.
+            _why_not = {k: _fixed_lengths_proof(recurrence, form, k, _min_section)
+                        for k in ([lines] if lines is not None else _GRADEABLE)}
+            _fits = {k for k, why in _why_not.items() if not why}
+            if not _fits:
                 raise PlanRefused(
-                    f"{recurrence['requested']} can't be planned: this "
-                    f"planner counts wordless sections against the line "
-                    f"bound, so no section pattern it builds carries these "
-                    f"counts in a song of "
+                    _why_not[lines] if lines is not None else
+                    _why_not[max(_GRADEABLE)].rsplit(", and ", 1)[0]
+                    + ", and no length the line bounds allow can be shared that way")
+            if lines is None:
+                _GRADEABLE = _fits
+            # NO PATTERN AT THE LONGEST LENGTH, NONE AT ALL: the cell grammar
+            # can carry the counts at a total only if it can at the longest
+            # total the bounds allow (more lines bound fewer patterns out).
+            _top = lines if lines is not None else max(_GRADEABLE)
+            _cells_r = _CELLS if roster is None else tuple(
+                c for c in _CELLS if all(f in roster for f in c))
+            _ends_r = ((None,) + tuple(f for f in _edges()[0]
+                                       if roster is None or f in roster),
+                       (None,) + tuple(f for f in _edges()[1]
+                                       if roster is None or f in roster))
+            if _cells_r and _built_min_cells(
+                    recurrence, form, _cells_r, *_ends_r,
+                    _top, _top // _min_section) is None:
+                # WORDLESS SECTIONS PAST THE LINE BOUND (2026-11-18, stage 4 fix
+                # round). The ceiling above counts every section against the
+                # lines, a wordless one too, and it stays. ~~It was always "can't
+                # be met"~~: `sections.solo=3; lines<=2` fits three solos and a
+                # sung section of 2 lines. When the same search finds a pattern
+                # once there is room for the wordless sections the counts deal
+                # and one at each edge, with the sung sections still held to the
+                # lines, the wordless sections are what overflow, and the
+                # refusal says that. Otherwise it is unchanged.
+                _quiet = sum(lo for f, (lo, hi) in
+                             _folded_rows(recurrence, form).items()
+                             if f in ZERO_LINE_FUNCTIONS)
+                try:
+                    _over = _built_min_cells(
+                        recurrence, form, _cells_r, *_ends_r,
+                        min(ENVELOPE["sections"][1],
+                            _top // _min_section + _quiet + 2),
+                        _top // _min_section) is not None
+                except CountSearchPastBound:
+                    _over = False
+                if _over:
+                    raise PlanRefused(
+                        f"{recurrence['requested']} can't be planned: this "
+                        f"planner counts wordless sections against the line "
+                        f"bound, so no section pattern it builds carries these "
+                        f"counts in a song of "
+                        + ("" if lines is not None else "at most ")
+                        + f"{_top} lines, at {_min_section} line(s) or more per "
+                        f"sung section"
+                        + (f", under the declared roster {sorted(roster)}"
+                           if roster else "")
+                        + "; every pattern that carries them holds more sections "
+                        "than the song has lines, which only wordless sections "
+                        "make possible")
+                raise PlanRefused(
+                    f"{recurrence['requested']} can't be met: no section pattern "
+                    f"the planner builds carries these counts in a song of "
                     + ("" if lines is not None else "at most ")
-                    + f"{_top} lines, at {_min_section} line(s) or more per "
-                    f"sung section"
+                    + f"{_top} lines, at {_min_section} line(s) or more per sung "
+                    f"section"
                     + (f", under the declared roster {sorted(roster)}"
-                       if roster else "")
-                    + "; every pattern that carries them holds more sections "
-                    "than the song has lines, which only wordless sections "
-                    "make possible")
-            raise PlanRefused(
-                f"{recurrence['requested']} can't be met: no section pattern "
-                f"the planner builds carries these counts in a song of "
-                + ("" if lines is not None else "at most ")
-                + f"{_top} lines, at {_min_section} line(s) or more per sung "
-                f"section"
-                + (f", under the declared roster {sorted(roster)}"
-                   if roster else ""))
+                       if roster else ""))
+            # EVERY WAY TO ADD A WORDLESS EDGE IS CLOSED BEFORE ANY DRAW
+            # (2026-11-30; Refs #913). When the counts fit only with a wordless
+            # section at an edge they do not deal (`_wordless_edges`), the miss
+            # below tries the request again with each such row stated. When
+            # every one of those tries is refused here, before anything was
+            # drawn, no seed reaches a plan, and the request is refused now
+            # instead of missing on every draw and naming the seed.
+            if not _WORDLESS_PROBE.get():
+                _verdicts = _EDGE_VERDICTS.get()
+                _key = repr(tuple((p, _called[p]) for p in _CANDIDATE_KEY))
+                if _verdicts is not None and _key in _verdicts:
+                    _edge0, _closed = _verdicts[_key]
+                else:
+                    _edge0 = _wordless_edges(recurrence, form, _most,
+                                             _min_section, lines is not None)
+                    _closed = (_wordless_routes_closed(_edge0[1], _wordless_try)
+                               if _edge0 else None)
+                    if _verdicts is not None:
+                        _verdicts[_key] = (_edge0, _closed)
+                if _closed:
+                    _row, _w, _why = _closed
+                    raise PlanRefused(
+                        f"{recurrence['requested']} can't be planned: "
+                        f"{_edge0[0]}, and every way this planner can add "
+                        + ("them" if "wordless sections" in _edge0[0]
+                           else "one")
+                        + f" is refused before any draw: with "
+                        f"sections.{_row}={_w} stated, {_why}")
+        except PlanRefused as exc:
+            if not isinstance(exc, SeedRefused):
+                exc.before_draw = True
+            raise
     _max_sections = min([ENVELOPE["sections"][1]] + [int(v) for n, op, v in _wants
                              if n == "sections" and op in ("<=", "=")])
     # No group-size limit unless the writer declares one (`group<=N`).
@@ -5896,24 +6004,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             def _with(row, w):
                 """-> "" when this seed plans with `sections.<row>=w` added
                 to the counts it was asked for, else that try's refusal."""
-                extra = [(f"sections.{row}", "=", str(w))]
-                asked = list(_recurrence_wants if _recurrence_wants is not None
-                             else _wants)
-                held = list(_wants) + (
-                    extra if any(n.startswith("sections") for n, _o, _v
-                                 in _wants) else [])
-                try:
-                    p = _make_plan_candidate(
-                        seed, form=form, lines=lines, relation=relation,
-                        functions=functions, title=title,
-                        narrative=narrative, _wants=held, melody=melody,
-                        relations=relations, _recurrence_wants=asked + extra)
-                except PlanRefused as exc:
-                    return (str(exc).split("\n", 1)[0]
-                            .split("; outcomes=", 1)[0].rstrip("."))
-                missed = [n + o + v for n, o, v in held + asked + extra
-                          if not sweep_holds(p, (n, o, v))]
-                return "the plan misses " + "; ".join(missed) if missed else ""
+                return _wordless_try(row, w)[0]
             _edge_text = _edge[0] + ", and " + _wordless_tried(_edge[1], _with)
         _miss = SeedRefused(
             "500 seeded draws found no plan for "
@@ -6836,6 +6927,12 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             raise PlanRefused(str(exc)) from exc
     plan["writer_brief"] = writer_brief(plan)
     return plan
+
+
+#: Every argument `_make_plan_candidate` receives but its seed, read from its
+#: signature so a parameter added later is in the key (`_EDGE_VERDICTS`).
+_CANDIDATE_KEY = tuple(p for p in inspect.signature(
+    _make_plan_candidate).parameters if p != "seed")
 
 
 def fill_plan(plan, lines):
