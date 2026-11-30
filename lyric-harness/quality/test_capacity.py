@@ -524,16 +524,22 @@ def test_the_relation_is_a_coordinate():
     # merge. RHYME ~~(12387, 8131, 399, 1)~~, ASSONANCE ~~(15, 0, 5269,
     # 2382)~~, RIME_RICHE ~~(37462, 35471, 7, 1)~~. CONSONANCE and
     # PROMOTED_RHYME do not move (neither keys the vowel).
+    # REPINNED (the marked-letter fold): a word written with a mark on a
+    # letter now reads through its plain spelling, so the population grows
+    # 39,969 -> 40,107 and every partition moves with it. RHYME ~~(12381,
+    # 8130, 399, 1)~~, ASSONANCE ~~(18, 0, 5052, 2279)~~, CONSONANCE ~~(3527,
+    # 1905, 2002, 1)~~, RIME_RICHE ~~(37459, 35466, 7, 1)~~, PROMOTED_RHYME
+    # ~~(331, 116, 3541, 3)~~.
     for rel, want in (
-            ("RHYME", (12381, 8130, 399, 1)),
-            ("ASSONANCE", (18, 0, 5052, 2279)),
-            ("CONSONANCE", (3527, 1905, 2002, 1)),
-            ("RIME_RICHE", (37459, 35466, 7, 1)),
+            ("RHYME", (12384, 8118, 399, 1)),
+            ("ASSONANCE", (18, 0, 5061, 2289)),
+            ("CONSONANCE", (3527, 1903, 2048, 1)),
+            ("RIME_RICHE", (37472, 35396, 8, 1)),
             # 2026-09-22: PROMOTED_RHYME joined ADMITTABLE_RELATIONS; its
             # key is the final UNSTRESSED syllable's rime (words ending on
             # a stressed vowel cannot stand in it). Measured by
             # `python3 quality/capacity.py --families=PROMOTED_RHYME`.
-            ("PROMOTED_RHYME", (331, 116, 3541, 3))):
+            ("PROMOTED_RHYME", (331, 116, 3549, 3))):
         s = CAP.family_summary(R, rel)
         got = (s["families"], s["singletons"], s["max"], s["median"])
         check(f"{rel}: families/singletons/max/median pin at {want} — "
@@ -555,7 +561,8 @@ def test_the_relation_is_a_coordinate():
     check("the default partition IS the adopted relation's — "
           "families() with nothing declared reproduces families("
           "relation='RHYME') family-for-family",
-          len(CAP.families(R)) == 12381)  # ~~12387~~ 2026-10-30, M-322
+          len(CAP.families(R)) == 12384)  # ~~12387~~ 2026-10-30, M-322;
+    # REPINNED ~~12381~~ (the marked-letter fold, above).
 
     # THE ARTIFACT CARRIES THE COORDINATE ON EVERY ROW, and a table
     # WITHOUT the column is unreadable rather than silently read as

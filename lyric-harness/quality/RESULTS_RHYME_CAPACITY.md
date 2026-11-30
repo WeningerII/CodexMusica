@@ -2,7 +2,11 @@
 
 Instrument: `quality/capacity.py`; `--check` re-derives tier 1 in full
 and re-grades every sample witness (nightly CI lane). Artifact:
-`data/rhyme_capacity_eng.tsv`, 12,381 data rows + header as of 2026-10-30
+`data/rhyme_capacity_eng.tsv`, 12,384 data rows + header since the
+marked-letter fold (a word written with a mark on a letter reads through its
+plain spelling, so the population is 40,107 words, ~~39,969~~; 7 families
+certified, ~~6~~, EY-Z joining at 21 spelling classes; re-derived by
+`capacity.py --derive` and `recertify_capacity.py`), 12,381 as of 2026-10-30
 (historically 12,387 rows + header). Originally derived 2026-08-19. NOT a corpus measurement: no songs were read, no nulls
 resampled — the inputs are the pronunciation lexicon, the frequency
 population, and the previously-calibrated two-tier ban, and the
