@@ -2529,5 +2529,29 @@ test(
     } finally {
       await c.close();
     }
+
+    // The same through a /mcp session. Its store saves the session after the
+    // first call and loads it for the second, so the record and the planner's
+    // line come back from the store and the second call is told the same.
+    session_id = await legacySession(sessions, clone(unplanned.task));
+    const stopped = await run('lyric_revise', { seed });
+    assert.equal(stopped.status, 'completed', JSON.stringify(stopped).slice(0, 2000));
+    assert.equal(stopped.tool_error, true);
+    assert(stopped.session_id, 'the refused call still continues the session');
+    const told = stopped.tool_result.content[0].text;
+    const stored = sessions.record(session_id, 'lyrics').session.native.task.workflow;
+    assert.equal(stored.grade_attempt.planner_refused, true, told);
+    assert.match(stored.grade_attempt.planner_reason, /^sections\.interlude=13 can't be /);
+    assert(
+      told.startsWith(
+        `${reviseFoundPlanRefused(seed, stored.grade_attempt.planner_reason)} NEXT: lyric_plan with seed ${seed}, `
+      ),
+      told
+    );
+    assert.equal(stored.started, null);
+    assert.equal(stored.grade, null);
+    const repeated = await run('lyric_revise', { seed });
+    assert.equal(repeated.tool_error, true);
+    assert.equal(repeated.tool_result.content[0].text, told);
   }
 );
