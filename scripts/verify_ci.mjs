@@ -276,21 +276,88 @@ export async function verifyCI(
   }
   if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
     throw new Error('The CI run has no verified attempt identity.');
-  const jobs = [];
-  for (let page = 1; page <= Math.ceil(MAX_JOBS / JOBS_PER_PAGE); page++) {
-    const result = await get(
-      `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=${JOBS_PER_PAGE}&page=${page}`,
-      `the job list, page ${page}`
-    );
-    if (!Array.isArray(result.jobs)) throw new Error('CI jobs response is malformed.');
-    jobs.push(...result.jobs);
-    // The page count above no longer lands on the bound exactly (67 pages of
-    // 30 is 2,010), so the bound is checked in jobs, where it is stated.
-    if (result.total_count > MAX_JOBS || jobs.length > MAX_JOBS) break;
-    if (jobs.length >= result.total_count)
-      return validateCI(run, jobs, { repository, sha, qualification });
+  const jobsOf = async (attempt) => {
+    const jobs = [];
+    for (let page = 1; page <= Math.ceil(MAX_JOBS / JOBS_PER_PAGE); page++) {
+      const result = await get(
+        `actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=${JOBS_PER_PAGE}&page=${page}`,
+        attempt === run.run_attempt
+          ? `the job list, page ${page}`
+          : `the job list of attempt ${attempt}, page ${page}`
+      );
+      if (!Array.isArray(result.jobs)) throw new Error('CI jobs response is malformed.');
+      jobs.push(...result.jobs);
+      // The page count above no longer lands on the bound exactly (67 pages of
+      // 30 is 2,010), so the bound is checked in jobs, where it is stated.
+      if (result.total_count > MAX_JOBS || jobs.length > MAX_JOBS) break;
+      if (jobs.length >= result.total_count) return jobs;
+    }
+    throw new Error('CI job evidence exceeds the bounded inventory.');
+  };
+  const jobs = await jobsOf(run.run_attempt);
+  const verified = validateCI(run, jobs, { repository, sha, qualification });
+  if (qualification) return verified;
+  return {
+    ...verified,
+    image_attempt: await imageAttempt(run, jobs, {
+      meta: (attempt) => get(`actions/runs/${run.id}/attempts/${attempt}`, `attempt ${attempt}`),
+      jobsOf,
+    }),
+  };
+}
+
+// THE ATTEMPT THE IMAGE WAS BUILT IN (2026-11-30). The image's manifest
+// carries a release id naming the attempt of its run that built it, and the
+// qualification and the deploy admit it only under that id. MEASURED on main
+// at a9f8afc697 (run 46337344538): after "re-run failed jobs" re-ran one
+// browser check, GitHub listed the lyrics-image job again under attempt 2 as a
+// new job record stamped run_attempt 2, with the same started_at as the
+// attempt-1 job that built the image. The release id was built from the run's
+// latest attempt, so Production qualification 313 refused the image in every
+// capacity cell ("Image manifest belongs to a different verified CI
+// attempt."). The attempt is resolved as qualification_provenance.mjs
+// resolves its own components: when the latest listing's job started before
+// the latest attempt did, it is the attempt whose start precedes the job's
+// start, and every later attempt's copy must carry the same execution. A job
+// with no timestamps keeps the latest attempt, as before: a wrong attempt here
+// can only be refused later, by the manifest check, never admitted.
+export const IMAGE_JOB = 'lyrics-image';
+export async function imageAttempt(run, jobs, { meta, jobsOf }) {
+  const image = jobs.find((job) => job.name === IMAGE_JOB);
+  const started = Date.parse(image?.started_at ?? '');
+  const latest = Date.parse(run.run_started_at ?? '');
+  if (
+    run.run_attempt === 1 ||
+    !Number.isFinite(started) ||
+    !Number.isFinite(latest) ||
+    started >= latest
+  )
+    return run.run_attempt;
+  const refuse = (why) => {
+    throw new Error(`The CI run's lyrics image cannot be bound to an attempt: ${why}.`);
+  };
+  for (let attempt = run.run_attempt - 1; attempt >= 1; attempt--) {
+    const record = await meta(attempt);
+    if (
+      record?.id !== run.id ||
+      record.run_attempt !== attempt ||
+      record.head_sha !== run.head_sha ||
+      record.head_branch !== run.head_branch
+    )
+      refuse(`attempt ${attempt} is not an attempt of this run`);
+    const copies = (await jobsOf(attempt)).filter((job) => job.name === IMAGE_JOB);
+    if (
+      copies.length !== 1 ||
+      copies[0].conclusion !== 'success' ||
+      copies[0].started_at !== image.started_at ||
+      copies[0].completed_at !== image.completed_at
+    )
+      refuse(`attempt ${attempt} lists a different execution of it`);
+    const start = Date.parse(record.run_started_at ?? '');
+    if (!Number.isFinite(start)) refuse(`attempt ${attempt} has no start time`);
+    if (start <= started) return attempt;
   }
-  throw new Error('CI job evidence exceeds the bounded inventory.');
+  refuse('it started before the run did');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -156,7 +156,7 @@ jobs:
               echo "run_id=$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).run_id')" >> "$GITHUB_OUTPUT"
               echo "qualification_run_id=$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).qualification.run_id')" >> "$GITHUB_OUTPUT"
               echo "qualification_attempt=$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).qualification.run_attempt')" >> "$GITHUB_OUTPUT"
-              echo "release_id=${{ github.repository_id }}:$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).run_id'):$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).run_attempt'):lyrics-image" >> "$GITHUB_OUTPUT"
+              echo "release_id=${{ github.repository_id }}:$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).run_id'):$(node -p 'JSON.parse(require("fs").readFileSync("verified-ci.json")).image_attempt'):lyrics-image" >> "$GITHUB_OUTPUT"
               ;;
             10)
               # THE REASON IS THE SCRIPT'S, NOT A PARAPHRASE -- the same rule
