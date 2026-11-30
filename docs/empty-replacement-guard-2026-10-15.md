@@ -38,6 +38,7 @@ Focused commands from the repository root, using the existing staged data:
 ```sh
 PYTHONPATH=lyric-harness python -c 'from quality import test_loop as t; t.test_swap_end_word_refuses_a_disagreeing_reading(); raise SystemExit(bool(t.FAILURES))'
 PYTHONPATH=lyric-harness python -m unittest quality.test_reader.V1Frozen
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python lyric-harness/quality/test_source_identity.py
 ```
 

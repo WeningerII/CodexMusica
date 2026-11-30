@@ -157,9 +157,6 @@ jobs:
             mutation-14,
             mutation-15,
             mutation-16,
-            song,
-            short,
-            curves,
           ]
     env:
       OMP_NUM_THREADS: '1'
@@ -263,7 +260,10 @@ jobs:
       # Reaching a memo the guard then discards costs one download and
       # nothing else; not reaching one that the guard would keep cost `song`
       # a full cold corpus on a slow runner.
-      - name: Restore the predictability memo (ci.yml's path list, exactly)
+      # RENAMED 2026-11-29: ~~the predictability memo~~ the harness cache. The
+      # memo's writer was deleted with the calibration scripts; the directory
+      # still carries the floor field store. The keys keep their old names.
+      - name: Restore the harness cache (ci.yml's path list, exactly)
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/lyric-harness
@@ -305,28 +305,15 @@ jobs:
           restore-keys: |
             qualification-${{ matrix.component }}-baseline-${{ github.sha }}-
             qualification-${{ matrix.component }}-baseline-
-      # A 124 on `curves` and a 124 on a cold memo look identical in the
-      # evidence record, and they are not the same finding. This says which,
-      # BEFORE the budget starts, in one line that costs nothing.
-      - name: Report the predictability memo this component starts from
-        run: |
-          # NO ARITHMETIC ON grep's OUTPUT. ci.yml's nightly step carries the
-          # paragraph: `grep -c` exits 1 on a zero count and 2 on an absent
-          # file, so `$(grep -c ... || echo N)` yields the TWO-LINE string
-          # "0\nN" in the first case and breaks whatever consumes it. `|| true`
-          # plus a default expansion is one value in all three cases -- a
-          # count, or nothing, or nothing.
-          # `mkdir -p` so the save at the foot of this job cannot fail on
-          # absence. actions/cache/save raises a Path Validation Error when NO
-          # listed path exists, and splitting one two-path save into two
-          # one-path saves turns "one of the two was there" into "this one
-          # must be". An EMPTY directory banks and restores harmlessly; the
-          # count below still reads 0, which is the honest answer.
-          mkdir -p ~/.cache/lyric-harness
-          MEMO=~/.cache/lyric-harness/song_predictability_v1.tsv
-          LINES=$(grep -c '' "$MEMO" 2>/dev/null || true)
-          echo "predictability memo: ${LINES:-0} line(s) at $MEMO"
-          echo "  cold is 0; a memo covering the whole corpus is ~8,546 (8,545 items and a header)"
+      # ~~Report the predictability memo this component starts from~~ --
+      # removed 2026-11-29: it counted the lines of song_predictability_v1.tsv,
+      # which nothing writes since the calibration scripts were deleted with the
+      # comparator fingerprint (the owner's ruling of 2026-11-22). Only its
+      # `mkdir -p` is kept: actions/cache/save at the foot of this job raises a
+      # Path Validation Error when the listed path is absent, and an EMPTY
+      # directory banks and restores harmlessly.
+      - name: Make sure the harness cache directory exists
+        run: mkdir -p ~/.cache/lyric-harness
       - name: Complete the exact comparison within its existing command budget
         id: compare
         run: python3 scripts/production_qualification.py run '${{ matrix.component }}' --out=evidence/${{ matrix.component }}.json
@@ -363,14 +350,8 @@ jobs:
           else
             echo "no component log at $LOG"
           fi
-      - name: Report the predictability memo this component ends with
-        if: always()
-        run: |
-          MEMO=~/.cache/lyric-harness/song_predictability_v1.tsv
-          LINES=$(grep -c '' "$MEMO" 2>/dev/null || true)
-          echo "predictability memo: ${LINES:-0} line(s) at $MEMO"
-          echo "  a memo covering the whole corpus is ~8,546 (8,545 items and a header)"
-          echo "  the flush interval is 200 puts, so this trails the true count by <200"
+      # ~~Report the predictability memo this component ends with~~ -- removed
+      # 2026-11-29 with its twin above, for the same reason.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -391,7 +372,7 @@ jobs:
       # (run 37673523571) restored that and ran `short` cold — hours instead
       # of minutes. A skipped comparison advanced no resume point, so there
       # is nothing to bank and the older memo stays the newest.
-      - name: Bank the predictability memo — whatever this component's verdict was
+      - name: Bank the harness cache — whatever this component's verdict was
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: always() && steps.compare.outcome != 'skipped'
         with:

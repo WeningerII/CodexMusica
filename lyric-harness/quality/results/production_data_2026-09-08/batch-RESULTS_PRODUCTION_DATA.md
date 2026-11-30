@@ -57,6 +57,7 @@ With the project dependencies and staged English tagger installed, run:
 python3 quality/calibration_rebuild.py --output-dir /tmp/lyric-adoption --field-cache /tmp/lyric-fields.sqlite --workers 6
 python3 quality/length_curve_calibration.py fit /tmp/lyric-adoption/current-calibration-rows.tsv --seeds 200 --workers 6 --picks predictability=CK --report /tmp/lyric-adoption/curve-adoption.json
 python3 quality/song_profile_calibration.py --profile song --cache-path /tmp/lyric-adoption/current-predictability.tsv
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/song_profile_calibration.py --profile short --cache-path /tmp/lyric-adoption/current-predictability.tsv
 python3 quality/meter_bands.py --check
 python3 quality/structure_census.py --check

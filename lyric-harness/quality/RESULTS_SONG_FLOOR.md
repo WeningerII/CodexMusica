@@ -67,6 +67,7 @@ Cell BD, 2026-08-11. Everything below is re-derivable by one command:
 
 ```
 python3 quality/song_profile_calibration.py            # the full report
+# CANNOT RUN FROM A CLEAN CHECKOUT: deleted 2026-11-29 with the comparator fingerprint (the owner's ruling of 2026-11-22).
 python3 quality/song_profile_calibration.py --check    # exit 1 if floor.py has drifted
 ```
 

@@ -1294,7 +1294,7 @@ test('the deploy workflow trusts exactly the declared qualification events', asy
   assert.match(ciArm, /workflow_run\.event == 'push'/);
 });
 
-test('qualification artifact cannot cross source, attempt or incomplete calibration boundaries', async () => {
+test('qualification artifact cannot cross source, attempt or incomplete component boundaries', async () => {
   const { COMPONENTS, expectedCommand, validateQualification } =
     await import('../scripts/verify_qualification.mjs');
   // The aggregate names only what every job shares; each receipt carries its
@@ -1362,9 +1362,13 @@ test('qualification artifact cannot cross source, attempt or incomplete calibrat
     (r) => (r.run_attempt = 1),
     (r) => r.components.pop(),
     // BY NAME, NOT BY INDEX: `receipts[4]` was `song` at seven components and
-    // is `mutation-5` at eleven. The case being planted is a REDUCED
-    // CALIBRATION SCOPE, so it has to land on a calibration component.
-    (r) => r.receipts.find((x) => x.component === 'song').command.push('--without-predictability'),
+    // is `mutation-5` at eleven. ~~The case being planted is a REDUCED
+    // CALIBRATION SCOPE, so it has to land on a calibration component.~~
+    // REPINNED 2026-11-29: the calibration components were deleted with the
+    // scripts they ran (the owner's ruling of 2026-11-22), so no receipt is
+    // `song`. The case kept is the one it planted: a receipt whose command
+    // carries an argument its component's expected command does not.
+    (r) => r.receipts.find((x) => x.component === 'mutation-5').command.push('--dry-run'),
     (r) => (r.identity.source_sha256 = 'd'.repeat(64)),
     (r) => (r.completed = false),
   ]) {

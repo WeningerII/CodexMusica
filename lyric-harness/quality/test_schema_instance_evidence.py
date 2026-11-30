@@ -411,6 +411,30 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(original, json.dumps(_menu_encode(_menu_decode(json.loads(original))), sort_keys=True))
         self.assertEqual(before, {c: dataclasses.fields(c) for c in before})
 
+    def test_the_census_basis_names_the_scorer_by_its_bytes(self):
+        # 2026-11-29, with the comparator fingerprint's deletion. The grade
+        # census once put `comparator_fingerprint()` in its basis, inside
+        # `for_grade`'s try. Deleting the fingerprint and leaving that call
+        # would have turned every grade's census into "unavailable" with no
+        # other test red. So: the census is built, its basis no longer
+        # carries the fingerprint, and it names the harness and the feature
+        # extractor (the two files the fingerprint hashed whole) by their
+        # current bytes.
+        import hashlib
+        from pathlib import Path
+        from quality.schemes import Mandate
+        mandate = Mandate(n_lines=2, groups=((1, 2),), labels=('A',))
+        rv = SimpleNamespace(_relation_phonology=lambda: self.phon, decl=LH.Declaration())
+        got = for_grade(rv, self.lines, mandate)
+        self.assertNotEqual(got.get('coverage', {}).get('status'), 'unavailable', got.get('coverage'))
+        basis = got['identity']['provenance']
+        self.assertNotIn('comparator_fingerprint', basis)
+        here = Path(__file__).resolve().parent
+        for name, path in (('lyric_harness.py', here.parent / 'lyric_harness.py'),
+                           ('features.py', here / 'features.py')):
+            self.assertEqual(basis['implementation'].get(name),
+                             hashlib.sha256(path.read_bytes()).hexdigest(), name)
+
 
 
 class DisownedTypesTests(unittest.TestCase):

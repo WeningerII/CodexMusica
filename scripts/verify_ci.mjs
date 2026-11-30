@@ -29,9 +29,10 @@ export const QUALIFICATION_JOBS = Object.freeze([
   // A green candidate image never substitutes for this exact attempt's matrix.
   'qualification-capacity-matrix',
   ...Array.from({ length: MUTATION_SHARDS }, (_, i) => `qualification-mutation-${i + 1}`),
-  'qualification-song',
-  'qualification-short',
-  'qualification-curves',
+  // ~~'qualification-song', 'qualification-short', 'qualification-curves'~~ --
+  // deleted 2026-11-29 with the calibration scripts they ran (the owner's
+  // ruling of 2026-11-22); test_qualification_provenance.mjs ties these names to the
+  // qualification components.
   'qualification-result',
 ]);
 
