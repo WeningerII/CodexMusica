@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url));
 
 // -> { seed, tag, nonwords: [word], and one of:
-//    pool_files, pool_lines, lines: [{ line, file }]  (the default)
+//    pool_files, pool_lines, lines: [{ line, file, last_word }]  (the default)
 //    pairs: [[line, line]]                           (`pairs`: 'rhyme' | 'assonance')
 //    words: [{ word, file }]                         (`wordList`: true)
 //    word_pairs: [[word, word]]                      (`wordPairs`: 'rhyme' | 'assonance' | 'none') }

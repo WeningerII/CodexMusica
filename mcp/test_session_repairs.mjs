@@ -46,12 +46,7 @@ test('native creation blocks bypass, records real sweep/plan/screen, survives re
       letters: true,
     });
     const lines = drawn.lines.map((d) => d.line);
-    const ends = lines.slice(0, 2).map((l) =>
-      l
-        .split(' ')
-        .at(-1)
-        .replace(/[^A-Za-z']/g, '')
-    );
+    const ends = drawn.lines.slice(0, 2).map((d) => d.last_word);
     await c.call('lyric_screen', { words: ends, relation: 'class:ASSONANCE' });
     const session = c.snapshot();
     assert(session.task.workflow.plan, JSON.stringify(session.task.workflow));
@@ -133,12 +128,7 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
         words: '4-9',
         letters: true,
       });
-      const ends = drawn.lines.slice(0, 2).map((d) =>
-        d.line
-          .split(' ')
-          .at(-1)
-          .replace(/[^A-Za-z']/g, '')
-      );
+      const ends = drawn.lines.slice(0, 2).map((d) => d.last_word);
       await c.call('lyric_screen', { words: ends, relation: 'class:ASSONANCE' });
       const [label, field] = want
         ? ['BRIEF SELECTION', 'brief_selection']

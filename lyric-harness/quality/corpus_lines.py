@@ -51,6 +51,7 @@ of sung lines; a "none" pair shares neither rhyme nor stressed vowel.
 """
 
 import argparse
+import collections
 import functools
 import json
 import os
@@ -116,7 +117,8 @@ def pool(where=None):
 
 
 def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
-    """-> [{"line": ..., "file": ...}, ...]: n sung lines.
+    """-> [{"line": ..., "file": ..., "last_word": ...}, ...]: n sung
+    lines, each with its last word as `words_of` reads it.
 
     A file is drawn first (without replacement while files last), then a
     line in it, from the pool `where` keeps; raises `PoolTooSmall` when that
@@ -135,8 +137,13 @@ def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
     picked = []
     while len(picked) < n:
         picked += rng.sample(files, min(n - len(picked), len(files)))
-    return [{"line": rng.choice(lines_of[name]), "file": name}
-            for name in picked]
+    out = []
+    for name in picked:
+        line = rng.choice(lines_of[name])
+        ws = words_of(line)
+        out.append({"line": line, "file": name,
+                    "last_word": ws[-1] if ws else ""})
+    return out
 
 
 def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
@@ -182,8 +189,8 @@ def readable(line):
 
 def end_key(line, relation):
     """-> the line's end key, or None: under "rhyme" the last word's phones
-    from its last stressed vowel to the end, under "assonance" the vowels
-    alone over that same stretch (stress marks dropped either way), so
+    from its last primary-stressed vowel to the end, under "assonance" the
+    vowels alone over that same stretch (stress marks dropped either way), so
     "Annie" and "man" share a stressed vowel but not an assonance."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
@@ -192,7 +199,11 @@ def end_key(line, relation):
     vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
     if not vowels:
         return None
-    stressed = [i for i in vowels if phones[i][-1] in "12"]
+    # The last PRIMARY-stressed vowel; secondary only for a word with no
+    # primary stress. Secondary first would rhyme "willow" (W IH1 L OW2)
+    # with "mo" (M OW1).
+    stressed = ([i for i in vowels if phones[i][-1] == "1"]
+                or [i for i in vowels if phones[i][-1] == "2"])
     at = (stressed or vowels)[-1]
     if relation == "rhyme":
         return tuple(re.sub(r"\d", "", p) for p in phones[at:])
@@ -244,9 +255,20 @@ def _pairable_all(relation):
 def _pairable_from(by_key):
     usable = {}
     for files in by_key.values():
-        if len(files) >= 2:
-            for name, kept in files.items():
-                usable.setdefault(name, []).extend(kept)
+        if len(files) < 2:
+            continue
+        # A line is usable when some (other file, other last word) holds the
+        # same key: of all distinct (file, last word) under this key, those
+        # left after taking out its own file and its own word (counted once
+        # in both, so added back).
+        held = {(f, _last_word(l)) for f, ls in files.items() for l in ls}
+        per_file = collections.Counter(f for f, _ in held)
+        per_word = collections.Counter(w for _, w in held)
+        for f, ls in files.items():
+            for l in ls:
+                w = _last_word(l)
+                if len(held) - per_file[f] - per_word[w] + 1 > 0:
+                    usable.setdefault(f, []).append(l)
     return by_key, {name: sorted(kept) for name, kept in usable.items()}
 
 
@@ -270,8 +292,11 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             f"{tag}: lines with a {relation} partner span {len(files)} files, "
             f"fewer than {min_files}")
     rng = random.Random(f"{s}/{tag}/{relation}")
-    out, order = [], []
+    out, order, tries = [], [], 0
     while len(out) < n:
+        tries += 1
+        if tries > 100 * n + 1000:
+            raise PoolTooSmall(f"{tag}: too few {relation} partners")
         if not order:
             order = rng.sample(files, len(files))
         name = order.pop()
@@ -302,12 +327,13 @@ def syllables(text):
 @functools.lru_cache(maxsize=1)
 def _end_words():
     """-> {file name: sorted [word, ...]}: the distinct last words of each
-    file's sung lines that the dictionary reads. Words for tests are drawn
+    file's sung lines that the dictionary reads with a vowel (so every word
+    has an end key; "mm" and "sh" have none). Words for tests are drawn
     from here, so a test's rhyme word is a word songs end lines on."""
     out = {}
     for name, kept in collection():
-        ws = sorted({_last_word(l) for l in kept if words_of(l)}
-                    & cmudict().keys())
+        ws = sorted(w for w in {_last_word(l) for l in kept if words_of(l)}
+                    & cmudict().keys() if _word_key(w, "rhyme") is not None)
         if ws:
             out[name] = ws
     return out
@@ -334,9 +360,17 @@ def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
         raise PoolTooSmall(
             f"{tag}: the words span {len(files)} files, fewer than "
             f"{min_files}; widen the filter")
+    distinct = {w for ws in words_of_file.values() for w in ws}
+    if len(distinct) < n:
+        raise PoolTooSmall(
+            f"{tag}: the pool holds {len(distinct)} different words, fewer "
+            f"than the {n} asked for")
     rng = random.Random(f"{s}/{tag}/words")
-    out, seen, order = [], set(), []
+    out, seen, order, tries = [], set(), [], 0
     while len(out) < n:
+        tries += 1
+        if tries > 100 * n + 1000:
+            raise PoolTooSmall(f"{tag}: too few different words")
         if not order:
             order = rng.sample(files, len(files))
         name = order.pop()

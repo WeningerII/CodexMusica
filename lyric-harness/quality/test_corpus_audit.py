@@ -1604,13 +1604,16 @@ def test_drawn_pairs_share_their_ending():
     def tail(word, vowels_only):
         phones = CL.cmudict()[word]
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
-        at = ([i for i in vowels if p_stress(phones[i])] or vowels)[-1]
+        at = ([i for i in vowels if p_stress(phones[i])]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
         out = [p.rstrip("012") for p in phones[at:]]
         return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
             if vowels_only else out
 
     def p_stress(p):
-        return p[-1] in "12"
+        # The last primary-stressed vowel; `tail` falls back to the last
+        # secondary one, then to the last vowel.
+        return p[-1] == "1"
 
     for relation in ("rhyme", "assonance"):
         bad, first_files, pairs = [], collections.Counter(), 0
@@ -1644,6 +1647,28 @@ def test_drawn_pairs_share_their_ending():
     check("the same seed and tag draw the same pairs",
           CL.draw_pairs(3, "same", "rhyme", seed_value=4)
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
+    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # nothing drawable. Lines ending on one word span hundreds of files but
+    # pair with nothing (every partner ends on the same word), and one word
+    # cannot make two different words. Both looped forever; both are refused.
+    import time
+    for what, call in (
+            ("pairs of lines all ending on one word",
+             lambda: CL.draw_pairs(1, "narrow-pairs", "rhyme", where=lambda l:
+                                   CL.words_of(l)[-1:] == ["night"],
+                                   seed_value=1)),
+            ("two different words from a pool of one word",
+             lambda: CL.draw_words(2, "narrow-words",
+                                   where=lambda w: w == "night",
+                                   seed_value=1))):
+        t = time.time()
+        try:
+            call()
+            got = "drew"
+        except CL.PoolTooSmall:
+            got = "refused"
+        check(f"{what} is refused, not looped on", got == "refused"
+              and time.time() - t < 30, f"{got} in {time.time() - t:.1f} s")
 
 
 def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
@@ -1663,7 +1688,8 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
     def tail(word, vowels_only):
         phones = CL.cmudict()[word]
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
-        at = ([i for i in vowels if phones[i][-1] in "12"] or vowels)[-1]
+        at = ([i for i in vowels if phones[i][-1] == "1"]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
         return [p.rstrip("012") for p in phones[at:]
                 if not vowels_only or p[-1].isdigit()]
 
@@ -1693,13 +1719,34 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
                 else:
                     v = relation == "assonance"
                     ok = tail(a, v) == tail(b, v)
+                files_a = {f for f in ends if a in ends[f]}
+                files_b = {f for f in ends if b in ends[f]}
                 if a == b or not ok or not any(
-                        a in ends[f] for f in ends) or not any(
-                        b in ends[f] for f in ends):
+                        fa != fb for fa in files_a for fb in files_b):
                     bad.append((s, a, b))
-        check(f"{relation}: 500 drawn word pairs are two different line-end "
-              f"words whose phones {'differ' if relation == 'none' else 'match'}",
+        check(f"{relation}: 500 drawn word pairs are two different words "
+              f"ending lines in two different files, whose phones "
+              f"{'differ' if relation == 'none' else 'match'}",
               not bad, str(bad[:3]))
+    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # have no vowel in the dictionary, so no end key. They were drawn: seed
+    # 3538 paired them as a rhyme, and under "none" seed 128 raised a
+    # TypeError reading their key. A drawn word always has an end key.
+    try:
+        pinned = (CL.draw_word_pairs(5, "word-pair-check", "rhyme",
+                                     seed_value=3538)
+                  + CL.draw_word_pairs(5, "word-pair-check", "none",
+                                       seed_value=128))
+        raised = None
+    except Exception as e:  # noqa: BLE001 -- the failure is the finding
+        pinned, raised = [], f"{type(e).__name__}: {e}"
+    check("seeds 3538 (rhyme) and 128 (none) draw pairs of words that all "
+          "have an end key", raised is None and pinned and all(
+              CL.end_key(w, "rhyme") is not None for p in pinned for w in p),
+          raised or str(pinned))
+    check("no drawable word lacks an end key",
+          all(CL.end_key(w, "rhyme") is not None
+              for ws in CL._end_words().values() for w in ws))
     eights = [d["word"] for d in CL.draw_words(
         20, "syll-check", where=CL.filter_from(syllable_span="2-2"),
         seed_value=1)]
