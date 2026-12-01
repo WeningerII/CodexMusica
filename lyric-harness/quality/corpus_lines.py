@@ -164,6 +164,11 @@ def words_of(line):
     return [w.lower() for w in _WORD.findall(line)]
 
 
+@functools.lru_cache(maxsize=None)
+def _last_word(line):
+    return words_of(line)[-1]
+
+
 def readable(line):
     """True when every word of the line has a reading in `cmudict`."""
     ws = words_of(line)
@@ -189,6 +194,57 @@ def end_key(line, relation):
     return tuple(p[:-1] for p in phones[at:] if p[-1].isdigit())
 
 
+def _by_key(relation, where=None):
+    """-> {end key: {file name: [line, ...]}}: the readable sung lines
+    `where` keeps (all when None), grouped by their end key under
+    `relation`. The unfiltered index is built once per relation."""
+    if where is None:
+        return _index(relation)
+    out = {}
+    for k, files in _index(relation).items():
+        for name, kept in files.items():
+            kept = [l for l in kept if where(l)]
+            if kept:
+                out.setdefault(k, {})[name] = kept
+    return out
+
+
+@functools.lru_cache(maxsize=2)
+def _index(relation):
+    out = {}
+    for name, kept in collection():
+        for line in kept:
+            if readable(line):
+                k = end_key(line, relation)
+                if k is not None:
+                    out.setdefault(k, {}).setdefault(name, []).append(line)
+    return out
+
+
+def _pairable(relation, where=None):
+    """-> (the index `_by_key` gives, {file name: sorted [line, ...]}): the
+    second maps each file to its lines whose end key is held in at least
+    two files. Sorted, so a draw depends only on which lines qualify, never
+    on the order the index happened to group them in."""
+    if where is None:
+        return _pairable_all(relation)
+    return _pairable_from(_by_key(relation, where))
+
+
+@functools.lru_cache(maxsize=2)
+def _pairable_all(relation):
+    return _pairable_from(_by_key(relation))
+
+
+def _pairable_from(by_key):
+    usable = {}
+    for files in by_key.values():
+        if len(files) >= 2:
+            for name, kept in files.items():
+                usable.setdefault(name, []).extend(kept)
+    return by_key, {name: sorted(kept) for name, kept in usable.items()}
+
+
 def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
                min_files=MIN_FILES):
     """-> [(line, line), ...]: n pairs of readable sung lines from two
@@ -202,18 +258,7 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     if relation not in ("rhyme", "assonance"):
         raise ValueError(f"no relation {relation!r}")
     s = seed() if seed_value is None else int(seed_value)
-    by_key = {}
-    for name, kept in pool(lambda l: (where is None or where(l))
-                           and readable(l)).items():
-        for line in kept:
-            k = end_key(line, relation)
-            if k is not None:
-                by_key.setdefault(k, {}).setdefault(name, []).append(line)
-    usable = {}
-    for k, files in by_key.items():
-        if len(files) >= 2:
-            for name, kept in files.items():
-                usable.setdefault(name, []).extend(kept)
+    by_key, usable = _pairable(relation, where)
     files = sorted(usable)
     if len(files) < min_files:
         raise PoolTooSmall(
@@ -226,8 +271,8 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             order = rng.sample(files, len(files))
         name = order.pop()
         line = rng.choice(usable[name])
-        k, last = end_key(line, relation), words_of(line)[-1]
-        partners = {f: [l for l in ls if words_of(l)[-1] != last]
+        k, last = end_key(line, relation), _last_word(line)
+        partners = {f: [l for l in ls if _last_word(l) != last]
                     for f, ls in by_key[k].items() if f != name}
         partners = {f: ls for f, ls in partners.items() if ls}
         if not partners:

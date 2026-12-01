@@ -1587,6 +1587,65 @@ def test_drawn_lines_come_from_the_whole_collection():
           len(narrow) < CL.MIN_FILES, f"{len(narrow)} files")
 
 
+def test_drawn_pairs_share_their_ending():
+    """Drawn pairs end alike by the dictionary, come from two files, and spread."""
+    # The pairs tests draw (quality/corpus_lines.py draw_pairs) are judged
+    # here on the dictionary's phones directly, not through `end_key`, so a
+    # change to that key is caught: under "assonance" every vowel from the
+    # last stressed one on must match, not the stressed vowel alone
+    # ("Annie" and "man" share AE; the judge rightly refuses them).
+    import collections
+    from quality import corpus_lines as CL
+    files_of = collections.defaultdict(set)
+    for name, kept in CL.collection():
+        for line in kept:
+            files_of[line].add(name)
+
+    def tail(word, vowels_only):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if p_stress(phones[i])] or vowels)[-1]
+        out = [p.rstrip("012") for p in phones[at:]]
+        return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
+            if vowels_only else out
+
+    def p_stress(p):
+        return p[-1] in "12"
+
+    for relation in ("rhyme", "assonance"):
+        bad, first_files, pairs = [], collections.Counter(), 0
+        for s in range(100):
+            for a, b in CL.draw_pairs(5, "pair-check", relation, seed_value=s):
+                pairs += 1
+                wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+                ok = (CL.readable(a) and CL.readable(b) and wa != wb
+                      and tail(wa, relation == "assonance")
+                      == tail(wb, relation == "assonance")
+                      and any(fa != fb for fa in files_of[a]
+                              for fb in files_of[b]))
+                if not ok:
+                    bad.append((s, a, b))
+                first_files[min(files_of[a])] += 1
+        check(f"{relation}: every one of {pairs} drawn pairs is two readable "
+              f"lines from two files, different last words, the same ending",
+              not bad, str(bad[:3]))
+        # The first line is drawn file first, like `draw`: 500 pairs over
+        # about a thousand files is under one each, so 6 for one file means
+        # the draw has narrowed.
+        top, hits = first_files.most_common(1)[0]
+        check(f"{relation}: no file gives the first line of more than 6 of "
+              f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
+    words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
+    check("a drawn non-word is letters the dictionary does not read",
+          all(w.isalpha() and w not in CL.cmudict() for w in words),
+          str([w for w in words if not w.isalpha() or w in CL.cmudict()][:3]))
+    check("the same seed and tag draw the same non-word",
+          CL.nonword("nonword-check/0", seed_value=3) == words[0])
+    check("the same seed and tag draw the same pairs",
+          CL.draw_pairs(3, "same", "rhyme", seed_value=4)
+          == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
