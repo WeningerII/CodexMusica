@@ -1,0 +1,298 @@
+"""Sung lines drawn by seed from the real song collection: the one source of
+song text for tests and measuring tools.
+
+THE OWNER'S RULE (1 Dec 2026). No typed writing in the engine's or the
+connector's tests and tools, human- or AI-written. A test that needs a sung
+line draws one here instead of typing it, and prints the seed it drew with,
+so a failure can be replayed exactly.
+
+WHAT IS DRAWN. Every English file under `corpus/song/` (`eng_*.txt`), all of
+it public domain (`data/sources.tsv`), read by the register's own rule
+(`quality/audit_register.py` D2, `quality/counters.py` `english_corpus`): a
+sung line is a non-blank line that does not begin `#`, `---` or `[`. The
+song program itself never reads `corpus/` (`map/files.md`); only tests and
+measuring tools call this.
+
+AS WIDE AS IT CAN BE, NOT A SMALL GROUP.
+  * A FILE FIRST, THEN A LINE IN IT. Files hold very different numbers of
+    lines: two of them carry 23% and 15% of the staged items (MISSING.md
+    K-1a), so drawing lines directly would mostly draw those two files.
+  * FILES WITHOUT REPLACEMENT. n lines come from n different files while the
+    pool has that many files.
+  * A POOL TOO SMALL IS REFUSED. A filter narrows the pool to what a test
+    needs (a word count, a length); a filtered pool that spans fewer than
+    `MIN_FILES` files raises `PoolTooSmall` instead of drawing from a
+    handful.
+  * EVERY DRAW IS KEYED BY (seed, tag). Two tests with the same seed draw
+    independently; the same seed and tag draw the same lines every time.
+
+THE SEED. `LYRIC_DRAW_SEED` in the environment, else `DEFAULT_SEED`. A pull
+request's run uses the default, so its result can be replayed; a run can set
+another seed to draw other lines. A test's name or id must never contain
+drawn text: test inventories are compared by name.
+
+COMMAND LINE (for the connector's JavaScript tests, so there is one
+implementation and one random generator):
+    python3 quality/corpus_lines.py --n=3 --tag=NAME [--seed=S]
+        [--words=MIN-MAX] [--max-chars=N] [--letters] [--readable]
+        [--pairs=rhyme|assonance] [--nonwords=K]
+prints one JSON object: seed, tag, and the drawn lines (with the pool's
+size) or pairs, plus K drawn non-words.
+
+PAIRS AND DEFECTS. `draw_pairs` draws two lines whose last words rhyme (or
+share a stressed vowel) by the pronouncing dictionary itself, never by the
+engine's judge, so a test of the judge does not choose its lines with the
+judge. `nonword` draws an unreadable word for a test that needs one.
+"""
+
+import argparse
+import functools
+import json
+import os
+import random
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SONG_DIR = os.path.join(ROOT, "corpus", "song")
+SEED_ENV = "LYRIC_DRAW_SEED"
+DEFAULT_SEED = 20261201
+#: The fewest files a filtered pool may span. Below this a draw would come
+#: from a handful of poets, which is the narrowing this module exists to
+#: prevent. 50 is under 4% of the 1,344 English files.
+MIN_FILES = 50
+#: A line made only of letters, spaces and ordinary punctuation (`--letters`).
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?'\"-]*")
+
+
+class PoolTooSmall(ValueError):
+    """The filtered pool spans fewer files than a fair draw needs."""
+
+
+def sung_lines(text):
+    """-> the sung lines of one file's text, by the register's rule."""
+    out = []
+    for line in text.splitlines():
+        s = line.strip()
+        if s and not s.startswith(("#", "---", "[")):
+            out.append(s)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def collection():
+    """-> ((file name, (sung line, ...)), ...): every English file with at
+    least one sung line, in file-name order."""
+    out = []
+    for name in sorted(os.listdir(SONG_DIR)):
+        if name.startswith("eng_") and name.endswith(".txt"):
+            with open(os.path.join(SONG_DIR, name), encoding="utf-8") as f:
+                lines = tuple(sung_lines(f.read()))
+            if lines:
+                out.append((name, lines))
+    return tuple(out)
+
+
+def seed():
+    """-> the seed every draw in this run uses."""
+    raw = os.environ.get(SEED_ENV, "").strip()
+    return int(raw) if raw else DEFAULT_SEED
+
+
+def pool(where=None):
+    """-> {file name: [sung line, ...]}: the lines `where` keeps (all when
+    None), files with none left out."""
+    out = {}
+    for name, lines in collection():
+        kept = [l for l in lines if where is None or where(l)]
+        if kept:
+            out[name] = kept
+    return out
+
+
+def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+    """-> [{"line": ..., "file": ...}, ...]: n sung lines.
+
+    A file is drawn first (without replacement while files last), then a
+    line in it, from the pool `where` keeps; raises `PoolTooSmall` when that
+    pool spans fewer than `min_files` files. The same (seed, tag) always
+    draws the same lines."""
+    if not tag:
+        raise ValueError("a draw needs a tag naming its caller")
+    s = seed() if seed_value is None else int(seed_value)
+    lines_of = pool(where)
+    files = sorted(lines_of)
+    if len(files) < min_files:
+        raise PoolTooSmall(
+            f"{tag}: the pool spans {len(files)} files, fewer than "
+            f"{min_files}; widen the filter")
+    rng = random.Random(f"{s}/{tag}")
+    picked = []
+    while len(picked) < n:
+        picked += rng.sample(files, min(n - len(picked), len(files)))
+    return [{"line": rng.choice(lines_of[name]), "file": name}
+            for name in picked]
+
+
+def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+    """-> [sung line, ...]: `draw` without the file names."""
+    return [d["line"] for d in draw(n, tag, where, seed_value, min_files)]
+
+
+@functools.lru_cache(maxsize=1)
+def cmudict():
+    """-> {word: phones}: the first reading of every word in the staged
+    `cmudict.dict`. Pairs are judged on this directly, never on the
+    engine's own rhyme judge, so a test of the judge cannot pick its lines
+    with the thing it tests."""
+    out = {}
+    with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           tuple(parts[1:]))
+    return out
+
+
+_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+
+def words_of(line):
+    """-> the line's words, lower case, punctuation dropped."""
+    return [w.lower() for w in _WORD.findall(line)]
+
+
+def readable(line):
+    """True when every word of the line has a reading in `cmudict`."""
+    ws = words_of(line)
+    return bool(ws) and all(w in cmudict() for w in ws)
+
+
+def end_key(line, relation):
+    """-> the line's end key, or None: under "rhyme" the last word's phones
+    from its last stressed vowel to the end, under "assonance" the vowels
+    alone over that same stretch (stress marks dropped either way), so
+    "Annie" and "man" share a stressed vowel but not an assonance."""
+    ws = words_of(line)
+    phones = cmudict().get(ws[-1]) if ws else None
+    if not phones:
+        return None
+    vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if not vowels:
+        return None
+    stressed = [i for i in vowels if phones[i][-1] in "12"]
+    at = (stressed or vowels)[-1]
+    if relation == "rhyme":
+        return tuple(re.sub(r"\d", "", p) for p in phones[at:])
+    return tuple(p[:-1] for p in phones[at:] if p[-1].isdigit())
+
+
+def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
+               min_files=MIN_FILES):
+    """-> [(line, line), ...]: n pairs of readable sung lines from two
+    different files whose last words differ and share an end key
+    (`end_key`, "rhyme" or "assonance").
+
+    The first line of a pair is drawn like `draw` (a file first, then a
+    line); its partner from a file drawn among the other files holding a
+    line with the same key. Raises `PoolTooSmall` when fewer than
+    `min_files` files hold a line that has a partner."""
+    if relation not in ("rhyme", "assonance"):
+        raise ValueError(f"no relation {relation!r}")
+    s = seed() if seed_value is None else int(seed_value)
+    by_key = {}
+    for name, kept in pool(lambda l: (where is None or where(l))
+                           and readable(l)).items():
+        for line in kept:
+            k = end_key(line, relation)
+            if k is not None:
+                by_key.setdefault(k, {}).setdefault(name, []).append(line)
+    usable = {}
+    for k, files in by_key.items():
+        if len(files) >= 2:
+            for name, kept in files.items():
+                usable.setdefault(name, []).extend(kept)
+    files = sorted(usable)
+    if len(files) < min_files:
+        raise PoolTooSmall(
+            f"{tag}: lines with a {relation} partner span {len(files)} files, "
+            f"fewer than {min_files}")
+    rng = random.Random(f"{s}/{tag}/{relation}")
+    out, order = [], []
+    while len(out) < n:
+        if not order:
+            order = rng.sample(files, len(files))
+        name = order.pop()
+        line = rng.choice(usable[name])
+        k, last = end_key(line, relation), words_of(line)[-1]
+        partners = {f: [l for l in ls if words_of(l)[-1] != last]
+                    for f, ls in by_key[k].items() if f != name}
+        partners = {f: ls for f, ls in partners.items() if ls}
+        if not partners:
+            continue
+        other = rng.choice(sorted(partners))
+        out.append((line, rng.choice(partners[other])))
+    return out
+
+
+def nonword(tag, seed_value=None, length=5):
+    """-> a string of letters that no dictionary reads, drawn by seed: the
+    defect for a test that needs an unreadable word, so the defect is not
+    typed either."""
+    s = seed() if seed_value is None else int(seed_value)
+    rng = random.Random(f"{s}/{tag}/nonword")
+    while True:
+        w = "".join(rng.choice("bcdfghjklmnpqrstvwxz") for _ in range(length))
+        if w not in cmudict():
+            return w
+
+
+def filter_from(words=None, max_chars=None, letters=False, is_readable=False):
+    """-> a `where` built from the command-line filters, or None."""
+    lo = hi = None
+    if words:
+        a, _, b = str(words).partition("-")
+        lo, hi = int(a), int(b or a)
+    if lo is None and max_chars is None and not letters and not is_readable:
+        return None
+
+    def where(line):
+        n = len(line.split())
+        return ((lo is None or lo <= n <= hi)
+                and (max_chars is None or len(line) <= max_chars)
+                and (not letters or _PLAIN.fullmatch(line) is not None)
+                and (not is_readable or readable(line)))
+    return where
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--n", type=int, required=True)
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--seed", type=int)
+    ap.add_argument("--words")
+    ap.add_argument("--max-chars", type=int)
+    ap.add_argument("--letters", action="store_true")
+    ap.add_argument("--readable", action="store_true")
+    ap.add_argument("--pairs", choices=("rhyme", "assonance"))
+    ap.add_argument("--nonwords", type=int, default=0)
+    a = ap.parse_args(argv)
+    where = filter_from(a.words, a.max_chars, a.letters, a.readable)
+    s = seed() if a.seed is None else a.seed
+    out = {"seed": s, "tag": a.tag}
+    if a.pairs:
+        out["pairs"] = [list(p) for p in
+                        draw_pairs(a.n, a.tag, a.pairs, where, s)]
+    else:
+        p = pool(where)
+        out.update(pool_files=len(p), pool_lines=sum(map(len, p.values())),
+                   lines=draw(a.n, a.tag, where, s))
+    out["nonwords"] = [nonword(f"{a.tag}/{i}", s) for i in range(a.nonwords)]
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1526,6 +1526,67 @@ def test_bracket_guard_l():
             LH_.BRACKET_ANCHOR_FILES = _old
 
 
+def test_drawn_lines_come_from_the_whole_collection():
+    """Lines tests draw (quality/corpus_lines.py) span the collection, not a few files."""
+    # THE OWNER'S RULE, 1 Dec 2026: no typed writing in tests; a test draws
+    # its sung lines by seed from the real collection. This holds the draw to
+    # being as wide as the collection, at fixed seeds 0 to 299, so the check
+    # does not move with the run's own seed.
+    import collections
+    from quality import corpus_lines as CL
+    col = CL.collection()
+    names = sorted(n for n in os.listdir(CL.SONG_DIR)
+                   if n.startswith("eng_") and n.endswith(".txt"))
+    check("the pool is every English file that has a sung line",
+          [n for n, _ in col] == [n for n in names if CL.sung_lines(
+              open(os.path.join(CL.SONG_DIR, n), encoding="utf-8").read())],
+          f"{len(col)} of {len(names)} files")
+    seeds, per = range(300), 10
+    hits = collections.Counter()
+    for s in seeds:
+        drawn = CL.draw(per, "fairness", seed_value=s)
+        check_distinct = len({d["file"] for d in drawn}) == per
+        if not check_distinct:
+            check(f"seed {s}: {per} lines come from {per} different files",
+                  False, str(drawn))
+        for d in drawn:
+            hits[d["file"]] += 1
+            if d["line"] not in dict(col)[d["file"]]:
+                check(f"seed {s}: a drawn line is a sung line of its file",
+                      False, str(d))
+    # A file is drawn first, uniformly over files, so a file's expected
+    # count is 3,000 / 1,344, about 2.2. Twelve or more for one file has a
+    # chance near 1 in 1,000 across all files (Poisson), so a higher count
+    # means the draw has narrowed.
+    expected = len(seeds) * per / len(col)
+    top_name, top_hits = hits.most_common(1)[0]
+    check("no file is drawn more than 12 times in 3,000 draws",
+          top_hits <= 12,
+          f"{top_name} {top_hits} times; expected {expected:.1f} each")
+    biggest = max(col, key=lambda c: len(c[1]))[0]
+    check("the file with the most lines is drawn no more often than any "
+          "other (a per-line draw would give it about 195 of 3,000)",
+          hits[biggest] <= 12, f"{biggest} drawn {hits[biggest]} times")
+    check("the same seed and tag draw the same lines",
+          CL.lines(5, "same", seed_value=7) == CL.lines(5, "same", seed_value=7))
+    check("another tag draws other lines",
+          CL.lines(5, "one", seed_value=7) != CL.lines(5, "two", seed_value=7))
+    # A filter whose lines sit in fewer files than the floor: the lines of
+    # one file only, by its own words, is refused rather than drawn.
+    only = set(col[0][1])
+    narrow = CL.pool(lambda l: l in only)
+    try:
+        CL.draw(3, "narrow", where=lambda l: l in only)
+        refused = False
+    except CL.PoolTooSmall:
+        refused = True
+    check(f"a pool spanning fewer than {CL.MIN_FILES} files is refused",
+          refused or len(narrow) >= CL.MIN_FILES,
+          f"the pool spans {len(narrow)} files")
+    check("the floor is real: that pool spans fewer files than it",
+          len(narrow) < CL.MIN_FILES, f"{len(narrow)} files")
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

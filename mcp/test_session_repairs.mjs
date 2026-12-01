@@ -11,6 +11,7 @@ import { JobStore } from './job_store.js';
 import { startRecipe, editRecipe, renderRecipe, ENV_FIELDS } from './engine.js';
 import { _verdictInternals } from './lyric_tools.js';
 import { legacySnapshot, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import { drawLines } from './corpus_lines.mjs';
 const require = createRequire(import.meta.url);
 const W = require('../scripts/_workspace_ops.js');
 const { createRegistrar } = require('../scripts/ci_node_test_groups.js');
@@ -36,10 +37,24 @@ test('native creation blocks bypass, records real sweep/plan/screen, survives re
     const seed = sw.accepted_shown[0];
     assert(Number.isInteger(seed));
     await c.call('lyric_plan', { seed, lines: 12 });
-    await c.call('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' });
+    // Twelve sung lines drawn by seed from the real song collection (the
+    // owner's rule, 1 Dec 2026: no typed writing in tests); any lines serve.
+    const drawn = drawLines({
+      n: 12,
+      tag: 'session-repairs/creation-order',
+      words: '4-9',
+      letters: true,
+    });
+    const lines = drawn.lines.map((d) => d.line);
+    const ends = lines.slice(0, 2).map((l) =>
+      l
+        .split(' ')
+        .at(-1)
+        .replace(/[^A-Za-z']/g, '')
+    );
+    await c.call('lyric_screen', { words: ends, relation: 'class:ASSONANCE' });
     const session = c.snapshot();
     assert(session.task.workflow.plan, JSON.stringify(session.task.workflow));
-    const lines = Array(12).fill('The kettle whistles by the stove');
     // A blank line between rows: the sweep draws its form, a paragraph form
     // needs one between paragraphs, and a line form skips blank rows.
     const assessed = await c.call('lyric_grade', { seed, draft_text: lines.join('\n\n') });
@@ -54,7 +69,7 @@ test('native creation blocks bypass, records real sweep/plan/screen, survives re
       })
       .find((value) => Number.isInteger(value.exit_code));
     assert.equal(grade.measurement_status, 'graded');
-    assert.deepEqual(grade.final_draft, lines);
+    assert.deepEqual(grade.final_draft, lines, `corpus draw seed ${drawn.seed}`);
     assert(c.snapshot().task.workflow.grade, JSON.stringify(grade));
 
     await c.close();
@@ -63,10 +78,7 @@ test('native creation blocks bypass, records real sweep/plan/screen, survives re
       c.call('lyric_revise', { seed, scheme: 'AA', draft: ['words'] }),
       /hand-authored/
     );
-    await assert.rejects(
-      c.call('lyric_revise', { seed, draft: Array(12).fill('The kettle whistles by the stove') }),
-      /CREATION_GRADE/
-    );
+    await assert.rejects(c.call('lyric_revise', { seed, draft: lines }), /CREATION_GRADE/);
     // Mutating the public surface is not host authority.
     c.surface.task.phase = 'edit';
     await assert.rejects(c.call('lyric_check', { draft: ['words'] }), /CREATION_PLAN/);
@@ -115,7 +127,19 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
         lines: 12,
         ...(want ? { wants: [want] } : {}),
       });
-      await c.call('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' });
+      const drawn = drawLines({
+        n: 12,
+        tag: `session-repairs/redraw/${want ?? 'none'}/${grade}`,
+        words: '4-9',
+        letters: true,
+      });
+      const ends = drawn.lines.slice(0, 2).map((d) =>
+        d.line
+          .split(' ')
+          .at(-1)
+          .replace(/[^A-Za-z']/g, '')
+      );
+      await c.call('lyric_screen', { words: ends, relation: 'class:ASSONANCE' });
       const [label, field] = want
         ? ['BRIEF SELECTION', 'brief_selection']
         : ['SEED REDRAW', 'seed_redraw'];
@@ -136,9 +160,9 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
       if (want) assert(draws.length >= 2, JSON.stringify(draws));
       if (grade) {
         // ... and grade re-plans the same candidate, so the receipt is recorded on it.
-        const draft = Array(12).fill('The kettle whistles by the stove');
+        const draft = drawn.lines.map((d) => d.line);
         const g = verdict(await c.call('lyric_grade', { seed, lines: 12, draft }));
-        assert.equal(g.measurement_status, 'graded');
+        assert.equal(g.measurement_status, 'graded', `corpus draw seed ${drawn.seed}`);
         assert(c.snapshot().task.workflow.grade, 'no grade receipt on the redrawn seed');
       }
     } finally {
@@ -623,7 +647,13 @@ test('actual explicit-blueprint connector revision retains meter headers', async
   await server.connect(a);
   const c = await connectConnector({ task: { domain: 'lyrics', phase: 'edit' }, transport: b });
   try {
-    const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
+    // Any two sung lines, drawn by seed from the real song collection.
+    const draft = drawLines({
+      n: 2,
+      tag: 'session-repairs/meter-headers',
+      words: '4-8',
+      letters: true,
+    }).lines.map((d) => d.line);
     const blueprint = {
       sections: [
         {
@@ -720,16 +750,45 @@ test('an uncertified stop names the refused declaration and does not blame pronu
     return { text: result.content[0].text, verdict: JSON.parse(result.content[1].text) };
   };
   const READING = 'Resolve the unread words with `pronunciations`';
+  // Pairs of sung lines whose last words share their vowels from the last
+  // stressed one on (by the pronouncing dictionary, not the judge), a short
+  // line for the title, and a drawn non-word for the unreadable case: all
+  // drawn by seed from the real song collection (the owner's rule, 1 Dec
+  // 2026). This test is about the note after a stop, not about any check of
+  // the lines, so the control takes the first drawn pair that finishes clean:
+  // about 6 pairs in 10 do (the rest are mostly small words, a repeated
+  // ending, or vowels the judge hears otherwise), so all 8 failing is about
+  // 1 draw in 2,500.
+  const drawn = drawLines({
+    n: 8,
+    tag: 'session-repairs/uncertified-stop',
+    pairs: 'assonance',
+    words: '3-6',
+    letters: true,
+    nonwords: 1,
+  });
+  const title = drawLines({ n: 1, tag: 'session-repairs/title', words: '2-4', letters: true })
+    .lines[0].line.replace(/[^A-Za-z' ]/g, '')
+    .trim();
+  const withLast = (line, word) => line.replace(/[A-Za-z']+([^A-Za-z']*)$/, `${word}$1`);
+  const SEED = `corpus draw seed ${drawn.seed}`;
   try {
-    const clean = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
-    const plain = await revise(clean);
-    assert.equal(plain.verdict.exit_code, 0, 'CONTROL: the untitled song finishes clean');
+    let clean;
+    let plain;
+    for (const pair of drawn.pairs) {
+      plain = await revise(pair);
+      if (plain.verdict.exit_code === 0) {
+        clean = pair;
+        break;
+      }
+    }
+    assert.ok(clean, `CONTROL: one of ${drawn.pairs.length} drawn pairs finishes clean (${SEED})`);
     assert.equal(plain.verdict.certified, true);
 
     // The same song with a title and no declared hook: nothing is flagged and
     // every word is read, yet "is the title in the hook?" has nothing to be
     // asked of. A writer declared this blueprint, so it is still refused.
-    const titled = await revise(clean, { title: 'Kettle and Coat' });
+    const titled = await revise(clean, { title });
     assert.equal(titled.verdict.exit_code, 2);
     assert.equal(titled.verdict.certified, false);
     assert.deepEqual(titled.verdict.coverage.refused_obligations, [
@@ -752,7 +811,7 @@ test('an uncertified stop names the refused declaration and does not blame pronu
 
     // An unreadable word leaves a line open: that stop keeps its rewrite
     // step, and names no declaration because none is refused.
-    const unread = ['My kettle whistles by the stove', 'Your fingers brush my heavy qzzxv'];
+    const unread = [clean[0], withLast(clean[1], drawn.nonwords[0])];
     const word = await revise(unread);
     assert.equal(word.verdict.exit_code, 2);
     assert.match(word.text, /NOT FINISHED: this stop left lines open/);
@@ -770,9 +829,7 @@ test('an uncertified stop names the refused declaration and does not blame pronu
     const asItSaid = await c.call('lyric_revise', {
       run_id: word.verdict.run_id,
       run_revision: word.verdict.run_revision,
-      draft_text: ['My kettle whistles by the stove', 'Your fingers brush my heavy cloak'].join(
-        '\n'
-      ),
+      draft_text: clean.join('\n'),
     });
     assert.equal(asItSaid.isError, true);
     assert.match(asItSaid.content[0].text, /UNCERTIFIED at exit 2/);
@@ -785,7 +842,7 @@ test('an uncertified stop names the refused declaration and does not blame pronu
 
     // Both at once: the open line keeps its rewrite step, and the note says
     // the declaration stands beside it and no rewrite reaches it.
-    const bothCauses = await revise(unread, { title: 'Kettle and Coat' });
+    const bothCauses = await revise(unread, { title });
     assert.equal(bothCauses.verdict.exit_code, 2);
     assert.match(bothCauses.text, /NOT FINISHED: this stop left lines open/);
     assert.match(
