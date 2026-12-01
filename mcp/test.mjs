@@ -5564,6 +5564,8 @@ await check('validation: actionable errors', () => {
       'mcp/test_statements.mjs':
         'new-song statement gate and plan statements regressions, offline and on the real lyric harness, executed by CI',
       'mcp/statement_fixture.mjs': 'test fixture: sweep arguments that state every new-song thing',
+      'mcp/corpus_lines.mjs':
+        'test helper: draws sung lines by seed from lyric-harness/corpus/ for the connector tests; the server never reads the corpus',
       'mcp/test_creation_attempts.mjs':
         'offline regressions for refusals after a screen or grade that left no receipt',
       'mcp/test_status_census.mjs':
