@@ -135,17 +135,16 @@ ODD_FIRST = 4
 #: two letters of two words, or a marked consonant and a vowel (`homeowner`,
 #: `takeout`, `george`, `pineapple`); and `ia`, which spells the vowel of
 #: `kardashian` but where the i marks the consonant before it (`giaimo`,
-#: `maciag`) would be cut wrong.
+#: `maciag`) would be cut wrong; and `ie`, which spells the vowel of `lieu`,
+#: `adieu` and `richelieu` but would cut `maciejewski` at the i of its `ci`.
 PAIR_SOUNDS = {
     "ae": {"IY"},
     "oe": {"IY", "EH"},
     "ay": {"IY"},
     "ai": {"IY"},
-    # sIOux, lIEu: over every dictionary word, `io` moves rioux and sioux
-    # and `ie` moves adieu, krawccykiewi, lieu, lieurance, richelieu, siew
-    # and trieu, each to the ending its sound starts at, and nothing else.
+    # sIOux: over every reading in the dictionary, `io` moves rioux and
+    # sioux, each to the ending its sound starts at, and nothing else.
     "io": {"UW"},
-    "ie": {"UW"},
 }
 
 #: The same, for a pair that is the word's last two letters only (lingerIE).

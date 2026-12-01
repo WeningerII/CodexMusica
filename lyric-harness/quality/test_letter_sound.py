@@ -228,8 +228,6 @@ ALIKE = {
     ("EH R OW", "ero", "iero"): (3, BOTH),
     ("EH L AH", "ella", "iella"): (2, THREE),
     ("UW", "u", "eu"): (1, GLIDE),
-    ("UW", "eu", "ieu"): (2, BOTH),
-    ("UW", "ew", "iew"): (20, BOTH),
     ("IY CH IY", "ichi", "iichi"): (2, THREE),
     ("AA R M", "arm", "earm"): (2, JOIN),
     ("IH T S K IY", "ycki", "rzycki"): (2, UNREAD + "; the longer-keyed "
@@ -367,8 +365,6 @@ PAIR_ENDINGS = (
     ("daemon", "aemon", "was `emon`, the same as `demon`"),
     ("caesar", "aesar", "was `esar`"),
     ("sioux", "ioux", "was `oux`"),
-    ("lieu", "ieu", "was `eu`"), ("adieu", "ieu", "was `eu`"),
-    ("richelieu", "ieu", "was `eu`"),
     # --- the edges of "the pair starts its run of vowel letters" -------------
     ("yaeger", "aeger", "a y that begins the word is a consonant; was "
                         "`eger`"),
@@ -407,6 +403,10 @@ IA = ("`ia` spells the vowel of `day` here. A pair entry for it would also "
       "cut words where the i marks the consonant before it at the i "
       "(`giaimo`, `maciag`)")
 
+IE = ("`ie` spells the vowel of `lieu` here. A pair entry for it would also "
+      "cut a word where the i marks the consonant before it at the i "
+      "(`maciejewski` would end in `iejewski`, not `ewski`)")
+
 #: Section 10. Words cut wrong ON PURPOSE -> (the ending they give, the
 #: ending they should give, why it is left). A row repaired later fails here
 #: by name and is then removed.
@@ -418,6 +418,9 @@ KEPT_WRONG = {
     "mcleod": ("od", "eod", EO_AW),
     "kardashian": ("an", "ian", IA),
     "kardashians": ("ans", "ians", IA),
+    "lieu": ("eu", "ieu", IE),
+    "adieu": ("eu", "ieu", IE),
+    "richelieu": ("eu", "ieu", IE),
 }
 
 RUN = ("the pair's first letter is the last letter of the vowel before it "
