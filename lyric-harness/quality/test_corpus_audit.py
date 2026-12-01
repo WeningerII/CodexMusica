@@ -1646,6 +1646,67 @@ def test_drawn_pairs_share_their_ending():
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
 
 
+def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
+    """Drawn words end sung lines, spread over files, and pair by phones."""
+    # Single words for tests (quality/corpus_lines.py draw_words and
+    # draw_word_pairs) are last words of sung lines, judged here on the
+    # dictionary's phones directly, as the line pairs are.
+    import collections
+    from quality import corpus_lines as CL
+    ends = collections.defaultdict(set)
+    for name, kept in CL.collection():
+        for line in kept:
+            ws = CL.words_of(line)
+            if ws:
+                ends[name].add(ws[-1])
+
+    def tail(word, vowels_only):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if phones[i][-1] in "12"] or vowels)[-1]
+        return [p.rstrip("012") for p in phones[at:]
+                if not vowels_only or p[-1].isdigit()]
+
+    bad, hits = [], collections.Counter()
+    for s in range(100):
+        drawn = CL.draw_words(10, "word-check", seed_value=s)
+        if len({d["word"] for d in drawn}) != 10:
+            bad.append((s, "repeated word"))
+        for d in drawn:
+            hits[d["file"]] += 1
+            if d["word"] not in ends[d["file"]] or d["word"] not in CL.cmudict():
+                bad.append((s, d))
+    check("every drawn word ends a sung line of its file and is read by "
+          "the dictionary, 10 different words a draw over 100 seeds",
+          not bad, str(bad[:3]))
+    top, n = hits.most_common(1)[0]
+    check("no file gives more than 8 of 1,000 drawn words", n <= 8,
+          f"{top} {n} times")
+    for relation in ("rhyme", "assonance", "none"):
+        bad = []
+        for s in range(100):
+            for a, b in CL.draw_word_pairs(5, "word-pair-check", relation,
+                                           seed_value=s):
+                if relation == "none":
+                    ok = (tail(a, True)[:1] != tail(b, True)[:1]
+                          and tail(a, False) != tail(b, False))
+                else:
+                    v = relation == "assonance"
+                    ok = tail(a, v) == tail(b, v)
+                if a == b or not ok or not any(
+                        a in ends[f] for f in ends) or not any(
+                        b in ends[f] for f in ends):
+                    bad.append((s, a, b))
+        check(f"{relation}: 500 drawn word pairs are two different line-end "
+              f"words whose phones {'differ' if relation == 'none' else 'match'}",
+              not bad, str(bad[:3]))
+    eights = [d["word"] for d in CL.draw_words(
+        20, "syll-check", where=CL.filter_from(syllable_span="2-2"),
+        seed_value=1)]
+    check("a syllable filter keeps words of that many syllables",
+          all(CL.syllables(w) == 2 for w in eights), str(eights))
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

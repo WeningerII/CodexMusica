@@ -34,15 +34,20 @@ drawn text: test inventories are compared by name.
 COMMAND LINE (for the connector's JavaScript tests, so there is one
 implementation and one random generator):
     python3 quality/corpus_lines.py --n=3 --tag=NAME [--seed=S]
-        [--words=MIN-MAX] [--max-chars=N] [--letters] [--readable]
-        [--pairs=rhyme|assonance] [--nonwords=K]
+        [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
+        [--letters] [--readable]
+        [--pairs=rhyme|assonance | --word-list
+         | --word-pairs=rhyme|assonance|none] [--nonwords=K]
 prints one JSON object: seed, tag, and the drawn lines (with the pool's
-size) or pairs, plus K drawn non-words.
+size), line pairs, words or word pairs, plus K drawn non-words.
 
-PAIRS AND DEFECTS. `draw_pairs` draws two lines whose last words rhyme (or
-share a stressed vowel) by the pronouncing dictionary itself, never by the
-engine's judge, so a test of the judge does not choose its lines with the
-judge. `nonword` draws an unreadable word for a test that needs one.
+PAIRS, WORDS AND DEFECTS. `draw_pairs` draws two lines whose last words
+rhyme (or share their vowels from the last stressed one on) by the
+pronouncing dictionary itself, never by the engine's judge, so a test of
+the judge does not choose its lines with the judge. `draw_words` and
+`draw_word_pairs` do the same for single words, taken from the last words
+of sung lines; a "none" pair shares neither rhyme nor stressed vowel.
+`nonword` draws an unreadable word for a test that needs one.
 """
 
 import argparse
@@ -282,6 +287,138 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     return out
 
 
+def syllables(text):
+    """-> the syllables of `text` by the first dictionary reading of each
+    word, or None when a word has no reading."""
+    total = 0
+    for w in words_of(text):
+        phones = cmudict().get(w)
+        if phones is None:
+            return None
+        total += sum(1 for p in phones if p[-1].isdigit())
+    return total
+
+
+@functools.lru_cache(maxsize=1)
+def _end_words():
+    """-> {file name: sorted [word, ...]}: the distinct last words of each
+    file's sung lines that the dictionary reads. Words for tests are drawn
+    from here, so a test's rhyme word is a word songs end lines on."""
+    out = {}
+    for name, kept in collection():
+        ws = sorted({_last_word(l) for l in kept if words_of(l)}
+                    & cmudict().keys())
+        if ws:
+            out[name] = ws
+    return out
+
+
+def _word_pool(where):
+    out = {}
+    for name, ws in _end_words().items():
+        kept = [w for w in ws if where is None or where(w)]
+        if kept:
+            out[name] = kept
+    return out
+
+
+def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+    """-> [{"word": ..., "file": ...}, ...]: n different words, each the last
+    word of a sung line, drawn like `draw` (a file first, then a word in it,
+    files without replacement while they last). Raises `PoolTooSmall` when
+    the words `where` keeps span fewer than `min_files` files."""
+    s = seed() if seed_value is None else int(seed_value)
+    words_of_file = _word_pool(where)
+    files = sorted(words_of_file)
+    if len(files) < min_files:
+        raise PoolTooSmall(
+            f"{tag}: the words span {len(files)} files, fewer than "
+            f"{min_files}; widen the filter")
+    rng = random.Random(f"{s}/{tag}/words")
+    out, seen, order = [], set(), []
+    while len(out) < n:
+        if not order:
+            order = rng.sample(files, len(files))
+        name = order.pop()
+        w = rng.choice(words_of_file[name])
+        if w not in seen:
+            seen.add(w)
+            out.append({"word": w, "file": name})
+    return out
+
+
+def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
+                    min_files=MIN_FILES):
+    """-> [(word, word), ...]: n pairs of different words, each the last word
+    of a sung line, from two different files. Under "rhyme" or "assonance"
+    the two share that end key (`end_key`); under "none" they share neither
+    their rhyme nor their stressed vowel. The first word is drawn file
+    first; its partner from a file drawn among the other files that hold
+    one. Judged on the dictionary, never on the engine's judge."""
+    if relation not in ("rhyme", "assonance", "none"):
+        raise ValueError(f"no relation {relation!r}")
+    s = seed() if seed_value is None else int(seed_value)
+    words_of_file = _word_pool(where)
+    files = sorted(words_of_file)
+    if len(files) < min_files:
+        raise PoolTooSmall(
+            f"{tag}: the words span {len(files)} files, fewer than "
+            f"{min_files}; widen the filter")
+
+    by_key = ({} if relation == "none" else _word_index(relation)
+              if where is None else _word_index_of(words_of_file, relation))
+    rng = random.Random(f"{s}/{tag}/word-pairs/{relation}")
+    out, order, tries = [], [], 0
+    while len(out) < n:
+        tries += 1
+        if tries > 100 * n + 1000:
+            raise PoolTooSmall(f"{tag}: too few {relation} partners")
+        if not order:
+            order = rng.sample(files, len(files))
+        name = order.pop()
+        w = rng.choice(words_of_file[name])
+        if relation == "none":
+            # A partner file first, then a word in it that shares neither
+            # the rhyme nor the stressed vowel.
+            other = rng.choice([f for f in files if f != name])
+            v, r = _word_key(w, "assonance")[:1], _word_key(w, "rhyme")
+            ws = [x for x in words_of_file[other] if x != w
+                  and _word_key(x, "assonance")[:1] != v
+                  and _word_key(x, "rhyme") != r]
+            if ws:
+                out.append((w, rng.choice(ws)))
+            continue
+        partners = {f: [x for x in ws if x != w]
+                    for f, ws in by_key[_word_key(w, relation)].items()
+                    if f != name}
+        partners = {f: ws for f, ws in partners.items() if ws}
+        if not partners:
+            continue
+        other = rng.choice(sorted(partners))
+        out.append((w, rng.choice(partners[other])))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _word_key(word, relation):
+    return end_key(word, relation)
+
+
+def _word_index_of(words_of_file, relation):
+    """-> {end key: {file name: [word, ...]}} over `words_of_file`."""
+    out = {}
+    for f, ws in words_of_file.items():
+        for x in ws:
+            out.setdefault(_word_key(x, relation), {}).setdefault(
+                f, []).append(x)
+    return out
+
+
+@functools.lru_cache(maxsize=2)
+def _word_index(relation):
+    return _word_index_of(_end_words(), relation)
+
+
 def nonword(tag, seed_value=None, length=5):
     """-> a string of letters that no dictionary reads, drawn by seed: the
     defect for a test that needs an unreadable word, so the defect is not
@@ -294,17 +431,30 @@ def nonword(tag, seed_value=None, length=5):
             return w
 
 
-def filter_from(words=None, max_chars=None, letters=False, is_readable=False):
-    """-> a `where` built from the command-line filters, or None."""
-    lo = hi = None
-    if words:
-        a, _, b = str(words).partition("-")
-        lo, hi = int(a), int(b or a)
-    if lo is None and max_chars is None and not letters and not is_readable:
+def _span(text):
+    if not text:
+        return None, None
+    a, _, b = str(text).partition("-")
+    return int(a), int(b or a)
+
+
+def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
+                syllable_span=None):
+    """-> a `where` built from the command-line filters, or None.
+    `syllable_span` ("MIN-MAX") counts syllables by `syllables`, so it also
+    keeps only text the dictionary reads."""
+    lo, hi = _span(words)
+    slo, shi = _span(syllable_span)
+    if (lo is None and slo is None and max_chars is None and not letters
+            and not is_readable):
         return None
 
     def where(line):
         n = len(line.split())
+        if slo is not None:
+            k = syllables(line)
+            if k is None or not slo <= k <= shi:
+                return False
         return ((lo is None or lo <= n <= hi)
                 and (max_chars is None or len(line) <= max_chars)
                 and (not letters or _PLAIN.fullmatch(line) is not None)
@@ -321,13 +471,22 @@ def main(argv=None):
     ap.add_argument("--max-chars", type=int)
     ap.add_argument("--letters", action="store_true")
     ap.add_argument("--readable", action="store_true")
+    ap.add_argument("--syllables")
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
+    ap.add_argument("--word-list", action="store_true")
+    ap.add_argument("--word-pairs", choices=("rhyme", "assonance", "none"))
     ap.add_argument("--nonwords", type=int, default=0)
     a = ap.parse_args(argv)
-    where = filter_from(a.words, a.max_chars, a.letters, a.readable)
+    where = filter_from(a.words, a.max_chars, a.letters, a.readable,
+                        a.syllables)
     s = seed() if a.seed is None else a.seed
     out = {"seed": s, "tag": a.tag}
-    if a.pairs:
+    if a.word_pairs:
+        out["word_pairs"] = [list(p) for p in
+                             draw_word_pairs(a.n, a.tag, a.word_pairs, where, s)]
+    elif a.word_list:
+        out["words"] = draw_words(a.n, a.tag, where, s)
+    elif a.pairs:
         out["pairs"] = [list(p) for p in
                         draw_pairs(a.n, a.tag, a.pairs, where, s)]
     else:

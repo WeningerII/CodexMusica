@@ -10,26 +10,36 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url));
 
-// -> { seed, tag, nonwords: [word], and either pool_files, pool_lines,
-//    lines: [{ line, file }], or (with `pairs`: 'rhyme' | 'assonance') pairs: [[line, line]] }
+// -> { seed, tag, nonwords: [word], and one of:
+//    pool_files, pool_lines, lines: [{ line, file }]  (the default)
+//    pairs: [[line, line]]                           (`pairs`: 'rhyme' | 'assonance')
+//    words: [{ word, file }]                         (`wordList`: true)
+//    word_pairs: [[word, word]]                      (`wordPairs`: 'rhyme' | 'assonance' | 'none') }
+// `words` and `syllables` are 'MIN-MAX' spans (a word count, a syllable count).
 export function drawLines({
   n,
   tag,
   seed,
   words,
+  syllables,
   maxChars,
   letters = false,
   readable = false,
   pairs,
+  wordList = false,
+  wordPairs,
   nonwords = 0,
 }) {
   const args = ['-B', SCRIPT, `--n=${n}`, `--tag=${tag}`, `--nonwords=${nonwords}`];
   if (seed !== undefined) args.push(`--seed=${seed}`);
   if (words !== undefined) args.push(`--words=${words}`);
+  if (syllables !== undefined) args.push(`--syllables=${syllables}`);
   if (maxChars !== undefined) args.push(`--max-chars=${maxChars}`);
   if (letters) args.push('--letters');
   if (readable) args.push('--readable');
   if (pairs) args.push(`--pairs=${pairs}`);
+  if (wordList) args.push('--word-list');
+  if (wordPairs) args.push(`--word-pairs=${wordPairs}`);
   return JSON.parse(execFileSync('python3', args, { encoding: 'utf8' }));
 }
 
