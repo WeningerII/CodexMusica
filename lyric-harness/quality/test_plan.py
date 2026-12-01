@@ -1663,11 +1663,12 @@ def test_the_measure():
     # the schema's own placement rule. THE REACH IS STATED RATHER THAN
     # WAVED THROUGH, because it is the widest name on this list: it builds
     # a stream and therefore touches the phonology. What it builds it from
-    # is `relations._PROBE_LINE`, a four-word MODULE CONSTANT — the planner
-    # hands it no text, holds no text, and this check's other half
-    # (`opens == 0` in plan.py) is untouched. So the reach is to the
-    # DICTIONARY and not to the corpus, which is the distinction every
-    # narrowing on this list is drawn on.
+    # is `relations._probe_stream`, two lines of one-syllable stressed
+    # tokens made from STRUCTURE and no text (2026-12-01; it parsed a typed
+    # sentence before) — the planner hands it no text, holds no text, and
+    # this check's other half (`opens == 0` in plan.py) is untouched. So the
+    # reach is at most to the DICTIONARY and not to the corpus, which is the
+    # distinction every narrowing on this list is drawn on.
     # `POSITION_PLACEMENT_KINDS` joined with it: a declared frozenset of
     # `Placement.kind` names, the same species as `CHANNEL_DOMAINS`, read
     # only so the refusal can QUOTE the rule it refused on.
@@ -4605,6 +4606,31 @@ def test_the_placement_route(FAILURES=None):
           and RL.placement_bindable(
               RL.REGISTRY["cluster consonance / skothending span"],
               ("head", "internal")))
+    # THE PROBE IS STRUCTURE, NOT A LINE (owner ruling 2026-12-01: no typed
+    # writing in the engine). `placement_bindable` asked its questions of a
+    # stream parsed from a typed sentence; every placement it asks reads
+    # only a unit's line, token index, syllable count and stress, so the
+    # probe is built from those and no text is read. Asked of every schema
+    # at every position pair with the text reader refused.
+    _bs = RL.build_stream
+
+    def _no_text(*_a, **_k):
+        raise AssertionError("the placement probe read a text line")
+    RL.build_stream = _no_text
+    try:
+        _asked = [RL.placement_bindable(RL.REGISTRY[n], (a, b))
+                  for n in RL.REGISTRY
+                  for a in ("head", "internal", "end")
+                  for b in ("head", "internal", "end")]
+        _read = None
+    except AssertionError as e:
+        _asked, _read = [], str(e)
+    finally:
+        RL.build_stream = _bs
+    check("the placement probe is built from structure: every schema at "
+          "every position pair is answered with no text line read",
+          _read is None and _asked
+          and all(v in (True, False) for v in _asked), _read)
 
     # THE DRAW AND THE GATE ASK ONE QUESTION ONE WAY (doctrine 1). The
     # helper reads `slots.is_default`, and the three spellings this repair's

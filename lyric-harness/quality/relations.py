@@ -8655,12 +8655,40 @@ POSITION_PLACEMENT_KINDS = frozenset({
     "same_token", "adjacent_tokens", "across_line_break",
 })
 
-#: The token index a declared placement resolves to inside the synthetic
-#: line `placement_bindable` builds. Three positions is the whole question a
+#: The token index a declared placement resolves to inside the probe line
+#: `placement_bindable` builds. Three positions is the whole question a
 #: `Placement` of the kinds above can ask: is this token the line's last, its
 #: first, or neither.
-_PROBE_LINE = "cold rain came down"
+_PROBE_TOKENS = 4
 _PROBE_AT = {"head": 0, "internal": 1, "end": 3}
+
+
+def _probe_stream(phon):
+    """-> the two-line stream `placement_bindable` asks its questions of,
+    built from STRUCTURE and no text (owner ruling 2026-12-01: no typed
+    writing in the engine; it was parsed from a typed sentence before).
+
+    Each line is `_PROBE_TOKENS` tokens of one stressed syllable. That is
+    everything the questions read: the position-kind `Placement` rules read
+    a unit's line and token index, and the span anchors read a token's
+    syllable count and stress. No phone is set, because none of them reads
+    one.
+    """
+    from quality.phonology import Syllable
+    units, lines, toks = [], [], {}
+    for li in range(2):
+        here = []
+        for ti in range(_PROBE_TOKENS):
+            u = Unit(i=len(units), syl=Syllable("", prominence=1), line=li,
+                     token=ti, tok_syl=0, tok_len=1, token_text="",
+                     line_tokens=_PROBE_TOKENS, line_first=0,
+                     line_last=_PROBE_TOKENS - 1)
+            units.append(u)
+            here.append(u.i)
+            toks[(li, ti)] = (u.i,)
+        lines.append(tuple(here))
+    return Stream(units=units, lines=lines, tokens=toks, phon=phon,
+                  declaration={"language": "eng"}, line_stanzas=(0, 0))
 
 
 def placement_bindable(schema, positions, phon=None):
@@ -8690,7 +8718,8 @@ def placement_bindable(schema, positions, phon=None):
     a declared slot IS the writer overriding that coordinate.
 
     THE RULES ARE ASKED, NEVER RESPELLED (doctrine 1). A two-line probe
-    stream is built, each member's span taken at its position through the
+    stream is built from structure (`_probe_stream`), each member's span
+    taken at its position through the
     schema's OWN `_spans_at`, and every position-kind `Placement` asked
     through its OWN `holds`. A rule that answers None — it needs a frame the
     probe does not declare — does NOT refuse: an undecidable placement is
@@ -8703,8 +8732,7 @@ def placement_bindable(schema, positions, phon=None):
     if phon is None:
         from quality.phonology import get as _get
         phon = _get("eng")
-    st = build_stream([_PROBE_LINE, _PROBE_LINE], phon,
-                      declaration={"language": "eng"})
+    st = _probe_stream(phon)
     spans = []
     for n, (rule, pos) in enumerate(zip(
             (schema.spans[0], schema.spans[-1]), positions)):
