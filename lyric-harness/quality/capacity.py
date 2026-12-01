@@ -184,19 +184,29 @@ CERTIFY_ATTEMPT_CAP = 40
 #: ~~24~~ -> 27, UW ~~27~~ -> 26, UW-Z ~~21~~ -> 22. The same six families
 #: hold 20 classes and were CONSTRUCTED afresh: IY 40 words (the attempt
 #: cap), IY-Z 40 (every class it has), EY 39, OW 27, UW 25, UW-Z 22.
+#: REPINNED (the `io` pair in `letter_sound.PAIR_SOUNDS`: sioux cuts
+#: where its vowel starts): UW ~~26~~ -> 27 classes, its witness ~~25~~ ->
+#: 26 words; nothing above moves.
 ADOPTED = {
-    "population": 39969,
-    "families": 12381,             # ~~12387~~ 2026-10-30
+    # REPINNED (the marked-letter fold): a word written with a mark on a
+    # letter now reads through its plain spelling, so marked spellings in
+    # the frequency list join the population: ~~39969~~ / ~~12381~~.
+    "population": 40107,
+    "families": 12384,             # ~~12387~~ 2026-10-30
     # ~~{2: 2817, 5: 593, 8: 272, 12: 162, 16: 106, 20: 81}~~ 2026-10-30
     # REPINNED 2026-11-22 ~~{2: 2813, 5: 591, 8: 271, 12: 163, 16: 106,
     # 20: 82}~~: the corrected spelling class (finding 17, above).
     # REPINNED 2026-11-27 ~~{2: 2445, 5: 281, 8: 69, 12: 23, 16: 8,
     # 20: 6}~~: the letter line-up improved and two cases decided by the
     # owner (the note above).
-    "chain_hi_at_least": {2: 2440, 5: 276, 8: 67, 12: 24, 16: 9,
+    # REPINNED (the marked-letter fold, the note at `population`)
+    # ~~{2: 2440, 5: 276, 8: 67, 12: 24, 16: 9, 20: 6}~~.
+    "chain_hi_at_least": {2: 2442, 5: 276, 8: 67, 12: 24, 16: 9,
                           20: 6},
     # ~~81~~ 2026-10-30 (IA-R joins). REPINNED 2026-11-22 ~~82~~: six
     # families still hold 20 spelling classes under the corrected key.
+    # The marked-letter fold leaves it at 6: a marked spelling ends as its
+    # plain spelling does, so it makes no spelling class of its own.
     "certified": 6,
     # REPINNED 2026-09-23 ~~22~~ ~~38~~ (N-relation). REPINNED 2026-11-22
     # ~~39~~: IY's 40-word witness, constructed under the corrected key.

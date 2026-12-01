@@ -364,6 +364,7 @@ PAIR_ENDINGS = (
     ("goetz", "oetz", "was `etz`"),
     ("daemon", "aemon", "was `emon`, the same as `demon`"),
     ("caesar", "aesar", "was `esar`"),
+    ("sioux", "ioux", "was `oux`"),
     # --- the edges of "the pair starts its run of vowel letters" -------------
     ("yaeger", "aeger", "a y that begins the word is a consonant; was "
                         "`eger`"),
@@ -394,6 +395,18 @@ EO_EA = ("`eo` or `ea` spells one vowel here and the first letter, read "
          "of the next (`homeowner`, `pineapple`) or a marked consonant and a "
          "vowel (`george`, `sean`), and a pair entry would cut those wrong")
 
+EO_AW = ("`eo` spells the vowel of `loud` here. A pair entry for it would "
+         "also cut the compounds in -out at their silent e (`takeout`, "
+         "`hideout`, `timeout` would end in `eout`)")
+
+IA = ("`ia` spells the vowel of `day` here. A pair entry for it would also "
+      "cut words where the i marks the consonant before it at the i "
+      "(`giaimo`, `maciag`)")
+
+IE = ("`ie` spells the vowel of `lieu` here. A pair entry for it would also "
+      "cut a word where the i marks the consonant before it at the i "
+      "(`maciejewski` would end in `iejewski`, not `ewski`)")
+
 #: Section 10. Words cut wrong ON PURPOSE -> (the ending they give, the
 #: ending they should give, why it is left). A row repaired later fails here
 #: by name and is then removed.
@@ -401,6 +414,13 @@ KEPT_WRONG = {
     "yeoman": ("oman", "eoman", EO_EA),
     "seoul": ("oul", "eoul", EO_EA),
     "yeah": ("ah", "eah", EO_EA),
+    "macleod": ("od", "eod", EO_AW),
+    "mcleod": ("od", "eod", EO_AW),
+    "kardashian": ("an", "ian", IA),
+    "kardashians": ("ans", "ians", IA),
+    "lieu": ("eu", "ieu", IE),
+    "adieu": ("eu", "ieu", IE),
+    "richelieu": ("eu", "ieu", IE),
 }
 
 RUN = ("the pair's first letter is the last letter of the vowel before it "
@@ -506,8 +526,16 @@ def test_refusals():
           LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
-    check("a letter outside a to z is no error: the word does not line up",
-          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"]) is None)
+    # REPINNED 2026-11-30 (marked letters read as their plain letters, as
+    # the reader's fold reads them): ~~"a letter outside a to z is no error:
+    # the word does not line up", `vowel_starts("caf\u00e9", ...) is None`~~.
+    # That pinned the refusal the fold removes; a letter NFD gives no mark
+    # to remove (a stroke) still does not line up.
+    check("a marked letter is its plain letter: caf\u00e9 lines up as cafe",
+          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"])
+          == LS.vowel_starts("cafe", ["K", "AE0", "F", "EY1"]) == [1, 3])
+    check("a letter NFD leaves whole is no error: the word does not line up",
+          LS.vowel_starts("caf\u00f8", ["K", "AE0", "F", "EY1"]) is None)
     check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
     check("no sounds returns None", LS.vowel_starts("word", []) is None)
     check("a count past the first vowel sound gives the whole word from "

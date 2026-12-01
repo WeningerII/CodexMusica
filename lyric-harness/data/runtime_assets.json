@@ -275,8 +275,8 @@
         },
         {
           "path": "data/rhyme_capacity_eng.tsv",
-          "bytes": 494226,
-          "sha256": "6c8dec85bcbf4f6fd33e44934300e2c61292ae925fb710bbcb8a90a0c6323121"
+          "bytes": 494361,
+          "sha256": "9f83649e45ce63cfab3ecb599deec6116f8a48c44178ea02e4de82c69bfaffe5"
         },
         {
           "path": "data/siku_orthography.tsv",
@@ -296,12 +296,12 @@
         {
           "path": "data/word_places_en.tsv",
           "bytes": 730,
-          "sha256": "a91bc423a86f5844f0c40379a9fa433c79f0dc2de4cb1c25d5a1e3a19134cc43"
+          "sha256": "be5c9e365ac09fe876afd096e9cdb0b877d5fd8c6c220ea046224cc7e629fb9f"
         },
         {
           "path": "data/sources.tsv",
-          "bytes": 1667455,
-          "sha256": "ddd29cbae59ce1b21aa53d78ab76fa9e0f36b68c05bd72b7d3de057c58ed332b"
+          "bytes": 1667612,
+          "sha256": "b2ae01e769380afc6e1c054d2cbab3718ea681b23c031a9cf2b22f18de347114"
         },
         {
           "path": "data/LICENSE.perceptron-tagger",

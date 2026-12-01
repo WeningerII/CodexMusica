@@ -84,6 +84,8 @@ without them.
 Run the checks:  python3 quality/test_letter_sound.py
 """
 
+import unicodedata
+
 VOWEL_LETTERS = frozenset("aeiouy")
 
 #: Vowel letter -> the vowel sounds it spells, wherever it stands. Any other
@@ -129,14 +131,20 @@ ODD_FIRST = 4
 #: second (`caesar` at `esar`, `quay` at `y`).
 #: Set by judgement, not derived from data; checked by section 10 of the test
 #: file. Not here, and declared there: `eo` and `ea`, which spell one vowel in
-#: `yeoman`, `seoul` and `yeah` but are far more often two letters of two
-#: words, or a marked consonant and a vowel (`homeowner`, `george`,
-#: `pineapple`).
+#: `yeoman`, `seoul`, `yeah`, `macleod` and `mcleod` but are far more often
+#: two letters of two words, or a marked consonant and a vowel (`homeowner`,
+#: `takeout`, `george`, `pineapple`); and `ia`, which spells the vowel of
+#: `kardashian` but where the i marks the consonant before it (`giaimo`,
+#: `maciag`) would be cut wrong; and `ie`, which spells the vowel of `lieu`,
+#: `adieu` and `richelieu` but would cut `maciejewski` at the i of its `ci`.
 PAIR_SOUNDS = {
     "ae": {"IY"},
     "oe": {"IY", "EH"},
     "ay": {"IY"},
     "ai": {"IY"},
+    # sIOux: over every reading in the dictionary, `io` moves rioux and
+    # sioux, each to the ending its sound starts at, and nothing else.
+    "io": {"UW"},
 }
 
 #: The same, for a pair that is the word's last two letters only (lingerIE).
@@ -229,8 +237,14 @@ def is_vowel_sound(phone):
 
 
 def letters_of(word):
-    """The word's letters, lower case, with everything else dropped."""
-    return "".join(c for c in str(word).lower() if c.isalpha())
+    """The word's letters, lower case, with everything else dropped.
+
+    A letter carrying a mark counts as its plain letter: the spelling is
+    read under Unicode's canonical decomposition with the combining marks
+    (General_Category Mn) removed, as the reader reads it
+    (`lyric_harness.MARKED_LETTER_RULE`), so tr\u00e8s ends as tres does."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(word).lower())
+                   if c.isalpha() and unicodedata.category(c) != "Mn")
 
 
 def _pair_at(w, i):
