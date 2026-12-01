@@ -552,6 +552,8 @@ class SupplementedLexicon(LH.Lexicon):
                 return f"rule:{self.reading_rules[(k, phones)]}"
         if any(tuple(p) == phones for k in keys for p in self.cmu_raw_entries.get(k, ())):
             return "cmudict"
+        if list(phones) in LH.Lexicon.marked_letter_readings(self, word):
+            return f"rule:{LH.MARKED_LETTER_RULE}"
         return None
 
     def cmu_lexicon(self):
@@ -596,7 +598,7 @@ class SupplementedLexicon(LH.Lexicon):
             for p in group:
                 if list(p) not in out:
                     out.append(list(p))
-        return out
+        return out or LH.Lexicon.marked_letter_readings(self, word)
 
     def whole_reading(self, word):
         """-> (phones, source) for the word's first whole-entry reading
@@ -645,6 +647,13 @@ class SupplementedLexicon(LH.Lexicon):
         for phones in self.entries.get(bare, ()):
             if phones not in out:
                 out.append(list(phones))
+        if not exact and bare not in self.entries:
+            # A marked letter: `base` holds the fold over CMUdict's entries;
+            # the plain spelling's own supplement rows follow, as they follow
+            # an unmarked word's.
+            for phones in LH.Lexicon.marked_letter_readings(self, word):
+                if phones not in out:
+                    out.append(list(phones))
         return out
 
     def transcribe_word(self, word):

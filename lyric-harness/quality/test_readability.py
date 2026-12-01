@@ -689,6 +689,16 @@ def test_corpus_song_rate_is_pinned():
     #   countable 280511 -> 280486, token 16745 -> 16742, numeral 558 -> 557,
     #   piece 407 unchanged, total 17710 -> 17706, substitutions 17066 ->
     #   17062 (all flagged); silent substitutions stay at zero.
+    # REPINNED 2026-11-27, THE MARKED-LETTER FOLD (scheme v2): a word written
+    # with a mark on a letter is read through its plain spelling where the
+    # marks allow (`lyric_harness`, above `normalise_word`). Measured with
+    # this test's own `corpus_rate`; countable lines do not move:
+    #   token 16742 -> 16243 (-499 end words now read), piece 407 -> 393
+    #   (-14 hyphenated end words whose marked last piece now reads; they
+    #   join the report layer, 200 -> 230 with 16 more whose unread piece
+    #   was elsewhere), total 17706 -> 17193, substitutions 17062 -> 16571
+    #   (all flagged), no anchor 644 -> 622, hyphen population 607 -> 623.
+    # Silent substitutions stay at zero.
     check("countable lines 280486 — VERSE ONLY, now that apparatus lines "
           "are excluded at the source instead of subtracted by hand, and "
           "under the CENTRE's `---` rather than a second `--- ` of our own",
@@ -699,19 +709,20 @@ def test_corpus_song_rate_is_pinned():
           f"repin; 282731 before the bracket-apparatus "
           f"repin; 282745 before the LATIN_SCRIPT repin; 179193 before the Tier-1 load; 153224 "
           f"before the mass load; 151894 before Pass-1)")
-    check("unreadable end word, cause TOKEN, 16742 — the follow rule took "
+    check("unreadable end word, cause TOKEN, 16243 — the follow rule took "
           "editorial-prose end words out of the population",
-          r["unreadable_final_token"] == 16742,
+          r["unreadable_final_token"] == 16243,
           f"{r['unreadable_final_token']} ({r['rate_token']:.4%})  "
-          f"(16745 before the M-25 residue; 16748 before the reader batch; "
+          f"(16742 before the marked-letter fold; 16745 before the M-25 residue; 16748 before the reader batch; "
           f"17202 before the Otterbein / M-25 batch; "
           f"17274 before the bracket-apparatus repin; "
           f"15958 before the LATIN_SCRIPT repin; 11658 before the Tier-1 load)")
-    check("rate on that quantity is 5.97% — the LATIN_SCRIPT rise from 5.64% "
+    check("rate on that quantity is 5.79% — the LATIN_SCRIPT rise from 5.64% "
           "was the harness reading the whole word instead of an ASCII "
           "fragment; this batch then took it down from 6.11% (the hymns to "
-          "6.08%, the apparatus passes from there to 5.97%)",
-          abs(r["rate_token"] - 16742 / 280486) < 1e-12,
+          "6.08%, the apparatus passes from there to 5.97%, the marked-letter "
+          "fold to 5.79%)",
+          abs(r["rate_token"] - 16243 / 280486) < 1e-12,
           f"{r['rate_token']:.4%}  (5.9694% before the M-25 residue; 5.9705% before the reader batch; "
           f"6.1051% before the Otterbein / M-25 "
           f"batch; 5.6440% before the LATIN_SCRIPT repin; "
@@ -721,22 +732,22 @@ def test_corpus_song_rate_is_pinned():
           r["unreadable_final_numeral"] == 557,
           f"{r['unreadable_final_numeral']}  (558 before the M-25 residue; 0 before the reader batch, "
           f"whose v1 cut dropped the digits)")
-    check("unreadable end word, cause PIECE, 407 — the price of the hyphen "
+    check("unreadable end word, cause PIECE, 393 — the price of the hyphen "
           "refusal on VERSE lines alone",
-          r["unreadable_final_piece"] == 407,
-          f"{r['unreadable_final_piece']}  (422 before the reader batch; "
+          r["unreadable_final_piece"] == 393,
+          f"{r['unreadable_final_piece']}  (407 before the marked-letter fold; 422 before the reader batch; "
           f"428 before the Otterbein / M-25 "
           f"batch; 260 before the LATIN_SCRIPT repin)")
-    check("so the end-word refusal rate is 6.31% AFTER the rule and 5.97% "
+    check("so the end-word refusal rate is 6.13% AFTER the rule and 5.79% "
           "before it, and both are printed",
-          r["unreadable_final"] == 17706 and abs(r["rate"] - 17706 / 280486) < 1e-12,
-          f"{r['unreadable_final']} ({r['rate']:.4%})  (17710 / 6.3134% before the M-25 residue; 17170 / 6.1210% before "
+          r["unreadable_final"] == 17193 and abs(r["rate"] - 17193 / 280486) < 1e-12,
+          f"{r['unreadable_final']} ({r['rate']:.4%})  (17706 / 6.3126% before the marked-letter fold; 17710 / 6.3134% before the M-25 residue; 17170 / 6.1210% before "
           f"the reader batch; 17630 / 6.2570% "
           f"before the Otterbein / M-25 batch; 17702 / 6.2611% "
           f"before the bracket-apparatus repin)")
-    check("17062 of those would have had the rhyme word SUBSTITUTED by an "
-          "earlier word", r["substituted_end_word"] == 17062,
-          f"{r['substituted_end_word']}  (17066 before the M-25 residue; 16512 before the reader batch; "
+    check("16571 of those would have had the rhyme word SUBSTITUTED by an "
+          "earlier word", r["substituted_end_word"] == 16571,
+          f"{r['substituted_end_word']}  (17062 before the marked-letter fold; 17066 before the M-25 residue; 16512 before the reader batch; "
           f"16650 before the Otterbein / M-25 "
           f"batch; 16712 before the "
           f"bracket-apparatus repin; 15405 before the LATIN_SCRIPT repin)")
@@ -762,17 +773,18 @@ def test_corpus_song_rate_is_pinned():
     # class DROPS it and the line's end word IS `turf` now — the exact
     # exemplar CLAUDE.md known gap 8 filed as a `word_syllable_map` edge
     # case, closed by reading the page's own apparatus correctly instead.
-    check("17062 flagged substitutions and zero silent substitutions after unanchored readings are refused",
-          r["substituted_flagged"] == 17062 and r["substituted_silent"] == 0,
+    check("16571 flagged substitutions and zero silent substitutions after unanchored readings are refused",
+          r["substituted_flagged"] == 16571 and r["substituted_silent"] == 0,
           f"{r['substituted_flagged']} already flagged as a LINE by "
           f"UNREADABLE_END_WORD (the gap there was only the WORD) + "
           f"{r['substituted_silent']} reached by nothing "
           f"(D'Urfey's `_Sh----_`; Byron's `turf,[mm]` left the class when "
           f"the anchor rule dropped `[mm]`)")
-    check("644 unreadable-final lines are not substitutions: the end-word gap has no earlier readable anchor",
-          r["unreadable_final"] - r["substituted_flagged"] == 644
-          and r["unreadable_final_piece"] == 407,
-          f"{r['unreadable_final'] - r['substituted_flagged']}  (658 before "
+    check("622 unreadable-final lines are not substitutions: the end-word gap has no earlier readable anchor",
+          r["unreadable_final"] - r["substituted_flagged"] == 622
+          and r["unreadable_final_piece"] == 393,
+          f"{r['unreadable_final'] - r['substituted_flagged']}  (644 before "
+          f"the marked-letter fold; 658 before "
           f"the reader batch; 980 before "
           f"the Otterbein / M-25 batch; 992 before "
           f"the bracket-apparatus repin)")
@@ -807,14 +819,15 @@ def test_corpus_song_rate_is_pinned():
     # 328 of 328.
     # 2026-10-04: 638 -> 632 (+1 Otterbein, -7 M-25(a)); see the table above.
     # 2026-10-13: 632 -> 607 = 407 + 200, the reader batch (table above).
-    check("the hyphen population is 607 end tokens with a read piece and an "
+    # 2026-11-27: 607 -> 623 = 393 + 230, the marked-letter fold (table above).
+    check("the hyphen population is 623 end tokens with a read piece and an "
           "unread piece (CLAUDE.md's 323 was this figure at the 143-file "
           "corpus)",
-          r["final_piece_population"] == 607,
+          r["final_piece_population"] == 623,
           f"{r['final_piece_population']}")
-    check("split 407 ANCHOR-layer (refused) + 200 REPORT-layer (label "
+    check("split 393 ANCHOR-layer (refused) + 230 REPORT-layer (label "
           "overstates, never refused)",
-          r["unreadable_final_piece"] == 407 and r["label_overstates"] == 200,
+          r["unreadable_final_piece"] == 393 and r["label_overstates"] == 230,
           f"{r['unreadable_final_piece']} + {r['label_overstates']}")
     check("0 of 323 have an end-word piece misfiled as interior — the "
           "328-of-328 defect, measured at zero",
@@ -1166,12 +1179,18 @@ def test_the_manufactured_rhyme_is_refused():
     # REPINNED 2026-10-13 (the reader batch): 116 -> 115. `cast a-zide--`
     # ends on `a-zide` once the trailing dash run is punctuation, and
     # `a-zide` is already in the class; no line left it.
-    check("115 distinct `a-` participles end a line in this one file with "
-          "their last piece unread", len(klass) == 115,
-          f"{len(klass)}: {sorted(klass)[:6]} ... (116 before the reader "
-          f"batch, which read `a-zide--` as its own spelling; 28 of these are "
-          f"the pure-ASCII ones, 29 before the LATIN_SCRIPT repin; the other "
-          f"88 were not even ONE token before it)")
+    # REPINNED 2026-11-27 (the marked-letter fold): 115 -> 110. `a-beät`,
+    # `a-heärd`, `a-meäde`, `a-móst` and `a-peärt` end on a marked piece the
+    # fold now reads through its plain spelling, so they have no unread last
+    # piece and leave the class.
+    check("110 distinct `a-` participles end a line in this one file with "
+          "their last piece unread", len(klass) == 110,
+          f"{len(klass)}: {sorted(klass)[:6]} ... (115 before the marked-letter "
+          f"fold; 116 before the reader "
+          f"batch, which read `a-zide--` as its own spelling; 27 of these are "
+          f"the pure-ASCII ones (28 when this text was last written, 29 before "
+          f"the LATIN_SCRIPT repin); the other 83 (88 before the marked-letter "
+          f"fold, measured 2026-11-27) were not even ONE token before it)")
     phones = {w: tuple(LEX.transcribe(w)[0]) for w in klass}
     distinct = set(phones.values())
     check("and ALL of them would have anchored on the IDENTICAL phone list — "
@@ -1265,14 +1284,24 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
     # both as letter names, and the word is absent from OOV entirely — which
     # is how the harness came to report a Welsh line readable, anchored on a
     # spelling-out of its own rhyme word.
+    #
+    # SINCE THE MARKED-LETTER FOLD (2026-11-27) both words READ: each is read
+    # through its plain spelling (`tan`, `jay`), so neither is in OOV any
+    # more. The discriminating signal is then the word list itself: the whole
+    # word is one of the words `transcribe` read, and no fragment of it is.
+    # The Welsh word now reads as the English word its plain spelling is --
+    # the same thing that happens to any unmarked foreign word whose
+    # spelling is an English one; that is the fold's stated limit.
     LEX = Lexicon()
     for line, word in (("SION a Sian, oddeutu'r tân,", "tân"),
                        ("You gie'd me life, you gie'd me jaÿ,", "jaÿ")):
         toks = LH.line_tokens(line)
         _ph, _all, oov = LEX.transcribe(line)
-        check("line_tokens returns %r as ONE token and transcribe reports "
-              "that same whole word OOV — the two readers agree" % word,
-              word in toks and word in oov, (toks, oov))
+        check("line_tokens returns %r as ONE token and transcribe reads "
+              "that same whole word — the two readers agree" % word,
+              word in toks and word in _all and word not in oov
+              and not set(_all) & {word[:i] for i in range(1, len(word))},
+              (toks, _all, oov))
 
     check("the Welsh end word is `tân`, not `n`",
           LH.raw_final_token("SION a Sian, oddeutu’r tân,") == "tân",
@@ -1282,12 +1311,17 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
           LH.raw_final_token("You gie'd me life, you gie'd me jaÿ,"))
 
     # 3. AND THE HONEST CONSEQUENCE, which is the point of the whole change:
-    #    the whole word is now REFUSED rather than a fragment being scored.
+    #    the whole word is judged, never a fragment. Until the marked-letter
+    #    fold (2026-11-27) that judgement was a refusal (cause TOKEN); now the
+    #    whole word reads through its plain spelling, and the line's end
+    #    reading is that whole word's.
     r = RD.readability_records(LEX, ["SION a Sian, oddeutu’r tân,"])[0]
-    check("`tân` is refused as cause TOKEN — an honest refusal, not a "
-          "fragment scored (doctrine 79)",
-          r["final_unreadable"] and r["final_unreadable_cause"] == "token",
-          (r["final_unreadable"], r["final_unreadable_cause"]))
+    check("`tân` is judged as the whole word — read through its plain "
+          "spelling, not a fragment scored (doctrine 79)",
+          not r["final_unreadable"]
+          and LEX.transcribe_word("tân") == LEX.transcribe_word("tan"),
+          (r["final_unreadable"], r["final_unreadable_cause"],
+           LEX.transcribe_word("tân")))
 
     # 4. THE ASCII CONTROL. Nothing that was already right may move — this is
     #    why the sonnet battery is byte-identical (1064/1014/50/82). The

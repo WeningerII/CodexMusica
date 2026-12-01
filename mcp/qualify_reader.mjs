@@ -102,7 +102,15 @@ const catalog = await resolver.probe();
 // with the Rule 1 branch's sources.tsv gives 2c5bdd0e exactly. Main changes
 // no corpus file and no catalog builder, and its own qualification ran
 // #913's reader against an unchanged snapshot, so the cases below stay.
-const pinnedSnapshot = '1f3af2693a6abceeedf7b59d4afa404447a605a5bfd9eb3918714fafaf700fd4';
+// REPINNED 2026-12-01: ~~1f3af269~~ -> 7f2fdee6, with the marked-letter fold.
+// A word written with a mark on a letter now reads, so sung lines gain words:
+// data/word_places_en.tsv is recounted, its data/sources.tsv row records the
+// new md5, and rights_registry_sha256 is again the only input that changed.
+// The id is the 1f3af269 manifest with that digest replaced and hashed again
+// (library/catalog.py's sha), and the lyrics-image build of 46257ff6d7 gave
+// the same id. No corpus file and no catalog builder changes, so the cases
+// below stay.
+const pinnedSnapshot = '7f2fdee6828999e69bc7593d6e08375170c3dc05493f6dc558582fda4d8bf2bc';
 const retainedSnapshot = '5226b4fbe427848759a626560b18b361990ef8c80debece031d770e363febc9e';
 const retainedImage =
   'ghcr.io/weningerii/codexmusica/lyrics@sha256:3a9ad3711a338653cb1dc97e81badae2ab9a330eb624ae154e0c8b33e805e7f7';
