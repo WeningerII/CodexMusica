@@ -6061,7 +6061,8 @@ function lyRenderWriter() {
       !w.capacity &&
       chatState.continuationId
     );
-    const accepted = run?.final;
+    // An empty list is no lines: never "Your accepted draft is saved. 0 lines".
+    const accepted = run?.final?.length ? run.final : null;
     const differs = accepted && !lySame(accepted, lySungTexts(model));
     html += `<section class="ly-card" data-tone="warning" aria-labelledby="ly-int-h"><p>${lyPill('warning', 'Interrupted')}</p><h4 class="ly-h4" id="ly-int-h">${w.disconnected ? 'The connection ended before the writer finished.' : 'The writer stopped before finishing.'}</h4>${accepted ? `<p>${lyStatus('success', 'Your accepted draft is saved.')} <small>${esc(uiCount(accepted.length, 'line'))}</small></p>` : ''}<p>${lyPill('warning', 'Review incomplete')}</p>${safe ? `<p>${lyStatus('success', 'Saved checkpoint available')}</p>` : ''}${w.uncertain ? '<p class="ly-help">The interrupted proposal may already have been charged. It will not be repeated automatically.</p>' : ''}${w.capacity ? '<p class="ly-help">This run reached its journal capacity; continuing needs new work.</p>' : ''}<div class="ly-actions ly-stack">${safe ? lyBtn('ly-resume', 'Resume from saved draft', 'play', { cls: 'cm-btn cm-btn-primary', extra: differs ? 'disabled aria-describedby="ly-resume-why"' : '' }) : ''}${safe && differs ? `<p class="ly-help" id="ly-resume-why">Your draft differs from the checkpoint.</p>${lyBtn('ly-restore-checkpoint', 'Restore checkpoint draft', 'refresh-cw', { cls: 'cm-btn cm-btn-outline' })}` : ''}${lyBtn('ly-retrieve', 'Retrieve saved result', 'refresh-cw', { cls: 'cm-btn cm-btn-outline', extra: chatState.pending ? '' : 'disabled' })}${lyBtn('ly-new-work', differs ? 'Start new work from current draft' : 'Start new work', 'file-plus', { cls: 'cm-btn cm-btn-outline' })}</div><p class="ly-help">Starts a separate writer run.</p><details class="ly-adv"><summary>Technical details</summary><dl class="ly-dl">${
       [

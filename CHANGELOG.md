@@ -6,6 +6,23 @@ All notable changes to this project are recorded here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed — a conversation that cannot go on no longer replaces the draft, reads "Finished", or meets the same stop again
+
+When the lyric engine or the connector changed since a website conversation was saved, the chat stops
+it (`LYRIC_CONTRACT_CHANGED`, `CONTINUATION_MIGRATION_REQUIRED`). Four things went wrong on the page
+after that stop:
+
+- The lines the stop offers back were loaded over the visitor's own draft by themselves. A reply that
+  carries an error now offers its lines and never loads them unasked (`src/workbench.js`).
+- A song the conversation had finished kept "Finished · certified". The stop now marks it as not
+  certified (`mcp/chat.js`), and the page says "Stopped · the lyric engine changed" (`src/app.js`).
+- With no lines, the chat showed an empty lines box with a Copy lyrics button, and the Lyrics page's
+  writer card said "Your accepted draft is saved. 0 lines". An empty list now counts as no lines in
+  both places (`src/app.js`, `src/pages/lyrics.js`).
+- Every further message went out under the stopped conversation and met the same stop. The page now
+  drops that conversation's continuation, says "Your next message starts a new conversation.", and the
+  next message starts one; the conversation shown stays on screen.
+
 ### Fixed — a main commit whose test run was partly re-run can be deployed
 
 When "re-run failed jobs" re-ran one job of a main test run, the image built in the run's first

@@ -19464,6 +19464,7 @@ function _chatLoad() {
 function _chatRequestId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,'0')).join('');
 }
+const CHAT_ENDED_CODES = new Set(['CONTINUATION_MIGRATION_REQUIRED', 'LYRIC_CONTRACT_CHANGED']);
 function _chatHarvest(payload) {
   if (typeof payload?.sig !== 'string' || !Array.isArray(payload.history)) return;
   chatState.history = payload.history;
@@ -19494,6 +19495,16 @@ function _chatReceive(payload, headers) {
     if (payload.artifact) _chatRenderReply(payload,request);
   }
   else _chatRenderReply(payload,request);
+  // A CONVERSATION THAT CANNOT GO ON (mcp/chat.js: the lyric engine or the
+  // connector's version changed since it was saved). Its continuation is
+  // dropped here, so the next message starts a new conversation instead of
+  // meeting the same stop again; the conversation shown, with its lines,
+  // stays on screen.
+  if (CHAT_ENDED_CODES.has(payload?.code)) {
+    Object.assign(chatState, {history:null,workspace:null,lyric:null,task:null,sig:null,continuationId:null});
+    _chatSave();
+    _chatAppend('<div class="chat-msg chat-msg-note">Your next message starts a new conversation.</div>');
+  }
   if (chatState.retryAt > Date.now()) _chatAppend(`<div class="chat-msg chat-msg-note">Continue after ${new Date(chatState.retryAt).toLocaleTimeString()}.</div>`);
 }
 async function _chatRecover(generation = chatState.generation) {
@@ -19669,7 +19680,15 @@ function _chatRenderReply(payload,request) {
   const node = _chatAppend(`<div class="chat-msg chat-msg-engine"><span class="chat-sr">Codex: </span>${parts.join('') || ''}</div>`);
   if (!node) return;
 
-  if (payload.artifact || recoveryExport) {
+  // No lines, no box: an empty box with a Copy lyrics button sat under a
+  // sentence that says there are no lines. The lines object still reaches the
+  // page's other readers (uiReceiveReply, below).
+  const linesText = recoveryExport
+    ? payload.reply
+    : payload.artifact
+      ? payload.artifact.text || (payload.artifact.final_draft || []).join('\n')
+      : '';
+  if ((payload.artifact && linesText) || recoveryExport) {
     const box = document.createElement('div');
     box.className = 'chat-recipe';
     const verdict = document.createElement('div');
@@ -19677,7 +19696,7 @@ function _chatRenderReply(payload,request) {
     verdict.textContent = recoveryExport ? 'Recovered export · not graded' : payload.completion?.certified === true ? 'Finished · certified' : _chatUnfinishedWord(payload);
     const pre = document.createElement('pre');
     pre.className = 'chat-recipe-text';
-    const text = recoveryExport ? payload.reply : payload.artifact.text || (payload.artifact.final_draft || []).join('\n');
+    const text = linesText;
     pre.textContent = text;
     const copy = document.createElement('button');
     copy.className = 'btn btn-secondary'; copy.type = 'button'; copy.textContent = recoveryExport ? 'Copy export' : 'Copy lyrics';
@@ -19783,6 +19802,10 @@ function _chatRenderReply(payload,request) {
 // The verdict under an unfinished draft: its status in words, never the same
 // word twice ("Unfinished · unfinished") and never a raw stop code.
 function _chatUnfinishedWord(payload) {
+  // A conversation the lyric engine's change stopped is not "unfinished": it
+  // cannot go on (mcp/chat.js, status contract_changed).
+  if (payload.artifact?.status === 'contract_changed' || CHAT_ENDED_CODES.has(payload.code))
+    return 'Stopped · the lyric engine changed';
   const why = String(payload.artifact?.status || '').replace(/_/g, ' ').trim().toLowerCase();
   return !why || /^(lyrics )?(unfinished|not certified)$/.test(why) ? 'Unfinished · not certified' : `Unfinished · ${why}`;
 }

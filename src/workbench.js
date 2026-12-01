@@ -2375,7 +2375,9 @@ function uiReceiveReply(payload, request) {
         : Array.isArray(artifact.final_draft)
           ? artifact.final_draft.join('\n')
           : null;
-    if (text !== null) {
+    // An empty list is no lines. A stopped reply (one with an error) offers
+    // its lines and never loads them over the visitor's draft by itself.
+    if (text !== null && text !== '') {
       const apply = () => {
         app.lyrics = text;
         $ui('lyrics-draft').value = text;
@@ -2384,6 +2386,7 @@ function uiReceiveReply(payload, request) {
         showToast('Lyrics loaded. Undo restores your draft.', 'success');
       };
       if (
+        !payload.error &&
         request?.request_id === UI.lyricRequest?.id &&
         UI.lyricRequest?.revision === UI.lyricRevision &&
         UI.lyricRequest?.text === (app.lyrics || '')
