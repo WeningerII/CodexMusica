@@ -125,6 +125,7 @@ const [PARKED_LINE, REPEATED_LINE, REPLACEMENT_LINE] = drawLines({
   tag: 'continuation-audit/lines',
   words: '4-8',
   plain: true,
+  readable: true,
 }).lines.map((d) => d.line);
 const [SCREEN_PAIR] = drawLines({
   n: 1,
@@ -510,10 +511,12 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
   // A two-line song with a declared hook neither line carries, so the group
   // is asked; the same lines sent back are rejected and open attempt 1; lines
   // that carry the hook finish it. Drawn: two short lines sharing their
-  // vowels (the draft) and a two-word line (the hook); the fixed lines are
-  // the hook put before each drawn line. The engine judges the fixed song, so
-  // a candidate it does not certify is passed over for the next; the asks
-  // and the reopened attempt are checked on every candidate.
+  // vowels (the draft, partners drawn evenly and spelled unlike, so the
+  // writing bans rarely refuse them) and a two-word line (the hook); the
+  // fixed lines are the hook put before each drawn line. A candidate whose
+  // draft is asked about one line before the hook, or whose fixed song the
+  // engine does not certify, is passed over for the next; the reopened
+  // attempt is checked on every candidate that reaches it.
   const c = await connect();
   const pairs = drawLines({
     n: 10,
@@ -521,6 +524,8 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
     pairs: 'assonance',
     syllables: '3-5',
     plain: true,
+    spread: true,
+    unlikeSpelling: true,
   }).pairs;
   const hooks = drawLines({
     n: 10,
@@ -565,7 +570,9 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
         max_rounds: 2,
       })
     );
-    assert.equal(first.asked.kind, 'propose_group', SEED);
+    // A drawn pair the writing bans refuse is asked about one line first,
+    // before the hook: that is the draft, not the case, so it is passed over.
+    if (first.asked.kind !== 'propose_group') continue;
     const retry = verdict(
       await call(c, {
         run_id: first.run_id,
@@ -585,7 +592,10 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
     );
     if (done.exit_code === 0) chosen = { fixed, done };
   }
-  assert.ok(chosen, `no drawn candidate's fixed song was certified (${SEED})`);
+  assert.ok(
+    chosen,
+    `no drawn candidate was asked as a group and then certified once fixed (${SEED})`
+  );
   assert.deepEqual(chosen.done.final_draft, chosen.fixed);
 });
 
