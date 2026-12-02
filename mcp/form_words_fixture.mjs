@@ -18,9 +18,8 @@
 // print; running out fails.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { drawLines } from './corpus_lines.mjs';
+import { dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
 const HARNESS = fileURLToPath(new URL('../lyric-harness/', import.meta.url));
 
@@ -46,20 +45,15 @@ export const NUMBER_WORDS = [
   'none',
 ];
 
-let DICT = null;
-// word -> [[phone, ...], ...], every reading the staged dictionary lists.
-function dictionary() {
-  if (DICT) return DICT;
-  DICT = new Map();
-  const text = readFileSync(new URL('../lyric-harness/cmudict.dict', import.meta.url), 'utf8');
-  for (const row of text.split('\n')) {
-    const [head, ...phones] = row.trim().split(/\s+/);
-    if (!head || !phones.length) continue;
-    const word = head.replace(/\(\d+\)$/, '');
-    if (!DICT.has(word)) DICT.set(word, []);
-    DICT.get(word).push(phones.filter((p) => !p.startsWith('#')));
-  }
-  return DICT;
+// word -> [[phone, ...], ...], every reading the staged dictionary lists for
+// each word asked, read by the one shared parser (corpus_lines.mjs, which cuts
+// each row at its comment as the harness does); a word it lacks is left out.
+function dictionary(words) {
+  return new Map(
+    [...dictionaryReadings(words)]
+      .filter(([, readings]) => readings.length)
+      .map(([word, readings]) => [word, readings.map((r) => r.split(' '))])
+  );
 }
 
 // What the engine's own dictionary layer makes of each word: its function
@@ -116,8 +110,8 @@ function onsetClass(phones) {
 // -> the drawn words and the picks the tests ask for, each pick a function
 // that returns fresh words (never one already handed out).
 export function formWords({ tag, n = 10000 }) {
-  const dict = dictionary();
   const drawn = drawLines({ n, tag: `${tag}/words`, wordList: true, letters: true });
+  const dict = dictionary([...NUMBER_WORDS, ...drawn.words.map(({ word }) => word)]);
   const draw = `corpus draw seed ${drawn.seed}`;
   const passedOver = [];
   const used = new Set(NUMBER_WORDS);
@@ -171,6 +165,14 @@ export function formWords({ tag, n = 10000 }) {
     return out;
   }
   const monoShape = (row) => stressOf(row.phones).join('') === '1';
+  // false for a candidate whose sound is already in use: it is passed over,
+  // and printed once.
+  const fresh = (row, why) => {
+    if (!heard.has(row.phones.join(' '))) return true;
+    const note = `${why}: ${row.word} sounds the same as a word in use`;
+    if (!passedOver.includes(note)) passedOver.push(note);
+    return false;
+  };
   let lexical = null;
 
   return {
@@ -195,6 +197,7 @@ export function formWords({ tag, n = 10000 }) {
       const close = (row) => row.phones.slice(row.phones.findIndex(isVowel) + 1);
       for (const row of pool) {
         if (used.has(row.word) || !mono(row) || !close(row).length) continue;
+        if (!fresh(row, 'assonance')) continue;
         const vowel = bare(row.phones.find(isVowel));
         const partner = pool.find(
           (p) =>
@@ -203,7 +206,8 @@ export function formWords({ tag, n = 10000 }) {
             mono(p) &&
             bare(p.phones.find(isVowel)) === vowel &&
             close(p).length &&
-            !close(p).some((c) => close(row).includes(c))
+            !close(p).some((c) => close(row).includes(c)) &&
+            fresh(p, 'assonance')
         );
         if (partner) return [take(row), take(partner)];
       }
@@ -273,6 +277,7 @@ export function formWords({ tag, n = 10000 }) {
       for (const row of pool) {
         if (used.has(row.word) || row.readings.length !== 1 || row.weak) continue;
         if (stressOf(row.phones).join('') !== '10') continue;
+        if (!fresh(row, `a syllabic rhyme of ${k}`)) continue;
         const key = lastSyllable(row.phones);
         if (!groups.has(key)) groups.set(key, []);
         const group = groups.get(key);
@@ -307,6 +312,7 @@ export function formWords({ tag, n = 10000 }) {
       for (const row of pool) {
         if (used.has(row.word) || !mono(row) || numberRimes.has(rimeOf(row.phones))) continue;
         if (bare(row.phones.find(isVowel)) === 'ER') continue;
+        if (!fresh(row, 'a light rhyme')) continue;
         const key = lastSyllable(row.phones);
         const partner = pool.find(
           (p) =>
@@ -315,7 +321,8 @@ export function formWords({ tag, n = 10000 }) {
             !p.weak &&
             stressOf(p.phones).join('') === '10' &&
             lastSyllable(p.phones) === key &&
-            firstVowel(p.phones) !== bare(row.phones.find(isVowel))
+            firstVowel(p.phones) !== bare(row.phones.find(isVowel)) &&
+            fresh(p, 'a light rhyme')
         );
         if (partner) return [take(row), take(partner)];
       }
@@ -325,19 +332,23 @@ export function formWords({ tag, n = 10000 }) {
     // alliterates with its first and whose fourth alliterates with neither
     // first-half lift: [first half, second half] as word pairs.
     alliterative() {
+      const why = 'an alliterative line';
       const lifts = pool.filter((row) => !used.has(row.word) && mono(row));
       const cls = (row) => onsetClass(row.phones);
-      const [a1] = lifts;
-      const a2 = lifts.find((r) => r !== a1 && cls(r) !== cls(a1));
+      const lift = (want) => {
+        const row = lifts.find((r) => !used.has(r.word) && want(r) && fresh(r, why));
+        assert.ok(row, `${draw}: too few drawn lifts for an alliterative line`);
+        take(row);
+        return row;
+      };
+      const a1 = lift(() => true);
+      const a2 = lift((r) => cls(r) !== cls(a1));
       const left = new Set([cls(a1), cls(a2)]);
-      const b1 = lifts.find((r) => r !== a1 && cls(r) === cls(a1));
-      const b2 = lifts.find(
-        (r) => ![a1, a2, b1].includes(r) && cls(r) !== cls(b1) && !left.has(cls(r))
-      );
-      assert.ok(a1 && a2 && b1 && b2, `${draw}: too few drawn lifts for an alliterative line`);
+      const b1 = lift((r) => cls(r) === cls(a1));
+      const b2 = lift((r) => cls(r) !== cls(b1) && !left.has(cls(r)));
       return [
-        [take(a1), take(a2)],
-        [take(b1), take(b2)],
+        [a1.word, a2.word],
+        [b1.word, b2.word],
       ];
     },
     // A second half for `first` (a word pair from `alliterative`) whose first
@@ -345,8 +356,11 @@ export function formWords({ tag, n = 10000 }) {
     breaking(first) {
       const left = new Set(first.map((w) => onsetClass(dict.get(w)[0])));
       const lifts = pool.filter((row) => !used.has(row.word) && mono(row));
-      const c1 = lifts.find((r) => !left.has(onsetClass(r.phones)));
-      const c2 = lifts.find((r) => r !== c1 && onsetClass(r.phones) !== onsetClass(c1.phones));
+      const why = 'a broken half';
+      const c1 = lifts.find((r) => !left.has(onsetClass(r.phones)) && fresh(r, why));
+      const c2 = lifts.find(
+        (r) => r !== c1 && onsetClass(r.phones) !== onsetClass(c1.phones) && fresh(r, why)
+      );
       assert.ok(c1 && c2, `${draw}: too few drawn lifts for a broken half`);
       return [take(c1), take(c2)];
     },
@@ -420,6 +434,7 @@ def run(cands, k, ok, what, avoid=()):
                 notes.append(f"{what}: {i} drawn runs passed over, the tagger read them otherwise")
             return group
 def phrase(n_adj, avoid):
+    tried = 0
     for noun in nouns:
         if noun in avoid:
             continue
@@ -431,7 +446,11 @@ def phrase(n_adj, avoid):
             t = tags(row)
             if (t[0] == "DT" and all(x.startswith("JJ") for x in t[1:-1])
                     and t[-1].startswith("NN")):
+                if tried:
+                    notes.append(f"phrase with {n_adj} adjectives: {tried} drawn phrases "
+                                 "passed over, the tagger read them otherwise")
                 return row
+            tried += 1
             if i > 20:
                 break
 used = set()

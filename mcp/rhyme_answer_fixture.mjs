@@ -207,14 +207,7 @@ export async function chooseRhymeAnswers({
       // The screen finds L1 and the first answer a rhyme that no ban
       // refuses, so group A is met in this draft. A violation there under the
       // test's own declarations is not a property of the candidate's words,
-      // and it is not passed over: it is an engine finding for the owner. A
-      // `basis: dictionary` pin is accepted only when it is on the engine's
-      // own menu of readings for the word (quality/pronunciation.py
-      // validate_choices). At seed 8 Blair's menu is B L EA1 R, B L EA1 and
-      // B L EH1 R, and Ayre's is EA1 R, EA1 and EH1 R. Blair pinned to
-      // B L EH1 R misses Ayre (score 0.902); pinned to B L EA1 R, or
-      // unpinned, it rhymes, at a token coordinate and at the line's end
-      // alike.
+      // and it is not passed over: it is an engine finding for the owner.
       const pins = (declared.pronunciations || []).map((p) => `${p.word} ${p.phones.join(' ')}`);
       assert.deepEqual(
         violations(beforeGrade, 'A'),

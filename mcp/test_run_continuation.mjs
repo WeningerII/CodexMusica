@@ -58,8 +58,11 @@ const raceDrawn = raceDraw.lines.map((d) => d.line);
 const drawSeed = raceDraw.seed;
 try {
   // The opening pair must miss its declared rime riche, so the run asks a
-  // question: a drawn pair whose ends the check finds already meeting it, or
-  // cannot place, is passed over.
+  // question. A drawn pair is passed over, and printed, in two cases only,
+  // each a property of its own words: the check finds its ends already
+  // meeting rime riche (no violation at L1/L2, exit 0 or 3), or it cannot
+  // place the relation on them (exit 2, SCHEME_UNREADABLE on L1/L2). Any
+  // other outcome fails.
   const racePassed = [];
   let raceDraft = null;
   for (let i = 0; i + 1 < 12 && !raceDraft; i += 2) {
@@ -70,10 +73,24 @@ try {
       { timeout: 120000 }
     );
     const v = verdict(checked);
-    if (v.findings.some((f) => f.code === 'SCHEME_VIOLATION' && `${f.locations}` === '1,2')) {
+    const found = [...(v.findings || []), ...(v.unreadable_findings || [])];
+    const missed = found.some((f) => f.code === 'SCHEME_VIOLATION' && `${f.locations}` === '1,2');
+    const unplaced =
+      v.exit_code === 2 &&
+      found.some(
+        (f) => f.code === 'SCHEME_UNREADABLE' && /^L1\/L2 are mandated together/.test(f.message)
+      );
+    if (missed) {
       raceDraft = pair;
+    } else if (unplaced) {
+      racePassed.push(`${i}: exit 2, rime riche cannot be placed on L1/L2`);
+    } else if (v.exit_code === 0 || v.exit_code === 3) {
+      racePassed.push(`${i}: exit ${v.exit_code}, its ends already meet rime riche`);
     } else {
-      racePassed.push(`${i}: exit ${v.exit_code}, its ends meet or cannot place rime riche`);
+      assert.fail(
+        `draw seed ${drawSeed}, race pair ${i}: neither missed, met nor unplaced: ` +
+          JSON.stringify(v).slice(0, 2000)
+      );
     }
   }
   assert.ok(raceDraft, `draw seed ${drawSeed}: no drawn pair misses rime riche [${racePassed}]`);
