@@ -40,6 +40,10 @@ implementation and one random generator):
          | --word-pairs=rhyme|assonance|none] [--spread] [--unlike-spelling] [--nonwords=K]
 prints one JSON object: seed, tag, and the drawn lines (with the pool's
 size), line pairs, words or word pairs, plus K drawn non-words.
+    python3 quality/corpus_lines.py --batch < [[FLAGS...], ...]
+reads a JSON list of flag lists on stdin and prints the list of their
+draws, each the object those flags print alone: one start loads the
+collection and the dictionary once for every draw a test needs.
 
 PAIRS, WORDS AND DEFECTS. `draw_pairs` draws two lines whose last words
 rhyme (or share their vowels from the last stressed one on) by the
@@ -688,7 +692,7 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
     return where
 
 
-def main(argv=None):
+def _parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--tag", required=True)
@@ -705,7 +709,12 @@ def main(argv=None):
     ap.add_argument("--spread", action="store_true")
     ap.add_argument("--unlike-spelling", action="store_true")
     ap.add_argument("--nonwords", type=int, default=0)
-    a = ap.parse_args(argv)
+    return ap
+
+
+def drawn(argv):
+    """-> the one JSON-ready draw the command-line flags `argv` ask for."""
+    a = _parser().parse_args(argv)
     where = filter_from(a.words, a.max_chars, a.letters, a.readable,
                         a.syllables, a.plain)
     s = seed() if a.seed is None else a.seed
@@ -727,6 +736,18 @@ def main(argv=None):
         out.update(pool_files=len(p), pool_lines=sum(map(len, p.values())),
                    lines=draw(a.n, a.tag, where, s))
     out["nonwords"] = [nonword(f"{a.tag}/{i}", s) for i in range(a.nonwords)]
+    return out
+
+
+def main(argv=None):
+    """`--batch` reads a JSON list of flag lists on stdin and prints the list
+    of their draws, so one start loads the collection and the dictionary once;
+    anything else is one draw's flags."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["--batch"]:
+        out = [drawn(flags) for flags in json.load(sys.stdin)]
+    else:
+        out = drawn(argv)
     print(json.dumps(out, ensure_ascii=False))
     return 0
 

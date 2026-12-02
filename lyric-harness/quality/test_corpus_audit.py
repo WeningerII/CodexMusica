@@ -2003,6 +2003,38 @@ def test_the_engine_hears_drawn_pairs_as_the_tool_keys_them():
               f"screen answers schema:{schema} for each",
               not bad, str(bad[:6]))
 
+def test_a_batch_draws_what_each_draw_draws_alone():
+    """`--batch` prints, for each flag list, the draw those flags print alone."""
+    # A test that needs several draws takes them in one start of the tool
+    # (mcp/corpus_lines.mjs drawBatch). The batch must not change a draw: each
+    # keeps its own seed and tag, whatever else the batch holds.
+    import contextlib
+    import io
+    import json
+    from quality import corpus_lines as CL
+    flag_lists = [
+        ["--n=3", "--tag=batch/a", "--seed=5", "--words=4-8", "--plain"],
+        ["--n=2", "--tag=batch/b", "--seed=5", "--pairs=rhyme", "--spread",
+         "--unlike-spelling"],
+        ["--n=2", "--tag=batch/c", "--seed=5", "--word-pairs=none",
+         "--nonwords=2"],
+    ]
+    alone = [CL.drawn(f) for f in flag_lists]
+    printed = io.StringIO()
+    stdin = sys.stdin
+    try:
+        sys.stdin = io.StringIO(json.dumps(flag_lists))
+        with contextlib.redirect_stdout(printed):
+            CL.main(["--batch"])
+    finally:
+        sys.stdin = stdin
+    batch = json.loads(printed.getvalue())
+    check("a batch draws, for each flag list, what those flags draw alone",
+          batch == alone, str(batch)[:300])
+    check("and in the order the flag lists were given",
+          [b["tag"] for b in batch] == ["batch/a", "batch/b", "batch/c"],
+          str([b["tag"] for b in batch]))
+
 
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
