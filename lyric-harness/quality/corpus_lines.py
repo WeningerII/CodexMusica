@@ -178,9 +178,13 @@ def cmudict():
 _WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
 
 
+_QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
+
+
 def words_of(line):
-    """-> the line's words, lower case, punctuation dropped."""
-    return [w.lower() for w in _WORD.findall(line)]
+    """-> the line's words, lower case, punctuation dropped. A curly
+    apostrophe reads as a straight one ("o\u2019er" is one word, "o'er")."""
+    return [w.lower() for w in _WORD.findall(line.translate(_QUOTES))]
 
 
 @functools.lru_cache(maxsize=None)
@@ -194,27 +198,60 @@ def readable(line):
     return bool(ws) and all(w in cmudict() for w in ws)
 
 
+def _stressed_at(phones):
+    """-> the index of the last primary-stressed vowel (secondary only for a
+    word with no primary stress; any vowel last), or None."""
+    vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if not vowels:
+        return None
+    # Secondary first would rhyme "willow" (W IH1 L OW2) with "mo" (M OW1).
+    stressed = ([i for i in vowels if phones[i][-1] == "1"]
+                or [i for i in vowels if phones[i][-1] == "2"])
+    return (stressed or vowels)[-1]
+
+
 def end_key(line, relation):
     """-> the line's end key, or None: under "rhyme" the last word's phones
     from its last primary-stressed vowel to the end, under "assonance" the
     vowels alone over that same stretch (stress marks dropped either way), so
-    "Annie" and "man" share a stressed vowel but not an assonance."""
+    "Annie" and "man" share a stressed vowel but not an assonance. Under
+    assonance a vowel followed by R is its own vowel ("there" EH+R is not
+    "bell" EH), as the engine hears it."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
     if not phones:
         return None
-    vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
-    if not vowels:
+    at = _stressed_at(phones)
+    if at is None:
         return None
-    # The last PRIMARY-stressed vowel; secondary only for a word with no
-    # primary stress. Secondary first would rhyme "willow" (W IH1 L OW2)
-    # with "mo" (M OW1).
-    stressed = ([i for i in vowels if phones[i][-1] == "1"]
-                or [i for i in vowels if phones[i][-1] == "2"])
-    at = (stressed or vowels)[-1]
     if relation == "rhyme":
         return tuple(re.sub(r"\d", "", p) for p in phones[at:])
-    return tuple(p[:-1] for p in phones[at:] if p[-1].isdigit())
+    return tuple(p[:-1] + ("R" if i + 1 < len(phones) and phones[i + 1] == "R"
+                           else "")
+                 for i, p in enumerate(phones) if i >= at and p[-1].isdigit())
+
+
+@functools.lru_cache(maxsize=None)
+def onset(word):
+    """-> the consonant just before the word's stressed vowel ("" when the
+    vowel starts the word or follows a vowel), or None for a word with no
+    reading. Two words that rhyme with the SAME onset are an identical
+    rhyme ("light" / "delight"), which a perfect rhyme is not."""
+    phones = cmudict().get(word)
+    if not phones:
+        return None
+    at = _stressed_at(phones)
+    if at is None:
+        return None
+    before = phones[at - 1] if at > 0 else ""
+    return "" if before[-1:].isdigit() else before
+
+
+def _bracketed(line):
+    """True when the line holds a parenthesis: its end word is then not
+    plain (the engine reads "nature (I welcome the boon)" as ending on
+    "nature"), so it is left out of pairs and word draws."""
+    return "(" in line or ")" in line
 
 
 def _by_key(relation, where=None):
@@ -237,7 +274,7 @@ def _index(relation):
     out = {}
     for name, kept in collection():
         for line in kept:
-            if readable(line):
+            if readable(line) and not _bracketed(line):
                 k = end_key(line, relation)
                 if k is not None:
                     out.setdefault(k, {}).setdefault(name, []).append(line)
@@ -251,30 +288,37 @@ def _pairable(relation, where=None):
     on the order the index happened to group them in."""
     if where is None:
         return _pairable_all(relation)
-    return _pairable_from(_by_key(relation, where))
+    return _pairable_from(_by_key(relation, where), relation)
 
 
 @functools.lru_cache(maxsize=2)
 def _pairable_all(relation):
-    return _pairable_from(_by_key(relation))
+    return _pairable_from(_by_key(relation), relation)
 
 
-def _pairable_from(by_key):
+def _ident(line, relation):
+    """What a partner must NOT share with a line: under "rhyme" the last
+    word's onset (an identical rhyme is not a rhyme), else the last word."""
+    w = _last_word(line)
+    return ("onset", onset(w)) if relation == "rhyme" else ("word", w)
+
+
+def _pairable_from(by_key, relation):
     usable = {}
     for files in by_key.values():
         if len(files) < 2:
             continue
-        # A line is usable when some (other file, other last word) holds the
-        # same key: of all distinct (file, last word) under this key, those
-        # left after taking out its own file and its own word (counted once
-        # in both, so added back).
-        held = {(f, _last_word(l)) for f, ls in files.items() for l in ls}
+        # A line is usable when some (other file, other identity) holds the
+        # same key: of all distinct (file, identity) under this key, those
+        # left after taking out its own file and its own identity (counted
+        # once in both, so added back).
+        held = {(f, _ident(l, relation)) for f, ls in files.items() for l in ls}
         per_file = collections.Counter(f for f, _ in held)
-        per_word = collections.Counter(w for _, w in held)
+        per_ident = collections.Counter(i for _, i in held)
         for f, ls in files.items():
             for l in ls:
-                w = _last_word(l)
-                if len(held) - per_file[f] - per_word[w] + 1 > 0:
+                i = _ident(l, relation)
+                if len(held) - per_file[f] - per_ident[i] + 1 > 0:
                     usable.setdefault(f, []).append(l)
     return by_key, {name: sorted(kept) for name, kept in usable.items()}
 
@@ -308,8 +352,8 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             order = rng.sample(files, len(files))
         name = order.pop()
         line = rng.choice(usable[name])
-        k, last = end_key(line, relation), _last_word(line)
-        partners = {f: [l for l in ls if _last_word(l) != last]
+        k, mine = end_key(line, relation), _ident(line, relation)
+        partners = {f: [l for l in ls if _ident(l, relation) != mine]
                     for f, ls in by_key[k].items() if f != name}
         partners = {f: ls for f, ls in partners.items() if ls}
         if not partners:
@@ -339,7 +383,8 @@ def _end_words():
     from here, so a test's rhyme word is a word songs end lines on."""
     out = {}
     for name, kept in collection():
-        ws = sorted(w for w in {_last_word(l) for l in kept if words_of(l)}
+        ws = sorted(w for w in {_last_word(l) for l in kept
+                                if words_of(l) and not _bracketed(l)}
                     & cmudict().keys() if _word_key(w, "rhyme") is not None)
         if ws:
             out[name] = ws
@@ -429,7 +474,8 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             if ws:
                 out.append((w, rng.choice(ws)))
             continue
-        partners = {f: [x for x in ws if x != w]
+        partners = {f: [x for x in ws if x != w and (
+                        relation != "rhyme" or onset(x) != onset(w))]
                     for f, ws in by_key[_word_key(w, relation)].items()
                     if f != name}
         partners = {f: ws for f, ws in partners.items() if ws}

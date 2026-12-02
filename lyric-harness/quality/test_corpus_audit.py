@@ -1617,9 +1617,20 @@ def test_drawn_pairs_share_their_ending():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if p_stress(phones[i])]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        out = [p.rstrip("012") for p in phones[at:]]
-        return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
-            if vowels_only else out
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        # A vowel followed by R is its own vowel (EH+R is not EH).
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if p_stress(phones[i])]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     def p_stress(p):
         # The last primary-stressed vowel; `tail` falls back to the last
@@ -1635,13 +1646,19 @@ def test_drawn_pairs_share_their_ending():
                 ok = (CL.readable(a) and CL.readable(b) and wa != wb
                       and tail(wa, relation == "assonance")
                       == tail(wb, relation == "assonance")
+                      and (relation != "rhyme"
+                           or before_stress(wa) != before_stress(wb))
+                      and not any(c in a + b for c in "()")
                       and any(fa != fb for fa in files_of[a]
                               for fb in files_of[b]))
                 if not ok:
                     bad.append((s, a, b))
                 first_files[min(files_of[a])] += 1
         check(f"{relation}: every one of {pairs} drawn pairs is two readable "
-              f"lines from two files, different last words, the same ending",
+              f"lines from two files, different last words, the same ending"
+              + (", and a different consonant before the stressed vowel (no "
+                 "identical rhyme)" if relation == "rhyme" else
+                 ", a vowel before R counted as its own vowel"),
               not bad, str(bad[:3]))
         # The first line is drawn file first, like `draw`: 500 pairs over
         # about a thousand files is under one each, so 6 for one file means
@@ -1649,6 +1666,11 @@ def test_drawn_pairs_share_their_ending():
         top, hits = first_files.most_common(1)[0]
         check(f"{relation}: no file gives the first line of more than 6 of "
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
+    # REGRESSION (Andrej's review of the witness tables, 2 Dec 2026): a
+    # curly apostrophe split "o\u2019er" into "o" and "er".
+    check("a curly apostrophe reads as a straight one",
+          CL.words_of("His frolic were o\u2019er,")[-1] == "o'er",
+          str(CL.words_of("His frolic were o\u2019er,")))
     words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
     check("a drawn non-word is letters the dictionary does not read",
           all(w.isalpha() and w not in CL.cmudict() for w in words),
@@ -1701,8 +1723,19 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if phones[i][-1] == "1"]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        return [p.rstrip("012") for p in phones[at:]
-                if not vowels_only or p[-1].isdigit()]
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if phones[i][-1] == "1"]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     bad, hits = [], collections.Counter()
     for s in range(100):
@@ -1729,7 +1762,9 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
                           and tail(a, False) != tail(b, False))
                 else:
                     v = relation == "assonance"
-                    ok = tail(a, v) == tail(b, v)
+                    ok = tail(a, v) == tail(b, v) and (
+                        relation != "rhyme"
+                        or before_stress(a) != before_stress(b))
                 files_a = {f for f in ends if a in ends[f]}
                 files_b = {f for f in ends if b in ends[f]}
                 if a == b or not ok or not any(
