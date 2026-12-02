@@ -8278,7 +8278,7 @@ if (!runs('offline') || PART === null) {
       const SPARE_LINES = LIVE.slice(48, 60);
       const FILL_LINES = LIVE.slice(60);
       if (runs('live-lookups')) {
-        // A drawn one-syllable rhyme pair spelled alike from the vowel on (the
+        // A drawn rhyme pair spelled alike from the vowel on (the
         // pair the same-spelled-ending ban refuses), each word ending on a
         // consonant letter, so the shared rime ends on a consonant sound. A pair
         // the other writing ban also refuses (MODAL_RHYME: a common pairing of
@@ -9037,6 +9037,14 @@ if (!runs('offline') || PART === null) {
               codes.length > 0 &&
               codes.every((c) => c === 'SCHEME_VIOLATION')
             ) {
+              const where = v.findings
+                .filter((f) => f.severity === 'flag')
+                .map((f) => f.locations ?? []);
+              assert.ok(
+                where.every((at) => at.includes(member) && at.includes(partner)),
+                `spare ${k}'s violation stands on L${member} and L${partner}, not elsewhere: ` +
+                  `${JSON.stringify(where)} (draw seed ${LIVE_SEED})`
+              );
               revisionDraft = draft;
               break;
             }
@@ -10012,16 +10020,42 @@ if (!runs('offline') || PART === null) {
         // relation with the first's. Each is the first drawn candidate with the
         // property, and running out fails.
         const tail = (line) => line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g).at(-1);
+        // A pair the screen accepts is graded alone first, under the group and
+        // relation the verify below declares: one whose lines carry only flags
+        // in PASSABLE (a word-share count of two drawn lines) is passed over,
+        // since verify would reject the fix for that new flag; any other flag
+        // fails.
         let vPair = null;
+        const vPassed = [];
         for (let at = 100; at < DRAWN.livePairs.pairs.length && !vPair; at += 6) {
           const chunk = DRAWN.livePairs.pairs.slice(at, at + 6);
           const pairs = await screenWords(chunk.flatMap(([x, y]) => [endWord(x), endWord(y)]));
-          vPair = chunk.find(([x, y]) => {
+          for (const [x, y] of chunk) {
             const hit = screenedPair(pairs, endWord(x), endWord(y));
-            return hit.named === true && hit.codes.length === 0;
-          });
+            if (hit.named !== true || hit.codes.length > 0) continue;
+            const alone = await callText('lyric_check', {
+              lines: [x, y],
+              groups: '1,2',
+              relation: V_RELATION,
+            });
+            if (flagCodes(alone).length === 0) {
+              vPair = [x, y];
+              break;
+            }
+            assert.ok(
+              passable(alone),
+              `verify pair ${endWord(x)}/${endWord(y)} graded alone carries ` +
+                `${JSON.stringify(flagCodes(alone))}: only a flag in PASSABLE may pass it over`
+            );
+            vPassed.push(`${endWord(x)}/${endWord(y)}: ${flagCodes(alone).join('+')}`);
+          }
         }
-        assert.ok(vPair, `a drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed})`);
+        assert.ok(
+          vPair,
+          `a drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed}; ` +
+            `passed over [${vPassed.join('; ')}])`
+        );
+        if (vPassed.length) console.log(`  verify pair passed over: ${vPassed.join('; ')}`);
         const vEnd = endWord(vPair[0]);
         const vSpares = [
           ...new Map(
