@@ -9,6 +9,7 @@ import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { creationRefusal, recordCreation, creationQualified } from './lyric_workflow.js';
 import { _verdictInternals } from './lyric_tools.js';
 import { stated } from './statement_fixture.mjs';
+import { sungLines } from './corpus_lines.mjs';
 import { JobStore } from './job_store.js';
 import { INTEGRATION, WorkflowSessions, executeNative } from './workflow_sessions.js';
 
@@ -16,8 +17,20 @@ const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const fresh = () => ({ domain: 'lyrics', phase: 'create' });
 const sweepArgs = stated({ seed_from: 10, count: 10, want: ['lines<=30'] });
 const planArgs = { seed: 16, wants: ['lines<=30'] };
-const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
-const other = ['A different opening line', 'A different closing line'];
+// Drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
+// typed writing in tests): the plan's two-line draft, and another draft of the
+// same plan. Only their identity matters here.
+const [draft, other] = (() => {
+  const lines = sungLines({ n: 4, tag: 'creation-attempts/drafts', words: '4-8', plain: true });
+  return [lines.slice(0, 2), lines.slice(2, 4)];
+})();
+// The words a screen is recorded for: the draft's two end words.
+const SCREEN_WORDS = draft.map((line) =>
+  line
+    .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+    .at(-1)
+    .toLowerCase()
+);
 const OVERFLOW_HEADLINE =
   'REFUSED — song printed more than this connector can carry: its report ran past the 1 MiB output cap. The latest checkpoint and usage record remain available.';
 
@@ -93,7 +106,7 @@ function unscreened(t) {
 }
 function planned(t) {
   const p = unscreened(t);
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 0 });
+  recordCreation(t, 'lyric_screen', { words: SCREEN_WORDS }, { exit_code: 0 });
   assert.equal(t.workflow.screen.plan_sha256, p.plan_sha256);
   return p;
 }
@@ -111,7 +124,7 @@ test('a screen that ran but did not answer is told apart from a screen never run
   recordCreation(
     t,
     'lyric_screen',
-    { words: ['stove', 'coat'] },
+    { words: SCREEN_WORDS },
     _verdictInternals.verdictOf({ code: 2, stdout: '  REFUSED — no tagger\n', stderr: '' })
   );
   assert.equal(t.workflow.screen, null);
@@ -121,10 +134,10 @@ test('a screen that ran but did not answer is told apart from a screen never run
   assert.match(told, /its report names why/);
   assert.match(told, /call lyric_screen again once that cause is fixed/);
   // An overflowing screen names a smaller request: the same one overflows again.
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, overflowVerdict());
+  recordCreation(t, 'lyric_screen', { words: SCREEN_WORDS }, overflowVerdict());
   assert.match(grade(t), /with a smaller request/);
   // A screen that answers removes the attempt, and the grade is admitted.
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 3 });
+  recordCreation(t, 'lyric_screen', { words: SCREEN_WORDS }, { exit_code: 3 });
   assert.equal(t.workflow.screen_attempt, undefined);
   assert.equal(grade(t), null);
 });
