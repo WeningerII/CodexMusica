@@ -514,9 +514,10 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
   // vowels (the draft, partners drawn evenly and spelled unlike, so the
   // writing bans rarely refuse them) and a two-word line (the hook); the
   // fixed lines are the hook put before each drawn line. A candidate whose
-  // draft is asked about one line before the hook, or whose fixed song the
-  // engine does not certify, is passed over for the next; the reopened
-  // attempt is checked on every candidate that reaches it.
+  // two end words the screen bans is passed over (the loop asks about one
+  // line before the hook then), and so is one whose fixed song the engine does
+  // not certify; every other candidate must be asked as a group, and the
+  // reopened attempt is checked on each one that is.
   const c = await connect();
   const pairs = drawLines({
     n: 10,
@@ -544,6 +545,19 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
   for (let i = 0; i < pairs.length && !chosen; i++) {
     BRIEFS.resetForTests();
     const draft = pairs[i];
+    // A pair the writing bans refuse (a common partner, a same-spelled
+    // ending) is a property of the drawn words, read off the screen.
+    const ends = draft.map((line) => line.match(/[A-Za-z']+(?=[^A-Za-z']*$)/)[0]);
+    const screened = JSON.parse(
+      (
+        await c.callTool(
+          { name: 'lyric_screen', arguments: { words: ends, relation: 'class:ASSONANCE' } },
+          undefined,
+          { timeout: 120000 }
+        )
+      ).content.at(-1).text
+    );
+    if (screened.pairs.some((p) => p.codes.length > 0)) continue;
     const blueprint = {
       sections: [
         {
@@ -570,9 +584,7 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
         max_rounds: 2,
       })
     );
-    // A drawn pair the writing bans refuse is asked about one line first,
-    // before the hook: that is the draft, not the case, so it is passed over.
-    if (first.asked.kind !== 'propose_group') continue;
+    assert.equal(first.asked.kind, 'propose_group', SEED);
     const retry = verdict(
       await call(c, {
         run_id: first.run_id,
@@ -603,39 +615,33 @@ test('F07: uncertified results retain their exit code and actionable coverage re
   // A word the dictionary cannot read is a refusal (standing rule 5): L1
   // ends on a drawn non-word, so the declared assonance L1~L2 stays unjudged
   // and L1 is the unresolved line. The lines are a drawn pair sharing their
-  // vowels; a candidate whose other line the engine also leaves open is
-  // passed over for the next, since this case is about the stop's message.
+  // vowels; a pair is drawn only from lines whose every word has a reading,
+  // so the non-word is the draft's one unread word and L1 its one open line.
   const c = await connect();
   const drawn = drawLines({
-    n: 8,
+    n: 1,
     tag: 'continuation-audit/unread',
     pairs: 'assonance',
     words: '4-8',
     plain: true,
-    nonwords: 8,
+    nonwords: 1,
   });
   const withLast = (line, word) => line.replace(/[A-Za-z']+([^A-Za-z']*)$/, `${word}$1`);
-  let first = null;
-  for (let i = 0; i < drawn.pairs.length && !first; i++) {
-    BRIEFS.resetForTests();
-    const [lead, partner] = drawn.pairs[i];
-    const v = verdict(
-      await call(c, {
-        draft: [withLast(lead, drawn.nonwords[i]), partner],
-        scheme: 'AA',
-        relation: 'class:ASSONANCE',
-        writer: 'interview',
-        attempts: 0,
-        backtrack: 0,
-        max_rounds: 1,
-      })
-    );
-    if (JSON.stringify(v.loop_unresolved_lines) === '[1]') first = v;
-  }
-  assert.ok(first, `no drawn candidate left L1 alone unresolved (${SEED})`);
+  const [lead, partner] = drawn.pairs[0];
+  const first = verdict(
+    await call(c, {
+      draft: [withLast(lead, drawn.nonwords[0]), partner],
+      scheme: 'AA',
+      relation: 'class:ASSONANCE',
+      writer: 'interview',
+      attempts: 0,
+      backtrack: 0,
+      max_rounds: 1,
+    })
+  );
   assert.equal(first.exit_code, 2);
   assert.equal(first.status, 'uncertified');
-  assert.deepEqual(first.loop_unresolved_lines, [1]);
+  assert.deepEqual(first.loop_unresolved_lines, [1], SEED);
   const next = await call(c, { run_id: first.run_id, run_revision: first.run_revision });
   assert.equal(next.isError, true);
   const message = next.content.map((x) => x.text || '').join('\n');
