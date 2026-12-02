@@ -154,6 +154,8 @@ const DRAWN = drawBatch({
   // Word pairs that begin on one consonant sound and share nothing else.
   liveAllit: { n: 12, tag: 'mcp-test/live-allit', wordPairs: 'alliteration' },
   liveWords: { n: 12, tag: 'mcp-test/live-words', wordList: true, nonwords: 2 },
+  // Two word pairs the worker checks screen, warm and cold.
+  screenPairs: { n: 2, tag: 'mcp-test/screen-pairs', wordPairs: 'rhyme' },
 });
 const LINES = DRAWN.lines.lines.map((d) => d.line);
 const TITLES = DRAWN.titles.lines.map((d) => d.line.replace(/[^A-Za-z' ]+/g, '').trim());
@@ -167,6 +169,7 @@ const sharedEnd = (a, b) => {
 const SPELLED = DRAWN.spelled.word_pairs.find(([a, b]) => sharedEnd(a, b).length >= 2);
 assert.ok(SPELLED, `no drawn rhyme pair shares a spelled ending (seed ${DRAWN.spelled.seed})`);
 const SPELLED_END = sharedEnd(...SPELLED);
+const [SCREEN_A, SCREEN_B] = DRAWN.screenPairs.word_pairs.map((pair) => ['screen', ...pair]);
 // Each check settles before another can replace process-global fetch or state.
 // Running these concurrently allowed one test to consume another test's model
 // response, hiding failures and producing order-dependent results.
@@ -5349,7 +5352,7 @@ await check('validation: actionable errors', () => {
       assert.equal(row.memo_hit, 0);
       assert.equal(row.stale_answers, 0);
       assert.equal(row.plan_lines, null);
-      const cold = await WK.runCold(['screen', 'fire', 'desire']);
+      const cold = await WK.runCold(SCREEN_A);
       assert.ok(typeof cold.stdout === 'string', 'the cold path still answers');
       const src = readFileSync(new URL('./python_bridge.js', import.meta.url), 'utf8');
       assert.ok(
@@ -9274,9 +9277,9 @@ if (!runs('offline') || PART === null) {
           const { _workerInternals: WK } = await import('./lyric_tools.js');
           assert.ok(WK.enabled, 'the warm path is on by default (LYRIC_WORKER=0 disables)');
           const battery = [
-            ['screen', 'fire', 'desire'],
+            SCREEN_A,
             ['plan', '--seed=7', '--lines=22'],
-            ['screen', 'hair', 'chair'],
+            SCREEN_B,
             ['brief', 'no_such_file.txt', 'ABAB'], // a refusal, through both paths
           ];
           for (const argv of battery) {
@@ -9287,14 +9290,14 @@ if (!runs('offline') || PART === null) {
             assert.equal(warm.stdout, cold.stdout, `${argv.join(' ')}: byte-identical stdout`);
           }
           const pidBefore = WK.pid();
-          await WK.runWarm(['screen', 'fire', 'desire']);
+          await WK.runWarm(SCREEN_A);
           assert.ok(
             pidBefore !== null && WK.pid() === pidBefore,
             'the worker persists across requests — the memos live in it'
           );
           WK.kill();
-          const after = await WK.runWarm(['screen', 'fire', 'desire']).catch(() => null);
-          const afterCold = await WK.runCold(['screen', 'fire', 'desire']);
+          const after = await WK.runWarm(SCREEN_A).catch(() => null);
+          const afterCold = await WK.runCold(SCREEN_A);
           assert.ok(
             after && after.stdout === afterCold.stdout,
             'a killed worker respawns and still answers with the cold bytes'
