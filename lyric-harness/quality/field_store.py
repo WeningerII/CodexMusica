@@ -543,6 +543,12 @@ class BoundedCache(OrderedDict):
             self.popitem(last=False)
 
 
+#: How long a write waits for another process's lock on the cache file
+#: before it gives up and keeps the field in memory only (SQLite's own
+#: default is 5 s, which a pool of graders on one file outlasted in CI).
+LOCK_WAIT_SECONDS = 30
+
+
 class SQLiteFields(MutableMapping):
     """Exact prewarmed fields, decoded on demand rather than all into RAM."""
 
@@ -553,7 +559,7 @@ class SQLiteFields(MutableMapping):
         self.decoded = BoundedCache(limit)
 
     def __contains__(self, key):
-        return key in self.keys_available
+        return key in self.keys_available or key in self.decoded
 
     def __len__(self):
         return len(self.keys_available)
@@ -573,11 +579,20 @@ class SQLiteFields(MutableMapping):
     def __setitem__(self, key, value):
         raw = pickle.dumps(value, protocol=5)
         decode_field(raw)
-        self.database.execute("INSERT OR REPLACE INTO fields VALUES (?,?,?)",
-                              (self.fingerprint, key, raw))
-        self.database.commit()
-        self.keys_available.add(key)
         self.decoded[key] = value
+        # A LOCKED FILE IS A SLOW CACHE, NEVER A FAILED GRADE. Processes of
+        # one pool share the file; a write that waits out `LOCK_WAIT_SECONDS`
+        # keeps the field in memory and leaves the file without it, so a
+        # later process computes it again (`quality/test_field_store.py` 8).
+        try:
+            self.database.execute(
+                "INSERT OR REPLACE INTO fields VALUES (?,?,?)",
+                (self.fingerprint, key, raw))
+            self.database.commit()
+        except sqlite3.OperationalError:
+            self.database.rollback()
+            return
+        self.keys_available.add(key)
 
     def __delitem__(self, key):
         raise TypeError("persistent exact fields are not deleted by an in-memory cache eviction")
@@ -603,7 +618,7 @@ def _open(path):
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    database = sqlite3.connect(path)
+    database = sqlite3.connect(path, timeout=LOCK_WAIT_SECONDS)
     database.execute("CREATE TABLE IF NOT EXISTS fields (fingerprint TEXT, "
                      "word TEXT, value BLOB, PRIMARY KEY(fingerprint,word))")
     database.commit()

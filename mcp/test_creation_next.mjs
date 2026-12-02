@@ -42,12 +42,46 @@ import { buildServer } from './tools.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, executeNative, verdictOf, receiptOutcome } from './workflow_sessions.js';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import { drawLines } from './corpus_lines.mjs';
 
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const clone = (v) => structuredClone(v);
-const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
-const rewritten = ['My kettle sings beside the stove', 'Your fingers brush my heavy coat'];
-const other = ['A different opening line', 'A different closing line'];
+// Every line and word here is drawn by seed from the real song collection
+// (the owner's rule, 1 Dec 2026: no typed writing in tests). Five lines make
+// the draft, a rewritten first line and another draft; the screen words are
+// the draft's own last words, and the pinned pronunciation is the first
+// line's last word with its dictionary reading.
+const DRAWN = drawLines({
+  n: 5,
+  tag: 'creation-next/draft',
+  words: '4-8',
+  plain: true,
+  readable: true,
+});
+const SEED = `corpus draw seed ${DRAWN.seed}`;
+const [d0, d1, r0, o0, o1] = DRAWN.lines;
+const draft = [d0.line, d1.line];
+const rewritten = [r0.line, d1.line];
+const other = [o0.line, o1.line];
+assert.notEqual(rewritten[0], draft[0], SEED);
+const SCREEN_WORDS = [d0.last_word, d1.last_word];
+const PRONOUNCED = `${d0.last_word}=${d0.last_phones}`;
+// Word pairs for the screens that run on the real engine, of the relation
+// each one names: rhyming for RHYME, sharing vowels for ASSONANCE.
+const [RHYMED, RHYMED_2] = drawLines({
+  n: 2,
+  tag: 'creation-next/rhymed',
+  wordPairs: 'rhyme',
+}).word_pairs;
+const [ASSONANT] = drawLines({
+  n: 1,
+  tag: 'creation-next/assonant',
+  wordPairs: 'assonance',
+}).word_pairs;
+const TITLE = drawLines({ n: 1, tag: 'creation-next/title', words: '2-4', letters: true })
+  .lines[0].line.replace(/[^A-Za-z' ]/g, '')
+  .trim();
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const melody = '{"notes":[60,62]}';
 
 // A relation from the planner's eligible types (the table the Lyrics page
@@ -183,7 +217,7 @@ function states(shapeName) {
   recordCreation(t, 'lyric_plan', planArgs(16), p);
   assert(t.workflow.plan, `${shapeName}: the plan receipt records`);
   at.planned = clone(t);
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 0 });
+  recordCreation(t, 'lyric_screen', { words: [...SCREEN_WORDS] }, { exit_code: 0 });
   assert.equal(
     t.workflow.screen?.plan_sha256,
     p.plan_sha256,
@@ -295,7 +329,7 @@ const HELD = new Set(['uncertified_parked', 'uncertain_proposal']);
 // Sixteen wrong moves (some are admitted in some states, which is fine).
 const wrongMoves = (planArgs) => [
   ['lyric_sweep', { seed_from: 10, count: 10, form: everyForm }],
-  ['lyric_screen', { words: ['stove', 'coat'] }],
+  ['lyric_screen', { words: [...SCREEN_WORDS] }],
   ['lyric_plan', { seed: 99 }],
   ['lyric_plan', { seed: 16, form: '<another form>' }],
   ['lyric_check', { draft }],
@@ -307,7 +341,7 @@ const wrongMoves = (planArgs) => [
   ['lyric_grade', { seed: 16, draft, scheme: 'AA' }],
   ['lyric_grade', { ...planArgs(16), draft, lines: 99 }],
   ['lyric_revise', { seed: 16, draft: other }],
-  ['lyric_revise', { seed: 16, draft, pronunciations: ['stove=S T OW1 V'] }],
+  ['lyric_revise', { seed: 16, draft, pronunciations: [PRONOUNCED] }],
   ['lyric_revise', { seed: 16 }],
   ['lyric_revise', { seed: 16, draft: other, new_run: true }],
 ];
@@ -364,7 +398,7 @@ function parseNext(text, ctx) {
   ) {
     assert.equal(Number(r[2]), draft.length);
     return [
-      ['lyric_screen', { words: ['stove', 'coat'] }],
+      ['lyric_screen', { words: [...SCREEN_WORDS] }],
       ['lyric_grade', { seed: Number(r[1]), draft: ctx.newDraft }],
     ];
   }
@@ -485,7 +519,7 @@ test('every gate refusal in every state names a NEXT the gate admits', (t) => {
 // own plan. Each walk is built from recordCreation alone, and every refusal's
 // NEXT is parsed and sent back through the gate.
 const LINES = ['<line 1>', '<line 2>'];
-const WORDS = { words: ['stove', 'coat'] };
+const WORDS = { words: [...SCREEN_WORDS] };
 const SCREEN_AFTER_PLAN =
   "CREATION_ORDER: a new song's lyric_screen comes after its lyric_plan, and its receipt is recorded for that plan. Call lyric_sweep, then lyric_plan, before lyric_screen.";
 // The same refusal once a sweep is on record: the plan is what is missing.
@@ -593,7 +627,7 @@ test('the word-check follows the plan: a screen before it and a grade without it
     `${GRADE_NEEDS_SCREEN} ${screenThenGrade(16)}`
   );
   assert.deepEqual(t.workflow.screen, {
-    words: ['stove', 'coat'],
+    words: [...SCREEN_WORDS],
     relation: null,
     plan_sha256: p.plan_sha256,
   });
@@ -1071,7 +1105,7 @@ test('a session opened before the screen named its plan: one screen at the grade
     for (const [name, verdict] of steps)
       recordCreation(t, name, { seed: 16, draft: LINES }, verdict(p));
     delete t.workflow.screen.plan_sha256;
-    assert.deepEqual(t.workflow.screen, { words: ['stove', 'coat'], relation: null });
+    assert.deepEqual(t.workflow.screen, { words: [...SCREEN_WORDS], relation: null });
     return t;
   };
   const grade = ['lyric_grade', (p) => gradeReceipt(p, LINES)];
@@ -1100,7 +1134,7 @@ test('a session opened before the screen named its plan: one screen at the grade
     'NEXT: lyric_revise with seed 16 and no draft; the 2-line draft lyric_grade graded is taken from the record. ' +
       'To change a line, grade the changed draft first.'
   );
-  assert.deepEqual(graded.workflow.screen, { words: ['stove', 'coat'], relation: null });
+  assert.deepEqual(graded.workflow.screen, { words: [...SCREEN_WORDS], relation: null });
   // A run under way continues without one.
   const running = stored(grade, ['lyric_revise', () => ({ exit_code: 4 })]);
   assert.equal(
@@ -1188,7 +1222,7 @@ test('the derivation reads the receipts: plan coordinates, later pages, re-plans
       'then lyric_grade with seed 17 and the complete 2-line draft.'
   );
   const rescreened = clone(at.replanned);
-  recordCreation(rescreened, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 0 });
+  recordCreation(rescreened, 'lyric_screen', { words: [...SCREEN_WORDS] }, { exit_code: 0 });
   assert.equal(
     formatNextCall(nextCreationCall(rescreened, null, 'lyric_revise')),
     'NEXT: lyric_grade with seed 17 and the complete 2-line draft.'
@@ -1776,7 +1810,7 @@ test('an edit session refuses a new song and keeps the supplied-lyrics path', ()
   for (const [name, args] of [
     ['lyric_recover', { lines: draft }],
     ['lyric_check', { lines: draft, scheme: 'AA' }],
-    ['lyric_screen', { words: ['stove', 'coat'] }],
+    ['lyric_screen', { words: [...SCREEN_WORDS] }],
     ['lyric_verify', { before: draft, after: draft, scheme: 'AA' }],
     ['lyric_revise', { lines: draft, scheme: 'AA' }],
     ['lyric_revise', { seed: 1, recover_only: true, state: 'x' }],
@@ -2020,11 +2054,16 @@ test(
         assert.deepEqual(plan.plan_request.wants, wants);
         assert(task.workflow.plan, 'a successful plan must be recorded before grading');
         assert.equal(task.workflow.plan.sha256, plan.plan_sha256);
-        await call('lyric_screen', { words: ['rain', 'train'] });
+        await call('lyric_screen', { words: [...RHYMED] });
         assert.equal(
           creationRefusal(task, 'lyric_grade', {
             seed,
-            draft: Array(plan.plan.total_lines).fill('A synthetic line'),
+            draft: drawLines({
+              n: plan.plan.total_lines,
+              tag: 'creation-next/complete-draft',
+              words: '3-8',
+              plain: true,
+            }).lines.map((d) => d.line),
           }),
           null,
           'the complete draft is admitted under the recorded plan'
@@ -2085,11 +2124,11 @@ test(
       seed: seed1,
       ...asked,
       relation: 'class:RHYME',
-      title: 'Kettle and Coat',
+      title: TITLE,
     });
     assert.equal(plan1.exit_code, 0, JSON.stringify(plan1).slice(0, 2000));
     assert.equal(Object.hasOwn(plan1, 'plan_lineage'), false, 'a first plan has no lineage');
-    await run('lyric_screen', { words: ['stove', 'coat'], relation: 'class:RHYME' });
+    await run('lyric_screen', { words: [...RHYMED_2], relation: 'class:RHYME' });
 
     // Swept again with only the length declared, and planned.
     const sweep2 = await sweptBefore(legacyStated({ seed_from: 32, count: 1, lines: 12 }));
@@ -2103,7 +2142,7 @@ test(
     assert.deepEqual(lineage.declared_changes, [
       { field: 'form', first: 'verse-chorus', now: 'open' },
       { field: 'relation', first: 'class:RHYME', now: null },
-      { field: 'title', first: 'Kettle and Coat', now: null },
+      { field: 'title', first: TITLE, now: null },
     ]);
     // The first plan planned a hook and returning lines; this `open` plan
     // declares no hook and repeats no section, so it plans neither.
@@ -2111,18 +2150,19 @@ test(
     assert.deepEqual(drawn.hook, { what: 'hook', first: true, now: false });
     assert.equal(drawn.returns.now, 0);
     assert.match(lineage.note, /^PLAN REPLACED: this is not the first plan this session recorded/);
-    assert.match(lineage.note, /title Kettle and Coat → none/);
+    assert.match(lineage.note, new RegExp(`title ${escapeRe(TITLE)} → none`));
 
     // The grade under the replacement, read back as the short verdict. The
     // screen on record is the first plan's: the replacement gets its own first.
-    await run('lyric_screen', { words: ['stove', 'coat'] });
+    await run('lyric_screen', { words: [...SCREEN_WORDS] });
     // The session publishes a plan without its structured copy; the count is its own field.
     const lines = plan2.plan_lines;
-    const draft = Array.from(
-      { length: lines },
-      (_, i) =>
-        `The kettle sings beside the stove at number ${['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen'][i % 16]}`
-    );
+    const draft = drawLines({
+      n: lines,
+      tag: 'creation-next/replacement-grade',
+      words: '4-8',
+      plain: true,
+    }).lines.map((d) => d.line);
     const graded = await run('lyric_grade', { seed: seed2, draft });
     assert(Number.isInteger(graded.exit_code), JSON.stringify(graded).slice(0, 2000));
     assert.deepEqual(graded.plan_lineage, lineage, 'the grade carries the same lineage');
@@ -2357,7 +2397,9 @@ test(
     // The draft is put together here from dictionary words by position
     // (the pool is quality/fixtures/seeded_lines.py's, as in mcp/test.mjs):
     // no line of it was written.
-    const POOL = ['interview', 'pleasant', 'mill', 'owes', 'choice', 'tunnel', 'yoga', 'semester'];
+    const POOL = drawLines({ n: 8, tag: 'creation-next/pool', wordList: true }).words.map(
+      (w) => w.word
+    );
     const built = (i) => [0, 1, 2, 3, 4].map((k) => POOL[(i * 3 + k) % POOL.length]).join(' ');
 
     // A new song up to its grade, on the real engine.
@@ -2371,7 +2413,7 @@ test(
       const planned = verdictOf(await c.call('lyric_plan', { seed, lines: 12 }));
       assert.equal(planned.exit_code, 0, JSON.stringify(planned).slice(0, 2000));
       plan_sha256 = planned.plan_sha256;
-      await c.call('lyric_screen', { words: ['mill', 'tunnel'], relation: 'class:ASSONANCE' });
+      await c.call('lyric_screen', { words: [...ASSONANT], relation: 'class:ASSONANCE' });
       const draft = Array.from({ length: c.snapshot().task.workflow.plan.lines }, (_, i) =>
         built(i)
       );
