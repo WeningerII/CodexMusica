@@ -37,7 +37,8 @@ implementation and one random generator):
         [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
         [--letters] [--plain] [--readable]
         [--pairs=rhyme|assonance | --word-list
-         | --word-pairs=rhyme|assonance|none] [--spread] [--unlike-spelling] [--nonwords=K]
+         | --word-pairs=rhyme|assonance|none|alliteration] [--spread]
+        [--unlike-spelling | --like-spelling] [--nonwords=K]
 prints one JSON object: seed, tag, and the drawn lines (with the pool's
 size), line pairs, words or word pairs, plus K drawn non-words.
     python3 quality/corpus_lines.py --batch < [[FLAGS...], ...]
@@ -274,6 +275,43 @@ def spelled_end(word):
     return w[i:]
 
 
+def _like_spelled(a, b):
+    """True when two different one-syllable words share their spelled rime:
+    the same spelling from the stressed vowel on, which the engine bans in a
+    rhyme (HOMEOTELEUTON). One syllable only, since in a longer word the last
+    vowel group need not be the stressed one."""
+    return (a != b and syllables(a) == 1 and syllables(b) == 1
+            and spelled_end(a) == spelled_end(b))
+
+
+def initial_onset(word):
+    """-> the consonant phones before the word's first vowel, as a tuple
+    (empty when it starts on a vowel), or None for a word with no reading."""
+    phones = cmudict().get(word)
+    if not phones:
+        return None
+    out = []
+    for p in phones:
+        if p[-1].isdigit():
+            break
+        out.append(p)
+    return tuple(out)
+
+
+def final_coda(word):
+    """-> the consonant phones after the word's last vowel, as a tuple, or
+    None for a word with no reading."""
+    phones = cmudict().get(word)
+    if not phones:
+        return None
+    out = []
+    for p in reversed(phones):
+        if p[-1].isdigit():
+            break
+        out.append(p)
+    return tuple(reversed(out))
+
+
 def _bracketed(line):
     """True when the line holds a parenthesis: its end word is then not
     plain (the engine reads "nature (I welcome the boon)" as ending on
@@ -351,7 +389,8 @@ def _pairable_from(by_key, relation):
 
 
 def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
-               min_files=MIN_FILES, spread=False, unlike_spelling=False):
+               min_files=MIN_FILES, spread=False, unlike_spelling=False,
+               like_spelling=False):
     """-> [(line, line), ...]: n pairs of readable sung lines from two
     different files whose last words differ and share an end key
     (`end_key`, "rhyme" or "assonance").
@@ -361,10 +400,14 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     line with the same key, or, with `spread`, from a partner word drawn
     evenly among the distinct words that qualify (so common pairings are
     not favoured). With `unlike_spelling` the partner's last word differs
-    in its `spelled_end` too. Raises `PoolTooSmall` when fewer than
-    `min_files` files hold a line that has a partner."""
+    in its `spelled_end` too; with `like_spelling` (rhyme only) both last
+    words are one syllable and share it (`_like_spelled`), the pair the
+    engine bans as a same-spelled ending. Raises `PoolTooSmall` when fewer
+    than `min_files` files hold a line that has a partner."""
     if relation not in ("rhyme", "assonance"):
         raise ValueError(f"no relation {relation!r}")
+    if like_spelling and (unlike_spelling or relation != "rhyme"):
+        raise ValueError("like_spelling is a rhyme pair's, without unlike_spelling")
     s = seed() if seed_value is None else int(seed_value)
     by_key, usable = _pairable(relation, where)
     files = sorted(usable)
@@ -386,7 +429,9 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
         mine_end = spelled_end(_last_word(line))
         partners = {f: [l for l in ls if _ident(l, relation) != mine and (
                         not unlike_spelling
-                        or spelled_end(_last_word(l)) != mine_end)]
+                        or spelled_end(_last_word(l)) != mine_end) and (
+                        not like_spelling
+                        or _like_spelled(_last_word(line), _last_word(l)))]
                     for f, ls in by_key[k].items() if f != name}
         partners = {f: ls for f, ls in partners.items() if ls}
         if not partners:
@@ -481,15 +526,23 @@ def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
 
 
 def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
-                    min_files=MIN_FILES, spread=False, unlike_spelling=False):
+                    min_files=MIN_FILES, spread=False, unlike_spelling=False,
+                    like_spelling=False):
     """-> [(word, word), ...]: n pairs of different words, each the last word
     of a sung line, from two different files. Under "rhyme" or "assonance"
     the two share that end key (`end_key`); under "none" they share neither
-    their rhyme nor their stressed vowel. The first word is drawn file
-    first; its partner from a file drawn among the other files that hold
-    one. Judged on the dictionary, never on the engine's judge."""
-    if relation not in ("rhyme", "assonance", "none"):
+    their rhyme nor their stressed vowel; under "alliteration" they begin on
+    the same consonant sound (`initial_onset`) and share neither their rhyme,
+    their stressed vowel nor their last consonant sound (`final_coda`), so
+    they alliterate and nothing else. `like_spelling`
+    keeps rhyme pairs that share their spelled rime (`_like_spelled`). The
+    first word is drawn file first; its partner from a file drawn among the
+    other files that hold one. Judged on the dictionary, never on the
+    engine's judge."""
+    if relation not in ("rhyme", "assonance", "none", "alliteration"):
         raise ValueError(f"no relation {relation!r}")
+    if like_spelling and (unlike_spelling or relation != "rhyme"):
+        raise ValueError("like_spelling is a rhyme pair's, without unlike_spelling")
     s = seed() if seed_value is None else int(seed_value)
     words_of_file = _word_pool(where)
     files = sorted(words_of_file)
@@ -498,7 +551,8 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             f"{tag}: the words span {len(files)} files, fewer than "
             f"{min_files}; widen the filter")
 
-    by_key = ({} if relation == "none" else _word_index(relation)
+    by_key = ({} if relation in ("none", "alliteration")
+              else _word_index(relation)
               if where is None else _word_index_of(words_of_file, relation))
     rng = random.Random(f"{s}/{tag}/word-pairs/{relation}")
     out, order, tries = [], [], 0
@@ -510,20 +564,27 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
             order = rng.sample(files, len(files))
         name = order.pop()
         w = rng.choice(words_of_file[name])
-        if relation == "none":
+        if relation in ("none", "alliteration"):
             # A partner file first, then a word in it that shares neither
-            # the rhyme nor the stressed vowel.
+            # the rhyme nor the stressed vowel (and, to alliterate, begins on
+            # the same consonant sound and ends on another).
+            if relation == "alliteration" and not initial_onset(w):
+                continue
             other = rng.choice([f for f in files if f != name])
             v, r = _word_key(w, "assonance")[:1], _word_key(w, "rhyme")
             ws = [x for x in words_of_file[other] if x != w
                   and _word_key(x, "assonance")[:1] != v
-                  and _word_key(x, "rhyme") != r]
+                  and _word_key(x, "rhyme") != r
+                  and (relation == "none"
+                       or (initial_onset(x) == initial_onset(w)
+                           and final_coda(x) != final_coda(w)))]
             if ws:
                 out.append((w, rng.choice(ws)))
             continue
         partners = {f: [x for x in ws if x != w and (
                         relation != "rhyme" or onset(x) != onset(w)) and (
-                        not unlike_spelling or spelled_end(x) != spelled_end(w))]
+                        not unlike_spelling or spelled_end(x) != spelled_end(w)) and (
+                        not like_spelling or _like_spelled(w, x))]
                     for f, ws in by_key[_word_key(w, relation)].items()
                     if f != name}
         partners = {f: ws for f, ws in partners.items() if ws}
@@ -615,9 +676,11 @@ def _parser():
     ap.add_argument("--syllables")
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
     ap.add_argument("--word-list", action="store_true")
-    ap.add_argument("--word-pairs", choices=("rhyme", "assonance", "none"))
+    ap.add_argument("--word-pairs",
+                    choices=("rhyme", "assonance", "none", "alliteration"))
     ap.add_argument("--spread", action="store_true")
     ap.add_argument("--unlike-spelling", action="store_true")
+    ap.add_argument("--like-spelling", action="store_true")
     ap.add_argument("--nonwords", type=int, default=0)
     return ap
 
@@ -633,14 +696,16 @@ def drawn(argv):
         out["word_pairs"] = [list(p) for p in
                              draw_word_pairs(a.n, a.tag, a.word_pairs, where, s,
                                              spread=a.spread,
-                                             unlike_spelling=a.unlike_spelling)]
+                                             unlike_spelling=a.unlike_spelling,
+                                             like_spelling=a.like_spelling)]
     elif a.word_list:
         out["words"] = draw_words(a.n, a.tag, where, s)
     elif a.pairs:
         out["pairs"] = [list(p) for p in
                         draw_pairs(a.n, a.tag, a.pairs, where, s,
                                    spread=a.spread,
-                                   unlike_spelling=a.unlike_spelling)]
+                                   unlike_spelling=a.unlike_spelling,
+                                   like_spelling=a.like_spelling)]
     else:
         p = pool(where)
         out.update(pool_files=len(p), pool_lines=sum(map(len, p.values())),
