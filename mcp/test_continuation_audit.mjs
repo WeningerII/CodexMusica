@@ -12,6 +12,7 @@ import { decodeState, encodeState } from './state_codec.js';
 import { stated } from './statement_fixture.mjs';
 import { createHash } from 'node:crypto';
 import { automaticFormCandidates } from './lyric_form.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const peers = [];
 async function connect(native = false, session = null) {
@@ -48,19 +49,46 @@ function verdict(result) {
   }
   assert.fail(JSON.stringify(result));
 }
-// 2026-10-01: `single` was ['Cat', 'Dog'] under 'AA'/'type:rime riche', and
-// L1 was asked first only because a one-word line broke the prominence band
-// [2, 7], which the owner deleted that day (lyric-harness/CLAUDE.md, "AND THE
-// PROMINENCE BAND IS DELETED TOO"); the oak answer was accepted for the band
-// and L2 stayed open. With no band only L2 was briefed and the oak answer was
-// rejected. Three lines in ONE group under perfect rhyme give two briefed,
-// dependent partners again (L2, then L3), asked one at a time; `accepted` ends
-// on an OFFERED rhyme of 'Cat' (a modal one is refused — doctrine 9), so the
-// first question is now L2 and the line still open after it is L3.
-// superseded: draft ['Cat', 'Dog'], scheme 'AA', relation 'type:rime riche',
-// accepted 'I left the basket underneath the oak' for L1, L2 left open.
-const single = {
-  draft: ['Cat', 'Dog', 'Sun'],
+// Every line and word in this file is drawn by seed from the real song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests).
+//
+// `single`: three one-word lines in ONE group under perfect rhyme, so the
+// loop briefs L2 first and L3 after it. `accepted`: a sung line ending on a
+// rhyme of L1's word that the engine accepts for L2. A drawn rhyme pair gives
+// both: L1 is the first line's last word and the answer is its partner. The
+// engine refuses a same-spelled ending (HOMEOTELEUTON) and the commonest
+// partner (MODAL_RHYME, doctrine 9), so a pair whose words end in the same
+// three letters is skipped, and of the rest the first the engine accepts is
+// used: about 1 in 3 is, so 20 candidates all failing is about 1 draw in
+// 2,500. This file reads what the tool does with an accepted answer, not
+// the bans.
+const lastWord = (line) => (line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || ['']).at(-1).toLowerCase();
+const verdictOrNull = (result) => {
+  if (result.isError) return null;
+  for (const block of result.content || []) {
+    try {
+      const v = JSON.parse(block.text);
+      if (Number.isInteger(v.exit_code)) return v;
+    } catch {
+      /* human brief */
+    }
+  }
+  return null;
+};
+const RHYMED = drawLines({
+  n: 40,
+  tag: 'continuation-audit/single',
+  pairs: 'rhyme',
+  words: '4-9',
+  plain: true,
+});
+const SEED = `corpus draw seed ${RHYMED.seed}`;
+const FILLERS = drawLines({
+  n: 40,
+  tag: 'continuation-audit/single-words',
+  wordList: true,
+}).words.map((w) => w.word);
+const SINGLE_BASE = {
   scheme: 'AAA',
   relation: 'class:RHYME',
   writer: 'interview',
@@ -68,16 +96,42 @@ const single = {
   backtrack: 0,
   max_rounds: 1,
 };
-// REPINNED 2026-11-23: ~~'I watched the window like a diplomat'~~ — the
-// same-spelled-ending ban now cuts a word's spelling at the vowel its rhyme
-// starts on, a lighter last syllable included (bug hunt 2026-11-21, finding
-// 17), so 'cat' / 'diplomat' is one spelled ending and the answer was refused
-// (measured: "L1 'cat' / L2 'diplomat' (HOMEOTELEUTON)"). 'matte' rhymes with
-// 'Cat' and spells the ending its own way (measured: accepted). The word is
-// fixed, not drawn (review of this change, 2026-11-27): the line is a whole
-// scripted answer, and this test reads what the tool does with it, not the
-// ban.
-const accepted = 'I watched the window dry from gloss to matte';
+async function chooseSingle() {
+  const c = await connect();
+  const pairs = RHYMED.pairs
+    .filter(([a, b]) => lastWord(a).slice(-3) !== lastWord(b).slice(-3))
+    .slice(0, 20);
+  for (let i = 0; i < pairs.length; i++) {
+    BRIEFS.resetForTests();
+    const [lead, partner] = pairs[i];
+    const single = { ...SINGLE_BASE, draft: [lastWord(lead), FILLERS[2 * i], FILLERS[2 * i + 1]] };
+    const first = verdictOrNull(await call(c, single));
+    if (first?.asked?.line !== 2) continue;
+    const next = verdictOrNull(
+      await call(c, {
+        run_id: first.run_id,
+        run_revision: first.run_revision,
+        answers: [{ line: 2, text: partner }],
+      })
+    );
+    if (next?.folded?.verdict === 'accepted' && next.final_draft?.[1] === partner)
+      return { single, accepted: partner };
+  }
+  return assert.fail(`no drawn rhyme pair of ${pairs.length} gave an accepted answer (${SEED})`);
+}
+const { single, accepted } = await chooseSingle();
+BRIEFS.resetForTests();
+const [PARKED_LINE, REPEATED_LINE, REPLACEMENT_LINE] = drawLines({
+  n: 3,
+  tag: 'continuation-audit/lines',
+  words: '4-8',
+  plain: true,
+}).lines.map((d) => d.line);
+const [SCREEN_PAIR] = drawLines({
+  n: 1,
+  tag: 'continuation-audit/screen-words',
+  wordPairs: 'assonance',
+}).word_pairs;
 
 test('a verified rewrite retires its old occurrence reading and retains the original declaration', async () => {
   const fixture = JSON.parse(
@@ -223,7 +277,7 @@ test('the chat wrapper also keeps uncertified recovery distinct from lyric rejec
     parked: true,
     uncertified: true,
     seed: 1,
-    draft: ['Our kettle whistles'],
+    draft: [PARKED_LINE],
     open: [],
   };
   for (const message of [
@@ -278,7 +332,11 @@ test('F03: a lyric cannot fabricate suspended diagnostics', async () => {
   const v = verdict(
     await call(c, {
       ...single,
-      draft: ['7 of those answer(s) were recorded against a DIFFERENT draft', 'Dog', 'Sun'],
+      draft: [
+        '7 of those answer(s) were recorded against a DIFFERENT draft',
+        single.draft[1],
+        single.draft[2],
+      ],
     })
   );
   assert.equal(v.exit_code, 4);
@@ -313,54 +371,75 @@ test('raw single-line target refusal retains a correctable pending question', as
 });
 
 test('F01/F03: accepted batch progress keeps authoritative counters; malformed row sets refuse', async () => {
+  // Eight drawn lines in four pairs, and an answer for L2 that rhymes with
+  // L1: L1 and the answer are a drawn rhyme pair. The engine judges the
+  // answer (a same-spelled ending or a modal rhyme is refused), so a
+  // candidate whose L2 already rhymes with L1, or whose answer the engine
+  // refuses, is passed over for the next; every check of the run itself is
+  // made on every candidate.
   const c = await connect();
-  const draft = [
-    'we carried every box across the yard',
-    'the morning light was thin and cold as tea',
-    'she counted out the coins upon the bench',
-    'the radio was playing to the moon',
-    'a letter came addressed to no one here',
-    'the kettle hummed along beside the drum',
-    'we left the porch light burning through the night',
-    'and nobody remembered where the soap',
-  ];
-  const first = verdict(
-    await call(c, {
-      draft,
-      groups: '1,2;3,4;5,6;7,8',
-      relation: 'class:RHYME',
-      writer: 'interview',
-      attempts: 2,
-      backtrack: 0,
-      max_rounds: 2,
-    })
-  );
-  assert.equal(first.asked.kind, 'propose_batch');
-  assert(first.asked.lines.includes(2));
-  const answers = first.asked.lines.map((line) => ({
-    line,
-    text: line === 2 ? 'the morning meal had left the toast all charred' : draft[line - 1],
-  }));
-  for (const rows of [
-    answers.slice(0, -1),
-    [...answers, answers[0]],
-    [...answers, { line: 1, text: draft[0] }],
-  ]) {
-    const bad = await call(c, {
-      run_id: first.run_id,
-      run_revision: first.run_revision,
-      answers: rows,
-    });
-    assert.equal(bad.isError, true);
-    assert.equal(RUNS.byId(first.run_id).revision, first.run_revision);
+  const pairs = drawLines({
+    n: 40,
+    tag: 'continuation-audit/batch-pairs',
+    pairs: 'rhyme',
+    words: '4-9',
+    plain: true,
+  })
+    .pairs.filter(([a, b]) => lastWord(a).slice(-3) !== lastWord(b).slice(-3))
+    .slice(0, 12);
+  const rest = drawLines({
+    n: 7 * pairs.length,
+    tag: 'continuation-audit/batch-lines',
+    words: '4-9',
+    plain: true,
+  }).lines.map((d) => d.line);
+  let chosen = null;
+  for (let i = 0; i < pairs.length && !chosen; i++) {
+    BRIEFS.resetForTests();
+    const [lead, rhymed] = pairs[i];
+    const draft = [lead, ...rest.slice(7 * i, 7 * i + 7)];
+    const first = verdict(
+      await call(c, {
+        draft,
+        groups: '1,2;3,4;5,6;7,8',
+        relation: 'class:RHYME',
+        writer: 'interview',
+        attempts: 2,
+        backtrack: 0,
+        max_rounds: 2,
+      })
+    );
+    assert.equal(first.asked.kind, 'propose_batch', SEED);
+    if (!first.asked.lines.includes(2)) continue; // the drawn L2 already rhymes with L1
+    const answers = first.asked.lines.map((line) => ({
+      line,
+      text: line === 2 ? rhymed : draft[line - 1],
+    }));
+    for (const rows of [
+      answers.slice(0, -1),
+      [...answers, answers[0]],
+      [...answers, { line: 1, text: draft[0] }],
+    ]) {
+      const bad = await call(c, {
+        run_id: first.run_id,
+        run_revision: first.run_revision,
+        answers: rows,
+      });
+      assert.equal(bad.isError, true, SEED);
+      assert.equal(RUNS.byId(first.run_id).revision, first.run_revision, SEED);
+    }
+    const next = verdict(
+      await call(c, { run_id: first.run_id, run_revision: first.run_revision, answers })
+    );
+    const journal = decodeState(next.state);
+    if (journal.outcomes.some((r) => r.line === 2 && r.accepted))
+      chosen = { answers, next, journal };
   }
-  const next = verdict(
-    await call(c, { run_id: first.run_id, run_revision: first.run_revision, answers })
-  );
+  assert.ok(chosen, `no drawn candidate's L2 answer was accepted (${SEED})`);
+  const { answers, next, journal } = chosen;
   assert.equal(next.exit_code, 4);
   assert.equal(next.final_draft[1], answers.find((r) => r.line === 2).text);
   assert.equal(next.stale_answers, 0);
-  const journal = decodeState(next.state);
   assert(journal.outcomes.some((r) => r.line === 2 && r.accepted));
   assert(journal.outcomes.some((r) => r.line !== 2 && !r.accepted));
   assert(Array.isArray(next.folded));
@@ -429,78 +508,122 @@ test('F04/F06: mixed versions refuse; repeated questions and cache-loss recovery
 });
 
 test('F05: a rejected whole-song answer opens a new attempt which can succeed', async () => {
+  // A two-line song with a declared hook neither line carries, so the group
+  // is asked; the same lines sent back are rejected and open attempt 1; lines
+  // that carry the hook finish it. Drawn: two short lines sharing their
+  // vowels (the draft) and a two-word line (the hook); the fixed lines are
+  // the hook put before each drawn line. The engine judges the fixed song, so
+  // a candidate it does not certify is passed over for the next; the asks
+  // and the reopened attempt are checked on every candidate.
   const c = await connect();
-  const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
-  const blueprint = {
-    sections: [
-      {
-        name: 'VERSE',
-        bars: 2,
-        start_bar: 1,
-        function: 'verse',
-        meter: { beats: 4, unit: 4, groups: [2, 2] },
-      },
-    ],
-    lines: draft.map((text, i) => ({ text, bar: i + 1, beat: 1, duration: 4, section: 'VERSE' })),
-    hooks: ['warm kettle'],
-  };
-  const first = verdict(
-    await call(c, {
-      draft,
-      blueprint: JSON.stringify(blueprint),
-      scheme: 'AA',
-      relation: 'class:ASSONANCE',
-      subdivision: 2,
-      writer: 'interview',
-      attempts: 2,
-      backtrack: 0,
-      max_rounds: 2,
-    })
+  const pairs = drawLines({
+    n: 10,
+    tag: 'continuation-audit/hook-pairs',
+    pairs: 'assonance',
+    syllables: '3-5',
+    plain: true,
+  }).pairs;
+  const hooks = drawLines({
+    n: 10,
+    tag: 'continuation-audit/hooks',
+    words: '2-2',
+    syllables: '2-3',
+    plain: true,
+  }).lines.map((d) =>
+    d.line
+      .replace(/[^A-Za-z' ]/g, '')
+      .trim()
+      .toLowerCase()
   );
-  assert.equal(first.asked.kind, 'propose_group');
-  const retry = verdict(
-    await call(c, {
-      run_id: first.run_id,
-      run_revision: first.run_revision,
-      answers: draft.map((text, i) => ({ line: i + 1, text })),
-    })
-  );
-  assert.equal(retry.exit_code, 4);
-  assert.equal(decodeState(retry.state).pending.record.attempt, 1);
-  const fixed = ['My warm kettle sings by the stove', 'Your warm kettle steams my coat'];
-  const done = verdict(
-    await call(c, {
-      run_id: retry.run_id,
-      run_revision: retry.run_revision,
-      answers: fixed.map((text, i) => ({ line: i + 1, text })),
-    })
-  );
-  assert.equal(done.exit_code, 0);
-  assert.deepEqual(done.final_draft, fixed);
+  const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  let chosen = null;
+  for (let i = 0; i < pairs.length && !chosen; i++) {
+    BRIEFS.resetForTests();
+    const draft = pairs[i];
+    const blueprint = {
+      sections: [
+        {
+          name: 'VERSE',
+          bars: 2,
+          start_bar: 1,
+          function: 'verse',
+          meter: { beats: 4, unit: 4, groups: [2, 2] },
+        },
+      ],
+      lines: draft.map((text, n) => ({ text, bar: n + 1, beat: 1, duration: 4, section: 'VERSE' })),
+      hooks: [hooks[i]],
+    };
+    const first = verdict(
+      await call(c, {
+        draft,
+        blueprint: JSON.stringify(blueprint),
+        scheme: 'AA',
+        relation: 'class:ASSONANCE',
+        subdivision: 2,
+        writer: 'interview',
+        attempts: 2,
+        backtrack: 0,
+        max_rounds: 2,
+      })
+    );
+    assert.equal(first.asked.kind, 'propose_group', SEED);
+    const retry = verdict(
+      await call(c, {
+        run_id: first.run_id,
+        run_revision: first.run_revision,
+        answers: draft.map((text, n) => ({ line: n + 1, text })),
+      })
+    );
+    assert.equal(retry.exit_code, 4, SEED);
+    assert.equal(decodeState(retry.state).pending.record.attempt, 1, SEED);
+    const fixed = draft.map((text) => `${hooks[i]} ${lower(text)}`);
+    const done = verdict(
+      await call(c, {
+        run_id: retry.run_id,
+        run_revision: retry.run_revision,
+        answers: fixed.map((text, n) => ({ line: n + 1, text })),
+      })
+    );
+    if (done.exit_code === 0) chosen = { fixed, done };
+  }
+  assert.ok(chosen, `no drawn candidate's fixed song was certified (${SEED})`);
+  assert.deepEqual(chosen.done.final_draft, chosen.fixed);
 });
 
 test('F07: uncertified results retain their exit code and actionable coverage recovery', async () => {
+  // A word the dictionary cannot read is a refusal (standing rule 5): L1
+  // ends on a drawn non-word, so the declared assonance L1~L2 stays unjudged
+  // and L1 is the unresolved line. The lines are a drawn pair sharing their
+  // vowels; a candidate whose other line the engine also leaves open is
+  // passed over for the next, since this case is about the stop's message.
   const c = await connect();
-  // 2026-10-01: L1 was unresolved only because the prominence band could not
-  // be judged on it ('Our' unread: BAND_UNJUDGED, refused obligation
-  // prominence:L1). The owner deleted the band that day (lyric-harness/
-  // CLAUDE.md, "AND THE PROMINENCE BAND IS DELETED TOO"), so the same draft
-  // is now certified at exit 0. A word the dictionary cannot read is still a
-  // refusal (standing rule 5): L1 now ends on 'woodstove', which CMUdict does
-  // not list, so the declared assonance L1~L2 stays unjudged (refused
-  // obligation rhyme:1:2:0) and L1 is the unresolved line.
-  // superseded: L1 'Our kettle whistles by the stove'.
-  const first = verdict(
-    await call(c, {
-      draft: ['Our kettle whistles by the woodstove', 'Your fingers brush my heavy coat'],
-      scheme: 'AA',
-      relation: 'class:ASSONANCE',
-      writer: 'interview',
-      attempts: 0,
-      backtrack: 0,
-      max_rounds: 1,
-    })
-  );
+  const drawn = drawLines({
+    n: 8,
+    tag: 'continuation-audit/unread',
+    pairs: 'assonance',
+    words: '4-8',
+    plain: true,
+    nonwords: 8,
+  });
+  const withLast = (line, word) => line.replace(/[A-Za-z']+([^A-Za-z']*)$/, `${word}$1`);
+  let first = null;
+  for (let i = 0; i < drawn.pairs.length && !first; i++) {
+    BRIEFS.resetForTests();
+    const [lead, partner] = drawn.pairs[i];
+    const v = verdict(
+      await call(c, {
+        draft: [withLast(lead, drawn.nonwords[i]), partner],
+        scheme: 'AA',
+        relation: 'class:ASSONANCE',
+        writer: 'interview',
+        attempts: 0,
+        backtrack: 0,
+        max_rounds: 1,
+      })
+    );
+    if (JSON.stringify(v.loop_unresolved_lines) === '[1]') first = v;
+  }
+  assert.ok(first, `no drawn candidate left L1 alone unresolved (${SEED})`);
   assert.equal(first.exit_code, 2);
   assert.equal(first.status, 'uncertified');
   assert.deepEqual(first.loop_unresolved_lines, [1]);
@@ -543,7 +666,7 @@ test('F08: native creation carries server revisions through repeated answers and
         .slice(0, 8),
       16
     ) % n;
-  const draft = Array(12).fill('The kettle whistles by the stove');
+  const draft = Array(12).fill(REPEATED_LINE);
   const passedOver = [];
   const quiet = (result) => (result.isError ? null : verdict(result));
   let c = null;
@@ -564,7 +687,7 @@ test('F08: native creation carries server revisions through repeated answers and
       swept?.exit_code === 0 && quiet(await trial.call('lyric_plan', { seed: 31, lines: 12 }));
     if (planned?.exit_code === 0) {
       verdict(
-        await trial.call('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' })
+        await trial.call('lyric_screen', { words: [...SCREEN_PAIR], relation: 'class:ASSONANCE' })
       );
       const graded = verdict(await trial.call('lyric_grade', { seed: 31, lines: 12, draft }));
       if (graded.exit_code === 3) c = trial;
@@ -626,7 +749,7 @@ test('structured answers without a pending question name the missing question', 
   // work), so it is that refusal this case sees.
   const result = await call(c, {
     state: encodeState(state),
-    answers: [{ line: 1, text: 'A replacement' }],
+    answers: [{ line: 1, text: REPLACEMENT_LINE }],
   });
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /holds no pending question/);
