@@ -28,7 +28,7 @@ import { buildSurface, declarationsFor } from './gemini_agent.js';
 import { instructionsForTask } from './task_contract.js';
 import { toGeminiDeclarations } from './gemini_tools.js';
 import { draftFromText, normalizeDraftLines } from './lyric_text.js';
-import { drawBatch, drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings, drawBatch, drawLines } from './corpus_lines.mjs';
 
 // The partner word the refused-word checks pair with is drawn by seed from the
 // song collection (the owner's rule, 1 Dec 2026: no typed writing in tests):
@@ -833,12 +833,18 @@ test('lyric_revise: a pasted run refuses plan declarations, a long answer, and f
   // linked from docs/revise-interface-fixture-2026-10-14.md.
   // backtrack: 0 keeps the rejected answer from becoming a group question.
   const pool = HR.revise.lines;
-  const rimeAt = (d) => rimeOfPhones(d.last_phones.split(' '));
+  // Every reading of each drawn end word: a line unlike the first rhymes with
+  // it under none of them.
+  const read = dictionaryReadings(pool.map((d) => d.last_word));
   const [lead, ...others] = pool;
-  const unlikeFirst = others.filter((d) => rimeAt(d) !== rimeAt(lead));
+  const rhymesLead = (d) =>
+    anyReadingShares(read, d.last_word, lead.last_word, (p) => rimeOfPhones(p.split(' ')), {
+      [d.last_word]: d.last_phones,
+      [lead.last_word]: lead.last_phones,
+    });
+  const unlikeFirst = others.filter((d) => !rhymesLead(d));
   for (const d of others)
-    if (rimeAt(d) === rimeAt(lead))
-      passOver(`revise: ${d.last_word} rhymes with ${lead.last_word}`);
+    if (rhymesLead(d)) passOver(`revise: ${d.last_word} rhymes with ${lead.last_word}`);
   assert.ok(unlikeFirst.length >= 3, `three drawn lines unlike the first (seed ${HR.revise.seed})`);
   const [secondLine, answer1, answer2] = unlikeFirst.map((d) => d.line);
   const draft_text = `${lead.line}\n${secondLine}`;

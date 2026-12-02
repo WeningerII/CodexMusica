@@ -24,7 +24,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { BRIEFS, _workerInternals } from './lyric_tools.js';
-import { drawBatch } from './corpus_lines.mjs';
+import { drawBatch, joinFirstWords as joinFirst } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -130,10 +130,7 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
   try {
     for (let i = 0; i < DRAWN.pairs.pairs.length && !chosen; i++) {
       const [lead, partner] = DRAWN.pairs.pairs[i];
-      const words = lead.match(WORD);
-      const l1 = joinFirstWords
-        ? `${words[0]}--${words[1].toLowerCase()} ${lead.slice(lead.indexOf(words[1]) + words[1].length).trim()}`
-        : lead;
+      const l1 = joinFirstWords ? joinFirst(lead).joined : lead;
       const [l2, l3, l4, rejected] = lines.slice(4 * i, 4 * i + 4);
       const ends = [l1, l2, l3, l4, partner, rejected].map(endWord);
       if (new Set(ends).size < ends.length) {
@@ -187,7 +184,11 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
       if (extra.length) {
         assert.ok(
           before.length - extra.length === 1 &&
-            extra.every((k) => k.startsWith('note:') || PASSABLE.has(k.slice('flag:'.length))),
+            extra.every(
+              (k) =>
+                k.startsWith('note:') ||
+                (k.startsWith('flag:') && PASSABLE.has(k.slice('flag:'.length)))
+            ),
           `${draw}, candidate ${i}: before the second answer the draft may carry only group B's ` +
             `violation, notes and flags in PASSABLE: ${JSON.stringify(before)}`
         );

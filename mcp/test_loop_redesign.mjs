@@ -175,7 +175,17 @@ test('live: a continuation keeps a sealed cursor; a tampered one is reported and
         (p) => (p.a === l1End && p.b === end) || (p.a === end && p.b === l1End)
       );
       if (end !== l1End && hit && hit.named === false && hit.codes.length === 0) return true;
-      passedOver.push(`${k + 1}: ${hit ? `named ${hit.named}` : 'the same end word'}`);
+      passedOver.push(
+        `${k + 1}: ${
+          end === l1End
+            ? 'the same end word'
+            : !hit
+              ? 'the screen does not list the pair'
+              : hit.named
+                ? 'the screen finds it rhyming'
+                : `the screen finds ${hit.codes.join('+')}`
+        }`
+      );
       return false;
     });
     assert.ok(unlike.length >= 2, `two drawn lines that do not rhyme with L1 (${SEED})`);

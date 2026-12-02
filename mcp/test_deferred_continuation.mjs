@@ -53,7 +53,7 @@ sys.path.insert(0, ".")
 from quality import corpus_lines as CL
 tag, n = sys.argv[1], int(sys.argv[2])
 s = CL.seed()
-where = CL.filter_from("3-8", None, False, True, None, True, True)
+where = CL.filter_from(words="3-8", is_readable=True, plain=True, keyed=True)
 by_key, usable = CL._pairable("rhyme", where)
 files = sorted(usable)
 rng = random.Random(f"{s}/{tag}/triple")

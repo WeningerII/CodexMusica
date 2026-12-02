@@ -30,7 +30,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { RUNS } from './lyric_tools.js';
 import { LEDGER_CAP, RunLedger, RunStore } from './run_store.js';
-import { drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
 // The draft, the answer and the rewrite are drawn by seed from the song
 // collection (the owner's rule, 1 Dec 2026: no typed writing in tests). Each
@@ -52,9 +52,16 @@ const POOL = drawLines({
   keyed: true,
 });
 const [FIRST, ...REST] = POOL.lines;
+// Every reading of each drawn end word: no other line could pass rime riche under any.
+const READ = dictionaryReadings(POOL.lines.map((d) => d.last_word));
 const passedOver = [];
 const others = REST.filter((d) => {
-  const clash = d.line === FIRST.line || richeKey(d.last_phones) === richeKey(FIRST.last_phones);
+  const clash =
+    d.line === FIRST.line ||
+    anyReadingShares(READ, d.last_word, FIRST.last_word, richeKey, {
+      [d.last_word]: d.last_phones,
+      [FIRST.last_word]: FIRST.last_phones,
+    });
   if (clash) passedOver.push(`${d.last_word}: could pass rime riche with ${FIRST.last_word}`);
   return !clash;
 });

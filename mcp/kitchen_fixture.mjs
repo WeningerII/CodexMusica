@@ -150,7 +150,9 @@ export async function chooseKitchenRepair() {
       for (const [j, spare] of spares.entries()) {
         const near = screened(spareHits, firstEnd, endWord(spare));
         if (near.refused || near.relations.length > 0 || near.coarse_relations.length > 0) {
-          passedOver.push(`line ${j}: the screen finds a relation`);
+          passedOver.push(
+            `line ${j}: ${near.refused ? 'the screen cannot place the pair' : 'the screen finds a relation'}`
+          );
           continue;
         }
         const broken = await grade([first, spare]);

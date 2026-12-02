@@ -737,9 +737,10 @@ test('a field-or-value row must name something the code declares', () => {
   );
 });
 
-test('a word quoted in a test fixture is not a declared field', () => {
-  // A word quoted in the test suites (a fixture word) would have been taken
-  // as a declaration by a source-wide search. Neither declaring file works.
+test('a drawn word mcp/lyric_tools.js does not use is not a declared field', () => {
+  // A drawn word that mcp/lyric_tools.js does not use. A source-wide search
+  // would have taken any word some file quotes as a declaration; a row naming
+  // a test file, or a declaring file that does not hold it, is refused.
   const corpus = [
     {
       surface: 'synthetic',
