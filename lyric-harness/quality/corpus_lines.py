@@ -35,7 +35,7 @@ COMMAND LINE (for the connector's JavaScript tests, so there is one
 implementation and one random generator):
     python3 quality/corpus_lines.py --n=3 --tag=NAME [--seed=S]
         [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
-        [--letters] [--plain] [--readable]
+        [--letters] [--plain] [--readable] [--keyed]
         [--pairs=rhyme|assonance | --word-list
          | --word-pairs=rhyme|assonance|none|alliteration] [--spread]
         [--unlike-spelling | --like-spelling] [--nonwords=K]
@@ -76,8 +76,8 @@ MIN_FILES = 50
 _PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?'\"-]*")
 #: The same with no dash or double quote (`--plain`): a line the reader's two
 #: token numberings read alike, for a test that sends it to a real grade
-#: ("perplexed--" is one token under one numbering and two under the other,
-#: and the grade refuses to guess).
+#: (a word with two hyphens after it is one token under one numbering and
+#: two under the other, and the grade refuses to guess).
 _STRICT = re.compile(r"[A-Za-z][A-Za-z ,.;:!?']*")
 
 
@@ -729,14 +729,16 @@ def _span(text):
 
 
 def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
-                syllable_span=None, plain=False):
+                syllable_span=None, plain=False, keyed=False):
     """-> a `where` built from the command-line filters, or None.
     `syllable_span` ("MIN-MAX") counts syllables by `syllables`, so it also
-    keeps only text the dictionary reads."""
+    keeps only text the dictionary reads. `keyed` keeps a line whose last
+    word has an end key and that a pair may use (`end_key`, `_bracketed`):
+    a line a grade can hold to a rhyme without refusing it."""
     lo, hi = _span(words)
     slo, shi = _span(syllable_span)
     if (lo is None and slo is None and max_chars is None and not letters
-            and not is_readable and not plain):
+            and not is_readable and not plain and not keyed):
         return None
 
     def where(line):
@@ -749,7 +751,9 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
                 and (max_chars is None or len(line) <= max_chars)
                 and (not letters or _PLAIN.fullmatch(line) is not None)
                 and (not plain or _STRICT.fullmatch(line) is not None)
-                and (not is_readable or readable(line)))
+                and (not is_readable or readable(line))
+                and (not keyed or (not _bracketed(line)
+                                   and end_key(line, "rhyme") is not None)))
     return where
 
 
@@ -763,6 +767,7 @@ def _parser():
     ap.add_argument("--letters", action="store_true")
     ap.add_argument("--readable", action="store_true")
     ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--keyed", action="store_true")
     ap.add_argument("--syllables")
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
     ap.add_argument("--word-list", action="store_true")
@@ -779,7 +784,7 @@ def drawn(argv):
     """-> the one JSON-ready draw the command-line flags `argv` ask for."""
     a = _parser().parse_args(argv)
     where = filter_from(a.words, a.max_chars, a.letters, a.readable,
-                        a.syllables, a.plain)
+                        a.syllables, a.plain, a.keyed)
     s = seed() if a.seed is None else a.seed
     out = {"seed": s, "tag": a.tag}
     if a.word_pairs:

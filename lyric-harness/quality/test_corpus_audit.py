@@ -1572,6 +1572,19 @@ def test_drawn_lines_come_from_the_whole_collection():
           "token numberings read differently",
           all("-" not in d["line"] and '"' not in d["line"] for d in plain),
           str([d["line"] for d in plain if "-" in d["line"] or '"' in d["line"]][:3]))
+    # A keyed line ends on a word the pair draws use (each such word has an
+    # end key), and the filter takes lines out: at least one line of the
+    # first 2,000 in the collection ends on a word with none.
+    keyed = CL.draw(200, "keyed", where=CL.filter_from(keyed=True),
+                    seed_value=5)
+    ends = CL._end_words()
+    check("a keyed draw's lines each end on a word its file's pair draws use",
+          all(d["last_word"] in ends.get(d["file"], ()) for d in keyed),
+          str([d["line"] for d in keyed
+               if d["last_word"] not in ends.get(d["file"], ())][:3]))
+    first = [l for _, kept in col for l in kept][:2000]
+    check("the keyed filter leaves some lines out",
+          not all(CL.filter_from(keyed=True)(l) for l in first))
     sample = CL.draw(50, "last-word", seed_value=5)
     check("each drawn line names its last word and that word's first reading",
           all(d["last_word"] == (CL.words_of(d["line"]) or [""])[-1]

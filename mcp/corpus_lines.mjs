@@ -16,7 +16,9 @@ const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py',
 //    words: [{ word, file }]                         (`wordList`: true)
 //    word_pairs: [[word, word]]   (`wordPairs`: 'rhyme' | 'assonance' | 'none' | 'alliteration') }
 // `words` and `syllables` are 'MIN-MAX' spans (a word count, a syllable count).
-// `plain` keeps lines with no dash or double quote, for a line sent to a real grade.
+// `plain` keeps lines with no dash or double quote, for a line sent to a real grade;
+// `keyed` keeps lines whose last word has an end key, so a grade can hold the line to
+// a rhyme without refusing it.
 // `spread` draws a pair's partner word evenly among the words that qualify, so a
 // common pairing (which the engine's MODAL_RHYME ban refuses) is not favoured;
 // `unlikeSpelling` keeps partners whose last words are spelled differently from the
@@ -35,6 +37,7 @@ function argsOf({
   letters = false,
   plain = false,
   readable = false,
+  keyed = false,
   pairs,
   wordList = false,
   wordPairs,
@@ -51,6 +54,7 @@ function argsOf({
   if (letters) args.push('--letters');
   if (plain) args.push('--plain');
   if (readable) args.push('--readable');
+  if (keyed) args.push('--keyed');
   if (pairs) args.push(`--pairs=${pairs}`);
   if (wordList) args.push('--word-list');
   if (wordPairs) args.push(`--word-pairs=${wordPairs}`);
