@@ -6,11 +6,22 @@ The load-bearing test is test_stanza_lock_fires_on_the_default: a song of six
 this repo had before would certify that structure as clean, because every check
 it owned was about words.
 
+No typed song text (the owner's rule of 1 December 2026): every lyric line,
+draft line, title and word a test below puts in a song is drawn by seed from
+the real song collection through `quality/corpus_lines.py`, one tag per test,
+so a failure is replayed with `LYRIC_DRAW_SEED`. A line a test needs exactly
+because it is real source text (a corpus title, a printed air, a voice label)
+is read from its corpus file at test time, never quoted here. Fuzz built from
+the pronouncing dictionary (`_drawn_words`, the Lexicon draws) is generated,
+not written, and stays.
+
 Run: python3 quality/test_grid.py
 """
 
 import glob
+import json
 import os
+import re
 import shutil
 import tempfile
 import sys
@@ -22,6 +33,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from quality import grid as _G                                    # noqa: E402
 from quality.grid import SEVERITY, GridFinding, severity_of      # noqa: E402
 from quality import schemes as S                                  # noqa: E402
+from quality import corpus_lines as CL                            # noqa: E402
 from quality.grid import (Line, Meter, Section, Song, UNDECLARED,  # noqa: E402
                           UnknownFunction, VariationDeclaration, line_pickup,
                           phrase_profile, song_from_blueprint, stanza_lock,
@@ -41,7 +53,21 @@ def check(name, cond, detail=""):
     if detail:
         print(f"          {detail}")
     if not cond:
+        # Every check that fails prints the seed the drawn text came from, so
+        # the failure is replayed with LYRIC_DRAW_SEED=<seed>.
+        print(f"          [drawn text: LYRIC_DRAW_SEED={CL.seed()}]")
         FAILURES.append(name)
+
+
+def _voice_label():
+    """-> the voice label `[PART: X]` that Lönnrot's Kanteletar prints most
+    often: read from `corpus/song/fin_kanteletar.txt`, never quoted here. A
+    test that needs a part mark of a Finnish text, or a voice the corpus
+    carries, takes it from the corpus."""
+    path = os.path.join(HERE, "..", "corpus", "song", "fin_kanteletar.txt")
+    with open(path, encoding="utf-8") as fh:
+        found = re.findall(r"^\[PART: (.+?)\]", fh.read(), re.M)
+    return max(sorted(set(found)), key=found.count)
 
 
 def _raises(fn):
@@ -50,6 +76,52 @@ def _raises(fn):
     except Exception:
         return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Sung text is DRAWN, never typed (quality/corpus_lines.py). One tag per test.
+# ---------------------------------------------------------------------------
+
+def _plain(words="3-8", avoid=(), readable=False):
+    """-> the `where` that keeps letters-only lines of `words` words
+    (MIN-MAX) none of whose words is in `avoid`; with `readable`, only
+    lines every word of which the pronouncing dictionary reads."""
+    base = CL.filter_from(words=words, letters=True, is_readable=readable)
+    bad = {a.lower() for a in avoid}
+    if not bad:
+        return base
+    return lambda line: base(line) and not bad & set(CL.words_of(line))
+
+
+def _drawn(tag, n, words="3-8", avoid=(), readable=False):
+    """-> `n` sung lines (a different file for each) drawn under `tag`."""
+    return CL.lines(n, tag, _plain(words, avoid, readable))
+
+
+def _one(tag, words="3-8", avoid=()):
+    """-> one drawn sung line."""
+    return _drawn(tag, 1, words, avoid)[0]
+
+
+def _apart(tag, n, words="4-9", whole=False, avoid=()):
+    """-> `n` drawn lines that share no word with one another, so a test that
+    needs two lines to be wholly different, or needs one run of words to be
+    the only thing two lines share, gets exactly that. `whole` keeps only
+    lines whose words are all different, the first unlike the last.
+    Chosen greedily from `40 * n` draws under `tag`."""
+    pool, seen, out = _drawn(tag, 40 * max(n, 8), words, avoid), set(), []
+    for line in pool:
+        ts = tokens(line)
+        if whole and (len(set(ts)) != len(ts) or ts[0] == ts[-1]):
+            continue
+        if seen & set(ts):
+            continue
+        out.append(line)
+        seen |= set(ts)
+        if len(out) == n:
+            return out
+    raise AssertionError(f"{tag}: only {len(out)} of {n} lines apart "
+                         f"(seed {CL.seed()})")
 
 
 def _free_rows():
@@ -394,8 +466,10 @@ def test_the_shipped_blueprint_is_declared_honestly():
           "DOWNBEAT_LOCKED" in codes and "UNIFORM_ANACRUSIS" not in codes
           and u["downbeat_locked"] == 1.0,
           f"downbeat_locked {u['downbeat_locked']:.0%}; codes {sorted(codes)}")
+    # The numeral is the digit this test appends to a drawn line.
+    counted = _one("test_the_shipped_blueprint/numeral") + " 9"
     check("the numeral survives grid.py's normalisation",
-          tokens("We drove down County Road 9")[-1] == "9",
+          tokens(counted)[-1] == "9",
           "`lyric_harness.line_tokens` keeps it as one numeral token "
           "(reader scheme v2; v1 dropped it silently) and `quality/fit.py` "
           "REFUSES it as a NUMERAL unless a reading is declared, marking the "
@@ -497,14 +571,19 @@ def test_song_from_blueprint_reads_function_and_hooks():
     print("\n12. song_from_blueprint reads a blueprint that DOES declare "
           "function and hooks")
     got, hooks = song_from_blueprint(MOONLIGHT)
+    # The hook and the title are read from the fixture's own JSON (cited, not
+    # quoted here): the reader must hand them back as the file holds them.
+    with open(MOONLIGHT, encoding="utf-8") as fh:
+        declared = json.load(fh)
     check("every section's declared function survives",
           [s.function for s in got.sections]
           == ["verse", "verse", "chorus", "verse", "chorus", "bridge",
               "verse", "chorus", "outro"],
           [(s.name, s.function) for s in got.sections])
     check("hooks pass through verbatim, as raw strings",
-          hooks == ["a hook line for the reader to find"], hooks)
-    check("title passes through", got.title == "Fixture Two")
+          bool(declared["hooks"]) and hooks == declared["hooks"], hooks)
+    check("title passes through",
+          bool(declared["title"]) and got.title == declared["title"])
     check("a path and an already-loaded dict give the same answer",
           song_from_blueprint(MOONLIGHT)[0].sections
           == song_from_blueprint(__import__("json").load(open(MOONLIGHT)))[0]
@@ -524,12 +603,14 @@ def test_song_from_blueprint_rejects_an_undeclared_function():
 
 def test_song_from_blueprint_owns_lines_by_bar_when_unnamed():
     print("\n14. an unnamed line is owned by bar; an unknown name refuses")
+    named, unnamed, wrong = _drawn("test_song_from_blueprint_owns_lines/lines",
+                                   3)
     obj = {"sections": [{"name": "a", "bars": 4, "meter": {"beats": 4, "unit": 4}},
                         {"name": "b", "bars": 4, "start_bar": 5,
                          "meter": {"beats": 4, "unit": 4}}],
-           "lines": [{"text": "in a, named", "bar": 2, "section": "a"},
-                     {"text": "in b, unnamed", "bar": 6},
-                     {"text": "in b, wrong name given", "bar": 7,
+           "lines": [{"text": named, "bar": 2, "section": "a"},
+                     {"text": unnamed, "bar": 6},
+                     {"text": wrong, "bar": 7,
                       "section": "nonexistent"}]}
     check("an unknown section name is refused instead of silently reassigned",
           _raises(lambda: song_from_blueprint(obj)))
@@ -583,14 +664,17 @@ def test_a_recurred_single_use_function_is_reported():
     from quality.grid import (song_from_blueprint, song_function_report,
                               POPULAR_SONG, SECTION_FUNCTIONS)
 
+    # One drawn line is the hook and the text of every section.
+    hook = _one("test_a_recurred_single_use_function_is_reported/hook")
+
     def report(fns):
         # top-level "meter" is read by NOTHING — this fixture only ever
         # got 4/4 from the silent section default the reader now refuses.
-        bp = {"bpm": 120, "hooks": ["hold the line"],
+        bp = {"bpm": 120, "hooks": [hook],
               "sections": [{"name": f"S{i}", "function": f,
                             "start_bar": 1 + 4 * i, "bars": 4,
                             "meter": {"beats": 4, "unit": 4},
-                            "lines": [{"text": "hold the line now",
+                            "lines": [{"text": hook,
                                        "bar": 1 + 4 * i, "beat": 1,
                                        "duration": 1}]}
                            for i, f in enumerate(fns)]}
@@ -661,7 +745,18 @@ def test_a_recurred_single_use_function_is_reported():
 # ---------------------------------------------------------------------------
 
 
-def _hook_song(last_function=None):
+def _hook_fixture(tag):
+    """-> the lines of the hook song, drawn under `tag`: the hook (the first
+    three words of a drawn line), the line that carries it (the hook and one
+    more word, so the hook is a fragment inside a line), and two lines that
+    do not hold it."""
+    a, b, c, d = _apart(tag, 4, words="5-9")
+    hook = " ".join(tokens(a)[:3])
+    return {"hook": hook, "carrier": f"{hook} {tokens(b)[0]}",
+            "first": c, "second": d}
+
+
+def _hook_song(fx, last_function=None):
     """A hook in two DECLARED choruses and once more in a final section whose
     function is `last_function` -- None meaning nobody declared it."""
     secs = [Section("v1", 4, function="verse"),
@@ -669,12 +764,12 @@ def _hook_song(last_function=None):
             Section("v2", 4, function="verse"),
             Section("c2", 4, function="chorus"),
             Section("last", 4, function=last_function or UNDECLARED)]
-    s = Song(sections=secs, title="hold the line").layout()
-    s.lines = [Line("nothing here at all", bar=1),
-               Line("hold the line tonight", bar=5),
-               Line("nothing here either", bar=9),
-               Line("hold the line tonight", bar=13),
-               Line("hold the line tonight", bar=17)]
+    s = Song(sections=secs, title=fx["hook"]).layout()
+    s.lines = [Line(fx["first"], bar=1),
+               Line(fx["carrier"], bar=5),
+               Line(fx["second"], bar=9),
+               Line(fx["carrier"], bar=13),
+               Line(fx["carrier"], bar=17)]
     return s
 
 
@@ -694,11 +789,13 @@ def test_hook_confined_and_the_undeclared_landing():
     print("\n17. HOOK_CONFINED and the undeclared landing")
     from quality.grid import hook_findings
 
-    f, r = hook_findings(_hook_song())
+    fx = _hook_fixture("test_hook_confined_and_the_undeclared_landing")
+    hook = fx["hook"]
+    f, r = hook_findings(_hook_song(fx))
     check("no hook declared -> the question is refused, not answered",
           [x.code for x in r] == ["HOOK_UNDECLARED"] and not f)
 
-    f, r = hook_findings(_hook_song(), ["hold the line"])
+    f, r = hook_findings(_hook_song(fx), [hook])
     codes, rcodes = {x.code for x in f}, {x.code for x in r}
     check("a hook that also lands in an UNDECLARED section is not CONFINED",
           "HOOK_CONFINED" not in codes,
@@ -720,7 +817,7 @@ def test_hook_confined_and_the_undeclared_landing():
     # still confined; a fix that silenced it would trade one wrong answer for
     # another (and `quality/test_revise.py` test 27 asserts this same finding
     # on the moonlight fixture).
-    f2, _ = hook_findings(_hook_song("chorus"), ["hold the line"])
+    f2, _ = hook_findings(_hook_song(fx, "chorus"), [hook])
     check("with the last section DECLARED a chorus, HOOK_CONFINED fires again",
           "HOOK_CONFINED" in {x.code for x in f2},
           [x.evidence for x in f2][0][:90])
@@ -730,7 +827,7 @@ def test_hook_confined_and_the_undeclared_landing():
 
     # The hook demonstrably leaving one declared function for another is an
     # ANSWER, not a refusal: nothing about it is undecided.
-    f3, r3 = hook_findings(_hook_song("verse"), ["hold the line"])
+    f3, r3 = hook_findings(_hook_song(fx, "verse"), [hook])
     check("a hook that leaks into a declared verse is neither confined nor "
           "refused",
           "HOOK_CONFINED" not in {x.code for x in f3}
@@ -751,10 +848,13 @@ def test_the_three_counts_all_count_questions():
     print("\n18. asked / answered / refused are three counts of QUESTIONS")
     from quality.grid import song_function_report
 
+    hook, lead = _apart("test_the_three_counts_all_count_questions", 2,
+                        words="4-8")
+    hook = " ".join(tokens(hook)[:3])
     s = Song(sections=[Section("a", 4), Section("b", 4),
                        Section("c", 4)]).layout()      # no title, nothing
-    s.lines = [Line("hold the line", bar=b) for b in (1, 5, 9)]  # declared
-    rep = song_function_report(s, hooks=["hold the line"])
+    s.lines = [Line(hook, bar=b) for b in (1, 5, 9)]  # declared
+    rep = song_function_report(s, hooks=[hook])
     check("one question that records two refusals is still one question",
           rep["asked"] == 3 and rep["refused"] == 3 and rep["answered"] == 0,
           f"asked {rep['asked']}, answered {rep['answered']}, refused "
@@ -776,10 +876,11 @@ def test_the_three_counts_all_count_questions():
                         Section("v2", 4, function="verse"),
                         Section("c2", 4, function="chorus"),
                         Section("b", 4, function="bridge")],
-              title="hold the line").layout()
-    s2.lines = [Line(f"line {i} hold the line", bar=1 + 4 * i)
+              title=hook).layout()
+    # five lines that differ only in the numeral after one drawn word
+    s2.lines = [Line(f"{tokens(lead)[0]} {i} {hook}", bar=1 + 4 * i)
                 for i in range(5)]
-    rep2 = song_function_report(s2, hooks=["hold the line"])
+    rep2 = song_function_report(s2, hooks=[hook])
     # THREE CONTRAST QUESTIONS SINCE 2026-11-13, each refused ONCE: every
     # pair the table names is asked where the song declares both sides, and
     # this song declares bridge/verse, chorus/verse and bridge/chorus. Its
@@ -815,12 +916,14 @@ def test_the_ask_gate_reaches_every_function_that_is_expected_once():
     from quality.grid import (POPULAR_SONG, SECTION_FUNCTIONS,
                               song_from_blueprint, song_function_report)
 
+    hook = _one("test_the_ask_gate_reaches_every_function/hook")
+
     def report(fns, **kw):
-        bp = {"hooks": ["hold the line"],
+        bp = {"hooks": [hook],
               "sections": [{"name": f"S{i}", "function": f,
                             "start_bar": 1 + 4 * i, "bars": 4 + i,
                             "meter": {"beats": 4, "unit": 4},
-                            "lines": [{"text": "hold the line now",
+                            "lines": [{"text": hook,
                                        "bar": 1 + 4 * i, "beat": 1,
                                        "duration": 1}]}
                            for i, f in enumerate(fns)]}
@@ -911,11 +1014,12 @@ def test_a_section_dealt_once_gets_no_remark():
     from quality.grid import (SEVERITY, return_findings,
                               song_function_report)
 
+    title, text = _drawn("test_a_section_dealt_once_gets_no_remark", 2)
     s = Song(sections=[Section("v1", 8, function="verse"),
                        Section("c", 8, function="chorus"),
                        Section("v2", 8, function="verse")],
-             title="placeholder").layout()
-    s.lines = [Line("a line of words here", bar=b) for b in (1, 9, 17)]
+             title=title).layout()
+    s.lines = [Line(text, bar=b) for b in (1, 9, 17)]
     f, r, _ = return_findings(s, "chorus")
     check("one chorus in the whole song is no finding",
           "RETURN_NEVER_RETURNS" not in {x.code for x in f},
@@ -1370,13 +1474,13 @@ def test_a_draft_that_follows_the_plan_gets_no_same_words_note():
 # every one of those by construction. Nobody had cut a line and looked.
 # ---------------------------------------------------------------------------
 
-#: one chorus, and the shapes its return can take. Written once so the control
-#: and the two defects are literally the same words: the ONLY thing that
-#: separates them is a line's presence.
-CHORUS = ["Hold the line tonight",
-          "Hold it till the morning",
-          "Nothing in the dark can hurt us now",
-          "Hold the line tonight"]
+def _chorus(lines):
+    """-> a chorus of four lines out of three drawn ones, the first line
+    sung again as the last: the shapes its return can take are written from
+    this one chorus so the control and the two defects are literally the same
+    words, and the ONLY thing that separates them is a line's presence."""
+    a, b, c = lines[:3]
+    return [a, b, c, a]
 
 
 def test_a_return_that_loses_or_gains_a_line_is_not_verbatim():
@@ -1404,6 +1508,14 @@ def test_a_return_that_loses_or_gains_a_line_is_not_verbatim():
     print("\n21. DOCTRINE 24 INVERTED — a return that LOSES or GAINS a line "
           "is not a VERBATIM return")
     from quality.grid import compare_returns
+
+    # Ten lines that share no word, drawn once under this test's tag: the
+    # chorus (three lines, the first sung again), the line added to it, and
+    # the verse and the chorus line the blast-radius half below sings.
+    drawn = _apart("test_a_return_that_loses_or_gains_a_line_is_not_verbatim",
+                   10)
+    CHORUS = _chorus(drawn)
+    added_line = drawn[3]
 
     # THE CONTROL, FIRST AND ON THE SAME WORDS. A check that fires on
     # everything is not a check: the risk here is a rule too GENEROUS about
@@ -1442,7 +1554,7 @@ def test_a_return_that_loses_or_gains_a_line_is_not_verbatim():
           grew.kind == "EXTENDED_RETURN" and "VERBATIM" not in grew.qualities,
           f"kind={grew.kind}, qualities={sorted(grew.qualities)}")
 
-    added = compare_returns(CHORUS, CHORUS + ["And we are not going home"])
+    added = compare_returns(CHORUS, CHORUS + [added_line])
     check("...including the added bar on the last return, where every line "
           "of the first survives verbatim",
           added.kind == "EXTENDED_RETURN"
@@ -1469,10 +1581,10 @@ def test_a_return_that_loses_or_gains_a_line_is_not_verbatim():
 
     # AND THE BLAST RADIUS, at the layer a writer actually reads. This is the
     # half `quality/test_song_function.py` could have caught and did not.
-    _returns_with_same_words_is_not_charged_to_a_cut_verse()
+    _returns_with_same_words_is_not_charged_to_a_cut_verse(drawn[4:8], drawn[8])
 
 
-def _returns_with_same_words_is_not_charged_to_a_cut_verse():
+def _returns_with_same_words_is_not_charged_to_a_cut_verse(verse, hold):
     """The collapse reaches `return_findings`, and it accuses the writer.
 
     `RETURNS_WITH_SAME_WORDS` gates on `kinds == {"VERBATIM"}` and on nothing
@@ -1492,9 +1604,8 @@ def _returns_with_same_words_is_not_charged_to_a_cut_verse():
     from quality.grid import (Line, Section, Song, SECTION_FUNCTIONS,
                               return_findings)
 
-    verse = ["a quiet road and nothing on it",
-             "the rain came down at midnight",
-             "morning found the empty road", "and nobody was home"]
+    # `verse` is four drawn lines and `hold` the one drawn line both choruses
+    # sing (the caller draws them under its own tag).
 
     def song(second):
         s = Song(sections=[Section("v1", 4, function="verse"),
@@ -1502,9 +1613,9 @@ def _returns_with_same_words_is_not_charged_to_a_cut_verse():
                            Section("v2", 4, function="verse"),
                            Section("c2", 4, function="chorus")]).layout()
         s.lines = ([Line(t, bar=1) for t in verse]
-                   + [Line("hold the line tonight", bar=5)]
+                   + [Line(hold, bar=5)]
                    + [Line(t, bar=9) for t in second]
-                   + [Line("hold the line tonight", bar=13)])
+                   + [Line(hold, bar=13)])
         return s
 
     check("a verse is a 'new words' function, so identical words ARE a "
@@ -1678,76 +1789,77 @@ def test_every_variation_kind_is_reportable():
     from quality.grid import (VARIATION_KINDS, compare_returns,
                               rime_orthographic)
 
+    # EVERY FIXTURE IS BUILT FROM DRAWN LINES (one tag for this test). Twenty
+    # lines that share no word are drawn, so the only words two lines of a
+    # fixture share are the ones the fixture hands them on purpose, and each
+    # rung is the smallest pair that lands on it. A run (a head, a tail, a
+    # lone word) is cut from the words of a drawn line.
+    pool = _apart("test_every_variation_kind_is_reportable", 24, words="5-9",
+                  whole=True)
+    L = [" ".join(tokens(x)) for x in pool]       # lines as their words
+    W = [tokens(x) for x in pool]                 # the same, as word lists
+    chorus = _chorus(pool[0:3])
+    head, tail = W[3][:2], W[4][-2:]              # a 2-word run each
+
+    def mid(k):
+        """-> the three-word middle drawn line `k` supplies."""
+        return W[k][:3]
+
+    def line(*parts):
+        return " ".join(w for part in parts for w in part)
+
+    # A pair of orthographic rimes the proxy reads apart, for the one rung
+    # that needs a phonology: a line is taken only when its end word's rime
+    # (the proxy's own reading) differs from the other line's of its pair.
+    rimes = [(k, rime_orthographic(W[k][-1])) for k in range(10, 24)]
+    first_two = rimes[0], next(r for r in rimes[1:] if r[1] != rimes[0][1])
+    rest = [r for r in rimes if r[0] not in {first_two[0][0], first_two[1][0]}]
+    again_two = rest[0], next(r for r in rest[1:] if r[1] != rest[0][1])
+    rhymed = ([L[first_two[0][0]], L[first_two[1][0]]],
+              [L[again_two[0][0]], L[again_two[1][0]]])
+
     fixtures = {
-        "STUB": (
-            ["Hold the line tonight", "Hold it till the morning"],
-            ["Hold the line, &c."], {}),
-        "VERBATIM": (CHORUS, list(CHORUS), {}),
-        "TRUNCATED_RETURN": (CHORUS, CHORUS[:3], {}),
-        "EXTENDED_RETURN": (CHORUS[:3], CHORUS, {}),
+        "STUB": ([L[5], L[6]], [L[5] + ", &c."], {}),
+        "VERBATIM": (chorus, list(chorus), {}),
+        "TRUNCATED_RETURN": (chorus, chorus[:3], {}),
+        "EXTENDED_RETURN": (chorus[:3], chorus, {}),
+        # two lines, each changed by ONE word, the same word put in each
         "LEXICAL_VARIATION": (
-            ["We will hold the line", "We will wait for morning"],
-            ["We did hold the line", "We did wait for morning"], {}),
-        "FRAME_PRESERVED": (
-            ["Hold the line tonight", "rain against the shutters cold",
-             "Hold the line tonight"],
-            ["Hold the line tonight", "wind across an empty road",
-             "Hold the line tonight"], {}),
+            [L[5], L[6]],
+            [line(W[5][:1], W[7][:1], W[5][2:]),
+             line(W[6][:1], W[7][:1], W[6][2:])], {}),
+        "FRAME_PRESERVED": ([L[8], L[9], L[8]], [L[8], L[10], L[8]], {}),
         "HEAD_AND_TAIL_PRESERVED": (
-            ["hold the rain against the morning light",
-             "hold the wind above the morning light"],
-            ["hold the empty roads and quiet cars until the morning light",
-             "hold the broken glass and silent bells until the morning light"],
-            {}),
+            [line(head, mid(11), tail), line(head, mid(12), tail)],
+            [line(head, mid(13), tail), line(head, mid(14), tail)], {}),
         "TAIL_PRESERVED": (
-            ["rain came falling to the morning light",
-             "wind came calling to the morning light"],
-            ["empty roads and silent cars beside the morning light",
-             "broken glass and quiet bells beside the morning light"], {}),
+            [line(mid(11), tail), line(mid(12), tail)],
+            [line(mid(13), tail), line(mid(14), tail)], {}),
         "HEAD_PRESERVED": (
-            ["hold the rain against the shutters",
-             "hold the wind across the road"],
-            ["hold the empty roads and quiet cars",
-             "hold the broken glass and silent bells"], {}),
-        "RHYME_PRESERVING_REWRITE": (
-            ["a bitter wind is on the town",
-             "the empty streets are burning bright"],
-            ["whatever else has fallen down",
-             "so many candles carried light"],
-            {"rhyme_key": rime_orthographic}),
-        "PARTIAL_RETURN": (
-            ["Hold the line tonight", "rain against the shutters cold",
-             "morning comes for everyone"],
-            ["Hold the line tonight", "empty roads and silent cars",
-             "quiet bells for no one now"], {}),
+            [line(head, mid(11)), line(head, mid(12))],
+            [line(head, mid(13)), line(head, mid(14))], {}),
+        "RHYME_PRESERVING_REWRITE": (*rhymed, {"rhyme_key": rime_orthographic}),
+        "PARTIAL_RETURN": ([L[15], L[16], L[17]], [L[15], L[18], L[19]], {}),
+        # the first line keeps ONE word of its opening, the rest shares none
         "ANAPHORIC_RETURN": (
-            ["still the rain against the shutters cold",
-             "morning comes for everyone at last"],
-            ["still an empty road and silent cars",
-             "quiet bells for no one now my friend"], {}),
+            [line(W[15][:1], mid(16)), L[17]],
+            [line(W[15][:1], mid(18)), L[19]], {}),
+        # the last line keeps ONE closing word, the rest shares none
         "EPIPHORIC_RETURN": (
-            ["rain against the shutters cold at last",
-             "morning comes for everyone tonight"],
-            ["empty roads and silent cars go by",
-             "quiet bells for no one now tonight"], {}),
+            [L[15], line(mid(16), W[17][-1:])],
+            [L[18], line(mid(19), W[17][-1:])], {}),
+        # the same words said again, each line reversed
         "RESTATEMENT": (
-            ["the rain came down at midnight",
-             "morning found the empty road"],
-            ["at midnight down came the rain",
-             "the empty road found morning"], {}),
-        "REWRITTEN_RETURN": (
-            ["the rain came down at midnight",
-             "morning found the empty road"],
-            ["whistles blow for nobody",
-             "so few candles burning bright"], {}),
+            [L[20], L[21]],
+            [line(W[20][::-1]), line(W[21][::-1])], {}),
+        "REWRITTEN_RETURN": ([L[20], L[21]], [L[22], L[23]], {}),
         # THE ONLY RUNG REACHED BY A DECLARATION RATHER THAN BY TEXT
         # (`MISSING.md` M-26). Its fixture is a VERBATIM pair: what makes it
         # this kind is `varies_off_text`, so the fixture is identical to
         # VERBATIM's above and the DECLARATION is the whole difference —
         # which is exactly the property §33 exists to pin.
         "TEXT_VERBATIM_CHANNEL_UNREAD": (
-            ["kamala kanuka mrdu smita", "nadalola nannu brovumu"],
-            ["kamala kanuka mrdu smita", "nadalola nannu brovumu"],
+            [L[22], L[23]], [L[22], L[23]],
             {"decl": VariationDeclaration(
                 varies_off_text="the melodic line (Carnatic sangati)")}),
     }
@@ -1818,21 +1930,26 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
     from lyric_harness import is_apparatus_line
     from quality.grid import read_marked_songs
 
+    # The title, the annotation, the epigraph and the three sung lines are
+    # drawn (one tag); the marks, comments and stage directions are the
+    # apparatus the rule is about.
+    title, note, epigraph, first, second, third = _drawn(
+        "test_read_marked_songs_drops_apparatus_by_the_one_rule", 6)
     text = "\n".join([
         "# a header comment, dropped before any song opens",
-        "--- TITLE: The Fixture",
+        f"--- TITLE: {title}",
         "--- Source: nowhere, constructed",
-        "[VERSE 1] (an annotation on the mark's own line)",
-        "Hold the line tonight",
+        f"[VERSE 1] ({note})",
+        first,
         "[Exeunt.",
         "  # an indented comment, which the raw-line test never saw",
         "  --- an indented source note, likewise",
-        "----“An epigraph opening on four hyphens",
-        "Rain against the shutters cold",
+        f"----“{epigraph}",
+        second,
         "[CHORUS]",
         "[Drinks.",
         "[VERSE 2]",
-        "Morning found the empty road",
+        third,
         "",
     ])
     d = tempfile.mkdtemp(prefix="grid_apparatus_")
@@ -1842,7 +1959,7 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
 
     songs = read_marked_songs(p, language="eng")
     check("one song, opened by `--- TITLE:` and titled from it",
-          len(songs) == 1 and songs[0].title == "The Fixture",
+          len(songs) == 1 and songs[0].title == title,
           f"{[s.title for s in songs]}")
     blocks = songs[0].blocks
     check("three blocks, and the marks still OPEN them — the apparatus rule "
@@ -1852,18 +1969,16 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
           f"`is_apparatus_line`, so a reader that dropped apparatus first "
           f"would report NO blocks at all")
     check("the mark's trailing text is still an ANNOTATION and not a fifth "
-          "line", blocks[0].annotation ==
-          "(an annotation on the mark's own line)",
+          "line", blocks[0].annotation == f"({note})",
           repr(blocks[0].annotation))
     check("VERSE 1 keeps its two sung lines and drops the four apparatus "
           "lines between them",
-          blocks[0].lines == ["Hold the line tonight",
-                              "Rain against the shutters cold"],
+          blocks[0].lines == [first, second],
           f"{blocks[0].lines} — dropped `[Exeunt.` (a `[` with no `]`, which "
           f"`_MARK_RE` cannot match), an indented `#`, an indented `---`, "
           f"and a four-hyphen epigraph that `--- ` never matched")
-    check("VERSE 2 keeps its one line", blocks[2].lines ==
-          ["Morning found the empty road"], f"{blocks[2].lines}")
+    check("VERSE 2 keeps its one line", blocks[2].lines == [third],
+          f"{blocks[2].lines}")
 
     survivors = [l for b in blocks for l in b.lines if is_apparatus_line(l)]
     check("NO line of any block is apparatus by the one definition — stated "
@@ -1887,8 +2002,8 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
     from quality.grid import compare_returns, rime_orthographic
     empties = {
         "both sides empty": ([], []),
-        "empty return of a real block": (list(CHORUS), []),
-        "real return of an empty block": ([], list(CHORUS)),
+        "empty return of a real block": ([first, second], []),
+        "real return of an empty block": ([], [first, second]),
     }
     landed = {}
     for name, (a, b) in empties.items():
@@ -1923,47 +2038,54 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
 # as much as about the check.
 # ---------------------------------------------------------------------------
 
-#: An intro whose material returns — `SECTION_FUNCTIONS["intro"]`'s own gloss
-#: says it may, and it is the only entry in the vocabulary that says so.
-INTRO = ["the wire hums low across the yard",
-         "a counted step a counted breath"]
+def _reprise_fixture(tag):
+    """-> the drawn sections of the reprise test, every line out of one draw
+    under `tag` and sharing no word with another unless said.
 
-#: The outro the gap register named: the intro, plus a close. Written from
-#: `INTRO` itself rather than retyped, so the positive case cannot drift away
-#: from the thing it is a positive case OF.
-OUTRO_REPRISE = INTRO + ["and the count goes on without a sum"]
+      * `intro`: an intro whose material returns (`SECTION_FUNCTIONS["intro"]`'s
+        own gloss says it may, and it is the only entry that says so); two
+        lines, the second of six words or more.
+      * `reprise`: the outro the gap register named: the intro, plus a close.
+        Built from `intro` itself rather than redrawn, so the positive case
+        cannot drift away from the thing it is a positive case OF.
+      * `fresh`: THE CONTROL. Same line count, and the same closing line as
+        the reprise above, and not one line of the intro in it.
+      * `echo`: THE FALSE POSITIVE, which is the risk this check actually
+        runs. The intro's opening words and the same content words in a
+        different order, heavy token overlap: a writer's voice, not a
+        reprise. The first line is the intro's with one word put in, the
+        second keeps the intro's first two words and says the rest the other
+        way round. It lands on a NAMED variation kind (HEAD_PRESERVED), which
+        is exactly why the threshold cannot be "the kind is one of these": no
+        whole line survives, and a reader asked to check "the outro reprises
+        the intro" by eye would find nothing to point at.
+      * `verse`, `chorus`: two lines each.
+    """
+    lines = _apart(tag, 12, words="6-9", whole=True)
+    W = [tokens(x) for x in lines]
+    close = lines[2]
+    intro = [lines[0], lines[1]]
+    echo_first = " ".join(W[0][:2] + W[3][:1] + W[0][2:])
+    echo_second = " ".join(W[1][:2] + W[1][2:][::-1])
+    return {"intro": intro, "close": close,
+            "reprise": intro + [close],
+            "fresh": [lines[4], lines[5], close],
+            "echo": [echo_first, echo_second, close],
+            "verse": [lines[6], lines[7]],
+            "chorus": [lines[8], lines[9]],
+            "title": lines[10]}
 
-#: THE CONTROL. Same line count, same length, same voice, same closing line as
-#: the reprise above — and not one line of the intro in it.
-OUTRO_FRESH = ["the light goes out along the fence",
-               "a shuttered room a folded coat",
-               "and the count goes on without a sum"]
 
-#: THE FALSE POSITIVE, which is the risk this check actually runs. Same
-#: opening formula, same content words in a different order, heavy token
-#: overlap — a writer's voice, not a reprise. It lands on a NAMED variation
-#: kind (HEAD_PRESERVED), which is exactly why the threshold cannot be "the
-#: kind is one of these": no whole line survives, and a reader asked to check
-#: "the outro reprises the intro" by eye would find nothing to point at.
-OUTRO_ECHO = ["the wire that hums is low across the yard",
-              "a counted breath a counted step",
-              "and the count goes on without a sum"]
-
-VERSE = ["a folded map a steady hand",
-         "the gate keeps time the way it can"]
-CHORUS_LINES = ["we counted every reason we were given",
-                "we numbered every corner of the room"]
-
-
-def _reprise_song(outro, intro=INTRO, chorus=None, outro_first=False):
+def _reprise_song(fx, outro, intro=None, chorus=None, outro_first=False):
     """intro / verse / chorus / outro, laid end to end, one bar per line.
 
     `outro_first` swaps the two single-use sections' POSITIONS and nothing
     else — the ordered-pair rule has to be tested on a song where the only
     thing wrong is the order.
     """
-    chorus = list(CHORUS_LINES if chorus is None else chorus)
-    blocks = [("i", "intro", list(intro)), ("v", "verse", list(VERSE)),
+    intro = fx["intro"] if intro is None else intro
+    chorus = list(fx["chorus"] if chorus is None else chorus)
+    blocks = [("i", "intro", list(intro)), ("v", "verse", list(fx["verse"])),
               ("c", "chorus", chorus), ("o", "outro", list(outro))]
     if outro_first:
         blocks = [blocks[3], blocks[1], blocks[2], blocks[0]]
@@ -1973,7 +2095,7 @@ def _reprise_song(outro, intro=INTRO, chorus=None, outro_first=False):
     # instrumental outro is a span of the song.
     s = Song(sections=[Section(n, max(len(t), 1), function=f)
                        for n, f, t in blocks],
-             title="The Count").layout()
+             title=fx["title"]).layout()
     s.lines = [Line(t, bar=sec.start_bar + j, duration=F(4))
                for sec, (_, _, texts) in zip(s.sections, blocks)
                for j, t in enumerate(texts)]
@@ -2002,6 +2124,12 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
                               compare_returns, reprise_findings,
                               song_function_report)
 
+    fx = _reprise_fixture(
+        "test_a_reprise_is_a_relation_between_two_DIFFERENT_functions")
+    INTRO, OUTRO_REPRISE = fx["intro"], fx["reprise"]
+    OUTRO_FRESH, OUTRO_ECHO = fx["fresh"], fx["echo"]
+    VERSE, CHORUS_LINES = fx["verse"], fx["chorus"]
+
     # -- 1. the gap's own claim, verified rather than repeated --------------
     params = list(_inspect.signature(compare_returns).parameters)
     check("`compare_returns` takes two LINE LISTS and nothing that names a "
@@ -2020,7 +2148,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
           f"vocabulary. The primitive was never the missing piece")
 
     # -- 2. the positive case ----------------------------------------------
-    f, r, reps = reprise_findings(_reprise_song(OUTRO_REPRISE))
+    f, r, reps = reprise_findings(_reprise_song(fx, OUTRO_REPRISE))
     check("an outro built on the intro's lines IS found",
           _codes(f) == ["CROSS_FUNCTION_REPRISE"] and not r,
           f"findings {_codes(f)}, refusals {_codes(r)}")
@@ -2032,14 +2160,14 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
           ev[:150])
 
     # -- 3. the negative case, on the same words ---------------------------
-    f2, r2, _ = reprise_findings(_reprise_song(OUTRO_FRESH))
+    f2, r2, _ = reprise_findings(_reprise_song(fx, OUTRO_FRESH))
     check("a DIFFERENT outro of the same length comes back clean — no "
           "finding, and no refusal either: this was asked and answered",
           not f2 and not r2,
           f"findings {_codes(f2)}, refusals {_codes(r2)}")
 
     # -- 4. THE FALSE POSITIVE, which is the real risk ---------------------
-    echo = _reprise_song(OUTRO_ECHO)
+    echo = _reprise_song(fx, OUTRO_ECHO)
     f3, r3, reps3 = reprise_findings(echo)
     # NOT `reps3[0]` — a mutant that stops the comparison happening must
     # report a FAILING CHECK, not raise an IndexError out of the assertion
@@ -2055,7 +2183,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
     check("...and the quiet is not the check being broken: the same song "
           "reports the reprise as soon as ONE line is held",
           _codes(reprise_findings(
-              _reprise_song([INTRO[0]] + OUTRO_ECHO[1:]))[0])
+              _reprise_song(fx, [INTRO[0]] + OUTRO_ECHO[1:]))[0])
           == ["CROSS_FUNCTION_REPRISE"],
           "one line of OUTRO_ECHO restored to the intro's wording, nothing "
           "else touched")
@@ -2078,7 +2206,8 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
     # shares a language with it. Here the verse and the chorus DO share a
     # whole line — the strongest possible case — and the default says nothing,
     # because the pair is not in `reprises`.
-    shared = _reprise_song(OUTRO_FRESH, chorus=[VERSE[0]] + CHORUS_LINES[1:])
+    shared = _reprise_song(fx, OUTRO_FRESH,
+                           chorus=[VERSE[0]] + CHORUS_LINES[1:])
     rep = song_function_report(shared)
     check("a verse and a chorus sharing a WHOLE LINE report no reprise under "
           "the default convention — the pair is not asked",
@@ -2099,7 +2228,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
           f"answer rather than the only one")
 
     # -- 6. the ORDER in the ordered pair ----------------------------------
-    f4, r4, _ = reprise_findings(_reprise_song(OUTRO_REPRISE,
+    f4, r4, _ = reprise_findings(_reprise_song(fx, OUTRO_REPRISE,
                                                outro_first=True))
     check("an outro that comes BEFORE the intro is refused, not reported — "
           "the pair is ordered and the bars are what enforce it",
@@ -2109,7 +2238,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
           f"one can come back to the other")
 
     # -- 7. a side with no words -------------------------------------------
-    silent = _reprise_song([])
+    silent = _reprise_song(fx, [])
     f5, r5, _ = reprise_findings(silent)
     check("an instrumental outro REFUSES rather than reporting a reprise — "
           "`compare_returns` reads two empty line lists as VERBATIM and that "
@@ -2162,7 +2291,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
     check("and raising it silences the positive case, which is what makes it "
           "a threshold rather than a decoration",
           not reprise_findings(
-              _reprise_song(OUTRO_REPRISE),
+              _reprise_song(fx, OUTRO_REPRISE),
               convention=FormConvention(reprise_min_lines=3))[0],
           "the intro holds 2 lines; asked for 3, the same song answers no")
 
@@ -2192,18 +2321,15 @@ def test_a_returns_own_refusals_reach_the_report():
     # The chorus ends on a word CMUdict cannot read. This is the LIVE case:
     # `Reviser._function_findings` always passes a real rhyme_key, so
     # NO_RHYME_KEY cannot fire through the loop — END_WORD_UNREADABLE can.
-    ch = ["there's a barn outside bogalusa",
-          "where the tape runs in the red",
-          "and the words i could not say to you",
-          "come back in second bogalusa"]
-    lines = (["the wire hums low across the yard",
-              "a freight goes by and shakes the door",
-              "i counted every passing car",
-              "and never once got up for more"] + ch
-             + ["my father worked the beaumont line",
-                "he said a man who leaves leaves clean",
-                "i took the highway east at nine",
-                "and left the porch light in between"] + ch)
+    # Twelve lines are drawn (every word of them readable); the chorus's
+    # first and last lines end on a word no dictionary reads, drawn by seed.
+    drawn = CL.lines(12, "test_a_returns_own_refusals_reach_the_report",
+                     CL.filter_from(words="4-8", letters=True,
+                                    is_readable=True))
+    unread = CL.nonword("test_a_returns_own_refusals_reach_the_report")
+    ch = [" ".join(drawn[0].split()[:-1] + [unread]), drawn[1], drawn[2],
+          " ".join(drawn[3].split()[:-1] + [unread])]
+    lines = (drawn[4:8] + ch + drawn[8:12] + ch)
     song, _h = song_from_blueprint(bp)
     for l, t in zip(song.lines, lines):
         l.text = t
@@ -2283,12 +2409,17 @@ def test_two_sections_may_share_a_name():
     def sec(n, bars, start, fn):
         return {"name": n, "bars": bars, "start_bar": start,
                 "meter": dict(M), "function": fn}
-    obj = {"title": "Ledger",
+    # the title, one line for each of the fourteen bars, and four lines for
+    # the ambiguous song below, all drawn under one tag
+    title, *sung = _drawn("test_two_sections_may_share_a_name", 19)
+    amb_texts = sung[14:]
+    sung = iter(sung[:14])
+    obj = {"title": title,
            "sections": [sec("verse1", 8, 1, "verse"),
                         sec("chorus", 8, 9, "chorus"),
                         sec("bridge", 6, 17, "bridge"),
                         sec("chorus", 8, 23, "chorus")],
-           "lines": [{"text": f"line at bar {b}", "bar": b, "beat": 1,
+           "lines": [{"text": next(sung), "bar": b, "beat": 1,
                       "duration": 8, "section": s}
                      for b, s in [(1, "verse1"), (3, "verse1"), (5, "verse1"),
                                   (7, "verse1"),
@@ -2321,13 +2452,15 @@ def test_two_sections_may_share_a_name():
     # `by_name` answered "the last one" there, and answered it in silence.
     amb = {"sections": [sec("a", 4, 1, "verse"), sec("c", 4, 5, "chorus"),
                         sec("c", 4, 9, "chorus")],
-           "lines": [{"text": "declared into a, sitting in c", "bar": 6,
+           # declared into a but sitting in c; into c in the first c; into c
+           # in the second c; into c but sitting in neither
+           "lines": [{"text": amb_texts[0], "bar": 6,
                       "beat": 1, "duration": 4, "section": "a"},
-                     {"text": "declared into c, in the first", "bar": 6,
+                     {"text": amb_texts[1], "bar": 6,
                       "beat": 1, "duration": 4, "section": "c"},
-                     {"text": "declared into c, in the second", "bar": 10,
+                     {"text": amb_texts[2], "bar": 10,
                       "beat": 1, "duration": 4, "section": "c"},
-                     {"text": "declared into c, sitting in neither", "bar": 2,
+                     {"text": amb_texts[3], "bar": 2,
                       "beat": 1, "duration": 4, "section": "c"}]}
     check("a repeated name with no matching bar refuses before reassignment",
           _raises(lambda: song_from_blueprint(amb)))
@@ -2360,40 +2493,43 @@ def test_two_sections_may_share_a_name():
 # THE SAME OBJECT'S THIRD STATE — `Return.rhyme_scheme_preserved`'s FALSE
 # ---------------------------------------------------------------------------
 
-#: One chorus and three candidate returns of it, each used in a two-chorus
-#: song. `_SD_HELD` rewrites three of the four lines and keeps the AABB
-#: partition (the Hanby shape); `_SD_BROKE` is the SAME rewrite with one end
-#: word swapped, so it recasts the partition; `_SD_CHORUS[:3]` drops a line,
-#: which changes the partition BY LENGTH and is the case the gate excludes.
-#: The first two differ by one word so nothing but the flag can explain a
-#: difference in what the callers report.
-_SD_CHORUS = [
-    "we are the wire that answers to the drive",
-    "we count the miles until we come alive",
-    "we hold the number steady till it goes",
-    "we let it climb as high as anyone knows",
-]
-_SD_HELD = [                                     # AABB -> AABB
-    "we are the wire that answers to the drive",
-    "we counted every mile before we came alive",
-    "we watched the number settle as it froze",
-    "we let it fall as low as anyone shows",
-]
-_SD_BROKE = [                                    # AABB -> AABC
-    "we are the wire that answers to the drive",
-    "we counted every mile before we came alive",
-    "we watched the number settle as it froze",
-    "we let it fall as low as anyone drives",
-]
+def _sd_lines(tag):
+    """-> (chorus, held, broke): one chorus and two candidate returns of it,
+    each used in a two-chorus song, drawn under `tag`. The chorus is two
+    rhyming couplets (AABB). `held` keeps the first couplet and rewrites the
+    second into another couplet that still rhymes, so it keeps the AABB
+    partition (the Hanby shape); `broke` is the SAME rewrite with the last
+    end word swapped for one that rhymes with nothing before it, so it
+    recasts the partition (AABC). The two differ by one line, so nothing but
+    the flag can explain a difference in what the callers report. The chorus
+    cut to three lines drops a line, which changes the partition BY LENGTH
+    and is the case the gate excludes.
+
+    The couplets are pairs the pronouncing dictionary itself rhymes
+    (`corpus_lines.draw_pairs`), told apart by `corpus_lines.end_key`, never
+    by the engine's judge."""
+    where = CL.filter_from(words="4-9", letters=True)
+    pairs = CL.draw_pairs(8, tag, "rhyme", where)
+
+    def key(line):
+        return CL.end_key(line, "rhyme")
+    couplet = pairs[0]
+    other = [p for p in pairs[1:] if key(p[0]) != key(couplet[0])]
+    sung, rewritten = other[0], other[1]
+    odd = next(l for l in CL.lines(60, tag, where)
+               if key(l) not in (None, key(couplet[0]), key(rewritten[0])))
+    chorus = [*couplet, *sung]
+    return (chorus, [*couplet, *rewritten],
+            [*couplet, rewritten[0], odd])
 
 
-def _sd_song(second):
+def _sd_song(chorus, second):
     return Song(
         sections=[Section("c1", 4, Meter(4, 4), function="chorus"),
                   Section("c2", 4, Meter(4, 4), start_bar=5,
                           function="chorus")],
         lines=[*[Line(t, bar=1 + i, duration=F(4), section="c1")
-                 for i, t in enumerate(_SD_CHORUS)],
+                 for i, t in enumerate(chorus)],
                *[Line(t, bar=5 + i, duration=F(4), section="c2")
                  for i, t in enumerate(second)]])
 
@@ -2414,6 +2550,8 @@ def test_a_returns_broken_rhyme_scheme_reaches_the_report():
                               song_function_report)
     import lyric_harness as LH
     key = rime_cmudict(LH.Lexicon())
+    _SD_CHORUS, _SD_HELD, _SD_BROKE = _sd_lines(
+        "test_a_returns_broken_rhyme_scheme_reaches_the_report")
 
     held = compare_returns(_SD_CHORUS, _SD_HELD, rhyme_key=key)
     broke = compare_returns(_SD_CHORUS, _SD_BROKE, rhyme_key=key)
@@ -2427,16 +2565,16 @@ def test_a_returns_broken_rhyme_scheme_reaches_the_report():
           f"{held.line_distance} both, {len(broke.varied_lines)} moved both")
 
     f_held = {x.code for x in return_findings(
-        _sd_song(_SD_HELD), "chorus", rhyme_key=key)[0]}
+        _sd_song(_SD_CHORUS, _SD_HELD), "chorus", rhyme_key=key)[0]}
     f_broke = {x.code for x in return_findings(
-        _sd_song(_SD_BROKE), "chorus", rhyme_key=key)[0]}
+        _sd_song(_SD_CHORUS, _SD_BROKE), "chorus", rhyme_key=key)[0]}
     check("the broken return earns a finding and the held one does not — "
           "which is the asymmetry, closed",
           f_broke - f_held == {"RETURN_SCHEME_DRIFT"} and not f_held - f_broke,
           f"held {sorted(f_held)} -> broke {sorted(f_broke)}")
 
     ev = [x.evidence for x in return_findings(
-        _sd_song(_SD_BROKE), "chorus", rhyme_key=key)[0]
+        _sd_song(_SD_CHORUS, _SD_BROKE), "chorus", rhyme_key=key)[0]
         if x.code == "RETURN_SCHEME_DRIFT"][0]
     check("the evidence prints BOTH partitions, so the claim is one a reader "
           "checks by eye rather than takes on trust",
@@ -2446,7 +2584,7 @@ def test_a_returns_broken_rhyme_scheme_reaches_the_report():
 
     # THE GATE. A return that drops a line has a different partition BY
     # ARITHMETIC, and the ladder already names that TRUNCATED_RETURN.
-    cut = return_findings(_sd_song(_SD_CHORUS[:3]), "chorus",
+    cut = return_findings(_sd_song(_SD_CHORUS, _SD_CHORUS[:3]), "chorus",
                           rhyme_key=key)[0]
     cutr = compare_returns(_SD_CHORUS, _SD_CHORUS[:3], rhyme_key=key)
     check("a TRUNCATED return is silent here even though its flag is False — "
@@ -2460,15 +2598,15 @@ def test_a_returns_broken_rhyme_scheme_reaches_the_report():
           f"line-count changes (ABCD -> A, A -> AA)")
 
     # NO PHONOLOGY: this must stay CANNOT TELL, never a NO (doctrine 28/45).
-    blind = {x.code for x in return_findings(_sd_song(_SD_BROKE),
+    blind = {x.code for x in return_findings(_sd_song(_SD_CHORUS, _SD_BROKE),
                                              "chorus")[0]}
     check("with no rhyme_key the finding does not fire — a silent default "
           "here would be a claim about a phonology nobody named",
           "RETURN_SCHEME_DRIFT" not in blind, sorted(blind))
 
     # DOCTRINE 79. A finding is not a refusal and must not move the triple.
-    r_held = song_function_report(_sd_song(_SD_HELD), rhyme_key=key)
-    r_broke = song_function_report(_sd_song(_SD_BROKE), rhyme_key=key)
+    r_held = song_function_report(_sd_song(_SD_CHORUS, _SD_HELD), rhyme_key=key)
+    r_broke = song_function_report(_sd_song(_SD_CHORUS, _SD_BROKE), rhyme_key=key)
     check("it reaches `song_function_report`",
           "RETURN_SCHEME_DRIFT" in {x.code for x in r_broke["findings"]})
     check("and the asked/answered/refused triple is UNMOVED — a finding is "
@@ -2576,6 +2714,8 @@ def test_line_runs_is_surfaced_rather_than_computed_for_nobody():
     print("\n27b. `Return.line_runs` — computed on every comparison, read by "
           "nothing, now printed under the minimum it explains")
     from quality.grid import compare_returns
+    _SD_CHORUS, _, _SD_BROKE = _sd_lines(
+        "test_line_runs_is_surfaced_rather_than_computed_for_nobody")
     r = compare_returns(_SD_CHORUS, _SD_BROKE)
     check("it is computed, one row per line that moved",
           len(r.line_runs) == len(r.varied_lines) and r.line_runs,
@@ -2592,14 +2732,16 @@ def test_line_runs_is_surfaced_rather_than_computed_for_nobody():
     # A hand-built `Return` (and a STUB) carries varied_lines with NO
     # line_runs. Zipping the two would print nothing at all there.
     from quality.grid import Return
+    was, now = _drawn(
+        "test_line_runs_is_surfaced_rather_than_computed_for_nobody", 2)
     bare = Return(
         kind="PARTIAL_RETURN", qualities=frozenset({"PARTIAL_RETURN"}),
-        varied_lines=((2, 2, "a cat sat down", "a cat stood up", 2),))
+        varied_lines=((2, 2, was, now, 2),))
     row = [l for l in bare.describe().splitlines() if "word edits" in l]
     check("a Return with varied lines and NO line_runs — hand-built, or a "
           "STUB — still prints its edits rather than silently printing "
           "nothing",
-          row == ["         ->  'a cat stood up'   (2 word edits)"],
+          row == [f"         ->  {now!r}   (2 word edits)"],
           f"{row} — the per-line runs are looked up by line number, never "
           f"zipped, so a missing row drops the RUNS and not the LINE")
 
@@ -2619,8 +2761,9 @@ def test_two_refusals_that_nothing_had_ever_asserted_can_fire():
 
     # NO_RHYME_KEY -- the refusal for "no phonology was declared". A silent
     # default here would make a claim about a language nobody named.
-    same = ["we counted every reason we were given",
-            "to keep on counting slow"]
+    drawn = _drawn("test_two_refusals_that_nothing_had_ever_asserted_can_fire",
+                   6)
+    same = drawn[:2]
     r = _GR.compare_returns(same, list(same), rhyme_key=None)
     codes = [x.code for x in r.refusals]
     check("`compare_returns` with no phonology REFUSES the rhyme question "
@@ -2653,12 +2796,10 @@ def test_two_refusals_that_nothing_had_ever_asserted_can_fire():
         Section("v1", 8, Meter(4, 4), function="verse"),
         Section("out", 8, Meter(4, 4), function="outro")]).layout()
     song.lines = [
-        Line("three in the morning and the tower is humming", bar=1,
-             duration=F(4)),
-        Line("i am the voice that says the sun is coming", bar=3,
-             duration=F(4)),
-        Line("a nurse in akron calls me on her break", bar=9, duration=F(4)),
-        Line("a nurse in akron calls me on her fate", bar=11, duration=F(4)),
+        Line(drawn[2], bar=1, duration=F(4)),
+        Line(drawn[3], bar=3, duration=F(4)),
+        Line(drawn[4], bar=9, duration=F(4)),
+        Line(drawn[5], bar=11, duration=F(4)),
         Line("&c.", bar=17, duration=F(4)),
         Line("&c.", bar=19, duration=F(4))]
     f, ref, out = _GR.reprise_findings(song)
@@ -2673,6 +2814,10 @@ def test_two_refusals_that_nothing_had_ever_asserted_can_fire():
           [(a.name, b.name, r.kind) for a, b, r in out])
 
 
+
+#: Words that are marks or headers, so a drawn line that held one would put a
+#: marker word in the token stream a test asserts is free of them.
+MARKER_WORDS = ("chorus", "verse", "title")
 
 #: The whole staged corpus, so the census below is measured and not asserted.
 _SONG_GLOB = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -2701,51 +2846,92 @@ _AIR_EXPECT = {"cym": (391, 13), "eng": (8725, 539), "fas": (8350, 0),
                "san": (25, 0)}
 
 
+def _corpus_titles(prefix):
+    """-> [(file name, line number, value), ...]: the `--- TITLE:` values of
+    every `<prefix>_*.txt` under `corpus/song/`, in file order. A title a test
+    needs exactly is READ from here (cited by file and line), never quoted."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(_SONG_GLOB),
+                                              prefix + "_*.txt"))):
+        with open(path, encoding="utf-8") as fh:
+            for n, raw in enumerate(fh, 1):
+                if raw.startswith("--- TITLE:"):
+                    out.append((os.path.basename(path), n,
+                                raw[len("--- TITLE:"):].strip()))
+    return out
+
+
+def _air_parts(value):
+    """-> (title, air) of a value that ends `[air: X]`, by plain string
+    cuts: the answer the splitter has to give."""
+    cut = value.index("[air:")
+    return value[:cut].strip(), value[cut + len("[air:"):value.rindex("]")
+                                      ].strip()
+
+
 def test_the_named_air_is_a_coordinate_not_a_substring():
     print("\n·  BACKLOG 3.2 / M-11 — the named air")
+    import random
+    # THE TITLES ARE THE CORPUS'S OWN, picked by seed (one tag), each cited
+    # by file and line: a Welsh title with a tune named, a Finnish one, a ci
+    # whose air restates its title with and without the `其N` disambiguator,
+    # and an English title that names none.
+    rng = random.Random(f"{CL.seed()}/"
+                        f"test_the_named_air_is_a_coordinate_not_a_substring")
+
+    def pick(prefix, want):
+        got = [t for t in _corpus_titles(prefix) if want(t[2])]
+        assert got, f"no {prefix} title fits (seed {CL.seed()})"
+        return rng.choice(got)
+
+    def ends_in_air(v):
+        return v.endswith("]") and v.count("[air:") == 1
+
+    cym = pick("cym", ends_in_air)
+    fin = pick("fin", ends_in_air)
+    ltc_n = pick("ltc", lambda v: ends_in_air(v) and "\u5176" in v)
+    ltc_0 = pick("ltc", lambda v: ends_in_air(v) and "\u5176" not in v)
+    none = pick("eng", lambda v: "[" not in v and v)
+    cited = [f"{n}:{ln}" for n, ln, _v in (cym, fin, ltc_n, ltc_0, none)]
     # 1. THE SPLIT. The air comes OUT of the title, in both directions.
-    for value, want in (
-            ("CHWI FEIBION DEWRION  [air: Marseillaise]",
-             ("CHWI FEIBION DEWRION", "Marseillaise")),
-            ("MAALLENI.  [air: Ur svenska hjärtans djup en gång]",
-             ("MAALLENI.", "Ur svenska hjärtans djup en gång")),
-            ("\u83e9\u85a9\u883b \u51762  [air: \u83e9\u85a9\u883b]",
-             ("\u83e9\u85a9\u883b \u51762", "\u83e9\u85a9\u883b")),
-            ("THE SPACIOUS FIRMAMENT", ("THE SPACIOUS FIRMAMENT", "")),
-            ("A SONG  [AIR : Rodney ]", ("A SONG", "Rodney"))):
+    spaced = _air_parts(cym[2])
+    for k, (value, want) in enumerate((
+            (cym[2], _air_parts(cym[2])),
+            (fin[2], _air_parts(fin[2])),
+            (ltc_n[2], _air_parts(ltc_n[2])),
+            (none[2], (none[2], "")),
+            # the marker in capitals, spaced, with a space before `]`
+            (f"{spaced[0]}  [AIR : {spaced[1]} ]", spaced))):
         got = _G.split_named_air(value)
-        check(f"split: {value[:38]!r}", got == want, f"{got!r}")
+        check(f"split: case {k}", got == want,
+              f"{got!r} (cited {cited}, seed {CL.seed()})")
     # 2. THE TWO KINDS, KEPT APART. A ci's title IS its 詞牌 and the stager
     #    prints one variable into both fields, so `air == title` is guaranteed
     #    by code rather than measured. Summing it with a real air would answer
     #    a question M-11 does not ask (doctrine 79).
     check("an air that differs from the title is DISTINCT",
-          _G.named_air_kind("CHWI FEIBION DEWRION  [air: Marseillaise]")
-          == _G.AIR_DISTINCT)
+          _G.named_air_kind(cym[2]) == _G.AIR_DISTINCT, cited)
     check("an air that restates the title is RESTATED, and `其N` does not "
           "make it distinct",
-          _G.named_air_kind("\u83e9\u85a9\u883b  [air: \u83e9\u85a9\u883b]")
-          == _G.AIR_RESTATED
-          and _G.named_air_kind("\u83e9\u85a9\u883b \u51767  "
-                                "[air: \u83e9\u85a9\u883b]")
-          == _G.AIR_RESTATED)
+          _G.named_air_kind(ltc_0[2]) == _G.AIR_RESTATED
+          and _G.named_air_kind(ltc_n[2]) == _G.AIR_RESTATED, cited)
     check("no air at all is neither kind — an empty string, so a caller "
           "cannot read `unknown` as `none`",
-          _G.named_air_kind("THE SPACIOUS FIRMAMENT") == "")
+          _G.named_air_kind(none[2]) == "", cited)
     # 3. THE READER CARRIES IT. `MarkedSong.title` used to be the polluted
     #    string for 11,099 songs.
     import tempfile
     fd, tmp = tempfile.mkstemp(suffix=".txt")
+    sung = _one("test_the_named_air_is_a_coordinate_not_a_substring")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write("--- TITLE: DAU FYWYD  [air: Rodney]\n[VERSE 1]\nun\n")
+        fh.write(f"--- TITLE: {cym[2]}\n[VERSE 1]\n{sung}\n")
     try:
         songs = _G.read_marked_songs(tmp, language="cym")
     finally:
         os.unlink(tmp)
     check("read_marked_songs puts the air in its own field and leaves the "
           "title clean",
-          len(songs) == 1 and songs[0].title == "DAU FYWYD"
-          and songs[0].air == "Rodney",
+          len(songs) == 1 and (songs[0].title, songs[0].air) == spaced,
           "%r / %r" % (songs[0].title, songs[0].air) if songs else "no song")
     # 4. THE CENSUS, AND THE ZERO IT FALSIFIES. This is the check that fails
     #    if the corpus moves, which is the point: M-11's claim is about the
@@ -2903,13 +3089,19 @@ def test_the_derived_cover_is_read_against_the_printing():
           LH.indent_agreement([["1.T2", "3"], ["2", "4"]], [0, 2, 0, 2])
           == (1.0, 0.0, 2, 4))
     # CLI half: the verb prints it for a derived mandate, and only then.
+    # The draft is two couplets the dictionary rhymes, interleaved ABAB (so
+    # lines 1,3 and 2,4 rhyme) with the second couplet indented: drawn, and
+    # told apart by `corpus_lines.end_key`, never by the engine's judge.
+    pairs = CL.draw_pairs(
+        8, "test_the_derived_cover_is_read_against_the_printing", "rhyme",
+        CL.filter_from(words="4-8", letters=True))
+    (l1, l3), (l2, l4) = next(
+        (p, q) for p in pairs for q in pairs
+        if CL.end_key(p[0], "rhyme") != CL.end_key(q[0], "rhyme"))
     with tempfile.TemporaryDirectory() as tmp:
         ladder = os.path.join(tmp, "ladder.txt")
         with open(ladder, "w", encoding="utf-8") as f:
-            f.write("the day was cold and grey\n"
-                    "  she sang beneath the moon\n"
-                    "the night came on to stay\n"
-                    "  the fiddler stopped too soon\n")
+            f.write(f"{l1}\n  {l2}\n{l3}\n  {l4}\n")
         env = dict(os.environ)
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -2929,10 +3121,7 @@ def test_the_derived_cover_is_read_against_the_printing():
               "THE PRINTING (M-28)" not in got_decl)
         flat = os.path.join(tmp, "flat.txt")
         with open(flat, "w", encoding="utf-8") as f:
-            f.write("the day was cold and grey\n"
-                    "she sang beneath the moon\n"
-                    "the night came on to stay\n"
-                    "the fiddler stopped too soon\n")
+            f.write(f"{l1}\n{l2}\n{l3}\n{l4}\n")
         got_flat = run("brief", flat, "--cliques")
         check("a flat draft prints no line — no ladder, no comparison, "
               "no vacuous zero",
@@ -3093,12 +3282,15 @@ def test_the_printed_indent_survives_ingestion():
 
     tmp = tempfile.mkdtemp(prefix="grid_indent_")
     path = os.path.join(tmp, "eng_indent.txt")
+    # two titles and four lines, drawn under one tag
+    title1, title2, w1, w2, w3, w4 = _drawn(
+        "test_the_printed_indent_survives_ingestion", 6)
     with open(path, "w", encoding="utf-8") as f:
-        f.write("# lang: eng\n\n--- TITLE: A LADDER\n[VERSE 1]\n"
-                "The wind was on the heath,\n"
-                "  and there it stayed;\n"
-                "The sun was underneath,\n"
-                "  and all was shade;\n")
+        f.write(f"# lang: eng\n\n--- TITLE: {title1}\n[VERSE 1]\n"
+                f"{w1}\n"
+                f"  {w2}\n"
+                f"{w3}\n"
+                f"  {w4}\n")
     song = _G.read_marked_songs(path)[0]
     b = song.blocks[0]
     check("the indents are recorded, index-aligned with the lines",
@@ -3106,7 +3298,7 @@ def test_the_printed_indent_survives_ingestion():
           (b.indents, b.lines))
     check("the lines themselves are STILL stripped — the text half is "
           "byte-identical to what every reader saw before",
-          b.lines[1] == "and there it stayed;", b.lines[1])
+          b.lines == [w1, w2, w3, w4], b.lines)
     check("indent_partition is a SHAPE, not a column count",
           _G.indent_partition(b) == (0, 1, 0, 1), _G.indent_partition(b))
 
@@ -3115,7 +3307,7 @@ def test_the_printed_indent_survives_ingestion():
     # already applies to rhyme.
     path2 = os.path.join(tmp, "eng_indent_deep.txt")
     with open(path2, "w", encoding="utf-8") as f:
-        f.write("# lang: eng\n\n--- TITLE: THE SAME LADDER\n[VERSE 1]\n"
+        f.write(f"# lang: eng\n\n--- TITLE: {title2}\n[VERSE 1]\n"
                 "a\n        b\nc\n        d\n")
     b2 = _G.read_marked_songs(path2)[0].blocks[0]
     check("8 spaces reads the same shape as 2", 
@@ -3151,7 +3343,10 @@ def test_a_return_that_varies_off_the_text():
     most positive null available (doctrine 20).
     """
     print("\n33. a declared off-text channel outranks VERBATIM (M-26)")
-    same = ["kamala kanuka mrdu smita", "nadalola nannu brovumu"]
+    # Every line of this test is drawn under one tag; the declaration's own
+    # words name the CHANNEL (a label), not a song.
+    drawn = _apart("test_a_return_that_varies_off_the_text", 8)
+    same = drawn[:2]
 
     # (a) UNDECLARED IS UNCHANGED. This is the control that makes the feature
     # safe to ship: every comparison ever made here reads as it always did.
@@ -3188,8 +3383,7 @@ def test_a_return_that_varies_off_the_text():
     # (d) THE DECLARATION ONLY OUTRANKS VERBATIM. A return whose WORDS moved
     # is graded by the ladder exactly as before — the declaration is about
     # what the harness cannot see, not a blanket silencer.
-    moved = _G.compare_returns(same, [same[0], "nadalola ninnu vededanu"],
-                               decl=decl)
+    moved = _G.compare_returns(same, [same[0], drawn[2]], decl=decl)
     check("a return whose WORDS moved is unaffected by the declaration",
           moved.kind != "TEXT_VERBATIM_CHANNEL_UNREAD"
           and not [r for r in moved.refusals if r.code == "VARIES_OFF_TEXT"],
@@ -3205,7 +3399,7 @@ def test_a_return_that_varies_off_the_text():
     # kind above VERBATIM is STUB, which never carries the quality — so
     # `kind == "VERBATIM"` and `"VERBATIM" in qualities` could not disagree
     # before this row existed, and the rewrite below moved nothing.
-    stub = _G.compare_returns(["one line here", "and a second"], ["&c."])
+    stub = _G.compare_returns(drawn[3:5], ["&c."])
     check("STUB — the only other kind above VERBATIM — carries no VERBATIM "
           "quality, so the two readings agreed before this row",
           stub.kind == "STUB" and "VERBATIM" not in stub.qualities,
@@ -3215,16 +3409,15 @@ def test_a_return_that_varies_off_the_text():
     # if nobody looks. Both ask about the WORDS, so both read the QUALITY now;
     # under the old `kinds == {"VERBATIM"}` spelling a caller who declared an
     # off-text channel would have silently lost two true findings.
-    verse = ["a quiet road and nothing on it", "the rain came down at "
-             "midnight", "morning found the empty road", "and nobody was home"]
+    verse = drawn[4:8]
     sng = _G.Song(sections=[_G.Section("v1", 4, function="verse"),
                             _G.Section("c1", 4, function="chorus"),
                             _G.Section("v2", 4, function="verse"),
                             _G.Section("c2", 4, function="chorus")]).layout()
     sng.lines = ([_G.Line(t, bar=1) for t in verse]
-                 + [_G.Line("hold the line tonight", bar=5)]
+                 + [_G.Line(drawn[3], bar=5)]
                  + [_G.Line(t, bar=9) for t in verse]
-                 + [_G.Line("hold the line tonight", bar=13)])
+                 + [_G.Line(drawn[3], bar=13)])
     base = {f.code for f in _G.return_findings(sng, "verse")[0]}
     under = {f.code for f in _G.return_findings(sng, "verse", decl=decl)[0]}
     check("RETURNS_WITH_SAME_WORDS fires with the declaration as without — "
@@ -3274,7 +3467,8 @@ def test_a_refusal_is_true_in_a_language():
     # merely changed its code while still quoting the other tradition would
     # pass a code check and fail the reader.
     fin_reason = _G.MARK_REFUSED[("fin", "PART")]
-    own = _G.ingest_mark("PART: Kaason puoli", "fin")[3]
+    voice = _voice_label()
+    own = _G.ingest_mark(f"PART: {voice}", "fin")[3]
     check("PART in fin gets fin's own written reason",
           own.code == "MARK_NOT_A_FUNCTION" and own.evidence == fin_reason,
           own.code)
@@ -3291,7 +3485,7 @@ def test_a_refusal_is_true_in_a_language():
     # (c) NO LANGUAGE DECLARED IS ITS OWN ANSWER. Every recorded refusal keeps
     # its wording — this is not a behaviour change for the 1,423 staged files
     # — but the reader is told whose sentence it is reading.
-    none = _G.ingest_mark("PART: Kaason puoli")[3]
+    none = _G.ingest_mark(f"PART: {voice}")[3]
     check("with no language the decision still stands, LABELLED with the "
           "tradition it was written for",
           none.code == "MARK_NOT_A_FUNCTION" and fin_reason in none.evidence
@@ -3331,10 +3525,14 @@ def test_a_refusal_is_true_in_a_language():
     # `read_marked_songs` had taken `language=` since it was written and
     # passed it to `ingest_mark` never.
     d = tempfile.mkdtemp()
+    # the probe's title and two sung lines, drawn under one tag
+    title, fin_line, cym_line = _drawn(
+        "test_a_refusal_is_true_in_a_language", 3)
     try:
         f = os.path.join(d, "fin_probe.txt")
         with open(f, "w", encoding="utf-8") as fh:
-            fh.write("--- TITLE: PROBE\n[PART: Kaason puoli]\nyksi rivi\n")
+            fh.write(f"--- TITLE: {title}\n[PART: {voice}]\n"
+                     f"{fin_line}\n")
         blocks = _G.read_marked_songs(f)[0].blocks
         check("read_marked_songs DERIVES the language from the path and "
               "hands it to ingest_mark",
@@ -3344,7 +3542,8 @@ def test_a_refusal_is_true_in_a_language():
         # decided nothing about it: the same three words, a different answer.
         g = os.path.join(d, "cym_probe.txt")
         with open(g, "w", encoding="utf-8") as fh:
-            fh.write("--- TITLE: PROBE\n[PART: Kaason puoli]\nun llinell\n")
+            fh.write(f"--- TITLE: {title}\n[PART: {voice}]\n"
+                     f"{cym_line}\n")
         b2 = _G.read_marked_songs(g)[0].blocks[0]
         check("the SAME mark in a cym file is refused elsewhere, not decided",
               b2.refusal.code == "MARK_REFUSED_ELSEWHERE", b2.refusal.code)
@@ -3412,9 +3611,12 @@ def test_the_elaboration_pointer_and_the_rank_that_was_refused():
     # THE PLANTED DEFECT. A song whose siubhal varies an urlar it never has.
     tmp = tempfile.mkdtemp(prefix="grid_elab_")
     path = os.path.join(tmp, "eng_planted_elab.txt")
+    # two titles and two sung lines, drawn under one tag
+    title1, title2, line1, line2 = _drawn(
+        "test_the_elaboration_pointer_and_the_rank_that_was_refused", 4)
     with open(path, "w", encoding="utf-8") as f:
-        f.write("# lang: eng\n\n--- TITLE: NO GROUND\n"
-                "[SIUBHAL]\n[VERSE 1]\nAway with all but Morag,\n")
+        f.write(f"# lang: eng\n\n--- TITLE: {title1}\n"
+                f"[SIUBHAL]\n[VERSE 1]\n{line1}\n")
     song = _G.read_marked_songs(path)[0]
     fs, c = _G.elaboration_findings(song)
     check("a siubhal with no urlar anywhere in the song IS reported",
@@ -3435,9 +3637,9 @@ def test_the_elaboration_pointer_and_the_rank_that_was_refused():
 
     # THE CONTROL: add the ground and the finding goes away.
     with open(path, "w", encoding="utf-8") as f:
-        f.write("# lang: eng\n\n--- TITLE: WITH GROUND\n"
-                "[URLAR]\n[VERSE 1]\nWe would strike the note of joy,\n"
-                "[SIUBHAL]\n[VERSE 2]\nAway with all but Morag,\n")
+        f.write(f"# lang: eng\n\n--- TITLE: {title2}\n"
+                f"[URLAR]\n[VERSE 1]\n{line2}\n"
+                f"[SIUBHAL]\n[VERSE 2]\n{line1}\n")
     fs2, c2 = _G.elaboration_findings(_G.read_marked_songs(path)[0])
     check("with the urlar present the finding is gone and the count moves to "
           "grounded_before",
@@ -3450,9 +3652,13 @@ def test_the_section_coordinate_is_supplied():
     kinds read it — and nobody ever passed one. This is the supply, and it
     lives here because this module owns the mark vocabulary."""
     print("\n·  M-39 — the section coordinate, supplied")
-    raw = ["[VERSE 1]", "the night", "the light",
-           "[CHORUS]", "the day", "the way",
-           "[VERSE 2]", "the sea"]
+    # five sung lines, drawn under one tag, none of which is itself one of
+    # the marker words the stream must keep out
+    l1, l2, l3, l4, l5 = _drawn("test_the_section_coordinate_is_supplied", 5,
+                                words="3-6", avoid=MARKER_WORDS)
+    raw = ["[VERSE 1]", l1, l2,
+           "[CHORUS]", l3, l4,
+           "[VERSE 2]", l5]
     sec, status = _G.sections_from_marks(raw, "eng")
     check("a marker line is labelled so a caller can exclude it",
           status[0] == _G.SECTION_MARKER_STATUS and status[1] == "",
@@ -3463,7 +3669,7 @@ def test_the_section_coordinate_is_supplied():
           (sec[1], sec[4], sec[7]) == ("VERSE#0", "CHORUS#1", "VERSE#2"),
           (sec[1], sec[4], sec[7]))
     check("lines before the first mark are UNDECLARED, not guessed",
-          _G.sections_from_marks(["a line", "[VERSE 1]", "b"], "eng")[0][0]
+          _G.sections_from_marks(["a", "[VERSE 1]", "b"], "eng")[0][0]
           == "")
     cen = _G.section_census(raw, "eng")
     check("the census counts marks and functions from the DECLARED table",
@@ -3471,7 +3677,7 @@ def test_the_section_coordinate_is_supplied():
           cen)
     # A MARK THIS LANGUAGE REFUSES IS KEPT APART, never dropped and never
     # accepted (doctrine 79) -- BAYT is Persian and MARK_REFUSED says so.
-    ref = _G.section_census(["[BAYT 1]", "a line"], "eng")
+    ref = _G.section_census(["[BAYT 1]", "a"], "eng")
     check("a mark another tradition owns is REFUSED and counted apart, not "
           "silently accepted as an English section function",
           ref["refused"] == {"BAYT": 1} and ref["functions"] == {}, ref)
@@ -3537,17 +3743,19 @@ def test_the_stanza_ground_is_printed_or_refused():
     check("PART is ABSENT rather than guessed, so a fin text carrying it "
           "refuses its ground WHOLE",
           "PART" not in _G.MARK_OPENS_GROUP
-          and _G.stanza_ground(["[PART: Kaason puoli]", "a line"], "fin")
+          and _G.stanza_ground([f"[PART: {_voice_label()}]", "a"], "fin")
           == (None, "none", ("PART",)))
 
-    # -- the three outcomes, and the middle one is the whole entry.
-    marked = ["[VERSE 1]", "a cat", "a hat", "", "[CHORUS]", "the moon"]
+    # -- the three outcomes, and the middle one is the whole entry. Three
+    # sung lines, drawn under this test's tag.
+    l1, l2, l3 = _drawn("test_the_stanza_ground_is_printed_or_refused", 3)
+    marked = ["[VERSE 1]", l1, l2, "", "[CHORUS]", l3]
     st, src, ref = _G.stanza_ground(marked, "eng")
     check("a marked text grounds, and the mark and the blank line agree",
           (st, src, ref) == ([0, 0, 0, 0, 1, 1], "printed_breaks", ()))
     check("a text printing NO break of any kind supplies NO ground — it does "
           "NOT supply one stanza",
-          _G.stanza_ground(["a cat", "a hat"], "eng") == (None, "none", ()))
+          _G.stanza_ground([l1, l2], "eng") == (None, "none", ()))
     check("stanzas_from_sections maps a section vector to group indices",
           _G.stanzas_from_sections(["", "V#0", "V#0", "C#1"]) == [0, 1, 1, 2])
 
@@ -3646,15 +3854,20 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
         return _R.build_stream(raw, phon, stanzas=None)
 
     # -- 1. what carries a coordinate is KEPT; what carries none is dropped.
-    text = ["# author: nobody", "--- TITLE: A SONG", "[VERSE 1]",
-            "the night", "the light", "[CHORUS]", "the day", "the way",
+    # a title and the sung lines of every text in this test, drawn under one
+    # tag: fifteen lines, none of which is itself one of the marker words
+    (title, n1, n2, n3, n4, p1, p2, p3, p4, m1, m2, m3, m4, f1, f2,
+     ) = _drawn("test_the_cli_reads_the_marks_it_used_to_delete", 15,
+                words="3-6", avoid=MARKER_WORDS, readable=True)
+    text = ["# author: nobody", f"--- TITLE: {title}", "[VERSE 1]",
+            n1, n2, "[CHORUS]", n3, n4,
             "[Exeunt."]
     g = _LH.relation_ground(text, "eng")
     check("the `[MARK]` and `---` rows are KEPT in the line vector and the "
           "`#` comment and the unclosed bracket are dropped",
           (g.marks, g.breaks, g.dropped) == (2, 1, 2)
-          and g.lines == ["--- TITLE: A SONG", "[VERSE 1]", "the night",
-                          "the light", "[CHORUS]", "the day", "the way"],
+          and g.lines == [f"--- TITLE: {title}", "[VERSE 1]", n1,
+                          n2, "[CHORUS]", n3, n4],
           (g.marks, g.breaks, g.dropped, g.lines))
     check("...and each kept row carries the status that keeps it out of the "
           "token stream, which is what `exclude_status` reads",
@@ -3719,7 +3932,7 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
           not {"CHORUS", "VERSE", "TITLE"} & {u.token_text for u in st.units})
     check("...and the loss is RECORDED rather than silent",
           [e[2] for e in st.excluded_lines]
-          == ["--- TITLE: A SONG", "[VERSE 1]", "[CHORUS]"],
+          == [f"--- TITLE: {title}", "[VERSE 1]", "[CHORUS]"],
           st.excluded_lines)
     loose = _R.build_stream(g.lines, phon, sections=g.sections)
     check("CONTROL — hand the same lines over with no `exclude_status` and "
@@ -3762,13 +3975,13 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
     #    So the unmarked-and-stanza'd case is a GROUND (`printed_breaks`), not
     #    a fallback, and `relation_ground` declares nothing (`stanza_source ==
     #    ""`) only where the page printed no break of any kind.
-    plain = _LH.relation_ground(["a cat", "a hat", "", "the moon", "the tune"])
+    plain = _LH.relation_ground([p1, p2, "", p3, p4])
     check("no `[MARK]` at all is still a GROUND where the page prints its "
           "stanzas — `stanza_ground` reads the blank line too",
           (plain.stanza_source, plain.marks) == ("printed_breaks", 0)
           and _stream(plain).supply("stanza").n == 2,
           (plain.stanza_source, str(_stream(plain).supply("stanza"))))
-    bare2 = _LH.relation_ground(["a cat", "a hat"])
+    bare2 = _LH.relation_ground([p1, p2])
     check("a page printing no break of any kind supplies NO ground, and the "
           "fallback names it `none` rather than one stanza",
           bare2.stanza_source == ""
@@ -3782,7 +3995,7 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
     # `present`.  That is `relations.build_stream`'s ruling and not this
     # reader's, it is unchanged by M-39's second half, and it is recorded
     # here rather than worked around from the caller (doctrine 20).
-    edge = _LH.relation_ground(["a cat", "a hat", ""])
+    edge = _LH.relation_ground([p1, p2, ""])
     check("RESIDUE — a trailing blank line alone: this reader declares "
           "nothing, and `build_stream`'s derivation calls it `blank_lines` "
           "with ONE stanza. Unchanged behaviour, named so it is visible",
@@ -3906,8 +4119,8 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
     try:
         marked = os.path.join(d, "marked.txt")
         with open(marked, "w", encoding="utf-8") as fh:
-            fh.write("[VERSE 1]\nthe night\nthe light\n"
-                     "[CHORUS]\nthe day\nthe way\n")
+            fh.write(f"[VERSE 1]\n{m1}\n{m2}\n"
+                     f"[CHORUS]\n{m3}\n{m4}\n")
         p = subprocess.run([sys.executable, "lyric_harness.py", "relations",
                             marked], cwd=root, capture_output=True, text=True,
                            timeout=900)
@@ -3923,7 +4136,7 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
                 if "stanza ground" in l or "section coordinate" in l][:2]))
         plainf = os.path.join(d, "plain.txt")
         with open(plainf, "w", encoding="utf-8") as fh:
-            fh.write("a cat sat\na hat fell\n")
+            fh.write(f"{f1}\n{f2}\n")
         p2 = subprocess.run([sys.executable, "lyric_harness.py", "relations",
                              plainf], cwd=root, capture_output=True,
                             text=True, timeout=900)
@@ -3954,7 +4167,7 @@ def _lock_song(section_lines, bars=None):
         secs.append(Section(name=nm, bars=nb, start_bar=bar,
                             meter=Meter(4, 4, groups=())))
         for j in range(k):
-            lines.append(Line("line %d" % (len(lines) + 1), bar=bar + j,
+            lines.append(Line(f"{nm}.{j}", bar=bar + j,
                               beat=F(1), duration=F(4), section=nm))
         bar += nb
     return Song(title="t", sections=tuple(secs), lines=tuple(lines))
@@ -4065,7 +4278,7 @@ def test_the_voice_is_a_carried_coordinate():
     check("Lönnrot's antiphonal part labels ride `Block.voice` — the "
           "label holds from its `[PART: X]` mark to the next one",
           len(voiced) > 100
-          and any(b.base == "VERSE" and b.voice == "Kaason puoli"
+          and any(b.base == "VERSE" and b.voice == _voice_label()
                   for b in voiced))
     wed = next(s for s in songs
                if any(b.base == "PART" for b in s.blocks))
@@ -4089,7 +4302,7 @@ def test_the_voice_is_a_carried_coordinate():
           "file that prints no parts reports none. Deleting the PART "
           "branch empties this dict, which is the mutation that kills "
           "this section",
-          cen["voices"].get("Kaason puoli", 0) > 10
+          cen["voices"].get(_voice_label(), 0) > 10
           and len(cen["voices"]) == 13
           and _G.section_census(
               open(GILB, encoding="utf-8").read().splitlines(),
@@ -4321,7 +4534,7 @@ def test_the_report_compares_what_asked_comparisons_lists():
                  for _ in fns]
         s = Song(sections=[Section(f"s{i}", len(t), function=f)
                            for i, (f, t) in enumerate(zip(fns, texts))],
-                 title="Drawn").layout()
+                 title=drawn_line()).layout()
         s.lines = [Line(t, bar=sec.start_bar + j, duration=F(4))
                    for sec, lines in zip(s.sections, texts)
                    for j, t in enumerate(lines)]
