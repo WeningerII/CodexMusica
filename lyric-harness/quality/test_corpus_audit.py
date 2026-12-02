@@ -1526,6 +1526,234 @@ def test_bracket_guard_l():
             LH_.BRACKET_ANCHOR_FILES = _old
 
 
+def test_drawn_lines_come_from_the_whole_collection():
+    """Lines tests draw (quality/corpus_lines.py) span the collection, not a few files."""
+    # THE OWNER'S RULE, 1 Dec 2026: no typed writing in tests; a test draws
+    # its sung lines by seed from the real collection. This holds the draw to
+    # being as wide as the collection, at fixed seeds 0 to 299, so the check
+    # does not move with the run's own seed.
+    import collections
+    from quality import corpus_lines as CL
+    col = CL.collection()
+    names = sorted(n for n in os.listdir(CL.SONG_DIR)
+                   if n.startswith("eng_") and n.endswith(".txt"))
+    check("the pool is every English file that has a sung line",
+          [n for n, _ in col] == [n for n in names if CL.sung_lines(
+              open(os.path.join(CL.SONG_DIR, n), encoding="utf-8").read())],
+          f"{len(col)} of {len(names)} files")
+    seeds, per = range(300), 10
+    hits = collections.Counter()
+    for s in seeds:
+        drawn = CL.draw(per, "fairness", seed_value=s)
+        check_distinct = len({d["file"] for d in drawn}) == per
+        if not check_distinct:
+            check(f"seed {s}: {per} lines come from {per} different files",
+                  False, str(drawn))
+        for d in drawn:
+            hits[d["file"]] += 1
+            if d["line"] not in dict(col)[d["file"]]:
+                check(f"seed {s}: a drawn line is a sung line of its file",
+                      False, str(d))
+    # A file is drawn first, uniformly over files, so a file's expected
+    # count is 3,000 / 1,344, about 2.2. Twelve or more for one file has a
+    # chance near 1 in 1,000 across all files (Poisson), so a higher count
+    # means the draw has narrowed.
+    expected = len(seeds) * per / len(col)
+    top_name, top_hits = hits.most_common(1)[0]
+    check("no file is drawn more than 12 times in 3,000 draws",
+          top_hits <= 12,
+          f"{top_name} {top_hits} times; expected {expected:.1f} each")
+    biggest = max(col, key=lambda c: len(c[1]))[0]
+    check("the file with the most lines is drawn no more often than any "
+          "other (a per-line draw would give it about 195 of 3,000)",
+          hits[biggest] <= 12, f"{biggest} drawn {hits[biggest]} times")
+    check("the same seed and tag draw the same lines",
+          CL.lines(5, "same", seed_value=7) == CL.lines(5, "same", seed_value=7))
+    check("another tag draws other lines",
+          CL.lines(5, "one", seed_value=7) != CL.lines(5, "two", seed_value=7))
+    # A filter whose lines sit in fewer files than the floor: the lines of
+    # one file only, by its own words, is refused rather than drawn.
+    only = set(col[0][1])
+    narrow = CL.pool(lambda l: l in only)
+    try:
+        CL.draw(3, "narrow", where=lambda l: l in only)
+        refused = False
+    except CL.PoolTooSmall:
+        refused = True
+    check(f"a pool spanning fewer than {CL.MIN_FILES} files is refused",
+          refused or len(narrow) >= CL.MIN_FILES,
+          f"the pool spans {len(narrow)} files")
+    check("the floor is real: that pool spans fewer files than it",
+          len(narrow) < CL.MIN_FILES, f"{len(narrow)} files")
+
+
+def test_drawn_pairs_share_their_ending():
+    """Drawn pairs end alike by the dictionary, come from two files, and spread."""
+    # The pairs tests draw (quality/corpus_lines.py draw_pairs) are judged
+    # here on the dictionary's phones directly, not through `end_key`, so a
+    # change to that key is caught: under "assonance" every vowel from the
+    # last stressed one on must match, not the stressed vowel alone
+    # ("Annie" and "man" share AE; the judge rightly refuses them).
+    import collections
+    from quality import corpus_lines as CL
+    files_of = collections.defaultdict(set)
+    for name, kept in CL.collection():
+        for line in kept:
+            files_of[line].add(name)
+
+    def tail(word, vowels_only):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if p_stress(phones[i])]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        out = [p.rstrip("012") for p in phones[at:]]
+        return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
+            if vowels_only else out
+
+    def p_stress(p):
+        # The last primary-stressed vowel; `tail` falls back to the last
+        # secondary one, then to the last vowel.
+        return p[-1] == "1"
+
+    for relation in ("rhyme", "assonance"):
+        bad, first_files, pairs = [], collections.Counter(), 0
+        for s in range(100):
+            for a, b in CL.draw_pairs(5, "pair-check", relation, seed_value=s):
+                pairs += 1
+                wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+                ok = (CL.readable(a) and CL.readable(b) and wa != wb
+                      and tail(wa, relation == "assonance")
+                      == tail(wb, relation == "assonance")
+                      and any(fa != fb for fa in files_of[a]
+                              for fb in files_of[b]))
+                if not ok:
+                    bad.append((s, a, b))
+                first_files[min(files_of[a])] += 1
+        check(f"{relation}: every one of {pairs} drawn pairs is two readable "
+              f"lines from two files, different last words, the same ending",
+              not bad, str(bad[:3]))
+        # The first line is drawn file first, like `draw`: 500 pairs over
+        # about a thousand files is under one each, so 6 for one file means
+        # the draw has narrowed.
+        top, hits = first_files.most_common(1)[0]
+        check(f"{relation}: no file gives the first line of more than 6 of "
+              f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
+    words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
+    check("a drawn non-word is letters the dictionary does not read",
+          all(w.isalpha() and w not in CL.cmudict() for w in words),
+          str([w for w in words if not w.isalpha() or w in CL.cmudict()][:3]))
+    check("the same seed and tag draw the same non-word",
+          CL.nonword("nonword-check/0", seed_value=3) == words[0])
+    check("the same seed and tag draw the same pairs",
+          CL.draw_pairs(3, "same", "rhyme", seed_value=4)
+          == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
+    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # nothing drawable. Lines ending on one word span hundreds of files but
+    # pair with nothing (every partner ends on the same word), and one word
+    # cannot make two different words. Both looped forever; both are refused.
+    import time
+    for what, call in (
+            ("pairs of lines all ending on one word",
+             lambda: CL.draw_pairs(1, "narrow-pairs", "rhyme", where=lambda l:
+                                   CL.words_of(l)[-1:] == ["night"],
+                                   seed_value=1)),
+            ("two different words from a pool of one word",
+             lambda: CL.draw_words(2, "narrow-words",
+                                   where=lambda w: w == "night",
+                                   seed_value=1))):
+        t = time.time()
+        try:
+            call()
+            got = "drew"
+        except CL.PoolTooSmall:
+            got = "refused"
+        check(f"{what} is refused, not looped on", got == "refused"
+              and time.time() - t < 30, f"{got} in {time.time() - t:.1f} s")
+
+
+def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
+    """Drawn words end sung lines, spread over files, and pair by phones."""
+    # Single words for tests (quality/corpus_lines.py draw_words and
+    # draw_word_pairs) are last words of sung lines, judged here on the
+    # dictionary's phones directly, as the line pairs are.
+    import collections
+    from quality import corpus_lines as CL
+    ends = collections.defaultdict(set)
+    for name, kept in CL.collection():
+        for line in kept:
+            ws = CL.words_of(line)
+            if ws:
+                ends[name].add(ws[-1])
+
+    def tail(word, vowels_only):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if phones[i][-1] == "1"]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        return [p.rstrip("012") for p in phones[at:]
+                if not vowels_only or p[-1].isdigit()]
+
+    bad, hits = [], collections.Counter()
+    for s in range(100):
+        drawn = CL.draw_words(10, "word-check", seed_value=s)
+        if len({d["word"] for d in drawn}) != 10:
+            bad.append((s, "repeated word"))
+        for d in drawn:
+            hits[d["file"]] += 1
+            if d["word"] not in ends[d["file"]] or d["word"] not in CL.cmudict():
+                bad.append((s, d))
+    check("every drawn word ends a sung line of its file and is read by "
+          "the dictionary, 10 different words a draw over 100 seeds",
+          not bad, str(bad[:3]))
+    top, n = hits.most_common(1)[0]
+    check("no file gives more than 8 of 1,000 drawn words", n <= 8,
+          f"{top} {n} times")
+    for relation in ("rhyme", "assonance", "none"):
+        bad = []
+        for s in range(100):
+            for a, b in CL.draw_word_pairs(5, "word-pair-check", relation,
+                                           seed_value=s):
+                if relation == "none":
+                    ok = (tail(a, True)[:1] != tail(b, True)[:1]
+                          and tail(a, False) != tail(b, False))
+                else:
+                    v = relation == "assonance"
+                    ok = tail(a, v) == tail(b, v)
+                files_a = {f for f in ends if a in ends[f]}
+                files_b = {f for f in ends if b in ends[f]}
+                if a == b or not ok or not any(
+                        fa != fb for fa in files_a for fb in files_b):
+                    bad.append((s, a, b))
+        check(f"{relation}: 500 drawn word pairs are two different words "
+              f"ending lines in two different files, whose phones "
+              f"{'differ' if relation == 'none' else 'match'}",
+              not bad, str(bad[:3]))
+    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # have no vowel in the dictionary, so no end key. They were drawn: seed
+    # 3538 paired them as a rhyme, and under "none" seed 128 raised a
+    # TypeError reading their key. A drawn word always has an end key.
+    try:
+        pinned = (CL.draw_word_pairs(5, "word-pair-check", "rhyme",
+                                     seed_value=3538)
+                  + CL.draw_word_pairs(5, "word-pair-check", "none",
+                                       seed_value=128))
+        raised = None
+    except Exception as e:  # noqa: BLE001 -- the failure is the finding
+        pinned, raised = [], f"{type(e).__name__}: {e}"
+    check("seeds 3538 (rhyme) and 128 (none) draw pairs of words that all "
+          "have an end key", raised is None and pinned and all(
+              CL.end_key(w, "rhyme") is not None for p in pinned for w in p),
+          raised or str(pinned))
+    check("no drawable word lacks an end key",
+          all(CL.end_key(w, "rhyme") is not None
+              for ws in CL._end_words().values() for w in ws))
+    eights = [d["word"] for d in CL.draw_words(
+        20, "syll-check", where=CL.filter_from(syllable_span="2-2"),
+        seed_value=1)]
+    check("a syllable filter keeps words of that many syllables",
+          all(CL.syllables(w) == 2 for w in eights), str(eights))
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
