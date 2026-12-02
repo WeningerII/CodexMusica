@@ -127,6 +127,13 @@ const [PARKED_LINE, REPEATED_LINE, REPLACEMENT_LINE] = drawLines({
   plain: true,
   readable: true,
 }).lines.map((d) => d.line);
+// Two answers for the fold-receipt case, which no engine reads.
+const [FOLD_ANSWER_1, FOLD_ANSWER_2] = drawLines({
+  n: 2,
+  tag: 'continuation-audit/fold-answers',
+  words: '4-8',
+  plain: true,
+}).lines.map((d) => d.line);
 const [SCREEN_PAIR] = drawLines({
   n: 1,
   tag: 'continuation-audit/screen-words',
@@ -216,7 +223,7 @@ test('group fold receipts cannot use a previous attempt verdict for an ungraded 
   const pending = {
     kind: 'propose_group',
     record: { members: [1, 2], round: 1, attempt: 1, question_sha256: 'new-question' },
-    answer: 'L1: second answer\nL2: another line',
+    answer: `L1: ${FOLD_ANSWER_1}\nL2: ${FOLD_ANSWER_2}`,
   };
   const answered = {
     propose_group: [
@@ -225,7 +232,7 @@ test('group fold receipts cannot use a previous attempt verdict for an ungraded 
         round: 1,
         attempt: 1,
         question_sha256: 'new-question',
-        new: ['second answer', 'another line'],
+        new: [FOLD_ANSWER_1, FOLD_ANSWER_2],
       },
     ],
   };
