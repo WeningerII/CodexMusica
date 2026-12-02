@@ -114,7 +114,9 @@ export function dictionaryReadings(words) {
   const out = new Map([...want].map((w) => [w, []]));
   const text = readFileSync(path.join(HARNESS, 'cmudict.dict'), 'utf8');
   for (const row of text.split('\n')) {
-    const [head, ...phones] = row.trim().split(/\s+/);
+    // A row may end in a comment (`# name, irish`); the harness's own loader
+    // cuts it off first (lyric_harness.py), and so does this.
+    const [head, ...phones] = row.split('#')[0].trim().split(/\s+/);
     const word = head?.replace(/\(\d+\)$/, '');
     if (want.has(word) && phones.length) out.get(word).push(phones.join(' '));
   }
