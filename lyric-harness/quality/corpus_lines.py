@@ -236,7 +236,15 @@ def onset(word):
     """-> the consonant just before the word's stressed vowel ("" when the
     vowel starts the word or follows a vowel), or None for a word with no
     reading. Two words that rhyme with the SAME onset are an identical
-    rhyme ("light" / "delight"), which a perfect rhyme is not."""
+    rhyme ("light" / "delight"), which a perfect rhyme is not.
+
+    STRICTER THAN THE ENGINE, ON PURPOSE. The engine's identity test
+    (RIME_RICHE) compares the whole consonant cluster before the stressed
+    vowel; this compares only its last phone. So a pair the engine calls a
+    plain rhyme is dropped here when the clusters differ only before that
+    phone ("stray" / "tray", "retain" / "stain"): a pair is lost, never a
+    wrong one admitted, since equal clusters end on equal phones. Do not
+    loosen it toward the whole cluster without asking the engine."""
     phones = cmudict().get(word)
     if not phones:
         return None
