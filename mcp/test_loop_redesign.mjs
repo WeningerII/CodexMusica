@@ -16,21 +16,41 @@ import { buildServer } from './tools.js';
 import { decodeState, encodeInterviewWire, verifyInterviewCursor } from './state_codec.js';
 import { _verdictInternals as VI } from './lyric_tools.js';
 import { _agentInternals as AI } from './gemini_agent.js';
+import { drawBatch } from './corpus_lines.mjs';
+
+// Every line sent as song text is drawn by seed from the song collection (the
+// owner's rule, 1 Dec 2026: no typed writing in tests): the sealed state's
+// lines (S), and the live run's draft and answer (LIVE, readable lines with an
+// end key, chosen on the screen below).
+const DRAWN = drawBatch({
+  sealed: { n: 6, tag: 'loop-redesign/sealed', words: '1-4', plain: true },
+  live: {
+    n: 12,
+    tag: 'loop-redesign/live',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+});
+const S = DRAWN.sealed.lines.map((d) => d.line);
+const LIVE = DRAWN.live.lines.map((d) => d.line);
+const SEED = `corpus draw seed ${DRAWN.live.seed}`;
 
 const sealedState = () => ({
   version: 1,
-  input_draft: ['Cat', 'Dog'],
+  input_draft: [S[0], S[1]],
   connector_declarations: { scheme: 'AA', relation: 'class:RHYME', writer: 'interview' },
-  answered: { propose: [{ line: 2, attempt: 0, round: 1, text: 'a hat' }], propose_group: [] },
-  outcomes: [{ line: 2, attempt: 0, round: 1, text: 'a hat', accepted: false, reasons: ['x'] }],
+  answered: { propose: [{ line: 2, attempt: 0, round: 1, text: S[2] }], propose_group: [] },
+  outcomes: [{ line: 2, attempt: 0, round: 1, text: S[2], accepted: false, reasons: ['x'] }],
   pending: {
     kind: 'propose',
     record: { line: 2, attempt: 1, round: 1 },
     prompt: 'p',
     answer: null,
   },
-  accepted_lines: ['Cat', 'Dog'],
-  cursor: { version: 1, loop: { phase: 'pass', round: 1, at: 0, draft: ['Cat', 'Dog'] } },
+  accepted_lines: [S[0], S[1]],
+  cursor: { version: 1, loop: { phase: 'pass', round: 1, at: 0, draft: [S[0], S[1]] } },
 });
 
 test('T7 (connector): a sealed cursor verifies, and editing anything it covers strips it', () => {
@@ -42,7 +62,7 @@ test('T7 (connector): a sealed cursor verifies, and editing anything it covers s
   assert.equal(ok.cursor_seal, undefined, 'the seal itself never reaches the harness');
 
   const answered = decodeState(wire);
-  answered.pending.answer = 'a new line';
+  answered.pending.answer = S[3];
   assert.equal(verifyInterviewCursor(answered), null, 'filling in pending.answer is not tampering');
 
   const edits = {
@@ -53,13 +73,13 @@ test('T7 (connector): a sealed cursor verifies, and editing anything it covers s
       d.connector_declarations.relation = 'class:ASSONANCE';
     },
     input: (d) => {
-      d.input_draft[0] = 'Bat';
+      d.input_draft[0] = S[4];
     },
     outcome: (d) => {
       d.outcomes[0].accepted = true;
     },
     journal: (d) => {
-      d.answered.propose[0].text = 'another';
+      d.answered.propose[0].text = S[5];
     },
   };
   for (const [what, edit] of Object.entries(edits)) {
@@ -123,7 +143,44 @@ test('live: a continuation keeps a sealed cursor; a tampered one is reported and
     assert.fail(JSON.stringify(res).slice(0, 500));
   };
   try {
-    const draft = ['I left the kettle on the stove', 'and walked out to the empty yard'];
+    // L1 is the first drawn line; L2 and the answer are the first two drawn
+    // lines whose end words the screen finds not rhyming with L1's (a pair
+    // the screen finds rhyming, or cannot place, is passed over), so the
+    // first run asks about L2 and the answer is rejected and asked again.
+    const endWord = (line) =>
+      line
+        .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+        .at(-1)
+        .toLowerCase();
+    const l1End = endWord(LIVE[0]);
+    const screened = JSON.parse(
+      (
+        await client.callTool(
+          {
+            name: 'lyric_screen',
+            arguments: {
+              words: [l1End, ...LIVE.slice(1).map(endWord)],
+              relation: 'class:RHYME',
+            },
+          },
+          undefined,
+          { timeout: 600000 }
+        )
+      ).content.at(-1).text
+    ).pairs;
+    const passedOver = [];
+    const unlike = LIVE.slice(1).filter((line, k) => {
+      const end = endWord(line);
+      const hit = screened.find(
+        (p) => (p.a === l1End && p.b === end) || (p.a === end && p.b === l1End)
+      );
+      if (end !== l1End && hit && hit.named === false && hit.codes.length === 0) return true;
+      passedOver.push(`${k + 1}: ${hit ? `named ${hit.named}` : 'the same end word'}`);
+      return false;
+    });
+    assert.ok(unlike.length >= 2, `two drawn lines that do not rhyme with L1 (${SEED})`);
+    console.log(`  .. live draw: ${SEED}, passed over [${passedOver.join('; ')}]`);
+    const draft = [LIVE[0], unlike[0]];
     const decl = {
       scheme: 'AA',
       relation: 'class:RHYME',
@@ -132,15 +189,15 @@ test('live: a continuation keeps a sealed cursor; a tampered one is reported and
       backtrack: 1,
     };
     const first = await call({ ...decl, draft });
-    assert.equal(first.exit_code, 4);
+    assert.equal(first.exit_code, 4, SEED);
     const st1 = decodeState(first.state);
     assert.ok(
       st1.cursor && typeof st1.cursor_seal === 'string',
       'the first state carries a sealed cursor'
     );
-    const answer = 'and walked out to the empty field';
+    const answer = unlike[1];
     const second = await call({ ...decl, draft, state: first.state, answer });
-    assert.equal(second.exit_code, 4);
+    assert.equal(second.exit_code, 4, SEED);
     assert.equal(second.cursor_stripped, undefined, 'an unedited state resumes: nothing stripped');
     // Tamper: keep the seal, move the cursor. The run replays and says why,
     // and reaches the SAME next question the resume reached.

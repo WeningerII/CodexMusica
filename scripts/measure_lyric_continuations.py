@@ -213,7 +213,8 @@ def main():
         ap.error('density fixture requires an even number of lines')
     a.out.mkdir(parents=True)
     sys.path.insert(0, str(HARN))
-    from quality.fold_series import BANK, answer_pending
+    from quality.fold_series import answer_pending
+    from quality import corpus_lines as CL
     from profile_lyrics_phase import source_hashes
     plan = a.out.resolve() / 'plan.json'
     setup = subprocess.run([sys.executable, str(HARN / 'lyric_harness.py'), 'plan',
@@ -227,11 +228,19 @@ def main():
     if n != a.lines:
         raise ValueError('planner changed the requested length')
     draft, state = a.out.resolve() / 'draft.txt', a.out.resolve() / 'state.json'
-    lines = [f'we carry the morning to the {BANK[i % len(BANK)]}' for i in range(n)]
+    # The draft and the density fixture's answers are drawn by seed from the
+    # song collection (the owner's rule, 1 Dec 2026: no typed writing); the
+    # seed is LYRIC_DRAW_SEED's, recorded in the report with the draft's sha256.
+    plain = CL.filter_from(words='4-8', plain=True)
+    lines = CL.lines(n, 'measure-continuations/lines', where=plain)
+    density_answers = None
     if a.fixture == 'density':
-        # test_replay_memo's answered, declared assonance density-repair pair.
-        lines = ['The elephant elephant elephant elephant elephant elephant elephant stove'
-                 if i % 2 == 0 else 'Your fingers brush my heavy coat' for i in range(n)]
+        # Declared assonance pairs, each a drawn assonant pair of lines, so a
+        # question is asked only where the loop finds one; its answers are
+        # drawn lines too, one per line number.
+        pairs = CL.draw_pairs((n + 1) // 2, 'measure-continuations/density', relation='assonance', where=plain)
+        lines = [line for pair in pairs for line in pair][:n]
+        density_answers = CL.lines(n, 'measure-continuations/answers', where=plain)
     draft.write_text('\n'.join(lines) + '\n')
     command = ['finish', str(draft), f'--seed={a.seed}', f'--lines={n}', f'--propose=defer:{state}']
     if a.fixture == 'density':
@@ -245,7 +254,7 @@ def main():
     report = dict(version=1, head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                   mode=a.mode, fixture=a.fixture, components=a.components, seed=a.seed,
                   lines=n, requested_resumes=a.folds, argv=command, source_sha256=sources,
-                  python=sys.version, draft_sha256=digest(draft.read_bytes()),
+                  python=sys.version, draft_sha256=digest(draft.read_bytes()), draw_seed=CL.seed(),
                   runtime_sha256={str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in runtime_files},
                   host=dict(platform=platform.platform(), cpu_count=os.cpu_count(),
                             affinity=sorted(os.sched_getaffinity(0))),
@@ -293,7 +302,7 @@ def main():
                 break
             if not pending:
                 raise RuntimeError('suspended call has no pending question')
-            answer = answer_pending(pending, fold, (lambda _: 'My kettle whistles by the stove')
+            answer = answer_pending(pending, fold, (lambda line: density_answers[line - 1])
                                     if a.fixture == 'density' else None)
             journal['pending']['answer'] = answer
             state.write_text(json.dumps(journal, indent=2)+'\n')

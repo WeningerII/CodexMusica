@@ -5635,6 +5635,8 @@ await check('validation: actionable errors', () => {
         'test helper: draws sung lines by seed from lyric-harness/corpus/ for the connector tests; the server never reads the corpus',
       'mcp/kitchen_fixture.mjs':
         'test helper: the kitchen-repair fixture both kitchen tests draw and choose on the real engine',
+      'mcp/rhyme_answer_fixture.mjs':
+        'test helper: the four-line kitchen fixture the lyric-state and pronunciation-checkpoint tests draw and choose on the real engine',
       'mcp/test_creation_attempts.mjs':
         'offline regressions for refusals after a screen or grade that left no receipt',
       'mcp/test_status_census.mjs':

@@ -1,0 +1,263 @@
+// Test helper, not shipped: the four-line kitchen fixture that
+// test_lyric_state.mjs and test_pronunciation_checkpoint.mjs share, drawn by
+// seed from the song collection (the owner's rule, 1 Dec 2026: no typed
+// writing in tests) and chosen on the real engine.
+//
+// Under AABB and class:RHYME, L2 does not rhyme with L1 and L4 does not rhyme
+// with L3, so the run asks about L2 and L4 together. The writer's first answer
+// (for L2) rhymes with L1 and is accepted; its second (for L4) does not rhyme
+// with L3 and is rejected, so L4 stays open. L1 and the first answer are a
+// drawn rhyme pair, the partner drawn evenly over the words that rhyme and
+// spelled unlike the first from the rime on; the other lines are drawn lines
+// that are readable and keyed.
+//
+// A candidate is passed over when the screen finds that a pair which must not
+// rhyme does, or that L1 and the answer do not, or that a writing ban refuses
+// them; when the engine rejects the first answer only for a flag in PASSABLE
+// (a writing ban, or a whole-draft count of small words or repeats); and when
+// it accepts the second answer only because that answer cleared a note.
+// Each is a property of the candidate's own words, and each pass-over is
+// returned for printing. Any other outcome fails, and so does running out.
+import assert from 'node:assert/strict';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { buildServer } from './tools.js';
+import { BRIEFS, _workerInternals } from './lyric_tools.js';
+import { drawBatch } from './corpus_lines.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const PASSABLE = new Set([
+  'MODAL_RHYME',
+  'HOMEOTELEUTON',
+  'FUNCTION_WORD_HEAVY',
+  'LEXICAL_MONOTONY',
+]);
+const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
+const endWord = (line) => line.match(WORD).at(-1).toLowerCase();
+// The word's first reading in the staged dictionary the drawing tool reads.
+const HARNESS = fileURLToPath(new URL('../lyric-harness/', import.meta.url));
+const phonesOf = (word) =>
+  execFileSync(
+    'python3',
+    [
+      '-B',
+      '-c',
+      'import sys; sys.path.insert(0, "."); from quality import corpus_lines as CL; ' +
+        'print(" ".join(CL.cmudict().get(sys.argv[1], ())))',
+      word,
+    ],
+    { cwd: HARNESS, encoding: 'utf8' }
+  )
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+// The line's sung tokens under each numbering, as the engine cuts them.
+const tokensOf = (line) =>
+  JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-B',
+        '-c',
+        'import sys, json; sys.path.insert(0, "."); from lyric_harness import line_tokens; ' +
+          'print(json.dumps([line_tokens(sys.argv[1], scheme=s) for s in ("v1", "v2")]))',
+        line,
+      ],
+      { cwd: HARNESS, encoding: 'utf8' }
+    )
+  );
+
+// -> { input: [L1, L2, L3, L4], proposals: [accepted, rejected], endPhones,
+// endToken, draw, passedOver }. With `joinFirstWords`, L1's first two words
+// are joined by a double hyphen, which numbering v1 counts as one token and v2
+// as two. `endPhones` is the first dictionary reading of L1's last word, and
+// `endToken` is { word, v1, v2 }: that word as v1 prints it and its token
+// number under each numbering.
+export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
+  const DRAWN = drawBatch({
+    pairs: {
+      n: 12,
+      tag: `${tag}/pairs`,
+      pairs: 'rhyme',
+      words: joinFirstWords ? '4-8' : '3-8',
+      plain: true,
+      spread: true,
+      unlikeSpelling: true,
+    },
+    lines: { n: 48, tag: `${tag}/lines`, words: '3-8', plain: true, readable: true, keyed: true },
+  });
+  const draw = `corpus draw seed ${DRAWN.pairs.seed}`;
+  const lines = DRAWN.lines.lines.map((d) => d.line);
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [serverEnd, clientEnd] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverEnd);
+  const client = new Client({ name: `${tag}-draw`, version: '1' }, { capabilities: {} });
+  await client.connect(clientEnd);
+  const tool = async (name, args) =>
+    client.callTool({ name, arguments: args }, undefined, { timeout: 120000 });
+  const verdict = (result) => {
+    for (const block of result.content) {
+      try {
+        const v = JSON.parse(block.text);
+        if (Number.isInteger(v.exit_code)) return v;
+      } catch {
+        /* human brief */
+      }
+    }
+    return assert.fail(JSON.stringify(result).slice(0, 2000));
+  };
+  const passedOver = [];
+  let chosen = null;
+  try {
+    for (let i = 0; i < DRAWN.pairs.pairs.length && !chosen; i++) {
+      const [lead, partner] = DRAWN.pairs.pairs[i];
+      const words = lead.match(WORD);
+      const l1 = joinFirstWords
+        ? `${words[0]}--${words[1].toLowerCase()} ${lead.slice(lead.indexOf(words[1]) + words[1].length).trim()}`
+        : lead;
+      const [l2, l3, l4, rejected] = lines.slice(4 * i, 4 * i + 4);
+      const ends = [l1, l2, l3, l4, partner, rejected].map(endWord);
+      if (new Set(ends).size < ends.length) {
+        passedOver.push(`${i}: two lines share an end word`);
+        continue;
+      }
+      const [v1, v2] = tokensOf(l1);
+      const endToken = { word: v1.at(-1), v1: v1.length, v2: v2.length };
+      if (
+        joinFirstWords &&
+        (endToken.v2 !== endToken.v1 + 1 || endToken.word.toLowerCase() !== ends[0])
+      ) {
+        passedOver.push(
+          `${i}: L1's tokens are ${JSON.stringify(v1)} under v1, ${JSON.stringify(v2)} under v2`
+        );
+        continue;
+      }
+      const screened = JSON.parse(
+        (await tool('lyric_screen', { words: ends, relation: 'class:RHYME' })).content.at(-1).text
+      ).pairs;
+      const pairOf = (x, y) =>
+        screened.find((p) => (p.a === x && p.b === y) || (p.a === y && p.b === x));
+      const [e1, e2, e3, e4, eP, eR] = ends;
+      const must = [
+        [e1, e2, false],
+        [e3, e4, false],
+        [e3, eR, false],
+        [e1, eP, true],
+      ];
+      const off = must.find(([x, y, named]) => {
+        const hit = pairOf(x, y);
+        return !hit || hit.named !== named || hit.codes.length > 0;
+      });
+      if (off) {
+        const hit = pairOf(off[0], off[1]);
+        passedOver.push(
+          `${i}: the screen finds ${off[0]}/${off[1]} ${hit ? `named ${hit.named} ${hit.codes.join('+')}` : 'unlisted'}`
+        );
+        continue;
+      }
+      BRIEFS.resetForTests();
+      const input = [l1, l2, l3, l4];
+      const first = verdict(
+        await tool('lyric_revise', {
+          draft: input,
+          scheme: 'AABB',
+          relation: 'class:RHYME',
+          writer: 'interview',
+          attempts: 1,
+          backtrack: 0,
+          max_rounds: 1,
+        })
+      );
+      assert.equal(
+        first.asked?.kind,
+        'propose_batch',
+        `${draw}, candidate ${i}: the run asks about L2 and L4 together: ${JSON.stringify(first.asked)}`
+      );
+      assert.deepEqual(first.asked.lines, [2, 4], `${draw}, candidate ${i}`);
+      const second = verdict(
+        await tool('lyric_revise', {
+          run_id: first.run_id,
+          run_revision: first.run_revision,
+          answers: [
+            { line: 2, text: partner },
+            { line: 4, text: rejected },
+          ],
+        })
+      );
+      const rowOf = (line) =>
+        (Array.isArray(second.folded) ? second.folded : []).find(
+          (row) => row.kind === 'propose' && row.line === line
+        );
+      if (rowOf(2)?.verdict !== 'accepted') {
+        const codes = [
+          ...new Set((rowOf(2)?.reasons || []).join(' ').match(/\b[A-Z][A-Z_]{3,}\b/g) || []),
+        ];
+        assert.ok(
+          codes.length > 0 && codes.every((code) => PASSABLE.has(code)),
+          `${draw}, candidate ${i}: the first answer may be passed over only for a flag in ` +
+            `PASSABLE: ${JSON.stringify(second.folded)}`
+        );
+        passedOver.push(`${i}: the first answer is rejected for ${codes.join('+')}`);
+        continue;
+      }
+      if (rowOf(4)?.verdict === 'accepted') {
+        // The loop counts a finding that goes away as a fix, a note included
+        // (quality/revise.py: fixed = gone - broken), so an answer that leaves
+        // its own group unmet is accepted when it clears a whole-draft note.
+        // Passed over only when that is what happened: graded alone, the
+        // answer leaves a scheme violation standing and only notes go away.
+        // Each grade is a fresh run: the brief ledger would otherwise refuse
+        // a draft that puts back a line the loop replaced.
+        const grade = async (draft) => {
+          BRIEFS.resetForTests();
+          return verdict(
+            await tool('lyric_revise', {
+              draft,
+              scheme: 'AABB',
+              relation: 'class:RHYME',
+              writer: 'interview',
+              attempts: 0,
+              backtrack: 0,
+              max_rounds: 1,
+            })
+          );
+        };
+        const keys = (v) => (v.findings || []).map((f) => `${f.severity}:${f.code}`);
+        const before = keys(await grade([l1, partner, l3, l4]));
+        const after = keys(await grade([l1, partner, l3, rejected]));
+        const gone = before.filter((k) => !after.includes(k));
+        assert.ok(
+          after.includes('flag:SCHEME_VIOLATION') &&
+            gone.length > 0 &&
+            gone.every((k) => k.startsWith('note:')),
+          `${draw}, candidate ${i}: the second answer is accepted, and not only for a note: ` +
+            `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, ${JSON.stringify(second.folded)}`
+        );
+        passedOver.push(
+          `${i}: the second answer is accepted for clearing ${gone.join('+')} while its group stays unmet`
+        );
+        continue;
+      }
+      assert.equal(
+        rowOf(4)?.verdict,
+        'rejected',
+        `${draw}, candidate ${i}: the second answer is rejected: ${JSON.stringify(second.folded)}`
+      );
+      assert.deepEqual(second.final_draft, [l1, partner, l3, l4], `${draw}, candidate ${i}`);
+      chosen = { input, proposals: [partner, rejected], endPhones: phonesOf(e1), endToken };
+    }
+  } finally {
+    await client.close();
+    await server.close();
+    // The test's own run starts the engine afresh, so its worker sees the
+    // localhost writer the test configures, and no brief carries over.
+    await _workerInternals.kill();
+    BRIEFS.resetForTests();
+  }
+  assert.ok(
+    chosen,
+    `no drawn candidate qualifies (${draw}, passed over [${passedOver.join('; ')}])`
+  );
+  return { ...chosen, draw, passedOver };
+}
