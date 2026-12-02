@@ -5640,6 +5640,8 @@ await check('validation: actionable errors', () => {
         'test helper: the kitchen-repair fixture both kitchen tests draw and choose on the real engine',
       'mcp/rhyme_answer_fixture.mjs':
         'test helper: the four-line kitchen fixture the lyric-state and pronunciation-checkpoint tests draw and choose on the real engine',
+      'mcp/joined_line_fixture.mjs':
+        'test helper: the drawn lines the two pronunciation tests number under v1 and v2',
       'mcp/test_creation_attempts.mjs':
         'offline regressions for refusals after a screen or grade that left no receipt',
       'mcp/test_status_census.mjs':
