@@ -8436,8 +8436,8 @@ if (!runs('offline') || PART === null) {
           plan,
           'no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group one pair outside the returns'
         );
-        // Pairs 0-13 belong to the recover and check cases below.
-        const drawnPairs = DRAWN.livePairs.pairs.slice(14);
+        // Pairs 0-13 belong to the recover and check cases, 100 on to verify.
+        const drawnPairs = DRAWN.livePairs.pairs.slice(14, 100);
         const kept = [];
         let screened = 0;
         const nextPairs = async (count) => {
@@ -9983,7 +9983,7 @@ if (!runs('offline') || PART === null) {
         // verdict, and this verb reports no banned pairs BY CONSTRUCTION.
         //
         // RELATION DECLARED 2026-08-26 (M-116 repin): under the
-        // whole-vocabulary default the pour/stone pair SATISFIES — its lines
+        // whole-vocabulary default the fixture's broken pair SATISFIES — its lines
         // stand in the chain-rhyme schema — so the "violation" these checks
         // revise stopped existing and the fix was correctly rejected as
         // repairing nothing. These are LOOP-MECHANICS checks (accepted,
@@ -9995,12 +9995,40 @@ if (!runs('offline') || PART === null) {
         // (fixed 1, changed only [2]), no-op REJECTED, targeted flips the
         // untargeted-rewrite verdict.
         const V_RELATION = 'class:RHYME';
-        // MECHANICAL FIXTURE since 2026-10-27: the lines quoted an AI-written
-        // bank song deleted with the bank (owner-approved). Seeded dictionary
-        // words (quality/fixtures/seeded_lines.py's noun pool, seed
-        // '20261027:mcp-verify') before the three end words under test.
-        const vBefore = ['Interview pleasant mill owes pour', 'Choice tunnel yoga semester stone'];
-        const vGood = [vBefore[0], 'Choice tunnel yoga semester tore'];
+        // DRAWN (the owner's rule, 1 Dec 2026). ~~A mechanical fixture of
+        // seeded dictionary words before three typed end words.~~ The fix is a
+        // drawn rhyme pair the screen finds rhyming under the declared relation
+        // with no writing ban; the broken pair keeps its first line and ends
+        // the second on a drawn line whose end word the screen finds in no
+        // relation with the first's. Each is the first drawn candidate with the
+        // property, and running out fails.
+        const tail = (line) => line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g).at(-1);
+        let vPair = null;
+        for (let at = 100; at < DRAWN.livePairs.pairs.length && !vPair; at += 6) {
+          const chunk = DRAWN.livePairs.pairs.slice(at, at + 6);
+          const pairs = await screenWords(chunk.flatMap(([x, y]) => [endWord(x), endWord(y)]));
+          vPair = chunk.find(([x, y]) => {
+            const hit = screenedPair(pairs, endWord(x), endWord(y));
+            return hit.named === true && hit.codes.length === 0;
+          });
+        }
+        assert.ok(vPair, `a drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed})`);
+        const vEnd = endWord(vPair[0]);
+        const vSpares = [
+          ...new Map(
+            FILL_LINES.slice(-12)
+              .filter((line) => endWord(line) !== vEnd)
+              .map((line) => [endWord(line), line])
+          ).values(),
+        ].slice(0, 11);
+        const vScreen = await screenWords([vEnd, ...vSpares.map(endWord)]);
+        const vBroken = vSpares.find((line) => {
+          const hit = screenedPair(vScreen, vEnd, endWord(line));
+          return !hit.refused && hit.relations.length === 0 && hit.coarse_relations.length === 0;
+        });
+        assert.ok(vBroken, `a drawn line in no relation with L1's end (seed ${LIVE_SEED})`);
+        const vBefore = [vPair[0], vBroken];
+        const vGood = [vPair[0], vPair[1]];
         const ok = await callText('lyric_verify', {
           before: vBefore,
           after: vGood,
@@ -10036,7 +10064,10 @@ if (!runs('offline') || PART === null) {
         );
         // TARGETED IS THE SOLE GATE on the untargeted-rewrite rejection, and
         // the only shape that proves it is read is OPPOSITE verdicts on one diff.
-        const untargeted = [vGood[0].replace('Interview pleasant', 'Interview tunnel'), vGood[1]];
+        // An untargeted rewrite of L1: another drawn line ending on L1's own
+        // end word, so the rhyme the fix made still holds.
+        const vOther = FILL_LINES.slice(-24, -12).find((line) => line !== vGood[0]);
+        const untargeted = [endingOn(vOther, tail(vGood[0])), vGood[1]];
         const free = await callText('lyric_verify', {
           before: vBefore,
           after: untargeted,
