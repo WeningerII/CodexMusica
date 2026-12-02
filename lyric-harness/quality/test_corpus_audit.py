@@ -1666,11 +1666,27 @@ def test_drawn_pairs_share_their_ending():
         top, hits = first_files.most_common(1)[0]
         check(f"{relation}: no file gives the first line of more than 6 of "
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
-    # REGRESSION (Andrej's review of the witness tables, 2 Dec 2026): a
-    # curly apostrophe split "o\u2019er" into "o" and "er".
+    # REGRESSION (found converting the witness tables, 2 Dec 2026): a
+    # curly apostrophe split a word in two at it. And (found by the engine
+    # check, 2 Dec 2026) a marked letter or a hyphen did too, so a line
+    # ending on such a word ended on its last letters, which the dictionary
+    # read as a word of their own; and a numeral after the last word (an
+    # edition's line number) was skipped, where the engine reads it as the
+    # end word. The words here are drawn non-words.
+    x, y = (CL.nonword(f"split-check/{i}", seed_value=5) for i in range(2))
     check("a curly apostrophe reads as a straight one",
-          CL.words_of("His frolic were o\u2019er,")[-1] == "o'er",
-          str(CL.words_of("His frolic were o\u2019er,")))
+          CL.words_of(f"{x} {x}\u2019{y},") == [x, f"{x}'{y}"],
+          str(CL.words_of(f"{x} {x}\u2019{y},")))
+    check("a marked letter or a hyphen does not split a word",
+          CL.words_of(f"{x} {x}\u00e8{y}") == [x, f"{x}\u00e8{y}"]
+          and CL.words_of(f"{x} {x}-{y},") == [x, f"{x}-{y}"],
+          str([CL.words_of(f"{x} {x}\u00e8{y}"), CL.words_of(f"{x} {x}-{y},")]))
+    check("a line whose last word touches a dash, a hyphen or a digit, or is "
+          "followed by a numeral, is left out of pairs; a plain end is not",
+          all(CL._bracketed(t) for t in (
+              f"{x} {y}--{x}", f"{x} {y}-", f"{x} -{y}", f"{x} 2-{y}",
+              f"{x} {y}   25", f"{x} {y} ({x})"))
+          and not CL._bracketed(f"{x} {y},") and not CL._bracketed(f"{x} {y}"))
     words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
     check("a drawn non-word is letters the dictionary does not read",
           all(w.isalpha() and w not in CL.cmudict() for w in words),
@@ -1817,6 +1833,78 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
         seed_value=1)]
     check("a syllable filter keeps words of that many syllables",
           all(CL.syllables(w) == 2 for w in eights), str(eights))
+
+
+def test_no_drawn_pair_word_is_stressed_after_its_main_stress():
+    """A word with a stressed vowel after its main one is in no drawn pair."""
+    # Such a word can be rhymed on either stress, and the engine may hear
+    # it on the other one, so the tool gives it no end key. Computed here
+    # from the dictionary's first reading.
+    from quality import corpus_lines as CL
+    cmu = CL.cmudict()
+
+    def late(w):
+        ph = cmu[w]
+        vs = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+        at = ([i for i in vs if ph[i][-1] == "1"]
+              or [i for i in vs if ph[i][-1] == "2"] or vs)[-1]
+        return any(p[-1] in "12" for p in ph[at + 1:])
+
+    for relation in ("rhyme", "assonance"):
+        words = [w for p in CL.draw_word_pairs(200, "late-check", relation,
+                                               seed_value=7) for w in p]
+        words += [CL.words_of(l)[-1] for p in CL.draw_pairs(
+            200, "late-check", relation, seed_value=7) for l in p]
+        bad = sorted({w for w in words if late(w)})
+        check(f"{relation}: no drawn pair word is stressed after its main "
+              f"stress", not bad, str(bad[:8]))
+
+
+def test_the_engine_hears_drawn_pairs_as_the_tool_keys_them():
+    """Every drawn rhyme pair is a perfect rhyme, and every drawn assonance
+    pair an assonance, by the engine's own grade."""
+    # The tool keys pairs on the dictionary and never asks the engine, so a
+    # test that grades its pairs cannot pick them with the thing it tests.
+    # Here the engine checks the keys: each pair is graded as a two-line
+    # song declaring the relation, on the route a planned song takes
+    # (`Reviser.grade`). The pairs are drawn at the run's seed
+    # (LYRIC_DRAW_SEED), so a seed sweep grades other pairs. A violation is
+    # a pair the tool calls a rhyme and the engine does not; a refusal is a
+    # pair the engine cannot judge, which no test can use either.
+    import lyric_harness as LH
+    from quality import corpus_lines as CL
+    from quality.revise import Reviser
+    from quality.schemes import mandate
+    rv = Reviser()
+    for relation, schema in (("rhyme", "perfect rhyme"),
+                             ("assonance", "assonance")):
+        m = mandate([[1, 2]], n_lines=2, default_relation=f"schema:{schema}")
+        bad = []
+        for a, b in CL.draw_pairs(60, f"engine-check/{relation}", relation):
+            g = rv.grade([a, b], m)
+            if g["violations"] or g["refusals"]:
+                bad.append((CL.words_of(a)[-1], CL.words_of(b)[-1],
+                            "violated" if g["violations"] else "refused"))
+        check(f"60 drawn {relation} line pairs at seed {CL.seed()}: the "
+              f"engine grades each satisfied under schema:{schema}",
+              not bad, str(bad[:6]))
+        # A word pair is judged as the screen judges it (`screen_pairs`):
+        # each word at the end of a carrier line, the declared relation
+        # asked of the pair. A ban the screen reports (`codes`) is its own
+        # answer, which `spread` and `unlike_spelling` draw around; here
+        # only the relation is asked. A screen takes about 2 s a pair, so
+        # 20 pairs are asked, not 60.
+        bad = []
+        for a, b in CL.draw_word_pairs(20, f"engine-check/{relation}",
+                                       relation):
+            row = LH.screen_pairs([a, b], relation=f"schema:{schema}")[0]
+            if row["refused"] or row.get("named") is not True:
+                bad.append((a, b, row.get("named"),
+                            (row.get("named_reason") or row["reason"]
+                             or "")[:80]))
+        check(f"20 drawn {relation} word pairs at seed {CL.seed()}: the "
+              f"screen answers schema:{schema} for each",
+              not bad, str(bad[:6]))
 
 
 def main():

@@ -175,7 +175,11 @@ def cmudict():
     return out
 
 
-_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+#: A word, as the engine reads one: letters of any alphabet (a marked
+#: letter does not split it) joined by apostrophes or hyphens. A spaced or
+#: doubled dash, or an en or em dash, parts two words.
+_HYPHENS = "-\u2010\u2011"
+_WORD = re.compile(rf"[^\W\d_]+(?:['{_HYPHENS}][^\W\d_]+)*")
 
 
 _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
@@ -183,7 +187,11 @@ _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
 
 def words_of(line):
     """-> the line's words, lower case, punctuation dropped. A curly
-    apostrophe reads as a straight one ("o\u2019er" is one word, "o'er")."""
+    apostrophe reads as a straight one. A marked letter is a letter of its
+    word, and a hyphen joins two words into one, as the engine reads them;
+    the dictionary seldom reads such a word, so its line is seldom
+    `readable`. Split there, a word's last letters could be read as a word
+    of their own, which the engine never reads."""
     return [w.lower() for w in _WORD.findall(line.translate(_QUOTES))]
 
 
@@ -204,7 +212,7 @@ def _stressed_at(phones):
     vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
     if not vowels:
         return None
-    # Secondary first would rhyme "willow" (W IH1 L OW2) with "mo" (M OW1).
+    # Secondary first would rhyme a word ending ... L OW2 with one on OW1.
     stressed = ([i for i in vowels if phones[i][-1] == "1"]
                 or [i for i in vowels if phones[i][-1] == "2"])
     return (stressed or vowels)[-1]
@@ -213,16 +221,26 @@ def _stressed_at(phones):
 def end_key(line, relation):
     """-> the line's end key, or None: under "rhyme" the last word's phones
     from its last primary-stressed vowel to the end, under "assonance" the
-    vowels alone over that same stretch (stress marks dropped either way), so
-    "Annie" and "man" share a stressed vowel but not an assonance. Under
-    assonance a vowel followed by R is its own vowel ("there" EH+R is not
-    "bell" EH), as the engine hears it."""
+    vowels alone over that same stretch, so AE1 N IY0 and AE1 N share a
+    stressed vowel but not an assonance (stress marks dropped). Under
+    assonance a vowel followed by R is its own vowel (EH R is not EH), as
+    the engine hears it. A word with a stressed vowel AFTER that one (a
+    secondary stress late in the word) has no key: it can be rhymed on
+    either stress, and the engine may hear it on the other (OW2 against OW0
+    is a light rhyme; two words alike from the late stress are an identical
+    rhyme), so it is left out of pairs and word draws (6% of the distinct
+    end words, 1.7% of their uses). NARROWER THAN THE ENGINE: an R that the
+    engine's syllables put at the start of the next syllable (EH1 R IY0)
+    marks the vowel here too, so a few assonances the engine accepts are
+    left out; a pair is lost, never a wrong one admitted."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
     if not phones:
         return None
     at = _stressed_at(phones)
     if at is None:
+        return None
+    if any(p[-1] in "12" for p in phones[at + 1:]):
         return None
     if relation == "rhyme":
         return tuple(re.sub(r"\d", "", p) for p in phones[at:])
@@ -279,10 +297,25 @@ def spelled_end(word):
 
 
 def _bracketed(line):
-    """True when the line holds a parenthesis: its end word is then not
-    plain (the engine reads "nature (I welcome the boon)" as ending on
-    "nature"), so it is left out of pairs and word draws."""
-    return "(" in line or ")" in line
+    """True when the line's end word is not plain, so it is left out of
+    pairs and word draws: the line holds a parenthesis (the engine reads a
+    line that ends on a parenthetical aside as ending on the word before
+    it, while the text's last word is inside it), its last word touches a
+    hyphen or a digit (the engine reads those as part of the word), or a
+    numeral follows it (an edition's line number, which the engine reads as
+    the line's end word)."""
+    if "(" in line or ")" in line:
+        return True
+    last = None
+    for last in _WORD.finditer(line.translate(_QUOTES)):
+        pass
+    if last is None:
+        return False
+    before = line[last.start() - 1] if last.start() else ""
+    after = line[last.end()] if last.end() < len(line) else ""
+    return ((before in _HYPHENS and before != "") or before.isdigit()
+            or (after in _HYPHENS and after != "")
+            or any(c.isdigit() for c in line[last.end():]))
 
 
 def _by_key(relation, where=None):
