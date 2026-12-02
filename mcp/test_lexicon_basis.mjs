@@ -28,6 +28,7 @@ import {
 import { stated } from './statement_fixture.mjs';
 import { drawBatch } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Every line this file sends is drawn by seed from the song collection (the
@@ -35,7 +36,14 @@ import { fileURLToPath } from 'node:url';
 // reads what the lines say, only the basis each run records.
 const DRAWN = drawBatch({
   rows: { n: 2, tag: 'lexicon-basis/rows', words: '1-4', plain: true },
-  open: { n: 4, tag: 'lexicon-basis/open', words: '2-6', plain: true, readable: true, keyed: true },
+  open: {
+    n: 16,
+    tag: 'lexicon-basis/open',
+    words: '2-6',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
   song: {
     n: 12,
     tag: 'lexicon-basis/song',
@@ -46,13 +54,41 @@ const DRAWN = drawBatch({
   },
 });
 const DRAW = `corpus draw seed ${DRAWN.rows.seed}`;
-const OPEN_LINES = DRAWN.open.lines.map((d) => d.line);
 const SONG = DRAWN.song.lines.map((d) => d.line);
 const endWord = (line) =>
   line
     .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
     .at(-1)
     .toLowerCase();
+// How many readings the staged dictionary lists for each word, every reading
+// counted (`word(2)` rows included).
+const readingCounts = (words) => {
+  const want = new Set(words);
+  const counts = new Map(words.map((w) => [w, 0]));
+  const dict = readFileSync(new URL('../lyric-harness/cmudict.dict', import.meta.url), 'utf8');
+  for (const row of dict.split('\n')) {
+    const head = row.slice(0, row.indexOf(' ')).replace(/\(\d+\)$/, '');
+    if (want.has(head)) counts.set(head, counts.get(head) + 1);
+  }
+  return counts;
+};
+// The open run's lines. Each end word must have one dictionary reading: with
+// two (be: B IY1 and B IY0, at seed 6), the rewrite's rhyme pair is left
+// unjudged, the continued run ends uncertified, and the moved declaration is
+// never reached. A drawn line whose end word has more or fewer is passed over
+// and printed, before any run.
+const OPEN_COUNTS = readingCounts(DRAWN.open.lines.map((d) => endWord(d.line)));
+const OPEN_PASSED = [];
+const OPEN_LINES = DRAWN.open.lines
+  .map((d) => d.line)
+  .filter((line) => {
+    const n = OPEN_COUNTS.get(endWord(line));
+    if (n !== 1) OPEN_PASSED.push(`${endWord(line)} has ${n} readings`);
+    return n === 1;
+  })
+  .slice(0, 4);
+assert.equal(OPEN_LINES.length, 4, `${DRAW}: too few open lines [${OPEN_PASSED.join('; ')}]`);
+console.log(`lexicon basis open lines: ${DRAW}, passed over [${OPEN_PASSED.join('; ')}]`);
 
 // The lookup's word pair. Its first word is one only the default supplement
 // reads: a word of that version's file that the dictionary lacks, picked by
@@ -454,6 +490,9 @@ test(
       assert.notEqual(viaRun.isError, true, text(viaRun).slice(0, 400));
       const continued = verdictOf(viaRun);
       assert.deepEqual(continued.lexicon, { supplement_id: null, sha256: null });
+      // Still continuable, so the next call is refused for its moved
+      // declaration and for nothing else.
+      assert.ok([3, 4].includes(continued.exit_code), `${DRAW}: ${text(viaRun).slice(0, 400)}`);
       const movedRun = await next(continued.run_revision ?? kept.run_revision, {
         lexicon_supplement: DEFAULT.id,
       });

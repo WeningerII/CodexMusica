@@ -132,7 +132,11 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
       const [lead, partner] = DRAWN.pairs.pairs[i];
       const words = lead.match(WORD);
       const l1 = joinFirstWords
-        ? `${words[0]}--${words[1].toLowerCase()} ${lead.slice(lead.indexOf(words[1]) + words[1].length).trim()}`
+        ? `${words[0]}--${words[1].toLowerCase()} ${lead
+            .slice(
+              lead.indexOf(words[1], lead.indexOf(words[0]) + words[0].length) + words[1].length
+            )
+            .trim()}`
         : lead;
       const [l2, l3, l4, rejected] = lines.slice(4 * i, 4 * i + 4);
       const ends = [l1, l2, l3, l4, partner, rejected].map(endWord);
@@ -187,7 +191,11 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
       if (extra.length) {
         assert.ok(
           before.length - extra.length === 1 &&
-            extra.every((k) => k.startsWith('note:') || PASSABLE.has(k.slice('flag:'.length))),
+            extra.every(
+              (k) =>
+                k.startsWith('note:') ||
+                (k.startsWith('flag:') && PASSABLE.has(k.slice('flag:'.length)))
+            ),
           `${draw}, candidate ${i}: before the second answer the draft may carry only group B's ` +
             `violation, notes and flags in PASSABLE: ${JSON.stringify(before)}`
         );
