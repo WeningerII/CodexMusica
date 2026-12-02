@@ -115,6 +115,45 @@ const DRAWN = drawBatch({
   // Rhyme pairs whose last words share their spelling from the rime on, for
   // a report fixture that quotes a same-spelled-ending finding.
   spelled: { n: 20, tag: 'mcp-test/spelled', wordPairs: 'rhyme' },
+  // The live checks' song text, sent only when the lexicon is staged. Every
+  // line sent to a real grade is plain (no dash or double quote), read by the
+  // dictionary throughout, and keyed (its last word has an end key), so a
+  // grade can hold it to a rhyme without refusing it.
+  liveLines: {
+    n: 260,
+    tag: 'mcp-test/live-lines',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+  // Rhyme pairs a writer could use: the partner word drawn evenly, the two
+  // spelled differently from the rime on.
+  livePairs: {
+    n: 120,
+    tag: 'mcp-test/live-pairs',
+    pairs: 'rhyme',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    spread: true,
+    unlikeSpelling: true,
+  },
+  // Rhyme pairs spelled alike from the rime on: the pair the same-spelled-
+  // ending ban refuses. As lines, and as words.
+  liveLike: {
+    n: 12,
+    tag: 'mcp-test/live-like',
+    pairs: 'rhyme',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    likeSpelling: true,
+  },
+  liveLikeWords: { n: 12, tag: 'mcp-test/live-like-words', wordPairs: 'rhyme', likeSpelling: true },
+  // Word pairs that begin on one consonant sound and share nothing else.
+  liveAllit: { n: 12, tag: 'mcp-test/live-allit', wordPairs: 'alliteration' },
+  liveWords: { n: 12, tag: 'mcp-test/live-words', wordList: true, nonwords: 2 },
 });
 const LINES = DRAWN.lines.lines.map((d) => d.line);
 const TITLES = DRAWN.titles.lines.map((d) => d.line.replace(/[^A-Za-z' ]+/g, '').trim());
@@ -2257,13 +2296,13 @@ await check('validation: actionable errors', () => {
             verdict: 'accepted',
             reasons: [],
           },
-          answer_sent: 'a line',
+          answer_sent: LINES.at(-1),
           draft_fp: 'abcdef0123',
           song_at_stop: 'x\ny',
         });
         assert.equal(stamped.asked.line, 3);
         assert.equal(stamped.folded.verdict, 'accepted');
-        assert.equal(stamped.answer_sent, 'a line');
+        assert.equal(stamped.answer_sent, LINES.at(-1));
         assert.equal(stamped.draft_fp, 'abcdef0123');
         assert.equal(stamped.song_at_stop, 'x\ny');
         const bare = AI.loopFields(null);
@@ -3553,7 +3592,7 @@ await check('validation: actionable errors', () => {
       assert.equal(nextTurn.calls[0].draft_carried, true);
     });
     seen.length = 0;
-    await driveState([callWith({ seed: 5, answer: 'a line' }), done], {
+    await driveState([callWith({ seed: 5, answer: LINES.at(-1) }), done], {
       key: 'seed:5',
       seed: 5,
       state: '{"n":1}',
@@ -8193,24 +8232,85 @@ if (!runs('offline') || PART === null) {
         assert.ok(!res.isError, `${name} answered without isError`);
         return JSON.parse(res.content[0].text);
       };
+      // THE LIVE CHECKS' SONG TEXT IS DRAWN (see DRAWN above). Where a check
+      // needs text with a property, it takes the first drawn candidate that has
+      // it, and passes a candidate over only for a flag in PASSABLE beyond the
+      // ones the check is about: each is a property of the candidate's own
+      // words (a writing ban on its pair, a whole-draft count of function words
+      // or repeats), never the behaviour under test: a candidate passed over
+      // still carries every flag its check is about. Any other outcome fails
+      // the check, and so does running out of candidates.
+      const PASSABLE = new Set([
+        'MODAL_RHYME',
+        'HOMEOTELEUTON',
+        'FUNCTION_WORD_HEAVY',
+        'LEXICAL_MONOTONY',
+      ]);
+      const flagCodes = (v) =>
+        (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
+      const passable = (v, about = []) => {
+        const codes = flagCodes(v);
+        const extra = codes.filter((code) => !about.includes(code));
+        return (
+          v.certified === true &&
+          about.every((code) => codes.includes(code)) &&
+          extra.length > 0 &&
+          extra.every((code) => PASSABLE.has(code))
+        );
+      };
+      // A drawn line with its last word replaced: the line's words up to its
+      // last one, then `word`.
+      const endingOn = (line, word) => line.replace(/[A-Za-z']+[^A-Za-z']*$/, word);
+      const LIVE_SEED = DRAWN.liveLines.seed;
+      // The drawn lines, each check its own share.
+      const LIVE = DRAWN.liveLines.lines.map((d) => d.line);
+      const SCAFFOLD_LINES = LIVE.slice(0, 24);
+      const STRUCTURE_LINES = LIVE.slice(24, 48);
+      const SPARE_LINES = LIVE.slice(48, 60);
+      const FILL_LINES = LIVE.slice(60);
       if (runs('live-lookups')) {
-        const screened = await callText('lyric_screen', { words: ['hair', 'chair'] });
+        // A drawn one-syllable rhyme pair spelled alike from the vowel on (the
+        // pair the same-spelled-ending ban refuses), each word ending on a
+        // consonant letter, so the shared rime ends on a consonant sound. A pair
+        // the other writing ban also refuses (MODAL_RHYME: a common pairing of
+        // its words) is passed over; that ban is not this check's.
+        const consonantEnd = (w) => /[bcdfgjklmnpqrstvxz]$/.test(w);
+        let screened = null;
+        let screenPair = null;
+        const screenPassed = [];
+        for (const pair of DRAWN.liveLikeWords.word_pairs) {
+          if (!pair.every(consonantEnd)) continue;
+          const res = await callText('lyric_screen', { words: pair });
+          if ((res.pairs?.[0]?.codes ?? []).includes('MODAL_RHYME')) {
+            screenPassed.push(pair.join('/'));
+            continue;
+          }
+          screened = res;
+          screenPair = pair;
+          break;
+        }
+        assert.ok(
+          screened,
+          `a drawn like-spelled pair free of MODAL_RHYME (passed over ${screenPassed.join(', ')}; seed ${LIVE_SEED})`
+        );
+        const named = screenPair.join('/');
         assert.equal(screened.exit_code, 0, 'screen exit 0 — the pair is an ANSWER');
         // A screen answers at exit 0 while naming prohibited writing pairs.
         assert.match(screened.report, /BANNED/, 'the writing ban reaches the whole stack');
-        console.log('  ok  lyric_screen live: hair/chair answered with its writing ban, exit 0');
+        console.log(`  ok  lyric_screen live: ${named} answered with its writing ban, exit 0`);
         passed++;
         // EVERY RELATION THE PAIR STANDS IN, structured (the N-relation model):
-        // hair/chair is a perfect rhyme, so it stands in RHYME AND ASSONANCE AND
-        // CONSONANCE at once — a single label here would be the defect.
+        // a perfect rhyme whose rime ends on a consonant stands in RHYME AND
+        // ASSONANCE AND CONSONANCE at once — a single label here would be the
+        // defect.
         assert.ok(
           Array.isArray(screened.pairs) && screened.pairs.length === 1,
           'one pair, structured'
         );
         const hc = screened.pairs[0];
-        assert.deepEqual([hc.a, hc.b], ['hair', 'chair']);
+        assert.deepEqual([hc.a, hc.b], screenPair);
         for (const rel of ['RHYME', 'ASSONANCE', 'CONSONANCE'])
-          assert.ok(hc.coarse_relations.includes(rel), `hair/chair stands in ${rel}`);
+          assert.ok(hc.coarse_relations.includes(rel), `${named} stands in ${rel}`);
         assert.ok(
           hc.relations.length > hc.coarse_relations.length &&
             hc.schema_relations.every((n) => hc.relations.includes(n)),
@@ -8224,14 +8324,10 @@ if (!runs('offline') || PART === null) {
         // THE HUMAN DOOR, LIVE (M-195, added 2026-09-02): an unmarked four-line
         // paste through the real verb. The refusals must be read off the REAL
         // render — the extractor's first pin passed on a shape the harness never
-        // printed, and only a live call could have said so.
+        // printed, and only a live call could have said so. The paste is two
+        // drawn rhyme pairs, so the recovered mandate has a group to carry.
         const recovered = await callText('lyric_recover', {
-          lines: [
-            'The river took the bridge at dawn',
-            'and no one saw the water again',
-            'our cattle waded knee deep in silt',
-            'past every fence the county rebuilt',
-          ],
+          lines: [...DRAWN.livePairs.pairs[0], ...DRAWN.livePairs.pairs[1]],
         });
         assert.equal(recovered.exit_code, 3, 'recover on an unmarked paste exits 3 — a work order');
         assert.ok(
@@ -8255,39 +8351,157 @@ if (!runs('offline') || PART === null) {
         passed++;
       }
 
-      // Current measured constructive seed176 control, shared by title and
-      // interview tests; the scaffolded24-line plan remains a separate negative.
-      // Seed 176 at a DECLARED 12 lines: the 31-line cap that made 12 its
-      // draw is deleted (owner ruling 2026-09-28), so every seed-176 call
-      // below states the length, and the lines are written for that plan.
-      // REPINNED 2026-10-04: the plan ties rhymes only at line ends now
-      // (1,2,3;4,5;6,7), so L3 ends ~~'cheap cologne'~~ 'afternoon'.
-      // RE-MEASURED 2026-10-21: under the owner's equal-weight beat draw seed
-      // 176 at 12 lines keeps its sections, returns (6,8;7,9) and hook (L6)
-      // and re-deals its meter (~~9/1~~ 2/4) and the intro's scheme, so the
-      // ends tie ~~1,2,3~~ 1,3;4,5;6,7. The draft is unchanged and still
-      // grades clean. Re-pinned for mandatory writing bans: balloon/afternoon
-      // shares -oon; strewn keeps the rhyme without a spelled-ending or modal ban.
-      // ~~seed 176~~ -> SEED 10067, RE-MEASURED 2026-11-13: the planner draws
-      // from all 22 section functions (refrain and burden are ordinary
-      // sections, owner ruling), so seed 176 at 12 lines re-deals. Seed 10067
-      // is the first verse-chorus seed at 12 lines whose plan this unchanged
-      // draft grades clean on: returns 6,8;7,9 and hook L6 as before, ends
-      // tied 1,2,3;6,7 (scanned 0-11999 with the grade run on each candidate).
-      const qualifiedDraft = [
-        'Buttons gleam where wheat was sown by a balloon',
-        "Bone cold, my mother's herbs came up in June",
-        'The kettle smells of smoke where leaves lie strewn',
-        'Blue shadows drag the doubt across the floor',
-        'Before the long drought we kept salt in the drawer',
-        'Each night the slow crawl wakes the rain',
-        'Those rough hands haul nets and mend the vein',
-        'Each night the slow crawl wakes the rain',
-        'Those rough hands haul nets and mend the vein',
-        'Bright napkins fold around a chipped blue plate',
-        'She swept the porch while winter filled the lane',
-        'A quiet lamp still burns beside the gate',
-      ];
+      // THE QUALIFIED SONG IS DRAWN, AND ITS SEED IS SEARCHED FOR (the owner's
+      // rule, 1 Dec 2026: no typed writing in tests). ~~A typed 12-line draft
+      // and seed 10067, found by scanning 12,000 seeds for one this draft
+      // grades clean on.~~ It is the clean control the title and interview
+      // checks share; the scaffolded 24-line plan below stays a separate
+      // negative. The plan comes first: the first seed of 1..40 whose 12-line
+      // verse-chorus plan under class:RHYME declares a hook and makes every
+      // rhyme group one pair, neither member of it a line a return copies.
+      // Each group takes a drawn rhyme pair whose two end words the screen
+      // finds no writing ban on (the screen is a pre-filter on bare words; the
+      // grade below judges the lines), the other lines take drawn keyed lines,
+      // and each return copies its source. The title is the first run of
+      // three words in the hook line. The first candidate that grades clean is
+      // the qualified song. A candidate is passed over only for flags in
+      // PASSABLE, or for a hook line with no three-word run; any other grade
+      // fails, and so does running out of candidates. The search runs once per
+      // process and prints what a failure needs to replay it.
+      const QUALIFIED_SHAPE = { lines: 12, form: 'verse-chorus', relation: 'class:RHYME' };
+      const endWord = (line) =>
+        (line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || ['']).at(-1).toLowerCase();
+      // The first run of three whole words in a line: it starts at the line's
+      // start or after a space, and ends at the line's end, a space or a stop.
+      const titleRun = (line) =>
+        /(?:^|\s)([A-Za-z']+ [A-Za-z']+ [A-Za-z']+)(?=$|[\s,.;:!?])/.exec(line)?.[1] ?? null;
+      // A title the song never uses: two drawn words found in none of its lines.
+      const absentTitle = (draft) => {
+        const used = new Set(
+          draft.flatMap((line) => line.toLowerCase().match(/[a-z]+(?:'[a-z]+)*/g) || [])
+        );
+        const absent = DRAWN.liveWords.words
+          .map((w) => w.word)
+          .filter((w) => /^[A-Za-z]+$/.test(w) && !used.has(w.toLowerCase()));
+        assert.ok(
+          absent.length >= 2,
+          `two drawn words the song never uses (seed ${DRAWN.liveWords.seed})`
+        );
+        return `${absent[0]} ${absent[1]}`;
+      };
+      // The pairs each word pair among `words` stands in, read off one screen.
+      // A pair's `named` is the declared relation's answer: true or false where
+      // it is judged, null where it has no coordinates at the two words.
+      const screenWords = async (words, relation = 'class:RHYME') =>
+        JSON.parse(
+          (
+            await client.callTool(
+              { name: 'lyric_screen', arguments: { words, relation } },
+              undefined,
+              LIVE_OPTS
+            )
+          ).content.at(-1).text
+        ).pairs;
+      const screenedPair = (pairs, x, y) => {
+        const hit = pairs.find((p) => (p.a === x && p.b === y) || (p.a === y && p.b === x));
+        assert.ok(hit, `the screen lists the drawn pair ${x}/${y} (seed ${LIVE_SEED})`);
+        return hit;
+      };
+      let qualifiedSearch = null;
+      const qualified = () => (qualifiedSearch ??= findQualified());
+      const findQualified = async () => {
+        let plan = null;
+        for (let seed = 1; seed <= 40 && !plan; seed++) {
+          const text = (
+            await client.callTool(
+              { name: 'lyric_plan', arguments: { seed, ...QUALIFIED_SHAPE } },
+              undefined,
+              LIVE_OPTS
+            )
+          ).content[0].text;
+          const groupText = (/GROUPS : (.*)/.exec(text)?.[1] || '').trim();
+          const returnText = (/RETURNS: (.*)/.exec(text)?.[1] || '').trim();
+          const hook = Number(/Line (\d+) is the hook line/.exec(text)?.[1]);
+          if (!hook || !groupText) continue;
+          const groups = groupText.split(';').map((g) => g.split(',').map((x) => parseInt(x, 10)));
+          const returns =
+            returnText === '(none)'
+              ? []
+              : returnText.split(';').map((c) => c.split(',').map((x) => parseInt(x, 10)));
+          const copies = new Set(returns.flatMap((c) => c.slice(1)));
+          if (groups.every((g) => g.length === 2 && !g.some((m) => copies.has(m))))
+            plan = { seed, groups, returns, hook };
+        }
+        assert.ok(
+          plan,
+          'no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group one pair outside the returns'
+        );
+        // Pairs 0-13 belong to the recover and check cases below.
+        const drawnPairs = DRAWN.livePairs.pairs.slice(14);
+        const kept = [];
+        let screened = 0;
+        const nextPairs = async (count) => {
+          while (kept.length < count && screened < drawnPairs.length) {
+            const chunk = drawnPairs.slice(screened, screened + 6);
+            screened += chunk.length;
+            const pairs = await screenWords(chunk.flatMap(([x, y]) => [endWord(x), endWord(y)]));
+            for (const [x, y] of chunk) {
+              const hit = screenedPair(pairs, endWord(x), endWord(y));
+              if (!hit.refused && hit.codes.length === 0) kept.push([x, y]);
+            }
+          }
+          return kept.length >= count ? kept.splice(0, count) : null;
+        };
+        const passedOver = [];
+        let fill = 0;
+        for (let index = 0; index < 8; index++) {
+          const pairs = await nextPairs(plan.groups.length);
+          if (!pairs) break;
+          const draft = Array(12).fill(null);
+          plan.groups.forEach(([x, y], j) => {
+            [draft[x - 1], draft[y - 1]] = pairs[j];
+          });
+          for (let i = 0; i < 12; i++) if (draft[i] === null) draft[i] = FILL_LINES[fill++];
+          for (const [source, ...rest] of plan.returns)
+            for (const m of rest) draft[m - 1] = draft[source - 1];
+          const hookLine = draft[plan.hook - 1];
+          const title = titleRun(hookLine);
+          if (!title) {
+            passedOver.push(`${index}: no three-word run in the hook line`);
+            continue;
+          }
+          const v = JSON.parse(
+            (
+              await client.callTool(
+                {
+                  name: 'lyric_grade',
+                  arguments: { seed: plan.seed, ...QUALIFIED_SHAPE, draft, title },
+                },
+                undefined,
+                LIVE_OPTS
+              )
+            ).content[1].text
+          );
+          const found = { ...plan, draft, title, index, screened, passedOver };
+          if (v.exit_code === 0) {
+            console.log(
+              `  ..  qualified song: draw seed ${LIVE_SEED}, plan seed ${plan.seed}, candidate ${index}, ` +
+                `${screened} pairs screened, passed over [${passedOver.join('; ')}]`
+            );
+            return found;
+          }
+          assert.ok(
+            passable(v),
+            `qualified candidate ${index} (draw seed ${LIVE_SEED}, plan seed ${plan.seed}) grades exit ` +
+              `${v.exit_code} with ${JSON.stringify(flagCodes(v))}: only a flag in PASSABLE may pass it over`
+          );
+          passedOver.push(`${index}: ${flagCodes(v).join('+')}`);
+        }
+        assert.fail(
+          `no drawn candidate grades clean (draw seed ${LIVE_SEED}, plan seed ${plan.seed}, ` +
+            `${screened} pairs screened, passed over [${passedOver.join('; ')}])`
+        );
+      };
 
       // THE SHAPE IS READ FROM THE PLAN, NEVER REMEMBERED (2026-08-23).
       // This block used to open `Seed 55 is Count to Five's shape: 22 lines,
@@ -8465,17 +8679,31 @@ if (!runs('offline') || PART === null) {
             ? []
             : returnsRaw.split(';').map((g) => g.split(',').map((n) => Number(n.trim())));
 
-        const bank = (
-          'stone rain door light road name glass train hill salt wire ' +
-          'bell coat dust song tide map north paper'
-        ).split(' ');
-        const draft = [];
-        for (let i = 1; i <= nLines; i++)
-          draft.push(`we carry the morning to the ${bank[(i - 1) % bank.length]}`);
+        // The scaffold is drawn lines (the owner's rule, 1 Dec 2026), ~~one
+        // typed line repeated over a typed word bank~~: 24
+        // lines read by the dictionary throughout and keyed, so every
+        // requested obligation is judged, and random lines leave rhyme groups
+        // failing, so flags stand. The plan's hook slot takes the first drawn
+        // line holding a run of three whole words (the lines are reordered,
+        // not changed), and that run is the in-hook title below.
+        const hookSlot = Number(/Line (\d+) is the hook line/.exec(planReport)?.[1]);
+        assert.ok(hookSlot >= 1 && hookSlot <= nLines, 'the plan names its hook line');
+        const sourceOf = (n) => (returnClasses.find((c) => c.slice(1).includes(n)) || [n])[0];
+        const scaffold = SCAFFOLD_LINES.slice(0, nLines);
+        assert.equal(scaffold.length, nLines, `${nLines} drawn scaffold lines (seed ${LIVE_SEED})`);
+        const withRun = scaffold.findIndex((line) => titleRun(line));
+        assert.ok(
+          withRun >= 0,
+          `a drawn scaffold line holds three whole words (seed ${LIVE_SEED})`
+        );
+        const hookIndex = sourceOf(hookSlot) - 1;
+        [scaffold[hookIndex], scaffold[withRun]] = [scaffold[withRun], scaffold[hookIndex]];
+        const draft = scaffold.slice();
         // A declared return class is the SAME LINE, so every member after the
         // first is that first line verbatim (1-based line numbers).
         for (const cls of returnClasses)
           for (const ln of cls.slice(1)) draft[ln - 1] = draft[cls[0] - 1];
+        const HOOK_TITLE = titleRun(draft[hookSlot - 1]);
         if (runs('live-revision')) {
           // The Wide Room fix (2026-08-19): grade and plan lead with the
           // deliverable as its OWN PLAIN-TEXT content block — the song, the plan
@@ -8541,8 +8769,8 @@ if (!runs('offline') || PART === null) {
           // through a client that relays nothing else.
           // REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter
           // (lyric-harness/HANDBOOK.md standing rule 5): the scaffold's unjudged
-          // obligations were meter lines ending on `wire` (W AY1 ER0 / W AY1 R),
-          // now judged on one whole reading. Every requested obligation is judged
+          // obligations were meter lines ending on a word the dictionary reads
+          // with one syllable or two, now judged on one whole reading. Every requested obligation is judged
           // and the scaffold's flags still stand, so it is still a negative: exit
           // 3 with its flags standing. ~~exit 2, certified false, coverage
           // uncertified, refused obligations non-empty, stamp `exit 2`~~.
@@ -8734,31 +8962,93 @@ if (!runs('offline') || PART === null) {
               `fits ${Buffer.byteLength(JSON.stringify(splitState), 'utf8')} state bytes without dropping a brief`
           );
           passed++;
-          const revisionSeed = 10067;
-          const revisionDraft = [...qualifiedDraft];
-          // THE DEFECT IS L1 FAILING ITS GROUP'S RELATION (class:RHYME, a
-          // SCHEME_VIOLATION); until 2026-11-20 it was L1 ending on its partner's
-          // own word, so a fresh run suspends on L1 and a zero-attempt
-          // run stops at exit 3. ~~'Bone buttons gleam beneath the rain in June'~~
-          // ended on L2's 'June' while L2 shared L1's group; RE-MEASURED
-          // 2026-10-21, L1's partner is L3 now (1,3 above) and 'June' finishes
-          // clean, so L1 must end on L3's own word instead, the same defect.
-          // With the clean control now ending on strewn, the negative repeats strewn too.
-          // ~~'... where leaves lie strewn'~~ REPINNED 2026-11-20 (owner's ruling: a
-          // word may rhyme with itself): strewn/strewn now passes class:RHYME as
-          // identical rhyme, so L1 ends on 'still', which does not rhyme with L3's
-          // 'strewn' -- the same kind of defect, a group pair that fails its relation.
-          // 2026-10-27 (D7): the returns and hook this draft is written for are
-          // planned only for a returning form, so every seed-176 call declares
-          // `verse-chorus`; under it the plan is unchanged (1,3;4,5;6,7, returns
-          // 6,8;7,9, hook L6).
-          revisionDraft[0] = 'Bone buttons gleam beneath the rain where leaves lie still';
+          // THE DEFECT IS ONE GROUP MEMBER FAILING ITS GROUP'S RELATION
+          // (class:RHYME, a SCHEME_VIOLATION), so a fresh run suspends on it
+          // and a zero-attempt run stops at exit 3. ~~A typed L1 ending on a
+          // word that does not rhyme with its partner's.~~ The member is the
+          // qualified song's first group member that is neither the hook nor a
+          // line a return repeats. Its line becomes the first drawn spare line
+          // whose end word the screen finds standing in no relation with the
+          // partner's end word, and the changed draft's grade must stand on
+          // SCHEME_VIOLATION alone. A spare is passed over when the screen finds
+          // a relation, or when its grade adds only flags in PASSABLE; any
+          // other grade fails, and so does running out of spares.
+          const Q = await qualified();
+          const revisionSeed = Q.seed;
+          const returnLines = new Set(Q.returns.flat());
+          let member = null;
+          let partner = null;
+          for (const [x, y] of Q.groups)
+            for (const [m, other] of [
+              [x, y],
+              [y, x],
+            ])
+              if (member === null && m !== Q.hook && !returnLines.has(m)) {
+                member = m;
+                partner = other;
+              }
+          assert.ok(
+            member,
+            `a group member outside the hook and the returns (plan seed ${Q.seed})`
+          );
+          const partnerEnd = endWord(Q.draft[partner - 1]);
+          const spares = [
+            ...new Map(
+              SPARE_LINES.filter(
+                (line) => !Q.draft.includes(line) && endWord(line) !== partnerEnd
+              ).map((line) => [endWord(line), line])
+            ).values(),
+          ].slice(0, 11);
+          const sparePairs = await screenWords([partnerEnd, ...spares.map(endWord)]);
+          let revisionDraft = null;
+          const sparesPassed = [];
+          for (const [k, spare] of spares.entries()) {
+            const hit = screenedPair(sparePairs, partnerEnd, endWord(spare));
+            if (hit.refused || hit.relations.length > 0 || hit.coarse_relations.length > 0) {
+              sparesPassed.push(`${k}: the screen finds a relation`);
+              continue;
+            }
+            const draft = [...Q.draft];
+            draft[member - 1] = spare;
+            const v = JSON.parse(
+              (
+                await client.callTool(
+                  {
+                    name: 'lyric_grade',
+                    arguments: { seed: Q.seed, ...QUALIFIED_SHAPE, draft, title: Q.title },
+                  },
+                  undefined,
+                  LIVE_OPTS
+                )
+              ).content[1].text
+            );
+            const codes = flagCodes(v);
+            if (
+              v.certified === true &&
+              codes.length > 0 &&
+              codes.every((c) => c === 'SCHEME_VIOLATION')
+            ) {
+              revisionDraft = draft;
+              break;
+            }
+            assert.ok(
+              passable(v, ['SCHEME_VIOLATION']),
+              `spare ${k} at L${member} (draw seed ${LIVE_SEED}) grades exit ${v.exit_code} with ` +
+                `${JSON.stringify(codes)}: only a flag in PASSABLE beside the violation may pass it over`
+            );
+            sparesPassed.push(`${k}: ${codes.join('+')}`);
+          }
+          assert.ok(
+            revisionDraft,
+            `no drawn spare line at L${member} fails its group alone (draw seed ${LIVE_SEED}, ` +
+              `passed over [${sparesPassed.join('; ')}])`
+          );
           const withRevision = (extra) => ({
             seed: revisionSeed,
             lines: 12,
             form: 'verse-chorus',
             relation: 'class:RHYME',
-            title: 'wakes the rain',
+            title: Q.title,
             ...extra,
           });
           const rev1 = await client.callTool(
@@ -8845,14 +9135,19 @@ if (!runs('offline') || PART === null) {
           // seed continues it — the state and the draft are carried by the tool
           // and the verdict says so; the run keeps its id.
           const pend1 = st1.pending;
+          // The answer is the draft's own line(s), unchanged, as the split walk
+          // above answers: it cannot close the violation, so the loop replaces
+          // no line and the fresh run below may send the same draft. ~~A typed
+          // word appended to each line.~~ A drawn line could happen to fit and
+          // be accepted, and the draft would then put back a replaced line.
           const answer1 =
             pend1.kind === 'propose_batch'
               ? pend1.record.records
-                  .map((r) => `L${r.line}: ${revisionDraft[r.line - 1]} again`)
+                  .map((r) => `L${r.line}: ${revisionDraft[r.line - 1]}`)
                   .join('\n')
               : pend1.kind === 'propose_group'
-                ? pend1.record.members.map((n) => `L${n}: ${revisionDraft[n - 1]} again`).join('\n')
-                : `${revisionDraft[pend1.record.line - 1]} again`;
+                ? pend1.record.members.map((n) => `L${n}: ${revisionDraft[n - 1]}`).join('\n')
+                : revisionDraft[pend1.record.line - 1];
           const rev3 = await client.callTool(
             {
               name: 'lyric_revise',
@@ -8883,7 +9178,7 @@ if (!runs('offline') || PART === null) {
                 seed: revisionSeed + 100000,
                 relation: 'class:RHYME',
                 draft: revisionDraft,
-                answer: 'a line',
+                answer: revisionDraft[member - 1],
               },
             },
             undefined,
@@ -8912,7 +9207,7 @@ if (!runs('offline') || PART === null) {
           const { RUNS: actualRuns } = await import('./lyric_tools.js');
           for (const [zeroDraft, expectedExit] of [
             [revisionDraft, 3],
-            [qualifiedDraft, 0],
+            [Q.draft, 0],
           ]) {
             const zeroRes = await client.callTool(
               {
@@ -9037,9 +9332,9 @@ if (!runs('offline') || PART === null) {
           // the question REFUSED, a title inside the hook answers it YES, and a
           // title outside the hook answers NO and that answer is a FLAG.
           //
-          // Every draft line here is `we carry the morning to the <word>` and the
-          // blueprint's hook is the draft line at the plan's own hook slot, so
-          // `carry the morning` is a contiguous run of words inside it under any
+          // The blueprint's hook is the draft line at the plan's own hook slot,
+          // and HOOK_TITLE is a run of three whole words of that line (see the
+          // scaffold above), so it is a contiguous run inside the hook under any
           // seed. Containment is a normalised test of whole words as one
           // unbroken run, not a substring match, which is why the in-hook
           // title is three whole words.
@@ -9060,7 +9355,7 @@ if (!runs('offline') || PART === null) {
             noTitle.report.includes('TITLE_UNDECLARED'),
             'with no title the question is REFUSED, not answered'
           );
-          const inHook = await titleReport('carry the morning');
+          const inHook = await titleReport(HOOK_TITLE);
           assert.ok(
             !inHook.report.includes('TITLE_UNDECLARED'),
             'declaring a title REMOVES the refusal — the field is read, not dropped'
@@ -9069,7 +9364,8 @@ if (!runs('offline') || PART === null) {
             !inHook.report.includes('TITLE_NOT_IN_HOOK'),
             'and a title that is a run of words inside the hook answers YES'
           );
-          const outOfHook = await titleReport('zzz nowhere');
+          const outOfTitle = absentTitle(draft);
+          const outOfHook = await titleReport(outOfTitle);
           assert.ok(
             outOfHook.report.includes('TITLE_NOT_IN_HOOK'),
             'a title outside the hook answers NO'
@@ -9084,13 +9380,14 @@ if (!runs('offline') || PART === null) {
           // never guesses, and the same title flag still cannot override it.
           assert.equal(outOfHook.exit_code, 3, 'the title flag stands on a fully judged scaffold');
           assert.equal(outOfHook.coverage.certified, true);
+          // The last line ends on a drawn non-word, which no dictionary reads.
           const unreadableDraft = draft.map((line, i) =>
-            i === draft.length - 1 ? line.replace('the morning', 'the qzzxv') : line
+            i === draft.length - 1 ? endingOn(line, DRAWN.liveWords.nonwords[0]) : line
           );
           const unresolvedRes = await client.callTool(
             {
               name: 'lyric_grade',
-              arguments: withLines({ draft: unreadableDraft, title: 'zzz nowhere' }),
+              arguments: withLines({ draft: unreadableDraft, title: outOfTitle }),
             },
             undefined,
             LIVE_OPTS
@@ -9109,16 +9406,17 @@ if (!runs('offline') || PART === null) {
           // remain identical. The unreadable scaffold above is the explicit
           // unjudged case.
 
+          // The clean title is the qualified song's own, a run of its hook
+          // line; the flagged one is two drawn words the song never uses.
+          const Q = await qualified();
           const qualifiedTitle = async (title) => {
             const result = await client.callTool(
               {
                 name: 'lyric_grade',
                 arguments: {
-                  seed: 10067,
-                  lines: 12,
-                  form: 'verse-chorus',
-                  draft: qualifiedDraft,
-                  relation: 'class:RHYME',
+                  seed: Q.seed,
+                  ...QUALIFIED_SHAPE,
+                  draft: Q.draft,
                   title,
                 },
               },
@@ -9129,8 +9427,8 @@ if (!runs('offline') || PART === null) {
             assert.equal(result.content.length, 2);
             return JSON.parse(result.content[1].text);
           };
-          const qualifiedClean = await qualifiedTitle('wakes the rain');
-          const qualifiedFlag = await qualifiedTitle('zebra confetti');
+          const qualifiedClean = await qualifiedTitle(Q.title);
+          const qualifiedFlag = await qualifiedTitle(absentTitle(Q.draft));
           assert.equal(qualifiedClean.exit_code, 0);
           assert.equal(qualifiedClean.certified, true);
           assert.deepEqual(
@@ -9154,10 +9452,25 @@ if (!runs('offline') || PART === null) {
         // does (owner's ruling, 2026-11-15): a standing mandatory writing ban is
         // exit 3 and names the revise call, a pair nobody could judge is exit 2
         // and says what to declare, and only a clean check is exit 0.
-        const checked = await callText('lyric_check', {
-          lines: ['dust settles on the kitchen chair', 'cold rain keeps combing through her hair'],
-          scheme: 'AA',
-        });
+        // The banned pair: a drawn rhyme pair spelled alike from the vowel on,
+        // which the same-spelled-ending ban refuses. A pair with another flag
+        // in PASSABLE beside that ban is passed over.
+        let checked = null;
+        let likeLines = null;
+        for (const pair of DRAWN.liveLike.pairs) {
+          const v = await callText('lyric_check', { lines: pair, scheme: 'AA' });
+          const codes = flagCodes(v);
+          if (codes.length === 1 && codes[0] === 'HOMEOTELEUTON') {
+            checked = v;
+            likeLines = pair;
+            break;
+          }
+          assert.ok(
+            codes.includes('HOMEOTELEUTON') && passable(v, ['HOMEOTELEUTON']),
+            `a drawn like-spelled pair is banned (${pair.join(' / ')}: exit ${v.exit_code}, flags ${codes})`
+          );
+        }
+        assert.ok(checked, `a drawn like-spelled pair banned alone (seed ${DRAWN.liveLike.seed})`);
         assert.equal(checked.exit_code, 3, 'a standing flag is exit 3 on a check, as on a grade');
         assert.match(checked.meaning, /1 per-line and 0 whole-draft flag\(s\) stand/);
         assert.deepEqual(checked.next_call, { tool: 'lyric_revise', args: {} });
@@ -9194,10 +9507,23 @@ if (!runs('offline') || PART === null) {
           lyric.find((t) => t.name === 'lyric_check').description,
           /mandatory HOMEOTELEUTON and MODAL_RHYME flags/
         );
-        const cleanCheck = await callText('lyric_check', {
-          lines: ['dust settles on the kitchen chair', 'cold rain leaves nothing left to spare'],
-          scheme: 'AA',
-        });
+        // The clean pair: a drawn rhyme pair a writer could use. A pair with a
+        // flag in PASSABLE is passed over.
+        let cleanCheck = null;
+        let cleanLines = null;
+        for (const pair of DRAWN.livePairs.pairs.slice(2, 14)) {
+          const v = await callText('lyric_check', { lines: pair, scheme: 'AA' });
+          if (v.exit_code === 0) {
+            cleanCheck = v;
+            cleanLines = pair;
+            break;
+          }
+          assert.ok(
+            passable(v),
+            `a drawn rhyme pair checks clean or is passed over (${pair.join(' / ')}: exit ${v.exit_code}, flags ${flagCodes(v)})`
+          );
+        }
+        assert.ok(cleanCheck, `a drawn rhyme pair checks clean (seed ${DRAWN.livePairs.seed})`);
         assert.equal(cleanCheck.exit_code, 0);
         assert.equal(cleanCheck.certified, true);
         assert.equal(cleanCheck.banned_pairs, 0);
@@ -9214,7 +9540,7 @@ if (!runs('offline') || PART === null) {
         assert.equal(cleanCheck.schema_instance_evidence, undefined);
         assert.match(cleanCheck.evidence_omitted, /lyric_check again with evidence: true/);
         const withEvidence = await callText('lyric_check', {
-          lines: ['dust settles on the kitchen chair', 'cold rain leaves nothing left to spare'],
+          lines: cleanLines,
           scheme: 'AA',
           evidence: true,
         });
@@ -9248,10 +9574,7 @@ if (!runs('offline') || PART === null) {
           (_, i) => 'bcdfghjklmnpqrstvwxz'[(7 * i * i + 3 * i + 11) % 20]
         ).join('');
         const unjudged = await callText('lyric_check', {
-          lines: [
-            `dust settles on the kitchen ${unreadWord}`,
-            'cold rain leaves nothing left to spare',
-          ],
+          lines: [endingOn(cleanLines[0], unreadWord), cleanLines[1]],
           scheme: 'AA',
         });
         assert.equal(unjudged.exit_code, 2, 'a pair nobody could judge is exit 2, never 0');
@@ -9288,21 +9611,80 @@ if (!runs('offline') || PART === null) {
         // Mirrors quality/test_verbs.py §39: the binding assertion is a
         // DIFFERENCE between two runs on ONE draft, because a field accepted and
         // dropped is byte-identical to one never sent.
-        const stLines = [
-          'the night was cold and bright',
-          'we held each other tight',
-          'we walked beneath the sun',
-          'and rivers ran with silver',
-        ];
-        const plain = await callText('lyric_check', { lines: stLines, groups: '1,2;3,4' });
+        // Lines 1 and 2 are the banned pair above. Lines 3 and 4 are drawn
+        // lines ending on a drawn alliterating word pair: one consonant sound
+        // begins both end words, and they share no rime, stressed vowel or
+        // last consonant sound, so no relation of the broad default holds them
+        // and the declared alliteration does. A candidate with a flag in
+        // PASSABLE beyond the two this check is about is passed over. So is a
+        // pair one of this block's other judges cannot place at its two end
+        // words: the pararhyme judge (the screen's answer is null, as where a
+        // word ends on a vowel), or the declared alliteration (it refuses the
+        // pair for want of coordinates while naming the structure, so the
+        // field was read). Each pass-over is printed.
+        const flagRows = (v) =>
+          v.findings
+            .filter((f) => f.severity === 'flag')
+            .map((f) => [f.code, f.locations])
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        let stLines = null;
+        let plain = null;
+        let structured = null;
+        const stPassed = [];
+        for (const [k, [w3, w4]] of DRAWN.liveAllit.word_pairs.entries()) {
+          const [placed] = await screenWords([w3, w4], 'type:pararhyme');
+          if (placed.named === null) {
+            stPassed.push(`${w3}/${w4}: pararhyme has no coordinates`);
+            continue;
+          }
+          const lines = [
+            ...likeLines,
+            endingOn(STRUCTURE_LINES[2 * k], w3),
+            endingOn(STRUCTURE_LINES[2 * k + 1], w4),
+          ];
+          const v = await callText('lyric_check', { lines, groups: '1,2;3,4' });
+          if (flagRows(v).length !== 2) {
+            assert.ok(
+              passable(v, ['HOMEOTELEUTON', 'SCHEME_VIOLATION']),
+              `drawn structure lines are judged or passed over (${w3}/${w4}: exit ${v.exit_code}, flags ${flagCodes(v)})`
+            );
+            stPassed.push(`${w3}/${w4}: ${flagCodes(v).join('+')}`);
+            continue;
+          }
+          const sv = await callText('lyric_check', {
+            lines,
+            groups: '1,2;3,4',
+            structures: 'B:kalevala-alliteration',
+          });
+          if (
+            sv.exit_code === 2 &&
+            JSON.stringify(sv.coverage.refused_obligations) === '["rhyme:3:4:1"]' &&
+            sv.report.includes(
+              "the declared structure 'kalevala-alliteration' has no coordinates in this pair"
+            )
+          ) {
+            stPassed.push(`${w3}/${w4}: the alliteration has no coordinates`);
+            continue;
+          }
+          stLines = lines;
+          plain = v;
+          structured = sv;
+          break;
+        }
+        assert.ok(
+          plain,
+          `drawn structure lines with no other flag (seed ${DRAWN.liveAllit.seed}, passed over [${stPassed.join('; ')}])`
+        );
+        console.log(`  ..  structure pair: passed over [${stPassed.join('; ')}]`);
         assert.equal(plain.exit_code, 3, 'a judged pair that breaks its scheme is a flag: exit 3');
         // REPINNED 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule
-        // 5; measured, as test_verbs.py §39): sun/silver is JUDGED under the
-        // broad default now — no whole reading of the two words holds any
-        // relation — so the plain run certifies with a SCHEME_VIOLATION on
-        // [3, 4], and the declared alliteration below is still what removes it.
+        // 5; measured, as test_verbs.py §39): an alliterating end pair is
+        // JUDGED under the broad default now — no whole reading of the two
+        // words holds any relation — so the plain run certifies with a
+        // SCHEME_VIOLATION on [3, 4], and the declared alliteration below is
+        // still what removes it.
         // superseded: certified false, refused_obligations ['rhyme:3:4:1'].
-        assert.equal(plain.certified, true, 'sun/silver is judged under the broad default');
+        assert.equal(plain.certified, true, 'the end pair is judged under the broad default');
         assert.equal(plain.coverage.certified, true);
         assert.deepEqual(plain.coverage.refused_obligations, []);
         assert.deepEqual(
@@ -9316,11 +9698,6 @@ if (!runs('offline') || PART === null) {
           ],
           'and judged a violation under the default'
         );
-        const structured = await callText('lyric_check', {
-          lines: stLines,
-          groups: '1,2;3,4',
-          structures: 'B:kalevala-alliteration',
-        });
         assert.ok(
           !structured.report.includes('SCHEME_VIOLATION'),
           'and NOT one under the declared alliteration — the field is read, not dropped'
@@ -9352,7 +9729,7 @@ if (!runs('offline') || PART === null) {
           ]
         );
         // The non-rhyme structured group B is not asked for a writing ban. The
-        // verdict names it without hiding group A's actual bright/tight ban.
+        // verdict names it without hiding group A's actual ban.
         assert.deepEqual(
           structured.ban_not_asked.map((row) => row.lines),
           [[3, 4]],
