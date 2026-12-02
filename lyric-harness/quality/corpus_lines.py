@@ -37,7 +37,7 @@ implementation and one random generator):
         [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
         [--letters] [--plain] [--readable]
         [--pairs=rhyme|assonance | --word-list
-         | --word-pairs=rhyme|assonance|none] [--nonwords=K]
+         | --word-pairs=rhyme|assonance|none] [--spread] [--unlike-spelling] [--nonwords=K]
 prints one JSON object: seed, tag, and the drawn lines (with the pool's
 size), line pairs, words or word pairs, plus K drawn non-words.
 
@@ -247,6 +247,29 @@ def onset(word):
     return "" if before[-1:].isdigit() else before
 
 
+_VOWEL_LETTERS = "aeiouy"
+
+
+def spelled_end(word):
+    """-> the word's spelled rime: its letters from the start of the last
+    vowel-letter group to the end, a final silent e looked past ("trap" ->
+    "ap", "mouse" -> "ouse", "matte" -> "atte", "fly" -> "y"). Two rhyme
+    words with the same spelled rime are a same-spelled ending, which the
+    engine bans (HOMEOTELEUTON); this is the letters' own reading, not the
+    engine's."""
+    w = word.lower()
+    i = len(w) - 1
+    if i > 0 and w[i] == "e" and w[i - 1] not in _VOWEL_LETTERS:
+        i -= 1
+    while i >= 0 and w[i] not in _VOWEL_LETTERS:
+        i -= 1
+    if i < 0:
+        return w
+    while i > 0 and w[i - 1] in _VOWEL_LETTERS:
+        i -= 1
+    return w[i:]
+
+
 def _bracketed(line):
     """True when the line holds a parenthesis: its end word is then not
     plain (the engine reads "nature (I welcome the boon)" as ending on
@@ -324,14 +347,17 @@ def _pairable_from(by_key, relation):
 
 
 def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
-               min_files=MIN_FILES):
+               min_files=MIN_FILES, spread=False, unlike_spelling=False):
     """-> [(line, line), ...]: n pairs of readable sung lines from two
     different files whose last words differ and share an end key
     (`end_key`, "rhyme" or "assonance").
 
     The first line of a pair is drawn like `draw` (a file first, then a
     line); its partner from a file drawn among the other files holding a
-    line with the same key. Raises `PoolTooSmall` when fewer than
+    line with the same key, or, with `spread`, from a partner word drawn
+    evenly among the distinct words that qualify (so common pairings are
+    not favoured). With `unlike_spelling` the partner's last word differs
+    in its `spelled_end` too. Raises `PoolTooSmall` when fewer than
     `min_files` files hold a line that has a partner."""
     if relation not in ("rhyme", "assonance"):
         raise ValueError(f"no relation {relation!r}")
@@ -353,10 +379,27 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
         name = order.pop()
         line = rng.choice(usable[name])
         k, mine = end_key(line, relation), _ident(line, relation)
-        partners = {f: [l for l in ls if _ident(l, relation) != mine]
+        mine_end = spelled_end(_last_word(line))
+        partners = {f: [l for l in ls if _ident(l, relation) != mine and (
+                        not unlike_spelling
+                        or spelled_end(_last_word(l)) != mine_end)]
                     for f, ls in by_key[k].items() if f != name}
         partners = {f: ls for f, ls in partners.items() if ls}
         if not partners:
+            continue
+        if spread:
+            # The partner's last word first, evenly over the distinct words
+            # that qualify, then a file holding it, then a line: a common
+            # pairing is no likelier than a rare one. (Drawn file first, a
+            # partner leans to the commonest words, which the engine's
+            # MODAL_RHYME ban exists to refuse.)
+            by_word = {}
+            for f, ls in partners.items():
+                for l in ls:
+                    by_word.setdefault(_last_word(l), {}).setdefault(f, []).append(l)
+            files_of = by_word[rng.choice(sorted(by_word))]
+            other = rng.choice(sorted(files_of))
+            out.append((line, rng.choice(files_of[other])))
             continue
         other = rng.choice(sorted(partners))
         out.append((line, rng.choice(partners[other])))
@@ -434,7 +477,7 @@ def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
 
 
 def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
-                    min_files=MIN_FILES):
+                    min_files=MIN_FILES, spread=False, unlike_spelling=False):
     """-> [(word, word), ...]: n pairs of different words, each the last word
     of a sung line, from two different files. Under "rhyme" or "assonance"
     the two share that end key (`end_key`); under "none" they share neither
@@ -475,11 +518,16 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
                 out.append((w, rng.choice(ws)))
             continue
         partners = {f: [x for x in ws if x != w and (
-                        relation != "rhyme" or onset(x) != onset(w))]
+                        relation != "rhyme" or onset(x) != onset(w)) and (
+                        not unlike_spelling or spelled_end(x) != spelled_end(w))]
                     for f, ws in by_key[_word_key(w, relation)].items()
                     if f != name}
         partners = {f: ws for f, ws in partners.items() if ws}
         if not partners:
+            continue
+        if spread:
+            words = sorted({x for ws in partners.values() for x in ws})
+            out.append((w, rng.choice(words)))
             continue
         other = rng.choice(sorted(partners))
         out.append((w, rng.choice(partners[other])))
@@ -564,6 +612,8 @@ def main(argv=None):
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
     ap.add_argument("--word-list", action="store_true")
     ap.add_argument("--word-pairs", choices=("rhyme", "assonance", "none"))
+    ap.add_argument("--spread", action="store_true")
+    ap.add_argument("--unlike-spelling", action="store_true")
     ap.add_argument("--nonwords", type=int, default=0)
     a = ap.parse_args(argv)
     where = filter_from(a.words, a.max_chars, a.letters, a.readable,
@@ -572,12 +622,16 @@ def main(argv=None):
     out = {"seed": s, "tag": a.tag}
     if a.word_pairs:
         out["word_pairs"] = [list(p) for p in
-                             draw_word_pairs(a.n, a.tag, a.word_pairs, where, s)]
+                             draw_word_pairs(a.n, a.tag, a.word_pairs, where, s,
+                                             spread=a.spread,
+                                             unlike_spelling=a.unlike_spelling)]
     elif a.word_list:
         out["words"] = draw_words(a.n, a.tag, where, s)
     elif a.pairs:
         out["pairs"] = [list(p) for p in
-                        draw_pairs(a.n, a.tag, a.pairs, where, s)]
+                        draw_pairs(a.n, a.tag, a.pairs, where, s,
+                                   spread=a.spread,
+                                   unlike_spelling=a.unlike_spelling)]
     else:
         p = pool(where)
         out.update(pool_files=len(p), pool_lines=sum(map(len, p.values())),

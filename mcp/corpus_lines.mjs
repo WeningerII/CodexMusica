@@ -17,6 +17,10 @@ const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py',
 //    word_pairs: [[word, word]]                      (`wordPairs`: 'rhyme' | 'assonance' | 'none') }
 // `words` and `syllables` are 'MIN-MAX' spans (a word count, a syllable count).
 // `plain` keeps lines with no dash or double quote, for a line sent to a real grade.
+// `spread` draws a pair's partner word evenly among the words that qualify, so a
+// common pairing (which the engine's MODAL_RHYME ban refuses) is not favoured;
+// `unlikeSpelling` keeps partners whose last words are spelled differently from the
+// rime on ("trap"/"flap" share "ap", which the HOMEOTELEUTON ban refuses).
 export function drawLines({
   n,
   tag,
@@ -30,6 +34,8 @@ export function drawLines({
   pairs,
   wordList = false,
   wordPairs,
+  spread = false,
+  unlikeSpelling = false,
   nonwords = 0,
 }) {
   const args = ['-B', SCRIPT, `--n=${n}`, `--tag=${tag}`, `--nonwords=${nonwords}`];
@@ -43,6 +49,8 @@ export function drawLines({
   if (pairs) args.push(`--pairs=${pairs}`);
   if (wordList) args.push('--word-list');
   if (wordPairs) args.push(`--word-pairs=${wordPairs}`);
+  if (spread) args.push('--spread');
+  if (unlikeSpelling) args.push('--unlike-spelling');
   return JSON.parse(execFileSync('python3', args, { encoding: 'utf8' }));
 }
 

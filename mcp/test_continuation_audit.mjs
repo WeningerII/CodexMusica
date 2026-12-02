@@ -56,12 +56,11 @@ function verdict(result) {
 // loop briefs L2 first and L3 after it. `accepted`: a sung line ending on a
 // rhyme of L1's word that the engine accepts for L2. A drawn rhyme pair gives
 // both: L1 is the first line's last word and the answer is its partner. The
-// engine refuses a same-spelled ending (HOMEOTELEUTON) and the commonest
-// partner (MODAL_RHYME, doctrine 9), so a pair whose words end in the same
-// three letters is skipped, and of the rest the first the engine accepts is
-// used: about 1 in 3 is, so 20 candidates all failing is about 1 draw in
-// 2,500. This file reads what the tool does with an accepted answer, not
-// the bans.
+// engine refuses a same-spelled ending (HOMEOTELEUTON) and a common partner
+// (MODAL_RHYME, doctrine 9), so the partner is drawn evenly over the words
+// that rhyme (not leaning to the common ones) and spelled unlike the first
+// from the rime on, and of those the first the engine accepts is used. This
+// file reads what the tool does with an accepted answer, not the bans.
 const lastWord = (line) => (line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || ['']).at(-1).toLowerCase();
 const verdictOrNull = (result) => {
   if (result.isError) return null;
@@ -81,6 +80,8 @@ const RHYMED = drawLines({
   pairs: 'rhyme',
   words: '4-9',
   plain: true,
+  spread: true,
+  unlikeSpelling: true,
 });
 const SEED = `corpus draw seed ${RHYMED.seed}`;
 const FILLERS = drawLines({
@@ -98,9 +99,7 @@ const SINGLE_BASE = {
 };
 async function chooseSingle() {
   const c = await connect();
-  const pairs = RHYMED.pairs
-    .filter(([a, b]) => lastWord(a).slice(-3) !== lastWord(b).slice(-3))
-    .slice(0, 20);
+  const pairs = RHYMED.pairs.slice(0, 20);
   for (let i = 0; i < pairs.length; i++) {
     BRIEFS.resetForTests();
     const [lead, partner] = pairs[i];
@@ -384,9 +383,9 @@ test('F01/F03: accepted batch progress keeps authoritative counters; malformed r
     pairs: 'rhyme',
     words: '4-9',
     plain: true,
-  })
-    .pairs.filter(([a, b]) => lastWord(a).slice(-3) !== lastWord(b).slice(-3))
-    .slice(0, 12);
+    spread: true,
+    unlikeSpelling: true,
+  }).pairs.slice(0, 12);
   const rest = drawLines({
     n: 7 * pairs.length,
     tag: 'continuation-audit/batch-lines',

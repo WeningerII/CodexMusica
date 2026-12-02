@@ -1680,6 +1680,25 @@ def test_drawn_pairs_share_their_ending():
     check("the same seed and tag draw the same pairs",
           CL.draw_pairs(3, "same", "rhyme", seed_value=4)
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
+    # `spread` and `unlike_spelling` (a pair the engine's bans let through
+    # more often): still rhymes by the dictionary, and the two last words
+    # differ in their spelled rime ("trap" / "flap" share "ap").
+    bad, partners = [], collections.Counter()
+    for s in range(60):
+        for a, b in CL.draw_pairs(5, "spread-check", "rhyme", seed_value=s,
+                                  spread=True, unlike_spelling=True):
+            wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+            partners[wb] += 1
+            if (tail(wa, False) != tail(wb, False)
+                    or before_stress(wa) == before_stress(wb)
+                    or CL.spelled_end(wa) == CL.spelled_end(wb)):
+                bad.append((s, a, b))
+    check("spread, unlike-spelled rhyme pairs still rhyme, differ in onset "
+          "and differ in their spelled rime", not bad, str(bad[:3]))
+    check("the spelled rime reads the letters from the last vowel group",
+          [CL.spelled_end(w) for w in ("trap", "flap", "mouse", "matte",
+                                       "cat", "fly", "there")]
+          == ["ap", "ap", "ouse", "atte", "at", "y", "ere"])
     # REGRESSION (Andrej's review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
