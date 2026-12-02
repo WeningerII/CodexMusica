@@ -624,9 +624,15 @@ test('F07: uncertified results retain their exit code and actionable coverage re
   // and L1 is the unresolved line. The lines are a drawn pair sharing their
   // vowels; a pair is drawn only from lines whose every word has a reading,
   // so the non-word is the draft's one unread word and L1 its one open line.
+  //
+  // A flag outranks an unjudged check (exit 3 over exit 2), and two flags
+  // read only the share of the pair's own words (FUNCTION_WORD_HEAVY,
+  // LEXICAL_MONOTONY). A pair carrying only those is passed over, after its
+  // open line and its uncertified coverage are checked; any other flag fails.
+  const WORD_SHARE = new Set(['FUNCTION_WORD_HEAVY', 'LEXICAL_MONOTONY']);
   const c = await connect();
   const drawn = drawLines({
-    n: 1,
+    n: 8,
     tag: 'continuation-audit/unread',
     pairs: 'assonance',
     words: '4-8',
@@ -634,21 +640,29 @@ test('F07: uncertified results retain their exit code and actionable coverage re
     nonwords: 1,
   });
   const withLast = (line, word) => line.replace(/[A-Za-z']+([^A-Za-z']*)$/, `${word}$1`);
-  const [lead, partner] = drawn.pairs[0];
-  const first = verdict(
-    await call(c, {
-      draft: [withLast(lead, drawn.nonwords[0]), partner],
-      scheme: 'AA',
-      relation: 'class:ASSONANCE',
-      writer: 'interview',
-      attempts: 0,
-      backtrack: 0,
-      max_rounds: 1,
-    })
-  );
+  let first = null;
+  for (const [index, [lead, partner]] of drawn.pairs.entries()) {
+    const v = verdict(
+      await call(c, {
+        draft: [withLast(lead, drawn.nonwords[0]), partner],
+        scheme: 'AA',
+        relation: 'class:ASSONANCE',
+        writer: 'interview',
+        attempts: 0,
+        backtrack: 0,
+        max_rounds: 1,
+      })
+    );
+    assert.deepEqual(v.loop_unresolved_lines, [1], `${SEED} pair ${index}`);
+    assert.equal(v.certified, false, `${SEED} pair ${index}`);
+    const flags = (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
+    if (flags.length > 0 && flags.every((code) => WORD_SHARE.has(code))) continue;
+    first = v;
+    break;
+  }
+  assert(first, `every drawn pair carried a word-share flag (${SEED})`);
   assert.equal(first.exit_code, 2);
   assert.equal(first.status, 'uncertified');
-  assert.deepEqual(first.loop_unresolved_lines, [1], SEED);
   const next = await call(c, { run_id: first.run_id, run_revision: first.run_revision });
   assert.equal(next.isError, true);
   const message = next.content.map((x) => x.text || '').join('\n');
