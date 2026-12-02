@@ -79,7 +79,10 @@ const PLACED_RIMES = new Set(['AE1 T', 'AO1 G', 'AH1 N', 'UW1 N', 'IH1 G', 'AA1 
 const rimeOf = (phones) => {
   const p = phones.split(' ');
   const at = p.findLastIndex((ph) => /[12]$/.test(ph));
-  return p.slice(at < 0 ? 0 : at).join(' ').replace(/2/g, '1');
+  return p
+    .slice(at < 0 ? 0 : at)
+    .join(' ')
+    .replace(/2/g, '1');
 };
 const FILLER_DRAW = drawLines({ n: 16, tag: 'brief-gate/filler', keyed: true, letters: true });
 const FILLER = [];
