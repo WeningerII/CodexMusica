@@ -1214,9 +1214,11 @@ test('the first plan is compared, not the one before; a melody is never printed 
   ]);
   assert.equal(lineage.plans_recorded, 3);
   // The melody's own text, not a bare '60': a bare '60' also turns up inside
-  // plan hashes (64 hex digits), which then depend on the drawn title.
+  // plan hashes (64 hex digits), which then depend on the drawn title. Not a
+  // bare 'notes' either, which a drawn title can hold; a title holds no double
+  // quote, so '"notes' is the melody's key, printed as an object or a string.
   const printed = JSON.stringify(lineage);
-  for (const melodyText of ['notes', '60,62', '60,64'])
+  for (const melodyText of ['"notes', '60,62', '60,64'])
     assert.ok(!printed.includes(melodyText), `no melody text in the lineage (${melodyText})`);
 });
 

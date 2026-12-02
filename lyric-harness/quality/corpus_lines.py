@@ -254,14 +254,14 @@ def onset(word):
     """-> the consonant just before the word's stressed vowel ("" when the
     vowel starts the word or follows a vowel), or None for a word with no
     reading. Two words that rhyme with the SAME onset are an identical
-    rhyme ("light" / "delight"), which a perfect rhyme is not.
+    rhyme (L AY1 T with D IH0 L AY1 T), which a perfect rhyme is not.
 
     STRICTER THAN THE ENGINE, ON PURPOSE. The engine's identity test
     (RIME_RICHE) compares the whole consonant cluster before the stressed
     vowel; this compares only its last phone. So a pair the engine calls a
     plain rhyme is dropped here when the clusters differ only before that
-    phone ("stray" / "tray", "retain" / "stain"): a pair is lost, never a
-    wrong one admitted, since equal clusters end on equal phones. Do not
+    phone (S T R EY1 with T R EY1): a pair is lost, never a wrong one
+    admitted, since equal clusters end on equal phones. Do not
     loosen it toward the whole cluster without asking the engine."""
     phones = cmudict().get(word)
     if not phones:
@@ -278,8 +278,9 @@ _VOWEL_LETTERS = "aeiouy"
 
 def spelled_end(word):
     """-> the word's spelled rime: its letters from the start of the last
-    vowel-letter group to the end, a final silent e looked past ("trap" ->
-    "ap", "mouse" -> "ouse", "matte" -> "atte", "fly" -> "y"). Two rhyme
+    vowel-letter group to the end, a final silent e looked past (C stands
+    for consonant letters: CaC -> aC, CouCe -> ouCe, CaCe -> aCe, Cy -> y).
+    Two rhyme
     words with the same spelled rime are a same-spelled ending, which the
     engine bans (HOMEOTELEUTON); this is the letters' own reading, not the
     engine's."""

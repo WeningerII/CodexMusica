@@ -1698,7 +1698,8 @@ def test_drawn_pairs_share_their_ending():
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
     # `spread` and `unlike_spelling` (a pair the engine's bans let through
     # more often): still rhymes by the dictionary, and the two last words
-    # differ in their spelled rime ("trap" / "flap" share "ap").
+    # differ in their spelled rime (two words ending in the letters -ap
+    # share one).
     bad, partners = [], collections.Counter()
     for s in range(60):
         for a, b in CL.draw_pairs(5, "spread-check", "rhyme", seed_value=s,
@@ -1711,11 +1712,18 @@ def test_drawn_pairs_share_their_ending():
                 bad.append((s, a, b))
     check("spread, unlike-spelled rhyme pairs still rhyme, differ in onset "
           "and differ in their spelled rime", not bad, str(bad[:3]))
-    check("the spelled rime reads the letters from the last vowel group",
-          [CL.spelled_end(w) for w in ("trap", "flap", "mouse", "matte",
-                                       "cat", "fly", "there")]
-          == ["ap", "ap", "ouse", "atte", "at", "y", "ere"])
-    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # The spelled rime on made-up words: drawn consonant runs around set
+    # vowel letters, so no typed word is needed.
+    c1, c2 = (CL.nonword(f"spelled-check/{i}", seed_value=6, length=3)
+              for i in range(2))
+    cases = {f"{c1}a{c2}": f"a{c2}", f"{c1}ou{c2}e": f"ou{c2}e",
+             f"{c1}a{c2}e": f"a{c2}e", f"{c1}y": "y",
+             f"{c1}e{c2}e": f"e{c2}e", f"{c1}ea{c2}": f"ea{c2}"}
+    check("the spelled rime reads the letters from the last vowel group, "
+          "past a silent final e",
+          {w: CL.spelled_end(w) for w in cases} == cases,
+          str({w: CL.spelled_end(w) for w in cases}))
+    # REGRESSION (found in review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
     # cannot make two different words. Both looped forever; both are refused.
@@ -1809,7 +1817,7 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
               f"ending lines in two different files, whose phones "
               f"{'differ' if relation == 'none' else 'match'}",
               not bad, str(bad[:3]))
-    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # REGRESSION (found in review of #947): "mm" and "sh" end sung lines and
     # have no vowel in the dictionary, so no end key. They were drawn: seed
     # 3538 paired them as a rhyme, and under "none" seed 128 raised a
     # TypeError reading their key. A drawn word always has an end key.
