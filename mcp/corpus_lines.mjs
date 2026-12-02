@@ -21,7 +21,7 @@ const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py',
 // common pairing (which the engine's MODAL_RHYME ban refuses) is not favoured;
 // `unlikeSpelling` keeps partners whose last words are spelled differently from the
 // rime on ("trap"/"flap" share "ap", which the HOMEOTELEUTON ban refuses).
-export function drawLines({
+function argsOf({
   n,
   tag,
   seed,
@@ -38,7 +38,7 @@ export function drawLines({
   unlikeSpelling = false,
   nonwords = 0,
 }) {
-  const args = ['-B', SCRIPT, `--n=${n}`, `--tag=${tag}`, `--nonwords=${nonwords}`];
+  const args = [`--n=${n}`, `--tag=${tag}`, `--nonwords=${nonwords}`];
   if (seed !== undefined) args.push(`--seed=${seed}`);
   if (words !== undefined) args.push(`--words=${words}`);
   if (syllables !== undefined) args.push(`--syllables=${syllables}`);
@@ -51,7 +51,27 @@ export function drawLines({
   if (wordPairs) args.push(`--word-pairs=${wordPairs}`);
   if (spread) args.push('--spread');
   if (unlikeSpelling) args.push('--unlike-spelling');
-  return JSON.parse(execFileSync('python3', args, { encoding: 'utf8' }));
+  return args;
+}
+
+export function drawLines(options) {
+  return JSON.parse(
+    execFileSync('python3', ['-B', SCRIPT, ...argsOf(options)], { encoding: 'utf8' })
+  );
+}
+
+// Several draws in one Python start, so the collection and the dictionary load
+// once: `{ name: options, ... }` -> `{ name: result, ... }`, each result the
+// same object `drawLines(options)` returns (every draw keeps its own seed and tag).
+export function drawBatch(specs) {
+  const names = Object.keys(specs);
+  const results = JSON.parse(
+    execFileSync('python3', ['-B', SCRIPT, '--batch'], {
+      encoding: 'utf8',
+      input: JSON.stringify(names.map((k) => argsOf(specs[k]))),
+    })
+  );
+  return Object.fromEntries(names.map((k, i) => [k, results[i]]));
 }
 
 // -> [line, ...]
