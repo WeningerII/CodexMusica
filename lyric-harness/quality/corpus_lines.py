@@ -35,7 +35,7 @@ COMMAND LINE (for the connector's JavaScript tests, so there is one
 implementation and one random generator):
     python3 quality/corpus_lines.py --n=3 --tag=NAME [--seed=S]
         [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
-        [--letters] [--readable]
+        [--letters] [--plain] [--readable]
         [--pairs=rhyme|assonance | --word-list
          | --word-pairs=rhyme|assonance|none] [--nonwords=K]
 prints one JSON object: seed, tag, and the drawn lines (with the pool's
@@ -69,6 +69,11 @@ DEFAULT_SEED = 20261201
 MIN_FILES = 50
 #: A line made only of letters, spaces and ordinary punctuation (`--letters`).
 _PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?'\"-]*")
+#: The same with no dash or double quote (`--plain`): a line the reader's two
+#: token numberings read alike, for a test that sends it to a real grade
+#: ("perplexed--" is one token under one numbering and two under the other,
+#: and the grade refuses to guess).
+_STRICT = re.compile(r"[A-Za-z][A-Za-z ,.;:!?']*")
 
 
 class PoolTooSmall(ValueError):
@@ -117,8 +122,9 @@ def pool(where=None):
 
 
 def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
-    """-> [{"line": ..., "file": ..., "last_word": ...}, ...]: n sung
-    lines, each with its last word as `words_of` reads it.
+    """-> [{"line": ..., "file": ..., "last_word": ..., "last_phones": ...},
+    ...]: n sung lines, each with its last word as `words_of` reads it and
+    that word's first dictionary reading ("" when it has none).
 
     A file is drawn first (without replacement while files last), then a
     line in it, from the pool `where` keeps; raises `PoolTooSmall` when that
@@ -141,8 +147,9 @@ def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
     for name in picked:
         line = rng.choice(lines_of[name])
         ws = words_of(line)
-        out.append({"line": line, "file": name,
-                    "last_word": ws[-1] if ws else ""})
+        last = ws[-1] if ws else ""
+        out.append({"line": line, "file": name, "last_word": last,
+                    "last_phones": " ".join(cmudict().get(last, ()))})
     return out
 
 
@@ -473,14 +480,14 @@ def _span(text):
 
 
 def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
-                syllable_span=None):
+                syllable_span=None, plain=False):
     """-> a `where` built from the command-line filters, or None.
     `syllable_span` ("MIN-MAX") counts syllables by `syllables`, so it also
     keeps only text the dictionary reads."""
     lo, hi = _span(words)
     slo, shi = _span(syllable_span)
     if (lo is None and slo is None and max_chars is None and not letters
-            and not is_readable):
+            and not is_readable and not plain):
         return None
 
     def where(line):
@@ -492,6 +499,7 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
         return ((lo is None or lo <= n <= hi)
                 and (max_chars is None or len(line) <= max_chars)
                 and (not letters or _PLAIN.fullmatch(line) is not None)
+                and (not plain or _STRICT.fullmatch(line) is not None)
                 and (not is_readable or readable(line)))
     return where
 
@@ -505,6 +513,7 @@ def main(argv=None):
     ap.add_argument("--max-chars", type=int)
     ap.add_argument("--letters", action="store_true")
     ap.add_argument("--readable", action="store_true")
+    ap.add_argument("--plain", action="store_true")
     ap.add_argument("--syllables")
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
     ap.add_argument("--word-list", action="store_true")
@@ -512,7 +521,7 @@ def main(argv=None):
     ap.add_argument("--nonwords", type=int, default=0)
     a = ap.parse_args(argv)
     where = filter_from(a.words, a.max_chars, a.letters, a.readable,
-                        a.syllables)
+                        a.syllables, a.plain)
     s = seed() if a.seed is None else a.seed
     out = {"seed": s, "tag": a.tag}
     if a.word_pairs:

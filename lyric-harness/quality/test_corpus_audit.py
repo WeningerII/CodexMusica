@@ -1567,6 +1567,17 @@ def test_drawn_lines_come_from_the_whole_collection():
     check("the file with the most lines is drawn no more often than any "
           "other (a per-line draw would give it about 195 of 3,000)",
           hits[biggest] <= 12, f"{biggest} drawn {hits[biggest]} times")
+    plain = CL.draw(200, "plain", where=CL.filter_from(plain=True), seed_value=5)
+    check("a plain draw holds no dash or double quote, the marks the two "
+          "token numberings read differently",
+          all("-" not in d["line"] and '"' not in d["line"] for d in plain),
+          str([d["line"] for d in plain if "-" in d["line"] or '"' in d["line"]][:3]))
+    sample = CL.draw(50, "last-word", seed_value=5)
+    check("each drawn line names its last word and that word's first reading",
+          all(d["last_word"] == (CL.words_of(d["line"]) or [""])[-1]
+              and d["last_phones"] == " ".join(
+                  CL.cmudict().get(d["last_word"], ()))
+              for d in sample), str(sample[:2]))
     check("the same seed and tag draw the same lines",
           CL.lines(5, "same", seed_value=7) == CL.lines(5, "same", seed_value=7))
     check("another tag draws other lines",

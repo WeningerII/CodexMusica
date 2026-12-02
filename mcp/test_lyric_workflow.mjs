@@ -20,6 +20,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { connectConnector } from './client.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const fresh = () => ({
@@ -34,7 +35,33 @@ const fresh = () => ({
 const SWEEP_BASE = { seed_from: 10, count: 10, want: ['lines<=30'] };
 const sweepArgs = stated(SWEEP_BASE);
 const planArgs = { seed: 16, wants: ['lines<=30'] };
-const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
+// Every line and word here is drawn by seed from the real song collection
+// (the owner's rule, 1 Dec 2026: no typed writing in tests): the draft, two
+// other drafts that differ from it, a line for a carried artifact, and a
+// title. The screen words are the draft's own last words; the pinned reading
+// is the first line's last word, at its own position, with its dictionary
+// phones.
+const DRAWN = drawLines({
+  n: 7,
+  tag: 'lyric-workflow/draft',
+  words: '4-8',
+  letters: true,
+  readable: true,
+});
+const [d0, d1, x0, x1, y0, y1, carried] = DRAWN.lines;
+const draft = [d0.line, d1.line];
+const DIFFERENT = [x0.line, x1.line];
+const NEW_DRAFT = [y0.line, y1.line];
+const CARRIED = carried.line;
+const SCREEN_WORDS = [d0.last_word, d1.last_word];
+const PINNED = {
+  token: d0.line.trim().split(/\s+/).length,
+  word: d0.last_word,
+  phones: d0.last_phones.split(' '),
+};
+const TITLE = drawLines({ n: 1, tag: 'lyric-workflow/title', words: '2-4', letters: true })
+  .lines[0].line.replace(/[^A-Za-z' ]/g, '')
+  .trim();
 function planReceipt(seed = 16) {
   const request = {
     seed,
@@ -99,7 +126,7 @@ function preplan(t) {
 }
 // The word-check follows the plan, and its receipt is recorded for that plan.
 const screened = (t) =>
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 0 });
+  recordCreation(t, 'lyric_screen', { words: [...SCREEN_WORDS] }, { exit_code: 0 });
 function planned(t) {
   preplan(t);
   const p = canonical();
@@ -182,7 +209,7 @@ test('grade receipt binds the exact canonical plan and exact draft', () => {
   const p = planned(t);
   assert.ok(t.workflow.plan);
   assert.match(creationRefusal(t, 'lyric_revise', { seed: 16, draft }), /CREATION_GRADE/);
-  recordCreation(t, 'lyric_grade', { seed: 16, draft }, gradeReceipt(p, ['different', 'draft']));
+  recordCreation(t, 'lyric_grade', { seed: 16, draft }, gradeReceipt(p, DIFFERENT));
   assert.match(creationRefusal(t, 'lyric_revise', { seed: 16, draft }), /CREATION_GRADE/);
   recordCreation(t, 'lyric_grade', { seed: 16, draft }, { ...gradeReceipt(p), plan_sha256: 'old' });
   assert.equal(t.workflow.grade, null);
@@ -197,7 +224,7 @@ test('grade receipt binds the exact canonical plan and exact draft', () => {
     /wants differs/
   );
   assert.match(
-    creationRefusal(t, 'lyric_revise', { seed: 16, draft: ['new', 'draft'] }),
+    creationRefusal(t, 'lyric_revise', { seed: 16, draft: NEW_DRAFT }),
     /CREATION_GRADE/
   );
   recordCreation(t, 'lyric_revise', { seed: 16, draft }, { exit_code: 0 });
@@ -399,8 +426,8 @@ test('actual kitchen driver exports the explicit original envelope without resum
       run_revision: 7,
     };
     const liveArtifact = {
-      text: 'Current accepted lyrics',
-      final_draft: ['Current accepted lyrics'],
+      text: CARRIED,
+      final_draft: [CARRIED],
       certified: false,
     };
     globalThis.fetch = async () =>
@@ -552,7 +579,7 @@ test('actual driver qualifies only successful sweep-program-plan-screen-exact-gr
   const actions = [
     fc('lyric_sweep', sweepArgs),
     fc('lyric_plan', planArgs),
-    fc('lyric_screen', { words: ['stove', 'coat'] }),
+    fc('lyric_screen', { words: [...SCREEN_WORDS] }),
     fc('lyric_grade', { seed: 16, draft }),
     fc('lyric_revise', { seed: 16, draft }),
   ];
@@ -601,9 +628,9 @@ test('grade receipt binds pronunciation, fallback and voices; omitted readings a
   const pronunciations = [
     {
       line: draft[0],
-      token: 2,
-      word: 'kettle',
-      phones: ['K', 'EH1', 'T', 'AH0', 'L'],
+      token: PINNED.token,
+      word: PINNED.word,
+      phones: [...PINNED.phones],
       basis: 'dictionary',
       source: 'writer: test reading',
     },
@@ -624,8 +651,8 @@ test('grade receipt binds pronunciation, fallback and voices; omitted readings a
       creationRefusal(t, 'lyric_revise', { seed: 16, draft, ...changed }),
       /CREATION_GRADE/
     );
-  args.pronunciations[0].phones[0] = 'Z';
-  assert.equal(t.workflow.grade.readings.pronunciations[0].phones[0], 'K');
+  args.pronunciations[0].phones[0] = PINNED.phones[0] === 'Z' ? 'K' : 'Z';
+  assert.equal(t.workflow.grade.readings.pronunciations[0].phones[0], PINNED.phones[0]);
 });
 
 test('creation carries melody and refuses a changed tune', () => {
@@ -714,9 +741,9 @@ test('grade receipt accepts its exact normalized reading alias without accepting
   const original = [
     {
       line: draft[0],
-      token: 2,
-      word: 'kettle',
-      phones: ['K', 'EH1', 'T', 'AH0', 'L'],
+      token: PINNED.token,
+      word: PINNED.word,
+      phones: [...PINNED.phones],
       basis: 'dictionary',
       source: 'writer: test',
       numbering: 'v1',
@@ -839,7 +866,7 @@ test('the grade-receipt verdict predicate holds exactly when a grade receipt is 
   }
   // The session half stays recordCreation's: a qualifying verdict for
   // another draft writes no receipt.
-  const other = gradeReceipt(p, ['different', 'draft'], { code: 0 });
+  const other = gradeReceipt(p, DIFFERENT, { code: 0 });
   assert.equal(gradeVerdictQualifies(other), true);
   recordCreation(t, 'lyric_grade', { seed: 16, draft }, other);
   assert.equal(t.workflow.grade, null);
@@ -931,9 +958,9 @@ test('a contradicted plan declaration names the recorded value, and leaving it o
   const pronunciations = [
     {
       line: draft[0],
-      token: 2,
-      word: 'kettle',
-      phones: ['K', 'EH1', 'T', 'AH0', 'L'],
+      token: PINNED.token,
+      word: PINNED.word,
+      phones: [...PINNED.phones],
       basis: 'dictionary',
       source: 'writer: test',
     },
@@ -998,7 +1025,7 @@ const FIRST = {
     form: returningForm,
     lines: 2,
     relation: 'class:RHYME',
-    title: 'Salt and Rain',
+    title: TITLE,
   },
   receipt: () =>
     lineagePlan(16, {
@@ -1006,7 +1033,7 @@ const FIRST = {
         form: returningForm,
         lines: 2,
         relation: 'class:RHYME',
-        title: 'Salt and Rain',
+        title: TITLE,
       },
       plan: {
         relations: { A: 'class:RHYME', B: 'class:RHYME' },
@@ -1045,7 +1072,7 @@ test('a replaced plan carries what the first plan asked and this one does not (#
     { field: 'form', first: returningForm, now: DEFAULT_FORM },
     { field: 'lines', first: 2, now: null },
     { field: 'relation', first: 'class:RHYME', now: null },
-    { field: 'title', first: 'Salt and Rain', now: null },
+    { field: 'title', first: TITLE, now: null },
   ]);
   assert.deepEqual(lineage.drawn_changes, [
     { what: 'relation_types', first: ['class:RHYME'], now: ['schema:consonance'] },
@@ -1057,7 +1084,7 @@ test('a replaced plan carries what the first plan asked and this one does not (#
     lineage.note,
     'PLAN REPLACED: this is not the first plan this session recorded (that was seed 16). ' +
       `It was declared differently — form ${returningForm} → ${DEFAULT_FORM}; lines 2 → none; ` +
-      'relation class:RHYME → none; title Salt and Rain → none. ' +
+      `relation class:RHYME → none; title ${TITLE} → none. ` +
       'The planner bound a different shape — relation_types ["class:RHYME"] → ["schema:consonance"]; ' +
       'bound_groups 2 → 1; returns 1 → 0; hook yes → no. ' +
       'A grade or revise under this plan answers for this plan only: it does not show that what ' +
@@ -1068,7 +1095,7 @@ test('a replaced plan carries what the first plan asked and this one does not (#
 test('the lineage rides the verdict of a plan, grade and revise, and nothing else (#676)', () => {
   const t = fresh();
   plannedTwice(t);
-  const song = { type: 'text', text: 'My kettle whistles by the stove' };
+  const song = { type: 'text', text: draft[0] };
   const verdict = { type: 'text', text: JSON.stringify({ exit_code: 0, certified: true }) };
   for (const name of ['lyric_plan', 'lyric_grade', 'lyric_revise']) {
     const out = withPlanLineage(t, name, { content: [song, verdict] });
@@ -1164,8 +1191,8 @@ test('the first plan is compared, not the one before; a melody is never printed 
   recordCreation(
     t,
     'lyric_plan',
-    { seed: 1, melody: tune, title: 'Salt and Rain' },
-    withTune(1, tune, { title: 'Salt and Rain' })
+    { seed: 1, melody: tune, title: TITLE },
+    withTune(1, tune, { title: TITLE })
   );
   screened(t);
   // Step 1 drops the title; step 2 changes the tune. Each step alone is one
@@ -1182,11 +1209,15 @@ test('the first plan is compared, not the one before; a melody is never printed 
   recordCreation(t, 'lyric_plan', { seed: 2, melody: other }, withTune(2, other));
   const lineage = planLineage(t);
   assert.deepEqual(lineage.declared_changes, [
-    { field: 'title', first: 'Salt and Rain', now: null },
+    { field: 'title', first: TITLE, now: null },
     { field: 'melody', first: 'declared', now: 'declared (a different melody)' },
   ]);
   assert.equal(lineage.plans_recorded, 3);
-  assert.ok(!JSON.stringify(lineage).includes('60'), 'no melody text in the lineage');
+  // The melody's own text, not a bare '60': a bare '60' also turns up inside
+  // plan hashes (64 hex digits), which then depend on the drawn title.
+  const printed = JSON.stringify(lineage);
+  for (const melodyText of ['notes', '60,62', '60,64'])
+    assert.ok(!printed.includes(melodyText), `no melody text in the lineage (${melodyText})`);
 });
 
 test('a session saved before the record was kept takes the plan it holds as its first (#676)', () => {
