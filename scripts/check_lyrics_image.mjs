@@ -101,6 +101,7 @@ if (
     const name = `lyrics-${label}-${suffix}`;
     containers.push(name);
     console.log(`Production image: ${label} (Node 22, network disabled, 2 GiB limit)`);
+    const started = performance.now();
     await docker(
       [
         'run',
@@ -116,6 +117,9 @@ if (
       ],
       { timeoutMs }
     );
+    // Each run's wall, against its limit, so a limit can be set from the log.
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    console.log(`Production image: ${label} took ${seconds} s of ${timeoutMs / 1000} s`);
   };
 
   // Runs inside the actual service container. Only localhost is reachable.
@@ -172,10 +176,10 @@ if (
     // and release_assets.py --check refuses one anywhere under
     // /app/lyric-harness, so the checkout's songs are mounted read-only
     // outside it and named to the drawing tool (mcp/corpus_lines.mjs).
-    // Choosing the drawn lines on the real engine costs time: timed back to
-    // back on one CPU, the typed version took 31 and 34 s and the drawn one
-    // 78 and 83 s, so the typed version's 88 s in the image becomes about
-    // 220 s. The limit is 1.5 times that. ~~210_000~~ for the typed version.
+    // Choosing the drawn lines on the real engine costs time. In the image the
+    // run took 148.9 s (job 143438616852, PR #957's head), against 88 s for
+    // the typed version; the limit is more than twice that. ~~210_000~~ for
+    // the typed version. Each run prints its own time against its limit.
     const songs = path.join(root, 'lyric-harness', 'corpus', 'song');
     await access(songs);
     if (songs.includes(','))

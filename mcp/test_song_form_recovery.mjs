@@ -3,6 +3,51 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
+import { readFileSync } from 'node:fs';
+import { drawLines } from './corpus_lines.mjs';
+
+// The two words the dictionary-variant test measures are drawn by seed from
+// the song collection (the owner's rule, 1 Dec 2026: no typed writing in
+// tests), from the last words of sung lines. Their dictionary entries decide
+// which: the first drawn word listed with two syllables in one reading and
+// another count in another, and the first listed with two syllables in every
+// reading, stressed differently. The rest are passed over, and the count of
+// them is printed.
+const DICT = new Map();
+for (const row of readFileSync(
+  new URL('../lyric-harness/cmudict.dict', import.meta.url),
+  'utf8'
+).split('\n')) {
+  const [head, ...phones] = row.split(' ');
+  if (!head || !phones.length) continue;
+  const word = head.replace(/\(\d+\)$/, '');
+  if (!DICT.has(word)) DICT.set(word, []);
+  DICT.get(word).push(
+    phones
+      .filter((ph) => /\d$/.test(ph))
+      .map((ph) => ph.slice(-1))
+      .join('')
+  );
+}
+const DRAWN_WORDS = drawLines({
+  n: 1000,
+  tag: 'song-form-recovery/words',
+  letters: true,
+}).lines.map((d) => d.last_word);
+const readings = (word) => DICT.get(word) || [];
+const VARIABLE = DRAWN_WORDS.find((w) => {
+  const counts = new Set(readings(w).map((r) => r.length));
+  return counts.has(2) && counts.size > 1;
+});
+const SHARED = DRAWN_WORDS.find((w) => {
+  const stresses = new Set(readings(w));
+  return stresses.size > 1 && [...stresses].every((r) => r.length === 2);
+});
+assert.ok(VARIABLE && SHARED, `two drawn words with the readings asked for`);
+console.log(
+  `song-form-recovery words: ${VARIABLE}, ${SHARED}; passed over ` +
+    `${DRAWN_WORDS.indexOf(VARIABLE)} and ${DRAWN_WORDS.indexOf(SHARED)} drawn words without them`
+);
 
 let client, server;
 before(async () => {
@@ -73,9 +118,9 @@ test('a measurable wrong line fails but an unreadable line is unknown', async ()
 test('dictionary variants with differing counts abstain while a shared count survives a stress disagreement', async () => {
   const shape = { catalog_form: 'lune', catalog_variant: 0 };
   const measure = (middle) => recover({ ...shape, lines: [lines[0], middle, lines[2]] });
-  const variableLength = await measure('one fire');
+  const variableLength = await measure(`one ${VARIABLE}`);
   assert.equal(variableLength.catalog_form.verdict, 'unknown');
-  const sharedLength = await measure('one record');
+  const sharedLength = await measure(`one ${SHARED}`);
   assert.equal(sharedLength.catalog_form.verdict, 'pass');
   assert.match(sharedLength.catalog_form.meter_basis, /shared by all listed readings/);
 });

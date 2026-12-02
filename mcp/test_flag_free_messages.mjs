@@ -23,6 +23,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { LYRIC_TOOL_SCHEMAS, _argvInternals } from './lyric_tools.js';
 import { buildServer } from './tools.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const TOOLS = Object.keys(LYRIC_TOOL_SCHEMAS);
@@ -598,6 +599,11 @@ test('the rules catch planted messages of each kind', () => {
 // refusal answers. Whatever refuses them, connector or harness, what comes
 // back names no flag. Each case must actually be refused, or it tests nothing.
 const two = ['Placeholder line one', 'Placeholder line two'];
+// The screened and looked-up words are drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests).
+const WORDS = drawLines({ n: 2, tag: 'flag-free-messages/words', wordList: true }).words.map(
+  (d) => d.word
+);
 const CASES = [
   ['lyric_check', { lines: two, scheme: 'AA', returns: '1,2' }, /was handed in beside `returns`/],
   [
@@ -618,10 +624,10 @@ const CASES = [
   ['lyric_recover', { lines: two, placements: 'nowhere' }, /recover `placements` 'nowhere'/],
   [
     'lyric_screen',
-    { words: ['stove', 'coat'], relation: 'class:NO_SUCH_RELATION' },
+    { words: WORDS, relation: 'class:NO_SUCH_RELATION' },
     /screen `relation` 'class:NO_SUCH_RELATION' names no declarable relation/,
   ],
-  ['lyric_types', { word_a: 'a--b', word_b: 'coat' }, /'a--b' is not a single bare word/],
+  ['lyric_types', { word_a: 'a--b', word_b: WORDS[1] }, /'a--b' is not a single bare word/],
   ['lyric_check', { lines: two, groups: '1,2', subdivision: 4 }, /`subdivision` needs `blueprint`/],
   [
     'lyric_verify',
