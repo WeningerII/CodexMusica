@@ -15,10 +15,33 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
   // tests): the first answer rhymes with L1 and is accepted, the second does
   // not rhyme with L3 and is refused. L1's first two words are joined by a
   // double hyphen, so its last word's token number moves by one from v1 to v2.
-  const { input, proposals, endPhones, endToken, draw, passedOver } = await chooseRhymeAnswers({
-    tag: 'pronunciation-checkpoint',
-    joinFirstWords: true,
+  // The chooser judges each candidate under this test's own declarations:
+  // group A ties L1's last token, by its v1 number, to L2's end, and that
+  // token carries its first dictionary reading as a pinned pronunciation.
+  const declare = (l1, { endToken, endPhones }) => ({
+    groups: `1.T${endToken.v1},2.end;3.end,4.end`,
+    numbering: 'v1',
+    pronunciations: [
+      {
+        line: l1,
+        token: endToken.v1,
+        word: endToken.word,
+        phones: endPhones,
+        basis: 'dictionary',
+        source: 'test: the drawn end word',
+      },
+    ],
   });
+  const { input, proposals, endPhones, endToken, declared, draw, passedOver } =
+    await chooseRhymeAnswers({
+      tag: 'pronunciation-checkpoint',
+      joinFirstWords: true,
+      declare,
+      // Group A is bound at L1's token, not its line end, so the end-rhyme
+      // floor leaves that pair to its declared anchor and says so on every
+      // draft (quality/revise.py).
+      declarationNotes: ['FLOOR_LOCUS_SCOPE'],
+    });
   console.log(`pronunciation checkpoint draw: ${draw}, passed over [${passedOver.join('; ')}]`);
   let calls = 0;
   const writer = createServer(async (req, res) => {
@@ -65,19 +88,8 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
   };
   const original = {
     draft: input,
-    groups: `1.T${endToken.v1},2.end;3.end,4.end`,
-    numbering: 'v1',
+    ...declared,
     relation: 'class:RHYME',
-    pronunciations: [
-      {
-        line: input[0],
-        token: endToken.v1,
-        word: endToken.word,
-        phones: endPhones,
-        basis: 'dictionary',
-        source: 'test: the drawn end word',
-      },
-    ],
     writer: 'kitchen',
     attempts: 1,
     backtrack: 0,
