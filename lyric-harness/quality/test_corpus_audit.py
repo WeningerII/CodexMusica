@@ -1567,6 +1567,17 @@ def test_drawn_lines_come_from_the_whole_collection():
     check("the file with the most lines is drawn no more often than any "
           "other (a per-line draw would give it about 195 of 3,000)",
           hits[biggest] <= 12, f"{biggest} drawn {hits[biggest]} times")
+    plain = CL.draw(200, "plain", where=CL.filter_from(plain=True), seed_value=5)
+    check("a plain draw holds no dash or double quote, the marks the two "
+          "token numberings read differently",
+          all("-" not in d["line"] and '"' not in d["line"] for d in plain),
+          str([d["line"] for d in plain if "-" in d["line"] or '"' in d["line"]][:3]))
+    sample = CL.draw(50, "last-word", seed_value=5)
+    check("each drawn line names its last word and that word's first reading",
+          all(d["last_word"] == (CL.words_of(d["line"]) or [""])[-1]
+              and d["last_phones"] == " ".join(
+                  CL.cmudict().get(d["last_word"], ()))
+              for d in sample), str(sample[:2]))
     check("the same seed and tag draw the same lines",
           CL.lines(5, "same", seed_value=7) == CL.lines(5, "same", seed_value=7))
     check("another tag draws other lines",
@@ -1606,9 +1617,20 @@ def test_drawn_pairs_share_their_ending():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if p_stress(phones[i])]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        out = [p.rstrip("012") for p in phones[at:]]
-        return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
-            if vowels_only else out
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        # A vowel followed by R is its own vowel (EH+R is not EH).
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if p_stress(phones[i])]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     def p_stress(p):
         # The last primary-stressed vowel; `tail` falls back to the last
@@ -1624,13 +1646,19 @@ def test_drawn_pairs_share_their_ending():
                 ok = (CL.readable(a) and CL.readable(b) and wa != wb
                       and tail(wa, relation == "assonance")
                       == tail(wb, relation == "assonance")
+                      and (relation != "rhyme"
+                           or before_stress(wa) != before_stress(wb))
+                      and not any(c in a + b for c in "()")
                       and any(fa != fb for fa in files_of[a]
                               for fb in files_of[b]))
                 if not ok:
                     bad.append((s, a, b))
                 first_files[min(files_of[a])] += 1
         check(f"{relation}: every one of {pairs} drawn pairs is two readable "
-              f"lines from two files, different last words, the same ending",
+              f"lines from two files, different last words, the same ending"
+              + (", and a different consonant before the stressed vowel (no "
+                 "identical rhyme)" if relation == "rhyme" else
+                 ", a vowel before R counted as its own vowel"),
               not bad, str(bad[:3]))
         # The first line is drawn file first, like `draw`: 500 pairs over
         # about a thousand files is under one each, so 6 for one file means
@@ -1638,6 +1666,11 @@ def test_drawn_pairs_share_their_ending():
         top, hits = first_files.most_common(1)[0]
         check(f"{relation}: no file gives the first line of more than 6 of "
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
+    # REGRESSION (found converting the witness tables, 2 Dec 2026): a
+    # curly apostrophe split "o\u2019er" into "o" and "er".
+    check("a curly apostrophe reads as a straight one",
+          CL.words_of("His frolic were o\u2019er,")[-1] == "o'er",
+          str(CL.words_of("His frolic were o\u2019er,")))
     words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
     check("a drawn non-word is letters the dictionary does not read",
           all(w.isalpha() and w not in CL.cmudict() for w in words),
@@ -1647,7 +1680,7 @@ def test_drawn_pairs_share_their_ending():
     check("the same seed and tag draw the same pairs",
           CL.draw_pairs(3, "same", "rhyme", seed_value=4)
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
-    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # REGRESSION (found in review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
     # cannot make two different words. Both looped forever; both are refused.
@@ -1690,8 +1723,19 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if phones[i][-1] == "1"]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        return [p.rstrip("012") for p in phones[at:]
-                if not vowels_only or p[-1].isdigit()]
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if phones[i][-1] == "1"]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     bad, hits = [], collections.Counter()
     for s in range(100):
@@ -1718,7 +1762,9 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
                           and tail(a, False) != tail(b, False))
                 else:
                     v = relation == "assonance"
-                    ok = tail(a, v) == tail(b, v)
+                    ok = tail(a, v) == tail(b, v) and (
+                        relation != "rhyme"
+                        or before_stress(a) != before_stress(b))
                 files_a = {f for f in ends if a in ends[f]}
                 files_b = {f for f in ends if b in ends[f]}
                 if a == b or not ok or not any(
@@ -1728,7 +1774,7 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
               f"ending lines in two different files, whose phones "
               f"{'differ' if relation == 'none' else 'match'}",
               not bad, str(bad[:3]))
-    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # REGRESSION (found in review of #947): "mm" and "sh" end sung lines and
     # have no vowel in the dictionary, so no end key. They were drawn: seed
     # 3538 paired them as a rhyme, and under "none" seed 128 raised a
     # TypeError reading their key. A drawn word always has an end key.

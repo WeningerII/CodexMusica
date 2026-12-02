@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url));
 
 // -> { seed, tag, nonwords: [word], and one of:
-//    pool_files, pool_lines, lines: [{ line, file, last_word }]  (the default)
+//    pool_files, pool_lines, lines: [{ line, file, last_word, last_phones }]  (the default)
 //    pairs: [[line, line]]                           (`pairs`: 'rhyme' | 'assonance')
 //    words: [{ word, file }]                         (`wordList`: true)
 //    word_pairs: [[word, word]]                      (`wordPairs`: 'rhyme' | 'assonance' | 'none') }
 // `words` and `syllables` are 'MIN-MAX' spans (a word count, a syllable count).
+// `plain` keeps lines with no dash or double quote, for a line sent to a real grade.
 export function drawLines({
   n,
   tag,
@@ -24,6 +25,7 @@ export function drawLines({
   syllables,
   maxChars,
   letters = false,
+  plain = false,
   readable = false,
   pairs,
   wordList = false,
@@ -36,6 +38,7 @@ export function drawLines({
   if (syllables !== undefined) args.push(`--syllables=${syllables}`);
   if (maxChars !== undefined) args.push(`--max-chars=${maxChars}`);
   if (letters) args.push('--letters');
+  if (plain) args.push('--plain');
   if (readable) args.push('--readable');
   if (pairs) args.push(`--pairs=${pairs}`);
   if (wordList) args.push('--word-list');
