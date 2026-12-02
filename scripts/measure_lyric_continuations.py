@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """M-170: serial cold/warm continuations through the shipped worker handler.
 
-Extends quality/fold_series.py's deterministic filler/answer recipe. No model
+The plan fixture's draft and answers are sung lines drawn by seed from the
+song collection (quality/corpus_lines.py; LYRIC_DRAW_SEED, printed and
+recorded), not typed text (the owner's rule, 1 Dec 2026); the density
+fixture's typed pair waits on test_replay_memo's conversion (see below).
+quality/fold_series.py renders each pending question's answer. No model
 calls, thresholds or grading predicates are replaced. --components times coarse
 boundaries with nested wall/CPU clocks, not cProfile's per-call hooks. Inclusive
 rows overlap; exclusive rows partition ONLY the instrumented region. Run an
@@ -213,7 +217,8 @@ def main():
         ap.error('density fixture requires an even number of lines')
     a.out.mkdir(parents=True)
     sys.path.insert(0, str(HARN))
-    from quality.fold_series import BANK, answer_pending
+    from quality import corpus_lines
+    from quality.fold_series import answer_pending
     from profile_lyrics_phase import source_hashes
     plan = a.out.resolve() / 'plan.json'
     setup = subprocess.run([sys.executable, str(HARN / 'lyric_harness.py'), 'plan',
@@ -227,12 +232,30 @@ def main():
     if n != a.lines:
         raise ValueError('planner changed the requested length')
     draft, state = a.out.resolve() / 'draft.txt', a.out.resolve() / 'state.json'
-    lines = [f'we carry the morning to the {BANK[i % len(BANK)]}' for i in range(n)]
+    # The draft: n sung lines drawn by seed, keyed by the plan's seed and
+    # length so each workload replays exactly. The answers: eight more drawn
+    # lines, taken in turn by fold and line as the old answer pool was. Both
+    # go to a real grade, so both are drawn from lines the dictionary reads
+    # whole and that are plain, as the old filler and answers were; the
+    # filter is a property of the lines, fixed before anything runs.
+    drawn = answers = None
+    if a.fixture == 'plan':
+        tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
+        where = corpus_lines.filter_from(is_readable=True, plain=True)
+        lines = corpus_lines.lines(n, tag + '/draft', where)
+        answers = corpus_lines.lines(8, tag + '/answers', where)
+        drawn = dict(seed=corpus_lines.seed(), tag=tag, where='readable, plain')
     if a.fixture == 'density':
-        # test_replay_memo's answered, declared assonance density-repair pair.
+        # STILL TYPED, AND WAITING. This was test_replay_memo's density-repair
+        # pair until the owner deleted that band (2026-10-01); the test's own
+        # pair has since moved on (lyric-harness/quality/test_replay_memo.py).
+        # It is replaced by the drawn pair that test's conversion builds, so
+        # the two share one chooser.
         lines = ['The elephant elephant elephant elephant elephant elephant elephant stove'
                  if i % 2 == 0 else 'Your fingers brush my heavy coat' for i in range(n)]
     draft.write_text('\n'.join(lines) + '\n')
+    if drawn:
+        print(f"draw seed={drawn['seed']} tag={drawn['tag']}", flush=True)
     command = ['finish', str(draft), f'--seed={a.seed}', f'--lines={n}', f'--propose=defer:{state}']
     if a.fixture == 'density':
         groups = ';'.join(f'{i},{i+1}' for i in range(1, n, 2))
@@ -246,6 +269,7 @@ def main():
                   mode=a.mode, fixture=a.fixture, components=a.components, seed=a.seed,
                   lines=n, requested_resumes=a.folds, argv=command, source_sha256=sources,
                   python=sys.version, draft_sha256=digest(draft.read_bytes()),
+                  draw=drawn,
                   runtime_sha256={str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in runtime_files},
                   host=dict(platform=platform.platform(), cpu_count=os.cpu_count(),
                             affinity=sorted(os.sched_getaffinity(0))),
@@ -294,7 +318,8 @@ def main():
             if not pending:
                 raise RuntimeError('suspended call has no pending question')
             answer = answer_pending(pending, fold, (lambda _: 'My kettle whistles by the stove')
-                                    if a.fixture == 'density' else None)
+                                    if a.fixture == 'density'
+                                    else (lambda line: answers[(fold + line) % len(answers)]))
             journal['pending']['answer'] = answer
             state.write_text(json.dumps(journal, indent=2)+'\n')
     finally:
