@@ -3,20 +3,22 @@
 // seed from the song collection (the owner's rule, 1 Dec 2026: no typed
 // writing in tests) and chosen on the real engine.
 //
-// Under AABB and class:RHYME, L2 does not rhyme with L1 and L4 does not rhyme
-// with L3, so the run asks about L2 and L4 together. The writer's first answer
-// (for L2) rhymes with L1 and is accepted; its second (for L4) does not rhyme
-// with L3 and is rejected, so L4 stays open. L1 and the first answer are a
-// drawn rhyme pair, the partner drawn evenly over the words that rhyme and
-// spelled unlike the first from the rime on; the other lines are drawn lines
-// that are readable and keyed.
+// Under AABB (or the calling test's own declaration of the same two pairs,
+// see `declare` below) and class:RHYME, L2 does not rhyme with L1 and L4 does
+// not rhyme with L3, so the run asks about L2 and L4 together. The writer's
+// first answer (for L2) rhymes with L1 and is accepted; its second (for L4)
+// does not rhyme with L3 and is rejected, so L4 stays open. L1 and the first
+// answer are a drawn rhyme pair, the partner drawn evenly over the words that
+// rhyme and spelled unlike the first from the rime on; the other lines are
+// drawn lines that are readable and keyed.
 //
 // A candidate is passed over when the screen finds that a pair which must not
 // rhyme does, or that L1 and the answer do not, or that a writing ban refuses
 // them; when the engine rejects the first answer only for a flag in PASSABLE
 // (a writing ban, or a whole-draft count of small words or repeats); and when
 // the draft before the second answer carries anything besides group B's
-// violation, which that answer could clear by accident (see below).
+// violation (and the notes the declarations raise on every draft), which
+// that answer could clear by accident (see below).
 // Each is a property of the candidate's own words, and each pass-over is
 // returned for printing. Any other outcome fails, and so does running out.
 import assert from 'node:assert/strict';
@@ -70,12 +72,28 @@ const tokensOf = (line) =>
   );
 
 // -> { input: [L1, L2, L3, L4], proposals: [accepted, rejected], endPhones,
-// endToken, draw, passedOver }. With `joinFirstWords`, L1's first two words
-// are joined by a double hyphen, which numbering v1 counts as one token and v2
-// as two. `endPhones` is the first dictionary reading of L1's last word, and
+// endToken, declared, draw, passedOver }. With `joinFirstWords`, L1's first
+// two words are joined by a double hyphen, which numbering v1 counts as one
+// token and v2 as two. `endPhones` is the first dictionary reading of L1's last word, and
 // `endToken` is { word, v1, v2 }: that word as v1 prints it and its token
 // number under each numbering.
-export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
+//
+// `declare(L1, { endToken, endPhones })` returns the fields that declare the
+// draft's rhyme structure, the calling test's own: its scheme, or its groups,
+// numbering and pinned readings. Every grade and run here sends them, so a
+// candidate is judged under the declarations the test itself makes, and the
+// result carries them as `declared`. The default is the AABB scheme above.
+// `declarationNotes` names the notes those declarations raise on every draft
+// whatever its words (a pair bound at a token anchor raises FLOOR_LOCUS_SCOPE).
+// Each must be present in the grade of the draft before the second answer;
+// it is the declaration's, so no answer can clear it, and it is neither
+// counted against a candidate nor a reason to pass one over.
+export async function chooseRhymeAnswers({
+  tag,
+  joinFirstWords = false,
+  declare = () => ({ scheme: 'AABB' }),
+  declarationNotes = [],
+}) {
   const DRAWN = drawBatch({
     pairs: {
       n: 12,
@@ -110,12 +128,12 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
   };
   // A grade of a draft alone, as a fresh run: the brief ledger would
   // otherwise refuse a draft that puts back a line the loop replaced.
-  const grade = async (draft) => {
+  const grade = async (draft, declared) => {
     BRIEFS.resetForTests();
     return verdict(
       await tool('lyric_revise', {
         draft,
-        scheme: 'AABB',
+        ...declared,
         relation: 'class:RHYME',
         writer: 'interview',
         attempts: 0,
@@ -125,6 +143,10 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
     );
   };
   const keys = (v) => (v.findings || []).map((f) => `${f.severity}:${f.code}`);
+  const violations = (v, label) =>
+    (v.findings || []).filter(
+      (f) => f.code === 'SCHEME_VIOLATION' && (f.groups || []).includes(label)
+    );
   const passedOver = [];
   let chosen = null;
   try {
@@ -179,7 +201,35 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
       // note or another flag. That is a known engine defect waiting on the
       // owner's ruling; until then a draft that carries anything else is
       // passed over, before any answer is sent.
-      const before = keys(await grade([l1, partner, l3, l4]));
+      const endPhones = phonesOf(e1);
+      const declared = declare(l1, { endToken, endPhones });
+      const beforeGrade = await grade([l1, partner, l3, l4], declared);
+      // The screen finds L1 and the first answer a rhyme that no ban
+      // refuses, so group A is met in this draft. A violation there under the
+      // test's own declarations is not a property of the candidate's words,
+      // and it is not passed over: it is an engine finding for the owner.
+      const pins = (declared.pronunciations || []).map((p) => `${p.word} ${p.phones.join(' ')}`);
+      assert.deepEqual(
+        violations(beforeGrade, 'A'),
+        [],
+        `${draw}, candidate ${i} (passed over before it: [${passedOver.join('; ')}]): the ` +
+          `screen finds ${e1}/${eP} a rhyme no ban refuses, but under the test's declarations ` +
+          `${JSON.stringify(declared)} the grade reports group A violated. ` +
+          (pins.length
+            ? `This is the owner's finding: a pin of a reading on the engine's own menu ` +
+              `(${pins.join('; ')}) parts a pair the screen finds a rhyme. `
+            : `The screen and the grade disagree, which is an engine finding for the owner. `) +
+          `It is not passed over`
+      );
+      const graded = keys(beforeGrade);
+      for (const code of declarationNotes) {
+        assert.ok(
+          graded.includes(`note:${code}`),
+          `${draw}, candidate ${i}: the test's declarations raise ${code} on every draft: ` +
+            JSON.stringify(graded)
+        );
+      }
+      const before = graded.filter((k) => !declarationNotes.includes(k.replace(/^note:/, '')));
       const extra = before.filter((k) => k !== 'flag:SCHEME_VIOLATION');
       if (extra.length) {
         assert.ok(
@@ -201,7 +251,7 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
       const first = verdict(
         await tool('lyric_revise', {
           draft: input,
-          scheme: 'AABB',
+          ...declared,
           relation: 'class:RHYME',
           writer: 'interview',
           attempts: 1,
@@ -247,7 +297,7 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
         `${draw}, candidate ${i}: the second answer is rejected: ${JSON.stringify(second.folded)}`
       );
       assert.deepEqual(second.final_draft, [l1, partner, l3, l4], `${draw}, candidate ${i}`);
-      chosen = { input, proposals: [partner, rejected], endPhones: phonesOf(e1), endToken };
+      chosen = { input, proposals: [partner, rejected], endPhones, endToken, declared };
     }
   } finally {
     await client.close();
