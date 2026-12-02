@@ -14,19 +14,21 @@ some do not**. Its own comment names the half it could not reach:
     `str`, so no shipped phonology can PRODUCE a two-reading syllable.
 
 So the uncertainty had to be INJECTED by a caller, and the caller that mattered
-never did. CMUdict lists `W AY1 N D` before `W IH1 N D`, `test_relations.py`'s
-`EnglishFixture` takes `prons[0]`, and the shipped fixture therefore reported
+never did. CMUdict lists one reading of a homograph before the other,
+`test_relations.py`'s `EnglishFixture` takes `prons[0]`, and the shipped
+fixture therefore reported
 
-    wind / find   ->   PERFECT RHYME, verdict True
+    <homograph> / <word rhyming with its FIRST reading>
+        ->   PERFECT RHYME, verdict True
 
-which is right for the verb, wrong for the noun, and silent about which one it
-read. `quality/phonology/__init__.py` now lets a `Syllable` carry either a
+which is right for the reading it took, wrong for the other, and silent about
+which one it read. `quality/phonology/__init__.py` now lets a `Syllable` carry either a
 single reading or a `Readings` set, and this file is the pin.
 
 THE THREE THINGS THIS FILE HAS TO SHOW, IN THIS ORDER
 
   1. DOCTRINE 25 FIRST, because it is the registered tripwire: two ABSENT codas
-     AGREE and carry no evidence, `see`/`free` is a perfect rhyme, and a
+     AGREE and carry no evidence, an open-syllable pair is a perfect rhyme, and a
      quarter of the sonnets' mandated pairs have two empty codas. A set-algebra
      rewrite that lost this would delete them all while the case that motivated
      the change still looked fixed.
@@ -50,13 +52,17 @@ further (doctrine 88) into "the phonology could not read the word" and "it read
 several readings and could not align them".
 """
 
+import functools
 import os
+import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import lyric_harness as lh                                       # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 import quality.relations as R                                    # noqa: E402
 from quality.phonology import (CERTAIN, MERGED, UNALIGNABLE,     # noqa: E402
                                UNREADABLE, Phonology, Readings,
@@ -75,6 +81,185 @@ def check(name, cond, detail=""):
         print(f"          {detail}")
     if not cond:
         FAILURES.append(name)
+
+
+# ---------------------------------------------------------------------------
+# THE TEXT THIS FILE READS IS DRAWN OR CITED, NEVER TYPED (owner's rule,
+# 1 Dec 2026). Sung English lines, end words and rhyme pairs are drawn by seed
+# from the song collection through `quality/corpus_lines.py` (one tag per test;
+# `LYRIC_DRAW_SEED` replays a run, and every message about drawn text prints the
+# seed). The other languages' words are read out of their own corpus files
+# under `corpus/song/` and cited by file and line. Somali has no corpus file,
+# so its words are generated fuzz.
+# ---------------------------------------------------------------------------
+
+def _end_word(line):
+    ws = CL.words_of(line)
+    return ws[-1] if ws else ""
+
+
+@functools.lru_cache(maxsize=1)
+def _cmu_all():
+    """-> {word: [phones, ...]}: EVERY reading `cmudict.dict` lists, in file
+    order. `CL.cmudict()` keeps only the first, and the engine's `LEX` is the
+    thing under test, so the homograph domain is read from the file itself."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           []).append(tuple(parts[1:]))
+    return out
+
+
+def _parts(phones):
+    """-> (onset, nucleus, coda) of a ONE-syllable reading whose vowel carries
+    primary stress, else None. Read off the phones, not off the engine."""
+    v = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if len(v) != 1 or phones[v[0]][-1] != "1":
+        return None
+    return phones[:v[0]], phones[v[0]][:-1], phones[v[0] + 1:]
+
+
+@functools.lru_cache(maxsize=1)
+def _homograph_words():
+    """-> the words CMUdict lists with exactly two one-syllable readings,
+    both primary-stressed, that differ in the NUCLEUS alone (same onset, same
+    coda): a verb/noun homograph's shape. A reading difference of
+    this shape is what a rhyme can depend on and what a `Syllable` must hold
+    as a set in its nucleus channel."""
+    out = set()
+    for w, prons in _cmu_all().items():
+        if len(prons) != 2:
+            continue
+        a, b = (_parts(p) for p in prons)
+        if not (a and b and a[0] == b[0] and a[2] == b[2] and a[1] != b[1]):
+            continue
+        # The lexicon re-spells some readings (an r-coloured vowel's two
+        # readings become one, for instance), so keep only the words whose
+        # lexicon rows still start with the file's first row and still hold
+        # two different nuclei: a draw the engine could read as a homograph.
+        rows = LEX.entries.get(w) or []
+        nuclei = {sy[0]["nucleus"] for sy in (lh.syllabify(list(r))
+                                              for r in rows) if len(sy) == 1}
+        if rows and list(rows[0]) == list(prons[0]) and len(nuclei) > 1:
+            out.add(w)
+    return out
+
+
+def _is_homograph(word):
+    return word in _homograph_words()
+
+
+def _onset(word):
+    ph = CL.cmudict()[word]
+    return ph[:[i for i, p in enumerate(ph) if p[-1].isdigit()][0]]
+
+
+def _plain_short(line):
+    """A readable line of plain letters, at most eight words."""
+    return (len(line.split()) <= 8 and CL.filter_from(letters=True)(line)
+            and CL.readable(line))
+
+
+def _plain_end(line):
+    """True when the line's last word is a ONE-syllable word the dictionary
+    lists with a single reading (so it is certain, never itself undecided)."""
+    w = _end_word(line)
+    return (len(_cmu_all().get(w, ())) == 1
+            and sum(1 for p in _cmu_all()[w][0] if p[-1].isdigit()) == 1)
+
+
+def _line_end_unit(st, line_no):
+    return max((x for x in st.units if x.line == line_no), key=lambda x: x.i)
+
+
+def _homograph_rhyme_case(tag, how="rhyme"):
+    """-> (homograph, [line ending on it, partner line]), drawn by seed.
+
+    how="rhyme": the partner's last word shares the rhyme key of the
+    homograph's FIRST reading (the one the historical `prons[0]` fixture
+    took) and has a different onset, so the pair is a perfect rhyme under that
+    reading and NOT under the other: the rhyme depends on the reading.
+    how="apart": the partner's stressed vowel is none of the homograph's
+    readings, so no reading can agree.
+
+    Several homographs are drawn and the first one with a partner pool of
+    50 files is used (a pool that small is refused on purpose)."""
+    seed = CL.seed()
+    for d in CL.draw_words(12, tag, where=_is_homograph):
+        h = d["word"]
+        key = CL.end_key(h, "rhyme")
+        nuclei = {r[1] for r in map(_parts, _cmu_all()[h])}
+        if how == "rhyme":
+            def partner(l, h=h, key=key):
+                w = _end_word(l)
+                return (w != h and w in CL.cmudict() and _plain_end(l)
+                        and CL.end_key(l, "rhyme") == key
+                        and _onset(w) != _onset(h) and _plain_short(l))
+        else:
+            def partner(l, nuclei=nuclei):
+                w = _end_word(l)
+                return (w in CL.cmudict() and _plain_end(l)
+                        and CL.end_key(l, "assonance")[0] not in nuclei
+                        and _plain_short(l))
+        try:
+            line_h = CL.lines(1, tag, where=lambda l, h=h: _end_word(l) == h
+                              and _plain_short(l))[0]
+            line_p = CL.lines(1, tag, where=partner)[0]
+        except CL.PoolTooSmall:
+            continue
+        return h, [line_h, line_p]
+    raise AssertionError(f"seed {seed}: no homograph had a 50-file pool of "
+                         f"lines and partners")
+
+
+def _numbered_sung_lines(path):
+    """-> [(line number, sung line), ...] by the register's rule."""
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for n, raw in enumerate(f, 1):
+            s = raw.strip()
+            if s and not s.startswith(("#", "---", "[")):
+                out.append((n, s))
+    return out
+
+
+def _probe_words(lang, tag, count):
+    """-> (words, ["file:line", ...]): `count` words read out of lines of the
+    language's own corpus files, a file first and then a line in it, drawn by
+    seed. Only whole alphabetic words; for ltc, the ideographs one by one."""
+    rng = random.Random(f"{CL.seed()}/{tag}/{lang}")
+    names = sorted(n for n in os.listdir(CL.SONG_DIR)
+                   if n.startswith(lang + "_") and n.endswith(".txt"))
+    words, cites = [], []
+    for _ in range(400):
+        if len(words) >= count:
+            break
+        name = rng.choice(names)
+        n, line = rng.choice(_numbered_sung_lines(
+            os.path.join(CL.SONG_DIR, name)))
+        toks = ([c for c in line if "\u4e00" <= c <= "\u9fff"] if lang == "ltc"
+                else re.findall(r"[^\W\d_]+", line))
+        if toks:
+            words += toks[:count - len(words)]
+            cites.append(f"{name}:{n}")
+    return words, cites
+
+
+def _somali_fuzz(tag, count):
+    """Somali has no corpus file: generated words in its own (C)V(V)(C)
+    shapes (fuzz, not writing)."""
+    rng = random.Random(f"{CL.seed()}/{tag}/som")
+    out = []
+    for _ in range(count):
+        out.append("".join(rng.choice("bdgkmnrstw")
+                           + rng.choice(["a", "e", "i", "o", "u", "aa", "oo"])
+                           + rng.choice(["", "", "n", "r"])
+                           for _ in range(rng.choice((1, 2, 3)))))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +327,7 @@ L_ALL = LtcAllReadings()
 
 def test_doctrine_25_tripwire():
     print("\n1. DOCTRINE 25 FIRST — two ABSENT codas AGREE and carry NO "
-          "evidence; see/free is a perfect rhyme")
+          "evidence; an open-syllable pair is a perfect rhyme")
     A, D = R.Agree(), R.Differ()
     check("Agree((), ()) is (True, uninformative) — unchanged",
           A((), ()) == R.Read(True, False, ""),
@@ -152,20 +337,33 @@ def test_doctrine_25_tripwire():
           D((), ()).value is False,
           "doctrine 60 in general form, and the set rewrite must not lose it.")
 
+    # A pair whose end words are one-syllable words with NO coda (the vowel
+    # is the last phone), one reading each, and different onsets: the shape
+    # a rhyming pair of open syllables has. Drawn by seed; the dictionary picks them, the engine
+    # judges them below.
+    def open_syllable(l):
+        return (_plain_short(l) and _plain_end(l)
+                and len(CL.end_key(l, "rhyme")) == 1)
+
+    pair = next((p for p in CL.draw_pairs(10, "test_doctrine_25_tripwire",
+                                          "rhyme", where=open_syllable)
+                 if _onset(_end_word(p[0])) != _onset(_end_word(p[1]))), None)
+    check("a pair of open-syllable rhyme lines was drawn", pair is not None,
+          f"seed {CL.seed()}")
     for phon, label in ((E_FIRST, "single reading"),
                         (E_UNC, "knowledge sets")):
-        st = R.build_stream(["i want to see", "and i am free"], phon,
-                            declaration={"language": "eng"})
+        st = R.build_stream(list(pair), phon, declaration={"language": "eng"})
         got = R.realise(R.REGISTRY["perfect rhyme"], st)
         verdicts = [i.verdict for i in got]
-        check(f"see/free is a PERFECT RHYME under {label}",
+        check(f"an open-syllable pair is a PERFECT RHYME under {label}",
               len(got) == 1 and verdicts == [True],
-              f"{len(got)} finding(s), verdicts {verdicts}. The tripwire is "
+              f"{len(got)} finding(s), verdicts {verdicts}; seed {CL.seed()}, "
+              f"lines {list(pair)!r}. The tripwire is "
               f"that this survives the change, and it is checked before "
               f"anything the change was FOR.")
 
     # ...and the same claim one layer down, at the representation.
-    s = Syllable("see", ("S",), "IY", ())
+    s = Syllable("a", ("S",), "IY", ())
     check("a plain str/tuple Syllable is CERTAIN and reports no uncertain "
           "channels", s.certain and s.uncertain_channels() == (),
           f"{s.uncertain_channels()!r}")
@@ -192,7 +390,7 @@ def test_the_representation():
           and _raises(lambda: sole(both)),
           "picking is the defect; raising is the fix.")
 
-    s = Syllable("wind", ("W",), both, ("N", "D"), 1, 1)
+    s = Syllable("a", ("W",), both, ("N", "D"), 1, 1)
     check("a Syllable holding a set is not certain and NAMES the channel",
           not s.certain and s.uncertain_channels() == ("nucleus",),
           f"{s.uncertain_channels()!r}")
@@ -227,20 +425,25 @@ def _raises(fn):
 # 3. NINE MODULES, UNMOVED
 # ---------------------------------------------------------------------------
 
-#: Real vocabulary, per language, from this repo's corpora where it has one.
-#: `non` and `som` have no corpus file, so their words come from the module's
-#: own regression suite — which is the point of doctrine 37 and not a shortcut.
-PROBE = {
-    "cym": ("Tydi a roddaist liw i'r wawr a hud i'r machlud mwyn", ),
-    "eng": ("shall i compare thee to a summers day", ),
-    "fas": ("الا یا ایها الساقی ادر کاسا و ناولها", ),
-    "fin": ("Vaka vanha Väinämöinen tietäjä iän-ikuinen", ),
-    "ltc": ("流樓行樂重長好過惡數中為華朝相", ),
-    "msa": ("Pinang muda dibelah dua manik-manik didalam puan", ),
-    "non": ("jǫrð hǫrð fyrðum konungr hildigelti sonr stafr sverð", ),
-    "san": ("meghair meduram ambaram vanabhuvaḥ śyāmās tamāla drumaiḥ", ),
-    "som": ("gabay higaad hees maanso dhagax shan khadar caano", ),
-}
+#: Words per language: read out of that language's own corpus files and CITED
+#: by file and line (`_probe_words`), which is the point of doctrine 37.
+#: English words come from drawn sung lines; Somali has no corpus file.
+PROBE_WORDS = 8
+PROBE_LTC_CHARS = 15
+
+
+def _probe(lang):
+    """-> (words, citations) for one language, by seed."""
+    tag = "test_nine_modules_are_unmoved"
+    if lang == "eng":
+        drawn = CL.draw(3, tag, where=CL.filter_from(is_readable=True))
+        words = [w for d in drawn for w in CL.words_of(d["line"])
+                 if w.isalpha()][:PROBE_WORDS]
+        return words, [d["file"] for d in drawn]
+    if lang == "som":
+        return _somali_fuzz(tag, PROBE_WORDS), ["generated fuzz (no corpus)"]
+    return _probe_words(lang, tag,
+                        PROBE_LTC_CHARS if lang == "ltc" else PROBE_WORDS)
 
 
 def _fingerprint(phon, words):
@@ -267,9 +470,7 @@ def test_nine_modules_are_unmoved():
     total_words = 0
     for lang in declared():
         phon = eng.English(readings="first") if lang == "eng" else get(lang)
-        words = [t for line in PROBE[lang]
-                 for t in (list(line.replace(" ", "")) if lang == "ltc"
-                           else line.split())]
+        words, cites = _probe(lang)
         total_words += len(words)
         fp = _fingerprint(phon, words)
         certain = all(s.certain
@@ -282,6 +483,7 @@ def test_nine_modules_are_unmoved():
         check(f"  {lang}: {len(words)} words, every syllable CERTAIN and "
               f"parses() defaults to the one reading",
               certain and same and fp and cens["undecided"] == 0,
+              f"seed {CL.seed()}, from {cites}: {words!r}. "
               f"read {cens['read']} / refused {cens['refused']} / undecided "
               f"{cens['undecided']} — doctrine 79's three counts. A module "
               f"that declares no second reading cannot become undecided, "
@@ -307,40 +509,53 @@ def test_nine_modules_are_unmoved():
 # 4. eng — THE LIVE FALSE POSITIVE, CLOSED
 # ---------------------------------------------------------------------------
 
-ENG_HOMOGRAPHS = ("wind", "live", "read", "bow", "tear")
-
-
 def test_eng_homographs():
-    print("\n4. eng — wind/live/read/bow/tear, and the shipped false positive")
+    print("\n4. eng — homographs (two readings, one nucleus apart), and "
+          "the shipped false positive")
+    # Five words drawn by seed from the words songs end lines on, restricted to
+    # words CMUdict lists with exactly two one-syllable readings that differ in
+    # the nucleus alone and that the lexicon still holds as two nuclei (the
+    # engine's own re-spelling merges some, which is the engine's business and
+    # not the property under test).
+    tag = "test_eng_homographs"
+    words = [d["word"] for d in CL.draw_words(5, tag, where=_is_homograph)]
     # 2026-10-30: counted on `cmu_raw_entries`, CMUdict's own rows; `entries`
-    # now also carries rule-derived accent readings (M-322: read gains R IE1 D,
-    # tear four), which are not what this sentence is about.
+    # now also carries rule-derived accent readings (M-322: some of these words
+    # gain readings), which are not what this sentence is about.
     check("CMUdict holds two readings of each of the five",
-          all(len(LEX.cmu_raw_entries[w]) == 2 for w in ENG_HOMOGRAPHS),
-          {w: LEX.cmu_raw_entries[w] for w in ("wind", "read")})
-    check("and it lists the VERB first, which is why `prons[0]` was wrong "
-          "quietly rather than loudly",
-          LEX.entries["wind"][0] == ["W", "AY1", "N", "D"],
-          "W AY1 N D before W IH1 N D. A fixture taking the first reading "
-          "gets the verb and says nothing about it.")
+          all(len(LEX.cmu_raw_entries[w]) == 2 for w in words),
+          f"seed {CL.seed()}: " + repr({w: LEX.cmu_raw_entries[w]
+                                        for w in words[:2]}))
+    check("and the engine lists the file's FIRST row first, which is why "
+          "`prons[0]` was wrong quietly rather than loudly",
+          all(list(LEX.cmu_raw_entries[w][0]) == list(_cmu_all()[w][0])
+              and list(LEX.entries[w][0]) == list(_cmu_all()[w][0])
+              for w in words),
+          f"seed {CL.seed()}: " + repr({w: (LEX.entries[w][0],
+                                            _cmu_all()[w][0])
+                                        for w in words[:2]}) +
+          ". A fixture taking the first reading gets that one and says "
+          "nothing about the other.")
 
-    for w in ENG_HOMOGRAPHS:
+    for i, w in enumerate(words, 1):
         sy, status, note = merge_readings(E_ALL.parses(w))
-        check(f"  {w}: one syllable, nucleus UNDECIDED",
+        check(f"  homograph {i} of 5: one syllable, nucleus UNDECIDED",
               status == MERGED and len(sy) == 1
               and is_uncertain(sy[0].nucleus),
-              f"nucleus {sy[0].nucleus!r}; {note}")
+              f"seed {CL.seed()}, word {w!r}: nucleus {sy[0].nucleus!r}; "
+              f"{note}" if sy else f"seed {CL.seed()}, word {w!r}: {status}")
 
-    # THE case.
+    # THE case: a line ending on a homograph against a line ending on a word
+    # that rhymes with its FIRST reading only.
+    h, lines = _homograph_rhyme_case(tag)
     for phon, label, want in ((E_FIRST, "explicit historical first reading", True),
                               (E_UNC, "knowledge sets  (P11 closed)", None)):
-        st = R.build_stream(["a mighty wind", "what i did find"], phon,
-                            declaration={"language": "eng"})
+        st = R.build_stream(lines, phon, declaration={"language": "eng"})
         got = R.realise(R.REGISTRY["perfect rhyme"], st)
         verdicts = [i.verdict for i in got]
-        check(f"wind/find under {label} -> {want!r}",
+        check(f"homograph / first-reading rhyme under {label} -> {want!r}",
               verdicts == [want],
-              f"got {verdicts}. " + (
+              f"seed {CL.seed()}, lines {lines!r}: got {verdicts}. " + (
                   "A verdict on a reading nobody declared."
                   if want is True else
                   "UNDECIDED, and the finding carries the reason: "
@@ -350,22 +565,22 @@ def test_eng_homographs():
     check("the schema still FINDS the pair — the relation is undecided, not "
           "deleted (doctrine 24)",
           len(R.realise(R.REGISTRY["perfect rhyme"],
-                        R.build_stream(["a mighty wind", "what i did find"],
-                                       E_UNC,
+                        R.build_stream(lines, E_UNC,
                                        declaration={"language": "eng"}))) == 1,
-          "a rule that answered None by dropping the instance would hide "
-          "exactly the pairs P11 is about.")
+          f"seed {CL.seed()}, lines {lines!r}. A rule that answered None by "
+          f"dropping the instance would hide exactly the pairs P11 is about.")
 
-    # And a homograph that is NOT ambiguous for rhyme still decides.
-    st = R.build_stream(["a mighty wind", "it makes a sound"], E_UNC,
-                        declaration={"language": "eng"})
-    u = {x.token_text: x for x in st.units}
+    # And a homograph that is NOT ambiguous for rhyme still decides: the
+    # partner's stressed vowel is none of the homograph's readings.
+    h2, lines2 = _homograph_rhyme_case(tag, how="apart")
+    st = R.build_stream(lines2, E_UNC, declaration={"language": "eng"})
     A = R.Agree()
-    v = A(R.DEFAULT_CHANNELS.read(u["wind"], "nucleus", st),
-          R.DEFAULT_CHANNELS.read(u["sound"], "nucleus", st))
+    v = A(R.DEFAULT_CHANNELS.read(_line_end_unit(st, 0), "nucleus", st),
+          R.DEFAULT_CHANNELS.read(_line_end_unit(st, 1), "nucleus", st))
     check("...and set algebra still DECIDES where no reading can agree",
           v.value is False,
-          f"{v.value!r}: AW is in neither reading of `wind`, so False is "
+          f"seed {CL.seed()}, lines {lines2!r}: {v.value!r}: the partner's "
+          f"vowel is in neither reading of the homograph, so False is "
           f"certain. UNDECIDED is reserved for genuine ambiguity.")
 
 
@@ -374,28 +589,59 @@ def test_eng_homographs():
 #    SOMEWHERE ELSE
 # ---------------------------------------------------------------------------
 
+def _ltc_characters():
+    """-> the corpus's own distinct ideographs (花間集 and the other ltc
+    song files read by `_han`), in file order."""
+    return _han(os.path.join(HERE, "..", "corpus", "song",
+                             "ltc_huajianji.txt"))
+
+
+def _tone_levels(ch):
+    """-> the set of (平 or not) over the readings the DICTIONARY lists."""
+    return {r["tone"] == ltc.LEVEL for r in L_FIRST.readings(ch) or ()}
+
+
 def test_ltc_polyphones():
     print("\n5. ltc — 多音字. eng's ambiguity is a VOWEL; this one reaches "
           "the TONE CLASS, which is what regulated verse constrains")
-    for ch in "行重長過中":
+    # Characters drawn by seed from the corpus file, split by what the
+    # dictionary says about their readings: those with a 平 reading AND an
+    # oblique one (the ones whose 平/仄 is open), and those with several
+    # readings that agree on every channel.
+    tag = "test_ltc_polyphones"
+    chars = _ltc_characters()
+    rng = random.Random(f"{CL.seed()}/{tag}")
+    open_tone = [c for c in chars if _tone_levels(c) == {True, False}]
+    agreeing = [c for c in chars
+                if len(L_FIRST.readings(c) or ()) > 1
+                and len({(r["initial"], r["rhyme"], r["tone"] == ltc.LEVEL)
+                         for r in L_FIRST.readings(c)}) == 1]
+    check("the corpus holds enough open-tone and agreeing polyphones",
+          len(open_tone) >= 5 and len(agreeing) >= 1,
+          f"seed {CL.seed()}: {len(open_tone)} open-tone, "
+          f"{len(agreeing)} agreeing, of {len(chars)} characters")
+    drawn = rng.sample(open_tone, 5)
+    for i, ch in enumerate(drawn, 1):
         sy, status, note = merge_readings(L_ALL.parses(ch))
-        s = sy[0]
-        check(f"  {ch}: {len(L_FIRST.readings(ch))} readings -> "
+        s = sy[0] if sy else None
+        check(f"  character {i} of 5: several readings -> "
               f"prominence(平/仄) UNDECIDED",
-              status == MERGED and is_uncertain(s.prominence),
-              f"prominence {s.prominence!r}, nucleus {s.nucleus!r}")
+              status == MERGED and s is not None and is_uncertain(s.prominence),
+              f"seed {CL.seed()}, {ch!r}, {len(L_FIRST.readings(ch))} "
+              f"readings: status {status}, prominence "
+              f"{s.prominence if s else None!r}, nucleus "
+              f"{s.nucleus if s else None!r}")
 
-    check("好 has two readings that AGREE on every channel, so it stays "
+    good = rng.choice(agreeing)
+    check("a character with two readings that AGREE on every channel stays "
           "CERTAIN",
-          merge_readings(L_ALL.parses("好"))[1] == CERTAIN,
-          "doctrine 36: the granularity a reference work records is not the "
-          "granularity a form works at. A 多音字 is not automatically "
-          "ambiguous FOR THE PREDICATE.")
+          merge_readings(L_ALL.parses(good))[1] == CERTAIN,
+          f"seed {CL.seed()}, {good!r}. doctrine 36: the granularity a "
+          f"reference work records is not the granularity a form works at. A "
+          f"多音字 is not automatically ambiguous FOR THE PREDICATE.")
 
     # The finding this test exists for.
-    amb = [c for c in set("行重長過中華相間經供臨王歐")
-           if L_FIRST.tone_class(c) is None
-           and L_FIRST.readings(c) is not None]
+    amb = rng.sample(open_tone, min(12, len(open_tone)))
     old = {c: L_FIRST.syllabify(c)[0].prominence for c in amb}
     new = {c: merge_readings(L_ALL.parses(c))[0][0].prominence for c in amb}
     check("`tone_class()` ALREADY refused on these and `syllabify()` did not "
@@ -403,10 +649,11 @@ def test_ltc_polyphones():
           all(L_FIRST.tone_class(c) is None for c in amb)
           and all(not is_uncertain(v) for v in old.values())
           and all(is_uncertain(v) for v in new.values()),
-          f"{len(amb)} characters. tone_class returns None for every one; "
-          f"syllabify handed out readings[0]'s 平/仄 for every one "
-          f"({sorted(old.items())[:4]}...). Doctrine 84's rule that a producer "
-          f"must not silently swallow a refusal, inside a SINGLE module.")
+          f"seed {CL.seed()}: {len(amb)} characters. tone_class returns None "
+          f"for every one; syllabify handed out readings[0]'s 平/仄 for every "
+          f"one ({sorted(old.items())[:4]}...). Doctrine 84's rule that a "
+          f"producer must not silently swallow a refusal, inside a SINGLE "
+          f"module.")
 
 
 # ---------------------------------------------------------------------------
@@ -486,7 +733,7 @@ def test_three_counts():
 def test_merge_refusals():
     print("\n7. merge_readings has FOUR outcomes and a caller can tell them "
           "apart")
-    one = [Syllable("cat", ("K",), "AE", ("T",))]
+    one = [Syllable("a", ("K",), "AE", ("T",))]
     check("one reading -> CERTAIN", merge_readings([one])[1] == CERTAIN)
     check("identical readings -> CERTAIN, not MERGED",
           merge_readings([one, list(one)])[1] == CERTAIN,
@@ -504,13 +751,22 @@ def test_merge_refusals():
           f"{note}. Inventing an alignment is the kukka/kalevala error "
           f"(doctrine 83) with extra steps; `fas.syllabify` already returns "
           f"[] for exactly this and is the precedent.")
+    # A word CMUdict lists with readings of different SYLLABLE COUNTS, drawn by
+    # seed from the words songs end lines on (the dictionary picks it).
+    def counts(w):
+        return {sum(1 for p in ph if p[-1].isdigit())
+                for ph in _cmu_all().get(w, ())}
+
+    word = CL.draw_words(1, "test_merge_refusals",
+                         where=lambda w: len(counts(w)) > 1)[0]["word"]
+    census = reading_census(E_ALL, [word])
     check("...and UNALIGNABLE is not UNREADABLE, which is doctrine 88's whole "
           "complaint",
           UNALIGNABLE != UNREADABLE
-          and reading_census(E_ALL, ["chocolate"])["unalignable"] +
-          reading_census(E_ALL, ["chocolate"])["merged"] ==
-          reading_census(E_ALL, ["chocolate"])["undecided"],
-          "a refusal rate is uninterpretable until its causes are separated.")
+          and census["unalignable"] + census["merged"] == census["undecided"]
+          and census["unalignable"] == 1,
+          f"seed {CL.seed()}, word {word!r}: {census}. A refusal rate is "
+          f"uninterpretable until its causes are separated.")
 
     # `moras` is merged rather than refused, and the price is stated.
     a = [Syllable("x", (), "A", (), None, 1)]
@@ -533,20 +789,21 @@ def test_merge_refusals():
 def test_the_seam():
     print("\n8. the SEAM into relations.py — measured, not assumed. Two of "
           "its readers coerce with tuple() and cannot carry a set")
-    st = R.build_stream(["a mighty wind", "what i did find"], E_UNC,
-                        declaration={"language": "eng"})
-    u = {x.token_text: x for x in st.units}
-    read = {c: R.DEFAULT_CHANNELS.read(u["wind"], c, st)
+    h, lines = _homograph_rhyme_case("test_the_seam")
+    st = R.build_stream(lines, E_UNC, declaration={"language": "eng"})
+    unit = _line_end_unit(st, 0)
+    read = {c: R.DEFAULT_CHANNELS.read(unit, c, st)
             for c in ("onset", "nucleus", "coda", "prominence", "moras",
                       "phones", "consonants")}
     check("nucleus and prominence pass through UNCOERCED, so a nucleus "
           "homograph reaches the predicates",
           is_uncertain(read["nucleus"]),
-          f"nucleus {read['nucleus']!r} — `_rd_nucleus` returns "
+          f"seed {CL.seed()}, lines {lines!r}: nucleus {read['nucleus']!r} — "
+          f"`_rd_nucleus` returns "
           f"`u.syl.nucleus` raw, which is why this half works today.")
 
     # The two that do not. Demonstrated on a CODA homograph (close /S/ ~ /Z/).
-    s = Syllable("close", ("K", "L"), "OW", Readings({("S",), ("Z",)}))
+    s = Syllable("a", ("K", "L"), "OW", Readings({("S",), ("Z",)}))
     coerced = tuple(s.coda)
     check("`_rd_coda` calls tuple() on the channel, so a CODA knowledge set "
           "arrives as one cluster of two readings",
@@ -572,11 +829,10 @@ def test_the_seam():
     check("`_rd_phones` no longer splices the set INTO the phone sequence",
           is_uncertain(read["phones"]),
           f"{read['phones']!r} -- the product, not a tuple with a set inside. "
-          f"The wind/find comparison is still False and always was CORRECT, "
-          f"because `phones` carries the ONSET and W/F disagree under every "
-          f"reading; the patch note's own worked example was wrong about that "
-          f"and a fix aimed at making it None would over-refuse. The pair that "
-          f"actually moves is wind/wined -- see quality/test_readings_seam.py.")
+          f"A comparison of `phones` is False when the ONSETS disagree "
+          f"under every reading, and was always CORRECT there; a fix aimed at "
+          f"making it None would over-refuse. See "
+          f"quality/test_readings_seam.py.")
 
 
 # ---------------------------------------------------------------------------
