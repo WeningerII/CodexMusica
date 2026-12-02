@@ -24,7 +24,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { BRIEFS, _workerInternals } from './lyric_tools.js';
-import { drawBatch } from './corpus_lines.mjs';
+import { drawBatch, joinFirstWords as joinFirst } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -130,14 +130,7 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
   try {
     for (let i = 0; i < DRAWN.pairs.pairs.length && !chosen; i++) {
       const [lead, partner] = DRAWN.pairs.pairs[i];
-      const words = lead.match(WORD);
-      const l1 = joinFirstWords
-        ? `${words[0]}--${words[1].toLowerCase()} ${lead
-            .slice(
-              lead.indexOf(words[1], lead.indexOf(words[0]) + words[0].length) + words[1].length
-            )
-            .trim()}`
-        : lead;
+      const l1 = joinFirstWords ? joinFirst(lead).joined : lead;
       const [l2, l3, l4, rejected] = lines.slice(4 * i, 4 * i + 4);
       const ends = [l1, l2, l3, l4, partner, rejected].map(endWord);
       if (new Set(ends).size < ends.length) {

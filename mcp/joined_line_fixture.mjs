@@ -18,7 +18,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { drawBatch } from './corpus_lines.mjs';
+import {
+  anyReadingShares,
+  dictionaryReadings,
+  drawBatch,
+  joinFirstWords,
+} from './corpus_lines.mjs';
 
 const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
 const HARNESS = fileURLToPath(new URL('../lyric-harness/', import.meta.url));
@@ -75,13 +80,13 @@ export function joinedLines({ tag }) {
   const draw = `corpus draw seed ${DRAWN.lines.seed}`;
   const passedOver = [];
   const drawn = DRAWN.lines.lines;
+  // Every reading of each drawn end word: two ends are kept apart under all of them.
+  const READ = dictionaryReadings(drawn.map((d) => d.last_word));
   let chosen = null;
   for (let i = 0; i + 2 < drawn.length && !chosen; i += 3) {
     const [first, second, third] = drawn.slice(i, i + 3);
     const words = first.line.match(WORD);
-    const joinWords = [words[0], words[1].toLowerCase()];
-    const rest = first.line.slice(first.line.indexOf(words[1]) + words[1].length).trim();
-    const joined = `${joinWords[0]}--${joinWords[1]} ${rest}`;
+    const { joined, joinWords } = joinFirstWords(first.line);
     const [v1, v2] = tokensOf(joined);
     const endWord = words.at(-1).toLowerCase();
     if (v2.length !== v1.length + 1 || v1.at(-1).toLowerCase() !== endWord) {
@@ -90,7 +95,12 @@ export function joinedLines({ tag }) {
     }
     const endPhones = first.last_phones.split(' ');
     const plainPhones = second.last_phones.split(' ');
-    if (rimeOf(endPhones) === rimeOf(plainPhones)) {
+    if (
+      anyReadingShares(READ, first.last_word, second.last_word, (p) => rimeOf(p.split(' ')), {
+        [first.last_word]: first.last_phones,
+        [second.last_word]: second.last_phones,
+      })
+    ) {
       passedOver.push(`${i}: ${first.last_word} rhymes with ${second.last_word}`);
       continue;
     }

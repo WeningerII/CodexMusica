@@ -28,6 +28,7 @@ const DRAWN = drawBatch({
   words: { n: 14, tag: 'verdict-view/words', wordList: true, nonwords: 1 },
   lead: { n: 1, tag: 'verdict-view/lead', words: '2-2', letters: true },
   title: { n: 1, tag: 'verdict-view/title', words: '2-5' },
+  song: { n: 12, tag: 'verdict-view/song', words: '3-6', letters: true },
 });
 const W = DRAWN.words.words.map((d) => d.word);
 const NO_READING = DRAWN.words.nonwords[0];
@@ -35,8 +36,26 @@ const UNREAD_LINE = `${DRAWN.lead.lines[0].line} ${NO_READING}`;
 const TITLE = DRAWN.title.lines[0].line;
 const esc = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// The stored song: three drawn lines, and each line's last word with its
+// drawn reading for the pronunciation options. A line whose last word holds a
+// quote mark is passed over and printed: the findings quote end words in
+// single quotes, which such a word would cut short.
+const SONG_DRAWN = [];
+for (const d of DRAWN.song.lines) {
+  if (SONG_DRAWN.length === 3) break;
+  if (/^[a-z]+$/.test(d.last_word)) SONG_DRAWN.push(d);
+  else console.log(`verdict-view song line passed over: ${d.last_word} holds a quote mark`);
+}
+assert.equal(SONG_DRAWN.length, 3, `three drawn song lines (seed ${DRAWN.song.seed})`);
+const SONG = SONG_DRAWN.map((d) => d.line);
+const lastOf = (k) => ({
+  line: SONG[k],
+  token: SONG[k].split(' ').length,
+  word: SONG_DRAWN[k].last_word,
+});
+const END = (k) => lastOf(k).word;
 const song =
-  '[VERSE — 3 lines — 3 bars of 4/4]\nOne line here\nTwo line there\nThree line near\n\n' +
+  `[VERSE — 3 lines — 3 bars of 4/4]\n${SONG.join('\n')}\n\n` +
   '[FINISHED — seed 7 — exit 3 — ROUND_LIMIT after 2 round(s) — UNRESOLVED: L2]';
 const note = (code, locations, evidence = 'the whole explanation, at length') => ({
   code,
@@ -70,7 +89,7 @@ const findings = [
     'SCHEME_VIOLATION',
     [1, 3],
     'L1 and L3 are both in group A but do not stand in the relation it requires',
-    "NO_RELATION: no admitted relation (score 0.3; 'here' ~ 'near')"
+    `NO_RELATION: no admitted relation (score 0.3; '${END(0)}' ~ '${END(2)}')`
   ),
   { ...note('MODAL_RHYME', [2, 3]), message: 'L2/L3 rhyme on a modal pair' },
   note('CROWDED', [1]),
@@ -104,17 +123,20 @@ const verdict = {
   pronunciation_options: {
     items: [
       {
-        line: 'Two line there',
-        token: 1,
-        word: 'Two',
+        ...lastOf(1),
         matching_lines: [2],
-        dictionary_readings: [{ phones: ['T', 'UW1'] }, { phones: ['T', 'UW0'] }],
+        // Two readings, so the view names the word: its drawn reading, and the
+        // same phones with no stress (the view counts readings, it reads none).
+        dictionary_readings: [
+          { phones: SONG_DRAWN[1].last_phones.split(' ') },
+          { phones: SONG_DRAWN[1].last_phones.replace(/[12]/g, '0').split(' ') },
+        ],
       },
-      { line: 'One line here', token: 1, word: 'One', matching_lines: [1] },
+      { ...lastOf(0), matching_lines: [1] },
     ],
     total: 9,
   },
-  final_draft: ['One line here', 'Two line there', 'Three line near'],
+  final_draft: SONG,
   final_draft_sha256: 'f'.repeat(64),
   presentation_text: song,
   song_at_stop: song,
@@ -158,10 +180,10 @@ test('blocking: one line per thing that stands, merged, and one per unjudged lin
   const lines = blockingOf(verdict);
   assert.deepEqual(lines, [
     'L1/3: SLOTS_EXCEEDED — more syllables than slots (7 syllables, 6 slots)',
-    "L1/3: SCHEME_VIOLATION — L1 and L3 are both in group A but do not stand in the relation it requires (NO_RELATION: no admitted relation); compared 'here' ~ 'near'",
+    `L1/3: SCHEME_VIOLATION — L1 and L3 are both in group A but do not stand in the relation it requires (NO_RELATION: no admitted relation); compared '${END(0)}' ~ '${END(2)}'`,
     // ~~'L2/3: MODAL_RHYME — …'~~ — a banned pair no longer stands (2026-10-04).
-    'L2: not judged — prominence, meter, rhyme with L3 (PROMINENCE_UNDECIDED); words with more than one reading: L2 Two',
-    'L3: not judged — rhyme with L2; words with more than one reading: L2 Two',
+    `L2: not judged — prominence, meter, rhyme with L3 (PROMINENCE_UNDECIDED); words with more than one reading: L2 ${lastOf(1).word}`,
+    `L3: not judged — rhyme with L2; words with more than one reading: L2 ${lastOf(1).word}`,
   ]);
   const standing = findings.filter(isStanding).map((f) => f.code);
   assert.deepEqual(
@@ -217,7 +239,7 @@ test('detail returns the part asked for, narrowed to lines when given', () => {
   assert.equal(one('coverage').coverage.obligations.length, 3);
   assert.deepEqual(
     one('pronunciations', [1]).pronunciation_options.items.map((o) => o.word),
-    ['One']
+    [lastOf(0).word]
   );
   assert.deepEqual(detailOf(verdict, 'findings', [9]).findings, []);
 });

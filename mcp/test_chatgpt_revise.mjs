@@ -13,7 +13,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
-import { drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
 // Every line is drawn by seed from the song collection (the owner's rule,
 // 1 Dec 2026: no typed writing in tests). The first draft must FAIL rime
@@ -34,11 +34,16 @@ const POOL = drawLines({
   readable: true,
   keyed: true,
 }).lines;
+// Every reading of each drawn end word: a partner rhymes under none of them.
+const READ = dictionaryReadings(POOL.map((d) => d.last_word));
 const passedOver = [];
 const partnerOf = (first, used) =>
   POOL.find((d) => {
     if (d === first || used.includes(d.line)) return false;
-    const clash = rimeOf(d.last_phones) === rimeOf(first.last_phones);
+    const clash = anyReadingShares(READ, d.last_word, first.last_word, rimeOf, {
+      [d.last_word]: d.last_phones,
+      [first.last_word]: first.last_phones,
+    });
     if (clash) passedOver.push(`${d.last_word}: rhymes with ${first.last_word}`);
     return !clash;
   });

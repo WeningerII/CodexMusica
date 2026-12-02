@@ -10055,7 +10055,6 @@ if (!runs('offline') || PART === null) {
           `a drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed}; ` +
             `passed over [${vPassed.join('; ')}])`
         );
-        if (vPassed.length) console.log(`  verify pair passed over: ${vPassed.join('; ')}`);
         const vEnd = endWord(vPair[0]);
         const vSpares = [
           ...new Map(
@@ -10065,11 +10064,48 @@ if (!runs('offline') || PART === null) {
           ).values(),
         ].slice(0, 11);
         const vScreen = await screenWords([vEnd, ...vSpares.map(endWord)]);
-        const vBroken = vSpares.find((line) => {
+        // The broken draft is graded alone too, under the same group and
+        // relation, before verify runs: its pair must carry SCHEME_VIOLATION,
+        // the one finding the fix is for. Verify counts every finding the fix
+        // clears, so a spare whose draft also carries a flag in PASSABLE (a
+        // whole-draft count the fix can clear as well, as FUNCTION_WORD_HEAVY
+        // did at draw seed 8) is passed over and printed; any other flag fails.
+        let vBroken = null;
+        for (const line of vSpares) {
           const hit = screenedPair(vScreen, vEnd, endWord(line));
-          return !hit.refused && hit.relations.length === 0 && hit.coarse_relations.length === 0;
-        });
-        assert.ok(vBroken, `a drawn line in no relation with L1's end (seed ${LIVE_SEED})`);
+          if (hit.refused || hit.relations.length > 0 || hit.coarse_relations.length > 0) {
+            vPassed.push(
+              `spare ${endWord(line)}: ${hit.refused ? 'the screen cannot place the pair' : 'the screen finds a relation'}`
+            );
+            continue;
+          }
+          const alone = await callText('lyric_check', {
+            lines: [vPair[0], line],
+            groups: '1,2',
+            relation: V_RELATION,
+          });
+          const codes = flagCodes(alone);
+          if (
+            alone.certified === true &&
+            codes.length > 0 &&
+            codes.every((code) => code === 'SCHEME_VIOLATION')
+          ) {
+            vBroken = line;
+            break;
+          }
+          assert.ok(
+            passable(alone, ['SCHEME_VIOLATION']),
+            `verify spare ${endWord(line)} after ${vEnd} graded alone carries ` +
+              `${JSON.stringify(codes)}: only a flag in PASSABLE beside the violation may pass it over`
+          );
+          vPassed.push(`spare ${endWord(line)}: ${codes.join('+')}`);
+        }
+        if (vPassed.length) console.log(`  verify pair passed over: ${vPassed.join('; ')}`);
+        assert.ok(
+          vBroken,
+          `a drawn line whose draft with L1 carries the violation alone (seed ${LIVE_SEED}; ` +
+            `passed over [${vPassed.join('; ')}])`
+        );
         const vBefore = [vPair[0], vBroken];
         const vGood = [vPair[0], vPair[1]];
         const ok = await callText('lyric_verify', {

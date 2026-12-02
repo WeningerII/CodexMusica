@@ -45,7 +45,7 @@ import {
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import { continuationSemanticIdentity } from './state_codec.js';
 import { BRIEF_RETAIN_MS } from './brief_ledger.js';
-import { drawLines } from './corpus_lines.mjs';
+import { dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INPUT = ['Cat', 'Dog', 'Sun'];
@@ -75,7 +75,6 @@ const INPUT = ['Cat', 'Dog', 'Sun'];
 // A word that rhymes with one of this file's one-word lines or end words is
 // passed over, since a line ending on it would answer that line's rhyme, and
 // each one passed over is printed.
-const PLACED_RIMES = new Set(['AE1 T', 'AO1 G', 'AH1 N', 'UW1 N', 'IH1 G', 'AA1 R', 'AH1 T']);
 const rimeOf = (phones) => {
   const p = phones.split(' ');
   const at = p.findLastIndex((ph) => /[12]$/.test(ph));
@@ -84,11 +83,20 @@ const rimeOf = (phones) => {
     .join(' ')
     .replace(/2/g, '1');
 };
+// The placed words' rimes, under every dictionary reading of each.
+const PLACED = ['cat', 'dog', 'sun', 'moon', 'fig', 'jar', 'hut'];
 const FILLER_DRAW = drawLines({ n: 16, tag: 'brief-gate/filler', keyed: true, letters: true });
+const READ = dictionaryReadings([...PLACED, ...FILLER_DRAW.lines.map((d) => d.last_word)]);
+const PLACED_RIMES = new Set(PLACED.flatMap((w) => READ.get(w)).map(rimeOf));
+assert.ok(
+  PLACED.every((w) => READ.get(w).length > 0),
+  'every placed word is in the dictionary'
+);
 const FILLER = [];
 for (const d of FILLER_DRAW.lines) {
   if (FILLER.length === 8 || FILLER.includes(d.last_word)) continue;
-  if (PLACED_RIMES.has(rimeOf(d.last_phones))) {
+  const rimes = READ.get(d.last_word).length ? READ.get(d.last_word) : [d.last_phones];
+  if (rimes.some((p) => PLACED_RIMES.has(rimeOf(p)))) {
     console.log(`brief-gate filler passed over: ${d.last_word} rhymes with a placed line`);
     continue;
   }
@@ -968,8 +976,36 @@ test('a real lyric_grade names the lines a live revise run keeps, and drops its 
     by: 'writer',
     call: { tool: 'lyric_grade', args: {} },
   });
-  for (const line of [...draft, edited[1]])
-    assert.ok(!changed.next.includes(line), 'no lyric text');
+  // No lyric text: each filler word is looked for on its own, as the typed
+  // check did. A filler word the gate's own fixed wording uses is passed over
+  // and printed. That wording is the message this gate gives a song of
+  // one-word placeholders, the case the test above holds free of every one of
+  // them; only its line numbers differ from this message's.
+  const placeholders = ['Cat', 'Dog', 'Sun', 'Fig'];
+  await BRIEFS.capture({
+    runId: 'grade-wording',
+    cur: placeholders,
+    input: placeholders,
+    flagged: [2],
+  });
+  const wording = briefGradeNext(
+    { exit_code: 3, next_call: { tool: 'lyric_revise', args: { seed } }, next: '' },
+    ['Cat', 'Hut', 'Sun', 'Fig']
+  ).next;
+  assert.match(wording, /^lyric_revise refuses this draft before it runs \(BRIEF_REQUIRED\)/);
+  const fixedWords = new Set(wording.toLowerCase().match(/[a-z]+/g));
+  const notLookedFor = [];
+  for (const word of new Set([...draft, edited[1]].flatMap((line) => line.split(' ')))) {
+    if (fixedWords.has(word.toLowerCase())) {
+      notLookedFor.push(word);
+      continue;
+    }
+    assert.doesNotMatch(changed.next, new RegExp(`\\b${word}\\b`, 'i'), 'no lyric text');
+  }
+  if (notLookedFor.length)
+    console.log(
+      `brief-gate filler words the gate's own wording uses, passed over: ${notLookedFor.join(', ')}`
+    );
 });
 
 // A lyric_revise the brief gate refused, in a new song's session: the same

@@ -6,6 +6,8 @@
 // lines from the same random generator. The seed is LYRIC_DRAW_SEED, else the
 // Python module's default; print `seed` from the result when a test fails.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // A draw's JSON can outgrow execFileSync's default 1 MiB buffer at large n.
@@ -99,6 +101,59 @@ export function drawBatch(specs) {
     python(['--batch'], JSON.stringify(names.map((k) => argsOf(specs[k]))))
   );
   return Object.fromEntries(names.map((k, i) => [k, results[i]]));
+}
+
+// Every dictionary reading of each word, from the staged dictionary
+// (lyric-harness/cmudict.dict): word -> [phones, ...], each a space-joined
+// string as `last_phones` is; a word the dictionary lacks maps to []. A drawn
+// line's `last_phones` is its last word's first reading only, and a check holds
+// under any one whole reading, so a filter that keeps two ends apart compares
+// every reading of each.
+export function dictionaryReadings(words) {
+  const want = new Set(words.map((w) => w.toLowerCase()));
+  const out = new Map([...want].map((w) => [w, []]));
+  const text = readFileSync(path.join(HARNESS, 'cmudict.dict'), 'utf8');
+  for (const row of text.split('\n')) {
+    const [head, ...phones] = row.trim().split(/\s+/);
+    const word = head?.replace(/\(\d+\)$/, '');
+    if (want.has(word) && phones.length) out.get(word).push(phones.join(' '));
+  }
+  return out;
+}
+
+// True when some reading of `a` and some reading of `b` give the same `key`
+// (`readings` from dictionaryReadings; a word with none is read by `fallback`).
+export function anyReadingShares(readings, a, b, key, fallback = {}) {
+  const of = (w) => {
+    const r = readings.get(w.toLowerCase()) || [];
+    return r.length ? r : fallback[w] ? [fallback[w]] : [];
+  };
+  const keys = new Set(of(a).map(key));
+  return of(b).some((p) => keys.has(key(p)));
+}
+
+// A drawn line with its first two words joined by a double hyphen, the second
+// lower-cased: "A--b" and then the line from the end of its second word on.
+// The second word is looked for after the first, never inside it (a line whose
+// second word also occurs in its first would otherwise be cut there, keep a
+// piece of the first word and say the second twice), and the joined line is
+// asserted to hold the drawn line's words and nothing else.
+// -> { joined, joinWords: [first, second] }
+const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
+export function joinFirstWords(line) {
+  const words = line.match(WORD);
+  const firstAt = line.indexOf(words[0]);
+  const secondAt = line.indexOf(words[1], firstAt + words[0].length);
+  const joinWords = [words[0], words[1].toLowerCase()];
+  const joined = `${joinWords[0]}--${joinWords[1]} ${line.slice(secondAt + words[1].length).trim()}`;
+  const kept = joined.match(WORD);
+  const expected = [...joinWords, ...words.slice(2)];
+  if (kept.length !== expected.length || kept.some((word, i) => word !== expected[i])) {
+    throw new Error(
+      `joining the first two words of ${JSON.stringify(line)} gave ${JSON.stringify(joined)}`
+    );
+  }
+  return { joined, joinWords };
 }
 
 // -> [line, ...]
