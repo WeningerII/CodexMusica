@@ -15,7 +15,8 @@
 // rhyme does, or that L1 and the answer do not, or that a writing ban refuses
 // them; when the engine rejects the first answer only for a flag in PASSABLE
 // (a writing ban, or a whole-draft count of small words or repeats); and when
-// it accepts the second answer only because that answer cleared a note.
+// the draft before the second answer carries anything besides group B's
+// violation, which that answer could clear by accident (see below).
 // Each is a property of the candidate's own words, and each pass-over is
 // returned for printing. Any other outcome fails, and so does running out.
 import assert from 'node:assert/strict';
@@ -107,6 +108,23 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
     }
     return assert.fail(JSON.stringify(result).slice(0, 2000));
   };
+  // A grade of a draft alone, as a fresh run: the brief ledger would
+  // otherwise refuse a draft that puts back a line the loop replaced.
+  const grade = async (draft) => {
+    BRIEFS.resetForTests();
+    return verdict(
+      await tool('lyric_revise', {
+        draft,
+        scheme: 'AABB',
+        relation: 'class:RHYME',
+        writer: 'interview',
+        attempts: 0,
+        backtrack: 0,
+        max_rounds: 1,
+      })
+    );
+  };
+  const keys = (v) => (v.findings || []).map((f) => `${f.severity}:${f.code}`);
   const passedOver = [];
   let chosen = null;
   try {
@@ -156,6 +174,27 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
         );
         continue;
       }
+      // The draft as it stands when the second answer is judged, graded
+      // alone, must carry group B's scheme violation and nothing else. The
+      // loop counts any finding that goes away as a fix, a note included
+      // (quality/revise.py verify(): fixed = set(gone) - broken), so an
+      // answer that leaves group B unmet would be accepted for clearing a
+      // note or another flag. That is a known engine defect waiting on the
+      // owner's ruling; until then a draft that carries anything else is
+      // passed over, before any answer is sent.
+      const before = keys(await grade([l1, partner, l3, l4]));
+      const extra = before.filter((k) => k !== 'flag:SCHEME_VIOLATION');
+      if (extra.length) {
+        assert.ok(
+          before.length - extra.length === 1 &&
+            extra.every((k) => k.startsWith('note:') || PASSABLE.has(k.slice('flag:'.length))),
+          `${draw}, candidate ${i}: before the second answer the draft may carry only group B's ` +
+            `violation, notes and flags in PASSABLE: ${JSON.stringify(before)}`
+        );
+        passedOver.push(`${i}: before the second answer the draft also carries ${extra.join('+')}`);
+        continue;
+      }
+      assert.deepEqual(before, ['flag:SCHEME_VIOLATION'], `${draw}, candidate ${i}`);
       BRIEFS.resetForTests();
       const input = [l1, l2, l3, l4];
       const first = verdict(
@@ -199,44 +238,6 @@ export async function chooseRhymeAnswers({ tag, joinFirstWords = false }) {
             `PASSABLE: ${JSON.stringify(second.folded)}`
         );
         passedOver.push(`${i}: the first answer is rejected for ${codes.join('+')}`);
-        continue;
-      }
-      if (rowOf(4)?.verdict === 'accepted') {
-        // The loop counts a finding that goes away as a fix, a note included
-        // (quality/revise.py: fixed = gone - broken), so an answer that leaves
-        // its own group unmet is accepted when it clears a whole-draft note.
-        // Passed over only when that is what happened: graded alone, the
-        // answer leaves a scheme violation standing and only notes go away.
-        // Each grade is a fresh run: the brief ledger would otherwise refuse
-        // a draft that puts back a line the loop replaced.
-        const grade = async (draft) => {
-          BRIEFS.resetForTests();
-          return verdict(
-            await tool('lyric_revise', {
-              draft,
-              scheme: 'AABB',
-              relation: 'class:RHYME',
-              writer: 'interview',
-              attempts: 0,
-              backtrack: 0,
-              max_rounds: 1,
-            })
-          );
-        };
-        const keys = (v) => (v.findings || []).map((f) => `${f.severity}:${f.code}`);
-        const before = keys(await grade([l1, partner, l3, l4]));
-        const after = keys(await grade([l1, partner, l3, rejected]));
-        const gone = before.filter((k) => !after.includes(k));
-        assert.ok(
-          after.includes('flag:SCHEME_VIOLATION') &&
-            gone.length > 0 &&
-            gone.every((k) => k.startsWith('note:')),
-          `${draw}, candidate ${i}: the second answer is accepted, and not only for a note: ` +
-            `before ${JSON.stringify(before)}, after ${JSON.stringify(after)}, ${JSON.stringify(second.folded)}`
-        );
-        passedOver.push(
-          `${i}: the second answer is accepted for clearing ${gone.join('+')} while its group stays unmet`
-        );
         continue;
       }
       assert.equal(

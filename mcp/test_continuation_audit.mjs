@@ -639,7 +639,10 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
     );
     const flags = (own.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
     assert.ok(
-      own.certified === true && flags.length > 0 && flags.every((code) => WORD_SHARE.has(code)),
+      [3, 4].includes(done.exit_code) &&
+        own.certified === true &&
+        flags.length > 0 &&
+        flags.every((code) => WORD_SHARE.has(code)),
       `candidate ${i}'s fixed song (loop exit ${done.exit_code}) may be passed over only for ` +
         `a word-share flag of its own: certified ${own.certified}, flags ` +
         `${JSON.stringify(flags)} (${SEED})`
