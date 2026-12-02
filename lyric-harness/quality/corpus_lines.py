@@ -175,11 +175,59 @@ def cmudict():
     return out
 
 
-#: A word, as the engine reads one: letters of any alphabet (a marked
-#: letter does not split it) joined by apostrophes or hyphens. A spaced or
-#: doubled dash, or an en or em dash, parts two words.
+def undecided_stress(readings):
+    """True when a word's readings leave its last stress on no one
+    syllable, as the engine decides it (`relations._anchor_pos` over the
+    readings merged syllable by syllable): the candidates are the
+    syllables stressed in some reading with no syllable stressed in every
+    reading after them, plus the first syllable when no syllable is
+    stressed in every reading. More than one candidate is undecided (two
+    syllables read stressed-unstressed in one reading and
+    unstressed-stressed in another); a word of one syllable never is.
+    Readings of different lengths are not compared here. The engine's
+    reader also derives readings from spelling that `cmudict.dict` does
+    not list, so a word can still be undecided to the engine alone (1 of
+    12,746 keyed end words when this was written; the audit pins that every
+    such word is one of those)."""
+    marks = [[p[-1] in "12" for p in ph if p[-1].isdigit()]
+             for ph in readings]
+    if len({len(m) for m in marks}) != 1:
+        return False
+    sure = [k for k in range(len(marks[0])) if all(m[k] for m in marks)]
+    some = [k for k in range(len(marks[0])) if any(m[k] for m in marks)]
+    if sure == some:
+        return False
+    picks = {k for k in some if not any(j > k for j in sure)}
+    if not sure:
+        picks.add(0)
+    return len(picks) > 1
+
+
+@functools.lru_cache(maxsize=1)
+def stress_disputed():
+    """-> the words whose readings leave the last stress undecided
+    (`undecided_stress`). The engine finds no last-stressed syllable in
+    such a line-final word, so it cannot judge an assonance on it; such
+    words get no end key."""
+    readings = {}
+    with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            readings.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(parts[1:])
+    return frozenset(w for w, rs in readings.items()
+                     if len(rs) > 1 and undecided_stress(rs))
+
+
+#: A word: letters of any alphabet (a marked letter does not split it, as
+#: the engine reads it) joined by apostrophes. A hyphen parts two words
+#: here; a line whose LAST word touches one leaves the pairs (`_bracketed`).
+_WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
+
+#: The hyphens `_bracketed` looks for at a line's last word.
 _HYPHENS = "-\u2010\u2011"
-_WORD = re.compile(rf"[^\W\d_]+(?:['{_HYPHENS}][^\W\d_]+)*")
 
 
 _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
@@ -188,10 +236,9 @@ _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
 def words_of(line):
     """-> the line's words, lower case, punctuation dropped. A curly
     apostrophe reads as a straight one. A marked letter is a letter of its
-    word, and a hyphen joins two words into one, as the engine reads them;
-    the dictionary seldom reads such a word, so its line is seldom
-    `readable`. Split there, a word's last letters could be read as a word
-    of their own, which the engine never reads."""
+    word, as the engine reads it: the dictionary does not read such a word,
+    so its line is not `readable`. Split at the mark, its last letters could
+    be read as a word of their own, which the engine never reads."""
     return [w.lower() for w in _WORD.findall(line.translate(_QUOTES))]
 
 
@@ -232,10 +279,12 @@ def end_key(line, relation):
     end words, 1.7% of their uses). NARROWER THAN THE ENGINE: an R that the
     engine's syllables put at the start of the next syllable (EH1 R IY0)
     marks the vowel here too, so a few assonances the engine accepts are
-    left out; a pair is lost, never a wrong one admitted."""
+    left out; a pair is lost, never a wrong one admitted. A word whose
+    readings leave its last stress undecided has no key either
+    (`stress_disputed`)."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
-    if not phones:
+    if not phones or ws[-1] in stress_disputed():
         return None
     at = _stressed_at(phones)
     if at is None:

@@ -1668,19 +1668,22 @@ def test_drawn_pairs_share_their_ending():
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
     # REGRESSION (found converting the witness tables, 2 Dec 2026): a
     # curly apostrophe split a word in two at it. And (found by the engine
-    # check, 2 Dec 2026) a marked letter or a hyphen did too, so a line
-    # ending on such a word ended on its last letters, which the dictionary
-    # read as a word of their own; and a numeral after the last word (an
-    # edition's line number) was skipped, where the engine reads it as the
-    # end word. The words here are drawn non-words.
+    # check, 2 Dec 2026) a marked letter did too, so a line ending on such
+    # a word ended on its last letters, which the dictionary read as a word
+    # of their own; a last word joined by a hyphen was read without its
+    # first part; and a numeral after the last word (an edition's line
+    # number) was skipped, where the engine reads it as the end word. The
+    # words here are drawn non-words.
     x, y = (CL.nonword(f"split-check/{i}", seed_value=5) for i in range(2))
     check("a curly apostrophe reads as a straight one",
           CL.words_of(f"{x} {x}\u2019{y},") == [x, f"{x}'{y}"],
           str(CL.words_of(f"{x} {x}\u2019{y},")))
-    check("a marked letter or a hyphen does not split a word",
+    check("a marked letter does not split a word; a hyphen, a stop, a "
+          "comma and a digit do",
           CL.words_of(f"{x} {x}\u00e8{y}") == [x, f"{x}\u00e8{y}"]
-          and CL.words_of(f"{x} {x}-{y},") == [x, f"{x}-{y}"],
-          str([CL.words_of(f"{x} {x}\u00e8{y}"), CL.words_of(f"{x} {x}-{y},")]))
+          and CL.words_of(f"{x}-{y} {x}.{y} {x},{y} {x}2{y}") == [x, y] * 4,
+          str([CL.words_of(f"{x} {x}\u00e8{y}"),
+               CL.words_of(f"{x}-{y} {x}.{y} {x},{y} {x}2{y}")]))
     check("a line whose last word touches a dash, a hyphen or a digit, or is "
           "followed by a numeral, is left out of pairs; a plain end is not",
           all(CL._bracketed(t) for t in (
@@ -1858,6 +1861,43 @@ def test_no_drawn_pair_word_is_stressed_after_its_main_stress():
               or [i for i in vs if ph[i][-1] == "2"] or vs)[-1]
         return any(p[-1] in "12" for p in ph[at + 1:])
 
+    # Every reading of each word, from the file itself. The engine merges
+    # them syllable by syllable; where they leave more than one syllable
+    # that could carry the last stress it refuses to judge an assonance on
+    # the word. Its rule, restated here: the candidates are the syllables
+    # stressed in some reading with none stressed in every reading after
+    # them, plus the first syllable when none is stressed in every reading.
+    import os
+    import re
+    readings = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) > 1 and not raw.startswith(";;;"):
+                w = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+                readings.setdefault(w, []).append(
+                    [p[-1] in "12" for p in parts[1:] if p[-1].isdigit()])
+
+    def disputed(w):
+        rs = readings[w]
+        if len({len(r) for r in rs}) != 1:
+            return False
+        n = len(rs[0])
+        sure = {k for k in range(n) if all(r[k] for r in rs)}
+        some = {k for k in range(n) if any(r[k] for r in rs)}
+        picks = {k for k in some if not any(j > k for j in sure)}
+        if some != sure and not sure:
+            picks.add(0)
+        return some != sure and len(picks) > 1
+
+    one = [w for w, rs in readings.items()
+           if len(rs) > 1 and {len(r) for r in rs} == {1}
+           and len({r[0] for r in rs}) > 1]
+    check("some dictionary words have readings that disagree on the "
+          "syllable of the last stress (so the check below can fail), and "
+          "no word of one syllable counts as one, stressed or not",
+          any(disputed(w) for w in readings) and one
+          and not any(disputed(w) for w in one), str(len(one)))
     for relation in ("rhyme", "assonance"):
         words = [w for p in CL.draw_word_pairs(200, "late-check", relation,
                                                seed_value=7) for w in p]
@@ -1866,6 +1906,55 @@ def test_no_drawn_pair_word_is_stressed_after_its_main_stress():
         bad = sorted({w for w in words if late(w)})
         check(f"{relation}: no drawn pair word is stressed after its main "
               f"stress", not bad, str(bad[:8]))
+        bad = sorted({w for w in words if disputed(w)})
+        check(f"{relation}: no drawn pair word has readings that leave its "
+              f"last stress undecided", not bad, str(bad[:8]))
+
+
+def test_every_keyed_end_word_has_one_last_stress_to_the_engine():
+    """Every end word the tool keys has one last-stressed syllable to the
+    engine, unless the engine reads it in a way the dictionary file does
+    not list."""
+    # The engine merges a word's readings syllable by syllable and anchors
+    # an end rhyme on the last stressed one (`relations._anchor_pos`); where
+    # the readings leave more than one candidate it refuses the line. The
+    # tool sees only `cmudict.dict`, so its rule (`stress_disputed`) must
+    # catch every such word the file can show. The rest are words whose
+    # engine readings include a stress pattern the file lacks: the engine's
+    # reader derives some readings from spelling. Each keyed end word is
+    # read here as a one-word line by the judge's own stream.
+    import os
+    import re
+    from quality import corpus_lines as CL
+    from quality import relations as R
+    from quality.revise import _relation_phonology
+    from quality.span_rules import END_ANCHOR
+    phon = _relation_phonology()
+    filed = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) > 1 and not raw.startswith(";;;"):
+                w = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+                filed.setdefault(w, set()).add(tuple(
+                    int(p[-1] in "12") for p in parts[1:] if p[-1].isdigit()))
+    words = sorted({w for ws in CL._end_words().values() for w in ws})
+    undecided = []
+    for w in words:
+        st = R.build_stream([w], phon)
+        if not st.units:
+            continue
+        try:
+            R._anchor_pos(END_ANCHOR, st, list(range(len(st.units))))
+        except R.NoReferent:
+            undecided.append(w)
+    unexplained = [w for w in undecided
+                   if {tuple(s.prominence for s in p)
+                       for p in phon.parses(w)} <= filed.get(w, set())]
+    check(f"every keyed end word ({len(words)}) has one last-stressed "
+          f"syllable to the engine, but for {len(undecided)} whose engine "
+          f"readings the dictionary file does not list",
+          not unexplained, str(unexplained[:8]))
 
 
 def test_the_engine_hears_drawn_pairs_as_the_tool_keys_them():
