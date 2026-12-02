@@ -280,10 +280,9 @@ def spelled_end(word):
     """-> the word's spelled rime: its letters from the start of the last
     vowel-letter group to the end, a final silent e looked past (C stands
     for consonant letters: CaC -> aC, CouCe -> ouCe, CaCe -> aCe, Cy -> y).
-    Two rhyme
-    words with the same spelled rime are a same-spelled ending, which the
-    engine bans (HOMEOTELEUTON); this is the letters' own reading, not the
-    engine's."""
+    Two rhyme words with the same spelled rime are a same-spelled ending,
+    which the engine bans (HOMEOTELEUTON); this is the letters' own reading,
+    not the engine's."""
     w = word.lower()
     i = len(w) - 1
     if i > 0 and w[i] == "e" and w[i - 1] not in _VOWEL_LETTERS:
