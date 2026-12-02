@@ -1567,6 +1567,30 @@ def test_drawn_lines_come_from_the_whole_collection():
     check("the file with the most lines is drawn no more often than any "
           "other (a per-line draw would give it about 195 of 3,000)",
           hits[biggest] <= 12, f"{biggest} drawn {hits[biggest]} times")
+    plain = CL.draw(200, "plain", where=CL.filter_from(plain=True), seed_value=5)
+    check("a plain draw holds no dash or double quote, the marks the two "
+          "token numberings read differently",
+          all("-" not in d["line"] and '"' not in d["line"] for d in plain),
+          str([d["line"] for d in plain if "-" in d["line"] or '"' in d["line"]][:3]))
+    # A keyed line ends on a word the pair draws use (each such word has an
+    # end key), and the filter takes lines out: at least one line of the
+    # first 2,000 in the collection ends on a word with none.
+    keyed = CL.draw(200, "keyed", where=CL.filter_from(keyed=True),
+                    seed_value=5)
+    ends = CL._end_words()
+    check("a keyed draw's lines each end on a word its file's pair draws use",
+          all(d["last_word"] in ends.get(d["file"], ()) for d in keyed),
+          str([d["line"] for d in keyed
+               if d["last_word"] not in ends.get(d["file"], ())][:3]))
+    first = [l for _, kept in col for l in kept][:2000]
+    check("the keyed filter leaves some lines out",
+          not all(CL.filter_from(keyed=True)(l) for l in first))
+    sample = CL.draw(50, "last-word", seed_value=5)
+    check("each drawn line names its last word and that word's first reading",
+          all(d["last_word"] == (CL.words_of(d["line"]) or [""])[-1]
+              and d["last_phones"] == " ".join(
+                  CL.cmudict().get(d["last_word"], ()))
+              for d in sample), str(sample[:2]))
     check("the same seed and tag draw the same lines",
           CL.lines(5, "same", seed_value=7) == CL.lines(5, "same", seed_value=7))
     check("another tag draws other lines",
@@ -1606,9 +1630,20 @@ def test_drawn_pairs_share_their_ending():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if p_stress(phones[i])]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        out = [p.rstrip("012") for p in phones[at:]]
-        return [p for p, raw in zip(out, phones[at:]) if raw[-1].isdigit()] \
-            if vowels_only else out
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        # A vowel followed by R is its own vowel (EH+R is not EH).
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if p_stress(phones[i])]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     def p_stress(p):
         # The last primary-stressed vowel; `tail` falls back to the last
@@ -1624,13 +1659,19 @@ def test_drawn_pairs_share_their_ending():
                 ok = (CL.readable(a) and CL.readable(b) and wa != wb
                       and tail(wa, relation == "assonance")
                       == tail(wb, relation == "assonance")
+                      and (relation != "rhyme"
+                           or before_stress(wa) != before_stress(wb))
+                      and not any(c in a + b for c in "()")
                       and any(fa != fb for fa in files_of[a]
                               for fb in files_of[b]))
                 if not ok:
                     bad.append((s, a, b))
                 first_files[min(files_of[a])] += 1
         check(f"{relation}: every one of {pairs} drawn pairs is two readable "
-              f"lines from two files, different last words, the same ending",
+              f"lines from two files, different last words, the same ending"
+              + (", and a different consonant before the stressed vowel (no "
+                 "identical rhyme)" if relation == "rhyme" else
+                 ", a vowel before R counted as its own vowel"),
               not bad, str(bad[:3]))
         # The first line is drawn file first, like `draw`: 500 pairs over
         # about a thousand files is under one each, so 6 for one file means
@@ -1638,6 +1679,30 @@ def test_drawn_pairs_share_their_ending():
         top, hits = first_files.most_common(1)[0]
         check(f"{relation}: no file gives the first line of more than 6 of "
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
+    # REGRESSION (found converting the witness tables, 2 Dec 2026): a
+    # curly apostrophe split a word in two at it. And (found by the engine
+    # check, 2 Dec 2026) a marked letter did too, so a line ending on such
+    # a word ended on its last letters, which the dictionary read as a word
+    # of their own; a last word joined by a hyphen was read without its
+    # first part; and a numeral after the last word (an edition's line
+    # number) was skipped, where the engine reads it as the end word. The
+    # words here are drawn non-words.
+    x, y = (CL.nonword(f"split-check/{i}", seed_value=5) for i in range(2))
+    check("a curly apostrophe reads as a straight one",
+          CL.words_of(f"{x} {x}\u2019{y},") == [x, f"{x}'{y}"],
+          str(CL.words_of(f"{x} {x}\u2019{y},")))
+    check("a marked letter does not split a word; a hyphen, a stop, a "
+          "comma and a digit do",
+          CL.words_of(f"{x} {x}\u00e8{y}") == [x, f"{x}\u00e8{y}"]
+          and CL.words_of(f"{x}-{y} {x}.{y} {x},{y} {x}2{y}") == [x, y] * 4,
+          str([CL.words_of(f"{x} {x}\u00e8{y}"),
+               CL.words_of(f"{x}-{y} {x}.{y} {x},{y} {x}2{y}")]))
+    check("a line whose last word touches a dash, a hyphen or a digit, or is "
+          "followed by a numeral, is left out of pairs; a plain end is not",
+          all(CL._bracketed(t) for t in (
+              f"{x} {y}--{x}", f"{x} {y}-", f"{x} -{y}", f"{x} 2-{y}",
+              f"{x} {y}   25", f"{x} {y} ({x})"))
+          and not CL._bracketed(f"{x} {y},") and not CL._bracketed(f"{x} {y}"))
     words = [CL.nonword(f"nonword-check/{i}", seed_value=3) for i in range(200)]
     check("a drawn non-word is letters the dictionary does not read",
           all(w.isalpha() and w not in CL.cmudict() for w in words),
@@ -1647,7 +1712,34 @@ def test_drawn_pairs_share_their_ending():
     check("the same seed and tag draw the same pairs",
           CL.draw_pairs(3, "same", "rhyme", seed_value=4)
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
-    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # `spread` and `unlike_spelling` (a pair the engine's bans let through
+    # more often): still rhymes by the dictionary, and the two last words
+    # differ in their spelled rime (two words ending in the letters -ap
+    # share one).
+    bad, partners = [], collections.Counter()
+    for s in range(60):
+        for a, b in CL.draw_pairs(5, "spread-check", "rhyme", seed_value=s,
+                                  spread=True, unlike_spelling=True):
+            wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+            partners[wb] += 1
+            if (tail(wa, False) != tail(wb, False)
+                    or before_stress(wa) == before_stress(wb)
+                    or CL.spelled_end(wa) == CL.spelled_end(wb)):
+                bad.append((s, a, b))
+    check("spread, unlike-spelled rhyme pairs still rhyme, differ in onset "
+          "and differ in their spelled rime", not bad, str(bad[:3]))
+    # The spelled rime on made-up words: drawn consonant runs around set
+    # vowel letters, so no typed word is needed.
+    c1, c2 = (CL.nonword(f"spelled-check/{i}", seed_value=6, length=3)
+              for i in range(2))
+    cases = {f"{c1}a{c2}": f"a{c2}", f"{c1}ou{c2}e": f"ou{c2}e",
+             f"{c1}a{c2}e": f"a{c2}e", f"{c1}y": "y",
+             f"{c1}e{c2}e": f"e{c2}e", f"{c1}ea{c2}": f"ea{c2}"}
+    check("the spelled rime reads the letters from the last vowel group, "
+          "past a silent final e",
+          {w: CL.spelled_end(w) for w in cases} == cases,
+          str({w: CL.spelled_end(w) for w in cases}))
+    # REGRESSION (found in review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
     # cannot make two different words. Both looped forever; both are refused.
@@ -1690,8 +1782,19 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
         vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
         at = ([i for i in vowels if phones[i][-1] == "1"]
               or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
-        return [p.rstrip("012") for p in phones[at:]
-                if not vowels_only or p[-1].isdigit()]
+        if not vowels_only:
+            return [p.rstrip("012") for p in phones[at:]]
+        return [p.rstrip("012") + ("R" if i + 1 < len(phones)
+                                    and phones[i + 1] == "R" else "")
+                for i, p in enumerate(phones) if i >= at and p[-1].isdigit()]
+
+    def before_stress(word):
+        phones = CL.cmudict()[word]
+        vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+        at = ([i for i in vowels if phones[i][-1] == "1"]
+              or [i for i in vowels if phones[i][-1] == "2"] or vowels)[-1]
+        prev = phones[at - 1] if at > 0 else ""
+        return "" if prev[-1:].isdigit() else prev
 
     bad, hits = [], collections.Counter()
     for s in range(100):
@@ -1718,7 +1821,9 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
                           and tail(a, False) != tail(b, False))
                 else:
                     v = relation == "assonance"
-                    ok = tail(a, v) == tail(b, v)
+                    ok = tail(a, v) == tail(b, v) and (
+                        relation != "rhyme"
+                        or before_stress(a) != before_stress(b))
                 files_a = {f for f in ends if a in ends[f]}
                 files_b = {f for f in ends if b in ends[f]}
                 if a == b or not ok or not any(
@@ -1728,7 +1833,7 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
               f"ending lines in two different files, whose phones "
               f"{'differ' if relation == 'none' else 'match'}",
               not bad, str(bad[:3]))
-    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # REGRESSION (found in review of #947): "mm" and "sh" end sung lines and
     # have no vowel in the dictionary, so no end key. They were drawn: seed
     # 3538 paired them as a rhyme, and under "none" seed 128 raised a
     # TypeError reading their key. A drawn word always has an end key.
@@ -1752,6 +1857,278 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
         seed_value=1)]
     check("a syllable filter keeps words of that many syllables",
           all(CL.syllables(w) == 2 for w in eights), str(eights))
+
+
+def test_no_drawn_pair_word_is_stressed_after_its_main_stress():
+    """A word with a stressed vowel after its main one is in no drawn pair."""
+    # Such a word can be rhymed on either stress, and the engine may hear
+    # it on the other one, so the tool gives it no end key. Computed here
+    # from the dictionary's first reading.
+    from quality import corpus_lines as CL
+    cmu = CL.cmudict()
+
+    def late(w):
+        ph = cmu[w]
+        vs = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+        at = ([i for i in vs if ph[i][-1] == "1"]
+              or [i for i in vs if ph[i][-1] == "2"] or vs)[-1]
+        return any(p[-1] in "12" for p in ph[at + 1:])
+
+    # Every reading of each word, from the file itself. The engine merges
+    # them syllable by syllable; where they leave more than one syllable
+    # that could carry the last stress it refuses to judge an assonance on
+    # the word. Its rule, restated here: the candidates are the syllables
+    # stressed in some reading with none stressed in every reading after
+    # them, plus the first syllable when none is stressed in every reading.
+    import os
+    import re
+    readings = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) > 1 and not raw.startswith(";;;"):
+                w = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+                readings.setdefault(w, []).append(
+                    [p[-1] in "12" for p in parts[1:] if p[-1].isdigit()])
+
+    def disputed(w):
+        rs = readings[w]
+        if len({len(r) for r in rs}) != 1:
+            return False
+        n = len(rs[0])
+        sure = {k for k in range(n) if all(r[k] for r in rs)}
+        some = {k for k in range(n) if any(r[k] for r in rs)}
+        picks = {k for k in some if not any(j > k for j in sure)}
+        if some != sure and not sure:
+            picks.add(0)
+        return some != sure and len(picks) > 1
+
+    one = [w for w, rs in readings.items()
+           if len(rs) > 1 and {len(r) for r in rs} == {1}
+           and len({r[0] for r in rs}) > 1]
+    check("some dictionary words have readings that disagree on the "
+          "syllable of the last stress (so the check below can fail), and "
+          "no word of one syllable counts as one, stressed or not",
+          any(disputed(w) for w in readings) and one
+          and not any(disputed(w) for w in one), str(len(one)))
+    for relation in ("rhyme", "assonance"):
+        words = [w for p in CL.draw_word_pairs(200, "late-check", relation,
+                                               seed_value=7) for w in p]
+        words += [CL.words_of(l)[-1] for p in CL.draw_pairs(
+            200, "late-check", relation, seed_value=7) for l in p]
+        bad = sorted({w for w in words if late(w)})
+        check(f"{relation}: no drawn pair word is stressed after its main "
+              f"stress", not bad, str(bad[:8]))
+        bad = sorted({w for w in words if disputed(w)})
+        check(f"{relation}: no drawn pair word has readings that leave its "
+              f"last stress undecided", not bad, str(bad[:8]))
+
+
+def test_every_keyed_end_word_has_one_last_stress_to_the_engine():
+    """Every end word the tool keys has one last-stressed syllable to the
+    engine, unless the engine reads it in a way the dictionary file does
+    not list."""
+    # The engine merges a word's readings syllable by syllable and anchors
+    # an end rhyme on the last stressed one (`relations._anchor_pos`); where
+    # the readings leave more than one candidate it refuses the line. The
+    # tool sees only `cmudict.dict`, so its rule (`stress_disputed`) must
+    # catch every such word the file can show. The rest are words whose
+    # engine readings include a stress pattern the file lacks: the engine's
+    # reader derives some readings from spelling. Each keyed end word is
+    # read here as a one-word line by the judge's own stream.
+    import os
+    import re
+    from quality import corpus_lines as CL
+    from quality import relations as R
+    from quality.revise import _relation_phonology
+    from quality.span_rules import END_ANCHOR
+    phon = _relation_phonology()
+    filed = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) > 1 and not raw.startswith(";;;"):
+                w = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+                filed.setdefault(w, set()).add(tuple(
+                    int(p[-1] in "12") for p in parts[1:] if p[-1].isdigit()))
+    words = sorted({w for ws in CL._end_words().values() for w in ws})
+    undecided = []
+    for w in words:
+        st = R.build_stream([w], phon)
+        if not st.units:
+            continue
+        try:
+            R._anchor_pos(END_ANCHOR, st, list(range(len(st.units))))
+        except R.NoReferent:
+            undecided.append(w)
+    unexplained = [w for w in undecided
+                   if {tuple(s.prominence for s in p)
+                       for p in phon.parses(w)} <= filed.get(w, set())]
+    check(f"every keyed end word ({len(words)}) has one last-stressed "
+          f"syllable to the engine, but for "
+          f"{len(undecided) - len(unexplained)} whose engine readings the "
+          f"dictionary file does not list ({len(unexplained)} unexplained)",
+          not unexplained, str(unexplained[:8]))
+
+
+def test_the_engine_hears_drawn_pairs_as_the_tool_keys_them():
+    """Every drawn rhyme pair is a perfect rhyme, and every drawn assonance
+    pair an assonance, by the engine's own grade."""
+    # The tool keys pairs on the dictionary and never asks the engine, so a
+    # test that grades its pairs cannot pick them with the thing it tests.
+    # Here the engine checks the keys: each pair is graded as a two-line
+    # song declaring the relation, on the route a planned song takes
+    # (`Reviser.grade`). The pairs are drawn at the run's seed
+    # (LYRIC_DRAW_SEED), so a seed sweep grades other pairs. A violation is
+    # a pair the tool calls a rhyme and the engine does not; a refusal is a
+    # pair the engine cannot judge, which no test can use either.
+    import lyric_harness as LH
+    from quality import corpus_lines as CL
+    from quality.revise import Reviser
+    from quality.schemes import mandate
+    rv = Reviser()
+    for relation, schema in (("rhyme", "perfect rhyme"),
+                             ("assonance", "assonance")):
+        m = mandate([[1, 2]], n_lines=2, default_relation=f"schema:{schema}")
+        bad = []
+        for a, b in CL.draw_pairs(60, f"engine-check/{relation}", relation):
+            g = rv.grade([a, b], m)
+            if g["violations"] or g["refusals"]:
+                bad.append((CL.words_of(a)[-1], CL.words_of(b)[-1],
+                            "violated" if g["violations"] else "refused"))
+        check(f"60 drawn {relation} line pairs at seed {CL.seed()}: the "
+              f"engine grades each satisfied under schema:{schema}",
+              not bad, str(bad[:6]))
+        # A word pair is judged as the screen judges it (`screen_pairs`):
+        # each word at the end of a carrier line, the declared relation
+        # asked of the pair. A ban the screen reports (`codes`) is its own
+        # answer, which `spread` and `unlike_spelling` draw around; here
+        # only the relation is asked. A screen takes about 2 s a pair, so
+        # 20 pairs are asked, not 60.
+        bad = []
+        for a, b in CL.draw_word_pairs(20, f"engine-check/{relation}",
+                                       relation):
+            row = LH.screen_pairs([a, b], relation=f"schema:{schema}")[0]
+            if row["refused"] or row.get("named") is not True:
+                bad.append((a, b, row.get("named"),
+                            (row.get("named_reason") or row["reason"]
+                             or "")[:80]))
+        check(f"20 drawn {relation} word pairs at seed {CL.seed()}: the "
+              f"screen answers schema:{schema} for each",
+              not bad, str(bad[:6]))
+
+def test_like_spelled_and_alliterating_pairs_are_what_they_say():
+    """`like_spelling` and "alliteration" pairs hold their dictionary property."""
+    # A like-spelled pair is the one the engine bans as a same-spelled ending,
+    # for a test of that ban; an alliterating pair begins on one consonant
+    # sound and shares nothing else at its end, for a test of a declared
+    # alliteration. Each property is computed here from the phones and the
+    # letters, not read back from the tool's own helpers.
+    import collections
+    import re
+
+    from quality import corpus_lines as CL
+    cmu = CL.cmudict()
+
+    def vowels(w):
+        return [i for i, p in enumerate(cmu[w]) if p[-1].isdigit()]
+
+    def stress_at(w):
+        # The last vowel of primary stress, else of secondary, else any.
+        ph, vs = cmu[w], vowels(w)
+        return ([i for i in vs if ph[i][-1] == "1"]
+                or [i for i in vs if ph[i][-1] == "2"] or vs)[-1]
+
+    def rime(w):
+        return tuple(p.rstrip("012") for p in cmu[w][stress_at(w):])
+
+    def letters_rime(w):
+        m = re.search(r"[aeiouy]+[^aeiouy]*e?$", w)
+        return m.group(0) if m else w
+
+    like = (CL.draw_word_pairs(200, "like-check", "rhyme", seed_value=11,
+                               like_spelling=True)
+            + [tuple(CL.words_of(l)[-1] for l in p) for p in CL.draw_pairs(
+                100, "like-check", "rhyme", seed_value=11, like_spelling=True)])
+    bad = [p for p in like if not (
+        p[0] != p[1] and len(vowels(p[0])) == 1 and len(vowels(p[1])) == 1
+        and rime(p[0]) == rime(p[1])
+        and letters_rime(p[0]) == letters_rime(p[1]))]
+    check("like-spelled pairs are one-syllable rhymes spelled alike from the "
+          "vowel on", not bad, str(bad[:5]))
+
+    def initial(w):
+        out = []
+        for p in cmu[w]:
+            if p[-1].isdigit():
+                break
+            out.append(p)
+        return out
+
+    def final(w):
+        out = []
+        for p in reversed(cmu[w]):
+            if p[-1].isdigit():
+                break
+            out.append(p)
+        return out
+
+    def stressed_vowel(w):
+        # A vowel before R is its own vowel, as the engine hears it.
+        ph, at = cmu[w], stress_at(w)
+        r = "R" if at + 1 < len(ph) and ph[at + 1] == "R" else ""
+        return ph[at].rstrip("012") + r
+
+    allit = CL.draw_word_pairs(300, "allit-check", "alliteration",
+                               seed_value=11)
+    bad = [p for p in allit if not (
+        p[0] != p[1] and initial(p[0]) and initial(p[0]) == initial(p[1])
+        and final(p[0]) != final(p[1])
+        and stressed_vowel(p[0]) != stressed_vowel(p[1])
+        and rime(p[0]) != rime(p[1]))]
+    check("alliterating pairs begin on one consonant sound and share no "
+          "stressed vowel, rime or last consonant sound", not bad, str(bad[:5]))
+    # Each word is drawn file first, so a word many files end lines on
+    # recurs as often as they hold it (6 to 12 times in 600 over seeds
+    # 0-11). A draw narrowed to a few words shows as few distinct ones:
+    # 430 to 458 of the 600 were distinct over those seeds.
+    words = collections.Counter(w for p in allit for w in p)
+    check("alliterating pairs are not a few words over again: over half "
+          "the 600 drawn words are distinct", len(words) > 300,
+          f"{len(words)} distinct; {words.most_common(3)}")
+
+
+def test_a_batch_draws_what_each_draw_draws_alone():
+    """`--batch` prints, for each flag list, the draw those flags print alone."""
+    # A test that needs several draws takes them in one start of the tool
+    # (mcp/corpus_lines.mjs drawBatch). The batch must not change a draw: each
+    # keeps its own seed and tag, whatever else the batch holds.
+    import contextlib
+    import io
+    import json
+    from quality import corpus_lines as CL
+    flag_lists = [
+        ["--n=3", "--tag=batch/a", "--seed=5", "--words=4-8", "--plain"],
+        ["--n=2", "--tag=batch/b", "--seed=5", "--pairs=rhyme", "--spread",
+         "--unlike-spelling"],
+        ["--n=2", "--tag=batch/c", "--seed=5", "--word-pairs=none",
+         "--nonwords=2"],
+    ]
+    alone = [CL.drawn(f) for f in flag_lists]
+    printed = io.StringIO()
+    stdin = sys.stdin
+    try:
+        sys.stdin = io.StringIO(json.dumps(flag_lists))
+        with contextlib.redirect_stdout(printed):
+            CL.main(["--batch"])
+    finally:
+        sys.stdin = stdin
+    batch = json.loads(printed.getvalue())
+    check("a batch draws, for each flag list, what those flags draw alone",
+          batch == alone, str(batch)[:300])
+    check("and in the order the flag lists were given",
+          [b["tag"] for b in batch] == ["batch/a", "batch/b", "batch/c"],
+          str([b["tag"] for b in batch]))
 
 
 def main():
