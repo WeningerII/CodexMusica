@@ -10,7 +10,27 @@ import { fileURLToPath } from 'node:url';
 
 // A draw's JSON can outgrow execFileSync's default 1 MiB buffer at large n.
 const MAX_BUFFER = 64 * 1024 * 1024;
-const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url));
+const HARNESS = fileURLToPath(new URL('../lyric-harness/', import.meta.url));
+// The song collection is lyric-harness/corpus/song unless LYRIC_DRAW_SONGS names
+// another directory. The production image ships no corpus (release_assets.py
+// refuses one in the runtime tree), so scripts/check_lyrics_image.mjs mounts the
+// checkout's songs read-only outside that tree and names them here. The module
+// runs as its own main, with only its song directory moved, so the shipped
+// Python is unchanged; the harness takes the place `-c` gives the working
+// directory on the import path.
+const RUN = [
+  'import os, sys',
+  'sys.path[0] = sys.argv[1]',
+  'from quality import corpus_lines as CL',
+  'CL.SONG_DIR = os.environ.get("LYRIC_DRAW_SONGS") or CL.SONG_DIR',
+  'sys.exit(CL.main(sys.argv[2:]))',
+].join('\n');
+const python = (args, input) =>
+  execFileSync('python3', ['-B', '-c', RUN, HARNESS, ...args], {
+    encoding: 'utf8',
+    maxBuffer: MAX_BUFFER,
+    ...(input === undefined ? {} : { input }),
+  });
 
 // -> { seed, tag, nonwords: [word], and one of:
 //    pool_files, pool_lines, lines: [{ line, file, last_word, last_phones }]  (the default)
@@ -67,12 +87,7 @@ function argsOf({
 }
 
 export function drawLines(options) {
-  return JSON.parse(
-    execFileSync('python3', ['-B', SCRIPT, ...argsOf(options)], {
-      encoding: 'utf8',
-      maxBuffer: MAX_BUFFER,
-    })
-  );
+  return JSON.parse(python(argsOf(options)));
 }
 
 // Several draws in one Python start, so the collection and the dictionary load
@@ -81,11 +96,7 @@ export function drawLines(options) {
 export function drawBatch(specs) {
   const names = Object.keys(specs);
   const results = JSON.parse(
-    execFileSync('python3', ['-B', SCRIPT, '--batch'], {
-      encoding: 'utf8',
-      maxBuffer: MAX_BUFFER,
-      input: JSON.stringify(names.map((k) => argsOf(specs[k]))),
-    })
+    python(['--batch'], JSON.stringify(names.map((k) => argsOf(specs[k]))))
   );
   return Object.fromEntries(names.map((k, i) => [k, results[i]]));
 }
