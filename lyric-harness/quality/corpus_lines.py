@@ -561,7 +561,7 @@ def syllables(text):
 def _end_words():
     """-> {file name: sorted [word, ...]}: the distinct last words of each
     file's sung lines that the dictionary reads with a vowel (so every word
-    has an end key; "mm" and "sh" have none). Words for tests are drawn
+    has an end key; a word with no vowel has none). Words for tests are drawn
     from here, so a test's rhyme word is a word songs end lines on."""
     out = {}
     for name, kept in collection():

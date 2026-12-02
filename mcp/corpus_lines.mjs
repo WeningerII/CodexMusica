@@ -20,7 +20,8 @@ const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py',
 // `spread` draws a pair's partner word evenly among the words that qualify, so a
 // common pairing (which the engine's MODAL_RHYME ban refuses) is not favoured;
 // `unlikeSpelling` keeps partners whose last words are spelled differently from the
-// rime on ("trap"/"flap" share "ap", which the HOMEOTELEUTON ban refuses);
+// rime on (two words spelled alike from the vowel on are the pair the HOMEOTELEUTON
+// ban refuses);
 // `likeSpelling` keeps only one-syllable rhyme partners that share it, the pair
 // that ban refuses. An 'alliteration' word pair begins on one consonant sound and
 // shares neither rhyme, stressed vowel nor last consonant sound.
