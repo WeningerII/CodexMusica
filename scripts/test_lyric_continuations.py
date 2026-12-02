@@ -114,6 +114,8 @@ class ContinuationMeasurementTests(unittest.TestCase):
                              f'pair {first}: the replaced last word is one the dictionary reads')
 
     def test_density_fixture_refuses_rather_than_keep_a_pair_the_engine_rejects(self):
+        from quality import corpus_lines
+        pair = corpus_lines.lines(3, 'test_lyric_continuations/verify')
         with patch.object(measure, 'engine_accepts', return_value=(False, [])) as accepts, \
                 self.assertRaisesRegex(ValueError, 'accepted 0 of 8'):
             measure.fixture_lines('density', 2)
@@ -124,7 +126,7 @@ class ContinuationMeasurementTests(unittest.TestCase):
             run.return_value.returncode = 2
             run.return_value.stdout = 'REFUSED: a required resource is missing'
             run.return_value.stderr = ''
-            measure.engine_accepts('a b', 'a c', 'd e')
+            measure.engine_accepts(*pair)
         # An accepted answer that leaves the pair unjudged is no repair: on
         # 2026-12-02 draw seed 7 drew such a pair and the run asked again.
         verdict = {'status': 'verified', 'accepted': True, 'reasons': [],
@@ -133,9 +135,14 @@ class ContinuationMeasurementTests(unittest.TestCase):
             run.return_value.returncode = 0
             run.return_value.stdout = '  lyric result: ' + json.dumps(verdict) + '\n'
             run.return_value.stderr = ''
-            accepted, reasons = measure.engine_accepts('a b', 'a c', 'd e')
+            accepted, reasons = measure.engine_accepts(*pair)
         self.assertTrue(not accepted and 'rhyme:1:2:0' in reasons[0],
                         'an answer that leaves its pair unjudged was kept')
+        # The pre-run must leave the shared field cache alone: it is on disk,
+        # the measured worker reads it, and a warm entry would shorten the
+        # calls the tool times.
+        self.assertEqual(run.call_args.kwargs['env'].get('LYRIC_FIELD_STORE'), '0',
+                         'verify runs with the persistent field cache on')
 
     def test_density_fixture_asks_about_its_unjudged_line_and_takes_the_answer(self):
         # Found 2026-12-02: the typed density fixture was a prominence-band

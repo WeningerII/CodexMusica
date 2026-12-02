@@ -204,7 +204,12 @@ def engine_accepts(broken, first, second):
     2026-12-02: draw seed 7 drew a partner line held in parentheses, whose
     end the engine could not read, so `verify` accepted the answer, the pair
     stayed unjudged, and the run asked about the partner next. Raises when
-    `verify` does not verify, so a refusal is never read as a rejection."""
+    `verify` does not verify, so a refusal is never read as a rejection.
+
+    `verify` runs with the persistent field cache off (`LYRIC_FIELD_STORE=0`;
+    `quality/field_store.py`), which the measured worker shares on disk: a
+    pre-run that wrote the fixture's own fields there would warm the calls
+    this tool times. The process memos die with the `verify` process."""
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         before, after = Path(tmp) / 'before.txt', Path(tmp) / 'after.txt'
@@ -213,7 +218,8 @@ def engine_accepts(broken, first, second):
         p = subprocess.run([sys.executable, str(HARN / 'lyric_harness.py'), 'verify',
                             str(before), str(after), '--groups=1,2',
                             '--relation=class:ASSONANCE', '1'],
-                           cwd=HARN, capture_output=True, text=True, timeout=600)
+                           cwd=HARN, capture_output=True, text=True, timeout=600,
+                           env={**os.environ, 'LYRIC_FIELD_STORE': '0'})
     rows = [line.split(': ', 1)[1] for line in p.stdout.splitlines()
             if line.startswith('  lyric result: ')]
     result = json.loads(rows[0]) if p.returncode == 0 and len(rows) == 1 else {}
