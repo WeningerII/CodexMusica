@@ -234,13 +234,17 @@ def main():
     draft, state = a.out.resolve() / 'draft.txt', a.out.resolve() / 'state.json'
     # The draft: n sung lines drawn by seed, keyed by the plan's seed and
     # length so each workload replays exactly. The answers: eight more drawn
-    # lines, taken in turn by fold and line as the old answer pool was.
+    # lines, taken in turn by fold and line as the old answer pool was. Both
+    # go to a real grade, so both are drawn from lines the dictionary reads
+    # whole and that are plain, as the old filler and answers were; the
+    # filter is a property of the lines, fixed before anything runs.
     drawn = answers = None
     if a.fixture == 'plan':
         tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
-        lines = [row['line'] for row in corpus_lines.draw(n, tag + '/draft')]
-        answers = [row['line'] for row in corpus_lines.draw(8, tag + '/answers')]
-        drawn = dict(seed=corpus_lines.seed(), tag=tag)
+        where = corpus_lines.filter_from(is_readable=True, plain=True)
+        lines = corpus_lines.lines(n, tag + '/draft', where)
+        answers = corpus_lines.lines(8, tag + '/answers', where)
+        drawn = dict(seed=corpus_lines.seed(), tag=tag, where='readable, plain')
     if a.fixture == 'density':
         # STILL TYPED, AND WAITING. This was test_replay_memo's density-repair
         # pair until the owner deleted that band (2026-10-01); the test's own
