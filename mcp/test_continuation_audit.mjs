@@ -49,6 +49,9 @@ function verdict(result) {
   }
   assert.fail(JSON.stringify(result));
 }
+// Two flags read only the share of a draft's own small or repeated words, so
+// a drawn draft that carries them alone may be passed over (F05, F07).
+const WORD_SHARE = new Set(['FUNCTION_WORD_HEAVY', 'LEXICAL_MONOTONY']);
 // Every line and word in this file is drawn by seed from the real song
 // collection (the owner's rule, 1 Dec 2026: no typed writing in tests).
 //
@@ -522,9 +525,13 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
   // writing bans rarely refuse them) and a two-word line (the hook); the
   // fixed lines are the hook put before each drawn line. A candidate whose
   // two end words the screen bans is passed over (the loop asks about one
-  // line before the hook then), and so is one whose fixed song the engine does
-  // not certify; every other candidate must be asked as a group, and the
-  // reopened attempt is checked on each one that is.
+  // line before the hook then). Every other candidate must be asked as a
+  // group, and the reopened attempt is checked on each one that is. When the
+  // fixed song does not come back clean, the fixed song is graded on its own,
+  // and the candidate is passed over only when that grade is certified and
+  // every flag on it reads the share of its own words (WORD_SHARE): the loop
+  // then rejects the fix for adding such a flag, or accepts it and asks for
+  // the flag to be cleared. Any other outcome fails.
   const c = await connect();
   const pairs = drawLines({
     n: 10,
@@ -609,7 +616,38 @@ test('F05: a rejected whole-song answer opens a new attempt which can succeed', 
         answers: fixed.map((text, n) => ({ line: n + 1, text })),
       })
     );
-    if (done.exit_code === 0) chosen = { fixed, done };
+    if (done.exit_code === 0) {
+      chosen = { fixed, done };
+      continue;
+    }
+    BRIEFS.resetForTests();
+    const own = verdict(
+      await call(c, {
+        draft: fixed,
+        blueprint: JSON.stringify({
+          ...blueprint,
+          lines: blueprint.lines.map((line, n) => ({ ...line, text: fixed[n] })),
+        }),
+        scheme: 'AA',
+        relation: 'class:ASSONANCE',
+        subdivision: 2,
+        writer: 'interview',
+        attempts: 0,
+        backtrack: 0,
+        max_rounds: 1,
+      })
+    );
+    const flags = (own.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
+    assert.ok(
+      own.certified === true && flags.length > 0 && flags.every((code) => WORD_SHARE.has(code)),
+      `candidate ${i}'s fixed song (loop exit ${done.exit_code}) may be passed over only for ` +
+        `a word-share flag of its own: certified ${own.certified}, flags ` +
+        `${JSON.stringify(flags)} (${SEED})`
+    );
+    console.log(
+      `  .. F05 candidate ${i} passed over: the loop's exit ${done.exit_code}, the fixed ` +
+        `song's own flags ${JSON.stringify(flags)}`
+    );
   }
   assert.ok(
     chosen,
@@ -629,7 +667,6 @@ test('F07: uncertified results retain their exit code and actionable coverage re
   // read only the share of the pair's own words (FUNCTION_WORD_HEAVY,
   // LEXICAL_MONOTONY). A pair carrying only those is passed over, after its
   // open line and its uncertified coverage are checked; any other flag fails.
-  const WORD_SHARE = new Set(['FUNCTION_WORD_HEAVY', 'LEXICAL_MONOTONY']);
   const c = await connect();
   const drawn = drawLines({
     n: 8,

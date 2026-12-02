@@ -8,6 +8,8 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// A draw's JSON can outgrow execFileSync's default 1 MiB buffer at large n.
+const MAX_BUFFER = 64 * 1024 * 1024;
 const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url));
 
 // -> { seed, tag, nonwords: [word], and one of:
@@ -66,7 +68,10 @@ function argsOf({
 
 export function drawLines(options) {
   return JSON.parse(
-    execFileSync('python3', ['-B', SCRIPT, ...argsOf(options)], { encoding: 'utf8' })
+    execFileSync('python3', ['-B', SCRIPT, ...argsOf(options)], {
+      encoding: 'utf8',
+      maxBuffer: MAX_BUFFER,
+    })
   );
 }
 
@@ -78,6 +83,7 @@ export function drawBatch(specs) {
   const results = JSON.parse(
     execFileSync('python3', ['-B', SCRIPT, '--batch'], {
       encoding: 'utf8',
+      maxBuffer: MAX_BUFFER,
       input: JSON.stringify(names.map((k) => argsOf(specs[k]))),
     })
   );

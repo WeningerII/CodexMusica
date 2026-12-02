@@ -1965,8 +1965,9 @@ def test_every_keyed_end_word_has_one_last_stress_to_the_engine():
                    if {tuple(s.prominence for s in p)
                        for p in phon.parses(w)} <= filed.get(w, set())]
     check(f"every keyed end word ({len(words)}) has one last-stressed "
-          f"syllable to the engine, but for {len(undecided)} whose engine "
-          f"readings the dictionary file does not list",
+          f"syllable to the engine, but for "
+          f"{len(undecided) - len(unexplained)} whose engine readings the "
+          f"dictionary file does not list ({len(unexplained)} unexplained)",
           not unexplained, str(unexplained[:8]))
 
 
