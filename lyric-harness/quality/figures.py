@@ -202,24 +202,8 @@ __all__ = ["INTRA_LINE_PLACEMENTS", "intra_line_schemas", "line_figures"]
 
 
 if __name__ == "__main__":
-    from quality.phonology import get as _get
-    draft = ["the silver salmon slipped the sullen stream",
-             "a bitter better butter for the batter",
-             "we lay all day beneath the burning sun",
-             "the wheel keeps turning, yearning, ever burning"]
-    st = R.build_stream(draft, _get("eng"), declaration={"language": "eng"})
-    rep = line_figures(st)
+    # The count the module docstring and `rhyme_types` cite. Until
+    # 2026-12-01 this block also ran four typed lines through
+    # `line_figures`; the owner ruled that no typed writing belongs in the
+    # engine, so it prints the count alone.
     print(f"intra-line schemas in the registry: {len(intra_line_schemas())}")
-    print(f"asked: {len(rep['asked'])}   lines with a figure: "
-          f"{len(rep['lines'])}   refused: {len(rep['refused'])}\n")
-    for ln in sorted(rep["lines"]):
-        print(f"  L{ln}: {draft[ln - 1]}")
-        seen = {}
-        for f in rep["lines"][ln]:
-            seen[f["schema"]] = seen.get(f["schema"], 0) + 1
-        for k, v in sorted(seen.items()):
-            print(f"        {k}  x{v}")
-    if rep["refused"]:
-        print("\n  REFUSED (capability the draft does not supply):")
-        for r in rep["refused"]:
-            print(f"        {r['schema']:34s} {r.get('missing', ())}")
