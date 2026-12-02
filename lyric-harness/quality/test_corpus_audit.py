@@ -2074,11 +2074,14 @@ def test_like_spelled_and_alliterating_pairs_are_what_they_say():
         and rime(p[0]) != rime(p[1]))]
     check("alliterating pairs begin on one consonant sound and share no "
           "stressed vowel, rime or last consonant sound", not bad, str(bad[:5]))
-    files = collections.Counter()
-    for a, b in allit:
-        files.update({a, b})
-    check("alliterating pairs are not a few words over again",
-          max(files.values()) <= 8, str(files.most_common(3)))
+    # Each word is drawn file first, so a word many files end lines on
+    # recurs as often as they hold it (6 to 12 times in 600 over seeds
+    # 0-11). A draw narrowed to a few words shows as few distinct ones:
+    # 430 to 458 of the 600 were distinct over those seeds.
+    words = collections.Counter(w for p in allit for w in p)
+    check("alliterating pairs are not a few words over again: over half "
+          "the 600 drawn words are distinct", len(words) > 300,
+          f"{len(words)} distinct; {words.most_common(3)}")
 
 
 def test_a_batch_draws_what_each_draw_draws_alone():
