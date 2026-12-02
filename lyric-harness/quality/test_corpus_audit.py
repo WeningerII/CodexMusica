@@ -1666,7 +1666,7 @@ def test_drawn_pairs_share_their_ending():
         top, hits = first_files.most_common(1)[0]
         check(f"{relation}: no file gives the first line of more than 6 of "
               f"{pairs} pairs", hits <= 6, f"{top} {hits} times")
-    # REGRESSION (Andrej's review of the witness tables, 2 Dec 2026): a
+    # REGRESSION (found converting the witness tables, 2 Dec 2026): a
     # curly apostrophe split "o\u2019er" into "o" and "er".
     check("a curly apostrophe reads as a straight one",
           CL.words_of("His frolic were o\u2019er,")[-1] == "o'er",
@@ -1680,7 +1680,7 @@ def test_drawn_pairs_share_their_ending():
     check("the same seed and tag draw the same pairs",
           CL.draw_pairs(3, "same", "rhyme", seed_value=4)
           == CL.draw_pairs(3, "same", "rhyme", seed_value=4))
-    # REGRESSION (Andrej's review of #947): a filter can keep many files yet
+    # REGRESSION (found in review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
     # cannot make two different words. Both looped forever; both are refused.
@@ -1774,7 +1774,7 @@ def test_drawn_words_end_sung_lines_and_pair_by_the_dictionary():
               f"ending lines in two different files, whose phones "
               f"{'differ' if relation == 'none' else 'match'}",
               not bad, str(bad[:3]))
-    # REGRESSION (Andrej's review of #947): "mm" and "sh" end sung lines and
+    # REGRESSION (found in review of #947): "mm" and "sh" end sung lines and
     # have no vowel in the dictionary, so no end key. They were drawn: seed
     # 3538 paired them as a rhyme, and under "none" seed 128 raised a
     # TypeError reading their key. A drawn word always has an end key.

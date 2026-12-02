@@ -204,7 +204,7 @@ def _stressed_at(phones):
     vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
     if not vowels:
         return None
-    # Secondary first would rhyme "willow" (W IH1 L OW2) with "mo" (M OW1).
+    # Secondary first would rhyme a word ending ... L OW2 with one on OW1.
     stressed = ([i for i in vowels if phones[i][-1] == "1"]
                 or [i for i in vowels if phones[i][-1] == "2"])
     return (stressed or vowels)[-1]
@@ -214,9 +214,12 @@ def end_key(line, relation):
     """-> the line's end key, or None: under "rhyme" the last word's phones
     from its last primary-stressed vowel to the end, under "assonance" the
     vowels alone over that same stretch (stress marks dropped either way), so
-    "Annie" and "man" share a stressed vowel but not an assonance. Under
-    assonance a vowel followed by R is its own vowel ("there" EH+R is not
-    "bell" EH), as the engine hears it."""
+    AE1 N IY0 and AE1 N share a stressed vowel but not an assonance. Under
+    assonance a vowel followed by R is its own vowel (EH R is not EH), as the
+    engine hears it. NARROWER THAN THE ENGINE: an R that the engine's
+    syllables put at the start of the next syllable (EH1 R IY0) marks the
+    vowel here too, so a few assonances the engine accepts are left out; a
+    pair is lost, never a wrong one admitted."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
     if not phones:
@@ -236,7 +239,15 @@ def onset(word):
     """-> the consonant just before the word's stressed vowel ("" when the
     vowel starts the word or follows a vowel), or None for a word with no
     reading. Two words that rhyme with the SAME onset are an identical
-    rhyme ("light" / "delight"), which a perfect rhyme is not."""
+    rhyme (L AY1 T with D IH0 L AY1 T), which a perfect rhyme is not.
+
+    STRICTER THAN THE ENGINE, ON PURPOSE. The engine's identity test
+    (RIME_RICHE) compares the whole consonant cluster before the stressed
+    vowel; this compares only its last phone. So a pair the engine calls a
+    plain rhyme is dropped here when the clusters differ only before that
+    phone (S T R EY1 with T R EY1): a pair is lost, never a wrong one
+    admitted, since equal clusters end on equal phones. Do not
+    loosen it toward the whole cluster without asking the engine."""
     phones = cmudict().get(word)
     if not phones:
         return None
@@ -249,8 +260,9 @@ def onset(word):
 
 def _bracketed(line):
     """True when the line holds a parenthesis: its end word is then not
-    plain (the engine reads "nature (I welcome the boon)" as ending on
-    "nature"), so it is left out of pairs and word draws."""
+    plain (the engine reads a line that ends on a parenthetical aside as
+    ending on the word before it, while the text's last word is inside it),
+    so it is left out of pairs and word draws."""
     return "(" in line or ")" in line
 
 
