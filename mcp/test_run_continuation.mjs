@@ -175,18 +175,24 @@ try {
   // repairs a broken return; the plan is read and checked for that below.
   //
   // The draft is drawn (the owner's rule, 1 Dec 2026), placed so lines 18 and
-  // 20-24 repeat lines 17 and 1-5, the repeat map the typed draft had. Until
-  // 85cae190d8 the draft was typed and the batch's members were a pinned
-  // list, [3, 7, 9, 10, 13, 20, 22, 24], with its repin history in that
-  // file. The members now follow from the plan: graded alone under the same
-  // plan, the drawn draft must break every pair of every declared group and
-  // carry no flag on a line of its own, as the typed draft did; then each
-  // group is asked once, at its second line, and the batch holds those
-  // lines. That is the typed draft's measured batch, eight groups and eight
-  // briefs, read off the plan's own groups. A candidate whose words meet a
-  // group pair, or that the grade cannot place, or whose lines carry a
-  // passable flag, is passed over and printed before the run starts; any
-  // other flag fails.
+  // 20-24 repeat lines 17 and 1-5. That keeps the typed draft's shape; with
+  // no return declared the copies are not returns, and nothing is judged on
+  // them as one. Until 85cae190d8 the draft was typed and the batch's
+  // members were a pinned list, [3, 7, 9, 10, 13, 20, 22, 24], with its
+  // repin history in that file. The members now follow from the engine:
+  // the grade marks a broken pair on its later line, and the batch admits a
+  // brief only when its line is unrelated to every line already chosen or
+  // left out (`prefetch`, after `_related`, in lyric_harness.py), so with no
+  // return and no two groups sharing a line each group adds its earliest
+  // flagged line. A drawn candidate is graded alone, under the same plan;
+  // it is used only when it breaks every pair of every declared group and
+  // carries no flag on a line of its own, as the typed draft did, so the
+  // rest of the walk is the one measured. A candidate whose words meet a
+  // group pair, whose declared relation the grade cannot place on a group
+  // pair, or whose lines carry a passable flag is passed over and printed
+  // before the run starts; any other flag fails. The premises are asserted
+  // on the candidate used, so a moved engine part fails there, not as a
+  // mismatched batch.
   const SPLIT_PLAN = { seed: 1, lines: 24 };
   const planned = verdict(
     await a.callTool({ name: 'lyric_plan', arguments: SPLIT_PLAN }, undefined, {
@@ -200,6 +206,8 @@ try {
       .map((m) => parseInt(m, 10))
       .sort((x, y) => x - y)
   );
+  const grouped = splitGroups.flat();
+  assert.equal(new Set(grouped).size, grouped.length, "no two of the plan's groups share a line");
   const groupPairs = splitGroups.flatMap((g) =>
     g.flatMap((x, i) => g.slice(i + 1).map((y) => [x, y]))
   );
@@ -217,6 +225,7 @@ try {
   const splitPassed = [];
   let splitDraft = null;
   let splitCandidate = -1;
+  let splitDecided = [];
   for (let k = 0; k < SPLIT_CANDIDATES && !splitDraft; k++) {
     const own = splitDrawn.slice(k * DISTINCT, (k + 1) * DISTINCT);
     const draft = [];
@@ -228,9 +237,14 @@ try {
       })
     );
     assert.equal(graded.plan_sha256, planned.plan_sha256, 'the grade reads the same plan');
-    if (graded.exit_code === 2 && /no coordinates/.test(graded.report)) {
-      const where = graded.report.split('\n').find((row) => /no coordinates/.test(row));
-      splitPassed.push(`${k}: ${where.trim().slice(0, 160)}`);
+    // A declared relation the grade cannot place on a group pair's words.
+    const unplaced = (graded.unreadable_findings || [])
+      .filter((f) => f.code === 'SCHEME_UNREADABLE')
+      .map((f) => (f.message.match(/^L(\d+)\/L(\d+) are mandated together/) || []).slice(1))
+      .filter((m) => m.length && groupPairs.some((pair) => `${pair}` === `${m}`));
+    if (graded.exit_code === 2 && unplaced.length) {
+      const pairs = unplaced.map((m) => `L${m[0]}/L${m[1]}`);
+      splitPassed.push(`${k}: no coordinates for its declared relation on ${pairs}`);
       continue;
     }
     assert.equal(graded.exit_code, 3, graded.report);
@@ -251,7 +265,19 @@ try {
       splitPassed.push(`${k}: its words meet ${met.map((pair) => pair.join('/'))}`);
       continue;
     }
+    // The premise the expected batch stands on: the grade's decisions are
+    // every group member but the first (a broken pair marked on its later
+    // line), as its own WHAT TO CHANGE list states them.
+    const decided = [...graded.report.matchAll(/^\s+\d+\. SCHEME_VIOLATION — L(\d+)$/gm)]
+      .map((m) => Number(m[1]))
+      .sort((x, y) => x - y);
+    assert.deepEqual(
+      decided,
+      splitGroups.flatMap((g) => g.slice(1)).sort((x, y) => x - y),
+      `draw seed ${drawSeed}, split candidate ${k}: the grade decides every member but the first`
+    );
     splitDraft = draft;
+    splitDecided = decided;
     splitCandidate = k;
   }
   assert.ok(
@@ -261,7 +287,10 @@ try {
   console.log(
     `split draft: draw seed ${drawSeed}, candidate ${splitCandidate}, passed over [${splitPassed.join('; ')}]`
   );
-  const originalIndependent = splitGroups.map((g) => g[1]).sort((x, y) => x - y);
+  // Each group's earliest flagged line.
+  const originalIndependent = splitGroups
+    .map((g) => g.find((n) => splitDecided.includes(n)))
+    .sort((x, y) => x - y);
   assert.ok(originalIndependent.length > 0, 'the plan declares a group to ask');
   // Any question before the batch is a tier-2 group rewrite or a tier-1
   // retry of its pivot; ~~the door opened on continuation 16~~ (M-305) the
@@ -296,6 +325,7 @@ try {
     })
   );
   assert.equal(split.exit_code, 4);
+  assert.equal(split.plan_sha256, planned.plan_sha256, 'the run reads the plan the grade read');
   let splitState = decodeState(split.state);
   const membersOf = (pending) =>
     pending.kind === 'propose_batch'
