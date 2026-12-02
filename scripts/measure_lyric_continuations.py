@@ -235,9 +235,12 @@ def main():
     # The draft: n sung lines drawn by seed, keyed by the plan's seed and
     # length so each workload replays exactly. The answers: eight more drawn
     # lines, taken in turn by fold and line as the old answer pool was.
-    tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
-    lines = [row['line'] for row in corpus_lines.draw(n, tag + '/draft')]
-    answers = [row['line'] for row in corpus_lines.draw(8, tag + '/answers')]
+    drawn = answers = None
+    if a.fixture == 'plan':
+        tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
+        lines = [row['line'] for row in corpus_lines.draw(n, tag + '/draft')]
+        answers = [row['line'] for row in corpus_lines.draw(8, tag + '/answers')]
+        drawn = dict(seed=corpus_lines.seed(), tag=tag)
     if a.fixture == 'density':
         # STILL TYPED, AND WAITING. This was test_replay_memo's density-repair
         # pair until the owner deleted that band (2026-10-01); the test's own
@@ -247,7 +250,8 @@ def main():
         lines = ['The elephant elephant elephant elephant elephant elephant elephant stove'
                  if i % 2 == 0 else 'Your fingers brush my heavy coat' for i in range(n)]
     draft.write_text('\n'.join(lines) + '\n')
-    print(f'draw seed={corpus_lines.seed()} tag={tag}', flush=True)
+    if drawn:
+        print(f"draw seed={drawn['seed']} tag={drawn['tag']}", flush=True)
     command = ['finish', str(draft), f'--seed={a.seed}', f'--lines={n}', f'--propose=defer:{state}']
     if a.fixture == 'density':
         groups = ';'.join(f'{i},{i+1}' for i in range(1, n, 2))
@@ -261,7 +265,7 @@ def main():
                   mode=a.mode, fixture=a.fixture, components=a.components, seed=a.seed,
                   lines=n, requested_resumes=a.folds, argv=command, source_sha256=sources,
                   python=sys.version, draft_sha256=digest(draft.read_bytes()),
-                  draw=dict(seed=corpus_lines.seed(), tag=tag),
+                  draw=drawn,
                   runtime_sha256={str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in runtime_files},
                   host=dict(platform=platform.platform(), cpu_count=os.cpu_count(),
                             affinity=sorted(os.sched_getaffinity(0))),
