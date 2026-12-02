@@ -161,9 +161,9 @@ try {
   assert.match(message(legacy), /CONTINUATION_MIGRATION_REQUIRED/);
   const recoveryJournal = {
     version: 1,
-    input_draft: ['Original line'],
-    accepted_lines: ['Accepted love line'],
-    answered: { propose: [{ answer: 'Accepted love line' }], propose_group: [] },
+    input_draft: [OFF[0]],
+    accepted_lines: [OFF[2]],
+    answered: { propose: [{ answer: OFF[2] }], propose_group: [] },
     pending: { kind: 'propose', line: 1 },
   };
   const recoveryWire = JSON.stringify({
@@ -267,7 +267,7 @@ try {
         version: 1,
         status: 'journal_capacity',
         new_run_required: true,
-        accepted_lines: ['I love you'],
+        accepted_lines: [OFF[1]],
       }),
     },
   });
@@ -276,7 +276,7 @@ try {
     name: 'lyric_revise',
     arguments: {
       scheme: 'AA',
-      draft: ['I hold your hand', 'I love you'],
+      draft: TWO,
       subdivision: 4,
       blueprint: JSON.stringify({ notes: 'x'.repeat(33 * 1024) }),
     },
@@ -284,7 +284,7 @@ try {
   assert.match(message(hugeDeclaration), /DECLARATION_CAPACITY.*no writer was started/);
   const independentState = encodeState({
     version: 1,
-    input_draft: ['I hold your hand', 'I love you'],
+    input_draft: TWO,
     connector_declarations: {
       scheme: 'AA',
       writer: 'interview',
@@ -306,7 +306,7 @@ try {
     name: 'lyric_revise',
     arguments: {
       state: independentState,
-      draft: ['I hold your hand', 'Changed original input'],
+      draft: CHANGED,
     },
   });
   assert.match(message(movedReplay), /state resume requires its original replay_draft/);

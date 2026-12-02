@@ -45,6 +45,7 @@ import {
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import { continuationSemanticIdentity } from './state_codec.js';
 import { BRIEF_RETAIN_MS } from './brief_ledger.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INPUT = ['Cat', 'Dog', 'Sun'];
@@ -69,7 +70,28 @@ const INPUT = ['Cat', 'Dog', 'Sun'];
 // refused. The three lines are the same lines as before. The words are
 // fixed because each line is a whole scripted answer and the tests read
 // what the tool does with it; the filler words are still drawn by seed.
-const FILLER = ['blue', 'stone', 'river', 'paper', 'window', 'silver', 'garden', 'candle'];
+// The filler words are drawn by seed from the song collection (the owner's
+// rule, 1 Dec 2026: no typed writing in tests): the last words of sung lines.
+// A word that rhymes with one of this file's one-word lines or end words is
+// passed over, since a line ending on it would answer that line's rhyme, and
+// each one passed over is printed.
+const PLACED_RIMES = new Set(['AE1 T', 'AO1 G', 'AH1 N', 'UW1 N', 'IH1 G', 'AA1 R', 'AH1 T']);
+const rimeOf = (phones) => {
+  const p = phones.split(' ');
+  const at = p.findLastIndex((ph) => /[12]$/.test(ph));
+  return p.slice(at < 0 ? 0 : at).join(' ').replace(/2/g, '1');
+};
+const FILLER_DRAW = drawLines({ n: 16, tag: 'brief-gate/filler', keyed: true, letters: true });
+const FILLER = [];
+for (const d of FILLER_DRAW.lines) {
+  if (FILLER.length === 8 || FILLER.includes(d.last_word)) continue;
+  if (PLACED_RIMES.has(rimeOf(d.last_phones))) {
+    console.log(`brief-gate filler passed over: ${d.last_word} rhymes with a placed line`);
+    continue;
+  }
+  FILLER.push(d.last_word);
+}
+assert.equal(FILLER.length, 8, `eight filler words (seed ${FILLER_DRAW.seed})`);
 const RHYMES = ['matte', 'batt', 'diplomat'];
 const draw = (seed, k, n) =>
   parseInt(
@@ -943,8 +965,8 @@ test('a real lyric_grade names the lines a live revise run keeps, and drops its 
     by: 'writer',
     call: { tool: 'lyric_grade', args: {} },
   });
-  for (const word of FILLER)
-    assert.doesNotMatch(changed.next, new RegExp(`\\b${word}\\b`), 'no lyric text');
+  for (const line of [...draft, edited[1]])
+    assert.ok(!changed.next.includes(line), 'no lyric text');
 });
 
 // A lyric_revise the brief gate refused, in a new song's session: the same

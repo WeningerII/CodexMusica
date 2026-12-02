@@ -13,6 +13,44 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { drawLines } from './corpus_lines.mjs';
+
+// Every line is drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests). The first draft must FAIL rime
+// riche and the couplet draft must not rhyme, so each run stays open: a line
+// is passed over (printed) when its end word shares line 1's from the stressed
+// vowel on, which every rhyme and every rime riche does.
+const rimeOf = (phones) => {
+  const p = phones.split(' ');
+  let v = p.findLastIndex((x) => x.endsWith('1'));
+  if (v < 0) v = p.findLastIndex((x) => /\d$/.test(x));
+  return p.slice(Math.max(0, v)).join(' ');
+};
+const POOL = drawLines({
+  n: 16,
+  tag: 'chatgpt-revise/lines',
+  words: '2-8',
+  plain: true,
+  readable: true,
+  keyed: true,
+}).lines;
+const passedOver = [];
+const partnerOf = (first, used) =>
+  POOL.find((d) => {
+    if (d === first || used.includes(d.line)) return false;
+    const clash = rimeOf(d.last_phones) === rimeOf(first.last_phones);
+    if (clash) passedOver.push(`${d.last_word}: rhymes with ${first.last_word}`);
+    return !clash;
+  });
+const [OPEN_A, COUPLET_A] = [POOL[0], POOL[1]];
+const OPEN_DRAFT = [OPEN_A.line, partnerOf(OPEN_A, [POOL[1].line])?.line];
+const COUPLET_DRAFT = [COUPLET_A.line, partnerOf(COUPLET_A, OPEN_DRAFT)?.line];
+const COUPLET_ANSWER = POOL.find((d) => ![...OPEN_DRAFT, ...COUPLET_DRAFT].includes(d.line))?.line;
+assert.ok(
+  OPEN_DRAFT.every(Boolean) && COUPLET_DRAFT.every(Boolean) && COUPLET_ANSWER,
+  `drawn lines for both drafts and the answer (seed ${process.env.LYRIC_DRAW_SEED ?? 'default'})`
+);
+console.log(`  chatgpt revise draw: passed over ${JSON.stringify(passedOver)}`);
 
 function storeFor(t) {
   const directory = mkdtempSync(join(tmpdir(), 'chatgpt-mcp-'));
@@ -77,7 +115,7 @@ test('recover_only exports what a lyrics session holds, without an operation', a
   });
   assert.equal(nothing.isError, true);
   assert.match(nothing.content[0].text, /NOTHING_TO_RECOVER: .*accepted_draft/);
-  const draft = ['Copper cat', 'Azure dog'];
+  const draft = OPEN_DRAFT;
   const queued = data(
     await call(client, 'lyric_revise', {
       session_id: begun.session_id,
@@ -138,7 +176,7 @@ test('a pending catalog edit survives a connector restart and rejects a differen
     if (receipt.session_id) current = receipt.session_id;
     return receipt;
   };
-  const draft = ['one home', 'two alone'];
+  const draft = COUPLET_DRAFT;
   const first = await run({
     draft,
     catalog_form: 'couplet',
@@ -166,7 +204,7 @@ test('a pending catalog edit survives a connector restart and rejects a differen
     JSON.stringify(switched.tool_result.content),
     /catalog_form differs from the recorded run/
   );
-  const continued = await run({ answer: 'one road' });
+  const continued = await run({ answer: COUPLET_ANSWER });
   const next = verdictOf(continued.tool_result);
   assert.ok(
     [0, 3, 4].includes(next?.exit_code),
