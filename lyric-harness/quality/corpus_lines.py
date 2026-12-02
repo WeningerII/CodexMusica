@@ -35,7 +35,7 @@ COMMAND LINE (for the connector's JavaScript tests, so there is one
 implementation and one random generator):
     python3 quality/corpus_lines.py --n=3 --tag=NAME [--seed=S]
         [--words=MIN-MAX] [--syllables=MIN-MAX] [--max-chars=N]
-        [--letters] [--plain] [--readable]
+        [--letters] [--plain] [--readable] [--keyed]
         [--pairs=rhyme|assonance | --word-list
          | --word-pairs=rhyme|assonance|none|alliteration] [--spread]
         [--unlike-spelling | --like-spelling] [--nonwords=K]
@@ -76,8 +76,8 @@ MIN_FILES = 50
 _PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?'\"-]*")
 #: The same with no dash or double quote (`--plain`): a line the reader's two
 #: token numberings read alike, for a test that sends it to a real grade
-#: ("perplexed--" is one token under one numbering and two under the other,
-#: and the grade refuses to guess).
+#: (a word with two hyphens after it is one token under one numbering and
+#: two under the other, and the grade refuses to guess).
 _STRICT = re.compile(r"[A-Za-z][A-Za-z ,.;:!?']*")
 
 
@@ -180,7 +180,59 @@ def cmudict():
     return out
 
 
-_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+def undecided_stress(readings):
+    """True when a word's readings leave its last stress on no one
+    syllable, as the engine decides it (`relations._anchor_pos` over the
+    readings merged syllable by syllable): the candidates are the
+    syllables stressed in some reading with no syllable stressed in every
+    reading after them, plus the first syllable when no syllable is
+    stressed in every reading. More than one candidate is undecided (two
+    syllables read stressed-unstressed in one reading and
+    unstressed-stressed in another); a word of one syllable never is.
+    Readings of different lengths are not compared here. The engine's
+    reader also derives readings from spelling that `cmudict.dict` does
+    not list, so a word can still be undecided to the engine alone (1 of
+    12,746 keyed end words when this was written; the audit pins that every
+    such word is one of those)."""
+    marks = [[p[-1] in "12" for p in ph if p[-1].isdigit()]
+             for ph in readings]
+    if len({len(m) for m in marks}) != 1:
+        return False
+    sure = [k for k in range(len(marks[0])) if all(m[k] for m in marks)]
+    some = [k for k in range(len(marks[0])) if any(m[k] for m in marks)]
+    if sure == some:
+        return False
+    picks = {k for k in some if not any(j > k for j in sure)}
+    if not sure:
+        picks.add(0)
+    return len(picks) > 1
+
+
+@functools.lru_cache(maxsize=1)
+def stress_disputed():
+    """-> the words whose readings leave the last stress undecided
+    (`undecided_stress`). The engine finds no last-stressed syllable in
+    such a line-final word, so it cannot judge an assonance on it; such
+    words get no end key."""
+    readings = {}
+    with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            readings.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(parts[1:])
+    return frozenset(w for w, rs in readings.items()
+                     if len(rs) > 1 and undecided_stress(rs))
+
+
+#: A word: letters of any alphabet (a marked letter does not split it, as
+#: the engine reads it) joined by apostrophes. A hyphen parts two words
+#: here; a line whose LAST word touches one leaves the pairs (`_bracketed`).
+_WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
+
+#: The hyphens `_bracketed` looks for at a line's last word.
+_HYPHENS = "-\u2010\u2011"
 
 
 _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
@@ -188,7 +240,10 @@ _QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'"})
 
 def words_of(line):
     """-> the line's words, lower case, punctuation dropped. A curly
-    apostrophe reads as a straight one ("o\u2019er" is one word, "o'er")."""
+    apostrophe reads as a straight one. A marked letter is a letter of its
+    word, as the engine reads it: the dictionary does not read such a word,
+    so its line is not `readable`. Split at the mark, its last letters could
+    be read as a word of their own, which the engine never reads."""
     return [w.lower() for w in _WORD.findall(line.translate(_QUOTES))]
 
 
@@ -209,7 +264,7 @@ def _stressed_at(phones):
     vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
     if not vowels:
         return None
-    # Secondary first would rhyme "willow" (W IH1 L OW2) with "mo" (M OW1).
+    # Secondary first would rhyme a word ending ... L OW2 with one on OW1.
     stressed = ([i for i in vowels if phones[i][-1] == "1"]
                 or [i for i in vowels if phones[i][-1] == "2"])
     return (stressed or vowels)[-1]
@@ -218,16 +273,28 @@ def _stressed_at(phones):
 def end_key(line, relation):
     """-> the line's end key, or None: under "rhyme" the last word's phones
     from its last primary-stressed vowel to the end, under "assonance" the
-    vowels alone over that same stretch (stress marks dropped either way), so
-    "Annie" and "man" share a stressed vowel but not an assonance. Under
-    assonance a vowel followed by R is its own vowel ("there" EH+R is not
-    "bell" EH), as the engine hears it."""
+    vowels alone over that same stretch, so AE1 N IY0 and AE1 N share a
+    stressed vowel but not an assonance (stress marks dropped). Under
+    assonance a vowel followed by R is its own vowel (EH R is not EH), as
+    the engine hears it. A word with a stressed vowel AFTER that one (a
+    secondary stress late in the word) has no key: it can be rhymed on
+    either stress, and the engine may hear it on the other (OW2 against OW0
+    is a light rhyme; two words alike from the late stress are an identical
+    rhyme), so it is left out of pairs and word draws (6% of the distinct
+    end words, 1.7% of their uses). NARROWER THAN THE ENGINE: an R that the
+    engine's syllables put at the start of the next syllable (EH1 R IY0)
+    marks the vowel here too, so a few assonances the engine accepts are
+    left out; a pair is lost, never a wrong one admitted. A word whose
+    readings leave its last stress undecided has no key either
+    (`stress_disputed`)."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
-    if not phones:
+    if not phones or ws[-1] in stress_disputed():
         return None
     at = _stressed_at(phones)
     if at is None:
+        return None
+    if any(p[-1] in "12" for p in phones[at + 1:]):
         return None
     if relation == "rhyme":
         return tuple(re.sub(r"\d", "", p) for p in phones[at:])
@@ -241,14 +308,14 @@ def onset(word):
     """-> the consonant just before the word's stressed vowel ("" when the
     vowel starts the word or follows a vowel), or None for a word with no
     reading. Two words that rhyme with the SAME onset are an identical
-    rhyme ("light" / "delight"), which a perfect rhyme is not.
+    rhyme (L AY1 T with D IH0 L AY1 T), which a perfect rhyme is not.
 
     STRICTER THAN THE ENGINE, ON PURPOSE. The engine's identity test
     (RIME_RICHE) compares the whole consonant cluster before the stressed
     vowel; this compares only its last phone. So a pair the engine calls a
     plain rhyme is dropped here when the clusters differ only before that
-    phone ("stray" / "tray", "retain" / "stain"): a pair is lost, never a
-    wrong one admitted, since equal clusters end on equal phones. Do not
+    phone (S T R EY1 with T R EY1): a pair is lost, never a wrong one
+    admitted, since equal clusters end on equal phones. Do not
     loosen it toward the whole cluster without asking the engine."""
     phones = cmudict().get(word)
     if not phones:
@@ -265,11 +332,11 @@ _VOWEL_LETTERS = "aeiouy"
 
 def spelled_end(word):
     """-> the word's spelled rime: its letters from the start of the last
-    vowel-letter group to the end, a final silent e looked past ("trap" ->
-    "ap", "mouse" -> "ouse", "matte" -> "atte", "fly" -> "y"). Two rhyme
-    words with the same spelled rime are a same-spelled ending, which the
-    engine bans (HOMEOTELEUTON); this is the letters' own reading, not the
-    engine's."""
+    vowel-letter group to the end, a final silent e looked past (C stands
+    for consonant letters: CaC -> aC, CouCe -> ouCe, CaCe -> aCe, Cy -> y).
+    Two rhyme words with the same spelled rime are a same-spelled ending,
+    which the engine bans (HOMEOTELEUTON); this is the letters' own reading,
+    not the engine's."""
     w = word.lower()
     i = len(w) - 1
     if i > 0 and w[i] == "e" and w[i - 1] not in _VOWEL_LETTERS:
@@ -321,10 +388,25 @@ def final_coda(word):
 
 
 def _bracketed(line):
-    """True when the line holds a parenthesis: its end word is then not
-    plain (the engine reads "nature (I welcome the boon)" as ending on
-    "nature"), so it is left out of pairs and word draws."""
-    return "(" in line or ")" in line
+    """True when the line's end word is not plain, so it is left out of
+    pairs and word draws: the line holds a parenthesis (the engine reads a
+    line that ends on a parenthetical aside as ending on the word before
+    it, while the text's last word is inside it), its last word touches a
+    hyphen or a digit (the engine reads those as part of the word), or a
+    numeral follows it (an edition's line number, which the engine reads as
+    the line's end word)."""
+    if "(" in line or ")" in line:
+        return True
+    last = None
+    for last in _WORD.finditer(line.translate(_QUOTES)):
+        pass
+    if last is None:
+        return False
+    before = line[last.start() - 1] if last.start() else ""
+    after = line[last.end()] if last.end() < len(line) else ""
+    return ((before in _HYPHENS and before != "") or before.isdigit()
+            or (after in _HYPHENS and after != "")
+            or any(c.isdigit() for c in line[last.end():]))
 
 
 def _by_key(relation, where=None):
@@ -479,7 +561,7 @@ def syllables(text):
 def _end_words():
     """-> {file name: sorted [word, ...]}: the distinct last words of each
     file's sung lines that the dictionary reads with a vowel (so every word
-    has an end key; "mm" and "sh" have none). Words for tests are drawn
+    has an end key; a word with no vowel has none). Words for tests are drawn
     from here, so a test's rhyme word is a word songs end lines on."""
     out = {}
     for name, kept in collection():
@@ -647,14 +729,16 @@ def _span(text):
 
 
 def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
-                syllable_span=None, plain=False):
+                syllable_span=None, plain=False, keyed=False):
     """-> a `where` built from the command-line filters, or None.
     `syllable_span` ("MIN-MAX") counts syllables by `syllables`, so it also
-    keeps only text the dictionary reads."""
+    keeps only text the dictionary reads. `keyed` keeps a line whose last
+    word has an end key and that a pair may use (`end_key`, `_bracketed`):
+    a line a grade can hold to a rhyme without refusing it."""
     lo, hi = _span(words)
     slo, shi = _span(syllable_span)
     if (lo is None and slo is None and max_chars is None and not letters
-            and not is_readable and not plain):
+            and not is_readable and not plain and not keyed):
         return None
 
     def where(line):
@@ -667,7 +751,9 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
                 and (max_chars is None or len(line) <= max_chars)
                 and (not letters or _PLAIN.fullmatch(line) is not None)
                 and (not plain or _STRICT.fullmatch(line) is not None)
-                and (not is_readable or readable(line)))
+                and (not is_readable or readable(line))
+                and (not keyed or (not _bracketed(line)
+                                   and end_key(line, "rhyme") is not None)))
     return where
 
 
@@ -681,6 +767,7 @@ def _parser():
     ap.add_argument("--letters", action="store_true")
     ap.add_argument("--readable", action="store_true")
     ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--keyed", action="store_true")
     ap.add_argument("--syllables")
     ap.add_argument("--pairs", choices=("rhyme", "assonance"))
     ap.add_argument("--word-list", action="store_true")
@@ -697,7 +784,7 @@ def drawn(argv):
     """-> the one JSON-ready draw the command-line flags `argv` ask for."""
     a = _parser().parse_args(argv)
     where = filter_from(a.words, a.max_chars, a.letters, a.readable,
-                        a.syllables, a.plain)
+                        a.syllables, a.plain, a.keyed)
     s = seed() if a.seed is None else a.seed
     out = {"seed": s, "tag": a.tag}
     if a.word_pairs:
