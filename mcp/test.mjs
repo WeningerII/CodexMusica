@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import * as E from './engine.js';
 import { TOOL_BUDGET_MS } from './budget.js';
 import { assertCorruptSpendFailsClosed } from './test_spend_store.mjs';
+import { drawBatch } from './corpus_lines.mjs';
 // Keep a real network client for the checks that exercise localhost HTTP while
 // model fixtures replace globalThis.fetch. Checks themselves execute serially.
 const NET_FETCH = globalThis.fetch;
@@ -101,6 +102,32 @@ if ((partArg && !PARTS.includes(PART)) || (partArg && process.argv.includes('--c
 }
 const runs = (part) => PART === null || PART === part;
 let passed = 0;
+// EVERY LINE, WORD, TITLE AND TOPIC this file sends as song text is drawn by
+// seed from the real song collection (the owner's rule, 1 Dec 2026: no typed
+// writing in tests), in one start of the drawing tool. Print `DRAWN.lines.seed`
+// with a failure to replay it. What stays typed is a label, never song text:
+// single letters, number words standing for their line numbers, made-up
+// non-words and the engine's own report wording.
+const DRAWN = drawBatch({
+  lines: { n: 18, tag: 'mcp-test/lines', words: '4-8', plain: true, readable: true },
+  titles: { n: 3, tag: 'mcp-test/titles', words: '2-4', letters: true },
+  words: { n: 1, tag: 'mcp-test/words', wordList: true },
+  // Rhyme pairs whose last words share their spelling from the rime on, for
+  // a report fixture that quotes a same-spelled-ending finding.
+  spelled: { n: 20, tag: 'mcp-test/spelled', wordPairs: 'rhyme' },
+});
+const LINES = DRAWN.lines.lines.map((d) => d.line);
+const TITLES = DRAWN.titles.lines.map((d) => d.line.replace(/[^A-Za-z' ]+/g, '').trim());
+const WORD = DRAWN.words.words[0].word;
+// The longest spelled ending two words share, in letters.
+const sharedEnd = (a, b) => {
+  let k = 0;
+  while (k < Math.min(a.length, b.length) && a[a.length - 1 - k] === b[b.length - 1 - k]) k++;
+  return a.slice(a.length - k);
+};
+const SPELLED = DRAWN.spelled.word_pairs.find(([a, b]) => sharedEnd(a, b).length >= 2);
+assert.ok(SPELLED, `no drawn rhyme pair shares a spelled ending (seed ${DRAWN.spelled.seed})`);
+const SPELLED_END = sharedEnd(...SPELLED);
 // Each check settles before another can replace process-global fetch or state.
 // Running these concurrently allowed one test to consume another test's model
 // response, hiding failures and producing order-dependent results.
@@ -1368,12 +1395,10 @@ await check('validation: actionable errors', () => {
         ['--seed=7', '--form=open'],
         'an empty string emits no bare flag'
       );
-      assert.deepEqual(AV.planArgs({ seed: 7, title: 'Ledger', narrative: 'ESTABLISH,TURN/BUT' }), [
-        '--seed=7',
-        '--form=open',
-        '--title=Ledger',
-        '--narrative=ESTABLISH,TURN/BUT',
-      ]);
+      assert.deepEqual(
+        AV.planArgs({ seed: 7, title: TITLES[0], narrative: 'ESTABLISH,TURN/BUT' }),
+        ['--seed=7', '--form=open', `--title=${TITLES[0]}`, '--narrative=ESTABLISH,TURN/BUT']
+      );
     });
   }
 
@@ -1500,8 +1525,8 @@ await check('validation: actionable errors', () => {
       'draft_text splits the same way in the tool and in the connector (M-234)',
       async () => {
         const { splitDraftText } = await import('./gemini_agent.js');
-        const t = '[VERSE — 2 lines]\n The lantern spins \n\nThe ocean sighs\n[CHORUS]\nc\r\n';
-        assert.deepEqual(VI.draftFromText(t), ['The lantern spins', 'The ocean sighs', 'c']);
+        const t = `[VERSE — 2 lines]\n ${LINES[16]} \n\n${LINES[17]}\n[CHORUS]\nc\r\n`;
+        assert.deepEqual(VI.draftFromText(t), [LINES[16], LINES[17], 'c']);
         assert.deepEqual(
           splitDraftText(t),
           VI.draftFromText(t),
@@ -1529,15 +1554,17 @@ await check('validation: actionable errors', () => {
       'a folded answer without an outcome is pending, never guessed, despite the next question or attempt budget',
       () => {
         const ans3 = {
-          answered: { propose: [{ line: 3, attempt: 0, round: 1, text: 'a new line' }] },
+          answered: { propose: [{ line: 3, attempt: 0, round: 1, text: LINES[0] }] },
         };
         const prompt2 =
-          "REVISE ONE LINE — L3 of a 20-line draft.\n\nATTEMPT\n  This is ATTEMPT 2 of this line's retry budget.\n  The PREVIOUS attempt was REJECTED. The grader's reasons, verbatim:\n    - L3 took the modal candidate 'higher'\n    - L3 wants six beats, got 7\n  Do not send back something the same reason would reject again.\n\nTHE LINE TO REVISE\n  L3: x\n";
+          "REVISE ONE LINE — L3 of a 20-line draft.\n\nATTEMPT\n  This is ATTEMPT 2 of this line's retry budget.\n  The PREVIOUS attempt was REJECTED. The grader's reasons, verbatim:\n    - L3 took the modal candidate '" +
+          WORD +
+          "'\n    - L3 wants six beats, got 7\n  Do not send back something the same reason would reject again.\n\nTHE LINE TO REVISE\n  L3: x\n";
         const prev = JSON.stringify({
           pending: {
             kind: 'propose',
             record: { line: 3, attempt: 0, round: 1 },
-            answer: 'a new line',
+            answer: LINES[0],
           },
         });
         // A next-question prompt is not this answer's verification record.
@@ -1556,7 +1583,7 @@ await check('validation: actionable errors', () => {
         assert.equal(rejected.verdict, 'pending'); // was 'unknown' before 2026-10-02
         assert.equal(rejected.line, 3);
         assert.equal(rejected.attempt, 0);
-        assert.equal(rejected.answer, 'a new line');
+        assert.equal(rejected.answer, LINES[0]);
         assert.deepEqual(rejected.waiting_on, [3]);
         assert.equal(rejected.source, 'waiting'); // was 'unverified' before 2026-10-02
         // Moving to another question while attempts remain proves no outcome.
@@ -2298,7 +2325,7 @@ await check('validation: actionable errors', () => {
             status: 'finished',
             stop_reason: reason,
             coverage,
-            final_draft: ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'],
+            final_draft: [LINES[1], LINES[2]],
           }),
         });
         assert.equal(VI.loopStatusOf(0, result), 'finished_clean');
@@ -2488,8 +2515,8 @@ await check('validation: actionable errors', () => {
     await check('the pursued findings printed at the stop reach banned_pairs', () => {
       const stdout = [
         "  STANDING AT THE STOP — the findings the open lines and the whole draft still carry, in the report's own spelling:",
-        "    L3: FINDING [NOTE] HOMEOTELEUTON: L1/L3 rhyme on the SAME SPELLED ENDING ('store'/'wore', both -ore) — the laziest class, banned before any frequency judgment (lines 1, 3)",
-        "         spelled rime 'ore' on both sides.",
+        `    L3: FINDING [NOTE] HOMEOTELEUTON: L1/L3 rhyme on the SAME SPELLED ENDING ('${SPELLED[0]}'/'${SPELLED[1]}', both -${SPELLED_END}) — the laziest class, banned before any frequency judgment (lines 1, 3)`,
+        `         spelled rime '${SPELLED_END}' on both sides.`,
         '  [FINISHED — seed 16 — exit 3 — NO_PROGRESS after 1 round(s) — UNRESOLVED: L3]',
       ].join('\n');
       const v = VI.verdictOf({
@@ -3190,8 +3217,7 @@ await check('validation: actionable errors', () => {
       stateTools: new Set(),
     };
     const usageMeta = { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 0 };
-    const MALFORMED_TEXT =
-      "Malformed function call: lyric_revise(draft=['we carry the morning to the stone', ...";
+    const MALFORMED_TEXT = `Malformed function call: lyric_revise(draft=['${LINES[3]}', ...`;
     const malformed = () => ({
       ok: true,
       status: 200,
@@ -3408,12 +3434,12 @@ await check('validation: actionable errors', () => {
         globalThis.fetch = realFetch;
       }
     };
-    const DRAFT = ['we carry the morning to the stone', 'the lantern turned and found the road'];
+    const DRAFT = [LINES[4], LINES[5]];
     const carried = await driveState([
       callWith({ seed: 5, draft: DRAFT }),
-      callWith({ seed: 5, answer: 'a new line' }),
-      callWith({ seed: 5, answer: 'another line', draft: ['a draft the model sent itself'] }),
-      callWith({ seed: 6, answer: 'wrong seed' }),
+      callWith({ seed: 5, answer: LINES[6] }),
+      callWith({ seed: 5, answer: LINES[7], draft: [LINES[8]] }),
+      callWith({ seed: 6, answer: LINES[9] }),
       done,
     ]);
     await check(
@@ -3436,7 +3462,7 @@ await check('validation: actionable errors', () => {
         );
         assert.deepEqual(
           seen[2].args.draft,
-          ['a draft the model sent itself'],
+          [LINES[8]],
           'a draft the model sent is not overwritten'
         );
         assert.equal(
@@ -3460,7 +3486,7 @@ await check('validation: actionable errors', () => {
         // against and the one the next fold must replay onto.
         assert.deepEqual(
           carried.lyric.draft,
-          ['a draft the model sent itself'],
+          [LINES[8]],
           'the envelope hands the next turn the draft the last suspended call ran on'
         );
       }
@@ -3515,10 +3541,12 @@ await check('validation: actionable errors', () => {
     );
     seen.length = 0;
     requests.length = 0;
-    const nextTurn = await driveState(
-      [callWith({ seed: 5, answer: 'a line on the next turn' }), done],
-      { key: 'seed:5', seed: 5, state: '{"n":2}', draft: DRAFT }
-    );
+    const nextTurn = await driveState([callWith({ seed: 5, answer: LINES[10] }), done], {
+      key: 'seed:5',
+      seed: 5,
+      state: '{"n":2}',
+      draft: DRAFT,
+    });
     await check('the carried draft survives the turn boundary through the envelope (M-221)', () => {
       assert.deepEqual(seen[0].args.draft, DRAFT);
       assert.equal(seen[0].args.state, '{"n":2}');
@@ -4444,16 +4472,16 @@ await check('validation: actionable errors', () => {
     },
   });
   const history = [
-    { role: 'user', parts: [{ text: 'a song about the river, seed 16' }] },
+    { role: 'user', parts: [{ text: `a song called ${TITLES[1]}, seed 16` }] },
     ask('start_recipe', 'c1'),
     fold('start_recipe', 'c1', { recipe: 'W'.repeat(3000), cards: [] }),
     ask('lyric_revise', 'c2'),
     fold('lyric_revise', 'c2', brief(0)),
-    { role: 'model', parts: [{ text: 'first draft' }] },
+    { role: 'model', parts: [{ text: LINES[11] }] },
     { role: 'user', parts: [{ text: 'CONTINUE' }] },
     ask('lyric_revise', 'c3'),
     fold('lyric_revise', 'c3', brief(1)),
-    { role: 'model', parts: [{ text: 'answered one' }] },
+    { role: 'model', parts: [{ text: LINES[12] }] },
   ];
   await check('pruning stubs an older folded brief and touches nothing it must not', () => {
     const before = JSON.stringify(history).length;
@@ -6341,7 +6369,7 @@ if __name__ == '__main__':
           res.end(
             JSON.stringify(
               certifiedTestDelivery({
-                reply: n >= 4 ? 'The complete fixture song' : '',
+                reply: n >= 4 ? LINES.slice(13, 15).join('\n') : '',
                 tools,
                 stopped: null,
                 history: [{ role: 'user', parts: [{ text: `h${n}` }] }],
@@ -6959,7 +6987,7 @@ def cli():
         return 0
     print('  lyric checkpoint: ' + json.dumps({
         'transport_token': token, 'version': 1, 'status': 'proposing', 'round': 2,
-        'proposals': [{'i': 1}, {'i': 2}], 'accepted_lines': ['one accepted line']}), flush=True)
+        'proposals': [{'i': 1}, {'i': 2}], 'accepted_lines': [${JSON.stringify(LINES[15])}]}), flush=True)
     if mode == 'stall-in-cook':
         print('  proposer event: ' + json.dumps({
             'transport_token': token, 'model': 'fixture', 'calls': 3,
@@ -7261,7 +7289,7 @@ for line in sys.stdin:
       );
       // THE PROJECTION CLASSIFIES AND NEVER PRINTS: a refusal can quote a
       // private title, a lyric or a capability (battery_inspect.mjs's header).
-      const secret = 'CREATION_PLAN: the song "Private Working Title" carries no plan on record';
+      const secret = `CREATION_PLAN: the song "${TITLES[2]}" carries no plan on record`;
       const mismatch =
         'the plan declares 13 line(s) and the draft carries 5 — they must be the same song.';
       const refusedRow = (headline) => ({
@@ -7282,7 +7310,7 @@ for line in sys.stdin:
       assert.ok(rows[2].refusal.group > 0, '...it gets a local equality group instead');
       const printed = JSON.stringify(rows);
       assert.ok(
-        !printed.includes('Private Working Title') && !printed.includes('unrecognised headline'),
+        !printed.includes(TITLES[2]) && !printed.includes('unrecognised headline'),
         'the projector prints the classification and never the headline'
       );
       const chatSrc = readFileSync(new URL('./chat.js', import.meta.url), 'utf8');
