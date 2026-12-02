@@ -14,13 +14,16 @@ const SCRIPT = fileURLToPath(new URL('../lyric-harness/quality/corpus_lines.py',
 //    pool_files, pool_lines, lines: [{ line, file, last_word, last_phones }]  (the default)
 //    pairs: [[line, line]]                           (`pairs`: 'rhyme' | 'assonance')
 //    words: [{ word, file }]                         (`wordList`: true)
-//    word_pairs: [[word, word]]                      (`wordPairs`: 'rhyme' | 'assonance' | 'none') }
+//    word_pairs: [[word, word]]   (`wordPairs`: 'rhyme' | 'assonance' | 'none' | 'alliteration') }
 // `words` and `syllables` are 'MIN-MAX' spans (a word count, a syllable count).
 // `plain` keeps lines with no dash or double quote, for a line sent to a real grade.
 // `spread` draws a pair's partner word evenly among the words that qualify, so a
 // common pairing (which the engine's MODAL_RHYME ban refuses) is not favoured;
 // `unlikeSpelling` keeps partners whose last words are spelled differently from the
-// rime on ("trap"/"flap" share "ap", which the HOMEOTELEUTON ban refuses).
+// rime on ("trap"/"flap" share "ap", which the HOMEOTELEUTON ban refuses);
+// `likeSpelling` keeps only one-syllable rhyme partners that share it, the pair
+// that ban refuses. An 'alliteration' word pair begins on one consonant sound and
+// shares neither rhyme, stressed vowel nor last consonant sound.
 function argsOf({
   n,
   tag,
@@ -36,6 +39,7 @@ function argsOf({
   wordPairs,
   spread = false,
   unlikeSpelling = false,
+  likeSpelling = false,
   nonwords = 0,
 }) {
   const args = [`--n=${n}`, `--tag=${tag}`, `--nonwords=${nonwords}`];
@@ -51,6 +55,7 @@ function argsOf({
   if (wordPairs) args.push(`--word-pairs=${wordPairs}`);
   if (spread) args.push('--spread');
   if (unlikeSpelling) args.push('--unlike-spelling');
+  if (likeSpelling) args.push('--like-spelling');
   return args;
 }
 

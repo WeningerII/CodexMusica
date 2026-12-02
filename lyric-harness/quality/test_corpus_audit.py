@@ -2003,6 +2003,84 @@ def test_the_engine_hears_drawn_pairs_as_the_tool_keys_them():
               f"screen answers schema:{schema} for each",
               not bad, str(bad[:6]))
 
+def test_like_spelled_and_alliterating_pairs_are_what_they_say():
+    """`like_spelling` and "alliteration" pairs hold their dictionary property."""
+    # A like-spelled pair is the one the engine bans as a same-spelled ending,
+    # for a test of that ban; an alliterating pair begins on one consonant
+    # sound and shares nothing else at its end, for a test of a declared
+    # alliteration. Each property is computed here from the phones and the
+    # letters, not read back from the tool's own helpers.
+    import collections
+    import re
+
+    from quality import corpus_lines as CL
+    cmu = CL.cmudict()
+
+    def vowels(w):
+        return [i for i, p in enumerate(cmu[w]) if p[-1].isdigit()]
+
+    def stress_at(w):
+        # The last vowel of primary stress, else of secondary, else any.
+        ph, vs = cmu[w], vowels(w)
+        return ([i for i in vs if ph[i][-1] == "1"]
+                or [i for i in vs if ph[i][-1] == "2"] or vs)[-1]
+
+    def rime(w):
+        return tuple(p.rstrip("012") for p in cmu[w][stress_at(w):])
+
+    def letters_rime(w):
+        m = re.search(r"[aeiouy]+[^aeiouy]*e?$", w)
+        return m.group(0) if m else w
+
+    like = (CL.draw_word_pairs(200, "like-check", "rhyme", seed_value=11,
+                               like_spelling=True)
+            + [tuple(CL.words_of(l)[-1] for l in p) for p in CL.draw_pairs(
+                100, "like-check", "rhyme", seed_value=11, like_spelling=True)])
+    bad = [p for p in like if not (
+        p[0] != p[1] and len(vowels(p[0])) == 1 and len(vowels(p[1])) == 1
+        and rime(p[0]) == rime(p[1])
+        and letters_rime(p[0]) == letters_rime(p[1]))]
+    check("like-spelled pairs are one-syllable rhymes spelled alike from the "
+          "vowel on", not bad, str(bad[:5]))
+
+    def initial(w):
+        out = []
+        for p in cmu[w]:
+            if p[-1].isdigit():
+                break
+            out.append(p)
+        return out
+
+    def final(w):
+        out = []
+        for p in reversed(cmu[w]):
+            if p[-1].isdigit():
+                break
+            out.append(p)
+        return out
+
+    def stressed_vowel(w):
+        # A vowel before R is its own vowel, as the engine hears it.
+        ph, at = cmu[w], stress_at(w)
+        r = "R" if at + 1 < len(ph) and ph[at + 1] == "R" else ""
+        return ph[at].rstrip("012") + r
+
+    allit = CL.draw_word_pairs(300, "allit-check", "alliteration",
+                               seed_value=11)
+    bad = [p for p in allit if not (
+        p[0] != p[1] and initial(p[0]) and initial(p[0]) == initial(p[1])
+        and final(p[0]) != final(p[1])
+        and stressed_vowel(p[0]) != stressed_vowel(p[1])
+        and rime(p[0]) != rime(p[1]))]
+    check("alliterating pairs begin on one consonant sound and share no "
+          "stressed vowel, rime or last consonant sound", not bad, str(bad[:5]))
+    files = collections.Counter()
+    for a, b in allit:
+        files.update({a, b})
+    check("alliterating pairs are not a few words over again",
+          max(files.values()) <= 8, str(files.most_common(3)))
+
+
 def test_a_batch_draws_what_each_draw_draws_alone():
     """`--batch` prints, for each flag list, the draw those flags print alone."""
     # A test that needs several draws takes them in one start of the tool
