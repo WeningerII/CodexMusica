@@ -2905,6 +2905,18 @@ html.cm-lightbox-open body {
   background: var(--cm-photo-control-glass);
   color: var(--cm-photo-control);
 }
+.cm-tile[data-tile='instrument'] .cm-tile-add:not(.is-on) {
+  opacity: 1;
+  transform: none;
+  width: auto;
+  min-width: 44px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cm-photo-control);
+  color: var(--cm-photo-control-text);
+  font: 700 var(--cm-text-sm) / 1 var(--cm-font);
+}
 .cm-tile-add.is-on {
   background: var(--cm-photo-control);
   color: var(--cm-photo-control-text);
