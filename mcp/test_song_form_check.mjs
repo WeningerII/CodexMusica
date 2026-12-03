@@ -3,6 +3,26 @@ import { after, before, test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
+import { formWords } from './form_words_fixture.mjs';
+
+// The song words these drafts set beside their number words, drawn by seed
+// from the song collection (the owner's rule, 1 Dec 2026: no typed writing in
+// tests; mcp/form_words_fixture.mjs). Number words and made-up nonwords stay
+// typed.
+const WORDS = formWords({ tag: 'song_form_check' });
+const RHYME = {
+  one: WORDS.rhymesWith('one', 1),
+  two: WORDS.rhymesWith('two', 1),
+  ten: WORDS.rhymesWith('ten', 2),
+};
+// Two words that share their vowel and nothing after it.
+const ASSONANT = WORDS.assonant();
+// Two nouns WordNet holds as antonyms, two adjectives and three -ing verbs.
+const LEXICAL = WORDS.lexical();
+console.log(
+  `song form check words (${WORDS.draw}): ${JSON.stringify({ RHYME, ASSONANT, LEXICAL })}; ` +
+    `passed over [${WORDS.passedOver.join('; ')}]`
+);
 
 let client, server;
 before(async () => {
@@ -97,7 +117,7 @@ test('an undecided, conflicting or unmappable catalog declaration cannot silentl
 });
 
 test('catalog end-rhyme obligations reject a pair that shares only its vowel', async () => {
-  const lines = ['one home', 'two alone'];
+  const lines = ['one ' + ASSONANT[0], 'two ' + ASSONANT[1]];
   const assonance = verdict(
     await call('lyric_check', { lines, groups: '1,2', relation: 'class:ASSONANCE' })
   );
@@ -163,13 +183,13 @@ test('native writing and revision retain per-line catalog meter and refusals', a
 
 test('a submitted word-count stanza retains observed lexical roles on revision', async () => {
   const rows = [
-    ['addition'],
-    ['positive', 'negative'],
-    ['computing', 'multiplying', 'dividing'],
+    [LEXICAL.antonym[0]],
+    LEXICAL.adjectives,
+    LEXICAL.ing,
     ['one', 'two', 'three', 'four'],
     ['four', 'four', 'four'],
-    ['positive', 'negative'],
-    ['subtraction'],
+    LEXICAL.adjectives,
+    [LEXICAL.antonym[1]],
   ];
   const lines = rows.map((row) => row.join(' '));
   const checked = verdict(
@@ -206,13 +226,19 @@ test('a submitted word-count stanza retains observed lexical roles on revision',
 
 test('pasted measured phrases retain their terminal bindings and distinguish missing parent spans', async () => {
   for (const [id, variant, parts, ends, lengths] of [
-    ['cyhydedd-hir', 0, [4], ['one', 'none', 'ton', 'two'], [5, 5, 5, 4]],
-    ['rhupunt', 0, [3, 3], ['one', 'none', 'two', 'pen', 'ten', 'blue'], Array(6).fill(4)],
+    ['cyhydedd-hir', 0, [4], ['one', 'none', RHYME.one[0], 'two'], [5, 5, 5, 4]],
+    [
+      'rhupunt',
+      0,
+      [3, 3],
+      ['one', 'none', 'two', RHYME.ten[0], 'ten', RHYME.two[0]],
+      Array(6).fill(4),
+    ],
     [
       'rhupunt',
       1,
       [4, 4],
-      ['one', 'none', 'ton', 'two', 'pen', 'ten', 'hen', 'blue'],
+      ['one', 'none', RHYME.one[0], 'two', RHYME.ten[0], 'ten', RHYME.ten[1], RHYME.two[0]],
       Array(8).fill(4),
     ],
   ]) {

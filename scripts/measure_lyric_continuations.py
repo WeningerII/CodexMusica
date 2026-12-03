@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """M-170: serial cold/warm continuations through the shipped worker handler.
 
-Extends quality/fold_series.py's drawn filler/answer recipe: every line in a
-draft or an answer is a sung line drawn by seed from the song collection
-(`quality/corpus_lines.py`, `LYRIC_DRAW_SEED`, recorded as `draw_seed`). No
-model calls, thresholds or grading predicates are replaced. --components times coarse
+The plan fixture's draft and answers, and the density fixture's pairs and
+answers, are sung lines drawn by seed from the song collection
+(quality/corpus_lines.py; LYRIC_DRAW_SEED, printed and recorded as `draw`),
+not typed text (the owner's rule, 1 Dec 2026). quality/fold_series.py renders
+each pending question's answer. No model calls, thresholds or grading
+predicates are replaced. --components times coarse
 boundaries with nested wall/CPU clocks, not cProfile's per-call hooks. Inclusive
 rows overlap; exclusive rows partition ONLY the instrumented region. Run an
 untimed arm on the identical fixture before interpreting these diagnostics.
@@ -193,6 +195,9 @@ def digest(data):
 #: draw refuses when the engine accepts too few of them.
 CANDIDATES_PER_PAIR = 8
 
+#: The density fixture's draw tag.
+DENSITY_TAG = 'measure_lyric_continuations/density'
+
 
 def engine_accepts(broken, first, second):
     """-> (accepted, reasons): whether the engine's own `verify`, answering
@@ -233,13 +238,11 @@ def engine_accepts(broken, first, second):
     return bool(result['accepted']), result.get('reasons', [])
 
 
-def fixture_lines(fixture, n, seed_value=None):
-    """-> (draft lines, answer for a line number or None, how the fixture
-    was chosen or None): the fixture.
+def density_fixture(n, seed_value=None):
+    """-> (draft lines, answer for a line number, how the pairs were chosen):
+    the density fixture.
 
-    `plan`: `fold_series.filler(n)`, and `fold_series`'s own answer pool.
-
-    `density`: n/2 pairs of sung lines whose last words share their vowels
+    n/2 pairs of sung lines whose last words share their vowels
     from the last stressed one on (`corpus_lines.draw_pairs`, "assonance"),
     each pair a declared group. The first line of each pair ends on a drawn
     word no dictionary reads, so its mandated pair cannot be judged and the
@@ -265,9 +268,7 @@ def fixture_lines(fixture, n, seed_value=None):
     engine may ask about the whole group).
     """
     from quality import corpus_lines, fold_series
-    if fixture == 'plan':
-        return fold_series.filler(n, seed_value), None, None
-    tag = 'measure_lyric_continuations/density'
+    tag = DENSITY_TAG
     candidates = corpus_lines.draw_pairs(
         CANDIDATES_PER_PAIR * (n // 2), tag, relation='assonance',
         where=lambda line: len(line.split()) >= 2 and fold_series.reads_back(line),
@@ -314,8 +315,8 @@ def main():
         ap.error('density fixture requires an even number of lines')
     a.out.mkdir(parents=True)
     sys.path.insert(0, str(HARN))
-    from quality.fold_series import answer_pending
     from quality import corpus_lines
+    from quality.fold_series import answer_pending
     from profile_lyrics_phase import source_hashes
     plan = a.out.resolve() / 'plan.json'
     setup = subprocess.run([sys.executable, str(HARN / 'lyric_harness.py'), 'plan',
@@ -329,8 +330,25 @@ def main():
     if n != a.lines:
         raise ValueError('planner changed the requested length')
     draft, state = a.out.resolve() / 'draft.txt', a.out.resolve() / 'state.json'
-    lines, answer_for_line, chosen = fixture_lines(a.fixture, n)
+    # The plan fixture's draft: n sung lines drawn by seed, keyed by the
+    # plan's seed and length so each workload replays exactly. Its answers:
+    # eight more drawn lines, taken in turn by fold and line as the old
+    # answer pool was. Both go to a real grade, so both are drawn from lines
+    # the dictionary reads whole and that are plain, as the old filler and
+    # answers were; the filter is a property of the lines, fixed before
+    # anything runs. The density fixture's pairs: `density_fixture`.
+    if a.fixture == 'plan':
+        tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
+        where = corpus_lines.filter_from(is_readable=True, plain=True)
+        lines = corpus_lines.lines(n, tag + '/draft', where)
+        answers = corpus_lines.lines(8, tag + '/answers', where)
+        answer_for_line = None
+        drawn = dict(seed=corpus_lines.seed(), tag=tag, where='readable, plain')
+    if a.fixture == 'density':
+        lines, answer_for_line, chosen = density_fixture(n)
+        drawn = dict(seed=corpus_lines.seed(), tag=DENSITY_TAG, relation='assonance', **chosen)
     draft.write_text('\n'.join(lines) + '\n')
+    print(f"draw seed={drawn['seed']} tag={drawn['tag']}", flush=True)
     command = ['finish', str(draft), f'--seed={a.seed}', f'--lines={n}', f'--propose=defer:{state}']
     if a.fixture == 'density':
         groups = ';'.join(f'{i},{i+1}' for i in range(1, n, 2))
@@ -342,9 +360,9 @@ def main():
                      HARN / 'data/opensubtitles_en_50k.tsv', HARN / 'data/runtime_assets.json']
     report = dict(version=1, head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
                   mode=a.mode, fixture=a.fixture, components=a.components, seed=a.seed,
-                  draw_seed=corpus_lines.seed(), fixture_selection=chosen,
                   lines=n, requested_resumes=a.folds, argv=command, source_sha256=sources,
                   python=sys.version, draft_sha256=digest(draft.read_bytes()),
+                  draw=drawn,
                   runtime_sha256={str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in runtime_files},
                   host=dict(platform=platform.platform(), cpu_count=os.cpu_count(),
                             affinity=sorted(os.sched_getaffinity(0))),
@@ -392,7 +410,8 @@ def main():
                 break
             if not pending:
                 raise RuntimeError('suspended call has no pending question')
-            answer = answer_pending(pending, fold, answer_for_line)
+            answer = answer_pending(pending, fold, answer_for_line or
+                                    (lambda line: answers[(fold + line) % len(answers)]))
             journal['pending']['answer'] = answer
             state.write_text(json.dumps(journal, indent=2)+'\n')
     finally:

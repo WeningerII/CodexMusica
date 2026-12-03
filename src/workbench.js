@@ -1709,10 +1709,11 @@ const uiTileWhere = (kind, scope) =>
 // t: { kind, id, name, add, addLabel, scope }
 function uiTileAdd(t) {
   const on = uiTileCards(t.kind, t.id, t.scope).length > 0;
+  const addContent = t.kind === 'instrument' ? 'Add' : icon('plus', 18);
   const data = `data-kind="${t.kind}" data-id="${esc(t.id)}" data-add="${t.add}" data-add-label="${esc(t.addLabel)}"${t.scope === undefined ? '' : ` data-scope="${esc(t.scope)}"`}`;
   return on
     ? `<span class="cm-tile-badge">In recipe</span><button type="button" class="cm-tile-add is-on" data-ui="recipe-remove" ${data} aria-label="Remove ${esc(t.name)} from ${esc(uiTileWhere(t.kind, t.scope))}">${icon('check', 18)}</button>`
-    : `<button type="button" class="cm-tile-add" data-ui="${t.add}" ${data} aria-label="${esc(t.addLabel)}">${icon('plus', 18)}</button>`;
+    : `<button type="button" class="cm-tile-add" data-ui="${t.add}" ${data} aria-label="${esc(t.addLabel)}">${addContent}</button>`;
 }
 // o: { kind: 'genre' | 'instrument', id, name, sub, photo: { src, credit, href } | null,
 //      glyph: (id) → html, open (the page action that opens the details), add, addLabel,

@@ -44,11 +44,11 @@ class ContinuationMeasurementTests(unittest.TestCase):
                                                 'plan', '--seed=16', '--lines=28'])
 
     def test_every_pending_kind_preserves_order_and_exact_members(self):
-        choose = lambda n: f'answer {n}'
-        cases = [('propose', {'line': 3}, 'answer 3'),
-                 ('propose_group', {'members': [8, 2]}, 'L8: answer 8\nL2: answer 2'),
+        choose = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].__getitem__
+        cases = [('propose', {'line': 3}, 'three'),
+                 ('propose_group', {'members': [8, 2]}, 'L8: eight\nL2: two'),
                  ('propose_batch', {'records': [{'line': 5}, {'line': 1}]},
-                  'L5: answer 5\nL1: answer 1')]
+                  'L5: five\nL1: one')]
         for kind, record, expected in cases:
             self.assertEqual(fold_series.answer_pending(dict(kind=kind, record=record), 0, choose), expected)
         with self.assertRaisesRegex(ValueError, 'unsupported pending kind'):
@@ -87,14 +87,11 @@ class ContinuationMeasurementTests(unittest.TestCase):
             self.assertTrue(written.splitlines() == draft,
                             'main wrote a draft other than filler(n) at the printed seed')
             self.assertIn(f'drawn by seed {corpus_lines.seed()}', output.getvalue())
-        lines, answer, chosen = measure.fixture_lines('plan', 22)
-        self.assertTrue(lines == draft and answer is None and chosen is None,
-                        'the plan fixture is not the drawn filler')
         # The engine's verdict is stood in for here (the second test asks the
         # real engine): the first candidate is rejected, the next two kept.
         accepts = MagicMock(side_effect=[(False, ['a reason']), (True, []), (True, [])])
         with patch.object(measure, 'engine_accepts', accepts):
-            lines, answer, chosen = measure.fixture_lines('density', 4)
+            lines, answer, chosen = measure.density_fixture(4)
         self.assertEqual(chosen, {'tried': 3, 'rejected': [{'candidate': 0, 'reasons': ['a reason']}]})
         asked = [c.args for c in accepts.call_args_list]
         self.assertTrue(lines == [asked[1][0], asked[1][2], asked[2][0], asked[2][2]]
@@ -118,7 +115,7 @@ class ContinuationMeasurementTests(unittest.TestCase):
         pair = corpus_lines.lines(3, 'test_lyric_continuations/verify')
         with patch.object(measure, 'engine_accepts', return_value=(False, [])) as accepts, \
                 self.assertRaisesRegex(ValueError, 'accepted 0 of 8'):
-            measure.fixture_lines('density', 2)
+            measure.density_fixture(2)
         self.assertEqual(accepts.call_count, measure.CANDIDATES_PER_PAIR)
         # A verify that does not verify is an error, never a rejection.
         with patch.object(measure.subprocess, 'run') as run, \
@@ -159,9 +156,12 @@ class ContinuationMeasurementTests(unittest.TestCase):
                                  capture_output=True, text=True, timeout=600)
             self.assertEqual(run.returncode, 0, run.stdout[-2000:] + run.stderr[-2000:])
             report = json.loads((out / 'report.json').read_text())
-        rows, chosen = report['rows'], report['fixture_selection']
+        rows, chosen = report['rows'], report['draw']
         self.assertTrue(chosen['tried'] == len(chosen['rejected']) + 1,
                         'the report does not say which drawn pairs the engine skipped')
+        self.assertTrue(chosen['tag'] == measure.DENSITY_TAG and chosen['seed'] is not None,
+                        'the report does not record the density draw\'s seed and tag')
+        self.assertIn(f"draw seed={chosen['seed']} tag={measure.DENSITY_TAG}", run.stdout)
         self.assertEqual(rows[0]['code'], 4, 'the first call asked nothing')
         # The engine may ask about line 1 alone or about its whole group (on
         # 2026-12-02 draw seed 8 drew a pair it asked about as a group);
@@ -186,10 +186,10 @@ class ContinuationMeasurementTests(unittest.TestCase):
             self.assertEqual(fold_series.main(['failure', '--folds=0']), 2)
             self.assertIn('required resource is missing', output.getvalue())
             draft = Path(tmp) / 'draft16_failure.txt'
-            draft.write_text('preserve these exact bytes')
+            draft.write_text('one two three')
             with self.assertRaisesRegex(SystemExit, 'already exists'):
                 fold_series.main(['failure'])
-            self.assertEqual(draft.read_text(), 'preserve these exact bytes')
+            self.assertEqual(draft.read_text(), 'one two three')
 
     def test_nested_clock_does_not_double_count_and_preserves_return_and_arguments(self):
         clock = measure.ComponentClock()
@@ -219,10 +219,10 @@ class ContinuationMeasurementTests(unittest.TestCase):
         def record(lines, hits):
             return '  lyric result: '+json.dumps(dict(lines=lines, memo_hit=hits, memo_asked=9,
                                                     memo_state='warm', exit_code=3))
-        a = 'draft /a/draft.txt\n REPLAY MEMO: cold\n'+record(['real lyric'], 0)
-        b = 'draft /b/draft.txt\n REPLAY MEMO: warm\n'+record(['real lyric'], 8)
+        a = 'draft /a/draft.txt\n REPLAY MEMO: cold\n'+record(['one'], 0)
+        b = 'draft /b/draft.txt\n REPLAY MEMO: warm\n'+record(['one'], 8)
         self.assertEqual(measure.normalise(a, '/a'), measure.normalise(b, '/b'))
-        self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('real lyric', 'changed lyric'), '/b'))
+        self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('"one"', '"two"'), '/b'))
         self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('"exit_code": 3', '"exit_code": 0'), '/b'))
 
     def test_internal_blueprint_path_is_ignored_only_in_its_header(self):
@@ -233,8 +233,8 @@ class ContinuationMeasurementTests(unittest.TestCase):
             self.assertEqual(summary.output_digest(a), summary.output_digest(b))
             b.write_text(b.read_text().replace('real finding', 'changed finding'))
             self.assertNotEqual(summary.output_digest(a), summary.output_digest(b))
-            a.write_text('a lyric about /tmp/finish_bp_abc.json')
-            b.write_text('a lyric about /tmp/finish_bp_xyz.json')
+            a.write_text('one two /tmp/finish_bp_abc.json')
+            b.write_text('one two /tmp/finish_bp_xyz.json')
             self.assertNotEqual(summary.output_digest(a), summary.output_digest(b))
 
     def test_missing_or_unfinished_receipts_cannot_report_equivalence(self):

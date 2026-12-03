@@ -64,6 +64,10 @@ const draft = [d0.line, d1.line];
 const rewritten = [r0.line, d1.line];
 const other = [o0.line, o1.line];
 assert.notEqual(rewritten[0], draft[0], SEED);
+// The answer the walk sends to a pending question: a drawn line of its own
+// tag, so the draws above stay as they were.
+const ANSWER = drawLines({ n: 1, tag: 'creation-next/answer', words: '3-8', plain: true }).lines[0]
+  .line;
 const SCREEN_WORDS = [d0.last_word, d1.last_word];
 const PRONOUNCED = `${d0.last_word}=${d0.last_phones}`;
 // Word pairs for the screens that run on the real engine, of the relation
@@ -407,7 +411,7 @@ function parseNext(text, ctx) {
     return [['lyric_grade', { seed: Number(r[1]), draft: ctx.newDraft }]];
   }
   if ((r = /^lyric_revise with seed (-?\d+) and `answer` to the run's pending question/.exec(line)))
-    return [['lyric_revise', { seed: Number(r[1]), answer: 'Morning comes in slow' }]];
+    return [['lyric_revise', { seed: Number(r[1]), answer: ANSWER }]];
   if ((r = /^lyric_revise with seed (-?\d+) to resume the interrupted run/.exec(line)))
     return [['lyric_revise', { seed: Number(r[1]) }]];
   if (
