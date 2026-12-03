@@ -1892,6 +1892,13 @@ function unitSavedReadings() {
   ctx.lyCloseMenus = () => {};
   const row = (token, word, line) =>
     `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — L AO1 D IY0 — declared — source: the singer]`;
+  // Lines in fixed shapes from the drawn echo words (FIXTURE.voiced): ECHO
+  // is `e (e) l`, where `l` is word 3 with asides sung and word 2 without;
+  // PAIR is `(e) l l` over `l`, where the first `l` is word 2 with asides
+  // sung and word 1 without.
+  const [eo, el] = FIXTURE.voiced.echo.w;
+  const ECHO = `${eo} (${eo}) ${el}`;
+  const PAIR = `[VERSE]\n(${eo}) ${el} ${el}\n${el}`;
   // Provenance survives storage as text and is sent in its original coordinate.
   const numbered = (numbering, token, word, line, voices = false) =>
     `${row(token, word, line).slice(0, -1)} — numbering ${numbering} — cut v2]\n${voices ? '[SETUP — voices — sung]\n' : ''}[VERSE]\n${line}`;
@@ -1901,7 +1908,7 @@ function unitSavedReadings() {
     ['v1', 2, true, 3],
     ['v1+voices', 3, false, 2],
   ]) {
-    const text = numbered(marker, token, 'love', 'oh (oh) love', voices);
+    const text = numbered(marker, token, el, ECHO, voices);
     const parsed = run('lySetupOf(lyParse(__t), "reading")[0]', { __t: text });
     check(!parsed.undecided && parsed.token === target, 'marked reading lost raw-span target');
     const wire = run('lyDeclarationsOf(lyParse(__t)).pronunciations[0]', { __t: text });
@@ -1912,12 +1919,12 @@ function unitSavedReadings() {
     );
   }
   for (const voices of [false, true]) {
-    const text = `${voices ? '[SETUP — voices — sung]\n' : ''}[VERSE]\noh (oh) love`;
+    const text = `${voices ? '[SETUP — voices — sung]\n' : ''}[VERSE]\n${ECHO}`;
     const result = run(
       `LY_FORMS.pronunciation.apply(lyParse(__t),
-      lyReadingKey('oh (oh) love', ${voices ? 3 : 2}, 'love'),
+      lyReadingKey(__l, ${voices ? 3 : 2}, __w),
       { kind: 'declared', phones: 'L AH1 V', source: 'singer' })`,
-      { __t: text }
+      { __t: text, __l: ECHO, __w: el }
     );
     const wire = run('lyDeclarationsOf(lyParse(__t)).pronunciations[0]', { __t: result.text });
     check(
@@ -1925,40 +1932,46 @@ function unitSavedReadings() {
       'fresh manual choice lost current numbering'
     );
   }
-  const dict = run(`LY_FORMS.pronunciation.apply(lyParse('[VERSE]\\noh (oh) love'),
-    lyReadingKey('oh (oh) love', 2, 'love'),
-    { kind: 'dictionary', phones: 'L AH1 V', source: 'CMUdict', numbering: 'v2+voices', numberingToken: 3 })`);
+  const dict = run(
+    `LY_FORMS.pronunciation.apply(lyParse('[VERSE]\\n' + __l),
+    lyReadingKey(__l, 2, __w),
+    { kind: 'dictionary', phones: 'L AH1 V', source: 'CMUdict', numbering: 'v2+voices', numberingToken: 3 })`,
+    { __l: ECHO, __w: el }
+  );
   const dictWire = run('lyDeclarationsOf(lyParse(__t)).pronunciations[0]', { __t: dict.text });
   check(
     dictWire.token === 3 && dictWire.numbering === 'v2+voices',
     'dictionary option source coordinate was not retained'
   );
-  const picked = run(`(() => {
+  const picked = run(
+    `(() => {
     const savedSet = lyDraftSet, savedApply = lyDraftApply;
     const fields = {};
     try {
-      LY.model = lyParse('[VERSE]\\noh (oh) love');
-      LY.picks.reading = lyReadingKey('oh (oh) love', 2, 'love');
+      LY.model = lyParse('[VERSE]\\n' + __l);
+      LY.picks.reading = lyReadingKey(__l, 2, __w);
       LY.results.pronunciation = { numbering: 'v1', items: [{
-        line: 'oh (oh) love', token: 3, word: 'love', numbering: 'v2+voices',
+        line: __l, token: 3, word: __w, numbering: 'v2+voices',
         dictionary_readings: [{ phones: ['L', 'AH1', 'V'] }] }] };
       lyDraftSet = (_tool, _key, field, value) => { fields[field] = value; };
       lyDraftApply = () => true;
       LY_ACTIONS['ly-reading-use']('0');
       return fields;
     } finally { lyDraftSet = savedSet; lyDraftApply = savedApply; }
-  })()`);
+  })()`,
+    { __l: ECHO, __w: el }
+  );
   check(
     picked.numbering === 'v2+voices' && picked.numberingToken === 3,
     'Use reading failed to copy the selected item marker over aggregate provenance'
   );
-  const excluded = numbered('v2+voices', 2, 'oh', 'oh (oh) love');
+  const excluded = numbered('v2+voices', 2, eo, ECHO);
   check(
     run('!!lyDeclarationsOf(lyParse(__t)).readings_need_decision', { __t: excluded }),
     'excluded same-spelling aside rebound to another occurrence'
   );
   for (const voices of [false, true]) {
-    const text = `[SETUP — rhyme groups — 1.T1,2.end — cut v2]\n[SETUP — returns — 1.T1,2.T1 — cut v2]\n${voices ? '[SETUP — voices — sung]\n' : ''}[VERSE]\nlove\nlove`;
+    const text = `[SETUP — rhyme groups — 1.T1,2.end — cut v2]\n[SETUP — returns — 1.T1,2.T1 — cut v2]\n${voices ? '[SETUP — voices — sung]\n' : ''}[VERSE]\n${el}\n${el}`;
     const wire = run('lyDeclarationsOf(lyParse(__t))', { __t: text });
     check(
       wire.numbering === (voices ? 'v2+voices' : 'v2') && wire.groups === '1.T1,2.end',
@@ -1966,16 +1979,14 @@ function unitSavedReadings() {
     );
   }
   for (const key of ['rhyme groups', 'returns']) {
-    const made = run('lySetSetup(__key, ["1.T1,2.end"], "[VERSE]\\n(oh) love love\\nlove")', {
-      __key: key,
-    });
+    const made = run('lySetSetup(__key, ["1.T1,2.end"], __s)', { __key: key, __s: PAIR });
     check(made.includes('numbering v2'), 'new word-place row omitted voices provenance');
     const voiced = '[SETUP — voices — sung]\n' + made;
     const field = key === 'returns' ? 'returns' : 'groups';
     let wire = run('lyDeclarationsOf(lyParse(__t))', { __t: voiced });
     check(
       wire[field] === '1.T2,2.end' && wire.numbering === 'v2+voices',
-      'voices toggle rebound first love to aside or second love'
+      'voices toggle rebound the first repeated word to the aside or the second'
     );
     const rewritten = run('lySetSetup(__key, [lySetupOf(lyParse(__t), __key)[0].value], __t)', {
       __key: key,
@@ -2005,8 +2016,7 @@ function unitSavedReadings() {
       'unknown group numbering was silently accepted'
     );
   }
-  const noCut =
-    '[SETUP — rhyme groups — 1.T2,2.end — numbering v2+voices]\n[VERSE]\n(oh) love love\nlove';
+  const noCut = `[SETUP — rhyme groups — 1.T2,2.end — numbering v2+voices]\n${PAIR}`;
   check(
     run('lyMigrateSavedReadings(__t).text', { __t: noCut }) === noCut,
     'numbering-only row was double migrated'
@@ -2020,7 +2030,7 @@ function unitSavedReadings() {
   const mixed =
     '[SETUP — rhyme groups — 1.T1,2.end — numbering v2 — cut v2]\n' +
     '[SETUP — returns — 1.T2,2.end — numbering v2+voices — cut v2]\n' +
-    '[VERSE]\n(oh) love love\nlove';
+    PAIR;
   const mixedWire = run('lyDeclarationsOf(lyParse(__t))', { __t: mixed });
   check(
     mixedWire.groups === '1.T1,2.end' &&
