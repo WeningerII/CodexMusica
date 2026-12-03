@@ -343,6 +343,17 @@ const FIXTURE = (() => {
   while (bounds.parts.join('').length < 45)
     bounds.parts.push(wordFor(`the long word, drawn word ${bounds.parts.length + 1}`));
   bounds.long = bounds.parts.join('');
+  // The sung-asides unit's lines. `A--a, (h) a b c` is the dash-run line
+  // with an aside after its comma, so whether asides are sung moves its
+  // words 3 to 5 by one; `w x y z` is the line after it, whose word 4 a row
+  // names; `e (e) e l` holds one word three times, once in an aside, and
+  // `o (o) o` likewise on another line.
+  const voiced = { aside: wordFor('the aside word') };
+  voiced.head = `${cap(dash.a)}--${dash.a}, (${voiced.aside}) ${dash.a}`;
+  voiced.line = `${voiced.head} ${dash.b} ${dash.c}`;
+  voiced.mate = shaped(4, 'the line after the aside line', (w) => w.join(' '));
+  voiced.echo = shaped(2, 'the echo line', ([e, l]) => `${e} (${e}) ${e} ${l}`);
+  voiced.other = shaped(1, 'the other echo line', ([o]) => `${o} (${o}) ${o}`);
   // No letter of a probe is typed: its letters are its drawn words, in order.
   const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
   const [na, nb, nc] = links.numeral.w;
@@ -359,12 +370,17 @@ const FIXTURE = (() => {
     [bounds.five.line, bounds.five.w],
     [bounds.nine.line, bounds.nine.w],
     [bounds.long, bounds.parts],
+    [voiced.line, [dash.a, dash.a, voiced.aside, dash.a, dash.b, dash.c]],
+    [voiced.mate.line, voiced.mate.w],
+    [voiced.echo.line, [...Array(3).fill(voiced.echo.w[0]), voiced.echo.w[1]]],
+    [voiced.other.line, Array(3).fill(voiced.other.w[0])],
   ])
     if (letters(line) !== letters(parts.join('')))
       throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
   f.cut = { ...neighbours, dash, stretch };
   f.links = links;
   f.bounds = bounds;
+  f.voiced = voiced;
   console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
   console.log(
     `fixture: the link probes are ${Object.values(links)
@@ -373,6 +389,9 @@ const FIXTURE = (() => {
   );
   console.log(
     `fixture: the boundaries lines are “${bounds.five.line}”, “${bounds.nine.line}” and the word “${bounds.long}” (${said})`
+  );
+  console.log(
+    `fixture: the sung-asides lines are “${voiced.line}”, “${voiced.mate.line}”, “${voiced.echo.line}” and “${voiced.other.line}” (${said})`
   );
   return f;
 })();
@@ -1598,9 +1617,16 @@ function unitVoicesBasis() {
   ctx.lyShowTab = () => {};
   ctx.lyRefresh = () => {};
   ctx.lyCloseMenus = () => {};
-  const LINE = 'Oh--oh, (ah) oh my love';
+  // Drawn words in fixed shapes (the fixture's cut probes and sung-asides
+  // lines): LINE is `A--a, (h) a b c`, OH the same without the aside, MATE
+  // 4 words.
+  const { dash } = FIXTURE.cut;
+  const V = FIXTURE.voiced;
+  const LINE = V.line;
+  const OH = dash.line;
+  const MATE = V.mate.line;
   const song = (rows, voices) =>
-    `${rows.join('\n')}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${LINE}\nyou are my dove`;
+    `${rows.join('\n')}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${LINE}\n${MATE}`;
   const wire = (text) => run('lyDeclarationsOf(lyParse(__t))', { __t: text });
   const word = (text, key = 'rhyme groups') => {
     const m = run('lyParse(__t)', { __t: text });
@@ -1610,7 +1636,7 @@ function unitVoicesBasis() {
   // 1. A legacy row migrated under each setting records that setting.
   for (const voices of [false, true]) {
     const migrated = run('lyMigrateSavedReadings(__t).text', {
-      __t: `[SETUP — rhyme groups — 1.T4,2]\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\nOh--oh, oh my love\nyou are my dove`,
+      __t: `[SETUP — rhyme groups — 1.T4,2]\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${OH}\n${MATE}`,
     });
     check(
       migrated.split('\n')[0] ===
@@ -1619,19 +1645,21 @@ function unitVoicesBasis() {
     );
   }
   // 2. BB8's repro: a row counted with asides unsung, then voices set to
-  // sung. It binds love (T6 under v2+voices), never my.
+  // sung. It binds the last word (T6 under v2+voices), never the one
+  // before it.
   const counted = '[SETUP — rhyme groups — 1.T5,2.end — numbering v2 — cut v2]';
-  check(word(song([counted], false)) === 'love', 'the counted row lost love before the toggle');
+  check(word(song([counted], false)) === dash.c, 'the counted row lost its word before the toggle');
   const after = wire(song([counted], true));
   check(
-    word(song([counted], true)) === 'love' &&
+    word(song([counted], true)) === dash.c &&
       after.groups === '1.T6,2.end' &&
       after.numbering === 'v2+voices',
     `after the voices toggle the row was sent as ${JSON.stringify([after.groups, after.numbering])}`
   );
   // 3. The same row as b887e5ef stored it (no setting recorded): under
-  // either setting the two plausible counts name different words (love,
-  // my), so it is an open decision and nothing is sent; its bytes stay.
+  // either setting the two plausible counts name different words (the last
+  // word and the one before it), so it is an open decision and nothing is
+  // sent; its bytes stay.
   const bare = '[SETUP — rhyme groups — 1.T5,2.end — cut v2]';
   for (const voices of [false, true]) {
     const text = song([bare], voices);
@@ -1643,7 +1671,7 @@ function unitVoicesBasis() {
   }
   // 4. Where both settings name the same characters, such a row binds.
   const agreed = wire(
-    '[SETUP — rhyme groups — 1.T5,2.T4 — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\nOh--oh, oh my love\nyou are my dove'
+    `[SETUP — rhyme groups — 1.T5,2.T4 — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\n${OH}\n${MATE}`
   );
   check(
     agreed.groups === '1.T5,2.T4' && agreed.numbering === 'v2+voices',
@@ -1653,13 +1681,16 @@ function unitVoicesBasis() {
   // out; one that names other characters of the same spelling is not.
   const reading = (token, w, line) =>
     `[SETUP — reading — token ${token} ${JSON.stringify(w)} in ${JSON.stringify(line)} — L AH1 V — declared — source: the singer — cut v2]`;
-  const r1 = wire(song([reading(5, 'love', LINE)], true)).pronunciations;
+  const r1 = wire(song([reading(5, dash.c, LINE)], true)).pronunciations;
   check(
     r1 && r1.length === 1 && r1[0].token === 6 && r1[0].numbering === 'v2+voices',
     `a reading with one plausible basis was not carried: ${JSON.stringify(r1)}`
   );
-  const echo = 'oh (oh) oh love';
-  const r2 = wire(`${reading(2, 'oh', echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`);
+  // `e (e) e l`: token 2 is the aside's `e` with asides sung, the third
+  // `e` without.
+  const echo = V.echo.line;
+  const [eo, el] = V.echo.w;
+  const r2 = wire(`${reading(2, eo, echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`);
   check(
     !r2.pronunciations && (r2.readings_need_decision || []).length === 1,
     `a reading two settings place on different characters was guessed: ${JSON.stringify(r2)}`
@@ -1677,7 +1708,7 @@ function unitVoicesBasis() {
     `the refusal did not give the sung-asides reason: ${refusal}`
   );
   const cards = run('lyLocalChecks(lyParse(__t))', {
-    __t: `${reading(2, 'oh', echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
+    __t: `${reading(2, eo, echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
   });
   const card = cards.find((c) => /^reading:/.test(c.id));
   check(
@@ -1685,8 +1716,8 @@ function unitVoicesBasis() {
       /token 2/.test(card.title) &&
       card.title.includes(echo) &&
       /document line 1/.test(card.text) &&
-      card.text.includes('oh (oh) [oh] love') &&
-      card.text.includes('oh ([oh]) oh love') &&
+      card.text.includes(`${eo} (${eo}) [${eo}] ${el}`) &&
+      card.text.includes(`${eo} ([${eo}]) ${eo} ${el}`) &&
       /no setting for whether parenthesized words were sung/.test(card.text) &&
       !/earlier word cut/.test(card.text),
     `the reading card does not identify the row, token, line and both occurrences: ${JSON.stringify(card)}`
@@ -1702,8 +1733,8 @@ function unitVoicesBasis() {
       groupCards.every((c) =>
         /no saved setting for whether parenthesized words were sung/.test(c.text)
       ) &&
-      groupCards[0].text.includes('Oh--oh, (ah) oh my [love]') &&
-      groupCards[0].text.includes('Oh--oh, (ah) oh [my] love'),
+      groupCards[0].text.includes(`${V.head} ${dash.b} [${dash.c}]`) &&
+      groupCards[0].text.includes(`${V.head} [${dash.b}] ${dash.c}`),
     `two ambiguous groups did not get one card each: ${JSON.stringify(groupCards.map((c) => [c.id, c.title]))}`
   );
   draft.value = two;
@@ -1738,7 +1769,7 @@ function unitVoicesBasis() {
   // 10. Choose again settles the row on either occurrence its card offers,
   // and nothing else: a word it does not offer leaves it standing, and an
   // undecided row on another line stays (3PO #519 6197433772).
-  const other = 'ah (ah) ah';
+  const other = V.other.line;
   const choose = (text, line, token, w) =>
     run(
       `LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, __k, __w),
@@ -1746,26 +1777,26 @@ function unitVoicesBasis() {
       { __t: text, __l: line, __k: token, __w: w }
     );
   const legacyEcho = run('lyMigrateSavedReadings(__t).text', {
-    __t: `[SETUP — reading — token 2 "oh" in ${JSON.stringify(echo)} — OW1 — declared — source: the singer]\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
+    __t: `[SETUP — reading — token 2 ${JSON.stringify(eo)} in ${JSON.stringify(echo)} — OW1 — declared — source: the singer]\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
   });
   check(
     legacyEcho.split('\n')[0].includes('no saved setting for sung asides'),
     `the legacy echo row was not blocked for the sung-asides reason: ${legacyEcho.split('\n')[0]}`
   );
   for (const [label, row, voices, token] of [
-    ['cut v2, sung, outside oh', reading(2, 'oh', echo), true, 3],
-    ['cut v2, sung, parenthesized oh', reading(2, 'oh', echo), true, 2],
-    ['cut v2, not sung, outside oh', reading(2, 'oh', echo), false, 2],
-    ['earlier cut, sung, outside oh', legacyEcho.split('\n')[0], true, 3],
-    ['earlier cut, sung, parenthesized oh', legacyEcho.split('\n')[0], true, 2],
+    ['cut v2, sung, outside occurrence', reading(2, eo, echo), true, 3],
+    ['cut v2, sung, parenthesized occurrence', reading(2, eo, echo), true, 2],
+    ['cut v2, not sung, outside occurrence', reading(2, eo, echo), false, 2],
+    ['earlier cut, sung, outside occurrence', legacyEcho.split('\n')[0], true, 3],
+    ['earlier cut, sung, parenthesized occurrence', legacyEcho.split('\n')[0], true, 2],
   ]) {
-    const text = `${row}\n${reading(2, 'ah', other)}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${echo}\n${other}`;
+    const text = `${row}\n${reading(2, V.other.w[0], other)}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${echo}\n${other}`;
     const before = wire(text);
     check(
       (before.readings_need_decision || []).length === 2,
       `${label}: expected two undecided readings before choosing: ${JSON.stringify(before)}`
     );
-    const out = choose(text, echo, token, 'oh');
+    const out = choose(text, echo, token, eo);
     const w = wire(out);
     const need = (w.readings_need_decision || []).map((x) => x.line);
     check(
@@ -1776,41 +1807,42 @@ function unitVoicesBasis() {
     );
   }
   const offside = choose(
-    `${reading(2, 'oh', echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
+    `${reading(2, eo, echo)}\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
     echo,
     1,
-    'oh'
+    eo
   );
   check(
     (wire(offside).readings_need_decision || []).length === 1,
     `choosing a word the card does not offer removed the undecided row: ${offside.split('\n').slice(0, 3).join(' | ')}`
   );
-  // 11. A saved word neither setting's count names ("love" as token 2 of
-  // the echo line) offers no occurrence: choosing either "oh" keeps it, and
-  // choosing "love" itself settles it (3PO #519 6197775783).
+  // 11. A saved word neither setting's count names (the echo line's last
+  // word as its token 2) offers no occurrence: choosing any occurrence of
+  // the repeated word keeps it, and choosing the saved word itself settles
+  // it (3PO #519 6197775783).
   for (const voices of [false, true]) {
-    const text = `${reading(2, 'love', echo)}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${echo}`;
+    const text = `${reading(2, el, echo)}\n${voices ? '[SETUP — voices — sung]\n' : ''}\n[VERSE]\n${echo}`;
     const loveCard = run('lyLocalChecks(lyParse(__t))', { __t: text }).find((c) =>
       /^reading:/.test(c.id)
     );
     check(
       loveCard &&
-        loveCard.text.includes('names “love” under neither setting') &&
-        !loveCard.text.includes('[oh]'),
+        loveCard.text.includes(`names “${el}” under neither setting`) &&
+        !loveCard.text.includes(`[${eo}]`),
       `voices ${voices}: the card offers occurrences that are not the saved word: ${loveCard && loveCard.text}`
     );
     const ohs = voices ? [1, 2, 3] : [1, 2];
     for (const k of ohs) {
-      const kept = wire(choose(text, echo, k, 'oh'));
+      const kept = wire(choose(text, echo, k, eo));
       check(
-        (kept.readings_need_decision || []).some((x) => x.word === 'love'),
-        `voices ${voices}: choosing "oh" (token ${k}) removed the unrelated saved "love": ${JSON.stringify(kept)}`
+        (kept.readings_need_decision || []).some((x) => x.word === el),
+        `voices ${voices}: choosing “${eo}” (token ${k}) removed the unrelated saved “${el}”: ${JSON.stringify(kept)}`
       );
     }
-    const settled = wire(choose(text, echo, voices ? 4 : 3, 'love'));
+    const settled = wire(choose(text, echo, voices ? 4 : 3, el));
     check(
-      !settled.readings_need_decision && (settled.pronunciations || [])[0]?.word === 'love',
-      `voices ${voices}: choosing "love" did not settle its saved reading: ${JSON.stringify(settled)}`
+      !settled.readings_need_decision && (settled.pronunciations || [])[0]?.word === el,
+      `voices ${voices}: choosing “${el}” did not settle its saved reading: ${JSON.stringify(settled)}`
     );
   }
   // 6. The page path: an undecided row stops the send and keeps its bytes.
