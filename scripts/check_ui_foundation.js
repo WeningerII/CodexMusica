@@ -1966,6 +1966,8 @@ async function loadDelta(page) {
         () => app.cards.filter((c) => c.instrumentId === 'voice' && !c.traditionId).length
       );
       check(independent === 1, 'Q. the visible Add did not add exactly one independent Voice');
+      // Add opens the instrument editor. Close it before returning to the tile.
+      await page.locator('body.editor-open #detail-view [data-ui="close-editor"]').click();
       await page.click(voice + ' .cm-tile-add');
       await page.waitForSelector(voice + ' .cm-tile-add:not(.is-on)');
       await addTo('delta_blues');
