@@ -67,9 +67,12 @@ const server = http.createServer((req, res) => {
       await page.goto(url, { waitUntil: 'networkidle' });
       await page.waitForSelector('#canvas-host canvas');
       const keyToggle = page.locator('#legend-key [data-act="toggle-key"]');
-      await keyToggle.waitFor();
+      await keyToggle.waitFor({ state: 'attached' });
+      // The floating key stays out of the way at the existing mobile breakpoint.
+      assert.equal(await keyToggle.isVisible(), !mode.isMobile);
       assert.equal(await keyToggle.getAttribute('aria-expanded'), 'false');
       assert.equal((await keyToggle.textContent()).trim(), 'Show');
+      assert.notEqual(await page.locator('#key-body').getAttribute('hidden'), null);
       assert.equal(await page.locator('#key-body').isVisible(), false);
       await delay(400);
       const initial = requests.slice();
