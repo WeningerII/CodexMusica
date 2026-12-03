@@ -49,6 +49,7 @@
   var STACK_FILTER_MIN = 7; // the chooser gets a filter from this many members
   var STACK_GROUP_MIN = 7; // ...and group headings
   var KEY_ROWS = 5; // groups named in the on-map key
+  var KEY_HIDDEN_DEFAULT = true;
   var LIST_CAP = 14; // rows per region before "more in view"
   var PAN_STEP = 80; // px per arrow key on the map
 
@@ -2890,7 +2891,7 @@
         if (window.UILayout) window.UILayout.reset();
         else {
           setCollapsed(false);
-          S.keyHidden = false;
+          S.keyHidden = KEY_HIDDEN_DEFAULT;
           renderKey(inViewPts());
         }
       }
@@ -2902,8 +2903,8 @@
       collapsed: pref('map-side-collapsed', false, function () {
         setCollapsed(false);
       }),
-      keyHidden: pref('map-key-hidden', false, function () {
-        S.keyHidden = false;
+      keyHidden: pref('map-key-hidden', KEY_HIDDEN_DEFAULT, function () {
+        S.keyHidden = KEY_HIDDEN_DEFAULT;
         renderKey(inViewPts());
       }),
     };
