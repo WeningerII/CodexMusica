@@ -113,10 +113,11 @@ function check(ok, message) {
 //   - plain: letters, spaces and ordinary punctuation, with no dash, quote,
 //     bracket or parenthesis, so no line opens a header or a setup row, holds
 //     a sung aside, or ends a quoted value early;
-//   - a sung line, and each line the other steps give, has 4 to 9 words and
-//     at most 37 characters, the shape the typed sung lines had, so the phone
-//     steps' sideways-scroll checks measure a line as long as they did; a
-//     title has 2 to 4 words;
+//   - a sung line has 4 to 9 words and at most 37 characters, the shape the
+//     typed sung lines had, so the phone steps' sideways-scroll checks
+//     measure a line as long as they did. Each line the other steps give has
+//     the same shape, which is longer than the role-named lines it replaced
+//     (2 to 4 words, at most 23 characters). A title has 2 to 4 words;
 //   - D5's two first lines: a short one of 2 to 4 words and at most 18
 //     characters, which leaves the inline line bar room beside it at 1280
 //     pixels even after a word is typed, and a long one of 7 to 12 words and
