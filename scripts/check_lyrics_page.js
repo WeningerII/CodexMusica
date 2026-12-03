@@ -139,6 +139,7 @@ const FIXTURE = (() => {
     short: { n: 12, tag: 'check-lyrics-page/d5-short', plain: true, words: '2-4', maxChars: 18 },
     long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
     steps: { n: 48, tag: 'check-lyrics-page/steps', plain: true, words: '4-9', maxChars: 37 },
+    tokens: { n: 24, tag: 'check-lyrics-page/tokens', plain: true, words: '4-9', maxChars: 37 },
   });
   const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
     .map((d) => d.tag)
@@ -242,6 +243,83 @@ const FIXTURE = (() => {
   f.appended = forStep(1, 'the line a Line actions step appends')[0];
   f.kept = forStep(2, 'the kept line');
   f.ownRows = forStep(2, "the person's own row");
+  // The word-cut probes. The page's reader cut v2 splits a word at a dash run
+  // and reads a numeral as a word; a saved reading or word place numbered
+  // under the earlier cut is rebound by the characters it covered. Each probe
+  // keeps the shape of the line it replaces, punctuation and word positions,
+  // and fills it with words from a draw of their own (tag
+  // check-lyrics-page/tokens), taken last. Its lines first give the probes'
+  // plain neighbours, then their words: in order, each lower-cased, with
+  // ordinary punctuation at its edges set aside; a word is passed over, and
+  // printed, unless it is letters only, at least 2 letters, and neither
+  // equal to nor inside nor holding another word taken or a word of the
+  // neighbours, ignoring case, since checks find words by their text.
+  const tokenLines = drawn.tokens.lines.map((d) => d.line);
+  const noApostrophe = (t) =>
+    /'/.test(t) ? 'it holds an apostrophe, which a cut may split' : null;
+  const forTokens = (what, extra) => take(tokenLines, what, extra);
+  const neighbours = {
+    plain: forTokens('the line beside the cut probes', noApostrophe),
+    between: forTokens('the line between the two dash-run lines', noApostrophe),
+    bare: forTokens('the draft with no reading rows'),
+  };
+  const near = Object.values(neighbours)
+    .join(' ')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[,.;:!?]+|[,.;:!?]+$/g, ''));
+  const words = [];
+  const clash = (w) => [...words, ...near].find((x) => x && (x.includes(w) || w.includes(x)));
+  const wordFor = (what) => {
+    while (tokenLines.length) {
+      const line = tokenLines[0];
+      const rest = line.split(/\s+/);
+      while (rest.length) {
+        const w = rest
+          .shift()
+          .toLowerCase()
+          .replace(/^[,.;:!?]+|[,.;:!?]+$/g, '');
+        tokenLines[0] = rest.join(' ');
+        const why = !/^[a-z]{2,}$/.test(w)
+          ? 'it is not letters only, at least 2 letters'
+          : clash(w)
+            ? `it shares its letters with “${clash(w)}”`
+            : null;
+        if (why) {
+          console.log(`fixture: passed over the word “${w}” for ${what}: ${why} (${said})`);
+          continue;
+        }
+        words.push(w);
+        return w;
+      }
+      tokenLines.shift();
+    }
+    throw new Error(`fixture: the draw ran out of words for ${what} (${said})`);
+  };
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  // The dash-run line, `A--a, a b c`: the earlier cut reads `A--a` as one
+  // word, so the lone `a` is its word 2; the current cut splits the dash run,
+  // so that `a` is word 3, and word 2 is the `a` inside `A--a`.
+  const dash = { a: wordFor('the dash-run word'), b: wordFor('word 4 of the dash-run line') };
+  dash.c = wordFor('the last word of the dash-run line');
+  dash.line = `${cap(dash.a)}--${dash.a}, ${dash.a} ${dash.b} ${dash.c}`;
+  // The stretched line, `X--y, x--y, Z,`: the earlier cut reads three words,
+  // the current one five, and no current word covers `X--y`.
+  const stretch = { x: wordFor('the stretched word'), y: wordFor('the stretched tail') };
+  stretch.z = cap(wordFor('the last word of the stretched line'));
+  stretch.X = cap(stretch.x);
+  stretch.held = `${stretch.X}--${stretch.y}`;
+  stretch.line = `${stretch.held}, ${stretch.x}--${stretch.y}, ${stretch.z},`;
+  // No letter of a probe is typed: its letters are its drawn words, in order.
+  const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+  for (const [line, parts] of [
+    [dash.line, [dash.a, dash.a, dash.a, dash.b, dash.c]],
+    [stretch.line, [stretch.x, stretch.y, stretch.x, stretch.y, stretch.z]],
+  ])
+    if (letters(line) !== letters(parts.join('')))
+      throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
+  f.cut = { ...neighbours, dash, stretch };
+  console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -1864,9 +1942,17 @@ function unitSavedReadings() {
       mixedWire.numbering === 'v2',
     'mixed source group and return markers were not normalized to one wire coordinate'
   );
-  const LAWDY = 'U--h, u--h, Lawdy,';
-  const OH = 'Oh--oh, oh my love';
-  const song = (rows) => `${rows.join('\n')}\n\n[VERSE]\n${LAWDY}\n${OH}\nWe sing it plain`;
+  // The word-cut probes (FIXTURE.cut): `X--y, x--y, Z,` and `A--a, a b c`.
+  // Their token numbers come from the shape, whatever the words: Z is word 3
+  // under the earlier cut and 5 under the current one; the lone `a` is word 2
+  // and then 3, starting after `A--a, `, 2 * |a| + 4 characters in; `c` is
+  // word 4 and then 5; under the current cut word 2 is the `a` inside `A--a`
+  // and word 4 is `b`.
+  const { dash, stretch } = FIXTURE.cut;
+  const LAWDY = stretch.line;
+  const OH = dash.line;
+  const lone = JSON.stringify([[2 * dash.a.length + 4, 3 * dash.a.length + 4]]);
+  const song = (rows) => `${rows.join('\n')}\n\n[VERSE]\n${LAWDY}\n${OH}\n${FIXTURE.cut.plain}`;
   const readings = (text) =>
     run('lySetupOf(lyParse(__t), "reading")', { __t: text }).map((r) => ({
       token: r.token,
@@ -1877,17 +1963,17 @@ function unitSavedReadings() {
   const tokens = (line) => Array.from(run('lyTokens(__l)', { __l: line }));
 
   // 1. Rebind success: a dash run renumbers the line's later words.
-  const pre = song([row(3, 'Lawdy', LAWDY)]);
-  check(tokens(LAWDY)[2] !== 'Lawdy', 'the fixture line no longer renumbers Lawdy');
+  const pre = song([row(3, stretch.z, LAWDY)]);
+  check(tokens(LAWDY)[2] !== stretch.z, 'the fixture line no longer renumbers its last word');
   let got = run('lyMigrateSavedReadings(__t)', { __t: pre });
   check(
     got.rebound === 1 && got.blocked.length === 0,
-    `Lawdy was not rebound: ${JSON.stringify(got)}`
+    `the stretched line's last word was not rebound: ${JSON.stringify(got)}`
   );
   let r = readings(got.text)[0];
   check(
-    r.token === 5 && r.word === 'Lawdy' && tokens(LAWDY)[4] === 'Lawdy',
-    'Lawdy rebound to the wrong token'
+    r.token === 5 && r.word === stretch.z && tokens(LAWDY)[4] === stretch.z,
+    "the stretched line's last word rebound to the wrong token"
   );
   check(
     got.text.includes('L AO1 D IY0 — declared — source: the singer'),
@@ -1895,10 +1981,10 @@ function unitSavedReadings() {
   );
 
   // 2. The silent misbind: under the current cut token 2 of OH is still the
-  // word "oh" -- the SECOND oh, inside "Oh--oh" -- while the saved row meant
+  // word `a` -- the SECOND `a`, inside `A--a` -- while the saved row meant
   // the third. Without the migration it would bind there in silence.
-  const misbind = song([row(2, 'oh', OH)]);
-  check(tokens(OH)[1] === 'oh', 'the fixture no longer shows the silent misbind');
+  const misbind = song([row(2, dash.a, OH)]);
+  check(tokens(OH)[1] === dash.a, 'the fixture no longer shows the silent misbind');
   check(
     run('lyDeclarationsOf(lyParse(__t)).pronunciations[0].token', { __t: misbind }) === 2,
     'unmigrated, the row would not have bound token 2 (the fixture lost its point)'
@@ -1908,13 +1994,13 @@ function unitSavedReadings() {
   const spans = run('CMLyricTokens.readerLine(__l).tokens', { __l: OH });
   check(r.token === 3 && !r.undecided, `the recurring word was bound to token ${r.token}, not 3`);
   check(
-    JSON.stringify(spans[r.token - 1].pieces) === JSON.stringify([[8, 10]]),
+    JSON.stringify(spans[r.token - 1].pieces) === lone,
     'the rebound token is not the physical occurrence the saved row named'
   );
 
-  // 3. Block: no current token covers "U--h"; a row whose old number no longer
-  // names its word is blocked too. Neither is dropped or moved.
-  const blocked = song([row(1, 'U--h', LAWDY), row(2, 'love', OH), row(3, 'Lawdy', LAWDY)]);
+  // 3. Block: no current token covers `X--y`; a row whose old number no
+  // longer names its word is blocked too. Neither is dropped or moved.
+  const blocked = song([row(1, stretch.held, LAWDY), row(2, dash.c, OH), row(3, stretch.z, LAWDY)]);
   got = run('lyMigrateSavedReadings(__t)', { __t: blocked });
   const after = readings(got.text);
   check(got.blocked.length === 2 && got.rebound === 1, `block counts ${JSON.stringify(got)}`);
@@ -1925,11 +2011,12 @@ function unitSavedReadings() {
   check(after[0].token === 1 && after[1].token === 2, 'a blocked reading was renumbered');
   const decl = run('lyDeclarationsOf(lyParse(__t))', { __t: got.text });
   check(
-    decl.pronunciations.length === 1 && decl.pronunciations[0].word === 'Lawdy',
+    decl.pronunciations.length === 1 && decl.pronunciations[0].word === stretch.z,
     'an undecided reading was sent as a pronunciation'
   );
   check(
-    JSON.stringify(decl.readings_need_decision.map((x) => x.word)) === '["U--h","love"]',
+    JSON.stringify(decl.readings_need_decision.map((x) => x.word)) ===
+      JSON.stringify([stretch.held, dash.c]),
     'the undecided readings are absent from the declarations'
   );
   check(
@@ -1978,7 +2065,7 @@ function unitSavedReadings() {
 
     // 5. A row the page writes is marked, and a marked row is left untouched,
     // even where the earlier cut would have numbered it differently: token 2
-    // of OH written today is the "oh" inside "Oh--oh".
+    // of OH written today is the `a` inside `A--a`.
     const written = (token, word, line) =>
       run('`[SETUP — reading — ${lyReadingValue(__d)}]`', {
         __d: {
@@ -1991,8 +2078,8 @@ function unitSavedReadings() {
           source: 'the singer',
         },
       });
-    check(/ — cut v2\]$/.test(written(2, 'oh', OH)), 'a written reading carries no cut mark');
-    const post = song([written(5, 'Lawdy', LAWDY), written(2, 'oh', OH)]);
+    check(/ — cut v2\]$/.test(written(2, dash.a, OH)), 'a written reading carries no cut mark');
+    const post = song([written(5, stretch.z, LAWDY), written(2, dash.a, OH)]);
     draft.value = post;
     check(
       run('lyEnsureTokenScheme()') === false && draft.value === post,
@@ -2004,7 +2091,7 @@ function unitSavedReadings() {
     );
     // Pre-release text entering a current draft (an imported .txt, a paste):
     // its unmarked row is migrated; the marked rows beside it are not.
-    const mixed = song([written(5, 'Lawdy', LAWDY), row(2, 'oh', OH)]);
+    const mixed = song([written(5, stretch.z, LAWDY), row(2, dash.a, OH)]);
     draft.value = mixed;
     check(run('lyEnsureTokenScheme()') === true, 'imported pre-release rows were not migrated');
     check(
@@ -2017,13 +2104,13 @@ function unitSavedReadings() {
       'the imported reading is declared on the wrong occurrence'
     );
     // A draft with no reading rows is untouched.
-    draft.value = 'just a line';
-    check(run('lyEnsureTokenScheme()') === false && draft.value === 'just a line', 'no rows');
+    draft.value = FIXTURE.cut.bare;
+    check(run('lyEnsureTokenScheme()') === false && draft.value === FIXTURE.cut.bare, 'no rows');
 
     // 6. A renumbering is reported, never silent: an unmarked row on a line
     // whose cut moved gets a notice naming the old and new number.
     toasts.length = 0;
-    draft.value = song([row(2, 'oh', OH)]);
+    draft.value = song([row(2, dash.a, OH)]);
     check(run('lyEnsureTokenScheme()') === true, 'the unmarked row was not migrated');
     check(
       toasts.length === 1 && /renumbered/.test(toasts[0][0]) && /word 2 → 3/.test(toasts[0][0]),
@@ -2036,7 +2123,7 @@ function unitSavedReadings() {
     // never receive. Named places are never converted to a number; on a line
     // whose cut changed (OH's dash run) they are kept named and carried
     // across the change (policy A, section P below).
-    const OHS = `[VERSE]\n${OH}\nYou are the one I dream of\n${OH}`;
+    const OHS = `[VERSE]\n${OH}\n${FIXTURE.cut.between}\n${OH}`;
     const linked = `[SETUP — rhyme groups — 1.T4,2]\n[SETUP — returns — 1.T2,3.T2;1.head,3.head]\n\n${OHS}`;
     const member = (text, key, k) => {
       const m = run('lyParse(__t)', { __t: text });
@@ -2044,8 +2131,9 @@ function unitSavedReadings() {
       return { word: run('lyMemberWord(__m, __x)', { __m: m, __x: g[0][k] }), m: g[0][k] };
     };
     check(
-      member(linked, 'rhyme groups', 0).word === 'my' && member(linked, 'returns', 0).word === 'oh',
-      'the fixture lost its point: unmigrated, 1.T4 must read "my" under the current cut'
+      member(linked, 'rhyme groups', 0).word === dash.b &&
+        member(linked, 'returns', 0).word === dash.a,
+      `the fixture lost its point: unmigrated, 1.T4 must read “${dash.b}” under the current cut`
     );
     toasts.length = 0;
     draft.value = linked;
@@ -2059,16 +2147,16 @@ function unitSavedReadings() {
     );
     const love = member(draft.value, 'rhyme groups', 0);
     const ohRet = member(draft.value, 'returns', 0);
-    check(love.word === 'love', `the rhyme link moved to "${love.word}"`);
+    check(love.word === dash.c, `the rhyme link moved to "${love.word}"`);
     check(
-      ohRet.word === 'oh' &&
+      ohRet.word === dash.a &&
         JSON.stringify(
           run('CMLyricTokens.readerLine(__l).tokens[__k].pieces', {
             __l: OH,
             __k: Number(ohRet.m.place.slice(1)) - 1,
           })
-        ) === JSON.stringify([[8, 10]]),
-      'the placed return moved to another occurrence of "oh"'
+        ) === lone,
+      `the placed return moved to another occurrence of “${dash.a}”`
     );
     let d6 = run('lyDeclarationsOf(lyParse(__t))', { __t: draft.value });
     check(
@@ -2167,24 +2255,27 @@ function unitSavedReadings() {
 
       // 9. Choosing the reading again, as Review says, clears the block: the
       // new choice replaces the undecided reading of the word it is.
-      draft.value = song([row(1, 'U--h', LAWDY), row(2, 'love', OH)]);
+      draft.value = song([row(1, stretch.held, LAWDY), row(2, dash.c, OH)]);
       run('lyEnsureTokenScheme()');
       check(
         readings(draft.value).every((x) => x.undecided),
         'the fixture rows are not undecided'
       );
       let res = run(
-        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 1, "U"), {kind: "declared", phones: "Y UW1", source: "the singer"})',
-        { __t: draft.value, __l: LAWDY }
+        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 1, __w), {kind: "declared", phones: "Y UW1", source: "the singer"})',
+        { __t: draft.value, __l: LAWDY, __w: stretch.X }
       );
       check(
         JSON.stringify(readings(res.text).map((x) => [x.word, x.undecided])) ===
-          '[["love",true],["U",false]]',
-        `choosing "U" again did not replace the undecided "U--h" alone: ${res.text}`
+          JSON.stringify([
+            [dash.c, true],
+            [stretch.X, false],
+          ]),
+        `choosing “${stretch.X}” again did not replace the undecided “${stretch.held}” alone: ${res.text}`
       );
       res = run(
-        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 5, "love"), {kind: "declared", phones: "L AH1 V", source: "the singer"})',
-        { __t: res.text, __l: OH }
+        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 5, __w), {kind: "declared", phones: "L AH1 V", source: "the singer"})',
+        { __t: res.text, __l: OH, __w: dash.c }
       );
       check(
         run('lyUndecidedRefusal(lyParse(__t))', { __t: res.text }) === '' &&
