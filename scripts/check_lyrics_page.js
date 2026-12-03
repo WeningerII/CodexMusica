@@ -3390,6 +3390,10 @@ async function browserChecks(chromium) {
         relations: () => !!lyInspectionSession()?.listOpen,
       };
       const seen = new Set();
+      // Which buttons are on screen depends on how much room line 1 leaves,
+      // so on the drawn words: each one clicked or passed over is printed.
+      const clicked = [];
+      const passed = [];
       for (const [width, height] of [
         [390, 844],
         [1280, 900],
@@ -3422,10 +3426,13 @@ async function browserChecks(chromium) {
             if (typing) await page.keyboard.type(' now');
             await page.waitForTimeout(300);
             const button = page.locator(selector);
+            const what = `${width}px ${label}${typing ? ' after typing' : ''}`;
             if (!(await button.count()) || !(await button.first().isVisible())) {
+              passed.push(what);
               await ctx.close();
               continue;
             }
+            clicked.push(what);
             seen.add(`${width} ${label}`);
             const box = await button.first().boundingBox();
             await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -3438,6 +3445,9 @@ async function browserChecks(chromium) {
           }
         }
       }
+      console.log(
+        `D5: clicked ${clicked.join('; ')}. Passed over, not on screen: ${passed.join('; ') || 'none'} (${FIXTURE.said})`
+      );
       for (const want of ['390 Line actions', '390 Relations', '1280 Relations'])
         check(seen.has(want), `${want} was not on screen to click`);
       check(
