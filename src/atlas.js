@@ -27,6 +27,7 @@
 // row draw the same pair from the same table, so a marker and its legend entry
 // always agree, in either theme.
 
+/* global UILayout */
 'use strict';
 
 (function () {
@@ -2683,7 +2684,8 @@
   // Layout preferences (codex-layout:*, never session state). Reset layout —
   // in Map information or the app's More menu — restores their defaults.
   function pref(key, initial, onReset) {
-    if (window.UILayout) return window.UILayout.remember(key, initial, onReset);
+    // layout.js declares a classic-script constant, not a window property.
+    if (typeof UILayout !== 'undefined') return UILayout.remember(key, initial, onReset);
     var value = initial;
     return {
       get: function () {
@@ -2888,7 +2890,7 @@
         $('t-info').focus();
       }
       if (e.target.closest('[data-act="reset-layout"]')) {
-        if (window.UILayout) window.UILayout.reset();
+        if (typeof UILayout !== 'undefined') UILayout.reset();
         else {
           setCollapsed(false);
           S.keyHidden = KEY_HIDDEN_DEFAULT;
