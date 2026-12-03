@@ -1946,13 +1946,28 @@ async function loadDelta(page) {
         page.$eval(voice + ' .cm-tile-add', (b) => ({
           on: b.classList.contains('is-on'),
           label: b.getAttribute('aria-label'),
+          text: b.textContent.trim(),
+          opacity: getComputedStyle(b).opacity,
         }));
       await addTo('');
+      await page.mouse.move(0, 0);
       const solo = await voiceAdd();
       check(
         !solo.on,
         `Q. with Add to: Independent, Voice (only in genres) shows ✓ (${solo.label})`
       );
+      check(
+        solo.text === 'Add' && solo.opacity === '1',
+        `Q. the instrument Add is not readable before hover (${JSON.stringify(solo)})`
+      );
+      await page.click(voice + ' .cm-tile-add');
+      await page.waitForSelector(voice + ' .cm-tile-add.is-on');
+      const independent = await page.evaluate(
+        () => app.cards.filter((c) => c.instrumentId === 'voice' && !c.traditionId).length
+      );
+      check(independent === 1, 'Q. the visible Add did not add exactly one independent Voice');
+      await page.click(voice + ' .cm-tile-add');
+      await page.waitForSelector(voice + ' .cm-tile-add:not(.is-on)');
       await addTo('delta_blues');
       const inDelta = await voiceAdd();
       check(
