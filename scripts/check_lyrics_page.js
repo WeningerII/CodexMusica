@@ -102,8 +102,11 @@ function check(ok, message) {
 // ── The fixture song ──────────────────────────────────────────────────────
 // No line of it is typed (the owner's rule of 1 Dec 2026: no typed writing in
 // tests). Its sung lines, its title and brief, every line an edit writes or
-// an answer sends, and the lines of the browser steps that need a few of
-// their own (D5, J5, J14, S803, U and U2) are drawn by seed from the real
+// an answer sends, the lines of the browser steps that need a few of their
+// own (D5, J5, J14, S803, U and U2), and the lines other steps give a
+// person, a Library reading or a writer's proposal (J1, J3, J12, H2's two
+// sections, the section note, the kept and own rows, a line Line actions
+// appends, and the saved brief and note) are drawn by seed from the real
 // song collection through mcp/corpus_lines.mjs: LYRIC_DRAW_SEED picks the
 // seed, and the seed and tags are printed with any failure. What each draw
 // keeps is fixed by the words of the line itself, before anything runs:
@@ -111,8 +114,10 @@ function check(ok, message) {
 //     bracket or parenthesis, so no line opens a header or a setup row, holds
 //     a sung aside, or ends a quoted value early;
 //   - a sung line has 4 to 9 words and at most 37 characters, the shape the
-//     typed lines had, so the phone steps' sideways-scroll checks measure a
-//     line as long as they did; a title has 2 to 4 words;
+//     typed sung lines had, so the phone steps' sideways-scroll checks
+//     measure a line as long as they did. Each line the other steps give has
+//     the same shape, which is longer than the role-named lines it replaced
+//     (2 to 4 words, at most 23 characters). A title has 2 to 4 words;
 //   - D5's two first lines: a short one of 2 to 4 words and at most 18
 //     characters, which leaves the inline line bar room beside it at 1280
 //     pixels even after a word is typed, and a long one of 7 to 12 words and
@@ -133,6 +138,7 @@ const FIXTURE = (() => {
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
     short: { n: 12, tag: 'check-lyrics-page/d5-short', plain: true, words: '2-4', maxChars: 18 },
     long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
+    steps: { n: 48, tag: 'check-lyrics-page/steps', plain: true, words: '4-9', maxChars: 37 },
   });
   const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
     .map((d) => d.tag)
@@ -220,6 +226,22 @@ const FIXTURE = (() => {
   console.log(
     `fixture: D5 types “${f.d5.typed}”, the first word of 3 or 4 letters in “${from}” (${said})`
   );
+  // The lines the remaining steps give a person, a reading or a writer's
+  // proposal, each named by its role. They come from a draw of their own,
+  // taken last, so no pick above moves with them, D5's typed word included.
+  const stepLines = drawn.steps.lines.map((d) => d.line);
+  const forStep = (n, what) =>
+    Array.from({ length: n }, (_, k) => take(stepLines, `${what} ${k + 1}`));
+  f.saved = { brief: forStep(1, 'the saved brief')[0], note: forStep(1, 'the saved note')[0] };
+  f.recheck = forStep(2, 'the J3 proposal line');
+  f.longProposal = forStep(2, 'the J12 proposal line');
+  f.sectionNote = forStep(1, 'the section note')[0];
+  f.pager = { verse: forStep(8, 'J1 verse line'), chorus: forStep(9, 'J1 chorus line') };
+  f.sections = forStep(2, 'H2 line');
+  f.reading2 = forStep(2, 'the second Library reading line');
+  f.appended = forStep(1, 'the line a Line actions step appends')[0];
+  f.kept = forStep(2, 'the kept line');
+  f.ownRows = forStep(2, "the person's own row");
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -1117,8 +1139,8 @@ function unitTypeMenu() {
   const model = run('lyParse(__t)', { __t: song });
   app.lyricMeta = {
     version: 1,
-    brief: 'A saved brief',
-    notes: { [model.sections[0].title]: 'A saved note' },
+    brief: FIXTURE.saved.brief,
+    notes: { [model.sections[0].title]: FIXTURE.saved.note },
     drafts: {},
     ui: {},
   };
@@ -1130,12 +1152,12 @@ function unitTypeMenu() {
   run('LY.reuseBrief = true');
   const chosen = run('lyContext(__m, { document: false })', { __m: model });
   check(
-    chosen.brief === 'A saved brief' && chosen.notes.length === 1,
+    chosen.brief === FIXTURE.saved.brief && chosen.notes.length === 1,
     `a chosen brief did not go with the new song: ${JSON.stringify([chosen.brief, chosen.notes])}`
   );
   run('LY.reuseBrief = false');
   const editing = run('lyContext(__m, { document: true })', { __m: model });
-  check(editing.brief === 'A saved brief', 'editing the current draft lost its brief');
+  check(editing.brief === FIXTURE.saved.brief, 'editing the current draft lost its brief');
 }
 
 // ── T2. a type picked on the page is the grader's judge of its link ─────────
@@ -4250,7 +4272,12 @@ async function browserChecks(chromium) {
     await step('J12. named-action message limit', async () => {
       const { ctx, page, q } = await boot();
       await setDraft(page, DRAFT);
-      const proposal = '[VERSE]\n' + 'A long proposed line '.repeat(300) + '\nA second line';
+      // Its first line is a drawn line said over and over to at least 6,300
+      // characters, the length the typed one had, so the Recheck message
+      // passes the 5,000-character limit.
+      const [said, second] = FIXTURE.longProposal;
+      const proposal =
+        '[VERSE]\n' + `${said} `.repeat(Math.ceil(6300 / (said.length + 1))) + `\n${second}`;
       await sendReview(
         page,
         q,
@@ -4351,7 +4378,7 @@ async function browserChecks(chromium) {
     await step('J3. whole-draft recheck', async () => {
       const { ctx, page, q } = await boot();
       await setDraft(page, DRAFT);
-      const proposal = '[VERSE]\nA different first line\nA different second line';
+      const proposal = `[VERSE]\n${FIXTURE.recheck.join('\n')}`;
       await sendReview(
         page,
         q,
@@ -5010,7 +5037,7 @@ async function browserChecks(chromium) {
         LY.picks.formSec = 0;
         LY_ACTIONS['ly-tool']('form-story');
       });
-      await page.fill('#ly-f-note', 'Section note text');
+      await page.fill('#ly-f-note', FIXTURE.sectionNote);
       // The person clicks Move down: focus leaves the note field.
       await page.evaluate(() => {
         document.activeElement.blur();
@@ -5100,12 +5127,11 @@ async function browserChecks(chromium) {
 
     await step('J1 stale pager', async () => {
       const { ctx, page, q } = await boot({ theme: 'light', phone: true });
-      const draft = [
-        '[VERSE 1]',
-        ...Array.from({ length: 8 }, (_, i) => 'Verse lyric ' + (i + 1)),
-        '[CHORUS]',
-        ...Array.from({ length: 9 }, (_, i) => 'Chorus lyric ' + (i + 1)),
-      ].join('\n');
+      const draft = ['[VERSE 1]', ...FIXTURE.pager.verse, '[CHORUS]', ...FIXTURE.pager.chorus].join(
+        '\n'
+      );
+      // lyScrollToLine and the pager put the caret at the end of a line.
+      const verseEnd = '[VERSE 1]\n'.length + FIXTURE.pager.verse[0].length;
       await setDraft(page, draft);
       await page.evaluate(() => lyScrollToLine(1));
       await page.evaluate(() => lyRefresh(true));
@@ -5142,7 +5168,7 @@ async function browserChecks(chromium) {
         after.text === draft && after.rows === 17,
         'Section navigation must preserve whole song'
       );
-      const chorusEnd = draft.indexOf('Chorus lyric 1') + 'Chorus lyric 1'.length;
+      const chorusEnd = draft.indexOf(FIXTURE.pager.chorus[0]) + FIXTURE.pager.chorus[0].length;
       check(
         after.onPager && after.selection[0] === chorusEnd && after.selection[1] === chorusEnd,
         'Next must keep focus on the pager and put the caret at its destination'
@@ -5167,16 +5193,19 @@ async function browserChecks(chromium) {
         'Previous pager must describe Verse 1 of 2 and endpoints'
       );
       check(
-        back.onPager && back.selection[0] === 23 && back.selection[1] === 23 && back.text === draft,
+        back.onPager &&
+          back.selection[0] === verseEnd &&
+          back.selection[1] === verseEnd &&
+          back.text === draft,
         'Previous must keep focus on the pager, put the caret back and leave the draft unchanged'
       );
       await page.evaluate(() => lyRefresh(true));
-      const caretOnly = await page.evaluate(() => {
+      const caretOnly = await page.evaluate((chorus2) => {
         const d = $ui('lyrics-draft');
         d.focus({ preventScroll: true });
         const nav = $ui('ly-section-nav'),
           position = nav.querySelector('.ly-sec-pos');
-        const offset = d.value.indexOf('Chorus lyric 2');
+        const offset = d.value.indexOf(chorus2);
         d.setSelectionRange(offset, offset);
         lySyncCaret();
         return {
@@ -5186,7 +5215,7 @@ async function browserChecks(chromium) {
           offset,
           label: nav.innerText.replace(/\s+/g, ' ').trim(),
         };
-      });
+      }, FIXTURE.pager.chorus[1]);
       check(
         caretOnly.same &&
           caretOnly.focused &&
@@ -5204,7 +5233,7 @@ async function browserChecks(chromium) {
     // ── 7. phone: one view at a time, a bottom bar, no sideways scroll ───
     await step('H2. phone Form action names and reachability', async () => {
       const { ctx, page, q } = await boot({ theme: 'light', phone: true });
-      const original = '[VERSE]\nFirst line\n\n[CHORUS]\nSecond line';
+      const original = `[VERSE]\n${FIXTURE.sections[0]}\n\n[CHORUS]\n${FIXTURE.sections[1]}`;
       await setDraft(page, original);
       await page.evaluate(() => {
         LY_ACTIONS['ly-mobile']('tools');
@@ -6946,12 +6975,10 @@ async function browserChecks(chromium) {
       );
       // Importing another Library item saves this copy first and opens the new one.
       const second = await page.evaluate(
-        async ({ meta, idA }) => {
+        async ({ meta, idA, text }) => {
           let err = null;
           try {
-            await lyLibraryImport(
-              await CMLibraryImport.makeWorkingCopyEnvelope('Another reading\nOf two lines', meta)
-            );
+            await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
           } catch (e) {
             err = e.message.split('\n')[0];
           }
@@ -6963,7 +6990,7 @@ async function browserChecks(chromium) {
             keptRun: kept?.pageReview?.run?.baseModel ?? null,
           };
         },
-        { meta: libraryMeta('Reading B'), idA }
+        { meta: libraryMeta('Reading B'), idA, text: FIXTURE.reading2.join('\n') }
       );
       check(
         second.err === null && second.idB !== idA,
@@ -8884,12 +8911,12 @@ async function browserChecks(chromium) {
             lyRefresh(true);
           });
         await setDraft(page, DRAFT);
-        await page.evaluate(() => {
+        await page.evaluate((line) => {
           const d = $ui('lyrics-draft');
-          d.value += '\nOne more line';
+          d.value += `\n${line}`;
           uiSaveLyrics();
           pushHistory();
-        });
+        }, FIXTURE.appended);
         await song();
         await press(sel);
         await press('#ly-menu-line-actions [data-ui="ly-undo"]');
@@ -8948,7 +8975,7 @@ async function browserChecks(chromium) {
         /no saved lines/.test(noLines) && /Start a new conversation and ask again/.test(noLines),
         `the stop without lines no longer names what this step drives: ${noLines}`
       );
-      const kept = ['kept line one', 'kept line two'];
+      const kept = [...FIXTURE.kept];
       const stopped = { certified: false, status: 'contract_changed' };
       for (const [name, code, error, artifact] of [
         [
@@ -9019,7 +9046,7 @@ async function browserChecks(chromium) {
         await page.evaluate(() => LY_ACTIONS['ly-tab']('writer'));
         // The visitor's own draft, unchanged from the request: a stop never
         // replaces it (the kept lines are offered, not loaded).
-        const OWN = 'my own first row\nmy own second row';
+        const OWN = FIXTURE.ownRows.join('\n');
         await page.evaluate((t) => {
           $ui('lyrics-draft').value = t;
           uiSaveLyrics();
