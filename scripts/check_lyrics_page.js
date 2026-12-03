@@ -139,7 +139,7 @@ const FIXTURE = (() => {
     short: { n: 12, tag: 'check-lyrics-page/d5-short', plain: true, words: '2-4', maxChars: 18 },
     long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
     steps: { n: 48, tag: 'check-lyrics-page/steps', plain: true, words: '4-9', maxChars: 37 },
-    tokens: { n: 24, tag: 'check-lyrics-page/tokens', plain: true, words: '4-9', maxChars: 37 },
+    tokens: { n: 72, tag: 'check-lyrics-page/tokens', plain: true, words: '4-9', maxChars: 37 },
   });
   const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
     .map((d) => d.tag)
@@ -252,8 +252,9 @@ const FIXTURE = (() => {
   // plain neighbours, then their words: in order, each lower-cased, with
   // ordinary punctuation at its edges set aside; a word is passed over, and
   // printed, unless it is letters only, at least 2 letters, and neither
-  // equal to nor inside nor holding another word taken or a word of the
-  // neighbours, ignoring case, since checks find words by their text.
+  // equal to nor inside nor holding another word taken or a word of 2 letters
+  // or more in the neighbours, ignoring case, since checks find words by
+  // their text.
   const tokenLines = drawn.tokens.lines.map((d) => d.line);
   const noApostrophe = (t) =>
     /'/.test(t) ? 'it holds an apostrophe, which a cut may split' : null;
@@ -267,18 +268,16 @@ const FIXTURE = (() => {
     .join(' ')
     .toLowerCase()
     .split(/\s+/)
-    .map((w) => w.replace(/^[,.;:!?]+|[,.;:!?]+$/g, ''));
+    .map((w) => w.replace(/^[,.;:!?]+|[,.;:!?]+$/g, ''))
+    .filter((w) => w.length > 1);
   const words = [];
   const clash = (w) => [...words, ...near].find((x) => x && (x.includes(w) || w.includes(x)));
   const wordFor = (what) => {
     while (tokenLines.length) {
-      const line = tokenLines[0];
-      const rest = line.split(/\s+/);
+      const rest = tokenLines[0].split(/\s+/).filter(Boolean);
       while (rest.length) {
-        const w = rest
-          .shift()
-          .toLowerCase()
-          .replace(/^[,.;:!?]+|[,.;:!?]+$/g, '');
+        const raw = rest.shift();
+        const w = raw.toLowerCase().replace(/^[,.;:!?]+|[,.;:!?]+$/g, '');
         tokenLines[0] = rest.join(' ');
         const why = !/^[a-z]{2,}$/.test(w)
           ? 'it is not letters only, at least 2 letters'
@@ -286,7 +285,7 @@ const FIXTURE = (() => {
             ? `it shares its letters with “${clash(w)}”`
             : null;
         if (why) {
-          console.log(`fixture: passed over the word “${w}” for ${what}: ${why} (${said})`);
+          console.log(`fixture: passed over the word “${raw}” for ${what}: ${why} (${said})`);
           continue;
         }
         words.push(w);
@@ -310,16 +309,52 @@ const FIXTURE = (() => {
   stretch.X = cap(stretch.x);
   stretch.held = `${stretch.X}--${stretch.y}`;
   stretch.line = `${stretch.held}, ${stretch.x}--${stretch.y}, ${stretch.z},`;
+  // The word-link table's other lines (section P), each a shape the cut
+  // change reads in its own way, filled with drawn words. What each cut reads
+  // there, and so every expected word and number, follows from the shape.
+  const shaped = (n, what, shape) => {
+    const w = Array.from({ length: n }, (_, k) => wordFor(`${what}, drawn word ${k + 1}`));
+    return { w, line: shape(w) };
+  };
+  const links = {
+    // `--a b c d e`: leading dashes; the head is `--a`, then `a`.
+    lead: shaped(5, 'the leading-dash line', (w) => `--${w.join(' ')}`),
+    // `a 4 a, a b c`: a numeral and a repeated word; the earlier cut's word 3
+    // is the current cut's word 4.
+    numeral: shaped(3, 'the numeral line', ([a, b, c]) => `${a} 4 ${a}, ${a} ${b} ${c}`),
+    // `a b c d 4`: a trailing numeral; the end is `d`, then `4`.
+    tail: shaped(4, 'the trailing-numeral line', (w) => `${w.join(' ')} 4`),
+    // `a b--c d e`: only an earlier word changes; the last is the same.
+    bass: shaped(5, 'the inner-dash line', ([a, b, c, d, e]) => `${a} ${b}--${c} ${d} ${e}`),
+    // `a b (X--y) c d`: the stretched word inside an aside.
+    aside: shaped(4, 'the aside line', ([a, b, c, d]) => `${a} ${b} (${stretch.held}) ${c} ${d}`),
+    // `a b c 2d`: a numeral inside the last word; the end word is `d`, then `2d`.
+    unread: shaped(4, 'the numeral-word line', ([a, b, c, d]) => `${a} ${b} ${c} 2${d}`),
+  };
   // No letter of a probe is typed: its letters are its drawn words, in order.
   const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+  const [na, nb, nc] = links.numeral.w;
+  const [aa, ab, ac, ad] = links.aside.w;
   for (const [line, parts] of [
     [dash.line, [dash.a, dash.a, dash.a, dash.b, dash.c]],
     [stretch.line, [stretch.x, stretch.y, stretch.x, stretch.y, stretch.z]],
+    [links.lead.line, links.lead.w],
+    [links.numeral.line, [na, na, na, nb, nc]],
+    [links.tail.line, links.tail.w],
+    [links.bass.line, links.bass.w],
+    [links.aside.line, [aa, ab, stretch.x, stretch.y, ac, ad]],
+    [links.unread.line, links.unread.w],
   ])
     if (letters(line) !== letters(parts.join('')))
       throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
   f.cut = { ...neighbours, dash, stretch };
+  f.links = links;
   console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
+  console.log(
+    `fixture: the link probes are ${Object.values(links)
+      .map((x) => `“${x.line}”`)
+      .join(', ')} (${said})`
+  );
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -2328,18 +2363,21 @@ async function unitPolicyA() {
   };
   ctx.lyRefresh = () => {};
   const CARRIED = '(carried across the word-cut change)';
-  // Sung lines, each chosen for one shape of the cut change.
+  // Sung lines, each in one shape of the cut change, filled with drawn words
+  // (the fixture's cut and link probes).
+  const { dash, stretch } = FIXTURE.cut;
+  const links = FIXTURE.links;
   const L = {
-    dash: 'Oh--oh, oh my love', // internal dash run; a repeated word
-    lead: '--and so we go home', // leading dashes: the head moves
-    plain: 'we sing it plain tonight', // unchanged
-    numeral: 'love 4 love, love me true', // a numeral; repeated words
-    tail: 'I counted up to 4', // trailing numeral: the end moves
-    bass: 'my bass--line sings low', // an earlier word only ("double bass")
-    aside: 'we wait (U--h) for you', // a cut change inside an aside
-    plain2: 'You are the one I dream of', // unchanged
-    unread: 'we go home 2nite', // a numeral inside the last word
-    lawdy: 'U--h, u--h, Lawdy,', // no current word covers "U--h"
+    dash: dash.line, // internal dash run; a repeated word
+    lead: links.lead.line, // leading dashes: the head moves
+    plain: FIXTURE.cut.plain, // unchanged
+    numeral: links.numeral.line, // a numeral; repeated words
+    tail: links.tail.line, // trailing numeral: the end moves
+    bass: links.bass.line, // an earlier word only: the last word is the same
+    aside: links.aside.line, // a cut change inside an aside
+    plain2: FIXTURE.cut.between, // unchanged
+    unread: links.unread.line, // a numeral inside the last word
+    lawdy: stretch.line, // no current word covers the stretched word
   };
   const order = Object.keys(L);
   const n = (k) => order.indexOf(k) + 1;
@@ -2360,7 +2398,7 @@ async function unitPolicyA() {
   for (const k of ['plain', 'plain2', 'aside'])
     check(!changed(k), `fixture: the cut of “${L[k]}” changes`);
   check(changed('aside', true), 'fixture: with voices on, the aside line’s cut does not change');
-  // The "double bass" shape: the last word is the same characters under both
+  // The inner-dash shape: the last word is the same characters under both
   // cuts, and the line still counts as changed.
   const bassCuts = run('lyLineCuts(__l, false)', { __l: L.bass });
   check(
@@ -2450,10 +2488,12 @@ async function unitPolicyA() {
         tbRow.includes(`${n('numeral')}.T4,`),
       `${key} Tn blocks/rebinds: ${tbRow}`
     );
+    // `a 4 a, a b c`: the third `a` starts after `a 4 a, `.
+    const al = links.numeral.w[0].length;
     check(
       JSON.stringify(run('CMLyricTokens.readerLine(__l).tokens[3].pieces', { __l: L.numeral })) ===
-        '[[13,17]]',
-      'the rebound repeated "love" is not the occurrence the number named'
+        JSON.stringify([[2 * al + 5, 3 * al + 5]]),
+      'the rebound repeated word is not the occurrence the number named'
     );
   }
 
@@ -2466,18 +2506,19 @@ async function unitPolicyA() {
     shown('unread', 'endword'),
     shown('numeral', 'line'),
   ];
+  const [na, nb, nc] = links.numeral.w;
   check(
     JSON.stringify(sw) ===
       JSON.stringify([
-        { before: '--and', now: 'and' },
-        { before: 'to', now: '4' },
-        { before: 'low', now: 'low' },
-        { before: 'nite', now: '2nite' },
-        { before: 'love love love me true', now: 'love 4 love love me true' },
+        { before: `--${links.lead.w[0]}`, now: links.lead.w[0] },
+        { before: links.tail.w[3], now: '4' },
+        { before: links.bass.w[4], now: links.bass.w[4] },
+        { before: links.unread.w[3], now: `2${links.unread.w[3]}` },
+        { before: `${na} ${na} ${na} ${nb} ${nc}`, now: `${na} 4 ${na} ${na} ${nb} ${nc}` },
       ]),
     `words shown under each cut: ${JSON.stringify(sw)}`
   );
-  // The "double bass" shape and the trailing numeral both fire.
+  // The inner-dash shape and the trailing numeral both fire.
   for (const k of ['bass', 'tail', 'unread', 'lead']) {
     const got = migrate(song([`[SETUP — rhyme groups — ${n(k)},${n('plain')}]`]));
     const notes = carriedNotes(got.text);
@@ -2490,7 +2531,9 @@ async function unitPolicyA() {
     migrate(song([`[SETUP — rhyme groups — ${n('tail')},${n('plain')}]`])).text
   )[0];
   check(
-    /“to” under the earlier cut and “4” under the current one/.test(tailNote?.text || ''),
+    new RegExp(`“${links.tail.w[3]}” under the earlier cut and “4” under the current one`).test(
+      tailNote?.text || ''
+    ),
     `the trailing-numeral notice does not show both words: ${tailNote?.text}`
   );
 
@@ -2559,12 +2602,12 @@ async function unitPolicyA() {
     );
   }
   const alienReading = song([
-    `[SETUP — reading — token 2 "oh" in ${JSON.stringify(L.dash)} — OW1 — declared — source: me — cut v9]`,
+    `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(L.dash)} — OW1 — declared — source: me — cut v9]`,
   ]);
   check(
     migrate(alienReading).text === alienReading &&
       !decl(alienReading).pronunciations &&
-      /“oh” marked cut v9.*accepts only “cut v2”/.test(refusal(alienReading)),
+      new RegExp(`“${dash.a}” marked cut v9.*accepts only “cut v2”`).test(refusal(alienReading)),
     'a reading with an unknown mark was rewritten or sent'
   );
 
