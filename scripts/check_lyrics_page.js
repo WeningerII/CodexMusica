@@ -101,17 +101,25 @@ function check(ok, message) {
 
 // ── The fixture song ──────────────────────────────────────────────────────
 // No line of it is typed (the owner's rule of 1 Dec 2026: no typed writing in
-// tests). Its sung lines, its title and brief, and every line an edit writes
-// or an answer sends are drawn by seed from the real song collection through
-// mcp/corpus_lines.mjs: LYRIC_DRAW_SEED picks the seed, and the seed and tags
-// are printed with any failure. What each draw keeps is fixed by the words of
-// the line itself, before anything runs:
+// tests). Its sung lines, its title and brief, every line an edit writes or
+// an answer sends, and the lines of the browser steps that need a few of
+// their own (D5, J5, J14, S803, U and U2) are drawn by seed from the real
+// song collection through mcp/corpus_lines.mjs: LYRIC_DRAW_SEED picks the
+// seed, and the seed and tags are printed with any failure. What each draw
+// keeps is fixed by the words of the line itself, before anything runs:
 //   - plain: letters, spaces and ordinary punctuation, with no dash, quote,
 //     bracket or parenthesis, so no line opens a header or a setup row, holds
 //     a sung aside, or ends a quoted value early;
 //   - a sung line has 4 to 9 words and at most 37 characters, the shape the
 //     typed lines had, so the phone steps' sideways-scroll checks measure a
-//     line as long as they did; a title has 2 to 4 words.
+//     line as long as they did; a title has 2 to 4 words;
+//   - D5's two first lines: a short one of 2 to 4 words and at most 18
+//     characters, which leaves the inline line bar room beside it at 1280
+//     pixels even after a word is typed, and a long one of 7 to 12 words and
+//     40 to 52 characters, which does not, so Rhyme moves to the dock;
+//   - the word D5 types after line 1 has 3 or 4 letters, since it counts
+//     against the same room: the first such word, of letters only, in the
+//     sung lines the draw has left over after every pick.
 // A drawn line is passed over, and the pass-over printed, when it repeats or
 // contains an earlier pick, or is contained in one: an edit replaces the first
 // match, so every line an edit or a search names must be found once. The line
@@ -123,8 +131,12 @@ const FIXTURE = (() => {
   const drawn = drawBatch({
     lines: { n: 60, tag: 'check-lyrics-page/song', plain: true, words: '4-9', maxChars: 37 },
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
+    short: { n: 12, tag: 'check-lyrics-page/d5-short', plain: true, words: '2-4', maxChars: 18 },
+    long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
   });
-  const said = `draw seed=${drawn.lines.seed} tags=${drawn.lines.tag},${drawn.titles.tag}`;
+  const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
+    .map((d) => d.tag)
+    .join(',')}`;
   const taken = [];
   const overlaps = (t) =>
     taken.find(
@@ -174,6 +186,40 @@ const FIXTURE = (() => {
     titleEscaped: take(titles, 'the title Escape drops', without),
     titleEntered: take(titles, 'the title Enter commits', without),
   };
+  // Lines for the browser steps that need a few ordinary sung lines of their
+  // own. They are taken after every pick above, so the song is the same at a
+  // seed whatever these steps ask for.
+  const own = (n, what) => Array.from({ length: n }, (_, k) => take(lines, `${what} ${k + 1}`));
+  f.placed = own(2, 'J5 line');
+  f.library = own(6, 'J14 line');
+  f.undoBase = own(2, "the Undo steps' line");
+  // S803's song: four ordinary lines, two more that make its extra verse,
+  // and one that replaces its last line to make a near return. Its setup row
+  // declares lines 2, 4 and 6 a rhyme group; the page draws a declared group
+  // as letters and never measures it (lyRhymeMarks), and S803 runs on
+  // fixture replies, so whether the lines rhyme reaches nothing it checks.
+  f.structural = { lines: own(4, 'S803 line') };
+  f.structural.extra = own(2, 'S803 extra line');
+  f.structural.near = own(1, 'S803 near return')[0];
+  // D5's first lines, and the word it types after clicking one.
+  const longEnough = (t) => (t.length < 40 ? `it has ${t.length} characters, fewer than 40` : null);
+  f.d5 = {
+    short: take(
+      drawn.short.lines.map((d) => d.line),
+      'D5 short line 1'
+    ),
+    long: take(
+      drawn.long.lines.map((d) => d.line),
+      'D5 long line 1',
+      longEnough
+    ),
+  };
+  const from = lines.find((t) => t.split(/\s+/).some((w) => /^[A-Za-z]{3,4}$/.test(w)));
+  if (!from) throw new Error(`fixture: no leftover drawn line has a word for D5 to type (${said})`);
+  f.d5.typed = from.split(/\s+/).find((w) => /^[A-Za-z]{3,4}$/.test(w));
+  console.log(
+    `fixture: D5 types “${f.d5.typed}”, the first word of 3 or 4 letters in “${from}” (${said})`
+  );
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -3376,7 +3422,12 @@ async function browserChecks(chromium) {
     // pushes history and re-places the bar between pointerdown and pointerup.
     // A button rebuilt there never gets its click: the first press after
     // typing did nothing (Jony's Lyrics #5). One real mouse click each, and
-    // the action has to have run.
+    // the action has to have run. At 1280 pixels Rhyme sits in the inline
+    // line bar when the bar fits beside line 1 and in the dock when it does
+    // not, so the step runs twice, with a short and a long drawn line 1
+    // (FIXTURE.d5): the short one must give the inline click both after
+    // typing and with nothing typed, and the long one the dock click after
+    // typing.
     await step('D5. first dock click after typing', async () => {
       const TARGETS = {
         'inline Rhyme': ['#ly-linebar:not([hidden]) [data-id="rhymes:1"]', 'rhyme'],
@@ -3389,71 +3440,97 @@ async function browserChecks(chromium) {
         menu: () => !$ui('ly-menu-line-actions')?.hidden,
         relations: () => !!lyInspectionSession()?.listOpen,
       };
-      const seen = new Set();
       // Which buttons are on screen depends on how much room line 1 leaves,
       // so on the drawn words: each one clicked or passed over is printed.
-      const clicked = [];
-      const passed = [];
-      for (const [width, height] of [
-        [390, 844],
-        [1280, 900],
-      ]) {
-        for (const [label, [selector, effect]] of Object.entries(TARGETS)) {
-          for (const typing of label === 'inline Rhyme' ? [true, false] : [true]) {
-            const { ctx, page } = await boot({ theme: 'light' });
-            await page.setViewportSize({ width, height });
-            await setDraft(page, DRAFT);
-            await page.evaluate(() => (LY.picks.linkLine = 0));
-            // Click line 1's first visual row (the box's right edge at
-            // mid-height is on the text only when the line fits one row), at
-            // the rightmost point the text area itself takes: on a phone the
-            // line dock can sit over the row's right end, and a click there
-            // goes to the dock.
-            const at = await page.locator('#ly-overlay .ly-r[data-n="1"] .ly-t').evaluate((e) => {
-              const range = document.createRange();
-              range.selectNodeContents(e);
-              const r = [...range.getClientRects()].find((x) => x.width > 0);
-              const y = r.y + r.height / 2;
-              const draft = $ui('lyrics-draft');
-              for (let x = r.x + r.width - 2; x > r.x; x -= 4)
-                if (document.elementFromPoint(x, y) === draft) return { x, y };
-              return null;
-            });
-            if (!at)
-              throw new Error(`${width}px: no point of line 1's first row reaches the text area`);
-            await page.mouse.click(at.x, at.y);
-            await page.waitForFunction(() => LY.activeLine === 1, null, { timeout: 5000 });
-            if (typing) await page.keyboard.type(' now');
-            await page.waitForTimeout(300);
-            const button = page.locator(selector);
-            const what = `${width}px ${label}${typing ? ' after typing' : ''}`;
-            if (!(await button.count()) || !(await button.first().isVisible())) {
-              passed.push(what);
+      for (const kind of ['short', 'long']) {
+        const line1 = FIXTURE.d5[kind];
+        const text = DRAFT.replace(`\n${SONG[0]}\n`, () => `\n${line1}\n`);
+        const seen = new Set();
+        const clicked = [];
+        const passed = [];
+        const covered = [];
+        for (const [width, height] of [
+          [390, 844],
+          [1280, 900],
+        ]) {
+          for (const [label, [selector, effect]] of Object.entries(TARGETS)) {
+            for (const typing of label === 'inline Rhyme' ? [true, false] : [true]) {
+              const { ctx, page } = await boot({ theme: 'light' });
+              await page.setViewportSize({ width, height });
+              await setDraft(page, text);
+              await page.evaluate(() => (LY.picks.linkLine = 0));
+              // Click line 1's first visual row (the box's right edge at
+              // mid-height is on the text only when the line fits one row), at
+              // the rightmost point the text area itself takes: on a phone the
+              // line dock can sit over the row's right end, and a click there
+              // goes to the dock. Before any line is chosen the dock can lie
+              // over the whole of line 1's row; then a person can only tap
+              // line 2 and move up, so the step does that, with Up and End.
+              const point = (n) =>
+                page.locator(`#ly-overlay .ly-r[data-n="${n}"] .ly-t`).evaluate((e) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(e);
+                  const r = [...range.getClientRects()].find((x) => x.width > 0);
+                  const y = r.y + r.height / 2;
+                  const draft = $ui('lyrics-draft');
+                  for (let x = r.x + r.width - 2; x > r.x; x -= 4)
+                    if (document.elementFromPoint(x, y) === draft) return { x, y };
+                  return null;
+                });
+              const at = await point(1);
+              if (at) await page.mouse.click(at.x, at.y);
+              else {
+                const below = await point(2);
+                if (!below)
+                  throw new Error(
+                    `${width}px: no point of line 1's or line 2's first row reaches the text area`
+                  );
+                covered.push(`${width}px ${label}${typing ? ' after typing' : ''}`);
+                await page.mouse.click(below.x, below.y);
+                await page.waitForFunction(() => LY.activeLine === 2, null, { timeout: 5000 });
+                await page.keyboard.press('ArrowUp');
+                await page.keyboard.press('End');
+              }
+              await page.waitForFunction(() => LY.activeLine === 1, null, { timeout: 5000 });
+              if (typing) await page.keyboard.type(` ${FIXTURE.d5.typed}`);
+              await page.waitForTimeout(300);
+              const button = page.locator(selector);
+              const what = `${width}px ${label}${typing ? ' after typing' : ''}`;
+              if (!(await button.count()) || !(await button.first().isVisible())) {
+                passed.push(what);
+                await ctx.close();
+                continue;
+              }
+              clicked.push(what);
+              seen.add(`${width} ${label}${typing ? ' after typing' : ''}`);
+              const box = await button.first().boundingBox();
+              await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+              await page.waitForTimeout(200);
+              check(
+                await page.evaluate(ran[effect]),
+                `${width}px: the first click on ${label}${typing ? ' after typing' : ''} did nothing (${kind} line 1)`
+              );
               await ctx.close();
-              continue;
             }
-            clicked.push(what);
-            seen.add(`${width} ${label}`);
-            const box = await button.first().boundingBox();
-            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-            await page.waitForTimeout(200);
-            check(
-              await page.evaluate(ran[effect]),
-              `${width}px: the first click on ${label}${typing ? ' after typing' : ''} did nothing`
-            );
-            await ctx.close();
           }
         }
+        console.log(
+          `D5, ${kind} line 1 of ${line1.length} characters, typing “${FIXTURE.d5.typed}”: clicked ${clicked.join('; ')}. Passed over, not on screen: ${passed.join('; ') || 'none'}. Line 1 reached from line 2, the dock over its row: ${covered.join('; ') || 'none'} (${FIXTURE.said})`
+        );
+        const wants = [
+          '390 Line actions after typing',
+          '390 Relations after typing',
+          '1280 Relations after typing',
+          ...(kind === 'short'
+            ? ['1280 inline Rhyme after typing', '1280 inline Rhyme']
+            : ['1280 dock Rhyme after typing']),
+        ];
+        for (const want of wants)
+          check(
+            seen.has(want),
+            `${want} was not on screen to click (${kind} line 1, ${FIXTURE.said})`
+          );
       }
-      console.log(
-        `D5: clicked ${clicked.join('; ')}. Passed over, not on screen: ${passed.join('; ') || 'none'} (${FIXTURE.said})`
-      );
-      for (const want of ['390 Line actions', '390 Relations', '1280 Relations'])
-        check(seen.has(want), `${want} was not on screen to click`);
-      check(
-        seen.has('1280 inline Rhyme') || seen.has('1280 dock Rhyme'),
-        'no Rhyme button was on screen at 1280'
-      );
     });
 
     // H1: reduced CSS viewports are layout probes, not browser zoom.
@@ -4779,7 +4856,7 @@ async function browserChecks(chromium) {
     // ── 5. pending tool changes: drafts, the review gate, one undo ───────
     await step('5j. placed-return inline validation (J5)', async () => {
       const { ctx, page, q } = await boot({ theme: 'light' });
-      await setDraft(page, '[VERSE]\nLove stays here\nLove comes home');
+      await setDraft(page, `[VERSE]\n${FIXTURE.placed.join('\n')}`);
       await page.evaluate(() => {
         LY.activeLine = 1;
         LY_ACTIONS['ly-tool']('repeats-voices');
@@ -6748,12 +6825,9 @@ async function browserChecks(chromium) {
     // parses it again, with or without a saved continuation.
     await step('J14. library working copy keeps its review', async () => {
       const { ctx, page } = await boot();
-      const LINES = [
-        'The evening wind returns the song',
-        'It carries every hour along',
-        'The river keeps the colour grey',
-        'And night is slower than the day',
-      ];
+      // Four drawn lines, and two more that the two runs each put in place
+      // of one of them.
+      const LINES = FIXTURE.library.slice(0, 4);
       const libraryMeta = (title) => ({
         version: 1,
         brief: '',
@@ -6819,11 +6893,11 @@ async function browserChecks(chromium) {
       );
       // Run 1 answers the headerless reading; run 2 the same reading under a header.
       const final1 = [...LINES];
-      final1[2] = 'The river keeps the evening grey';
+      final1[2] = FIXTURE.library[4];
       await reply(page, 'req-j14-1', final1, false);
       await setDraft(page, `[VERSE]\n${final1.join('\n')}`);
       const final2 = [...final1];
-      final2[3] = 'And night is longer than the day';
+      final2[3] = FIXTURE.library[5];
       await reply(page, 'req-j14-2', final2, true);
       const before = await page.evaluate(() => {
         const texts = (r) => [r.baseModel?.text ?? null, r.resultModel?.text ?? null];
@@ -7780,12 +7854,17 @@ async function browserChecks(chromium) {
 
     // S803: real DOM events and persistence, with no save/focus/render doubles.
     // Mutation counts establish DOM delivery only; audible AT remains manual.
-    const structuralSong =
-      '[CHORUS]\nI lead you home\nWe watch the rain\n\n[VERSE]\nThe road bends east\nA lantern lights the lane\n\n[CHORUS]\nI lead you home\nWe watch the rain';
+    // The song is drawn (FIXTURE.structural): a chorus of lines 1 and 2, a
+    // verse of lines 3 and 4, and the chorus again, so lines 5 and 6 return
+    // lines 1 and 2. The near copy ends its last chorus with a different line.
+    const [S1, S2, S3, S4] = FIXTURE.structural.lines;
+    const structuralOf = (last) =>
+      `[CHORUS]\n${S1}\n${S2}\n\n[VERSE]\n${S3}\n${S4}\n\n[CHORUS]\n${S1}\n${last}`;
+    const structuralSong = structuralOf(S2);
     const structuralDecl =
       '[SETUP — rhyme groups — 2,4,6 — numbering v2 — cut v2]\n[SETUP — returns — 1,5;2,6 — numbering v2 — cut v2]\n';
-    const structuralExtra = '\n\n[VERSE]\nClouds gather above the hill\nThe gate stands open';
-    const structuralNear = structuralSong.replace(/We watch the rain$/, 'We await the dawn');
+    const structuralExtra = `\n\n[VERSE]\n${FIXTURE.structural.extra.join('\n')}`;
+    const structuralNear = structuralOf(FIXTURE.structural.near);
     const structuralButton = (action, id) =>
       `#surface-lyrics [data-ui="${action}"]${id == null ? '' : `[data-id="${id}"]`}`;
     const structuralOpen = async (page, review = false) => {
@@ -8604,7 +8683,9 @@ async function browserChecks(chromium) {
     // did, and a toolbar button that runs out hands focus on (Jony #76).
     await step('U. draft undo runs, announcements and focus', async () => {
       const { ctx, page } = await boot({ theme: 'light' });
-      const BASE = 'Hold the light\nRiver runs';
+      // Two drawn lines; what the step types are number words, which only
+      // mark one run from the next.
+      const BASE = FIXTURE.undoBase.join('\n');
       await setDraft(page, BASE);
       const live = async () => {
         await page.waitForTimeout(120);
@@ -8622,29 +8703,29 @@ async function browserChecks(chromium) {
         });
       await page.click('#lyrics-draft');
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' word', { delay: 30 });
+      await page.keyboard.type(' one', { delay: 30 });
       await page.keyboard.press('Control+z');
       let s = await state();
       check(
         s.value === BASE,
-        `Ctrl+Z after typing " word" left ${JSON.stringify(s.value.slice(-8))}, not the text before the run`
+        `Ctrl+Z after typing " one" left ${JSON.stringify(s.value.slice(-8))}, not the text before the run`
       );
       check(s.focus === 'draft', `Ctrl+Z moved focus to ${s.focus}`);
       check(s.caret === BASE.length, `Ctrl+Z put the caret at ${s.caret}, not where the run was`);
       check((await live()) === 'Undone', 'Ctrl+Z in the draft did not say "Undone"');
       await page.keyboard.press('Control+Shift+z');
       s = await state();
-      check(s.value === BASE + ' word', `Ctrl+Shift+Z gave ${JSON.stringify(s.value.slice(-8))}`);
+      check(s.value === BASE + ' one', `Ctrl+Shift+Z gave ${JSON.stringify(s.value.slice(-8))}`);
       check((await live()) === 'Redone', 'Ctrl+Shift+Z in the draft did not say "Redone"');
       // A pause closes the run: the second run goes back alone.
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' again', { delay: 30 });
+      await page.keyboard.type(' two', { delay: 30 });
       await page.waitForTimeout(1300);
-      await page.keyboard.type(' more', { delay: 30 });
+      await page.keyboard.type(' three', { delay: 30 });
       await page.keyboard.press('Control+z');
       s = await state();
       check(
-        s.value === BASE + ' word again',
+        s.value === BASE + ' one two',
         `after a pause Ctrl+Z gave ${JSON.stringify(s.value.slice(-12))}, not the run before it`
       );
       // A paste is a step of its own.
@@ -8654,19 +8735,19 @@ async function browserChecks(chromium) {
         const d = $ui('lyrics-draft');
         const ev = new InputEvent('beforeinput', {
           inputType: 'insertFromPaste',
-          data: ' pasted',
+          data: ' four',
           bubbles: true,
           cancelable: true,
         });
         if (d.dispatchEvent(ev)) {
-          d.setRangeText(' pasted', d.selectionStart, d.selectionEnd, 'end');
+          d.setRangeText(' four', d.selectionStart, d.selectionEnd, 'end');
           d.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
         }
       });
       await page.keyboard.press('Control+z');
       s = await state();
       check(
-        s.value === BASE + ' word again x',
+        s.value === BASE + ' one two x',
         `Ctrl+Z after a paste gave ${JSON.stringify(s.value.slice(-14))}, not the text before the paste`
       );
       // The toolbar: Undo to the oldest step and Redo to the newest by keys;
@@ -8695,7 +8776,7 @@ async function browserChecks(chromium) {
       check(redos.at(-1) === 'ly-undo', `the last Redo left focus on ${redos.at(-1)}, not Undo`);
       check((await live()) === 'Redone', 'toolbar Redo did not say "Redone"');
       check(
-        (await state()).value === BASE + ' word again x pasted',
+        (await state()).value === BASE + ' one two x four',
         'Redo to the newest step did not restore the pasted text'
       );
       await ctx.close();
@@ -8708,7 +8789,10 @@ async function browserChecks(chromium) {
     // not offer the Redo that run has already replaced.
     await step('U2. drag-move is one step; an open run drops Redo', async () => {
       const { ctx, page } = await boot({ theme: 'light' });
-      const BASE = 'Hold the light\nRiver runs';
+      // The same two drawn lines; the drag moves line 1's first word and the
+      // space after it to the end.
+      const BASE = FIXTURE.undoBase.join('\n');
+      const first = BASE.split(' ')[0];
       const val = () => page.evaluate(() => $ui('lyrics-draft').value);
       const edit = (type, text, from, to) =>
         page.evaluate(
@@ -8731,14 +8815,14 @@ async function browserChecks(chromium) {
         );
       await setDraft(page, BASE);
       await page.click('#lyrics-draft');
-      await edit('deleteByDrag', '', 0, 5);
-      await edit('insertFromDrop', ' Hold', -1, -1);
+      await edit('deleteByDrag', '', 0, first.length + 1);
+      await edit('insertFromDrop', ` ${first}`, -1, -1);
       const moved = await val();
       await page.keyboard.press('Control+z');
       const back = await val();
       check(
-        moved === 'the light\nRiver runs Hold' && back === BASE,
-        `one Undo after moving "Hold " by drag gave ${JSON.stringify(back)}, not the text before the move`
+        moved === `${BASE.slice(first.length + 1)} ${first}` && back === BASE,
+        `one Undo after moving "${first} " by drag gave ${JSON.stringify(back)}, not the text before the move`
       );
       await page.keyboard.press('Control+Shift+z');
       check((await val()) === moved, 'Redo did not bring the moved text back in one step');
