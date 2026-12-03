@@ -206,7 +206,18 @@ const FIXTURE = (() => {
   // S803's song: lines 2 and 4 rhyme (its setup row groups 2, 4 and 6, and
   // line 6 repeats line 2), lines 1 and 3 are ordinary, two more lines make
   // its extra verse, and one replaces its last line to make a near return.
-  const pair = drawn.rhymes.pairs.find(([a, b]) => !overlaps(a) && !overlaps(b) && a !== b);
+  const lower = (t) => t.toLowerCase();
+  const pair = drawn.rhymes.pairs.find(([a, b]) => {
+    const near = overlaps(a) || overlaps(b);
+    const why = near
+      ? `a line of it shares its text with “${near}”`
+      : lower(a).includes(lower(b)) || lower(b).includes(lower(a))
+        ? 'its two lines share their text'
+        : null;
+    if (why)
+      console.log(`fixture: passed over the rhyme pair “${a}” / “${b}” for S803: ${why} (${said})`);
+    return !why;
+  });
   if (!pair) throw new Error(`fixture: no drawn rhyme pair for S803 is free of the song (${said})`);
   taken.push(...pair);
   f.structural = { lines: [own(1, 'S803 line 1')[0], pair[0], own(1, 'S803 line 3')[0], pair[1]] };
