@@ -331,6 +331,18 @@ const FIXTURE = (() => {
     // `a b c 2d`: a numeral inside the last word; the end word is `d`, then `2d`.
     unread: shaped(4, 'the numeral-word line', ([a, b, c, d]) => `${a} ${b} ${c} 2${d}`),
   };
+  // The boundaries unit's lines: plain lines of 5 and of 9 words (its rows
+  // name word 5 of the one and word 9 of the other), and one word of at
+  // least 45 letters, drawn words run together, longer than the 40
+  // characters a renumbered card once cut a word at.
+  const bounds = {
+    five: shaped(5, 'the five-word line', (w) => w.join(' ')),
+    nine: shaped(9, 'the nine-word line', (w) => w.join(' ')),
+    parts: [],
+  };
+  while (bounds.parts.join('').length < 45)
+    bounds.parts.push(wordFor(`the long word, drawn word ${bounds.parts.length + 1}`));
+  bounds.long = bounds.parts.join('');
   // No letter of a probe is typed: its letters are its drawn words, in order.
   const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
   const [na, nb, nc] = links.numeral.w;
@@ -344,16 +356,23 @@ const FIXTURE = (() => {
     [links.bass.line, links.bass.w],
     [links.aside.line, [aa, ab, stretch.x, stretch.y, ac, ad]],
     [links.unread.line, links.unread.w],
+    [bounds.five.line, bounds.five.w],
+    [bounds.nine.line, bounds.nine.w],
+    [bounds.long, bounds.parts],
   ])
     if (letters(line) !== letters(parts.join('')))
       throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
   f.cut = { ...neighbours, dash, stretch };
   f.links = links;
+  f.bounds = bounds;
   console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
   console.log(
     `fixture: the link probes are ${Object.values(links)
       .map((x) => `“${x.line}”`)
       .join(', ')} (${said})`
+  );
+  console.log(
+    `fixture: the boundaries lines are “${bounds.five.line}”, “${bounds.nine.line}” and the word “${bounds.long}” (${said})`
   );
   return f;
 })();
@@ -2648,7 +2667,7 @@ async function unitPolicyA() {
       handoffId: 'handoff:x',
       digest: '0'.repeat(64),
       adapted: true,
-      title: 'Song',
+      title: TITLE,
       language: 'eng',
       scope: 'whole',
       provenance: {
@@ -2821,9 +2840,13 @@ async function unitBoundaries() {
   };
   ctx.lyRefresh = () => {};
   const steps = () => app.history.map((h) => JSON.parse(h).lyrics);
-  const OH = 'Oh--oh, oh my love';
-  const DOVE = 'You are the one I dream of my dove';
-  const PLAIN = 'we sing it plain tonight';
+  // Drawn words in fixed shapes (the fixture's cut probes and boundaries
+  // lines): OH is `A--a, a b c`, whose `a` is word 2 under the earlier cut
+  // and word 3 under the current one; DOVE has 9 words and PLAIN 5.
+  const { dash, stretch } = FIXTURE.cut;
+  const OH = dash.line;
+  const DOVE = FIXTURE.bounds.nine.line;
+  const PLAIN = FIXTURE.bounds.five.line;
   const body = `[VERSE]\n${OH}\n${DOVE}\n${OH}\n${PLAIN}`;
   const LEGACY = '[SETUP — returns — 1.T2,3.T2]';
   const MIGRATED = '[SETUP — returns — 1.T3,3.T3 — numbering v2 — cut v2]';
@@ -2831,7 +2854,7 @@ async function unitBoundaries() {
   // 1. F1, an in-page boundary (send, mount): the writer's own text is
   // recorded first, the migrated text replaces that same step, Undo goes to
   // the step before the writer's text, and the selection stays on its words.
-  const before = `[SETUP — title — "Song"]\n\n${body}`;
+  const before = `[SETUP — title — "${TITLE}"]\n\n${body}`;
   const typed = `${LEGACY}\n${before}`; // a legacy row pasted in, not yet recorded
   app.history = [];
   app.historyIndex = -1;
@@ -2839,13 +2862,13 @@ async function unitBoundaries() {
   app.lyrics = before;
   run('pushHistory()');
   draft.value = typed;
-  const at = typed.indexOf('dream');
-  draft.setSelectionRange(at, at + 'dream of'.length, 'backward');
+  const at = typed.indexOf(`\n${DOVE}\n`) + 1;
+  draft.setSelectionRange(at, at + DOVE.length, 'backward');
   toasts.length = 0;
   check(run('lyEnsureTokenScheme()') === true, 'the send boundary did not migrate');
   check(draft.value === typed.replace(LEGACY, MIGRATED), `migrated text: ${draft.value}`);
   check(
-    draft.value.slice(sel.start, sel.end) === 'dream of' && sel.dir === 'backward',
+    draft.value.slice(sel.start, sel.end) === DOVE && sel.dir === 'backward',
     `the selection moved off the writer's words: “${draft.value.slice(sel.start, sel.end)}” ${sel.dir}`
   );
   check(
@@ -2901,13 +2924,13 @@ async function unitBoundaries() {
   }
   // P6: the narrow-layout Song cache must follow the same migration.
   const mobileText = `${ONE}\n${before}`;
-  const mobileAt = mobileText.indexOf('dream');
-  run('LY.songCaret = [__at, __at + 8, 73]', { __at: mobileAt });
+  const mobileAt = mobileText.indexOf(`\n${DOVE}\n`) + 1;
+  run('LY.songCaret = [__at, __at + __n, 73]', { __at: mobileAt, __n: DOVE.length });
   draft.value = mobileText;
   run('lyEnsureTokenScheme()');
   const mobileCaret = run('LY.songCaret');
   check(
-    draft.value.slice(mobileCaret[0], mobileCaret[1]) === 'dream of' && mobileCaret[2] === 73,
+    draft.value.slice(mobileCaret[0], mobileCaret[1]) === DOVE && mobileCaret[2] === 73,
     `P6 cached song selection became ${JSON.stringify(mobileCaret)}`
   );
   run('delete LY.songCaret');
@@ -2971,22 +2994,22 @@ async function unitBoundaries() {
   check(
     c &&
       c.tone === 'note' &&
-      /a declared return on “oh”, line 1: word 2 → 3/.test(c.text) &&
-      /a declared return on “oh”, line 3: word 2 → 3/.test(c.text) &&
+      new RegExp(`a declared return on “${dash.a}”, line 1: word 2 → 3`).test(c.text) &&
+      new RegExp(`a declared return on “${dash.a}”, line 3: word 2 → 3`).test(c.text) &&
       c.actions.some((a) => a[0] === 'ly-renumbered-dismiss'),
     `no persistent card listing the renumbered items: ${JSON.stringify(c)}`
   );
   run('lyEnsureTokenScheme()');
   check(card(draft.value), 'the card went away at a boundary that renumbered nothing');
-  const reading = `[SETUP — reading — token 2 "oh" in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+  const reading = `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
   const many = `${reading}\n[SETUP — rhyme groups — 1.T4,2.T9,4.T5]\n\n${body}`;
   toasts.length = 0;
   run('lyImportText(__t, "Imported.")', { __t: many });
   c = card(draft.value);
   check(
     c &&
-      /the reading for “oh”, lines 1 and 3: word 2 → 3/.test(c.text) &&
-      /a rhyme link on “love”, line 1: word 4 → 5/.test(c.text) &&
+      new RegExp(`the reading for “${dash.a}”, lines 1 and 3: word 2 → 3`).test(c.text) &&
+      new RegExp(`a rhyme link on “${dash.c}”, line 1: word 4 → 5`).test(c.text) &&
       /line 3: word 2 → 3/.test(c.text),
     `the card does not list every renumbered item: ${c && c.text}`
   );
@@ -3002,8 +3025,8 @@ async function unitBoundaries() {
   // names. The page context's own lyricMetaOf and lyricMetaHistory
   // (src/app.js, run here as shipped) keep the whole record for saves and
   // for the Undo step.
-  const LONG = 'Supercalifragilisticexpialidociousandthensome'; // 45 characters
-  const AH = `Ah--oh ${LONG}`; // `LONG` is word 2, then 3
+  const LONG = FIXTURE.bounds.long; // at least 45 letters
+  const AH = `${stretch.held} ${LONG}`; // `LONG` is word 2, then 3
   const bigSong = [
     ...Array.from({ length: 500 }, () => OH),
     ...Array.from({ length: 6 }, () => AH),
@@ -3034,7 +3057,7 @@ async function unitBoundaries() {
       c.text.includes(
         `the reading for “${LONG}”, lines 501, 502, 503, 504, 505 and 506: word 2 → 3`
       ) &&
-      /a rhyme link on “oh”, line 500: word 2 → 3/.test(c.text) &&
+      new RegExp(`a rhyme link on “${dash.a}”, line 500: word 2 → 3`).test(c.text) &&
       !/dropped|no longer listed/.test(c.text),
     `Show all does not list every entry whole: ${c && entries(c.text)} ${c && c.text.slice(0, 300)}`
   );
@@ -3059,7 +3082,7 @@ async function unitBoundaries() {
   app.lyricMeta = {
     version: 1,
     ui: {
-      renumbered: { items: [{ kind: 'reading', word: 'oh', n: [1], from: 2, to: 3 }], more: 7 },
+      renumbered: { items: [{ kind: 'reading', word: dash.a, n: [1], from: 2, to: 3 }], more: 7 },
     },
   };
   c = card(draft.value);
@@ -3087,7 +3110,7 @@ async function unitBoundaries() {
     [`[SETUP — rhyme groups — 1,2 — cut v9]\n\n${body}`, /cut v9/],
     [
       run('lyMigrateSavedReadings(__t).text', {
-        __t: `[SETUP — rhyme groups — 1.T1,2;3,4]\n\n[VERSE]\nU--h, u--h, Lawdy,\n${DOVE}\n${OH}\n${PLAIN}`,
+        __t: `[SETUP — rhyme groups — 1.T1,2;3,4]\n\n[VERSE]\n${stretch.line}\n${DOVE}\n${OH}\n${PLAIN}`,
       }),
       /compatibility policy/,
     ],
@@ -3106,7 +3129,7 @@ async function unitBoundaries() {
   // byte -- the review identity included; a rewritten row respells only the
   // member that changed, in the writer's own spelling and separators.
   const quiet = [
-    `[SETUP — reading — token 2 "sing" in ${JSON.stringify(PLAIN)} — S IH1 NG — declared — source: me]`,
+    `[SETUP — reading — token 2 "${FIXTURE.bounds.five.w[1]}" in ${JSON.stringify(PLAIN)} — S IH1 NG — declared — source: me]`,
     '[SETUP — rhyme groups — 2.end, 4.T5]',
     `\n[VERSE]\n${PLAIN}\n${DOVE}\n${PLAIN}\n${DOVE}`,
   ].join('\n');
@@ -3138,12 +3161,10 @@ async function unitBoundaries() {
       'utf8'
     )
   );
-  const six = [
-    "Below the knap, 's a runnèn still;",
-    "When in that house M.P.'s divide,",
-    '“Also, some few I. O. U.’s and bets,”',
-  ];
-  for (const line of six) {
+  // The receipt's own lines whose end binding moved, as it recorded them.
+  const endMoved = receipt.end_changed.filter((x) => x.latin).map((x) => x.line);
+  check(endMoved.length > 0, 'the receipt names no line whose end binding moved');
+  for (const line of endMoved) {
     const cuts = run('lyLineCuts(__l, false)', { __l: line });
     check(
       cuts.old.length === cuts.cur.length &&
