@@ -354,6 +354,11 @@ const FIXTURE = (() => {
   voiced.mate = shaped(4, 'the line after the aside line', (w) => w.join(' '));
   voiced.echo = shaped(2, 'the echo line', ([e, l]) => `${e} (${e}) ${e} ${l}`);
   voiced.other = shaped(1, 'the other echo line', ([o]) => `${o} (${o}) ${o}`);
+  // The type-placement unit's pair: two lines that open on the same word,
+  // of 5 words and of 4, `n a b c d` over `n e f g`.
+  const pair = { n: wordFor('the shared first word') };
+  pair.one = shaped(4, 'the first line of the pair', (w) => [pair.n, ...w].join(' '));
+  pair.two = shaped(3, 'the second line of the pair', (w) => [pair.n, ...w].join(' '));
   // No letter of a probe is typed: its letters are its drawn words, in order.
   const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
   const [na, nb, nc] = links.numeral.w;
@@ -374,6 +379,8 @@ const FIXTURE = (() => {
     [voiced.mate.line, voiced.mate.w],
     [voiced.echo.line, [...Array(3).fill(voiced.echo.w[0]), voiced.echo.w[1]]],
     [voiced.other.line, Array(3).fill(voiced.other.w[0])],
+    [pair.one.line, [pair.n, ...pair.one.w]],
+    [pair.two.line, [pair.n, ...pair.two.w]],
   ])
     if (letters(line) !== letters(parts.join('')))
       throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
@@ -381,6 +388,7 @@ const FIXTURE = (() => {
   f.links = links;
   f.bounds = bounds;
   f.voiced = voiced;
+  f.pair = pair;
   console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
   console.log(
     `fixture: the link probes are ${Object.values(links)
@@ -393,6 +401,7 @@ const FIXTURE = (() => {
   console.log(
     `fixture: the sung-asides lines are “${voiced.line}”, “${voiced.mate.line}”, “${voiced.echo.line}” and “${voiced.other.line}” (${said})`
   );
+  console.log(`fixture: the pair is “${pair.one.line}” and “${pair.two.line}” (${said})`);
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -989,8 +998,10 @@ function unitTypePlacement() {
   run('lyTypesSet(__r)', {
     __r: JSON.parse(fs.readFileSync(path.join(ROOT, 'src/pages/lyric_types.json'))).types,
   });
-  const text =
-    '[SETUP — rhyme groups — 1,2]\n[SETUP — group types — 1,2=43]\n[VERSE]\nnever say the word aloud\nnever leave the room';
+  // Two drawn lines that open on the same word, of 5 words and of 4
+  // (FIXTURE.pair), so every word place below follows from the shape.
+  const PAIR = `${FIXTURE.pair.one.line}\n${FIXTURE.pair.two.line}`;
+  const text = `[SETUP — rhyme groups — 1,2]\n[SETUP — group types — 1,2=43]\n[VERSE]\n${PAIR}`;
   const marks = (t) => Array.from(run('lyRhymeMarks(lyParse(__t)).ends.keys()', { __t: t }));
   check(
     JSON.stringify(marks(text)) === JSON.stringify(['1:1', '2:1']),
@@ -1023,14 +1034,14 @@ function unitTypePlacement() {
   const many =
     '[SETUP — rhyme groups — ' +
     Array(27).fill('1.head,1.head,2.head').join(';') +
-    ']\n[VERSE]\nnever say the word aloud\nnever leave the room';
+    `]\n[VERSE]\n${PAIR}`;
   const membership = run('lyRhymeMarks(lyParse(__t))', { __t: many });
   check(membership.ends.get('1:1').length === 27, 'repeated members keep one word mark per link');
   check(membership.letters.get(1).length === 27, 'line labels keep every distinct link');
   check(membership.letters.get(1)[26].letter === 'AA', 'links beyond Z retain their label');
   const m = run('lyParse(__t)', { __t: text });
   check(
-    run('lyMemberWord(__m, lyLinksOf(__m)[0][0], 43)', { __m: m }) === 'never',
+    run('lyMemberWord(__m, lyLinksOf(__m)[0][0], 43)', { __m: m }) === FIXTURE.pair.n,
     'member text follows the selected type'
   );
   check(
@@ -3292,7 +3303,7 @@ function unitHeadersAndIdentity() {
   for (const text of [
     'abc',
     '',
-    'Leave a light on, New York — I’m coming home 🎵',
+    `${SONG[0]} — ’ 🎵`, // a drawn line and three multibyte characters
     'x'.repeat(200),
   ])
     check(
