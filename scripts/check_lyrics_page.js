@@ -113,8 +113,6 @@ function check(ok, message) {
 //   - a sung line has 4 to 9 words and at most 37 characters, the shape the
 //     typed lines had, so the phone steps' sideways-scroll checks measure a
 //     line as long as they did; a title has 2 to 4 words;
-//   - S803's lines 2 and 4 are a drawn rhyme pair, since its setup row
-//     declares them a rhyme group;
 //   - D5's two first lines: a short one of 2 to 4 words and at most 18
 //     characters, which leaves the inline line bar room beside it at 1280
 //     pixels even after a word is typed, and a long one of 7 to 12 words and
@@ -135,14 +133,6 @@ const FIXTURE = (() => {
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
     short: { n: 12, tag: 'check-lyrics-page/d5-short', plain: true, words: '2-4', maxChars: 18 },
     long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
-    rhymes: {
-      n: 4,
-      tag: 'check-lyrics-page/rhyme',
-      plain: true,
-      words: '4-9',
-      maxChars: 37,
-      pairs: 'rhyme',
-    },
   });
   const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
     .map((d) => d.tag)
@@ -203,24 +193,12 @@ const FIXTURE = (() => {
   f.placed = own(2, 'J5 line');
   f.library = own(6, 'J14 line');
   f.undoBase = own(2, "the Undo steps' line");
-  // S803's song: lines 2 and 4 rhyme (its setup row groups 2, 4 and 6, and
-  // line 6 repeats line 2), lines 1 and 3 are ordinary, two more lines make
-  // its extra verse, and one replaces its last line to make a near return.
-  const lower = (t) => t.toLowerCase();
-  const pair = drawn.rhymes.pairs.find(([a, b]) => {
-    const near = overlaps(a) || overlaps(b);
-    const why = near
-      ? `a line of it shares its text with “${near}”`
-      : lower(a).includes(lower(b)) || lower(b).includes(lower(a))
-        ? 'its two lines share their text'
-        : null;
-    if (why)
-      console.log(`fixture: passed over the rhyme pair “${a}” / “${b}” for S803: ${why} (${said})`);
-    return !why;
-  });
-  if (!pair) throw new Error(`fixture: no drawn rhyme pair for S803 is free of the song (${said})`);
-  taken.push(...pair);
-  f.structural = { lines: [own(1, 'S803 line 1')[0], pair[0], own(1, 'S803 line 3')[0], pair[1]] };
+  // S803's song: four ordinary lines, two more that make its extra verse,
+  // and one that replaces its last line to make a near return. Its setup row
+  // declares lines 2, 4 and 6 a rhyme group; the page draws a declared group
+  // as letters and never measures it (lyRhymeMarks), and S803 runs on
+  // fixture replies, so whether the lines rhyme reaches nothing it checks.
+  f.structural = { lines: own(4, 'S803 line') };
   f.structural.extra = own(2, 'S803 extra line');
   f.structural.near = own(1, 'S803 near return')[0];
   // D5's first lines, and the word it types after clicking one.
@@ -7878,8 +7856,7 @@ async function browserChecks(chromium) {
     // Mutation counts establish DOM delivery only; audible AT remains manual.
     // The song is drawn (FIXTURE.structural): a chorus of lines 1 and 2, a
     // verse of lines 3 and 4, and the chorus again, so lines 5 and 6 return
-    // lines 1 and 2, and lines 2, 4 and 6 rhyme. The near copy ends its last
-    // chorus with a different line.
+    // lines 1 and 2. The near copy ends its last chorus with a different line.
     const [S1, S2, S3, S4] = FIXTURE.structural.lines;
     const structuralOf = (last) =>
       `[CHORUS]\n${S1}\n${S2}\n\n[VERSE]\n${S3}\n${S4}\n\n[CHORUS]\n${S1}\n${last}`;
