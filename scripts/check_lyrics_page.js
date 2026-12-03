@@ -99,55 +99,157 @@ function check(ok, message) {
   return ok;
 }
 
-const DRAFT = `[SETUP — title — "Leave the Light On"]
-[SETUP — rhyme groups — 3,4]
-[SETUP — hook — "Leave the light on when you go home"]
-
-[VERSE — 4 lines — 8 bars of 4/4]
-I leave the porch light on for you
-The rain has blurred the avenue
-Your record turns beside the chair
-I keep one foot upon the ground
-
-[CHORUS — 4 lines — 8 bars of 4/4]
-Leave the light on when you go home
-A door can hold a little flame
-The town can change the roads we roam
-But I will call you by your name
-
-[VERSE — 4 lines — 8 bars of 4/4]
-The morning train cuts through the rain
-Your coat still hangs beside the door
-I write the words and start again
-Then leave the page upon the floor
-
-[BRIDGE — 4 lines]
-And if the dark comes early on
-I will not let the window close
-The hour is late the bus is gone
-But still the little lantern glows
-
-[CHORUS — 4 lines — 8 bars of 4/4]
-Leave the light on when you go home
-A door can hold a little flame
-The town can change the roads we roam
-But I will call you by your name`;
+// ── The fixture song ──────────────────────────────────────────────────────
+// No line of it is typed (the owner's rule of 1 Dec 2026: no typed writing in
+// tests). Its sung lines, its title and brief, and every line an edit writes
+// or an answer sends are drawn by seed from the real song collection through
+// mcp/corpus_lines.mjs: LYRIC_DRAW_SEED picks the seed, and the seed and tags
+// are printed with any failure. What each draw keeps is fixed by the words of
+// the line itself, before anything runs:
+//   - plain: letters, spaces and ordinary punctuation, with no dash, quote,
+//     bracket or parenthesis, so no line opens a header or a setup row, holds
+//     a sung aside, or ends a quoted value early;
+//   - a sung line has 4 to 9 words and at most 37 characters, the shape the
+//     typed lines had, so the phone steps' sideways-scroll checks measure a
+//     line as long as they did; a title has 2 to 4 words.
+// A drawn line is passed over, and the pass-over printed, when it repeats or
+// contains an earlier pick, or is contained in one: an edit replaces the first
+// match, so every line an edit or a search names must be found once. The line
+// the writer's suggestion puts in place of line 3 is also passed over when its
+// last word is not a plain word, or appears in any other line: the avoid row
+// names that word, so only the suggestion may hold it.
+const FIXTURE = (() => {
+  const { drawBatch } = require('../mcp/corpus_lines.mjs');
+  const drawn = drawBatch({
+    lines: { n: 60, tag: 'check-lyrics-page/song', plain: true, words: '4-9', maxChars: 37 },
+    titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
+  });
+  const said = `draw seed=${drawn.lines.seed} tags=${drawn.lines.tag},${drawn.titles.tag}`;
+  const taken = [];
+  const overlaps = (t) =>
+    taken.find(
+      (x) => x.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(x.toLowerCase())
+    );
+  const take = (pool, what, extra = () => null) => {
+    while (pool.length) {
+      const t = pool.shift();
+      const why = overlaps(t) ? `shares its text with “${overlaps(t)}”` : extra(t);
+      if (why) {
+        console.log(`fixture: passed over “${t}” for ${what}: ${why} (${said})`);
+        continue;
+      }
+      taken.push(t);
+      return t;
+    }
+    throw new Error(`fixture: the draw ran out of lines for ${what} (${said})`);
+  };
+  const lines = drawn.lines.lines.map((d) => d.line);
+  const titles = drawn.titles.lines.map((d) => d.line);
+  const song = Array.from({ length: 16 }, (_, k) => take(lines, `sung line ${k + 1}`));
+  const lastWord = (t) =>
+    t
+      .replace(/[^A-Za-z']+$/, '')
+      .split(/\s+/)
+      .pop();
+  const holds = (t, w) => new RegExp(`\\b${w}\\b`, 'i').test(t);
+  const suggestion = take(lines, 'the suggested line 3', (t) => {
+    const w = lastWord(t);
+    if (!/^[A-Za-z]+$/.test(w)) return `its last word “${w}” is not a plain word`;
+    const other = taken.find((x) => holds(x, w));
+    return other ? `its last word “${w}” is also in “${other}”` : null;
+  });
+  const avoid = lastWord(suggestion);
+  const without = (t) => (holds(t, avoid) ? `it holds the avoided word “${avoid}”` : null);
+  const f = {
+    said,
+    song,
+    suggestion,
+    avoid,
+    edit1: take(lines, 'the edit of line 1', without),
+    edit2: take(lines, 'the edit of line 2', without),
+    answer: take(lines, 'the answer to line 3', without),
+    brief: take(lines, 'the brief', without),
+    title: take(titles, 'the title', without),
+    title2: take(titles, 'the title an edit writes', without),
+    titleEscaped: take(titles, 'the title Escape drops', without),
+    titleEntered: take(titles, 'the title Enter commits', without),
+  };
+  return f;
+})();
+const SONG = FIXTURE.song;
+const HOOK = SONG[4];
+const TITLE = FIXTURE.title;
+const verse = (head, rows) => `${head}\n${rows.join('\n')}`;
+const DRAFT = [
+  `[SETUP — title — "${TITLE}"]\n[SETUP — rhyme groups — 3,4]\n[SETUP — hook — "${HOOK}"]`,
+  verse('[VERSE — 4 lines — 8 bars of 4/4]', SONG.slice(0, 4)),
+  verse('[CHORUS — 4 lines — 8 bars of 4/4]', SONG.slice(4, 8)),
+  verse('[VERSE — 4 lines — 8 bars of 4/4]', SONG.slice(8, 12)),
+  verse('[BRIDGE — 4 lines]', SONG.slice(12, 16)),
+  verse('[CHORUS — 4 lines — 8 bars of 4/4]', SONG.slice(4, 8)),
+].join('\n\n');
+// The two last words the writer's stub replies name for lines 3 and 4.
+const END3 = SONG[2]
+  .replace(/[^A-Za-z']+$/, '')
+  .split(/\s+/)
+  .pop();
+const END4 = SONG[3]
+  .replace(/[^A-Za-z']+$/, '')
+  .split(/\s+/)
+  .pop();
 const SETUP_ROW = /^\s*\[SETUP\b/i;
 const sung = (t) =>
   t
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !/^\[[^\]]*\]$/.test(l));
-const OLD3 = 'Your record turns beside the chair';
-const NEW3 = 'Your record turns without a sound';
+const OLD3 = SONG[2];
+const NEW3 = FIXTURE.suggestion;
 const FINAL = sung(DRAFT);
 FINAL[2] = NEW3;
-const AVOID = '[SETUP — avoid — sound]';
+const AVOID = `[SETUP — avoid — ${FIXTURE.avoid}]`;
 const withAvoid = (t) =>
-  t.replace(
-    '[SETUP — title — "Leave the Light On"]',
-    `[SETUP — title — "Leave the Light On"]\n${AVOID}`
-  );
+  t.replace(`[SETUP — title — "${TITLE}"]`, `[SETUP — title — "${TITLE}"]\n${AVOID}`);
+// What the Find steps search for, picked from the drawn song's own words (Find
+// matches a sung line's text with case folded, lyFindMatches): the first word
+// of three or more letters, in line order, found in exactly two sung lines and
+// first in its own line exactly as spelled there; and the first three plain
+// words in a row, the last cut to its first half, found in exactly one line,
+// once. A song with neither fails here, with its seed.
+const FIND = (() => {
+  const rows = sung(DRAFT);
+  const lower = (t) => t.toLowerCase();
+  const linesWith = (q) => rows.flatMap((t, i) => (lower(t).includes(lower(q)) ? [i + 1] : []));
+  let word = null;
+  let phrase = null;
+  for (const [i, t] of rows.entries()) {
+    const words = t.split(/\s+/);
+    for (const w of word ? [] : words) {
+      const at = lower(t).indexOf(lower(w));
+      const n = linesWith(w);
+      if (
+        /^[A-Za-z]{3,}$/.test(w) &&
+        n.length === 2 &&
+        n[0] === i + 1 &&
+        t.slice(at, at + w.length) === w
+      )
+        word = { q: w, lines: n };
+      if (word) break;
+    }
+    for (let k = 0; !phrase && k + 2 < words.length; k++) {
+      const three = words.slice(k, k + 3);
+      if (!three.every((w) => /^[A-Za-z]+$/.test(w)) || three[2].length < 3) continue;
+      const q = `${three[0]} ${three[1]} ${three[2].slice(0, Math.ceil(three[2].length / 2))}`;
+      if (linesWith(q).length === 1 && lower(t).split(lower(q)).length === 2)
+        phrase = { q, line: i + 1, words: three };
+    }
+  }
+  if (!word || !phrase)
+    throw new Error(
+      `fixture: the drawn song has no Find ${word ? 'phrase' : 'word in exactly two lines'} (${FIXTURE.said})`
+    );
+  return { word, phrase };
+})();
 
 // ── E. an explicit `N.end` and a bare `N` keep their identity; whole-line
 // and placed returns are separate classes ──────────────────────────────────
@@ -622,7 +724,10 @@ function unitWriterPayload() {
       check(!!json, `${name}: the declarations block is missing or not JSON`);
       check(!!json?.title && json.groups === '3,4', `${name}: title/groups not declared as JSON`);
       if (text.includes(AVOID))
-        check(JSON.stringify(json?.avoid) === '["sound"]', `${name}: avoid not declared as JSON`);
+        check(
+          JSON.stringify(json?.avoid) === JSON.stringify([FIXTURE.avoid]),
+          `${name}: avoid not declared as JSON`
+        );
     }
   }
   // The harness's own reader, on exactly what the page sends.
@@ -3027,10 +3132,7 @@ function unitHeadersAndIdentity() {
         '[VERSE — 4 lines — 8 bars of 4/4, one-beat pickup]'
       ),
     ],
-    [
-      'a section boundary',
-      base.replace('And if the dark comes early on\n', 'And if the dark comes early on\n[TAG]\n'),
-    ],
+    ['a section boundary', base.replace(`${SONG[12]}\n`, `${SONG[12]}\n[TAG]\n`)],
     ['a sung line', base.replace(OLD3, NEW3)],
     ['a setup row', withAvoid(base)],
     [
@@ -3104,14 +3206,17 @@ const unfinished = () => ({
   history: [],
   sig: 'fixture',
   task: { domain: 'lyrics', phase: 'edit' },
-  lyric: { standing: ['L3: RHYME — line 3 does not rhyme with line 4 (chair / ground)'], open: [] },
+  lyric: {
+    standing: [`L3: RHYME — line 3 does not rhyme with line 4 (${END3} / ${END4})`],
+    open: [],
+  },
   artifact: { text: FINAL.join('\n'), final_draft: FINAL, status: 'unfinished', certified: false },
   completion: null,
   stopped: 'LYRICS_UNFINISHED',
   tools: [{ name: 'lyric_check', exit_code: 3 }],
 });
 const waiting = () => ({
-  reply: 'Line 3: which word should end it, "chair" or "ground"?',
+  reply: `Line 3: which word should end it, "${END3}" or "${END4}"?`,
   history: [],
   sig: 'fixture',
   task: { domain: 'lyrics', phase: 'edit' },
@@ -3285,6 +3390,10 @@ async function browserChecks(chromium) {
         relations: () => !!lyInspectionSession()?.listOpen,
       };
       const seen = new Set();
+      // Which buttons are on screen depends on how much room line 1 leaves,
+      // so on the drawn words: each one clicked or passed over is printed.
+      const clicked = [];
+      const passed = [];
       for (const [width, height] of [
         [390, 844],
         [1280, 900],
@@ -3295,16 +3404,35 @@ async function browserChecks(chromium) {
             await page.setViewportSize({ width, height });
             await setDraft(page, DRAFT);
             await page.evaluate(() => (LY.picks.linkLine = 0));
-            const text = await page.locator('#ly-overlay .ly-r[data-n="1"] .ly-t').boundingBox();
-            await page.mouse.click(text.x + text.width - 2, text.y + text.height / 2);
+            // Click line 1's first visual row (the box's right edge at
+            // mid-height is on the text only when the line fits one row), at
+            // the rightmost point the text area itself takes: on a phone the
+            // line dock can sit over the row's right end, and a click there
+            // goes to the dock.
+            const at = await page.locator('#ly-overlay .ly-r[data-n="1"] .ly-t').evaluate((e) => {
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const r = [...range.getClientRects()].find((x) => x.width > 0);
+              const y = r.y + r.height / 2;
+              const draft = $ui('lyrics-draft');
+              for (let x = r.x + r.width - 2; x > r.x; x -= 4)
+                if (document.elementFromPoint(x, y) === draft) return { x, y };
+              return null;
+            });
+            if (!at)
+              throw new Error(`${width}px: no point of line 1's first row reaches the text area`);
+            await page.mouse.click(at.x, at.y);
             await page.waitForFunction(() => LY.activeLine === 1, null, { timeout: 5000 });
             if (typing) await page.keyboard.type(' now');
             await page.waitForTimeout(300);
             const button = page.locator(selector);
+            const what = `${width}px ${label}${typing ? ' after typing' : ''}`;
             if (!(await button.count()) || !(await button.first().isVisible())) {
+              passed.push(what);
               await ctx.close();
               continue;
             }
+            clicked.push(what);
             seen.add(`${width} ${label}`);
             const box = await button.first().boundingBox();
             await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -3317,6 +3445,9 @@ async function browserChecks(chromium) {
           }
         }
       }
+      console.log(
+        `D5: clicked ${clicked.join('; ')}. Passed over, not on screen: ${passed.join('; ') || 'none'} (${FIXTURE.said})`
+      );
       for (const want of ['390 Line actions', '390 Relations', '1280 Relations'])
         check(seen.has(want), `${want} was not on screen to click`);
       check(
@@ -3594,12 +3725,12 @@ async function browserChecks(chromium) {
       check(s.textarea, 'the document is not one textarea in the editor');
       check(
         /Song brief/.test(s.brief) &&
-          /Hook: Leave the light on when you go home/.test(s.brief) &&
+          s.brief.includes(`Hook: ${HOOK}`) &&
           /Edit brief/.test(s.brief),
         `the brief strip reads: ${s.brief}`
       );
       check(s.workspace.startsWith('Workspace: '), `workspace line: ${s.workspace}`);
-      check(s.title === 'Leave the Light On', `title button reads ${s.title}`);
+      check(s.title === TITLE, `title button reads ${s.title}`);
       // The title: Escape restores, Enter commits, blank removes the declaration.
       const titleRow = () =>
         page.evaluate(() =>
@@ -3608,17 +3739,18 @@ async function browserChecks(chromium) {
             .filter((r) => /^\[SETUP — title/.test(r))
         );
       await page.click('.ly-title-btn');
-      await page.fill('#ly-title-input', 'Something Else');
+      await page.fill('#ly-title-input', FIXTURE.titleEscaped);
       await page.keyboard.press('Escape');
       check(
-        JSON.stringify(await titleRow()) === '["[SETUP — title — \\"Leave the Light On\\"]"]',
+        JSON.stringify(await titleRow()) === JSON.stringify([`[SETUP — title — "${TITLE}"]`]),
         'Escape did not restore the title'
       );
       await page.click('.ly-title-btn');
-      await page.fill('#ly-title-input', '  Porch Light  ');
+      await page.fill('#ly-title-input', `  ${FIXTURE.titleEntered}  `);
       await page.keyboard.press('Enter');
       check(
-        JSON.stringify(await titleRow()) === '["[SETUP — title — Porch Light]"]',
+        JSON.stringify(await titleRow()) ===
+          JSON.stringify([`[SETUP — title — ${FIXTURE.titleEntered}]`]),
         `Enter did not write the title declaration: ${await titleRow()}`
       );
       await page.click('.ly-title-btn');
@@ -3632,14 +3764,14 @@ async function browserChecks(chromium) {
       );
       // The brief: saved to the page context, undone by Undo.
       await page.evaluate(() => LY_ACTIONS['ly-brief-edit']());
-      await page.fill('#ly-brief-text', 'A love letter to a city');
+      await page.fill('#ly-brief-text', FIXTURE.brief);
       await page.evaluate(() => LY_ACTIONS['ly-brief-save']());
       check(
-        (await page.evaluate(() => app.lyricMeta.brief)) === 'A love letter to a city',
+        (await page.evaluate(() => app.lyricMeta.brief)) === FIXTURE.brief,
         'the brief did not reach the lyric context'
       );
       check(
-        /A love letter to a city/.test(await page.evaluate(() => $ui('ly-brief').innerText)),
+        (await page.evaluate(() => $ui('ly-brief').innerText)).includes(FIXTURE.brief),
         'the brief strip does not show the saved brief'
       );
       await page.evaluate(() => LY_ACTIONS['ly-undo']());
@@ -3702,7 +3834,7 @@ async function browserChecks(chromium) {
       await page.evaluate(() => LY_ACTIONS['ly-tab']('review'));
       await shot(page, 'b1-certified-current');
 
-      await edit(page, 'I leave the porch light on for you', 'I left the porch light on for you');
+      await edit(page, SONG[0], FIXTURE.edit1);
       const m2 = await meta(page);
       check(
         /Edited since review/.test(m2) &&
@@ -3719,7 +3851,7 @@ async function browserChecks(chromium) {
       const hist = await pane(page, 'history');
       check(!/Finished · certified/.test(hist), 'History still says certified after a sung edit');
 
-      await edit(page, 'I left the porch light on for you', 'I leave the porch light on for you');
+      await edit(page, FIXTURE.edit1, SONG[0]);
       await edit(page, '[SETUP — rhyme groups — 3,4]', '[SETUP — rhyme groups — 1,2;3,4]');
       const m3 = await meta(page);
       now = await ids(page);
@@ -3745,14 +3877,14 @@ async function browserChecks(chromium) {
       const { ctx, page, q } = await boot({ theme: 'dark' });
       await setDraft(page, DRAFT);
       await sendReview(page, q, unfinished(), () =>
-        page.evaluate((a) => {
-          const d = $ui('lyrics-draft');
-          d.value = d.value.replace(
-            '[SETUP — title — "Leave the Light On"]',
-            `[SETUP — title — "Leave the Light On"]\n${a}`
-          );
-          uiSaveLyrics();
-        }, AVOID)
+        page.evaluate(
+          ([row, a]) => {
+            const d = $ui('lyrics-draft');
+            d.value = d.value.replace(row, `${row}\n${a}`);
+            uiSaveLyrics();
+          },
+          [`[SETUP — title — "${TITLE}"]`, AVOID]
+        )
       );
       const m = await meta(page);
       check(/Unfinished/.test(m) && !/Unfinished · unfinished/i.test(m), `status reads: ${m}`);
@@ -3782,7 +3914,7 @@ async function browserChecks(chromium) {
       }));
       check(r.line3 === OLD3, `applied despite changed [SETUP] rows: line 3 is "${r.line3}"`);
       check(
-        /declarations changed/.test(r.msg) && /avoid — sound/.test(r.msg),
+        /declarations changed/.test(r.msg) && r.msg.includes(`avoid — ${FIXTURE.avoid}`),
         `the refusal does not name the changed row: ${r.msg}`
       );
       await shot(page, 'b2-refused-declarations-changed');
@@ -3798,9 +3930,7 @@ async function browserChecks(chromium) {
       );
       check(!(await ids(page)).includes(id), 'the applied suggestion is still offered');
       await page.evaluate(() => $ui('btn-undo').click());
-      await page.waitForFunction(
-        () => LY.model.sung[2].text !== 'Your record turns without a sound'
-      );
+      await page.waitForFunction((t) => LY.model.sung[2].text !== t, NEW3);
       await page.evaluate(() => lyRefresh(true));
       check((await ids(page)).includes(id), 'Undo did not bring the suggestion back');
       await ctx.close();
@@ -3970,11 +4100,14 @@ async function browserChecks(chromium) {
       const { ctx, page, q } = await boot({ theme: 'light' });
       await setDraft(page, withAvoid(DRAFT));
       await sendReview(page, q, unfinished(), () =>
-        page.evaluate(() => {
-          const d = $ui('lyrics-draft');
-          d.value = d.value.replace('The rain has blurred', 'The rain had blurred');
-          uiSaveLyrics();
-        })
+        page.evaluate(
+          ([from, to]) => {
+            const d = $ui('lyrics-draft');
+            d.value = d.value.replace(from, to);
+            uiSaveLyrics();
+          },
+          [SONG[1], FIXTURE.edit2]
+        )
       );
       const id = await page.evaluate(
         () => LY.items.find((i) => i.decision && !i.decision.whole)?.id
@@ -3997,7 +4130,7 @@ async function browserChecks(chromium) {
         /changed after you asked the writer/.test(r.msg) && /Recheck/.test(r.msg),
         `a stale suggestion was not refused as stale: ${r.msg}`
       );
-      await edit(page, 'The rain had blurred', 'The rain has blurred');
+      await edit(page, FIXTURE.edit2, SONG[1]);
       r = await apply();
       check(r.line3 === OLD3, 'applied a suggestion that adds an issue the page checks');
       check(/would add 1 issue/.test(r.msg), `the refusal does not name the new issue: ${r.msg}`);
@@ -4052,7 +4185,7 @@ async function browserChecks(chromium) {
             status: 'unfinished',
           },
         },
-        () => edit(page, 'The rain has blurred', 'The rain had blurred')
+        () => edit(page, SONG[1], FIXTURE.edit2)
       );
       await pane(page, 'review');
       const snapshot = () =>
@@ -4153,7 +4286,7 @@ async function browserChecks(chromium) {
             status: 'unfinished',
           },
         },
-        () => edit(page, 'The rain has blurred', 'The rain had blurred')
+        () => edit(page, SONG[1], FIXTURE.edit2)
       );
       await pane(page, 'review');
       const before = await page.inputValue('#lyrics-draft');
@@ -4205,7 +4338,7 @@ async function browserChecks(chromium) {
         'whole-draft Recheck lost the proposal or edit phase'
       );
       check(
-        request?.lyric_context?.document.includes('The rain had blurred') &&
+        request?.lyric_context?.document.includes(FIXTURE.edit2) &&
           !request?.lyric_context?.document.includes('[SETUP') &&
           !!request?.lyric_context?.declarations &&
           !!request?.lyric_context?.binding,
@@ -4385,7 +4518,7 @@ async function browserChecks(chromium) {
       check((await ids(page)).includes('waiting'), 'cancelling lost the waiting item');
       // The answer goes to the same run.
       q.replies.push(certified());
-      await page.fill('#ly-answer-3', 'I keep one foot upon the chair');
+      await page.fill('#ly-answer-3', FIXTURE.answer);
       await page.evaluate(() => LY_ACTIONS['ly-answer']());
       await page.waitForFunction(() => !chatState.busy, null, { timeout: 20000 });
       check(
@@ -4395,7 +4528,7 @@ async function browserChecks(chromium) {
         `the answer did not continue the same run: ${JSON.stringify(Object.keys(q.calls[1] || {}))}`
       );
       check(
-        /L3: I keep one foot upon the chair/.test(q.calls[1]?.message || ''),
+        (q.calls[1]?.message || '').includes(`L3: ${FIXTURE.answer}`),
         'the answer was not sent'
       );
       await ctx.close();
@@ -4451,7 +4584,7 @@ async function browserChecks(chromium) {
         if (!$ui('ly-answer-3')?.getClientRects().length) LY_ACTIONS['ly-tab']('writer');
       });
       q.replies.push(unfinished());
-      await page.fill('#ly-answer-3', 'I keep one foot upon the chair');
+      await page.fill('#ly-answer-3', FIXTURE.answer);
       await press(page, '[data-ui="ly-answer"]');
       await page.waitForFunction(() => chatState.busy);
       await page.waitForTimeout(200);
@@ -4484,14 +4617,14 @@ async function browserChecks(chromium) {
         const { ctx, page, q } = await boot();
         await setDraft(page, DRAFT);
         await sendReview(page, q, unfinished(), () =>
-          page.evaluate((a) => {
-            const d = $ui('lyrics-draft');
-            d.value = d.value.replace(
-              '[SETUP — title — "Leave the Light On"]',
-              `[SETUP — title — "Leave the Light On"]\n${a}`
-            );
-            uiSaveLyrics();
-          }, AVOID)
+          page.evaluate(
+            ([row, a]) => {
+              const d = $ui('lyrics-draft');
+              d.value = d.value.replace(row, `${row}\n${a}`);
+              uiSaveLyrics();
+            },
+            [`[SETUP — title — "${TITLE}"]`, AVOID]
+          )
         );
         await page.evaluate(() => LY_ACTIONS['ly-tab']('review'));
         q.replies.push({
@@ -5198,7 +5331,7 @@ async function browserChecks(chromium) {
           lyRefresh(true);
           lyRefresh(true);
         });
-        await edit(page, 'Leave the Light On', 'Leave the Light On Now');
+        await edit(page, `"${TITLE}"`, `"${FIXTURE.title2}"`);
         await page.waitForTimeout(100);
         const writes = await page.evaluate(() => globalThis.__badgeWrites);
         const after = await page.evaluate(() => $ui('ly-badge').innerText.trim());
@@ -5232,12 +5365,12 @@ async function browserChecks(chromium) {
         const { ctx, page } = await boot({ theme: 'light', phone: true });
         await setDraft(page, DRAFT);
         await page.locator('#lyrics-draft').click();
-        await page.evaluate(() => {
+        await page.evaluate((first) => {
           const d = $ui('lyrics-draft');
-          const i = d.value.indexOf('I leave the porch light on');
+          const i = d.value.indexOf(first);
           d.setSelectionRange(i, i);
           document.dispatchEvent(new Event('selectionchange'));
-        });
+        }, SONG[0]);
         await page.waitForTimeout(400);
         const opener = page.locator('#ly-linedock [aria-controls="ly-menu-line-actions"]');
         await focusOn(opener, 'Line actions');
@@ -5544,9 +5677,9 @@ async function browserChecks(chromium) {
       await page.evaluate(() => LY_ACTIONS['ly-rhyme-options']());
       check(!stale(await label()), 'fresh rhyme options were labelled stale');
       check((await page.inputValue('#lyrics-draft')) === DRAFT, 'rhyme options changed the draft');
-      await edit(page, 'The rain has blurred', 'The rain had blurred');
+      await edit(page, SONG[1], FIXTURE.edit2);
       check(stale(await label()), `J4 edit after reply has no stale label: ${await label()}`);
-      await edit(page, 'The rain had blurred', 'The rain has blurred');
+      await edit(page, FIXTURE.edit2, SONG[1]);
       check(!stale(await label()), 'restoring the requested version left the stale label');
       // Version identity includes headers, not just sung lines.
       await edit(page, '[BRIDGE — 4 lines]', '[BRIDGE — 4 lines — 6/8]');
@@ -5556,7 +5689,7 @@ async function browserChecks(chromium) {
       q.replies.push(fixture);
       const sent = page.evaluate(() => LY_ACTIONS['ly-rhyme-options']());
       await page.waitForFunction(() => chatState.busy);
-      await edit(page, 'The rain has blurred', 'The rain had blurred');
+      await edit(page, SONG[1], FIXTURE.edit2);
       await sent;
       check(
         stale(await label()),
@@ -5685,7 +5818,7 @@ async function browserChecks(chromium) {
       });
       const fb = await page.evaluate(() => document.querySelector('.ly-copy-text').value);
       check(
-        fb.split('\n')[0] === 'I leave the porch light on for you' && !/\[/.test(fb),
+        fb.split('\n')[0] === SONG[0] && !/\[/.test(fb),
         'the copy fallback does not hold the sung lines'
       );
       await shot(page, 'b8-rhyme-options');
@@ -7223,7 +7356,7 @@ async function browserChecks(chromium) {
       const { ctx, page } = await boot({ theme: 'light' });
       await setDraft(page, DRAFT);
       await page.click('[data-ui="ly-find-open"]');
-      await page.keyboard.type('rain');
+      await page.keyboard.type(FIND.word.q);
       await page.waitForTimeout(100);
       const where = () =>
         page.evaluate(() => {
@@ -7246,9 +7379,9 @@ async function browserChecks(chromium) {
       const typed = await where();
       check(
         typed.count === '1 of 2 lines' &&
-          typed.selected === 'rain' &&
-          typed.line === 2 &&
-          JSON.stringify(typed.current) === '["2"]' &&
+          typed.selected === FIND.word.q &&
+          typed.line === FIND.word.lines[0] &&
+          JSON.stringify(typed.current) === JSON.stringify([String(FIND.word.lines[0])]) &&
           typed.focus === 'ly-find-input',
         `typing in Find did not land on match 1: ${JSON.stringify(typed)}`
       );
@@ -7256,25 +7389,25 @@ async function browserChecks(chromium) {
       const next = await where();
       check(
         next.count === '2 of 2 lines' &&
-          next.line === 9 &&
-          JSON.stringify(next.current) === '["9"]',
+          next.line === FIND.word.lines[1] &&
+          JSON.stringify(next.current) === JSON.stringify([String(FIND.word.lines[1])]),
         `the first Enter in Find did not go to match 2: ${JSON.stringify(next)}`
       );
       await page.keyboard.press('Shift+Enter');
       const back = await where();
       check(
         back.count === '1 of 2 lines' &&
-          back.line === 2 &&
-          JSON.stringify(back.current) === '["2"]',
+          back.line === FIND.word.lines[0] &&
+          JSON.stringify(back.current) === JSON.stringify([String(FIND.word.lines[0])]),
         `Shift+Enter in Find did not come back to match 1: ${JSON.stringify(back)}`
       );
       // A phrase marks every word it spans (it marked none: each word was
       // tested for the whole query on its own), the current line's as current.
-      await page.fill('#ly-find-input', 'rain has blur');
+      await page.fill('#ly-find-input', FIND.phrase.q);
       await page.waitForTimeout(150);
-      const phrase = await page.evaluate(() => {
+      const phrase = await page.evaluate((n) => {
         const words = (sel) =>
-          [...document.querySelectorAll(`#ly-overlay .ly-r[data-n="2"] ${sel}`)].map((e) =>
+          [...document.querySelectorAll(`#ly-overlay .ly-r[data-n="${n}"] ${sel}`)].map((e) =>
             e.textContent.trim()
           );
         return {
@@ -7282,11 +7415,11 @@ async function browserChecks(chromium) {
           hit: words('.ly-hit'),
           current: words('.ly-hit-current'),
         };
-      });
+      }, FIND.phrase.line);
       check(
         phrase.count === '1 of 1 line' &&
-          JSON.stringify(phrase.hit) === '["rain","has","blurred"]' &&
-          JSON.stringify(phrase.current) === '["rain","has","blurred"]',
+          JSON.stringify(phrase.hit) === JSON.stringify(FIND.phrase.words) &&
+          JSON.stringify(phrase.current) === JSON.stringify(FIND.phrase.words),
         `a Find phrase did not mark the words it spans: ${JSON.stringify(phrase)}`
       );
       await ctx.close();
@@ -7298,61 +7431,15 @@ async function browserChecks(chromium) {
     // #95: at 320×256 the Sections sheet's list was 0 px. #100: rotating with
     // Find's field focused left it off-screen.
     await step('R20. forced colours, short sheet, rotation', async () => {
-      // The colour the page shows at the centre of an element, read from a
-      // screenshot decoded in the page (no image library in this repo).
-      const pixel = async (page, selector) => {
-        await page.$eval(selector, (e) => e.scrollIntoView({ block: 'center' }));
-        await page.waitForTimeout(100);
-        const box = await (await page.$(selector)).boundingBox();
-        const shot = await page.screenshot({
-          clip: {
-            x: box.x + box.width / 2 - 1,
-            y: box.y + box.height / 2 - 1,
-            width: 2,
-            height: 2,
-          },
-        });
-        return page.evaluate(async (b64) => {
-          const img = new Image();
-          img.src = 'data:image/png;base64,' + b64;
-          await img.decode();
-          const c = document.createElement('canvas');
-          c.width = img.width;
-          c.height = img.height;
-          const g = c.getContext('2d');
-          g.drawImage(img, 0, 0);
-          return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-        }, shot.toString('base64'));
-      };
-      const rgb = (css) => (css.match(/\d+/g) || []).slice(0, 3).map(Number);
-      const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) <= 24);
-      for (const phone of [false, true]) {
-        const { ctx, page } = await boot({ theme: 'light', phone });
-        const cdp = await ctx.newCDPSession(page);
-        await cdp.send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'forced-colors', value: 'active' }],
-        });
-        await setDraft(page, DRAFT);
-        if (phone) await page.evaluate(() => LY_ACTIONS['ly-mobile']('song'));
-        await page.evaluate(() => {
-          LY.find = { q: 'rain', at: 0, open: true };
-          lyRefresh(true);
-        });
-        await page.waitForTimeout(200);
-        const tag = phone ? '390' : '1280';
-        const mark = '#ly-overlay .ly-hit:not(.ly-hit-current)';
-        const want = rgb(await page.$eval(mark, (e) => getComputedStyle(e).backgroundColor));
-        // The mark's commonest colour over its whole box, not one pixel: a
-        // single sample can land on a letter or an edge, depending on the
-        // fonts and line breaks of the machine, and the question here is
-        // whether the mark's background shows through the draft above it.
-        await page.$eval(mark, (e) => e.scrollIntoView({ block: 'center' }));
-        await page.waitForTimeout(100);
-        const box = await (await page.$(mark)).boundingBox();
+      // The commonest colour over a box of the page, from a screenshot decoded
+      // in the page (no image library in this repo). One pixel can land on a
+      // letter or an edge, depending on the words, the fonts and the line
+      // breaks; the questions here are about the background under the text.
+      const commonest = async (page, box) => {
         const shot = await page.screenshot({
           clip: { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 },
         });
-        const seen = await page.evaluate(async (b64) => {
+        return page.evaluate(async (b64) => {
           const img = new Image();
           img.src = 'data:image/png;base64,' + b64;
           await img.decode();
@@ -7372,27 +7459,63 @@ async function browserChecks(chromium) {
             .split(',')
             .map(Number);
         }, shot.toString('base64'));
+      };
+      const rgb = (css) => (css.match(/\d+/g) || []).slice(0, 3).map(Number);
+      const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) <= 24);
+      for (const phone of [false, true]) {
+        const { ctx, page } = await boot({ theme: 'light', phone });
+        const cdp = await ctx.newCDPSession(page);
+        await cdp.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'forced-colors', value: 'active' }],
+        });
+        await setDraft(page, DRAFT);
+        if (phone) await page.evaluate(() => LY_ACTIONS['ly-mobile']('song'));
+        await page.evaluate((q) => {
+          LY.find = { q, at: 0, open: true };
+          lyRefresh(true);
+        }, FIND.word.q);
+        await page.waitForTimeout(200);
+        const tag = phone ? '390' : '1280';
+        const mark = '#ly-overlay .ly-hit:not(.ly-hit-current)';
+        const want = rgb(await page.$eval(mark, (e) => getComputedStyle(e).backgroundColor));
+        // The mark's commonest colour over its whole box, not one pixel: a
+        // single sample can land on a letter or an edge, depending on the
+        // fonts and line breaks of the machine, and the question here is
+        // whether the mark's background shows through the draft above it.
+        await page.$eval(mark, (e) => e.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(100);
+        const seen = await commonest(page, await (await page.$(mark)).boundingBox());
         const draft = await page.$eval('#lyrics-draft', (d) => getComputedStyle(d).color);
         check(
           near(seen, want) && rgb(draft).length === 3 && /rgba\(.*,\s*0\)$/.test(draft),
           `${tag} forced colours: a Find mark shows ${seen}, not its ${want}, and the draft's own text is ${draft}`
         );
         // The draft's selection still shows, in Highlight: a whole line selected
-        // with Find closed, sampled over its text.
+        // with Find closed, read as the commonest colour over the first row of
+        // its text. What shows there is Highlight laid over Canvas at
+        // Highlight's own opacity: the system colour can carry one (Chromium's
+        // is 0.8), so its bare value is not the colour on the screen.
         await page.evaluate(() => {
           LY.find = { q: '', at: 0, open: false };
           lyRefresh(true);
         });
         await page.focus('#lyrics-draft');
-        const hl = rgb(
-          await page.evaluate(() => {
+        const system = (name) =>
+          page.evaluate((n) => {
             const probe = document.createElement('span');
-            probe.style.color = 'Highlight';
+            probe.style.color = n;
             document.body.append(probe);
             const c = getComputedStyle(probe).color;
             probe.remove();
             return c;
-          })
+          }, name);
+        const highlight = await system('Highlight');
+        const canvas = rgb(await system('Canvas'));
+        const opacity = Number(
+          (highlight.match(/^rgba\((?:[^,]+,){3}\s*([\d.]+)\)$/) || [])[1] ?? 1
+        );
+        const hl = rgb(highlight).map((v, k) =>
+          Math.round(opacity * v + (1 - opacity) * canvas[k])
         );
         await page.evaluate(() => {
           const d = $ui('lyrics-draft');
@@ -7401,10 +7524,21 @@ async function browserChecks(chromium) {
           const start = rows.slice(0, line.i).reduce((t, r) => t + r.length + 1, 0);
           d.setSelectionRange(start, start + rows[line.i].length);
         });
-        const at = await pixel(page, '#ly-overlay .ly-r[data-n="2"] .ly-t');
+        const line2 = '#ly-overlay .ly-r[data-n="2"] .ly-t';
+        await page.$eval(line2, (e) => e.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(100);
+        const at = await commonest(
+          page,
+          await page.$eval(line2, (e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            const r = [...range.getClientRects()].find((b) => b.width > 0);
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+          })
+        );
         check(
           near(at, hl),
-          `${tag} forced colours: the draft's selection shows ${at}, not Highlight ${hl}`
+          `${tag} forced colours: the draft's selection shows ${at}, not Highlight ${highlight} over Canvas ${canvas} (${hl})`
         );
         await ctx.close();
       }
@@ -8982,11 +9116,14 @@ async function browserChecks(chromium) {
           const { ctx, page, q } = await boot({ theme, phone });
           await setDraft(page, DRAFT);
           await sendReview(page, q, unfinished(), () =>
-            page.evaluate(() => {
-              const d = $ui('lyrics-draft');
-              d.value = d.value.replace('The rain has blurred', 'The rain had blurred');
-              uiSaveLyrics();
-            })
+            page.evaluate(
+              ([from, to]) => {
+                const d = $ui('lyrics-draft');
+                d.value = d.value.replace(from, to);
+                uiSaveLyrics();
+              },
+              [SONG[1], FIXTURE.edit2]
+            )
           );
           await page.evaluate((p) => LY_ACTIONS[p ? 'ly-mobile' : 'ly-tab']('review'), phone);
           await shot(page, `lyrics-${theme}-${phone ? 'phone' : 'desktop'}`);
@@ -9021,7 +9158,9 @@ async function browserChecks(chromium) {
   }
   if (flags['unit-only']) {
     if (failures.length) {
-      console.error(`LYRICS PAGE (unit): FAIL — ${failures.length} problem(s):`);
+      console.error(
+        `LYRICS PAGE (unit): FAIL — ${failures.length} problem(s) (fixture song: ${FIXTURE.said}):`
+      );
       for (const f of failures) console.error('  ✗ ' + f);
       process.exit(1);
     }
@@ -9048,7 +9187,9 @@ async function browserChecks(chromium) {
     }
   }
   if (failures.length) {
-    console.error(`LYRICS PAGE: FAIL — ${failures.length} problem(s):`);
+    console.error(
+      `LYRICS PAGE: FAIL — ${failures.length} problem(s) (fixture song: ${FIXTURE.said}):`
+    );
     for (const f of failures) console.error('  ✗ ' + f);
     process.exit(1);
   }
