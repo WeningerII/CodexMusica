@@ -4,6 +4,8 @@ Canonical manifest/index and admitted reading bytes stay identical. The separate
 import manifest lists installed objects and explains every omitted body/source.
 """
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import gzip
 import hashlib
@@ -132,10 +134,12 @@ def attach_references(output, descriptor, reference_dir):
     return descriptor
 
 
-def annotate_chunks(output, descriptor):
+def annotate_chunks(output, descriptor, *, paths=None):
     """Add seek metadata and header row counts without assembling a large unit."""
     output = Path(output); positions, utf16_positions = {}, {}
     for info in descriptor["packs"]:
+        if paths is not None and info["path"] not in paths:
+            continue
         path = output / info["path"]; value = json.loads(gunzip_checked(path, info["raw_bytes"]))
         changed = False
         if info["kind"] == "reading_chunks":
@@ -167,6 +171,11 @@ def annotate_chunks(output, descriptor):
 
 def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
     """Convert approved raw objects to bounded gzip packs, then remove raw copies."""
+    with ThreadPoolExecutor(max_workers=1) as compressor:
+        return _pack_export(output, descriptor, canonical_source, reference_dir, compressor)
+
+
+def _pack_export(output, descriptor, canonical_source, reference_dir, compressor):
     output = Path(output); canonical_source = Path(canonical_source); snapshot = descriptor["snapshot_id"]; packs = []
     artifacts = descriptor["artifacts"]
     index = json.loads((output / "index.json").read_bytes())
@@ -188,11 +197,28 @@ def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
         target = output / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(zipped)
         return {"path": path, "raw_sha256": sha(raw), "raw_bytes": len(raw), "gzip_sha256": sha(zipped), "gzip_bytes": len(zipped)}
 
+    pending_packs = deque()
+    annotation_paths = set()
+
+    def finish_pack():
+        info, result = pending_packs.popleft()
+        info.update(result.result())
+
     def pack(value, kind):
         raw = canonical(value)
         if len(raw) > 1024 * 1024: raise CatalogError("pack exceeds 1 MiB raw envelope")
-        info = compressed(f"packs/{kind}-{len(packs):05d}.json.gz", raw); info["kind"] = kind; packs.append(info)
-        return info["path"]
+        path = f"packs/{kind}-{len(packs):05d}.json.gz"
+        if kind == "reading_chunks" or (kind == "readings" and any(
+                row.get("reading_is_header") for row in value["readings"])):
+            annotation_paths.add(path)
+        # Number packs in input order and bound the compressor's raw buffers.
+        # Compression can overlap parsing the next reading.
+        if len(pending_packs) == 4:
+            finish_pack()
+        info = {"path": path, "kind": kind}
+        packs.append(info)
+        pending_packs.append((info, compressor.submit(compressed, path, raw)))
+        return path
 
     for path in ("manifest.json", "index.json", "identity_registry.json"):
         raw = (output / path).read_bytes(); info = compressed(path + ".gz", raw)
@@ -279,6 +305,8 @@ def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
             pending.append(row); pending_paths.append(path); size += length
         (output / path).unlink()
     flush("sources")
+    while pending_packs:
+        finish_pack()
     descriptor["packs"] = packs; descriptor["import_chunks"] = [p["path"] for p in packs]
     # Remove only registered, checksum-identical raw staging copies.
     for path, info in artifacts.items():
@@ -286,7 +314,7 @@ def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
         if leftover.exists():
             if sha(leftover.read_bytes()) != info["sha256"]: raise CatalogError("changed raw staging artifact")
             leftover.unlink()
-    annotate_chunks(output, descriptor)
+    annotate_chunks(output, descriptor, paths=annotation_paths)
     if reference_dir is not None:
         # Attachment writes the reference files and manifest only. Its full
         # verification checks the same pack bytes plus the attached references.

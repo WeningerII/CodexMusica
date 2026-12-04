@@ -698,14 +698,18 @@ def test_the_reported_cause_is_the_suites_own():
 
 
 def qualification_order(names):
-    """Spread the expensive oracle detectors away from the long QR suites."""
+    """Keep long QR suites away from other slow detectors."""
     names = list(names)
-    # Run 47280837642: the unmutated baselines for 7 and 10 ran both
-    # test_mut_oracle and the revise/loop pair. Exchange the oracle mutations
-    # with cheap mutations on 2 and 15, leaving the partition size intact.
-    for expensive, cheap in (("M21", "M2"), ("M24", "M13")):
-        i, j = names.index(expensive), names.index(cheap)
-        names[i], names[j] = names[j], names[i]
+    # Runs 47280837642 and 47389710727: the slow baselines combine
+    # revise/loop with mut_oracle, grid or song_function. Exchange those
+    # mutations with quick mutations on shards that already cover most of
+    # the same detectors. Each exchange preserves the partition size.
+    for expensive, cheap in (("M21", "M2"), ("M22", "M3"), ("M23", "M5"),
+                             ("M24", "M13"), ("QG4", "M4"), ("QT1", "M14"),
+                             ("QT2", "M1"), ("QT3", "M6")):
+        if expensive in names and cheap in names:
+            i, j = names.index(expensive), names.index(cheap)
+            names[i], names[j] = names[j], names[i]
     return names
 
 

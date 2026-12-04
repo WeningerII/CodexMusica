@@ -732,14 +732,7 @@ jobs:
           set -euo pipefail
           mkdir -p image-build-evidence
           {
-            echo 'Disk bytes before SDK cleanup'
-            df -B1 / /var/lib/docker
-            for sdk in /usr/local/lib/android /usr/share/dotnet; do
-              if [ -d "$sdk" ]; then sudo du -sh -- "$sdk"; fi
-            done
-            sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
-            echo 'Disk bytes after SDK cleanup'
-            df -B1 / /var/lib/docker
+            bash .github/scripts/reclaim-lyrics-runner-space.sh
             for tool in docker node npm python3 git curl tar sha256sum; do
               command -v "$tool"
             done
