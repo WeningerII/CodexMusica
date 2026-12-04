@@ -391,8 +391,7 @@ jobs:
     # `gate` is not exempt from the answer it used to publish: on a duplicate
     # its own 57 s of lint, prettier, validate and check-docs are skipped too.
     if: needs.dup.outputs.already_covered != 'true'
-    # PR run 47437304748 queued for 4m09s and executed in 2m15s.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # Measured ~1 minute. A cap on the job every other job needs:, so a
     # wedged gate can never hold the whole pipeline's queue hostage.
     timeout-minutes: 10
@@ -1342,7 +1341,9 @@ jobs:
   verify:
     needs: [dup, gate, verify-shard]
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    # This job discovers the leaf inventory and verifies records. Run 47428280330
+    # spent 4m32s waiting for a runner to execute this 40s check.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
