@@ -34,6 +34,23 @@ sys.path.insert(0, ROOT)
 from lyric_harness import is_apparatus_line as G_APPARATUS         # noqa: E402
 from quality import grid as G                                      # noqa: E402
 from quality import schemes as S                                   # noqa: E402
+from quality.corpus_lines import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes.
+HANBY_17 = cite("song/eng_parlour_benjamin_hanby.txt", 17, "6526489a66")
+HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
+HEMANS_1794 = cite("song/eng_british_felicia_hemans.txt", 1794, "fc67b36828")
+INGELOW_1847 = cite("song/eng_british_jean_ingelow.txt", 1847, "a8ee405a18")
+INGELOW_1893 = cite("song/eng_british_jean_ingelow.txt", 1893, "5a66b4a90e")
+INGELOW_1947 = cite("song/eng_british_jean_ingelow.txt", 1947, "52875024cf")
+HERRICK_5948 = cite("song/eng_british_robert_herrick.txt", 5948, "ac6b5ea346")
+GAY_455 = cite("song/eng_hall_john_gay.txt", 455, "38ddb20b3c")
+GAY_753 = cite("song/eng_hall_john_gay.txt", 753, "3d83f707cc")
+GAY_759 = cite("song/eng_hall_john_gay.txt", 759, "e0ccae4955")
+TENNYSON_370 = cite("song/eng_british_alfred_tennyson.txt", 370, "ada9363ed0")
 
 FAILURES = []
 CORPUS = os.path.join(ROOT, "corpus", "song")
@@ -407,9 +424,9 @@ def test_repetition_with_variation():
 
 def _stub_refuses():
     r = G.compare_returns(
-        ["Oh, my poor Nelly Gray, they have taken you away,",
+        [HANBY_17,
          "And I'll never see my darling any more,"],
-        ["Oh, my poor Nelly Gray, &c."])
+        [HANBY_30])
     return (r.kind == "STUB" and r.line_distance is None
             and r.refusals and r.refusals[0].code == "STUB_RETURN")
 
@@ -899,21 +916,21 @@ EMPTIED_BY_APPARATUS = [
     # themselves are byte-identical and every one re-located under its own
     # mark; only the offsets moved. Same defect CLAUDE.md already records
     # for `data/sources.tsv:NNN` citations, one file over.
-    ("eng_british_felicia_hemans.txt", 1793, "VERSE 12", "[_Exeunt omnes._"),
-    ("eng_british_jean_ingelow.txt", 1846, "VERSE 6", "[_Much applause_."),
+    ("eng_british_felicia_hemans.txt", 1793, "VERSE 12", HEMANS_1794),
+    ("eng_british_jean_ingelow.txt", 1846, "VERSE 6", INGELOW_1847),
     ("eng_british_jean_ingelow.txt", 1892, "VERSE 6",
-     "[_The fiddler and his daughter go away._"),
+     INGELOW_1893),
     ("eng_british_jean_ingelow.txt", 1946, "VERSE 14",
-     "[_More tuning heard outside_."),
+     INGELOW_1947),
     ("eng_british_robert_herrick.txt", 5947, "VERSE 10",
-     "[_1 Neatherd plays_"),
+     HERRICK_5948),
     ("eng_hall_john_gay.txt", 454, "VERSE 2",
-     "[Holding _Macheath_, _Peachum_ pulling her."),
+     GAY_455),
     ("eng_hall_john_gay.txt", 467, "VERSE 2", "[Exeunt."),
     ("eng_hall_john_gay.txt", 692, "VERSE 2", "[Rises."),
     ("eng_hall_john_gay.txt", 716, "VERSE 2", "[Drinks."),
-    ("eng_hall_john_gay.txt", 752, "VERSE 6", "[Turns up the empty Bottle."),
-    ("eng_hall_john_gay.txt", 758, "VERSE 9", "[Turns up the empty Pot."),
+    ("eng_hall_john_gay.txt", 752, "VERSE 6", GAY_753),
+    ("eng_hall_john_gay.txt", 758, "VERSE 9", GAY_759),
     ("eng_hall_thomas_durfey.txt", 597, "VERSE 12", "[Music:"),
     ("eng_hall_thomas_durfey.txt", 7212, "VERSE 4", "[Music:"),
     ("eng_hall_thomas_durfey.txt", 7255, "VERSE 10", "[Music:"),
@@ -1078,7 +1095,7 @@ def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
 #: reprise check would report "the burden reprises the verse" about it, and
 #: the sentence is meaningless: they are the same repetend, marked twice.
 NAMED_CROSS_HIT = ("eng_british_alfred_tennyson.txt", "burden", "verse",
-                   "Rode the six hundred.")
+                   TENNYSON_370)
 
 
 def test_which_pairs_may_be_asked_is_the_whole_design():

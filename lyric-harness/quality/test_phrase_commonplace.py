@@ -24,12 +24,19 @@ it showed about FIGURES is recorded in `quality/RESULTS_PHRASE_CLICHE.md` §7
 and is not something a drawn line can show. A drawn line always counts its
 own author, so it is silent with that author left out (doctrine 13).
 
+The tokenisation checks' inputs are drawn too (`drawn_words`). Each check
+needs only a shape, and each shape is built from words drawn by seed: a word
+with an apostrophe inside, written with U+2019; plain words joined by hyphens;
+plain words with an elided apostrophe and a bare one between them; plain
+words capitalised.
+
 The index is built ONCE over the full corpus. Real exemplars over constructed
 tests.
 """
 
 import inspect
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,6 +93,22 @@ def drawn_fixtures():
             CL.draw(1, "phrase_commonplace/silent", where=silent)[0])
 
 
+#: A word `tokens` must keep whole: plain letters, or letters with an
+#: apostrophe inside.
+_LETTERS = re.compile(r"[a-z]+")
+_INNER_APOSTROPHE = re.compile(r"[a-z]+(?:'[a-z]+)+")
+
+
+def drawn_words():
+    """-> (apostrophe word, [nine plain words]), the tokenisation checks'
+    inputs, each a word songs end lines on (`corpus_lines.draw_words`)."""
+    inner = CL.draw_words(1, "phrase_commonplace/tokens-apostrophe",
+                          where=_INNER_APOSTROPHE.fullmatch)[0]["word"]
+    plain = [d["word"] for d in CL.draw_words(
+        9, "phrase_commonplace/tokens-plain", where=_LETTERS.fullmatch)]
+    return inner, plain
+
+
 def cited(row):
     """`file:line` for a drawn row: where the line is, never the line."""
     with open(os.path.join(CL.SONG_DIR, row["file"]), encoding="utf-8") as f:
@@ -104,16 +127,22 @@ def ok(name, cond, detail=""):
 
 def main():
     print("== tokenisation (doctrines 26, 58) ==")
+    inner, plain = drawn_words()
+    print(f"  (words drawn at seed {DRAW_SEED})")
+    curly = inner.replace("'", "’")
     ok("U+2019 normalised to U+0027",
-       tokens("don’t") == tokens("don't") == ["don't"],
-       repr(tokens("don’t")))
+       tokens(curly) == tokens(inner) == [inner],
+       repr(tokens(curly)))
+    chain = plain[0:4]
     ok("hyphens BREAK, they do not join",
-       tokens("hell-upon-the-border") == ["hell", "upon", "the", "border"],
-       repr(tokens("hell-upon-the-border")))
+       tokens("-".join(chain)) == chain, repr(tokens("-".join(chain))))
+    a, b, c = plain[4:7]
+    elided = f"{a}' {b} ' {c}"
     ok("a bare apostrophe is dropped, not kept as a token",
-       tokens("o' the ' sea") == ["o", "the", "sea"],
-       repr(tokens("o' the ' sea")))
-    ok("case folded", tokens("The Glory") == ["the", "glory"])
+       tokens(elided) == [a, b, c], repr(tokens(elided)))
+    d, e = plain[7:9]
+    ok("case folded", tokens(f"{d.capitalize()} {e.upper()}") == [d, e],
+       repr(tokens(f"{d.capitalize()} {e.upper()}")))
 
     print("\n== the blocker is DECLARED, not implied (doctrines 44, 92) ==")
     b = blocker()

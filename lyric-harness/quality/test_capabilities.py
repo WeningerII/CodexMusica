@@ -748,7 +748,11 @@ def test_the_witness_rows_read_their_corpus_lines():
     corpus when the module loads, and an edited contrast is that read line
     with one word swapped. The files searched are the corpus files the
     module names, in a citation or a comment: a constructed row that happens
-    to match a line of some other file is not a quotation of it."""
+    to match a line of some other file is not a quotation of it. A name is
+    any `.txt` file name the module holds, whatever its prefix, and each
+    must be exactly one corpus file, so a row read from a file outside the
+    `eng_` songs (`whitman.txt`, or a file of another language) is searched
+    too."""
     print("\n12. A WITNESS ROW THAT IS A REAL LINE READS IT FROM ITS FILE AND "
           "LINE (the owner's ruling, 2026-12-01)")
     import ast
@@ -760,7 +764,7 @@ def test_the_witness_rows_read_their_corpus_lines():
               encoding="utf-8") as f:
         src = f.read()
     corpus = os.path.join(os.path.dirname(HERE), "corpus")
-    named = sorted(set(re.findall(r"\b(eng_[a-z0-9_]+\.txt|sonnets\.txt)",
+    named = sorted(set(re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.txt\b",
                                   src)))
     paths = {n: glob.glob(os.path.join(corpus, "**", n), recursive=True)
              for n in named}
