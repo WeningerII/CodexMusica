@@ -15,13 +15,52 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { createRequire } = require('node:module');
 const { chromium } = require('playwright');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(__dirname, '..');
 const out = process.env.TEST_EVIDENCE || '/tmp/p2-return-browser';
 const transportRoot = process.env.P2_TRANSPORT_ROOT || root;
-const song =
-  '[SETUP — returns — 1,3 — cut v2]\n[Verse]\nI hold the light\nWe face the night\nI hold the light\nYou face the night';
-const edited = song.replace('I hold the light', 'I guard the light');
+// The song is drawn from the song collection (LYRIC_DRAW_SEED picks the seed):
+// lines 1 and 3 are one drawn line, the declared Return, and lines 2 and 4 are
+// two other drawn lines. The edit puts in line 1's place another line of the
+// collection that differs from it in exactly one word, so the Return no
+// longer comes back word for word.
+const DRAW = drawnLines({ n: 6000, tag: 'return-restore/lines', words: '3-5', bare: true });
+const SAID = `corpus draw seed ${DRAW.seed}, tag return-restore/lines`;
+const RETURN = (() => {
+  const seen = new Map();
+  for (const line of DRAW.lines) {
+    const words = wordsOf(line);
+    for (let at = 0; at < words.length; at++) {
+      const key = words.map((word, i) => (i === at ? '_' : word)).join(' ');
+      const kept = seen.get(key);
+      if (kept === undefined) seen.set(key, line);
+      // Not a pair: two lines whose one differing word differs by a capital
+      // letter only, or where one line holds the other (the fault below
+      // replaces the first place the kept line stands).
+      else if (
+        wordsOf(kept)[at].toLowerCase() !== words[at].toLowerCase() &&
+        !kept.includes(line) &&
+        !line.includes(kept)
+      )
+        return { kept, changed: line };
+    }
+  }
+  return assert.fail(`no two drawn lines differ in exactly one word (${SAID})`);
+})();
+const OTHERS = DRAW.lines.filter(
+  (line) => line !== RETURN.changed && !line.includes(RETURN.kept) && !RETURN.kept.includes(line)
+);
+// How many drawn songs the setup may put to the check before it gives up.
+const SONG_TRIES = 12;
+const drawnSong = (n) =>
+  '[SETUP — returns — 1,3 — cut v2]\n[Verse]\n' +
+  [RETURN.kept, OTHERS[2 * n], RETURN.kept, OTHERS[2 * n + 1]].join('\n');
+assert.ok(OTHERS.length >= 2 * SONG_TRIES, `${2 * SONG_TRIES} other drawn lines (${SAID})`);
+// Song 0 stands until the setup has asked the check (chooseSong below).
+let song = drawnSong(0);
+let edited = song.replace(RETURN.kept, RETURN.changed);
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const results = [];
 const receipts = [];
@@ -482,6 +521,49 @@ async function restoreLibrary(p, id) {
     lyRefresh(true);
   }, id);
 }
+// The stages below assert the check's exit: 0 on the song as drawn, 3 once its
+// Return diverges. A drawn song can carry a flag of its own (a high share of
+// function words is one), so the setup puts each drawn song, as drawn, to the
+// same lyric_check the review runs, and this run uses the first one that ends
+// at exit 0. The edited song is never asked: its exit is what the stages test.
+// When the check cannot complete here, song 0 stands unscreened, so the exit-2
+// outcome (persistence passed, real review unavailable) stays reachable.
+async function chooseSong() {
+  const requireMcp = createRequire(path.join(transportRoot, 'mcp/package.json'));
+  const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = requireMcp('@modelcontextprotocol/sdk/inMemory.js');
+  const { buildServer } = await import(pathToFileURL(path.join(transportRoot, 'mcp/tools.js')));
+  const server = buildServer({ kitchen: true });
+  const client = new Client({ name: 'return-restore-setup', version: '1' });
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await Promise.all([client.connect(near), server.connect(far)]);
+  const record = { seed: DRAW.seed, tag: 'return-restore/lines', ...RETURN, exits: [] };
+  try {
+    for (let n = 0; n < SONG_TRIES; n++) {
+      const lines = drawnSong(n).split('\n').slice(2);
+      const reply = await client.callTool(
+        { name: 'lyric_check', arguments: { lines, returns: '1,3' } },
+        undefined,
+        { timeout: 120000 }
+      );
+      let exit = null;
+      for (const block of reply.content || []) {
+        try {
+          const verdict = JSON.parse(block.text);
+          if (Number.isInteger(verdict.exit_code)) exit = verdict.exit_code;
+        } catch {
+          // not the verdict block
+        }
+      }
+      record.exits.push(exit);
+      if (exit === null) return { ...record, song: 0, unscreened: 'lyric_check did not complete' };
+      if (exit === 0) return { ...record, song: n };
+    }
+    return { ...record, song: null };
+  } finally {
+    await Promise.all([client.close(), server.close()]);
+  }
+}
 async function expectKilled(label, action) {
   try {
     await action();
@@ -583,6 +665,18 @@ async function expectKilled(label, action) {
     provenance.transportBlocker = e.stack;
   }
   try {
+    provenance.song = await chooseSong();
+  } catch (e) {
+    provenance.song = { seed: DRAW.seed, song: 0, unscreened: e.stack };
+  }
+  try {
+    assert.notEqual(
+      provenance.song.song,
+      null,
+      `none of the first ${SONG_TRIES} drawn songs ends lyric_check at exit 0 (${SAID})`
+    );
+    song = drawnSong(provenance.song.song);
+    edited = song.replace(RETURN.kept, RETURN.changed);
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium',
@@ -669,7 +763,7 @@ async function expectKilled(label, action) {
         // Stored input remains valid: these controls model broken restore code.
         for (const fault of ['lost Return declaration', 'silent resynchronization']) {
           await p.evaluate(
-            async ({ kind, key, id, fault }) => {
+            async ({ kind, key, id, fault, kept, changed }) => {
               const original = kind === 'session' ? restoreSavedWorkspace : lyLibraryActivate;
               const corrupt = async (...args) => {
                 await original(...args);
@@ -677,7 +771,7 @@ async function expectKilled(label, action) {
                 d.value =
                   fault === 'lost Return declaration'
                     ? d.value.replace(/\[SETUP[^\n]+\n/, '')
-                    : d.value.replace('I hold the light', 'I guard the light');
+                    : d.value.replace(kept, changed);
                 uiSaveLyrics();
                 lyRefresh(true);
               };
@@ -694,7 +788,7 @@ async function expectKilled(label, action) {
                 else lyLibraryActivate = original;
               }
             },
-            { kind, key: saved.key, id, fault }
+            { kind, key: saved.key, id, fault, ...RETURN }
           );
           await expectKilled(label + ' ' + fault, async () => assertText(await view(p), edited));
           await setText(p, edited);
