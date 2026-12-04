@@ -278,6 +278,7 @@
     "python3 scripts/test_profile_lyrics_phase.py": 4.9,
     "python3 scripts/test_select_capacity_shards.py": 0.3,
     "python3 scripts/test_worker_measurement_capture.py": 0.1,
+    "python3 scripts/test_draw_capacity_filler.py": 6.5,
     "python3 scripts/test_worker_page_object.py": 0.3
   },
   "local_serial_recipe_observation": {

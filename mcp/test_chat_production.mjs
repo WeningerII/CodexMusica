@@ -32,6 +32,31 @@ import { buildServer as buildRealServer } from './tools.js';
 import { RUNS, _verdictInternals } from './lyric_tools.js';
 import { recordCreation } from './lyric_workflow.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
+import { drawBatch } from './corpus_lines.mjs';
+
+// Every song line, title and word pair here is drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests). The
+// tools these tests reach are stubs, apart from one test's real server, which
+// is asked only whether it takes the chat's arguments; so the text is opaque.
+const DRAWN = drawBatch({
+  lines: { n: 8, tag: 'chat-production/lines', plain: true, words: '3-8', maxChars: 40 },
+  title: { n: 1, tag: 'chat-production/title', plain: true, words: '2-4', maxChars: 24 },
+  rhyme: { n: 1, tag: 'chat-production/rhyme', wordPairs: 'rhyme' },
+});
+const DRAWN_LINES = DRAWN.lines.lines.map((d) => d.line);
+assert.equal(
+  new Set(DRAWN_LINES).size,
+  8,
+  `eight distinct drawn lines (corpus draw seed ${DRAWN.lines.seed})`
+);
+// The two-line song the page and the runs carry, its title, a certified
+// draft, an unfinished one, and the lines the real server is sent.
+const SONG = DRAWN_LINES.slice(0, 2);
+const CERTIFIED = DRAWN_LINES.slice(2, 4);
+const UNFINISHED = DRAWN_LINES.slice(4, 6);
+const CHECKED = DRAWN_LINES.slice(6, 8);
+const TITLE = DRAWN.title.lines[0].line;
+const [RHYME_A, RHYME_B] = DRAWN.rhyme.word_pairs[0];
 
 const nativeFetch = globalThis.fetch;
 const instructions =
@@ -431,12 +456,11 @@ test('maximum recovery exports complete through actual HTTP and durable receipts
 test('a lyrics task carries the page context: validated, signed into the task, shown to the writer apart from the rules, refused beside an envelope; the receipt has a progress view', async () => {
   const { lyricContext, lyricContextText } = await import('./task_contract.js');
   const { progressView } = await import('./job_store.js');
-  const document =
-    '[SETUP — title — Porch Light]\n\n[VERSE — 2 lines — 6/8]\nI leave the porch light on\nFor you to find your way';
+  const document = `[SETUP — title — ${TITLE}]\n\n[VERSE — 2 lines — 6/8]\n${SONG.join('\n')}`;
   const context = {
     version: 1,
     document,
-    declarations: { title: 'Porch Light' },
+    declarations: { title: TITLE },
     brief: 'A love ballad to a city that let me go.',
     notes: [{ section: 'Verse 1', note: 'Section note text' }],
     binding: { document_sha256: 'a'.repeat(64), context_sha256: 'b'.repeat(64) },
@@ -824,7 +848,7 @@ test('a lyrics task refusing a recipe tool names its own tools and the Recipe ta
 });
 
 test('certified delivery uses the exact authoritative artifact and binds full draft digest', async () => {
-  const draft = ['I love you, still.', 'I love you now.'];
+  const draft = CERTIFIED;
   const text = '[VERSE]\n' + draft.join('\n') + '\n[FINISHED]';
   let count = 0;
   globalThis.fetch = async () =>
@@ -911,7 +935,7 @@ test('parked verdict defeats a later model finished claim and a later request ca
 });
 
 test('an unfinished grade reaches the page as its rendered song and title; a later attempt with no draft keeps it', async () => {
-  const draft = ['I leave the porch light on', 'For you to find your way'];
+  const draft = SONG;
   const render = '[VERSE — 2 lines — 2 bars of 6/8]\n' + draft.join('\n');
   const stamp = '[GRADED — seed 16 — exit 3, coverage complete — 0 banned pair(s)]';
   const graded = {
@@ -923,14 +947,14 @@ test('an unfinished grade reaches the page as its rendered song and title; a lat
           exit_code: 3,
           certified: false,
           measurement_status: 'graded',
-          ...gradeFields(draft, { title: 'Porch Light' }),
+          ...gradeFields(draft, { title: TITLE }),
           status: 'graded',
         }),
       },
     ],
   };
   const calls = [
-    fc('lyric_grade', { seed: 16, title: 'Porch Light', draft }),
+    fc('lyric_grade', { seed: 16, title: TITLE, draft }),
     fc('lyric_revise', { seed: 16, draft }),
     { text: 'The revision failed.' },
   ];
@@ -944,14 +968,14 @@ test('an unfinished grade reaches the page as its rendered song and title; a lat
         declarations: [...surface.declarations, { name: 'lyric_grade', parameters: {} }],
       },
       limits: { ...opts.limits, maxSteps: 4 },
-      task: newSong(draft, { request: { title: 'Porch Light' }, graded: false }),
+      task: newSong(draft, { request: { title: TITLE }, graded: false }),
       callTool: async (name) =>
         name === 'lyric_grade'
           ? graded
           : { isError: true, content: [{ type: 'text', text: 'KITCHEN: the proposer failed' }] },
     });
     assert.equal(out.artifact.text, `${render}\n\n${stamp}`, 'the song under its headers, stamped');
-    assert.equal(out.artifact.title, 'Porch Light', 'the title the run declared travels with it');
+    assert.equal(out.artifact.title, TITLE, 'the title the run declared travels with it');
     assert.deepEqual(out.artifact.final_draft, draft, 'the accepted draft survives the failure');
     assert.equal(out.artifact.certified, false);
     assert.equal(out.artifact.interim, true);
@@ -1789,7 +1813,7 @@ test('shipped UI reload recovers pending work and Reset cannot resurrect a disca
 
 test('shipped lyric display and Copy preserve the authoritative performance text and unfinished verdict', () => {
   const b = browser();
-  const text = '[VERSE]\n  I love you.\n\nI still do.\n[UNFINISHED]';
+  const text = `[VERSE]\n  ${UNFINISHED[0]}\n\n${UNFINISHED[1]}\n[UNFINISHED]`;
   b.ui._chatRenderReply({
     reply: 'Fully finished, with different words',
     artifact: { text, status: 'parked', certified: false },
@@ -2151,8 +2175,8 @@ test('a run held across a deploy continues as new work from its accepted draft a
     });
     return { status: res.status, body: await res.json() };
   };
-  const accepted = ['I leave the porch light on', 'For you to find your way'];
-  const declarations = { title: 'Porch Light' };
+  const accepted = SONG;
+  const declarations = { title: TITLE };
   try {
     const held = await post({ message: 'new love song', task: { domain: 'lyrics' } });
     assert.equal(held.status, 200);
@@ -2357,7 +2381,7 @@ test('every tool family the chat calls is sent only declared arguments, its own 
   const declared = new Map(
     live.tools.map((t) => [t.name, new Set(Object.keys(t.inputSchema?.properties || {}))])
   );
-  const draft = ['the porch light burns', 'for no one home tonight'];
+  const draft = CHECKED;
   const turns = [
     {
       domain: 'recipe',
@@ -2376,7 +2400,7 @@ test('every tool family the chat calls is sent only declared arguments, its own 
     {
       domain: 'lyrics',
       calls: [
-        fc('lyric_types', { word_a: 'night', word_b: 'light' }),
+        fc('lyric_types', { word_a: RHYME_A, word_b: RHYME_B }),
         fc('lyric_check', { lines_text: draft.join('\n') }),
         fc('lyric_recover', { lines_text: draft.join('\n') }),
         fc('lyric_verify', { before_text: draft.join('\n'), after_text: draft.join('\n') }),
@@ -2386,7 +2410,7 @@ test('every tool family the chat calls is sent only declared arguments, its own 
       domain: 'lyrics',
       created: true,
       calls: [
-        fc('lyric_grade', { seed: 16, title: 'Porch Light', draft_text: draft.join('\n') }),
+        fc('lyric_grade', { seed: 16, title: TITLE, draft_text: draft.join('\n') }),
         fc('lyric_revise', { seed: 16, answer: 'keep it' }),
       ],
       lyric: {
@@ -2400,7 +2424,7 @@ test('every tool family the chat calls is sent only declared arguments, its own 
           form: 'verse-chorus',
           voices: false,
           seed: 16,
-          title: 'Porch Light',
+          title: TITLE,
         },
       },
     },
@@ -2416,7 +2440,7 @@ test('every tool family the chat calls is sent only declared arguments, its own 
         writer: 'kitchen',
         task: turn.created
           ? newSong(draft, {
-              request: { form: 'verse-chorus', title: 'Porch Light' },
+              request: { form: 'verse-chorus', title: TITLE },
               started: true,
             })
           : task(turn.domain),
