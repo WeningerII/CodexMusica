@@ -921,10 +921,10 @@ def test_the_screen_asks_the_grades_question():
 
     A writer screening before writing (mandatory, standing rule 3) was
     answered from the COARSE class while the grade asks the NAMED cell —
-    both directions live on one draft (`rain`/`reign` screens RHYME and
-    satisfies `type:rime riche`; `cellar`/`seller` screened RIME_RICHE
-    and, before the judge repair, violated it). `--relation=NAME` asks
-    the grade's own question through the same `satisfies_relation`, and
+    both directions live on one draft (one homophone pair screened RHYME and
+    satisfied `type:rime riche`; another, of two syllables, screened
+    RIME_RICHE and, before the judge repair, violated it). `--relation=NAME`
+    asks the grade's own question through the same `satisfies_relation`, and
     without it the header says out loud which question is being answered.
     """
     print("\n7. M-58 — the screen asks the question the grade will ask")
@@ -1017,9 +1017,9 @@ def test_the_screen_judges_a_drawn_schema_and_names_a_near_relation():
     # NOT YET DRAWN: these three words stay typed. The check reads the
     # coarse ASSONANCE the scorer admits at 0.75 on the pair's own score.
     # Pairs drawn on one vowel, one of them a same-spelled rhyme pair,
-    # scored 0.767 to 0.921 at the default seed and seeds 1 to 5, so a
-    # seed can draw a pair under the cut, where the check would fail on
-    # the scorer's answer and not on a bug.
+    # scored 0.767 to 0.921 at the default seed and seeds 1 to 5: the
+    # lowest, 0.767, sat 0.017 over the cut. A pair drawn under it would
+    # fail the check on the scorer's answer and not on a bug.
     rc, out, _ = run("screen", "home", "alone", "stone")
     _ha = next((l for l in out.splitlines() if "home ~ alone" in l), "")
     check("an ASSONANCE pair lists ASSONANCE (and the schemas it stands "
@@ -1036,8 +1036,8 @@ def test_the_screen_judges_a_drawn_schema_and_names_a_near_relation():
 def test_the_screen_says_which_words_cannot_be_bound_at_a_token():
     print("\n9. M-213 — the screen says which words have NO ANCHOR as a "
           "declared token (T1..Tn), the question its end-word verdict "
-          "cannot ask: `by ~ buy ~ bye` SATISFIES rime riche at the end and "
-          "`by` at L6's first word was REFUSED unjudged on seed 7009")
+          "cannot ask: a small word's homophones SATISFY rime riche at the end and "
+          "one of them at L6's first word was REFUSED unjudged on seed 7009")
     lex = LH.Lexicon()
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
     # stressed, so `by` and `in` anchor at every position through a whole
@@ -1173,10 +1173,10 @@ def test_screen_retains_partial_anchor_evidence():
     lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, words)]
     verdict = Reviser().inspect(lines, SC.mandate([[1, 2]], n_lines=2))["grade"]["verdicts"][0]
     row = LH.screen_pairs(words, relation="class:CONSONANCE")[0]
-    # N-RELATION MODEL: the matching span is the unstressed `-ket`, so the
-    # pair stands in PROMOTED_RHYME (a promoted final) and not RIME_RICHE,
-    # which needs a lexically stressed syllable; the screen's coarse
-    # relations are the grade verdict's admitted ones.
+    # N-RELATION MODEL: the matching span is the unstressed last syllable,
+    # so the pair stands in PROMOTED_RHYME (a promoted final) and not
+    # RIME_RICHE, which needs a lexically stressed syllable; the screen's
+    # coarse relations are the grade verdict's admitted ones.
     check("screen retains the actual partial-anchor score and its evidence",
           "PROMOTED_RHYME" in row["coarse_relations"]
           and "RIME_RICHE" not in row["relations"]
@@ -1196,14 +1196,14 @@ def test_screen_retains_partial_anchor_evidence():
 def test_rime_riche_reads_the_words_own_onset():
     """M-306 (2026-09-21). `syllabify` maximises the onset of the next
     syllable ACROSS the word boundary, so on the screen's second carrier
-    (`... about {w}`) every r-initial word borrows the /t/ of `about`:
-    `about rain` reads `abou-train`. The identity test behind RIME_RICHE
-    compared that borrowed onset, so `rain ~ reign` and `rite ~ write`
-    screened plain RHYME while `vain ~ vein` (no legal /tv/ onset) screened
-    RIME_RICHE — one carrier, two answers to the same question, and the
-    named judge (`schema:rime riche`) said SATISFIES for all of them. The
-    anchor now carries the WORD'S OWN onset beside the resyllabified one and
-    identity reads that."""
+    (`... about {w}`) every r-initial word borrows the /t/ of `about`. The
+    identity test behind RIME_RICHE compared that borrowed onset, so
+    r-initial homophones screened plain RHYME while a pair of homophones
+    starting on V (no legal /tv/ onset) screened RIME_RICHE — one carrier,
+    two answers to the same question, and the named judge (`schema:rime
+    riche`) said SATISFIES for all of them. The anchor now carries the
+    WORD'S OWN onset beside the resyllabified one and identity reads
+    that."""
     print("\n8. rime riche reads the word's own onset, not the one its neighbour lent")
     from quality.revise import Reviser
     from quality import schemes as SC
