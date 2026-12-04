@@ -659,6 +659,97 @@
           "group": "fourth"
         }
       ]
+    },
+    {
+      "source": "mcp/test_status_census.mjs",
+      "environment": "TEST_STATUS_CENSUS_GROUP",
+      "groups": ["plan-brief", "remaining"],
+      "tests": [
+        {
+          "name": "every case carries one of the four outcomes, with its actor and its call",
+          "group": "remaining"
+        },
+        {
+          "name": "a clean grade or check is never finished; a verdict-less result has no outcome",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw engine publishes the outcome on real results",
+          "group": "remaining"
+        },
+        {
+          "name": "windows the planner refused whole: one window names the next; a host that keeps receipts adds them up",
+          "group": "remaining"
+        },
+        {
+          "name": "a session states the seeds refused in a row beside the outcome it worked out from them",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed says each count, and offers only what was not done",
+          "group": "remaining"
+        },
+        {
+          "name": "a session adds up the windows that kept no seed, and stops offering another",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed advises nothing the call stated by a draw or a want",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed advises a length to a call that only bounds it; the gate counts any bound",
+          "group": "remaining"
+        },
+        {
+          "name": "real windows that keep no seed carry their counts and their bound",
+          "group": "remaining"
+        },
+        {
+          "name": "a host that keeps receipts names the call its own gate admits",
+          "group": "remaining"
+        },
+        {
+          "name": "the verdict alone: a kept sweep names the plan, an answered word-check names the grade",
+          "group": "remaining"
+        },
+        {
+          "name": "a host that keeps receipts: after the plan the call is the word-check, and after the word-check the grade",
+          "group": "remaining"
+        },
+        {
+          "name": "a running operation is read again and never sent again; a dropped connection reads it too",
+          "group": "remaining"
+        },
+        {
+          "name": "an interrupted operation is resumed only when that is safe",
+          "group": "remaining"
+        },
+        {
+          "name": "an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice",
+          "group": "remaining"
+        },
+        {
+          "name": "a retired id is followed to its successor, or the workflow is opened again",
+          "group": "remaining"
+        },
+        {
+          "name": "a new-song sweep refused for its statements is a decision, with the rows or fields as data",
+          "group": "remaining"
+        },
+        {
+          "name": "a call refused in a new-song session names the call its gate admits",
+          "group": "remaining"
+        },
+        {
+          "name": "a session publishes a plan as its brief and a verdict that does not grow with it",
+          "group": "plan-brief"
+        },
+        {
+          "name": "a session gives a refused window’s reasons whole, and their complete text as a detail",
+          "group": "remaining"
+        }
+      ]
     }
   ]
 }
