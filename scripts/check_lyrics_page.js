@@ -132,7 +132,7 @@ function check(ok, message) {
 // last word is not a plain word, or appears in any other line: the avoid row
 // names that word, so only the suggestion may hold it.
 const FIXTURE = (() => {
-  const { drawBatch, dictionaryReadings, anyReadingShares } = require('../mcp/corpus_lines.mjs');
+  const { drawBatch, anyReadingShares } = require('../mcp/corpus_lines.mjs');
   const drawn = drawBatch({
     lines: { n: 60, tag: 'check-lyrics-page/song', plain: true, words: '4-9', maxChars: 37 },
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
@@ -149,10 +149,16 @@ const FIXTURE = (() => {
     taken.find(
       (x) => x.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(x.toLowerCase())
     );
+  // Step N1 finds this phrase absent from the page's whole text, which shows
+  // drawn lines, so no line taken holds it, in any case.
+  const unapplied = (t) =>
+    /nothing was applied/i.test(t)
+      ? 'it holds the words step N1 finds absent from the page, “nothing was applied”'
+      : null;
   const take = (pool, what, extra = () => null) => {
     while (pool.length) {
       const t = pool.shift();
-      const why = overlaps(t) ? `shares its text with “${overlaps(t)}”` : extra(t);
+      const why = overlaps(t) ? `shares its text with “${overlaps(t)}”` : unapplied(t) || extra(t);
       if (why) {
         console.log(`fixture: passed over “${t}” for ${what}: ${why} (${said})`);
         continue;
@@ -272,11 +278,20 @@ const FIXTURE = (() => {
     .filter((w) => w.length > 1);
   const words = [];
   const clash = (w) => [...words, ...near].find((x) => x && (x.includes(w) || w.includes(x)));
-  // Two unit checks find a word absent from text that quotes drawn words:
-  // `earlier` in a refusal that quotes V's echo word, and `dropped` on a card
-  // that quotes the long word and the dash-run word. So no drawn word holds
-  // either.
-  const absent = (w) => ['earlier', 'dropped'].find((x) => w.includes(x));
+  // Three unit checks find a word absent from text that quotes drawn words:
+  // `earlier` in a refusal that quotes V's echo word, `dropped` on a card
+  // that quotes the long word and the dash-run word, and `carried` (of
+  // `carried across`) in E's kept draft, which holds E's drawn lines. So no
+  // drawn word holds any of them. The guard covers every drawn word, so the
+  // reason names the check, not the word's own unit.
+  const ABSENT = {
+    earlier: "V's sung-asides refusal check",
+    dropped: "B's Show all check",
+    carried: "E's check that Keep leaves no carried note",
+  };
+  const absent = (w) => Object.keys(ABSENT).find((x) => w.includes(x));
+  const absentWhy = (x) =>
+    `it holds “${x}”, which ${ABSENT[x]} finds absent; the guard covers every drawn word`;
   const wordFor = (what, extra = () => null) => {
     while (tokenLines.length) {
       const rest = tokenLines[0].split(/\s+/).filter(Boolean);
@@ -289,7 +304,7 @@ const FIXTURE = (() => {
           : clash(w)
             ? `it shares its letters with “${clash(w)}”`
             : absent(w)
-              ? `it holds “${absent(w)}”, which a check finds absent from text that quotes it`
+              ? absentWhy(absent(w))
               : extra(w);
         if (why) {
           console.log(`fixture: passed over the word “${raw}” for ${what}: ${why} (${said})`);
@@ -351,7 +366,7 @@ const FIXTURE = (() => {
     bounds.parts.push(
       wordFor(`the long word, drawn word ${bounds.parts.length + 1}`, (w) =>
         absent(bounds.parts.join('') + w)
-          ? `run on after the words before it, it makes “${absent(bounds.parts.join('') + w)}”, which a check finds absent from text that quotes it`
+          ? `run on after the words before it, ${absentWhy(absent(bounds.parts.join('') + w))}`
           : null
       )
     );
@@ -449,10 +464,20 @@ lex = LH.Lexicon(reader_scheme="v2")
 def stressed(w):
     phones, oov = lex.transcribe_word(w)
     return not oov and any(p[-1] in "12" for p in phones)
-print(json.dumps([w for w in json.loads(sys.stdin.read()) if stressed(w)]))`;
-    const read = new Set(
-      JSON.parse(execFileSync('python3', ['-c', py], { input: JSON.stringify(left) }).toString())
+ask = json.loads(sys.stdin.read())
+print(json.dumps({
+    "read": [w for w in ask["words"] if stressed(w)],
+    "variants": {w: [" ".join(v) for v in lex.pronunciation_variants(w)] for w in ask["pairs"]},
+}))`;
+    const pairWords = [...ends.rhymes.word_pairs, ...ends.apart.word_pairs]
+      .flat()
+      .map((w) => w.toLowerCase());
+    const heard = JSON.parse(
+      execFileSync('python3', ['-c', py], {
+        input: JSON.stringify({ words: left, pairs: pairWords }),
+      }).toString()
     );
+    const read = new Set(heard.read);
     const stressed = (w) =>
       read.has(w) ? null : "the harness's lexicon reads no stressed syllable in it";
     // `A--a, a b c`, as the cut probe: E places a return at line 1's first
@@ -496,9 +521,12 @@ print(json.dumps([w for w in json.loads(sys.stdin.read()) if stressed(w)]))`;
     // reading of either, since a check holds a rhyme under any one reading;
     // `heads` is `same` with another first word on line 2; in `twin` the last
     // words rhyme.
-    const readings = dictionaryReadings(
-      [...ends.rhymes.word_pairs, ...ends.apart.word_pairs].flat()
-    );
+    // Each pair word's readings as the harness hears them
+    // (`Lexicon.pronunciation_variants`, the readings a rhyme is judged
+    // under), not the dictionary's rows alone: the variants add accent
+    // readings, such as a vowel before R respelled or a coda R dropped, under
+    // which a pair the dictionary keeps apart can be held as a rhyme.
+    const readings = new Map(Object.entries(heard.variants));
     // A pair drawn to share no rhyme is passed over when some reading of each
     // shares the vowel of its last stress, or its last vowel and what follows
     // it, stress set aside: the draw judges each word's first reading only, a
@@ -523,7 +551,7 @@ print(json.dumps([w for w in json.loads(sys.stdin.read()) if stressed(w)]))`;
                 : clash(w)
                   ? `“${w}” shares its letters with “${clash(w)}”`
                   : absent(w)
-                    ? `“${w}” holds “${absent(w)}”, which a check finds absent from text that quotes it`
+                    ? `“${w}”: ${absentWhy(absent(w))}`
                     : stressed(w) && `“${w}”: ${stressed(w)}`
             )
             .find(Boolean) ||

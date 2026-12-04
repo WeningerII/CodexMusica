@@ -69,7 +69,7 @@ MIN_TRACE_PER_SHARD = LEAK_MIN_BOUNDARIES
 #: Fields every shard must agree on. `source_sha256` is the load-bearing one:
 #: it is what makes three separate measurements evidence about ONE runtime.
 SHARED = ('source_sha256', 'source_sha256_after', 'limits', 'seeds',
-          'scope', 'version', 'library_mode')
+          'scope', 'version', 'library_mode', 'filler')
 
 
 def load(path):
@@ -209,6 +209,7 @@ def merge_profile(shards):
         'limits': LIMITS,
         'source_sha256': first.get('source_sha256'),
         'source_sha256_after': first.get('source_sha256_after'),
+        'filler': first.get('filler'),
         'isolation': {name: shard.get('isolation') for name, shard in shards},
         'measurements': measurements,
         'memory_trace': trace,
@@ -293,6 +294,7 @@ def merge(shards):
     return {'version': 2, 'scope': first.get('scope'), 'limits': LIMITS,
             'source_sha256': first.get('source_sha256'),
             'source_sha256_after': first.get('source_sha256_after'),
+            'filler': first.get('filler'),
             'library_profiles': profiles, 'failures': failures,
             'status': 'failed' if failures else 'passed',
             'production_qualified': not failures}, failures
