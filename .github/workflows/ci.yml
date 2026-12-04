@@ -545,8 +545,18 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Formatting (prettier --check)
-        run: npm run format:check
+      - name: Formatting, docs drift and documented-command validity
+        run: |
+          set -euo pipefail
+          npm run format:check > "$RUNNER_TEMP/format.log" 2>&1 &
+          format_pid=$!
+          npm run check-docs > "$RUNNER_TEMP/docs.log" 2>&1 &
+          docs_pid=$!
+          failed=0
+          wait "$format_pid" || failed=1
+          wait "$docs_pid" || failed=1
+          cat "$RUNNER_TEMP/format.log" "$RUNNER_TEMP/docs.log"
+          exit "$failed"
 
       - name: Validate references
         run: npm run validate
@@ -563,9 +573,6 @@ jobs:
 
       - name: Signature mirror parity (src/app.js TRADITION_SIGNATURES == the JSON)
         run: node scripts/build_signatures.js --check
-
-      - name: Docs drift + documented-command validity
-        run: npm run check-docs
 
       # The native Library tab may not lose a work the old Site made readable.
       # Every committed per-unit baseline (tests/library/units-*.tsv.gz, pinned
@@ -636,9 +643,33 @@ jobs:
           RESULT: ${{ needs.capacity-proof.result }}
         run: test "$RESULT" = success
 
-  lyrics-image:
-    needs: [dup, gate]
+  lyrics-image-controls:
+    # These commands only use the checkout. Run them alongside gate.
+    needs: dup
     if: needs.dup.outputs.already_covered != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - name: High-severity production dependency advisories
+        timeout-minutes: 2
+        run: npm --prefix mcp audit --omit=dev --audit-level=high --package-lock-only --fetch-retries=0 --fetch-timeout=20000
+      - name: Image gate readiness polling against stalled and unhealthy fixtures
+        if: ${{ !cancelled() }}
+        run: node --test scripts/test_lyrics_image_readiness.mjs
+      - name: Capacity acceptance oracle counterexamples
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_lyrics_capacity.py && python3 scripts/test_select_capacity_shards.py
+      - name: Qualification retry provenance and completeness controls
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_production_qualification.py && node --test scripts/test_qualification_provenance.mjs
+
+  lyrics-image:
+    needs: [dup, gate, lyrics-image-controls]
+    if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
     runs-on: ubuntu-latest
     # 2026-09-08 observed all81 costs: 1600.725s workers1 wall, and 2042.343s
     # aggregate CPU in the later workers4 proof. Proof 45m is 1.25 x their
@@ -682,13 +713,14 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Require the gate and image controls before testing or publishing
+        run: |
+          test "${{ needs.gate.result }}" = success &&
+            test "${{ needs.lyrics-image-controls.result }}" = success
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - name: High-severity production dependency advisories
-        timeout-minutes: 2
-        run: npm --prefix mcp audit --omit=dev --audit-level=high --package-lock-only --fetch-retries=0 --fetch-timeout=20000
       # Run 41166112852 exhausted disk while copying the assembled runtime.
       # This job uses Docker, Node/npm, Python and standard shell tools, not
       # the hosted runner's Android or .NET SDKs. Keep the tool cache, Docker
@@ -828,28 +860,28 @@ jobs:
           name: lyrics-image-build-${{ github.run_attempt }}
           path: image-build-evidence/
           if-no-files-found: error
-      - name: Image gate readiness polling against stalled and unhealthy fixtures
-        run: node --test scripts/test_lyrics_image_readiness.mjs
-      - name: Offline image pipeline and restart recovery
+      - name: Offline pipeline, restart recovery and reader qualification
         timeout-minutes: 8
         env:
           TESTED_SHA: ${{ github.sha }}
-        run: node scripts/check_lyrics_image.mjs "${{ steps.image.outputs.image_id }}" "$TESTED_SHA"
-
-      - name: Capacity acceptance oracle counterexamples
-        run: python3 scripts/test_lyrics_capacity.py && python3 scripts/test_select_capacity_shards.py
-      - name: Qualification retry provenance and completeness controls
-        run: python3 scripts/test_production_qualification.py && node --test scripts/test_qualification_provenance.mjs
-      - name: Qualify the reader against the exact production image
-        timeout-minutes: 5
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
           mkdir -p reader-image-evidence
-          docker run --rm --cpus=1 --memory=2g --network=none \
+          # Both probes use the same immutable image in separate containers.
+          node scripts/check_lyrics_image.mjs "$IMAGE_ID" "$TESTED_SHA" > "$RUNNER_TEMP/image-pipeline.log" 2>&1 &
+          pipeline_pid=$!
+          timeout 5m docker run --rm --cpus=1 --memory=2g --network=none \
             --mount "type=bind,src=$GITHUB_WORKSPACE/reader-image-evidence,dst=/evidence" \
-            --entrypoint node "${{ steps.image.outputs.image_id }}" \
+            --entrypoint node "$IMAGE_ID" \
             /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
-            --output /evidence/reader-qualification.json
+            --output /evidence/reader-qualification.json > "$RUNNER_TEMP/image-reader.log" 2>&1 &
+          reader_pid=$!
+          failed=0
+          wait "$pipeline_pid" || failed=1
+          wait "$reader_pid" || failed=1
+          cat "$RUNNER_TEMP/image-pipeline.log" "$RUNNER_TEMP/image-reader.log"
+          exit "$failed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -2178,22 +2210,12 @@ jobs:
       # RESULTS_MARK_COVERAGE.md's pins and exits 1 on drift; an off-by-one on
       # any pinned figure fails it, proven by mutation before this step landed.
       # Runs in well under a minute over the whole corpus.
-      - name: Mark coverage against RESULTS_MARK_COVERAGE.md's pins
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/mark_coverage.py --check
-
       # WORD PLACES. Added 2026-11-23, with the owner's ruling that a tied
       # word inside a line is placed where real words sit. The planner reads
       # `data/word_places_en.tsv`: how many sung lines of corpus/song/eng_*
       # have each number of words. `--check` recounts the corpus (about two
       # minutes) and exits 1 if any number moved, so a corpus change moves
       # the table only through `--write`, in a commit that says so.
-      - name: Word places table against a fresh recount of the corpus
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/word_places.py --check
-
       # ADVERSARY 7 (CLAUDE.md's roster: "the REPORT — do the number, the
       # label and the evidence agree?"). Added 2026-08-13, and it is the
       # adversary that had NOTHING running it: an audit found audit_spans.py
@@ -2204,10 +2226,23 @@ jobs:
       # fail if it had been run. `--check` runs sweep 1 only (~1 min) and
       # exits 1 when RESULTS_SPANS.md's committed headline stops reproducing;
       # proven red on injected drift before this step was added.
-      - name: Span/label agreement against RESULTS_SPANS.md's headline
+      - name: Recount mark coverage, word places and span/label agreement
         if: always()
         working-directory: lyric-harness
-        run: python3 quality/audit_spans.py --check
+        run: |
+          set -euo pipefail
+          # These three measurements only read the staged checkout.
+          pids=()
+          for check in mark_coverage word_places audit_spans; do
+            python3 "quality/$check.py" --check > "$RUNNER_TEMP/$check.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          cat "$RUNNER_TEMP/mark_coverage.log" "$RUNNER_TEMP/word_places.log" "$RUNNER_TEMP/audit_spans.log"
+          exit "$failed"
 
       # THE SLOP FLOOR'S OWN CALIBRATION, on the only path cheap enough to gate
       # on. Added 2026-08-13. The full `--check` was measured this day at ~2.1

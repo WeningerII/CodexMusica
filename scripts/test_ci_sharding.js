@@ -104,6 +104,24 @@ function checkGates(w) {
   );
   assert.equal(w.jobs['verify-shard'].if, "needs.dup.outputs.already_covered != 'true'");
   assert.equal(w.jobs.suites.if, "needs.dup.outputs.already_covered != 'true'");
+  const image = w.jobs['lyrics-image'];
+  const controls = w.jobs['lyrics-image-controls'];
+  assert.deepEqual(image.needs, ['dup', 'gate', 'lyrics-image-controls']);
+  assert.equal(image.if, "${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}");
+  assert.match(image.steps[0].run, /needs\.gate\.result.* = success/);
+  assert.match(image.steps[0].run, /needs\.lyrics-image-controls\.result.* = success/);
+  assert.ok(!image.steps[0]['continue-on-error']);
+  for (const check of [
+    /npm --prefix mcp audit/,
+    /test_lyrics_image_readiness\.mjs/,
+    /test_lyrics_capacity\.py.*test_select_capacity_shards\.py/,
+    /test_production_qualification\.py.*test_qualification_provenance\.mjs/,
+  ]) {
+    const owners = command(controls, check);
+    assert.equal(owners.length, 1, 'run each standalone image control once');
+    assert.ok(!owners[0]['continue-on-error'], 'reject a failing image control');
+    assert.equal(command(image, check).length, 0, 'image results depend on the controls job');
+  }
 }
 
 function checkBuildHandoff(w) {

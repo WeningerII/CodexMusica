@@ -92,7 +92,7 @@ def export_snapshot(source, output, chunk_limit=1024 * 1024):
                   "whole_sources": {digest: {"availability": "readable" if digest in admitted_sources else "held",
                        "source_paths": sorted({u["source_path"] for u in units}), "reason": "all reading units admitted" if digest in admitted_sources else "whole original withheld; admitted source transcription remains in its reading"} for digest, units in by_source.items()}}
     (output / "import_manifest.json").write_bytes(canonical(descriptor))
-    return attach_references(output, pack_export(output, descriptor, source), source.parent)
+    return pack_export(output, descriptor, source, reference_dir=source.parent)
 
 
 def gunzip_checked(path, size):
@@ -165,7 +165,7 @@ def annotate_chunks(output, descriptor):
     return descriptor
 
 
-def pack_export(output, descriptor, canonical_source):
+def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
     """Convert approved raw objects to bounded gzip packs, then remove raw copies."""
     output = Path(output); canonical_source = Path(canonical_source); snapshot = descriptor["snapshot_id"]; packs = []
     artifacts = descriptor["artifacts"]
@@ -242,26 +242,27 @@ def pack_export(output, descriptor, canonical_source):
 
     for original_summary in index["readings"]:
         summary = compact_summary(original_summary, works.get(original_summary["work_id"]))
-        path = summary["path"]; reading = None; part_paths = None; logical_paths = None; labels = []
+        path = summary["path"]; reading = None; logical_paths = None; labels = []
         raw = (output / path if path in artifacts else canonical_source / path).read_bytes()
         if sha(raw) != manifest["artifacts"][path]: raise CatalogError("source metadata reading hash")
         original_reading = json.loads(raw)
         summary["source_basis"] = source_basis(original_reading, manifest["artifacts"][path])
-        if path in artifacts:
+        admitted = path in artifacts
+        if admitted:
             reading = original_reading
             labels = source_labels(reading, declarations, label_sha)
-            row = {"summary": summary, "reading": reading}
-            if labels: row["source_labels"] = labels
-            if len(canonical(row)) + 128 > 1024 * 1024:
-                part_paths = fragments(path, raw)
-                reading, logical_paths = logical_chunks(summary["reading_unit_id"], reading)
-            else: artifacts[path].update(representation="reading", pack_paths=[])
-            (output / path).unlink()
         row = {"summary": summary, "reading": reading}
         if labels: row["source_labels"] = labels
-        if part_paths: row["reading_parts"] = part_paths
-        if logical_paths: row.update(reading_is_header=True, reading_chunks=logical_paths)
         length = len(canonical(row)) + 1
+        if admitted:
+            if length + 127 > 1024 * 1024:
+                part_paths = fragments(path, raw)
+                reading, logical_paths = logical_chunks(summary["reading_unit_id"], reading)
+                row.update(reading=reading, reading_parts=part_paths,
+                           reading_is_header=True, reading_chunks=logical_paths)
+                length = len(canonical(row)) + 1
+            else: artifacts[path].update(representation="reading", pack_paths=[])
+            (output / path).unlink()
         if length + 128 > 1024 * 1024: raise CatalogError("summary exceeds pack envelope")
         if size + length > 1024 * 1024: flush("readings")
         pending.append(row); size += length
@@ -286,6 +287,10 @@ def pack_export(output, descriptor, canonical_source):
             if sha(leftover.read_bytes()) != info["sha256"]: raise CatalogError("changed raw staging artifact")
             leftover.unlink()
     annotate_chunks(output, descriptor)
+    if reference_dir is not None:
+        # Attachment writes the reference files and manifest only. Its full
+        # verification checks the same pack bytes plus the attached references.
+        return attach_references(output, descriptor, reference_dir)
     verify_export(output)
     return descriptor
 

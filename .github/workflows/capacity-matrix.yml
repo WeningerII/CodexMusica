@@ -20,13 +20,10 @@ name: Production capacity matrix
 # shares a core with nothing but the daemon.
 #
 # THE DEAL, and its floor. `merge_lyrics_capacity.py` refuses a shard of one
-# cell (the leak signature needs four boundaries, doctrine 20), so the pole
-# cell always travels with a partner: pole + the cheapest cell is 1,118 s at
-# three-lane speed, and that is the floor of this workflow's wall however
-# many shards are dealt. The other three shards are balanced under it (936,
-# 809, 760 s). `scripts/test_lyrics_capacity.py` reads the `cells:` lines
-# below and refuses a deal that drops a cell, deals one twice, or leaves a
-# shard with one cell.
+# cell (the leak signature needs four boundaries, doctrine 20), so the slowest
+# cell always travels with a partner. `scripts/test_lyrics_capacity.py` reads
+# the `cells:` lines below and refuses a deal that drops a cell, deals one
+# twice, or leaves a shard with one cell.
 #
 # `--cpus=1 --memory=2g` DECLARES THE DEPLOYED SERVICE'S ENVELOPE; each
 # container reads `cpus == 1` out of its OWN cgroup, which `isolation()`
@@ -97,15 +94,20 @@ jobs:
       fail-fast: false
       matrix:
         library_mode: [unloaded, loaded]
+        # Runs 47280837642, 47248619167 and 47219820537 measured both profiles.
+        # Keep one 31-line workload on each two-cell runner. Taking the
+        # slowest observed cold+worker time per cell, the previous triple
+        # adds to 713s, while each group below adds to at most 551s. Startup,
+        # cleanup and runner wait are outside these per-cell observations.
         shard:
           - name: pole
-            cells: 31:20260910,24:20260909
+            cells: 31:20260910,24:20260910
           - name: upper
-            cells: 24:20260910,24:20260908
+            cells: 31:20260908,24:20260908
           - name: middle
-            cells: 31:20260908,18:20260909
+            cells: 31:20260909,18:20260908
           - name: rest
-            cells: 31:20260909,18:20260910,18:20260908
+            cells: 24:20260909,18:20260909,18:20260910
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # THE SAME RECLAIM `ci.yml`'s image build runs, for the same reason:
