@@ -243,7 +243,8 @@ def build_downloads(snapshot, output, reading_ids=None, part_bytes=MAX_PART_BYTE
                     packages["text"].bytes(f"SOURCE-TRANSCRIPTIONS/{unit_id}.txt", reading["source_text"].encode("utf-8"))
                     packages["json"].bytes(f"READINGS/{unit_id}.json", raw)
                     with packages["csv"].open(f"READINGS/{unit_id}.csv") as stream:
-                        writer = io.TextIOWrapper(stream, encoding="utf-8", newline="", write_through=True)
+                        # Buffer rows before passing bytes to the ZIP deflater.
+                        writer = io.TextIOWrapper(stream, encoding="utf-8", newline="")
                         csv_writer = csv.DictWriter(writer, fieldnames=CSV_FIELDS, extrasaction="ignore", lineterminator="\r\n")
                         csv_writer.writeheader()
                         for row in _csv_rows(reading, snapshot_id):
