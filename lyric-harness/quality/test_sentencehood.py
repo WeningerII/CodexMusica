@@ -29,8 +29,10 @@ PLAIN = [SL.draft(seed, 12) for seed in range(1, 6)]
 #: of at least 0.38, the human verbless median the calibration measured; the
 #: tagger and the tag set are the inputs `line_is_stacked` reads, never its
 #: verdict. Each line passed over is printed. The fragment is the first of 20
-#: drawn lines of fewer than MIN_TOKENS tokens that the tagger reads with no
-#: finite verb, so only MIN_TOKENS keeps it out of the predicate.
+#: drawn lines of fewer than MIN_TOKENS tokens, with at least
+#: COMMAS_PER_TOKEN_MIN commas per token, that the tagger reads with no finite
+#: verb and a function-tag share of at most FUNC_SHARE_MAX: every input of the
+#: predicate but its length says stack, so only MIN_TOKENS keeps it out.
 VERBLESS_SHARE = 0.38
 
 
@@ -64,17 +66,32 @@ def drawn_verbless_line():
     raise CL.PoolTooSmall("sentencehood/verbless: no verbless, function-word-rich line in 60 drawn")
 
 
+def _short_with_commas(line):
+    """Fewer than MIN_TOKENS tokens, and at least COMMAS_PER_TOKEN_MIN commas
+    per token."""
+    n = len(SH._tokens(line))
+    return (0 < n < SH.ADOPTED["MIN_TOKENS"]
+            and line.count(",") / n >= SH.ADOPTED["COMMAS_PER_TOKEN_MIN"])
+
+
 def drawn_fragment():
-    """-> (line, [(line, reason), ...]): the first drawn line of fewer than
-    MIN_TOKENS tokens with no finite verb, and the lines passed over first."""
+    """-> (line, [(line, reason), ...]): the first drawn short line with
+    commas that the tagger reads with no finite verb and a function-tag share
+    of at most FUNC_SHARE_MAX, and the lines passed over first."""
+    from quality.features import FUNCTION_TAGS
     tag = SH.tagger()
     passed = []
-    for row in CL.draw(20, "sentencehood/fragment",
-                       lambda l: 0 < len(SH._tokens(l)) < SH.ADOPTED["MIN_TOKENS"]):
-        if not _finite(tag(SH._tokens(row["line"]))):
+    for row in CL.draw(20, "sentencehood/fragment", _short_with_commas):
+        tt = tag(SH._tokens(row["line"]))
+        share = sum(1 for _w, t in tt if t in FUNCTION_TAGS) / len(tt)
+        if _finite(tt):
+            passed.append((row["line"], "the tagger reads a finite verb"))
+        elif share > SH.ADOPTED["FUNC_SHARE_MAX"]:
+            passed.append((row["line"], f"function-tag share {share:.2f} > "
+                           f"{SH.ADOPTED['FUNC_SHARE_MAX']}"))
+        else:
             return row["line"], passed
-        passed.append((row["line"], "the tagger reads a finite verb"))
-    raise CL.PoolTooSmall("sentencehood/fragment: no verbless fragment in 20 drawn")
+    raise CL.PoolTooSmall("sentencehood/fragment: no fragment a stack but for its length in 20 drawn")
 
 
 FAILURES = []
