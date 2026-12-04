@@ -50,6 +50,7 @@ export async function qualificationProvenance({
   runId,
   attempt,
   sha,
+  branch = 'main',
   settleReads = 0,
   pause = (ms) => new Promise((done) => setTimeout(done, ms)),
 }) {
@@ -70,12 +71,12 @@ export async function qualificationProvenance({
       meta.id === runId &&
         meta.run_attempt === a &&
         meta.head_sha === sha &&
-        meta.head_branch === 'main' &&
+        meta.head_branch === branch &&
         meta.head_repository?.full_name === repository &&
         meta.repository?.full_name === repository &&
         positive(meta.repository?.id) &&
         meta.repository.id === meta.head_repository?.id &&
-        ['workflow_dispatch', 'schedule'].includes(meta.event),
+        (meta.event === 'workflow_dispatch' || (branch === 'main' && meta.event === 'schedule')),
       `foreign attempt ${a}`
     );
     timestamp(meta.run_started_at);
@@ -151,7 +152,7 @@ export async function qualificationProvenance({
         /^sha256:[a-f0-9]{64}$/.test(artifact.digest) &&
         origin?.id === runId &&
         origin.head_sha === sha &&
-        origin.head_branch === 'main' &&
+        origin.head_branch === branch &&
         origin.repository_id === metas[0].repository.id &&
         origin.head_repository_id === metas[0].repository.id,
       `${component}: foreign, expired or unbound artifact`
@@ -179,6 +180,14 @@ export async function qualificationProvenance({
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const repository = process.env.GITHUB_REPOSITORY;
+    // The workflow can validate a topic branch on dispatch. The deployment
+    // verifier calls qualificationProvenance itself and keeps its main scope.
+    const branch =
+      process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? process.env.GITHUB_REF_NAME : 'main';
+    requireThat(
+      branch && process.env.GITHUB_REF === `refs/heads/${branch}`,
+      'foreign workflow ref'
+    );
     console.log(
       JSON.stringify(
         await qualificationProvenance({
@@ -187,6 +196,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           runId: Number(process.env.GITHUB_RUN_ID),
           attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
           sha: process.env.GITHUB_SHA,
+          branch,
           settleReads: 12,
         })
       )

@@ -24,12 +24,12 @@ function fixture() {
     artifacts: read('artifacts'),
   };
 }
-function resolve(f = fixture(), attempt = 2) {
+function resolve(f = fixture(), attempt = 2, branch) {
   const get = async (path) => {
     const m = path.match(/attempts\/(\d+)(\/jobs)?/);
     return m ? (m[2] ? f.jobs : f.metas)[Number(m[1]) - 1] : f.artifacts;
   };
-  return qualificationProvenance({ get, repository, runId, attempt, sha });
+  return qualificationProvenance({ get, repository, runId, attempt, sha, branch });
 }
 function rerun(f, component) {
   const j = f.jobs[1].jobs.find((j) => j.name === `qualification-${component}`);
@@ -62,6 +62,24 @@ test('#883 recorded partial retry selects every original execution, not relisted
     )
   );
   assert.equal(p.find((x) => x.component === 'mutation-7').artifact_id, 14501419609);
+});
+test('branch validation binds both attempts and artifacts without widening deployment scope', async () => {
+  const branch = 'codex/validation';
+  const expected = await resolve();
+  const f = fixture();
+  for (const meta of f.metas) {
+    meta.head_branch = branch;
+    meta.event = 'workflow_dispatch';
+  }
+  for (const artifact of f.artifacts.artifacts) artifact.workflow_run.head_branch = branch;
+  await assert.rejects(resolve(f), /foreign attempt 1/);
+  assert.deepEqual(await resolve(f, 2, branch), expected);
+  const artifact = f.artifacts.artifacts.find((a) => a.name === expected[0].artifact_name);
+  artifact.workflow_run.head_branch = 'main';
+  await assert.rejects(resolve(f, 2, branch), /foreign, expired or unbound artifact/);
+  artifact.workflow_run.head_branch = branch;
+  f.metas[0].event = 'schedule';
+  await assert.rejects(resolve(f, 2, branch), /foreign attempt 1/);
 });
 test('a recorded run that still lists the deleted calibration jobs resolves without reading them', async () => {
   const f = fixture();
