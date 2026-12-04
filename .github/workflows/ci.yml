@@ -3893,6 +3893,14 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
+        # Pair the longer return-plan partitions with shorter planner partitions
+        # on PRs. Each panel still covers its full original five coordinates.
+        include:
+          - { shard: 1, pr_plan_shard: 3 }
+          - { shard: 2, pr_plan_shard: 5 }
+          - { shard: 3, pr_plan_shard: 1 }
+          - { shard: 4, pr_plan_shard: 2 }
+          - { shard: 5, pr_plan_shard: 4 }
     name: plan (${{ matrix.shard }}/5)
     defaults:
       run:
@@ -3924,7 +3932,9 @@ jobs:
       # (shard 1, on seed 0) never reached a step placed after it.
       - name: test_return_plan shard ${{ matrix.shard }}/5 (graded mechanisms dealt by TEST_PLAN_SHARD; the other sections one to a shard)
         run: python3 quality/test_return_plan.py
-      - name: test_plan shard ${{ matrix.shard }}/5 (sections dealt by residue over the cost-ordered tuple; §3 deals its seeds by the same coordinate)
+      - name: test_plan shard ${{ github.event_name == 'pull_request' && matrix.pr_plan_shard || matrix.shard }}/5 (sections dealt by residue over the cost-ordered tuple; §3 deals its seeds by the same coordinate)
+        env:
+          TEST_PLAN_SHARD: ${{ github.event_name == 'pull_request' && matrix.pr_plan_shard || matrix.shard }}/5
         run: python3 quality/test_plan.py
 
   plan-result:

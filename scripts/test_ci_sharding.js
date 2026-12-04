@@ -40,6 +40,24 @@ function checkMatrices(w) {
   matrix(jobs.suites, 8, 'suites');
   matrix(jobs.faults, 6, 'faults');
   matrix(jobs['suites-evidence'], 2, 'suites evidence');
+  matrix(jobs.plan, 5, 'plan');
+  const planMatrix = jobs.plan.strategy.matrix;
+  assert.deepEqual(
+    planMatrix.include.map(({ shard }) => shard),
+    planMatrix.shard
+  );
+  assert.deepEqual(
+    planMatrix.include.map(({ pr_plan_shard }) => pr_plan_shard).sort((a, b) => a - b),
+    planMatrix.shard,
+    'PR planner pairing must use every original coordinate exactly once'
+  );
+  assert.equal(jobs.plan.env.TEST_PLAN_SHARD, '${{ matrix.shard }}/5');
+  const planner = command(jobs.plan, /python3 quality\/test_plan\.py/);
+  assert.equal(planner.length, 1);
+  assert.equal(
+    planner[0].env.TEST_PLAN_SHARD,
+    "${{ github.event_name == 'pull_request' && matrix.pr_plan_shard || matrix.shard }}/5"
+  );
   const verifyRun = command(jobs['verify-shard'], /run_parallel\.js test:ci:serial/);
   assert.equal(verifyRun.length, 1, 'verify must run one complete leaf partition per shard');
   assert.match(verifyRun[0].run, /--shard=\$\{\{\s*matrix\.shard\s*\}\}\/8\b/);
