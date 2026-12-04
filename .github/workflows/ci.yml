@@ -391,7 +391,8 @@ jobs:
     # `gate` is not exempt from the answer it used to publish: on a duplicate
     # its own 57 s of lint, prettier, validate and check-docs are skipped too.
     if: needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    # PR run 47437304748 queued for 4m09s and executed in 2m15s.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     # Measured ~1 minute. A cap on the job every other job needs:, so a
     # wedged gate can never hold the whole pipeline's queue hostage.
     timeout-minutes: 10

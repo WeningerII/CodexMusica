@@ -704,9 +704,11 @@ def qualification_order(names):
     # revise/loop with mut_oracle, grid or song_function. Exchange those
     # mutations with quick mutations on shards that already cover most of
     # the same detectors. Each exchange preserves the partition size.
+    # Run 47431911233 also put QT4's 286s grid baseline beside QR5.
+    # Shard 3 already runs the grid and finished in 7m32s.
     for expensive, cheap in (("M21", "M2"), ("M22", "M3"), ("M23", "M5"),
                              ("M24", "M13"), ("QG4", "M4"), ("QT1", "M14"),
-                             ("QT2", "M1"), ("QT3", "M6")):
+                             ("QT2", "M1"), ("QT3", "M6"), ("QT4", "QF2")):
         if expensive in names and cheap in names:
             i, j = names.index(expensive), names.index(cheap)
             names[i], names[j] = names[j], names[i]
