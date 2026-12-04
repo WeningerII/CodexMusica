@@ -32,7 +32,7 @@ import { buildServer as buildRealServer } from './tools.js';
 import { RUNS, _verdictInternals } from './lyric_tools.js';
 import { recordCreation } from './lyric_workflow.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
-import { drawBatch } from './corpus_lines.mjs';
+import { dictionaryReadings, drawBatch } from './corpus_lines.mjs';
 
 // Every song line, title and word pair here is drawn by seed from the song
 // collection (the owner's rule, 1 Dec 2026: no typed writing in tests). The
@@ -43,6 +43,7 @@ const DRAWN = drawBatch({
   spare: { n: 4, tag: 'chat-production/spare-lines', plain: true, words: '3-8', maxChars: 40 },
   title: { n: 1, tag: 'chat-production/title', plain: true, words: '2-4', maxChars: 24 },
   rhyme: { n: 1, tag: 'chat-production/rhyme', wordPairs: 'rhyme' },
+  heard: { n: 40, tag: 'chat-production/two-readings', plain: true, words: '3-8', maxChars: 40 },
 });
 // A drawn line that repeats one already taken is passed over, and printed,
 // for the next spare line, so a repeat in the draw cannot fail a test.
@@ -70,6 +71,36 @@ const UNFINISHED = DRAWN_LINES.slice(4, 6);
 const CHECKED = DRAWN_LINES.slice(6, 8);
 const TITLE = DRAWN.title.lines[0].line;
 const [RHYME_A, RHYME_B] = DRAWN.rhyme.word_pairs[0];
+// For the reading options a grade hands the page: the first line of its own
+// draw that holds a word the dictionary lists with more than one reading,
+// that word, its place among the line's words, and its dictionary readings.
+const HEARD = (() => {
+  const wordsOf = (line) => line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || [];
+  const lines = DRAWN.heard.lines.map((d) => d.line);
+  const readings = dictionaryReadings(lines.flatMap(wordsOf));
+  for (const line of lines) {
+    const words = wordsOf(line).map((w) => w.toLowerCase());
+    const at = words.findIndex((w) => readings.get(w).length > 1);
+    if (at < 0) continue;
+    return {
+      line,
+      token: at + 1,
+      word: words[at],
+      readings: readings.get(words[at]).map((row) => {
+        const phones = row.split(' ');
+        const stress = phones.filter((ph) => /\d$/.test(ph)).map((ph) => Number(ph.slice(-1)));
+        return { phones, stress, syllables: stress.length };
+      }),
+    };
+  }
+  return assert.fail(
+    `no drawn line holds a word with two dictionary readings (corpus draw seed ${DRAWN.heard.seed})`
+  );
+})();
+console.log(
+  `chat-production reading options (corpus draw seed ${DRAWN.heard.seed}): ` +
+    JSON.stringify({ line: HEARD.line, token: HEARD.token, word: HEARD.word })
+);
 
 const nativeFetch = globalThis.fetch;
 const instructions =
@@ -2755,7 +2786,7 @@ test('durable continuation bypasses wire-size limits and admits exactly one succ
 test('a screen and a grade hand the lyrics page their options: pair verdicts and dictionary readings, bounded and by shape', async () => {
   const { _agentInternals: AI } = await import('./gemini_agent.js');
   const pairs = Array.from({ length: 70 }, (_, i) => ({
-    a: 'rain',
+    a: RHYME_A,
     b: `w${i}`,
     codes: i === 0 ? ['HOMEOTELEUTON'] : [],
     refused: i === 1,
@@ -2771,14 +2802,11 @@ test('a screen and a grade hand the lyrics page their options: pair verdicts and
     pronunciation_options: {
       items: [
         {
-          line: 'I read the letter',
-          token: 2,
-          word: 'read',
+          line: HEARD.line,
+          token: HEARD.token,
+          word: HEARD.word,
           matching_lines: [3],
-          dictionary_readings: [
-            { phones: ['R', 'IY1', 'D'], stress: [1], syllables: 1 },
-            { phones: ['R', 'EH1', 'D'], stress: [1], syllables: 1 },
-          ],
+          dictionary_readings: HEARD.readings,
           supplied_reading_requires_source: false,
         },
       ],
@@ -2792,12 +2820,11 @@ test('a screen and a grade hand the lyrics page their options: pair verdicts and
   assert.equal(row.pairs[1].refused, true);
   assert.equal(row.pairs[1].reason, 'no reading');
   assert.ok(!('extra' in row.pairs[0]) && !('coarse_relations' in row.pairs[0]));
-  assert.equal(row.pronunciation_options.items[0].word, 'read');
-  assert.deepEqual(row.pronunciation_options.items[0].dictionary_readings[1].phones, [
-    'R',
-    'EH1',
-    'D',
-  ]);
+  assert.equal(row.pronunciation_options.items[0].word, HEARD.word);
+  assert.deepEqual(
+    row.pronunciation_options.items[0].dictionary_readings[1].phones,
+    HEARD.readings[1].phones
+  );
   assert.equal(row.pronunciation_options.total, 9);
   assert.equal(row.pronunciation_options.scope, 'refused_lines');
   const bare = AI.loopFields(null);

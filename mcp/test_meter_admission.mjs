@@ -84,6 +84,27 @@ console.log(
     `${DRAWN_WORDS.indexOf(HEAD)} drawn words without them`
 );
 const PHRASE = `and the ${PAD}`;
+// The sung lines of the row-break tests are drawn the same way: lines of four
+// to ten words, made of letters, spaces and ordinary punctuation, so each is
+// one row whatever breaks it from the next. A repeated line is passed over,
+// and so is one that opens with an answer's label (`Line:`), which the answer
+// reader takes off. ROWS are two whole lines. STEPPED is a third, set as a
+// stepped line: its last two words each on a row of their own, indented.
+const ROW_DRAW = drawLines({ n: 8, tag: 'meter-admission/rows', letters: true, words: '4-10' });
+const DRAWN_ROWS = [...new Set(ROW_DRAW.lines.map((d) => d.line))].filter(
+  (line) => !/^line\s*:/i.test(line)
+);
+assert.ok(DRAWN_ROWS.length >= 3, `three drawn rows (draw seed ${ROW_DRAW.seed})`);
+const ROWS = DRAWN_ROWS.slice(0, 2);
+const STEPPED = ((words) => [
+  words.slice(0, -2).join(' '),
+  `    ${words.at(-2)}`,
+  `        ${words.at(-1)}`,
+])(DRAWN_ROWS[2].split(/\s+/));
+console.log(
+  `meter-admission rows (draw seed ${ROW_DRAW.seed}): ${JSON.stringify({ ROWS, STEPPED })}; ` +
+    `passed over ${ROW_DRAW.lines.length - DRAWN_ROWS.length} of ${ROW_DRAW.lines.length} drawn lines`
+);
 
 // ── the values and their derivation ──────────────────────────────────────
 test('the caps are the confirmed values, derived from the connector ceilings', () => {
@@ -1317,7 +1338,7 @@ test('mutant guards: check order, declared-only lines, the draft at its largest,
   // (8) Two rows at one (numbering, token) take out the FEWEST units their
   // words name: taking out more would lower the bound below what the
   // recognizer can reach.
-  const text = 'zyx and the sea';
+  const text = `zyx ${PHRASE}`;
   const units = [...text].length + 1;
   const two = lineDigitBound(text, [
     { index: 1, line: text, token: 1, numbering: 'v2', word: 'zyxzyx', phones: ['AH1'] },
@@ -1349,7 +1370,7 @@ test('pasted text breaks into rows at every line break, not only at a line feed'
   // between them became one row, and the call was refused with "each array
   // item must be exactly one lyric line; use the newline text field for
   // multiple rows" although the caller had used that field.
-  const rows = ['the rain falls on the road', 'the river overflowed'];
+  const rows = ROWS;
   for (const br of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
     const text = rows.join(br);
     assert.deepEqual(draftFromText(text), rows, JSON.stringify(br));
@@ -1386,7 +1407,7 @@ test('a break the reader splits on is a row wherever rows are counted or pasted'
       return e.cause;
     }
   };
-  const rows = ['the rain falls on the road', 'the river overflowed'];
+  const rows = ROWS;
   const atCap = Array(RAW_ROWS_CAP).fill('la');
   for (const br of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
     const said = JSON.stringify(br);
@@ -1410,7 +1431,7 @@ test('a break the reader splits on is a row wherever rows are counted or pasted'
     takeLines(pasted, 'lines', 'lines_text', { preserveStructure: true });
     assert.deepEqual(pasted.lines, rows, `recover ${said}`);
     // The stepped form keeps a row's leading spaces and breaks rows the same.
-    const stepped = ['the rain falls', '    on the road', '        tonight'];
+    const stepped = STEPPED;
     assert.deepEqual(draftFromText(stepped.join(br), 'triadic-line'), stepped, `stepped ${said}`);
     // An interview answer's lines, each measured alone.
     assert.deepEqual(
