@@ -1,8 +1,39 @@
 import nativeTest from 'node:test';
 import assert from 'node:assert/strict';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
+import { joinedLines, otherPhones } from './joined_line_fixture.mjs';
 const groupedTests = groupRegistry.createRegistrar(nativeTest, 'mcp/test_pronunciation_native.mjs');
 const test = groupedTests.test;
+
+// The lines are drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests), as joined_line_fixture.mjs says:
+// a line whose first two words are joined by a double hyphen, so its last
+// word is token n under v1 and n + 1 under v2, and a line whose last word
+// does not rhyme with it. The voices line is built from the joined pair, a
+// drawn word read two ways and a made-up word.
+const F = joinedLines({ tag: 'pronunciation-native' });
+console.log(`pronunciation native draw: ${F.draw}, passed over [${F.passedOver.join('; ')}]`);
+const [JA, JB] = F.joinWords;
+const { v1: T1, v2: T2 } = F.end;
+const endChoice = (source) => ({
+  line: F.joined,
+  token: T1,
+  word: F.end.word,
+  phones: F.end.phones,
+  basis: 'dictionary',
+  source,
+});
+const START = () => ({
+  draft: [F.joined, F.plain],
+  groups: `1.T${T1},2.end`,
+  returns: `1.T${T1},2.T${F.plainEnd.tokens}`,
+  numbering: 'v1',
+  pronunciations: [endChoice('test: chosen end word')],
+  writer: 'interview',
+  attempts: 1,
+  max_rounds: 1,
+  backtrack: 0,
+});
 
 test('native client copies an actual voices option marker and ambiguous unmarked reuse refuses', async () => {
   const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
@@ -17,7 +48,10 @@ test('native client copies an actual voices option marker and ambiguous unmarked
     transport: b,
   });
   const input = {
-    lines: ['Oh--oh (oh) read read zzqxqzz', 'I read read'],
+    lines: [
+      `${JA}--${JB} (${JB}) ${F.heteronym} ${F.heteronym} ${F.nonword}`,
+      `${F.plain.match(/[A-Za-z']+/)[0]} ${F.heteronym} ${F.heteronym}`,
+    ],
     scheme: 'AA',
     voices: true,
   };
@@ -63,29 +97,19 @@ test('native client copies an actual voices option marker and ambiguous unmarked
     assert.equal(record.measurement_status, 'refused');
     assert.equal(choice.numbering, 'v2+voices', 'client does not mutate the producer evidence');
     const legacy = {
-      lines: ['Oh--oh my love', 'I wear a glove'],
-      groups: '1.T3,2.end',
+      lines: [F.joined, F.plain],
+      groups: `1.T${T1},2.end`,
       numbering: 'v1',
-      pronunciations: [
-        {
-          line: 'Oh--oh my love',
-          token: 3,
-          word: 'love',
-          phones: ['L', 'AH1', 'V'],
-          basis: 'dictionary',
-          source: 'test: chosen love',
-          numbering: 'v1',
-        },
-      ],
+      pronunciations: [{ ...endChoice('test: chosen end word'), numbering: 'v1' }],
     };
     const migrated = parsed(await client.call('lyric_check', legacy));
     assert(migrated.pronunciations, JSON.stringify(migrated));
-    assert.equal(migrated.pronunciations[0].token, 4);
+    assert.equal(migrated.pronunciations[0].token, T2);
     assert.equal(migrated.pronunciations[0].numbering, 'v2');
-    assert.equal(migrated.numbered_mandate.groups, '1.T4,2.end');
+    assert.equal(migrated.numbered_mandate.groups, `1.T${T2},2.end`);
     assert.equal(migrated.numbered_mandate.numbering, 'v2');
-    assert(migrated.numbering_notices.some((n) => /3 -> 4/.test(n)));
-    assert.match(migrated.report, /NUMBERING: token 3 -> 4/);
+    assert(migrated.numbering_notices.some((n) => n.includes(`${T1} -> ${T2}`)));
+    assert.match(migrated.report, new RegExp(`NUMBERING: token ${T1} -> ${T2}`));
     const normalized = parsed(
       await client.call('lyric_check', {
         ...legacy,
@@ -95,30 +119,11 @@ test('native client copies an actual voices option marker and ambiguous unmarked
     );
     assert.deepEqual(normalized.pronunciations, migrated.pronunciations);
     assert.deepEqual(normalized.numbered_mandate, migrated.numbered_mandate);
-    const start = {
-      draft: ['Oh--oh my cat', 'I carry a dog'],
-      groups: '1.T3,2.end',
-      returns: '1.T3,2.T4',
-      numbering: 'v1',
-      pronunciations: [
-        {
-          line: 'Oh--oh my cat',
-          token: 3,
-          word: 'cat',
-          phones: ['K', 'AE1', 'T'],
-          basis: 'dictionary',
-          source: 'test: chosen cat',
-        },
-      ],
-      writer: 'interview',
-      attempts: 1,
-      max_rounds: 1,
-      backtrack: 0,
-    };
+    const start = START();
     assert.equal(Object.hasOwn(start.pronunciations[0], 'numbering'), false);
     const firstRun = parsed(await client.call('lyric_revise', start));
     assert.equal(firstRun.exit_code, 4, JSON.stringify(firstRun));
-    assert.equal(firstRun.pronunciations[0].token, 4);
+    assert.equal(firstRun.pronunciations[0].token, T2);
     assert.equal(firstRun.pronunciations[0].numbering, 'v2');
     const nextArgs = {
       run_id: firstRun.run_id,
@@ -128,7 +133,9 @@ test('native client copies an actual voices option marker and ambiguous unmarked
     };
     const changedPhones = await client.call('lyric_revise', {
       ...nextArgs,
-      pronunciations: [{ ...firstRun.pronunciations[0], phones: ['K', 'AH1', 'T'] }],
+      pronunciations: [
+        { ...firstRun.pronunciations[0], phones: otherPhones(firstRun.pronunciations[0].phones) },
+      ],
     });
     assert.equal(changedPhones.isError, true);
     assert.match(JSON.stringify(changedPhones), /pronunciations/);
@@ -144,7 +151,10 @@ test('native client copies an actual voices option marker and ambiguous unmarked
       true,
       'original positions with normalized marker are different'
     );
-    const changedMember = await client.call('lyric_revise', { ...nextArgs, groups: '1.T5,2.end' });
+    const changedMember = await client.call('lyric_revise', {
+      ...nextArgs,
+      groups: `1.T${T2 + 1},2.end`,
+    });
     assert.equal(changedMember.isError, true);
     assert.match(JSON.stringify(changedMember), /groups/);
     const originalAgain = parsed(
@@ -216,26 +226,7 @@ test('edit sessions accept returned numbering through the authoritative continua
     id = operation.operation_id;
     return sessions.store.get(id).response.body.result;
   };
-  const start = {
-    draft: ['Oh--oh my cat', 'I carry a dog'],
-    groups: '1.T3,2.end',
-    returns: '1.T3,2.T4',
-    numbering: 'v1',
-    pronunciations: [
-      {
-        line: 'Oh--oh my cat',
-        token: 3,
-        word: 'cat',
-        phones: ['K', 'AE1', 'T'],
-        basis: 'dictionary',
-        source: 'test: chosen cat',
-      },
-    ],
-    writer: 'interview',
-    attempts: 1,
-    max_rounds: 1,
-    backtrack: 0,
-  };
+  const start = START();
   try {
     const first = verdictOf(await revise(start));
     assert.equal(first?.exit_code, 4);
@@ -255,12 +246,14 @@ test('edit sessions accept returned numbering through the authoritative continua
     for (const changed of [
       { ...normalized, numbering: 'v1' },
       { ...normalized, groups: start.groups },
-      { ...normalized, groups: '1.T5,2.end' },
+      { ...normalized, groups: `1.T${T2 + 1},2.end` },
       {
         ...normalized,
-        pronunciations: [{ ...first.pronunciations[0], phones: ['K', 'AH1', 'T'] }],
+        pronunciations: [
+          { ...first.pronunciations[0], phones: otherPhones(first.pronunciations[0].phones) },
+        ],
       },
-      { ...normalized, draft: ['A different cat', 'I carry a dog'] },
+      { ...normalized, draft: [F.other, F.plain] },
     ]) {
       const refused = await revise(changed);
       assert.equal(refused.isError, true, JSON.stringify(refused));
