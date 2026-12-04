@@ -58,6 +58,7 @@ of sung lines; a "none" pair shares neither rhyme nor stressed vowel.
 import argparse
 import collections
 import functools
+import hashlib
 import json
 import os
 import random
@@ -156,6 +157,39 @@ def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
         out.append({"line": line, "file": name, "last_word": last,
                     "last_phones": " ".join(cmudict().get(last, ()))})
     return out
+
+
+#: CITED LINES. A test that needs one real line of the corpus, not a drawn
+#: one, names it by file, line and digest (the owner's ruling of 1 Dec
+#: 2026: real source text is cited, never quoted). `cite` reads it; it was
+#: `schema_witnesses.cite`, which re-exports it, and lives here so a test
+#: can cite without importing the witness tables.
+class CitationMoved(ValueError):
+    """A cited corpus line no longer holds the text its digest names."""
+
+
+@functools.lru_cache(maxsize=None)
+def _file_lines(path):
+    with open(os.path.join(ROOT, "corpus", path), encoding="utf-8") as f:
+        return tuple(f.read().split("\n"))
+
+
+def cite(path, line, digest):
+    """-> line `line` (counted from 1) of `corpus/<path>`, read as a sung
+    line: the spaces around it dropped, as `sung_lines` reads
+    every line. `digest` is the first ten hex digits of the sha256 of the
+    line as the file holds it (UTF-8, newline dropped). A corpus edit that
+    moves or changes the line raises `CitationMoved`, naming the file and
+    line, so no row grades text its citation does not hold."""
+    lines = _file_lines(path)
+    text = lines[line - 1] if 0 < line <= len(lines) else None
+    got = (hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+           if text is not None else "none, the file is shorter")
+    if got != digest:
+        raise CitationMoved(
+            f"corpus/{path}:{line} does not hold the cited line "
+            f"(sha256 {got}; cited {digest})")
+    return text.strip()
 
 
 def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
