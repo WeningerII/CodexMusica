@@ -3339,10 +3339,13 @@ jobs:
           # One authoritative named inventory, ordered by measured work before
           # residue dealing. Each runner owns 13–15 ordinary modules; all six
           # large modules deal their own complete section/test-ID inventories.
+          # Reader quotes took 863s after shard 1's 310s foreground work in
+          # run 47391402605. Start it on shard 4, whose foreground work took
+          # 9s in run 47395799200. Battery rounds takes its former slot.
           _coverage_pid=""
-          for f in relations_null g2p backlog_status battery_rounds coverage_queue spans reader readability \
+          for f in relations_null g2p backlog_status reader_quotes coverage_queue spans reader readability \
                screen lexicon_supplement replay_memo coverage_split structure_census grid gate_census \
-               homograph reader_quotes null_shapes mut_oracle production_revision capacity_receipt \
+               homograph battery_rounds null_shapes mut_oracle production_revision capacity_receipt \
                field_store bias_census high_report floor_window relation_index narrative mandate_relation \
                p2_full_floor writing_rhyme_bans fwer floor nucleus recover homeoteleuton audit_regressions \
                placement meter_digit_bound corpus_audit readings_seam shard song_function \
