@@ -1651,4 +1651,9 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
 
 if __name__ == "__main__":
     os.chdir(ROOT)
+    coordinate = os.environ.get("TEST_READER_QUOTES_SHARD", "").strip()
+    if coordinate:
+        sys.path.insert(0, str(ROOT.parent))
+        from scripts.run_unittest import main
+        sys.exit(main(["--module=quality.test_reader_quotes", "--shard=" + coordinate]))
     unittest.main()

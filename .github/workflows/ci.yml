@@ -3318,30 +3318,33 @@ jobs:
           fi
           echo "shard ${SUITES_SHARD:-1}/${SUITES_SHARDS:-1}:" \
                "solo='${_mine:-none}' pool=${_pool_k}/${_pool_n}"
-          # These six bijections separate the measured foreground and long
+          # These bijections separate the measured foreground and long
           # single-process sections. Balance uses all three hosted profiles:
-          # null 0, G2P 3, Reader 6, spans 7, readability 0, Screen 0.
+          # null 0, G2P 3, Reader 6, quotes 5, spans 7, readability 0, Screen 0.
           if [ "${SUITES_SHARDS:-1}" -eq 8 ]; then
             export TEST_G2P_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 3) % 8 + 1 ))/8"
             export TEST_READER_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 6) % 8 + 1 ))/8"
+            export TEST_READER_QUOTES_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 5) % 8 + 1 ))/8"
             export TEST_SPANS_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 7) % 8 + 1 ))/8"
             export TEST_READABILITY_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 0) % 8 + 1 ))/8"
             export TEST_SCREEN_SHARD="${SUITES_SHARD:-1}/8"
           elif [ "${SUITES_SHARDS:-1}" -gt 1 ]; then
             export TEST_G2P_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_READER_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
+            export TEST_READER_QUOTES_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_SPANS_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_READABILITY_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_SCREEN_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
           else
-            unset TEST_G2P_SHARD TEST_READER_SHARD TEST_SPANS_SHARD TEST_READABILITY_SHARD TEST_SCREEN_SHARD
+            unset TEST_G2P_SHARD TEST_READER_SHARD TEST_READER_QUOTES_SHARD TEST_SPANS_SHARD TEST_READABILITY_SHARD TEST_SCREEN_SHARD
           fi
           # One authoritative named inventory, ordered by measured work before
-          # residue dealing. Each runner owns 13–15 ordinary modules; all six
+          # residue dealing. Each runner owns 13–15 ordinary modules; all seven
           # large modules deal their own complete section/test-ID inventories.
-          # Reader quotes took 863s after shard 1's 310s foreground work in
-          # run 47391402605. Start it on shard 4, whose foreground work took
-          # 9s in run 47395799200. Battery rounds takes its former slot.
+          # Reader quotes still took 1109s after moving it to the short
+          # foreground shard (47399632276). Deal its existing unittest IDs
+          # across the same runners. Its first partition, with both expensive
+          # real-grade tests, goes to shard 4 with the short foreground.
           _coverage_pid=""
           for f in relations_null g2p backlog_status reader_quotes coverage_queue spans reader readability \
                screen lexicon_supplement replay_memo coverage_split structure_census grid gate_census \
@@ -3403,7 +3406,7 @@ jobs:
               # The panel deals its own sections by the same coordinate.
               # Keep its index in the list so every other suite's deal holds.
               case "$f" in
-                relations_null|g2p|spans|readability|reader|screen) ;;
+                relations_null|g2p|spans|readability|reader|reader_quotes|screen) ;;
                 *)
                   _owner=$(( (_i - 1) % _pool_n + 1 ))
                   # The named-list columns encode the measured assignment;
