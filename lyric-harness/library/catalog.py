@@ -86,7 +86,12 @@ def range_in_row(row, start, end, precision="exact"):
 def transformation_spans(row, normalized, base):
     spans = []
     original = row["source_text"]
-    for tag, a, b, c, d in difflib.SequenceMatcher(None, original, normalized, autojunk=False).get_opcodes():
+    if original == normalized:
+        # SequenceMatcher emits one equal span for identical nonempty text.
+        opcodes = [("equal", 0, len(original), 0, len(original))] if original else []
+    else:
+        opcodes = difflib.SequenceMatcher(None, original, normalized, autojunk=False).get_opcodes()
+    for tag, a, b, c, d in opcodes:
         precision = "exact" if tag == "equal" else "row" if tag == "insert" else "span"
         if tag == "insert": a, b = 0, len(original)
         source = range_in_row(row, a, b, precision)
@@ -509,9 +514,13 @@ def build_reading(rel, source_text, source_sha, unit, identity, fields, rights, 
 def validate_reading(reading, raw, coordinates=None):
     text = raw.decode("utf-8")
     coordinates = coordinates or Coordinates(text)
+    _validate_reading(reading, raw, text, sha(raw), coordinates)
+
+
+def _validate_reading(reading, raw, text, source_sha, coordinates):
     normalized = reading["normalized_text"]
     if reading["availability"] not in AVAILABILITY: raise CatalogError("availability")
-    if sha(raw) != reading["source_sha256"]: raise CatalogError("source hash")
+    if source_sha != reading["source_sha256"]: raise CatalogError("source hash")
     for row in reading["lines"]:
         a, b = row["source_cp_range"]
         if text[a:b] != row["source_text"]: raise CatalogError("source row round trip")
@@ -620,7 +629,7 @@ def build(root, output, repo_sha, registry_path=None, source_manifest=None, writ
             witness = "|".join(rights["source_locators"])
             identity = registry.resolve(rel, unit, digest_body, work_key, witness)
             reading = build_reading(rel, text, digest, unit, identity, fields, rights, language, collection, coordinates)
-            validate_reading(reading, raw, coordinates)
+            _validate_reading(reading, raw, text, digest, coordinates)
             filename = f"readings/{identity['reading_unit_id']}.json"
             write(filename, reading)
             summary = {k: reading[k] for k in ("reading_unit_id", "reading_revision", "work_id", "edition_id", "collection_ids", "title", "language", "direction", "availability", "completeness", "source_path", "source_sha256", "normalized_sha256")}

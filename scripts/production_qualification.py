@@ -104,7 +104,8 @@ def spec(component):
         # SPLIT, not `component[-1]`: that read the last CHARACTER and would
         # deal `mutation-10` as shard 0 the day this count reaches two digits.
         return ["quality/test_mutation.py",
-                f"--shard={component.split('-')[1]}/{MUTATION_SHARDS}"], 7200
+                f"--shard={component.split('-')[1]}/{MUTATION_SHARDS}",
+                "--qualification"], 7200
     # ~~`song`, `short` and `curves`~~ -- deleted 2026-11-29 with their scripts
     # (see COMPONENTS above); their budget history is in this file's git log.
     raise ValueError("Unknown qualification component")

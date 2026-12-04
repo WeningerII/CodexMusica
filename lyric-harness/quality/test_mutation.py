@@ -697,6 +697,18 @@ def test_the_reported_cause_is_the_suites_own():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def qualification_order(names):
+    """Spread the expensive oracle detectors away from the long QR suites."""
+    names = list(names)
+    # Run 47280837642: the unmutated baselines for 7 and 10 ran both
+    # test_mut_oracle and the revise/loop pair. Exchange the oracle mutations
+    # with cheap mutations on 2 and 15, leaving the partition size intact.
+    for expensive, cheap in (("M21", "M2"), ("M24", "M13")):
+        i, j = names.index(expensive), names.index(cheap)
+        names[i], names[j] = names[j], names[i]
+    return names
+
+
 def test_the_shards_partition_the_list():
     """3e. EVERY SHARD SET IS A PARTITION — nothing dropped, nothing twice.
 
@@ -713,6 +725,9 @@ def test_the_shards_partition_the_list():
     """
     print("\n3e. the shard sets partition the declared list")
     names = [m.name for m in mutate.MUTATIONS]
+    qualified = qualification_order(names)
+    check("qualification's cost ordering retains every mutation exactly once",
+          sorted(qualified) == sorted(names), str(len(qualified)))
     for n in range(1, len(names) + 1):
         union = []
         for i in range(1, n + 1):
@@ -1150,7 +1165,8 @@ class SingleInstance:
         return False
 
 
-def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
+def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
+              qualification=False):
     base = mutate._scratch_base()
     mutate.sweep_scratch(base)
     muts = [m for m in mutate.MUTATIONS if not only or m.name in set(only)]
@@ -1183,6 +1199,13 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
     lazy = mutate.LazyBaseline(tests, jobs, os.path.join(base, "baseline.json"),
                                confirm_all=confirm_all, timeout=timeout)
     needed = mutate.needed_tests(muts, tests, mode)
+    if qualification:
+        # Start the poles first. In run 47280837642 the baseline sent
+        # these long suites to workers behind short alphabetic entries.
+        # Unknown suites retain inventory order after the measured poles.
+        slowest = ("loop", "revise", "audit_regressions", "mut_oracle", "grid")
+        cost_rank = {f"quality/test_{name}.py": i for i, name in enumerate(slowest)}
+        needed.sort(key=lambda test: cost_rank.get(test, len(slowest)))
     print(f"   ... phase 1 of 2: unmutated baseline over {len(needed)} of "
           f"{len(tests)} test file(s) -- the suites these {len(muts)} "
           f"mutation(s) declare; the other {len(tests) - len(needed)} only "
@@ -1239,10 +1262,11 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
     return results, bl, survivors, problems, changed, stale_now, elapsed
 
 
-def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
+def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
+                 qualification=False):
     (results, bl, survivors, problems, changed, stale_now,
      elapsed) = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
-                          timeout)
+                          timeout, qualification)
 
     print(f"\n4. the verdict   ({elapsed:.1f}s wall clock, {mode} mode)")
 
@@ -1631,6 +1655,8 @@ def _parser():
                     help="run mutation slice I of N (1-based, round-robin "
                          "over the declared list). Full coverage takes N "
                          "runs; the verdict names the slice it asked about")
+    ap.add_argument("--qualification", action="store_true",
+                    help="use the production qualification shard ordering")
     # COMPUTE THE BASELINE AND STOP. `run_suite` baselines
     # `mutate.discover_tests()` -- the WHOLE tree, ~~98~~ 113 files (re-counted
     # 2026-09-26; 98 was the tree of the day this was written) -- whatever slice
@@ -1695,6 +1721,8 @@ if __name__ == "__main__":
                   f"I/N with N >= 1 and 1 <= I <= N")
             sys.exit(2)
         shard = (_i, _n)
+    if a.qualification and (not shard or a.static or a.baseline_only):
+        ap.error("--qualification requires an executing --shard")
 
     if a.baseline_only:
         base = mutate._scratch_base()
@@ -1770,15 +1798,19 @@ if __name__ == "__main__":
             if shard:
                 i, n = shard
                 names = [m.name for m in mutate.MUTATIONS]
+                if a.qualification:
+                    names = qualification_order(names)
                 only = names[i - 1::n]
                 print(f"\n   SHARD {i}/{n} — {len(only)} of {len(names)} "
                       f"declared mutation(s) this run, round-robin over the "
-                      f"list: {', '.join(only)}")
+                      f"{'qualification' if a.qualification else 'declared'} "
+                      f"order: {', '.join(only)}")
                 print(f"        The other {len(names) - len(only)} are NOT "
                       f"asked here and this run says nothing about them; "
                       f"shards 1..{n} together are the whole sweep.")
             test_the_run("full" if a.full else "subset", only,
-                         a.jobs, a.mutation_jobs, a.confirm_all, a.timeout)
+                         a.jobs, a.mutation_jobs, a.confirm_all, a.timeout,
+                         a.qualification)
 
     print("=" * 78)
     if FAILURES:

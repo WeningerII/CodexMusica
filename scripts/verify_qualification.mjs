@@ -19,7 +19,11 @@ export function expectedCommand(component) {
 function fullCommand(component) {
   const shard = /^mutation-(\d+)$/.exec(component);
   if (shard && Number(shard[1]) >= 1 && Number(shard[1]) <= MUTATION_SHARDS)
-    return ['quality/test_mutation.py', `--shard=${shard[1]}/${MUTATION_SHARDS}`];
+    return [
+      'quality/test_mutation.py',
+      `--shard=${shard[1]}/${MUTATION_SHARDS}`,
+      '--qualification',
+    ];
   // ~~song, short and curves~~ -- the calibration components were deleted on
   // 2026-11-29 with the comparator pin; an unknown component has no command.
   throw new Error(`Unknown qualification component: ${component}`);

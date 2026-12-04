@@ -1021,7 +1021,9 @@ jobs:
     # divides discovered unittest IDs, Node files, connector phases and recipe
     # fixtures before dealing. The verify fan-in proves the expanded inventory
     # and every successful outcome; the serial/default commands remain whole.
-    needs: [dup, gate]
+    # These shards use the checkout directly. Run them alongside gate;
+    # the verify fan-in still requires gate and every shard to pass.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     # Playwright 1.60's Chromium does not support Ubuntu 26.04, now selected
@@ -1339,12 +1341,13 @@ jobs:
       - name: Every leaf ran on exactly one shard
         run: node scripts/run_parallel.js test:ci:serial --split-tests --verify-shards="$RUNNER_TEMP/verify-records" --shards=8 --workers=4 --costs=scripts/ci_verify_costs.json
 
-      - name: All eight shards passed
+      - name: Gate and all eight shards passed
         if: ${{ !cancelled() }}
         run: |
           result="${{ needs.verify-shard.result }}"
           echo "verify shards: $result"
           [ "$result" = "success" ] || { echo "::error::verify shards reported '$result'"; exit 1; }
+          [ "${{ needs.gate.result }}" = "success" ] || { echo "::error::gate did not pass"; exit 1; }
 
   # Reproducibility + two-sided gates. Separate job so the fresh rebuild runs in
   # parallel with `verify`, and still gates the merge (runs on PRs).
@@ -1970,7 +1973,8 @@ jobs:
   # the same commit. A check that cannot fail is decoration (doctrine 48), and
   # adding one to CI makes it worse than decoration: it makes it a promise.
   record:
-    needs: [dup, gate]
+    # The measurements use the checkout directly and can overlap gate.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
@@ -2805,7 +2809,9 @@ jobs:
     # assertions; internal worker pools drain the ordinary four-wide pool first.
     # Fixed checks have their own four-worker evidence job; suites-result
     # requires both producers and every check still runs after another fails.
-    needs: [dup, gate]
+    # The pool uses the checkout directly. The suites-result fan-in still
+    # depends on gate and the evidence producer.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
