@@ -2854,9 +2854,6 @@ jobs:
     # 838s and the excess runners are idle rather than wasted work.
     strategy:
       fail-fast: false
-      # Limit the early wave to six concurrent jobs while gate and image
-      # controls make the image job ready. The same eight shards still run.
-      max-parallel: 6
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     name: suites (shard ${{ matrix.shard }}/8)
