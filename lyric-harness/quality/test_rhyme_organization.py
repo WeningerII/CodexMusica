@@ -34,10 +34,15 @@ from quality.time_layer import TimeDeclaration, analyse  # noqa: E402
 # lines). Words are judged on the dictionary (`corpus_lines.cmudict`), never
 # on the relation under test; a drawn pair passed over is printed with the
 # property of its words that passed it over. A relation holds only when it
-# holds under every reading of both words (each accent's, and a small word
-# sung weak or stressed), so a word the pair checks need is one the lexicon
-# reads one way only: one end reading, and not a small word. Those are the
-# graph's inputs, read before it runs, never its verdict.
+# holds under every reading of both words. The lexicon gives accent readings
+# per word, not per accent, so a pair that rhymes in every accent can come
+# back "cannot tell": measured on main, wait/fate, rose/blows and last/past
+# are each RHYME -1 under unanimity. That is an engine fault (the owner
+# finding "accent readings leave identity unknown"), and the pass-over below
+# routes these checks around it rather than testing it: a word the pair
+# checks need is one the lexicon reads one way only (one end reading, and
+# not a small word sung weak or stressed). Those are the graph's inputs,
+# read before it runs, never its verdict.
 @functools.lru_cache(maxsize=1)
 def _lexicon():
     return Lexicon()
@@ -84,9 +89,13 @@ def _ends_on_one_stop(word):
 def _assonance_pair(tag, n=40):
     """-> (a, b): two closed one-syllable words on the same vowel, each
     ending on one stop consonant, the two stops of the same voicing and a
-    different place: the dictionary gives them the vowel and a near ending,
-    and no rhyme. A drawn pair whose stops differ in voicing, or are the
-    same stop, is passed over."""
+    different place. That is the shape of the pair this test typed before,
+    and a safe subset of what the engine holds as assonance. The engine's
+    own boundary is wider and is not explained by the final consonants
+    alone: of the pairs measured on main it refuses kiss/sing and
+    pressed/well outright while holding others with unlike endings. A drawn
+    pair whose stops differ in voicing, or are the same stop, is passed
+    over."""
     for a, b in CL.draw_word_pairs(n, tag, "assonance", where=_ends_on_one_stop):
         ca, cb = CL.final_coda(a)[0], CL.final_coda(b)[0]
         if ca != cb and _STOP_VOICING[ca] == _STOP_VOICING[cb]:
