@@ -8,13 +8,171 @@ human- or AI-written, belongs in the engine. Until 2026-12-02 these four
 tables sat in `quality/relations.py`, which the song program loads; nothing
 the song program runs ever read them. They moved here unchanged, outside
 what `lyric_harness` can import (`quality/test_capabilities.py` section 11
-checks that). Turning their rows into lines drawn by seed from the song
-collection, or read from the corpus file and line each one cites, is later
-work.
+checks that).
+
+A ROW THAT IS A REAL LINE READS IT, NEVER QUOTES IT (2026-12-02). Each line
+a row takes from this repository's corpus is `cite(file, line, digest)`: the
+line is read from `corpus/<file>` when this module loads, and the digest
+beside the citation fails loudly if the corpus line moves or changes
+(`quality/test_capabilities.py` section 12 checks that no row quotes a
+corpus line instead). The rows still typed here are the constructed ones and
+the lines from works the corpus does not hold; drawing those by seed from
+the song collection is later work.
 
 The comments on each table are the ones it carried in `relations.py`; a
 section sign or an `M-` reference in them points where it did there.
 """
+
+import functools
+import hashlib
+import os
+import re
+
+from quality import corpus_lines as CL
+
+#: The seed every contrast word below was drawn with (`LYRIC_DRAW_SEED`,
+#: else the draw tool's default).
+SEED = CL.seed()
+
+#: Where `cite` reads: this repository's `lyric-harness/corpus/`.
+CORPUS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
+    __file__))), "corpus")
+
+
+class CitationMoved(ValueError):
+    """A cited corpus line no longer holds the text its digest names."""
+
+
+@functools.lru_cache(maxsize=None)
+def _file_lines(path):
+    with open(os.path.join(CORPUS, path), encoding="utf-8") as f:
+        return tuple(f.read().split("\n"))
+
+
+def cite(path, line, digest):
+    """-> line `line` (counted from 1) of `corpus/<path>`, read as a sung
+    line: the spaces around it dropped, as `corpus_lines.sung_lines` reads
+    every line. `digest` is the first ten hex digits of the sha256 of the
+    line as the file holds it (UTF-8, newline dropped). A corpus edit that
+    moves or changes the line raises `CitationMoved`, naming the file and
+    line, so no row grades text its citation does not hold."""
+    lines = _file_lines(path)
+    text = lines[line - 1] if 0 < line <= len(lines) else None
+    got = (hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+           if text is not None else "none, the file is shorter")
+    if got != digest:
+        raise CitationMoved(
+            f"corpus/{path}:{line} does not hold the cited line "
+            f"(sha256 {got}; cited {digest})")
+    return text.strip()
+
+
+def without_margin_number(text):
+    """-> `text` without the line number an edition prints in its margin
+    after every tenth line (`eng_british_john_keats.txt` does). The number
+    is the edition's, not the poem's; read as the line's last word, the
+    grade refuses it as a numeral."""
+    return re.sub(r"\s{2,}\d+$", "", text)
+
+
+#: A word as the draw tool counts words (`corpus_lines.words_of`).
+_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+
+@functools.lru_cache(maxsize=1)
+def _readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict` (`corpus_lines.cmudict` keeps only the first)."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           []).append(tuple(parts[1:]))
+    return out
+
+
+def _bare(phone):
+    return phone.rstrip("012")
+
+
+@functools.lru_cache(maxsize=None)
+def _sounds(word):
+    """-> ((vowels, {first sound, last sound}), ...): one per reading the
+    dictionary gives `word`, stress marks dropped."""
+    return tuple(({_bare(x) for x in q if x[-1].isdigit()},
+                  {_bare(q[0]), _bare(q[-1])})
+                 for q in _readings().get(word, ()))
+
+
+def apart(word, others):
+    """True when `word` is a plain word with ONE reading in the pronouncing
+    dictionary and shares with every word of `others`, under each reading
+    the dictionary gives that word: no vowel, no first or last sound (either
+    way round), and not its last two letters. Such a pair stands in no
+    rhyme, assonance, consonance, alliteration, reversed or spelled relation
+    at all, whichever reading a grade takes."""
+    mine = _sounds(word)
+    if not word.isalpha() or len(mine) != 1:
+        return False
+    vowels, ends = mine[0]
+    for other in others:
+        other = other.lower()
+        if word == other or word[-2:] == other[-2:]:
+            return False
+        for v, e in _sounds(other):
+            if vowels & v or ends & e:
+                return False
+    return True
+
+
+def _slot(slot):
+    """"2" -> (1, "end"); "2.head" -> (1, "head"); "2.T5" -> (1, 5)."""
+    line, _, at = slot.partition(".")
+    return int(line) - 1, ("end" if not at else "head" if at == "head"
+                           else int(at[1:]))
+
+
+def _span(text, at):
+    spans = [m.span() for m in _WORD.finditer(text)]
+    return spans[-1] if at == "end" else spans[0] if at == "head" \
+        else spans[at - 1]
+
+
+#: {tag: (drawn word, the file whose sung line ends on it)}, for the report.
+DRAWN = {}
+
+
+def drawn_contrast(tag, lines, slot, apart_from):
+    """-> `lines` with the word at `slot` replaced by a word drawn by seed
+    (`corpus_lines.draw_words`, tag `schema_witnesses/<tag>`) among the last
+    words of sung lines that are `apart` from the words at the
+    `apart_from` slots, capitalised as the word it replaces. The first
+    word drawn is the contrast: the grade must say it stands in none of the
+    schema, and a grade that says it does is a finding, never a reason to
+    draw again."""
+    others = []
+    for s in apart_from:
+        i, at = _slot(s)
+        a, b = _span(lines[i], at)
+        others.append(lines[i][a:b])
+    unread = [w for w in others if w.lower() not in _readings()]
+    if unread:
+        raise ValueError(f"{tag}: the dictionary cannot read {unread}")
+    got = CL.draw_words(1, "schema_witnesses/" + tag,
+                        where=lambda w: apart(w, others))[0]
+    DRAWN[tag] = (got["word"], got["file"])
+    i, at = _slot(slot)
+    a, b = _span(lines[i], at)
+    word = got["word"]
+    if lines[i][a].isupper():
+        word = word[0].upper() + word[1:]
+    out = list(lines)
+    out[i] = lines[i][:a] + word + lines[i][b:]
+    return tuple(out)
+
 
 #: ONE EXHIBIT AND ONE CONTRAST PER NAME, judged on the route a mandate
 #: declaring that schema takes (`Reviser.grade` on a two-line draft, one
@@ -102,11 +260,13 @@ DRAWABLE_EXHIBITS = {
         ("a year", "he feared", "1", "2")),
     # ── ENGLISH END / PAIR RHYMES (2026-09-25, `MISSING.md` M-311) ─────────
     # One contiguous block so sibling blocks merge beside it. Every EXHIBIT
-    # is a real line pair already in this repository's public-domain corpus
-    # (file:line in the comment); every CONTRAST changes the fewest words
-    # needed to remove the property the schema tests, and is constructed
+    # is a real line pair already in this repository's public-domain corpus,
+    # read by `cite` from the file and line it names; every CONTRAST changes
+    # the fewest words needed to remove the property the schema tests
     # (doctrine 94: it proves the judge can say no, never that a tradition
-    # does). A witness found by mining the corpus with the judge itself is
+    # does). Since 2026-12-02 that word is not typed: `drawn_contrast` puts
+    # in its place a word drawn by seed that is `apart` from the exhibit's
+    # other slot word. A witness found by mining the corpus with the judge itself is
     # marked INCIDENTAL where the poem's own rhyme is elsewhere — it shows
     # the judge on real text, not the poet's intent. Rows the grader gets
     # WRONG are not here (§13 would go red); they are `WITNESS_FINDINGS`.
@@ -115,34 +275,45 @@ DRAWABLE_EXHIBITS = {
         # both lines verbatim from this repository's edition, which prints
         # "two / Pennyworth": two ~ Soup, the coda S added to open UW. No
         # claim is made about which words the author meant to rhyme.
-        ("Who would not give all else for two",
-         "Pennyworth only of beautiful Soup?", "1", "2"),
-        ("Who would not give all else for two",
-         "Pennyworth only of beautiful stew?", "1", "2")),
+        (cite("song/eng_british_lewis_carroll.txt", 129, "66d5d527ca"),
+         cite("song/eng_british_lewis_carroll.txt", 130, "e14786520e"), "1", "2"),
+        (*drawn_contrast("DRAWABLE_EXHIBITS/additive rhyme", (
+            cite("song/eng_british_lewis_carroll.txt", 129, "66d5d527ca"),
+            cite("song/eng_british_lewis_carroll.txt", 130, "e14786520e")),
+            "2", ("1",)),
+         "1", "2")),
     "amphisbaenic rhyme": (
         # Lowell — eng_american_james_russell_lowell.txt:760-761; own ~
         # know is OW N ~ N OW. INCIDENTAL: the stanza rhymes own/alone.
-        ("Great feelings hath she of her own,",
-         "Which lesser souls may never know;", "1", "2"),
-        ("Great feelings hath she of her own,",
-         "Which lesser souls may never go;", "1", "2")),
+        (cite("song/eng_american_james_russell_lowell.txt", 760, "89f5d691fb"),
+         cite("song/eng_american_james_russell_lowell.txt", 761, "eebd7fe50a"),
+         "1", "2"),
+        (*drawn_contrast("DRAWABLE_EXHIBITS/amphisbaenic rhyme", (
+            cite("song/eng_american_james_russell_lowell.txt", 760, "89f5d691fb"),
+            cite("song/eng_american_james_russell_lowell.txt", 761, "eebd7fe50a")),
+            "2", ("1",)),
+         "1", "2")),
     "apocopated rhyme": (
         # Marston — eng_hbv_philip_bourke_marston.txt:34-35, the poem's
         # own word-and-its-stem echo (scheming/schemes, saying/say). The
         # first member overhangs; the contrast is the same pair reversed,
         # which is semirhyme (the subtractive row's precedent).
-        ("A little time for saying", "Words the heart breaks to say;",
+        (cite("song/eng_hbv_philip_bourke_marston.txt", 34, "bd34d23b69"),
+         cite("song/eng_hbv_philip_bourke_marston.txt", 35, "d15e2af364"),
          "1", "2"),
-        ("Words the heart breaks to say;", "A little time for saying",
+        (cite("song/eng_hbv_philip_bourke_marston.txt", 35, "d15e2af364"),
+         cite("song/eng_hbv_philip_bourke_marston.txt", 34, "bd34d23b69"),
          "1", "2")),
     "cross rhyme": (
         # Poe, "The Raven" — eng_american_edgar_allan_poe.txt:24-25: the
         # line-end December against ember, the fifth word of the next.
-        ("Ah, distinctly I remember, it was in the bleak December,",
-         "And each separate dying ember wrought its ghost upon the floor.",
+        (cite("song/eng_american_edgar_allan_poe.txt", 24, "d99a82f898"),
+         cite("song/eng_american_edgar_allan_poe.txt", 25, "8e76482dca"),
          "1", "2.T5"),
-        ("Ah, distinctly I remember, it was in the bleak December,",
-         "And each separate dying candle wrought its ghost upon the floor.",
+        (*drawn_contrast("DRAWABLE_EXHIBITS/cross rhyme", (
+            cite("song/eng_american_edgar_allan_poe.txt", 24, "d99a82f898"),
+            cite("song/eng_american_edgar_allan_poe.txt", 25, "8e76482dca")),
+            "2.T5", ("1",)),
          "1", "2.T5")),
     # `enjambed rhyme` WAS HERE on the linked-rhyme pair below and is not:
     # that pair is a linked rhyme, so it counted the schema validated on a
@@ -150,72 +321,96 @@ DRAWABLE_EXHIBITS = {
     "linked rhyme": (
         # Torry Anderson — eng_celtic_msm_rev_t_g_torry_anderson.txt:96-97,
         # lie ~ My, bound at the next line's HEAD. INCIDENTAL. `Our` was the
-        # first contrast tried and REFUSES (CMUdict: AW1 ER0 / AA1 R).
-        ("I ask no willow where I lie,", "My mourner let the mermaid be,",
+        # first contrast tried and REFUSES (CMUdict: AW1 ER0 / AA1 R), which
+        # is why `apart` keeps only words with one dictionary reading.
+        (cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 96, "7b8bb4868a"),
+         cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 97, "5933d307e3"),
          "1", "2.head"),
-        ("I ask no willow where I lie,", "No mourner let the mermaid be,",
+        (*drawn_contrast("DRAWABLE_EXHIBITS/linked rhyme", (
+            cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 96, "7b8bb4868a"),
+            cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 97, "5933d307e3")),
+            "2.head", ("1",)),
          "1", "2.head")),
     "mosaic rhyme": (
         # REPAIRED 2026-10-31 (M-311 F1, R2's ruling #637 6545559338 /
         # 6545666653), moved here from `WITNESS_FINDINGS`. Gilbert, "The
         # Pirates of Penzance" (1879), the Major-General's song: strategy ~
         # sat a gee, the second member crossing two word boundaries, held
-        # under the AH0 reading of `a`. QUOTED, not mined. The contrast is
-        # QUOTED too, not constructed: Shakespeare, Sonnet 18's couplet
+        # under the AH0 reading of `a`. Read from this repository's edition,
+        # eng_hall_ws_gilbert.txt:98-99, which prints "elementary", "gee--"
+        # and `_` around italic words; the grade reads the pair as it read
+        # the row that quoted another edition until 2026-12-02 (satisfied).
+        # Not mined. The contrast is a real couplet too, not constructed:
+        # Shakespeare, Sonnet 18's couplet
         # (`corpus/sonnets.txt` :339-340), see ~ thee, a one-word rhyme with
         # no boundary in either member. It replaced Telfer's by ~ nigh
         # (eng_celtic_msm_james_telfer.txt:58-59), whose `cauld` is not in
         # the dictionary, so that pair correctly REFUSES (doctrine 79).
-        ("In short, when I've a smattering of elemental strategy,",
-         "You'll say a better Major-General has never sat a gee.", "1", "2"),
-        ("    So long as men can breathe, or eyes can see,",
-         "    So long lives this, and this gives life to thee.", "1", "2")),
+        (cite("song/eng_hall_ws_gilbert.txt", 98, "48e021fbcd"),
+         cite("song/eng_hall_ws_gilbert.txt", 99, "5e5f6854bf"), "1", "2"),
+        (cite("sonnets.txt", 339, "376427274b"),
+         cite("sonnets.txt", 340, "c2d2f4a512"), "1", "2")),
     "reverse rhyme": (
         # Whittier, "The Ship-Builders" —
         # eng_american_john_greenleaf_whittier.txt:480-481: peel ~ peak,
         # onset and nucleus agreeing (the registry's bat/back shape).
         # INCIDENTAL across the stanza's beak/peak, peel/keel.
-        ("Of Northern ice may peel;", "The sunken rock and coral peak",
+        (cite("song/eng_american_john_greenleaf_whittier.txt", 480, "767f75a837"),
+         cite("song/eng_american_john_greenleaf_whittier.txt", 481, "4f644f613f"),
          "1", "2"),
-        ("Of Northern ice may peel;", "The sunken rock and coral reef",
+        (*drawn_contrast("DRAWABLE_EXHIBITS/reverse rhyme", (
+            cite("song/eng_american_john_greenleaf_whittier.txt", 480, "767f75a837"),
+            cite("song/eng_american_john_greenleaf_whittier.txt", 481, "4f644f613f")),
+            "2", ("1",)),
          "1", "2")),
     "syllabic rhyme": (
         # R. E. White — eng_pah_richard_edward_white.txt:106,108, the two
         # A-position line ends: beauty ~ army agree only on the final
         # unstressed IY. INCIDENTAL: the stanza's rhyme is to-day ~ bay
         # (:109,111), and beauty returns as itself (:110).
-        ("Gazed they on this scene of beauty", "As Portala and his army,",
+        (cite("song/eng_pah_richard_edward_white.txt", 106, "5a396fefcb"),
+         cite("song/eng_pah_richard_edward_white.txt", 108, "ed8a5fb3af"),
          "1", "2"),
-        ("Gazed they on this scene of beauty",
-         "As Portala and his soldiers,", "1", "2")),
+        (*drawn_contrast("DRAWABLE_EXHIBITS/syllabic rhyme", (
+            cite("song/eng_pah_richard_edward_white.txt", 106, "5a396fefcb"),
+            cite("song/eng_pah_richard_edward_white.txt", 108, "ed8a5fb3af")),
+            "2", ("1",)),
+         "1", "2")),
     # ── end of the English end / pair rhymes block ────────────────────────
     # -- REPETITION AND RHETORICAL PAIR FIGURES (M-313, 2026-09-25) --------
-    # Unlike the rows above, every line here is QUOTED from a public-domain
-    # poem, witness and contrast alike, so the exhibit is an instance of the
-    # tradition and not a constructed input (doctrine 94). The contrast is
-    # the same poem's own neighbouring line or word, chosen to stand in none
-    # of the figure at the declared slots. Sources, verbatim modern spelling:
+    # Unlike the rows above, every line here is a real line of a
+    # public-domain poem, witness and contrast alike, so the exhibit is an
+    # instance of the tradition and not a constructed input (doctrine 94).
+    # The contrast is the same poem's own neighbouring line or word, chosen
+    # to stand in none of the figure at the declared slots. Sources:
     #   anadiplosis  Keats, "Ode to a Nightingale" (1819), the seam between
-    #                stanzas 7 and 8; contrast = stanza 8, lines 1-2.
-    #   polyptoton   Shakespeare, Sonnet 142 (1609), lines 1-2, sin~sinful;
-    #                contrast = lines 1 and 3, sin~state (onset agrees, root
-    #                does not).
+    #                stanzas 7 and 8 (eng_british_john_keats.txt:274,276,
+    #                whose edition prints the line number 70 in the margin
+    #                of :274; `without_margin_number` leaves it out);
+    #                contrast = stanza 8, lines 1-2 (:276-277).
+    #   polyptoton   Shakespeare, Sonnet 142 (1609), lines 1-2, sin~sinful
+    #                (`corpus/sonnets.txt` :2435-2436); contrast = lines 1
+    #                and 3 (:2435, :2437, where this edition prints "O!"),
+    #                sin~state (onset agrees, root does not).
     #   repetition   Frost, "Stopping by Woods on a Snowy Evening" (1923,
     #                US public domain since 2019), lines 15-16; contrast =
     #                lines 14-15, keep~sleep (a rhyme, not a repetition).
+    #                The corpus does not hold this poem, so its lines are
+    #                still typed; drawing them by seed is later work.
     # `epistrophe / radif` is in `CONTEXT_CONTROLS` below and the forbidden
     # `homoioteleuton` in `WITNESS_FINDINGS` above (M-313 F8, on review);
     # M-313 says why neither can be a row here.
     "anadiplosis": (
-        ("Of perilous seas, in faery lands forlorn.",
-         "Forlorn! the very word is like a bell", "1", "2"),
-        ("Forlorn! the very word is like a bell",
-         "To toll me back from thee to my sole self!", "1", "2")),
+        (without_margin_number(
+            cite("song/eng_british_john_keats.txt", 274, "7ed5f5ed69")),
+         cite("song/eng_british_john_keats.txt", 276, "d215df7895"), "1", "2"),
+        (cite("song/eng_british_john_keats.txt", 276, "d215df7895"),
+         cite("song/eng_british_john_keats.txt", 277, "ff88e52909"), "1", "2")),
     "polyptoton": (
-        ("Love is my sin, and thy dear virtue hate,",
-         "Hate of my sin, grounded on sinful loving:", "1.T4", "2.T7"),
-        ("Love is my sin, and thy dear virtue hate,",
-         "O, but with mine compare thou thine own state,", "1.T4", "2.T9")),
+        (cite("sonnets.txt", 2435, "87ca4259ce"),
+         cite("sonnets.txt", 2436, "87d1e15680"), "1.T4", "2.T7"),
+        (cite("sonnets.txt", 2435, "87ca4259ce"),
+         cite("sonnets.txt", 2437, "fcf2802e72"), "1.T4", "2.T9")),
     "repetition": (
         ("And miles to go before I sleep,",
          "And miles to go before I sleep.", "1", "2"),
@@ -246,22 +441,26 @@ CENSUS_EXHIBITS = {
         # terza-rima link out of one tercet into the next ([VERSE 1]/[2]).
         # The contrast is the same two lines in ONE stanza: the rhyme
         # stands and the chain does not.
-        (("Thou from whose unseen presence the leaves dead",
-          "Yellow, and black, and pale, and hectic red,"),
+        ((cite("song/eng_british_percy_bysshe_shelley.txt", 2586, "1051a1da0b"),
+          cite("song/eng_british_percy_bysshe_shelley.txt", 2589, "3154d73020")),
          ("1", "2"), ("1", "2")),
-        (("Thou from whose unseen presence the leaves dead",
-          "Yellow, and black, and pale, and hectic red,"),
+        ((cite("song/eng_british_percy_bysshe_shelley.txt", 2586, "1051a1da0b"),
+          cite("song/eng_british_percy_bysshe_shelley.txt", 2589, "3154d73020")),
          ("1", "2"), ("1", "1"))),
     "monorhyme / leash": (
         # Tennyson, "The Eagle", second tercet —
         # eng_british_alfred_tennyson.txt:1234-1236: crawls/walls/falls.
-        (("The wrinkled sea beneath him crawls;",
-          "He watches from his mountain walls,",
-          "And like a thunderbolt he falls."),
+        # The contrast is the tercet with its last word drawn by seed,
+        # `apart` from crawls and walls (`drawn_contrast`, 2026-12-02).
+        ((cite("song/eng_british_alfred_tennyson.txt", 1234, "fbc829d5f6"),
+          cite("song/eng_british_alfred_tennyson.txt", 1235, "f28c4b1fcb"),
+          cite("song/eng_british_alfred_tennyson.txt", 1236, "6996edee87")),
          ("1", "2", "3"), ("a", "a", "a")),
-        (("The wrinkled sea beneath him crawls;",
-          "He watches from his mountain walls,",
-          "And like a thunderbolt he drops."),
+        (drawn_contrast("CENSUS_EXHIBITS/monorhyme / leash", (
+            cite("song/eng_british_alfred_tennyson.txt", 1234, "fbc829d5f6"),
+            cite("song/eng_british_alfred_tennyson.txt", 1235, "f28c4b1fcb"),
+            cite("song/eng_british_alfred_tennyson.txt", 1236, "6996edee87")),
+            "3", ("1", "2")),
          ("1", "2", "3"), ("a", "a", "a"))),
     # ~~"trite rhyme"~~ — its exhibit (a declared cliché pair against a
     # perfect rhyme not on the list) came out with the schema, 2026-11-22.
@@ -291,20 +490,27 @@ WITNESS_FINDINGS = {
         # There is no exhibit row: an enjambed rhyme's borrowed unit needs a
         # third member (E33) this pair model does not hold, so no real pair
         # could show it apart from linked rhyme. The second row is the
-        # constructed one-word contrast (doctrine 94), kept to show the
-        # schema CAN say no — the defect is the linked reading, not a judge
-        # that answers yes to everything.
-        (("I ask no willow where I lie,", "My mourner let the mermaid be,"),
+        # one-word contrast (doctrine 94), kept to show the schema CAN say
+        # no — the defect is the linked reading, not a judge that answers
+        # yes to everything. Since 2026-12-02 its head word is drawn by
+        # seed, `apart` from lie (`drawn_contrast`), not typed.
+        ((cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 96, "7b8bb4868a"),
+          cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 97, "5933d307e3")),
          ("1", "2"), None, False),
-        (("I ask no willow where I lie,", "No mourner let the mermaid be,"),
+        (drawn_contrast("WITNESS_FINDINGS/enjambed rhyme", (
+            cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 96, "7b8bb4868a"),
+            cite("song/eng_celtic_msm_rev_t_g_torry_anderson.txt", 97, "5933d307e3")),
+            "2.head", ("1",)),
          ("1", "2"), None, False))),
     "eye rhyme": ("M-311 F5", (
-        # Shakespeare, Sonnet 116 — corpus/sonnets.txt:1995,1997.
-        (("Admit impediments. Love is not love",
-          "Or bends with the remover to remove:"), ("1", "2"), None, True),
-        (("Admit impediments. Love is not love",
-          "Or bends with the remover to depart:"), ("1", "2"), None,
-         False))),
+        # Shakespeare, Sonnet 116 — corpus/sonnets.txt:1995,1997; the
+        # contrast's last word is drawn by seed, `apart` from love.
+        ((cite("sonnets.txt", 1995, "80ea59f7c1"),
+          cite("sonnets.txt", 1997, "46d82c6055")), ("1", "2"), None, True),
+        (drawn_contrast("WITNESS_FINDINGS/eye rhyme", (
+            cite("sonnets.txt", 1995, "80ea59f7c1"),
+            cite("sonnets.txt", 1997, "46d82c6055")), "2", ("1",)),
+         ("1", "2"), None, False))),
     "holorhyme": ("M-311 F2", (
         # The textbook oronym (E34), and a real pair that is NOT one: a
         # line and its own tail — Lear, eng_british_edward_lear.txt:37-38.
@@ -314,30 +520,38 @@ WITNESS_FINDINGS = {
         # [False, False]: the oronym still fails on where each word's own
         # reading splits its syllables (F2's word-boundary half).
         (("I scream", "ice cream"), ("1", "2"), None, True),
-        (("With a ring at the end of his nose,", "His nose,"),
+        ((cite("song/eng_british_edward_lear.txt", 37, "bec8fc2da3"),
+          cite("song/eng_british_edward_lear.txt", 38, "45343ee25c")),
          ("1", "2"), None, False))),
     "monorhyme / leash": ("M-311 F6", (
         # The Eagle's FIRST tercet (:1230-1232); hands has a second
         # CMUdict reading (HH AE1 N Z), and perfect rhyme refuses it too.
-        (("He clasps the crag with crooked hands;",
-          "Close to the sun in lonely lands,",
-          "Ringed with the azure world, he stands."),
+        ((cite("song/eng_british_alfred_tennyson.txt", 1230, "708317a525"),
+          cite("song/eng_british_alfred_tennyson.txt", 1231, "ec672cb32f"),
+          cite("song/eng_british_alfred_tennyson.txt", 1232, "85b7dccdaf")),
          ("1", "2", "3"), ("a", "a", "a"), True),)),
     "offbeat internal rhyme": ("M-311 F5", ()),
     "parechesis / general consonance": ("M-311 F4", (
         # Kingsley, "The Sands of Dee" —
         # eng_british_charles_kingsley.txt:608-609; its one-word
-        # contrast; and Browning, eng_british_robert_browning.txt:85-86.
-        (("And o'er and o'er the sand,", "And round and round the sand,"),
+        # contrast (the last word drawn by seed, `apart` from sand); and
+        # Browning, eng_british_robert_browning.txt:85-86.
+        ((cite("song/eng_british_charles_kingsley.txt", 608, "56aca588eb"),
+          cite("song/eng_british_charles_kingsley.txt", 609, "57468430d2")),
          ("1", "2"), None, True),
-        (("And o'er and o'er the sand,", "And round and round the hill,"),
+        (drawn_contrast("WITNESS_FINDINGS/parechesis", (
+            cite("song/eng_british_charles_kingsley.txt", 608, "56aca588eb"),
+            cite("song/eng_british_charles_kingsley.txt", 609, "57468430d2")),
+            "2", ("1",)),
          ("1", "2"), None, False),
-        (("Day!", "Faster and more fast,"), ("1", "2"), None, False))),
+        ((cite("song/eng_british_robert_browning.txt", 85, "bdd6a933de"),
+          cite("song/eng_british_robert_browning.txt", 86, "d70ac70842")),
+          ("1", "2"), None, False))),
     "sung-delivery rhyme": ("M-311 F5", ()),
     "transformative / bent rhyme": ("M-311 F5", ()),
     "wrenched rhyme": ("M-311 F5", ()),
     # -- HOMOIOTELEUTON (M-313 F8, 2026-09-25, on review) ------------------
-    # Every line QUOTED, as `corpus/sonnets.txt` prints it (doctrine 94).
+    # Every line read from `corpus/sonnets.txt` (doctrine 94).
     # Sonnet 87, :1500-1502: possessing~releasing share `-ing` and no stem
     # (the witness), and possessing~estimate is the quatrain's other rhyme
     # (differs in affix and in rhyme, so it proves only that the judge can
@@ -351,19 +565,19 @@ WITNESS_FINDINGS = {
     # No morphology rule or threshold moved (doctrine 58).
     "homoioteleuton": (
         "M-313 F8 (morpheme_affix AGREE passes a plain rhyme)", (
-        (("Farewell! thou art too dear for my possessing,",
-          "And like enough thou know’st thy estimate,",
-          "The charter of thy worth gives thee releasing;"),
+        ((cite("sonnets.txt", 1500, "d7a6dd96e3"),
+          cite("sonnets.txt", 1501, "52243a261a"),
+          cite("sonnets.txt", 1502, "6f17a45ec5")),
          ("1", "3"), None, True),
-        (("Farewell! thou art too dear for my possessing,",
-          "And like enough thou know’st thy estimate,"),
+        ((cite("sonnets.txt", 1500, "d7a6dd96e3"),
+          cite("sonnets.txt", 1501, "52243a261a")),
          ("1", "2"), None, False),
-        (("Thus have I had thee, as a dream doth flatter,",
-          "In sleep a king, but waking no such matter."),
+        ((cite("sonnets.txt", 1512, "59d34676e1"),
+          cite("sonnets.txt", 1513, "83940d7964")),
          ("1", "2"), None, False),
-        (("Shall I compare thee to a summer’s day?",
-          "Thou art more lovely and more temperate:",
-          "Rough winds do shake the darling buds of May,"),
+        ((cite("sonnets.txt", 327, "69245e0cf1"),
+          cite("sonnets.txt", 328, "7cc787b771"),
+          cite("sonnets.txt", 329, "f7af71d1df")),
          ("1", "3"), None, False))),
     # -- end of the M-313 block --------------------------------------------
 }
@@ -390,7 +604,9 @@ WITNESS_FINDINGS = {
 #:   * the attempt FAILS today and the census must re-derive that, not a
 #:     sentence (doctrine 48). Those rows stay `unvalidated` and
 #:     `schema_census.SEMANTIC_BLOCKERS` names why.
-#: Every line is quoted from a public-domain source, named per row.
+#: Every line is from a public-domain source named per row. The lines the
+#: corpus holds are read with `cite`; the epistrophe row's Merchant of
+#: Venice lines are not in the corpus and are still typed, for now.
 CONTEXT_CONTROLS = {
     # -- REPETITION AND RHETORICAL PAIR FIGURES (M-313, 2026-09-25) --------
     # Shakespeare, The Merchant of Venice, 5.1, Bassanio's "If you did know
@@ -404,11 +620,14 @@ CONTEXT_CONTROLS = {
     # `homoioteleuton` WAS HERE, counted validated on possessing~estimate
     # alone: a contrast that differs in affix AND rhyme cannot show the
     # rule is too generous. It is `WITNESS_FINDINGS` (M-313 F8) now.
-    # FAILING, recorded (M-313). Shakespeare, Sonnet 135 (1609), lines 1-2:
-    # `Will` the name against `Will` the desire; contrast Will~hast.
+    # FAILING, recorded (M-313). Shakespeare, Sonnet 135 (1609), lines 1-2
+    # (`corpus/sonnets.txt` :2315-2316, which prints ‘Will’ in quotation
+    # marks and "over-plus"; the grade refuses the cited lines as it refused
+    # the row typed without them until 2026-12-02): `Will` the name against
+    # `Will` the desire; contrast Will~hast.
     "antanaclasis": (
-        ("Whoever hath her wish, thou hast thy Will,",
-         "And Will to boot, and Will in overplus;"),
+        (cite("sonnets.txt", 2315, "2dd762a960"),
+         cite("sonnets.txt", 2316, "2d5b5978f0")),
         ("1.T8", "2.T2"), ("1.T6", "2.T2")),
     # STANDS since stage 4 (2026-11-16): the row is the one-word diff, so
     # the "FAILING, recorded" on the next line is history.
@@ -417,18 +636,18 @@ CONTEXT_CONTROLS = {
     # `corpus/song/eng_british_alfred_tennyson.txt`: lines 1, 2 and 6 of the
     # stanza (the lines between hold words CMUdict cannot read).
     "incremental repetition": (
-        ("Cannon to right of them,",
-         "Cannon to left of them,",
-         "Boldly they rode and well,"),
+        (cite("song/eng_british_alfred_tennyson.txt", 388, "cf67dd62d2"),
+         cite("song/eng_british_alfred_tennyson.txt", 389, "588567df77"),
+         cite("song/eng_british_alfred_tennyson.txt", 393, "0befc1ba84")),
         ("1", "2"), ("1", "3")),
     # FAILING, recorded (M-313). Payne, "My Boyhood's Home", as staged in
     # `corpus/song/eng_parlour_john_howard_payne.txt` (Beadle's Dime Song
     # Book No. 4, 1860): the chorus pointer printed `&c.`, the line it
     # points at, and a verse line it does not.
     "refrain by reference": (
-        ("My boyhood’s home! I see thy hills--",
-         "I come to thee from war’s dread school,",
-         "My boyhood’s home, &c."),
+        (cite("song/eng_parlour_john_howard_payne.txt", 37, "6f9d1dcf92"),
+         cite("song/eng_parlour_john_howard_payne.txt", 43, "faef698a36"),
+         cite("song/eng_parlour_john_howard_payne.txt", 55, "0b4f0d20c9")),
         ("1", "3"), ("2", "3")),
     # -- end of the M-313 block --------------------------------------------
     # -- THE INTERIOR SOUND SCHEMAS (M-323, witnessed 2026-10-31) ----------
@@ -439,14 +658,14 @@ CONTEXT_CONTROLS = {
     # shake~date: EY~EY from the last stress, `shake` interior; contrast
     # darling~date, AA against EY.
     "internal assonance": (
-        ("Rough winds do shake the darling buds of May,",
-         "And summer’s lease hath all too short a date:"),
+        (cite("sonnets.txt", 329, "f7af71d1df"),
+         cite("sonnets.txt", 330, "991fc44d95")),
         ("1.T4", "2.T9"), ("1.T6", "2.T9")),
     # date~hot: coda T~T, both present, `hot` interior and the vowels
     # differing (EY, AA), so it is consonance and not rhyme; contrast
     # date~Sometime, whose last stress (`time`, AY2) closes on M.
     "internal consonance": (
-        ("And summer’s lease hath all too short a date:",
-         "Sometime too hot the eye of heaven shines,"),
+        (cite("sonnets.txt", 330, "991fc44d95"),
+         cite("sonnets.txt", 331, "6534deaf01")),
         ("1.T9", "2.T3"), ("1.T9", "2.T1")),
 }
