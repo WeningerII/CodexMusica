@@ -11,10 +11,34 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from library.catalog import build, canonical, load_reading
+from quality import corpus_lines as CL
 from quality import release_assets as assets
 
 
 SOURCE_IMAGE = "ghcr.io/weningerii/codexmusica/lyrics@sha256:" + "7" * 64
+
+
+def _bodies():
+    """-> {fixture file: one drawn plain sung line for its body} (the owner's
+    ruling of 1 Dec 2026: no typed lines). The nine come from different
+    files and must differ, so each release's own files differ from the
+    other's while the shared file is byte-identical in both; a line equal to
+    one already taken is passed over and printed. The titles stay, as item
+    labels."""
+    names = [f"{release}-{kind}" for release in ("old", "current", "old-common", "current-common")
+             for kind in ("allowed", "held")] + ["shared"]
+    taken = []
+    for line in CL.lines(15, "retained_reader_catalog/bodies", CL.filter_from(plain=True)):
+        if line in taken:
+            print(f"passed over (draw seed {CL.seed()}): {line!r}: it repeats a line already taken")
+            continue
+        taken.append(line)
+        if len(taken) == len(names):
+            return dict(zip(names, taken))
+    raise CL.PoolTooSmall("retained_reader_catalog/bodies: fewer than nine different lines in fifteen")
+
+
+BODIES = _bodies()
 
 
 class RetainedReaderCatalogTests(unittest.TestCase):
@@ -38,11 +62,11 @@ class RetainedReaderCatalogTests(unittest.TestCase):
         data = root / "data"
         data.mkdir()
         (song / "eng_allowed.txt").write_text(
-            f"--- TITLE: {name} admitted witness\n{name} words remain exactly here.\n",
+            f"--- TITLE: {name} admitted witness\n{BODIES[name + '-allowed']}\n",
             encoding="utf-8",
         )
         (song / "eng_held.txt").write_text(
-            f"--- TITLE: {name} held witness\n{name} body has no admission record.\n",
+            f"--- TITLE: {name} held witness\n{BODIES[name + '-held']}\n",
             encoding="utf-8",
         )
         (data / "sources.tsv").write_text(
@@ -52,7 +76,7 @@ class RetainedReaderCatalogTests(unittest.TestCase):
         )
         if common:
             (song / "eng_common.txt").write_text(
-                "--- TITLE: Shared admitted witness\nThese same words survive both releases.\n",
+                f"--- TITLE: Shared admitted witness\n{BODIES['shared']}\n",
                 encoding="utf-8",
             )
             with (data / "sources.tsv").open("a", encoding="utf-8") as stream:
