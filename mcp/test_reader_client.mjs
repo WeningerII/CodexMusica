@@ -17,6 +17,9 @@ import {
 import { createPythonBridge } from './python_bridge.js';
 import { canonicalReaderQuery, canonicalReaderSigningInput } from './reader_protocol.js';
 import { createReaderRouter, signReaderRequest } from './reader_routes.js';
+import cutLinesHelper from '../scripts/_drawn_cut_lines.js';
+
+const { cutLines } = cutLinesHelper;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const secret = 'test-reader-private-secret-32bytes-only';
@@ -613,11 +616,14 @@ test('successful bounded leases requeue automatically until the whole traversal 
 // declaration set does (src/library/analysis.js savedInterpretation).
 test('a job queued across the word-cut release is refused, never run, never rewritten', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'reader-cut-'));
-  const line = 'Oh--oh, oh my love';
+  // `Up--up, up c d`, every word drawn (scripts/_drawn_cut_lines.js): the
+  // standalone `up` is token 2 under the earlier cut and token 3 under the
+  // current one.
+  const { OH: line, up } = cutLines('reader-client/cut-lines');
   const choice = (token) => ({
     line,
     token,
-    word: 'oh',
+    word: up,
     phones: ['AA1'],
     basis: 'declared',
     source: 'the singer',
