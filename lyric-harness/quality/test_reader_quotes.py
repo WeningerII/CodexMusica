@@ -19,6 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import lyric_harness as LH  # noqa: E402
+from quality.corpus_lines import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes.
+SONNETS_63 = cite("sonnets.txt", 63, "fc1dee0279")
+SONNETS_66 = cite("sonnets.txt", 66, "4763f17524")
+SONNETS_170 = cite("sonnets.txt", 170, "00923b6810")
+ARNOLD_3217 = cite("song/eng_british_matthew_arnold.txt", 3217, "31de3a7bdf")
+C26FC2EF_537 = cite("library/gutenberg-next-ten/1568/eng_william_ernest_henley_c26fc2ef.txt", 537, "b8da8a02a5")
 
 
 def texts(line):
@@ -40,9 +51,9 @@ def without_the_rule(fn):
     return run
 
 
-SONNET_2_L10 = "If thou couldst answer ‘This fair child of mine"
-SONNET_2_L13 = "This were to be new made when thou art old,"
-SONNET_8_L14 = "Sings this to thee: ‘Thou single wilt prove none.’"
+SONNET_2_L10 = SONNETS_63
+SONNET_2_L13 = SONNETS_66
+SONNET_8_L14 = SONNETS_170
 
 
 class TheFourSonnetPairs(unittest.TestCase):
@@ -116,7 +127,7 @@ class SourceSpans(unittest.TestCase):
     line to the token's text, and the dropped mark sits just before it."""
 
     def test_pieces_slice_the_source(self):
-        for line in [SONNET_2_L10, SONNET_8_L14, "‘Margaret! Margaret!’",
+        for line in [SONNET_2_L10, SONNET_8_L14, ARNOLD_3217,
                      "‘­This and ‛Odd and ‘Margaret’"]:
             rl = LH.reader_line(line)
             for t in rl.tokens + rl.runs:
@@ -178,9 +189,9 @@ class DeclaredPronunciations(unittest.TestCase):
         lex = LH.Lexicon(strip_parens=True, pronunciations=None, reader_scheme="v2")
         for line, token, word, bound in [
                 (SONNET_8_L14, 5, "\u2018Thou", "Thou"),
-                ("Roden, the Irishman, is \u2018sieven past,\u2019", 5, "\u2018sieven", "sieven"),
-                ("Roden, the Irishman, is \u2018sieven past,\u2019", 5, "'sieven", "sieven"),
-                ("Roden, the Irishman, is \u2018sieven past,\u2019", 5, "sieven", "sieven")]:
+                (C26FC2EF_537, 5, "\u2018sieven", "sieven"),
+                (C26FC2EF_537, 5, "'sieven", "sieven"),
+                (C26FC2EF_537, 5, "sieven", "sieven")]:
             with self.subTest(line=line, word=word):
                 got = validate_choices([self.row(line, token, word)], lex)
                 self.assertEqual([(b["token"], b["word"]) for b in got], [(token, bound)])
@@ -249,7 +260,7 @@ class DeclaredPronunciations(unittest.TestCase):
                     quoted.append((r["line"], r["word"], now[j]))
         # The one stored declaration on a quotation mark: `\u2018sieven past,\u2019`.
         self.assertEqual(sorted(set(quoted)),
-                         [("Roden, the Irishman, is \u2018sieven past,\u2019", "'sieven", "sieven")])
+                         [(C26FC2EF_537, "'sieven", "sieven")])
 
     def test_the_pinned_set_on_a_quotation_mark_rebinds_and_binds(self):
         from quality.pronunciation import numbering_of, rebind_occurrences, validate_choices

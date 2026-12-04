@@ -24,7 +24,6 @@ section sign or an `M-` reference in them points where it did there.
 """
 
 import functools
-import hashlib
 import os
 import re
 
@@ -34,37 +33,10 @@ from quality import corpus_lines as CL
 #: else the draw tool's default).
 SEED = CL.seed()
 
-#: Where `cite` reads: this repository's `lyric-harness/corpus/`.
-CORPUS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
-    __file__))), "corpus")
-
-
-class CitationMoved(ValueError):
-    """A cited corpus line no longer holds the text its digest names."""
-
-
-@functools.lru_cache(maxsize=None)
-def _file_lines(path):
-    with open(os.path.join(CORPUS, path), encoding="utf-8") as f:
-        return tuple(f.read().split("\n"))
-
-
-def cite(path, line, digest):
-    """-> line `line` (counted from 1) of `corpus/<path>`, read as a sung
-    line: the spaces around it dropped, as `corpus_lines.sung_lines` reads
-    every line. `digest` is the first ten hex digits of the sha256 of the
-    line as the file holds it (UTF-8, newline dropped). A corpus edit that
-    moves or changes the line raises `CitationMoved`, naming the file and
-    line, so no row grades text its citation does not hold."""
-    lines = _file_lines(path)
-    text = lines[line - 1] if 0 < line <= len(lines) else None
-    got = (hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
-           if text is not None else "none, the file is shorter")
-    if got != digest:
-        raise CitationMoved(
-            f"corpus/{path}:{line} does not hold the cited line "
-            f"(sha256 {got}; cited {digest})")
-    return text.strip()
+#: `cite` and `CitationMoved` live in `corpus_lines`, so a test can cite a
+#: line without importing these tables; they are re-exported here for the
+#: rows below and every existing caller.
+from quality.corpus_lines import CitationMoved, cite  # noqa: E402,F401
 
 
 def without_margin_number(text):
