@@ -20,6 +20,9 @@ const ROOT = path.join(__dirname, '..');
 const DRAW = drawnLines({ n: 6000, tag: 'lyrics-structural/lines', words: '4-4', bare: true });
 const LINES = (() => {
   const opening = (line) => wordsOf(line).slice(0, 2).join(' ');
+  // One read of the dictionary, for the second word of every drawn line.
+  const second = (line) => wordsOf(line)[1].toLowerCase();
+  const readings = dictionaryReadings([...new Set(DRAW.lines.map(second))]);
   const first = new Map();
   for (const line of DRAW.lines) {
     const earlier = first.get(opening(line));
@@ -28,7 +31,7 @@ const LINES = (() => {
       continue;
     }
     const word = wordsOf(earlier)[1];
-    const [phones] = dictionaryReadings([word.toLowerCase()]).get(word.toLowerCase()) ?? [];
+    const [phones] = readings.get(second(earlier)) ?? [];
     if (!phones) continue;
     const taken = [earlier, line];
     for (const other of DRAW.lines) {

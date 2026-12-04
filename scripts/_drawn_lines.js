@@ -8,6 +8,8 @@
 // spaces only (no mark, apostrophe or digit), so its tokens are its words as
 // written: a script can name a word by its place, set the line inside a
 // declaration, and compare what the page shows with the word itself.
+// require() of an ES module needs Node 22.12 or later, which CI's Node 22
+// is; scripts/check_lyrics_page.js loads the same module the same way.
 const { drawLines } = require('../mcp/corpus_lines.mjs');
 
 const BARE = /^[A-Za-z]+(?: [A-Za-z]+)*$/;

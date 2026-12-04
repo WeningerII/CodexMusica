@@ -293,7 +293,7 @@ test('header readings: logical chunks are joined and projection reads only what 
 });
 
 test('searchText folds as the Worker did: NFC, casefold table, whitespace collapse', () => {
-  assert.equal(searchText(`  The\u00a0${WORD.toUpperCase()}\n\tSTRASSE `), `the ${WORD} strasse`);
+  assert.equal(searchText(`  The\u00a0 ${WORD.toUpperCase()}\n\tSTRASSE `), `the ${WORD} strasse`);
   assert.equal(searchText('Straße'), 'strasse');
   assert.equal(searchText('é'), 'é');
 });
