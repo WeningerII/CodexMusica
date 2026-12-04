@@ -132,7 +132,7 @@ function check(ok, message) {
 // last word is not a plain word, or appears in any other line: the avoid row
 // names that word, so only the suggestion may hold it.
 const FIXTURE = (() => {
-  const { drawBatch } = require('../mcp/corpus_lines.mjs');
+  const { drawBatch, dictionaryReadings, anyReadingShares } = require('../mcp/corpus_lines.mjs');
   const drawn = drawBatch({
     lines: { n: 60, tag: 'check-lyrics-page/song', plain: true, words: '4-9', maxChars: 37 },
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
@@ -272,7 +272,12 @@ const FIXTURE = (() => {
     .filter((w) => w.length > 1);
   const words = [];
   const clash = (w) => [...words, ...near].find((x) => x && (x.includes(w) || w.includes(x)));
-  const wordFor = (what) => {
+  // Two unit checks find a word absent from text that quotes drawn words:
+  // `earlier` in a refusal that quotes V's echo word, and `dropped` on a card
+  // that quotes the long word and the dash-run word. So no drawn word holds
+  // either.
+  const absent = (w) => ['earlier', 'dropped'].find((x) => w.includes(x));
+  const wordFor = (what, extra = () => null) => {
     while (tokenLines.length) {
       const rest = tokenLines[0].split(/\s+/).filter(Boolean);
       while (rest.length) {
@@ -283,7 +288,9 @@ const FIXTURE = (() => {
           ? 'it is not letters only, at least 2 letters'
           : clash(w)
             ? `it shares its letters with “${clash(w)}”`
-            : null;
+            : absent(w)
+              ? `it holds “${absent(w)}”, which a check finds absent from text that quotes it`
+              : extra(w);
         if (why) {
           console.log(`fixture: passed over the word “${raw}” for ${what}: ${why} (${said})`);
           continue;
@@ -341,7 +348,13 @@ const FIXTURE = (() => {
     parts: [],
   };
   while (bounds.parts.join('').length < 45)
-    bounds.parts.push(wordFor(`the long word, drawn word ${bounds.parts.length + 1}`));
+    bounds.parts.push(
+      wordFor(`the long word, drawn word ${bounds.parts.length + 1}`, (w) =>
+        absent(bounds.parts.join('') + w)
+          ? `run on after the words before it, it makes “${absent(bounds.parts.join('') + w)}”, which a check finds absent from text that quotes it`
+          : null
+      )
+    );
   bounds.long = bounds.parts.join('');
   // The sung-asides unit's lines. `A--a, (h) a b c` is the dash-run line
   // with an aside after its comma, so whether asides are sung moves its
@@ -389,6 +402,168 @@ const FIXTURE = (() => {
   f.bounds = bounds;
   f.voiced = voiced;
   f.pair = pair;
+  // Units T2, E and O send their lines to the harness, which reads a word
+  // only when its lexicon does: a word it cannot read gives no syllables
+  // (`word_syllable_map` in `lyric-harness/lyric_harness.py`), so a return
+  // placed there moves to a neighbouring word or is not there at all, and a
+  // check over the line reports it unread. Their lines are drawn when one of
+  // them first asks, after every word above, so nothing above moves, and a
+  // word they place a return at, or T2's every word, is passed over unless
+  // the harness's lexicon reads it with a stressed syllable. One call to the
+  // harness asks that of every word left.
+  let harnessed = null;
+  f.forHarness = () => {
+    if (harnessed) return harnessed;
+    // T2's line ends: pairs of last words of sung lines, judged on the
+    // dictionary (`draw_word_pairs` in `lyric-harness/quality/corpus_lines.py`),
+    // one kind that rhymes and one that shares neither its rhyme nor its
+    // stressed vowel. Each draw keeps its own seed and tag, so drawing them
+    // here moves no other draw.
+    const ends = drawBatch({
+      rhymes: {
+        n: 12,
+        tag: 'check-lyrics-page/t2-rhyme',
+        wordPairs: 'rhyme',
+        spread: true,
+        unlikeSpelling: true,
+      },
+      apart: { n: 24, tag: 'check-lyrics-page/t2-apart', wordPairs: 'none' },
+    });
+    const endsSaid = `draw seed=${ends.rhymes.seed} tags=${ends.rhymes.tag},${ends.apart.tag}`;
+    const left = [
+      ...new Set(
+        [
+          ...tokenLines.join(' ').split(/\s+/),
+          ...ends.rhymes.word_pairs.flat(),
+          ...ends.apart.word_pairs.flat(),
+        ]
+          .map((r) => r.toLowerCase().replace(/^[,.;:!?]+|[,.;:!?]+$/g, ''))
+          .filter((w) => /^[a-z]{2,}$/.test(w))
+      ),
+    ];
+    const py = `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'lyric-harness'))})
+import lyric_harness as LH
+lex = LH.Lexicon(reader_scheme="v2")
+def stressed(w):
+    phones, oov = lex.transcribe_word(w)
+    return not oov and any(p[-1] in "12" for p in phones)
+print(json.dumps([w for w in json.loads(sys.stdin.read()) if stressed(w)]))`;
+    const read = new Set(
+      JSON.parse(execFileSync('python3', ['-c', py], { input: JSON.stringify(left) }).toString())
+    );
+    const stressed = (w) =>
+      read.has(w) ? null : "the harness's lexicon reads no stressed syllable in it";
+    // `A--a, a b c`, as the cut probe: E places a return at line 1's first
+    // word, `A`, and O at its last, `c`.
+    const d = { a: wordFor("E and O's dash-run word", stressed) };
+    d.b = wordFor("word 4 of E and O's dash-run line");
+    d.c = wordFor("the last word of E and O's dash-run line", stressed);
+    d.line = `${cap(d.a)}--${d.a}, ${d.a} ${d.b} ${d.c}`;
+    // A 9-word line, whose last word E places a return at, and a 5-word
+    // line, whose first word E and O place one at.
+    const nine = { w: [] };
+    while (nine.w.length < 8)
+      nine.w.push(wordFor(`E and O's nine-word line, drawn word ${nine.w.length + 1}`));
+    nine.w.push(wordFor("the last word of E and O's nine-word line", stressed));
+    nine.line = nine.w.join(' ');
+    const five = { w: [wordFor("the first word of E and O's five-word line", stressed)] };
+    while (five.w.length < 5)
+      five.w.push(wordFor(`E and O's five-word line, drawn word ${five.w.length + 1}`));
+    five.line = five.w.join(' ');
+    // O's last line, `a c b`: its word 2 is the dash-run line's last word, so
+    // a placed return from that word on line 1 to word 2 of this line names
+    // one word in both.
+    const back = shaped(
+      2,
+      "the line that returns E and O's dash-run line's last word",
+      ([a, b]) => `${cap(a)} ${d.c} ${b}`
+    );
+    for (const [line, parts] of [
+      [d.line, [d.a, d.a, d.a, d.b, d.c]],
+      [nine.line, nine.w],
+      [five.line, five.w],
+      [back.line, [back.w[0], d.c, back.w[1]]],
+    ])
+      if (letters(line) !== letters(parts.join('')))
+        throw new Error(`fixture: the probe “${line}” holds a letter no drawn word gave it`);
+    console.log(
+      `fixture: E and O's lines are “${d.line}”, “${nine.line}”, “${five.line}” and “${back.line}” (${said})`
+    );
+    // T2's lines, `n a b c x` over `n e f y`: two lines that open on one word,
+    // of 5 words and of 4. In `same` the last words share no rhyme under any
+    // reading of either, since a check holds a rhyme under any one reading;
+    // `heads` is `same` with another first word on line 2; in `twin` the last
+    // words rhyme.
+    const readings = dictionaryReadings(
+      [...ends.rhymes.word_pairs, ...ends.apart.word_pairs].flat()
+    );
+    // A pair drawn to share no rhyme is passed over when some reading of each
+    // shares the vowel of its last stress, or its last vowel and what follows
+    // it, stress set aside: the draw judges each word's first reading only, a
+    // check holds a relation under any one reading, and the comparator may
+    // promote a word's last unstressed syllable and hear a rhyme there (its
+    // `final_promotion`, a PROMOTED_RHYME).
+    const lastStressed = (phones) =>
+      (phones.split(' ').findLast((x) => /[12]$/.test(x)) || '').replace(/\d/g, '');
+    const lastRime = (phones) => {
+      const ph = phones.split(' ');
+      const at = ph.findLastIndex((x) => /\d$/.test(x));
+      return ph.slice(Math.max(at, 0)).join(' ').replace(/\d/g, '');
+    };
+    const pairFor = (pairs, what, extra = () => null) => {
+      while (pairs.length) {
+        const [x, y] = pairs.shift().map((w) => w.toLowerCase());
+        const why =
+          [x, y]
+            .map((w) =>
+              !/^[a-z]{2,}$/.test(w)
+                ? `“${w}” is not letters only, at least 2 letters`
+                : clash(w)
+                  ? `“${w}” shares its letters with “${clash(w)}”`
+                  : absent(w)
+                    ? `“${w}” holds “${absent(w)}”, which a check finds absent from text that quotes it`
+                    : stressed(w) && `“${w}”: ${stressed(w)}`
+            )
+            .find(Boolean) ||
+          (x.includes(y) || y.includes(x) ? 'its two words share their letters' : null) ||
+          extra(x, y);
+        if (why) {
+          console.log(
+            `fixture: passed over the pair “${x}”, “${y}” for ${what}: ${why} (${endsSaid})`
+          );
+          continue;
+        }
+        words.push(x, y);
+        return [x, y];
+      }
+      throw new Error(`fixture: the draw ran out of pairs for ${what} (${endsSaid})`);
+    };
+    const line = (what, n) =>
+      Array.from({ length: n }, (_, k) => wordFor(`${what}, drawn word ${k + 1}`, stressed));
+    const t2 = { n: wordFor("T2's shared first word", stressed) };
+    const [sa, sb] = [line("T2's first line", 3), line("T2's second line", 2)];
+    const [x, y] = pairFor(ends.apart.word_pairs, "T2's last words that do not rhyme", (a, b) =>
+      [lastStressed, lastRime].some((key) => anyReadingShares(readings, a, b, key))
+        ? 'some reading of each shares the vowel of its last stress, or its last vowel and what follows it'
+        : null
+    );
+    t2.same = { one: [t2.n, ...sa, x].join(' '), two: [t2.n, ...sb, y].join(' ') };
+    t2.heads = {
+      one: t2.same.one,
+      two: [wordFor("T2's other first word", stressed), ...sb, y].join(' '),
+    };
+    t2.w = wordFor("T2's shared first word over a rhyme", stressed);
+    const [ra, rb] = [line("T2's first rhyming line", 3), line("T2's second rhyming line", 2)];
+    const [p, q] = pairFor(ends.rhymes.word_pairs, "T2's rhyming last words");
+    t2.twin = { one: [t2.w, ...ra, p].join(' '), two: [t2.w, ...rb, q].join(' ') };
+    console.log(
+      `fixture: T2's lines are “${t2.same.one}” over “${t2.same.two}”, “${t2.heads.two}”, and “${t2.twin.one}” over “${t2.twin.two}” (${said}; ${endsSaid})`
+    );
+    harnessed = { dash: d, nine, five, back, t2 };
+    return harnessed;
+  };
   console.log(`fixture: the cut probes are “${dash.line}” and “${stretch.line}” (${said})`);
   console.log(
     `fixture: the link probes are ${Object.values(links)
@@ -569,15 +744,15 @@ print(json.dumps({
     return null;
   }
 }
-const UNIT_OH = 'Oh--oh, oh my love'; // its cut changes: `oh` is word 2, then 3
-const UNIT_DOVE = 'You are the one I dream of my dove';
-const UNIT_PLAIN = 'we sing it plain tonight';
 function unitEndIdentity() {
   stage = 'E. N.end vs bare N; returns classes';
   const { run, draft } = lyricsUnitContext();
-  const OH = UNIT_OH,
-    DOVE = UNIT_DOVE,
-    PLAIN = UNIT_PLAIN;
+  // The dash-run line, whose cut changes (word 2 is the `a` inside `A--a`,
+  // then the lone `a`), and lines of 9 and 5 words (FIXTURE.forHarness).
+  const { dash, nine, five } = FIXTURE.forHarness();
+  const OH = dash.line,
+    DOVE = nine.line,
+    PLAIN = five.line;
   const LINES = [OH, DOVE, PLAIN, DOVE, PLAIN, DOVE, PLAIN, DOVE];
   const song = `[VERSE]\n${LINES.slice(0, 4).join('\n')}\n\n[CHORUS]\n${LINES.slice(4).join('\n')}`;
   // A row's members as written, page notes and the cut mark set aside.
@@ -665,7 +840,11 @@ function unitEndIdentity() {
         h.placed.map((p) => p[0]),
         ['NOT_RETURNED_AT', 'NOT_RETURNED_AT']
       ) &&
-      h.placed.some((p) => /L1\.head='Oh', L7\.head='we'/.test(p[1])) &&
+      h.placed.some((p) =>
+        p[1].includes(
+          `L1.head='${OH.slice(0, OH.indexOf('--'))}', L7.head='${PLAIN.split(' ')[0]}'`
+        )
+      ) &&
       !h.placed.some((p) => /\.end=/.test(p[1])),
     `the harness read other returns from the payload: ${JSON.stringify(h)}`
   );
@@ -789,8 +968,8 @@ function unitEndIdentity() {
 // BB8 66cef416 (25/25 divergences) and 3PO #519 6166169619: the rhymes and
 // repeats forms wrote an UNMARKED row back marked `— cut v2` without reading
 // it under the unmarked-row policy, so `[SETUP — rhyme groups — 1.T4,8]` on
-// `Oh--oh, oh my love` sent `1.T4` (`my`) when a form came first and `1.T5`
-// (`love`) when a send came first, and a placed return's verdict flipped. A
+// a dash-run line `A--a, a b c` sent `1.T4` (`b`) when a form came first and
+// `1.T5` (`c`) when a send came first, and a placed return's verdict flipped. A
 // form writer now applies the policy (rebind by span or block, exactly as
 // the boundary does) before it marks; the typing refresh still never
 // rewrites the draft. Every writer, both row types: the same final text and
@@ -800,10 +979,12 @@ function unitEndIdentity() {
 function unitFormOrder() {
   stage = 'O. form writers vs send order';
   const { run, draft, toasts, app } = lyricsUnitContext();
-  const OH = UNIT_OH,
-    DOVE = UNIT_DOVE,
-    PLAIN = UNIT_PLAIN;
-  const LOVE = 'And love above';
+  const { dash, nine, five, back } = FIXTURE.forHarness();
+  const OH = dash.line,
+    DOVE = nine.line,
+    PLAIN = five.line;
+  const LOVE = back.line; // word 2 is the dash-run line's last word
+  const end = dash.c;
   const LINES = [OH, DOVE, PLAIN, DOVE, PLAIN, DOVE, PLAIN, LOVE];
   const song = `[VERSE]\n${LINES.slice(0, 4).join('\n')}\n\n[CHORUS]\n${LINES.slice(4).join('\n')}`;
   const writers = {
@@ -873,14 +1054,17 @@ function unitFormOrder() {
         'lyMemberWord(lyParse(__t), lyParseGroups(lyDeclarationsOf(lyParse(__t))[__f]).flat().find((m) => m.line === 1 && /^T/.test(m.place)))',
         { __t: a.text, __f: key === 'returns' ? 'returns' : 'groups' }
       );
-      check(word === 'love', `${key} · ${name}: the form-first binding is “${word}”, not “love”`);
+      check(word === end, `${key} · ${name}: the form-first binding is “${word}”, not “${end}”`);
       check(
-        /renumbered/.test(formMessage) && !!card && /“love”, line 1: word 4 → 5/.test(card.text),
+        /renumbered/.test(formMessage) &&
+          !!card &&
+          card.text.includes(`“${end}”, line 1: word 4 → 5`),
         `${key} · ${name}: the form renumbered without notice: ${formMessage} | ${card && card.text}`
       );
       if (key === 'returns' && name === 'declare a placed return') {
         // The placed return's verdict, from the harness on the payload:
-        // `love` on line 1 against `love` on line 8, clean in both orders.
+        // line 1's last word against the same word on line 8, clean in both
+        // orders.
         const ha = harnessReturns(LINES, a.wire),
           hb = harnessReturns(LINES, b.wire);
         check(
@@ -1230,7 +1414,7 @@ function unitTypeMenu() {
   // A legacy row's migration moves the link and its type together (3PO,
   // #629): the unmarked `1.T4` is rebound under the current cut, and the type
   // keyed to it follows, so the declarations still carry it.
-  const legacy = `[SETUP — rhyme groups — 1.T4,2]\n[SETUP — group types — 1.T4,2=${perfect}]\n\n[VERSE — 2 lines]\nOh--oh, oh my love\nyou were above`;
+  const legacy = `[SETUP — rhyme groups — 1.T4,2]\n[SETUP — group types — 1.T4,2=${perfect}]\n\n[VERSE — 2 lines]\n${FIXTURE.cut.dash.line}\n${FIXTURE.voiced.mate.line}`;
   draft.value = legacy;
   run("lyEnsureTokenScheme('page')");
   const moved = run('lySetupOf(lyParse(__t), "rhyme groups")[0].value', { __t: draft.value });
@@ -1340,6 +1524,7 @@ function unitTypeEndToEnd() {
   });
   const index = (name) => Array.from(run('LY_TYPES.find((t) => t[1] === __n)', { __n: name }))[0];
   const [anaphora, perfect] = [index('anaphora'), index('perfect rhyme')];
+  const { same, heads: differ, twin } = FIXTURE.forHarness().t2;
   // A registry index the menu leaves out is one the planner refuses.
   const listed = new Set(Array.from(run('LY_TYPES.map((t) => t[0])')));
   let unlisted = 0;
@@ -1362,21 +1547,9 @@ function unitTypeEndToEnd() {
     return { saved, context };
   };
   const cases = [
-    [
-      'first words agree, under a first-word type',
-      ['never say the word aloud', 'never leave the room'],
-      anaphora,
-    ],
-    [
-      'the same lines, under a last-word type',
-      ['never say the word aloud', 'never leave the room'],
-      perfect,
-    ],
-    [
-      'first words differ, under the first-word type',
-      ['never say the word aloud', 'always leave the room'],
-      anaphora,
-    ],
+    ['first words agree, under a first-word type', [same.one, same.two], anaphora],
+    ['the same lines, under a last-word type', [same.one, same.two], perfect],
+    ['first words differ, under the first-word type', [differ.one, differ.two], anaphora],
   ].map(([what, lines, type]) => ({ what, type, ...picked(lines, type) }));
   for (const c of cases) {
     check(
@@ -1402,7 +1575,7 @@ function unitTypeEndToEnd() {
   const repeated = [
     [
       'two links on the same lines, each with its own type',
-      `[SETUP — rhyme groups — 1,2;1,2]\n[SETUP — group types — 1,2=${anaphora};1,2#2=${perfect}]\n\n[VERSE — 2 lines]\nwe walked along the road all day\nwe sang the songs along the way`,
+      `[SETUP — rhyme groups — 1,2;1,2]\n[SETUP — group types — 1,2=${anaphora};1,2#2=${perfect}]\n\n[VERSE — 2 lines]\n${twin.one}\n${twin.two}`,
       [
         { group: 1, type: anaphora },
         { group: 2, type: perfect },
@@ -1410,7 +1583,7 @@ function unitTypeEndToEnd() {
     ],
     [
       "a type on a repeated link's second occurrence",
-      `[SETUP — rhyme groups — 1,2;1,2;3,4]\n[SETUP — group types — 1,2#2=${anaphora}]\n\n[VERSE — 4 lines]\nnever say the word aloud\nnever leave the room\nthe cat\nthe hat`,
+      `[SETUP — rhyme groups — 1,2;1,2;3,4]\n[SETUP — group types — 1,2#2=${anaphora}]\n\n[VERSE — 4 lines]\n${same.one}\n${same.two}\n${twin.one}\n${twin.two}`,
       [{ group: 2, type: anaphora }],
     ],
   ].map(([what, text, sent]) => ({
@@ -1449,7 +1622,7 @@ function unitTypeEndToEnd() {
     ...['1;2,3', '1,1;2,3'].map((groups) => ({
       tool: 'lyric_check',
       args: {
-        lines: ['never say the word aloud', 'never leave the room', 'the cat'],
+        lines: [same.one, same.two, twin.one],
         groups,
         group_types: [{ group: 1, type: anaphora }],
       },
@@ -1538,10 +1711,7 @@ process.exit(0);`,
   // connector publishes no per-group relation field) refuses it alike under
   // the group's letter and its number, never keeping one in silence.
   const parityDraft = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 't2-')), 'd.txt');
-  fs.writeFileSync(
-    parityDraft,
-    'never say the word aloud\nnever leave the room\nthe cat\nthe hat\n'
-  );
+  fs.writeFileSync(parityDraft, `${same.one}\n${same.two}\n${twin.one}\n${twin.two}\n`);
   const parity = ['A', '1'].map((key) => {
     try {
       execFileSync(
