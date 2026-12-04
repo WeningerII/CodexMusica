@@ -1647,7 +1647,10 @@ test('a call refused in a new-song session names the call its gate admits', asyn
 // characters; their client delivered none of them. Real sessions over the
 // first seeds, undeclared so the planner draws the length. Each seed is a new
 // song, whose sweep chooses a catalog setting at random (#902), and a job
-// saved with the native default form, whose plans reach the longest lengths.
+// saved with the native default form. Two seeds of each: every check below
+// reads one plan at a time, and the length is met by the settings named next,
+// not by more seeds (2026-12-04: six seeds of each spent 18 of this test's
+// 39 s, and with them the census file ran out its 120 s limit in CI).
 // One more new song names, by property, the automatic draw's setting with the
 // longest verified contract that plans: its plan's request is the longest a
 // new song's plan carries, so the bound is met there on every run.
@@ -1775,7 +1778,7 @@ test(
       );
       jobs.push([brief.seed, named(brief)]);
     }
-    for (let seed = 1; seed <= 6; seed++) jobs.push([seed, newSong], [seed, savedJob]);
+    for (let seed = 1; seed <= 2; seed++) jobs.push([seed, newSong], [seed, savedJob]);
     for (const [seed, open] of jobs) {
       const plan = await settled(
         await send(client, 'lyric_plan', { session_id: await open(seed), seed })
