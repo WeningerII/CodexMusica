@@ -23,6 +23,14 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 import lyric_harness  # noqa: E402,F401
 from quality import phonology as PH  # noqa: E402
 from quality import relations as R  # noqa: E402
+from quality.corpus_lines import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes.
+KINGSLEY_608 = cite("song/eng_british_charles_kingsley.txt", 608, "56aca588eb")
+KINGSLEY_609 = cite("song/eng_british_charles_kingsley.txt", 609, "57468430d2")
 
 FAILURES = []
 PAR = R.REGISTRY["parechesis / general consonance"]
@@ -45,7 +53,7 @@ def grade(a, b):
 
 
 def test_symmetric_unknown():
-    kingsley = ("And o'er and o'er the sand,", "And round and round the sand,")
+    kingsley = (KINGSLEY_608, KINGSLEY_609)
     check("the unread word in member 1 refuses (was True)",
           grade(*kingsley) is None)
     check("and in member 2, as before",
@@ -55,7 +63,7 @@ def test_symmetric_unknown():
 
 
 def test_span_reader():
-    st = R.build_stream(["And o'er and o'er the sand,"], PH.get("eng"),
+    st = R.build_stream([KINGSLEY_608], PH.get("eng"),
                         declaration={"language": "eng"})
     whole = next(R.enumerate_spans(R.WHOLE_LINE, st))
     check("a whole-line member over an unread word has no sequence",
