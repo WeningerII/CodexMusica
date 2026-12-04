@@ -7,6 +7,16 @@ const { spawnSync } = require('node:child_process');
 const { webcrypto } = require('node:crypto');
 const api = require('../src/library-import.js');
 const { cutLines } = require('./_drawn_cut_lines');
+const { drawnLines } = require('./_drawn_lines');
+
+// The imported reading's two lines, and the line an edit puts in place of the
+// first, drawn by seed from the song collection.
+const DRAW = drawnLines({ tag: 'library-import/reading', n: 12, words: '3-6' });
+assert.ok(
+  DRAW.lines.length >= 3,
+  `three drawn lines (corpus draw seed ${DRAW.seed}, tag library-import/reading)`
+);
+const [FIRST, SECOND, EDITED] = DRAW.lines;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 async function envelope(overrides = {}) {
@@ -17,7 +27,7 @@ async function envelope(overrides = {}) {
     draftId: 'draft:imported',
     createdAt: '2026-10-08T00:00:00Z',
     payload: {
-      text: 'The evening wind\nReturns the song',
+      text: `${FIRST}\n${SECOND}`,
       title: 'Test reading',
       language: 'eng',
       scope: 'whole',
@@ -29,7 +39,7 @@ async function envelope(overrides = {}) {
         revisionId: 'revision:one',
         rights: { attribution: 'Source credit', notices: ['First notice', 'Second notice'] },
       },
-      lineage: [{ row: 1, sourceLine: 12, sourceStart: 100, sourceEnd: 116 }],
+      lineage: [{ row: 1, sourceLine: 12, sourceStart: 100, sourceEnd: 100 + FIRST.length }],
       declarations: [],
     },
     ...overrides,
@@ -424,7 +434,7 @@ test('working-copy download binds the complete text and mandatory credits in one
   original.meta.libraryOrigin.provenance.rights.longNotice = 'Source attribution '.repeat(20000);
   original.meta.libraryOrigin.declarations = [{ type: 'meter', line: 1, value: '7/8' }];
   original.meta.libraryOrigin.adapted = true;
-  const edited = 'An edited opening\nReturns the song';
+  const edited = `${EDITED}\n${SECOND}`;
   const bundle = await api.makeWorkingCopyEnvelope(edited, original.meta, webcrypto);
   assert.equal(bundle.payload.text, edited);
   assert.equal(
