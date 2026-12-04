@@ -40,14 +40,27 @@ import { drawBatch } from './corpus_lines.mjs';
 // is asked only whether it takes the chat's arguments; so the text is opaque.
 const DRAWN = drawBatch({
   lines: { n: 8, tag: 'chat-production/lines', plain: true, words: '3-8', maxChars: 40 },
+  spare: { n: 4, tag: 'chat-production/spare-lines', plain: true, words: '3-8', maxChars: 40 },
   title: { n: 1, tag: 'chat-production/title', plain: true, words: '2-4', maxChars: 24 },
   rhyme: { n: 1, tag: 'chat-production/rhyme', wordPairs: 'rhyme' },
 });
-const DRAWN_LINES = DRAWN.lines.lines.map((d) => d.line);
+// A drawn line that repeats one already taken is passed over, and printed,
+// for the next spare line, so a repeat in the draw cannot fail a test.
+const DRAWN_LINES = [];
+for (const { line } of [...DRAWN.lines.lines, ...DRAWN.spare.lines]) {
+  if (DRAWN_LINES.length === 8) break;
+  if (DRAWN_LINES.includes(line)) {
+    console.log(
+      `passed over the drawn line ${JSON.stringify(line)}: it repeats one taken (corpus draw seed ${DRAWN.lines.seed})`
+    );
+    continue;
+  }
+  DRAWN_LINES.push(line);
+}
 assert.equal(
-  new Set(DRAWN_LINES).size,
+  DRAWN_LINES.length,
   8,
-  `eight distinct drawn lines (corpus draw seed ${DRAWN.lines.seed})`
+  `the draw ran out of distinct lines (corpus draw seed ${DRAWN.lines.seed})`
 );
 // The two-line song the page and the runs carry, its title, a certified
 // draft, an unfinished one, and the lines the real server is sent.
