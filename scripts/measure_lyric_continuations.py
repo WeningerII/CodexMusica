@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """M-170: serial cold/warm continuations through the shipped worker handler.
 
-The plan fixture's draft and answers are sung lines drawn by seed from the
-song collection (quality/corpus_lines.py; LYRIC_DRAW_SEED, printed and
-recorded), not typed text (the owner's rule, 1 Dec 2026); the density
-fixture's typed pair waits on test_replay_memo's conversion (see below).
-quality/fold_series.py renders each pending question's answer. No model
-calls, thresholds or grading predicates are replaced. --components times coarse
+The plan fixture's draft and answers, and the density fixture's pairs and
+answers, are sung lines drawn by seed from the song collection
+(quality/corpus_lines.py; LYRIC_DRAW_SEED, printed and recorded as `draw`),
+not typed text (the owner's rule, 1 Dec 2026). quality/fold_series.py renders
+each pending question's answer. No model calls, thresholds or grading
+predicates are replaced. --components times coarse
 boundaries with nested wall/CPU clocks, not cProfile's per-call hooks. Inclusive
 rows overlap; exclusive rows partition ONLY the instrumented region. Run an
 untimed arm on the identical fixture before interpreting these diagnostics.
@@ -191,6 +191,104 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+#: Candidate pairs the density fixture draws for each pair it keeps; the
+#: draw refuses when the engine accepts too few of them.
+CANDIDATES_PER_PAIR = 8
+
+#: The density fixture's draw tag.
+DENSITY_TAG = 'measure_lyric_continuations/density'
+
+
+def engine_accepts(broken, first, second):
+    """-> (accepted, reasons): whether the engine's own `verify`, answering
+    the BROKEN line with FIRST on a draft of the pair alone (the broken line,
+    then SECOND) under the fixture's mandate, both ACCEPTS the answer and
+    judges the repaired pair in full (its coverage after is certified).
+    Acceptance alone is the verdict a run reaches when it is given that
+    answer; the run then finishes only if nothing is left unjudged. Found
+    2026-12-02: draw seed 7 drew a partner line held in parentheses, whose
+    end the engine could not read, so `verify` accepted the answer, the pair
+    stayed unjudged, and the run asked about the partner next. Raises when
+    `verify` does not verify, so a refusal is never read as a rejection.
+
+    `verify` runs with the persistent field cache off (`LYRIC_FIELD_STORE=0`;
+    `quality/field_store.py`), which the measured worker shares on disk: a
+    pre-run that wrote the fixture's own fields there would warm the calls
+    this tool times. The process memos die with the `verify` process."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        before, after = Path(tmp) / 'before.txt', Path(tmp) / 'after.txt'
+        before.write_text(f'{broken}\n{second}\n', encoding='utf-8')
+        after.write_text(f'{first}\n{second}\n', encoding='utf-8')
+        p = subprocess.run([sys.executable, str(HARN / 'lyric_harness.py'), 'verify',
+                            str(before), str(after), '--groups=1,2',
+                            '--relation=class:ASSONANCE', '1'],
+                           cwd=HARN, capture_output=True, text=True, timeout=600,
+                           env={**os.environ, 'LYRIC_FIELD_STORE': '0'})
+    rows = [line.split(': ', 1)[1] for line in p.stdout.splitlines()
+            if line.startswith('  lyric result: ')]
+    result = json.loads(rows[0]) if p.returncode == 0 and len(rows) == 1 else {}
+    if result.get('status') != 'verified':
+        raise ValueError(f'verify did not verify (rc {p.returncode}): '
+                         + (p.stdout + p.stderr)[-600:])
+    coverage = result.get('coverage') or {}
+    if result['accepted'] and coverage.get('certified') is not True:
+        return False, ['the answer is accepted but the repaired pair is not judged in full: '
+                       + ', '.join(coverage.get('refused_obligations') or ['coverage not certified'])]
+    return bool(result['accepted']), result.get('reasons', [])
+
+
+def density_fixture(n, seed_value=None):
+    """-> (draft lines, answer for a line number, how the pairs were chosen):
+    the density fixture.
+
+    n/2 pairs of sung lines whose last words share their vowels
+    from the last stressed one on (`corpus_lines.draw_pairs`, "assonance"),
+    each pair a declared group. The first line of each pair ends on a drawn
+    word no dictionary reads, so its mandated pair cannot be judged and the
+    line is briefed; it is answered with the line as drawn, which repairs it.
+    That is `quality/test_replay_memo.py`'s fixture. Until 2026-12-02 this
+    fixture was a typed line of seven repeated words, a prominence-band
+    repair; the owner deleted that band on 2026-10-01, and from then on the
+    fixture finished at its first call with nothing asked.
+
+    THE ENGINE CHOOSES WHICH DRAWN PAIRS ARE KEPT. Whether an answer repairs
+    its line is the engine's judgment, not the dictionary's: draw seed 2 drew
+    a pair whose answer the engine rejected (it made the draft too heavy in
+    function words), and the run then stopped unresolved; draw seed 7 drew
+    one whose pair stayed unjudged after the repair. So
+    `CANDIDATES_PER_PAIR` candidates are drawn for each pair, walked in draw
+    order, and the first n/2 that `engine_accepts` accepts are kept; every
+    candidate tried, and why each skipped one was rejected, is returned for
+    the report. The verdict is taken on each pair's own two lines, which is
+    exactly the run's question at n=2. On a longer draft a finding over the
+    whole draft can still reject an answer that was accepted alone; the run
+    records what happens. Both lines of a pair are drawn from those
+    `fold_series.reads_back` keeps, since either can be an answer (the
+    engine may ask about the whole group).
+    """
+    from quality import corpus_lines, fold_series
+    tag = DENSITY_TAG
+    candidates = corpus_lines.draw_pairs(
+        CANDIDATES_PER_PAIR * (n // 2), tag, relation='assonance',
+        where=lambda line: len(line.split()) >= 2 and fold_series.reads_back(line),
+        seed_value=seed_value)
+    lines, answers, rejected = [], {}, []
+    for i, (first, second) in enumerate(candidates):
+        broken = (first.rsplit(None, 1)[0] + ' '
+                  + corpus_lines.nonword(f'{tag}/{i}', seed_value))
+        accepted, reasons = engine_accepts(broken, first, second)
+        if not accepted:
+            rejected.append(dict(candidate=i, reasons=reasons))
+            continue
+        lines += [broken, second]
+        answers[len(lines) - 1], answers[len(lines)] = first, second
+        if len(lines) == n:
+            return lines, answers.__getitem__, dict(tried=i + 1, rejected=rejected)
+    raise ValueError(f'the engine accepted {len(lines) // 2} of {len(candidates)} '
+                     f'drawn density pairs, fewer than the {n // 2} the fixture needs')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--serve', action='store_true', help=argparse.SUPPRESS)
@@ -232,30 +330,25 @@ def main():
     if n != a.lines:
         raise ValueError('planner changed the requested length')
     draft, state = a.out.resolve() / 'draft.txt', a.out.resolve() / 'state.json'
-    # The draft: n sung lines drawn by seed, keyed by the plan's seed and
-    # length so each workload replays exactly. The answers: eight more drawn
-    # lines, taken in turn by fold and line as the old answer pool was. Both
-    # go to a real grade, so both are drawn from lines the dictionary reads
-    # whole and that are plain, as the old filler and answers were; the
-    # filter is a property of the lines, fixed before anything runs.
-    drawn = answers = None
+    # The plan fixture's draft: n sung lines drawn by seed, keyed by the
+    # plan's seed and length so each workload replays exactly. Its answers:
+    # eight more drawn lines, taken in turn by fold and line as the old
+    # answer pool was. Both go to a real grade, so both are drawn from lines
+    # the dictionary reads whole and that are plain, as the old filler and
+    # answers were; the filter is a property of the lines, fixed before
+    # anything runs. The density fixture's pairs: `density_fixture`.
     if a.fixture == 'plan':
         tag = f'measure_lyric_continuations/{a.fixture}/{a.seed}/{n}'
         where = corpus_lines.filter_from(is_readable=True, plain=True)
         lines = corpus_lines.lines(n, tag + '/draft', where)
         answers = corpus_lines.lines(8, tag + '/answers', where)
+        answer_for_line = None
         drawn = dict(seed=corpus_lines.seed(), tag=tag, where='readable, plain')
     if a.fixture == 'density':
-        # STILL TYPED, AND WAITING. This was test_replay_memo's density-repair
-        # pair until the owner deleted that band (2026-10-01); the test's own
-        # pair has since moved on (lyric-harness/quality/test_replay_memo.py).
-        # It is replaced by the drawn pair that test's conversion builds, so
-        # the two share one chooser.
-        lines = ['The elephant elephant elephant elephant elephant elephant elephant stove'
-                 if i % 2 == 0 else 'Your fingers brush my heavy coat' for i in range(n)]
+        lines, answer_for_line, chosen = density_fixture(n)
+        drawn = dict(seed=corpus_lines.seed(), tag=DENSITY_TAG, relation='assonance', **chosen)
     draft.write_text('\n'.join(lines) + '\n')
-    if drawn:
-        print(f"draw seed={drawn['seed']} tag={drawn['tag']}", flush=True)
+    print(f"draw seed={drawn['seed']} tag={drawn['tag']}", flush=True)
     command = ['finish', str(draft), f'--seed={a.seed}', f'--lines={n}', f'--propose=defer:{state}']
     if a.fixture == 'density':
         groups = ';'.join(f'{i},{i+1}' for i in range(1, n, 2))
@@ -317,9 +410,8 @@ def main():
                 break
             if not pending:
                 raise RuntimeError('suspended call has no pending question')
-            answer = answer_pending(pending, fold, (lambda _: 'My kettle whistles by the stove')
-                                    if a.fixture == 'density'
-                                    else (lambda line: answers[(fold + line) % len(answers)]))
+            answer = answer_pending(pending, fold, answer_for_line or
+                                    (lambda line: answers[(fold + line) % len(answers)]))
             journal['pending']['answer'] = answer
             state.write_text(json.dumps(journal, indent=2)+'\n')
     finally:
