@@ -15,7 +15,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { createRequire } = require('node:module');
 const { chromium } = require('playwright');
 const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(__dirname, '..');
@@ -52,13 +51,14 @@ const RETURN = (() => {
 const OTHERS = DRAW.lines.filter(
   (line) => line !== RETURN.changed && !line.includes(RETURN.kept) && !RETURN.kept.includes(line)
 );
-// How many drawn songs the setup may put to the check before it gives up.
-const SONG_TRIES = 12;
+// How many drawn songs the setup counts before it gives up. At the default
+// seed and seeds 1 to 60, 6 or more of the 48 are under the bound.
+const SONG_TRIES = 48;
 const drawnSong = (n) =>
   '[SETUP — returns — 1,3 — cut v2]\n[Verse]\n' +
   [RETURN.kept, OTHERS[2 * n], RETURN.kept, OTHERS[2 * n + 1]].join('\n');
 assert.ok(OTHERS.length >= 2 * SONG_TRIES, `${2 * SONG_TRIES} other drawn lines (${SAID})`);
-// Song 0 stands until the setup has asked the check (chooseSong below).
+// Song 0 stands until the setup has counted each song's share (chooseSong below).
 let song = drawnSong(0);
 let edited = song.replace(RETURN.kept, RETURN.changed);
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -316,7 +316,7 @@ async function review(env, stage) {
     assert.equal(
       tool.exit_code,
       stage.endsWith(':restored-divergent') ? 3 : 0,
-      'this fixture completes lyric_check at exit 0, and at exit 3 once its Return diverges'
+      `this fixture completes lyric_check at exit 0, and at exit 3 once its Return diverges (song: ${song.split('\n').slice(2).join(' / ')}; ${SAID})`
     );
   if (accounting.completedCheck) {
     assert.equal(
@@ -522,47 +522,39 @@ async function restoreLibrary(p, id) {
   }, id);
 }
 // The stages below assert the check's exit: 0 on the song as drawn, 3 once its
-// Return diverges. A drawn song can carry a flag of its own (a high share of
-// function words is one), so the setup puts each drawn song, as drawn, to the
-// same lyric_check the review runs, and this run uses the first one that ends
-// at exit 0. The edited song is never asked: its exit is what the stages test.
-// When the check cannot complete here, song 0 stands unscreened, so the exit-2
-// outcome (persistence passed, real review unavailable) stays reachable.
-async function chooseSong() {
-  const requireMcp = createRequire(path.join(transportRoot, 'mcp/package.json'));
-  const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
-  const { InMemoryTransport } = requireMcp('@modelcontextprotocol/sdk/inMemory.js');
-  const { buildServer } = await import(pathToFileURL(path.join(transportRoot, 'mcp/tools.js')));
-  const server = buildServer({ kitchen: true });
-  const client = new Client({ name: 'return-restore-setup', version: '1' });
-  const [near, far] = InMemoryTransport.createLinkedPair();
-  await Promise.all([client.connect(near), server.connect(far)]);
-  const record = { seed: DRAW.seed, tag: 'return-restore/lines', ...RETURN, exits: [] };
-  try {
-    for (let n = 0; n < SONG_TRIES; n++) {
-      const lines = drawnSong(n).split('\n').slice(2);
-      const reply = await client.callTool(
-        { name: 'lyric_check', arguments: { lines, returns: '1,3' } },
-        undefined,
-        { timeout: 120000 }
-      );
-      let exit = null;
-      for (const block of reply.content || []) {
-        try {
-          const verdict = JSON.parse(block.text);
-          if (Number.isInteger(verdict.exit_code)) exit = verdict.exit_code;
-        } catch {
-          // not the verdict block
-        }
-      }
-      record.exits.push(exit);
-      if (exit === null) return { ...record, song: 0, unscreened: 'lyric_check did not complete' };
-      if (exit === 0) return { ...record, song: n };
-    }
-    return { ...record, song: null };
-  } finally {
-    await Promise.all([client.close(), server.close()]);
-  }
+// Return diverges. A drawn song can carry a flag of its own: lyric_check flags
+// a song of this length when more than about 0.52 of its words are function
+// words. So the setup counts that share for each drawn song, with the
+// harness's own tagger and tag list (quality/features.py), and this run uses
+// the first song whose share is under SHARE_BOUND. The check's verdict is not
+// asked here: a song under the bound that the check still flags fails the
+// stage that asserts exit 0, which names the song. When the count cannot be
+// made here, song 0 stands unscreened, so the exit-2 outcome (persistence
+// passed, real review unavailable) stays reachable.
+const SHARE_BOUND = 0.45;
+function chooseSong() {
+  const py = `
+import sys, json
+sys.path.insert(0, sys.argv[1])
+from quality import features as F
+qf = F.QualityFeatures(features=("function_word_ratio",))
+print(json.dumps([qf.extract(lines, features=("function_word_ratio",))["function_word_ratio"]
+                  for lines in json.load(sys.stdin)]))`;
+  const songs = Array.from({ length: SONG_TRIES }, (_, n) => drawnSong(n).split('\n').slice(2));
+  const counted = spawnSync('python3', ['-c', py, path.join(transportRoot, 'lyric-harness')], {
+    input: JSON.stringify(songs),
+    encoding: 'utf8',
+  });
+  const record = { seed: DRAW.seed, tag: 'return-restore/lines', ...RETURN, bound: SHARE_BOUND };
+  if (counted.status !== 0)
+    return { ...record, song: 0, unscreened: `the share was not counted: ${counted.stderr}` };
+  const shares = JSON.parse(counted.stdout).map((share) => Number(share.toFixed(3)));
+  const n = shares.findIndex((share) => share < SHARE_BOUND);
+  return {
+    ...record,
+    shares: shares.slice(0, n === -1 ? SONG_TRIES : n + 1),
+    song: n === -1 ? null : n,
+  };
 }
 async function expectKilled(label, action) {
   try {
@@ -665,7 +657,7 @@ async function expectKilled(label, action) {
     provenance.transportBlocker = e.stack;
   }
   try {
-    provenance.song = await chooseSong();
+    provenance.song = chooseSong();
   } catch (e) {
     provenance.song = { seed: DRAW.seed, song: 0, unscreened: e.stack };
   }
@@ -673,7 +665,7 @@ async function expectKilled(label, action) {
     assert.notEqual(
       provenance.song.song,
       null,
-      `none of the first ${SONG_TRIES} drawn songs ends lyric_check at exit 0 (${SAID})`
+      `each of the first ${SONG_TRIES} drawn songs has a function-word share of ${SHARE_BOUND} or more (${SAID})`
     );
     song = drawnSong(provenance.song.song);
     edited = song.replace(RETURN.kept, RETURN.changed);
