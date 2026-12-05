@@ -128,11 +128,14 @@ test('the v1 migration cut is the harness’s _v1_token_spans on every fixture l
     OH,
     NUMERAL,
     SPLIT,
-    'There ’s high and low',
-    "Wha 'll buy caller herrin'",
-    "we 'S  go (oh) 'd",
-    'O’er ʼtis ＇d',
-    "gie 'm his dues",
+    // The elision shapes, on drawn words: a spaced `’s`; `'ll` and a mark
+    // that ends the line; `'S`, a doubled space and `'d` round an aside; the
+    // three other apostrophes; and `'m`.
+    `${C.Up} ’s ${C.third} ${C.fourth} ${C.thrice}`,
+    `${C.Up} 'll ${C.third} ${C.fourth} ${C.thrice}'`,
+    `${C.up} 'S  ${C.third} (${C.fourth}) 'd`,
+    `${C.Up}’${C.third} ʼ${C.fourth} ＇d`,
+    `${C.up} 'm ${C.third} ${C.fourth}`,
     "x 'S y",
     "\u{1D400}b 's x",
   ];

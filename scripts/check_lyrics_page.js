@@ -149,12 +149,17 @@ const FIXTURE = (() => {
     taken.find(
       (x) => x.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(x.toLowerCase())
     );
-  // Step N1 finds this phrase absent from the page's whole text, which shows
-  // drawn lines, so no line taken holds it, in any case.
-  const unapplied = (t) =>
-    /nothing was applied/i.test(t)
-      ? 'it holds the words step N1 finds absent from the page, “nothing was applied”'
-      : null;
+  // Two steps find a phrase absent from text that shows drawn lines: N1 from
+  // the page's whole text, and 9c from a draft that holds two of them once
+  // its link is removed. So no line taken holds either, in any case.
+  const PHRASES = {
+    'nothing was applied': 'step N1 finds absent from the page',
+    'rhyme groups': 'step 9c finds absent from the draft',
+  };
+  const unapplied = (t) => {
+    const hit = Object.keys(PHRASES).find((p) => t.toLowerCase().includes(p));
+    return hit ? `it holds the words ${PHRASES[hit]}, “${hit}”` : null;
+  };
   const take = (pool, what, extra = () => null) => {
     while (pool.length) {
       const t = pool.shift();
@@ -6340,10 +6345,13 @@ async function browserChecks(chromium) {
     // ── 9. readings saved before the reader's v2 cut, in the shipped page ─
     await step('9. saved readings', async () => {
       const { ctx, page, q } = await boot();
-      const LAWDY = 'U--h, u--h, Lawdy,';
+      // The stretched line, `X--y, x--y, Z,` (FIXTURE.cut): `Z` is word 3
+      // under the earlier cut and word 5 under the current one, and `X--y` is
+      // a word only under the earlier cut.
+      const { stretch } = FIXTURE.cut;
       const row = (token, word) =>
-        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(LAWDY)} — L AO1 D IY0 — declared — source: the singer]`;
-      const pre = `${row(3, 'Lawdy')}\n${row(1, 'U--h')}\n\n[VERSE]\n${LAWDY}\nWe sing it plain`;
+        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(stretch.line)} — L AO1 D IY0 — declared — source: the singer]`;
+      const pre = `${row(3, stretch.z)}\n${row(1, stretch.held)}\n\n[VERSE]\n${stretch.line}\n${FIXTURE.cut.plain}`;
       // A draft saved before this release: its rows carry no cut mark.
       const got = await page.evaluate((t) => {
         $ui('lyrics-draft').value = t;
@@ -6359,17 +6367,21 @@ async function browserChecks(chromium) {
         };
       }, pre);
       check(
-        /token 5 "Lawdy".* — cut v2\]/.test(got.text),
-        'the saved Lawdy reading was not rebound to token 5 and marked'
+        new RegExp(`token 5 "${stretch.z}".* — cut v2\\]`).test(got.text),
+        'the saved reading of the last word was not rebound to token 5 and marked'
       );
       check(
-        /token 1 "U--h".*needs a decision: numbered under the earlier word cut/.test(got.text),
+        new RegExp(
+          `token 1 "${stretch.held}".*needs a decision: numbered under the earlier word cut`
+        ).test(got.text),
         'the unmatchable saved reading was not flagged for a decision'
       );
       check(got.saved === got.text, 'the autosaved session does not hold the migrated rows');
       const review = await pane(page, 'review');
       check(
-        /The reading for “U--h”, token 1 in .* needs your decision/.test(review),
+        new RegExp(`The reading for “${stretch.held}”, token 1 in .* needs your decision`).test(
+          review
+        ),
         'Review does not show it'
       );
       // Neither send path reaches /chat while it is undecided.
@@ -6397,10 +6409,10 @@ async function browserChecks(chromium) {
           lyRefresh(true);
           return $ui('lyrics-draft').value;
         },
-        `${row(5, 'Lawdy').replace(/\]$/, ' — cut v2]')}\n\n[VERSE]\n${LAWDY}`
+        `${row(5, stretch.z).replace(/\]$/, ' — cut v2]')}\n\n[VERSE]\n${stretch.line}`
       );
       check(
-        post.includes('token 5 "Lawdy"') && !/needs a decision/.test(post),
+        post.includes(`token 5 "${stretch.z}"`) && !/needs a decision/.test(post),
         'post-release moved'
       );
       await ctx.close();
@@ -6409,14 +6421,17 @@ async function browserChecks(chromium) {
     // ── 9b. the text paths: a pre-release .txt imported into a current page,
     // and a current Library working copy downloaded and imported again ─────
     await step('9b. saved readings through text', async () => {
-      const OH = 'Oh--oh, oh my love';
+      // The dash-run line, `A--a, a b c` (FIXTURE.cut).
+      const { dash } = FIXTURE.cut;
+      const OH = dash.line;
       const row = (token, word, line) =>
         `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — OW1 — declared — source: the singer]`;
       {
         // The page's own Download text, from before this release, imported
-        // with Import: token 2 then meant the standalone "oh" (chars 8-10).
+        // with Import: token 2 then meant the lone word after the comma.
         const { ctx, page, q } = await boot();
-        const pre = `${row(2, 'oh', OH)}\n\n[VERSE]\n${OH}\nWe sing it plain tonight`;
+        const lone = OH.indexOf(', ') + 2;
+        const pre = `${row(2, dash.a, OH)}\n\n[VERSE]\n${OH}\n${FIXTURE.cut.plain}`;
         await page.setInputFiles('#ly-file', {
           name: 'pre-release-song.txt',
           mimeType: 'text/plain',
@@ -6438,8 +6453,10 @@ async function browserChecks(chromium) {
           };
         }, OH);
         check(
-          st.token === 3 && JSON.stringify(st.pieces) === '[[8,10]]' && !st.need,
-          `the imported reading binds token ${st.token} ${JSON.stringify(st.pieces)}, not the standalone "oh"`
+          st.token === 3 &&
+            JSON.stringify(st.pieces) === JSON.stringify([[lone, lone + dash.a.length]]) &&
+            !st.need,
+          `the imported reading binds token ${st.token} ${JSON.stringify(st.pieces)}, not the lone word`
         );
         check(/ — cut v2\]$/.test(st.row), 'the imported row was not marked after rebinding');
         const calls = q.calls.length;
@@ -6459,55 +6476,59 @@ async function browserChecks(chromium) {
         // "Download text and sources" and imported again: its number is the
         // current cut's, and it stays where it is.
         const { ctx, page } = await boot();
-        const LINE = 'Oh--oh, oh, oh my love';
-        const r = await page.evaluate(async (line) => {
-          const reading = `[SETUP — reading — ${lyReadingValue({
-            token: 2,
-            word: 'oh',
-            line,
-            kind: 'declared',
-            phones: ['OW1'],
-            basis: 'declared',
-            source: 'the singer',
-          })}]`;
-          const text = `${reading}\n\n[VERSE]\n${line}\nWe sing it plain tonight`;
-          const meta = {
-            version: 1,
-            brief: '',
-            notes: {},
-            drafts: {},
-            ui: {},
-            libraryOrigin: {
+        // `A--a, a, a b c`: the lone word once more.
+        const LINE = OH.replace(', ', `, ${dash.a}, `);
+        const r = await page.evaluate(
+          async ([line, word, plain]) => {
+            const reading = `[SETUP — reading — ${lyReadingValue({
+              token: 2,
+              word,
+              line,
+              kind: 'declared',
+              phones: ['OW1'],
+              basis: 'declared',
+              source: 'the singer',
+            })}]`;
+            const text = `${reading}\n\n[VERSE]\n${line}\n${plain}`;
+            const meta = {
               version: 1,
-              handoffId: 'handoff:' + crypto.randomUUID(),
-              digest: '0'.repeat(64),
-              importedAt: Date.now(),
-              adapted: false,
-              title: 'Song',
-              language: 'eng',
-              scope: 'whole',
-              provenance: {
-                snapshotId: 'snap:1',
-                unitId: 'unit:1',
-                workId: 'work:1',
-                editionId: 'ed:1',
-                revisionId: 'rev:1',
+              brief: '',
+              notes: {},
+              drafts: {},
+              ui: {},
+              libraryOrigin: {
+                version: 1,
+                handoffId: 'handoff:' + crypto.randomUUID(),
+                digest: '0'.repeat(64),
+                importedAt: Date.now(),
+                adapted: false,
+                title: 'Song',
+                language: 'eng',
+                scope: 'whole',
+                provenance: {
+                  snapshotId: 'snap:1',
+                  unitId: 'unit:1',
+                  workId: 'work:1',
+                  editionId: 'ed:1',
+                  revisionId: 'rev:1',
+                },
+                lineage: [],
+                declarations: [],
               },
-              lineage: [],
-              declarations: [],
-            },
-          };
-          let err = null;
-          try {
-            await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
-          } catch (e) {
-            err = e.message;
-          }
-          await new Promise((res) => setTimeout(res, 800));
-          lyRefresh(true);
-          const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
-          return { err, row: reading, text: $ui('lyrics-draft').value, decl: d.pronunciations };
-        }, LINE);
+            };
+            let err = null;
+            try {
+              await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
+            } catch (e) {
+              err = e.message;
+            }
+            await new Promise((res) => setTimeout(res, 800));
+            lyRefresh(true);
+            const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
+            return { err, row: reading, text: $ui('lyrics-draft').value, decl: d.pronunciations };
+          },
+          [LINE, dash.a, FIXTURE.cut.plain]
+        );
         check(r.err === null, `the working copy did not import: ${r.err}`);
         check(
           r.text.includes(r.row) && r.decl?.[0]?.token === 2,
@@ -6521,22 +6542,25 @@ async function browserChecks(chromium) {
     // clicked through the shipped page: either occurrence its Review card
     // offers settles that row, and only that row (3PO #519 6197433772) ─────
     await step('9b2. choose again on an undecided reading', async () => {
-      const ECHO = 'oh (oh) oh love';
-      const OTHER = 'ah (ah) ah';
+      // The echo lines, `e (e) e l` and `o (o) o` (FIXTURE.voiced).
+      const { echo, other } = FIXTURE.voiced;
+      const ECHO = echo.line;
+      const OTHER = other.line;
+      const [e, l] = echo.w;
       const row = (word, line) =>
         `[SETUP — reading — token 2 ${JSON.stringify(word)} in ${JSON.stringify(line)} — OW1 — declared — source: the singer — cut v2]`;
-      const text = `${row('oh', ECHO)}\n${row('ah', OTHER)}\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}\n${OTHER}`;
+      const text = `${row(e, ECHO)}\n${row(other.w[0], OTHER)}\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}\n${OTHER}`;
       // Chip k of line 1 is token k+1 with asides sung: 1 is the
-      // parenthesized "oh", 2 the outside third one.
+      // parenthesized word, 2 the outside third one.
       for (const [label, chip, token] of [
-        ['parenthesized oh', 1, 2],
-        ['outside oh', 2, 3],
+        ['parenthesized word', 1, 2],
+        ['outside word', 2, 3],
       ]) {
         const { ctx, page, q } = await boot();
         await setDraft(page, text);
         const review = await pane(page, 'review');
         check(
-          review.includes('oh ([oh]) oh love') && review.includes('oh (oh) [oh] love'),
+          review.includes(`${e} ([${e}]) ${e} ${l}`) && review.includes(`${e} (${e}) [${e}] ${l}`),
           `${label}: the Review card does not offer both occurrences`
         );
         await page
@@ -6574,11 +6598,13 @@ async function browserChecks(chromium) {
       }
     });
 
-    // A saved "love" neither setting's count names: choosing either "oh"
-    // through the page keeps it (3PO #519 6197775783).
+    // A saved reading of the echo line's last word, at a number neither
+    // setting's count gives it: choosing either occurrence of the repeated
+    // word through the page keeps it (#519, review comment 6197775783).
     await step('9b2. choose again keeps an unrelated reading', async () => {
-      const ECHO = 'oh (oh) oh love';
-      const text = `[SETUP — reading — token 2 "love" in ${JSON.stringify(ECHO)} — L AH1 V — declared — source: the singer — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}`;
+      const ECHO = FIXTURE.voiced.echo.line;
+      const [e, l] = FIXTURE.voiced.echo.w;
+      const text = `[SETUP — reading — token 2 ${JSON.stringify(l)} in ${JSON.stringify(ECHO)} — L AH1 V — declared — source: the singer — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}`;
       for (const chip of [1, 2]) {
         const { ctx, page } = await boot();
         await setDraft(page, text);
@@ -6600,8 +6626,9 @@ async function browserChecks(chromium) {
           };
         });
         check(
-          JSON.stringify(st.pron) === '["oh"]' && JSON.stringify(st.need) === '["love"]',
-          `choosing "oh" chip ${chip} touched the unrelated saved "love": ${JSON.stringify(st)}`
+          JSON.stringify(st.pron) === JSON.stringify([e]) &&
+            JSON.stringify(st.need) === JSON.stringify([l]),
+          `choosing chip ${chip} touched the unrelated saved reading: ${JSON.stringify(st)}`
         );
         await ctx.close();
       }
@@ -6611,8 +6638,11 @@ async function browserChecks(chromium) {
     // shipped page: the notice, Keep / Remove, Undo / Redo, reload ─────────
     await step('9c. named places carried across the cut', async () => {
       const { ctx, page, q } = await boot();
-      const OH = 'Oh--oh, oh my love';
-      const pre = `[SETUP — rhyme groups — 1.head,2]\n\n[VERSE]\n${OH}\nWe sing it plain tonight\nThe dark comes early on`;
+      // The dash-run line, `A--a, a b c`, and two plain lines (FIXTURE.cut).
+      const { dash, plain, between } = FIXTURE.cut;
+      const OH = dash.line;
+      const HEAD = OH.split('--')[0];
+      const pre = `[SETUP — rhyme groups — 1.head,2]\n\n[VERSE]\n${OH}\n${plain}\n${between}`;
       const CARRIED = '1.head (carried across the word-cut change),2 — cut v2]';
       const state = () =>
         page.evaluate(() => ({
@@ -6635,7 +6665,9 @@ async function browserChecks(chromium) {
       const review = await pane(page, 'review');
       check(
         /carried across the word-cut change/.test(review) &&
-          /“Oh--oh” under the earlier cut and “Oh” under the current one/.test(review) &&
+          review.includes(
+            `“${HEAD}--${dash.a}” under the earlier cut and “${HEAD}” under the current one`
+          ) &&
           /not the grader's evidence/.test(review) &&
           /Keep the link/.test(review) &&
           /Remove it/.test(review),
@@ -6768,30 +6800,40 @@ async function browserChecks(chromium) {
     });
 
     await step('9d. real send selection', async () => {
+      // The dash-run line over the five-word line (FIXTURE.cut, FIXTURE.bounds);
+      // the selection is the five-word line's words 2 and 3.
+      const { five } = FIXTURE.bounds;
+      const SUNG = `${FIXTURE.cut.dash.line}\n${five.line}`;
+      const PICK = `${five.w[1]} ${five.w[2]}`;
       for (const mode of ['mouse', 'tab-mouse', 'tab-caret-mouse', 'keyboard', 'dock', 'phone']) {
         const { ctx, page, q } = await boot({ phone: mode === 'phone' });
-        const text =
-          '[SETUP — rhyme groups — 1.T2,2.end]\n[VERSE]\nOh--oh, oh my love\nwe sing it plain tonight';
+        const text = `[SETUP — rhyme groups — 1.T2,2.end]\n[VERSE]\n${SUNG}`;
         await setDraft(page, text);
         const collapsed = mode === 'tab-caret-mouse';
-        await page.evaluate((caret) => {
-          const d = $ui('lyrics-draft');
-          d.focus();
-          const at = d.value.indexOf('sing it');
-          d.setSelectionRange(caret ? at + 2 : at, caret ? at + 2 : at + 7, 'backward');
-        }, collapsed);
+        await page.evaluate(
+          ([caret, pick]) => {
+            const d = $ui('lyrics-draft');
+            d.focus();
+            const at = d.value.indexOf(pick);
+            d.setSelectionRange(caret ? at + 2 : at, caret ? at + 2 : at + pick.length, 'backward');
+          },
+          [collapsed, PICK]
+        );
         if (mode.startsWith('tab-')) {
           await page.keyboard.press('Tab');
-          const retained = await page.evaluate((caret) => {
-            const d = $ui('lyrics-draft');
-            return (
-              document.activeElement !== d &&
-              (caret
-                ? d.selectionStart === d.value.indexOf('sing it') + 2 &&
-                  d.selectionEnd === d.selectionStart
-                : d.value.slice(d.selectionStart, d.selectionEnd) === 'sing it')
-            );
-          }, collapsed);
+          const retained = await page.evaluate(
+            ([caret, pick]) => {
+              const d = $ui('lyrics-draft');
+              return (
+                document.activeElement !== d &&
+                (caret
+                  ? d.selectionStart === d.value.indexOf(pick) + 2 &&
+                    d.selectionEnd === d.selectionStart
+                  : d.value.slice(d.selectionStart, d.selectionEnd) === pick)
+              );
+            },
+            [collapsed, PICK]
+          );
           check(retained, 'P5 Tab moved focus away while retaining the textarea selection');
         }
         q.replies.push({ reply: 'Fixture review only', history: [], sig: 'fixture' });
@@ -6838,17 +6880,14 @@ async function browserChecks(chromium) {
         check(
           q.calls.length === 1 &&
             (collapsed
-              ? got.start === got.text.indexOf('sing it') + 2 && got.end === got.start
-              : got.selected === 'sing it'),
+              ? got.start === got.text.indexOf(PICK) + 2 && got.end === got.start
+              : got.selected === PICK),
           `P5/P6 ${mode} selection: ${JSON.stringify(got)}; calls ${q.calls.length}`
         );
-        check(
-          got.text.endsWith('Oh--oh, oh my love\nwe sing it plain tonight'),
-          `P6 ${mode} merged sung lines`
-        );
+        check(got.text.endsWith(SUNG), `P6 ${mode} merged sung lines`);
         if (mode === 'phone') {
           await page.locator('#lyrics-draft').focus();
-          await page.keyboard.insertText('sing it');
+          await page.keyboard.insertText(PICK);
           check(
             (await page.inputValue('#lyrics-draft')) === got.text,
             'P6 typing over the restored selection changed or merged sung lines'
@@ -6863,9 +6902,13 @@ async function browserChecks(chromium) {
     // migrated; the renumbered card outlives the toast and a reload (F4) ──
     await step('9d. migration boundaries', async () => {
       const { ctx, page } = await boot();
-      const OH = 'Oh--oh, oh my love';
-      const DOVE = 'You are the one I dream of my dove';
-      const base = `[SETUP — title — "Song"]\n\n[VERSE]\n${DOVE}\n${OH}`;
+      // The dash-run line, `A--a, a b c` (FIXTURE.cut), under the nine-word
+      // line (FIXTURE.bounds); the writer types `--a b` after that line.
+      const { dash } = FIXTURE.cut;
+      const OH = dash.line;
+      const NINE = FIXTURE.bounds.nine.line;
+      const TYPED = `--${dash.a} ${dash.b}`;
+      const base = `[SETUP — title — "Song"]\n\n[VERSE]\n${NINE}\n${OH}`;
       await setDraft(page, base);
       // Rows without the cut mark, written in by hand (the state a draft
       // holds between boundaries): one above the lines, one after them.
@@ -6877,20 +6920,21 @@ async function browserChecks(chromium) {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(d, t);
         d.dispatchEvent(new Event('input'));
       }, held);
-      // BB8's worst case: '--oh my' typed after "dove", a key at a time, each
-      // slower than the page's 120 ms refresh. Rewriting the draft under the
-      // writer sent the caret to the end, so the keys landed after the last
-      // row's `]` and that declaration stopped being one.
+      // The worst case reported: a dash run and two words typed after line
+      // 1's last word, a key at a time, each slower than the page's 120 ms
+      // refresh. Rewriting the draft under the writer sent the caret to the
+      // end, so the keys landed after the last row's `]` and that
+      // declaration stopped being one.
       await page.evaluate((w) => {
         const d = $ui('lyrics-draft');
         d.focus();
         const at = d.value.indexOf(w) + w.length;
         d.setSelectionRange(at, at);
-      }, DOVE);
-      await page.keyboard.type('--oh my', { delay: 200 });
+      }, NINE);
+      await page.keyboard.type(TYPED, { delay: 200 });
       await page.waitForTimeout(400);
-      const typed = held.replace(DOVE, `${DOVE}--oh my`);
-      const caretAt = typed.indexOf('--oh my') + '--oh my'.length;
+      const typed = held.replace(NINE, `${NINE}${TYPED}`);
+      const caretAt = typed.indexOf(TYPED) + TYPED.length;
       let st = await page.evaluate(() => {
         const d = $ui('lyrics-draft');
         const decl = lyDeclarationsOf(lyParse(d.value));
@@ -6922,7 +6966,7 @@ async function browserChecks(chromium) {
         .replace(TOP, '[SETUP — rhyme groups — 2.T5,1.T2 — numbering v2 — cut v2]')
         .replace(END, '[SETUP — returns — 2.T3,1.T2 — numbering v2 — cut v2]');
       check(st.changed && st.text === migrated, `the send boundary: ${JSON.stringify(st.text)}`);
-      const shifted = migrated.indexOf('--oh my') + '--oh my'.length;
+      const shifted = migrated.indexOf(TYPED) + TYPED.length;
       check(
         st.caret[0] === shifted && st.caret[1] === shifted,
         `the caret was not mapped through the rewrite: ${st.caret} (want ${shifted})`
@@ -6943,20 +6987,20 @@ async function browserChecks(chromium) {
       // An import that migrates: Undo restores the draft before it, exactly,
       // and does not bring back (or re-migrate) the unmarked row; Redo
       // returns to the migrated import.
-      const reading = `[SETUP — reading — token 2 "oh" in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
-      const file = `${reading}\n\n[VERSE]\n${OH}\n${DOVE}`;
+      const reading = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+      const file = `${reading}\n\n[VERSE]\n${OH}\n${NINE}`;
       await page.setInputFiles('#ly-file', {
         name: 'old-song.txt',
         mimeType: 'text/plain',
         buffer: Buffer.from(file, 'utf8'),
       });
-      await page.waitForFunction((l) => $ui('lyrics-draft').value.includes(l), DOVE, {
+      await page.waitForFunction((l) => $ui('lyrics-draft').value.includes(l), NINE, {
         timeout: 10000,
       });
       const imported = await page.evaluate(() => $ui('lyrics-draft').value);
       const wantImported = file.replace(
         reading,
-        `[SETUP — reading — token 3 "oh" in ${JSON.stringify(OH)} — OW1 — declared — source: me — numbering v2 — cut v2]`
+        `[SETUP — reading — token 3 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me — numbering v2 — cut v2]`
       );
       check(imported === wantImported, `the import was not migrated: ${JSON.stringify(imported)}`);
       [u, r] = await undoRedo();
@@ -6972,7 +7016,7 @@ async function browserChecks(chromium) {
         });
       let c = await card();
       check(
-        !!c && /the reading for “oh”, line 1: word 2 → 3/.test(c),
+        !!c && c.includes(`the reading for “${dash.a}”, line 1: word 2 → 3`),
         `no persistent Review card after the import: ${c}`
       );
       check(
@@ -7036,12 +7080,12 @@ async function browserChecks(chromium) {
       );
       c = await card();
       check(
-        !!c && /the reading for “oh”, line 1: word 2 → 3/.test(c),
+        !!c && c.includes(`the reading for “${dash.a}”, line 1: word 2 → 3`),
         `no persistent card after a Library working-copy import: ${c}`
       );
       // An open through the shell: a stored session with an unmarked row is
       // migrated at start, before the first step (nothing to Undo into).
-      const stored = `${END}\n\n[VERSE]\n${DOVE}\n${OH}`;
+      const stored = `${END}\n\n[VERSE]\n${NINE}\n${OH}`;
       await page.evaluate((t) => {
         for (const store of [localStorage, sessionStorage]) {
           const key = store === localStorage ? 'codex-workbench-v1' : 'codex-workbench-recovery';
@@ -7075,31 +7119,40 @@ async function browserChecks(chromium) {
     // (3PO #519 6166749777) ──
     await step('9e. per-draft evidence and returns classes', async () => {
       const { ctx, page } = await boot();
-      const OH = 'Oh--oh, oh my love';
-      const DOVE = 'You are the one I dream of my dove';
-      const PLAIN = 'we sing it plain tonight';
+      // The dash-run line, `A--a, a b c`, and lines of 9 and 5 words, each
+      // word one the harness reads (FIXTURE.forHarness).
+      const { dash, nine, five } = FIXTURE.forHarness();
+      const OH = dash.line;
+      // A record's entry for a word, as the page stores it and as its card
+      // prints it.
+      const stores = (word) => `"word":${JSON.stringify(word)}`;
+      const prints = (word) => `“${word}”`;
       const card = () =>
         page.evaluate(() => {
           lyRefresh(true);
           const i = LY.items.find((x) => x.id === 'renumbered');
           return i ? i.text : null;
         });
-      // Draft A: a .txt import that renumbers a reading on "oh".
-      const readingA = `[SETUP — reading — token 2 "oh" in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+      // Draft A: a .txt import that renumbers a reading on the dash-run word.
+      const readingA = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
       await page.setInputFiles('#ly-file', {
         name: 'a.txt',
         mimeType: 'text/plain',
-        buffer: Buffer.from(`${readingA}\n\n[VERSE]\n${OH}\n${DOVE}`, 'utf8'),
+        buffer: Buffer.from(`${readingA}\n\n[VERSE]\n${OH}\n${nine.line}`, 'utf8'),
       });
-      await page.waitForFunction((l) => $ui('lyrics-draft').value.includes(l), DOVE, {
+      await page.waitForFunction((l) => $ui('lyrics-draft').value.includes(l), nine.line, {
         timeout: 10000,
       });
       const textA = await page.evaluate(() => $ui('lyrics-draft').value);
       let c = await card();
-      check(!!c && /the reading for “oh”/.test(c), `draft A has no record: ${c}`);
+      check(!!c && c.includes(`the reading for ${prints(dash.a)}`), `draft A has no record: ${c}`);
       // Draft B: a Library working copy whose unmarked rows renumber a rhyme
       // link and hold whole-line and placed returns on changed-cut lines.
-      const linesB = [OH, DOVE, OH, PLAIN];
+      // Line 4 is the five-word line with its first word moved to the end:
+      // the harness reads that word (forHarness asks it), and the placed
+      // return `2.end,4.end` sits on it.
+      const turned = [...five.w.slice(1), five.w[0]].join(' ');
+      const linesB = [OH, nine.line, OH, turned];
       const RET = '1,3;1.line,3.line;1.head,3.head;2.end,4.end';
       const textB = `[SETUP — rhyme groups — 1.T4,4]\n[SETUP — returns — ${RET}]\n\n[VERSE]\n${linesB.join('\n')}`;
       const lib = await page.evaluate(async (text) => {
@@ -7180,17 +7233,19 @@ async function browserChecks(chromium) {
       );
       c = await card();
       check(
-        !!c && /a rhyme link on “love”, line 1: word 4 → 5/.test(c) && !/“oh”/.test(c),
+        !!c &&
+          c.includes(`a rhyme link on ${prints(dash.c)}, line 1: word 4 → 5`) &&
+          !c.includes(prints(dash.a)),
         `draft B's card shows another draft's record: ${c}`
       );
       // B's record reaches its own Library store entry.
       const idB = lib.draftId;
       await page.waitForFunction(
-        async (id) => {
+        async ([id, entry]) => {
           const r = await lyLibraryStore.getDraft(id);
-          return !!r && /love/.test(JSON.stringify(r.meta?.renumbered || null));
+          return !!r && JSON.stringify(r.meta?.renumbered || null).includes(entry);
         },
-        idB,
+        [idB, stores(dash.c)],
         { timeout: 10000 }
       );
       // Undo: draft A's text and draftId come back WITH A's record.
@@ -7202,7 +7257,7 @@ async function browserChecks(chromium) {
       check(back.text === textA, `Undo did not return to draft A: ${JSON.stringify(back.text)}`);
       c = await card();
       check(
-        !!c && /the reading for “oh”/.test(c) && !/love/.test(c),
+        !!c && c.includes(`the reading for ${prints(dash.a)}`) && !c.includes(prints(dash.c)),
         `after Undo the card shows another draft's record: ${c}`
       );
       // Persistence after Undo (the page re-saves the restored draft): A's
@@ -7220,15 +7275,15 @@ async function browserChecks(chromium) {
         [back.draftId, idB]
       );
       check(
-        /“?oh/.test(stored.a) && !/love/.test(stored.a),
+        stored.a.includes(stores(dash.a)) && !stored.a.includes(stores(dash.c)),
         `draft A's stored record holds another draft's entries: ${stored.a}`
       );
       check(
-        /love/.test(stored.b) && !/"word":"oh"/.test(stored.b),
+        stored.b.includes(stores(dash.c)) && !stored.b.includes(stores(dash.a)),
         `draft B's stored record lost its own entries: ${stored.b}`
       );
       check(
-        /"word":"oh"/.test(stored.session) && !/love/.test(stored.session),
+        stored.session.includes(stores(dash.a)) && !stored.session.includes(stores(dash.c)),
         `the saved session holds another draft's record: ${stored.session}`
       );
       // A reload keeps A's record with A, and B's with B.
@@ -7238,14 +7293,14 @@ async function browserChecks(chromium) {
       });
       c = await card();
       check(
-        !!c && /the reading for “oh”/.test(c) && !/love/.test(c),
+        !!c && c.includes(`the reading for ${prints(dash.a)}`) && !c.includes(prints(dash.c)),
         `after a reload draft A shows: ${c}`
       );
       await page.evaluate((id) => LY_ACTIONS['ly-library-restore'](id), idB);
       await page.waitForFunction((id) => lyMeta().draftId === id, idB, { timeout: 10000 });
       c = await card();
       check(
-        !!c && /a rhyme link on “love”/.test(c) && !/“oh”/.test(c),
+        !!c && c.includes(`a rhyme link on ${prints(dash.c)}`) && !c.includes(prints(dash.a)),
         `reopened draft B shows: ${c}`
       );
       await ctx.close();

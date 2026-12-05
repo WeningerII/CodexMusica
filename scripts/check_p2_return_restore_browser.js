@@ -661,6 +661,16 @@ async function expectKilled(label, action) {
   } catch (e) {
     provenance.song = { seed: DRAW.seed, song: 0, unscreened: e.stack };
   }
+  // Each song passed over is printed here, where the choice is made, as well
+  // as kept in the evidence file.
+  (provenance.song.shares || []).forEach((share, n) => {
+    if (n !== provenance.song.song)
+      console.log(
+        `passed over drawn song ${n}: function-word share ${share}, bound ${SHARE_BOUND} (${SAID})`
+      );
+  });
+  if (provenance.song.unscreened)
+    console.log(`song 0 stands unscreened (${SAID}): ${provenance.song.unscreened}`);
   try {
     assert.notEqual(
       provenance.song.song,

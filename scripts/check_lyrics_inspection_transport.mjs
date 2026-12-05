@@ -13,12 +13,55 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createOfflineChat } from './lyrics_inspection_transport_fixture.mjs';
+import { drawBatch, dictionaryReadings } from '../mcp/corpus_lines.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(process.env.TEST_ROOT || '.');
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 const out = process.env.TEST_EVIDENCE || '/tmp/lyrics-inspection-transport';
 fs.mkdirSync(out, { recursive: true });
+// The words are drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests): a pair of last words of sung lines
+// that rhyme on the dictionary, which the real check holds to group 1,2, and
+// one more word for the middle of a line. A word is passed over unless it is
+// letters only, at least 2 letters, holds no other word taken, sits in none,
+// and sits in none of the fixed text the cases write around it, so a search
+// for it finds only the places a case put it. A word is also passed over when
+// the dictionary's first row for it marks no vowel stressed: the draw pairs
+// such a word on its last vowel, and a rhyme is counted from a stressed one.
+// Each pair passed over is printed.
+const DRAWN = drawBatch({
+  rhyme: {
+    n: 24,
+    tag: 'inspection-transport/rhyme',
+    wordPairs: 'rhyme',
+    spread: true,
+    unlikeSpelling: true,
+  },
+});
+const SAID = `corpus draw seed ${DRAWN.rhyme.seed}, tag inspection-transport/rhyme`;
+const FIXED = 'SETUP rhyme groups head VERSE CHORUS';
+const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
+const WORDS = [];
+for (const pair of DRAWN.rhyme.word_pairs) {
+  const fits = (w, taken) =>
+    /^[a-z]{2,}$/.test(w) &&
+    /[12]/.test(READINGS.get(w)[0]) &&
+    !FIXED.toLowerCase().includes(w) &&
+    !taken.some((x) => x.includes(w) || w.includes(x));
+  const taken = [...WORDS];
+  if (!fits(pair[0], taken) || !fits(pair[1], [...taken, pair[0]])) {
+    console.log(`passed over the drawn pair ${JSON.stringify(pair)} (${SAID})`);
+    continue;
+  }
+  WORDS.push(...pair);
+  if (WORDS.length === 4) break;
+}
+assert.equal(WORDS.length, 4, `four usable drawn words (${SAID})`);
+// A and B rhyme; C is the other word a line holds.
+const [A, B, C] = WORDS;
+const A_PHONES = READINGS.get(A)[0].split(' ');
+console.log(`drawn words ${JSON.stringify([A, B, C])} (${SAID})`);
 const backend = await createOfflineChat();
 const browser = await chromium.launch({
   headless: true,
@@ -28,55 +71,55 @@ const browser = await chromium.launch({
 const cases = [
   {
     name: 'headerless',
-    text: '[SETUP — rhyme groups — 1,2]\ncat\nhat',
-    args: { lines: ['cat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`,
+    args: { lines: [A, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'ordinary-sections',
-    text: '[SETUP — rhyme groups — 1,2]\n[VERSE]\ncat\n[CHORUS]\nhat',
-    args: { lines: ['cat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    args: { lines: [A, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-whitespace-repeated-utf16',
-    text: '[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tcat bat cat  \n\n[CHORUS]\n  hat\t ',
-    args: { lines: ['cat bat cat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \t${A} ${C} ${A}  \n\n[CHORUS]\n  ${B}\t `,
+    args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-blanks-repeated-utf16-go',
-    text: '[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\ncat bat cat\n\n[CHORUS]\nhat',
-    args: { lines: ['cat bat cat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n${A} ${C} ${A}\n\n[CHORUS]\n${B}`,
+    args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
     exactGo: true,
   },
   {
     name: 'tampered-projection',
-    text: '[SETUP — rhyme groups — 1,2]\n[VERSE]\ncat\n[CHORUS]\nhat',
-    args: { lines: ['cat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    args: { lines: [A, B], groups: '1,2' },
     current: false,
     tamper: true,
   },
   {
     name: 'changed-groups',
-    text: '[SETUP — rhyme groups — 1,2]\ncat\nhat',
-    args: { lines: ['cat', 'hat'], groups: '1.head,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`,
+    args: { lines: [A, B], groups: '1.head,2' },
     current: true,
     modelArgsIgnored: true,
   },
   {
     name: 'changed-readings',
-    text: '[SETUP — rhyme groups — 1,2]\ncat\nhat',
+    text: `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`,
     args: {
-      lines: ['cat', 'hat'],
+      lines: [A, B],
       groups: '1,2',
       pronunciations: [
         {
-          line: 'cat',
+          line: A,
           token: 1,
-          word: 'cat',
-          phones: ['K', 'AE1', 'T'],
+          word: A,
+          phones: A_PHONES,
           basis: 'declared',
           source: 'offline differing declaration',
         },
@@ -87,8 +130,8 @@ const cases = [
   },
   {
     name: 'unsupported-text-transformation',
-    text: '[SETUP — rhyme groups — 1,2]\ncat\nhat',
-    args: { lines: ['bat', 'hat'], groups: '1,2' },
+    text: `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`,
+    args: { lines: [C, B], groups: '1,2' },
     current: true,
     modelArgsIgnored: true,
   },
@@ -178,33 +221,46 @@ try {
       await page.waitForFunction(() => !chatState.busy && !!LY.run, null, { timeout: 120000 });
       assert.equal(posts.length, 1, 'ordinary button makes exactly one page request');
       assert.equal(replies.length, 1, 'actual local HTTP response delivered');
-      const state = await page.evaluate(() => {
-        const saved = LY.run.relationEvidence;
-        const view = lyRelationEvidenceView(saved?.evidence, {
-          requestId: saved?.requestId,
-          binding: saved?.binding,
-          document: {
-            semanticId: lyIdentity(LY.model),
-            text: LY.model.text,
-            readerScheme: LY_TOKEN_SCHEME,
-            voices: LY.model.voices,
-          },
-        });
-        return {
-          evidence: !!saved?.evidence,
-          requestBinding: !!saved?.evidence?.request_binding,
-          binding: !!saved?.binding,
-          freshness: view.freshness,
-          canGo: view.pairs.some((p) => p.canGo),
-          submittedContext: UI.lyricRequest?.submittedContext,
-          run: LY.run.id,
-          currentText: LY.model.text,
-          currentId: lyIdentity(LY.model),
-          requestText: UI.lyricRequest?.text,
-          draftText: lyDraft().value,
-          savedBinding: saved?.binding,
-        };
-      });
+      const state = await page.evaluate(
+        ([first, second]) => {
+          const saved = LY.run.relationEvidence;
+          const view = lyRelationEvidenceView(saved?.evidence, {
+            requestId: saved?.requestId,
+            binding: saved?.binding,
+            document: {
+              semanticId: lyIdentity(LY.model),
+              text: LY.model.text,
+              readerScheme: LY_TOKEN_SCHEME,
+              voices: LY.model.voices,
+            },
+          });
+          // A pair that joins the two drawn words: one side has a part inside
+          // the last copy of the first word, the other inside the second word.
+          const text = LY.model.text;
+          const span = (word) => [text.lastIndexOf(word), text.lastIndexOf(word) + word.length];
+          const inside = (o, [from, to]) =>
+            (view.occurrences[o]?.parts || []).some((part) => part.start >= from && part.end <= to);
+          const [one, two] = [span(first), span(second)];
+          const joins = (p) =>
+            (inside(p.a, one) && inside(p.b, two)) || (inside(p.a, two) && inside(p.b, one));
+          return {
+            evidence: !!saved?.evidence,
+            requestBinding: !!saved?.evidence?.request_binding,
+            binding: !!saved?.binding,
+            freshness: view.freshness,
+            canGo: view.pairs.some((p) => p.canGo),
+            canGoAcross: view.pairs.some((p) => p.canGo && joins(p)),
+            submittedContext: UI.lyricRequest?.submittedContext,
+            run: LY.run.id,
+            currentText: LY.model.text,
+            currentId: lyIdentity(LY.model),
+            requestText: UI.lyricRequest?.text,
+            draftText: lyDraft().value,
+            savedBinding: saved?.binding,
+          };
+        },
+        [A, B]
+      );
       Object.assign(record, state);
       assert.deepEqual(
         state.submittedContext,
@@ -228,40 +284,55 @@ try {
         );
       }
       if (scenario.current) {
-        assert.equal(state.freshness, 'current');
-        assert(state.binding);
-        assert(state.canGo);
+        assert.equal(state.freshness, 'current', SAID);
+        assert(state.binding, SAID);
+        assert(state.canGo, `a pair can be gone to (${SAID})`);
+        // Not any pair: the evidence for a one-word line of two syllables or
+        // more can hold a figure of its own, which joins no two lines.
+        assert(state.canGoAcross, `a pair joining ${A} and ${B} can be gone to (${SAID})`);
       } else {
         assert.equal(state.binding, false);
         assert.equal(state.canGo, false);
+        assert.equal(state.canGoAcross, false);
         assert.notEqual(state.freshness, 'current');
       }
       if (scenario.exactGo) {
-        const target = await page.evaluate(() => {
-          const saved = LY.run.relationEvidence;
-          const view = lyRelationEvidenceView(saved.evidence, {
-            requestId: saved.requestId,
-            binding: saved.binding,
-            document: {
-              semanticId: lyIdentity(LY.model),
-              text: LY.model.text,
-              readerScheme: LY_TOKEN_SCHEME,
-              voices: LY.model.voices,
-            },
-          });
-          const start = LY.model.text.lastIndexOf('cat');
-          for (const pair of view.pairs.filter((p) => p.canGo))
-            for (const side of ['a', 'b']) {
-              const part = view.occurrences[pair[side]].parts.findIndex(
-                (p) => p.start === start && p.end === start + 3
-              );
-              if (part >= 0) return { pair: pair.id, side, part, start, end: start + 3 };
-            }
-          return null;
-        });
+        const target = await page.evaluate(
+          ([word, other]) => {
+            const saved = LY.run.relationEvidence;
+            const view = lyRelationEvidenceView(saved.evidence, {
+              requestId: saved.requestId,
+              binding: saved.binding,
+              document: {
+                semanticId: lyIdentity(LY.model),
+                text: LY.model.text,
+                readerScheme: LY_TOKEN_SCHEME,
+                voices: LY.model.voices,
+              },
+            });
+            const text = LY.model.text;
+            const start = text.lastIndexOf(word);
+            const from = text.lastIndexOf(other),
+              to = from + other.length;
+            const inOther = (o) =>
+              (view.occurrences[o]?.parts || []).some((p) => p.start >= from && p.end <= to);
+            // Only a pair whose other side is the second drawn word.
+            for (const pair of view.pairs.filter((p) => p.canGo))
+              for (const side of ['a', 'b']) {
+                if (!inOther(pair[side === 'a' ? 'b' : 'a'])) continue;
+                const part = view.occurrences[pair[side]].parts.findIndex(
+                  (p) => p.start === start && p.end === start + word.length
+                );
+                if (part >= 0)
+                  return { pair: pair.id, side, part, start, end: start + word.length };
+              }
+            return null;
+          },
+          [A, B]
+        );
         assert(
           target,
-          'genuine report places the second cat at independently calculated UTF-16 offsets'
+          `genuine report places the second ${A} at independently calculated UTF-16 offsets (${SAID})`
         );
         await page.evaluate((start) => {
           const draft = lyDraft();
@@ -287,7 +358,7 @@ try {
             text: d.value.slice(d.selectionStart, d.selectionEnd),
           };
         });
-        assert.deepEqual(landed, { start: target.start, end: target.end, text: 'cat' });
+        assert.deepEqual(landed, { start: target.start, end: target.end, text: A }, SAID);
         record.exactGo = { target, landed };
       }
       assert.deepEqual(pageErrors, []);
@@ -310,6 +381,8 @@ try {
 fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(results, null, 2));
 for (const result of results)
   console.log(
-    `${result.pass ? 'PASS' : 'FAIL'} ${result.name}: ${result.freshness || result.error?.split('\n')[0]}`
+    `${result.pass ? 'PASS' : 'FAIL'} ${result.name}: ${result.freshness || ''}${
+      result.pass ? '' : ' ' + result.error?.split('\n')[0]
+    }`
   );
 process.exitCode = results.every((r) => r.pass) ? 0 : 1;
