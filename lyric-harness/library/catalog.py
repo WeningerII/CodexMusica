@@ -448,7 +448,7 @@ def contributor_records(fields):
     return records
 
 
-def build_reading(rel, source_text, source_sha, unit, identity, fields, rights, language, collection, coordinates=None):
+def _reading_without_revision(rel, source_text, source_sha, unit, identity, fields, rights, language, collection, coordinates):
     coordinates = coordinates or Coordinates(source_text)
     rows, marks, cp, utf16, sung = [], [], 0, 0, 0
     for index, original in enumerate(unit["rows"]):
@@ -507,8 +507,31 @@ def build_reading(rel, source_text, source_sha, unit, identity, fields, rights, 
                           "scope": "complete_reading_unit"}}
     if unit.get("native_fields"): reading["native_fields"] = unit["native_fields"]
     if unit.get("native_id") is not None: reading["native_id"] = unit["native_id"]
+    return reading
+
+
+def build_reading(rel, source_text, source_sha, unit, identity, fields, rights, language, collection, coordinates=None):
+    reading = _reading_without_revision(
+        rel, source_text, source_sha, unit, identity, fields, rights, language, collection, coordinates)
     reading["reading_revision"] = sha(reading)
     return reading
+
+
+def _encode_reading(reading):
+    """Hash and write the same canonical fields without encoding them twice."""
+    keys = sorted(reading)
+    fields = [canonical(key) + b":" + canonical(reading[key]) for key in keys]
+    digest = hashlib.sha256()
+    digest.update(b"{")
+    for index, field in enumerate(fields):
+        if index:
+            digest.update(b",")
+        digest.update(field)
+    digest.update(b"}")
+    revision = reading["reading_revision"] = digest.hexdigest()
+    fields.insert(bisect.bisect_left(keys, "reading_revision"),
+                  b'"reading_revision":' + canonical(revision))
+    return b"{" + b",".join(fields) + b"}"
 
 
 def validate_reading(reading, raw, coordinates=None):
@@ -628,10 +651,12 @@ def build(root, output, repo_sha, registry_path=None, source_manifest=None, writ
             rights = resolver.resolve(rel, fields, unit, language)
             witness = "|".join(rights["source_locators"])
             identity = registry.resolve(rel, unit, digest_body, work_key, witness)
-            reading = build_reading(rel, text, digest, unit, identity, fields, rights, language, collection, coordinates)
+            reading = _reading_without_revision(rel, text, digest, unit, identity, fields, rights,
+                                               language, collection, coordinates)
+            payload = _encode_reading(reading)
             _validate_reading(reading, raw, text, digest, coordinates)
             filename = f"readings/{identity['reading_unit_id']}.json"
-            write(filename, reading)
+            write(filename, payload, raw=True)
             summary = {k: reading[k] for k in ("reading_unit_id", "reading_revision", "work_id", "edition_id", "collection_ids", "title", "language", "direction", "availability", "completeness", "source_path", "source_sha256", "normalized_sha256")}
             summary.update(path=filename, lines=sum(r["kind"] == "lyric" for r in reading["lines"]), title_search=search_projection(reading["title"])["text"])
             summary["contributors"] = reading["contributors"]
