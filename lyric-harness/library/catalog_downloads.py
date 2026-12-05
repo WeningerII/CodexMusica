@@ -5,6 +5,7 @@ The canonical index is held in memory; only one complete reading is loaded at a
 time. Artwork and device audio are not inputs to this exporter.
 """
 import argparse
+from contextlib import ExitStack
 import csv
 import hashlib
 import io
@@ -243,7 +244,8 @@ def build_downloads(snapshot, output, reading_ids=None, part_bytes=MAX_PART_BYTE
                     packages["text"].bytes(f"SOURCE-TRANSCRIPTIONS/{unit_id}.txt", reading["source_text"].encode("utf-8"))
                     packages["json"].bytes(f"READINGS/{unit_id}.json", raw)
                     with packages["csv"].open(f"READINGS/{unit_id}.csv") as stream:
-                        writer = io.TextIOWrapper(stream, encoding="utf-8", newline="", write_through=True)
+                        # Buffer rows before passing bytes to the ZIP deflater.
+                        writer = io.TextIOWrapper(stream, encoding="utf-8", newline="")
                         csv_writer = csv.DictWriter(writer, fieldnames=CSV_FIELDS, extrasaction="ignore", lineterminator="\r\n")
                         csv_writer.writeheader()
                         for row in _csv_rows(reading, snapshot_id):
@@ -321,24 +323,26 @@ def verify_downloads(snapshot, output):
             digest.update(chunk)
         return digest.hexdigest()
 
-    for kind in ("csv", "json", "text"):
-        info = descriptor["packages"][kind]
-        package_path = checked_path(info["filename"])
-        digest, length = hashlib.sha256(), 0
-        for number, part in enumerate(info["parts"]):
-            if part.get("part_index") != number or part.get("offset") != length:
-                raise CatalogError("download part order or offset")
-            raw = checked_path(part["path"]).read_bytes()
-            if not 0 < len(raw) <= part_limit or len(raw) != part["bytes"] or sha(raw) != part["sha256"]:
-                raise CatalogError("download part hash or size")
-            digest.update(raw)
-            length += len(raw)
-        if length != info["bytes"] or digest.hexdigest() != info["sha256"]:
-            raise CatalogError("concatenated download hash or size")
-        with package_path.open("rb") as stream:
-            if package_path.stat().st_size != length or stream_hash(stream) != info["sha256"]:
-                raise CatalogError("download ZIP hash")
-        with zipfile.ZipFile(package_path) as archive:
+    with ExitStack() as stack:
+        archives, archive_names = {}, {}
+        for kind in ("csv", "json", "text"):
+            info = descriptor["packages"][kind]
+            package_path = checked_path(info["filename"])
+            digest, length = hashlib.sha256(), 0
+            for number, part in enumerate(info["parts"]):
+                if part.get("part_index") != number or part.get("offset") != length:
+                    raise CatalogError("download part order or offset")
+                raw = checked_path(part["path"]).read_bytes()
+                if not 0 < len(raw) <= part_limit or len(raw) != part["bytes"] or sha(raw) != part["sha256"]:
+                    raise CatalogError("download part hash or size")
+                digest.update(raw)
+                length += len(raw)
+            if length != info["bytes"] or digest.hexdigest() != info["sha256"]:
+                raise CatalogError("concatenated download hash or size")
+            with package_path.open("rb") as stream:
+                if package_path.stat().st_size != length or stream_hash(stream) != info["sha256"]:
+                    raise CatalogError("download ZIP hash")
+            archive = stack.enter_context(zipfile.ZipFile(package_path))
             names = archive.namelist()
             if len(names) != len(set(names)) or len(names) != info["entry_count"]:
                 raise CatalogError("download ZIP entry census")
@@ -357,35 +361,41 @@ def verify_downloads(snapshot, output):
             if selected is not None and ids != selected:
                 raise CatalogError("download formats select different readings")
             selected = ids
-            sources = {readable[unit]["source_sha256"] for unit in selected} & admitted_sources
+            archives[kind] = archive
+            archive_names[kind] = set(names)
+            details[kind] = {key: info[key] for key in ("bytes", "entry_count", "sha256")}
+            details[kind]["parts"] = len(info["parts"])
+
+        # Verify all three representations against the same hash-checked
+        # canonical reading. Only one complete reading is held at a time.
+        for unit_id in sorted(selected):
+            summary = readable[unit_id]
+            expected_sha = manifest["artifacts"][summary["path"]]
+            if sha(archives["json"].read(f"READINGS/{unit_id}.json")) != expected_sha:
+                raise CatalogError("exported canonical reading hash")
+            reading = json.loads(_artifact(snapshot, summary["path"], expected_sha))
+            if sha(archives["text"].read(f"READINGS/{unit_id}.txt")) != reading["normalized_sha256"]:
+                raise CatalogError("exported normalized text hash")
+            if archives["text"].read(f"SOURCE-TRANSCRIPTIONS/{unit_id}.txt") != reading["source_text"].encode("utf-8"):
+                raise CatalogError("exported source transcription")
+            notices.update(notice["sha256"] for notice in reading.get("rights", {}).get("notices", []))
+            with archives["csv"].open(f"READINGS/{unit_id}.csv") as raw, io.TextIOWrapper(raw, encoding="utf-8", newline="") as text:
+                rows = iter(csv.DictReader(text))
+                for expected in _csv_rows(reading, descriptor["snapshot_id"]):
+                    wanted = {key: str(expected.get(key, "")) for key in CSV_FIELDS}
+                    if next(rows, None) != wanted:
+                        raise CatalogError("exported CSV row fidelity or census")
+                    csv_count += 1
+                if next(rows, None) is not None:
+                    raise CatalogError("exported extra CSV row")
+
+        sources = {readable[unit]["source_sha256"] for unit in selected} & admitted_sources
+        for kind, archive in archives.items():
+            names = archive_names[kind]
             extension = "txt" if kind == "text" else kind
             expected_names = {f"READINGS/{unit}.{extension}" for unit in selected} | {"PROVENANCE.json", "ATTRIBUTION.txt"}
-            for unit_id in sorted(selected):
-                summary = readable[unit_id]
-                entry = f"READINGS/{unit_id}.{extension}"
-                if kind == "json":
-                    if sha(archive.read(entry)) != manifest["artifacts"][summary["path"]]:
-                        raise CatalogError("exported canonical reading hash")
-                    continue
-                reading = json.loads(_artifact(snapshot, summary["path"], manifest["artifacts"][summary["path"]]))
-                if kind == "text":
-                    if sha(archive.read(entry)) != reading["normalized_sha256"]:
-                        raise CatalogError("exported normalized text hash")
-                    source_entry = f"SOURCE-TRANSCRIPTIONS/{unit_id}.txt"
-                    if archive.read(source_entry) != reading["source_text"].encode("utf-8"):
-                        raise CatalogError("exported source transcription")
-                    expected_names.add(source_entry)
-                else:
-                    notices.update(notice["sha256"] for notice in reading.get("rights", {}).get("notices", []))
-                    with archive.open(entry) as raw, io.TextIOWrapper(raw, encoding="utf-8", newline="") as text:
-                        rows = iter(csv.DictReader(text))
-                        for expected in _csv_rows(reading, descriptor["snapshot_id"]):
-                            wanted = {key: str(expected.get(key, "")) for key in CSV_FIELDS}
-                            if next(rows, None) != wanted:
-                                raise CatalogError("exported CSV row fidelity or census")
-                            csv_count += 1
-                        if next(rows, None) is not None:
-                            raise CatalogError("exported extra CSV row")
+            if kind == "text":
+                expected_names.update(f"SOURCE-TRANSCRIPTIONS/{unit}.txt" for unit in selected)
             expected_names |= {f"NOTICES/{digest}.txt" for digest in notices}
             if kind == "json":
                 for source in sources:
@@ -394,7 +404,7 @@ def verify_downloads(snapshot, output):
                         if stream_hash(stream) != source:
                             raise CatalogError("exported original source hash")
                     expected_names.add(path)
-            if set(names) != expected_names:
+            if names != expected_names:
                 raise CatalogError("download unexpected, held, or missing ZIP entries")
             for path in ["PROVENANCE.json", "ATTRIBUTION.txt"] + sorted(name for name in names if name.startswith("NOTICES/")):
                 with archive.open(path) as stream:
@@ -404,8 +414,6 @@ def verify_downloads(snapshot, output):
                 if path in common_hashes and common_hashes[path] != digest:
                     raise CatalogError("download formats have different credits")
                 common_hashes[path] = digest
-            details[kind] = {key: info[key] for key in ("bytes", "entry_count", "sha256")}
-            details[kind]["parts"] = len(info["parts"])
     if csv_count != descriptor["csv_row_count"] or len(notices) != descriptor["notice_count"] or len(sources) != descriptor["whole_original_source_count"]:
         raise CatalogError("download final census")
     return {"result": "passed", "snapshot_id": descriptor["snapshot_id"], "reading_count": len(selected),

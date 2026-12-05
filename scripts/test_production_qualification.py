@@ -9,6 +9,7 @@ import tempfile
 import os
 import re
 import subprocess
+import sys
 import hashlib
 import zipfile
 from pathlib import Path
@@ -49,7 +50,12 @@ class MatrixPlacementTests(unittest.TestCase):
             self.assertEqual(text.count("architecture: 'x64'"), len(versions), name)
         proof = (workflows / 'capacity-proof.yml').read_text()
         self.assertIn('runs-on: ubuntu-24.04', proof)
-        self.assertIn('runs-on: ubuntu-24.04', self.job('component'))
+        preparation = (workflows.parent / 'actions' / 'prepare-qualification-detectors' / 'action.yml').read_text()
+        self.assertEqual(re.findall(r"python-version: '([^']+)'", preparation), ['3.11.16'])
+        self.assertIn("architecture: 'x64'", preparation)
+        for name in ('component', 'detectors', 'component-joined'):
+            self.assertIn('runs-on: ubuntu-24.04', self.job(name))
+            self.assertIn('uses: ./.github/actions/prepare-qualification-detectors', self.job(name))
         nightly = self.ci.split('\n  nightly:', 1)[1]
         self.assertIn('runs-on: ubuntu-24.04', nightly.split('steps:', 1)[0])
 
@@ -63,13 +69,15 @@ class MatrixPlacementTests(unittest.TestCase):
         self.assertIsNotNone(needs)
         self.assertIn('capacity-matrix-result', [x.strip() for x in needs.group(1).split(',')])
         self.assertIn('MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}', final)
-        for body, variable in [(matrix, 'RESULT'), (final, 'MATRIX_RESULT')]:
+        self.assertIn('component-joined', [x.strip() for x in needs.group(1).split(',')])
+        self.assertIn('JOINED_RESULT: ${{ needs.component-joined.result }}', final)
+        for body, variable in [(matrix, 'RESULT'), (final, 'MATRIX_RESULT'), (final, 'JOINED_RESULT')]:
             self.assertIn('if: always()', body)
             command = re.search(r'(?m)^        run: (test .+)$', body)
             self.assertIsNotNone(command)
             for result in ['success', '', 'skipped', 'cancelled', 'failure']:
                 env = {**os.environ, 'RESULT': 'success', 'CAPACITY_RESULT': 'success',
-                       'MATRIX_RESULT': 'success', variable: result}
+                       'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success', variable: result}
                 completed = subprocess.run(['bash', '-c', command.group(1)], env=env,
                                            capture_output=True, timeout=5)
                 self.assertEqual(completed.returncode == 0, result == 'success',
@@ -82,6 +90,158 @@ class MatrixPlacementTests(unittest.TestCase):
         self.assertIn('python3 scripts/qualification_retry.py provenance.json --out-dir=evidence',final)
         self.assertIn('aggregate evidence --provenance=provenance.json --out=qualification.json',final)
         self.assertNotIn('pattern: qualification-*',final)
+
+
+class DetectorEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        with patch.object(sys, 'path', [str(Q.HARNESS / 'quality'), *sys.path]):
+            import qualification_parts
+        self.parts = qualification_parts
+        self.component = 'mutation-7'
+        self.names = self.parts._names_for(self.component)
+        self.env = {
+            'GITHUB_REPOSITORY': 'owner/repo', 'GITHUB_RUN_ID': '23',
+            'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_SHA': 'a' * 40,
+        }
+        self.identity = dict(commit=self.env['GITHUB_SHA'], source_sha256='b' * 64,
+                             inputs_sha256='c' * 64, portable_inputs_sha256='d' * 64,
+                             runtime={'platform': 'Linux'})
+        self.receipts = {}
+        with patch.dict(os.environ, self.env):
+            for part in self.parts.PARTS:
+                mutations = self.parts.sweep.selected_mutations(set(self.names), part)
+                rows = []
+                for mutation in mutations:
+                    catches = {} if mutation.name == 'M4' else {
+                        mutation.subset[0]: dict(status='FAIL', detail='measured assertion')
+                    }
+                    rows.append(dict(name=mutation.name, layer=mutation.layer, file=mutation.file,
+                                     rationale=mutation.rationale, subset_declared=list(mutation.subset),
+                                     tests_run=sorted(set(mutation.subset)), scope_run='subset',
+                                     caught_by=catches, survived=not catches, seconds=1,
+                                     escalation='withheld (allowlisted, premised)'))
+                self.receipts[part] = {
+                    **self.parts._context(self.component, part),
+                    'identity': self.identity, 'identity_after': self.identity, 'elapsed': 10,
+                    'baseline': {test: {'status': 'PASS'} for m in mutations for test in m.subset},
+                    'results': rows,
+                }
+
+    def join(self, receipts):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, self.env),
+            patch.object(Q, 'identity', return_value=self.identity),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            for part, receipt in receipts.items():
+                path = Path(directory) / f'qualification-detectors-{self.component}-{part}-2' / 'detectors.json'
+                Q.save(path, receipt)
+            return self.parts._joined(self.component, directory, self.names)
+
+    def test_join_retains_all_declared_tests_and_the_existing_allowlist(self):
+        results, baseline, survivors, problems, changed, stale, elapsed = self.join(self.receipts)
+        mutations = self.parts.sweep.selected_mutations(set(self.names))
+        self.assertEqual([r['name'] for r in results], [m.name for m in mutations])
+        self.assertEqual(set(baseline), {test for m in mutations for test in m.subset})
+        for row, mutation in zip(results, mutations):
+            self.assertEqual(sorted(row['tests_run']), sorted(set(mutation.subset)))
+        self.assertEqual(survivors, ['M4'])
+        self.assertEqual((problems, changed, stale, elapsed), ([], [], [], 10))
+
+    def test_incomplete_or_unmatched_detectors_require_the_full_sweep(self):
+        for effect in (
+            lambda r: r.pop('revise'),
+            lambda r: r['revise'].update(run_attempt=1),
+            lambda r: r['revise'].update(identity_after={}),
+            lambda r: r['revise']['baseline'].clear(),
+            lambda r: r['revise']['baseline'][self.parts.sweep.REVISION_DETECTOR].update(status='FAIL'),
+            lambda r: r['revise']['results'][0].update(tests_run=[]),
+            lambda r: r['revise']['results'][0].update(caught_by={'unregistered.py': {'status': 'FAIL'}}),
+            lambda r: r['revise']['results'][0].update(refused_by={self.parts.sweep.REVISION_DETECTOR: 'TIMEOUT'}),
+            lambda r: [row['caught_by'].clear() for part in r.values() for row in part['results']],
+        ):
+            with self.subTest(effect=effect.__code__.co_firstlineno):
+                receipts = copy.deepcopy(self.receipts)
+                effect(receipts)
+                with self.assertRaises((ValueError, FileNotFoundError)):
+                    self.join(receipts)
+
+    def test_download_requires_successful_current_jobs_and_verified_archives(self):
+        import qualification_retry as retry
+
+        repo = dict(id=61, full_name=self.env['GITHUB_REPOSITORY'])
+        jobs = [
+            dict(name=f'qualification-detectors-{self.component}-{part}', run_id=23,
+                 run_attempt=2, status='completed', conclusion='success',
+                 id=30+i, runner_id=70+i, runner_name=f'GitHub Actions {70+i}',
+                 started_at='2026-12-05T10:00:00Z', completed_at='2026-12-05T10:10:00Z')
+            for i, part in enumerate(self.parts.PARTS)
+        ]
+        blobs = {}
+        for i, part in enumerate(self.parts.PARTS):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, 'w') as archive:
+                archive.writestr('detectors.json', json.dumps(self.receipts[part]))
+            blobs[90+i] = buffer.getvalue()
+        artifacts = [
+            dict(name=f"{job['name']}-2", id=90+i, expired=False,
+                 created_at='2026-12-05T10:09:00Z',
+                 digest='sha256:' + hashlib.sha256(blobs[90+i]).hexdigest(),
+                 workflow_run=dict(id=23, head_sha=self.env['GITHUB_SHA'],
+                                   head_branch='candidate', repository_id=61, head_repository_id=61))
+            for i, job in enumerate(jobs)
+        ]
+        replies = {
+            '/attempts/2': dict(id=23, run_attempt=2, head_sha=self.env['GITHUB_SHA'],
+                                head_branch='candidate', event='workflow_dispatch',
+                                repository=repo, head_repository=repo),
+            '/attempts/2/jobs?per_page=100': dict(total_count=2, jobs=jobs),
+            '/artifacts?per_page=100': dict(total_count=2, artifacts=artifacts),
+        }
+        env = {**self.env, 'GITHUB_REF_NAME': 'candidate', 'GITHUB_TOKEN': 'fixture'}
+        base = 'https://api.github.com/repos/owner/repo/actions/runs/23'
+
+        def fetch(request, timeout):
+            self.assertTrue(request.full_url.startswith(base))
+            return io.BytesIO(json.dumps(replies[request.full_url[len(base):]]).encode())
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, env),
+            patch.object(retry.urllib.request, 'urlopen', side_effect=fetch),
+            patch.object(retry, 'download', side_effect=lambda repo, id, token: blobs[id]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            retry.download_detectors(self.component, directory)
+            self.assertEqual(len(list(Path(directory).glob('*/detectors.json'))), 2)
+            manifest = json.loads((Path(directory) / 'verified.json').read_text())
+            self.assertEqual([item['runner_id'] for item in manifest], [70, 71])
+            self.assertEqual([item['artifact_id'] for item in manifest], [90, 91])
+            self.assertEqual([item['identity'] for item in manifest],
+                             [self.receipts[part]['identity'] for part in self.parts.PARTS])
+            jobs[0]['run_attempt'] = 1
+            with self.assertRaisesRegex(ValueError, 'current detector partition'):
+                retry.download_detectors(self.component, directory)
+            jobs[0]['run_attempt'] = 2
+            artifacts[1]['digest'] = 'sha256:' + '0' * 64
+            with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+                retry.download_detectors(self.component, directory)
+
+    def test_failed_handoff_executes_full_comparison_and_records_full_route(self):
+        stdout = io.StringIO()
+        returned = ([], {}, [], [], [], [], 0)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {**self.env, 'QUALIFICATION_DETECTOR_EVIDENCE': directory}),
+            patch.object(self.parts.sweep, 'run_suite', return_value=returned) as full,
+            patch.object(self.parts.sweep, 'check'),
+            contextlib.redirect_stdout(stdout),
+        ):
+            self.parts.sweep.test_the_run(
+                'subset', self.names, 4, 2, False, qualification=True, component=self.component)
+        full.assert_called_once_with('subset', self.names, 4, 2, False, None, True)
+        self.assertEqual(Q.execution_route(stdout.getvalue().encode()), 'full')
 
 
 class EvidenceTests(unittest.TestCase):
@@ -149,6 +309,55 @@ class EvidenceTests(unittest.TestCase):
         for names in [['../mutation-1.json'],['mutation-1.json','mutation-1.json']]:
             data=archive(names);p['artifact_digest']='sha256:'+hashlib.sha256(data).hexdigest()
             with self.assertRaises(ValueError):receipt_bytes(p,data)
+
+    def test_comparison_log_pins_route_and_detector_provenance(self):
+        from qualification_retry import comparison_execution, receipt_bytes
+        rows = copy.deepcopy(self.rows)
+        proof = self.retry_provenance()
+        detector = [
+            {"part": part, "artifact_id": i, "artifact_digest": "sha256:" + str(i) * 64,
+             "runner_id": 17 + i, "identity": self.identity}
+            for i, part in enumerate(Q.DETECTOR_PARTS, 1)
+        ]
+        execution = {"route": "split", "detectors": detector}
+        runs = {}
+        for row, entry in zip(rows, proof, strict=True):
+            component = row["component"]
+            expected = execution if component == "mutation-7" else {"route": "full", "detectors": []}
+            log = f'Qualification execution route: {expected["route"]}\n'.encode()
+            row.update(version=2, run_attempt=1, execution=copy.deepcopy(expected),
+                       log_sha256=hashlib.sha256(log).hexdigest())
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                archive.writestr(component + ".json", json.dumps(row))
+                archive.writestr(component + ".json.log", log)
+            data = out.getvalue()
+            entry["artifact_digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+            original = json.loads(receipt_bytes(entry, data))
+            runs[component] = comparison_execution(entry, data, original, lambda *_: detector)
+            if component == "mutation-7":
+                split_archive = data
+            if component == "mutation-8":
+                fallback_archive = data
+        self.assertEqual(aggregate(rows, **self.kw, provenance=proof, executions=runs)["version"], 3)
+        for corrupt in (
+            lambda r: r["execution"]["detectors"].pop(),
+            lambda r: r["execution"]["detectors"][0].update(artifact_digest="sha256:" + "a"*64),
+            lambda r: r["execution"]["detectors"][0].update(runner_id=99),
+            lambda r: r.update(execution={"route": "full", "detectors": []}),
+        ):
+            modified = copy.deepcopy(rows)
+            corrupt(modified[6])
+            with self.assertRaises(ValueError):
+                comparison_execution(proof[6], split_archive, modified[6], lambda *_: detector)
+            with self.assertRaises(ValueError):
+                aggregate(modified, **self.kw, provenance=proof, executions=runs)
+        modified = copy.deepcopy(rows)
+        modified[7]["execution"] = execution
+        with self.assertRaises(ValueError):
+            comparison_execution(proof[7], fallback_archive, modified[7], lambda *_: detector)
+        with self.assertRaises(ValueError):
+            aggregate(modified, **self.kw, provenance=proof, executions=runs)
 
     def test_archive_redirect_does_not_forward_github_token(self):
         import urllib.error

@@ -62,6 +62,8 @@ MUTATION_SHARDS = 16
 #: check`, deleted 2026-11-29 with the comparator pin by the owner's ruling of
 #: 2026-11-22 ("Delete all, strike rule 4").
 COMPONENTS = tuple(f"mutation-{i}" for i in range(1, MUTATION_SHARDS + 1))
+SPLIT_COMPONENTS = COMPONENTS[6:13]
+DETECTOR_PARTS = ("revise", "other")
 
 
 def spec(component):
@@ -104,7 +106,8 @@ def spec(component):
         # SPLIT, not `component[-1]`: that read the last CHARACTER and would
         # deal `mutation-10` as shard 0 the day this count reaches two digits.
         return ["quality/test_mutation.py",
-                f"--shard={component.split('-')[1]}/{MUTATION_SHARDS}"], 7200
+                f"--shard={component.split('-')[1]}/{MUTATION_SHARDS}",
+                "--qualification"], 7200
     # ~~`song`, `short` and `curves`~~ -- deleted 2026-11-29 with their scripts
     # (see COMPONENTS above); their budget history is in this file's git log.
     raise ValueError("Unknown qualification component")
@@ -147,12 +150,12 @@ def terminate(proc):
     proc.wait()
 
 
-def run_component(component, out):
+def run_component(component, out, detector_evidence=None):
     if os.environ.get("LYRIC_MUTATE_ACTIVE"):
         raise ValueError("A nested mutation recursion guard cannot provide qualification")
     command, budget = spec(component)
     before = identity()
-    receipt = {"version": 1, "component": component, "command": command,
+    receipt = {"version": 2, "component": component, "command": command,
                "budget_s": budget, "identity": before, "inventory": inventory(),
                "repository": os.environ.get("GITHUB_REPOSITORY"),
                "run_id": int(os.environ.get("GITHUB_RUN_ID", "0")),
@@ -161,25 +164,68 @@ def run_component(component, out):
     save(out, receipt)
     started = time.monotonic()
     proc = None
+    env = {key: value for key, value in os.environ.items()
+           if key != "QUALIFICATION_DETECTOR_EVIDENCE"}
+    detectors = []
+    if detector_evidence and component in SPLIT_COMPONENTS:
+        directory = Path(detector_evidence).resolve()
+        try:
+            candidates = json.loads((directory / "verified.json").read_text())
+            if tuple(entry["part"] for entry in candidates) != DETECTOR_PARTS:
+                raise ValueError("Incomplete detector hand-off")
+            for entry in candidates:
+                name = f'qualification-detectors-{component}-{entry["part"]}-{receipt["run_attempt"]}'
+                data = (directory / name / "detectors.json").read_bytes()
+                if (entry["artifact_name"] != name
+                        or entry["receipt_sha256"] != hashlib.sha256(data).hexdigest()):
+                    raise ValueError("Detector bytes differ from the verified hand-off")
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # The native command runs the complete comparison.
+        else:
+            detectors = candidates
+            env["QUALIFICATION_DETECTOR_EVIDENCE"] = str(directory)
     try:
         with Path(str(out) + ".log").open("wb") as stream:
             proc = subprocess.Popen([sys.executable, "-u", *command], cwd=HARNESS,
-                                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+                                    env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
             try:
                 code = proc.wait(timeout=budget)
             except subprocess.TimeoutExpired:
                 terminate(proc)
                 code = 124
         after = identity()
+        log = Path(str(out) + ".log").read_bytes()
+        if code == 0:
+            route = execution_route(log)
+            if route == "split" and not detectors:
+                raise ValueError("Split comparison did not receive verified detector inputs")
+            receipt["execution"] = {"route": route, "detectors": detectors if route == "split" else []}
         receipt.update(exit_code=code, status="completed" if code == 0 and before == after else "incomplete",
                        identity_after=after, elapsed_s=time.monotonic() - started,
-                       log_sha256=hashlib.sha256(Path(str(out) + ".log").read_bytes()).hexdigest())
+                       log_sha256=hashlib.sha256(log).hexdigest())
     finally:
         if proc is not None:
             terminate(proc)
         save(out, receipt)
     print(json.dumps(receipt))
     return 0 if receipt["status"] == "completed" else 1
+
+
+def run_detectors(component, part, out):
+    out = Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _, budget = spec(component)
+    command = [sys.executable, "-u", "quality/qualification_parts.py", component, part, str(out)]
+    with Path(str(out) + ".log").open("wb") as stream:
+        proc = subprocess.Popen(command, cwd=HARNESS, stdout=stream,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return proc.wait(timeout=budget)
+        except subprocess.TimeoutExpired:
+            return 124
+        finally:
+            terminate(proc)
 
 
 # What every matrix job must share. inputs_sha256 and runtime are per runner:
@@ -192,6 +238,13 @@ def shared_identity(identity):
     if not isinstance(identity, dict):
         return None
     return {key: identity.get(key) for key in SHARED_IDENTITY}
+
+
+def execution_route(log):
+    routes = re.findall(rb"(?m)^Qualification execution route: (full|split)$", log)
+    if len(routes) != 1:
+        raise ValueError("Expected one execution route in the comparison log")
+    return routes[0].decode("ascii")
 
 
 def validate_provenance(provenance, attempt):
@@ -210,7 +263,8 @@ def validate_provenance(provenance, attempt):
     return {p["component"]: p["executed_attempt"] for p in provenance}
 
 
-def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, provenance=None):
+def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, provenance=None,
+              executions=None):
     if len(receipts) != len(COMPONENTS) or sorted(r.get("component", "") for r in receipts) != sorted(COMPONENTS):
         raise ValueError(f"Every one of {MUTATION_SHARDS} unique mutation shards is required")
     if not names or len(set(names)) != len(names):
@@ -219,12 +273,15 @@ def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, prove
     # Legacy aggregates remain exact-attempt only. Version 2 is emitted only
     # with API-selected, digest-verified artifacts and retains original receipts.
     attempts = validate_provenance(provenance, run_attempt) if provenance is not None else {}
+    if executions is not None and (provenance is None or set(executions) != set(COMPONENTS)):
+        raise ValueError("Verified execution routes must cover every comparison")
     for r in receipts:
         command, budget = spec(r["component"])
         # Each failed condition is named with its receipt: the bare refusal
         # hid a runner-image split for three nights (2026-10-20..22).
         checks = (
-            ("version", r.get("version") == 1),
+            ("version", r.get("version") == (2 if executions is not None else 1)),
+            ("verified route", executions is None or r.get("execution") == executions[r["component"]]),
             ("status", r.get("status") == "completed"),
             ("exit_code", type(r.get("exit_code")) is int and r["exit_code"] == 0),
             ("command", r.get("command") == command),
@@ -246,7 +303,7 @@ def aggregate(receipts, *, commit, repository, run_id, run_attempt, names, prove
                 raise ValueError(f"Missing source/input fingerprint: {r.get('component')!r} {key}")
         if common.get("commit") != commit or len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
             raise ValueError("Qualification commit mismatch")
-    return {"version": 2 if provenance is not None else 1,
+    return {"version": 3 if executions is not None else 2 if provenance is not None else 1,
             **({"provenance": provenance} if provenance is not None else {}),
             # The scope string keeps its old name on purpose (2026-11-29): it is
             # a receipt field verify_qualification.mjs checks byte for byte, and
@@ -315,6 +372,11 @@ def main():
     run = sub.add_parser("run")
     run.add_argument("component", choices=COMPONENTS)
     run.add_argument("--out", required=True)
+    run.add_argument("--detector-evidence")
+    detectors = sub.add_parser("detectors")
+    detectors.add_argument("component", choices=COMPONENTS)
+    detectors.add_argument("part", choices=("revise", "other"))
+    detectors.add_argument("--out", required=True)
     check = sub.add_parser("aggregate")
     check.add_argument("directory")
     check.add_argument("--out", required=True)
@@ -326,11 +388,17 @@ def main():
     if a.verb.startswith("capacity-"):
         return capacity_artifact(a.verb, a.directory)
     if a.verb == "run":
-        return run_component(a.component, a.out)
-    records = [json.loads(p.read_text()) for p in Path(a.directory).rglob("*.json")]
+        return run_component(a.component, a.out, a.detector_evidence)
+    if a.verb == "detectors":
+        return run_detectors(a.component, a.part, a.out)
+    directory = Path(a.directory)
+    execution_file = directory / "executions.json"
+    records = [json.loads(p.read_text()) for p in directory.rglob("*.json") if p != execution_file]
+    executions = json.loads(execution_file.read_text()) if a.provenance else None
     result = aggregate(records, commit=os.environ["GITHUB_SHA"], repository=os.environ["GITHUB_REPOSITORY"],
                        run_id=int(os.environ["GITHUB_RUN_ID"]), run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), names=inventory(),
-                       provenance=json.loads(Path(a.provenance).read_text()) if a.provenance else None)
+                       provenance=json.loads(Path(a.provenance).read_text()) if a.provenance else None,
+                       executions=executions)
     save(a.out, result)
     return 0
 

@@ -123,12 +123,12 @@ def test_run_sections_times_and_gates():
 
 
 def test_every_dealt_suite_calls_the_one_idiom():
-    print("\n4. every suite CI deals calls `quality.shard.run_sections` and "
+    print("\n4. every suite CI deals calls its shared runner and "
           "keeps no residue arithmetic of its own (doctrine 1)")
     import re
     ci = open(os.path.join(HERE, "..", "..", ".github", "workflows",
                            "ci.yml"), encoding="utf-8").read()
-    dealt = sorted(set(re.findall(r"TEST_([A-Z_]+)_SHARD(?::|=)", ci)) - {"READER"})
+    dealt = sorted(set(re.findall(r"TEST_([A-Z_]+)_SHARD(?::|=)", ci)))
     check("ci.yml deals at least the five suites this entry moved",
           {"VERBS", "PLAN", "REVISE", "LOOP", "CAPACITY"} <= set(dealt),
           str(dealt))
@@ -139,9 +139,13 @@ def test_every_dealt_suite_calls_the_one_idiom():
         # the call ("index ≡ k-1 (mod n)"); what it may not do is compute it.
         code = "\n".join(l for l in src.splitlines()
                          if not l.lstrip().startswith("#"))
-        check(f"test_{name.lower()}.py calls run_sections and spells no "
+        shared_runner = ("from scripts.run_unittest import main" in src
+                         and f'"--module=quality.test_{name.lower()}"' in src
+                         if name in {"READER", "READER_QUOTES"}
+                         else "from quality.shard import run_sections" in src)
+        check(f"test_{name.lower()}.py calls its shared runner and spells no "
               f"`% n ==` residue of its own (in code; comments may explain it)",
-              "from quality.shard import run_sections" in src
+              shared_runner
               and f'"TEST_{name}_SHARD"' in src
               and not re.search(r"% *n *== *k *- *1", code),
               path)
@@ -600,7 +604,7 @@ FIELD = re.compile(r"^(path|key|restore-keys):\s*(.*)$")
 
 
 def _cache_steps():
-    """-> [(workflow, kind, paths, key, restore_keys)] over `.github/workflows`.
+    """-> [(file, kind, paths, key, restore_keys)] over workflow and action files.
 
     TEXT, not YAML, for the reason `_ci_jobs` gives one section up: the harness
     declares no third-party package and `yaml` is not in the standard library.
@@ -609,11 +613,13 @@ def _cache_steps():
     which is a producer AND a consumer in one step.
     """
     steps = []
-    root = os.path.join(HERE, "..", "..", ".github", "workflows")
-    for name in sorted(os.listdir(root)):
-        if not name.endswith((".yml", ".yaml")):
-            continue
-        lines = open(os.path.join(root, name), encoding="utf-8").read().splitlines()
+    from pathlib import Path
+    root = Path(HERE).parents[1] / ".github"
+    files = list((root / "workflows").glob("*.y*ml"))
+    files += list((root / "actions").glob("*/action.y*ml"))
+    for path in sorted(files):
+        name = str(path.relative_to(root))
+        lines = path.read_text(encoding="utf-8").splitlines()
         for i, ln in enumerate(lines):
             m = CACHE_STEP.search(ln)
             if not m:
@@ -853,15 +859,23 @@ def test_the_two_qualification_tables_cannot_drift_apart():
     # of three.
     path = os.path.join(root, ".github", "workflows",
                         "production-qualification.yml")
-    matrix = re.search(r"^\s*component:\s*\[([^\]]*)\]\s*$",
-                       open(path, encoding="utf-8").read(), re.M)
-    check("the workflow declares its component matrix where this can read it",
-          matrix is not None)
-    if matrix:
-        listed = [x.strip() for x in matrix.group(1).split(",") if x.strip()]
-        check("and the matrix is exactly the components the table declares",
-              listed == py["components"],
-              f"matrix {listed} vs table {py['components']}")
+    text = open(path, encoding="utf-8").read()
+    matrices = {}
+    for job in ("component", "component-joined", "detectors"):
+        block = re.search(r"^  " + job + r":\n(.*?)(?=^  [\w-]+:|\Z)", text, re.M | re.S)
+        matrix = re.search(r"^ {8}component:\s*\[([^\]]*)\]", block.group(1), re.M) if block else None
+        check(f"the workflow declares the {job} matrix where this can read it",
+              matrix is not None)
+        if matrix:
+            matrices[job] = [x.strip() for x in matrix.group(1).split(",") if x.strip()]
+    if len(matrices) == 3:
+        listed = matrices["component"] + matrices["component-joined"]
+        check("and the comparison matrices run exactly the components the table declares",
+              sorted(listed) == sorted(py["components"]),
+              f"matrices {listed} vs table {py['components']}")
+        check("and each joined comparison has both detector jobs",
+              matrices["component-joined"] == matrices["detectors"] and
+              "        part: [revise, other]" in text)
     # THE CHECK CAN FAIL, and the planted defect is the one this entry was
     # written during: a shard count moved on one side only.
     planted = dict(js, components=js["components"][:-1])
@@ -1020,8 +1034,9 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
     sections = [x.id for x in assignment.value.elts]
     check("every panel section is declared once", len(sections) == len(declared)
           and set(sections) == declared)
-    repeated = {"relations_null", "g2p", "spans", "readability", "reader", "screen"}
-    coordinate_names = ("relations_null", "g2p", "spans", "readability", "reader", "screen")
+    coordinate_names = ("relations_null", "g2p", "spans", "readability", "reader", "screen",
+                        "reader_quotes")
+    repeated = set(coordinate_names)
     # REPINNED 2026-11-23 ~~119~~ -> 120 and, below, ~~161~~ -> 162 calls:
     # `letter_sound` joined the pool (bug hunt finding 17), one ordinary
     # suite, so one more module and one more call.
@@ -1030,7 +1045,7 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
     # `verify_figures` left the pool with the comparator fingerprint (the
     # owner's ruling of 2026-11-22), four ordinary suites, so four fewer
     # modules and four fewer calls.
-    check("the named pool retains 116 distinct modules and six split suites",
+    check("the named pool retains 116 distinct modules and seven split suites",
           len(names) == len(set(names)) == 116 and repeated <= set(names))
     seen, section_seen, coordinates = [], [], {name: [] for name in repeated}
     called_by_shard = {}
@@ -1039,8 +1054,9 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
         with open(stub, "w", encoding="utf-8") as f:
             f.write('#!/bin/sh\n[ -z "$POOL_TRACE" ] || printf "%s\\n" "$1" >> "$POOL_TRACE"\n'
                     'printf "CALLED %s\\n" "$1"\n'
-                    'printf "COORD %s %s %s %s %s %s\\n" "$TEST_RELATIONS_NULL_SHARD" '
-                    '"$TEST_G2P_SHARD" "$TEST_SPANS_SHARD" "$TEST_READABILITY_SHARD" "$TEST_READER_SHARD" "$TEST_SCREEN_SHARD"\n'
+                    'printf "COORD %s %s %s %s %s %s %s\\n" "$TEST_RELATIONS_NULL_SHARD" '
+                    '"$TEST_G2P_SHARD" "$TEST_SPANS_SHARD" "$TEST_READABILITY_SHARD" "$TEST_READER_SHARD" '
+                    '"$TEST_SCREEN_SHARD" "$TEST_READER_QUOTES_SHARD"\n'
                     'printf "CACHE %s %s %s\\n" "$1" "${XDG_CACHE_HOME-unset}" "${LYRIC_FIELD_STORE-unset}"\n'
                     'printf "WORKERS %s %s\\n" "$1" "${TEST_COVERAGE_QUEUE_WORKERS-unset}"\n'
                     'module="$1" /bin/sh -c \'printf "CHILD_CACHE %s %s %s\\n" "$module" "${XDG_CACHE_HOME-unset}" "${LYRIC_FIELD_STORE-unset}"\'\n'
@@ -1053,7 +1069,8 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
                        SUITES_SHARD=str(k), SUITES_SHARDS=str(n), FAIL_SUITE="",
                        TEST_RELATIONS_NULL_SHARD=f"{k}/{n}",
                        TEST_READABILITY_SHARD="77/99", TEST_READER_SHARD="66/99",
-                       TEST_SCREEN_SHARD="55/99", XDG_CACHE_HOME=os.path.join(tmp, "shared-cache"),
+                       TEST_SCREEN_SHARD="55/99", TEST_READER_QUOTES_SHARD="44/99",
+                       XDG_CACHE_HOME=os.path.join(tmp, "shared-cache"),
                        LYRIC_FIELD_STORE="1", POOL_TRACE="")
             env.pop("TEST_COVERAGE_QUEUE_WORKERS", None)
             run = subprocess.run(["bash", "-c", local], env=env, capture_output=True, text=True)
@@ -1068,8 +1085,8 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
                   len(workers) == len(called)
                   and all(value == ("2" if module == "quality/test_coverage_queue.py" else "unset")
                           for module, value in workers))
-            coords = re.findall(r"^COORD (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+)$", run.stdout, re.M)
-            check(f"pool shard {k}/{n}: every child carries all six coordinates",
+            coords = re.findall(r"^COORD (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+) (\d+/\d+)$", run.stdout, re.M)
+            check(f"pool shard {k}/{n}: every child carries all seven coordinates",
                   len(coords) == len(called))
             if coords:
                 for module, coordinate in zip(coordinate_names, coords[0]):
@@ -1091,8 +1108,8 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
         expected = collections.Counter(names)
         for name in repeated:
             expected[name] = n
-        check("the actual shell makes 158 calls: every ordinary suite once and every split suite once per shard",
-              counts == expected and len(seen) == 158)
+        check("the actual shell makes 165 calls: every ordinary suite once and every split suite once per shard",
+              counts == expected and len(seen) == 165)
         for name, coords in coordinates.items():
             check(f"{name}: rotated coordinates cover 1..{n} exactly once",
                   collections.Counter(coords) == collections.Counter(f"{k}/{n}" for k in range(1, n + 1)))
@@ -1430,11 +1447,11 @@ def _test_pool_coordinate_modes():
     start = job.index('          if [ "${SUITES_SHARDS:-1}" -eq 8 ]; then')
     end = job.index('          for f in relations_null ', start)
     script = textwrap.dedent(job[start:end])
-    names = ("G2P", "SPANS", "READER", "READABILITY", "SCREEN")
-    script += '\nprintf "%s|%s|%s|%s|%s\\n" ' + " ".join(
+    names = ("G2P", "SPANS", "READER", "READABILITY", "SCREEN", "READER_QUOTES")
+    script += '\nprintf "%s|%s|%s|%s|%s|%s\\n" ' + " ".join(
         '"${TEST_' + name + '_SHARD-unset}"' for name in names) + "\n"
-    cases = [(None, None, "|".join(["unset"] * 5)), ("1", "1", "|".join(["unset"] * 5)),
-             ("3", "2", "|".join(["2/3"] * 5)), ("8", "1", "4/8|8/8|7/8|1/8|1/8")]
+    cases = [(None, None, "|".join(["unset"] * 6)), ("1", "1", "|".join(["unset"] * 6)),
+             ("3", "2", "|".join(["2/3"] * 6)), ("8", "1", "4/8|8/8|7/8|1/8|1/8|6/8")]
     for total, index, want in cases:
         env = dict(os.environ, **{f"TEST_{name}_SHARD": "77/99" for name in names})
         env.pop("SUITES_SHARDS", None)

@@ -20,13 +20,10 @@ name: Production capacity matrix
 # shares a core with nothing but the daemon.
 #
 # THE DEAL, and its floor. `merge_lyrics_capacity.py` refuses a shard of one
-# cell (the leak signature needs four boundaries, doctrine 20), so the pole
-# cell always travels with a partner: pole + the cheapest cell is 1,118 s at
-# three-lane speed, and that is the floor of this workflow's wall however
-# many shards are dealt. The other three shards are balanced under it (936,
-# 809, 760 s). `scripts/test_lyrics_capacity.py` reads the `cells:` lines
-# below and refuses a deal that drops a cell, deals one twice, or leaves a
-# shard with one cell.
+# cell (the leak signature needs four boundaries, doctrine 20), so the slowest
+# cell always travels with a partner. `scripts/test_lyrics_capacity.py` reads
+# the `cells:` lines below and refuses a deal that drops a cell, deals one
+# twice, or leaves a shard with one cell.
 #
 # `--cpus=1 --memory=2g` DECLARES THE DEPLOYED SERVICE'S ENVELOPE; each
 # container reads `cpus == 1` out of its OWN cgroup, which `isolation()`
@@ -63,6 +60,30 @@ permissions:
 # corpus bytes before the same 18 workloads. No limit or timeout is raised.
 # This doubles shard jobs from four to eight; execution requires reviewed design.
 jobs:
+  source-roster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      paths: ${{ steps.roster.outputs.paths }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11.16'
+          architecture: 'x64'
+      - name: Derive the exact runtime source closure from the full checkout
+        id: roster
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          paths=$(python3 scripts/merge_lyrics_capacity.py --source-roster)
+          test -n "$paths"
+          {
+            echo 'paths<<SOURCE_ROSTER'
+            printf '%s\n' "$paths"
+            echo 'SOURCE_ROSTER'
+          } >> "$GITHUB_OUTPUT"
+
   image-source:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -74,6 +95,19 @@ jobs:
       release_id: ${{ steps.select.outputs.release_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Selection uses GitHub run metadata. The shard still uses a full
+          # checkout to validate the selected image against its source tree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /mcp/package.json
+            /mcp/build_identity.js
+            /scripts/qualification_image.mjs
+            /scripts/verify_ci.mjs
+            /scripts/verify_qualification.mjs
+            /scripts/image_release.mjs
+            /scripts/reader_format_gate.mjs
       - name: Select successful main CI at this exact commit, or rebuild
         id: select
         env:
@@ -97,15 +131,20 @@ jobs:
       fail-fast: false
       matrix:
         library_mode: [unloaded, loaded]
+        # Keep one 31-line workload on each two-cell runner. Across runs
+        # 47280837642, 47443687739, 47446813944, 47452859060 and 47458263728,
+        # summing the slowest cold+worker time per cell and profile gives a
+        # longest shard of 491s with this grouping, down from 550s. Image
+        # build, cell setup, cleanup and runner wait are outside that sum.
         shard:
           - name: pole
-            cells: 31:20260910,24:20260909
+            cells: 31:20260910,24:20260908
           - name: upper
-            cells: 24:20260910,24:20260908
+            cells: 31:20260908,18:20260908
           - name: middle
-            cells: 31:20260908,18:20260909
+            cells: 31:20260909,18:20260909
           - name: rest
-            cells: 31:20260909,18:20260910,18:20260908
+            cells: 18:20260910,24:20260909,24:20260910
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # THE SAME RECLAIM `ci.yml`'s image build runs, for the same reason:
@@ -116,14 +155,7 @@ jobs:
       # workspace and every runtime/proof input stay.
       - name: Reclaim unused hosted runner toolchains
         if: runner.environment == 'github-hosted'
-        run: |
-          set -euo pipefail
-          df -B1 / /var/lib/docker
-          for sdk in /usr/local/lib/android /usr/share/dotnet; do
-            if [ -d "$sdk" ]; then sudo du -sh -- "$sdk"; fi
-          done
-          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
-          df -B1 / /var/lib/docker
+        run: bash .github/scripts/reclaim-lyrics-runner-space.sh
       # The same seed prefix `lyrics-image` uses. It may contain an earlier
       # CI run's receipt; only the image's own Python decides its validity.
       - name: Restore the newest capacity receipt banked on this branch or main
@@ -182,7 +214,13 @@ jobs:
           else
             echo "proof seed: none banked in scope; this shard measures the proof"
           fi
-          docker build --platform=linux/amd64 --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:capacity-matrix" -f mcp/Dockerfile -t codex-lyrics-capacity . 2>&1 | tee build.log
+          # This image stays on the runner. Use fast layer compression for
+          # the local export, then measure the exact image ID as before.
+          docker build --platform=linux/amd64 \
+            --output type=image,push=false,compression=gzip,compression-level=1 \
+            --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" \
+            --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:capacity-matrix" \
+            -f mcp/Dockerfile -t codex-lyrics-capacity . 2>&1 | tee build.log
           rc=${PIPESTATUS[0]}
           proof=unknown
           grep -q 'CAPACITY RECEIPT REUSED' build.log && proof=admitted
@@ -242,7 +280,7 @@ jobs:
           retention-days: 30
 
   merge:
-    needs: shard
+    needs: [shard, source-roster]
     # `!cancelled()` and not `always()`: a shard killed at its bound reports
     # here as a failure with a name; a run somebody superseded does not.
     if: ${{ !cancelled() }}
@@ -254,10 +292,31 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/merge_lyrics_capacity.py
+            /scripts/select_capacity_shards.py
+            /lyric-harness/quality/__init__.py
+            /lyric-harness/quality/release_assets.py
+            ${{ needs.source-roster.outputs.paths }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11.16'
           architecture: 'x64'
+      - name: Require the source closure derived from the full checkout
+        env:
+          FULL_ROSTER: ${{ needs.source-roster.outputs.paths }}
+        run: |
+          set -euo pipefail
+          test -n "$FULL_ROSTER"
+          local_roster=$(python3 scripts/merge_lyrics_capacity.py --source-roster) || local_roster=
+          if [ "$local_roster" != "$FULL_ROSTER" ]; then
+            git sparse-checkout disable
+            local_roster=$(python3 scripts/merge_lyrics_capacity.py --source-roster)
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$local_roster" = "$FULL_ROSTER"
       # EVERY ATTEMPT'S SHARD ARTIFACTS, ONE FOLDER EACH. Downloading only
       # `*-${{ github.run_attempt }}` made "Re-run failed jobs" unable to pass:
       # the shards it did not re-run keep their earlier attempt's artifact

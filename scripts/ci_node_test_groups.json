@@ -308,355 +308,446 @@
     {
       "source": "mcp/test_catalog_form_creation.mjs",
       "environment": "TEST_CATALOG_FORM_CREATION_GROUP",
-      "groups": ["first", "second", "third", "fourth"],
+      "groups": ["a", "b", "c", "d", "e", "f", "g", "h"],
       "tests": [
         {
           "name": "positioned ending words survive the registered grade, reconnect and revision",
-          "group": "first"
+          "group": "h"
         },
         {
           "name": "caesural-rhyme measures each marked line through grading and reconnected revision",
-          "group": "first"
+          "group": "b"
         },
         {
           "name": "alliterative-long-line measures each marked line through grading and reconnected revision",
-          "group": "first"
+          "group": "d"
         },
         {
           "name": "the public create session persists the chosen form from sweep through native revision and replay",
-          "group": "first"
+          "group": "b"
         },
         {
           "name": "a creation sweep refuses deferred forms and unselected alternatives without recording an accepted seed",
-          "group": "first"
+          "group": "d"
         },
         {
           "name": "catalog repetition counts survive the public sweep-to-plan handoff; ordinary forms retain their own planner",
-          "group": "first"
+          "group": "a"
         },
         {
           "name": "a counted stanza is graded and revised at its measured boundaries on a real seeded session",
-          "group": "first"
+          "group": "a"
         },
         {
           "name": "Lune 0 publishes and enforces the selected syllables counts through real revision",
-          "group": "first"
+          "group": "d"
         },
         {
           "name": "Lune 1 publishes and enforces the selected words counts through real revision",
-          "group": "first"
+          "group": "a"
         },
         {
           "name": "Long Metre grades placed lexical stress independently of syllable and stress counts",
-          "group": "first"
+          "group": "b"
         },
         {
           "name": "the seeded writer enforces the selected bar layout through grading, reconnect, and revision",
-          "group": "first"
+          "group": "b"
         },
         {
           "name": "repeated sections retain their individual bar counts in a real grade",
-          "group": "first"
+          "group": "g"
         },
         {
           "name": "paired stanza boundaries and line counts persist through a connector restart and revision",
-          "group": "first"
+          "group": "d"
         },
         {
           "name": "selected word lengths are remeasured on the submitted draft and on revision",
-          "group": "first"
+          "group": "e"
         },
         {
           "name": "the writer binds the selected terminal rhyme for couplet and regrades after reconnect",
-          "group": "first"
+          "group": "g"
         },
         {
           "name": "the writer binds the selected terminal rhyme for triplet and regrades after reconnect",
-          "group": "first"
+          "group": "b"
         },
         {
           "name": "alternating rhyme classes stay distinct through grading and revision",
-          "group": "first"
+          "group": "e"
         },
         {
           "name": "fixed line returns keep separate identity and rhyme verdicts through revision",
-          "group": "first"
+          "group": "e"
         },
         {
           "name": "a stress-count setting accepts different syllable totals and regrades each line after reconnect",
-          "group": "first"
+          "group": "f"
         },
         {
           "name": "a prescribed terminal pair and an internal rhyme survive session replay",
-          "group": "first"
+          "group": "c"
         },
         {
           "name": "fixed copies keep their own internal rhyme obligations after reconnect",
-          "group": "first"
+          "group": "g"
         },
         {
           "name": "native catalog rhyme grading preserves the selected byr-a-thoddaid variant 0",
-          "group": "second"
+          "group": "c"
         },
         {
           "name": "native catalog rhyme grading preserves the selected rubaiyat-stanza variant 1",
-          "group": "second"
+          "group": "a"
         },
         {
           "name": "native catalog rhyme grading preserves the selected terza-rima variant 0",
-          "group": "second"
+          "group": "b"
         },
         {
           "name": "native catalog rhyme grading preserves the selected terza-rima variant 1",
-          "group": "second"
+          "group": "f"
         },
         {
           "name": "native catalog rhyme grading preserves the selected traditional-ballad variant 0",
-          "group": "second"
+          "group": "d"
         },
         {
           "name": "native catalog rhyme grading preserves the selected pantoum variant 0",
-          "group": "second"
+          "group": "c"
         },
         {
           "name": "Street cry keeps its printed call, and an altered return fails on the exact line",
-          "group": "second"
+          "group": "c"
         },
         {
           "name": "an unrhymed quatern enforces its travelling return through grade and revision",
-          "group": "second"
+          "group": "h"
         },
         {
           "name": "declared bar proof for 16-bar-blues variant 1 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "h"
         },
         {
           "name": "declared bar proof for hip-hop-verse-hook variant 0 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "d"
         },
         {
           "name": "declared bar proof for hip-hop-verse-hook variant 1 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "g"
         },
         {
           "name": "declared bar proof for hip-hop-verse-hook variant 2 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "e"
         },
         {
           "name": "declared bar proof for hip-hop-verse-hook variant 3 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "e"
         },
         {
           "name": "declared bar proof for edm-build-drop variant 0 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "a"
         },
         {
           "name": "declared bar proof for edm-build-drop variant 1 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "h"
         },
         {
           "name": "declared bar proof for edm-build-drop variant 2 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "a"
         },
         {
           "name": "declared bar proof for edm-build-drop variant 3 survives reconnect and rejects wrong measurements",
-          "group": "second"
+          "group": "g"
         },
         {
           "name": "Lai retains nested spans, measured lengths and rhyme classes after reconnect",
-          "group": "second"
+          "group": "h"
         },
         {
           "name": "linked sonnet boundaries survive grading and reconnect before revision",
-          "group": "second"
+          "group": "h"
         },
         {
           "name": "nested closing division survives reconnect: madrigal 0",
-          "group": "second"
+          "group": "c"
         },
         {
           "name": "nested closing division survives reconnect: bob-and-wheel 1",
-          "group": "second"
+          "group": "g"
         },
         {
           "name": "nested closing division survives reconnect: bob-and-wheel 2",
-          "group": "second"
+          "group": "g"
         },
         {
           "name": "nested closing division survives reconnect: bob-and-wheel 3",
-          "group": "third"
+          "group": "a"
         },
         {
           "name": "Virelai measures the two relative lengths and the cross-stanza rhyme independently",
-          "group": "third"
+          "group": "g"
         },
         {
           "name": "written vocal assignments for posse-cut",
-          "group": "third"
+          "group": "e"
         },
         {
           "name": "written vocal assignments for part-song-victorian",
-          "group": "third"
+          "group": "f"
         },
         {
           "name": "written vocal assignments for responsorial-psalm",
-          "group": "third"
+          "group": "f"
         },
         {
           "name": "written vocal assignments for verse-anthem",
-          "group": "third"
+          "group": "c"
         },
         {
           "name": "written vocal assignments for consort-song",
-          "group": "third"
+          "group": "g"
         },
         {
           "name": "measured phrase boundaries survive grade and reconnect for cyhydedd-hir 0",
-          "group": "third"
+          "group": "e"
         },
         {
           "name": "measured phrase boundaries survive grade and reconnect for rhupunt 0",
-          "group": "third"
+          "group": "f"
         },
         {
           "name": "measured phrase boundaries survive grade and reconnect for rhupunt 1",
-          "group": "third"
+          "group": "h"
         },
         {
           "name": "regular hymn meter survives registered grading, reconnect and revision",
-          "group": "third"
+          "group": "b"
         },
         {
           "name": "pasted rondo sections keep lyrical variation separate from musical return through revision",
-          "group": "third"
+          "group": "f"
         },
         {
           "name": "seeded triadic writing keeps physical rows through grade and revision",
-          "group": "third"
+          "group": "h"
         },
         {
           "name": "written section melodies for binary variant 0",
-          "group": "third"
+          "group": "c"
         },
         {
           "name": "written section melodies for ternary variant 0",
-          "group": "third"
+          "group": "a"
         },
         {
           "name": "written section melodies for da-capo-aria variant 0",
-          "group": "third"
+          "group": "a"
         },
         {
           "name": "written section melodies for arch variant 0",
-          "group": "third"
+          "group": "e"
         },
         {
           "name": "written section melodies for through-composed variant 0",
-          "group": "third"
+          "group": "h"
         },
         {
           "name": "written section melodies for rondo variant 0",
-          "group": "third"
+          "group": "f"
         },
         {
           "name": "written section melodies for rondo variant 1",
-          "group": "third"
+          "group": "d"
         },
         {
           "name": "written section melodies for extended-aaba variant 0",
-          "group": "fourth"
+          "group": "c"
         },
         {
           "name": "written section melodies for extended-aaba variant 1",
-          "group": "fourth"
+          "group": "b"
         },
         {
           "name": "English triad profiles are measured again on native grade and reconnected revision",
-          "group": "fourth"
+          "group": "e"
         },
         {
           "name": "verbatim exchange survives grade and revision for echo-song",
-          "group": "fourth"
+          "group": "c"
         },
         {
           "name": "verbatim exchange survives grade and revision for lined-out-hymn",
-          "group": "fourth"
+          "group": "f"
         },
         {
           "name": "independent timed voice scores for canon",
-          "group": "fourth"
+          "group": "d"
         },
         {
           "name": "independent timed voice scores for round",
-          "group": "fourth"
+          "group": "f"
         },
         {
           "name": "printed prose paragraphs survive the writing grade, reconnect and revision",
-          "group": "fourth"
+          "group": "d"
         },
         {
           "name": "measured lexical setting retains its obligations across registered workflow: duplex",
-          "group": "fourth"
+          "group": "f"
         },
         {
           "name": "four scored voices hold the final tag line through reconnected revision",
-          "group": "fourth"
+          "group": "b"
         },
         {
           "name": "registered lexical phrase workflow: didactic-cinquain/0",
-          "group": "fourth"
+          "group": "e"
         },
         {
           "name": "registered lexical phrase workflow: diamante/0",
-          "group": "fourth"
+          "group": "c"
         },
         {
           "name": "registered lexical phrase workflow: diamante/1",
-          "group": "fourth"
+          "group": "f"
         },
         {
           "name": "registered lexical phrase workflow: tanka/1",
-          "group": "fourth"
+          "group": "a"
         },
         {
           "name": "registered lexical phrase workflow: gogyohka/0",
-          "group": "fourth"
+          "group": "b"
         },
         {
           "name": "timed spoken close and repeated accompaniment variant 0",
-          "group": "fourth"
+          "group": "h"
         },
         {
           "name": "timed spoken close and repeated accompaniment variant 1",
-          "group": "fourth"
+          "group": "a"
         },
         {
           "name": "editorial function readings bind the submitted text through grade, reconnect and revision",
-          "group": "fourth"
+          "group": "d"
         },
         {
           "name": "changing the Bop refrain fails independently of editorial readings",
-          "group": "fourth"
+          "group": "d"
         },
         {
           "name": "Limerick keeps its audible rhyme and stress tests when a closing-line reading is supplied",
-          "group": "fourth"
+          "group": "g"
         },
         {
           "name": "automatic catalog selection is recorded before a generic song is planned",
-          "group": "fourth"
+          "group": "b"
         },
         {
           "name": "a catalog form drawn for a constrained request is still used at grading",
-          "group": "fourth"
+          "group": "c"
         },
         {
           "name": "an automatic catalog sweep that every setting refuses names the planner reason",
-          "group": "fourth"
+          "group": "d"
         },
         {
           "name": "an automatic catalog sweep whose settings plan but meet no want says so",
-          "group": "fourth"
+          "group": "b"
+        }
+      ]
+    },
+    {
+      "source": "mcp/test_status_census.mjs",
+      "environment": "TEST_STATUS_CENSUS_GROUP",
+      "groups": ["plan-brief", "remaining"],
+      "tests": [
+        {
+          "name": "every case carries one of the four outcomes, with its actor and its call",
+          "group": "remaining"
+        },
+        {
+          "name": "a clean grade or check is never finished; a verdict-less result has no outcome",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw engine publishes the outcome on real results",
+          "group": "remaining"
+        },
+        {
+          "name": "windows the planner refused whole: one window names the next; a host that keeps receipts adds them up",
+          "group": "remaining"
+        },
+        {
+          "name": "a session states the seeds refused in a row beside the outcome it worked out from them",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed says each count, and offers only what was not done",
+          "group": "remaining"
+        },
+        {
+          "name": "a session adds up the windows that kept no seed, and stops offering another",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed advises nothing the call stated by a draw or a want",
+          "group": "remaining"
+        },
+        {
+          "name": "a window that kept no seed advises a length to a call that only bounds it; the gate counts any bound",
+          "group": "remaining"
+        },
+        {
+          "name": "real windows that keep no seed carry their counts and their bound",
+          "group": "remaining"
+        },
+        {
+          "name": "a host that keeps receipts names the call its own gate admits",
+          "group": "remaining"
+        },
+        {
+          "name": "the verdict alone: a kept sweep names the plan, an answered word-check names the grade",
+          "group": "remaining"
+        },
+        {
+          "name": "a host that keeps receipts: after the plan the call is the word-check, and after the word-check the grade",
+          "group": "remaining"
+        },
+        {
+          "name": "a running operation is read again and never sent again; a dropped connection reads it too",
+          "group": "remaining"
+        },
+        {
+          "name": "an interrupted operation is resumed only when that is safe",
+          "group": "remaining"
+        },
+        {
+          "name": "an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice",
+          "group": "remaining"
+        },
+        {
+          "name": "a retired id is followed to its successor, or the workflow is opened again",
+          "group": "remaining"
+        },
+        {
+          "name": "a new-song sweep refused for its statements is a decision, with the rows or fields as data",
+          "group": "remaining"
+        },
+        {
+          "name": "a call refused in a new-song session names the call its gate admits",
+          "group": "remaining"
+        },
+        {
+          "name": "a session publishes a plan as its brief and a verdict that does not grow with it",
+          "group": "plan-brief"
+        },
+        {
+          "name": "a session gives a refused window’s reasons whole, and their complete text as a detail",
+          "group": "remaining"
         }
       ]
     }
