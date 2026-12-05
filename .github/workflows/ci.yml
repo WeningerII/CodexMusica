@@ -392,7 +392,7 @@ jobs:
     # `gate` is not exempt from the answer it used to publish: on a duplicate
     # its own 57 s of lint, prettier, validate and check-docs are skipped too.
     if: needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     # Measured ~1 minute. A cap on the job every other job needs:, so a
     # wedged gate can never hold the whole pipeline's queue hostage.
     timeout-minutes: 10
@@ -592,7 +592,7 @@ jobs:
     # These commands only use the checkout. Run them alongside gate.
     needs: dup
     if: needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 130
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
