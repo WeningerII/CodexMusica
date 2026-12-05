@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import lyric_harness as LH
 from library.contracts import canonical_json
+from quality import corpus_lines as CL
 from quality import relations as R
 from quality import schema_instance_evidence as E
 from quality.phonology import Phonology, Syllable
@@ -29,10 +30,44 @@ class FixturePhonology(Phonology):
         return {"language": "eng", "reader_scheme": "v2", "fixture": True, "voices": True}
 
 
+def _fixture_words():
+    """-> ten drawn words for the fixture lines (the owner's ruling of 1 Dec
+    2026: no typed lines). Under `FixturePhonology` a word is only a label:
+    its first letter is its onset, and every word rhymes on "at". So each
+    is three plain letters, as the words typed here before were, and the
+    ten first letters differ. The fixture lines then keep every byte length,
+    UTF-16 range and onset pattern they had. A word whose first letter is
+    already taken is passed over and printed."""
+    words, firsts = [], set()
+    for row in CL.draw_words(60, "schema_instance_evidence/fixture-words",
+                             where=lambda w: len(w) == 3 and w.isascii() and w.isalpha()):
+        word = row["word"]
+        if word[0] in firsts:
+            # To stderr: scripts/test_lyrics_evidence.js parses this module's stdout.
+            print(f"passed over (draw seed {CL.seed()}): {word!r}: its first letter is taken",
+                  file=sys.stderr)
+            continue
+        words.append(word)
+        firsts.add(word[0])
+        if len(words) == 10:
+            break
+    if len(words) != 10 or any(len(w) != 3 for w in words) or len({w[0] for w in words}) != 10:
+        raise CL.PoolTooSmall("schema_instance_evidence/fixture-words: no ten three-letter "
+                              f"words with ten first letters in 60 drawn: {words!r}")
+    return tuple(words)
+
+
+#: The drawn fixture words, by role. `scripts/test_lyrics_evidence.js` reads
+#: them from the report it generates, so the two never draw apart.
+W = _fixture_words()
+
+
 class EvidenceTests(unittest.TestCase):
+    WORDS = W
+
     def setUp(self):
         self.phon = FixturePhonology()
-        self.lines = ["cat bat cat", "hat"]
+        self.lines = [f"{W[0]} {W[1]} {W[0]}", W[2]]
         self.stream = R.build_stream(self.lines, self.phon, declaration={"language": "eng"})
     def report(self, **kw):
         return from_stream(self.stream, self.phon, declarations={"voices": True},
@@ -98,7 +133,7 @@ class EvidenceTests(unittest.TestCase):
         # (internal rhyme), both past the 4,096 that capped every type before;
         # uncapped they are counted in full, and an explicit 4,096 still
         # refuses each by name.
-        words = ["cat", "bat", "hat", "mat", "rat", "sat", "pat", "vat", "fat", "tat"]
+        words = list(W)
         lines = [f"{words[i % 10]} {words[(i + 3) % 10]}" for i in range(92)]
         st = R.build_stream(lines, self.phon, declaration={"language": "eng"})
         names = ["internal rhyme", "perfect rhyme"]
@@ -157,7 +192,8 @@ class EvidenceTests(unittest.TestCase):
         # every admission is sized with the type's FINAL counts present, and
         # the report equals the collecting one (`realise` returning its whole
         # list, no sink), held-instance path and second-pass path alike.
-        lines = ["cat bat cat hat mat", "hat rat sat", "pat vat fat tat", "cat"]
+        lines = [f"{W[0]} {W[1]} {W[0]} {W[2]} {W[3]}", f"{W[2]} {W[4]} {W[5]}",
+                 f"{W[6]} {W[7]} {W[8]} {W[9]}", W[0]]
         st = R.build_stream(lines, self.phon, declaration={"language": "eng"})
         names = ["assonance", "internal rhyme", "perfect rhyme"]
         real = R.realise
@@ -220,7 +256,7 @@ class EvidenceTests(unittest.TestCase):
         b = from_stream(self.stream, self.phon, declarations={'voices': False},
                         provenance={'reader_scheme': 'v2'}, schemas=['perfect rhyme'])
         self.assertNotEqual(a['identity']['hash'], b['identity']['hash'])
-        self.stream = R.build_stream(['cat cat bat', 'hat'], self.phon, declaration={'language': 'eng'})
+        self.stream = R.build_stream([f'{W[0]} {W[0]} {W[1]}', W[2]], self.phon, declaration={'language': 'eng'})
         self.assertNotEqual(a['identity']['hash'], self.report(schemas=['perfect rhyme'])['identity']['hash'])
     def assert_reference_bytes(self, **kwargs):
         # The pre-optimization check serialized the whole growing result for
@@ -246,7 +282,7 @@ class EvidenceTests(unittest.TestCase):
         return actual, measured
 
     def test_byte_accounting_matches_previous_full_serialization(self):
-        self.stream = R.build_stream(['😀 cat “bat” cat', 'hat café'], self.phon,
+        self.stream = R.build_stream([f'😀 {W[0]} “{W[1]}” {W[0]}', f'{W[2]} {W[0]}é'], self.phon,
                                      declaration={'language': 'eng'})
         # Real registry instances, refused methods, and candidate exhaustion.
         for limits in ({}, {'max_records': 0}, {'max_records': 1},
@@ -277,7 +313,7 @@ class EvidenceTests(unittest.TestCase):
         names = sorted(n for n, schema in R.REGISTRY.items()
                        if R.pair_scope_representable(schema))[:2]
         records = [{'verdict': True, 'text': '😀é"\\' * 5000}]
-        records += [{'verdict': True, 'text': f'cat {i}'} for i in range(105)]
+        records += [{'verdict': True, 'text': f'{W[0]} {i}'} for i in range(105)]
         instances = [SimpleNamespace(verdict=True, record=r) for r in records]
         # Reject the large first record, admit later small ones, cross decimal
         # counter boundaries, and update the envelope with a later refusal.
@@ -323,8 +359,8 @@ class EvidenceTests(unittest.TestCase):
         # enumeration by the count it would add. Held to the original path
         # (`_fast=False`), byte for byte, at every limit that closes the
         # report part-way, with and without the second enumeration.
-        self.stream = R.build_stream(['cat bat cat hat mat', 'hat cat bat sat',
-                                      'bat mat cat hat'], self.phon,
+        self.stream = R.build_stream([f'{W[0]} {W[1]} {W[0]} {W[2]} {W[3]}', f'{W[2]} {W[0]} {W[1]} {W[5]}',
+                                      f'{W[1]} {W[3]} {W[0]} {W[2]}'], self.phon,
                                      declaration={'language': 'eng'})
         built = []
         original = E._Serializer._edge_record
@@ -401,7 +437,7 @@ class EvidenceTests(unittest.TestCase):
         from quality.loop import _menu_encode, _menu_decode
         finding = Finding('FIXTURE', 'note', 'fixture', 'fixture', [1])
         brief = Brief(1, self.lines[0], findings=[finding])
-        field = SlotField(None, ('A',), ('hat',), 'cat', [], [], False, False)
+        field = SlotField(None, ('A',), (W[2],), W[0], [], [], False, False)
         checkpoint = {'menus': [brief, field], 'draft': self.lines[:]}
         original = json.dumps(_menu_encode(checkpoint), sort_keys=True)
         rv = SimpleNamespace(_relation_phonology=lambda: self.phon, decl=LH.Declaration())
@@ -472,7 +508,7 @@ class DisownedTypesTests(unittest.TestCase):
 
     def test_the_grade_census_asks_no_disowned_schema(self):
         from quality.schemes import Mandate
-        lines = ["cat bat cat", "hat"]
+        lines = [f"{W[0]} {W[1]} {W[0]}", W[2]]
         phon = FixturePhonology()
         rv = SimpleNamespace(_relation_phonology=lambda: phon, decl=LH.Declaration())
         got = for_grade(rv, lines, Mandate(n_lines=2, groups=((1, 2),), labels=("A",)),

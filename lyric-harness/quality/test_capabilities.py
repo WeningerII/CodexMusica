@@ -451,6 +451,8 @@ def test_beat_and_selectivity():
 
 def test_the_whole_registry():
     print("\n8. THE CENSUS — every schema askable, and it is DERIVED")
+    print(f"     (the witness tables' contrast words are drawn at seed "
+          f"{SW.SEED}; set LYRIC_DRAW_SEED to replay another)")
     from quality import schema_census as CEN
     rep = CEN.census()
     check(f"all {len(R.REGISTRY)} schemas are askable with every declarable coordinate "
@@ -739,13 +741,91 @@ def test_the_witness_tables_are_not_in_the_engine():
           f"{len(reach)} modules in the closure")
 
 
+def test_the_witness_rows_read_their_corpus_lines():
+    """THE OWNER'S RULING OF 2026-12-01: real source text is cited by file
+    and line, never quoted. A row of the witness tables that is a line of a
+    corpus file is `schema_witnesses.cite(file, line, digest)`, read from the
+    corpus when the module loads, and an edited contrast is that read line
+    with one word swapped. The files searched are the corpus files the
+    module names, in a citation or a comment: a constructed row that happens
+    to match a line of some other file is not a quotation of it. A name is
+    any `.txt` file name the module holds, whatever its prefix, and each
+    must be exactly one corpus file, so a row read from a file outside the
+    `eng_` songs (`whitman.txt`, or a file of another language) is searched
+    too."""
+    print("\n12. A WITNESS ROW THAT IS A REAL LINE READS IT FROM ITS FILE AND "
+          "LINE (the owner's ruling, 2026-12-01)")
+    import ast
+    import glob
+    import re
+    from quality import corpus_lines as CL
+    from quality import schema_witnesses as SW
+    with open(os.path.join(HERE, "schema_witnesses.py"),
+              encoding="utf-8") as f:
+        src = f.read()
+    corpus = os.path.join(os.path.dirname(HERE), "corpus")
+    named = sorted(set(re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.txt\b",
+                                  src)))
+    paths = {n: glob.glob(os.path.join(corpus, "**", n), recursive=True)
+             for n in named}
+    check("every corpus file the module names is in the corpus",
+          all(len(v) == 1 for v in paths.values()),
+          sorted(n for n, v in paths.items() if len(v) != 1))
+    whole, near = {}, {}
+    for name, found in paths.items():
+        for p in found:
+            with open(p, encoding="utf-8") as f:
+                for line in CL.sung_lines(f.read()):
+                    ws = tuple(CL.words_of(line))
+                    whole.setdefault(ws, name)
+                    for i in range(len(ws)) if len(ws) >= 4 else ():
+                        near.setdefault(ws[:i] + (None,) + ws[i + 1:], name)
+    tables = ("DRAWABLE_EXHIBITS", "CENSUS_EXHIBITS", "WITNESS_FINDINGS",
+              "CONTEXT_CONTROLS")
+    quoted, edited = [], []
+    for node in ast.parse(src).body:
+        if not (isinstance(node, ast.Assign) and any(
+                getattr(t, "id", "") in tables for t in node.targets)):
+            continue
+        for n in ast.walk(node.value):
+            if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+                continue
+            ws = tuple(CL.words_of(n.value))
+            if ws and ws in whole:
+                quoted.append(f":{n.lineno} {whole[ws]}")
+            elif len(ws) >= 4 and any(
+                    ws[:i] + (None,) + ws[i + 1:] in near
+                    for i in range(len(ws))):
+                edited.append(f":{n.lineno}")
+    print(f"     ({len(named)} corpus files named, {len(whole)} of their "
+          f"lines searched)")
+    check("no row quotes a line of those files; each reads it with `cite`",
+          not quoted, f"{len(quoted)} quoted: {quoted[:6]}")
+    check("no row is one of those lines with one word changed by hand",
+          not edited, f"{len(edited)} edited: {edited[:6]}")
+    print(f"     (contrast words drawn at seed {getattr(SW, 'SEED', None)}: "
+          + "; ".join(f"{t.split('/', 1)[1]} {w}" for t, (w, _)
+                      in sorted(getattr(SW, "DRAWN", {}).items())) + ")")
+    cite = getattr(SW, "cite", None)
+    try:
+        cite("sonnets.txt", 1, "0000000000")
+        moved = None
+    except Exception as e:  # noqa: BLE001 - the type is what is checked
+        moved = e
+    check("`cite` refuses a line whose digest does not match, naming the "
+          "file and line",
+          type(moved).__name__ == "CitationMoved"
+          and "corpus/sonnets.txt:1 " in str(moved), repr(moved))
+
+
 if __name__ == "__main__":
     for fn in (test_orthography, test_delivery, test_stub_resolution,
                test_senses, test_period_surface, test_lifts,
                test_beat_and_selectivity, test_the_whole_registry,
                test_semantic_witnesses_m313,
                test_sourced_tonal_template,
-               test_the_witness_tables_are_not_in_the_engine):
+               test_the_witness_tables_are_not_in_the_engine,
+               test_the_witness_rows_read_their_corpus_lines):
         fn()
     print("=" * 62)
     if FAILURES:

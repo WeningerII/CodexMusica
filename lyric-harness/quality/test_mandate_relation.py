@@ -1049,6 +1049,8 @@ def test_every_drawable_schema_answers_its_own_example():
     """
     print("\n13. the M-245 gate — every drawable schema answers its own "
           "example and refuses its own near miss, through the grade route")
+    print(f"     (contrast words drawn at seed {SW.SEED}; set LYRIC_DRAW_SEED "
+          "to replay another)")
     from quality import relations as RL
     rv = Reviser()
 
