@@ -51,8 +51,14 @@
   --cm-on-accent: #ffffff;
   /* #1a73e8 is 3.9:1 on --cm-accent-soft; text links use the darker step. */
   --cm-link: #1765cc;
-  --cm-hover: rgba(32, 33, 36, 0.06);
-  --cm-pressed: rgba(32, 33, 36, 0.12);
+  /* Hover and press are drawn by the shared state layer at the end of this
+     file, on top of whatever fill a control has. These two stay transparent
+     so rules written against them do not paint a second layer. */
+  --cm-hover: transparent;
+  --cm-pressed: transparent;
+  /* A neutral fill for a persistent state (an open menu's trigger, the
+     selected recipe row): what hover used to paint, kept for those. */
+  --cm-neutral-fill: rgba(32, 33, 36, 0.08);
   --cm-focus: #1a73e8;
   /* Editorial emphasis (preface italics, pinned marker, active underline). */
   --cm-emphasis: #c5221f;
@@ -125,8 +131,9 @@
   --cm-accent-text: #aecbfa;
   --cm-on-accent: #0b0b0b;
   --cm-link: #8ab4f8;
-  --cm-hover: rgba(255, 255, 255, 0.07);
-  --cm-pressed: rgba(255, 255, 255, 0.12);
+  --cm-hover: transparent;
+  --cm-pressed: transparent;
+  --cm-neutral-fill: rgba(255, 255, 255, 0.08);
   --cm-focus: #8ab4f8;
   --cm-emphasis: #f28b82;
   --cm-success: #81c995;
@@ -143,7 +150,7 @@
   --cm-info-soft: rgba(138, 180, 248, 0.16);
   --cm-info-text: #aecbfa;
   --cm-toast-success: var(--cm-success);
-  --cm-toast-action-bg: color-mix(in srgb, currentColor 18%, transparent);
+  --cm-toast-action-bg: color-mix(in srgb, currentColor 12%, transparent);
   --cm-toast-action-bg-hover: color-mix(in srgb, currentColor 28%, transparent);
   --cm-toast-action-text: currentColor;
   --cm-red: #f28b82;
@@ -264,11 +271,7 @@ html[data-theme] body {
   cursor: pointer;
 }
 .cm-btn:hover {
-  background: var(--cm-hover);
   color: var(--cm-text);
-}
-.cm-btn:active {
-  background: var(--cm-pressed);
 }
 .cm-btn:disabled,
 .cm-btn[aria-disabled='true'] {
@@ -381,9 +384,6 @@ html[data-theme] body {
   font: 500 var(--cm-text-md) var(--cm-font);
   cursor: pointer;
 }
-.cm-tab:hover {
-  background: var(--cm-hover);
-}
 .cm-tab[aria-selected='true'],
 .cm-tab[aria-current='page'] {
   border-bottom-color: var(--cm-accent);
@@ -403,9 +403,6 @@ html[data-theme] body {
   color: var(--cm-text-secondary);
   font: var(--cm-text-sm) var(--cm-font);
   cursor: pointer;
-}
-.cm-chip:hover {
-  background: var(--cm-hover);
 }
 .cm-chip[aria-pressed='true'],
 .cm-chip.active {
@@ -551,10 +548,6 @@ html[data-theme] body {
   text-decoration: none;
   cursor: pointer;
 }
-.cm-empty-actions > button:hover,
-.cm-empty-actions > a:hover {
-  background: var(--cm-hover);
-}
 .cm-empty[data-tone='danger'] {
   border-style: solid;
   border-color: var(--cm-danger);
@@ -633,4 +626,52 @@ html[data-theme] body {
   .cm-segmented button {
     border: 1px solid ButtonText !important;
   }
+}
+
+/* State layer. One overlay, coloured from the control's own text colour, drawn
+   over its fill: 8% on hover, as Material sets it, and 12% on press (Material
+   lists 10%, with a ripple on top; without one, 12% keeps a press visibly
+   apart from hover). Disabled controls stay inert.
+   It is a background-image, so a control's own fill, selected or not, stays
+   visible under it; !important because page and template rules set the
+   background shorthand, which would otherwise clear it. Hover only where a
+   pointer can hover, so a tap on a phone leaves nothing behind. */
+:root {
+  --cm-state-hover: color-mix(in srgb, currentColor 8%, transparent);
+  --cm-state-press: color-mix(in srgb, currentColor 12%, transparent);
+}
+@media (hover: hover) {
+  :is(
+      button,
+      summary,
+      a.cm-btn,
+      [role='button'],
+      [role='tab'],
+      [role='option'],
+      [role='menuitem'],
+      [role='menuitemradio'],
+      [role='menuitemcheckbox'],
+      [role='treeitem'],
+      .sb-card-row,
+      .recipe-env-row,
+      .key-row,
+      .ly-toolrow,
+      .ly-sec
+    ):not(:disabled, [aria-disabled='true']):hover {
+    background-image: linear-gradient(var(--cm-state-hover), var(--cm-state-hover)) !important;
+  }
+}
+:is(
+    button,
+    summary,
+    a.cm-btn,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='treeitem']
+  ):not(:disabled, [aria-disabled='true']):active {
+  background-image: linear-gradient(var(--cm-state-press), var(--cm-state-press)) !important;
 }
