@@ -195,9 +195,6 @@
   color: var(--cm-text);
   cursor: pointer;
 }
-.ip-check:hover {
-  background: var(--cm-hover);
-}
 .ip-check > span:nth-child(2) {
   flex: 1;
 }
@@ -222,9 +219,6 @@
   font-size: var(--cm-text-sm);
   text-decoration: none;
   cursor: pointer;
-}
-.ip-link:hover {
-  background: var(--cm-hover);
 }
 
 /* ── List ── */
@@ -348,10 +342,6 @@
   text-align: left;
   cursor: pointer;
 }
-.ip-row-main:hover,
-.ip-sim-main:hover {
-  background: var(--cm-hover);
-}
 .ip-glyph,
 .ip-photo {
   flex-shrink: 0;
@@ -420,11 +410,6 @@
   font: 500 var(--cm-text-sm) var(--cm-font);
   text-decoration: none;
   cursor: pointer;
-}
-#surface-instrument .listen:hover,
-.ip-row > [data-ui='instrument-add']:hover,
-.ip-sim > [data-ui='instrument-add']:hover {
-  background: var(--cm-hover);
 }
 #surface-instrument .listen svg {
   color: var(--cm-red);
@@ -655,9 +640,6 @@
   padding: 6px 8px;
   border-radius: var(--cm-radius-sm);
   cursor: pointer;
-}
-.ip-opt:hover {
-  background: var(--cm-hover);
 }
 .ip-opt.is-on {
   background: var(--cm-accent-soft);

@@ -34,9 +34,6 @@ a {
     background 0.15s,
     color 0.15s;
 }
-button:hover {
-  background: var(--cm-hover);
-}
 button svg,
 a svg {
   flex-shrink: 0;
@@ -1596,9 +1593,11 @@ body.workbench {
   color: var(--cm-text-secondary);
   cursor: pointer;
 }
-.sb-more:hover,
+.sb-more:hover {
+  color: var(--cm-text);
+}
 .sb-more[aria-expanded='true'] {
-  background: var(--cm-hover);
+  background: var(--cm-neutral-fill);
   color: var(--cm-text);
 }
 /* Instrument rows: icon, name over its character word, Edit, … */
@@ -1610,9 +1609,8 @@ body.workbench {
   align-items: center;
   border-radius: var(--cm-radius-md);
 }
-.workbench .sb-card-row:hover,
 .workbench .sb-card-row:has(> .sb-card.is-selected) {
-  background: var(--cm-hover);
+  background: var(--cm-neutral-fill);
 }
 .workbench .sb-card-row:has(> .sb-card.is-selected) {
   background: var(--cm-accent-soft);
@@ -1725,9 +1723,6 @@ body.workbench {
 }
 .workbench .sb-menu [role='menuitem'] svg {
   color: var(--cm-text-secondary);
-}
-.workbench .sb-menu [role='menuitem']:hover:not(:disabled) {
-  background: var(--cm-hover);
 }
 .workbench .sb-menu [role='menuitem']:disabled {
   color: var(--cm-text-disabled);
@@ -1912,9 +1907,6 @@ body.workbench {
 }
 .recipe-env-row:first-child {
   border-top: 0;
-}
-.recipe-env-row:hover {
-  background: var(--cm-hover);
 }
 .recipe-env-row > svg {
   color: var(--cm-text-muted);
@@ -2731,7 +2723,6 @@ html.cm-lightbox-open body {
   cursor: pointer;
 }
 .cm-rows-jump button:hover:not(:disabled) {
-  background: var(--cm-hover);
   color: var(--cm-text);
 }
 .cm-rows-jump button:disabled {
@@ -2785,9 +2776,6 @@ html.cm-lightbox-open body {
   background: var(--cm-surface);
   color: var(--cm-text-secondary);
   cursor: pointer;
-}
-.cm-rows-nav button:hover:not(:disabled) {
-  background: var(--cm-hover);
 }
 .cm-rows-nav button:disabled {
   opacity: 0.35;
@@ -3006,9 +2994,11 @@ html.cm-lightbox-open body {
   color: var(--cm-text-muted);
   cursor: pointer;
 }
-.cm-tile-more:hover,
+.cm-tile-more:hover {
+  color: var(--cm-text);
+}
 .cm-tile-more[aria-expanded='true'] {
-  background: var(--cm-hover);
+  background: var(--cm-neutral-fill);
   color: var(--cm-text);
 }
 .workbench #cm-tile-menu a[role='menuitem'] {

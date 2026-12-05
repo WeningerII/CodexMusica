@@ -80,6 +80,22 @@
         "works.a49fe3259b.js"
       ],
       "first_published": "2026-11-24",
+      "retired": "2026-12-05"
+    },
+    {
+      "id": "780b59d2d321d390",
+      "files": [
+        "analysis.e3aa1c947f.js",
+        "compare.dd92747264.js",
+        "connection-bindings.73302dd467.js",
+        "connection-views.cc63c4fc8d.js",
+        "core.1b06c2eb53.js",
+        "marks.97e3addb07.js",
+        "reader.a183a49ae5.js",
+        "rights.039b2ccbcc.js",
+        "works.996482143c.js"
+      ],
+      "first_published": "2026-12-05",
       "retired": null
     }
   ]
