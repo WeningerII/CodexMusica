@@ -1821,12 +1821,12 @@ def bound_for(rel_path, default=None):
     return max(SUITE_TIMEOUT.get(rel_path, 0), default)
 
 
-# These suites already partition their complete section inventory in CI.
-# Run both halves here, rather than selecting one CI shard. The mutation
-# verdict still represents the entire suite, including every failing half.
+# Run both halves of each partitionable suite. The mutation verdict still
+# represents the entire suite, including every failing half.
 SUITE_SHARDS = {
     "quality/test_revise.py": "TEST_REVISE_SHARD",
     "quality/test_loop.py": "TEST_LOOP_SHARD",
+    "quality/test_audit_regressions.py": "TEST_AUDIT_REGRESSIONS_SHARD",
 }
 
 

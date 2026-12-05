@@ -1202,8 +1202,6 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
     # and nothing else; `LazyBaseline.full` measures the rest at the moment
     # a mutation escalates, once, however many ask. Over a clean sweep the
     # whole-tree baseline is never paid.
-    lazy = mutate.LazyBaseline(tests, jobs, os.path.join(base, "baseline.json"),
-                               confirm_all=confirm_all, timeout=timeout)
     needed = mutate.needed_tests(muts, tests, mode)
     if qualification:
         # Start the poles first. In run 47280837642 the baseline sent
@@ -1212,6 +1210,18 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
         slowest = ("loop", "revise", "audit_regressions", "mut_oracle", "grid")
         cost_rank = {f"quality/test_{name}.py": i for i, name in enumerate(slowest)}
         needed.sort(key=lambda test: cost_rank.get(test, len(slowest)))
+
+    def detector_workers(suites):
+        # Each of these suites starts two child processes. Keep at most two
+        # running together on a qualification runner when all three are due.
+        if qualification and {"quality/test_loop.py", "quality/test_revise.py",
+                              "quality/test_audit_regressions.py"}.issubset(suites):
+            return min(jobs, 2)
+        return jobs
+
+    lazy = mutate.LazyBaseline(tests, detector_workers(needed),
+                               os.path.join(base, "baseline.json"),
+                               confirm_all=confirm_all, timeout=timeout)
     print(f"   ... phase 1 of 2: unmutated baseline over {len(needed)} of "
           f"{len(tests)} test file(s) -- the suites these {len(muts)} "
           f"mutation(s) declare; the other {len(tests) - len(needed)} only "
@@ -1224,7 +1234,7 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
     results = []
     import concurrent.futures as futures
     with futures.ThreadPoolExecutor(max_workers=mutation_jobs) as ex:
-        fs = {ex.submit(mutate.run_mutation, m, green, jobs, mode, base,
+        fs = {ex.submit(mutate.run_mutation, m, green, detector_workers(m.subset), mode, base,
                         confirm_all, timeout,
                         m.name not in ALLOWLIST_PREMISE, lazy.full): m
               for m in muts}
