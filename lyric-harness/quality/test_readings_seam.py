@@ -96,6 +96,229 @@ FAILURES = []
 LEX = lh.Lexicon()
 CORPUS = os.path.join(ROOT, "corpus")
 
+# THE WORDS AND LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no test
+# types its own lines). Every word is the last word of a sung line of the
+# collection (`corpus_lines.draw_words`), plain letters, and each draw names
+# the property of its words that its checks read, taken from the dictionary's
+# own entries for the word (`LEX.entries`, the readings `EnglishAllReadings`
+# keeps), never from a reader or a judge. A word drawn on its own keeps the
+# tool's floor of files (`corpus_lines.MIN_FILES`); a partner of a word drawn
+# before it passes a floor of one file (`_partner`). §8b's corpus pin is not
+# a drawn fixture and is untouched.
+import functools
+
+from quality import corpus_lines as CL
+
+
+def _entries(word):
+    """-> the dictionary's readings of the word, plain letters only."""
+    if not (word.isascii() and word.isalpha()):
+        return []
+    return [tuple(p) for p in LEX.entries.get(word.lower()) or ()]
+
+
+def _vowel_at(r):
+    vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    return vs[0] if len(vs) == 1 else None
+
+
+@functools.lru_cache(maxsize=None)
+def _one_syllable(word):
+    """-> (onset, vowel, coda) of the word's one reading of one syllable,
+    stress marks dropped, or None."""
+    rs = _entries(word)
+    if len(rs) != 1:
+        return None
+    at = _vowel_at(rs[0])
+    if at is None:
+        return None
+    r = rs[0]
+    return tuple(r[:at]), r[at][:-1], tuple(r[at + 1:])
+
+
+@functools.lru_cache(maxsize=None)
+def _two_ways(word):
+    """-> the word's two readings of one syllable when it has exactly two and
+    they differ in one place, else None."""
+    rs = _entries(word)
+    if len(rs) != 2 or len(rs[0]) != len(rs[1]):
+        return None
+    if _vowel_at(rs[0]) is None or _vowel_at(rs[1]) is None:
+        return None
+    if sum(p != q for p, q in zip(*rs)) != 1:
+        return None
+    return rs
+
+
+def _split(r):
+    at = _vowel_at(r)
+    return tuple(r[:at]), r[at][:-1], tuple(r[at + 1:])
+
+
+@functools.lru_cache(maxsize=1)
+def _by_rime():
+    """-> {(vowel, coda): {word: onset}} over the end words of one reading
+    and one syllable."""
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            s = _one_syllable(w)
+            if s is not None:
+                out.setdefault((s[1], s[2]), {})[w] = s[0]
+    return out
+
+
+def _rhymes_with(reading, onset_not):
+    """-> the one-reading words alike from the vowel of `reading` on, whose
+    onset is not `onset_not`."""
+    _, v, c = _split(reading)
+    return {w for w, o in _by_rime().get((v, c), {}).items() if o != onset_not}
+
+
+def _draw(tag, test, min_files=CL.MIN_FILES):
+    test = functools.lru_cache(maxsize=None)(test)
+    return CL.draw_words(1, tag, where=test, min_files=min_files)[0]["word"]
+
+
+def _partner(tag, test):
+    """-> `_draw` for a word whose test names a word drawn before it. Its pool
+    is that word's partners, which can be few at a seed, so it passes a floor
+    of one file; the word it partners keeps the tool's floor."""
+    return _draw(tag, test, min_files=1)
+
+
+# OPEN RHYME (§1): two words of one reading and one syllable, open (no
+# consonant after the vowel), on the same vowel, after different onsets.
+def _open_rhymes(w):
+    s = _one_syllable(w)
+    if s is None or s[2] or not s[0]:
+        return set()
+    return {x for x, o in _by_rime().get((s[1], ()), {}).items()
+            if o and o != s[0]}
+
+
+OPEN_A = _draw("seam/open", lambda w: bool(_open_rhymes(w)))
+OPEN_B = _partner("seam/open_2", lambda w: w in _open_rhymes(OPEN_A))
+
+
+# READ TWO WAYS ON THE VOWEL (§3c, §6, §7): a word of one syllable whose two
+# readings differ in their vowel only, both vowels of the dictionary's own
+# set and both stressed, so either reading can be judged as a rhyme.
+# RHYME_FIRST rhymes with its FIRST reading (the one `eng`'s first-reading
+# policy keeps) and not its second.
+_SMALL = set().union(*lh.weak_sets(LEX))
+_ARPABET_VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH",
+                   "IY", "OW", "OY", "UH", "UW"}
+
+
+def _vowel_two_ways(w):
+    """Two readings of one syllable alike but for the vowel, both vowels of
+    the dictionary's own set (no accent symbol) and stressed, the word off
+    the reader's small-word lists. A reading whose vowel is unstressed has
+    no stressed vowel to anchor a rhyme, so a declared rhyme on it is
+    refused, not judged."""
+    rs = _two_ways(w)
+    if rs is None or w in _SMALL:
+        return False
+    if any(r[_vowel_at(r)][-1] not in "12" for r in rs):
+        return False
+    va, vb = _split(rs[0])[1], _split(rs[1])[1]
+    return va != vb and va in _ARPABET_VOWELS and vb in _ARPABET_VOWELS
+
+
+def _first_only(w):
+    rs = _two_ways(w)
+    first = _rhymes_with(rs[0], _split(rs[0])[0])
+    second = _rhymes_with(rs[1], _split(rs[1])[0])
+    return first - second
+
+
+TWO_VOWELS = _draw("seam/two_vowels", lambda w: (
+    _vowel_two_ways(w) and bool(_first_only(w))))
+RHYME_FIRST = _partner("seam/two_vowels_rhyme",
+                       lambda w: w in _first_only(TWO_VOWELS))
+
+
+# READ TWO WAYS ON THE LAST CONSONANT (§6, §7): a word whose two readings
+# differ in their last sound only, a consonant, so its last syllable's coda
+# is uncertain; and a word of one reading that rhymes with one of them from
+# the last stressed vowel on, after another sound.
+def _rime(r):
+    """-> (sounds from the last stressed vowel on, stress marks dropped; the
+    sound before that vowel) for one reading, or None."""
+    st = [i for i, p in enumerate(r) if p[-1] in "12"]
+    if not st:
+        return None
+    at = st[-1]
+    return (tuple(p.rstrip("012") for p in r[at:]),
+            r[at - 1] if at and not r[at - 1][-1].isdigit() else None)
+
+
+def _coda_two_ways(w):
+    rs = _entries(w)
+    if len(rs) != 2 or len(rs[0]) != len(rs[1]):
+        return False
+    diff = [i for i, (p, q) in enumerate(zip(*rs)) if p != q]
+    return (diff == [len(rs[0]) - 1] and not rs[0][-1][-1].isdigit()
+            and not rs[1][-1][-1].isdigit())
+
+
+@functools.lru_cache(maxsize=1)
+def _by_full_rime():
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            rs = _entries(w)
+            if len(rs) == 1 and _rime(rs[0]) is not None:
+                out.setdefault(_rime(rs[0])[0], {})[w] = _rime(rs[0])[1]
+    return out
+
+
+def _coda_rhymes(w):
+    out = set()
+    for r in _entries(w):
+        rime, before = _rime(r) or (None, None)
+        out |= {x for x, b in _by_full_rime().get(rime, {}).items()
+                if b != before and x != w}
+    return out
+
+
+TWO_CODAS = _draw("seam/two_codas", lambda w: (
+    _coda_two_ways(w) and bool(_coda_rhymes(w))))
+CODA_RHYME = _partner("seam/two_codas_rhyme",
+                      lambda w: w in _coda_rhymes(TWO_CODAS))
+
+
+# THE LINES: sung lines of the collection, plain letters and marks with no
+# elision mark, every word read by the dictionary, and every reading of each
+# word on the same count of syllables; each carries a drawn word at its end
+# where a check reads one. A word whose readings differ in their count of
+# syllables is refused by `merge_readings` and read as no syllables at all,
+# so a span over its line is unreadable before any reader runs (§6).
+def _one_count(w):
+    """True when every dictionary reading of the word has one count of
+    syllables."""
+    return len({sum(p[-1].isdigit() for p in r) for r in _entries(w)}) == 1
+
+
+_FRAME = CL.filter_from("4-7", plain=True, is_readable=True)
+FRAMES = [CL.words_of(l) for l in CL.lines(
+    12, "seam/frame", lambda l: _FRAME(l) and "'" not in l and all(
+        w.isascii() and w.isalpha() and _one_count(w)
+        for w in CL.words_of(l)))]
+
+
+def _line(i, last=None):
+    """-> frame line `i`, ending on `last` when given."""
+    words = FRAMES[i] if last is None else FRAMES[i][:-1] + [last]
+    return " ".join(words)
+
+
+_OPEN_A, _OPEN_B = _one_syllable(OPEN_A), _one_syllable(OPEN_B)
+print(f"drawn at seed {CL.seed()}: open {OPEN_A}/{OPEN_B}, read two ways "
+      f"{TWO_VOWELS}/{RHYME_FIRST}, coda read two ways "
+      f"{TWO_CODAS}/{CODA_RHYME}")
+
 
 def check(name, cond, detail=""):
     print(f"  {'PASS' if cond else 'FAIL'}  {name}")
@@ -227,7 +450,7 @@ def _read(syl, channel, which="new"):
 # ---------------------------------------------------------------------------
 
 def test_doctrine_25_tripwire():
-    print("\n1. DOCTRINE 25 FIRST — see/free stays ONE perfect rhyme, "
+    print("\n1. DOCTRINE 25 FIRST — an open rhyme stays ONE perfect rhyme, "
           "verdict True, and two absent codas AGREE")
     check("Agree((), ()) is (True, uninformative) — unchanged by the seam fix",
           A((), ()) == R.Read(True, False, ""), repr(A((), ())))
@@ -236,23 +459,27 @@ def test_doctrine_25_tripwire():
 
     for phon, label in ((E_FIRST, "single reading"),
                         (E_UNC, "knowledge sets")):
-        st = R.build_stream(["i want to see", "and i am free"], phon,
+        # Each line holds its drawn word alone: a frame line's other words
+        # could add perfect-rhyme findings of their own to the one counted.
+        st = R.build_stream([OPEN_A, OPEN_B], phon,
                             declaration={"language": "eng"})
         got = R.realise(R.REGISTRY["perfect rhyme"], st)
-        check(f"see/free is ONE perfect-rhyme finding, verdict True [{label}]",
+        check(f"the open rhyme is ONE perfect-rhyme finding, verdict True "
+              f"[{label}]",
               len(got) == 1 and [i.verdict for i in got] == [True],
               f"{len(got)} finding(s), verdicts {[i.verdict for i in got]}")
         u = {x.token_text: x for x in st.units}
-        reads = {c: (R.DEFAULT_CHANNELS.read(u["see"], c, st),
-                     R.DEFAULT_CHANNELS.read(u["free"], c, st))
+        reads = {c: (R.DEFAULT_CHANNELS.read(u[OPEN_A], c, st),
+                     R.DEFAULT_CHANNELS.read(u[OPEN_B], c, st))
                  for c in ("onset", "coda", "consonants", "phones")}
         check(f"...and the FOUR patched readers are byte-identical on a "
               f"CERTAIN syllable [{label}]",
               reads["coda"] == ((), ())
-              and reads["onset"] == (("S",), ("F", "R"))
-              and reads["consonants"] == (("S",), ("F", "R"))
-              and reads["phones"] == (("S", "IY"), ("F", "R", "IY")),
-              f"{reads}")
+              and reads["onset"] == (_OPEN_A[0], _OPEN_B[0])
+              and reads["consonants"] == (_OPEN_A[0], _OPEN_B[0])
+              and reads["phones"] == (_OPEN_A[0] + (_OPEN_A[1],),
+                                      _OPEN_B[0] + (_OPEN_B[1],)),
+              f"{OPEN_A}/{OPEN_B}: {reads}")
         check(f"...and Agree on the two ABSENT codas is (True, uninformative) "
               f"through the reader [{label}]",
               A(*reads["coda"]) == R.Read(True, False, ""),
@@ -519,8 +746,7 @@ def test_declared_reading_settles_a_structure():
     import subprocess as _sp
     import tempfile as _tf
     print("\n3c. a declared reading settles a declared structure")
-    lines = ["I sat all night and slowly read", "and from the dark there grew a seed",
-             "the sun came up and I was home", "and all the night was gone and done"]
+    lines = [_line(2, TWO_VOWELS), _line(3, RHYME_FIRST), _line(4), _line(5)]
     with _tf.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write("\n".join(lines) + "\n")
         draft = f.name
@@ -530,7 +756,8 @@ def test_declared_reading_settles_a_structure():
                 "AABB", "--structures=A:perfect-rhyme"]
         if phones:
             argv.append("--pronunciations=" + _json.dumps([{
-                "line": lines[0], "token": 7, "word": "read", "phones": phones,
+                "line": lines[0], "token": len(CL.words_of(lines[0])),
+                "word": TWO_VOWELS, "phones": phones,
                 "basis": "dictionary", "source": "cmudict"}]))
         out = _sp.run(argv, cwd=ROOT, capture_output=True, text=True).stdout
         tail = [l for l in out.splitlines() if l.strip().startswith("lyric result:")]
@@ -541,15 +768,18 @@ def test_declared_reading_settles_a_structure():
         none = scheme_findings(None)
         # 2026-10-30, standing rule 5: was "is UNDECIDED" (SCHEME_UNREADABLE
         # at (1, 2)). The structure judge now asks again under each whole
-        # reading, and read R IY1 D holds, so nothing stands at (1, 2).
-        check("nothing declared: read/seed under perfect-rhyme holds under "
-              "one whole reading (read R IY1 D)",
-              not any(loc == (1, 2) for _, loc in none), f"{sorted(none)}")
-        ee = scheme_findings(["R", "IY1", "D"])
-        check("read declared R IY1 D: the pair is judged, and holds",
+        # reading, and the word's first reading holds, so nothing stands at
+        # (1, 2).
+        rhyming, other = (list(r) for r in _entries(TWO_VOWELS))
+        check("nothing declared: a word read two ways under perfect-rhyme "
+              "holds under one whole reading (its first)",
+              not any(loc == (1, 2) for _, loc in none),
+              f"{TWO_VOWELS}/{RHYME_FIRST}: {sorted(none)}")
+        ee = scheme_findings(rhyming)
+        check("the rhyming reading declared: the pair is judged, and holds",
               not any(loc == (1, 2) for _, loc in ee), f"{sorted(ee)}")
-        eh = scheme_findings(["R", "EH1", "D"])
-        check("read declared R EH1 D: the pair is judged, and fails",
+        eh = scheme_findings(other)
+        check("the other reading declared: the pair is judged, and fails",
               ("SCHEME_VIOLATION", (1, 2)) in eh
               and ("SCHEME_UNREADABLE", (1, 2)) not in eh, f"{sorted(eh)}")
     finally:
@@ -620,7 +850,7 @@ def test_the_product_over_generates_conservatively():
 def test_the_guards_now_fire():
     print("\n6. `_seq` and `_bucket_key` both already guarded on "
           "`uncertain()` — and never saw one, because the reader coerced it")
-    st = R.build_stream(["a mighty wind", "what i did find"], E_UNC,
+    st = R.build_stream([_line(6, TWO_VOWELS), _line(7, RHYME_FIRST)], E_UNC,
                         declaration={"language": "eng"})
     span = R.Span(idx=tuple(range(len(st.units))))
     use("old")
@@ -638,7 +868,7 @@ def test_the_guards_now_fire():
     # NUCLEUS-keyed schema was already wildcarded before the fix, because
     # `_rd_nucleus` never coerced -- so keying this check on `perfect rhyme`
     # would have passed vacuously, old value None and new value None.
-    st2 = R.build_stream(["a door left close"], E_UNC,
+    st2 = R.build_stream([_line(8, TWO_CODAS)], E_UNC,
                          declaration={"language": "eng"})
     csp = R.Span(idx=(st2.lines[0][-1],))
     use("old")
@@ -651,7 +881,7 @@ def test_the_guards_now_fire():
           "homograph is no longer bucketed onto one of its readings",
           old_key is not None and new_key is None,
           f"before: {old_key!r}\n          after:  {new_key!r}. `consonance` "
-          f"buckets on the coda, and `close` was being filed under one "
+          f"buckets on the coda, and a word read two ways on it was filed under one "
           f"cluster made of BOTH its readings -- a bucket nothing else can "
           f"ever land in, so every candidate pair for it was deleted before "
           f"any predicate ran. This is why section 7 and section 8 have an "
@@ -728,8 +958,11 @@ def test_end_to_end():
           and "internal consonance" in AFFECTED,
           "the seam is not a corner of the module: it is two thirds of the "
           "declared inventory.")
-    for lines in (["he counts the years", "she hides her tears"],
-                  ["a door left close", "a wilted rose"]):
+    for label, lines in (
+            ("a word read two ways on its vowel",
+             [_line(9, TWO_VOWELS), _line(10, RHYME_FIRST)]),
+            ("a word read two ways on its last consonant",
+             [_line(8, TWO_CODAS), _line(11, CODA_RHYME)])):
         old, new, moved = _instance_moves(lines, E_UNC)
         vals = Counter(moved.values())
         # WIDENED 2026-08-23, AND THE INVARIANT GOT STRONGER (doctrine 17).
@@ -751,10 +984,10 @@ def test_end_to_end():
         # MEASURED 0 contradictions on both fixtures.
         contra = {k: v for k, v in moved.items()
                   if v[0] is not None and v[1] is not None}
-        check(f"{lines[0]!r} / {lines[1]!r}: instances move, and NO verdict "
+        check(f"{label}: instances move, and NO verdict "
               f"is contradicted — every move is to or from None",
               moved and not contra,
-              f"{len(moved)} of {len(set(old) & set(new))} shared instances "
+              f"{lines[0]!r} / {lines[1]!r}: {len(moved)} of {len(set(old) & set(new))} shared instances "
               f"move: {dict(vals)}; contradictions {contra or 'none'}; "
               f"{len(set(new) - set(old))} instance(s) "
               f"exist only under the NEW readers (bucket_key no longer prunes "
@@ -766,14 +999,15 @@ def test_end_to_end():
               "verdict withdrawn.")
 
     hom = R.realise(R.REGISTRY["perfect rhyme"],
-                    R.build_stream(["the wind", "i could not find"], E_UNC,
+                    R.build_stream([TWO_VOWELS, RHYME_FIRST], E_UNC,
                                    declaration={"language": "eng"}),
                     keep="all")
     cert = R.realise(R.REGISTRY["perfect rhyme"],
-                     R.build_stream(["the wind", "i could not find"], E_FIRST,
+                     R.build_stream([TWO_VOWELS, RHYME_FIRST], E_FIRST,
                                     declaration={"language": "eng"}),
                      keep="all")
-    check("wind/find is UNDECIDED under a two-reading phonology and a VERDICT "
+    check("a word read two ways, against a rhyme of its first reading, is "
+          "UNDECIDED under a two-reading phonology and a VERDICT "
           "under the shipped one-reading `eng` — unchanged by this fix",
           len(hom) == 1 and hom[0].verdict is None
           and len(cert) == 1 and cert[0].verdict is True,
@@ -1059,7 +1293,7 @@ def test_eng_song_corpus():
 
 def test_the_default_is_untouched():
     print("\n9. the explicit legacy first-reading policy preserves singleton channels")
-    st = R.build_stream(["The cat sat on the mat", "He wore a funny hat"],
+    st = R.build_stream([_line(10), _line(11)],
                         E_FIRST, declaration={"language": "eng"})
     same = True
     for u in st.units:
