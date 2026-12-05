@@ -60,8 +60,8 @@ def _canonical(value) -> bytes:
 
 
 def _deflate(data: bytes) -> bytes:
-    """Raw deflate (no header), level 9: deterministic for a given zlib."""
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    """Raw deflate with unchanged chunk boundaries and decoded bytes."""
+    c = zlib.compressobj(4, zlib.DEFLATED, -15, 9)
     return c.compress(data) + c.flush()
 
 

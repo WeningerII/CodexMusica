@@ -230,6 +230,10 @@ def merge_profile(shards):
     return report, failures
 
 
+def _source_roster():
+    return source_closure(harness_modules=runtime_modules(ROOT / 'lyric-harness'))
+
+
 def merge(shards):
     """Both complete populations are mandatory; one passing profile is insufficient."""
     import math
@@ -242,7 +246,7 @@ def merge(shards):
     # not research/build-only modules present solely in the checkout.
     # Require its complete runtime closure as well as valid hashes; equally
     # incomplete maps across every shard must not qualify production.
-    expected_sources = set(source_closure(harness_modules=runtime_modules(ROOT / 'lyric-harness')))
+    expected_sources = set(_source_roster())
     def valid_identity(value):
         return (isinstance(value, dict) and bool(value) and set(value) == expected_sources
                 and all(isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest)
@@ -301,6 +305,10 @@ def merge(shards):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ['--source-roster']:
+        print('\n'.join('/' + path for path in _source_roster()))
+        return 0
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('shards', nargs='+')

@@ -5,6 +5,7 @@ Receipts are copied byte for byte. A retry never relabels an old receipt as
 new execution. The aggregate and deployment verifier retain both attempts.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -137,10 +138,13 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if list(out.iterdir()):
         raise ValueError("Comparison receipt directory must be empty")
-    for entry in provenance:
-        data = receipt_bytes(entry, download(repository, entry["artifact_id"], token))
-        (out / (entry["component"] + ".json")).write_bytes(data)
-        print(f'{entry["component"]}: execution attempt {entry["executed_attempt"]}, artifact {entry["artifact_id"]}, digest verified')
+    def fetch(entry):
+        return receipt_bytes(entry, download(repository, entry["artifact_id"], token))
+
+    with ThreadPoolExecutor(max_workers=4) as downloads:
+        for entry, data in zip(provenance, downloads.map(fetch, provenance), strict=True):
+            (out / (entry["component"] + ".json")).write_bytes(data)
+            print(f'{entry["component"]}: execution attempt {entry["executed_attempt"]}, artifact {entry["artifact_id"]}, digest verified')
 
 
 if __name__ == "__main__":
