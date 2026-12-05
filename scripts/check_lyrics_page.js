@@ -524,8 +524,8 @@ print(json.dumps({
     // Each pair word's readings as the harness hears them
     // (`Lexicon.pronunciation_variants`, the readings a rhyme is judged
     // under), not the dictionary's rows alone: the variants add accent
-    // readings, such as a vowel before R respelled or a coda R dropped, under
-    // which a pair the dictionary keeps apart can be held as a rhyme.
+    // readings (a vowel before R respelled, or a coda R dropped), under which
+    // a pair the dictionary keeps apart can be held as a rhyme.
     const readings = new Map(Object.entries(heard.variants));
     // A pair drawn to share no rhyme is passed over when some reading of each
     // shares the vowel of its last stress, or its last vowel and what follows

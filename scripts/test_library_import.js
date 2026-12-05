@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { webcrypto } = require('node:crypto');
 const api = require('../src/library-import.js');
+const { cutLines } = require('./_drawn_cut_lines');
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 async function envelope(overrides = {}) {
@@ -536,10 +537,13 @@ test('Lyrics activation preserves the old private continuation without aborting 
   // migration). The imported copy keeps it verbatim (the digest covers it,
   // so it is never rewritten), and nothing the page sends the grader reads
   // it: it binds no word in Lyrics.
+  // The line is `Up--up, up c d`, every word drawn (scripts/_drawn_cut_lines.js),
+  // and the line after it a drawn five-word line.
+  const CUT = cutLines('library-import/cut-lines');
   const legacyChoice = {
-    line: 'Oh--oh, oh my love',
+    line: CUT.OH,
     token: 2,
-    word: 'oh',
+    word: CUT.up,
     phones: ['AA1'],
     basis: 'declared',
     source: 'the singer',
@@ -548,7 +552,7 @@ test('Lyrics activation preserves the old private continuation without aborting 
   const carried = await envelope({
     payload: {
       ...base.payload,
-      text: 'Oh--oh, oh my love\nThe evening wind returns',
+      text: `${CUT.OH}\n${CUT.PLAIN}`,
       declarations: [{ pronunciations: [legacyChoice] }],
     },
   });

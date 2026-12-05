@@ -1,9 +1,10 @@
 // Test helper, not shipped: the song words the catalog song-form tests
-// (test_catalog_form_creation.mjs, test_song_form_check.mjs) set in their
-// drafts, drawn by seed from the song collection (the owner's rule, 1 Dec
-// 2026: no typed writing in tests). Number words, single letters, made-up
-// nonwords and the function words a meter needs ("of", "the") stay typed in
-// the tests: they carry no imagery.
+// (test_catalog_form_creation.mjs, test_song_form_check.mjs,
+// test_song_form_recovery.mjs) set in their drafts and lines, drawn by seed
+// from the song collection (the owner's rule, 1 Dec 2026: no typed writing
+// in tests). Number words, single letters, made-up nonwords and the function
+// words a meter needs ("of", "the") stay typed in the tests: they carry no
+// imagery.
 //
 // One draw of distinct words (mcp/corpus_lines.mjs, `wordList`), spread over
 // the collection's files. Every pick below is the first drawn word, in draw
@@ -330,8 +331,10 @@ export function formWords({ tag, n = 10000 }) {
     },
     // A line of two lifts, a caesura mark and two lifts, whose third lift
     // alliterates with its first and whose fourth alliterates with neither
-    // first-half lift: [first half, second half] as word pairs.
-    alliterative() {
+    // first-half lift: [first half, second half] as word pairs. With `onset`,
+    // the first lift is in that onset class; for 'vowel' the third lift then
+    // begins on a different vowel, since any vowel alliterates with any vowel.
+    alliterative({ onset } = {}) {
       const why = 'an alliterative line';
       const lifts = pool.filter((row) => !used.has(row.word) && mono(row));
       const cls = (row) => onsetClass(row.phones);
@@ -341,10 +344,14 @@ export function formWords({ tag, n = 10000 }) {
         take(row);
         return row;
       };
-      const a1 = lift(() => true);
+      const a1 = lift((r) => !onset || cls(r) === onset);
       const a2 = lift((r) => cls(r) !== cls(a1));
       const left = new Set([cls(a1), cls(a2)]);
-      const b1 = lift((r) => cls(r) === cls(a1));
+      const b1 = lift(
+        (r) =>
+          cls(r) === cls(a1) &&
+          (onset !== 'vowel' || firstVowel(r.phones) !== firstVowel(a1.phones))
+      );
       const b2 = lift((r) => cls(r) !== cls(b1) && !left.has(cls(r)));
       return [
         [a1.word, a2.word],
@@ -363,6 +370,25 @@ export function formWords({ tag, n = 10000 }) {
       );
       assert.ok(c1 && c2, `${draw}: too few drawn lifts for a broken half`);
       return [take(c1), take(c2)];
+    },
+    // One lift (a stressed one-syllable word with one reading that is not a
+    // function word): in the onset class `onset`, or in the class of the word
+    // `like`, and in the class of no word in `apart`.
+    lift({ onset, like, apart = [] } = {}) {
+      const classOf = (word) => onsetClass(dict.get(word)[0]);
+      const want = onset ?? (like ? classOf(like) : null);
+      const away = new Set(apart.map(classOf));
+      const why = want ? `a lift in the onset class ${want}` : 'a lift';
+      const row = pool.find(
+        (r) =>
+          !used.has(r.word) &&
+          mono(r) &&
+          (want === null || onsetClass(r.phones) === want) &&
+          !away.has(onsetClass(r.phones)) &&
+          fresh(r, why)
+      );
+      assert.ok(row, `${draw}: no drawn word is ${why}`);
+      return take(row);
     },
     lexical() {
       lexical ??= lexicalWords(

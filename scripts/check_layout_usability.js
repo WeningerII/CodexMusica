@@ -8,7 +8,22 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines');
 const root = path.resolve(__dirname, '..');
+
+// THE RELATIONS STEP'S TWO LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no
+// typed writing in tests): short bare lines from the song collection
+// (scripts/_drawn_lines.js). The step reads where focus goes, not the words.
+const RELATIONS_DRAW = drawnLines({
+  n: 400,
+  tag: 'layout-usability/relations-lines',
+  words: '3-4',
+  maxChars: 20,
+  bare: true,
+});
+const RELATIONS_SAID = `draw seed=${RELATIONS_DRAW.seed} tag=layout-usability/relations-lines`;
+assert.ok(RELATIONS_DRAW.lines.length >= 2, `the draw gave too few lines (${RELATIONS_SAID})`);
+const RELATIONS_DRAFT = `[Verse]\n${RELATIONS_DRAW.lines[0]}\n${RELATIONS_DRAW.lines[1]}`;
 const mime = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -1239,7 +1254,7 @@ async function editorKeyboard(page, where) {
       if (width === 1280) {
         // Relations opens inline beside the song here; opening it from the
         // keyboard puts focus on its Close, not on the page body (Jony #13).
-        await page.locator('#lyrics-draft').fill('[Verse]\nThe morning light\nIs warm and bright');
+        await page.locator('#lyrics-draft').fill(RELATIONS_DRAFT);
         await page.locator('[data-ui="ly-find-open"]').click();
         await page.keyboard.press('Escape');
         await page.locator('[data-ui="ly-relations"]').focus();
@@ -3419,6 +3434,7 @@ async function editorKeyboard(page, where) {
     server.close();
   }
 })().catch((error) => {
+  console.error(RELATIONS_SAID);
   console.error(error);
   server.close();
   process.exitCode = 1;
