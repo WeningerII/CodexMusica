@@ -59,9 +59,19 @@ def _one_reading(word):
             and not LH.weak_token(lex, word, phrase_final=True))
 
 
+def _marked_end(line):
+    """True when the line's last word ends in an apostrophe. The lexicon
+    reads such a word through its own reduction (a dropped final g), not as
+    the bare word `CL.words_of` gives, so the bare word's entry does not
+    say how the line ends."""
+    return line.rstrip(string.punctuation.replace("'", '') + ' ').endswith("'")
+
+
 def _settled(line):
-    """A plain line of two or more words whose end word reads one way."""
-    return _plain_two_words(line) and _one_reading(CL.words_of(line)[-1])
+    """A plain line of two or more words whose end word reads one way, as
+    written: no apostrophe closes it."""
+    return (_plain_two_words(line) and not _marked_end(line)
+            and _one_reading(CL.words_of(line)[-1]))
 
 
 def _end(line):
@@ -81,12 +91,15 @@ def _numeral(line):
 def _first_kept(tag, candidates, keep, why, drafts_of):
     """-> the first candidate `keep` holds for whose drafts are under the
     journal test's function-word bound. Each candidate passed over before it
-    is printed with the reason; the verifier is not asked."""
+    is printed with the reason; the verifier is not asked. With no
+    `drafts_of`, `keep` alone decides."""
     for n, candidate in enumerate(candidates):
         if not keep(candidate):
             print(f'{tag}: passed over drawn candidate {n}: {why} ({SAID})',
                   file=sys.stderr)
             continue
+        if drafts_of is None:
+            return candidate
         share = round(max(journal._share(draft) for draft in drafts_of(candidate)), 3)
         if share < journal.SHARE_BOUND:
             return candidate
@@ -103,16 +116,24 @@ def _alone(lines):
     return [[line] for line in lines]
 
 
+def _opens_apart(pair):
+    """Two lines that open on different words."""
+    return len({CL.words_of(line)[0] for line in pair}) == 2
+
+
 # The two-line draft most tests here revise: a drawn pair of lines whose end
 # words share a vowel and do not rhyme, so it stands under `class:ASSONANCE`
 # and carries no finding a rhyme would (a pair on the most expected rhyme
-# partner is flagged as one).
+# partner is flagged as one). Its lines open on different words: the
+# projection test below reads the pair as a broken anaphora, and mends it by
+# opening line 1 on line 2's first word.
 CLEAN = list(_first_kept(
     'revision/pair',
     CL.draw_pairs(4 * TRIES, 'revision/pair', relation='assonance',
                   where=_settled),
-    lambda pair: CL.end_key(pair[0], 'rhyme') != CL.end_key(pair[1], 'rhyme'),
-    'the end words rhyme', _alone))
+    lambda pair: (CL.end_key(pair[0], 'rhyme') != CL.end_key(pair[1], 'rhyme')
+                  and _opens_apart(pair)),
+    'the end words rhyme, or both lines open on one word', _alone))
 def _long(fill):
     """`fill` repeated and CLEAN[0]'s end word: a line half again as long as
     the pair's second line, in words as `quality/floor.py` counts a line's
@@ -206,11 +227,23 @@ def _anchored(line):
     return _counted(line, 4) and _one_stressed_syllable(CL.words_of(line)[3])
 
 
+def _sung_vowels(word):
+    """-> every vowel the lexicon could stress in `word`: over each of its
+    readings, the vowels that reading stresses, or all of its vowels when it
+    stresses none (a small word may be sung stressed)."""
+    _, lex = _lexicon()
+    out = set()
+    for reading in lex.pronunciation_variants(word) or ():
+        vowels = [p for p in reading if p[-1].isdigit()]
+        out.update(p[:-1] for p in ([p for p in vowels if p[-1] in '12'] or vowels))
+    return out
+
+
 def _heads_apart(pair):
-    """Two lines whose first words the dictionary gives different stressed
-    vowels, so they stand in no assonance."""
-    first, second = (journal._vowel(CL.words_of(line)[0]) for line in pair)
-    return None not in (first, second) and first != second
+    """Two lines whose first words share no vowel on any reading the lexicon
+    gives either, so they stand in no assonance whichever reading is sung."""
+    first, second = (_sung_vowels(CL.words_of(line)[0]) for line in pair)
+    return bool(first and second and not first & second)
 
 
 def _framed(word, tag):
@@ -288,18 +321,18 @@ class ProductionRevisionTests(unittest.TestCase):
         # Two drawn lines whose end words are one pair of the shipped list
         # (`lyric_harness.CLICHE_PAIRS`): the draw is of rhyming lines that
         # each end on a word of the list, and the first pair of them the
-        # list holds is taken.
+        # list holds is taken. No draft of the pair is verified, so the
+        # function-word bound is not asked of it.
         import lyric_harness as LH
         stock = {word for pair in LH.CLICHE_PAIRS for word in pair}
-        def end(line):
+        def last(line):
             return (CL.words_of(line) or [''])[-1]
-        lines = next(
-            (list(pair) for pair in CL.draw_pairs(
-                4 * TRIES, 'revision/stock', relation='rhyme',
-                where=lambda line: end(line) in stock)
-             if frozenset(map(end, pair)) in LH.CLICHE_PAIRS), None)
-        self.assertTrue(lines, f'no drawn pair ends on a pair of the shipped '
-                               f'list ({SAID})')
+        lines = list(_first_kept(
+            'revision/stock',
+            CL.draw_pairs(4 * TRIES, 'revision/stock', relation='rhyme',
+                          where=lambda line: last(line) in stock),
+            lambda pair: frozenset(map(last, pair)) in LH.CLICHE_PAIRS,
+            'the end words are not one pair of the shipped list', None))
         internal = mandate([['1.head', '2.head']], n_lines=2,
                            default_relation='class:RHYME')
         end = mandate('AA', n_lines=2, default_relation='class:RHYME')
@@ -418,9 +451,29 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertNotIn('L2~L3', report)
 
     def test_declared_class_cli_does_not_claim_default_scalar_admission(self):
+        # Drawn: two lines that open on different words of one stressed
+        # syllable and one reading each, with the same vowel by the
+        # dictionary, so the declared pair of first words has an assonance to
+        # admit. The second line is drawn among the first one's partners,
+        # which can be few at a seed, so it passes a floor of one file.
+        LH, lex = _lexicon()
+        def opener(line):
+            return CL.words_of(line)[0]
+        def strong(word):
+            readings = lex.pronunciation_variants(word) or ()
+            return (len(readings) == 1 and CL.syllables(word) == 1
+                    and any(p[-1] == '1' for p in readings[0])
+                    and not LH.weak_token(lex, word)
+                    and journal._vowel(word) is not None)
+        def opens_strong(line):
+            return _plain_two_words(line) and CL.readable(line) and strong(opener(line))
+        one = CL.lines(1, 'revision/cli/first', where=opens_strong)[0]
+        two = CL.lines(1, 'revision/cli/second', min_files=1, where=lambda line: (
+            opens_strong(line) and opener(line) != opener(one)
+            and journal._vowel(opener(line)) == journal._vowel(opener(one))))[0]
         with tempfile.TemporaryDirectory() as directory:
             draft = Path(directory) / 'draft.txt'
-            draft.write_text('Ring the bell beside the door\nTin cups shake beside the shelf\n')
+            draft.write_text(f'{one}\n{two}\n')
             got = subprocess.run([sys.executable, str(Path(__file__).parents[1] /
                                   'lyric_harness.py'), 'brief', str(draft),
                                   '--groups=1.T1,2.T1', '--relation=class:ASSONANCE'],
@@ -669,8 +722,8 @@ class ProductionRevisionTests(unittest.TestCase):
             'revision/kept',
             CL.draw_pairs(4 * TRIES, 'revision/kept', relation='rhyme',
                           where=_plain_two_words),
-            _heads_apart, 'the first words share a vowel, or one has no '
-                          'stressed vowel in the dictionary',
+            _heads_apart, 'the first words share a vowel on some reading, '
+                          'or the lexicon does not read one',
             drafts))
         m = mandate([['1.head', '2.head'], [1, 2]], n_lines=2,
                     relations={'A': 'class:ASSONANCE', 'B': 'class:RHYME'})
@@ -876,9 +929,11 @@ class ProductionRevisionTests(unittest.TestCase):
         other = f'{CLEAN[1].split()[0]} {CLEAN[0].split(None, 1)[1]}'
         m = mandate([['1.head', '2.head'], [3, 4]], n_lines=4,
                     relations={'A': 'schema:anaphora', 'B': 'schema:perfect rhyme'})
+        broken = []
         for first in [lines[0], other]:
             trial = [first, *lines[1:]]
             full = self.reviser.grade(trial, m)
+            broken.append([v for v in full['violations'] if v['group'] == 0])
             # Every graded pair is judged against the whole vocabulary, but a
             # selected grade asks it only about the selected group's pairs
             # (never a whole-song enumeration); its rows must agree with the
@@ -894,6 +949,11 @@ class ProductionRevisionTests(unittest.TestCase):
                 self.assertEqual(partial[key], [v for v in full[key] if v['group'] == 0])
             self.assertEqual(partial['refused_obligations'],
                              [row for row in full['refused_obligations'] if row[2] == 0])
+        # The pair opens on two words (CLEAN's own premise), so the first
+        # trial breaks the anaphora and the second holds it: the violations
+        # compared above are not two empty lists.
+        self.assertTrue(broken[0], SAID)
+        self.assertFalse(broken[1], SAID)
 
     def test_per_slot_offer_preserves_existing_other_slot_failures(self):
         r = self.reviser
@@ -1005,7 +1065,7 @@ class ProductionRevisionTests(unittest.TestCase):
         def failures(grade):
             return {(min(v['lines']), max(v['lines']), v['group'])
                     for v in grade['violations']}
-        for lines, collateral, words in cases:
+        for case, (lines, collateral, words) in enumerate(cases):
             m = mandate([['1.T1', '2.T1'],
                          ['1.T1', '3.T1'] if collateral == 'class:CONSONANCE' else [1, 3]],
                         n_lines=3, relations={'A': 'class:RHYME', 'B': collateral})
@@ -1026,7 +1086,7 @@ class ProductionRevisionTests(unittest.TestCase):
                     expected[1 if blocked else 0].append(word)
                     if limit is not None and len(expected[0]) >= limit:
                         break
-                with self.subTest(lines=lines, limit=limit):
+                with self.subTest(case=case, limit=limit):
                     self.assertEqual(r.declared_offer(words, lines, m, 1, m.slot_of(0, 1),
                                                      [0], limit=limit), expected)
 

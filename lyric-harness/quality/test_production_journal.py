@@ -32,7 +32,9 @@ from quality.propose import ProposerUnavailable
 # (FUNCTION_WORD_HEAVY), and some drawn lines are that. So each such fixture
 # counts the share with the harness's own tagger (quality/features.py) and
 # takes the first drawn candidate whose drafts are all under SHARE_BOUND,
-# printing each candidate it passes over. The verifier is not asked: a
+# printing each candidate it passes over. The share is the number the floor
+# itself reads, counted as scripts/check_p2_return_restore_browser.js counts
+# it; the floor's verdict on it is not read. The verifier is not asked: a
 # candidate under the bound that it still refuses fails its test, and the
 # failure names the seed.
 SHARE_BOUND = 0.45
@@ -45,18 +47,23 @@ def _share(lines):
     return _SHARE.extract(lines, features=('function_word_ratio',))['function_word_ratio']
 
 
-def _first_under(tag, candidates, drafts_of):
+def _first_under(tag, candidates, drafts_of, keep=None, why=''):
     """-> the first candidate whose drafts (`drafts_of(candidate)`) each have
-    a function-word share under SHARE_BOUND."""
+    a function-word share under SHARE_BOUND. With `keep`, a candidate it does
+    not hold is passed over first, and printed with `why`."""
     for n, candidate in enumerate(candidates):
+        if keep is not None and not keep(candidate):
+            print(f'{tag}: passed over drawn candidate {n}: {why} ({SAID})',
+                  file=sys.stderr)
+            continue
         share = round(max(_share(draft) for draft in drafts_of(candidate)), 3)
         if share < SHARE_BOUND:
             return candidate
         print(f'{tag}: passed over drawn candidate {n}: function-word share '
               f'{share}, bound {SHARE_BOUND} ({SAID})', file=sys.stderr)
     raise AssertionError(
-        f'{tag}: each of the first {len(candidates)} drawn candidates has a '
-        f'function-word share of {SHARE_BOUND} or more ({SAID})')
+        f'{tag}: none of the first {len(candidates)} drawn candidates is kept '
+        f'with a function-word share under {SHARE_BOUND} ({SAID})')
 
 
 def _stem(line):
@@ -659,15 +666,23 @@ class KitchenVerificationReceipts(unittest.TestCase):
     def test_whole_draft_hook_attests_actual_application_with_round(self):
         from quality.loop import revise_loop
         # The hook is the first two words of a drawn line; the rewrite puts
-        # it at the head of both lines of the pair.
+        # it at the head of both lines of the pair. A hook the pair already
+        # holds is passed over: the hook is found absent only when it stands
+        # nowhere in the draft (`quality/grid.py`), and the rewrite below
+        # answers that finding.
         before = list(self.after)
         def hooked(line):
             words = ' '.join(CL.words_of(line)[:2])
             return words, [f'{words} {text}' for text in before]
+        def absent(line):
+            hook = f" {hooked(line)[0]} "
+            return not any(hook in f" {' '.join(CL.words_of(text))} "
+                           for text in before)
         hook, after = hooked(_first_under(
             'journal/hook',
             CL.lines(TRIES, 'journal/hook', where=_readable_two_words),
-            lambda line: [hooked(line)[1]]))
+            lambda line: [hooked(line)[1]],
+            absent, 'the pair already holds these two words'))
         bp = {'sections': [{'name': 'VERSE', 'bars': 2, 'start_bar': 1,
                             'function': 'verse',
                             'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
