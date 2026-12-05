@@ -21,12 +21,7 @@ import { drawBatch, dictionaryReadings } from './corpus_lines.mjs';
 // two more words for the rows the projection tests cut. A word is passed over
 // unless it is letters only, at least 2 letters, holds no other word taken,
 // sits in none, and sits in none of the fixed text these tests write around
-// it, so a search for it finds only the place the test put it. The graded
-// pair is also passed over unless both words have one syllable on their first
-// dictionary reading, as the typed pair had. With a two-syllable word in it,
-// the plain case's "some pair can go" below held under a defect that moved
-// every occurrence's place one character (three seeds); the typed pair, and
-// every one-syllable pair tried, caught it.
+// it, so a search for it finds only the place the test put it.
 const DRAWN = drawBatch({
   rhyme: {
     n: 24,
@@ -39,8 +34,6 @@ const DRAWN = drawBatch({
 const FIXED =
   'SETUP rhyme groups head VERSE CHORUS SECTION BROKEN inline not a header extra sung lyric';
 const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
-const oneSyllable = (w) =>
-  (READINGS.get(w)?.[0] || '').split(' ').filter((x) => /\d$/.test(x)).length === 1;
 const WORDS = [];
 for (const pair of DRAWN.rhyme.word_pairs) {
   const fits = (w, taken) =>
@@ -48,12 +41,7 @@ for (const pair of DRAWN.rhyme.word_pairs) {
     !FIXED.toLowerCase().includes(w) &&
     !taken.some((x) => x.includes(w) || w.includes(x));
   const taken = [...WORDS];
-  const graded = WORDS.length === 0;
-  if (
-    !fits(pair[0], taken) ||
-    !fits(pair[1], [...taken, pair[0]]) ||
-    (graded && !pair.every(oneSyllable))
-  ) {
+  if (!fits(pair[0], taken) || !fits(pair[1], [...taken, pair[0]])) {
     console.log(`passed over the drawn pair ${JSON.stringify(pair)} (seed ${DRAWN.rhyme.seed})`);
     continue;
   }
@@ -156,6 +144,15 @@ for (const [label, text] of [
       });
       assert.equal(view.freshness, 'current');
       assert(view.pairs.some((p) => p.canGo));
+      if (label === 'plain') {
+        // Each graded word's part sits where the test put it: A opens line 1
+        // and B opens line 2. "Some pair can go" alone does not check where
+        // an occurrence sits.
+        const parts = Object.values(view.occurrences).flatMap((o) => o.parts);
+        const at = (w, start) => parts.some((p) => p.text === w && p.start === start);
+        assert(at(A, text.indexOf('\n') + 1), JSON.stringify(parts));
+        assert(at(B, text.lastIndexOf('\n') + 1), JSON.stringify(parts));
+      }
       assert.deepEqual(evidence.request_binding.context, JSON.parse(JSON.stringify(f.context)));
       assert.equal(evidence.request_binding.source_projection.source_text, args.lines.join('\n'));
       for (const mutate of [
