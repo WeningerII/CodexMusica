@@ -1677,7 +1677,8 @@ jobs:
     # 6.9 + 5.9 + 6.4 + 6.0).
     # M-250 adds the second clause: a pull_request run already tests this commit.
     if: needs.gate.outputs.artifacts_affected == 'true' && needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    # Catalog smoke is serial. The measured shards each took under 40s on one CPU.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
