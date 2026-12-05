@@ -56,9 +56,8 @@ const LIMIT = flags.limit ? parseInt(flags.limit, 10) : Infinity;
 // The parent waits for the compile workers before writing the catalog.
 // Use the process's available CPU count during that phase. Keep the eight
 // worker bound because each worker holds its own catalog copy.
-const JOBS = flags.jobs
-  ? Math.max(1, parseInt(flags.jobs, 10))
-  : Math.min(8, os.availableParallelism());
+const AVAILABLE_CPUS = os.availableParallelism();
+const JOBS = flags.jobs ? Math.max(1, parseInt(flags.jobs, 10)) : Math.min(8, AVAILABLE_CPUS);
 
 const EMPTY_OPTS = {
   exclude: new Set(),
@@ -142,6 +141,9 @@ function compileAllParallel(list) {
 
 async function main() {
   const t0 = Date.now();
+  process.stderr.write(
+    `Static API compiler: ${JOBS} job(s), os.availableParallelism()=${AVAILABLE_CPUS}\n`
+  );
   mkdir(OUT);
   mkdir(path.join(OUT, 'traditions'));
   mkdir(path.join(OUT, 'instruments'));

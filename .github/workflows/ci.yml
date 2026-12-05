@@ -1429,6 +1429,11 @@ jobs:
       - name: Build a fresh artifact from source
         if: steps.scope.outputs.artifacts_affected == 'true' && steps.artifact-admission.outputs.reusable != 'true'
         run: |
+          awk '/^Cpus_allowed_list:/ { print "Static API CPU affinity:", $2 }' /proc/self/status
+          if [ -r /sys/fs/cgroup/cpu.max ]; then
+            printf 'Static API cgroup CPU quota and period: '
+            cat /sys/fs/cgroup/cpu.max
+          fi
           rm -rf "$RUNNER_TEMP/fresh"
           node scripts/build_static_api.js --out="$RUNNER_TEMP/fresh/api"
           node scripts/build_html.js --out="$RUNNER_TEMP/fresh/codex.html" --quiet
