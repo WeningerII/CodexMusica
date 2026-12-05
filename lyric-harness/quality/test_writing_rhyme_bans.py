@@ -10,6 +10,7 @@ actual pair judge, earned ban, inspection, brief, verification and loop run.
 """
 
 from pathlib import Path
+import functools
 import random
 import re
 import subprocess
@@ -21,6 +22,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import lyric_harness as LH
+from quality import corpus_lines as CL
 from quality import floor as FL
 from quality import frequency as FREQ
 from quality.loop import revise_loop, _cursor_key, _VerdictCache
@@ -28,10 +30,276 @@ from quality.revise import Reviser, ReviseDeclaration
 from quality.schemes import mandate
 
 BAN_CODES = frozenset({"HOMEOTELEUTON", "MODAL_RHYME"})
-SAME = ["The harbour closes for the night", "A window holds the last of light"]
-MODAL = ["We bend our will and then obey", "And watch the silent night away"]
-CLEAN = ["Your laugh still shakes me to the bone", "The fields your steady hands have sown"]
-OTHER_SAME = ["Cold morning light across your silver hair", "I first pulled up that chair"]
+
+# THE WORDS ARE DRAWN (the owner's ruling of 1 Dec 2026: no test types its own
+# lines). Every word is the last word of a sung line of the collection
+# (`corpus_lines.draw_words`), plain letters, with ONE dictionary reading, so
+# no check turns on which reading a judge picks. Each draw names the property
+# of its words that the checks read, taken from that reading, the words'
+# spelling, the reader's own small-word lists and the song corpus's frequency
+# table (the ban's evidence, never its verdict). A word drawn on its own keeps
+# the tool's floor of files (`corpus_lines.MIN_FILES`); a partner of a word
+# drawn before it passes a floor of one file (`_partner`).
+_LEX = LH.Lexicon()
+_SMALL = set().union(*LH.weak_sets(_LEX))
+
+
+@functools.lru_cache(maxsize=None)
+def _one(word):
+    """-> the word's one reading, or None when it has none or several, or the
+    word is not plain letters."""
+    if not (word.isascii() and word.isalpha()):
+        return None
+    rs = _LEX.pronunciation_variants(word) or ()
+    return tuple(rs[0]) if len(rs) == 1 else None
+
+
+@functools.lru_cache(maxsize=None)
+def _rime(word):
+    """-> (sounds from the last stressed vowel on, stress marks dropped; the
+    sound before that vowel; True when that vowel is the word's last) off its
+    one reading, or None. A word on the small-word lists has none."""
+    r = _one(word)
+    if r is None or word in _SMALL:
+        return None
+    vowels = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    stressed = [i for i in vowels if r[i][-1] in "12"]
+    if not stressed:
+        return None
+    at = stressed[-1]
+    before = r[at - 1] if at and not r[at - 1][-1].isdigit() else None
+    return (tuple(p.rstrip("012") for p in r[at:]), before, at == vowels[-1],
+            len(vowels))
+
+
+def _rhyme(a, b):
+    """True when two different words sound alike from a last stressed vowel
+    that is their last vowel, and differ in the sound before it."""
+    ra, rb = _rime(a), _rime(b)
+    return (a != b and ra is not None and rb is not None and ra[2] and rb[2]
+            and ra[0] == rb[0] and ra[1] != rb[1])
+
+
+@functools.lru_cache(maxsize=None)
+def _ending_letters(word):
+    """-> the word's letters from its last group of vowel letters on, a final
+    silent e looked past, when the groups of vowel letters pair off one to one
+    with its vowel sounds and do not begin on a y; else None."""
+    r = _rime(word)
+    if r is None or not r[2]:
+        return None
+    x = word.lower()
+    if len(x) > 1 and x[-1] == "e" and x[-2] not in "aeiouy":
+        x = x[:-1]
+    if len(re.findall(r"[aeiouy]+", x)) != r[3] or x[:1] == "y":
+        return None
+    return CL.spelled_end(word)
+
+
+@functools.lru_cache(maxsize=None)
+def _partners(word):
+    """-> the words the song corpus has seen answer `word` in a rhyme."""
+    return FREQ.LAYER.conditional("eng-song", word, scoring=FREQ.UNSEEN)
+
+
+def _unseen(a, b):
+    """True when the song corpus has never seen either word answer the
+    other, so no frequency ban can speak on the pair."""
+    return not _partners(a).get(b) and not _partners(b).get(a)
+
+
+def _spelled_alike(a, b):
+    ea, eb = _ending_letters(a), _ending_letters(b)
+    return ea is not None and ea == eb
+
+
+def _spelled_apart(a, b):
+    ea, eb = _ending_letters(a), _ending_letters(b)
+    return ea is not None and eb is not None and ea != eb
+
+
+@functools.lru_cache(maxsize=1)
+def _by_rime():
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            r = _rime(w)
+            if r is not None and r[2]:
+                out.setdefault(r[0], set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _rhymes_of(word):
+    r = _rime(word)
+    return () if r is None else tuple(
+        x for x in _by_rime().get(r[0], ()) if _rhyme(word, x))
+
+
+def _draw(tag, test, min_files=CL.MIN_FILES):
+    test = functools.lru_cache(maxsize=None)(test)
+    return CL.draw_words(1, tag, where=lambda w: _rime(w) is not None
+                         and test(w), min_files=min_files)[0]["word"]
+
+
+def _partner(tag, test):
+    """-> `_draw` for a word whose test names a word drawn before it. Its pool
+    is that word's partners, which can be few at a seed, so it passes a floor
+    of one file; the word it partners keeps the tool's floor."""
+    return _draw(tag, test, min_files=1)
+
+
+@functools.lru_cache(maxsize=None)
+def _same_partners(w):
+    return [x for x in _rhymes_of(w) if _spelled_alike(w, x) and _unseen(w, x)]
+
+
+@functools.lru_cache(maxsize=None)
+def _clean_partners(w):
+    return [x for x in _rhymes_of(w) if _spelled_apart(w, x) and _unseen(w, x)]
+
+
+@functools.lru_cache(maxsize=None)
+def _modal_partner(word):
+    """-> the one word the song corpus has seen answer `word` most often,
+    when no other word ties it and the two rhyme on endings spelled
+    otherwise, so only the frequency ban can speak; else None."""
+    counts = sorted(_partners(word).items(), key=lambda kv: -kv[1])
+    if not counts or (len(counts) > 1 and counts[0][1] == counts[1][1]):
+        return None
+    p = counts[0][0]
+    return p if _rhyme(word, p) and _spelled_apart(word, p) else None
+
+
+def _onset(word):
+    """-> the sounds before the word's first vowel."""
+    r = _one(word)
+    return tuple(r[:next(i for i, p in enumerate(r) if p[-1].isdigit())])
+
+
+def _same_unalliterated(w):
+    """-> `_same_partners` that begin on other sounds than `w` does."""
+    return [x for x in _same_partners(w) if _onset(x) != _onset(w)]
+
+
+# SAME: a rhyme spelled alike from its vowel on, which the song corpus has
+# never seen, so the same-spelled-ending ban speaks and the frequency ban
+# cannot. Its two words begin on different sounds, so they do not alliterate:
+# under a declared alliteration the pair then fails the structure and no ban
+# is asked (`test_structured_rhyme_ban_scope_reports_what_writing_checked`).
+# OTHER_SAME is a second such pair on four other words.
+S1 = _draw("rhyme-bans/same", lambda w: bool(_same_unalliterated(w)))
+S2 = _partner("rhyme-bans/same_2", lambda w: w in _same_unalliterated(S1))
+O1 = _draw("rhyme-bans/other_same", lambda w: w not in (S1, S2) and any(
+    x not in (S1, S2) for x in _same_partners(w)))
+O2 = _partner("rhyme-bans/other_same_2", lambda w: (
+    w in _same_partners(O1) and w not in (S1, S2)))
+# MODAL: the word the corpus has seen answer M1 most often, a rhyme spelled
+# otherwise, so only the frequency ban can speak.
+M1 = _draw("rhyme-bans/modal", lambda w: _modal_partner(w) is not None)
+M2 = _modal_partner(M1)
+# CLEAN: a rhyme spelled otherwise that the corpus has never seen, so neither
+# ban can speak. CLEAN_2 is a second one.
+C1 = _draw("rhyme-bans/clean", lambda w: bool(_clean_partners(w)))
+C2 = _partner("rhyme-bans/clean_2", lambda w: w in _clean_partners(C1))
+C3 = _draw("rhyme-bans/clean_other", lambda w: w not in (C1, C2) and any(
+    x not in (C1, C2) for x in _clean_partners(w)))
+C4 = _partner("rhyme-bans/clean_other_2", lambda w: (
+    w in _clean_partners(C3) and w not in (C1, C2)))
+
+
+# CONSONANCE: two words of one syllable spelled alike from their vowel on
+# and closed by the same sounds after another vowel, so they stand in
+# consonance and not in rhyme.
+@functools.lru_cache(maxsize=1)
+def _by_coda_spelling():
+    """-> {(sounds after the vowel, ending letters): {word, ...}} over the
+    end words of one syllable."""
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            r = _rime(w)
+            if (r is not None and r[3] == 1 and len(r[0]) > 1
+                    and _ending_letters(w) is not None):
+                out.setdefault((r[0][1:], _ending_letters(w)), set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _consonant_partners(w):
+    r = _rime(w)
+    if r is None or r[3] != 1 or len(r[0]) < 2 or _ending_letters(w) is None:
+        return ()
+    return tuple(sorted(x for x in _by_coda_spelling().get(
+        (r[0][1:], _ending_letters(w)), ()) if _rime(x)[0][0] != r[0][0]))
+
+
+V1 = _draw("rhyme-bans/consonance", lambda w: bool(_consonant_partners(w)))
+V2 = _partner("rhyme-bans/consonance_2", lambda w: w in _consonant_partners(V1))
+
+
+# ONE ONSET: two words of one syllable closed by a consonant, on the same first
+# consonants, sharing no vowel and no consonant after it: they alliterate and
+# nothing else joins them.
+def _vowel_and_after(w):
+    r = _one(w)
+    return ({p[:-1] for p in r if p[-1].isdigit()},
+            {p for p in r[next(i for i, p in enumerate(r) if p[-1].isdigit()) + 1:]
+             if not p[-1].isdigit()})
+
+
+@functools.lru_cache(maxsize=1)
+def _by_onset():
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            r = _one(w)
+            if (r is not None and w not in _SMALL
+                    and sum(p[-1].isdigit() for p in r) == 1
+                    and not r[-1][-1].isdigit() and not r[0][-1].isdigit()):
+                onset = tuple(r[:next(i for i, p in enumerate(r)
+                                      if p[-1].isdigit())])
+                out.setdefault(onset, set()).add(w)
+    return out
+
+
+def _alliterating(w):
+    r = _one(w)
+    onset = tuple(r[:next(i for i, p in enumerate(r) if p[-1].isdigit())])
+    va, ca = _vowel_and_after(w)
+    return tuple(sorted(x for x in _by_onset().get(onset, ()) if x != w
+                        and not (_vowel_and_after(x)[0] & va)
+                        and not (_vowel_and_after(x)[1] & ca)))
+
+
+K1 = _draw("rhyme-bans/onset", lambda w: any(w in s for s in _by_onset().values())
+           and bool(_alliterating(w)))
+K2 = _partner("rhyme-bans/onset_2", lambda w: w in _alliterating(K1))
+
+# THE LINES: sung lines of the collection, plain letters and marks with no
+# elision mark, every word read by the dictionary; each carries a drawn word
+# where a check reads one.
+_FRAME = CL.filter_from("4-7", plain=True, is_readable=True)
+FRAMES = [CL.words_of(l) for l in CL.lines(
+    10, "rhyme-bans/frame", lambda l: _FRAME(l) and "'" not in l and all(
+        w.isascii() and w.isalpha() for w in CL.words_of(l)))]
+
+
+def _line(i, last, first=None):
+    """-> frame line `i` ending on `last`, and opening on `first` if given."""
+    words = FRAMES[i][:-1] + [last]
+    if first is not None:
+        words = [first] + words[1:]
+    return " ".join(words)
+
+
+SAME = [_line(0, S1), _line(1, S2)]
+MODAL = [_line(2, M1), _line(3, M2)]
+CLEAN = [_line(4, C1), _line(5, C2)]
+OTHER_SAME = [_line(6, O1), _line(7, O2)]
+print(f"drawn at seed {CL.seed()}: same {S1}/{S2}, other same {O1}/{O2}, "
+      f"modal {M1}/{M2}, clean {C1}/{C2} and {C3}/{C4}, consonance {V1}/{V2}, "
+      f"onset {K1}/{K2}", file=sys.stderr)
 
 
 def bans(found):
@@ -75,11 +343,11 @@ class WritingRhymeBanTests(unittest.TestCase):
                          note)
 
     def test_differently_spelled_modal_pair_has_real_evidence(self):
-        self.assertNotEqual(self.writer._spelled_rime("obey"),
-                            self.writer._spelled_rime("away"))
+        self.assertNotEqual(self.writer._spelled_rime(M1),
+                            self.writer._spelled_rime(M2))
         observed = [FREQ.LAYER.conditional("eng-song", call,
                     scoring=FREQ.UNSEEN).get(partner, 0)
-                    for call, partner in (("obey", "away"), ("away", "obey"))]
+                    for call, partner in ((M1, M2), (M2, M1))]
         self.assertGreater(max(observed), 0)
         read = self.reader.inspect(MODAL, self.m)
         write = self.writer.inspect(MODAL, self.m)
@@ -149,6 +417,10 @@ class WritingRhymeBanTests(unittest.TestCase):
         # syllable is stopped like any other. The sentence writers are shown
         # says so now. The three pairs that ruling named are the first three
         # rows below, and each is graded end to end with the rest.
+        # NOT YET DRAWN: each row pins the spelling the ban reads for one
+        # word, the words the owner's ruling of 2026-11-23 named among them.
+        # A drawn word would need its expected spelling from the engine's own
+        # letter-to-sound alignment, the function this table checks.
         endings = {
             # the owner's three pairs (ruling of 2026-11-23)
             "yesterday": "ay", "away": "ay",
@@ -612,6 +884,9 @@ class WritingRhymeBanTests(unittest.TestCase):
             self.assertFalse(found["grade"]["violations"], (a, b))
             return any(f.code == "HOMEOTELEUTON" for f in bans(found))
 
+        # NOT YET DRAWN: these pairs turn on which dictionary reading of a
+        # word carries the rhyme, written down for each word; they stay
+        # typed beside the spelling table above.
         # The rhyme is on the word's second reading, either way round.
         for a, b in (("cat", "combat"), ("combat", "cat"),
                      ("went", "content"), ("strict", "convict")):
@@ -874,9 +1149,10 @@ class WritingRhymeBanTests(unittest.TestCase):
             self.assertEqual(same("combat’", "cat"), "at")
 
     def test_shared_spelling_on_consonance_only_is_not_a_rhyme_ban(self):
-        # have/save share -ave but their stressed vowels differ. A declared
-        # consonance is satisfied without pretending this is an actual rhyme.
-        lines = ["The things we have", "The things we save"]
+        # Two words spelled alike from the vowel on whose stressed vowels
+        # differ (V1, V2), each a line of its own. A declared consonance is
+        # satisfied without pretending this is an actual rhyme.
+        lines = [V1, V2]
         m = mandate("AA", n_lines=2, default_relation="class:CONSONANCE")
         found = self.writer.inspect(lines, m)
         self.assertFalse(found["grade"]["violations"])
@@ -884,8 +1160,8 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertIn("CONSONANCE", verdict["relations"])
         self.assertFalse(set(verdict["relations"]) & {
             "RHYME", "RIME_RICHE", "PROMOTED_RHYME"})
-        self.assertEqual(self.writer._spelled_rime("have"),
-                         self.writer._spelled_rime("save"))
+        self.assertEqual(self.writer._spelled_rime(V1),
+                         self.writer._spelled_rime(V2))
         self.assertFalse(bans(found))
 
     def test_non_rhyme_and_declared_return_are_not_spurious_bans(self):
@@ -937,10 +1213,11 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertFalse(result["accepted"], result["reasons"])
         reason = result["reasons"][0]
         self.assertIn("introduced a prohibited writing rhyme pair: "
-                      "L3 'obey' / L4 'away' (MODAL_RHYME);", reason)
-        self.assertNotIn("night", reason)      # the pair it REPAIRED is not named
+                      f"L3 '{M1}' / L4 '{M2}' (MODAL_RHYME);", reason)
+        # the pair it REPAIRED is not named
+        self.assertNotIn(f"'{S1}'", reason)
         again = r.verify(SAME, OTHER_SAME, self.m, targeted={1, 2})
-        self.assertIn("L1 'hair' / L2 'chair' (HOMEOTELEUTON)",
+        self.assertIn(f"L1 '{O1}' / L2 '{O2}' (HOMEOTELEUTON)",
                       again["reasons"][0])
         # One entry per pair of words: the same two words on other lines
         # (a mirrored return, a second group) or under both codes are one row.
@@ -971,7 +1248,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertTrue(result["accepted"], result["reasons"])
 
     def test_internal_bound_words_and_group_are_not_replaced_by_end_words(self):
-        lines = ["Night settles through the bone", "Light falls where seeds were sown"]
+        lines = [_line(8, C1, first=S1), _line(9, C2, first=S2)]
         m = mandate([["1.T1", "2.T1"], [1, 2]], n_lines=2,
                     default_relation="class:RHYME")
         found = self.writer.inspect(lines, m)
@@ -980,12 +1257,12 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertTrue(findings)
         self.assertEqual({f.groups for f in findings}, {("A",)})
         subjects = " ".join(str(f.subject).lower() for f in findings)
-        self.assertIn("night", subjects)
-        self.assertIn("light", subjects)
-        self.assertNotIn("bone", subjects)
-        self.assertNotIn("sown", subjects)
+        self.assertIn(f"'{S1}'", subjects)
+        self.assertIn(f"'{S2}'", subjects)
+        self.assertNotIn(f"'{C1}'", subjects)
+        self.assertNotIn(f"'{C2}'", subjects)
         # Change the unrelated ends only: the internal obligation stays put.
-        changed = ["Night crosses through the rain", "Light falls beside the lane"]
+        changed = [_line(8, C3, first=S1), _line(9, C4, first=S2)]
         second = bans(self.writer.inspect(changed, m))
         first_subjects = {tuple(f.subject) for f in findings if f.groups == ("A",)}
         next_subjects = {tuple(f.subject) for f in second if f.groups == ("A",)}
@@ -1075,7 +1352,7 @@ class WritingRhymeBanTests(unittest.TestCase):
 
         near = mandate([[1, 2]], n_lines=2,
                        structures={"A": "kalevala-alliteration"})
-        for lines in (["The wind", "The winter"], SAME):
+        for lines in ([K1, K2], SAME):
             found = self.writer.inspect(lines, near)
             self.assertFalse(bans(found))
             scope = LH._ban_bindings(found, [], writing=True)
@@ -1085,8 +1362,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                  "structure": "kalevala-alliteration"}])
 
     def test_same_words_at_distinct_slots_remain_distinct_obligations(self):
-        before = ["Night carries into the night", "Light shines in the light"]
-        after = ["Bone carries into the night", "Sown shines in the light"]
+        before = [_line(8, S1, first=S1), _line(9, S2, first=S2)]
+        after = [_line(8, S1, first=C1), _line(9, S2, first=C2)]
         m = mandate([["1.T1", "2.T1"], [1, 2]], n_lines=2,
                     default_relation="class:RHYME")
         original = bans(self.writer.inspect(before, m))
@@ -1193,10 +1470,10 @@ class WritingRhymeBanTests(unittest.TestCase):
 
 class WritingScreenTests(unittest.TestCase):
     def test_screen_enforces_both_tiers_and_keeps_clean_pair(self):
-        for words, expected in ((("night", "light"), {"HOMEOTELEUTON"}),
-                                (("obey", "away"), {"MODAL_RHYME"}),
-                                (("bone", "sown"), set())):
-            with self.subTest(words=words):
+        for case, words, expected in (("same", (S1, S2), {"HOMEOTELEUTON"}),
+                                      ("modal", (M1, M2), {"MODAL_RHYME"}),
+                                      ("clean", (C1, C2), set())):
+            with self.subTest(case=case):
                 row, = LH.screen_pairs(list(words))
                 self.assertFalse(row["refused"], row)
                 self.assertIsNone(row["why"], row)
