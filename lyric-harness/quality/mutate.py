@@ -1828,11 +1828,12 @@ SUITE_SHARDS = {
     "quality/test_loop.py": "TEST_LOOP_SHARD",
     "quality/test_audit_regressions.py": "TEST_AUDIT_REGRESSIONS_SHARD",
 }
+SUITE_SHARD_COUNTS = {}
 
 
 def run_complete_suite(tree, rel_path, env, timeout):
     shard_env = SUITE_SHARDS.get(rel_path)
-    count = 2 if shard_env else 1
+    count = SUITE_SHARD_COUNTS.get(rel_path, 2) if shard_env else 1
 
     def run(index):
         # A mutation detector always asks its complete inventory. Ambient CI

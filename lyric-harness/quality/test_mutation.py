@@ -43,6 +43,7 @@ never the cheap answer, and a bare name gives the next reader no way to tell
 """
 
 import argparse
+from dataclasses import replace
 import json
 import os
 import shutil
@@ -1171,11 +1172,29 @@ class SingleInstance:
         return False
 
 
+REVISION_DETECTOR = "quality/test_revise.py"
+
+
+def selected_mutations(only, detector_part=None):
+    mutations = [m for m in mutate.MUTATIONS if not only or m.name in only]
+    if detector_part is None:
+        return mutations
+    if detector_part not in ("revise", "other"):
+        raise ValueError("Unknown qualification detector partition")
+    result = []
+    for mutation in mutations:
+        subset = tuple(test for test in mutation.subset
+                       if (test == REVISION_DETECTOR) == (detector_part == "revise"))
+        if subset:
+            result.append(replace(mutation, subset=subset))
+    return result
+
+
 def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
-              qualification=False):
+              qualification=False, detector_part=None):
     base = mutate._scratch_base()
     mutate.sweep_scratch(base)
-    muts = [m for m in mutate.MUTATIONS if not only or m.name in set(only)]
+    muts = selected_mutations(set(only) if only else None, detector_part)
     tests = mutate.discover_tests()
     t0 = time.time()
     before = mutate.root_hashes()
@@ -1237,7 +1256,8 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
     with futures.ThreadPoolExecutor(max_workers=mutation_jobs) as ex:
         fs = {ex.submit(mutate.run_mutation, m, green, detector_workers(m.subset), mode, base,
                         confirm_all, timeout,
-                        m.name not in ALLOWLIST_PREMISE, lazy.full): m
+                        detector_part is None and m.name not in ALLOWLIST_PREMISE,
+                        lazy.full): m
               for m in muts}
         # A PROGRESS LINE, FLUSHED, SO A KILLED RUN STILL BOUNDS ITSELF.
         # `timeout Nm` leaves no verdict and no wall clock — the sweep banks
@@ -1280,10 +1300,20 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
 
 
 def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
-                 qualification=False):
-    (results, bl, survivors, problems, changed, stale_now,
-     elapsed) = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
-                          timeout, qualification)
+                 qualification=False, component=None):
+    measured = None
+    evidence = os.environ.get("QUALIFICATION_DETECTOR_EVIDENCE")
+    if (qualification and component and evidence and mode == "subset"
+            and not confirm_all and timeout is None):
+        from qualification_parts import joined
+        try:
+            measured = joined(component, evidence, only)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print(f"Detector partitions require a complete local comparison: {error}", flush=True)
+    if measured is None:
+        measured = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
+                             timeout, qualification)
+    results, bl, survivors, problems, changed, stale_now, elapsed = measured
 
     print(f"\n4. the verdict   ({elapsed:.1f}s wall clock, {mode} mode)")
 
@@ -1827,7 +1857,8 @@ if __name__ == "__main__":
                       f"shards 1..{n} together are the whole sweep.")
             test_the_run("full" if a.full else "subset", only,
                          a.jobs, a.mutation_jobs, a.confirm_all, a.timeout,
-                         a.qualification)
+                         a.qualification,
+                         component=f"mutation-{shard[0]}" if a.qualification else None)
 
     print("=" * 78)
     if FAILURES:

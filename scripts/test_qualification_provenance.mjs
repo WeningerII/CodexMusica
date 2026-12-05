@@ -333,8 +333,7 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
   const jobs = new Map();
   let job = null;
   let inJobs = false;
-  let matrix = null;
-  let matrixDone = false;
+  const bodies = new Map();
   for (const line of lines) {
     if (/^jobs:\s*$/.test(line)) {
       inJobs = true;
@@ -346,23 +345,39 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
     if (id) {
       job = id[1];
       jobs.set(job, job);
+      bodies.set(job, []);
       continue;
     }
     const name = /^ {4}name:\s*(\S.*?)\s*$/.exec(line);
     if (name && job) jobs.set(job, name[1]);
-    if (job === 'component' && !matrixDone) {
-      if (/^ {8}component:\s*$/.test(line)) matrix = [];
-      else if (matrix && /^\s*\]\s*$/.test(line)) matrixDone = true;
-      else if (matrix) {
-        const c = /^\s+([a-z0-9-]+),?\s*$/.exec(line);
-        if (c) matrix.push(c[1]);
-      }
-    }
+    if (job) bodies.get(job).push(line);
   }
-  assert.deepEqual(matrix, [...COMPONENTS]);
-  assert.equal(jobs.get('component'), 'qualification-${{ matrix.component }}');
+  const matrix = (id) => {
+    const list = bodies
+      .get(id)
+      .join('\n')
+      .match(/^ {8}component:\s*\[([^\]]+)\]/m);
+    assert.ok(list, id);
+    return list[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  };
+  const components = ['component', 'component-joined'];
+  for (const id of components) assert.equal(jobs.get(id), 'qualification-${{ matrix.component }}');
+  assert.deepEqual(components.flatMap(matrix).sort(), [...COMPONENTS].sort());
+  assert.deepEqual(matrix('detectors'), matrix('component-joined'));
+  assert.ok(bodies.get('detectors').includes('        part: [revise, other]'));
+  assert.ok(bodies.get('component-joined').includes('    needs: [capacity-proof, detectors]'));
+  assert.equal(
+    jobs.get('detectors'),
+    'qualification-detectors-${{ matrix.component }}-${{ matrix.part }}'
+  );
   const ran = [...jobs.entries()]
-    .flatMap(([id, n]) => (id === 'component' ? COMPONENTS.map((c) => `qualification-${c}`) : [n]))
+    .filter(([id]) => id !== 'detectors')
+    .flatMap(([id, n]) =>
+      components.includes(id) ? matrix(id).map((c) => `qualification-${c}`) : [n]
+    )
     .filter((n) => n.startsWith('qualification-'));
   assert.deepEqual([...ran].sort(), [...QUALIFICATION_JOBS].sort());
 });

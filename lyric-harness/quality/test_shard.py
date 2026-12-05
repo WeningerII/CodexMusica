@@ -604,7 +604,7 @@ FIELD = re.compile(r"^(path|key|restore-keys):\s*(.*)$")
 
 
 def _cache_steps():
-    """-> [(workflow, kind, paths, key, restore_keys)] over `.github/workflows`.
+    """-> [(file, kind, paths, key, restore_keys)] over workflow and action files.
 
     TEXT, not YAML, for the reason `_ci_jobs` gives one section up: the harness
     declares no third-party package and `yaml` is not in the standard library.
@@ -613,11 +613,13 @@ def _cache_steps():
     which is a producer AND a consumer in one step.
     """
     steps = []
-    root = os.path.join(HERE, "..", "..", ".github", "workflows")
-    for name in sorted(os.listdir(root)):
-        if not name.endswith((".yml", ".yaml")):
-            continue
-        lines = open(os.path.join(root, name), encoding="utf-8").read().splitlines()
+    from pathlib import Path
+    root = Path(HERE).parents[1] / ".github"
+    files = list((root / "workflows").glob("*.y*ml"))
+    files += list((root / "actions").glob("*/action.y*ml"))
+    for path in sorted(files):
+        name = str(path.relative_to(root))
+        lines = path.read_text(encoding="utf-8").splitlines()
         for i, ln in enumerate(lines):
             m = CACHE_STEP.search(ln)
             if not m:
@@ -857,15 +859,23 @@ def test_the_two_qualification_tables_cannot_drift_apart():
     # of three.
     path = os.path.join(root, ".github", "workflows",
                         "production-qualification.yml")
-    matrix = re.search(r"^\s*component:\s*\[([^\]]*)\]\s*$",
-                       open(path, encoding="utf-8").read(), re.M)
-    check("the workflow declares its component matrix where this can read it",
-          matrix is not None)
-    if matrix:
-        listed = [x.strip() for x in matrix.group(1).split(",") if x.strip()]
-        check("and the matrix is exactly the components the table declares",
-              listed == py["components"],
-              f"matrix {listed} vs table {py['components']}")
+    text = open(path, encoding="utf-8").read()
+    matrices = {}
+    for job in ("component", "component-joined", "detectors"):
+        block = re.search(r"^  " + job + r":\n(.*?)(?=^  [\w-]+:|\Z)", text, re.M | re.S)
+        matrix = re.search(r"^ {8}component:\s*\[([^\]]*)\]", block.group(1), re.M) if block else None
+        check(f"the workflow declares the {job} matrix where this can read it",
+              matrix is not None)
+        if matrix:
+            matrices[job] = [x.strip() for x in matrix.group(1).split(",") if x.strip()]
+    if len(matrices) == 3:
+        listed = matrices["component"] + matrices["component-joined"]
+        check("and the comparison matrices run exactly the components the table declares",
+              sorted(listed) == sorted(py["components"]),
+              f"matrices {listed} vs table {py['components']}")
+        check("and each joined comparison has both detector jobs",
+              matrices["component-joined"] == matrices["detectors"] and
+              "        part: [revise, other]" in text)
     # THE CHECK CAN FAIL, and the planted defect is the one this entry was
     # written during: a shard count moved on one side only.
     planted = dict(js, components=js["components"][:-1])

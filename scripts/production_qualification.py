@@ -148,7 +148,7 @@ def terminate(proc):
     proc.wait()
 
 
-def run_component(component, out):
+def run_component(component, out, detector_evidence=None):
     if os.environ.get("LYRIC_MUTATE_ACTIVE"):
         raise ValueError("A nested mutation recursion guard cannot provide qualification")
     command, budget = spec(component)
@@ -162,10 +162,15 @@ def run_component(component, out):
     save(out, receipt)
     started = time.monotonic()
     proc = None
+    env = {key: value for key, value in os.environ.items()
+           if key != "QUALIFICATION_DETECTOR_EVIDENCE"}
+    if detector_evidence:
+        env["QUALIFICATION_DETECTOR_EVIDENCE"] = str(Path(detector_evidence).resolve())
     try:
         with Path(str(out) + ".log").open("wb") as stream:
             proc = subprocess.Popen([sys.executable, "-u", *command], cwd=HARNESS,
-                                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+                                    env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
             try:
                 code = proc.wait(timeout=budget)
             except subprocess.TimeoutExpired:
@@ -181,6 +186,22 @@ def run_component(component, out):
         save(out, receipt)
     print(json.dumps(receipt))
     return 0 if receipt["status"] == "completed" else 1
+
+
+def run_detectors(component, part, out):
+    out = Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _, budget = spec(component)
+    command = [sys.executable, "-u", "quality/qualification_parts.py", component, part, str(out)]
+    with Path(str(out) + ".log").open("wb") as stream:
+        proc = subprocess.Popen(command, cwd=HARNESS, stdout=stream,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return proc.wait(timeout=budget)
+        except subprocess.TimeoutExpired:
+            return 124
+        finally:
+            terminate(proc)
 
 
 # What every matrix job must share. inputs_sha256 and runtime are per runner:
@@ -316,6 +337,11 @@ def main():
     run = sub.add_parser("run")
     run.add_argument("component", choices=COMPONENTS)
     run.add_argument("--out", required=True)
+    run.add_argument("--detector-evidence")
+    detectors = sub.add_parser("detectors")
+    detectors.add_argument("component", choices=COMPONENTS)
+    detectors.add_argument("part", choices=("revise", "other"))
+    detectors.add_argument("--out", required=True)
     check = sub.add_parser("aggregate")
     check.add_argument("directory")
     check.add_argument("--out", required=True)
@@ -327,7 +353,9 @@ def main():
     if a.verb.startswith("capacity-"):
         return capacity_artifact(a.verb, a.directory)
     if a.verb == "run":
-        return run_component(a.component, a.out)
+        return run_component(a.component, a.out, a.detector_evidence)
+    if a.verb == "detectors":
+        return run_detectors(a.component, a.part, a.out)
     records = [json.loads(p.read_text()) for p in Path(a.directory).rglob("*.json")]
     result = aggregate(records, commit=os.environ["GITHUB_SHA"], repository=os.environ["GITHUB_REPOSITORY"],
                        run_id=int(os.environ["GITHUB_RUN_ID"]), run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]), names=inventory(),

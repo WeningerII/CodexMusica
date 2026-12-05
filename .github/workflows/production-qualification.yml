@@ -147,13 +147,6 @@ jobs:
             mutation-4,
             mutation-5,
             mutation-6,
-            mutation-7,
-            mutation-8,
-            mutation-9,
-            mutation-10,
-            mutation-11,
-            mutation-12,
-            mutation-13,
             mutation-14,
             mutation-15,
             mutation-16,
@@ -166,242 +159,76 @@ jobs:
       MUTATE_SCRATCH: /tmp/mutate-scratch
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: ./.github/actions/prepare-qualification-detectors
+      - uses: ./.github/actions/run-qualification-comparison
         with:
-          python-version: '3.11.16'
-          architecture: 'x64'
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: '22'
-      - name: Install the full detector environment
-        run: |
-          python3 -m pip install --disable-pip-version-check --require-hashes -r "$GITHUB_WORKSPACE/mcp/requirements-runtime.txt"
-          python3 -m pip install --disable-pip-version-check numpy scikit-learn PyYAML
-          npm --prefix mcp ci --no-audit --no-fund
-      - name: Stage every declared lexical input
-        working-directory: lyric-harness
-        run: |
-          python3 -c "import lyric_harness; lyric_harness.fetch_data()"
-          python3 quality/fetch_data.py --research
-      - name: Transfer this attempt's all-family capacity proof
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: capacity-proof-${{ github.run_attempt }}
-          path: capacity-proof
-      - name: Require the proof to match this consumer's actual runtime and table
-        run: python3 scripts/production_qualification.py capacity-accept capacity-proof
-      # ONE RESTORE STEP PER PRODUCER, AND THE `path:` LIST IS WHY (M-264).
-      # Until 2026-09-10 this was ONE step listing TWO paths and naming the
-      # nightly's prefix, and that prefix could not match on any run, ever.
-      #
-      # actions/cache does not address an entry by its key alone. It computes
-      # `version = sha256(paths.join('|') + '|' + compressionMethod + '|' +
-      # '1.0')` and sends that ONE version alongside the primary key AND every
-      # restore-key — on the v1 REST path (`cache?keys=...&version=...`) and
-      # on the v2 twirp path alike — and there is no version-relaxed fallback.
-      # The strings it hashes are the RAW `path:` lines: `resolvePaths()`
-      # output feeds only `createTar`, never the version. So a two-line list
-      # is a DIFFERENT VERSION from a one-line list naming the same directory,
-      # and the toolkit's own miss message says so ("There exist one or more
-      # cache(s) with similar key but they have different version or scope").
-      #
-      # AND THIS IS THE SHIPPED BYTES, NOT THE LIBRARY IN GENERAL. The rule
-      # above was re-read out of the bundled `dist/restore/index.js` at
-      # actions/cache `0057852bfaa89a56745cba8c7296529d2fc39830` -- the SHA the
-      # failing job's own log records downloading -- so "main may differ from
-      # what shipped" is closed rather than assumed. The compression component
-      # is `zstd-without-long`: the dist returns it whenever zstd exists at
-      # all, and the job's tar line is `--use-compress-program zstdmt` with no
-      # `--long=30`. So the two hashes below are the live ones.
-      #
-      # MEASURED, NOT DEDUCED. ci.yml:3592-3596 banks the memo under `path:
-      # ~/.cache/lyric-harness`. The nightly of run 34413319893 banked 172,949
-      # bytes at 01:32:47Z under `lyric-harness-predictability-v1-34413319893`.
-      # Three hours later qualification run 34436960370 logged `Cache not
-      # found for input keys: ..., lyric-harness-predictability-v1-`, reported
-      # `predictability memo: 0 line(s)`, and spent its whole 2,400 s budget
-      # on a cold memo for exit 124. Reimplementing getCacheVersion over the
-      # two literal lists gives f1a8e46d72... for ci.yml's one-line path and
-      # 201f650e7f... for the two-line list that stood here.
-      #
-      # So each producer gets its own step whose `path:` is byte-identical to
-      # that producer's. This is STRING equality of the list, not path
-      # equivalence: `$HOME/.cache/lyric-harness`, a trailing slash, or
-      # reordering the two lines would each still miss. The saves at the foot
-      # of this job are split the same way, because a save's version comes
-      # from the same function and a combined save is unreachable from split
-      # restores.
-      #
-      # ORDER MATTERS within each step: the qualification-specific prefix is
-      # listed FIRST so a re-run of this exact commit prefers its own banked
-      # state; the cross-workflow prefix is the fallback.
-      #
-      # WHAT THIS DOES NOT DECIDE: whether the restored memo is USABLE. It is
-      # fingerprint-guarded — `comparator_fingerprint()` whole-file hashes
-      # `lyric_harness.py` and `quality/features.py` — so a memo banked before
-      # a commit that touched either is read, discarded by name, and
-      # recomputed. Reaching the entry and being able to use it are two
-      # different repairs; this is the first. The `curves` budget carries the
-      # second.
-      #
-      # THE SHA IS NOT WHAT DECIDES WHETHER A MEMO IS USABLE; THE FINGERPRINT
-      # IS (M-273). `PredictabilityCache.open` keeps a file whose comparator
-      # fingerprint matches and discards one whose does not, and the
-      # fingerprint hashes `lyric_harness.py` and `quality/features.py` --
-      # not the commit. So a memo this component banked at the PREVIOUS SHA
-      # is fully usable at this one whenever the commits between touched
-      # neither file, which is most commits. Run 34509181078's `song` banked
-      # 8,003 fresh entries under the current fingerprint at 20:16Z, and the
-      # two prefixes above could not reach them from any later SHA: the first
-      # names this SHA, the second names the nightly, whose memo was banked
-      # under the fingerprint M-270 moved. The component prefix without a SHA
-      # is the third address, tried after this SHA's own and before the
-      # nightly's, and `actions/cache` returns the NEWEST entry under it.
-      # Reaching a memo the guard then discards costs one download and
-      # nothing else; not reaching one that the guard would keep cost `song`
-      # a full cold corpus on a slow runner.
-      # RENAMED 2026-11-29: ~~the predictability memo~~ the harness cache. The
-      # memo's writer was deleted with the calibration scripts; the directory
-      # still carries the floor field store. The keys keep their old names.
-      - name: Restore the harness cache (ci.yml's path list, exactly)
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/lyric-harness
-          key: qualification-${{ matrix.component }}-memo-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            qualification-${{ matrix.component }}-memo-${{ github.sha }}-
-            qualification-${{ matrix.component }}-memo-
-            lyric-harness-predictability-v1-
-      # NO `lyric-harness-mutation-baseline-v1-` PREFIX HERE, AND THAT IS THE
-      # STRIKE STANDING, NOT AN OVERSIGHT. M-263 established that a baseline
-      # banked by another workflow can be RESTORED and still never ACCEPTED:
-      # `mutate.baseline()` takes a cached file only when its fingerprint and
-      # its `{jobs, confirm_all, timeout}` config both match, and
-      # `mutate.source_fingerprint()` hashes the whole harness tree. Naming
-      # the prefix here would put a file on disk that `mutate.baseline()`
-      # reads, rejects and recomputes — the same nothing, one layer deeper.
-      # The qualification-specific prefix below is the one that works: it hits
-      # a re-run of this exact commit, where the fingerprint does match.
-      #
-      # AND THIS COMPONENT'S OWN PREFIX WITHOUT THE SHA IS THE THIRD ADDRESS
-      # (M-282), for the same reason the memo above has one (M-273): the
-      # ledger is keyed on `source_fingerprint()` and its config, not on the
-      # commit. That fingerprint hashes the harness tree, `mcp/` (with the
-      # receipt `capacity-accept` installs, which is deterministic bytes,
-      # M-267), `.github/` and `.claude/`, the staged data and the runtime --
-      # so a baseline this shard banked at the PREVIOUS commit is fully
-      # usable at this one whenever the commits between touched none of
-      # those, which a catalog, docs or snapshot commit does not. MEASURED
-      # on run 34711865788, shard 2: phase 1 (the unmutated baseline over
-      # the 14 declared suites) 805 s of the shard's 1,628; a restored ledger
-      # that the fingerprint admits is those 805 s not paid. One a miss costs
-      # is a download `mutate.baseline()` reads, rejects and recomputes.
-      # Newest entry first: this SHA's own, then this component's newest.
-      - name: Restore this component's newest mutation baseline
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: /tmp/mutate-scratch/baseline.json
-          key: qualification-${{ matrix.component }}-baseline-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            qualification-${{ matrix.component }}-baseline-${{ github.sha }}-
-            qualification-${{ matrix.component }}-baseline-
-      # ~~Report the predictability memo this component starts from~~ --
-      # removed 2026-11-29: it counted the lines of song_predictability_v1.tsv,
-      # which nothing writes since the calibration scripts were deleted with the
-      # comparator fingerprint (the owner's ruling of 2026-11-22). Only its
-      # `mkdir -p` is kept: actions/cache/save at the foot of this job raises a
-      # Path Validation Error when the listed path is absent, and an EMPTY
-      # directory banks and restores harmlessly.
-      - name: Make sure the harness cache directory exists
-        run: mkdir -p ~/.cache/lyric-harness
-      - name: Complete the exact comparison within its existing command budget
-        id: compare
-        run: python3 scripts/production_qualification.py run '${{ matrix.component }}' --out=evidence/${{ matrix.component }}.json
-      # THE SAME COUNT AGAIN, AFTER. Two readings of one file bracket the
-      # component and turn its memo rate into a measurement; one reading only
-      # says where it started. Qualification run 34436960370 is why: `curves`
-      # started at 0 lines, spent 2,400 s, and the only surviving evidence of
-      # how far it got was the 8,865 compressed bytes its cache save reported
-      # against the nightly's 172,949 for 8,663 entries -- a RATIO OF TWO
-      # COMPRESSED SIZES, which is not a count of anything (doctrine 58). The
-      # log that held the real figure was inside an artifact, and the artifact
-      # store is not reachable from where the diagnosis happened.
-      #
-      # `if: always()` because the reading that matters most is the one after a
-      # 124: a component killed at its bound is exactly the case where "how
-      # many did it get through" decides whether the bound is too small or the
-      # work is too slow, and those are different repairs.
-      # THE PHASE COSTS THIS COMPONENT ACTUALLY PAID, LIFTED OUT OF A LOG
-      # NOBODY CAN REACH. `run_component` redirects the child's stdout to
-      # `evidence/<component>.json.log` and uploads it as an ARTIFACT, so the
-      # one number that sizes a mutation shard -- the unmutated baseline's
-      # share -- is invisible to anyone reading the job. M-266 had to measure
-      # it on a developer box instead and then argue the transfer.
-      # `test_mutation.py` already prints it ("a completed baseline hands the
-      # next person the baseline's share of the shard budget, which is what
-      # sizing N actually turns on"); this only puts it where it can be read.
-      # Bounded on purpose: matched lines only, never the whole log.
-      - name: What each phase of this component cost
-        if: always()
-        run: |
-          LOG=evidence/${{ matrix.component }}.json.log
-          if [ -f "$LOG" ]; then
-            grep -E 'phase 1 of 2|phase 2 of 2|escalation baseline|baseline: (cached|running|[0-9])|CACHE |PHASE COST|TOTAL' "$LOG" | tail -40 || true
-          else
-            echo "no component log at $LOG"
-          fi
-      # ~~Report the predictability memo this component ends with~~ -- removed
-      # 2026-11-29 with its twin above, for the same reason.
+          component: ${{ matrix.component }}
+
+  detectors:
+    needs: capacity-proof
+    name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          [mutation-7, mutation-8, mutation-9, mutation-10, mutation-11, mutation-12, mutation-13]
+        part: [revise, other]
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONHASHSEED: '0'
+      MUTATE_SCRATCH: /tmp/mutate-scratch
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/prepare-qualification-detectors
+      - name: Compare this partition on one runner
+        run: python3 scripts/production_qualification.py detectors '${{ matrix.component }}' '${{ matrix.part }}' --out=detector-evidence/detectors.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
         with:
-          name: qualification-${{ matrix.component }}-${{ github.run_attempt }}
-          path: evidence/
+          name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: detector-evidence/
           if-no-files-found: error
-      # SPLIT TO MATCH THE SPLIT RESTORES ABOVE. A save's version is computed
-      # by the same `getCacheVersion(paths, ...)`, so a combined two-path save
-      # writes an entry that neither one-path restore can address. Both are
-      # `if: always()` for the reason ci.yml's own pair carries: a component
-      # that overran its budget still advances the resume point it reached.
-      #
-      # BUT NOT WHEN THE COMPARISON NEVER RAN (2026-10-07). Main's run
-      # 37586558306 failed `short` at the runtime check above, so the restore
-      # and the comparison were both skipped, and this step still banked the
-      # EMPTY directory (`predictability memo: 0 line(s)`, 491 bytes) as the
-      # newest `qualification-short-memo-` entry. The next qualification
-      # (run 37673523571) restored that and ran `short` cold — hours instead
-      # of minutes. A skipped comparison advanced no resume point, so there
-      # is nothing to bank and the older memo stays the newest.
-      - name: Bank the harness cache — whatever this component's verdict was
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: always() && steps.compare.outcome != 'skipped'
+          retention-days: 30
+
+  component-joined:
+    needs: [capacity-proof, detectors]
+    if: ${{ !cancelled() }}
+    name: qualification-${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          [mutation-7, mutation-8, mutation-9, mutation-10, mutation-11, mutation-12, mutation-13]
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONHASHSEED: '0'
+      MUTATE_SCRATCH: /tmp/mutate-scratch
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/prepare-qualification-detectors
+      # Missing or incomplete partition evidence runs the original comparison.
+      - name: Verify both detector archives from this run and attempt
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/qualification_retry.py '${{ matrix.component }}' --detectors --out-dir=detector-parts
+      - uses: ./.github/actions/run-qualification-comparison
         with:
-          path: ~/.cache/lyric-harness
-          key: qualification-${{ matrix.component }}-memo-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # GUARDED ON EXISTENCE, unlike the memo above: nothing creates
-      # /tmp/mutate-scratch/baseline.json for `song`, `short` or `curves`, and
-      # an unguarded save would fail those three jobs on a Path Validation
-      # Error at the very end of a run that had already done its work. `-s`
-      # rather than `-e`: a zero-byte file would bank, restore, and then hand
-      # `mutate.baseline()` a JSON parse error instead of a cold start.
-      - name: Is there a mutation baseline to bank?
-        id: baseline
-        if: always()
-        run: |
-          if [ -s /tmp/mutate-scratch/baseline.json ]; then
-            echo "have=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "have=no" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Bank this commit's mutation baseline — whatever the verdict was
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: always() && steps.baseline.outputs.have == 'yes'
-        with:
-          path: /tmp/mutate-scratch/baseline.json
-          key: qualification-${{ matrix.component }}-baseline-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          component: ${{ matrix.component }}
+          detector-evidence: detector-parts
 
   qualification-result:
-    needs: [capacity-proof-result, capacity-matrix-result, component]
+    needs: [capacity-proof-result, capacity-matrix-result, component, component-joined]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -427,7 +254,8 @@ jobs:
           RESULT: ${{ needs.component.result }}
           CAPACITY_RESULT: ${{ needs.capacity-proof-result.result }}
           MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}
-        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success
+          JOINED_RESULT: ${{ needs.component-joined.result }}
+        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success && test "$JOINED_RESULT" = success
       # Previously: RE-RUN ALL JOBS, NEVER "RE-RUN FAILED JOBS". Every artifact this
       # workflow hands on is keyed by `github.run_attempt`: each component's
       # evidence, the capacity proof and this aggregate's download pattern. A
