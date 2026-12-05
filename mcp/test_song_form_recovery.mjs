@@ -5,6 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { readFileSync } from 'node:fs';
 import { drawLines } from './corpus_lines.mjs';
+import { formWords } from './form_words_fixture.mjs';
 
 // The two words the dictionary-variant test measures are drawn by seed from
 // the song collection (the owner's rule, 1 Dec 2026: no typed writing in
@@ -402,16 +403,38 @@ test('source prose distinguishes hard line breaks from paragraph boundaries', as
 });
 
 test('alliterative verse locates the head stave across the actual break', async () => {
+  // The lifts are drawn by seed from the song collection, each a stressed
+  // one-syllable word with one reading (mcp/form_words_fixture.mjs). The
+  // break marks and the made-up nonword stay typed. A long line is two lifts,
+  // a break and two lifts; its third lift is the head stave.
+  const words = formWords({ tag: 'song-form-recovery/alliterative' });
+  // The head stave alliterates with the first lift, the fourth with neither.
+  const [[a1, a2], [b1, b2]] = words.alliterative();
+  // The same on two vowels that differ.
+  const [[v1, v2], [v3, v4]] = words.alliterative({ onset: 'vowel' });
+  // A second half whose head stave alliterates with neither first-half lift.
+  const [c1, c2] = words.breaking([a1, a2]);
+  // sk, sp and st each alliterate only with themselves.
+  const [sk, st, sp] = ['sk', 'st', 'sp'].map((onset) => words.lift({ onset }));
+  const after = words.lift({ apart: [sk, st, sp] });
+  // A fourth lift that alliterates with the head stave.
+  const echo = words.lift({ like: b1 });
+  // A third lift for a first half, alliterating with none of the line's.
+  const third = words.lift({ apart: [a1, a2, b1, b2] });
   const lines = [
-    'bright red / black drums',
-    'eels hide | oak bends',
-    'bright red / soft stones',
-    'sky stone / spade drum',
-    'bright red / black bells',
-    'bright swift red / black drums',
-    'bright red black drums',
-    'qzxvv red / black drums',
+    `${a1} ${a2} / ${b1} ${b2}`,
+    `${v1} ${v2} | ${v3} ${v4}`,
+    `${a1} ${a2} / ${c1} ${c2}`,
+    `${sk} ${st} / ${sp} ${after}`,
+    `${a1} ${a2} / ${b1} ${echo}`,
+    `${a1} ${third} ${a2} / ${b1} ${b2}`,
+    `${a1} ${a2} ${b1} ${b2}`,
+    `qzxvv ${a2} / ${b1} ${b2}`,
   ];
+  console.log(
+    `alliterative lines (${words.draw}): ${JSON.stringify(lines)}; ` +
+      `passed over [${words.passedOver.join('; ')}]`
+  );
   const result = await recover({ catalog_form: 'alliterative-verse', lines });
   assert.equal(result.catalog_form.mandate.lineCount, null);
   assert.equal(result.catalog_form.mandate.minimumLines, 1);

@@ -5643,7 +5643,7 @@ await check('validation: actionable errors', () => {
       'mcp/joined_line_fixture.mjs':
         'test helper: the drawn lines the two pronunciation tests number under v1 and v2',
       'mcp/form_words_fixture.mjs':
-        'test helper: the drawn rhyme, meter and word-role words the two catalog song-form tests set in their drafts',
+        'test helper: the drawn rhyme, meter and word-role words the catalog song-form tests set in their drafts',
       'mcp/test_creation_attempts.mjs':
         'offline regressions for refusals after a screen or grade that left no receipt',
       'mcp/test_status_census.mjs':
