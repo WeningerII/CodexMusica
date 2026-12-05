@@ -103,6 +103,7 @@ function checkGates(w) {
     verify: ['dup', 'gate', 'verify-shard'],
     freshness: ['dup', 'gate', 'freshness-build', 'faults'],
     'suites-result': ['dup', 'gate', 'suites', 'suites-evidence'],
+    'revision-loop-result': ['dup', 'gate', 'revision-loop'],
   };
   for (const [name, needs] of Object.entries(expectedNeeds)) {
     const job = w.jobs[name];
@@ -122,6 +123,24 @@ function checkGates(w) {
   );
   assert.equal(w.jobs['verify-shard'].if, "needs.dup.outputs.already_covered != 'true'");
   assert.equal(w.jobs.suites.if, "needs.dup.outputs.already_covered != 'true'");
+  assert.equal(w.jobs['revision-loop'].needs, 'dup');
+  const revisionResult = command(w.jobs['revision-loop-result'], /\$GATE_RESULT/);
+  assert.equal(revisionResult.length, 1);
+  assert.equal(revisionResult[0].env.GATE_RESULT, '${{ needs.gate.result }}');
+  assert.match(revisionResult[0].run, /"\$GATE_RESULT" = "success".*exit 1/);
+  for (const [gate, shards, exitCode] of [
+    ['success', 'success', 0],
+    ['failure', 'success', 1],
+    ['success', 'failure', 1],
+    ['success', 'cancelled', 1],
+    ['success', 'skipped', 1],
+  ]) {
+    const script = revisionResult[0].run.replace('${{ needs.revision-loop.result }}', shards);
+    const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+      env: { ...process.env, GATE_RESULT: gate },
+    });
+    assert.equal(result.status, exitCode, `revision result with gate=${gate}, shards=${shards}`);
+  }
   const image = w.jobs['lyrics-image'];
   const controls = w.jobs['lyrics-image-controls'];
   assert.deepEqual(image.needs, ['dup', 'gate', 'lyrics-image-controls']);

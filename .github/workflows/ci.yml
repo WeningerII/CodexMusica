@@ -4008,7 +4008,8 @@ jobs:
           esac
 
   revision-loop:
-    needs: [dup, gate]
+    # The suites use the checkout directly. The result still requires gate.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
@@ -4132,9 +4133,12 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the revision-loop shards
+        env:
+          GATE_RESULT: ${{ needs.gate.result }}
         run: |
           result="${{ needs.revision-loop.result }}"
           echo "revision-loop aggregate result: $result"
+          [ "$GATE_RESULT" = "success" ] || { echo "::error::gate reported '$GATE_RESULT'"; exit 1; }
           case "$result" in
             success)
               echo "All shards passed."
