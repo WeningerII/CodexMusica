@@ -282,7 +282,8 @@ jobs:
   # asking anything at all. Against 37 jobs and 17 minutes of duplicated work
   # on essentially every pull request, that is the trade being made.
   dup:
-    runs-on: ubuntu-latest
+    # PRs answer locally. Keep the existing runner for push-only gh lookups.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     # WAIT_SECONDS + one 30 s question + startup, with room to spare.
     timeout-minutes: 4
     outputs:
@@ -1362,7 +1363,9 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          # The PR event's base SHA can predate both checkout parents.
+          # Match the scope gate's history so both classify that same diff.
+          fetch-depth: 0
 
       - name: Scope — can this diff move a built artifact?
         id: scope
@@ -1612,7 +1615,7 @@ jobs:
   freshness:
     needs: [dup, gate, freshness-build, faults]
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -4123,7 +4126,7 @@ jobs:
     needs: [dup, gate, revision-loop]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the revision-loop shards
         run: |

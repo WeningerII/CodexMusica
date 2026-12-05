@@ -150,6 +150,12 @@ function checkBuildHandoff(w) {
   assert.equal(producer.needs, 'dup', 'readiness must not serialize the cold build');
   for (const job of [producer, gate]) {
     assert.equal(job.outputs.artifacts_affected, '${{ steps.scope.outputs.artifacts_affected }}');
+    const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(
+      checkout?.with['fetch-depth'],
+      0,
+      'scope must see the event base beyond the parents'
+    );
     assert.equal(
       job.steps.find((step) => step.id === 'scope')?.run,
       'bash .github/scripts/artifact-scope.sh',
