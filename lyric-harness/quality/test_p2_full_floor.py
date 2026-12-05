@@ -20,10 +20,11 @@ sys.path.insert(0, str(ROOT))
 
 #: The most function-tagged tokens a drawn line may hold, as a share of its
 #: tokens. The floor's function-word check reads the whole draft's share
-#: against a ceiling that is never under 0.48 (`quality/floor.py`, the
-#: profiles' `function_word_ratio_max`); a draft of lines at 0.4 or under
-#: is at 0.4 or under, so that check, which is not what this file is
-#: about, cannot flag a drawn draft.
+#: against a ceiling that is at least 0.48 for a draft this short
+#: (`quality/floor.py`, the profiles' `function_word_ratio_max`: fixed
+#: percentiles of 0.48 to 0.53, and a curve that is over 0.51 at 24 tokens
+#: or fewer). A draft of lines at 0.4 or under is at 0.4 or under, so that
+#: check, which is not what this file is about, cannot flag a drawn draft.
 FUNCTION_SHARE_MAX = 0.4
 
 
