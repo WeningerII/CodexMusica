@@ -60,9 +60,14 @@ def rows_for(*words):
 # own lines). Sections 1 to 6 draw every word they screen from the last words
 # of the collection's sung lines, by a property of the words' own dictionary
 # readings or spelling that each draw names. No draw asks the screen, the
-# grade or a ban: a seed where the screen and the words' own reading
-# disagree fails its check and prints the words. Sections 7 to 12 still type
-# their words.
+# grade or a ban for its answer. Two read the table the frequency ban reads
+# (`_partners`, through `_unseen` and `_modal_partner`): the ban's evidence,
+# never its verdict. A seed where the screen and the words' own reading
+# disagree fails its check and prints the words. A word drawn on its own
+# keeps the tool's floor of files (`corpus_lines.MIN_FILES`); a partner of a
+# word drawn before it may pass a lower one (`_partner`). Sections 7 to 12 draw
+# theirs the same way, below the first half's draws, save two calls that
+# keep their typed words (marked NOT YET DRAWN where they stand).
 _LEX = LH.Lexicon()
 _VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY",
            "OW", "OY", "UH", "UW"}
@@ -181,12 +186,19 @@ def _ending(test):
     return lambda line: _last(line) is not None and test(_last(line))
 
 
-def _drawn(tag, test, min_files=1):
+def _drawn(tag, test, min_files=CL.MIN_FILES):
     """-> the last word of a line drawn among those whose last word passes
     `test`. Drawn from lines, not from `corpus_lines.draw_words`, whose pool
     keeps only words with an `end_key` and so none whose last stress is a
     secondary one."""
     return CL.draw(1, tag, _ending(test), min_files=min_files)[0]["last_word"]
+
+
+def _partner(tag, test):
+    """-> `_drawn` for a word whose test names a word drawn before it. Its
+    pool is that word's partners, which can be few at a seed, so it passes
+    a floor of one file; the word it partners keeps the tool's floor."""
+    return _drawn(tag, test, min_files=1)
 
 
 @functools.lru_cache(maxsize=1)
@@ -278,8 +290,8 @@ S1, S2 = CL.draw_word_pairs(1, "screen/same_spelled", "rhyme", where=lambda w: (
 W1 = _drawn("screen/late", lambda w: (
     _late(w) and _ending_letters(w) is not None and _consonant_words(_rime(w)[0][1:], _rime(w)[0][0])
     and bool(_same_spelled(w)) and bool(_clean_partners(w))))
-W2 = _drawn("screen/late_same", lambda w: w in _same_spelled(W1))
-W3 = _drawn("screen/late_clean", lambda w: w in _clean_partners(W1))
+W2 = _partner("screen/late_same", lambda w: w in _same_spelled(W1))
+W3 = _partner("screen/late_clean", lambda w: w in _clean_partners(W1))
 
 
 @functools.lru_cache(maxsize=None)
@@ -312,8 +324,8 @@ def _triple_with(w):
 
 # THE CLEAN TRIPLE: three words, one reading each, pairwise clean.
 T1 = _drawn("screen/triple", lambda w: bool(_triple_with(w)))
-T2 = _drawn("screen/triple_2", lambda w: w in _triple_with(T1))
-T3 = _drawn("screen/triple_3", lambda w: (
+T2 = _partner("screen/triple_2", lambda w: w in _triple_with(T1))
+T3 = _partner("screen/triple_3", lambda w: (
     w in _clean_partners(T1) and _clean(w, T2)))
 
 
@@ -356,12 +368,13 @@ def _closed_monosyllables():
                         for ws in by.values() for w in ws))
 
 
-# TWO PAIRS THAT SHARE NOTHING (`_apart`), one-syllable words with one
-# reading each, the first word drawn among those that have such a partner.
+# TWO PAIRS THAT SHARE NOTHING (`_apart`), one-syllable words. The first has
+# one reading (`_coda`) and is drawn among those that have such a partner;
+# the second is drawn on `_apart` alone, which reads every reading it has.
 def _apart_pair(tag):
     a = _drawn(tag, lambda w: _coda(w) is not None and len(_coda(w)) > 1
                and any(_apart(w, x) for x in _closed_monosyllables()))
-    return a, _drawn(tag + "_2", lambda w: _apart(w, a))
+    return a, _partner(tag + "_2", lambda w: _apart(w, a))
 
 
 A1, A2 = _apart_pair("screen/apart")
@@ -369,21 +382,261 @@ A3, A4 = _apart_pair("screen/apart_more")
 
 # TWO WORDS FOR THE IDENTITY PAIRS, one reading each with a stressed vowel,
 # and a drawn non-word no dictionary reads.
-R1 = _drawn("screen/repeat", lambda w: _rime(w) is not None, min_files=50)
-R2 = _drawn("screen/repeat_2", lambda w: w != R1 and _rime(w) is not None,
-            min_files=50)
+R1 = _drawn("screen/repeat", lambda w: _rime(w) is not None)
+R2 = _drawn("screen/repeat_2", lambda w: w != R1 and _rime(w) is not None)
 NW = CL.nonword("screen/unread")
 
 # THE CONSONANCE PAIR: two one-syllable words, one reading each, ending on
 # W1's consonants after two vowels unlike each other and unlike W1's, so
 # each stands in consonance with the other and with W1 and W2.
 _W1_CODA, _W1_VOWEL = _rime(W1)[0][1:], _rime(W1)[0][0]
-C1 = _drawn("screen/consonance", lambda w: (
+C1 = _partner("screen/consonance", lambda w: (
     _coda(w) is not None and _coda(w)[1:] == _W1_CODA
     and _coda(w)[0] != _W1_VOWEL))
-C2 = _drawn("screen/consonance_2", lambda w: (
+C2 = _partner("screen/consonance_2", lambda w: (
     _coda(w) is not None and _coda(w)[1:] == _W1_CODA
     and _coda(w)[0] not in (_W1_VOWEL, _coda(C1)[0])))
+
+# SECTIONS 7 TO 12.
+
+
+@functools.lru_cache(maxsize=1)
+def _files():
+    """-> {word: how many files of the collection have a sung line ending on
+    it}."""
+    out = {}
+    for kept in CL.pool().values():
+        for w in {_last(line) for line in kept} - {None}:
+            out[w] = out.get(w, 0) + 1
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _by_reading():
+    """-> {a dictionary reading: the end words whose one reading it is}."""
+    out = {}
+    for w in _files():
+        r = _one(w)
+        if r is not None:
+            out.setdefault(r, set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _homophones(word):
+    """-> the other end words read exactly as `word`'s one reading, stress
+    marks and all, each the last word of sung lines in two files or more."""
+    r = _one(word)
+    return () if r is None else tuple(sorted(
+        x for x in _by_reading().get(r, ()) if x != word and _files()[x] >= 2))
+
+
+def _syllables(word):
+    """-> the number of vowels in the word's one reading."""
+    return sum(p[-1].isdigit() for p in _one(word))
+
+
+def _homophone_word(w):
+    """True when the word has one reading, ends sung lines in two files or
+    more, and another end word is read exactly as it is."""
+    return _one(w) is not None and _files()[w] >= 2 and bool(_homophones(w))
+
+
+# A HOMOPHONE PAIR OF TWO OR MORE SYLLABLES, and a rhyme of it with another
+# sound before the rhyming vowel (sections 7 and 8). The two words read alike
+# stand in rime riche; the third rhymes with them and does not.
+H1 = _drawn("screen/homophone", lambda w: (
+    _homophone_word(w) and _syllables(w) >= 2 and bool(_rhymes_of(w))))
+H2 = _partner("screen/homophone_2", lambda w: w in _homophones(H1))
+H3 = _partner("screen/homophone_rhyme", lambda w: w in _rhymes_of(H1))
+
+
+@functools.lru_cache(maxsize=None)
+def _spelled_otherwise(w):
+    """-> the rhymes of `w` (`_rhyme`) whose ending is spelled otherwise
+    (`_ending_letters`)."""
+    e = _ending_letters(w)
+    return () if e is None else tuple(
+        x for x in _rhymes_of(w) if _ending_letters(x) not in (None, e))
+
+
+# A PERFECT RHYME TRIPLE (sections 7 and 8). P2 spells its ending as P1 does,
+# so that pair carries the same-spelled-ending ban; P3 spells it otherwise.
+P1 = _drawn("screen/perfect", lambda w: (
+    bool(_same_spelled(w)) and bool(_spelled_otherwise(w))))
+P2 = _partner("screen/perfect_same", lambda w: w in _same_spelled(P1))
+P3 = _partner("screen/perfect_other", lambda w: w in _spelled_otherwise(P1))
+
+
+def _read_both_ways(w):
+    """True when the dictionary reads the word once with no stressed vowel
+    and once with one."""
+    rs = _readings(w)
+    return (any(not any(p[-1] in "12" for p in r) for r in rs)
+            and any(any(p[-1] in "12" for p in r) for r in rs))
+
+
+# SMALL WORDS (section 9), as the reader's own lists name them
+# (`weak_sets`). SW is one that another end word (SH) is read exactly as;
+# SI is another the dictionary reads both unstressed and stressed; CW is a
+# word of two syllables or more off the lists.
+_SMALL = set().union(*LH.weak_sets(_LEX))
+SW = _drawn("screen/small_homophone", lambda w: (
+    w in _SMALL and _homophone_word(w)))
+SH = _partner("screen/small_homophone_2", lambda w: w in _homophones(SW))
+SI = _drawn("screen/small_both_ways", lambda w: (
+    w in _SMALL and w not in (SW, SH) and _read_both_ways(w)))
+CW = _drawn("screen/not_small", lambda w: (
+    w not in _SMALL and _one(w) is not None and _syllables(w) >= 2
+    and _rime(w) is not None))
+
+
+def _rime_of(reading):
+    """-> (the sounds from the reading's last stressed vowel on, stress
+    marks dropped; the sound before that vowel), or None with no stressed
+    vowel."""
+    stressed = [i for i, p in enumerate(reading) if p[-1] in "12"]
+    if not stressed:
+        return None
+    at = stressed[-1]
+    before = reading[at - 1] if at and not reading[at - 1][-1].isdigit() else None
+    return tuple(p.rstrip("012") for p in reading[at:]), before
+
+
+@functools.lru_cache(maxsize=None)
+def _rhyming_readings(w, x):
+    """-> the readings of `w` that rhyme with `x`'s one reading: the same
+    sounds from the last stressed vowel on, another sound before it."""
+    rx = _one(x)
+    kx = None if rx is None else _rime_of(rx)
+    return () if kx is None else tuple(
+        r for r in _readings(w)
+        if _rime_of(r) is not None and _rime_of(r)[0] == kx[0]
+        and _rime_of(r)[1] != kx[1])
+
+
+def _two_rimes(w):
+    """True when the word has two readings that rhyme on different sounds."""
+    rs = _readings(w)
+    rimes = {None if _rime_of(r) is None else _rime_of(r)[0] for r in rs}
+    return len(rs) == 2 and len(rimes) == 2 and None not in rimes
+
+
+def _rhymes_of_reading(w):
+    return [x for r in _readings(w) if _rime_of(r) is not None
+            for x in _by_rime().get(_rime_of(r)[0], ()) if x != w]
+
+
+# A WORD READ TWO WAYS (section 10): WR has two readings that rhyme on
+# different sounds, and WF, one reading, rhymes with exactly one of them.
+WR = _drawn("screen/two_readings", lambda w: _two_rimes(w) and any(
+    len(_rhyming_readings(w, x)) == 1 for x in _rhymes_of_reading(w)))
+WF = _partner("screen/two_readings_2", lambda w: (
+    w != WR and len(_rhyming_readings(WR, w)) == 1))
+_WR_READING = " ".join(_rhyming_readings(WR, WF)[0])
+
+
+def _open_tail(w):
+    """True when the word has one reading of two syllables, its primary
+    stress first, and ends on its unstressed second vowel."""
+    r = _one(w)
+    return (r is not None and _syllables(w) == 2 and r[-1][-1] == "0"
+            and any(p[-1] == "1" for p in r))
+
+
+def _shares_no_sound(a, b):
+    """True when the two words' one readings share no vowel and no
+    consonant."""
+    ra, rb = _one(a), _one(b)
+    va = {p.rstrip("012") for p in ra if p[-1].isdigit()}
+    vb = {p.rstrip("012") for p in rb if p[-1].isdigit()}
+    ca = {p for p in ra if not p[-1].isdigit()}
+    cb = {p for p in rb if not p[-1].isdigit()}
+    return not va & vb and not ca & cb
+
+
+# A NON-RHYME WITH AN OPEN UNSTRESSED END (section 10): OT ends on its
+# unstressed second vowel; OA is one closed syllable sharing no sound with it.
+OT = _drawn("screen/open_tail", _open_tail)
+OA = _partner("screen/open_tail_apart", lambda w: (
+    _coda(w) is not None and len(_coda(w)) > 1 and _shares_no_sound(OT, w)))
+
+
+@functools.lru_cache(maxsize=None)
+def _after_stress(word):
+    """-> (the stressed vowel, the sounds after it) of a word of two
+    syllables with one reading, its primary stress on the first and its
+    second vowel unstressed; else None."""
+    r = _one(word)
+    if r is None or _syllables(word) != 2:
+        return None
+    vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    if r[vs[0]][-1] != "1" or r[vs[1]][-1] != "0":
+        return None
+    return r[vs[0]].rstrip("012"), tuple(r[vs[0] + 1:])
+
+
+@functools.lru_cache(maxsize=1)
+def _by_after_stress():
+    out = {}
+    for w in _files():
+        a = _after_stress(w)
+        if a is not None:
+            out.setdefault(a[1], {}).setdefault(a[0], set()).add(w)
+    return out
+
+
+def _partial(w):
+    """True when the word is two syllables stressed on the first, and
+    another end word sounds the same after a different stressed vowel. The
+    sounds after it do not begin on R, where the engine licenses two near
+    vowels as one."""
+    a = _after_stress(w)
+    return (a is not None and a[1][0] != "R"
+            and len(set(_by_after_stress()[a[1]]) - {a[0]}) >= 1)
+
+
+# A PARTIAL RHYME ON AN UNSTRESSED LAST SYLLABLE (section 11): F1 and F2
+# sound the same after their first, stressed vowels, which differ.
+F1 = _drawn("screen/partial", _partial)
+F2 = _partner("screen/partial_2", lambda w: (
+    _after_stress(w) is not None and _after_stress(w)[1] == _after_stress(F1)[1]
+    and _after_stress(w)[0] != _after_stress(F1)[0]))
+
+
+def _r_initial(w):
+    """True when the word's one reading starts on R and it ends sung lines
+    in two files or more."""
+    return _one(w) is not None and _one(w)[0] == "R" and _files()[w] >= 2
+
+
+def _spelled_apart(a, b):
+    ea, eb = _ending_letters(a), _ending_letters(b)
+    return ea is not None and eb is not None and ea != eb
+
+
+def _spelled_alike(a, b):
+    ea = _ending_letters(a)
+    return ea is not None and ea == _ending_letters(b)
+
+
+# R-INITIAL HOMOPHONES (section 12). Q1 and Q2 are read alike and spell
+# their endings otherwise; Q3 and Q4 are read alike and spell them alike,
+# and the song corpus has never seen one answer the other; Q5 rhymes with
+# Q1 on another first sound.
+Q1 = _drawn("screen/rich_r", lambda w: _r_initial(w) and any(
+    _spelled_apart(w, x) for x in _homophones(w)))
+Q2 = _partner("screen/rich_r_2", lambda w: (
+    w in _homophones(Q1) and _spelled_apart(Q1, w)))
+Q3 = _drawn("screen/rich_r_alike", lambda w: (
+    _r_initial(w) and w not in (Q1, Q2) and any(
+        x not in (Q1, Q2) and _spelled_alike(w, x) and _unseen(w, x)
+        for x in _homophones(w))))
+Q4 = _partner("screen/rich_r_alike_2", lambda w: (
+    w in _homophones(Q3) and w not in (Q1, Q2) and _spelled_alike(Q3, w)
+    and _unseen(Q3, w)))
+Q5 = _partner("screen/rich_r_control", lambda w: w in _rhymes_of(Q1))
+
 #: a line's words before its last, for the draft of section 3
 _PLAIN = CL.filter_from("6-9", plain=True, is_readable=True)
 
@@ -411,10 +664,11 @@ def test_the_controls():
     # the clean control typed because a drawn word would be a clean control
     # only after the ban's own functions had passed it. These words are drawn
     # by their dictionary reading and their spelling (`_rime`,
-    # `corpus_lines.spelled_end`), never by the ban's functions, so the two
-    # checks below hold the screen to the words' own reading: a seed where
-    # the two disagree fails here and prints the pair. The control is the
-    # same first word against a rhyme spelled otherwise.
+    # `corpus_lines.spelled_end`), and the control by the frequency ban's
+    # table (`_unseen`) as well, never by the ban's functions or its answer,
+    # so the two checks below hold the screen to the words' own reading: a
+    # seed where the two disagree fails here and prints the pair. The control
+    # is the same first word against a rhyme spelled otherwise.
     r = rows_for(W1, W2)[0]
     check("a rhyme from a secondary stress after the primary stands in RHYME "
           "and is banned as HOMEOTELEUTON when both words spell the ending "
@@ -667,19 +921,18 @@ def test_the_screen_asks_the_grades_question():
 
     A writer screening before writing (mandatory, standing rule 3) was
     answered from the COARSE class while the grade asks the NAMED cell —
-    both directions live on one draft (`rain`/`reign` screens RHYME and
-    satisfies `type:rime riche`; `cellar`/`seller` screened RIME_RICHE
-    and, before the judge repair, violated it). `--relation=NAME` asks
-    the grade's own question through the same `satisfies_relation`, and
+    both directions live on one draft (one homophone pair screened RHYME and
+    satisfied `type:rime riche`; another, of two syllables, screened
+    RIME_RICHE and, before the judge repair, violated it). `--relation=NAME`
+    asks the grade's own question through the same `satisfies_relation`, and
     without it the header says out loud which question is being answered.
     """
     print("\n7. M-58 — the screen asks the question the grade will ask")
-    rc, out, _ = run("screen", "cellar", "seller", "teller",
-                     "--relation=type:rime riche")
-    check("the declared relation is judged per pair, and the entry's own "
-          "measured defect answers SATISFIES now",
+    rc, out, _ = run("screen", H1, H2, H3, "--relation=type:rime riche")
+    check("the declared relation is judged per pair, and two words read "
+          "alike answer SATISFIES",
           rc == 0 and "SATISFIES type:rime riche" in out
-          and "cellar ~ seller" in out, f"rc {rc}")
+          and f"{H1} ~ {H2}" in out, f"{H1}, {H2}, {H3}: rc {rc}")
     check("...and a pair that RHYMES but is not the declared relation "
           "says VIOLATES with the consequence named — the screen and the "
           "grade cannot disagree, which is the whole ask",
@@ -687,7 +940,7 @@ def test_the_screen_asks_the_grades_question():
     check("...and the header names the question being asked",
           "NAMED" in out and "the question a mandate declaring it will "
           "ask" in out)
-    rc, out, _ = run("screen", "hair", "chair")
+    rc, out, _ = run("screen", P1, P2)
     check("WITHOUT a relation the header says each pair is listed with "
           "EVERY relation it stands in, and names the schemas no pair of "
           "end words can instantiate",
@@ -712,26 +965,22 @@ def test_the_screen_asks_the_grades_question():
     # whose placement two line ends cannot meet answers REFUSED~~ — it is
     # judged at the first positions its own placement rules can meet, and
     # the answer names them, so it is never read as a line-end verdict.
-    rc, out, err = run("screen", "cellar", "seller",
-                       "--relation=schema:anaphora")
+    rc, out, err = run("screen", H1, H2, "--relation=schema:anaphora")
     check("a schema whose placement two line ends cannot meet is judged at "
           "the positions it uses (line heads for anaphora), named, at exit "
           "0 — never an unqualified line-end SATISFIES",
           rc == 0 and "schema:anaphora at head/head" in out
           and "SATISFIES schema:anaphora |" not in out
           and "SATISFIES schema:anaphora\n" not in out, out[-600:])
-    rc, out, err = run("screen", "cellar", "cellar",
-                       "--relation=schema:anaphora")
+    rc, out, err = run("screen", H1, H1, "--relation=schema:anaphora")
     check("...and identical heads SATISFY it there",
           rc == 0 and "SATISFIES schema:anaphora at head/head" in out,
           out[-400:])
-    rc, out, err = run("screen", "hair", "chair",
-                       "--relation=schema:perfect rhyme")
+    rc, out, err = run("screen", P1, P2, "--relation=schema:perfect rhyme")
     check("...while a schema two line ends CAN place is still judged at the "
           "pair (positive control)",
           rc == 0 and "SATISFIES schema:perfect rhyme" in out, f"rc {rc}")
-    rc, out, err = run("screen", "cellar", "seller",
-                       "--relation=type:zzznotarelation")
+    rc, out, err = run("screen", H1, H2, "--relation=type:zzznotarelation")
     check("an unknown relation name refuses at exit 2 by name",
           rc == 2, f"rc {rc}")
 
@@ -753,21 +1002,24 @@ def test_the_screen_judges_a_drawn_schema_and_names_a_near_relation():
     """
     print("\n8. M-189 — the screen judges a drawn schema at the two end "
           "words, and says ADMITTED where the door let a near relation in")
-    rc, out, _ = run("screen", "hair", "chair", "spare",
-                     "--relation=schema:perfect rhyme")
+    rc, out, _ = run("screen", P1, P2, P3, "--relation=schema:perfect rhyme")
     check("a drawn end-rhyme schema is judged per pair at the two end "
           "words: the rhyme SATISFIES and its writing ban is reported",
           rc == 0 and "SATISFIES schema:perfect rhyme" in out
           and "BANNED: HOMEOTELEUTON" in out, f"rc {rc}")
-    rc, out, _ = run("screen", "cellar", "seller",
-                     "--relation=schema:rime riche")
+    rc, out, _ = run("screen", H1, H2, "--relation=schema:rime riche")
     check("a rime riche pair SATISFIES the rime riche schema", rc == 0
-          and "SATISFIES schema:rime riche" in out, f"rc {rc}")
-    rc, out, _ = run("screen", "hair", "spare",
-                     "--relation=schema:pararhyme")
+          and "SATISFIES schema:rime riche" in out, f"{H1}, {H2}: rc {rc}")
+    rc, out, _ = run("screen", P1, P3, "--relation=schema:pararhyme")
     check("a perfect rhyme VIOLATES a DIFFER schema — the answer the grade "
           "would give, learned BEFORE writing",
           rc == 0 and "VIOLATES schema:pararhyme" in out, f"rc {rc}")
+    # NOT YET DRAWN: these three words stay typed. The check reads the
+    # coarse ASSONANCE the scorer admits at 0.75 on the pair's own score.
+    # Pairs drawn on one vowel, one of them a same-spelled rhyme pair,
+    # scored 0.767 to 0.921 at the default seed and seeds 1 to 5: the
+    # lowest, 0.767, sat 0.017 over the cut. A pair drawn under it would
+    # fail the check on the scorer's answer and not on a bug.
     rc, out, _ = run("screen", "home", "alone", "stone")
     _ha = next((l for l in out.splitlines() if "home ~ alone" in l), "")
     check("an ASSONANCE pair lists ASSONANCE (and the schemas it stands "
@@ -784,43 +1036,43 @@ def test_the_screen_judges_a_drawn_schema_and_names_a_near_relation():
 def test_the_screen_says_which_words_cannot_be_bound_at_a_token():
     print("\n9. M-213 — the screen says which words have NO ANCHOR as a "
           "declared token (T1..Tn), the question its end-word verdict "
-          "cannot ask: `by ~ buy ~ bye` SATISFIES rime riche at the end and "
-          "`by` at L6's first word was REFUSED unjudged on seed 7009")
+          "cannot ask: a small word's homophones SATISFY rime riche at the end and "
+          "one of them at L6's first word was REFUSED unjudged on seed 7009")
     lex = LH.Lexicon()
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
     # stressed, so `by` and `in` anchor at every position through a whole
     # stressed dictionary reading (B AY1, IH1 N). superseded: `by` anchors
     # only as the last word, `in` at neither.
-    check("`by` anchors before the line end AND at it — sung stressed, "
-          "B AY1, as the owner ruled a small word may be",
-          LH.token_anchorability(lex, "by") == (True, True))
-    check("`in` anchors at both positions through its stressed reading "
-          "IH1 N", LH.token_anchorability(lex, "in") == (True, True))
-    check("`buy`, `bye`, `window` anchor at both",
+    check(f"the small word `{SW}` anchors before the line end AND at it — "
+          "sung stressed, as the owner ruled a small word may be",
+          LH.token_anchorability(lex, SW) == (True, True))
+    check(f"the small word `{SI}` anchors at both positions through its "
+          "stressed reading, though the dictionary also reads it unstressed",
+          LH.token_anchorability(lex, SI) == (True, True))
+    check(f"`{SH}` and `{CW}` anchor at both",
           all(LH.token_anchorability(lex, w) == (True, True)
-              for w in ("buy", "bye", "window")))
+              for w in (SH, CW)))
     # The lists of the scheme this reader uses (`weak_sets`): the two module
     # lists are scheme v1's, and v2 adds the pronoun contractions.
     check("every listed small word anchors at both positions",
           all(LH.token_anchorability(lex, w) == (True, True)
               for w in sorted(set().union(*LH.weak_sets(lex)))))
-    lines = LH.anchor_disclosure_lines(lex, ["by", "buy", "in", "qzzxv"])
+    lines = LH.anchor_disclosure_lines(lex, [SW, SH, SI, NW])
     check("the disclosure names only the word the dictionary cannot read, "
           "its position, and that a mandate binding it there is REFUSED "
-          "unjudged — and says nothing about `by`, `buy` or `in`",
-          len(lines) == 1 and lines[0].startswith("  ANCHOR : 'qzzxv'")
+          f"unjudged — and says nothing about `{SW}`, `{SH}` or `{SI}`",
+          len(lines) == 1 and lines[0].startswith(f"  ANCHOR : '{NW}'")
           and "ANY position" in lines[0]
           and "REFUSED unjudged" in lines[0]
           and not any(f"'{w}'" in l for l in lines
-                      for w in ("by", "buy", "in")), "\n".join(lines))
+                      for w in (SW, SH, SI)), "\n".join(lines))
     check("when every word anchors the block is ONE line saying so — "
           "silence would be indistinguishable from not having asked",
-          LH.anchor_disclosure_lines(lex, ["buy", "bye"])
+          LH.anchor_disclosure_lines(lex, [SH, CW])
           == ["  ANCHOR : every word anchors as a declared token (T1..Tn) "
               "before the line end and at it — a plan may bind any of them "
               "at any word"])
-    rc, out, _ = run("screen", "by", "buy", "bye",
-                     "--relation=schema:rime riche")
+    rc, out, _ = run("screen", SW, SH, "--relation=schema:rime riche")
     check("through the CLI: the pair rows still SATISFY the schema at the "
           "end, and the ANCHOR block under the counts says every word "
           "anchors",
@@ -834,6 +1086,10 @@ def test_named_judgment_survives_broad_uncertainty():
     print("\n10. the requested relation is independent of broad default uncertainty")
     from quality.revise import Reviser
     from quality import schemes as SC
+    # NOT YET DRAWN: four/own stays typed. Its two-sided check stands on a
+    # DECLARED scalar nucleus, where the pair must clear the ASSONANCE cut
+    # on the scorer's own measure of how near its two vowels are; which side
+    # of the cut a drawn pair falls on is the scorer's answer.
     lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, ("four", "own"))]
     # UPDATED 2026-09-24 for the N-relation model (#375), which moved
     # `nucleus_agreement` to "licensed" deliberately. four/own is AO~OW, a
@@ -876,28 +1132,34 @@ def test_named_judgment_survives_broad_uncertainty():
               and f"{verdict} {relation}" in out and f"NAMED COUNTS: {counts}" in out
               and "0 banned, 0 refused, 0 standing in at least one relation, "
                   "1 standing in none" in out and "CLEAN" not in out, out)
-    # 2026-10-01, CLAUDE.md standing rule 5: wind read W AY1 N D rhymes
-    # with find, and one reading holding is enough; the schema route names
-    # the reading. A word the dictionary cannot read is still a refusal.
-    # superseded: wind/find "keeps exact uncertainty" (named None).
-    row = LH.screen_pairs(["wind", "find"], relation="class:RHYME")[0]
-    check("wind/find SATISFIES class:RHYME under one of wind's readings",
+    # 2026-10-01, CLAUDE.md standing rule 5: a word read two ways rhymes
+    # where one of its readings does, and one reading holding is enough; the
+    # schema route names the reading. A word the dictionary cannot read is
+    # still a refusal. superseded: such a pair "keeps exact uncertainty"
+    # (named None).
+    row = LH.screen_pairs([WR, WF], relation="class:RHYME")[0]
+    check(f"{WR}/{WF} SATISFIES class:RHYME under one of {WR}'s two readings",
           row["named"] is True and not row["named_reason"], row)
-    row = LH.screen_pairs(["wind", "find"], relation="schema:perfect rhyme")[0]
-    check("wind/find SATISFIES schema:perfect rhyme and names the reading",
+    row = LH.screen_pairs([WR, WF], relation="schema:perfect rhyme")[0]
+    check(f"{WR}/{WF} SATISFIES schema:perfect rhyme and names the reading "
+          "that rhymes",
           row["named"] is True
-          and row.get("named_readings") == ["wind = W AY1 N D"], row)
-    row = LH.screen_pairs(["stone", "xzqwv"], relation="schema:perfect rhyme")[0]
-    check("stone/xzqwv keeps exact schema:perfect rhyme uncertainty instead "
+          and row.get("named_readings") == [f"{WR} = {_WR_READING}"], row)
+    row = LH.screen_pairs([R1, NW], relation="schema:perfect rhyme")[0]
+    check(f"{R1}/{NW} keeps exact schema:perfect rhyme uncertainty instead "
           "of a false violation — an unreadable word is never guessed",
           row["named"] is None and bool(row["named_reason"])
           and row["refused"], row)
-    row = LH.screen_pairs(["haiku", "suite"], relation="type:perfect rhyme (last stressed syllable)")[0]
+    # A pair whose broad default the grade once left unresolved (a word
+    # ending on an unstressed vowel against one closed syllable, sharing no
+    # sound): every pair now has schemas undecided at the pair, and the named
+    # type still answers no.
+    row = LH.screen_pairs([OT, OA], relation="type:perfect rhyme (last stressed syllable)")[0]
     check("a determinate named type answers no, beside a broad default the "
           "grade now decides",
           "unresolved" not in (row["reason"] or "") and row["named"] is False
-          and not row["named_reason"], row)
-    rc, out, _ = run("screen", "wind", "find", "--relation=class:RHYME")
+          and not row["named_reason"] and bool(row["undecided"]), row)
+    rc, out, _ = run("screen", WR, WF, "--relation=class:RHYME")
     check("CLI counts the satisfaction and invents no refusal",
           rc == 0 and "SATISFIES class:RHYME" in out
           and "NAMED COUNTS: 1 satisfies, 0 violates, 0 refused" in out
@@ -907,14 +1169,14 @@ def test_named_judgment_survives_broad_uncertainty():
 def test_screen_retains_partial_anchor_evidence():
     from quality.revise import Reviser
     from quality import schemes as SC
-    words = ("picket", "packet")
+    words = (F1, F2)
     lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, words)]
     verdict = Reviser().inspect(lines, SC.mandate([[1, 2]], n_lines=2))["grade"]["verdicts"][0]
     row = LH.screen_pairs(words, relation="class:CONSONANCE")[0]
-    # N-RELATION MODEL: the matching span is the unstressed `-ket`, so the
-    # pair stands in PROMOTED_RHYME (a promoted final) and not RIME_RICHE,
-    # which needs a lexically stressed syllable; the screen's coarse
-    # relations are the grade verdict's admitted ones.
+    # N-RELATION MODEL: the matching span is the unstressed last syllable,
+    # so the pair stands in PROMOTED_RHYME (a promoted final) and not
+    # RIME_RICHE, which needs a lexically stressed syllable; the screen's
+    # coarse relations are the grade verdict's admitted ones.
     check("screen retains the actual partial-anchor score and its evidence",
           "PROMOTED_RHYME" in row["coarse_relations"]
           and "RIME_RICHE" not in row["relations"]
@@ -926,52 +1188,52 @@ def test_screen_retains_partial_anchor_evidence():
     rc, out, _ = run("screen", *words, "--relation=class:CONSONANCE")
     check("the public screen names the actual syllables without changing the named verdict",
           rc == 0 and verdict["attribution"] in out
-          and "last 1 of 2 syllables of 'picket'" in out
-          and "last 1 of 2 syllables of 'packet'" in out
+          and f"last 1 of 2 syllables of '{F1}'" in out
+          and f"last 1 of 2 syllables of '{F2}'" in out
           and "SATISFIES class:CONSONANCE" in out, out)
 
 
 def test_rime_riche_reads_the_words_own_onset():
     """M-306 (2026-09-21). `syllabify` maximises the onset of the next
     syllable ACROSS the word boundary, so on the screen's second carrier
-    (`... about {w}`) every r-initial word borrows the /t/ of `about`:
-    `about rain` reads `abou-train`. The identity test behind RIME_RICHE
-    compared that borrowed onset, so `rain ~ reign` and `rite ~ write`
-    screened plain RHYME while `vain ~ vein` (no legal /tv/ onset) screened
-    RIME_RICHE — one carrier, two answers to the same question, and the
-    named judge (`schema:rime riche`) said SATISFIES for all of them. The
-    anchor now carries the WORD'S OWN onset beside the resyllabified one and
-    identity reads that."""
+    (`... about {w}`) every r-initial word borrows the /t/ of `about`. The
+    identity test behind RIME_RICHE compared that borrowed onset, so
+    r-initial homophones screened plain RHYME while a pair of homophones
+    starting on V (no legal /tv/ onset) screened RIME_RICHE — one carrier,
+    two answers to the same question, and the named judge (`schema:rime
+    riche`) said SATISFIES for all of them. The anchor now carries the
+    WORD'S OWN onset beside the resyllabified one and identity reads
+    that."""
     print("\n8. rime riche reads the word's own onset, not the one its neighbour lent")
     from quality.revise import Reviser
     from quality import schemes as SC
-    lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, ("rain", "reign"))]
+    lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (Q1, Q2))]
     verdict = Reviser().inspect(lines, SC.mandate([[1, 2]], n_lines=2))["grade"]["verdicts"][0]
     anc_b = verdict["spans"]["anchor_b"][0]
-    check("the resyllabified onset on `about reign` is still [T, R] — the rhyme channels keep it",
+    check(f"the resyllabified onset on `about {Q2}` is still [T, R] — the rhyme channels keep it",
           anc_b["onset"] == ["T", "R"], anc_b["onset"])
     check("...and the anchor now also carries the word's OWN onset, [R]",
           list(anc_b.get("onset_own", ())) == ["R"], anc_b.get("onset_own"))
-    rows = {(r["a"], r["b"]): r for r in LH.screen_pairs(["rain", "reign", "vein", "rite", "write"])}
-    _rr = set(rows[("rain", "reign")]["coarse_relations"])
-    check("rain ~ reign stands in RIME_RICHE AND RHYME — rime riche is also "
-          "rhyme, the same answer vain ~ vein already gave",
+    rows = {(r["a"], r["b"]): r for r in LH.screen_pairs([Q1, Q2, Q5, Q3, Q4])}
+    _rr = set(rows[(Q1, Q2)]["coarse_relations"])
+    check(f"{Q1} ~ {Q2} stands in RIME_RICHE AND RHYME — rime riche is also "
+          "rhyme",
           {"RIME_RICHE", "RHYME"} <= _rr, sorted(_rr))
     # REPINNED 2026-11-20 (owner's ruling): ~~and carries HOMEOTELEUTON~~ --
     # two words that sound exactly alike are exempt from the same-spelled-
     # ending ban, the same as the same word; the ban stays for dark/bark.
-    check("rite ~ write stands in RIME_RICHE too and is NOT banned as "
-          "HOMEOTELEUTON -- a homophone may rhyme with itself",
-          "RIME_RICHE" in rows[("rite", "write")]["coarse_relations"]
-          and rows[("rite", "write")]["codes"] == [],
-          rows[("rite", "write")])
-    check("CONTROL: rain ~ vein stands in RHYME and NOT RIME_RICHE — the words' own onsets differ",
-          "RHYME" in rows[("rain", "vein")]["coarse_relations"]
-          and "RIME_RICHE" not in rows[("rain", "vein")]["relations"],
-          rows[("rain", "vein")]["relations"])
+    check(f"{Q3} ~ {Q4}, spelled alike, stands in RIME_RICHE too and is NOT "
+          "banned as HOMEOTELEUTON -- a homophone may rhyme with itself",
+          "RIME_RICHE" in rows[(Q3, Q4)]["coarse_relations"]
+          and rows[(Q3, Q4)]["codes"] == [],
+          rows[(Q3, Q4)])
+    check(f"CONTROL: {Q1} ~ {Q5} stands in RHYME and NOT RIME_RICHE — the words' own onsets differ",
+          "RHYME" in rows[(Q1, Q5)]["coarse_relations"]
+          and "RIME_RICHE" not in rows[(Q1, Q5)]["relations"],
+          rows[(Q1, Q5)]["relations"])
     check("the coarse relations now agree with the named judge on the same pair",
-          LH.screen_pairs(["rain", "reign"], relation="schema:rime riche")[0]["named"] is True
-          and "RIME_RICHE" in _rr and "rime riche" in rows[("rain", "reign")]["schema_relations"])
+          LH.screen_pairs([Q1, Q2], relation="schema:rime riche")[0]["named"] is True
+          and "RIME_RICHE" in _rr and "rime riche" in rows[(Q1, Q2)]["schema_relations"])
     check("an anchor without the tag reads as it always did (a wordless call is unchanged)",
           LH._own_onset({"onset": ["T", "R"]}) == ["T", "R"]
           and LH._own_onset({"onset": ["T", "R"], "onset_own": ("R",)}) == ["R"])
