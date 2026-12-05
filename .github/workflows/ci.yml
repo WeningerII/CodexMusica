@@ -581,7 +581,7 @@ jobs:
     # has measured nothing, so calling it a failure is doctrine 20 upside
     # down: CANNOT RUN is not a PASS, and it is not a FAIL either.
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Require actual all-family proof from this workflow attempt
         env:
@@ -1806,7 +1806,7 @@ jobs:
     # `cancelled` result when the RUN itself was not cancelled, which is the
     # case that means a shard hit its own timeout and IS a real error.
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the catalog shards
         run: |
@@ -3796,7 +3796,7 @@ jobs:
     # slowest job in the run it exists to summarize.
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Require both complete suites producers
         env:
@@ -3914,7 +3914,7 @@ jobs:
     needs: [dup, gate, plan]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the plan shards
         run: |
@@ -3983,7 +3983,7 @@ jobs:
     needs: [dup, gate, capacity]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the capacity shards
         run: |
@@ -4250,7 +4250,7 @@ jobs:
     # slowest job in the run it exists to summarize.
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the verbs shards
         run: |
