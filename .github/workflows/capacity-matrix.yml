@@ -71,6 +71,19 @@ jobs:
       release_id: ${{ steps.select.outputs.release_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Selection uses GitHub run metadata. The shard still uses a full
+          # checkout to validate the selected image against its source tree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /mcp/package.json
+            /mcp/build_identity.js
+            /scripts/qualification_image.mjs
+            /scripts/verify_ci.mjs
+            /scripts/verify_qualification.mjs
+            /scripts/image_release.mjs
+            /scripts/reader_format_gate.mjs
       - name: Select successful main CI at this exact commit, or rebuild
         id: select
         env:
