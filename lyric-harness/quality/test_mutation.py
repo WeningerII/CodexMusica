@@ -1212,10 +1212,11 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
         needed.sort(key=lambda test: cost_rank.get(test, len(slowest)))
 
     def detector_workers(suites):
-        # Each of these suites starts two child processes. Keep at most two
-        # running together on a qualification runner when all three are due.
-        if qualification and {"quality/test_loop.py", "quality/test_revise.py",
-                              "quality/test_audit_regressions.py"}.issubset(suites):
+        # Each revision detector starts two child processes. Let the pair
+        # use the four CPUs before starting more detectors. On the exact
+        # shard 11 baseline the same six tests took 605s at width 4 and 505s
+        # at width 2 on a four-CPU host.
+        if qualification and {"quality/test_loop.py", "quality/test_revise.py"}.issubset(suites):
             return min(jobs, 2)
         return jobs
 
