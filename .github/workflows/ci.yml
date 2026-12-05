@@ -1347,7 +1347,9 @@ jobs:
       node_version: ${{ steps.build-node.outputs.node-version }}
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    # A complete cold rebuild and byte comparison took 4m06s on one CPU.
+    # PR run 47563746436 spent 17m waiting for this producer's regular runner.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     # MEASURED at ~10-15 minutes green when first pinned; the same apt-stall
     # class as verify hung THIS job 44m+ on the run for PR #168 (2026-08-18).
     # REPINNED 2026-10-06 from ~~30~~ to 45 for step 9's fault classes. PR
