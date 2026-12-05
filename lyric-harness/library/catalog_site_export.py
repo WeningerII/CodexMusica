@@ -269,17 +269,20 @@ def _pack_export(output, descriptor, canonical_source, reference_dir, compressor
         if admitted:
             reading = original_reading
             labels = source_labels(reading, declarations, label_sha)
-        row = {"summary": summary, "reading": reading}
-        if labels: row["source_labels"] = labels
-        packed_row = canonical(row)
+        row_fields = {"summary": summary}
+        if labels: row_fields["source_labels"] = labels
+        # The reading was verified against the pinned manifest above. The
+        # export verifier still re-encodes each packed reading to check it
+        # against that manifest. Emit reading first, before the other keys.
+        packed_row = b'{"reading":' + (raw if admitted else b"null") + b"," + canonical(row_fields)[1:]
         length = len(packed_row) + 1
         if admitted:
             if length + 127 > 1024 * 1024:
                 part_paths = fragments(path, raw)
                 reading, logical_paths = logical_chunks(summary["reading_unit_id"], reading)
-                row.update(reading=reading, reading_parts=part_paths,
-                           reading_is_header=True, reading_chunks=logical_paths)
-                packed_row = canonical(row)
+                row_fields.update(reading=reading, reading_parts=part_paths,
+                                  reading_is_header=True, reading_chunks=logical_paths)
+                packed_row = canonical(row_fields)
                 length = len(packed_row) + 1
             else: artifacts[path].update(representation="reading", pack_paths=[])
         if length + 128 > 1024 * 1024: raise CatalogError("summary exceeds pack envelope")
