@@ -39,9 +39,11 @@
 // ORDERING CONTRACT: A and B are measured BEFORE the page is interacted with.
 // A layout broken enough to blow the viewport open also stops Playwright
 // clicking through it, so an interaction-first version of this gate dies on a
-// click timeout and never prints the measurement that explains why. faults.js
-// plants exactly that defect and matches on the measurement text — see its
-// `unfittable-header` class.
+// click timeout and never prints the measurement that explains why.
+// faults.js's `unfittable-header` class plants a header too wide for a phone.
+// Today's header clips that instead of blowing the viewport open, so A does not
+// fire and C catches it, after the starter recipe loads. A step that throws ends
+// the run, and the failures already measured are printed before its error.
 //
 // Usage:
 //   node scripts/check_mobile_layout.js [--html=codex.html] [--verbose]
@@ -328,6 +330,11 @@ const PINNED_PROBE = `(() => {
   };
 })()`;
 
+// Outside the run so the catch at the end can print them: what was measured,
+// and the viewport the run had reached, when a step threw.
+const failures = [];
+let at = null;
+
 (async () => {
   if (!fs.existsSync(path.join(ROOT, HTML))) {
     console.error(`MOBILE LAYOUT: FAIL — ${HTML} not found (build it first)`);
@@ -344,11 +351,11 @@ const PINNED_PROBE = `(() => {
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
 
-  const failures = [];
   let checks = 0;
   const fail = (vp, msg) => failures.push(`${vp.name}: ${msg}`);
 
   for (const vp of VIEWPORTS) {
+    at = vp.name;
     const mobile = vp.width <= MOBILE_MAX;
     const ctx = await browser.newContext({
       viewport: { width: vp.width, height: vp.height },
@@ -758,6 +765,16 @@ const PINNED_PROBE = `(() => {
   );
   process.exit(0);
 })().catch((e) => {
-  console.error('MOBILE LAYOUT: FAIL — ' + (e && e.message ? e.message : String(e)));
+  // A step that throws stops the run, but what was measured before it stands.
+  // Print that first, so a defect found at an earlier viewport is reported as
+  // itself and not hidden behind a later click timeout.
+  if (failures.length) {
+    console.error(
+      `MOBILE LAYOUT: FAIL — ${failures.length} problem(s) measured before the run stopped:`
+    );
+    for (const f of failures) console.error('  ✗ ' + f);
+  }
+  const where = at ? `stopped at ${at}: ` : '';
+  console.error('MOBILE LAYOUT: FAIL — ' + where + (e && e.message ? e.message : String(e)));
   process.exit(1);
 });
