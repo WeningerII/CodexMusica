@@ -20,12 +20,28 @@ RUN python3 -m pip install --no-cache-dir --break-system-packages \
 # advancing the connector must not remove the Site's immutable source bytes.
 FROM ghcr.io/weningerii/codexmusica/lyrics@sha256:3a9ad3711a338653cb1dc97e81badae2ab9a330eb624ae154e0c8b33e805e7f7 AS approved-library
 
-FROM runtime-base AS catalog
+FROM runtime-base AS harness-source
 WORKDIR /source
 COPY lyric-harness ./lyric-harness
 RUN cd lyric-harness \
  && python3 -c "import lyric_harness; lyric_harness.fetch_data()" \
- && python3 quality/fetch_data.py --runtime \
+ && python3 quality/fetch_data.py --runtime
+
+# Compute the receipt on the same interpreter and assembled, approved grader
+# inputs while the independent Library catalog and stores are built. The final
+# stage below admits this receipt against the actual assembled runtime, or
+# computes all witnesses there if admission fails.
+FROM harness-source AS capacity-proof
+# The requirements file gives COPY a source even when no seed was restored.
+COPY mcp/requirements-runtime.txt mcp/capacity_verification.json* /app/mcp/
+RUN cd /source/lyric-harness \
+ && python3 quality/release_assets.py --assemble /proof/runtime \
+ && cd /proof/runtime \
+ && timeout --signal=TERM --kill-after=15s 45m python3 quality/verify_capacity.py \
+      --output /app/mcp/capacity_verification.json --workers=4 --reuse-valid
+
+FROM harness-source AS catalog
+RUN cd lyric-harness \
  && python3 -m library.registry > library/methods.json \
  && python3 -c "from pathlib import Path; from library.contracts import RESULT_SCHEMA, canonical_json; Path('library/schema.json').write_text(canonical_json(RESULT_SCHEMA) + '\\n', encoding='utf-8')" \
  && python3 -m library.catalog build --output /build/library-canonical \
@@ -89,13 +105,8 @@ COPY src/song-forms.mjs src/song-form-mandate.mjs src/song-form-creation.mjs src
 COPY data/song-forms.json ./data/
 COPY scripts ./scripts
 COPY references ./references
-# `capacity_verification.json*` is an OPTIONAL seed for the proof layer below:
-# CI restores the newest receipt it has banked to that path before building
-# (ci.yml, "Restore the newest capacity receipt"); a checkout without one
-# copies nothing, and the glob is what makes an absent seed a no-op rather
-# than a failed COPY. The exact file is git-ignored and its siblings
-# (`.part`, `.bak`) are docker-ignored, so nothing ships either by accident.
-COPY mcp/*.js mcp/production-config.json mcp/capacity_verification.json* ./mcp/
+COPY mcp/*.js mcp/production-config.json ./mcp/
+COPY --from=capacity-proof /app/mcp/capacity_verification.json ./mcp/
 # The Library search fold table (mcp/library_search.js imports it).
 COPY mcp/library_casefold.json ./mcp/
 COPY mcp/qualify_reader.mjs ./mcp/
@@ -111,9 +122,9 @@ COPY --from=library-corpus /library/corpus ./library-data/corpus
 ARG RENDER_GIT_COMMIT=""
 ARG BUILD_RELEASE_ID=""
 RUN node -e 'const fs=require("fs"); const commit=process.env.RENDER_GIT_COMMIT, release_id=process.env.BUILD_RELEASE_ID; if(!/^[a-f0-9]{40}$/.test(commit||"") || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(release_id||"")) throw new Error("A full commit and unique CI release ID are required"); fs.writeFileSync("/app/mcp/build_identity.json",JSON.stringify({version:1,commit,release_id})+"\n",{mode:0o444});'
-# A proof generated in another Python build cannot authorize this runtime.
-# Verify every reviewed witness against the final assembled source/data tree;
-# retain a separate deterministic receipt without restamping reviewed assets.
+# Admit the early receipt against the final assembled source and data tree.
+# A receipt the final runtime refuses still requires every reviewed witness
+# to be measured here within the existing bound.
 #
 # --workers=4 SINCE 2026-09-09, AND THIS LAYER IS WHY IT MATTERS MOST.
 # MEASURED from CI run 34358366237's BuildKit step timings: this RUN was
