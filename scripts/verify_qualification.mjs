@@ -1,8 +1,10 @@
 // Only a successful trusted workflow supplies this receipt. Bind its exact
 // attempt and complete scope to the immutable candidate image before promotion.
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // DELIBERATELY A SECOND, INDEPENDENT COPY of scripts/production_qualification
 // .py's table -- the deploy verifier re-derives what each component SHOULD have
@@ -36,9 +38,38 @@ export const SHARED_IDENTITY = Object.freeze(['commit', 'source_sha256', 'portab
 const shared = (identity) =>
   JSON.stringify(SHARED_IDENTITY.map((key) => (identity ? identity[key] : undefined)));
 const HEX64 = /^[a-f0-9]{64}$/;
-export function validateQualification(value, image, verified, repository, provenance) {
+function validExecution(receipt) {
+  const { route, detectors } = receipt.execution || {};
+  if (!Array.isArray(detectors)) return false;
+  if (route === 'full') return detectors.length === 0;
+  return (
+    route === 'split' &&
+    COMPONENTS.slice(6, 13).includes(receipt.component) &&
+    detectors.length === 2 &&
+    detectors[0]?.artifact_id !== detectors[1]?.artifact_id &&
+    detectors[0]?.job_id !== detectors[1]?.job_id &&
+    detectors.every(
+      (item, i) =>
+        item?.part === ['revise', 'other'][i] &&
+        item.artifact_name ===
+          `qualification-detectors-${receipt.component}-${item.part}-${receipt.run_attempt}` &&
+        [item.artifact_id, item.job_id, item.runner_id].every(
+          (id) => Number.isSafeInteger(id) && id > 0
+        ) &&
+        typeof item.runner_name === 'string' &&
+        item.runner_name.length > 0 &&
+        /^sha256:[a-f0-9]{64}$/.test(item.artifact_digest || '') &&
+        HEX64.test(item.receipt_sha256 || '') &&
+        HEX64.test(item.identity?.inputs_sha256 || '') &&
+        item.identity?.runtime &&
+        shared(item.identity) === shared(receipt.identity)
+    )
+  );
+}
+export function validateQualification(value, image, verified, repository, provenance, originals) {
   const evidence = verified?.qualification;
-  const retry = value?.version === 2;
+  const routed = value?.version === 3;
+  const retry = value?.version === 2 || routed;
   // Provenance is re-derived from GitHub at deployment, not accepted merely
   // because the aggregate declares it. Legacy v1 stays exact-attempt only.
   if (
@@ -60,6 +91,24 @@ export function validateQualification(value, image, verified, repository, proven
       ))
   ) {
     throw new Error('Production requires independently verified comparison provenance.');
+  }
+  if (
+    routed &&
+    (!Array.isArray(originals) ||
+      originals.length !== COMPONENTS.length ||
+      !Array.isArray(value.receipts) ||
+      originals.some(
+        (r, i) =>
+          r.component !== COMPONENTS[i] ||
+          r.version !== 2 ||
+          !validExecution(r) ||
+          !isDeepStrictEqual(
+            r,
+            value.receipts.find((item) => item.component === r.component)
+          )
+      ))
+  ) {
+    throw new Error('Production requires the exact archive-verified execution receipts.');
   }
   if (
     !evidence ||
@@ -117,19 +166,37 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       .slice(2)
       .map((p) => JSON.parse(readFileSync(p, 'utf8')));
     const repository = process.env.GITHUB_REPOSITORY;
-    let provenance;
-    if (receipt.version === 2) {
-      const { qualificationProvenance, githubReader } =
-        await import('./qualification_provenance.mjs');
+    const { qualificationProvenance, githubReader, requireLegacyQualification } =
+      await import('./qualification_provenance.mjs');
+    const get = githubReader(repository);
+    if (receipt.version !== 3)
+      await requireLegacyQualification(
+        get,
+        evidence.qualification?.run_id,
+        evidence.qualification?.run_attempt
+      );
+    let provenance, originals;
+    if (receipt.version === 2 || receipt.version === 3) {
       provenance = await qualificationProvenance({
-        get: githubReader(repository),
+        get,
         repository,
         runId: evidence.qualification?.run_id,
         attempt: evidence.qualification?.run_attempt,
         sha: evidence.commit,
       });
     }
-    validateQualification(receipt, manifest, evidence, repository, provenance);
+    if (receipt.version === 3) {
+      const script = fileURLToPath(new URL('./qualification_retry.py', import.meta.url));
+      originals = JSON.parse(
+        execFileSync('python3', [script, '-', '--verify-aggregate', process.argv[2]], {
+          input: JSON.stringify(provenance),
+          encoding: 'utf8',
+          timeout: 180_000,
+          maxBuffer: 8 * 1024 * 1024,
+        })
+      );
+    }
+    validateQualification(receipt, manifest, evidence, repository, provenance, originals);
     console.log('Complete maintained comparisons match the verified image source.');
   } catch (error) {
     console.error(error.message);

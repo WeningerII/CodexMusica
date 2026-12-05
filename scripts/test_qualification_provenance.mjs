@@ -4,7 +4,10 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { qualificationProvenance } from './qualification_provenance.mjs';
+import {
+  qualificationProvenance,
+  requireLegacyQualification,
+} from './qualification_provenance.mjs';
 import { COMPONENTS, expectedCommand, validateQualification } from './verify_qualification.mjs';
 import { QUALIFICATION_JOBS } from './verify_ci.mjs';
 
@@ -247,6 +250,49 @@ test('deployment requires independent provenance and keeps exact source, complet
   const image = { commit: sha, repository_source_sha256: identity.source_sha256 };
   const verified = { commit: sha, qualification: { commit: sha, run_id: runId, run_attempt: 2 } };
   assert(validateQualification(value, image, verified, repository, p));
+  const routed = structuredClone(value);
+  routed.version = 3;
+  for (const receipt of routed.receipts) {
+    receipt.version = 2;
+    receipt.execution = { route: 'full', detectors: [] };
+  }
+  const split = {
+    route: 'split',
+    detectors: ['revise', 'other'].map((part, i) => ({
+      part,
+      artifact_id: 30 + i,
+      artifact_name: `qualification-detectors-mutation-7-${part}-1`,
+      artifact_digest: 'sha256:' + 'f'.repeat(64),
+      receipt_sha256: 'f'.repeat(64),
+      job_id: 40 + i,
+      runner_id: 50 + i,
+      runner_name: `GitHub Actions ${50 + i}`,
+      identity: { ...identity, runtime: { platform: 'Linux' } },
+    })),
+  };
+  routed.receipts[6].execution = split;
+  const originals = structuredClone(routed.receipts);
+  assert(validateQualification(routed, image, verified, repository, p, originals));
+  assert.throws(() => validateQualification(routed, image, verified, repository, p));
+  for (const corrupt of [
+    (rows) => rows[6].execution.detectors.pop(),
+    (rows) => (rows[6].execution.detectors[0].artifact_digest = 'sha256:' + '7'.repeat(64)),
+    (rows) => (rows[6].execution.detectors[0].runner_name = 'another runner'),
+    (rows) => (rows[6].execution = { route: 'full', detectors: [] }),
+    (rows) => (rows[7].execution = structuredClone(split)),
+  ]) {
+    const changed = structuredClone(routed);
+    corrupt(changed.receipts);
+    assert.throws(
+      () => validateQualification(changed, image, verified, repository, p, originals),
+      /archive-verified execution receipts/
+    );
+  }
+  const jobs = [{ name: 'qualification-detectors-mutation-7-other' }];
+  await assert.rejects(
+    requireLegacyQualification(async () => ({ jobs, total_count: jobs.length }), runId, 2),
+    /split-capable workflows require execution receipts/
+  );
   // Exercise the real CLI and its independently fetched provenance, including
   // module loading (a circular top-level import must not deadlock promotion).
   const dir = mkdtempSync(join(tmpdir(), 'qualification-provenance-'));

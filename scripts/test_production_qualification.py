@@ -104,7 +104,8 @@ class DetectorEvidenceTests(unittest.TestCase):
             'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_SHA': 'a' * 40,
         }
         self.identity = dict(commit=self.env['GITHUB_SHA'], source_sha256='b' * 64,
-                             inputs_sha256='c' * 64, portable_inputs_sha256='d' * 64)
+                             inputs_sha256='c' * 64, portable_inputs_sha256='d' * 64,
+                             runtime={'platform': 'Linux'})
         self.receipts = {}
         with patch.dict(os.environ, self.env):
             for part in self.parts.PARTS:
@@ -169,20 +170,26 @@ class DetectorEvidenceTests(unittest.TestCase):
     def test_download_requires_successful_current_jobs_and_verified_archives(self):
         import qualification_retry as retry
 
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, 'w') as archive:
-            archive.writestr('detectors.json', b'{}')
-        blob = buffer.getvalue()
-        digest = 'sha256:' + hashlib.sha256(blob).hexdigest()
         repo = dict(id=61, full_name=self.env['GITHUB_REPOSITORY'])
         jobs = [
             dict(name=f'qualification-detectors-{self.component}-{part}', run_id=23,
-                 run_attempt=2, status='completed', conclusion='success')
-            for part in self.parts.PARTS
+                 run_attempt=2, status='completed', conclusion='success',
+                 id=30+i, runner_id=70+i, runner_name=f'GitHub Actions {70+i}',
+                 started_at='2026-12-05T10:00:00Z', completed_at='2026-12-05T10:10:00Z')
+            for i, part in enumerate(self.parts.PARTS)
         ]
+        blobs = {}
+        for i, part in enumerate(self.parts.PARTS):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, 'w') as archive:
+                archive.writestr('detectors.json', json.dumps(self.receipts[part]))
+            blobs[90+i] = buffer.getvalue()
         artifacts = [
-            dict(name=f"{job['name']}-2", id=90+i, expired=False, digest=digest,
-                 workflow_run=dict(id=23, head_sha=self.env['GITHUB_SHA']))
+            dict(name=f"{job['name']}-2", id=90+i, expired=False,
+                 created_at='2026-12-05T10:09:00Z',
+                 digest='sha256:' + hashlib.sha256(blobs[90+i]).hexdigest(),
+                 workflow_run=dict(id=23, head_sha=self.env['GITHUB_SHA'],
+                                   head_branch='candidate', repository_id=61, head_repository_id=61))
             for i, job in enumerate(jobs)
         ]
         replies = {
@@ -203,11 +210,16 @@ class DetectorEvidenceTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as directory,
             patch.dict(os.environ, env),
             patch.object(retry.urllib.request, 'urlopen', side_effect=fetch),
-            patch.object(retry, 'download', return_value=blob),
+            patch.object(retry, 'download', side_effect=lambda repo, id, token: blobs[id]),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             retry.download_detectors(self.component, directory)
             self.assertEqual(len(list(Path(directory).glob('*/detectors.json'))), 2)
+            manifest = json.loads((Path(directory) / 'verified.json').read_text())
+            self.assertEqual([item['runner_id'] for item in manifest], [70, 71])
+            self.assertEqual([item['artifact_id'] for item in manifest], [90, 91])
+            self.assertEqual([item['identity'] for item in manifest],
+                             [self.receipts[part]['identity'] for part in self.parts.PARTS])
             jobs[0]['run_attempt'] = 1
             with self.assertRaisesRegex(ValueError, 'current detector partition'):
                 retry.download_detectors(self.component, directory)
@@ -215,6 +227,21 @@ class DetectorEvidenceTests(unittest.TestCase):
             artifacts[1]['digest'] = 'sha256:' + '0' * 64
             with self.assertRaisesRegex(ValueError, 'digest mismatch'):
                 retry.download_detectors(self.component, directory)
+
+    def test_failed_handoff_executes_full_comparison_and_records_full_route(self):
+        stdout = io.StringIO()
+        returned = ([], {}, [], [], [], [], 0)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {**self.env, 'QUALIFICATION_DETECTOR_EVIDENCE': directory}),
+            patch.object(self.parts.sweep, 'run_suite', return_value=returned) as full,
+            patch.object(self.parts.sweep, 'check'),
+            contextlib.redirect_stdout(stdout),
+        ):
+            self.parts.sweep.test_the_run(
+                'subset', self.names, 4, 2, False, qualification=True, component=self.component)
+        full.assert_called_once_with('subset', self.names, 4, 2, False, None, True)
+        self.assertEqual(Q.execution_route(stdout.getvalue().encode()), 'full')
 
 
 class EvidenceTests(unittest.TestCase):
@@ -282,6 +309,55 @@ class EvidenceTests(unittest.TestCase):
         for names in [['../mutation-1.json'],['mutation-1.json','mutation-1.json']]:
             data=archive(names);p['artifact_digest']='sha256:'+hashlib.sha256(data).hexdigest()
             with self.assertRaises(ValueError):receipt_bytes(p,data)
+
+    def test_comparison_log_pins_route_and_detector_provenance(self):
+        from qualification_retry import comparison_execution, receipt_bytes
+        rows = copy.deepcopy(self.rows)
+        proof = self.retry_provenance()
+        detector = [
+            {"part": part, "artifact_id": i, "artifact_digest": "sha256:" + str(i) * 64,
+             "runner_id": 17 + i, "identity": self.identity}
+            for i, part in enumerate(Q.DETECTOR_PARTS, 1)
+        ]
+        execution = {"route": "split", "detectors": detector}
+        runs = {}
+        for row, entry in zip(rows, proof, strict=True):
+            component = row["component"]
+            expected = execution if component == "mutation-7" else {"route": "full", "detectors": []}
+            log = f'Qualification execution route: {expected["route"]}\n'.encode()
+            row.update(version=2, run_attempt=1, execution=copy.deepcopy(expected),
+                       log_sha256=hashlib.sha256(log).hexdigest())
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                archive.writestr(component + ".json", json.dumps(row))
+                archive.writestr(component + ".json.log", log)
+            data = out.getvalue()
+            entry["artifact_digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+            original = json.loads(receipt_bytes(entry, data))
+            runs[component] = comparison_execution(entry, data, original, lambda *_: detector)
+            if component == "mutation-7":
+                split_archive = data
+            if component == "mutation-8":
+                fallback_archive = data
+        self.assertEqual(aggregate(rows, **self.kw, provenance=proof, executions=runs)["version"], 3)
+        for corrupt in (
+            lambda r: r["execution"]["detectors"].pop(),
+            lambda r: r["execution"]["detectors"][0].update(artifact_digest="sha256:" + "a"*64),
+            lambda r: r["execution"]["detectors"][0].update(runner_id=99),
+            lambda r: r.update(execution={"route": "full", "detectors": []}),
+        ):
+            modified = copy.deepcopy(rows)
+            corrupt(modified[6])
+            with self.assertRaises(ValueError):
+                comparison_execution(proof[6], split_archive, modified[6], lambda *_: detector)
+            with self.assertRaises(ValueError):
+                aggregate(modified, **self.kw, provenance=proof, executions=runs)
+        modified = copy.deepcopy(rows)
+        modified[7]["execution"] = execution
+        with self.assertRaises(ValueError):
+            comparison_execution(proof[7], fallback_archive, modified[7], lambda *_: detector)
+        with self.assertRaises(ValueError):
+            aggregate(modified, **self.kw, provenance=proof, executions=runs)
 
     def test_archive_redirect_does_not_forward_github_token(self):
         import urllib.error

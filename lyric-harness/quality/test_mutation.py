@@ -1310,6 +1310,8 @@ def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
             measured = _joined(component, evidence, only)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"Detector partitions require a complete local comparison: {error}", flush=True)
+    if qualification and component:
+        print(f"Qualification execution route: {'full' if measured is None else 'split'}", flush=True)
     if measured is None:
         measured = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
                              timeout, qualification)

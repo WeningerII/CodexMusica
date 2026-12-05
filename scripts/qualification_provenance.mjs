@@ -44,6 +44,14 @@ async function paged(get, path, key) {
   }
   throw new Error('Qualification provenance inventory exceeds bound');
 }
+export async function requireLegacyQualification(get, runId, attempt) {
+  requireThat(positive(runId) && positive(attempt), 'invalid legacy run identity');
+  const jobs = await paged(get, `actions/runs/${runId}/attempts/${attempt}/jobs`, 'jobs');
+  requireThat(
+    !jobs.some((job) => job.name?.startsWith('qualification-detectors-')),
+    'split-capable workflows require execution receipts'
+  );
+}
 export async function qualificationProvenance({
   get,
   repository,

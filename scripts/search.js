@@ -28,6 +28,11 @@
 // The score function aggregates per-slot scores using score.js.
 
 const C = require('./_loader.js');
+// Catalog rows are fixed after loading. Keep the first matching row, as the
+// search's linear lookups did, without rescanning the catalog for each move.
+const instrumentById = new Map();
+for (const instrument of C.INSTRUMENTS)
+  if (!instrumentById.has(instrument.id)) instrumentById.set(instrument.id, instrument);
 const {
   buildMergedContext,
   isolatedStaplesForPart,
@@ -71,7 +76,7 @@ function scoreConfig(config) {
   // Score each instrument slot's variant choices
   let instrumentScore = 0;
   for (const inst of config.instruments) {
-    const i = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const i = instrumentById.get(inst.id);
     if (!i) continue;
     let instSum = 0;
     for (const part of i.parts || []) {
@@ -201,7 +206,7 @@ function* variantSwapMoves(config) {
   const pinned = config.pinned || null;
   for (let i = 0; i < config.instruments.length; i++) {
     const inst = config.instruments[i];
-    const cataInst = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     const pinnedParts = pinned && Array.isArray(pinned[inst.id]) ? pinned[inst.id] : null;
     for (const part of cataInst.parts || []) {
@@ -413,7 +418,7 @@ function search(seed, options = {}) {
   // scoreConfig exactly: per-part isolated provider at weight 0.5, neighbors on.
   const getFinalCtx = makeContextProvider(current.traditions, 0.5);
   for (const inst of current.instruments || []) {
-    const cataInst = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     inst.scores = inst.scores || {};
     for (const part of cataInst.parts || []) {
@@ -475,7 +480,7 @@ function randomizeVariants(seed, seedNum) {
   const newConfig = structuredClone(seed);
   let counter = 0;
   for (const inst of newConfig.instruments) {
-    const cataInst = C.INSTRUMENTS.find((i) => i.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     for (const part of cataInst.parts || []) {
       const variants = (part.variants || []).filter((v) => v.auto !== false); // skip explicit-only variants
@@ -580,7 +585,7 @@ function seedFromTradition(tradId, stapleIds = [], opts = {}) {
   for (const iid of exclude)
     if (allInstrumentIds.delete(iid) && Array.isArray(opts.removed)) opts.removed.push(iid);
   const instruments = [...allInstrumentIds].map((iid) => {
-    const i = C.INSTRUMENTS.find((x) => x.id === iid);
+    const i = instrumentById.get(iid);
     if (!i) return { id: iid, slots: {}, scores: {} };
     const slots = {};
     const scores = {};
@@ -623,7 +628,7 @@ function seedFromTradition(tradId, stapleIds = [], opts = {}) {
   // so optimization cannot erase a documented regional form or vocal ensemble.
   const pinned = {};
   for (const instEntry of instruments) {
-    const instrument = C.INSTRUMENTS.find((i) => i.id === instEntry.id);
+    const instrument = instrumentById.get(instEntry.id);
     for (const part of instrument?.parts || []) {
       const variantId = t.pin_parts === true ? t.parts?.[part.id] : undefined;
       const variant = part.variants.find((v) => v.id === variantId);
