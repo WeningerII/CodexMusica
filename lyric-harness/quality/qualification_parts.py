@@ -17,7 +17,7 @@ import test_mutation as sweep
 PARTS = ("revise", "other")
 
 
-def context(component, part):
+def _context(component, part):
     env = os.environ
     return {
         "version": 1,
@@ -29,16 +29,16 @@ def context(component, part):
     }
 
 
-def names_for(component):
+def _names_for(component):
     index = qualification.COMPONENTS.index(component)
     order = sweep.qualification_order([m.name for m in sweep.mutate.MUTATIONS])
     return order[index::qualification.MUTATION_SHARDS]
 
 
-def measure(component, part, out):
+def _measure(component, part, out):
     if part not in PARTS or os.environ.get("LYRIC_MUTATE_ACTIVE"):
         raise ValueError("Invalid or nested qualification detector partition")
-    names = names_for(component)
+    names = _names_for(component)
     mutations = sweep.selected_mutations(set(names), part)
     if not mutations:
         raise ValueError("Empty qualification detector partition")
@@ -61,14 +61,14 @@ def measure(component, part, out):
     if before != after or problems or changed or stale:
         raise ValueError("Qualification detector source or mutation anchors changed")
     qualification.save(out, {
-        **context(component, part), "identity": before, "identity_after": after,
+        **_context(component, part), "identity": before, "identity_after": after,
         "baseline": baseline, "results": results, "elapsed": elapsed,
     })
     return 0
 
 
-def joined(component, directory, only):
-    expected = names_for(component)
+def _joined(component, directory, only):
+    expected = _names_for(component)
     if expected != only:
         raise ValueError("Qualification detector parts require the complete declared shard")
     before = qualification.identity()
@@ -80,7 +80,7 @@ def joined(component, directory, only):
     for part in PARTS:
         path = Path(directory) / f"qualification-detectors-{component}-{part}-{os.environ['GITHUB_RUN_ATTEMPT']}" / "detectors.json"
         receipt = json.loads(path.read_text())
-        if any(receipt.get(key) != value for key, value in context(component, part).items()):
+        if any(receipt.get(key) != value for key, value in _context(component, part).items()):
             raise ValueError(f"Qualification detector receipt has the wrong run or partition: {part}")
         if (receipt.get("identity") != receipt.get("identity_after") or
                 qualification.shared_identity(receipt.get("identity")) != qualification.shared_identity(before)):
@@ -134,4 +134,4 @@ def joined(component, directory, only):
 
 
 if __name__ == "__main__":
-    raise SystemExit(measure(*sys.argv[1:]))
+    raise SystemExit(_measure(*sys.argv[1:]))

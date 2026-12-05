@@ -98,7 +98,7 @@ class DetectorEvidenceTests(unittest.TestCase):
             import qualification_parts
         self.parts = qualification_parts
         self.component = 'mutation-7'
-        self.names = self.parts.names_for(self.component)
+        self.names = self.parts._names_for(self.component)
         self.env = {
             'GITHUB_REPOSITORY': 'owner/repo', 'GITHUB_RUN_ID': '23',
             'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_SHA': 'a' * 40,
@@ -120,7 +120,7 @@ class DetectorEvidenceTests(unittest.TestCase):
                                      caught_by=catches, survived=not catches, seconds=1,
                                      escalation='withheld (allowlisted, premised)'))
                 self.receipts[part] = {
-                    **self.parts.context(self.component, part),
+                    **self.parts._context(self.component, part),
                     'identity': self.identity, 'identity_after': self.identity, 'elapsed': 10,
                     'baseline': {test: {'status': 'PASS'} for m in mutations for test in m.subset},
                     'results': rows,
@@ -136,7 +136,7 @@ class DetectorEvidenceTests(unittest.TestCase):
             for part, receipt in receipts.items():
                 path = Path(directory) / f'qualification-detectors-{self.component}-{part}-2' / 'detectors.json'
                 Q.save(path, receipt)
-            return self.parts.joined(self.component, directory, self.names)
+            return self.parts._joined(self.component, directory, self.names)
 
     def test_join_retains_all_declared_tests_and_the_existing_allowlist(self):
         results, baseline, survivors, problems, changed, stale, elapsed = self.join(self.receipts)

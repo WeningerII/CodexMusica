@@ -1305,9 +1305,9 @@ def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
     evidence = os.environ.get("QUALIFICATION_DETECTOR_EVIDENCE")
     if (qualification and component and evidence and mode == "subset"
             and not confirm_all and timeout is None):
-        from qualification_parts import joined
+        from qualification_parts import _joined
         try:
-            measured = joined(component, evidence, only)
+            measured = _joined(component, evidence, only)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"Detector partitions require a complete local comparison: {error}", flush=True)
     if measured is None:
