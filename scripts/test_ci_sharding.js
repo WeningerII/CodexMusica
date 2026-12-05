@@ -145,6 +145,28 @@ function checkGates(w) {
 function checkBuildHandoff(w) {
   const producer = w.jobs['freshness-build'];
   const consumer = w.jobs.faults;
+  const producerAffected = "steps.scope.outputs.artifacts_affected == 'true'";
+  const gate = w.jobs.gate;
+  assert.equal(producer.needs, 'dup', 'readiness must not serialize the cold build');
+  for (const job of [producer, gate]) {
+    assert.equal(job.outputs.artifacts_affected, '${{ steps.scope.outputs.artifacts_affected }}');
+    assert.equal(
+      job.steps.find((step) => step.id === 'scope')?.run,
+      'bash .github/scripts/artifact-scope.sh',
+      'readiness and the producer must execute the same scope decision'
+    );
+  }
+  const freshness = w.jobs.freshness;
+  const finalGate = command(freshness, /independent artifact scopes disagree/);
+  assert.equal(finalGate.length, 1, 'the final check must verify both scope decisions');
+  assert.equal(finalGate[0].env.GATE_RESULT, '${{ needs.gate.result }}');
+  assert.equal(finalGate[0].env.GATE_SCOPE, '${{ needs.gate.outputs.artifacts_affected }}');
+  assert.equal(
+    finalGate[0].env.BUILD_SCOPE,
+    '${{ needs.freshness-build.outputs.artifacts_affected }}'
+  );
+  assert.match(finalGate[0].run, /"\$GATE_RESULT" = "success".*exit 1/);
+  assert.match(finalGate[0].run, /"\$GATE_SCOPE" = "\$BUILD_SCOPE".*exit 1/);
   const producerNode = producer.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
   const consumerNode = consumer.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
   assert.ok(producerNode?.id, 'the builder must publish the Node version it actually installed');
@@ -163,7 +185,11 @@ function checkBuildHandoff(w) {
   assert.equal(compare.length, 1, 'freshness comparison must precede build sharing');
   assert.equal(receipt.length, 1, 'shared build must carry a source/runtime inventory');
   assert.equal(archive.length, 1, 'shared build must archive one complete verified pair');
-  assert.equal(receipt[0].if, affected, 'inventory must be recorded on cold builds and cache hits');
+  assert.equal(
+    receipt[0].if,
+    producerAffected,
+    'inventory must be recorded on cold builds and cache hits'
+  );
   assert.equal(receipt[0].env.EXPECTED_KEY, '${{ steps.artifact-key.outputs.key }}');
   assert.match(receipt[0].run, /"\$EXPECTED_KEY"/);
   for (const required of ['api', 'codex.html', 'library/code', 'artifact-build.json'])
@@ -186,7 +212,7 @@ function checkBuildHandoff(w) {
   assert.equal(upload[0].with.name, 'verified-fresh-build-${{ github.run_attempt }}');
   assert.equal(upload[0].with.name, download[0].with.name);
   assert.equal(upload[0].with['if-no-files-found'], 'error');
-  assert.equal(upload[0].if, affected);
+  assert.equal(upload[0].if, producerAffected);
   assert.equal(download[0].if, affected);
   assert.ok(!('run-id' in download[0].with), 'handoff must use this run, not another run');
   for (const [before, after] of [

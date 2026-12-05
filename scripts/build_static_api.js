@@ -53,12 +53,12 @@ for (const a of process.argv.slice(2)) {
 // while a relative one still resolves against the repo root — matches build_html.
 const OUT = path.resolve(__dirname, '..', flags.out || 'api');
 const LIMIT = flags.limit ? parseInt(flags.limit, 10) : Infinity;
-// Leave one core for the parent thread and the OS. CI runners are small, so
-// cap rather than assume: an over-subscribed pool just thrashes, and each
-// worker holds its own catalog copy, so the pool is not free in memory either.
+// The parent waits for the compile workers before writing the catalog.
+// Use the process's available CPU count during that phase. Keep the eight
+// worker bound because each worker holds its own catalog copy.
 const JOBS = flags.jobs
   ? Math.max(1, parseInt(flags.jobs, 10))
-  : Math.max(1, Math.min(8, (os.cpus() || []).length - 1 || 1));
+  : Math.min(8, os.availableParallelism());
 
 const EMPTY_OPTS = {
   exclude: new Set(),
