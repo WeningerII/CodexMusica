@@ -136,10 +136,27 @@ def _rhymes_of(word):
         x for x in _by_rime().get(r[0], ()) if _rhyme(word, x))
 
 
+# Each word is taken once: a draw keeps no word an earlier draw took, so no
+# two of the words below are one word, and a check that names one pair's
+# word cannot meet it in another pair.
+_TAKEN = set()
+
+
+def _take(word):
+    _TAKEN.add(word)
+    return word
+
+
+def _free(words):
+    """-> the words no draw has taken."""
+    return [w for w in words if w not in _TAKEN]
+
+
 def _draw(tag, test, min_files=CL.MIN_FILES):
     test = functools.lru_cache(maxsize=None)(test)
-    return CL.draw_words(1, tag, where=lambda w: _rime(w) is not None
-                         and test(w), min_files=min_files)[0]["word"]
+    return _take(CL.draw_words(1, tag, where=lambda w: _rime(w) is not None
+                               and w not in _TAKEN and test(w),
+                               min_files=min_files)[0]["word"])
 
 
 def _partner(tag, test):
@@ -188,24 +205,23 @@ def _same_unalliterated(w):
 # under a declared alliteration the pair then fails the structure and no ban
 # is asked (`test_structured_rhyme_ban_scope_reports_what_writing_checked`).
 # OTHER_SAME is a second such pair on four other words.
-S1 = _draw("rhyme-bans/same", lambda w: bool(_same_unalliterated(w)))
+S1 = _draw("rhyme-bans/same",
+           lambda w: bool(_free(_same_unalliterated(w))))
 S2 = _partner("rhyme-bans/same_2", lambda w: w in _same_unalliterated(S1))
-O1 = _draw("rhyme-bans/other_same", lambda w: w not in (S1, S2) and any(
-    x not in (S1, S2) for x in _same_partners(w)))
-O2 = _partner("rhyme-bans/other_same_2", lambda w: (
-    w in _same_partners(O1) and w not in (S1, S2)))
+O1 = _draw("rhyme-bans/other_same", lambda w: bool(_free(_same_partners(w))))
+O2 = _partner("rhyme-bans/other_same_2", lambda w: w in _same_partners(O1))
 # MODAL: the word the corpus has seen answer M1 most often, a rhyme spelled
 # otherwise, so only the frequency ban can speak.
-M1 = _draw("rhyme-bans/modal", lambda w: _modal_partner(w) is not None)
-M2 = _modal_partner(M1)
+M1 = _draw("rhyme-bans/modal", lambda w: (
+    _modal_partner(w) is not None and _modal_partner(w) not in _TAKEN))
+M2 = _take(_modal_partner(M1))
 # CLEAN: a rhyme spelled otherwise that the corpus has never seen, so neither
 # ban can speak. CLEAN_2 is a second one.
-C1 = _draw("rhyme-bans/clean", lambda w: bool(_clean_partners(w)))
+C1 = _draw("rhyme-bans/clean", lambda w: bool(_free(_clean_partners(w))))
 C2 = _partner("rhyme-bans/clean_2", lambda w: w in _clean_partners(C1))
-C3 = _draw("rhyme-bans/clean_other", lambda w: w not in (C1, C2) and any(
-    x not in (C1, C2) for x in _clean_partners(w)))
-C4 = _partner("rhyme-bans/clean_other_2", lambda w: (
-    w in _clean_partners(C3) and w not in (C1, C2)))
+C3 = _draw("rhyme-bans/clean_other",
+           lambda w: bool(_free(_clean_partners(w))))
+C4 = _partner("rhyme-bans/clean_other_2", lambda w: w in _clean_partners(C3))
 
 
 # CONSONANCE: two words of one syllable spelled alike from their vowel on
@@ -234,7 +250,8 @@ def _consonant_partners(w):
         (r[0][1:], _ending_letters(w)), ()) if _rime(x)[0][0] != r[0][0]))
 
 
-V1 = _draw("rhyme-bans/consonance", lambda w: bool(_consonant_partners(w)))
+V1 = _draw("rhyme-bans/consonance",
+           lambda w: bool(_free(_consonant_partners(w))))
 V2 = _partner("rhyme-bans/consonance_2", lambda w: w in _consonant_partners(V1))
 
 
@@ -273,7 +290,7 @@ def _alliterating(w):
 
 
 K1 = _draw("rhyme-bans/onset", lambda w: any(w in s for s in _by_onset().values())
-           and bool(_alliterating(w)))
+           and bool(_free(_alliterating(w))))
 K2 = _partner("rhyme-bans/onset_2", lambda w: w in _alliterating(K1))
 
 # THE LINES: sung lines of the collection, plain letters and marks with no
@@ -454,8 +471,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         m = mandate([[1, 2]], n_lines=2)
         for a, b in blocked + allowed:
             with self.subTest(pair=(a, b)):
-                lines = [f"We walked along and spoke of {a}",
-                         f"And all the while we thought of {b}"]
+                lines = [_line(8, a), _line(9, b)]
                 found = self.writer.inspect(lines, m)
                 self.assertFalse(found["grade"]["violations"])
                 caught = any(f.code == "HOMEOTELEUTON" for f in bans(found))
@@ -522,6 +538,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         # writer: the pair is a rhyme for both, and the writer no longer
         # stops it. The last two rows are ordinary words on the same two
         # endings, which the ban stops as before.
+        # NOT YET DRAWN: each row's answer (stopped or not) is written by
+        # hand from how its words are said; the premise below reads the
+        # dictionary for it.
         from quality import letter_sound as LS
         lex = self.writer.lex
         allowed = (("fbi", "hi"), ("fbi", "alibi"), ("cpu", "flu"),
@@ -536,8 +555,7 @@ class WritingRhymeBanTests(unittest.TestCase):
                 said = [LS.said_as_letters(w, list(lex.transcribe_word(w)[0]))
                         for w in (a, b)]
                 self.assertEqual(any(said), (a, b) in allowed)
-                lines = [f"We walked along and spoke of {a}",
-                         f"And all the while we thought of {b}"]
+                lines = [_line(8, a), _line(9, b)]
                 for who in (self.reader, self.writer):
                     found = who.inspect(lines, m)
                     self.assertFalse(found["grade"]["violations"])
@@ -636,8 +654,7 @@ class WritingRhymeBanTests(unittest.TestCase):
             for a, b in pairs:
                 with self.subTest(kind=kind, pair=(a, b)):
                     found = self.writer.inspect(
-                        [f"We walked along and spoke of {a}",
-                         f"And all the while we thought of {b}"], m)
+                        [_line(8, a), _line(9, b)], m)
                     self.assertFalse(found["grade"]["violations"])
                     caught = any(f.code == "HOMEOTELEUTON"
                                  for f in bans(found))
@@ -878,14 +895,14 @@ class WritingRhymeBanTests(unittest.TestCase):
         m = pair_mandate()
 
         def caught(a, b):
-            lines = [f"We left the table for the {a}",
-                     f"And nothing here will hold the {b}"]
+            lines = [_line(8, a), _line(9, b)]
             found = self.writer.inspect(lines, m)
             self.assertFalse(found["grade"]["violations"], (a, b))
             return any(f.code == "HOMEOTELEUTON" for f in bans(found))
 
         # NOT YET DRAWN: these pairs turn on which dictionary reading of a
-        # word carries the rhyme, written down for each word; they stay
+        # word carries the rhyme, written down for each word, and the pairs
+        # spelled another way are written against the same words; they stay
         # typed beside the spelling table above.
         # The rhyme is on the word's second reading, either way round.
         for a, b in (("cat", "combat"), ("combat", "cat"),
@@ -895,9 +912,10 @@ class WritingRhymeBanTests(unittest.TestCase):
                                     self.writer._spelled_rime(b))
                 self.assertTrue(caught(a, b))
         # The rhyme is on the first reading: caught before, caught still.
-        for a, b in (("sun", "begun"), ("night", "light")):
-            with self.subTest(first_reading=(a, b)):
-                self.assertTrue(caught(a, b))
+        # Any same-spelled rhyme is that, so the drawn pairs serve.
+        for n, (a, b) in enumerate(((S1, S2), (O1, O2))):
+            with self.subTest(first_reading=n):
+                self.assertTrue(caught(a, b), (a, b))
         # Spelled another way from that vowel on: still not this ban.
         for a, b in (("matte", "combat"), ("meant", "content")):
             with self.subTest(other_spelling=(a, b)):
@@ -968,6 +986,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         # left unsounded came out wrong (`square` as 'e', which then met
         # `anywhere`, 'are' against 'ere'). The letters are cut on the first
         # reading's own line-up; a further reading only says which vowel.
+        # RECORDED, not drawn: the measured case's own words.
         same = self.writer._same_spelled_ending
         self.assertIsNone(same("square", "anywhere"))
         self.assertIsNone(same("anywhere", "square"))
@@ -1011,6 +1030,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         # Two words can share more than one ending. The first draft named
         # whichever ending the first word's readings listed first, so the
         # ban's own sentence depended on line order.
+        # NOT YET DRAWN: the ending each pair shares is written by hand.
         same = self.writer._same_spelled_ending
         self.assertEqual(same("coordinates", "subordinates"), "ordinates")
         self.assertEqual(same("subordinates", "coordinates"), "ordinates")
@@ -1052,7 +1072,8 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertGreater(asked, 500)
         self.assertGreater(caught_only_by_reading, 50)
         # A pair that rhymes two ways, spelled the same on one and
-        # differently on the other, is left alone, as it was before.
+        # differently on the other, is left alone, as it was before. NOT YET
+        # DRAWN: the endings are written by hand.
         self.assertEqual(
             {letters for _, letters in self.writer._spelled_rime_readings("defect")},
             {"efect", "ect"})
@@ -1093,9 +1114,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         m = pair_mandate()
 
         def graded(a, b):
-            found = self.writer.inspect(
-                [f"We left the table for the {a}",
-                 f"And nothing here will hold the {b}"], m)
+            found = self.writer.inspect([_line(8, a), _line(9, b)], m)
             grade = found["grade"]
             rich = any("RIME_RICHE" in v["relations"]
                        for v in grade["verdicts"])
@@ -1135,6 +1154,8 @@ class WritingRhymeBanTests(unittest.TestCase):
             asked.append(word)
             return real(reviser, word)
 
+        # NOT YET DRAWN: the words asked, in order, and the ending are
+        # written by hand.
         same = self.writer._same_spelled_ending
         with patch.object(Reviser, "_spelled_rime_readings", counted):
             self.assertIsNone(same("zebra", "cat"))
@@ -1221,6 +1242,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                       again["reasons"][0])
         # One entry per pair of words: the same two words on other lines
         # (a mirrored return, a second group) or under both codes are one row.
+        # NOT YET DRAWN: the rows are the formatter's input, and the
+        # sentence it should make of them is written by hand.
         from quality.revise import _ban_pairs
         key = lambda line, code, a, b, sa, sb, g: (
             line, code, "flag", (int(sa), int(sb)), (g,),
@@ -1301,7 +1324,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         # Kalevala onset relation holds, but no actual rhyme is being banned.
         near = mandate([[1, 2]], n_lines=2,
                        structures={"A": "kalevala-alliteration"})
-        found = self.writer.inspect(["The wind", "The winter"], near)
+        found = self.writer.inspect([K1, K2], near)
         self.assertFalse(found["grade"]["violations"])
         verdict, = found["grade"]["verdicts"]
         self.assertFalse(set(verdict["relations"]) & {
