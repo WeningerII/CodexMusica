@@ -14,6 +14,7 @@ import difflib
 import gzip
 import hashlib
 import io
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
@@ -49,6 +50,10 @@ def u16(text):
 
 class Coordinates:
     def __init__(self, text):
+        if text.isascii():
+            self.bytes = array("Q", range(len(text) + 1))
+            self.utf16 = array("Q", self.bytes)
+            return
         self.bytes, self.utf16 = array("Q", [0]), array("Q", [0])
         byte = utf16 = 0
         for character in text:
@@ -417,10 +422,18 @@ def language_for(rel, fields):
     return "eng" if stem in {"sonnets", "whitman", "sonnets_generated"} else "und"
 
 
+_SEARCH_TOKENS = re.compile(r"\s+|\S+")
+
+
+def _search_text(text):
+    return "".join(" " if token.isspace() else unicodedata.normalize("NFC", token).casefold()
+                   for token in _SEARCH_TOKENS.findall(text))
+
+
 def search_projection(text):
     """NFC/casefold/whitespace search key with conservative original span map."""
     output, spans, start = [], [], 0
-    for match in re.finditer(r"\s+|\S+", text):
+    for match in _SEARCH_TOKENS.finditer(text):
         token = match.group()
         transformed = " " if token.isspace() else unicodedata.normalize("NFC", token).casefold()
         output.append(transformed)
@@ -517,10 +530,15 @@ def build_reading(rel, source_text, source_sha, unit, identity, fields, rights, 
     return reading
 
 
+@lru_cache(maxsize=128)
+def _encoded_field_name(key):
+    return canonical(key) + b":"
+
+
 def _encode_reading(reading):
     """Hash and write the same canonical fields without encoding them twice."""
     keys = sorted(reading)
-    fields = [canonical(key) + b":" + canonical(reading[key]) for key in keys]
+    fields = [_encoded_field_name(key) + canonical(reading[key]) for key in keys]
     digest = hashlib.sha256()
     digest.update(b"{")
     for index, field in enumerate(fields):
@@ -658,10 +676,10 @@ def build(root, output, repo_sha, registry_path=None, source_manifest=None, writ
             filename = f"readings/{identity['reading_unit_id']}.json"
             write(filename, payload, raw=True)
             summary = {k: reading[k] for k in ("reading_unit_id", "reading_revision", "work_id", "edition_id", "collection_ids", "title", "language", "direction", "availability", "completeness", "source_path", "source_sha256", "normalized_sha256")}
-            summary.update(path=filename, lines=sum(r["kind"] == "lyric" for r in reading["lines"]), title_search=search_projection(reading["title"])["text"])
+            summary.update(path=filename, lines=sum(r["kind"] == "lyric" for r in reading["lines"]), title_search=_search_text(reading["title"]))
             summary["contributors"] = reading["contributors"]
-            summary["contributor_search"] = search_projection(" ".join(c["name"] for c in reading["contributors"]))["text"]
-            summary["source_search"] = search_projection(" ".join([rel] + [s["source_id"] for s in rights["sources"]] + fields.get("source", []) + fields.get("edition", [])))["text"]
+            summary["contributor_search"] = _search_text(" ".join(c["name"] for c in reading["contributors"]))
+            summary["source_search"] = _search_text(" ".join([rel] + [s["source_id"] for s in rights["sources"]] + fields.get("source", []) + fields.get("edition", [])))
             summary["availability_reason"] = {"admission": rights["admission"], "unresolved": rights["unresolved"]}
             summaries.append(summary)
             collections[collection]["reading_unit_ids"].append(identity["reading_unit_id"])
