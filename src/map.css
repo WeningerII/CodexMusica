@@ -330,6 +330,15 @@ svg:not(.mark) {
 .side-floating .body {
   grid-template-columns: 0 minmax(0, 1fr) auto;
 }
+/* Their own columns, always: a panel moved with Move floats out of the
+   grid, and the map then slid into the empty 0px side column and went
+   blank. */
+#map-main {
+  grid-column: 2;
+}
+#card {
+  grid-column: 3;
+}
 
 /* ── side column: Genres / Routes / Collections, then In view ── */
 #side {
