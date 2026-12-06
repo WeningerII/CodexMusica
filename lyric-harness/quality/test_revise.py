@@ -822,7 +822,7 @@ def test_the_song_the_loop_could_not_grade():
 def test_a_derived_cover_is_independent_at_another_theta():
     print("\n15. doctrine 58 — a cover is a coordinate of the band that "
           "made it")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     # `coda_agreement="scalar"` declared EXPLICITLY, 2026-08-11: the default
     # became `identity` (cell BA), which does not consult `theta_coda` at
     # all, so `theta_coda=0.60` alone no longer builds a different graph from
@@ -834,7 +834,7 @@ def test_a_derived_cover_is_independent_at_another_theta():
                     floor=R.floor)
     loose._engine = R.engine
     old = loose.mandate_from_graph(lines, origin="cliques at theta_coda=0.60")
-    strict = R.grade(lines, SC.mandate(old.to_cover(), n_lines=41,
+    strict = R.grade(lines, SC.mandate(old.to_cover(), n_lines=len(lines),
                                        source="declared",
                                        origin="the theta_coda=0.60 cover, "
                                               "graded at the shipped 0.80"))
@@ -845,11 +845,19 @@ def test_a_derived_cover_is_independent_at_another_theta():
           f"{strict['pairs_mandated']} mandated pairs, "
           f"{len(strict['violations'])} violation(s) at theta_coda="
           f"{R.decl.theta_coda}")
+    # THE COVERS ARE COMPARED, NOT THEIR SIZES. The written song's two covers
+    # differed in their number of groups; a drawn song's can hold the same
+    # number of different groups (11 and 11 at seed 1, 10 and 10 at seed 6),
+    # and a count that matches is not a cover that matches.
+    shipped = R.mandate_from_graph(lines)
+    loose_set = {frozenset(g) for g in old.groups}
+    shipped_set = {frozenset(g) for g in shipped.groups}
     check("so a derived cover IS independent evidence once the band moves",
-          len(old.groups) != len(R.mandate_from_graph(lines).groups),
+          loose_set != shipped_set,
           f"{len(old.groups)} groups (loose, scalar) vs "
-          f"{len(R.mandate_from_graph(lines).groups)} (shipped, identity) — "
-          f"the clique count is a coordinate of theta_coda UNDER THE SCALAR "
+          f"{len(shipped.groups)} (shipped, identity), "
+          f"{len(loose_set ^ shipped_set)} group(s) in one cover only — "
+          f"the cover is a coordinate of theta_coda UNDER THE SCALAR "
           f"READING, not a property of the song. `coda_agreement=identity` "
           f"(the shipped default since 2026-08-11) makes theta_coda inert, "
           f"which is why `coda_agreement` has to be declared explicitly "
@@ -1021,7 +1029,7 @@ def test_a_declared_return_is_not_slop():
 def test_the_field_is_the_graders_own_field():
     print("\n18. doctrine 94 — the brief and the verdict ask the same question")
     from lyric_harness import admits, admit_is_default, best_score
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
     bad, by_schema, tot = [], [], 0
     for b in R.brief(lines, m):
@@ -1232,9 +1240,10 @@ def test_the_four_rejections_on_the_songs_own_shape():
     # identity any more. The four rejections are verify()'s control flow, so
     # the induced subdraft below declares `schema:perfect rhyme`, a named
     # type whose own rule needs different onsets: the same word fails it.
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     # DECLARES `class:RHYME` SINCE 2026-08-25 (M-116): the NET-NEGATIVE
-    # case rewrites L33 to end 'kitchen', and under the whole-vocabulary
+    # case rewrites L33 to end on a word that rhymes with nothing in its
+    # group (on the written song, a typed one), and under the whole-vocabulary
     # default that broken pair stands in a searched schema, so the trade
     # this section exists to reject was ACCEPTED. The four rejections are
     # verify()'s control flow, not the width of the undeclared door; the
@@ -1253,8 +1262,12 @@ def test_the_four_rejections_on_the_songs_own_shape():
           not res["accepted"] and "line count changed" in res["reasons"][0],
           res["reasons"][0][:100])
 
-    stray = sub(33, "So say the ledger. Say it low")
-    stray[40] = "The lamp is out for good"
+    # Two drawn lines, none of the song's own, set in place of L33 and L41.
+    plain = CL.filter_from(plain=True)
+    new33, new41 = CL.lines(2, "revise/four-rejections/stray", where=lambda l: (
+        plain(l) and " ".join(CL.words_of(l)) not in lines))
+    stray = sub(33, new33)
+    stray[40] = new41
     res = R.verify(lines, stray, m, targeted=[33])
     check("STRAY — L41 rewritten while only L33 was targeted, rejected",
           not res["accepted"] and "not targeted" in " ".join(res["reasons"]),
@@ -1267,28 +1280,64 @@ def test_the_four_rejections_on_the_songs_own_shape():
     # Keep the real target's entire rhyme group, repeat partner and stray-line
     # control, with the original texts and relation. This admitted induced
     # subdraft reaches the modal/net-negative/acceptance rules themselves.
-    groups = [g for g in m.groups if 33 in g]
-    source_lines = sorted({13, 33, 41} | {ln for g in groups for ln in g})
+    #
+    # THE GROUP IS THE BUILDER'S, NOT THE GRAPH'S. On the written song the
+    # graph's group holding L33 was L13, L17, L33 and L37: one rhyme family
+    # and its two returns. The drawn song keeps that family by dictionary
+    # key, but the graph joins on its own graded band, so it also joins
+    # drawn end words of other families that are near rhymes or share a
+    # vowel run, into groups of 4 to 12 lines that differ by seed. Here the
+    # group is read off the builder's tables: the family L33 returns, with
+    # its returns. The graph is still held to it: the derived group that
+    # holds L33 must contain it.
+    fam = next(f for f in DB.MANDATE_FAMILIES.values()
+               if any(DB.MANDATE_RETURNS[33] in member for member in f))
+    own = {n for member in fam for n in member}
+    group = sorted(own | {r for r, src in DB.MANDATE_RETURNS.items()
+                          if src in own})
+    derived = [set(g) for g in m.groups if 33 in g]
+    check("the engine's derived group that holds L33 contains the builder's "
+          "family and its returns",
+          any(set(group) <= g for g in derived),
+          f"builder {group}; derived {[sorted(g) for g in derived]}")
+    groups = [group]
+    source_lines = sorted({13, 33, 41} | set(group))
     remap = {ln: i + 1 for i, ln in enumerate(source_lines)}
     lines = [lines[ln - 1] for ln in source_lines]
     m = SC.mandate([[remap[ln] for ln in g] for g in groups],
                    n_lines=len(lines),
                    default_relation="schema:perfect rhyme")
     target = remap[33]
-    b33 = next(x for x in R.brief(lines, m) if x.line_no == target)
+    # NO STOCK CLICHE IS DECLARED ON THE SUBDRAFT. The floor's stock list is
+    # hand-typed, and a drawn family can land on one of its pairs (seed 22
+    # of 1 to 25 does), which stands a second fault on L33 beside the
+    # repeat. These rejections are verify()'s control flow, so this reviser
+    # declares no cliche pair and shares R's engine; the control below
+    # asserts that the repeat is then L33's one fault.
+    rv = Reviser(lex=R.lex, decl=R.decl, floor=FL.SlopFloor(
+        decl=FL.FloorDeclaration(cliche_pairs=frozenset())))
+    rv._engine = R.engine
+    b33 = next(x for x in rv.brief(lines, m) if x.line_no == target)
     prefix = lines[target - 1].rsplit(" ", 1)[0]
 
     # The brief carries no field since 2026-10-27 (D6); the test's own
     # oracle reads the internal ranking over the brief's calls.
+    # The repeat stands as a SCHEME_VIOLATION on the L13/L33 pair: under
+    # perfect rhyme the same word is not a rhyme of itself.
+    stand = {(f.code, tuple(sorted(f.locations))) for f in b33.findings}
+    check("CONTROL: on the subdraft, L33 stands on its repeat of L13 and on "
+          "nothing else, so each edit below is judged against that one fault",
+          stand == {("SCHEME_VIOLATION", (remap[13], target))},
+          str(sorted(stand)))
     calls33 = tuple(dict.fromkeys(
         w for _, _, cl in b33.must_answer for _, w in cl if w))
-    incumbent = R.floor.qf._endword(lines[target - 1])
-    oracle33, head33 = R.joint_field(calls33, exclude=(incumbent,))
+    incumbent = rv.floor.qf._endword(lines[target - 1])
+    oracle33, head33 = rv.joint_field(calls33, exclude=(incumbent,))
     modal = [w for w in head33 if w != incumbent]
     check("L33's internal ranking still names a most-predictable word",
           bool(modal), str(head33))
-    res = R.verify(lines, sub(target, f"{prefix} {modal[0]}"),
-                   m, targeted=[target])
+    res = rv.verify(lines, sub(target, f"{prefix} {modal[0]}"),
+                    m, targeted=[target])
     # Was "MODAL — ... rejected" until RULE 3 was removed (D6).
     check("MODAL — L33 takes the first word of that head, and it is NOT "
           "rejected for being predictable",
@@ -1296,9 +1345,21 @@ def test_the_four_rejections_on_the_songs_own_shape():
           and not any("modal" in r for r in res["reasons"]),
           res["reasons"][0][:120])
 
-    res = R.verify(lines, sub(target, f"{prefix} kitchen"),
-                   m, targeted=[target])
-    # "kitchen" answers none of L33's mandated partners, so this is a
+    # A drawn word that answers none of L33's partners, chosen by the
+    # dictionary alone: one reading, and neither its rhyme nor its vowel run
+    # is the group's (on the written song this word was typed).
+    key = CL.end_key(lines[target - 1], "rhyme")
+    vowels = CL.end_key(lines[target - 1], "assonance")
+    ends = {CL.words_of(l)[-1] for l in lines}
+    stranger = CL.draw_words(1, "revise/four-rejections/net-negative",
+                             where=lambda w: (
+                                 w not in ends and DB.one_reading(w)
+                                 and CL.end_key(w, "rhyme") not in (None, key)
+                                 and CL.end_key(w, "assonance") != vowels)
+                             )[0]["word"]
+    res = rv.verify(lines, sub(target, f"{prefix} {stranger}"),
+                    m, targeted=[target])
+    # The drawn word answers none of L33's mandated partners, so this is a
     # genuine NET-NEGATIVE: fixing the L13/L33 REPEAT this way breaks
     # SCHEME_VIOLATION on TWO separate mandated pairs at once (L33 answers
     # more than one call word) -- a real flag, not the unmandated
@@ -1311,19 +1372,28 @@ def test_the_four_rejections_on_the_songs_own_shape():
           f"fixed {len(res.get('fixed', []))}, new_flags "
           f"{res.get('new_flags')}: " + res["reasons"][0][:110])
 
-    # and the ACCEPT, so none of the above is an always-reject
-    picked = None
-    for w in oracle33:
-        r2 = R.verify(lines, sub(target, f"{prefix} {w}"),
-                      m, targeted=[target])
-        if r2["accepted"]:
-            picked = (w, r2)
-            break
+    # and the ACCEPT, so none of the above is an always-reject.
+    # THE ANSWERING WORDS ARE DRAWN BY THE DICTIONARY. On the written song
+    # the internal field's own words included perfect rhymes of the group;
+    # on a drawn song its words can all be near rhymes, which the declared
+    # perfect rhyme refuses (all 24 at seeds 11, 19 and 23 of 1 to 25). So
+    # the answer is a drawn word on the group's own rhyme, with an onset of
+    # its own and none of the subdraft's end words. It is drawn from what
+    # the group's drawn rhyme leaves, a partner draw, so the floor of files
+    # is not asked of it again; at seed 23 that leaves one word.
+    partners = {CL.words_of(lines[remap[n] - 1])[-1] for n in (13, 17)}
+    answer = CL.draw_words(
+        1, "revise/four-rejections/accept", min_files=1,
+        where=lambda w: (w not in ends and DB.one_reading(w)
+                         and CL.end_key(w, "rhyme") == key
+                         and CL.onset(w) not in {CL.onset(p)
+                                                 for p in partners})
+    )[0]["word"]
+    r2 = rv.verify(lines, sub(target, f"{prefix} {answer}"),
+                   m, targeted=[target])
     check("ACCEPT — an answering word is accepted, so the loop is not "
           "an always-reject",
-          picked is not None,
-          f"{picked[0]!r}: {picked[1]['reasons'][0]}" if picked
-          else f"none of {len(oracle33)} oracle words was accepted")
+          r2["accepted"], f"{answer!r}: {r2['reasons'][0]}")
 
 
 def test_what_the_loop_can_say_on_the_declared_mandate():
@@ -1620,7 +1690,7 @@ def test_why_a_collision_earns_no_field():
           f"call-conditional table `joint_field` now prefers has nothing to "
           f"be consulted on either. The defect is the POLARITY of the "
           f"constraint, not the ranking over it")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     briefs = R.brief(lines, SONG_SCHEME)
     only = [b for b in briefs
             if b.findings and all(f.code in COLLISION_FINDINGS
@@ -1640,7 +1710,11 @@ def test_why_a_collision_earns_no_field():
 def test_the_modal_set_against_a_declared_reference():
     print("\n22. doctrine 94 — what the FORBIDDEN words actually are")
     from lyric_harness import line_anchors
-    lines = song_lines()
+    # DRAWN (the owner's rule of 1 Dec 2026). The figures in the comments
+    # below were measured on the written mandate song, which this section
+    # read until 2026-12-06; they record what was found then and are not
+    # re-measured on the drawn song.
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     def tail(w):
