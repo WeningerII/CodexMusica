@@ -403,13 +403,19 @@
   margin-left: auto;
   margin-bottom: 6px;
 }
-/* The A–Z bar sticks below the layout controls. */
-.gp-maintabs-jump {
-  flex-wrap: wrap;
+/* The A–Z bar, or in List the count, shares the layout controls' row. */
+.gp-maintabs > .cm-rows-jump,
+.gp-maintabs > .gp-count-line {
+  flex: 1 1 0;
+  min-width: 0;
+  order: -1;
 }
 .gp-maintabs > .cm-rows-jump {
-  flex: 1 0 100%;
   margin-top: -2px;
+}
+.gp-maintabs > .gp-count-line {
+  align-self: center;
+  padding: 0 0 6px !important;
 }
 .gp-count-line {
   padding: 4px 0 8px !important;
