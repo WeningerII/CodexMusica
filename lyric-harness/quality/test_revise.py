@@ -1203,6 +1203,8 @@ def test_no_joint_candidate_was_a_coordinate_of_a_literal():
         CL.words_of(lines[n - 1])[-1] for n in (14, 16))}
     rc = Reviser(lex=R.lex, decl=R.decl, floor=FL.SlopFloor(
         decl=FL.FloorDeclaration(cliche_pairs=declared)))
+    # `Reviser` takes no engine argument. `rc` has R's lexicon and
+    # declaration, so it shares R's engine rather than build a second one.
     rc._engine = R.engine
     b = [x for x in rc.brief(lines, m) if x.line_no == 14]
     check("CONTROL: L14 is briefed, on the cliche pair it ends on, or the "
@@ -2180,10 +2182,14 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     # own accepted revision rather than asserted in the abstract here.
     # A drawn line set IN FRONT of L1 (the written test typed a tail after
     # it): the line keeps its end word, so its rhymes stand, and outgrows its
-    # two bars, nine to twelve syllables more against sixteen slots.
+    # two bars, nine to twelve syllables more against sixteen slots. Each of
+    # its words has one dictionary reading, as L1's do: the fit judges a line
+    # on any whole reading, and a shorter second reading could bring the two
+    # lines back inside their slots.
+    span = CL.filter_from(syllable_span="9-12", plain=True)
     after = list(lines)
-    after[0] = " ".join(CL.lines(1, "revise/overflow", where=CL.filter_from(
-        syllable_span="9-12", plain=True))[0].split() + [lines[0]])
+    after[0] = " ".join(CL.lines(1, "revise/overflow", where=lambda l: (
+        span(l) and DB.one_reading(l)))[0].split() + [lines[0]])
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py test 28, reusing test 25's "
                                 "own rejected revision")
