@@ -742,7 +742,13 @@ jobs:
           fi
           started=$SECONDS
           set +e
-          docker build --platform=linux/amd64 --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:lyrics-image" -f mcp/Dockerfile -t codex-lyrics-ci . 2>&1 | tee image-build-evidence/build.log
+          # PR images stay local. Use the capacity matrix's faster layer export
+          # and inspect and scan the resulting immutable image as usual.
+          image_output=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            image_output=(--output type=image,push=false,compression=gzip,compression-level=1)
+          fi
+          docker build --platform=linux/amd64 "${image_output[@]}" --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:lyrics-image" -f mcp/Dockerfile -t codex-lyrics-ci . 2>&1 | tee image-build-evidence/build.log
           rc=${PIPESTATUS[0]}
           set -e
           # Which of the two the proof layer did, read from BuildKit's own log
@@ -798,35 +804,6 @@ jobs:
           name: lyrics-image-build-${{ github.run_attempt }}
           path: image-build-evidence/
           if-no-files-found: error
-      - name: Offline pipeline, restart recovery and reader qualification
-        timeout-minutes: 8
-        env:
-          TESTED_SHA: ${{ github.sha }}
-          IMAGE_ID: ${{ steps.image.outputs.image_id }}
-        run: |
-          set -euo pipefail
-          mkdir -p reader-image-evidence
-          # Both probes use the same immutable image in separate containers.
-          node scripts/check_lyrics_image.mjs "$IMAGE_ID" "$TESTED_SHA" > "$RUNNER_TEMP/image-pipeline.log" 2>&1 &
-          pipeline_pid=$!
-          timeout 5m docker run --rm --cpus=1 --memory=2g --network=none \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/reader-image-evidence,dst=/evidence" \
-            --entrypoint node "$IMAGE_ID" \
-            /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
-            --output /evidence/reader-qualification.json > "$RUNNER_TEMP/image-reader.log" 2>&1 &
-          reader_pid=$!
-          failed=0
-          wait "$pipeline_pid" || failed=1
-          wait "$reader_pid" || failed=1
-          cat "$RUNNER_TEMP/image-pipeline.log" "$RUNNER_TEMP/image-reader.log"
-          exit "$failed"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: reader-image-evidence-${{ github.run_attempt }}
-          path: reader-image-evidence/
-          if-no-files-found: error
-          retention-days: 30
       # VULNERABILITY SCAN AND GATE ON THE EXACT TESTED IMAGE (2026-10-23).
       # The base image alone was scanned by hand; the apt-installed python3 and
       # the application layers exist only here. One unfiltered scan is the
@@ -842,98 +819,41 @@ jobs:
       # means no fixable serious finding, not that the image is secure. An
       # exception must name one finding and be reviewed, never a blanket class.
       # The local image needs no registry credential and no extra permission.
-      - name: Scan the exact tested image and gate fixable HIGH/CRITICAL findings
-        timeout-minutes: 15
+      - name: Offline pipeline, restart recovery, reader qualification and image vulnerability gate
+        timeout-minutes: 16
         env:
           TRIVY_VERSION: 0.76.1
           TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+          TESTED_SHA: ${{ github.sha }}
           IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
-          mkdir -p image-vuln-evidence
-          curl -fsSL --retry 2 -o "$RUNNER_TEMP/trivy.tgz" \
-            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
-          trivy="$RUNNER_TEMP/trivy"
-          "$trivy" image --scanners vuln --list-all-pkgs --image-src docker --exit-code 0 \
-            --format json --output image-vuln-evidence/trivy-report.json "$IMAGE_ID"
-          "$trivy" version --format json > image-vuln-evidence/trivy-version.json
-          docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_ID" \
-            > image-vuln-evidence/platform.txt
-          node - <<'NODE'
-          const fs = require('fs');
-          const dir = 'image-vuln-evidence';
-          const report = JSON.parse(fs.readFileSync(`${dir}/trivy-report.json`, 'utf8'));
-          const version = JSON.parse(fs.readFileSync(`${dir}/trivy-version.json`, 'utf8'));
-          const imageId = process.env.IMAGE_ID;
-          if (report.Metadata?.ImageID !== imageId)
-            throw new Error(`report names ${report.Metadata?.ImageID}, not the tested image ${imageId}`);
-          if (!report.Metadata?.OS?.Family || !Array.isArray(report.Results) || !report.Results.length)
-            throw new Error('report has no detected OS or no results: refusing to treat it as clean');
-          // Coverage, not just a non-empty report: an OS-only result must not
-          // pass for a full scan. Each expected inventory must be present, with
-          // the exact installed versions kept as evidence.
-          const pkgs = (pred) => report.Results.filter(pred).flatMap((r) => r.Packages || []);
-          const os = pkgs((r) => r.Class === 'os-pkgs');
-          const py = pkgs((r) => r.Type === 'python-pkg');
-          const appNode = pkgs((r) => r.Type === 'node-pkg').filter((p) =>
-            /(^|\/)app\/mcp\/node_modules\//.test(p.FilePath || ''));
-          const find = (list, name) => list.filter((p) => p.Name === name).map((p) => p.Version);
-          const coverage = {
-            // Debian packages by Trivy's ID (epoch and revision included) and PURL.
-            debian_python3: os.filter((p) => /^python3(\.\d+)?(-minimal)?$/.test(p.Name))
-              .map((p) => `${p.ID} ${p.Identifier?.PURL || ''}`.trim()),
-            debian_tzdata: os.filter((p) => p.Name === 'tzdata').map((p) => `${p.ID} ${p.Identifier?.PURL || ''}`.trim()),
-            python_nltk: find(py, 'nltk'),
-            node_zod: find(appNode, 'zod'),
-            node_mcp_sdk: find(appNode, '@modelcontextprotocol/sdk'),
-            totals: { os: os.length, python: py.length, node_app: appNode.length },
-          };
-          const missing = Object.entries(coverage).filter(([k, v]) => k !== 'totals' && !v.length).map(([k]) => k);
-          fs.writeFileSync(`${dir}/coverage.json`, JSON.stringify({ ...coverage, missing }, null, 2) + '\n');
-          if (missing.length)
-            throw new Error(`coverage incomplete, expected inventories absent: ${missing.join(', ')}`);
-          const counts = {};
-          for (const r of report.Results)
-            for (const v of r.Vulnerabilities || []) {
-              const key = `${v.Severity} ${v.FixedVersion ? 'fix available' : (v.Status || 'no fix')}`;
-              counts[key] = (counts[key] || 0) + 1;
-            }
-          const meta = {
-            image_id: imageId,
-            platform: fs.readFileSync(`${dir}/platform.txt`, 'utf8').trim(),
-            os: `${report.Metadata.OS.Family} ${report.Metadata.OS.Name}`,
-            scanner: `trivy ${version.Version}`,
-            db_updated_at: version.VulnerabilityDB?.UpdatedAt,
-            coverage,
-            counts,
-          };
-          if (!meta.db_updated_at) throw new Error('scanner reported no vulnerability DB timestamp');
-          fs.writeFileSync(`${dir}/scan-meta.json`, JSON.stringify(meta, null, 2) + '\n');
-          const rows = Object.entries(counts).sort().map(([k, n]) => `| ${k} | ${n} |`).join('\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            `### Known vulnerabilities in the tested image (report-first)\n\n` +
-            `${meta.image_id} · ${meta.platform} · ${meta.os} · ${meta.scanner} · DB ${meta.db_updated_at}\n\n` +
-            `| severity / status | count |\n|---|---|\n${rows}\n`);
-          console.log(JSON.stringify(meta, null, 2));
-          // The gate, from the same report. Written before failing, so the
-          // uploaded evidence always names exactly what blocked.
-          const blockers = report.Results.flatMap((r) => (r.Vulnerabilities || [])
-            .filter((v) => (v.Severity === 'HIGH' || v.Severity === 'CRITICAL') && v.FixedVersion)
-            .map((v) => ({ id: v.VulnerabilityID, severity: v.Severity, package: v.PkgName,
-                           package_id: v.PkgID || null, installed: v.InstalledVersion,
-                           fixed: v.FixedVersion, path: v.PkgPath || null, target: r.Target })));
-          fs.writeFileSync(`${dir}/blockers.json`, JSON.stringify(blockers, null, 2) + '\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, blockers.length
-            ? `\n**Gate: ${blockers.length} fixable HIGH/CRITICAL finding(s) block this image.**\n\n` +
-              `| id | severity | package | installed | fixed |\n|---|---|---|---|---|\n` +
-              blockers.map((b) => `| ${b.id} | ${b.severity} | ${b.package_id || b.package} | ${b.installed} | ${b.fixed} |`).join('\n') + '\n'
-            : `\n**Gate: no fixable HIGH/CRITICAL finding.** Unfixed findings above remain open.\n`);
-          if (blockers.length)
-            throw new Error(`${blockers.length} fixable HIGH/CRITICAL finding(s): ` +
-              blockers.map((b) => `${b.id} ${b.package_id || b.package} -> ${b.fixed}`).join('; '));
-          NODE
+          mkdir -p reader-image-evidence
+          # The offline probes and the scanner read the same immutable image.
+          # Each supplies its own evidence and every exit status gates the job.
+          timeout 8m node scripts/check_lyrics_image.mjs "$IMAGE_ID" "$TESTED_SHA" > "$RUNNER_TEMP/image-pipeline.log" 2>&1 &
+          pipeline_pid=$!
+          timeout 5m docker run --rm --cpus=1 --memory=2g --network=none \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/reader-image-evidence,dst=/evidence" \
+            --entrypoint node "$IMAGE_ID" \
+            /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
+            --output /evidence/reader-qualification.json > "$RUNNER_TEMP/image-reader.log" 2>&1 &
+          reader_pid=$!
+          timeout --kill-after=10s 15m bash .github/scripts/check-lyrics-image-scan.sh > "$RUNNER_TEMP/image-scan.log" 2>&1 &
+          scan_pid=$!
+          failed=0
+          wait "$pipeline_pid" || failed=1
+          wait "$reader_pid" || failed=1
+          wait "$scan_pid" || failed=1
+          cat "$RUNNER_TEMP/image-pipeline.log" "$RUNNER_TEMP/image-reader.log" "$RUNNER_TEMP/image-scan.log"
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: reader-image-evidence-${{ github.run_attempt }}
+          path: reader-image-evidence/
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
