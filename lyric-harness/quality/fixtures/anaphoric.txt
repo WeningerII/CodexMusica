@@ -1,29 +1,26 @@
-[drawn fixture: regenerate with python3 quality/fixtures/draw_anaphoric.py; do not edit by hand]
-[seed 20261201; tags anaphoric_fixture/head_main, anaphoric_fixture/head_pair, anaphoric_fixture/head_single, anaphoric_fixture/order, anaphoric_fixture/tails]
-[each line = a shared opening drawn from one public-domain song line + the rest of another; 13 lines share one opening word, 4 openings of two words are shared by 2 lines each, 5 openings stand alone]
-And all New England's flower of youth,
-Her dull sweet Love, is mine by right;
-Her dull fancy, so to betray me!
-We swift it came like sudden flame,
-Then do was not saved from sin.
-Then do a small house and large garden have;
-With of that Highway all divine!
-When an eagle caged, I pine
-Or with joy the rising morn
-The fruitful not friendship where I hate,
-The fruitful to Moll and Nan!
-He I fro Love escaped am so fat,
-He you shine on the door,
-He happy earth! O home so well beloved!
-He blow for blow! take life for life!
-He every wave, with dimpled face,
-He dear is out, sir, so is brother Jack,
-He saw him again at dead of night,
-He is the life they lead,
-Alone do boats then hove in sight,
-Alone do at the tranquil heaven
-He waves of joy rise above seas of woe;
-He the listening heart of the great world hears
-He as buds and blossoms blow
-He came a youth upon the earth,
-He she's a' the world to me;
+I counted every door along the block
+I counted every window left unlit
+I traced the wire from the pole to the roof
+and found the same knot tied at either end
+I kept the ledger open on the table
+I kept the numbers honest as I could
+the tally climbed and nothing balanced out
+a column of small debts with no due date
+I walked the perimeter before the rain
+I walked it twice to make the count agree
+the fence line held, the gate had learned to stick
+a hinge that only answers when it's pushed
+I read the meter standing in the cold
+I read it wrong the first two times I tried
+the needle sat between two honest numbers
+and neither one of them would call it settled
+no line, no bar, no fixed refrain to lean on
+a shape that will not hold a single name
+I filed the difference under things postponed
+I filed it twice, in case the first one drifted
+the drawer stuck shut on everything we owed
+a debt so small it never earned a letter
+I set the ledger down before the light changed
+I set it down and let the number stand
+the count goes on without a final sum
+the count goes on, and no one asked it to

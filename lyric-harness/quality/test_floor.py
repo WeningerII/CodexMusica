@@ -13,9 +13,10 @@ collection (`quality/corpus_lines.py`), one tag per test, and a failing check
 prints the seed that drew it: replay with `LYRIC_DRAW_SEED=<seed>`. Where a
 test needs the engine's own verdict rather than the dictionary's ("this pair
 carries its rhyme in its ending"), it draws many candidates and takes the first
-the engine accepts, and says so beside the draw. The two reads of the example
-sheet in `fixtures/anaphoric.txt` stay: that file is the thing §13, §14, §15
-and §17 are about, and the test holds none of its text.
+the engine accepts, and says so beside the draw. The anaphoric example sheet
+§13, §14, §15 and §17 are about is built in memory at the run's seed by
+`fixtures/draw_anaphoric.py`, which fixes its shape and draws its words; no
+committed sheet is read.
 """
 
 import functools
@@ -1147,19 +1148,35 @@ def test_out_of_domain_is_announced():
 FIXTURES = os.path.join(HERE, "fixtures")
 
 
+@functools.lru_cache(maxsize=None)
+def _anaphoric_sheet():
+    """The anaphoric example sheet's 26 body lines, drawn at the run's seed by
+    `fixtures/draw_anaphoric.py` and checked for the shape §13–§17 rely on
+    (and that no line is a whole line of the collection)."""
+    sys.path.insert(0, FIXTURES)
+    try:
+        import draw_anaphoric as DA
+    finally:
+        sys.path.remove(FIXTURES)
+    lines, _header = DA._build()
+    DA._check(lines)
+    return tuple(lines)
+
+
 def _sheet(name):
-    """A lyric sheet's body lines, section markers dropped — the unit the song
-    profile was calibrated on."""
-    with open(os.path.join(FIXTURES, name), encoding="utf-8") as fh:
-        return [l.strip() for l in fh
-                if l.strip() and not (l.strip().startswith("[")
-                                      and l.strip().endswith("]"))]
+    """A lyric sheet's body lines — the unit the song profile was calibrated
+    on. The one sheet is the drawn anaphoric sheet."""
+    assert name == ANAPHORIC, name
+    return list(_anaphoric_sheet())
+
+
+ANAPHORIC = "the drawn anaphoric sheet"
 
 
 def test_the_floor_runs_on_a_song():
     print("\n13. the length-sensitive half runs on a song-length lyric")
     from quality.floor import declaration_for
-    for name, n_lines in (("anaphoric.txt", 26),):
+    for name, n_lines in ((ANAPHORIC, 26),):
         ls = _sheet(name)
         tok = sum(len(FLOOR.qf._tokens(x)) for x in ls)
         prof, exact = declaration_for(tok)
@@ -1192,7 +1209,7 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # owner gave: opening many lines on one word was never shown to mark a
     # machine. What stands is that the fixture is still GRADED (its length
     # checks run), and the row pin below.
-    ls = _sheet("anaphoric.txt")
+    ls = _sheet(ANAPHORIC)
     fs14 = FLOOR.check(ls)
     check("the fixture no longer trips the removed same-first-word check",
           not ({f.code for f in fs14} & REMOVED_CODES),
@@ -1280,7 +1297,7 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
 #:
 #: WHY IT IS BUILT HERE RATHER THAN READ FROM `fixtures/`: the section's claim
 #: is about the SET of findings, so the text has to be answerable to the set.
-#: `anaphoric.txt` fires exactly ONE of the five checks the section was first
+#: the drawn anaphoric sheet fires exactly ONE of the five checks the section was first
 #: written over, so every `all(...)` below it quantified over a single
 #: finding while reading as though it covered the profile.
 #:
@@ -1508,7 +1525,7 @@ def test_the_song_profile_makes_no_separation_claim():
     # ruling), so the withdrawal is carried by no finding now. What these
     # checks hold instead: no finding states the struck slope as live, and
     # the withdrawal stays legible in the floor's own record (doctrine 17).
-    ls = _sheet("anaphoric.txt")
+    ls = _sheet(ANAPHORIC)
     fs = [f for f in FLOOR.check(ls)
           if f.code in ("ANAPHORA_OVERLOAD", "LEXICAL_MONOTONY",
                         "FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH")]
@@ -1605,7 +1622,7 @@ def test_the_examples_are_not_in_the_calibration_set():
     check("the calibration set is the one the profile names",
           len(corpus) > 100000, f"{len(corpus)} distinct normalised lines "
                                 f">= 12 chars in corpus/song/eng_*.txt")
-    for name in ("anaphoric.txt",):
+    for name in (ANAPHORIC,):
         lines = {norm(l) for l in _sheet(name) if len(norm(l)) >= 12}
         shared = lines & corpus
         check(f"{name} shares no line with the calibration set", not shared,

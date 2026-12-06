@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Regenerate `anaphoric.txt`: a 26-line sheet that opens its lines on repeated
-words, assembled by seeded draw from the public-domain song collection.
+"""The anaphoric example sheet: 26 lines that open on repeated words, assembled
+by seeded draw from the public-domain song collection. `quality/test_floor.py`
+builds it in memory at the run's seed (`_build`, then `_check`); nothing is
+written to disk.
 
-    python3 quality/fixtures/draw_anaphoric.py            # writes anaphoric.txt
-    LYRIC_DRAW_SEED=<n> python3 quality/fixtures/draw_anaphoric.py --check
+    LYRIC_DRAW_SEED=<n> python3 quality/fixtures/draw_anaphoric.py   # check, print
 
 THE SHEET IS DRAWN, NOT TYPED (the owner's rule of 2026-12-01: no typed
 writing in tests). Its SHAPE, which `quality/test_floor.py` sections 13, 14,
@@ -22,14 +23,12 @@ sung line (that line from its own opening words on). The result is built from
 drawn words and is not itself a line of the collection, which section 17
 requires: "the scored text is independent of the text that set the cut" (a
 sheet of whole collection lines would be inside the calibration set by
-construction). `--check` and the writer both assert that no line of the sheet
-is a line of the collection.
+construction). `_check` asserts that no line of the sheet is a line of the
+collection.
 
-THE SEED. `LYRIC_DRAW_SEED`, else `corpus_lines.DEFAULT_SEED`; it is recorded
-in the header of the committed file with the tags. The file's header lines are
-in square brackets because the reader (`test_floor._sheet`) drops those as
-section markers. The committed text does not change when a test run sets
-another seed: only regenerating it does.
+THE SEED. `LYRIC_DRAW_SEED`, else `corpus_lines.DEFAULT_SEED`: a test run at
+another seed reads another sheet of the same shape. A failing check prints
+the seed to replay.
 """
 import os
 import random
@@ -38,10 +37,9 @@ import sys
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, ".."))
-import corpus_lines as CL  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
+from quality import corpus_lines as CL  # noqa: E402
 
-OUT = os.path.join(HERE, "anaphoric.txt")
 N_MAIN = 13                # lines on the one shared opening word
 MAIN_RUNS = (3, 3, 3, 2, 2)
 N_PAIR_HEADS = 4           # two-word openings, 2 lines each
@@ -121,8 +119,8 @@ def _build(seed_value=None):
     random.Random(f"{s}/{TAGS['order']}").shuffle(units)
     out_lines = [l for u in units for l in u]
     header = [
-        "[drawn fixture: regenerate with python3 quality/fixtures/"
-        "draw_anaphoric.py; do not edit by hand]",
+        "[drawn sheet: built in memory by quality/fixtures/"
+        "draw_anaphoric.py at this seed]",
         f"[seed {s}; tags {', '.join(sorted(TAGS.values()))}]",
         "[each line = a shared opening drawn from one public-domain song line "
         "+ the rest of another; 13 lines share one opening word, 4 openings "
@@ -152,11 +150,7 @@ def _check(lines):
 def _main(argv):
     lines, header = _build()
     _check(lines)
-    if "--check" in argv:
-        return 0
-    with open(OUT, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(header + lines) + "\n")
-    print(f"wrote {OUT}: {len(lines)} lines, seed {CL.seed()}")
+    print("\n".join(header + lines))
     return 0
 
 

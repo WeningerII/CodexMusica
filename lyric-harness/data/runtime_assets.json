@@ -300,8 +300,8 @@
         },
         {
           "path": "data/sources.tsv",
-          "bytes": 1668028,
-          "sha256": "900ff9a04fa01cffe0b0c7b5c4fde9b79d78ce31dcaa6637c7fe247cdace4f61"
+          "bytes": 1667612,
+          "sha256": "b2ae01e769380afc6e1c054d2cbab3718ea681b23c031a9cf2b22f18de347114"
         },
         {
           "path": "data/LICENSE.perceptron-tagger",
