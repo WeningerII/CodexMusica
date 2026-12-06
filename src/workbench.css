@@ -1076,8 +1076,8 @@ body.workbench {
   .session-open .workspace #workspace-sidebar {
     display: block !important;
     overflow-y: auto !important;
-    inset: 108px 0 0 !important;
-    height: calc(100dvh - 108px) !important;
+    inset: 56px 0 0 !important;
+    height: calc(100dvh - 56px) !important;
   }
   .session-open #sidebar-scroll {
     flex: none;
@@ -3103,6 +3103,45 @@ html.cm-lightbox-open body {
 @media (max-width: 340px) {
   .ui-recipe-bar [data-ui='session'] svg,
   .workbench #sidebar-recipe-preview .rp-copy svg {
+    display: none;
+  }
+}
+/* A landscape phone has width to spare and little height: the header is one
+   row (the brand, the pages, the tools) and Your recipe's bar is slimmer. */
+@media (max-width: 899px) and (max-height: 500px) {
+  .workbench .ui-header {
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: 56px;
+  }
+  .workbench .ui-header nav {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ui-scrolled .ui-header {
+    margin-top: -56px;
+  }
+  .ui-recipe-bar {
+    min-height: 52px;
+    padding-block: 2px;
+  }
+  .ui-recipe-bar [data-ui='session'] {
+    min-height: 44px;
+  }
+  .workbench #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
+    bottom: 52px;
+  }
+  .workbench.session-open:has(#workspace-sidebar #detail-view) .workspace #workspace-sidebar {
+    height: calc(100dvh - 56px) !important;
+  }
+  #assistant-slot {
+    top: 56px;
+  }
+}
+@media (max-width: 799px) and (max-height: 500px) {
+  .workbench .ui-brand-name {
     display: none;
   }
 }

@@ -1202,3 +1202,17 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     overflow: visible;
   }
 }
+/* A landscape phone scrolls the page as one, not two short columns. */
+@media (max-width: 899px) and (max-height: 500px) {
+  #surface-instrument {
+    overflow: auto;
+  }
+  .ip {
+    height: auto;
+    min-height: 100%;
+  }
+  .ip-cats,
+  .ip-list {
+    overflow: visible;
+  }
+}
