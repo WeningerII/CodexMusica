@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { access } from 'node:fs/promises';
+import { access, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -224,7 +224,7 @@ if (
       throw new Error('The checkout path cannot contain a comma for Docker bind mounts.');
     // Each lane gets its own container. Wait for all of them before cleanup
     // so one failure cannot interrupt the other checks or leak their state.
-    const checks = await Promise.allSettled([
+    const harness = Promise.allSettled([
       runTests(
         'harness',
         ['test_lyric_state.mjs', 'corpus_lines.mjs', 'rhyme_answer_fixture.mjs'],
@@ -236,6 +236,8 @@ if (
           '--env=LYRIC_DRAW_SONGS=/draw-songs',
         ]
       ),
+    ]);
+    const shortProbes = Promise.allSettled([
       runTests(
         'persistence',
         ['test_job_store.mjs', 'test_paid_budget.mjs'],
@@ -243,8 +245,19 @@ if (
         45_000
       ),
       checkRestart(),
-    ]);
-    const failures = checks.filter((result) => result.status === 'rejected');
+    ]).then(async (results) => {
+      const readyFile = process.env.IMAGE_SCAN_READY_FILE;
+      if (readyFile && results.every(({ status }) => status === 'fulfilled')) {
+        await writeFile(readyFile, '', { flag: 'wx' });
+      }
+      return results;
+    });
+    const results = await Promise.allSettled([harness, shortProbes]);
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected'
+        ? [result]
+        : result.value.filter(({ status }) => status === 'rejected')
+    );
     if (failures.length) throw new Error(failures.map(({ reason }) => reason.message).join('\n'));
     console.log(
       'Production lyrics image gate passed: real harness/worker/proposer/verification and durable restart.'

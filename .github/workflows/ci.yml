@@ -820,7 +820,7 @@ jobs:
       # exception must name one finding and be reviewed, never a blanket class.
       # The local image needs no registry credential and no extra permission.
       - name: Offline pipeline, restart recovery, reader qualification and image vulnerability gate
-        timeout-minutes: 16
+        timeout-minutes: 24
         env:
           TRIVY_VERSION: 0.76.1
           TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
@@ -829,6 +829,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p reader-image-evidence
+          export IMAGE_SCAN_READY_FILE="$RUNNER_TEMP/image-scan-ready"
+          rm -f "$IMAGE_SCAN_READY_FILE"
           # The offline probes and the scanner read the same immutable image.
           # Each supplies its own evidence and every exit status gates the job.
           timeout 8m node scripts/check_lyrics_image.mjs "$IMAGE_ID" "$TESTED_SHA" > "$RUNNER_TEMP/image-pipeline.log" 2>&1 &
@@ -839,6 +841,11 @@ jobs:
             /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
             --output /evidence/reader-qualification.json > "$RUNNER_TEMP/image-reader.log" 2>&1 &
           reader_pid=$!
+          # Trivy competes for CPU and disk during startup. Let the short,
+          # bounded persistence and restart probes finish before it starts.
+          while [ ! -e "$IMAGE_SCAN_READY_FILE" ] && kill -0 "$pipeline_pid" 2>/dev/null; do
+            sleep 1
+          done
           timeout --kill-after=10s 15m bash .github/scripts/check-lyrics-image-scan.sh > "$RUNNER_TEMP/image-scan.log" 2>&1 &
           scan_pid=$!
           failed=0
