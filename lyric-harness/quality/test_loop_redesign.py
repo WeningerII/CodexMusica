@@ -180,7 +180,10 @@ class _Bag:
                              f"condition (LYRIC_DRAW_SEED={CL.seed()})")
 
     def apart_pair(self):
-        a = self.take()
+        # A line whose end word has no rhyme or vowel key (#998) can be
+        # apart from nothing: start from one that has both.
+        a = self.take(lambda line: None not in (
+            CL.end_key(line, "rhyme"), CL.end_key(line, "assonance")))
         return a, self.take(lambda line: _apart(a, line))
 
 
