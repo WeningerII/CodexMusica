@@ -366,7 +366,7 @@ def _gate(tag, group=False):
                         if ') while fixing 1;' in q
                         or '] while fixing 1;' in q]) == 1
         return True
-    return _first(tag, itertools.islice(candidates(), 12), ok,
+    return _first(tag, itertools.islice(candidates(), 40), ok,
                   'a rhyme group with one line spelled like another')
 
 
@@ -550,8 +550,13 @@ def _ending_pairs(tag):
         start = before[-1] + 1 if before else 0
         bare = tuple(p.rstrip('012') for p in ph)
         return (bare[at:], bare[start:], bare, ph[at][-1] == '2')
-    words = sorted({d['word'] for d in CL.draw_words(3000, tag)
-                    if len(d['word']) >= 3})
+    # The words are the last words of 3,000 drawn sung lines, not
+    # `CL.draw_words`: that pool keeps only words with an end key, and a
+    # word whose last stressed vowel is a lighter one after its main stress
+    # (the 'lighter' kind) has none, so it would never be drawn.
+    words = sorted({d['last_word'] for d in CL.draw(3000, f"{tag}/lines")
+                    if d['last_word'] and len(d['last_word']) >= 3
+                    and d['last_word'] in cm})
     by_ending = collections.defaultdict(list)
     for w in words:
         by_ending[read(w)[0]].append(w)
