@@ -28,8 +28,119 @@ import { buildSurface, declarationsFor } from './gemini_agent.js';
 import { instructionsForTask } from './task_contract.js';
 import { toGeminiDeclarations } from './gemini_tools.js';
 import { draftFromText, normalizeDraftLines } from './lyric_text.js';
+import { anyReadingShares, dictionaryReadings, drawBatch, drawLines } from './corpus_lines.mjs';
+
+// The partner word the refused-word checks pair with is drawn by seed from the
+// song collection (the owner's rule, 1 Dec 2026: no typed writing in tests):
+// the last word of a sung line that the dictionary can read.
+const PARTNER = drawLines({ n: 1, tag: 'high-report/partner', keyed: true, letters: true }).lines[0]
+  .last_word;
 
 const HARNESS = new URL('../lyric-harness/', import.meta.url).pathname;
+
+// The lines and words the report tests send are drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests). A test
+// that needs a property of its words says which; a draw without it is passed
+// over, and each pass-over is printed. A pair is also passed over when the
+// screen finds codes on it other than the ones its test is about, and a draft
+// when the floor, which no group changes, already flags its lines.
+const HR = drawBatch({
+  apparatus: { n: 4, tag: 'high-report/apparatus', words: '3-7', plain: true, readable: true },
+  heads: { n: 400, tag: 'high-report/heads', words: '4-8', plain: true, readable: true },
+  paste: { n: 4, tag: 'high-report/paste', words: '3-8', plain: true, readable: true },
+  likeHeads: { n: 6, tag: 'high-report/like-heads', wordPairs: 'rhyme', likeSpelling: true },
+  likeEnds: {
+    n: 6,
+    tag: 'high-report/like-ends',
+    pairs: 'rhyme',
+    likeSpelling: true,
+    words: '4-8',
+    plain: true,
+  },
+  cleanHeads: {
+    n: 8,
+    tag: 'high-report/clean-heads',
+    wordPairs: 'rhyme',
+    unlikeSpelling: true,
+    spread: true,
+  },
+  rhymes: { n: 80, tag: 'high-report/rhymes', wordPairs: 'rhyme', spread: true },
+  rest: { n: 40, tag: 'high-report/rest', words: '3-6', plain: true, readable: true },
+  revise: {
+    n: 40,
+    tag: 'high-report/revise',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+});
+const HR_LINES = (key) => HR[key].lines.map((d) => d.line);
+const HR_PASSED = [];
+const passOver = (why) => {
+  HR_PASSED.push(why);
+  console.log(`high-report draw (seed ${HR.heads.seed}) passed over: ${why}`);
+};
+// Two drawn lines that begin on the same word, spelled the same.
+const SAME_HEADS = (() => {
+  const seen = new Map();
+  const out = [];
+  for (const line of HR_LINES('heads')) {
+    const head = line.split(' ')[0];
+    if (seen.has(head)) {
+      out.push([seen.get(head), line]);
+      seen.delete(head);
+      if (out.length === 2) break;
+    } else seen.set(head, line);
+  }
+  assert.equal(out.length, 2, `two pairs of drawn lines on one head word (seed ${HR.heads.seed})`);
+  return out;
+})();
+const WORD_RE = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
+const endWordOf = (line) => line.match(WORD_RE).at(-1).toLowerCase();
+// Each word's dictionary readings, from the staged dictionary.
+const READINGS = (() => {
+  const want = new Set([
+    ...HR.rhymes.word_pairs.flat(),
+    ...HR.likeEnds.pairs.flat().map(endWordOf),
+  ]);
+  const out = new Map();
+  const text = readFileSync(new URL('cmudict.dict', `file://${HARNESS}`), 'utf8');
+  for (const row of text.split('\n')) {
+    const [head, ...phones] = row.split(' ');
+    const word = head?.replace(/\(\d+\)$/, '');
+    if (!want.has(word)) continue;
+    if (!out.has(word)) out.set(word, []);
+    out.get(word).push(phones);
+  }
+  return out;
+})();
+// A rhyme pair whose words each have one reading, ending on a stressed
+// vowel that is not r-coloured (open) or on a consonant (closed).
+const rhymePairEnding = (open) =>
+  HR.rhymes.word_pairs.find((pair) =>
+    pair.every((w) => {
+      const r = READINGS.get(w);
+      if (r?.length !== 1) return false;
+      const last = r[0].at(-1);
+      return open ? /^(?!ER)[A-Z]+[12]$/.test(last) : !/\d$/.test(last);
+    })
+  );
+// A masculine rhyme pair, the last syllable stressed in both words (each
+// with one reading): two one-syllable words, or (`mono` false) a pair with a
+// longer word in it.
+const masculinePair = (mono) =>
+  HR.rhymes.word_pairs.find((pair) => {
+    const readings = pair.map((w) => READINGS.get(w));
+    if (!readings.every((r) => r?.length === 1)) return false;
+    const vowels = readings.map((r) => r[0].filter((ph) => /\d$/.test(ph)));
+    if (!vowels.every((v) => v.at(-1).endsWith('1'))) return false;
+    return mono ? vowels.every((v) => v.length === 1) : vowels.some((v) => v.length > 1);
+  });
+const rimeOfPhones = (phones) => {
+  const at = phones.findLastIndex((ph) => /[12]$/.test(ph));
+  return phones.slice(Math.max(at, 0)).join(' ').replace(/[12]/g, '1');
+};
 
 async function connect(options) {
   const server = buildServer(options);
@@ -142,12 +253,8 @@ test('real MCP preserves draft coordinates and uses the placed-return judge', as
   const { server, client } = await connect({ task: { domain: 'lyrics' } });
   const call = caller(client);
   try {
-    const lines = [
-      '#1 with a bullet and a song',
-      'The day is long',
-      '[Chorus] we sing along',
-      '--- and the morning too',
-    ];
+    const [A0, A1, A2, A3] = HR_LINES('apparatus');
+    const lines = [`#1 ${A0}`, A1, `[Chorus] ${A2}`, `--- ${A3}`];
     const checked = await call('lyric_check', {
       lines,
       groups: '1,4',
@@ -169,17 +276,13 @@ test('real MCP preserves draft coordinates and uses the placed-return judge', as
     // the reading that counted [Verse] marks as sung lines.
     const recovered = await call('lyric_recover', { lines, placements: 'head' });
     assert.match(recovered.report, /total_lines\s+\[counted\] 1/);
-    assert.deepEqual(recovered.lines, ['The day is long']);
+    assert.deepEqual(recovered.lines, [A1]);
     assert.deepEqual(
       recovered.set_aside.map((row) => row.row),
       [1, 3, 4]
     );
     const placed = await call('lyric_check', {
-      lines: [
-        'The basket rests beside the open gate',
-        'A farmer waits beneath the fading light',
-        'The children bring their apples home at night',
-      ],
+      lines: [SAME_HEADS[0][0], HR_LINES('rest')[0], SAME_HEADS[0][1]],
       groups: '1,2',
       relation: 'class:ASSONANCE',
       returns: '1.head,3.head',
@@ -373,7 +476,7 @@ test('published lyric text carries no ticket, date, doctrine number or stale cla
   // Claims the audit found false, each stated in the words it was published in.
   for (const stale of [
     /77[- ]schema|named schemas: \d+/, // a count the registry moved past
-    /class:CONSONANCE at once|also assonance and consonance;/, // false for sky/fly
+    /class:CONSONANCE at once|also assonance and consonance;/, // false for an open-syllable rhyme
     /Ask lyric_types for the vocabulary/, // lyric_types lists none
     /client's request timeout|60 s client|398 s|10k characters/, // stale timings
     /re-derives which questions arise/, // a moved budget is refused
@@ -483,14 +586,18 @@ test('lyric_types names an ordinary rhyme at the line end, and the position is d
   const { server, client } = await connect({ task: { domain: 'lyrics' } });
   const call = caller(client);
   try {
-    const heart = await call('lyric_types', { word_a: 'heart', word_b: 'start' });
-    assert.match(heart.report, /NAMES: .*masculine rhyme/);
-    assert.doesNotMatch(heart.report, /NAMES: UNNAMED/);
-    const love = await call('lyric_types', { word_a: 'love', word_b: 'above' });
-    assert.doesNotMatch(love.report, /NAMES: UNNAMED/);
+    // Two drawn masculine rhyme pairs: two one-syllable words, and a pair
+    // with a longer word stressed on its last syllable.
+    const [monoA, monoB] = masculinePair(true) ?? assert.fail(`seed ${HR.rhymes.seed}`);
+    const [longA, longB] = masculinePair(false) ?? assert.fail(`seed ${HR.rhymes.seed}`);
+    const mono = await call('lyric_types', { word_a: monoA, word_b: monoB });
+    assert.match(mono.report, /NAMES: .*masculine rhyme/);
+    assert.doesNotMatch(mono.report, /NAMES: UNNAMED/);
+    const longer = await call('lyric_types', { word_a: longA, word_b: longB });
+    assert.doesNotMatch(longer.report, /NAMES: UNNAMED/);
     const internal = await call('lyric_types', {
-      word_a: 'heart',
-      word_b: 'start',
+      word_a: monoA,
+      word_b: monoB,
       position: 'internal',
     });
     assert.match(internal.report, /position: internal \(DECLARED/);
@@ -505,16 +612,10 @@ test('recover numbers its mandate over sung lines, and every refusal carries its
   const { server, client } = await connect({ task: { domain: 'lyrics' } });
   const call = caller(client);
   try {
-    const paste = [
-      '[Verse]',
-      'You light the morning sky',
-      'you make my spirit fly',
-      'I give you all my heart',
-      'we never drift apart',
-      '[Chorus]',
-      'Your love is warm and true',
-      "there's nothing I won't do",
-    ];
+    // Lines 1 and 2 begin on the same word, a head repeat the recovery
+    // refuses to number as a placed return.
+    const [P0, P1, P2, P3] = HR_LINES('paste');
+    const paste = ['[Verse]', ...SAME_HEADS[1], P0, P1, '[Chorus]', P2, P3];
     const rec = await call('lyric_recover', { lines: paste });
     assert.match(rec.report, /total_lines\s+\[counted\] 6/, 'the markers are not lines');
     assert.match(rec.report, /sections\s+\[declared\] Verse\(4\), Chorus\(2\)/);
@@ -535,7 +636,7 @@ test('recover numbers its mandate over sung lines, and every refusal carries its
     for (const refusal of rec.refusals)
       assert.ok(refusal.why.length > 20, `${refusal.coordinate} carries its reason`);
     const placed = rec.refusals.find((r) => r.coordinate === 'repeats_at_a_placement');
-    assert.ok(placed, 'the You/you head repeat is refused');
+    assert.ok(placed, 'the head repeat of lines 1 and 2 is refused');
     assert.match(placed.why, /A placed return IS spellable/);
     assert.match(placed.why, /1\.head~2\.head/);
     // The mandate grades the lines it names when the lines ride with it.
@@ -561,9 +662,63 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
   const { server, client } = await connect({ task: { domain: 'lyrics' } });
   const call = caller(client);
   try {
-    // The group binds the FIRST words: charge Night/Light, not town/room.
+    // Each pair is a drawn word pair before two drawn lines, or a drawn line
+    // pair, chosen as the header above says.
+    const rest = HR_LINES('rest');
+    let restAt = 0;
+    const codesOf = async (a, b) => {
+      const screened = await call('lyric_screen', { words: [a, b] });
+      const hit = screened.pairs.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+      return hit ? [...hit.codes].sort() : null;
+    };
+    // The lines' own floor flags, which no group changes, read off the floor
+    // itself before any check runs.
+    const flagsAlone = (lines) =>
+      JSON.parse(
+        execFileSync(
+          'python3',
+          [
+            '-B',
+            '-c',
+            'import sys, json; sys.path.insert(0, "."); from quality.floor import SlopFloor; ' +
+              'print(json.dumps(sorted({f.code for f in SlopFloor().check(json.loads(sys.argv[1])) ' +
+              'if f.severity == "flag"})))',
+            JSON.stringify(lines),
+          ],
+          { cwd: HARNESS, encoding: 'utf8' }
+        )
+      );
+    const choose = async (label, candidates, wantCodes, linesOf) => {
+      for (const [a, b] of candidates) {
+        const codes = await codesOf(a, b);
+        if (JSON.stringify(codes) !== JSON.stringify(wantCodes)) {
+          passOver(`${label} ${a}/${b}: the screen finds ${JSON.stringify(codes)}`);
+          continue;
+        }
+        const lines = linesOf(a, b);
+        const flags = flagsAlone(lines);
+        if (flags.length) {
+          passOver(`${label} ${a}/${b}: its lines carry the floor flags ${flags.join('+')}`);
+          continue;
+        }
+        return { a, b, lines };
+      }
+      return assert.fail(`${label}: no drawn pair qualified; passed over ${HR_PASSED.join('; ')}`);
+    };
+    const beforeLines = (a, b) => {
+      restAt += 2;
+      return [`${a} ${rest[restAt - 2]}`, `${b} ${rest[restAt - 1]}`];
+    };
+    // Heads spelled alike from the rime on: the same-spelled-ending ban.
+    const like = await choose(
+      'like-spelled heads',
+      HR.likeHeads.word_pairs,
+      ['HOMEOTELEUTON'],
+      beforeLines
+    );
+    // The group binds the FIRST words: charge the heads, not the ends.
     const placed = await call('lyric_check', {
-      lines: ['Night falls on the quiet town', 'Light fills the empty room'],
+      lines: like.lines,
       groups: '1.head,2.head',
     });
     assert.equal(placed.exit_code, 3, 'a standing writing flag is exit 3 on a check');
@@ -575,8 +730,8 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
     assert.deepEqual(
       placed.banned[0].binding.map(({ word, place }) => [word, place]),
       [
-        ['Night', '1.head'],
-        ['Light', '2.head'],
+        [like.a, '1.head'],
+        [like.b, '2.head'],
       ]
     );
     assert.deepEqual(
@@ -584,8 +739,20 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
       [['HOMEOTELEUTON', [1, 2]]]
     );
     // Declaring a rhyme structure must not hide a ban on its actual bound words.
+    // A structure reads a pair only when each end word has one reading.
+    const oneReading = HR.likeEnds.pairs
+      .map(([x, y]) => [endWordOf(x), endWordOf(y)])
+      .filter((pair) => {
+        const count = (w) => READINGS.get(w)?.length ?? 0;
+        const other = pair.filter((w) => count(w) !== 1);
+        for (const w of other) passOver(`like-spelled ends: ${w} has ${count(w)} readings`);
+        return !other.length;
+      });
+    const ends = await choose('like-spelled ends', oneReading, ['HOMEOTELEUTON'], (a, b) =>
+      HR.likeEnds.pairs.find(([x, y]) => endWordOf(x) === a && endWordOf(y) === b)
+    );
     const structured = await call('lyric_check', {
-      lines: ['The harbour closes for the night', 'A window holds the last of light'],
+      lines: ends.lines,
       groups: '1,2',
       structures: 'A:perfect-rhyme',
     });
@@ -597,8 +764,8 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
       [['HOMEOTELEUTON', [1, 2]]]
     );
     assert.deepEqual(
-      structured.banned[0].binding.map(({ word }) => word),
-      ['night', 'light']
+      structured.banned[0].binding.map(({ word }) => word.toLowerCase()),
+      [ends.a, ends.b]
     );
     assert.deepEqual(
       structured.findings.filter((f) => f.severity === 'flag').map((f) => [f.code, f.locations]),
@@ -606,8 +773,10 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
     );
     assert.ok(!Object.hasOwn(structured, 'ban_not_asked'));
     assert.ok(!Object.hasOwn(structured, 'banned_pairs_reason'));
+    // Heads that rhyme, spelled unlike: no ban.
+    const unlike = await choose('rhyming heads', HR.cleanHeads.word_pairs, [], beforeLines);
     const clean = await call('lyric_check', {
-      lines: ['Chair rests in the quiet town', 'Spare blankets fill the empty room'],
+      lines: unlike.lines,
       groups: '1.head,2.head',
     });
     assert.equal(clean.exit_code, 0);
@@ -619,24 +788,29 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
       []
     );
     const relation = await call('lyric_check', {
-      lines: ['Night falls on the quiet town', 'Light fills the empty room'],
+      lines: like.lines,
       groups: '1,2',
       relation: 'type:no-such-name',
     });
     assert.equal(relation.exit_code, 2);
     assert.match(relation.report, /masculine rhyme/, 'the refusal lists the type names');
     const structure = await call('lyric_check', {
-      lines: ['Night falls on the quiet town', 'Light fills the empty room'],
+      lines: like.lines,
       groups: '1,2',
       structures: 'A:no-such-row',
     });
     assert.equal(structure.exit_code, 2);
     assert.match(structure.report, /kalevala-alliteration/, 'the refusal lists the catalog');
-    // D9's own example: an open-syllable perfect rhyme is not consonance.
-    const screen = await call('lyric_screen', { words: ['sky', 'fly', 'heart', 'start'] });
+    // D9's own example: an open-syllable perfect rhyme is not consonance; a
+    // closed one is. Two drawn rhyme pairs, each word with one dictionary
+    // reading, one pair ending on a vowel and one on a consonant.
+    const open = rhymePairEnding(true);
+    const closed = rhymePairEnding(false);
+    assert.ok(open && closed, `an open and a closed drawn rhyme pair (seed ${HR.rhymes.seed})`);
+    const screen = await call('lyric_screen', { words: [...open, ...closed] });
     const pair = (a, b) => screen.pairs.find((p) => p.a === a && p.b === b);
-    assert.ok(!pair('sky', 'fly').coarse_relations.includes('CONSONANCE'));
-    assert.ok(pair('heart', 'start').coarse_relations.includes('CONSONANCE'));
+    assert.ok(!pair(...open).coarse_relations.includes('CONSONANCE'), open.join('/'));
+    assert.ok(pair(...closed).coarse_relations.includes('CONSONANCE'), closed.join('/'));
   } finally {
     _workerInternals.kill();
     await client.close();
@@ -647,7 +821,9 @@ test('writing bans follow bound words, a clean pair passes, and unknown names li
 test('lyric_revise: a pasted run refuses plan declarations, a long answer, and follows its own notes', async () => {
   const { server, client } = await connect({ task: { domain: 'lyrics' } });
   const raw = (args) => client.callTool({ name: 'lyric_revise', arguments: args });
-  // This interface fixture uses one violated pair: tonight/sea do not rhyme.
+  // This interface fixture uses one violated pair: the ends of two drawn
+  // lines that do not rhyme (their phones differ from the last stressed vowel
+  // on), with two drawn answers that do not rhyme with the first line either.
   // The former four-line AAAA fixture exercised three violating members and
   // required nearly 60 seconds of worker CPU on a slower CI runner. The
   // approved two-line fixture gives the unchanged SDK deadline margin while
@@ -656,11 +832,30 @@ test('lyric_revise: a pasted run refuses plan declarations, a long answer, and f
   // measurements and coverage tradeoff are preserved in the diagnostic receipt
   // linked from docs/revise-interface-fixture-2026-10-14.md.
   // backtrack: 0 keeps the rejected answer from becoming a group question.
-  const draft_text = 'I walked along the road tonight\nThe stars were cold above the sea';
+  const pool = HR.revise.lines;
+  // Every reading of each drawn end word: a line unlike the first rhymes with
+  // it under none of them.
+  const read = dictionaryReadings(pool.map((d) => d.last_word));
+  const [lead, ...others] = pool;
+  const rhymesLead = (d) =>
+    anyReadingShares(read, d.last_word, lead.last_word, (p) => rimeOfPhones(p.split(' ')), {
+      [d.last_word]: d.last_phones,
+      [lead.last_word]: lead.last_phones,
+    });
+  const unlikeFirst = others.filter((d) => !rhymesLead(d));
+  for (const d of others)
+    if (rhymesLead(d)) passOver(`revise: ${d.last_word} rhymes with ${lead.last_word}`);
+  assert.ok(unlikeFirst.length >= 3, `three drawn lines unlike the first (seed ${HR.revise.seed})`);
+  const [secondLine, answer1, answer2] = unlikeFirst.map((d) => d.line);
+  const draft_text = `${lead.line}\n${secondLine}`;
   try {
     // Declarations that only shape a plan used to be accepted, stored and
     // never read on a pasted song's run.
-    for (const extra of [{ title: 'Road Tonight' }, { lines: 12 }, { melody: 'not json' }]) {
+    for (const extra of [
+      { title: HR_LINES('rest').at(-1) },
+      { lines: 12 },
+      { melody: 'not json' },
+    ]) {
       const refused = await raw({ draft_text, scheme: 'AA', ...extra });
       assert.ok(refused.isError, JSON.stringify(extra));
       assert.match(refused.content[0].text, /applies only to a seeded run/);
@@ -725,7 +920,7 @@ test('lyric_revise: a pasted run refuses plan declarations, a long answer, and f
     assert.match(tooWide.content[0].text, /ANSWER_TOO_LONG/);
     assert.match(tooWide.content[0].text, /at most 800 bytes as UTF-8/);
     // State continuation must suspend again, leaving a real note to follow.
-    const next = await raw({ state: v1.state, answer: 'The stars were cold and so were we 0' });
+    const next = await raw({ state: v1.state, answer: answer1 });
     assert.ok(!next.isError, next.content[0].text);
     const v2 = verdictIn(next);
     assert.equal(v2.exit_code, 4, 'the state continuation leaves a note to follow');
@@ -739,7 +934,7 @@ test('lyric_revise: a pasted run refuses plan declarations, a long answer, and f
     const followed = await raw({
       run_id: v2.run_id,
       run_revision: v2.run_revision,
-      answer: 'The stars were cold and so were we again',
+      answer: answer2,
     });
     assert.ok(!followed.isError, followed.content[0].text);
     const v3 = verdictIn(followed);
@@ -865,7 +1060,7 @@ test('the word tools take a word that begins with an apostrophe and read its own
   assert.match(textOf(screened), /'til ~ until/);
   // What stays refused, and the refusal says what a word may be.
   for (const word of ["'", "''em", "'-em", '-em', "'em--hem", "'9"]) {
-    const r = await call('lyric_types', { word_a: word, word_b: 'coat' });
+    const r = await call('lyric_types', { word_a: word, word_b: PARTNER });
     assert.equal(r.isError, true, word);
     assert.ok(
       textOf(r).includes(

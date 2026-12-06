@@ -124,6 +124,8 @@
 // malformed, combined with --only, or deals this shard no class.
 // Each class's temp copy is removed once its verdict is recorded (--keep
 // leaves them all in the OS temp dir, codex-fault-*, for inspection).
+// --verbose prints everything each gate prints. Without it, a gate that does not
+// catch its defect has its last 40 lines printed under its row; a caught row adds nothing.
 
 'use strict';
 const crypto = require('crypto');
@@ -353,9 +355,32 @@ function record(cls, res, expect) {
   results.push({ cls, caught, code, reason: tag.trim() });
   const num = CLASS.length > 1 ? `${CLASS[0]}, ` : '';
   process.stderr.write(`  ${tag}  ${cls}  (${num}exit ${code})\n`);
+  // A row that is not a catch shows why, under it: the record keeps only the
+  // verdict, so without this a CI log cannot tell a gate that missed the defect
+  // from one that stopped on something else. --verbose has printed it all already.
+  if (!caught && !VERBOSE) process.stderr.write(tailOf(out));
   CLASS = null;
   dropEnvs(); // every class records once, after its last gate run
 }
+
+// The last TAIL_LINES lines a gate printed, indented under its row. Each line is
+// cut at TAIL_WIDTH characters, so one long line cannot flood the log.
+const TAIL_LINES = 40;
+const TAIL_WIDTH = 300;
+function tailOf(out) {
+  const lines = String(out || '')
+    .replace(/\s+$/, '')
+    .split('\n');
+  if (lines.length === 1 && !lines[0]) return '      (the gate printed nothing)\n';
+  const shown = lines.slice(-TAIL_LINES);
+  const head =
+    shown.length < lines.length
+      ? `      the last ${shown.length} of ${lines.length} lines the gate printed:\n`
+      : '      what the gate printed:\n';
+  const cut = (l) => (l.length > TAIL_WIDTH ? l.slice(0, TAIL_WIDTH) + ' …' : l);
+  return head + shown.map((l) => `      | ${cut(l)}\n`).join('');
+}
+
 // A class that could not plant its defect for a reason found at run time (not
 // a plant site that moved: plantIn stops the run for that). A failure row of
 // its own, named by `reason`, and the run goes on to the next class.
@@ -2253,10 +2278,16 @@ if (want('20', 'unfittable-header')) {
   // the two measured-defect messages count, so a missing browser is reported as
   // WRONG-REASON instead of masquerading as detection.
   //
-  // These two phrases are a CONTRACT with check_mobile_layout.js. It reports the
-  // viewport measurement before it touches the page, precisely so a layout this
-  // broken — which also stops Playwright clicking through it — still fails on the
-  // measurement rather than on a click timeout. Keep them in step.
+  // These two phrases are a CONTRACT with check_mobile_layout.js. Keep them in step.
+  // Today only "off-screen" catches this defect: section C of the gate finds the
+  // rightmost section tabs off screen at the four phone widths. The viewport check
+  // the gate makes before any click does not fire for it, and section C runs only
+  // after the starter recipe has loaded and, below 900px, after the session tap.
+  // So a step that throws at the first phone width before section C has run, or
+  // a starter recipe that will not load at any phone width, still reads as
+  // WRONG-REASON (the gate's last lines, printed under the row, say which). A step
+  // that throws later does not, because the gate prints the failures it has
+  // already measured before the error that stopped it.
   // 600 s, not the default 300: the gate drives 8 viewports through a real
   // browser and its CLEAN run measured 2m59s locally (2026-10-27), so on a
   // loaded CI runner it went over 300 s and reported TIMEOUT on main and on

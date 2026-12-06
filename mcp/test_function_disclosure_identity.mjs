@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { test as nativeTest } from 'node:test';
 import { recordCreation, creationRefusal } from './lyric_workflow.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
+import { drawBatch } from './corpus_lines.mjs';
 const groupedTests = groupRegistry.createRegistrar(
   nativeTest,
   'mcp/test_function_disclosure_identity.mjs'
@@ -12,6 +13,25 @@ const groupedTests = groupRegistry.createRegistrar(
 const test = groupedTests.test;
 
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// The filler line, the two-line drafts and the screened word pairs are drawn by
+// seed from the song collection (the owner's rule, 1 Dec 2026: no typed
+// writing in tests). Nothing here reads what the words are: the steps read
+// the plan's receipts and the gate's answers.
+const DRAWN = drawBatch({
+  filler: {
+    n: 1,
+    tag: 'function-disclosure/filler',
+    letters: true,
+    words: '5-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+  draft: { n: 2, tag: 'function-disclosure/draft', words: '2-6', plain: true },
+  pairs: { n: 2, tag: 'function-disclosure/screen', wordPairs: 'rhyme' },
+});
+const DRAFT = DRAWN.draft.lines.map((d) => d.line);
+const [RECORDED_WORDS, SCREEN_WORDS] = DRAWN.pairs.word_pairs;
 // A FILLER LINE AS LONG AS THE PLAN'S DEEPEST TIE (2026-11-23, with the
 // owner's ruling that a tie inside a line may sit at any word up to the
 // longest sung line, 22 words). ~~Seven words on every line~~ was a filler
@@ -24,9 +44,9 @@ const hash = (value) => createHash('sha256').update(JSON.stringify(value)).diges
 // would read as a finding of their own. The line has at least k + 1 words when the
 // plan ties word k, as `dummy_draft` does in quality/test_plan.py, so that
 // word is an inner word as the plan says; the extra words repeat the line's
-// own words, and it still ends on 'rain'. Every line is the same line, so a
-// return stays word for word.
-const FILLER = 'I hold your hand beside the rain'.split(' ');
+// own words, and it still ends on its own last word. Every line is the same
+// line, so a return stays word for word.
+const FILLER = DRAWN.filler.lines[0].line.split(' ');
 function fillerDraft(plan) {
   let deepest = 0;
   for (const group of String(plan.groups ?? '').split(';'))
@@ -41,7 +61,7 @@ function fillerDraft(plan) {
 const functions = [' Pre-Chorus ', 'chorus', ' Pre-Chorus '];
 // The word-check follows the plan, and its receipt is recorded for that plan.
 const screened = (task) =>
-  recordCreation(task, 'lyric_screen', { words: ['light', 'night'] }, { exit_code: 0 });
+  recordCreation(task, 'lyric_screen', { words: [...RECORDED_WORDS] }, { exit_code: 0 });
 function fixture() {
   const task = { domain: 'lyrics', phase: 'create' };
   const request = {
@@ -84,7 +104,7 @@ test('stored request and carry-forward retain raw bytes, order and duplicates', 
   recordCreation(task, 'lyric_plan', request, receipt);
   screened(task);
   assert.deepEqual(task.workflow.plan.request.functions, functions);
-  const args = { draft: ['A light', 'The night'] };
+  const args = { draft: [...DRAFT] };
   assert.equal(creationRefusal(task, 'lyric_grade', args), null);
   assert.equal(args.functions, ' Pre-Chorus ,chorus, Pre-Chorus ');
   assert.deepEqual(receipt.plan.request.functions, functions);
@@ -94,7 +114,7 @@ test('baseline argument comparison trims and sorts but does not equate aliases o
   const { task, request, receipt } = fixture();
   recordCreation(task, 'lyric_plan', request, receipt);
   screened(task);
-  const draft = ['A light', 'The night'];
+  const draft = [...DRAFT];
   assert.equal(
     creationRefusal(task, 'lyric_grade', {
       draft,
@@ -320,7 +340,7 @@ test(
     recordCreation(task, 'lyric_plan', args, planned);
     assert.equal(task.workflow.plan.sha256, planned.plan_sha256);
     // The word-check follows the plan, and its receipt is recorded for it.
-    const screenArgs = { words: ['rain', 'train'] };
+    const screenArgs = { words: [...SCREEN_WORDS] };
     recordCreation(task, 'lyric_screen', screenArgs, await call('lyric_screen', screenArgs));
     assert.equal(task.workflow.screen?.plan_sha256, planned.plan_sha256);
     // `draw` is the sweep's statement, which the gate wrote into the plan
@@ -396,7 +416,7 @@ test(
     );
     recordCreation(task, 'lyric_plan', args, planned);
     assert(task.workflow.plan);
-    recordCreation(task, 'lyric_screen', { words: ['rain', 'train'] }, { exit_code: 0 });
+    recordCreation(task, 'lyric_screen', { words: [...SCREEN_WORDS] }, { exit_code: 0 });
     assert.equal(task.workflow.screen?.plan_sha256, planned.plan_sha256);
     const tampered = structuredClone(planned);
     tampered.plan.request.wants = ['sections.bridge>=4'];
