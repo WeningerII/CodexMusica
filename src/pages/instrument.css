@@ -999,25 +999,33 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
 }
 @container discovery (max-width: 1180px) {
   .ip.is-previewing #instrument-body {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
     /* The list's box holds all of it (not one screen), so the Rows jump bar
        can stick for the whole scroll. */
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto;
     overflow: auto;
     align-content: start;
   }
+  /* Folded, the categories are Filter on the list's row, and open as a
+     panel over the list just under it. */
   .ip.is-previewing .ip-cats-toggle {
     display: inline-flex;
-    justify-self: start;
-    margin: 12px 20px 0;
   }
   .ip.is-previewing .ip-cats {
+    position: absolute;
+    top: var(--ip-cats-top, 64px);
+    inset-inline: 16px;
+    z-index: 6;
     display: none;
-    overflow: visible;
-    margin: 8px 20px 0;
-    padding: 8px 12px;
-    border: 1px solid var(--cm-border-subtle);
+    max-height: min(70vh, 560px);
+    overflow: auto;
+    padding: 12px 20px 16px;
+    border: 1px solid var(--cm-border);
     border-radius: var(--cm-radius-lg);
+    background: var(--cm-surface);
+    box-shadow: var(--cm-shadow-3);
+    transform-origin: top;
   }
   .ip.is-previewing #instrument-body.ip-cats-open .ip-cats {
     display: block;
@@ -1038,21 +1046,29 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
    list they left it a column too narrow for its names. */
 @container discovery (max-width: 760px) {
   .ip #instrument-body {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto;
     overflow: auto;
     align-content: start;
   }
   .ip .ip-cats-toggle {
     display: inline-flex;
-    justify-self: start;
   }
   .ip .ip-cats {
+    position: absolute;
+    top: var(--ip-cats-top, 64px);
+    inset-inline: 12px;
+    z-index: 6;
     display: none;
-    overflow: visible;
-    padding: 8px 12px;
-    border: 1px solid var(--cm-border-subtle);
+    max-height: min(70vh, 560px);
+    overflow: auto;
+    padding: 12px 16px 16px;
+    border: 1px solid var(--cm-border);
     border-radius: var(--cm-radius-lg);
+    background: var(--cm-surface);
+    box-shadow: var(--cm-shadow-3);
+    transform-origin: top;
   }
   .ip #instrument-body.ip-cats-open .ip-cats {
     display: block;
@@ -1060,6 +1076,9 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   .ip .ip-cat-list {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+  .ip .ip-cat {
+    border: 1px solid var(--cm-border-subtle);
   }
   .ip .ip-list {
     min-height: auto;
@@ -1092,12 +1111,6 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   }
   .ip.is-previewing .ip-inspector {
     display: flex;
-  }
-  .ip-cats-toggle {
-    margin: 10px 12px 0;
-  }
-  .ip-cats {
-    margin: 8px 12px 0;
   }
   .ip-list {
     padding: 10px 12px 24px;
