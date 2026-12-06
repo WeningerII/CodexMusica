@@ -64,23 +64,30 @@ class HighReportTests(unittest.TestCase):
         self.assertGreaterEqual(int(re.search(r"const MAX_LINES = (\d+)", source)[1]), top)
 
     def test_space_form_declarations_have_the_same_public_result(self):
+        # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+        # their sample files). The last two cases name a draft file; it is
+        # the drawn bar-grid song (`quality/fixtures/drawn_blueprints.py`),
+        # written to a scratch directory for the length of the test.
+        from quality.fixtures import drawn_blueprints as DB
         tag = f"{TAG}/space_form"
         pair = CL.draw_word_pairs(1, tag, "rhyme")[0]
         phrase = CL.lines(1, tag, CL.filter_from(words="3-6", letters=True,
                                                   is_readable=True))[0]
-        cases = [
-            ("types", pair[0], "--", pair[1], "--lang", "eng"),
-            ("cynghanedd", phrase, "--lang", "eng"),
-            ("brief", "quality/fixtures/song.txt", "--groups=1,2", "--blueprint", "/missing-blueprint.json"),
-            ("finish", "quality/fixtures/song.txt", "--seed=21", "--relation", "not-a-relation"),
-        ]
-        for args in cases:
-            with self.subTest(command=args[0]):
-                spaced, _ = run_cli(*args)
-                joined, _ = run_cli(*args[:-2], args[-2] + "=" + args[-1])
-                self.assertEqual((spaced.returncode, spaced.stdout, spaced.stderr),
-                                 (joined.returncode, joined.stdout, joined.stderr),
-                                 replay("space_form"))
+        with tempfile.TemporaryDirectory() as tmp:
+            _blueprint, draft = DB.write(DB.song(), tmp, "song")
+            cases = [
+                ("types", pair[0], "--", pair[1], "--lang", "eng"),
+                ("cynghanedd", phrase, "--lang", "eng"),
+                ("brief", draft, "--groups=1,2", "--blueprint", "/missing-blueprint.json"),
+                ("finish", draft, "--seed=21", "--relation", "not-a-relation"),
+            ]
+            for args in cases:
+                with self.subTest(args=args):
+                    spaced, _ = run_cli(*args)
+                    joined, _ = run_cli(*args[:-2], args[-2] + "=" + args[-1])
+                    self.assertEqual((spaced.returncode, spaced.stdout, spaced.stderr),
+                                     (joined.returncode, joined.stdout, joined.stderr),
+                                     replay("space_form"))
         result, _ = run_cli("types", pair[0], "--", pair[1], "--lang")
         self.assertEqual(result.returncode, 2)
         self.assertIn("requires a value", result.stdout)
