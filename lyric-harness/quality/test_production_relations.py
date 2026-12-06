@@ -6,6 +6,7 @@ import sys
 import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from quality import relations as R, rhyme_types as RT, figures
+from quality import schema_witnesses as SW
 from quality.phonology import get, MERGED
 from quality.phonology.eng import English
 from quality.phonology.ltc import MiddleChinese
@@ -211,7 +212,7 @@ class ProductionRelations(unittest.TestCase):
             self.assertFalse(pair('analysed rhyme', bad))
         st = R.build_stream(good, get('eng'), stanzas=[0,0,1,1])
         self.assertFalse(R.line_pairs_for(R.REGISTRY['analysed rhyme'], st))
-        self.assertNotIn('analysed rhyme', R.DRAWABLE_EXHIBITS)
+        self.assertNotIn('analysed rhyme', SW.DRAWABLE_EXHIBITS)
         self.assertIsInstance(R.pair_satisfies(R.REGISTRY['analysed rhyme'],
             stream(good), (0,-1), (1,-1)), R.Refusal)
         self.assertTrue(pair('blues AAB stanza',

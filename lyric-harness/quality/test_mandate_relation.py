@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 ".."))
 
 from quality import rhyme_types as RT                       # noqa: E402
+from quality import schema_witnesses as SW                  # noqa: E402
 from quality.schemes import mandate, Mandate, NoMandate      # noqa: E402
 from quality.revise import Reviser                           # noqa: E402
 import lyric_harness as LH                                   # noqa: E402
@@ -749,7 +750,7 @@ def test_identity_is_the_schemas_own_ruling():
 
 def test_the_drawable_pool_holds_through_the_grade_route():
     """§10 — THE M-148 GATE. The certified draw pool and the mandate judge
-    must agree: every name in `relations.DRAWABLE_EXHIBITS` accepts an answer
+    must agree: every name in `schema_witnesses.DRAWABLE_EXHIBITS` accepts an answer
     THROUGH THE GRADE ROUTE — `Reviser.grade` on a mandate declaring the
     schema — never only through the `realise()` stream the certificate was
     issued on. M-148's finding is that the two routes disagreed and nothing
@@ -779,11 +780,11 @@ def test_the_drawable_pool_holds_through_the_grade_route():
     from quality import relations as RL
     rv = Reviser()
     # The planner draws no schema now; the exhibit table
-    # (`relations.DRAWABLE_EXHIBITS`) is the certified set, each exhibit
+    # (`schema_witnesses.DRAWABLE_EXHIBITS`) is the certified set, each exhibit
     # judged through `Reviser.grade` on a mandate declaring the schema.
     bad = []
-    for name in sorted(RL.DRAWABLE_EXHIBITS):
-        a, b, sa, sb = RL.DRAWABLE_EXHIBITS[name][0]
+    for name in sorted(SW.DRAWABLE_EXHIBITS):
+        a, b, sa, sb = SW.DRAWABLE_EXHIBITS[name][0]
         g = rv.grade([a, b], mandate([[sa, sb]], n_lines=2,
                      default_relation=f"schema:{name}"))
         if g["violations"] or g["refusals"]:
@@ -1026,13 +1027,13 @@ def test_the_default_door_reads_normative():
           "is live and not vacuous",
           "homoioteleuton" in bad and len(bad) >= 3, f"{sorted(bad)}")
     check("...and none of them has a certified exhibit row",
-          not (set(bad) & set(RL.DRAWABLE_EXHIBITS)))
+          not (set(bad) & set(SW.DRAWABLE_EXHIBITS)))
 
 
 def test_every_drawable_schema_answers_its_own_example():
     """§13 — the M-245 gate: every drawable name SATISFIES the pair its
     definition names and VIOLATES a pair its definition excludes, through
-    the grade route (`relations.DRAWABLE_EXHIBITS`).
+    the grade route (`schema_witnesses.DRAWABLE_EXHIBITS`).
 
     THE DEFECT THIS PINS, 2026-09-05. A connector user's seed-33 song drew
     `semirhyme` on lines 8 and 10 and the grade flagged drum~stomach; so did
@@ -1048,6 +1049,8 @@ def test_every_drawable_schema_answers_its_own_example():
     """
     print("\n13. the M-245 gate — every drawable schema answers its own "
           "example and refuses its own near miss, through the grade route")
+    print(f"     (contrast words drawn at seed {SW.SEED}; set LYRIC_DRAW_SEED "
+          "to replay another)")
     from quality import relations as RL
     rv = Reviser()
 
@@ -1060,8 +1063,8 @@ def test_every_drawable_schema_answers_its_own_example():
         return "violated" if g["violations"] else "satisfied"
 
     wrong = []
-    for name in sorted(RL.DRAWABLE_EXHIBITS):
-        ex, con = RL.DRAWABLE_EXHIBITS[name]
+    for name in sorted(SW.DRAWABLE_EXHIBITS):
+        ex, con = SW.DRAWABLE_EXHIBITS[name]
         got_ex, got_con = _grade(name, *ex), _grade(name, *con)
         if got_ex != "satisfied":
             wrong.append((name, "exhibit", ex[:2], got_ex))
@@ -1073,7 +1076,7 @@ def test_every_drawable_schema_answers_its_own_example():
     check("semirhyme's exhibit IS the registry's own example, bend~ending, "
           "and the M-148 witness exhibit for it (grow~growing, an open "
           "syllable) still satisfies beside it",
-          RL.DRAWABLE_EXHIBITS["semirhyme"][0][:2] == ("a bend", "an ending")
+          SW.DRAWABLE_EXHIBITS["semirhyme"][0][:2] == ("a bend", "an ending")
           and _grade("semirhyme", "we watched it grow",
                      "and kept on growing", "1", "2") == "satisfied")
     # THE MUTATION, IN PLACE: semirhyme's coda rule read at the anchor

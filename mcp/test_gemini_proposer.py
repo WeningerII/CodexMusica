@@ -23,6 +23,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "lyric-harness"))
 import gemini_proposer as GP  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
+
+# Every line a stub model sends as a sung reply, and every line of a draft, is
+# drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
+# typed writing in tests). The other stub replies ("x", "one", "arrived", ...)
+# are labels naming the case, not song text. The explanation before a reply's
+# LINE is drawn lines run together, long enough to pass the old 816-byte cap.
+_DRAWN = CL.lines(44, "gemini-proposer/lines",
+                  where=CL.filter_from(words="3-8", plain=True))
+VERBATIM_REPLY, SHORT_REPLY, LONG_LINE, *_REST = _DRAWN
+DRAFT = _REST[:2]
+EXPLANATION = " ".join(_REST[2:])
 
 FAILURES = []
 
@@ -83,7 +95,7 @@ def env(**kw):
 def main():
     GP.time.sleep = lambda s: None          # the waits are the policy's; not paid here
     print("1. the reply shape, the record line, the totals")
-    sc = Script([(200, {}, ok_body("the lantern swung", 300, 7)),
+    sc = Script([(200, {}, ok_body(VERBATIM_REPLY, 300, 7)),
                  (200, {}, ok_body("", 310, 0, "STOP"))])
     srv = serve(sc)
     env(GEMINI_API_KEY="k", LYRIC_PROPOSER_MODEL="stub-model",
@@ -94,7 +106,7 @@ def main():
         got = call("BRIEF ONE")
         got2 = call("BRIEF TWO")
     check("the factory returns callable(prompt) -> str and the text comes back verbatim",
-          got == "the lantern swung" and got2 == "", repr((got, got2)))
+          got == VERBATIM_REPLY and got2 == "", repr((got, got2)))
     body = dict(sc.seen[0])
     body.pop("_path", None)
     check("the request carries the fixed system instruction, the prompt as the one user part, "
@@ -315,7 +327,7 @@ def main():
         srv.shutdown()
 
     for finish in ("MAX_TOKENS", "SAFETY", "RECITATION"):
-        sc = Script([(200, {}, ok_body("Hold my hand", finish=finish))])
+        sc = Script([(200, {}, ok_body(SHORT_REPLY, finish=finish))])
         srv = serve(sc)
         env(GEMINI_API_KEY="k", LYRIC_PROPOSER_MODEL="m",
             LYRIC_PROPOSER_API_BASE=f"http://127.0.0.1:{srv.server_port}")
@@ -324,7 +336,7 @@ def main():
         # The real ModelProposer parser would accept these complete-looking
         # words, but the provider's completion policy must run before it.
         from quality.propose import ModelProposer
-        check("the truncated text is superficially a valid line", ModelProposer(lambda prompt: prompt).parse("Hold my hand") is not None)
+        check("the truncated text is superficially a valid line", ModelProposer(lambda prompt: prompt).parse(SHORT_REPLY) is not None)
         try:
             with redirect_stdout(buf):
                 ModelProposer(lambda prompt: prompt).parse(call("one line"))
@@ -406,10 +418,9 @@ def main():
     # run ended on the first such reply with a good line thrown away.
     from quality.propose import ModelProposer, UnreadReply
     from quality.revise import Brief
-    draft = ["I left the kettle on the stove", "and walked out to the yard"]
-    line = "We buried what we could not say, and sewn"
-    explained = ("I kept the past tense so the line sits with the one before it. " * 13
-                 + "\nLINE: " + line)
+    draft = DRAFT
+    line = LONG_LINE
+    explained = EXPLANATION + "\nLINE: " + line
     wide = "\u9759" * 300
     for name, reply, want in (
             ("an explanation and then the line", explained, line),

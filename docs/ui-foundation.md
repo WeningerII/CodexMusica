@@ -45,7 +45,8 @@ A page registers once, at load, from its own file:
 ```js
 uiRegisterPage({
   id: 'genre', // one of genre | instrument | map | lyrics
-  recipe: 'sidebar', // 'sidebar-right' or 'dock': how Your recipe is presented on this route
+  recipe: 'sidebar-right', // every page: Your recipe's one home ('sidebar' remains, unused)
+  recipeFolded: false, // optional: true for a reading page (Lyrics, Library), whose fold starts folded
   mount(surface) {}, // build the page once inside <section id="surface-genre">
   render() {}, // show current state; called on every visit and refresh
   leave() {}, // optional: cancel page-owned pending work before switching to another page
@@ -61,7 +62,7 @@ uiRegisterPage({
 ```
 
 The shell refuses an unknown route, a second registration, an unknown `recipe`
-presentation (`UI_RECIPE_MODES`: `sidebar`, `sidebar-right`, `dock`), and an
+presentation (`UI_RECIPE_MODES`: `sidebar`, `sidebar-right`), and an
 action name the shell or another page already owns. Route order, labels, icons and colours
 are the shell's (`UI_ROUTES`); deep links are `codex.html#genre|instrument|map|lyrics`
 and `codex.html?trad=<id>` (opens that tradition's Genre detail once and leaves the
@@ -114,7 +115,7 @@ any other page starts it. Every other route boots exactly as before.
 | `showToast(message, kind, action)` | `kind` `success`/`error`; `action` `{ label, run }` adds one button. |
 | `UITheme` | `preference()` (`system`/`light`/`dark`), `theme()` (resolved), `set(pref)`, `onChange(fn)`, `token(name, fallback)` for canvas drawing. |
 | `UILayout` | `splitter({ side: 'left'|'right'|'top' })` (drag, arrows, Home, End, double-click), `floating`, `anchor`, `remember(key, initial)`, `refresh`, `reset`, `tooltips`. |
-| `uiRowsHTML(prefix, groups, { tile, noun })`, `uiRowsJumpHTML(prefix, groups, { label, noun })`, `uiTile(card)` | Browse rows (Genre and Instrument's default layout): one horizontally scrolling row per `{ key, label, items }` group, headed by its label and count, with ‹ › on desktop; a row gets its cards (`tile(item)`, usually `uiTile`) only when near the screen, 30 at a time, more as it scrolls. `uiTile` is a photo (width from its proportions) with name, one line and ⋮; the photo and name run the page's `open` action, and Listen, Add (✓ when in Your recipe, which removes it) and the photo credit show over the photo on hover, focus or touch. The jump bar scrolls a row under itself and marks the one in view. Bracket a repaint with `const keep = uiRowsKeep(host)` … `uiRowsRestore(host, keep)` so rows keep their place, length and focus. Styles: `.cm-rows-*`, `.cm-tile-*` in `src/workbench.css`. |
+| `uiRowsHTML(prefix, groups, { tile, noun })`, `uiRowsJumpHTML(prefix, groups, { label, noun })`, `uiTile(card)` | Browse rows (Genre and Instrument's default layout): one horizontally scrolling row per `{ key, label, items }` group, headed by its label and count, with ‹ › on desktop; a row gets its cards (`tile(item)`, usually `uiTile`) only when near the screen, 30 at a time, more as it scrolls. `uiTile` is a photo (width from its proportions) with name, one line and ⋮; the photo and name run the page's `open` action, and Listen, genre Add, the in-recipe ✓ (which removes), and the photo credit show over the photo on hover, focus or touch. The labeled instrument Add is visible at rest. The jump bar scrolls a row under itself and marks the one in view. Bracket a repaint with `const keep = uiRowsKeep(host)` … `uiRowsRestore(host, keep)` so rows keep their place, length and focus. Styles: `.cm-rows-*`, `.cm-tile-*` in `src/workbench.css`. |
 | `uiPhoto(img, { name, full, credit, href })` | A catalog photo that enlarges: wraps the page's own `<img>` in a button ("Enlarge photo of <name>", `data-ui="lightbox"`) that opens the shell's photo lightbox — the photo large over the dimmed page with `credit` linked to `href`; `full` is the full image, tried when no larger Commons rendition of the thumb loads. One click anywhere, Escape or Back closes it and focus returns to the photo. A row puts the photo beside its own button, never inside it. Styles: `.cm-photo`, `.cm-lightbox` in `src/workbench.css`. |
 
 State: `app.*` (src/app.js) is the recipe and session — cards, selection,
@@ -135,24 +136,24 @@ editor, on every route. Nothing copies or snapshots them. The panel is headed
 "Your recipe"; a tradition's stock recipe on the Map is labelled "Default
 recipe" and is a different object (copying it never touches Your recipe).
 
-- `recipe: 'sidebar'` (the default) — a column on the left, resizable (drag or
-  arrow keys on its separator), collapsible to a rail from its header, both
-  remembered.
-- `recipe: 'sidebar-right'` — the same column on the right of the page (Genre's
-  reference): resizable from its left edge (its width is its own remembered
-  preference), collapsible to a rail at the right edge. The editor opens between
-  the page and Your recipe; from 900 to 1250 px it overlays the page instead.
-- `recipe: 'dock'` — a compact strip under the page (Instrument's and the Map's
-  references), 220 px by default so the page — the map — keeps the screen: the
-  header row carries the session name, counts, Autosaved, AI recipe and Open
-  full editor; below it the recipe rows | Recording environment and Suggestions
-  | Recipe preview (one line) and Copy recipe, each column scrolling on its own.
-  Resizable from its top edge (drag or Up/Down, 220 px to 70 % of the
-  workspace), collapsible to its header. The editor opens beside the page.
+- `recipe: 'sidebar-right'` (the default, and what every page uses) — a column
+  on the right of the page: resizable from its left edge (its width is its own
+  remembered preference), collapsible to a rail at the right edge. Moving
+  between pages never moves it. The building pages (Genre, Instrument, Map)
+  share one remembered fold; the reading pages (`recipeFolded: true`: Lyrics,
+  Library) share a second that starts folded so the song and the text keep
+  their width. The editor opens between the page and Your recipe; from 900 to
+  1250 px it overlays the page instead. Folding and opening animate with
+  Material 3's motion tokens (`--cm-motion-*` in `src/theme.css`, copied from
+  `@material/web`): opening decelerates over 400 ms, folding accelerates over
+  200 ms, and reduced motion keeps a short fade.
+- `recipe: 'sidebar'` — the same column on the left. No page uses it.
 - Below 900 px — the Recipe sheet (header button). Its toolbar carries AI
   recipe, Add genre, Add instrument and Close; the recipe bar (count, Undo,
-  Redo, Copy recipe, expand) is pinned to its bottom. On the Map and Lyrics the
-  sheet stops at 60 % of the height so the map and the document stay usable.
+  Redo, Copy recipe, expand) is pinned to its bottom. It is the same on every
+  page: it rises from the bottom edge to three quarters of the space under the
+  header, so the page above stays usable, and takes the whole height while the
+  instrument editor is open in it or on a short landscape screen.
 
 What the panel shows, in every presentation (page owners do not restyle it;
 ask the integration owner):
@@ -256,14 +257,13 @@ Nothing below is implemented by the foundation. Each item needs real wiring,
 an entry in `tests/ui_capability_inventory.md`, and a gate where it is a claim.
 
 - **Genre** — the reference layout (Browse column, full catalog,
-  recipe sidebar on the right: set `recipe: 'sidebar-right'` in the
-  `uiRegisterPage` call in `src/pages/genre.js`); Rows/List; "Find a sound" with the 13
+  recipe sidebar on the right, as on every page); Rows/List; "Find a sound" with the 13
   characteristics as applied, clearable controls; Overview / Sound profile /
   Instruments / Similar sounds / Background tabs; recordings and references
   only from real sources; an explicit destination when adding one instrument
   from a genre's roster (today it follows the Instrument page's "Add to").
-- **Instrument** — catalogue, full-settings inspector and recipe dock
-  (set `recipe: 'dock'` in `src/pages/instrument.js`); configure-before-add that carries the shown
+- **Instrument** — catalogue and full-settings inspector (the inspector takes
+  its column only while an instrument is open); configure-before-add that carries the shown
   variants into the named destination; "Not set" and expanded materials in the
   inspector; the 15 sound-property filters as disclosures; Similar instruments
   in the inspector.

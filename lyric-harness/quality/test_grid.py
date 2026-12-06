@@ -18,6 +18,7 @@ not written, and stays.
 Run: python3 quality/test_grid.py
 """
 
+import atexit
 import glob
 import json
 import os
@@ -328,8 +329,19 @@ def test_function_and_bar_range_are_two_different_keys():
           _drift_reads_function())
 
 
-#: a real bar-grid blueprint, the one whose Song was written by hand.
-BLUEPRINT = os.path.join(HERE, "fixtures", "song.blueprint.json")
+#: A bar-grid blueprint and its draft, the one whose Song is also built by
+#: hand below. DRAWN (the owner's rule of 1 Dec 2026: no written lines in
+#: tests or their sample files): the structure is declared in
+#: `quality/fixtures/drawn_blueprints.py` and every word is a seeded draw
+#: from the song collection. Written to a scratch directory, because the
+#: readers under test take a path.
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
+_DRAWN_DIR = tempfile.mkdtemp(prefix="test-grid-drawn-")
+atexit.register(shutil.rmtree, _DRAWN_DIR, ignore_errors=True)
+BLUEPRINT, SONG_TEXT = DB.write(DB.song(), _DRAWN_DIR, "song")
+#: The function song, drawn the same way: declared verse, chorus and bridge,
+#: three chorus instances alike word for word, the hook in the chorus only.
+FUNCTION_SONG = DB.moonlight()
 
 
 def scene_song():
@@ -971,8 +983,7 @@ def test_the_ask_gate_reaches_every_function_that_is_expected_once():
     # AND THE COST, MEASURED ON A REAL FIXTURE rather than argued: a
     # well-formed song must report exactly what it reported before. A change
     # that adds a finding here is a regression, not a fix.
-    song, hooks = song_from_blueprint(
-        os.path.join(HERE, "fixtures", "moonlight_fixture.blueprint.json"))
+    song, hooks = song_from_blueprint(FUNCTION_SONG)
     real = song_function_report(song, hooks=hooks)
     check("the well-formed fixture gains nothing: same findings as before",
           [f.code for f in real["findings"]]
@@ -2258,8 +2269,7 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
         Section("o", 2, function="outro")], lines=[Line("x", bar=1)]))
     check("called DIRECTLY with one side missing, it refuses",
           _codes(r6) == ["REPRISE_SIDE_UNDECLARED"], _codes(r6))
-    moon, hooks = song_from_blueprint(
-        os.path.join(HERE, "fixtures", "moonlight_fixture.blueprint.json"))
+    moon, hooks = song_from_blueprint(FUNCTION_SONG)
     real = song_function_report(moon, hooks=hooks)
     check("asked through the report on the well-formed fixture — verse, "
           "chorus, bridge and no intro, outro or reprise — NOTHING is asked "
@@ -3941,8 +3951,10 @@ def test_the_cli_reads_the_marks_it_used_to_delete():
 
     # -- 5. AN UNDECLARED MARK REFUSES THE GROUND WHOLE, and the blank lines
     #       are NOT substituted for it.
-    fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "fixtures", "song.txt")
+    # The drawn draft of the bar-grid blueprint above, in the layout of the
+    # example lyric this block used to open: a `[name]` mark over each of
+    # its seven sections and a blank line between them.
+    fixture = SONG_TEXT
     ftext = [l.rstrip() for l in _LH.read_lyric_text(fixture).splitlines()]
     fg = _LH.relation_ground(ftext, "eng")
     check("this repo's own example lyric prints three marks "
@@ -4244,10 +4256,11 @@ def test_one_short_section_no_longer_silences_the_locks():
           f"5 quatrains + outro fires: {ducked}, 6 quatrains: {still}")
     check("...and the restoration held", fires([4] * 5 + [2]))
     # AND THE METRIC LOCKS TAKE THE SAME REPAIR, weighted by BARS rather than
-    # lines, because a metric lock is about bars. Found on this repo's OWN
-    # fixtures rather than constructed: `mandate_song` is 24/8/24/8 bars of
-    # 4/4 plus a ONE-BAR outro, and that single bar — 1 of 65 — was worth a
-    # fifth of a section-count statistic and silenced METER_LOCKED entirely.
+    # lines, because a metric lock is about bars. Found on a written fixture
+    # this repo then carried rather than constructed: its blueprint was
+    # 24/8/24/8 bars of 4/4 plus a ONE-BAR outro, and that single bar — 1 of
+    # 65 — was worth a fifth of a section-count statistic and silenced
+    # METER_LOCKED entirely. The shape is built here from its bar counts.
     metric = _lock_song([12, 8, 12, 8, 1], bars=[24, 8, 24, 8, 1])
     check("a one-bar tag no longer silences METER_LOCKED on a 65-bar song: "
           "64 of 65 bars are a multiple of four where 4 of 5 sections was "

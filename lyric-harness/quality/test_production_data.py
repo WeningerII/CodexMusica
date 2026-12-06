@@ -370,9 +370,12 @@ print("WordNet staging contract holds")
 
     def test_optional_norms_do_not_disable_or_change_any_requested_floor_feature(self):
         from quality import features as f
+        from quality import corpus_lines as CL
         floor_features = ("mattr", "function_word_ratio")
         full = f.QualityFeatures()
-        lines = ["My kettle whistles by the stove", "Your fingers brush my heavy coat"]
+        # Any two lines serve: they are drawn by seed from the song
+        # collection (no line is typed; the owner's rule, 1 Dec 2026).
+        lines = CL.lines(2, "production-data/floor-features")
         expected = full.extract(lines, features=floor_features)
         with tempfile.TemporaryDirectory() as directory, patch.object(f, "DATA", directory):
             limited = f.QualityFeatures(lex=full.lex, features=floor_features)
