@@ -763,6 +763,12 @@ function uiRecipeBarSetup() {
     { capture: true, passive: true }
   );
 }
+// What opened Your recipe and gets focus back: the bar's button, or on Lyrics
+// (whose own bar replaces it on a phone) Recipe there.
+const uiRecipeOpener = () => {
+  const bar = document.querySelector('[data-ui="session"]');
+  return bar?.getClientRects().length ? bar : $ui('ly-mnav')?.querySelector('.ly-mrecipe') || bar;
+};
 function uiOpenEditor(id) {
   app.selected = id;
   UI.editor = true;
@@ -1273,7 +1279,7 @@ function uiStart() {
         document.body.classList.remove('session-open');
         uiSyncSheetCovered();
         document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-        document.querySelector('[data-ui="session"]').focus({ preventScroll: true });
+        uiRecipeOpener().focus({ preventScroll: true });
         break;
       case 'menu':
         $ui('ui-menu').hidden = !$ui('ui-menu').hidden;
@@ -2348,7 +2354,7 @@ function uiEscape(e) {
     UI.editor = false;
     uiSync();
     document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-    uiFocus(document.querySelector('[data-ui="session"]'));
+    uiFocus(uiRecipeOpener());
   } else if (body.classList.contains('editor-open')) {
     uiCloseEditor();
   } else {

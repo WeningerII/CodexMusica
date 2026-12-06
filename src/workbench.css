@@ -3082,22 +3082,15 @@ html.cm-lightbox-open body {
   .ui-scrolled .ui-recipe-bar {
     transition-duration: 400ms;
   }
-  /* The open sheet has its own footer; the bar steps aside. */
-  .session-open .ui-recipe-bar {
+  /* The open sheet has its own footer, and Lyrics has its own bottom bar
+     (with Recipe on it): one bar at the bottom edge, never two. */
+  .session-open .ui-recipe-bar,
+  body[data-view='lyrics'] .ui-recipe-bar {
     display: none;
-  }
-  /* Lyrics' own tabs sit on Your recipe's bar, and follow it down when it
-     tucks away. */
-  .workbench #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
-    bottom: 64px;
-    transition: bottom 500ms cubic-bezier(0.3, 0, 0, 1);
   }
   /* Genre's layout switch goes with the header; the A–Z bar stays. */
   .ui-scrolled #genre-maintabs .gp-layout {
     display: none;
-  }
-  .ui-scrolled #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
-    bottom: 0;
   }
 }
 @media (max-width: 340px) {
@@ -3129,9 +3122,6 @@ html.cm-lightbox-open body {
   }
   .ui-recipe-bar [data-ui='session'] {
     min-height: 44px;
-  }
-  .workbench #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
-    bottom: 52px;
   }
   .workbench.session-open:has(#workspace-sidebar #detail-view) .workspace #workspace-sidebar {
     height: calc(100dvh - 56px) !important;

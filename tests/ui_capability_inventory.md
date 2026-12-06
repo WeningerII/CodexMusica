@@ -1992,6 +1992,28 @@ precondition: empty
 ```
 
 ```yaml
+name: phone-recipe-bar
+kind: data-action
+selector: '#ui-recipe-bar [data-ui="recipe-copy"]'
+surface: Phones — Your recipe's bar at the bottom of every page but Lyrics: "Your recipe · N instruments" opens the recipe sheet, Copy recipe copies it; the bar and the header tuck away while the person scrolls down and come back on the way up
+implementation: uiRecipeBarSetup in src/workbench.js; .ui-recipe-bar in src/workbench.css
+status: pending
+precondition: 1+ cards
+notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
+```
+
+```yaml
+name: lyrics-phone-recipe
+kind: data-action
+selector: '#ly-mnav [data-ui="ly-recipe"]'
+surface: Lyrics on a phone — Recipe on Lyrics' own bottom bar (beside Song, Tools, Writer, Review) opens Your recipe's sheet; the page has no second bar at the bottom
+implementation: ly-recipe in src/pages/lyrics.js; uiRecipeOpener in src/workbench.js
+status: pending
+precondition: empty
+notes: Shipped with this change; its ledger row follows in a prototype-only change, as for phone-recipe-bar.
+```
+
+```yaml
 name: genre-browse-disclosure
 kind: widget
 selector: '#genre-browse [data-ui="genre-browse-toggle"]'
