@@ -217,20 +217,19 @@ CLICHE = ["The candle burned and set the room on fire",
           "And all night long she nursed a small desire",
           "She never asked the thing she had to know"]
 
-#: A constructed draft (doctrine 94) and its DECLARED mandate. 41 lines whose
-#: maximal cliques overlap, so no letter scheme represents its graph -- while
-#: the mandate declared here is a letter string over the two choruses.
-SONG = os.path.join(HERE, "fixtures", "mandate_song.txt")
+#: The mandate song's DECLARED mandate (doctrine 94). The song's 41 lines have
+#: maximal cliques that overlap, so no letter scheme represents its graph --
+#: while the mandate declared here is a letter string over the two choruses.
+#: The song itself is drawn (`drawn_mandate()`).
 SONG_SCHEME = "XXXXXXXXXXXXABCBADCDXXXXXXXXXXXXEFGFEHGHX"
 #: the same chorus return `quality/test_mandate_language.py` declares, in the
 #: same notation -- L33-40 ARE L13-20. Used by test 33, whose subject is the
 #: OTHER coordinate on that mandate (`scope`), so the return half is held
 #: fixed and spelled the way the sibling suite spells it.
 SONG_RETURN = "chorus:33-40<=13-20"
-SONG_BLUEPRINT = os.path.join(HERE, "fixtures", "mandate_song.blueprint.json")
 
-#: A drawn song whose blueprint DECLARES section function and a hook --
-#: `SONG_BLUEPRINT` above declares neither, which is exactly right for a
+#: A drawn song whose blueprint DECLARES section function and a hook -- the
+#: mandate song's blueprint declares neither, which is exactly right for a
 #: pure-meter test and useless for this file's function-report tests. It has
 #: the shape of the written fixture it replaces
 #: (`quality/fixtures/moonlight_fixture.blueprint.json`): these seven
@@ -339,12 +338,6 @@ VILLANELLE = [
 ]
 
 
-def song_lines():
-    with open(SONG, encoding="utf-8") as fh:
-        return [l.rstrip() for l in fh.read().splitlines()
-                if l.strip() and not l.strip().startswith("[")]
-
-
 @functools.lru_cache(maxsize=1)
 def _drawn_mandate():
     bp = DB.mandate_song()
@@ -360,8 +353,7 @@ def drawn_mandate():
     written fixture's 41 places, `SONG_SCHEME`'s chorus pairs and the rest of
     its end-word web held by the dictionary, every line a seeded draw. The
     lines are a fresh list for each caller; the blueprint is written once to
-    a scratch file, because the readers here take a path. The sections that
-    read it are the ones converted so far; the others still read `SONG`."""
+    a scratch file, because the readers here take a path."""
     lines, path = _drawn_mandate()
     return list(lines), path
 
@@ -500,6 +492,66 @@ def near_supplied():
     near fails here rather than passing."""
     lines, at, partner, passed = _near_supplied()
     return (list(lines) if lines else None), at, partner, list(passed)
+
+
+#: How many drawn L2/L4 pairs `schema_only_supplied()` tries before it fails
+#: by name. About two trials in three draw a partner the grade admits on a
+#: coarse relation as well; at the default seed and seeds 1 to 25 the most
+#: passed over was 10.
+SCHEMA_SUPPLY_TRIES = 24
+#: The cover §45c grades the four-line draft under, as it graded the written
+#: song: L2 with L4, L1 with L3.
+FIELD_DOOR_COVER = [[2, 4], [1, 3]]
+
+
+def schema_only_supplied(A):
+    """-> (lines or None, passed-over): a drawn four-line draft whose L2/L4
+    pair the grade accepts ONLY through a registry schema -- not on an
+    admitted coarse relation -- with L4's end word in the engine's pool for
+    L2's. §45c's check judges exactly such pairs, and the written song it
+    read gave none (0 of 0 pooled), so the pair is supplied.
+
+    L1 and L3 are two plain drawn lines. Each attempt draws a plain call
+    line for L2 and a partner line for L4 whose end word is in the engine's
+    pool for the call's and stands in a schema with it at two line ends
+    (`Reviser._end_pair_schemas`). That is the only pre-screen: never the
+    field (`_field_one`, `_member`), which is what the check asks about. The
+    partner is drawn from what the call's word leaves, a partner draw, so the
+    floor of files is not asked of it again. The first trial whose grade
+    accepts L2/L4 with no admitted coarse relation and a schema named is
+    kept; that choice is the CONTROL the section names. Each trial passed
+    over is returned for printing."""
+    fill = CL.lines(2, "revise/field-door/filler", where=_PLAIN)
+    passed = []
+    for k in range(SCHEMA_SUPPLY_TRIES):
+        call = CL.lines(1, f"revise/field-door/call/{k}", where=lambda l: (
+            _PLAIN(l) and bool(CL.words_of(l)) and l not in fill))[0]
+        word = CL.words_of(call)[-1]
+        pool = {c["word"] for c in A.engine.candidates(
+            word, n=len(A.engine.index) + 1)["candidates"]}
+
+        def partner(l, word=word, pool=pool, call=call):
+            ws = CL.words_of(l)
+            return (bool(ws) and ws[-1] in pool and l != call
+                    and l not in fill and _PLAIN(l)
+                    and bool(A._end_pair_schemas(word, ws[-1])))
+        try:
+            other = CL.lines(1, f"revise/field-door/partner/{k}",
+                             min_files=1, where=partner)[0]
+        except CL.PoolTooSmall:
+            passed.append(f"trial {k}: no line ends on a pooled word that "
+                          f"stands in a schema with the call")
+            continue
+        trial = [fill[0], call, fill[1], other]
+        v = next(v for v in A.grade(trial, FIELD_DOOR_COVER)["verdicts"]
+                 if tuple(v["lines"]) == (2, 4))
+        if v["why"] is None and not v["admitted"] and v.get("schemas"):
+            return trial, passed
+        passed.append(f"trial {k}: the grade "
+                      + ("refused L2/L4" if v["why"] is not None else
+                         "admitted L2/L4 on a coarse relation"
+                         if v["admitted"] else "named no schema for L2/L4"))
+    return None, passed
 
 
 def check(name, cond, detail=""):
@@ -1008,12 +1060,12 @@ def test_findings_are_not_printed_six_times():
     findings underneath it.
 
     THIS TEST USED TO PROVE NOTHING, and the repair is the population rather
-    than the assertion. It ran over `song_lines()` and asked whether any
-    brief repeated a finding. Measured 2026-08-21: no floor finding on that
-    song repeats a line at ALL, and SHARED_SUFFIX is not emitted there --
-    so the answer was "no" for want of anything that could have said "yes"
-    (doctrine 20). `SUFFIX_PILEUP` is a draft where the defect reproduces,
-    and check 1 REFUSES if it ever stops reproducing.
+    than the assertion. It ran over the written mandate song and asked
+    whether any brief repeated a finding. Measured 2026-08-21: no floor
+    finding on that song repeats a line at ALL, and SHARED_SUFFIX is not
+    emitted there -- so the answer was "no" for want of anything that could
+    have said "yes" (doctrine 20). `SUFFIX_PILEUP` is a draft where the
+    defect reproduces, and check 1 REFUSES if it ever stops reproducing.
 
     WHAT THIS CAN AND CANNOT CATCH, measured rather than assumed. There are
     TWO guards and they are REDUNDANT -- `dict.fromkeys(f.locations)` in the
@@ -3222,8 +3274,10 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # NON-DISCRIMINATING, and it is what every shipped fixture would give:
     # all four blueprints in `quality/fixtures/` have ZERO overlapping lines,
     # which is exactly why this wiring cost no test churn -- and exactly why
-    # a test built on one of them proves nothing about it.
-    clean = FT.fit_song(os.path.join(HERE, "fixtures", "song.blueprint.json"))
+    # a test built on one of them proves nothing about it. An overlap is a
+    # property of the places, so it is read off the drawn song
+    # (`DB.song`), which keeps the shipped song's places and draws its words.
+    clean = FT.fit_song(DB.song())
     check("NON-DISCRIMINATING: the shipped blueprint has NO overlapping "
           "lines, so it reports zero either side of the fix — the wiring is "
           "invisible to every fixture this suite already had",
@@ -3307,11 +3361,17 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
     # untested -- it was firing on the repo's own fixtures and reporting to
     # nobody, because `stanza_lock` was reachable from the `grid` verb and
     # from no path that grades a draft.
+    # The locks are read off the grid alone, so the three fixtures that hold
+    # lines are read as the drawn songs that keep their places and draw their
+    # words (`DB.song`, `drawn_mandate`, `DB.moonlight`); `function_fixture`
+    # holds no lines and is read as it ships.
+    drawn = {"song": DB.song(), "mandate_song": drawn_mandate()[1],
+             "moonlight_fixture": DB.moonlight()}
     ship = {}
     for name in ("song", "mandate_song", "moonlight_fixture",
                  "function_fixture"):
-        s, _h = GR.song_from_blueprint(
-            os.path.join(HERE, "fixtures", name + ".blueprint.json"))
+        s, _h = GR.song_from_blueprint(drawn.get(name) or os.path.join(
+            HERE, "fixtures", name + ".blueprint.json"))
         ship[name] = {f.code for f in GR.stanza_lock(s)}
     tripped = set().union(*ship.values())
     # ~~{DOWNBEAT_LOCKED, PHRASE_LENGTH_LOCKED}~~ and ~~FOUR of the six~~ —
@@ -3351,8 +3411,7 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
     # longer reproduces. Restoring them is exactly the cheat that docstring
     # exists to condemn, so this pins the CURRENT reading instead and leaves
     # the fixture alone.
-    _m, _h = GR.song_from_blueprint(
-        os.path.join(HERE, "fixtures", "mandate_song.blueprint.json"))
+    _m, _h = GR.song_from_blueprint(drawn["mandate_song"])
     check("the 41-line fixture reads downbeat_locked 1.00, not the 0.51 "
           "`uniformity`'s docstring records — pinned, not repaired",
           GR.uniformity(_m)["downbeat_locked"] == 1.0,
@@ -4878,40 +4937,65 @@ def test_the_field_says_which_door_it_was_read_at():
           not any(OLD in " ".join(t.split()) for t in sites.values()),
           [k for k, t in sites.items() if OLD in " ".join(t.split())])
 
-    # -- 45c THE FIELD AGREES WITH THE GRADE ON SCHEMA-ONLY PAIRS. On a
-    # shipped fixture, every mandated pair the grade accepts ONLY through a
-    # schema whose partner is in the engine's pool for the call (the bound
-    # on what the field judges) is in that call's field.
-    lines = [l.rstrip() for l in
-             open(os.path.join(HERE, "fixtures", "song.txt"),
-                  encoding="utf-8").read().splitlines()
-             if l.strip() and not l.strip().startswith("[")]
-    cover = [[2, 4], [1, 3]]
-    rep = A.grade(lines, cover)
-    only = [v for v in rep["verdicts"]
-            if v["why"] is None and not v["admitted"] and v.get("schemas")]
-    m = A.mandate(lines, cover)
-    _a, endwords, _r, _mx = A._matrix(lines)
-    pooled = reached = 0
-    for v in only:
-        i, j = v["lines"]
-        wi, wj = (A._slot_word(lines, m, v["group"], x, endwords)
-                  for x in (i, j))
-        pool = {c["word"] for c in A.engine.candidates(
-            wi, n=len(A.engine.index) + 1)["candidates"]}
-        if wj.lower() not in pool:
-            continue
-        pooled += 1
-        schemas_here = A._end_pair_schemas(wi, wj.lower())
-        if (wj.lower() in {w.lower() for w in A._field_one(wi)}
-                or not schemas_here):
-            reached += 1
+    # -- 45c THE FIELD AGREES WITH THE GRADE ON SCHEMA-ONLY PAIRS. Every
+    # mandated pair the grade accepts ONLY through a schema whose partner is
+    # in the engine's pool for the call (the bound on what the field judges)
+    # is in that call's field.
+    #
+    # SUPPLIED, NOT HOPED FOR (drawn, 2026-12-06). This read the written
+    # song, whose two mandated pairs gave none -- (1,3) refused, (2,4)
+    # admitted on a coarse relation -- so the check passed at 0 of 0. The
+    # draft is drawn with such a pair (`schema_only_supplied`), and a named
+    # CONTROL holds that at least one pair is judged. WHAT IT CAN CATCH: the
+    # field asks the same `_end_pair_schemas` the draw screens on, so a pooled
+    # partner is in the field unless the field's own pool (`_field_split`)
+    # leaves out a word the engine's pool holds. That is what this check
+    # holds; a wrong `_end_pair_schemas` reaches both sides and is not caught
+    # here.
+    lines, passed = schema_only_supplied(A)
+    for p in passed:
+        print(f"          passed over: {p}")
+    only, pooled, via_field, via_escape, mandated = [], 0, 0, 0, 0
+    if lines is not None:
+        rep = A.grade(lines, FIELD_DOOR_COVER)
+        mandated = rep["pairs_mandated"]
+        only = [v for v in rep["verdicts"]
+                if v["why"] is None and not v["admitted"]
+                and v.get("schemas")]
+        m = A.mandate(lines, FIELD_DOOR_COVER)
+        _a, endwords, _r, _mx = A._matrix(lines)
+        for v in only:
+            i, j = v["lines"]
+            wi, wj = (A._slot_word(lines, m, v["group"], x, endwords)
+                      for x in (i, j))
+            pool = {c["word"] for c in A.engine.candidates(
+                wi, n=len(A.engine.index) + 1)["candidates"]}
+            if wj.lower() not in pool:
+                continue
+            pooled += 1
+            # `_member` is the field's own test for one word: `_field_one`
+            # is the coarse half plus each pending word `_member` admits,
+            # and `_member` refuses any word outside the field's pool. So
+            # this is the same answer without building the whole field.
+            if A._member(wi, wj.lower()):
+                via_field += 1
+            elif not A._end_pair_schemas(wi, wj.lower()):
+                via_escape += 1
+    check("CONTROL: a drawn draft carries a mandated pair the grade accepts "
+          "only through a schema, its partner in the engine's pool for the "
+          "call, or the check below judges nothing",
+          pooled >= 1,
+          f"{pooled} pooled of {len(only)} schema-only pair(s), after "
+          f"{len(passed)} trial(s) passed over")
     check("every schema-only pair inside the engine's pool is offerable "
           "(or its end words alone stand in no schema -- the line pair's "
-          "schema is not an end-word relation)",
-          reached == pooled,
-          f"{reached} of {pooled} pooled; {len(only)} schema-only pairs of "
-          f"{rep['pairs_mandated']} mandated")
+          "schema is not an end-word relation): the field's pool holds the "
+          "engine's",
+          via_field + via_escape == pooled,
+          f"{via_field} through the field and {via_escape} through the "
+          f"no-end-word-schema escape, of {pooled} pooled; {len(only)} "
+          f"schema-only pair(s) of {mandated} mandated. Both sides read "
+          f"`_end_pair_schemas`, so a wrong one is not caught here")
 
 
 def test_a_field_is_per_place_not_per_line():
