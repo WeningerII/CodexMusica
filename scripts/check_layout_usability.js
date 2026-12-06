@@ -228,12 +228,19 @@ async function treeFocus(page, width) {
     where + 'Remove focuses another card: ' + JSON.stringify(f)
   );
   assert.equal(await genreOf(f.card), removedGenre, where + 'Remove stays in the genre');
-  // Edit → the editor's heading.
-  await page.locator('#sidebar-traditions .sb-card-edit:visible').first().focus();
+  // Enter on a row (the row is its own Edit) opens that card's editor, and
+  // focus stays on a real control.
+  const row = page.locator('#sidebar-traditions .sb-card:visible').first();
+  const rowId = await row.getAttribute('data-card-id');
+  await row.focus();
   await page.keyboard.press('Enter');
   await settle(page);
   f = await focused();
-  assert.ok(f.title, where + 'Edit focuses the editor heading: ' + JSON.stringify(f));
+  assert.ok(
+    !f.body &&
+      (await page.evaluate(() => document.getElementById('detail-view')?.dataset.cardId)) === rowId,
+    where + 'Enter on a row opens its editor and keeps focus: ' + JSON.stringify(f)
+  );
   // A genre's Move down → that genre's … menu.
   const genreMenu = page
     .locator('#sidebar-traditions .sb-tradition-header .sb-more:visible')
@@ -1110,7 +1117,7 @@ async function editorKeyboard(page, where) {
       );
       await editorKeyboard(page, width + 'px');
       if (width >= 1024) {
-        await page.locator('.detail-actions [data-action="pin"]').hover();
+        await page.locator('.detail-actions .detail-more').hover();
         await page.getByRole('tooltip').waitFor();
         await inside(page, '#layout-tooltip');
         await noOverflow(page);
@@ -1573,7 +1580,11 @@ async function editorKeyboard(page, where) {
       await page.getByRole('button', { name: 'Add Delta blues', exact: true }).click();
       await page.locator('.sb-card').first().waitFor({ state: 'attached' });
       await page.locator('[data-ui="session"]').click();
-      await page.getByRole('button', { name: 'Edit Voice', exact: true }).click();
+      await page
+        .locator('#sidebar-traditions .sb-card')
+        .filter({ hasText: /^Voice/ })
+        .first()
+        .click();
       await page.locator('.detail-tab[data-tab="parts"]').waitFor();
       await editorKeyboard(page, '390x780 Edit Voice');
       await page.locator('#detail-view [data-action="delete"]').click();
@@ -3328,7 +3339,7 @@ async function editorKeyboard(page, where) {
         '#workspace-sidebar .sb-tradition-toggle[aria-expanded="false"]:visible'
       );
       if (await fold.count()) await fold.first().tap();
-      await page.locator('#workspace-sidebar .sb-card-edit:visible').first().tap();
+      await page.locator('#workspace-sidebar .sb-card:visible').first().tap();
       await page.locator('#detail-view .detail-tab-bar').waitFor();
       await page.waitForTimeout(700);
       const box = () =>
@@ -3407,8 +3418,8 @@ async function editorKeyboard(page, where) {
           editor: !!document.getElementById('detail-view'),
           focus: document.activeElement?.className,
         })),
-        { sheet: true, editor: false, focus: 'sb-card-edit' },
-        'Phone editor: the first Escape closes the editor, onto its Edit, and keeps the sheet'
+        { sheet: true, editor: false, focus: 'sb-card' },
+        'Phone editor: the first Escape closes the editor, onto its row, and keeps the sheet'
       );
       await page.keyboard.press('Escape');
       await page.waitForTimeout(300);

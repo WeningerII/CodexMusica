@@ -854,6 +854,8 @@ async function loadDelta(page) {
         'M. a row menu did not open onto its items'
       );
       await page.keyboard.press('Escape');
+      // A menu closes over 150ms (Material's close motion, uiMenuMotion).
+      await page.waitForTimeout(200);
       const closed = await page.evaluate(() => ({
         open: !!document.querySelector('.sb-menu:not([hidden])'),
         editor: document.body.classList.contains('editor-open'),
@@ -1817,6 +1819,7 @@ async function loadDelta(page) {
         `Q. ⋮ does not open the card's menu (${JSON.stringify(menu)})`
       );
       await page.keyboard.press('Escape');
+      await page.waitForTimeout(200); // the menu's 150ms close motion
       check(
         await page.evaluate(
           (s) =>
