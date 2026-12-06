@@ -155,6 +155,7 @@ from the Python API on every entry.
 Run: python3 quality/test_revise.py
 """
 
+import atexit
 import collections
 import functools
 import json
@@ -173,6 +174,7 @@ from lyric_harness import (Declaration, NEAR_RELATIONS,  # noqa: E402
                            check_scheme, line_anchors, load_lyric_lines,
                            readability_records, rhyme_graph, spelled_rime)
 from quality import corpus_lines as CL  # noqa: E402
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 from quality import fit as FT  # noqa: E402
 from quality import frequency as FREQ  # noqa: E402
 from quality import readability as RD  # noqa: E402
@@ -246,10 +248,17 @@ def _holds(line, words):
     return any(have[i:i + k] == words for i in range(len(have) - k + 1))
 
 
-@functools.lru_cache(maxsize=1)
 def hook_song():
     """-> (lines, blueprint, spare): the drawn song, its blueprint as a dict,
-    and the line a test puts where the hook was.
+    and the line a test puts where the hook was. Each caller gets its own
+    copy of the blueprint."""
+    lines, blueprint, spare = _hook_song()
+    return lines, json.loads(blueprint), spare
+
+
+@functools.lru_cache(maxsize=1)
+def _hook_song():
+    """The draw behind `hook_song`, once.
 
     Lines of six to twelve plain words the dictionary reads. The hook and
     the spare are a drawn rhyme pair (`CL.draw_pairs`, the partner's word
@@ -269,6 +278,9 @@ def hook_song():
             break
         print(f"  hook song: drawn pair {at} passed over, its second line "
               "holds the first's words")
+    else:
+        raise RuntimeError("hook song: every drawn pair's second line holds "
+                           "the first's words")
     kept = [hook]
     for at, line in enumerate(CL.lines(24, "revise/hook-song", where=where),
                               1):
@@ -296,7 +308,7 @@ def hook_song():
         2, "revise/hook-song/title", where=lambda w: w not in need))
     blueprint = {"title": title, "hooks": [hook], "sections": sections,
                  "lines": placed}
-    return tuple(lines), blueprint, spare
+    return tuple(lines), json.dumps(blueprint), spare
 
 #: A REAL villanelle -- ABA rhyme throughout, two verbatim refrains (A1 at
 #: lines 1/6/12/18, A2 at 3/9/15/19) -- written for test 26, checked for
@@ -331,6 +343,163 @@ def song_lines():
     with open(SONG, encoding="utf-8") as fh:
         return [l.rstrip() for l in fh.read().splitlines()
                 if l.strip() and not l.strip().startswith("[")]
+
+
+@functools.lru_cache(maxsize=1)
+def _drawn_mandate():
+    bp = DB.mandate_song()
+    scratch = tempfile.mkdtemp(prefix="test-revise-drawn-")
+    atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+    path, _draft = DB.write(bp, scratch, "mandate_song")
+    return tuple(line["text"] for line in bp["lines"]), path
+
+
+def drawn_mandate():
+    """-> (lines, blueprint path): the mandate song DRAWN
+    (`quality/fixtures/drawn_blueprints.py`, `mandate_song`), with the
+    written fixture's 41 places, `SONG_SCHEME`'s chorus pairs and the rest of
+    its end-word web held by the dictionary, every line a seeded draw. The
+    lines are a fresh list for each caller; the blueprint is written once to
+    a scratch file, because the readers here take a path. The sections that
+    read it are the ones converted so far; the others still read `SONG`."""
+    lines, path = _drawn_mandate()
+    return list(lines), path
+
+
+#: How many drawn lines `near_supplied()` tries before it fails by name.
+NEAR_SUPPLY_TRIES = 12
+_PLAIN = CL.filter_from(plain=True)
+#: Consonants of one manner of articulation (ARPAbet). Two end words on one
+#: stressed vowel whose final codas are single consonants of one class, but
+#: not the same consonant, are a near rhyme by the dictionary alone.
+CODA_CLASSES = (("M", "N", "NG"), ("P", "T", "K"), ("B", "D", "G"),
+                ("F", "TH", "S", "SH"), ("V", "DH", "Z", "ZH"), ("CH", "JH"))
+
+
+def _coda_class(word):
+    coda = CL.final_coda(word)
+    if not coda or len(coda) != 1:
+        return None
+    return next((c for c in CODA_CLASSES if coda[0] in c), None)
+
+
+@functools.lru_cache(maxsize=None)
+def _read_one_way(word):
+    """True when the engine reads `word` ONE way where it ends a line: one
+    reading (`end_word_readings`), not a small word that may be sung weak,
+    and not an unstressed entry that has two hearings there. These are the
+    words `Reviser._collides_however_sung` does not ask again: a pair of
+    them collides exactly when its score reaches the cut, and a pair with a
+    word read several ways collides only when every reading does."""
+    from lyric_harness import (end_word_readings, weak_token,
+                               sung_stressed_at_line_end)
+    return (len(end_word_readings(R.lex, word)) == 1
+            and not weak_token(R.lex, word, phrase_final=True)
+            and not sung_stressed_at_line_end(R.lex, word))
+
+
+def _engine_keys(word):
+    """-> the rhyme keys of every reading the ENGINE holds for `word` where it
+    ends a line (`end_word_readings`): each reading's phones from its last
+    stressed vowel to the end, stress marks dropped. The engine respells a
+    vowel before a coda R in every reading, and can hold readings the
+    dictionary file does not, so these are read off its own lexicon."""
+    from lyric_harness import end_word_readings
+    keys = set()
+    for phones in end_word_readings(R.lex, word):
+        at = max((i for i, ph in enumerate(phones) if ph[-1:] in "12"),
+                 default=None)
+        if at is not None:
+            keys.add(tuple(ph.rstrip("012") for ph in phones[at:]))
+    return keys
+
+
+@functools.lru_cache(maxsize=1)
+def _near_supplied():
+    lines = list(_drawn_mandate()[0])
+    chorus = set(range(13, 21)) | set(range(33, 41))
+    # The outro's line has a vowel run of its own and is free under
+    # SONG_SCHEME, outside the chorus scope; it is the one replaced. Its
+    # partners, in line order, are the other lines outside the chorus whose
+    # end word ends on a single consonant of a known class and is read one
+    # way (`_read_one_way`): with a word read several ways, a near rhyme the
+    # dictionary sees is charged only if every reading reaches the cut.
+    at = next(n for n, g in DB.MANDATE_LONE.items() if g is None)
+    partners = [n for n in range(1, len(lines) + 1)
+                if n not in chorus and n != at
+                and _coda_class(CL.words_of(lines[n - 1])[-1])
+                and _read_one_way(CL.words_of(lines[n - 1])[-1])]
+    rhymes = {CL.end_key(l, "rhyme") for l in lines}
+    bare = set(lines)
+    passed, tries = [], 0
+    for partner in partners:
+        pword = CL.words_of(lines[partner - 1])[-1]
+        vowels = CL.end_key(lines[partner - 1], "assonance")
+        pclass, pcoda = _coda_class(pword), CL.final_coda(pword)
+
+        # Drawn by the dictionary: a plain line whose end word has the
+        # partner's vowel run and a single final consonant of the partner's
+        # class but not the partner's own, that rhymes with no end word of
+        # the song, and whose end word the engine reads one way, as the
+        # partner's is. Its length and its other words are not held to the
+        # builder's (`DB._mandate_fits` asks one dictionary reading of every
+        # word): no check here reads them, and with that filter no line was
+        # left at seeds 8 and 25. It is drawn from what the partner's drawn
+        # word leaves, a partner draw, so the floor of files is not asked of
+        # it again.
+        def near_by_dictionary(l, vowels=vowels, pclass=pclass, pcoda=pcoda):
+            ws = CL.words_of(l)
+            return (bool(ws) and CL.end_key(l, "assonance") == vowels
+                    and _coda_class(ws[-1]) == pclass
+                    and CL.final_coda(ws[-1]) != pcoda
+                    and CL.end_key(l, "rhyme") not in rhymes
+                    and " ".join(ws) not in bare
+                    and _PLAIN(l) and _read_one_way(ws[-1]))
+        seen = set()
+        for k in range(NEAR_SUPPLY_TRIES):
+            if tries >= NEAR_SUPPLY_TRIES:
+                return None, at, partner, tuple(passed)
+            try:
+                line = CL.lines(1, f"revise/near-supply/L{partner}/{k}",
+                                min_files=1, where=near_by_dictionary)[0]
+            except CL.PoolTooSmall:
+                passed.append(f"L{partner}: the dictionary offers no line")
+                break
+            if line in seen:
+                continue
+            seen.add(line)
+            tries += 1
+            trial = list(lines)
+            trial[at - 1] = " ".join(CL.words_of(line))
+            rep = R.grade(trial, SONG_SCHEME)
+            c = next((c for c in rep["collisions"]
+                      if tuple(c["lines"]) == (partner, at)), None)
+            rel = set(c["relations"]) if c else set()
+            if rel & NEAR_RELATIONS and not rel & (RHYME_RELATIONS
+                                                    | {"REPEAT"}):
+                return tuple(trial), at, partner, tuple(passed)
+            passed.append(f"L{partner}~L{at} candidate {k}: "
+                          + (f"relations {sorted(rel)}" if c
+                             else "no collision"))
+    return None, at, None, tuple(passed)
+
+
+def near_supplied():
+    """-> (lines or None, place, partner, passed-over): the drawn mandate song
+    with its outro line replaced so that it carries a NEAR-RELATION collision
+    outside the chorus, on the outro and the first line outside the chorus,
+    in line order, that a drawn candidate pairs with.
+
+    SUPPLIED, NOT HOPED FOR. On a drawn song such a collision is the engine's
+    to class, and at seeds 2, 3, 5, 14, 22, 24 and 25 of 1 to 25 there was
+    none outside the chorus. The candidates are drawn by the dictionary; the
+    first one the unscoped run classes as a near-relation collision is kept,
+    and that choice is the CONTROL the callers name. Every candidate passed
+    over is returned for printing. With none kept, `lines` is None and the
+    callers fail by name, so a classifier that stops classing anything as
+    near fails here rather than passing."""
+    lines, at, partner, passed = _near_supplied()
+    return (list(lines) if lines else None), at, partner, list(passed)
 
 
 def check(name, cond, detail=""):
@@ -702,7 +871,7 @@ def test_the_group_grader_reproduces_check_scheme():
 
 def test_the_song_the_loop_could_not_grade():
     print("\n14. the song with no letter scheme — both paths")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     check("41 lines", len(lines) == 41, str(len(lines)))
 
     # -- the LETTER path, unchanged: unaffected by the graph's overlap state
@@ -789,7 +958,7 @@ def test_the_song_the_loop_could_not_grade():
 def test_a_derived_cover_is_independent_at_another_theta():
     print("\n15. doctrine 58 — a cover is a coordinate of the band that "
           "made it")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     # `coda_agreement="scalar"` declared EXPLICITLY, 2026-08-11: the default
     # became `identity` (cell BA), which does not consult `theta_coda` at
     # all, so `theta_coda=0.60` alone no longer builds a different graph from
@@ -801,7 +970,7 @@ def test_a_derived_cover_is_independent_at_another_theta():
                     floor=R.floor)
     loose._engine = R.engine
     old = loose.mandate_from_graph(lines, origin="cliques at theta_coda=0.60")
-    strict = R.grade(lines, SC.mandate(old.to_cover(), n_lines=41,
+    strict = R.grade(lines, SC.mandate(old.to_cover(), n_lines=len(lines),
                                        source="declared",
                                        origin="the theta_coda=0.60 cover, "
                                               "graded at the shipped 0.80"))
@@ -812,11 +981,19 @@ def test_a_derived_cover_is_independent_at_another_theta():
           f"{strict['pairs_mandated']} mandated pairs, "
           f"{len(strict['violations'])} violation(s) at theta_coda="
           f"{R.decl.theta_coda}")
+    # THE COVERS ARE COMPARED, NOT THEIR SIZES. The written song's two covers
+    # differed in their number of groups; a drawn song's can hold the same
+    # number of different groups (11 and 11 at seed 1, 10 and 10 at seed 6),
+    # and a count that matches is not a cover that matches.
+    shipped = R.mandate_from_graph(lines)
+    loose_set = {frozenset(g) for g in old.groups}
+    shipped_set = {frozenset(g) for g in shipped.groups}
     check("so a derived cover IS independent evidence once the band moves",
-          len(old.groups) != len(R.mandate_from_graph(lines).groups),
+          loose_set != shipped_set,
           f"{len(old.groups)} groups (loose, scalar) vs "
-          f"{len(R.mandate_from_graph(lines).groups)} (shipped, identity) — "
-          f"the clique count is a coordinate of theta_coda UNDER THE SCALAR "
+          f"{len(shipped.groups)} (shipped, identity), "
+          f"{len(loose_set ^ shipped_set)} group(s) in one cover only — "
+          f"the cover is a coordinate of theta_coda UNDER THE SCALAR "
           f"READING, not a property of the song. `coda_agreement=identity` "
           f"(the shipped default since 2026-08-11) makes theta_coda inert, "
           f"which is why `coda_agreement` has to be declared explicitly "
@@ -890,7 +1067,7 @@ def test_findings_are_not_printed_six_times():
 
     # 4. The original global invariant, kept: nothing anywhere in the shipped
     #    song repeats either. This one CAN go vacuous, so it says so.
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     briefs = R.brief(lines, SONG_SCHEME)
     dupes = []
     for b in briefs:
@@ -909,7 +1086,7 @@ def test_findings_are_not_printed_six_times():
 
 def test_x_is_not_a_rhyme_class_in_the_floor_either():
     print("\n17. the fourth site of the X-is-a-class defect")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = SC.mandate(SONG_SCHEME)
     fl, pseudo = R._floor_for(m)
     check("the floor is handed the MANDATE's pairs, not the letters",
@@ -924,7 +1101,7 @@ def test_x_is_not_a_rhyme_class_in_the_floor_either():
           f"mandate of 8. Not fixed here (quality/features.py is not this "
           f"cell's file); routed around, and reported.")
     b = [x for x in R.brief(lines, SONG_SCHEME) if x.line_no == 5]
-    check("so nothing is briefed to rhyme 'mailboxes' with 'does'",
+    check("so nothing is briefed to rhyme L5, a line the mandate leaves free",
           not b or not any(mem for _, mem, calls in b[0].must_answer
                            if 1 in mem),
           "L5 is declared free; it answers nothing")
@@ -988,7 +1165,7 @@ def test_a_declared_return_is_not_slop():
 def test_the_field_is_the_graders_own_field():
     print("\n18. doctrine 94 — the brief and the verdict ask the same question")
     from lyric_harness import admits, admit_is_default, best_score
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
     bad, by_schema, tot = [], [], 0
     for b in R.brief(lines, m):
@@ -1118,7 +1295,7 @@ def test_the_field_is_the_graders_own_field():
 def test_no_joint_candidate_was_a_coordinate_of_a_literal():
     print("\n19. doctrine 58 — 'the mandate needs revising' was a constant")
     from lyric_harness import admits, best_score
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
     # REPOINTED 2026-08-11 after cell BA's coda-identity fix changed which
     # words band-pass: `does` was a FIFTH call word answering a cross-group
@@ -1162,7 +1339,22 @@ def test_no_joint_candidate_was_a_coordinate_of_a_literal():
     check("every one of them passes the grader against every call",
           "joint field member fails the grader" not in FAILURES,
           "so the emptiness was a property of `n=200`, not of the lexicon")
-    b = [x for x in R.brief(lines, m) if x.line_no == 14]
+    # The written song's L14 and L16 ended on a pair this file declares a
+    # cliche (`DECLARED_CLICHES`), and that declaration was L14's one brief.
+    # The drawn song's L14 and L16 rhyme by the dictionary; their end words
+    # are declared the same way here, or the check below reads no brief.
+    declared = DECLARED_CLICHES | {frozenset(
+        CL.words_of(lines[n - 1])[-1] for n in (14, 16))}
+    rc = Reviser(lex=R.lex, decl=R.decl, floor=FL.SlopFloor(
+        decl=FL.FloorDeclaration(cliche_pairs=declared)))
+    # `Reviser` takes no engine argument. `rc` has R's lexicon and
+    # declaration, so it shares R's engine rather than build a second one.
+    rc._engine = R.engine
+    b = [x for x in rc.brief(lines, m) if x.line_no == 14]
+    check("CONTROL: L14 is briefed, on the cliche pair it ends on, or the "
+          "check below reads nothing",
+          b and any(f.code == "CLICHE_PAIR" for f in b[0].findings),
+          sorted(f.code for f in b[0].findings) if b else "L14 not flagged")
     # REPOINTED 2026-10-27 (D6): the brief names no field at all now, and
     # still never blames the mandate.
     check("and the brief at L14 neither blames the mandate nor names a field",
@@ -1184,9 +1376,10 @@ def test_the_four_rejections_on_the_songs_own_shape():
     # identity any more. The four rejections are verify()'s control flow, so
     # the induced subdraft below declares `schema:perfect rhyme`, a named
     # type whose own rule needs different onsets: the same word fails it.
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     # DECLARES `class:RHYME` SINCE 2026-08-25 (M-116): the NET-NEGATIVE
-    # case rewrites L33 to end 'kitchen', and under the whole-vocabulary
+    # case rewrites L33 to end on a word that rhymes with nothing in its
+    # group (on the written song, a typed one), and under the whole-vocabulary
     # default that broken pair stands in a searched schema, so the trade
     # this section exists to reject was ACCEPTED. The four rejections are
     # verify()'s control flow, not the width of the undeclared door; the
@@ -1205,8 +1398,12 @@ def test_the_four_rejections_on_the_songs_own_shape():
           not res["accepted"] and "line count changed" in res["reasons"][0],
           res["reasons"][0][:100])
 
-    stray = sub(33, "So say the ledger. Say it low")
-    stray[40] = "The lamp is out for good"
+    # Two drawn lines, none of the song's own, set in place of L33 and L41.
+    plain = CL.filter_from(plain=True)
+    new33, new41 = CL.lines(2, "revise/four-rejections/stray", where=lambda l: (
+        plain(l) and " ".join(CL.words_of(l)) not in lines))
+    stray = sub(33, new33)
+    stray[40] = new41
     res = R.verify(lines, stray, m, targeted=[33])
     check("STRAY — L41 rewritten while only L33 was targeted, rejected",
           not res["accepted"] and "not targeted" in " ".join(res["reasons"]),
@@ -1219,8 +1416,28 @@ def test_the_four_rejections_on_the_songs_own_shape():
     # Keep the real target's entire rhyme group, repeat partner and stray-line
     # control, with the original texts and relation. This admitted induced
     # subdraft reaches the modal/net-negative/acceptance rules themselves.
-    groups = [g for g in m.groups if 33 in g]
-    source_lines = sorted({13, 33, 41} | {ln for g in groups for ln in g})
+    #
+    # THE GROUP IS THE BUILDER'S, NOT THE GRAPH'S. On the written song the
+    # graph's group holding L33 was L13, L17, L33 and L37: one rhyme family
+    # and its two returns. The drawn song keeps that family by dictionary
+    # key, but the graph joins on its own graded band, so it also joins
+    # drawn end words of other families that are near rhymes or share a
+    # vowel run, into groups of 4 to 12 lines that differ by seed. Here the
+    # group is read off the builder's tables: the family L33 returns, with
+    # its returns. The graph is still held to it: the derived group that
+    # holds L33 must contain it.
+    fam = next(f for f in DB.MANDATE_FAMILIES.values()
+               if any(DB.MANDATE_RETURNS[33] in member for member in f))
+    own = {n for member in fam for n in member}
+    group = sorted(own | {r for r, src in DB.MANDATE_RETURNS.items()
+                          if src in own})
+    derived = [set(g) for g in m.groups if 33 in g]
+    check("the engine's derived group that holds L33 contains the builder's "
+          "family and its returns",
+          any(set(group) <= g for g in derived),
+          f"builder {group}; derived {[sorted(g) for g in derived]}")
+    groups = [group]
+    source_lines = sorted({13, 33, 41} | set(group))
     remap = {ln: i + 1 for i, ln in enumerate(source_lines)}
     lines = [lines[ln - 1] for ln in source_lines]
     m = SC.mandate([[remap[ln] for ln in g] for g in groups],
@@ -1232,6 +1449,18 @@ def test_the_four_rejections_on_the_songs_own_shape():
 
     # The brief carries no field since 2026-10-27 (D6); the test's own
     # oracle reads the internal ranking over the brief's calls.
+    # The repeat stands as a SCHEME_VIOLATION on the L13/L33 pair: under
+    # perfect rhyme the same word is not a rhyme of itself. verify() accepts
+    # and rejects on FLAGS, so the control holds the flags; a note the drawn
+    # words carry (a stock cliche pair at seed 22, a shared spelled suffix at
+    # seed 38) is printed and judged nothing.
+    stand = {(f.code, tuple(sorted(f.locations))) for f in b33.findings
+             if f.severity == "flag"}
+    notes = sorted({f.code for f in b33.findings if f.severity != "flag"})
+    check("CONTROL: on the subdraft, L33's one flagged fault is its repeat "
+          "of L13, so each edit below is judged against that one fault",
+          stand == {("SCHEME_VIOLATION", (remap[13], target))},
+          f"flags {sorted(stand)}; notes {notes}")
     calls33 = tuple(dict.fromkeys(
         w for _, _, cl in b33.must_answer for _, w in cl if w))
     incumbent = R.floor.qf._endword(lines[target - 1])
@@ -1248,9 +1477,21 @@ def test_the_four_rejections_on_the_songs_own_shape():
           and not any("modal" in r for r in res["reasons"]),
           res["reasons"][0][:120])
 
-    res = R.verify(lines, sub(target, f"{prefix} kitchen"),
+    # A drawn word that answers none of L33's partners, chosen by the
+    # dictionary alone: one reading, and neither its rhyme nor its vowel run
+    # is the group's (on the written song this word was typed).
+    key = CL.end_key(lines[target - 1], "rhyme")
+    vowels = CL.end_key(lines[target - 1], "assonance")
+    ends = {CL.words_of(l)[-1] for l in lines}
+    stranger = CL.draw_words(1, "revise/four-rejections/net-negative",
+                             where=lambda w: (
+                                 w not in ends and DB.one_reading(w)
+                                 and CL.end_key(w, "rhyme") not in (None, key)
+                                 and CL.end_key(w, "assonance") != vowels)
+                             )[0]["word"]
+    res = R.verify(lines, sub(target, f"{prefix} {stranger}"),
                    m, targeted=[target])
-    # "kitchen" answers none of L33's mandated partners, so this is a
+    # The drawn word answers none of L33's mandated partners, so this is a
     # genuine NET-NEGATIVE: fixing the L13/L33 REPEAT this way breaks
     # SCHEME_VIOLATION on TWO separate mandated pairs at once (L33 answers
     # more than one call word) -- a real flag, not the unmandated
@@ -1263,25 +1504,41 @@ def test_the_four_rejections_on_the_songs_own_shape():
           f"fixed {len(res.get('fixed', []))}, new_flags "
           f"{res.get('new_flags')}: " + res["reasons"][0][:110])
 
-    # and the ACCEPT, so none of the above is an always-reject
-    picked = None
-    for w in oracle33:
-        r2 = R.verify(lines, sub(target, f"{prefix} {w}"),
+    # and the ACCEPT, so none of the above is an always-reject.
+    # THE ANSWERING WORDS ARE DRAWN BY THE DICTIONARY. On the written song
+    # the internal field's own words included perfect rhymes of the group;
+    # on a drawn song its words can all be near rhymes, which the declared
+    # perfect rhyme refuses (all 24 at seeds 11, 19 and 23 of 1 to 25). So
+    # the answer is a drawn word on the group's own rhyme, with an onset of
+    # its own and none of the subdraft's end words. It is drawn from what
+    # the group's drawn rhyme leaves, a partner draw, so the floor of files
+    # is not asked of it again; at seed 23 that leaves one word.
+    partners = {CL.words_of(lines[remap[n] - 1])[-1] for n in (13, 17)}
+    try:
+        answer = CL.draw_words(
+            1, "revise/four-rejections/accept", min_files=1,
+            where=lambda w: (w not in ends and DB.one_reading(w)
+                             and CL.end_key(w, "rhyme") == key
+                             and CL.onset(w) not in {CL.onset(p)
+                                                     for p in partners})
+        )[0]["word"]
+    except CL.PoolTooSmall as empty:
+        # A drawn rhyme with no other word to offer fails here, by name,
+        # rather than ending the section without a check.
+        answer, why = None, f"no drawn word to try: {empty}"
+    if answer is not None:
+        r2 = R.verify(lines, sub(target, f"{prefix} {answer}"),
                       m, targeted=[target])
-        if r2["accepted"]:
-            picked = (w, r2)
-            break
+        why = f"{answer!r}: {r2['reasons'][0]}"
     check("ACCEPT — an answering word is accepted, so the loop is not "
           "an always-reject",
-          picked is not None,
-          f"{picked[0]!r}: {picked[1]['reasons'][0]}" if picked
-          else f"none of {len(oracle33)} oracle words was accepted")
+          answer is not None and r2["accepted"], why)
 
 
 def test_what_the_loop_can_say_on_the_declared_mandate():
     print("\n21. the mandate the song was WRITTEN to — what comes out")
     import json
-    lines = song_lines()
+    lines, song_bp = drawn_mandate()
     rep = R.grade(lines, SONG_SCHEME)
     check("the song passes its declared mandate outright",
           rep["pairs_mandated"] == 8 and rep["pairs_judged"] == 8
@@ -1303,8 +1560,7 @@ def test_what_the_loop_can_say_on_the_declared_mandate():
                   if all(f.code in COLLISION_FINDINGS for f in b.findings)),
           "no collision code is in RHYME_FINDINGS, and that is a DECISION "
           "with a measurement behind it, not a gap -- see test 24")
-    with open(os.path.join(HERE, "fixtures", "mandate_song.blueprint.json"),
-              encoding="utf-8") as fh:
+    with open(song_bp, encoding="utf-8") as fh:
         sec = {i + 1: s["section"]
                for i, s in enumerate(json.load(fh)["lines"])}
     ret = [c for c in rep["collisions"]
@@ -1315,16 +1571,54 @@ def test_what_the_loop_can_say_on_the_declared_mandate():
     # are coordinates of the COMPARATOR (doctrine 58/91), which is why
     # neither is pinned to a specific number: a fixture with more filler
     # text around its chorus, or a comparator that moves, changes both
-    # without the chorus's own return relationship changing at all. What
-    # holds regardless is the DIRECTION of both checks.
-    check("the chorus coming back is a substantial share of the collision "
-          "set, not a stray edge",
-          len(ret) >= 10,
-          f"{len(ret)}/{len(rep['collisions'])} join chorus to chorus2. A "
-          f"letter scheme cannot say 'these two groups are the same words', "
-          f"so it gives them different letters -- and the collision detector "
-          f"then reports the identity the projection was forced to hide "
-          f"(doctrine 2)")
+    # without the chorus's own return relationship changing at all.
+    #
+    # HELD BY CONTAINMENT, FROM BOTH SIDES, NOT BY A COUNT (drawn song,
+    # 2026-12-06). The written song pinned `>= 10`. On a drawn song the
+    # engine charges a collision only when EVERY reading of both end words
+    # reaches the cut, and its lexicon holds readings the dictionary file
+    # does not, so how many of the chorus-crossing pairs the dictionary
+    # rhymes it charges moves with the words (8 of 12 at seed 1). That holds
+    # for one word against itself as well: a word the engine reads several
+    # ways is not charged against its own return when one way of singing it
+    # misses another (L18 and L38 at seeds 13, 15 and 20). What holds at
+    # every seed is this. FROM BELOW: a pair on one end word, and a pair the
+    # dictionary rhymes, on end words the engine reads ONE way
+    # (`_read_one_way`), is charged. A drawn chorus can hold no such pair
+    # (seeds 10 and 20 of 1 to 40), so that half may judge nothing and its
+    # count is printed; the check still fails when no chorus-crossing pair
+    # is charged at all. FROM ABOVE: a pair charged as a rhyme or a repeat
+    # shares a rhyme key, read off the ENGINE's own readings, on at least
+    # one pair of readings; an engine that over-reports breaks that side.
+    end = {n: CL.words_of(lines[n - 1])[-1] for n in range(1, len(lines) + 1)}
+    retset = {tuple(c["lines"]) for c in ret}
+    cross = [(i, j) for i in sec for j in sec
+             if sec[i] == "chorus" and sec[j] == "chorus2"]
+    below = {(i, j) for i, j in cross
+             if _read_one_way(end[i]) and _read_one_way(end[j])
+             and (end[i] == end[j]
+                  or (CL.end_key(lines[i - 1], "rhyme") is not None
+                      and CL.end_key(lines[i - 1], "rhyme")
+                      == CL.end_key(lines[j - 1], "rhyme")))}
+    check("the chorus coming back is in the collision set: chorus-crossing "
+          "pairs collide, and every one on one word, or rhymed by the "
+          "dictionary, on words the engine reads one way, is a collision",
+          ret and below <= retset,
+          f"{len(below & retset)} of {len(below)} such pairs charged; "
+          f"{len(ret)}/{len(rep['collisions'])} collisions join chorus to "
+          f"chorus2. A letter scheme cannot say 'these two groups are the "
+          f"same words', so it gives them different letters -- and the "
+          f"collision detector then reports the identity the projection was "
+          f"forced to hide (doctrine 2)")
+    rhymed = [tuple(c["lines"]) for c in ret
+              if set(c["relations"]) & (RHYME_RELATIONS | {"REPEAT"})]
+    unkeyed = [p for p in rhymed
+               if not _engine_keys(end[p[0]]) & _engine_keys(end[p[1]])]
+    check("...and every chorus-crossing pair charged as a rhyme or a repeat "
+          "shares a rhyme key on the engine's own readings",
+          rhymed and not unkeyed,
+          f"{len(rhymed)} charged as rhyme or repeat; "
+          f"{len(unkeyed)} share no key: {unkeyed}")
     gm_edges = {(i, j) for mg in R.group_merges(lines, SONG_SCHEME)
                for i, j, *_ in mg["edges"]}
     # NON-EMPTY, AND THE DETAIL LINE ALREADY SAID SO — 2026-08-15. This was
@@ -1363,10 +1657,23 @@ def test_what_the_loop_can_say_on_the_declared_mandate():
           f"choruses also happen to collide without belonging to the same "
           f"merged group -- a property of this fixture's incidental word "
           f"choices, not of the merge detector.)")
+    # At least one of the builder's word-for-word returns
+    # (`DB.MANDATE_RETURNS`) is charged as a REPEAT, and so is every
+    # chorus-crossing pair on one word the engine reads one way. A return on
+    # a word read several ways can go uncharged (see above), so the count of
+    # returns is not pinned: at the default seed and seeds 1 to 40 all four
+    # are charged, but for three at seeds 13, 15 and 20.
+    returns = sorted((a, b) for b, a in DB.MANDATE_RETURNS.items())
+    same = sorted(p for p in below if end[p[0]] == end[p[1]])
+    rel_of = {tuple(c["lines"]): set(c["relations"]) for c in ret}
+    charged = [p for p in returns if "REPEAT" in rel_of.get(p, ())]
     check("some of them are outright REPEAT, the refrain itself",
-          sum(1 for c in ret if "REPEAT" in c["relations"]) >= 4,
+          charged and all("REPEAT" in rel_of.get(p, ()) for p in same),
+          f"{len(charged)} of the builder's {len(returns)} returns, and "
           f"{sum(1 for c in ret if 'REPEAT' in c['relations'])} of the "
-          f"chorus's returns are an IDENTICAL end word. Doctrine 3 calls "
+          f"chorus's crossing pairs in all, are charged as an IDENTICAL end "
+          f"word; {len(same)} pair(s) on one word the engine reads one way. "
+          f"Doctrine 3 calls "
           f"REPEAT the REQUIREMENT across chorus instances. (Until "
           f"2026-11-20 the default 'unlicensed' made the derived-cover run "
           f"report them as SCHEME_VIOLATIONs -- see RESULTS_REVISION_LOOP.md "
@@ -1376,7 +1683,18 @@ def test_what_the_loop_can_say_on_the_declared_mandate():
 def test_the_collision_set_is_partitioned_not_silenced():
     print("\n23. the collision set, partitioned — layer, not line")
     import dataclasses
-    lines = song_lines()
+    # DRAWN (the owner's rule of 1 Dec 2026), WITH ONE NEAR-RELATION PAIR
+    # SUPPLIED: the near-relation check below needs a near collision to
+    # judge, and a drawn song does not always carry one (`near_supplied`).
+    lines, at, partner, passed = near_supplied()
+    for p in passed:
+        print(f"          passed over: {p}")
+    check("CONTROL: the song carries a near-relation collision, supplied on "
+          "the outro line, or the near-relation check below judges nothing",
+          lines is not None,
+          f"L{partner}~L{at}, after {len(passed)} candidate(s) passed over")
+    if lines is None:
+        return
     m = SC.mandate(SONG_SCHEME)
     rep = R.grade(lines, m)
     ins = R.inspect(lines, m)
@@ -1451,61 +1769,39 @@ def test_the_collision_set_is_partitioned_not_silenced():
           and any(f.code == "MANDATE_GROUPS_INDISTINGUISHABLE"
                   for f in ins["whole"]),
           f"{len(ins['merges'])} merges, none claiming to be a refrain")
+    returns = ((13, 33), (17, 37), (15, 35), (18, 38), (19, 39))
     dm = dataclasses.replace(m, returns=tuple(
-        SC.Return(lines=pair) for pair in
-        ((13, 33), (17, 37), (15, 35), (18, 38), (19, 39))))
+        SC.Return(lines=pair) for pair in returns))
     dins = R.inspect(lines, dm)
     got = [f.code for f in dins["whole"]
            if f.code.startswith(("GROUPS_DECLARED", "MANDATE_GROUPS"))]
+    # THE CONTRACT IS THE CONVERSION, NOT THE TOTAL (2026-08-22): every merge
+    # the returns list NAMES becomes the form, and it promises nothing about
+    # merges it is silent on. On the written song the merges were pinned by
+    # name (A/E and D/H). WHICH groups merge on a drawn song is the engine's
+    # to say, since a merge needs every cross pair to collide under every
+    # reading, so the expected findings are read off the UNDECLARED run
+    # above: each of its merges whose two groups a declared return joins
+    # becomes GROUPS_DECLARED_RETURN, and each of the others stays
+    # MANDATE_GROUPS_INDISTINGUISHABLE.
+    label_of = {ln: m.labels[k] for k, g in enumerate(m.groups) for ln in g}
+    named = {frozenset((label_of[a], label_of[b])) for a, b in returns}
+
+    def prefix(mg):
+        (la, lb), (ma, mb) = mg["labels"], mg["members"]
+        return f"groups {la} {ma} and {lb} {mb}"
+    want = sorted(prefix(mg) for mg in ins["merges"]
+                  if frozenset(mg["labels"]) in named)
+    rest = [mg for mg in ins["merges"] if frozenset(mg["labels"]) not in named]
+    said = sorted(f.message.split(" are the same")[0] for f in dins["whole"]
+                  if f.code == "GROUPS_DECLARED_RETURN")
     check("and when `Mandate.returns` states it, the SAME edges become the "
           "FORM (the sibling contract in quality/schemes.py, read not "
           "duplicated)",
-          # THE CONTRACT IS THE CONVERSION, NOT THE TOTAL — repointed
-          # 2026-08-22. This read `... == 0`, which said "after declaring
-          # five returns, NO merge anywhere is still underived". That was
-          # true only while the door was narrow enough that the declared
-          # five were the only merges on the fixture. The widened default
-          # finds 2 more (inside the second chorus, see the containment
-          # check above), and the returns list does not name them — so they
-          # correctly stay DERIVED. What the declaration promises is that
-          # every merge it NAMES becomes the form; it promises nothing about
-          # merges it is silent on, and asserting otherwise made this check
-          # a hostage to how many merges the comparator happens to find.
-          #
-          # REPINNED 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing
-          # rule 5): a collision is charged only when EVERY reading triggers
-          # it, and L15's `again` has a reading (AH0 G EH1 N) that does not
-          # reach the collision cut against any of plain/rain/flame/name
-          # (`Reviser._collides_however_sung`). So 15~35, 15~39, 15~34 and
-          # 15~36 are no longer collisions, and C/G (and the derived C/F)
-          # are no longer merges at all: the returns list still NAMES C/G,
-          # but the graph has nothing there to convert. Every merge it names
-          # that the graph still finds -- A/E and D/H -- becomes the form,
-          # and F/G, which it does not name, stays DERIVED. MEASURED: merges
-          # A/E, D/H, F/G (was A/E, C/F, C/G, D/H, F/G). superseded:
-          # GROUPS_DECLARED_RETURN count == 3 (A/E, C/G, D/H).
-          #
-          # REPINNED 2026-10-30 (M-322): F/G no longer merges either. L34
-          # `flame` and L36 `name` gained the pane-type reading (EE1), which
-          # reaches the collision cut against neither `plain` nor `rain`
-          # (spelled ai, so EY1 only), and a collision needs every reading.
-          # MEASURED: merges A/E, D/H. superseded:
-          # MANDATE_GROUPS_INDISTINGUISHABLE count == 1 (F/G).
-          got.count("GROUPS_DECLARED_RETURN") == 2
-          and got.count("MANDATE_GROUPS_INDISTINGUISHABLE") == 0
-          and sorted(f.message.split(" are the same")[0] for f in dins["whole"]
-                     if f.code == "GROUPS_DECLARED_RETURN")
-          == ["groups A [13, 17] and E [33, 37]",
-              "groups D [18, 20] and H [38, 40]"],
-          f"{got} -- A/E and D/H are declared and still merge; C/G is "
-          f"declared but no longer merges (L15 'again' has a reading that "
-          f"collides with neither 'plain' nor 'rain'); F/G is not declared "
-          f"and no longer merges (flame/name's EE1 reading collides with "
-          f"neither 'plain' nor 'rain'). B[14,16]/F[34,36] cross-"
-          f"collides with NEITHER of its counterparts at all (L14 ends "
-          f"'night', L34 ends 'flame' -- not even an accidental near-rhyme), "
-          f"so it never reaches `group_merges`'s gate in either reading. The "
-          f"chorus's fourth line is the one that MOVES, and moves furthest")
+          want and said == want
+          and got.count("MANDATE_GROUPS_INDISTINGUISHABLE") == len(rest),
+          f"{got}; declared {said}; expected from the undeclared run "
+          f"{want} and {len(rest)} merge(s) the returns list does not name")
 
     # (6) `verify` did not lose resolution when merges went to `whole`.
     # (The full-song check here pinned the candidate-work admission limit,
@@ -1572,7 +1868,7 @@ def test_why_a_collision_earns_no_field():
           f"call-conditional table `joint_field` now prefers has nothing to "
           f"be consulted on either. The defect is the POLARITY of the "
           f"constraint, not the ranking over it")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     briefs = R.brief(lines, SONG_SCHEME)
     only = [b for b in briefs
             if b.findings and all(f.code in COLLISION_FINDINGS
@@ -1592,7 +1888,11 @@ def test_why_a_collision_earns_no_field():
 def test_the_modal_set_against_a_declared_reference():
     print("\n22. doctrine 94 — what the FORBIDDEN words actually are")
     from lyric_harness import line_anchors
-    lines = song_lines()
+    # DRAWN (the owner's rule of 1 Dec 2026). The figures in the comments
+    # below were measured on the written mandate song, which this section
+    # read until 2026-12-06; they record what was found then and are not
+    # re-measured on the drawn song.
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     def tail(w):
@@ -1809,7 +2109,7 @@ def test_the_modal_set_against_a_declared_reference():
 
 def test_meter_folds_into_the_same_finding_set():
     print("\n25. the METER layer joins rhyme in ONE finding set, no new veto")
-    lines = song_lines()
+    lines, song_bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     check("with no blueprint, nothing changes",
@@ -1817,7 +2117,7 @@ def test_meter_folds_into_the_same_finding_set():
           "meter is opt-in: omitting `blueprint=` leaves brief/inspect/"
           "verify exactly as they were before this test existed")
 
-    found_no_sub = R.inspect(lines, m, blueprint=SONG_BLUEPRINT)
+    found_no_sub = R.inspect(lines, m, blueprint=song_bp)
     whole_codes = {w.code for w in found_no_sub["whole"]}
     check("a blueprint with NO declared subdivision reports ONCE, not "
           "per line",
@@ -1832,10 +2132,10 @@ def test_meter_folds_into_the_same_finding_set():
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py test 25, a declared choice "
                                 "for this fixture only")
-    found = R.inspect(lines, m, blueprint=SONG_BLUEPRINT, subdivision=sub)
+    found = R.inspect(lines, m, blueprint=song_bp, subdivision=sub)
     unsat = sorted(ln for ln, fs in found["per_line"].items()
                    for f in fs if f.code == "SLOTS_EXCEEDED")
-    fitted = FT.fit_song(SONG_BLUEPRINT, subdivision=sub)
+    fitted = FT.fit_song(song_bp, subdivision=sub)
     expected_unsat = [i for i, line in enumerate(fitted.lines, 1)
                       if any(f.code == "SLOTS_EXCEEDED" for f in line.findings)]
     check("inspect reports exactly the fit engine's proven slot overflows, "
@@ -1875,7 +2175,7 @@ def test_meter_folds_into_the_same_finding_set():
           res["reasons"])
 
     try:
-        R._meter_findings(lines[:-1], SONG_BLUEPRINT, sub)
+        R._meter_findings(lines[:-1], song_bp, sub)
         ok = False
     except ValueError:
         ok = True
@@ -2103,7 +2403,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     print("\n28. `blueprint_declared` — a caller reading inspect()/verify()'s "
          "own returned dict, without the call site in view, can tell "
          "'meter is clean' from 'meter was never asked'")
-    lines = song_lines()
+    lines, song_bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     no_bp = R.inspect(lines, m)
@@ -2113,7 +2413,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
           "an OPT-IN layer is the ordinary case, not a defect on the draft",
           not any("BLUEPRINT" in f.code for f in no_bp["whole"]))
 
-    with_bp = R.inspect(lines, m, blueprint=SONG_BLUEPRINT)
+    with_bp = R.inspect(lines, m, blueprint=song_bp)
     check("declared blueprint: the key says so",
           with_bp["blueprint_declared"] is True)
     check("...present ALONGSIDE the meter/function findings it now carries, "
@@ -2124,7 +2424,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     v_no_bp = R.verify(lines, lines, m)
     check("verify() carries the same key when no blueprint is passed",
           v_no_bp["blueprint_declared"] is False)
-    v_with_bp = R.verify(lines, lines, m, blueprint=SONG_BLUEPRINT)
+    v_with_bp = R.verify(lines, lines, m, blueprint=song_bp)
     check("...and flips to True with one, on the SAME lines both sides",
           v_with_bp["blueprint_declared"] is True)
 
@@ -2132,13 +2432,20 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     # Finding that could appear on one side of a diff and not the other, so
     # it cannot perturb `fixed`/`new` — verified directly against test 25's
     # own accepted revision rather than asserted in the abstract here.
+    # A drawn line set IN FRONT of L1 (the written test typed a tail after
+    # it): the line keeps its end word, so its rhymes stand, and outgrows its
+    # two bars, nine to twelve syllables more against sixteen slots. Each of
+    # its words has one dictionary reading, as L1's do: the fit judges a line
+    # on any whole reading, and a shorter second reading could bring the two
+    # lines back inside their slots.
+    span = CL.filter_from(syllable_span="9-12", plain=True)
     after = list(lines)
-    after[0] = (lines[0] + " today and every single morning after that as "
-                "well, over and over again without end")
+    after[0] = " ".join(CL.lines(1, "revise/overflow", where=lambda l: (
+        span(l) and DB.one_reading(l)))[0].split() + [lines[0]])
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py test 28, reusing test 25's "
                                 "own rejected revision")
-    res = R.verify(lines, after, m, targeted={1}, blueprint=SONG_BLUEPRINT,
+    res = R.verify(lines, after, m, targeted={1}, blueprint=song_bp,
                    subdivision=sub)
     check("the same rejection test 25 exercises still rejects, with the "
           "new key just along for the ride",
@@ -2148,7 +2455,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     # brief() does NOT surface the key — it is a per-line Brief list, and
     # whether meter was asked is a whole-draft fact. Call inspect() for it
     # (see brief()'s own docstring).
-    briefs = R.brief(lines, m, blueprint=SONG_BLUEPRINT)
+    briefs = R.brief(lines, m, blueprint=song_bp)
     check("brief()'s own objects carry no such attribute — by design, not "
           "by oversight",
           bool(briefs) and not hasattr(briefs[0], "blueprint_declared"))
@@ -2451,11 +2758,24 @@ def test_scope_reaches_the_collision_loop():
     print("\n33. `Mandate.scope` reaches the COLLISION LOOP — a pair the "
           "mandate does not speak about is UNDECLARED, not an unintended "
           "rhyme (doctrine 20/28), and not silence either (doctrine 24)")
-    lines = song_lines()
+    # DRAWN (the owner's rule of 1 Dec 2026), WITH ONE NEAR-RELATION PAIR
+    # SUPPLIED OUTSIDE THE CHORUS (`near_supplied`): the all-three-kinds
+    # check and the NEAR_COLLISION evidence below need one to judge.
+    lines, at, partner, passed = near_supplied()
+    for p in passed:
+        print(f"          passed over: {p}")
+    check("CONTROL: the song carries a near-relation collision outside the "
+          "scope, supplied on the outro line, or the near-relation checks "
+          "below judge nothing",
+          lines is not None,
+          f"L{partner}~L{at}, after {len(passed)} candidate(s) passed over")
+    if lines is None:
+        return
     groups = [[13, 17], [14, 16], [15, 19], [18, 20]]
     chorus = list(range(13, 21)) + list(range(33, 41))
-    plain = SC.mandate(groups, n_lines=41, returns=SONG_RETURN)
-    scoped = SC.mandate(groups, n_lines=41, returns=SONG_RETURN, scope=chorus)
+    plain = SC.mandate(groups, n_lines=len(lines), returns=SONG_RETURN)
+    scoped = SC.mandate(groups, n_lines=len(lines), returns=SONG_RETURN,
+                        scope=chorus)
 
     rep_p, rep_s = R.grade(lines, plain), R.grade(lines, scoped)
     ins_p, ins_s = R.inspect(lines, plain), R.inspect(lines, scoped)
@@ -2493,26 +2813,35 @@ def test_scope_reaches_the_collision_loop():
     # L9/L31, L25/L29, L25/L31) and 6 sat inside it (L19/L34, L19/L36,
     # L34/L35, L34/L39, L35/L36, L36/L39), so every collision left is
     # outside the scope. superseded: 47, 41 UNDECLARED.
+    # THE COUNTS ARE IDENTITIES BETWEEN THE TWO RUNS (drawn song,
+    # 2026-12-06). The written song pinned 30 of 30. On a drawn song how
+    # many pairs collide is the engine's to say, since a collision needs
+    # every reading of both end words, and its lexicon holds readings the
+    # dictionary file does not. What the scope must do holds at every seed:
+    # the UNDECLARED collisions are exactly the unscoped run's collisions
+    # that touch a line outside the scope.
+    inside = set(scoped.scope)
+    outside = {tuple(c["lines"]) for c in rep_p["collisions"]
+               if not set(c["lines"]) <= inside}
     und = [c for c in rep_s["collisions"] if c.get("undeclared")]
     check("the scoped run marks the collisions that touch a line the mandate "
           "does not speak about",
-          len(rep_s["collisions"]) == 30 and len(und) == 30,
+          outside and {tuple(c["lines"]) for c in und} == outside,
           f"{len(und)} of {len(rep_s['collisions'])} collisions are "
-          f"UNDECLARED; the mandate speaks about {len(scoped.scope)} of 41 "
-          f"lines. Before 2026-08-13 `grade()`'s collision loop never asked "
-          f"`Mandate.scope` at all and this was 0 of 73 (~~49 of 73~~ "
-          f"before 2026-10-01's any-reading rule, ~~41 of 47~~ before "
-          f"2026-10-30's sound inventory)")
+          f"UNDECLARED, and {len(outside)} of the unscoped run's touch a "
+          f"line outside the scope; the mandate speaks about "
+          f"{len(scoped.scope)} of {len(lines)} lines. Before 2026-08-13 "
+          f"`grade()`'s collision loop never asked `Mandate.scope` at all "
+          f"(on the written song, 0 of 73)")
     check("and the UNSCOPED mandate marks none of them — the default path is "
           "the one every production mandate takes",
-          not any(c.get("undeclared") for c in rep_p["collisions"])
-          and len(rep_p["collisions"]) == 30)
+          not any(c.get("undeclared") for c in rep_p["collisions"]))
 
     # (2) RELABEL, NEVER DELETE (doctrine 24). The SET is the same set.
-    check("the collision SET is unchanged by the scope — same 73 pairs",
+    check("the collision SET is unchanged by the scope — the same pairs",
           {c["lines"] for c in rep_p["collisions"]}
           == {c["lines"] for c in rep_s["collisions"]},
-          "suppressing the 49 would make a scoped run indistinguishable from "
+          "suppressing them would make a scoped run indistinguishable from "
           "one where those pairs were checked and came back clean, which is "
           "doctrine 20's collapse pointed the other way -- and an unmandated "
           "rhyme is quite often the best thing in a song")
@@ -2528,10 +2857,12 @@ def test_scope_reaches_the_collision_loop():
     # 2026-10-30 (M-322): the 11 out-of-scope near-relations named in the
     # first check leave the fourth code. MEASURED: unscoped 22+4+4 = 30 ->
     # scoped 30 UNDECLARED. superseded: COLLISION_UNDECLARED == 41.
+    kinds = ("SCHEME_COLLISION", "NEAR_COLLISION", "REPEAT_ACROSS_GROUPS")
+    drop = {k: by_p[k] - by_s[k] for k in kinds}
     check("every collision finding the scoped run drops it RE-EMITS under the "
           "fourth code — the partition is exact, nothing is silenced",
           sum(by_p.values()) == sum(by_s.values())
-          and by_s["COLLISION_UNDECLARED"] == 30
+          and by_s["COLLISION_UNDECLARED"] == sum(drop.values()) > 0
           and by_p["COLLISION_UNDECLARED"] == 0,
           f"unscoped {dict(by_p)}  ->  scoped {dict(by_s)}")
     # REPINNED 2026-09-24, #375's N-relation model: ~~(25, 20, 4)~~ ->
@@ -2551,23 +2882,22 @@ def test_scope_reaches_the_collision_loop():
     # repeat moved. Still all three kinds.
     check("...and it is drawn from ALL THREE relation types, so the code is "
           "not a rename of one of them",
-          (by_p["SCHEME_COLLISION"] - by_s["SCHEME_COLLISION"],
-           by_p["NEAR_COLLISION"] - by_s["NEAR_COLLISION"],
-           by_p["REPEAT_ACROSS_GROUPS"] - by_s["REPEAT_ACROSS_GROUPS"])
-          == (22, 4, 4),
-          "22 rhymes + 4 near-relations + 4 repeats = the 30 "
-          "(~~22 + 15 + 4 = 41~~ before 2026-10-30's sound inventory; "
-          "~~24 + 21 + 4 = 49~~ before 2026-10-01's any-reading rule; "
-          "~~25 + 20 + 4~~ before 2026-09-24's licensed nucleus)")
+          all(drop[k] > 0 for k in kinds),
+          f"{drop} (on the written song 22 rhymes + 4 near-relations + "
+          f"4 repeats; drawn, the near-relation pair is supplied and the "
+          f"repeats are the builder's end words used twice)")
 
     # (3) WHAT THE FINDING SAYS. `FREE` is the word doctrine 28 exists to keep
     # apart from UNDECLARED, and the old rendering printed exactly it: a line
     # in no group prints as `free`, and out-of-scope lines are in no group.
     uf = [f for fs in ins_s["per_line"].values() for f in fs
           if f.code == "COLLISION_UNDECLARED"]
+    # The old rendering was `L1 (free) and L3 (free) ...`. The message quotes
+    # the two end words, so a drawn end word can itself contain `free`; the
+    # check reads the rendering's own token (drawn song, 2026-12-06: seed 1).
     check("no UNDECLARED collision is described to the writer as `free` — "
           "'cannot tell' and 'nothing required here' are different answers",
-          uf and not any("free" in f.message for f in uf),
+          uf and not any("(free)" in f.message for f in uf),
           f"{len(uf)} finding(s); before the fix all 49 were rendered "
           f"`L1 (free) and L3 (free) RHYME and share no mandated group`")
     check("it names WHICH line is outside the scope, and what the pair WOULD "
@@ -2599,9 +2929,13 @@ def test_scope_reaches_the_collision_loop():
     # inside, 30 outside". The two counts are still printed separately.
     check("the scope itself is disclosed once, with the two counts kept "
           "SEPARATE (doctrine 79)",
-          len(disc) == 1 and "16 of 41" in disc[0].message
-          and "30 collision(s), 0 are inside that scope" in disc[0].message
-          and "30 touch a line it does not speak about" in disc[0].message,
+          len(disc) == 1
+          and f"{len(scoped.scope)} of {len(lines)}" in disc[0].message
+          and f"{len(rep_s['collisions'])} collision(s), "
+              f"{len(rep_s['collisions']) - len(und)} are inside that scope"
+              in disc[0].message
+          and f"{len(und)} touch a line it does not speak about"
+              in disc[0].message,
           disc[0].message if disc else "not emitted")
     check("and an unscoped mandate discloses nothing, because it has nothing "
           "to disclose — it speaks about every line",
@@ -2615,7 +2949,7 @@ def test_scope_reaches_the_collision_loop():
              if f.code == "COLLISION_CUT_IS_SCALAR_ONLY"]
     cut_s = [f for f in ins_s["whole"]
              if f.code == "COLLISION_CUT_IS_SCALAR_ONLY"]
-    check("`COLLISION_CUT_IS_SCALAR_ONLY` reports the same 28 of 73 with the "
+    check("`COLLISION_CUT_IS_SCALAR_ONLY` reports the same count with the "
           "scope on and off",
           len(cut_p) == len(cut_s) == 1
           and cut_p[0].message == cut_s[0].message,
@@ -2656,15 +2990,16 @@ def test_scope_reaches_the_collision_loop():
     # (8) A SCOPE THAT COVERS EVERY LINE IS NOT A NARROWING. It is still a
     # DECLARATION, so it is still disclosed -- but no pair can be UNDECLARED
     # under it, and every collision code is what it was.
-    full = SC.mandate(groups, n_lines=41, returns=SONG_RETURN,
-                      scope=list(range(1, 42)))
+    full = SC.mandate(groups, n_lines=len(lines), returns=SONG_RETURN,
+                      scope=list(range(1, len(lines) + 1)))
     ins_f = R.inspect(lines, full)
     by_f = collections.Counter(f.code for fs in ins_f["per_line"].values()
                                for f in fs if f.code in COLLISION_FINDINGS)
-    check("a scope over ALL 41 lines reproduces the unscoped collision codes "
+    check("a scope over EVERY line reproduces the unscoped collision codes "
           "exactly, and discloses itself as speaking about all of them",
           by_f == by_p and not by_f["COLLISION_UNDECLARED"]
-          and any("41 of 41" in f.message for f in ins_f["whole"]
+          and any(f"{len(lines)} of {len(lines)}" in f.message
+                  for f in ins_f["whole"]
                   if f.code == "MANDATE_SCOPE_DECLARED"),
           f"{dict(by_f)} -- `scope` is a claim about what the mandate "
           f"COVERS, and covering everything is the same claim the empty "
@@ -2816,7 +3151,7 @@ def test_the_readability_report_joins_the_revision_loop():
     # `final_unreadable`, which is `not line_anchors(...)`; `promote` is the
     # one coordinate that differs between the two calls, and it is a bool.
     flips = 0
-    for text in _RD_FREE + _RD_PIECE + load_lyric_lines(SONG):
+    for text in _RD_FREE + _RD_PIECE + drawn_mandate()[0]:
         a_t, _, _ = line_anchors(R.lex, text, promote=True)
         a_f, _, _ = line_anchors(R.lex, text, promote=False)
         flips += (not a_t) != (not a_f)
@@ -2824,7 +3159,7 @@ def test_the_readability_report_joins_the_revision_loop():
           "not — cannot flip `final_unreadable`, so recomputing the records "
           "is not a second opinion (doctrine 1)",
           flips == 0,
-          f"0 flips over {len(_RD_FREE + _RD_PIECE + load_lyric_lines(SONG))} "
+          f"0 flips over {len(_RD_FREE + _RD_PIECE + drawn_mandate()[0])} "
           f"lines, at BOTH values of the boolean")
 
 
@@ -3724,7 +4059,7 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
 
     # NON-DISCRIMINATING, and it is why the gap survived: every shipped
     # blueprint covers every bar it declares.
-    clean = os.path.join(HERE, "fixtures", "mandate_song.blueprint.json")
+    clean = drawn_mandate()[1]
     cres = FT.fit_song(clean, subdivision=sub)
     check("NON-DISCRIMINATING: the shipped blueprint has NO uncovered bar, "
           "so it reports zero either side of the wiring — no existing "
