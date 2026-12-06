@@ -179,10 +179,19 @@ async function treeFocus(page, width) {
     await page.keyboard.press('Enter');
     await settle(page);
   }
+  // Duplicate and Remove sit on the row itself: press the i-th visible one.
+  const rowAct = async (i, action) => {
+    await page
+      .locator('#sidebar-traditions .sb-card-actions [data-card-action="' + action + '"]:visible')
+      .nth(i)
+      .focus();
+    await page.keyboard.press('Enter');
+    await settle(page);
+  };
   const where = width + 'px tree focus, ';
   // Duplicate → the copy's … menu.
   let before = await cardIds();
-  await runItem(more(0), 'Duplicate');
+  await rowAct(0, 'duplicate');
   let f = await focused();
   const copy = (await cardIds()).find((id) => !before.includes(id));
   assert.ok(copy, where + 'Duplicate adds a card');
@@ -220,7 +229,7 @@ async function treeFocus(page, width) {
     (b) => b.closest('.sb-card-row').querySelector('.sb-card').dataset.cardId
   );
   const removedGenre = await genreOf(removed);
-  await runItem(more(1), 'Remove');
+  await rowAct(1, 'delete');
   f = await focused();
   assert.ok(!(await cardIds()).includes(removed), where + 'Remove removes the card');
   assert.ok(
@@ -261,10 +270,16 @@ async function treeFocus(page, width) {
   // Remove genre → the genre beside it (Remove tradition is undoable and
   // asks nothing; confirmDialog resolves it at once).
   const gone = order[0];
-  const goneMenu = page.locator(
-    '#sidebar-traditions [data-tradition-id="' + gone + '"] .sb-tradition-header .sb-more'
-  );
-  await runItem(goneMenu, /^Remove .* group$/);
+  // Remove genre is the bin on the genre's header.
+  await page
+    .locator(
+      '#sidebar-traditions [data-tradition-id="' +
+        gone +
+        '"] .sb-tradition-header [data-delete-tradition]'
+    )
+    .focus();
+  await page.keyboard.press('Enter');
+  await settle(page);
   f = await focused();
   const left = await page.evaluate(() =>
     [...document.querySelectorAll('#sidebar-traditions .sb-tradition-group')].map(
@@ -2786,9 +2801,8 @@ async function editorKeyboard(page, where) {
         `Environment at ${width}px: moving a group up says the environment moved`
       );
       await page.evaluate(() => (document.getElementById('ui-live').textContent = ''));
-      // Removing a genre asks nothing (Undo restores it).
-      await page.locator('[data-menu-toggle][aria-label="Bluegrass actions"]').first().click();
-      await page.locator('.sb-menu:not([hidden]) [data-delete-tradition="bluegrass"]').click();
+      // Removing a genre (the bin on its header) asks nothing (Undo restores it).
+      await page.locator('.sb-tradition-header [data-delete-tradition="bluegrass"]').click();
       assert.match(
         await said(),
         /^Delta blues now leads\. The recording environment now comes from .+ \(Delta blues\)\.$/,

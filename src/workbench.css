@@ -1487,6 +1487,7 @@ body.workbench {
 .sb-tradition-toggle {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1501,7 +1502,7 @@ body.workbench {
   cursor: pointer;
 }
 .workbench .sb-tradition-toggle .sb-tradition-name {
-  flex: 0 1 auto;
+  flex: 1 1 60%;
   min-width: 0;
   color: inherit;
   font: inherit;
@@ -1825,9 +1826,9 @@ body.workbench {
 }
 .recipe-env-head .cm-btn-icon,
 .recipe-panel-head .cm-btn-icon {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
 }
 .recipe-env-rows {
   display: flex;
@@ -2977,4 +2978,57 @@ html.cm-lightbox-open body {
   .workbench .toast.show {
     transform: none;
   }
+}
+
+/* ── Acting on rows and genres ── Duplicate and Remove sit on each row, make
+   primary (a star, filled on the primary genre) and Remove on each genre;
+   the … menus keep the rest. Select mode ticks rows, or a whole genre from
+   its name, and its bar acts on them at once (one Undo). */
+.sb-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--cm-text-secondary);
+  cursor: pointer;
+}
+.sb-icon:hover {
+  background: var(--cm-neutral-fill);
+}
+.sb-make-primary[aria-pressed='true'] {
+  color: var(--cm-accent);
+  cursor: default;
+}
+.sb-make-primary[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.sb-check,
+.recipe-add-row[hidden] {
+  display: none;
+}
+.recipe-selecting .sb-check {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--cm-text-secondary);
+  border-radius: 4px;
+  color: transparent;
+}
+[aria-pressed='true'] > .sb-check {
+  border-color: var(--cm-accent);
+  background: var(--cm-accent);
+  color: var(--cm-on-accent);
+}
+#recipe-bulk {
+  flex-wrap: wrap;
+}
+#recipe-bulk-n {
+  flex-basis: 100%;
+  color: var(--cm-text-secondary);
+  font: 500 var(--cm-text-sm) var(--cm-font);
 }

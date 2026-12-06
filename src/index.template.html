@@ -278,10 +278,6 @@ body.boot-failed > .workspace { display: none; }
 .sb-tradition-move[disabled] { opacity: 0.25; cursor: default; }
 .sb-tradition-move-up { margin-left: 4px; }
 .sb-tradition-move-down { margin-left: 1px; }
-.sb-tradition-delete { background: transparent; border: none; padding: 2px 4px; margin-left: 2px; color: var(--text-3); cursor: pointer; border-radius: var(--r1); opacity: 0; transition: opacity var(--t-fast) var(--ease), color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); display: inline-flex; align-items: center; justify-content: center; }
-.sb-tradition-header:hover .sb-tradition-delete,
-.sb-tradition-header:focus-within .sb-tradition-delete { opacity: 0.7; }
-.sb-tradition-delete:hover { opacity: 1 !important; color: var(--color-red); background: var(--surface-2); }
 .sb-tradition-header[draggable="true"] { cursor: grab; }
 .sb-tradition-header[draggable="true"]:active { cursor: grabbing; }
 /* The drag preview sits under the pointer and therefore ON TOP of whatever it
@@ -1071,9 +1067,6 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
   .sb-tradition-header { min-height: 44px; }
   .sb-tradition-move,
   .sb-tradition-delete { min-width: 44px; min-height: 44px; }
-  /* Was `opacity: 0` until :hover — invisible, and therefore unreachable, on a
-     device that has no hover state at all. */
-  .sb-tradition-delete { opacity: 0.7; }
   .sidebar-search input,
   .modal-search input { min-height: 44px; }
   .sb-add-to-tradition { min-height: 44px; }
