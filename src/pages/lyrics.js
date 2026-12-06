@@ -4585,7 +4585,7 @@ function lyMountMarkup() {
   </aside>
 </div>
 <dialog id="ly-relations-dialog" class="ly-relations-dialog" aria-label="Relations"></dialog>
-<nav class="ly-mnav" id="ly-mnav" aria-label="Lyrics views"><div role="tablist" aria-label="Lyrics views">${mobileTabs}</div></nav>
+<nav class="ly-mnav" id="ly-mnav" aria-label="Lyrics views"><div role="tablist" aria-label="Lyrics views">${mobileTabs}</div><button type="button" class="ly-mrecipe" data-ui="ly-recipe" aria-label="Your recipe">${icon('layers', 20)}<span>Recipe</span></button></nav>
 <div class="ly-sheet-scrim" id="ly-scrim" hidden data-ui="ly-outline-toggle"></div>
 <input type="file" id="ly-file" accept=".txt,.md,.json,text/plain,application/json" hidden>
 <div id="ly-live" class="ly-sr" role="status" aria-live="polite"></div>
@@ -5248,9 +5248,7 @@ function lyPlaceLineBar() {
     dock = $ui('ly-linedock');
   if (!bar || !dock) return;
   bar.hidden = true;
-  // No line yet (a new song's Start card): nothing for the line tools to act
-  // on, and on a phone the dock would sit over the Start card's buttons.
-  if ($ui('ly-doc-wrap').hidden || !LY.model?.sung?.length) {
+  if ($ui('ly-doc-wrap').hidden) {
     dock.hidden = true;
     return;
   }
@@ -7099,6 +7097,10 @@ const LY_ACTIONS = {
   'ly-tab'(id) {
     lyCloseMenus();
     lyShowTab(id, { focus: true });
+  },
+  // Your recipe from Lyrics' own bar on a phone: the sheet, with Copy recipe.
+  'ly-recipe'() {
+    document.querySelector('#ui-recipe-bar [data-ui="session"]')?.click();
   },
   'ly-mobile'(id) {
     if (LY.mobile === 'song') {

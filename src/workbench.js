@@ -731,11 +731,19 @@ function uiRecipeBarSetup() {
   const last = new WeakMap();
   let still = 0;
   let user = -1e9;
+  // Distance scrolled since the direction last changed: a finger at reading
+  // speed moves a few pixels a frame, which no single event would cross.
+  let run = 0;
   const phone = matchMedia('(max-width: 899px)');
   // Only the person's own scrolling moves the bars, as Material's
   // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
+  // Typing is not scrolling: while a text field has focus the bars hold
+  // still, so the words under the caret never move with them.
+  const typing = () => document.activeElement?.matches?.('input, textarea, [contenteditable]');
   const mark = (e) => {
-    if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key)) user = performance.now();
+    if (typing()) user = -1e9;
+    else if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key))
+      user = performance.now();
   };
   for (const t of ['wheel', 'touchmove', 'keydown'])
     document.addEventListener(t, mark, { capture: true, passive: true });
@@ -752,14 +760,22 @@ function uiRecipeBarSetup() {
       const now = performance.now();
       if (document.body.classList.contains('session-open') || now < still || now - user > 800)
         return;
-      const hide = dy > 8 && top > 48 ? true : dy < -8 || top < 8 ? false : null;
+      run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
+      const hide = run > 24 && top > 48 ? true : run < -24 || top < 8 ? false : null;
       if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
       document.body.classList.toggle('ui-scrolled', hide);
+      run = 0;
       still = performance.now() + 550;
     },
     { capture: true, passive: true }
   );
 }
+// What opened Your recipe and gets focus back: the bar's button, or on Lyrics
+// (whose own bar replaces it on a phone) Recipe there.
+const uiRecipeOpener = () => {
+  const bar = document.querySelector('[data-ui="session"]');
+  return bar?.getClientRects().length ? bar : $ui('ly-mnav')?.querySelector('.ly-mrecipe') || bar;
+};
 function uiOpenEditor(id) {
   app.selected = id;
   UI.editor = true;
@@ -1270,7 +1286,7 @@ function uiStart() {
         document.body.classList.remove('session-open');
         uiSyncSheetCovered();
         document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-        document.querySelector('[data-ui="session"]').focus({ preventScroll: true });
+        uiRecipeOpener().focus({ preventScroll: true });
         break;
       case 'menu':
         $ui('ui-menu').hidden = !$ui('ui-menu').hidden;
@@ -2345,7 +2361,7 @@ function uiEscape(e) {
     UI.editor = false;
     uiSync();
     document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-    uiFocus(document.querySelector('[data-ui="session"]'));
+    uiFocus(uiRecipeOpener());
   } else if (body.classList.contains('editor-open')) {
     uiCloseEditor();
   } else {

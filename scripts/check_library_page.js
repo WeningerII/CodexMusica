@@ -2402,6 +2402,11 @@ SECTIONS.credit = async function ({ page, base, tag }) {
   const failed = await settled(page, 'core', '#surface-library .lib-card[data-art]');
   if (!check(`${tag} credit: a card with artwork`, !failed, failed)) return;
   const menu = '#surface-library .lib-card[data-art] [data-lib-act="menu"]';
+  // On a phone the card can start under Your recipe's bar. A person scrolls
+  // to it first; the menu closes on a scroll, so the scroll ends before the
+  // tap.
+  await page.$eval(menu, (b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.waitForTimeout(150);
   await page.click(menu);
   await page.click('#surface-library .lib-menu [data-lib-act="credit"]');
   const dialog = await page
