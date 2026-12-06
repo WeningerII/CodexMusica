@@ -17,21 +17,42 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from quality import corpus_lines as CL  # noqa: E402
 from quality.features import QualityFeatures  # noqa: E402
 from quality.within_item import WithinItemFeatures  # noqa: E402
 
-QUATRAIN = [
-    "the river keeps the score of every stone",
-    "a lantern in the window burns alone",
-    "the harbour holds the boats the tide has thrown",
-    "and every road we walked is overgrown",
-]
+#: THE QUATRAIN IS DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+#: Forty plain lines of 6 to 10 words are drawn by seed and read four at a
+#: time. The abstract-noun delta needs a noun with a norm at a rhyme-bearing
+#: place and one away from it, so a quatrain whose words hold no such pair is
+#: passed over, and each one passed over is printed. Places are read by the
+#: extractor's own split; norms by the base extractor's table, which test 1
+#: holds equal to this one's.
+def drawn_quatrain(wi):
+    """-> (quatrain, [(quatrain, reason), ...])."""
+    from quality.features import NOUN_TAGS
+    norms = QualityFeatures().conc
+    drawn = CL.lines(40, "within_item/quatrain", CL.filter_from("6-10", plain=True))
+    passed = []
+    for k in range(0, len(drawn), 4):
+        quatrain = drawn[k:k + 4]
+        marked, unmarked, _t, _m = wi._split_tagged(quatrain, wi.pairs_from_scheme("AAAA"))
+        at = any(t in NOUN_TAGS and w in norms for w, t in marked)
+        away = any(t in NOUN_TAGS and w in norms for w, t in unmarked)
+        if at and away:
+            return quatrain, passed
+        passed.append((quatrain, "no noun with a norm " + ("away from" if at else "at")
+                       + " a rhyme-bearing place"))
+    raise CL.PoolTooSmall("within_item/quatrain: no quatrain with nouns at and away from the rhyme in 40 drawn lines")
 
 
 class WithinItemNorms(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.wi = WithinItemFeatures()
+        cls.quatrain, passed = drawn_quatrain(cls.wi)
+        for quatrain, why in passed:
+            print(f"passed over (draw seed {CL.seed()}): {quatrain!r}: {why}")
 
     def test_the_extractor_declares_only_names_it_has_and_loads_the_norms_for_them(self):
         self.assertTrue(WithinItemFeatures.CONCRETENESS_FEATURES <= set(WithinItemFeatures.NAMES))
@@ -42,7 +63,7 @@ class WithinItemNorms(unittest.TestCase):
         self.assertEqual(len(self.wi.conc), len(QualityFeatures().conc))
 
     def test_the_three_norm_backed_features_are_finite_on_a_quatrain(self):
-        out = self.wi.extract(QUATRAIN, scheme="AAAA")
+        out = self.wi.extract(self.quatrain, scheme="AAAA")
         for name in WithinItemFeatures.CONCRETENESS_FEATURES:
             self.assertTrue(math.isfinite(out[name]), f"{name} is {out[name]!r}: the norms did not reach it")
         self.assertEqual(set(out), set(WithinItemFeatures.NAMES))

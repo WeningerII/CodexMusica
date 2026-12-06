@@ -27,6 +27,7 @@ import { JobStore } from './job_store.js';
 import { INTEGRATION, WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { wanderRefusal, _agentInternals } from './gemini_agent.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 // A catalog form id, picked by seed from the Song Forms catalog: the gate
@@ -35,8 +36,27 @@ const CATALOG_IDS = JSON.parse(source('../data/song-forms.json')).map((f) => f.i
 const catalogForm = CATALOG_IDS[17 % CATALOG_IDS.length];
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const hex = () => randomBytes(32).toString('hex');
-const draft = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat'];
-const other = ['A different opening line', 'A different closing line'];
+// Every line and screened word is drawn by seed from the song collection (the
+// owner's rule, 1 Dec 2026: no typed writing in tests); no refusal here reads
+// what they say.
+const DRAWN = drawLines({
+  n: 8,
+  tag: 'refusal-promise/lines',
+  words: '3-8',
+  plain: true,
+  keyed: true,
+}).lines.map((d) => d.line);
+const draft = DRAWN.slice(0, 2);
+const other = DRAWN.slice(2, 4);
+// One line of a saved run, the third line a changed draft adds, the third line
+// of a brief's song, and that line changed.
+const [ONE_LINE, ADDED_LINE, THIRD_LINE, CHANGED_THIRD] = DRAWN.slice(4);
+const SCREEN_WORDS = draft.map((line) =>
+  line
+    .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+    .at(-1)
+    .toLowerCase()
+);
 const sweepArgs = stated({ seed_from: 10, count: 10, want: ['lines<=30'] });
 const planArgs = { seed: 16, wants: ['lines<=30'] };
 
@@ -103,7 +123,7 @@ function unscreened(t) {
 }
 function planned(t) {
   const p = unscreened(t);
-  recordCreation(t, 'lyric_screen', { words: ['stove', 'coat'] }, { exit_code: 0 });
+  recordCreation(t, 'lyric_screen', { words: SCREEN_WORDS }, { exit_code: 0 });
   return p;
 }
 function graded(t) {
@@ -199,8 +219,7 @@ row({
   where: 'lyric_workflow.js: screen before a plan',
   shape: 'receipt',
   phrases: ['lyric_sweep', 'lyric_plan'],
-  reach: async (r) =>
-    r.call('lyric_screen', { session_id: r.seed('lyrics'), words: ['stove', 'coat'] }),
+  reach: async (r) => r.call('lyric_screen', { session_id: r.seed('lyrics'), words: SCREEN_WORDS }),
 });
 row({
   code: 'CREATION_PLAN',
@@ -288,7 +307,7 @@ row({
         lyrics((t) => {
           unscreened(t);
           const plan = t.workflow.plan.sha256;
-          t.workflow.screen = { words: ['stove', 'coat'], relation: null, plan_sha256: plan };
+          t.workflow.screen = { words: SCREEN_WORDS, relation: null, plan_sha256: plan };
           t.workflow.grade_attempt = {
             plan_sha256: plan,
             draft_sha256: 'f'.repeat(64),
@@ -381,7 +400,7 @@ row({
           recordCreation(
             t,
             'lyric_screen',
-            { words: ['stove', 'coat'] },
+            { words: SCREEN_WORDS },
             _verdictInternals.verdictOf({ code: 2, stdout: '  REFUSED — no tagger\n', stderr: '' })
           );
         })
@@ -493,7 +512,7 @@ row({
     r.call('lyric_grade', {
       session_id: r.seed('lyrics', lyrics(planned)),
       seed: 16,
-      draft: [...draft, 'A third line'],
+      draft: [...draft, ADDED_LINE],
     }),
 });
 row({
@@ -675,7 +694,7 @@ row({
   reach: async (r) => {
     const id = r.seed('lyrics');
     await r.call('lyric_plan', { session_id: id, seed: 16 });
-    return r.call('lyric_screen', { session_id: id, words: ['stove', 'coat'] });
+    return r.call('lyric_screen', { session_id: id, words: SCREEN_WORDS });
   },
 });
 row({
@@ -740,8 +759,8 @@ row({
       operation_id: interrupted(r, 'lyric_revise', (s) => s, {
         version: 1,
         status: 'accepted',
-        input_draft: ['A line of song'],
-        accepted_lines: ['A line of song'],
+        input_draft: [ONE_LINE],
+        accepted_lines: [ONE_LINE],
         answered: { propose: [], propose_group: [] },
         connector_declarations: { seed: 16 },
         connector_semantic_identity: 'an older scorer',
@@ -771,8 +790,7 @@ row({
   where: 'workflow_sessions.js submit(): an answer with no suspended revision',
   shape: 'bare',
   phrases: ['lyric_grade'],
-  reach: async (r) =>
-    r.call('lyric_revise', { session_id: r.seed('lyrics'), answer: 'A line of song' }),
+  reach: async (r) => r.call('lyric_revise', { session_id: r.seed('lyrics'), answer: ONE_LINE }),
 });
 row({
   code: 'CONTINUATION_MIGRATION_REQUIRED',
@@ -931,7 +949,7 @@ row({
   phrases: ['get_operation'],
   rig: retiring,
   reach: async (r) =>
-    r.call('lyric_screen', { session_id: await retiredParent(r), words: ['stove', 'coat'] }),
+    r.call('lyric_screen', { session_id: await retiredParent(r), words: SCREEN_WORDS }),
 });
 row({
   code: 'STALE_SESSION',
@@ -981,7 +999,7 @@ row({
   rig: holding,
   reach: async (r) => {
     const id = await pendingOperation(r);
-    const out = await r.call('lyric_screen', { session_id: id, words: ['stove', 'coat'] });
+    const out = await r.call('lyric_screen', { session_id: id, words: SCREEN_WORDS });
     release();
     return out;
   },
@@ -1053,7 +1071,7 @@ row({
 // --- The brief gate (lyric_tools.js, #665): before any work, so offline. A
 // song a live run flagged a line on without asking about it, and a store
 // that cannot be read.
-const briefSong = [...draft, 'A third line to keep'];
+const briefSong = [...draft, THIRD_LINE];
 const briefArgs = { scheme: 'AAA', relation: 'class:RHYME', new_run: true };
 row({
   code: 'BRIEF_REQUIRED',
@@ -1068,7 +1086,7 @@ row({
       return await r.call('lyric_revise', {
         session_id: r.seed('lyrics', undefined, { phase: 'edit' }),
         ...briefArgs,
-        draft: [...draft, 'A changed third line'],
+        draft: [...draft, CHANGED_THIRD],
       });
     } finally {
       BRIEFS.resetForTests();

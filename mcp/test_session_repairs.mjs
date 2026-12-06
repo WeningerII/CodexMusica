@@ -615,6 +615,10 @@ test('#671 a same-label card is not given a word printed only in another card he
 });
 
 test('partial authenticated measurement is not labelled as no harness answer', () => {
+  // The song's one line is drawn (the owner's rule, 1 Dec 2026: no typed
+  // writing in tests); the verdict reads only its coverage.
+  const line = drawLines({ n: 1, tag: 'session-repairs/verdict-line', words: '1-8', plain: true })
+    .lines[0].line;
   const verdict = _verdictInternals.verdictOf({
     code: 2,
     stdout: '',
@@ -623,7 +627,7 @@ test('partial authenticated measurement is not labelled as no harness answer', (
       version: 1,
       status: 'graded',
       findings: [],
-      final_draft: ['Moonshot'],
+      final_draft: [line],
       coverage: { certified: false, scope: 'requested_layers', refused_obligations: ['meter:L1'] },
     },
   });

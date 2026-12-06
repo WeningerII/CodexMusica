@@ -53,7 +53,7 @@ quotable.
     python3 quality/phrase_commonplace.py --nulls        # §5
     python3 quality/phrase_commonplace.py --period       # §6
     python3 quality/phrase_commonplace.py --scaling      # §9's second table
-    python3 quality/phrase_commonplace.py --self-test    # §8, the four fixtures
+    python3 quality/phrase_commonplace.py --self-test    # §8, the four fixtures, on drawn lines
     python3 quality/phrase_commonplace.py FILE           # refuses, exit 2
     python3 quality/phrase_commonplace.py --check        # 0 pass 1 moved 2 cannot tell
 
@@ -92,7 +92,7 @@ a row says PINNED, `--check` goes red if the figure moves.
 | **6** | 115 authors, 1620–1929, bands 27/34/43/11 | **BUILT 2026-08-14**, `--period` | yes | **YES, EXACTLY** — and this overturns part of the 2026-08-13 withdrawal, see §6 · PINNED |
 | **6** | the four correlations, the eight band rates | **BUILT 2026-08-14**, `--period` | yes | **NO, but close** — see §6 for how close and why not closer. New values PINNED, recorded ones SUPERSEDED |
 | **7** | nine firings, every witness, line number and author count | `--force -n 3 -k 5`, **INPUT DELETED** | only via `git show` | **YES, exactly** — re-run 2026-08-13 off the recovered files |
-| **8** | the `--self-test` transcript | `--self-test` | yes | **NO — DRIFTED, FOUND 2026-08-14.** `FIXTURE_SILENT` changed in `11aa19b`; the transcript still showed the old string. Corrected in §8 |
+| **8** | the `--self-test` transcript | `--self-test` | yes | **NO — DRIFTED, FOUND 2026-08-14.** `FIXTURE_SILENT` changed in `11aa19b`; the transcript still showed the old string. Corrected in §8 · **2026-12-02:** both lines are drawn by seed now, see §8 |
 | **9** | the three-class table, the doctrine 92 argument | none needed — a licensing argument, not a measurement | n/a | n/a |
 | **9** | the scaling table, rows 1 and 2 (71/107 authors) | **NONE, and the selection rule was never written down** | n/a | **NO — UNREPRODUCIBLE AS RECORDED.** Replaced with a declared rule, see §9 · PINNED |
 | **9** | the scaling table, row 3 (143 authors) | `--measure` (it is T1's n=4/n=5 at k≥3) | yes | **YES** · PINNED |
@@ -801,6 +801,14 @@ and visible rather than becoming something a later session quietly "fixes".
 > that name. It is nailed down under a different string, and this paragraph is
 > the pointer that says so, since the Arkansas line is now recoverable only via
 > `git show 11aa19b^:lyric-harness/examples/cherokee_bill.txt`.
+>
+> **ANNOTATED 2026-12-02: no line is pinned in the module now.** Under the
+> owner's ruling of 1 Dec 2026 (no typed lines), the module keeps no fixture
+> line: `self_test` takes two sung lines that `test_phrase_commonplace.py`
+> draws by seed from the corpus. The gallows line is not a fixture, and nor is
+> this one. A drawn line cannot stand in for what this section shows, because
+> it is a line of the corpus, not a stock figure written in fresh words. So
+> the statistic's silence on figures is recorded here and pinned nowhere.
 
 ---
 
@@ -830,6 +838,16 @@ carries one of each and `--self-test` runs all four.
 > §7 below still discusses the Arkansas line, correctly, as the case that
 > motivated H-1 — and its claim that the line "is pinned as `FIXTURE_SILENT`
 > in the module" is FALSE at head for the same reason. See the note there.
+>
+> **ANNOTATED 2026-12-02: both lines are drawn now.** The module keeps no
+> fixture line (the owner's ruling of 1 Dec 2026). `--self-test` runs
+> `test_phrase_commonplace.py --self-test`, which draws a FIRES line and a
+> SILENT line by seed and prints the seed and the file and line each comes
+> from. Both are corpus lines, so both are scored with their own author left
+> out (doctrine 13): FIRES needs two other authors carrying one of its
+> 4-grams, SILENT none. The two transcripts below and the paragraph after
+> them describe the typed lines and are kept as published; neither
+> transcript is what `--self-test` prints at head.
 
 Published, and superseded:
 
