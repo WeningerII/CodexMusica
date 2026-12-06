@@ -6,10 +6,16 @@
   gap: 16px;
   padding: 16px;
 }
+/* One row of tabs at any width: on a narrow phone it scrolls sideways
+   rather than wrapping a tab onto a row of its own. */
 #surface-library .lib-bar {
   display: flex;
   gap: 4px;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#surface-library .lib-bar > * {
+  flex: none;
 }
 /* One polite live region. Slow service loading is visible in this same region. */
 #surface-library .lib-live:not(.lib-loading) {
