@@ -1505,7 +1505,16 @@ body.workbench {
   color: inherit;
   font: inherit;
 }
-.workbench .sb-status-pill.primary {
+.sb-editing {
+  display: none;
+}
+.workbench.editor-open .sb-status-pill.sb-editing {
+  display: inline-block;
+  background: var(--cm-neutral-fill);
+  color: var(--cm-text);
+}
+.workbench .sb-status-pill.primary,
+.workbench .sb-status-pill.sb-editing {
   flex: none;
   padding: 1px 7px;
   border-radius: var(--cm-radius-pill);
