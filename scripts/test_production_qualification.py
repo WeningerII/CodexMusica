@@ -59,11 +59,12 @@ class MatrixPlacementTests(unittest.TestCase):
         for name in ('component', 'detectors', 'component-joined'):
             self.assertIn('runs-on: ubuntu-24.04', self.job(name))
             self.assertIn('uses: ./.github/actions/prepare-qualification-detectors', self.job(name))
-        for name, shared in [('detectors-remaining', 'detector-steps'),
-                             ('component-joined-remaining', 'comparison-steps')]:
-            body = self.job(name)
-            self.assertIn('runs-on: ubuntu-24.04', body)
-            self.assertIn(f'steps: *{shared}', body)
+        for suffix in ('remaining', '10-11', '13-14'):
+            for prefix, shared in [('detectors', 'detector-steps'),
+                                   ('component-joined', 'comparison-steps')]:
+                body = self.job(f'{prefix}-{suffix}')
+                self.assertIn('runs-on: ubuntu-24.04', body)
+                self.assertIn(f'steps: *{shared}', body)
         self.assertIn('steps: &detector-steps', self.job('detectors'))
         self.assertIn('steps: &comparison-steps', self.job('component-joined'))
         nightly = self.ci.split('\n  nightly:', 1)[1]
@@ -82,7 +83,10 @@ class MatrixPlacementTests(unittest.TestCase):
         self.assertIn('capacity-matrix-result', dependencies)
         self.assertIn('MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}', final)
         comparisons = [('component-joined', 'JOINED_RESULT'),
-                       ('component-joined-remaining', 'REMAINING_RESULT')]
+                       ('component-joined-remaining', 'REMAINING_RESULT'),
+                       ('component-joined-10-11', 'JOINED_10_11_RESULT'),
+                       ('component-joined-13-14', 'JOINED_13_14_RESULT')]
+        good_comparisons = {name: 'success' for _, name in comparisons}
         for name, variable in comparisons:
             self.assertIn(name, dependencies)
             self.assertIn(variable + ': ${{ needs.' + name + '.result }}', final)
@@ -92,9 +96,8 @@ class MatrixPlacementTests(unittest.TestCase):
             command = re.search(r'(?m)^        run: (test .+)$', body)
             self.assertIsNotNone(command)
             for result in ['success', '', 'skipped', 'cancelled', 'failure']:
-                env = {**os.environ, 'RESULT': 'success', 'CAPACITY_RESULT': 'success',
-                       'ROSTER_RESULT': 'success', 'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success',
-                       'REMAINING_RESULT': 'success', variable: result}
+                env = {**os.environ, **good_comparisons, 'RESULT': 'success', 'CAPACITY_RESULT': 'success',
+                       'ROSTER_RESULT': 'success', 'MATRIX_RESULT': 'success', variable: result}
                 completed = subprocess.run(['bash', '-c', command.group(1)], env=env,
                                            capture_output=True, timeout=5)
                 self.assertEqual(completed.returncode == 0, result == 'success',

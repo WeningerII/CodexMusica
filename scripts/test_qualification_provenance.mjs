@@ -420,12 +420,15 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
   const splitGroups = [
     ['detectors', 'component-joined'],
     ['detectors-remaining', 'component-joined-remaining'],
+    ['detectors-10-11', 'component-joined-10-11'],
+    ['detectors-13-14', 'component-joined-13-14'],
   ];
   const components = ['component', ...splitGroups.map(([, comparison]) => comparison)];
   for (const id of components) assert.equal(jobs.get(id), 'qualification-${{ matrix.component }}');
   assert.deepEqual(components.flatMap(matrix).sort(), [...COMPONENTS].sort());
   for (const [detector, comparison] of splitGroups) {
     assert.deepEqual(matrix(detector), matrix(comparison));
+    assert.equal(matrix(detector).length, 2);
     assert.ok(bodies.get(detector).includes('        part: [revise, other]'));
     assert.ok(bodies.get(comparison).includes(`    needs: [capacity-proof, ${detector}]`));
     assert.equal(

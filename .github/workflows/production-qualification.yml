@@ -263,12 +263,11 @@ jobs:
         with:
           component: ${{ matrix.component }}
 
-  # In run 47607722674, mutations 8 and 10–13 had both receipts by 04:39:03,
-  # but their comparisons waited until mutation 7's detector ended at
-  # 04:42:10. Each comparison only consumes its own two receipts. Let the
-  # two groups become eligible separately and require both at aggregation.
-  # In 47655332995, mutation 14 took 20m22s on the complete route after a
-  # 3s runner wait. Use the independent revision detector for this shard too.
+  # Each comparison consumes only its own two receipts. Four smaller
+  # groups limit the unrelated receipts that can delay a comparison while
+  # keeping the same detector and comparison jobs. In run 47683742067 the
+  # pairs for mutations 7, 8, 9 and 12 had finished before 18:28 UTC, but
+  # all four comparisons became eligible only after the next PR CI wave.
   detectors:
     needs: capacity-proof
     name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
@@ -277,7 +276,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-7, mutation-9, mutation-14]
+        component: [mutation-7, mutation-8]
         part: [revise, other]
     env: &detector-env
       OMP_NUM_THREADS: '1'
@@ -305,7 +304,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-8, mutation-10, mutation-11, mutation-12, mutation-13]
+        component: [mutation-9, mutation-12]
+        part: [revise, other]
+    env: *detector-env
+    steps: *detector-steps
+
+  detectors-10-11:
+    needs: capacity-proof
+    name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-10, mutation-11]
+        part: [revise, other]
+    env: *detector-env
+    steps: *detector-steps
+
+  detectors-13-14:
+    needs: capacity-proof
+    name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-13, mutation-14]
         part: [revise, other]
     env: *detector-env
     steps: *detector-steps
@@ -322,7 +347,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-7, mutation-9, mutation-14]
+        component: [mutation-7, mutation-8]
     env: *detector-env
     steps: &comparison-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -348,7 +373,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-8, mutation-10, mutation-11, mutation-12, mutation-13]
+        component: [mutation-9, mutation-12]
+    env: *detector-env
+    steps: *comparison-steps
+
+  component-joined-10-11:
+    needs: [capacity-proof, detectors-10-11]
+    if: ${{ !cancelled() }}
+    name: qualification-${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: *comparison-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-10, mutation-11]
+    env: *detector-env
+    steps: *comparison-steps
+
+  component-joined-13-14:
+    needs: [capacity-proof, detectors-13-14]
+    if: ${{ !cancelled() }}
+    name: qualification-${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: *comparison-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-13, mutation-14]
     env: *detector-env
     steps: *comparison-steps
 
@@ -360,6 +413,8 @@ jobs:
         component,
         component-joined,
         component-joined-remaining,
+        component-joined-10-11,
+        component-joined-13-14,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -388,7 +443,9 @@ jobs:
           MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}
           JOINED_RESULT: ${{ needs.component-joined.result }}
           REMAINING_RESULT: ${{ needs.component-joined-remaining.result }}
-        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success && test "$JOINED_RESULT" = success && test "$REMAINING_RESULT" = success
+          JOINED_10_11_RESULT: ${{ needs.component-joined-10-11.result }}
+          JOINED_13_14_RESULT: ${{ needs.component-joined-13-14.result }}
+        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success && test "$JOINED_RESULT" = success && test "$REMAINING_RESULT" = success && test "$JOINED_10_11_RESULT" = success && test "$JOINED_13_14_RESULT" = success
       # Previously: RE-RUN ALL JOBS, NEVER "RE-RUN FAILED JOBS". Every artifact this
       # workflow hands on is keyed by `github.run_attempt`: each component's
       # evidence, the capacity proof and this aggregate's download pattern. A

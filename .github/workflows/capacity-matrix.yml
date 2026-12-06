@@ -107,20 +107,21 @@ jobs:
       fail-fast: false
       matrix:
         library_mode: [unloaded, loaded]
-        # Keep one 31-line workload on each two-cell runner. Across runs
-        # 47280837642, 47443687739, 47446813944, 47452859060 and 47458263728,
-        # summing the slowest cold+worker time per cell and profile gives a
-        # longest shard of 491s with this grouping, down from 550s. Image
-        # build, cell setup, cleanup and runner wait are outside that sum.
+        # Keep one 31-line workload on each two-cell runner. Replaying the
+        # measured cold and worker cell times from runs 47649386994,
+        # 47655332995, 47659931091, 47679174046 and 47683742067 reduced
+        # the longest cell-time sum across both profiles from 426.4s to
+        # 397.2s. Image build, cell setup, cleanup and runner wait are
+        # outside that sum.
         shard:
           - name: pole
-            cells: 31:20260910,24:20260908
+            cells: 31:20260910,24:20260910
           - name: upper
-            cells: 31:20260908,18:20260908
+            cells: 31:20260908,24:20260909
           - name: middle
-            cells: 31:20260909,18:20260909
+            cells: 31:20260909,18:20260908
           - name: rest
-            cells: 18:20260910,24:20260909,24:20260910
+            cells: 18:20260909,18:20260910,24:20260908
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # THE SAME RECLAIM `ci.yml`'s image build runs, for the same reason:
