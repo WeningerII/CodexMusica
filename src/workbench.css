@@ -768,8 +768,9 @@ body:has(.modal-bg.open.inline-tree) .toast {
   .modal-body {
     padding: 12px !important;
   }
+  /* Above the pinned recipe bar, never over its Undo, Redo or Copy. */
   .toast {
-    bottom: 12px !important;
+    bottom: 72px !important;
   }
   .rp-tool {
     display: inline-flex !important;

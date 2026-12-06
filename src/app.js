@@ -15683,7 +15683,7 @@ function renderSidebarRecipePreview() {
       '<h3 class="rp-label sr-only" id="rp-label">Recipe preview</h3>' +
       '<span class="rp-count ' + band + '" data-tooltip="Recipes stay within ' + group(CEILING) + ' characters">' +
         '<span class="rp-count-fmt">' + esc(fmtLabel) + ' · </span><span class="rp-count-n">' + group(len) + ' / ' + group(CEILING) + '</span><span class="rp-count-unit"> characters</span></span>' +
-      '<button type="button" class="icon-btn rp-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="rp-menu" aria-label="Recipe format and full recipe" data-tooltip="Format and full recipe">' + icon('ellipsis', 18) + '</button>' +
+      '<button type="button" class="icon-btn rp-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="rp-menu" aria-label="Format and full recipe" data-tooltip="Format and full recipe">' + icon('ellipsis', 18) + '</button>' +
       '<div class="cm-menu sb-menu" id="rp-menu" role="menu" aria-label="Recipe format" hidden>' +
         RECIPE_FORMATS.map(([id, label]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === fmt) + '" class="sb-card-action" data-rp-format="' + id + '">' + (id === fmt ? icon('check', 16) : '<span class="rp-tick"></span>') + '<span>' + label + '</span></button>').join('') +
         '<button type="button" role="menuitem" class="sb-card-action" id="sb-open-full-stack">' + icon('maximize-2', 16) + '<span>Open full recipe</span></button>' +

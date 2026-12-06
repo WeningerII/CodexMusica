@@ -919,7 +919,12 @@ async function loadDelta(page) {
       );
       check(tags, 'M. choosing Tags did not show the Tags recipe in the preview');
       await pickFormat('rich');
-      await page.waitForTimeout(200); // the menu's 150ms close motion
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('rp-menu')?.hidden !== false, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       // Collapse leaves a rail at the right edge.
       await page.click('[data-ui="recipe-collapse"]');
       await settleRecipe(page);
