@@ -209,6 +209,19 @@ def plain_line(lo=4, hi=9):
     return where
 
 
+def draw_up_to(n, t, where):
+    """-> up to n drawn words `where` keeps: n when the pool holds them,
+    else the most of n, 3n/4, n/2 it does. A draw of fewer words is the
+    first words of the larger draw (one generator, drawn in order), so a
+    seed whose pool holds n draws exactly what it drew before."""
+    for k in (n, n * 3 // 4, n // 2):
+        try:
+            return [d["word"] for d in CL.draw_words(k, t, where=where)]
+        except CL.PoolTooSmall:
+            last = k
+    raise CL.PoolTooSmall(f"{t}: fewer than {last} words")
+
+
 def fillers(n, t, avoid):
     """n drawn words that carry no part in a test, none of them one it uses."""
     avoid = set(avoid)
@@ -423,9 +436,9 @@ def test_consonance():
     # CANDIDATES FOR THE SYLLABLE-CUT CHECKS: how the engine cuts a medial
     # consonant into a coda or an onset is its own judgement, so each check
     # below takes the first drawn candidate the engine reads that way.
-    twos_open = [d["word"] for d in CL.draw_words(
-        120, t, where=lambda w: trochee(w) and is_v(ph(w)[-1])
-        and len(medial(w)) >= 2 and w not in used)]
+    twos_open = draw_up_to(
+        120, t, lambda w: trochee(w) and is_v(ph(w)[-1])
+        and len(medial(w)) >= 2 and w not in used)
     twos_any = [d["word"] for d in CL.draw_words(
         60, t, where=lambda w: trochee(w) and w not in used
         and len(medial(w)) >= 1)]
