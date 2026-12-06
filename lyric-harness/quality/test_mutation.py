@@ -43,6 +43,7 @@ never the cheap answer, and a bare name gives the next reader no way to tell
 """
 
 import argparse
+from dataclasses import replace
 import json
 import os
 import shutil
@@ -697,6 +698,24 @@ def test_the_reported_cause_is_the_suites_own():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def qualification_order(names):
+    """Keep long QR suites away from other slow detectors."""
+    names = list(names)
+    # Runs 47280837642 and 47389710727: the slow baselines combine
+    # revise/loop with mut_oracle, grid or song_function. Exchange those
+    # mutations with quick mutations on shards that already cover most of
+    # the same detectors. Each exchange preserves the partition size.
+    # Run 47431911233 also put QT4's 286s grid baseline beside QR5.
+    # Shard 3 already runs the grid and finished in 7m32s.
+    for expensive, cheap in (("M21", "M2"), ("M22", "M3"), ("M23", "M5"),
+                             ("M24", "M13"), ("QG4", "M4"), ("QT1", "M14"),
+                             ("QT2", "M1"), ("QT3", "M6"), ("QT4", "QF2")):
+        if expensive in names and cheap in names:
+            i, j = names.index(expensive), names.index(cheap)
+            names[i], names[j] = names[j], names[i]
+    return names
+
+
 def test_the_shards_partition_the_list():
     """3e. EVERY SHARD SET IS A PARTITION — nothing dropped, nothing twice.
 
@@ -713,6 +732,9 @@ def test_the_shards_partition_the_list():
     """
     print("\n3e. the shard sets partition the declared list")
     names = [m.name for m in mutate.MUTATIONS]
+    qualified = qualification_order(names)
+    check("qualification's cost ordering retains every mutation exactly once",
+          sorted(qualified) == sorted(names), str(len(qualified)))
     for n in range(1, len(names) + 1):
         union = []
         for i in range(1, n + 1):
@@ -1150,10 +1172,29 @@ class SingleInstance:
         return False
 
 
-def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
+REVISION_DETECTOR = "quality/test_revise.py"
+
+
+def selected_mutations(only, detector_part=None):
+    mutations = [m for m in mutate.MUTATIONS if not only or m.name in only]
+    if detector_part is None:
+        return mutations
+    if detector_part not in ("revise", "other"):
+        raise ValueError("Unknown qualification detector partition")
+    result = []
+    for mutation in mutations:
+        subset = tuple(test for test in mutation.subset
+                       if (test == REVISION_DETECTOR) == (detector_part == "revise"))
+        if subset:
+            result.append(replace(mutation, subset=subset))
+    return result
+
+
+def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
+              qualification=False, detector_part=None):
     base = mutate._scratch_base()
     mutate.sweep_scratch(base)
-    muts = [m for m in mutate.MUTATIONS if not only or m.name in set(only)]
+    muts = selected_mutations(set(only) if only else None, detector_part)
     tests = mutate.discover_tests()
     t0 = time.time()
     before = mutate.root_hashes()
@@ -1180,9 +1221,27 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
     # and nothing else; `LazyBaseline.full` measures the rest at the moment
     # a mutation escalates, once, however many ask. Over a clean sweep the
     # whole-tree baseline is never paid.
-    lazy = mutate.LazyBaseline(tests, jobs, os.path.join(base, "baseline.json"),
-                               confirm_all=confirm_all, timeout=timeout)
     needed = mutate.needed_tests(muts, tests, mode)
+    if qualification:
+        # Start the poles first. In run 47280837642 the baseline sent
+        # these long suites to workers behind short alphabetic entries.
+        # Unknown suites retain inventory order after the measured poles.
+        slowest = ("loop", "revise", "audit_regressions", "mut_oracle", "grid")
+        cost_rank = {f"quality/test_{name}.py": i for i, name in enumerate(slowest)}
+        needed.sort(key=lambda test: cost_rank.get(test, len(slowest)))
+
+    def detector_workers(suites):
+        # Each revision detector starts two child processes. Let the pair
+        # use the four CPUs before starting more detectors. On the exact
+        # shard 11 baseline the same six tests took 605s at width 4 and 505s
+        # at width 2 on a four-CPU host.
+        if qualification and {"quality/test_loop.py", "quality/test_revise.py"}.issubset(suites):
+            return min(jobs, 2)
+        return jobs
+
+    lazy = mutate.LazyBaseline(tests, detector_workers(needed),
+                               os.path.join(base, "baseline.json"),
+                               confirm_all=confirm_all, timeout=timeout)
     print(f"   ... phase 1 of 2: unmutated baseline over {len(needed)} of "
           f"{len(tests)} test file(s) -- the suites these {len(muts)} "
           f"mutation(s) declare; the other {len(tests) - len(needed)} only "
@@ -1195,9 +1254,10 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
     results = []
     import concurrent.futures as futures
     with futures.ThreadPoolExecutor(max_workers=mutation_jobs) as ex:
-        fs = {ex.submit(mutate.run_mutation, m, green, jobs, mode, base,
+        fs = {ex.submit(mutate.run_mutation, m, green, detector_workers(m.subset), mode, base,
                         confirm_all, timeout,
-                        m.name not in ALLOWLIST_PREMISE, lazy.full): m
+                        detector_part is None and m.name not in ALLOWLIST_PREMISE,
+                        lazy.full): m
               for m in muts}
         # A PROGRESS LINE, FLUSHED, SO A KILLED RUN STILL BOUNDS ITSELF.
         # `timeout Nm` leaves no verdict and no wall clock — the sweep banks
@@ -1239,10 +1299,23 @@ def run_suite(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
     return results, bl, survivors, problems, changed, stale_now, elapsed
 
 
-def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None):
-    (results, bl, survivors, problems, changed, stale_now,
-     elapsed) = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
-                          timeout)
+def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
+                 qualification=False, component=None):
+    measured = None
+    evidence = os.environ.get("QUALIFICATION_DETECTOR_EVIDENCE")
+    if (qualification and component and evidence and mode == "subset"
+            and not confirm_all and timeout is None):
+        from qualification_parts import _joined
+        try:
+            measured = _joined(component, evidence, only)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print(f"Detector partitions require a complete local comparison: {error}", flush=True)
+    if qualification and component:
+        print(f"Qualification execution route: {'full' if measured is None else 'split'}", flush=True)
+    if measured is None:
+        measured = run_suite(mode, only, jobs, mutation_jobs, confirm_all,
+                             timeout, qualification)
+    results, bl, survivors, problems, changed, stale_now, elapsed = measured
 
     print(f"\n4. the verdict   ({elapsed:.1f}s wall clock, {mode} mode)")
 
@@ -1631,6 +1704,8 @@ def _parser():
                     help="run mutation slice I of N (1-based, round-robin "
                          "over the declared list). Full coverage takes N "
                          "runs; the verdict names the slice it asked about")
+    ap.add_argument("--qualification", action="store_true",
+                    help="use the production qualification shard ordering")
     # COMPUTE THE BASELINE AND STOP. `run_suite` baselines
     # `mutate.discover_tests()` -- the WHOLE tree, ~~98~~ 113 files (re-counted
     # 2026-09-26; 98 was the tree of the day this was written) -- whatever slice
@@ -1695,6 +1770,8 @@ if __name__ == "__main__":
                   f"I/N with N >= 1 and 1 <= I <= N")
             sys.exit(2)
         shard = (_i, _n)
+    if a.qualification and (not shard or a.static or a.baseline_only):
+        ap.error("--qualification requires an executing --shard")
 
     if a.baseline_only:
         base = mutate._scratch_base()
@@ -1770,15 +1847,20 @@ if __name__ == "__main__":
             if shard:
                 i, n = shard
                 names = [m.name for m in mutate.MUTATIONS]
+                if a.qualification:
+                    names = qualification_order(names)
                 only = names[i - 1::n]
                 print(f"\n   SHARD {i}/{n} — {len(only)} of {len(names)} "
                       f"declared mutation(s) this run, round-robin over the "
-                      f"list: {', '.join(only)}")
+                      f"{'qualification' if a.qualification else 'declared'} "
+                      f"order: {', '.join(only)}")
                 print(f"        The other {len(names) - len(only)} are NOT "
                       f"asked here and this run says nothing about them; "
                       f"shards 1..{n} together are the whole sweep.")
             test_the_run("full" if a.full else "subset", only,
-                         a.jobs, a.mutation_jobs, a.confirm_all, a.timeout)
+                         a.jobs, a.mutation_jobs, a.confirm_all, a.timeout,
+                         a.qualification,
+                         component=f"mutation-{shard[0]}" if a.qualification else None)
 
     print("=" * 78)
     if FAILURES:

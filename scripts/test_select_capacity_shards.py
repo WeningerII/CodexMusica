@@ -380,16 +380,22 @@ class Select(unittest.TestCase):
 
 class Workflow(unittest.TestCase):
     def test_merge_uses_the_selector_and_reads_every_attempt(self):
-        text = (HERE.parent / '.github' / 'workflows' / 'capacity-matrix.yml').read_text()
-        merge = text[text.index('\n  merge:'):]
+        workflows = HERE.parent / '.github' / 'workflows'
+        caller = (workflows / 'production-qualification.yml').read_text()
+        merge = caller.split('\n  capacity-matrix-result:', 1)[1].split('\n  capacity-proof:', 1)[0]
+        self.assertIn('name: qualification-capacity-matrix', merge)
+        self.assertIn('FULL_ROSTER: ${{ needs.capacity-matrix-source-roster.outputs.paths }}', merge)
+        roster = caller.split('\n  capacity-matrix-source-roster:', 1)[1].split(
+            '\n  capacity-matrix-result:', 1)[0]
+        self.assertIn('paths: ${{ steps.roster.outputs.paths }}', roster)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"', roster)
         self.assertIn('pattern: lyrics-capacity-*-*', merge)
         self.assertNotIn('lyrics-capacity-*-${{ github.run_attempt }}', merge)
         self.assertNotIn('merge-multiple: true', merge)
         self.assertIn('scripts/select_capacity_shards.py', merge)
         self.assertIn('actions: read', merge)
         self.assertIn('--provenance=', merge)
-        caller = (HERE.parent / '.github' / 'workflows' / 'production-qualification.yml').read_text()
-        call = caller[caller.index('\n  capacity-matrix:'):caller.index('\n  capacity-matrix-result:')]
+        call = caller.split('\n  capacity-matrix:', 1)[1].split('\n  capacity-matrix-source-roster:', 1)[0]
         self.assertIn('actions: read', call)
 
 
