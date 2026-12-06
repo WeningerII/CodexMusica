@@ -2017,7 +2017,7 @@ notes: Shipped with this change; its ledger row follows in a prototype-only chan
 name: genre-browse-disclosure
 kind: widget
 selector: '#genre-browse [data-ui="genre-browse-toggle"]'
-surface: Genre — narrow catalogue (phones, or the editor open beside it): Categories & find a sound, naming the branch and targets in force; Browse tree stays in the heading row
+surface: Genre — narrow catalogue (phones, or the editor open beside it): Filter (categories and find a sound), naming the branch and targets in force, on one row with Browse tree
 implementation: genre-browse-toggle in src/pages/genre.js; shown by the discovery container query in src/pages/genre.css
 status: reachable
 precondition: empty

@@ -639,7 +639,7 @@ function gpBrowse() {
   // Below 900px everything after the heading row is behind one disclosure;
   // Browse tree stays in the heading row, reachable without opening it.
   const n = gpTargets().length;
-  return `<div class="gp-sec-head"><h2 id="gp-browse-title">Browse</h2>${uiButton('genre-tree', 'Browse tree', 'network', 'class="cm-btn cm-btn-outline gp-tree-btn" data-tooltip="The full classification tree, every branch and genre"')}</div>${uiButton('genre-browse-toggle', node || n ? `Categories & find a sound (${[node ? node.name : '', n ? n + ' target' + (n === 1 ? '' : 's') : ''].filter(Boolean).join(', ')})` : 'Categories & find a sound', 'sliders-horizontal', `class="cm-btn cm-btn-outline gp-browse-toggle" aria-controls="gp-browse-more" aria-expanded="${G.browseOpen}"`)}<div class="gp-browse-more" id="gp-browse-more"><nav class="gp-browse-sec" aria-labelledby="gp-browse-title">${nav}</nav>${gpFindSound()}<div class="gp-browse-foot">${uiButton('genre-explore-map', 'Explore the map', 'map-pin', 'class="cm-btn gp-linkbtn"')}</div></div>`;
+  return `<div class="gp-sec-head"><h2 id="gp-browse-title">Browse</h2>${uiButton('genre-tree', 'Browse tree', 'network', 'class="cm-btn cm-btn-outline gp-tree-btn" data-tooltip="The full classification tree, every branch and genre"')}</div>${uiButton('genre-browse-toggle', 'Filter' + (node || n ? ' · ' + [node ? node.name : '', n ? n + ' target' + (n === 1 ? '' : 's') : ''].filter(Boolean).join(', ') : ''), 'funnel', `class="cm-btn cm-btn-outline gp-browse-toggle" aria-controls="gp-browse-more" aria-expanded="${G.browseOpen}" aria-label="Filter by category and sound${node || n ? ': ' + esc([node ? node.name : '', n ? n + ' target' + (n === 1 ? '' : 's') : ''].filter(Boolean).join(', ')) : ''}"`)}<div class="gp-browse-more" id="gp-browse-more"><nav class="gp-browse-sec" aria-labelledby="gp-browse-title">${nav}</nav>${gpFindSound()}<div class="gp-browse-foot">${uiButton('genre-explore-map', 'Explore the map', 'map-pin', 'class="cm-btn gp-linkbtn"')}</div></div>`;
 }
 function gpBranchItem(n, members) {
   return `<li><button type="button" data-ui="genre-branch" data-id="${esc(n.id)}" aria-pressed="${UI.genreNode === n.id}">${traditionGlyphsHTML(n.id, 22)}<span class="gp-branch-name">${esc(n.name)}</span><span class="gp-count">${(members.count.get(n.id) || 0).toLocaleString()}</span></button></li>`;
@@ -798,7 +798,9 @@ function gpAll(open) {
         ? ' · best name matches first'
         : ' · A to Z';
   let html = pinned ? `<div class="gp-pinned">${gpDetail(open)}</div>` : '';
-  html += `<div class="catalog-count gp-count-line" id="gp-count" tabindex="-1">${uiCount(results.length, 'genre')}${node ? ' in ' + esc(node.name) : ''}${results.length ? order : ''}${namesOnly && results.length ? ` · names only — ${Catalog.proseFailed() ? 'the descriptions could not be loaded' : 'descriptions are still loading'}` : ''}</div>${chips.length ? `<div class="gp-chips" aria-label="Constraints in force">${chips.join('')}</div>` : ''}`;
+  // Plain: the whole catalogue, unfiltered (a phone tucks that line away).
+  const plain = !q && !node && !chips.length && !namesOnly;
+  html += `<div class="catalog-count gp-count-line${plain ? ' gp-count-plain' : ''}" id="gp-count" tabindex="-1">${uiCount(results.length, 'genre')}${node ? ' in ' + esc(node.name) : ''}${results.length ? order : ''}${namesOnly && results.length ? ` · names only — ${Catalog.proseFailed() ? 'the descriptions could not be loaded' : 'descriptions are still loading'}` : ''}</div>${chips.length ? `<div class="gp-chips" aria-label="Constraints in force">${chips.join('')}</div>` : ''}`;
   if (!results.length) html += gpNoResults(q, node, targets);
   else if (rows && targets.length) {
     // Sound targets rank: one row, closest first, each card saying how close.

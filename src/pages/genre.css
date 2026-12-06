@@ -1138,18 +1138,48 @@
   #genre-body {
     display: block;
   }
+  /* One row on a phone: Filter, then Browse tree. The Browse heading stays
+     for the categories it names, out of sight. */
   .gp-browse {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     overflow: visible;
-    gap: 12px;
+    gap: 8px;
     border-right: 0;
     border-bottom: 1px solid var(--cm-border-subtle);
-    padding: 12px;
+    padding: 8px 12px;
+  }
+  .gp-browse > .gp-sec-head {
+    display: contents;
+  }
+  .gp-tree-btn {
+    grid-area: 1 / 2;
+  }
+  /* The unfiltered count repeats the title's; it shows again once a search
+     or filter changes it. Still read out, and still where focus can land. */
+  #gp-browse-title,
+  #genre-list > .gp-count-plain {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .gp-browse-toggle {
+    grid-area: 1 / 1;
     display: flex !important;
     width: 100%;
+    min-width: 0;
+  }
+  .gp-browse-toggle span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .gp-browse-more {
+    grid-column: 1 / -1;
     display: none;
   }
   #genre-body.gp-browse-open .gp-browse-more {
