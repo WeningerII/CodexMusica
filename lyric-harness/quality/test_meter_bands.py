@@ -37,7 +37,115 @@ from quality.meter_bands import (AMENDMENT_MIN_KEPT_FRACTION,  # noqa: E402
                                  percentile_table, proposed_bands, reader,
                                  reader_trial)
 
+import re  # noqa: E402
+
+import lyric_harness as LH  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
+from quality import fit as FT  # noqa: E402
+from quality import meter_bands as MB  # noqa: E402
+
 FAILURES = []
+
+# ---------------------------------------------------------------------------
+# THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines)
+# ---------------------------------------------------------------------------
+# Six hundred sung lines of 4 to 9 words, letters and ordinary punctuation
+# only, are drawn and read in order. Each line a check needs is the first
+# drawn line of its kind, and the kind is what the reader the measure reads
+# with says of it (`quality.fit.read_line` under the v1 scheme: the tokens
+# it refuses, each with its cause, and the units whose prominence it leaves
+# undecided). `measure_line` adds nothing to that reading but a tuple, and
+# the checks below hold it to exactly that.
+
+def _read(line, phon=None):
+    with LH.reader_scheme_scope("v1"):
+        return (FT.read_line(line, phon=phon) if phon is not None
+                else FT.read_line(line))
+
+
+def _kind(line, phon=None):
+    """-> (the reader's refusal causes, and the undecided-prominence cause
+    when a unit carries none), as a set."""
+    lu = _read(line, phon)
+    causes = {r.cause for r in lu.refused}
+    if any(u.prominence is None for u in lu.units):
+        causes.add("PROMINENCE_UNDECIDED")
+    return causes
+
+
+def _runs(lu):
+    """-> (longest run of prominent units, longest run of weak ones), an
+    undecided unit ending both: counted here from the units themselves."""
+    best = {1: 0, 0: 0}
+    kind, n = None, 0
+    for u in lu.units:
+        if u.prominence in (0, 1) and u.prominence == kind:
+            n += 1
+        else:
+            kind, n = u.prominence, 1
+        if kind in best:
+            best[kind] = max(best[kind], n)
+    return best[1], best[0]
+
+
+def _draw():
+    drawn = CL.lines(600, "meter-bands/lines",
+                     CL.filter_from("4-9", letters=True))
+    low = reader("fallback-low")
+    adopted = MB.reader(MB.ADOPTED_READER)
+    got = {"clean": [], "oov": None, "unresolved": None, "undecided": None,
+           "dialect": None, "clot": None, "spread": None, "short": None}
+    for line in drawn:
+        causes = _kind(line)
+        if not causes:
+            # a clean line whose count is also the dictionary's
+            if (len(got["clean"]) < 6
+                    and _read(line).syllables == CL.syllables(line)):
+                got["clean"].append(line)
+            runs = _runs(_read(line, adopted))
+            if got["clot"] is None and runs[0] >= 4:
+                got["clot"] = line
+            elif got["spread"] is None and runs[0] <= 3 and runs[1] >= 1:
+                got["spread"] = line
+        elif causes == {"OUT_OF_LEXICON"}:
+            if got["oov"] is None:
+                got["oov"] = line
+            elif (got["dialect"] is None and not _kind(line, low)
+                    and len(low.derived(line)) >= 2):
+                got["dialect"] = line
+        elif causes == {"UNRESOLVED_READING"} and got["unresolved"] is None:
+            got["unresolved"] = line
+        elif causes == {"PROMINENCE_UNDECIDED"} and got["undecided"] is None:
+            got["undecided"] = line
+    missing = sorted(k for k, v in got.items()
+                     if k != "short" and (v is None or v == []
+                                          or (k == "clean" and len(v) < 6)))
+    if missing:
+        raise SystemExit(f"draw seed {CL.seed()}: 600 drawn lines hold no "
+                         f"line of kind {missing}")
+    # a line with a numeral, as the collection prints them. Only 34 files
+    # print a digit in a sung line of 12 words or fewer, so the pool is
+    # allowed to be that narrow (`min_files`); it is every file that has one.
+    for line in CL.lines(30, "meter-bands/numeral",
+                         lambda l: len(l.split()) <= 12
+                         and re.search(r"\d", l) is not None,
+                         min_files=30):
+        if "NUMERAL" in _kind(line):
+            got["numeral"] = line
+            break
+    else:
+        raise SystemExit(f"draw seed {CL.seed()}: no drawn numeral line is "
+                         f"refused as a numeral")
+    # a line of at most three syllables by the dictionary
+    got["short"] = CL.lines(1, "meter-bands/short", CL.filter_from(
+        syllable_span="2-3", letters=True))[0]
+    return got
+
+
+DRAWN = _draw()
+CLEAN = DRAWN["clean"]
+print(f"lines drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
+      f"{DRAWN}")
 
 
 def check(name, cond, detail=""):
@@ -73,15 +181,15 @@ def test_nearest_rank():
             check(f"refuses {bad_args} — {why}", True)
 
 
-SYNTH = """# author: nobody
+SYNTH = f"""# author: nobody
 # source: fabricated for test_meter_bands section 2
 --- TITLE: A TEST
 [VERSE 1]
-the cat sat on the mat
-kiss me though you make believe
+{CLEAN[0]}
+{CLEAN[1]}
 
 [CHORUS]
-the river carries golden crowns
+{CLEAN[2]}
 """
 
 
@@ -96,32 +204,31 @@ def test_lyric_filter():
     check("exactly the 3 word-lines survive — comments, ---, [markers] and "
           "blanks are all structural", len(got) == 3, texts)
     check("...and they are the right 3, in file order with real line numbers",
-          texts == ["the cat sat on the mat",
-                    "kiss me though you make believe",
-                    "the river carries golden crowns"]
+          texts == CLEAN[:3]
           and [n for n, _ in got] == [5, 6, 9], got)
 
 
 def test_exclusion_not_imputation():
     print("\n3. exclusion, not imputation (doctrine 79)")
-    syl, prom, derived, causes = measure_line(
-        "kiss me though you make believe")
-    check("a clean line is MEASURED — no causes, plausible counts, and "
-          "derived 0 under the default reader by construction",
-          causes == () and syl == 7 and 0 < prom <= syl and derived == 0,
-          f"{syl} syllables, {prom} prominent, causes {causes}")
-    _, _, _, causes = measure_line("we drove out on route 66 tonight")
+    syl, prom, derived, causes = measure_line(CLEAN[3])
+    check("a clean line is MEASURED — no causes, the dictionary's own "
+          "syllable count, plausible prominence, and derived 0 under the "
+          "default reader by construction",
+          causes == () and syl == CL.syllables(CLEAN[3])
+          and 0 < prom <= syl and derived == 0,
+          f"{CLEAN[3]!r}: {syl} syllables, {prom} prominent, causes {causes}")
+    _, _, _, causes = measure_line(DRAWN["numeral"])
     check("a numeral puts the line OUT with the cause NAMED — its count is a "
           "lower bound, and a lower bound in a percentile is a lie",
-          "NUMERAL" in causes, causes)
-    _, _, _, causes = measure_line("the florgleblat sang zzyxxqj at dawn")
+          "NUMERAL" in causes, (DRAWN["numeral"], causes))
+    _, _, _, causes = measure_line(DRAWN["oov"])
     check("an out-of-lexicon token puts the line OUT with the cause NAMED",
-          "OUT_OF_LEXICON" in causes, causes)
+          causes == ("OUT_OF_LEXICON",), (DRAWN["oov"], causes))
 
-    # The old supposedly clean controls are ambiguous under all CMU
-    # readings. They belong in the exclusion test, not the measured pool.
-    for text, cause in (("somebody leave the open sign on", "PROMINENCE_UNDECIDED"),
-                        ("the river carries every crown", "UNRESOLVED_READING")):
+    # A line the reader leaves ambiguous belongs in the exclusion test, not
+    # the measured pool.
+    for text, cause in ((DRAWN["undecided"], "PROMINENCE_UNDECIDED"),
+                        (DRAWN["unresolved"], "UNRESOLVED_READING")):
         _, _, _, uncertain = measure_line(text)
         check("pronunciation ambiguity is excluded with its own cause: " + cause,
               cause in uncertain, uncertain)
@@ -129,7 +236,7 @@ def test_exclusion_not_imputation():
     with tempfile.TemporaryDirectory() as td:
         with open(os.path.join(td, "eng_synth.txt"), "w",
                   encoding="utf-8") as fh:
-            fh.write(SYNTH + "we drove out on route 66 tonight\n")
+            fh.write(SYNTH + DRAWN["numeral"] + "\n")
         cal = measure_corpus(root=td, corpus_glob="eng_*.txt")
     check("conservation holds EXACTLY — measured + excluded == lyric lines "
           "(4 lyric, 3 measured, 1 excluded)",
@@ -281,13 +388,14 @@ def test_the_reader_trial():
     # and syllables from one source of truth (the phonology), so the two
     # can never disagree about which words were read.
     ph = reader("fallback-low")
-    syl, prom, derived, causes = measure_line(
-        "gie me a canty kiss at hame", phon=ph)
-    check("the dialect line the default reader refuses is READ under "
+    syl, prom, derived, causes = measure_line(DRAWN["dialect"], phon=ph)
+    check("the line the default reader refuses is READ under "
           "fallback-low, with the derived tokens COUNTED, not hidden",
-          causes == () and derived >= 2 and syl >= 7 and 0 <= prom <= syl,
-          f"{syl} syllables, {prom} prominent, {derived} derived")
-    _, _, derived0, causes0 = measure_line("gie me a canty kiss at hame")
+          causes == () and derived >= 2
+          and syl >= len(DRAWN["dialect"].split()) and 0 <= prom <= syl,
+          f"{DRAWN['dialect']!r}: {syl} syllables, {prom} prominent, "
+          f"{derived} derived")
+    _, _, derived0, causes0 = measure_line(DRAWN["dialect"])
     check("...and the same line under the DEFAULT reader is still refused — "
           "run one stays reproducible, byte for byte",
           "OUT_OF_LEXICON" in causes0 and derived0 == 0,
@@ -403,13 +511,20 @@ def test_the_enforcement():
           "either end, readable or not")
     from quality.revise import Reviser
     R = Reviser()
+    # Drawn: a rhyme pair for the two grouped lines, a line of at most three
+    # syllables, the stress-clot line said twice over (a count far past any
+    # band), the drawn numeral line, and the long line with that numeral.
+    first, fourth = CL.draw_pairs(1, "meter-bands/unenforced", "rhyme",
+                                  where=CL.filter_from("5-9", plain=True))[0]
+    long_line = DRAWN["clot"] + " " + DRAWN["clot"]
+    numeral = re.search(r"\d+", DRAWN["numeral"]).group(0)
     lines = [
-        "the bells ring out across the empty town",
-        "burn it down",
-        "dark stone cold black night falls dark stone cold black night falls tonight",
-        "the river carries golden crowns",
-        "dance 66",
-        "dark stone cold black night falls dark stone cold black night falls tonight 66",
+        first,
+        DRAWN["short"],
+        long_line,
+        fourth,
+        DRAWN["numeral"],
+        long_line + " " + numeral,
     ]
     found = R.inspect(lines, mandate="AXXAXX")
     per = found["per_line"]
@@ -417,9 +532,9 @@ def test_the_enforcement():
                          if "BAND" in f.code or "OUT_OF_BAND" in f.code)
               for ln, fs in per.items()}
     banded = {ln: c for ln, c in banded.items() if c}
-    check("no line carries a band finding — not the three-syllable line, "
-          "not the line with fourteen stressed beats, not a line with an "
-          "unreadable token", banded == {}, banded)
+    check("no line carries a band finding — not the line of at most three "
+          "syllables, not the long line with a stress clot twice over, not a "
+          "line with an unreadable token", banded == {}, (lines, banded))
     check("...and the codes are gone from the census vocabulary too, so "
           "nothing downstream can wait on them",
           not any(code in ("PROMINENCE_OUT_OF_BAND", "BAND_UNJUDGED",
@@ -446,15 +561,25 @@ def test_the_adjacency_is_disclosed():
     def units_of(text):
         return FT.read_line(text, phon=MB.reader(MB.ADOPTED_READER))
 
-    # The clot: six stressed monosyllables in a row. The spread: the same
-    # KIND of count with the stresses alternated by function words.
-    clot = units_of("dark stone cold black night falls")
-    spread = units_of("the bells will ring across the town tonight")
+    # The clot: a drawn line whose units hold four or more prominent ones in
+    # a row. The spread: a drawn line whose longest such run is three or
+    # fewer, with a weak unit somewhere. Both are chosen by counting the
+    # reader's own units (`_runs`), never by the property under test, and
+    # the property must give the same two numbers.
+    clot = units_of(DRAWN["clot"])
+    spread = units_of(DRAWN["spread"])
     rp_c, _ = clot.prominence_runs
     rp_s, rw_s = spread.prominence_runs
+    check("the property counts what the units hold, on both lines",
+          clot.prominence_runs == _runs(clot)
+          and spread.prominence_runs == _runs(spread),
+          f"clot {clot.prominence_runs} against {_runs(clot)}, spread "
+          f"{spread.prominence_runs} against {_runs(spread)}")
     check("a stress clot reads as a LONG run and the alternating line "
           "does not — same reader, same counts, different adjacency",
-          rp_c >= 4 and rp_s <= 3, f"clot {rp_c}, spread {rp_s}")
+          rp_c >= 4 and rp_s <= 3,
+          f"clot {rp_c} ({DRAWN['clot']!r}), spread {rp_s} "
+          f"({DRAWN['spread']!r})")
     check("...and the weak run reads the other evasion — strung function "
           "words are a run of weak syllables the count cannot see",
           rw_s >= 1, f"weak run {rw_s}")
@@ -470,8 +595,7 @@ def test_the_adjacency_is_disclosed():
           lu.prominence_runs == (3, 0), str(lu.prominence_runs))
     # The whole path: inspect carries the per-line map as CALL metadata.
     found = Reviser().inspect(
-        ["dark stone cold black night falls",
-         "the bells will ring across the town tonight"], "AA")
+        [DRAWN["clot"], DRAWN["spread"]], "AA")
     runs = found.get("prominence_runs") or {}
     check("`inspect()` carries {line: (stress run, weak run)} for EVERY "
           "line — a key, never a Finding, and nothing charges it",
@@ -484,12 +608,12 @@ def test_the_adjacency_is_disclosed():
         FT.LineUnits.prominence_runs = property(lambda self: (0, 0))
         check("MUTATION: with the runs flattened, the clot reads 0 — the "
               "disclosure reads the property, not the fixture",
-              units_of("dark stone cold black night falls")
+              units_of(DRAWN["clot"])
               .prominence_runs == (0, 0))
     finally:
         FT.LineUnits.prominence_runs = keep
     check("...and the mutation is reverted",
-          units_of("dark stone cold black night falls")
+          units_of(DRAWN["clot"])
           .prominence_runs[0] >= 4)
 
 

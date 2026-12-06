@@ -15,8 +15,10 @@ What a drawn line is held to, so the numbers a test pins do not move:
     stresses are the same whether a reader takes the first reading or all;
   - it is printed as its words alone, lower case, with no punctuation.
 
-Nothing here runs the code a test is testing: a line is chosen on the staged
-dictionary alone.
+The blueprints run none of the code a test is testing: a line is chosen on
+the staged dictionary alone. The drawn drafts at the end of the file are the
+one exception, and say so where they stand: they are chosen by a control run
+of the engine, and what that choice guarantees is a premise of their tests.
 
 Run: python3 -m quality.fixtures.drawn_blueprints [song|moonlight] [--seed N]
 """
@@ -203,12 +205,351 @@ def moonlight(seed_value=None):
     the hook does not hold."""
     bp = build(MOONLIGHT, "drawn-blueprint/moonlight", seed_value)
     hook = next(l["text"] for l in bp["lines"] if l["section"] == "chorus1")
+    need = hook.split()
+    for line in bp["lines"]:
+        have = line["text"].split()
+        if not line["section"].startswith("chorus") and any(
+                have[i:i + len(need)] == need
+                for i in range(len(have) - len(need) + 1)):
+            raise ValueError(
+                f"the hook's words stand outside the chorus, in "
+                f"{line['section']} (LYRIC_DRAW_SEED="
+                f"{CL.seed() if seed_value is None else int(seed_value)})")
     used = {w for l in bp["lines"] for w in CL.words_of(l["text"])}
     title = [d["word"] for d in CL.draw_words(
         2, "drawn-blueprint/moonlight/title",
         where=lambda w: w not in used, seed_value=seed_value)]
     note = bp.pop("_note")
     return {"_note": note, "title": " ".join(title), "hooks": [hook], **bp}
+
+
+#: The mandate song: 41 lines, two verses of twelve lines at two 4/4 bars a
+#: line, two choruses of eight at one bar a line, and a one-bar outro. Its
+#: END WORDS carry a web, read off the written fixture it replaces
+#: (`mandate_song.txt`) by the dictionary alone and kept here as line
+#: numbers, so a test can count from the web rather than from the engine.
+#:
+#: `MANDATE_FAMILIES`: lines whose end words rhyme, by family. Each member is
+#: the lines that end on ONE word, drawn as different lines; two families
+#: never share a rhyme.
+MANDATE_FAMILIES = {
+    "K1": ((1,), (3, 36), (34,)),
+    "K2": ((2,), (4, 20), (18,), (40,)),
+    "K3": ((6,), (8,)),
+    "K4": ((9, 25), (27,)),
+    "K5": ((10,), (12,)),
+    "A": ((13,), (17,)),
+    "B": ((14,), (16, 24), (22,)),
+    "C": ((19,), (35,), (15,)),
+    "K9": ((21,), (23,)),
+    "K10": ((26,), (28,)),
+    "K11": ((29,), (31,)),
+    "K12": ((30,), (32,)),
+}
+#: The second chorus's word-for-word returns: line -> the line it repeats.
+MANDATE_RETURNS = {33: 13, 37: 17, 38: 18, 39: 19}
+#: Lines no other line rhymes with, and the vowel group each joins (None: a
+#: vowel run of its own).
+MANDATE_LONE = {5: "G3", 7: "G3", 11: "G2", 41: None}
+#: Vowel groups: families and lone lines whose end words share their vowels
+#: from the last stress on (`CL.end_key(..., "assonance")`) without rhyming.
+#: A family named in no group has a vowel run of its own.
+MANDATE_VOWELS = {"G1": ("K1", "A", "C", "K9"), "G2": ("K2",), "G3": (),
+                  "G4": ("K3", "K10", "K12")}
+#: The syllables of every line: past the eight slots a chorus bar holds at
+#: two slots a pulse, inside the sixteen of a verse line's two bars.
+MANDATE_SYLLABLES = (9, 12)
+_MANDATE_SECTIONS = (("verse1", 1, 12, 2), ("chorus", 13, 20, 1),
+                     ("verse2", 21, 32, 2), ("chorus2", 33, 40, 1),
+                     ("outro", 41, 41, 1))
+
+
+def _mandate_fits(line):
+    facts = _facts(line)
+    return (facts is not None
+            and MANDATE_SYLLABLES[0] <= facts[0] <= MANDATE_SYLLABLES[1])
+
+
+@functools.lru_cache(maxsize=1)
+def _mandate_pools():
+    """-> (end words by rhyme, rhymes by vowel run, source files by end word)
+    over the lines a mandate-song line may be."""
+    words, rhymes, files = ({}, {}, {})
+    for name, lines in CL.collection():
+        for line in lines:
+            if not _mandate_fits(line):
+                continue
+            rhyme = CL.end_key(line, "rhyme")
+            if rhyme is None:
+                continue
+            word = CL.words_of(line)[-1]
+            words.setdefault(rhyme, set()).add(word)
+            rhymes.setdefault(CL.end_key(line, "assonance"), set()).add(rhyme)
+            files.setdefault(word, set()).add(name)
+    return words, rhymes, files
+
+
+def mandate_web(seed_value=None):
+    """-> {line number: drawn line} for the mandate song's 41 lines, the
+    web above held by the dictionary.
+
+    Each family's rhyme is drawn as a line (a file first, then a line) among
+    rhymes with words enough for the family, from the floor of files. A
+    family that shares a vowel group with one drawn before it, a lone line
+    in such a group, a family's lines once its rhyme is drawn, and a second
+    line ending on a word already drawn are partner draws: each is drawn
+    from the lines its drawn partner leaves, which can span fewer files than
+    the floor, so they pass `min_files=1`. A rhyme is drawn only where every
+    family of its vowel group still to come keeps a rhyme of its own."""
+    words, rhymes, files = _mandate_pools()
+    tag = "drawn-blueprint/mandate-song"
+    used_rhymes, used_vowels, used_words = set(), set(), set()
+    group_vowel, line_of = {}, {}
+
+    def new(line):
+        # no drawn line twice: two source lines alike once bare are one line
+        return _bare(line) not in {_bare(l) for l in line_of.values()}
+
+    def room(rhyme, members):
+        free = words[rhyme] - used_words
+        again = [len(m) for m in members if len(m) > 1]
+        return len(free) >= len(members) and all(
+            any(len(files[w]) >= times for w in free) for times in again)
+
+    def matched(rest, free):
+        if not rest:
+            return True
+        return any(room(r, rest[0]) and matched(rest[1:], free - {r})
+                   for r in sorted(free))
+
+    def draw_rhyme(tag_part, members, vowel, later):
+        def keep(line):
+            if not _mandate_fits(line) or not new(line):
+                return False
+            rhyme = CL.end_key(line, "rhyme")
+            if (rhyme is None or rhyme in used_rhymes
+                    or not room(rhyme, members)):
+                return False
+            run = CL.end_key(line, "assonance")
+            if vowel is not None and run != vowel:
+                return False
+            if vowel is None and run in used_vowels:
+                return False
+            return matched(later, {r for r in rhymes[run]
+                                   if r != rhyme and r not in used_rhymes})
+        line = CL.lines(1, f"{tag}/{tag_part}", where=keep,
+                        seed_value=seed_value,
+                        min_files=1 if vowel is not None else CL.MIN_FILES)[0]
+        used_rhymes.add(CL.end_key(line, "rhyme"))
+        used_vowels.add(CL.end_key(line, "assonance"))
+        return line
+
+    def fill(name, rhyme):
+        for member in sorted(MANDATE_FAMILIES[name], key=len, reverse=True):
+            first = CL.lines(
+                1, f"{tag}/{name}/{member[0]}", seed_value=seed_value,
+                min_files=1,
+                where=lambda l: (_mandate_fits(l) and new(l)
+                                 and CL.end_key(l, "rhyme") == rhyme
+                                 and CL.words_of(l)[-1] not in used_words
+                                 and len(files[CL.words_of(l)[-1]])
+                                 >= len(member)))[0]
+            word = CL.words_of(first)[-1]
+            used_words.add(word)
+            line_of[member[0]] = first
+            for again in member[1:]:
+                line_of[again] = CL.lines(
+                    1, f"{tag}/{name}/{again}", seed_value=seed_value,
+                    min_files=1,
+                    where=lambda l: (_mandate_fits(l) and new(l)
+                                     and CL.words_of(l)[-1] == word))[0]
+
+    lone_of = {}
+    for n, group in MANDATE_LONE.items():
+        lone_of.setdefault(group, []).append(n)
+    for group, names in MANDATE_VOWELS.items():
+        vowel = None
+        for at, name in enumerate(names):
+            later = ([MANDATE_FAMILIES[o] for o in names[at + 1:]]
+                     + [((n,),) for n in lone_of.get(group, ())])
+            line = draw_rhyme(f"{name}/rhyme", MANDATE_FAMILIES[name], vowel,
+                              later)
+            vowel = CL.end_key(line, "assonance")
+            fill(name, CL.end_key(line, "rhyme"))
+        group_vowel[group] = vowel
+    grouped = {n for names in MANDATE_VOWELS.values() for n in names}
+    for name in MANDATE_FAMILIES:
+        if name not in grouped:
+            line = draw_rhyme(f"{name}/rhyme", MANDATE_FAMILIES[name], None,
+                              [])
+            fill(name, CL.end_key(line, "rhyme"))
+    for n in sorted(MANDATE_LONE):
+        group = MANDATE_LONE[n]
+        mates = [((m,),) for m in lone_of.get(group, ())
+                 if m != n and m not in line_of] if group else []
+        line = draw_rhyme(f"lone/{n}", ((n,),), group_vowel.get(group), mates)
+        used_words.add(CL.words_of(line)[-1])
+        if group is not None and group_vowel.get(group) is None:
+            group_vowel[group] = CL.end_key(line, "assonance")
+        line_of[n] = line
+    for n, back in MANDATE_RETURNS.items():
+        line_of[n] = line_of[back]
+    return {n: _bare(line_of[n]) for n in sorted(line_of)}
+
+
+def mandate_song(seed_value=None):
+    """The mandate song: the web above, at the written fixture's places."""
+    web = mandate_web(seed_value)
+    sections, lines = [], []
+    bar = 1
+    for name, first, last, bars in _MANDATE_SECTIONS:
+        count = last - first + 1
+        sections.append({"name": name, "bars": count * bars,
+                         "start_bar": bar, "meter": dict(
+                             _FOUR_FOUR, groups=list(_FOUR_FOUR["groups"]))})
+        for n in range(first, last + 1):
+            lines.append({"text": web[n], "bar": bar, "beat": 1,
+                          "duration": bars * _FOUR_FOUR["beats"],
+                          "section": name})
+            bar += bars
+    seed = CL.seed() if seed_value is None else int(seed_value)
+    return {"_note": "Drawn fixture: the web is declared in "
+                     "quality/fixtures/drawn_blueprints.py and every line is "
+                     f"a seeded draw from the song corpus (LYRIC_DRAW_SEED="
+                     f"{seed}, tag drawn-blueprint/mandate-song). Not a song.",
+            "sections": sections, "lines": lines}
+
+
+# -- drawn drafts chosen by a control run -------------------------------
+#
+# THE ONE PLACE THIS MODULE RUNS THE ENGINE. Everything above chooses a line
+# on the staged dictionary alone. A draft whose test needs the engine to open
+# particular lines cannot be chosen that way: whether a drawn rhyme pair
+# trips some other ban is the engine's answer, not the dictionary's. So the
+# builders below draw candidates and keep the first one the engine's own
+# `brief()` reads the way the test needs.
+#
+# What the choice guarantees is therefore a PREMISE of any test that uses the
+# draft, never a result: a test must not assert it and count it as coverage.
+# Each candidate passed over is recorded with the reason, and a caller that
+# gets no draft must fail with those reasons printed, so a `brief()` that
+# stops reporting the flag reds the test instead of emptying it.
+#
+# The engine is imported inside the functions, so importing this module for
+# a blueprint stays as cheap as it was.
+
+
+def _where_ending_on_a_letter(words="6-9"):
+    base = CL.filter_from(words=words, letters=True, is_readable=True)
+    return lambda line: base(line) and line[-1].isalpha()
+
+
+def _reviser(cliches=None, **kw):
+    from quality.floor import FloorDeclaration, SlopFloor
+    from quality.revise import Reviser
+    return Reviser(floor=SlopFloor(FloorDeclaration(
+        cliche_pairs=frozenset(cliches or ()))), **kw)
+
+
+class Draft:
+    """A drawn draft and the declared stock-pair list its checks run under."""
+
+    def __init__(self, lines, cliches=None):
+        self.lines, self.cliches = list(lines), cliches
+
+    def reviser(self, **kw):
+        return _reviser(self.cliches, **kw)
+
+
+def cliche_drafts(tag, why=None):
+    """-> each four-line ABAB draft over two drawn rhyming pairs that the
+    engine's own `brief()` flags on exactly L1 and L2 with `CLICHE_PAIR` and
+    on nothing else.
+
+    L1/L3 and L2/L4 end on the two pairs, and the declared stock-pair list
+    names exactly those two pairs of end words, the way a user would declare
+    them. A draft outside the section profile's token range is passed over
+    by the same test, because there the pair is only a note and no line
+    opens. `why` receives one string for each candidate passed over."""
+    pairs = CL.draw_pairs(60, tag, "rhyme", _where_ending_on_a_letter("6-9"))
+    if why is not None and len(pairs) < 2:
+        why.append(f"only {len(pairs)} drawn rhyming pair(s)")
+    for j in range(0, len(pairs) - 1, 2):
+        (a1, a3), (b2, b4) = pairs[j], pairs[j + 1]
+        lines = [a1, b2, a3, b4]
+        ends = [CL.words_of(line)[-1] for line in lines]
+        if len(set(ends)) < 4:
+            if why is not None:
+                why.append(f"candidate {j // 2}: end words repeat {ends}")
+            continue
+        fx = Draft(lines, frozenset((frozenset((ends[0], ends[2])),
+                                     frozenset((ends[1], ends[3])))))
+        flagged = {b.line_no: sorted(f.code for f in b.findings
+                                     if f.severity == "flag")
+                   for b in fx.reviser().brief(fx.lines, "ABAB",
+                                               include_offers=False)}
+        flagged = {n: codes for n, codes in flagged.items() if codes}
+        if flagged == {1: ["CLICHE_PAIR"], 2: ["CLICHE_PAIR"]}:
+            yield fx
+        elif why is not None:
+            why.append(f"candidate {j // 2}: brief() flagged {flagged}")
+
+
+def cliche_draft(tag, met=None, why=None):
+    """-> the first `cliche_drafts` candidate `met` accepts (any, when `met`
+    is None), else None. Pass a list as `why` to learn why each candidate
+    was passed over; a caller given None must fail and print it."""
+    why = [] if why is None else why
+    for fx in cliche_drafts(tag, why):
+        if met is None or met(fx):
+            return fx
+        why.append("candidate rejected by the caller's own premise")
+    return None
+
+
+def different_vowel(*lines):
+    """True when every line's end word has a last stressed vowel the
+    dictionary reads and no two of them share it: no pair can rhyme."""
+    keys = [CL.end_key(line, "assonance") for line in lines]
+    return all(keys) and len({k[:1] for k in keys}) == len(keys)
+
+
+def _oracle_conflict(R, mandate, lines, ln):
+    """The engine's own answer for line `ln` of `lines` under `mandate`:
+    its place field reports a joint conflict and offers no word."""
+    m = R.mandate(lines, mandate)
+    groups = m.partners(ln)
+    _, endwords, _, _ = R._matrix(lines)
+    ks = [k for k, _ in groups]
+    pf = R._place_field(lines, m, ln, None, ks, groups, endwords, [None], None)
+    return bool(pf.joint_conflict) and not pf.offered
+
+
+def conflict_drafts(tag, R, why=None):
+    """-> each three-line draft whose line 3 sits in two groups, [1, 3] and
+    [2, 3], that no single word can answer.
+
+    By the dictionary alone: three drawn lines whose end words have three
+    different last stressed vowels (`different_vowel`), so no two of them
+    rhyme. By the engine's own answer: under the mandate [[1, 3], [2, 3]]
+    with the default relation RHYME, reviser `R` reports a joint conflict at
+    line 3 and offers nothing (`_oracle_conflict`). `why` receives one
+    string for each candidate passed over."""
+    from quality import schemes as SC
+    mandate = SC.mandate([[1, 3], [2, 3]], n_lines=3, default_relation="RHYME")
+    drawn = CL.lines(90, tag, _where_ending_on_a_letter("5-9"))
+    for j in range(0, len(drawn) - 2, 3):
+        d = drawn[j:j + 3]
+        if not different_vowel(*d):
+            if why is not None:
+                why.append(f"candidate {j // 3}: end words share a vowel or "
+                           f"one is unread")
+        elif not _oracle_conflict(R, mandate, d, 3):
+            if why is not None:
+                why.append(f"candidate {j // 3}: engine reports no joint "
+                           f"conflict, or offers a word")
+        else:
+            yield d
 
 
 def text_of(blueprint):
@@ -238,7 +579,8 @@ def write(blueprint, directory, stem):
     return bp, txt
 
 
-BUILDERS = {"song": song, "moonlight": moonlight}
+BUILDERS = {"song": song, "moonlight": moonlight,
+            "mandate_song": mandate_song}
 
 
 def main(argv=None):
