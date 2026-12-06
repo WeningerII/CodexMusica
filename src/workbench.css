@@ -2227,9 +2227,6 @@ body.workbench {
 #toast {
   max-width: min(560px, calc(100vw - 32px));
 }
-#toast.toast-success {
-  background: var(--cm-toast-success);
-}
 /* Only the action is a target: the toast never blocks the rows under it. */
 .toast-action {
   pointer-events: auto;
@@ -2954,12 +2951,6 @@ html.cm-lightbox-open body {
   min-height: 61px;
   box-sizing: border-box;
 }
-@media (prefers-reduced-motion: reduce) {
-  .detail-stack-signature::details-content,
-  .detail-stack-signature > summary svg {
-    transition: none !important;
-  }
-}
 /* Your recipe's header stays one row at the column's 360px default: the
    title gives way before its controls. */
 .workbench .recipe-panel-head {
@@ -2971,4 +2962,18 @@ html.cm-lightbox-open body {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ── One message, with Undo ── A change answers with one snackbar (Material):
+   the inverse surface whatever the change (a success is not green; an error
+   keeps its colour), at the bottom left on a wide screen, clear of the editor
+   and Your recipe. Motion: src/index.template.html, .toast. */
+@media (min-width: 900px) {
+  .workbench .toast {
+    left: 24px;
+    transform: scale(0.8);
+  }
+  .workbench .toast.show {
+    transform: none;
+  }
 }

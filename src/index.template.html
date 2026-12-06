@@ -657,34 +657,30 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
    section. Persists until manually dismissed via × or replaced on the next
    inverse run. Session-only state — not saved with the workspace. */
 .preface-shifts-panel {
-  margin-top: var(--s3);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r2);
-  padding: var(--s3);
-  font-size: var(--fs-micro);
-}
-.preface-shifts-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--s2);
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: var(--fs-caption);
+  interpolate-size: allow-keywords;
 }
-.preface-shifts-title { font-weight: var(--fw-medium); color: var(--text-2); }
-.preface-shifts-close {
-  background: transparent;
-  border: 0;
-  color: var(--text-3);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: var(--r1);
-  display: inline-flex;
-  align-items: center;
-}
-.preface-shifts-close:hover { color: var(--text); background: var(--surface-3); }
+/* A new note eases in (Material enter: 300ms, standard easing); opening it
+   changes its height in place, as Sounds near this recipe does. */
+.preface-shifts-panel.is-new { animation: cm-recipe-in var(--cm-motion-duration-medium2) var(--cm-motion-easing-standard); }
+.preface-shifts-more { flex: 1; min-width: 0; }
+.preface-shifts-more::details-content { block-size: 0; overflow: clip; transition: block-size var(--cm-motion-duration-medium2) var(--cm-motion-easing-standard), content-visibility var(--cm-motion-duration-medium2) allow-discrete; }
+.preface-shifts-more[open]::details-content { block-size: auto; }
+.preface-shifts-title { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; cursor: pointer; list-style: none; color: var(--text-2); }
+.preface-shifts-title::-webkit-details-marker { display: none; }
+.preface-shifts-title svg { margin-left: auto; transition: transform var(--cm-motion-duration-short4) var(--cm-motion-easing-standard); }
+.preface-shifts-more[open] .preface-shifts-title svg { transform: rotate(180deg); }
+.preface-shifts-close { flex: none; width: 44px; height: 44px; background: transparent; border: 0; color: var(--text-3); cursor: pointer; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+.preface-shifts-close:hover { color: var(--text); }
 .preface-shifts-list {
   list-style: none;
-  padding: 0;
+  padding: 0 12px 12px;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -924,10 +920,12 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
 .save-error { margin: 6px 0 0; font-size: var(--fs-micro); color: var(--color-red); }
 
 /* Toast */
-.toast { position: fixed; left: 50%; transform: translateX(-50%) translateY(8px); background: var(--text); color: var(--surface); padding: 8px var(--s4); border-radius: var(--r2); font-size: var(--fs-caption); font-weight: var(--fw-medium); box-shadow: var(--shadow-modal); opacity: 0; transition: opacity var(--t-norm) var(--ease), transform var(--t-norm) var(--ease); pointer-events: none; display: inline-flex; align-items: center; gap: var(--s2); }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* Snackbar motion, copied from material-components-web 14.0.0: enter 150ms,
+   scale from 80% and fade in (deceleration); leave by fading over 75ms
+   (acceleration). */
+.toast { position: fixed; left: 50%; transform: translateX(-50%) scale(.8); background: var(--text); color: var(--surface); padding: 8px var(--s4); border-radius: var(--r2); font-size: var(--fs-caption); font-weight: var(--fw-medium); box-shadow: var(--shadow-modal); opacity: 0; transition: opacity 75ms cubic-bezier(.4,0,1,1), transform 0s 75ms; pointer-events: none; display: inline-flex; align-items: center; gap: var(--s2); }
+.toast.show { opacity: 1; transform: translateX(-50%); transition: opacity 150ms cubic-bezier(0,0,.2,1), transform 150ms cubic-bezier(0,0,.2,1); }
 .toast svg { width: 14px; height: 14px; flex-shrink: 0; }
-.toast-success { background: var(--color-green); }
 .toast-error   { background: var(--color-red); }
 
 /* Scrollbar */

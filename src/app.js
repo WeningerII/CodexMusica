@@ -13663,12 +13663,15 @@ function renderShiftsPanel(card, section) {
       '</div>' + tokensHtml + '</li>';
   }).join('');
 
+  // One line until opened, so a change never pushes the sections down; it
+  // eases in once, when the change is new (src/workbench.css).
+  if (shifts.fresh) { panel.classList.add('is-new'); shifts.fresh = false; }
   panel.innerHTML =
-    '<div class="preface-shifts-header">' +
-      '<span class="preface-shifts-title">Why <strong>' + esc(shifts.targetId) + '</strong> reshaped this card</span>' +
-      '<button type="button" class="preface-shifts-close" aria-label="Dismiss explanation">' + icon('x', 12) + '</button>' +
-    '</div>' +
-    '<ul class="preface-shifts-list">' + rows + '</ul>';
+    '<details class="preface-shifts-more"' + (shifts.open ? ' open' : '') + '><summary class="preface-shifts-title">Why <strong>' + esc(shifts.targetId) + '</strong> changed ' +
+      shifts.changes.length + ' part' + (shifts.changes.length === 1 ? '' : 's') + icon('chevron-down', 16) + '</summary>' +
+    '<ul class="preface-shifts-list">' + rows + '</ul></details>' +
+    '<button type="button" class="preface-shifts-close" aria-label="Dismiss explanation">' + icon('x', 14) + '</button>';
+  panel.querySelector('details').addEventListener('toggle', (e) => { shifts.open = e.target.open; });
 
   panel.querySelector('.preface-shifts-close').addEventListener('click', function () {
     _recentShiftsByCard.delete(card.id);
@@ -13761,15 +13764,13 @@ function commitPrefaceChange(card, prefaceId) {
       startScore: result.startScore,
       finalScore: result.finalScore,
       targetTokenCount: result.targetTokenCount,
+      fresh: true,
     });
   }
   rerenderCard(card);
-  if (result && result.changes.length > 0) {
-    const n = result.changes.length;
-    showToast(`Configured for ${prefaceId} · ${n} ${n === 1 ? 'axis' : 'axes'} changed (Ctrl+Z to revert)`, 'success');
-  } else {
-    showToast(`Preface set to ${prefaceId}`, 'success');
-  }
+  // One message, with Undo: the why-note above the sections says what moved.
+  const n = result ? result.changes.length : 0;
+  showToast(`Character set to ${prefaceId}` + (n ? ` · ${n} ${n === 1 ? 'part' : 'parts'} changed` : ''), 'success', { label: 'Undo', run: undo });
 }
 
 // THE STATE HALF OF A VARIANT PICK. Everything the browser does to a card when a
@@ -13860,9 +13861,10 @@ function reconfigureAfterPartEdit(card, editedPartId, opts) {
       startScore: result.startScore,
       finalScore: result.finalScore,
       targetTokenCount: result.targetTokenCount,
+      fresh: true,
     });
     const n = result.changes.length;
-    showToast(`Reconfigured for ${target} · ${n} ${n === 1 ? 'change' : 'changes'} automatically (Ctrl+Z to revert)`, 'success');
+    showToast(`Character moved to ${target} · ${n} ${n === 1 ? 'part' : 'parts'} changed`, 'success', { label: 'Undo', run: undo });
   }
 }
 
