@@ -1183,6 +1183,18 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
         # once Queue has exited, each ordinary module waits for four. A shell
         # that admits fewer leaves them to wait out that bound and the check
         # fails, which the planted defect below runs for the restore.
+        # THE DELAYED-QUEUE CHECK IS A RENDEZVOUS TOO, 2026-12-04. There the
+        # three delayed modules end 0.2 s apart, and the check reads who is
+        # live at Queue's first line. When Queue's process took longer than
+        # that to start, the second delayed module had already ended and
+        # Queue saw one, not two: in the record job of pull-request run
+        # 47302270420 (attempt 1, `bash -c`), and in 3 of 10 local replays
+        # beside sixteen busy processes, against none of 15 beside eight.
+        # So each delayed module after the first keeps its slot, once its
+        # sleep is over, until Queue has recorded its start, or
+        # POOL_RENDEZVOUS_WAIT seconds have passed. A shell that admits Queue
+        # beside three still shows three, and one that waits for three free
+        # slots leaves the delayed modules to wait out the bound.
         import json
         with open(stub, "w", encoding="utf-8") as f:
             f.write("#!" + sys.executable + "\n" + textwrap.dedent('''\
@@ -1221,10 +1233,18 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
                           .45 if name=='coverage_queue' else
                           .03 if name in ('relations_null','g2p') else .02 if delayed[0] else .09)
                 holds=not delayed[0] and name not in ('relations_null','g2p')
+                follows=name in delayed[1:]
+                def queue_started():
+                    with open(str(path)+'.lock','a') as lock:
+                        fcntl.flock(lock,fcntl.LOCK_EX)
+                        events=json.loads(path.read_text())['events']
+                    return any(event['name']=='coverage_queue' and event['event']=='start'
+                               for event in events)
                 try:
                     time.sleep(duration)
                     deadline=time.monotonic()+float(os.environ.get('POOL_RENDEZVOUS_WAIT','5'))
                     while holds and time.monotonic()<deadline and awaited(): time.sleep(.01)
+                    while follows and time.monotonic()<deadline and not queue_started(): time.sleep(.01)
                 finally: record('end')
                 '''))
 

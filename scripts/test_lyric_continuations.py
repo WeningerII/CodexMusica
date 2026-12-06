@@ -3,11 +3,12 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'lyric-harness'))
@@ -43,15 +44,135 @@ class ContinuationMeasurementTests(unittest.TestCase):
                                                 'plan', '--seed=16', '--lines=28'])
 
     def test_every_pending_kind_preserves_order_and_exact_members(self):
-        choose = lambda n: f'answer {n}'
-        cases = [('propose', {'line': 3}, 'answer 3'),
-                 ('propose_group', {'members': [8, 2]}, 'L8: answer 8\nL2: answer 2'),
+        choose = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].__getitem__
+        cases = [('propose', {'line': 3}, 'three'),
+                 ('propose_group', {'members': [8, 2]}, 'L8: eight\nL2: two'),
                  ('propose_batch', {'records': [{'line': 5}, {'line': 1}]},
-                  'L5: answer 5\nL1: answer 1')]
+                  'L5: five\nL1: one')]
         for kind, record, expected in cases:
             self.assertEqual(fold_series.answer_pending(dict(kind=kind, record=record), 0, choose), expected)
         with self.assertRaisesRegex(ValueError, 'unsupported pending kind'):
             fold_series.answer_pending(dict(kind='new protocol', record={}), 0)
+
+    def test_every_draft_and_answer_line_is_a_sung_line_drawn_by_seed(self):
+        # The owner's ruling of 1 Dec 2026: no typed lines. The filler, the
+        # answer pool and the density fixture were typed; each is now drawn
+        # by `quality/corpus_lines.py` and the seed is recorded.
+        from quality import corpus_lines
+        from quality.propose import parse_line
+        sung = {line for _, lines in corpus_lines.collection() for line in lines}
+        print(f'draw seed {corpus_lines.seed()}', file=sys.stderr)
+        self.assertFalse(hasattr(fold_series, 'BANK') or hasattr(fold_series, 'POOL'),
+                         'fold_series keeps a typed bank or answer pool')
+        draft = fold_series.filler(22)
+        self.assertEqual(len(draft), 22)
+        self.assertTrue(set(draft) <= sung, 'a draft line is not a sung line of the collection')
+        answers = fold_series.answer_pool()
+        self.assertTrue(set(answers) <= sung, 'an answer is not a sung line of the collection')
+        # Found 2026-12-02 by the seed sweep: draw seed 2 answered with a sung
+        # line wrapped in quotation marks. The shipped answer parser refuses
+        # such a line on purpose (quality/propose.py, parse_line), so the run
+        # stopped, refused, at its second call.
+        self.assertTrue(all(parse_line(line) == line for line in answers),
+                        'an answer is one the shipped parser does not read back as itself')
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.dict(fold_series.os.environ, {'FOLD_SERIES_DIR': tmp}), \
+                patch.object(fold_series, 'declared_lines', return_value=22), \
+                patch.object(fold_series.subprocess, 'run') as run, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            run.return_value.returncode = 2
+            run.return_value.stdout = run.return_value.stderr = ''
+            fold_series.main(['drawn', '--folds=0'])
+            written = (Path(tmp) / 'draft16_drawn.txt').read_text(encoding='utf-8')
+            self.assertTrue(written.splitlines() == draft,
+                            'main wrote a draft other than filler(n) at the printed seed')
+            self.assertIn(f'drawn by seed {corpus_lines.seed()}', output.getvalue())
+        # The engine's verdict is stood in for here (the second test asks the
+        # real engine): the first candidate is rejected, the next two kept.
+        accepts = MagicMock(side_effect=[(False, ['a reason']), (True, []), (True, [])])
+        with patch.object(measure, 'engine_accepts', accepts):
+            lines, answer, chosen = measure.density_fixture(4)
+        self.assertEqual(chosen, {'tried': 3, 'rejected': [{'candidate': 0, 'reasons': ['a reason']}]})
+        asked = [c.args for c in accepts.call_args_list]
+        self.assertTrue(lines == [asked[1][0], asked[1][2], asked[2][0], asked[2][2]]
+                        and asked[0][1] not in (answer(1), answer(3)),
+                        'the density fixture kept a pair the engine rejected, or skipped one it accepted')
+        self.assertEqual(len(lines), 4)
+        for first in (1, 3):
+            drawn, broken = answer(first), lines[first - 1]
+            self.assertTrue(drawn in sung and lines[first] in sung,
+                            f'pair {first}: a line is not a sung line of the collection')
+            self.assertTrue(answer(first + 1) == lines[first], f'pair {first}: the partner answer moved')
+            self.assertTrue(all(parse_line(answer(k)) == answer(k) for k in (first, first + 1)),
+                            f'pair {first}: an answer is one the shipped parser does not read back as itself')
+            self.assertTrue(broken.split()[:-1] == drawn.split()[:-1] and broken != drawn,
+                            f'pair {first}: the broken line is not the drawn line with its last word replaced')
+            self.assertNotIn(corpus_lines.words_of(broken)[-1], corpus_lines.cmudict(),
+                             f'pair {first}: the replaced last word is one the dictionary reads')
+
+    def test_density_fixture_refuses_rather_than_keep_a_pair_the_engine_rejects(self):
+        from quality import corpus_lines
+        pair = corpus_lines.lines(3, 'test_lyric_continuations/verify')
+        with patch.object(measure, 'engine_accepts', return_value=(False, [])) as accepts, \
+                self.assertRaisesRegex(ValueError, 'accepted 0 of 8'):
+            measure.density_fixture(2)
+        self.assertEqual(accepts.call_count, measure.CANDIDATES_PER_PAIR)
+        # A verify that does not verify is an error, never a rejection.
+        with patch.object(measure.subprocess, 'run') as run, \
+                self.assertRaisesRegex(ValueError, 'verify did not verify'):
+            run.return_value.returncode = 2
+            run.return_value.stdout = 'REFUSED: a required resource is missing'
+            run.return_value.stderr = ''
+            measure.engine_accepts(*pair)
+        # An accepted answer that leaves the pair unjudged is no repair: on
+        # 2026-12-02 draw seed 7 drew such a pair and the run asked again.
+        verdict = {'status': 'verified', 'accepted': True, 'reasons': [],
+                   'coverage': {'certified': False, 'refused_obligations': ['rhyme:1:2:0']}}
+        with patch.object(measure.subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = '  lyric result: ' + json.dumps(verdict) + '\n'
+            run.return_value.stderr = ''
+            accepted, reasons = measure.engine_accepts(*pair)
+        self.assertTrue(not accepted and 'rhyme:1:2:0' in reasons[0],
+                        'an answer that leaves its pair unjudged was kept')
+        # The pre-run must leave the shared field cache alone: it is on disk,
+        # the measured worker reads it, and a warm entry would shorten the
+        # calls the tool times.
+        self.assertEqual(run.call_args.kwargs['env'].get('LYRIC_FIELD_STORE'), '0',
+                         'verify runs with the persistent field cache on')
+
+    def test_density_fixture_asks_about_its_unjudged_line_and_takes_the_answer(self):
+        # Found 2026-12-02: the typed density fixture was a prominence-band
+        # repair, the owner deleted that band on 2026-10-01, and the fixture
+        # then finished at its first call with nothing asked, so it timed no
+        # continuation at all. Found the same day by the seed sweep: at draw
+        # seed 2 the engine rejected the drawn answer and the run stopped
+        # unresolved at its second call (exit 2); the engine now chooses the
+        # pairs, and the report says which it skipped.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'run'
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts/measure_lyric_continuations.py'),
+                                  '--fixture=density', '--lines=2', '--folds=1', f'--out={out}'],
+                                 capture_output=True, text=True, timeout=600)
+            self.assertEqual(run.returncode, 0, run.stdout[-2000:] + run.stderr[-2000:])
+            report = json.loads((out / 'report.json').read_text())
+        rows, chosen = report['rows'], report['draw']
+        self.assertTrue(chosen['tried'] == len(chosen['rejected']) + 1,
+                        'the report does not say which drawn pairs the engine skipped')
+        self.assertTrue(chosen['tag'] == measure.DENSITY_TAG and chosen['seed'] is not None,
+                        'the report does not record the density draw\'s seed and tag')
+        self.assertIn(f"draw seed={chosen['seed']} tag={measure.DENSITY_TAG}", run.stdout)
+        self.assertEqual(rows[0]['code'], 4, 'the first call asked nothing')
+        # The engine may ask about line 1 alone or about its whole group (on
+        # 2026-12-02 draw seed 8 drew a pair it asked about as a group);
+        # either is the question this fixture times.
+        kind, record = rows[0]['pending']['kind'], rows[0]['pending']['record']
+        asked = ([record['line']] if kind == 'propose'
+                 else record['members'] if kind == 'propose_group'
+                 else [row['line'] for row in record['records']])
+        self.assertIn(1, asked, f'the first call asked about lines {asked}, not the unjudged line 1')
+        self.assertEqual(len(rows), 2)
+        self.assertIn(rows[1]['code'], (0, 3), 'the drawn answer did not settle the question')
 
     def test_failed_fold_is_not_a_successful_measurement_and_old_files_survive(self):
         with tempfile.TemporaryDirectory() as tmp, \
@@ -65,10 +186,10 @@ class ContinuationMeasurementTests(unittest.TestCase):
             self.assertEqual(fold_series.main(['failure', '--folds=0']), 2)
             self.assertIn('required resource is missing', output.getvalue())
             draft = Path(tmp) / 'draft16_failure.txt'
-            draft.write_text('preserve these exact bytes')
+            draft.write_text('one two three')
             with self.assertRaisesRegex(SystemExit, 'already exists'):
                 fold_series.main(['failure'])
-            self.assertEqual(draft.read_text(), 'preserve these exact bytes')
+            self.assertEqual(draft.read_text(), 'one two three')
 
     def test_nested_clock_does_not_double_count_and_preserves_return_and_arguments(self):
         clock = measure.ComponentClock()
@@ -98,10 +219,10 @@ class ContinuationMeasurementTests(unittest.TestCase):
         def record(lines, hits):
             return '  lyric result: '+json.dumps(dict(lines=lines, memo_hit=hits, memo_asked=9,
                                                     memo_state='warm', exit_code=3))
-        a = 'draft /a/draft.txt\n REPLAY MEMO: cold\n'+record(['real lyric'], 0)
-        b = 'draft /b/draft.txt\n REPLAY MEMO: warm\n'+record(['real lyric'], 8)
+        a = 'draft /a/draft.txt\n REPLAY MEMO: cold\n'+record(['one'], 0)
+        b = 'draft /b/draft.txt\n REPLAY MEMO: warm\n'+record(['one'], 8)
         self.assertEqual(measure.normalise(a, '/a'), measure.normalise(b, '/b'))
-        self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('real lyric', 'changed lyric'), '/b'))
+        self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('"one"', '"two"'), '/b'))
         self.assertNotEqual(measure.normalise(a, '/a'), measure.normalise(b.replace('"exit_code": 3', '"exit_code": 0'), '/b'))
 
     def test_internal_blueprint_path_is_ignored_only_in_its_header(self):
@@ -112,8 +233,8 @@ class ContinuationMeasurementTests(unittest.TestCase):
             self.assertEqual(summary.output_digest(a), summary.output_digest(b))
             b.write_text(b.read_text().replace('real finding', 'changed finding'))
             self.assertNotEqual(summary.output_digest(a), summary.output_digest(b))
-            a.write_text('a lyric about /tmp/finish_bp_abc.json')
-            b.write_text('a lyric about /tmp/finish_bp_xyz.json')
+            a.write_text('one two /tmp/finish_bp_abc.json')
+            b.write_text('one two /tmp/finish_bp_xyz.json')
             self.assertNotEqual(summary.output_digest(a), summary.output_digest(b))
 
     def test_missing_or_unfinished_receipts_cannot_report_equivalence(self):
