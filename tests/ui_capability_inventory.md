@@ -563,9 +563,10 @@ notes: Surfaces only after a commitPrefaceChange call that produces non-empty sh
 ```yaml
 name: stack-format-prose
 kind: data-action
-selector: '#detail-view [data-fmt="prose"]'
-surface: stack tab — Prose format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'prose'
+selector: '#rp-menu [data-rp-format="prose"]'
+surface: Prose format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'prose'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -573,9 +574,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-tags
 kind: data-action
-selector: '#detail-view [data-fmt="tags"]'
-surface: stack tab — Tags format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'tags'
+selector: '#rp-menu [data-rp-format="tags"]'
+surface: Tags format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'tags'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -583,9 +585,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-rich
 kind: data-action
-selector: '#detail-view [data-fmt="rich"]'
-surface: stack tab — Rich format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'rich'
+selector: '#rp-menu [data-rp-format="rich"]'
+surface: Rich format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'rich'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -593,9 +596,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-compact
 kind: data-action
-selector: '#detail-view [data-fmt="compact"]'
-surface: stack tab — Compact format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'compact'
+selector: '#rp-menu [data-rp-format="compact"]'
+surface: Compact format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'compact'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```

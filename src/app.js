@@ -15167,6 +15167,9 @@ function renderSidebarTraditions() {
           '<button type="button" class="sb-tradition-toggle" aria-expanded="' + !isCollapsed + '">' +
             '<span class="sb-tradition-name">' + esc(grouped ? name : 'Independent instruments') + '</span>' +
             (grouped && isPrimary ? '<span class="sb-status-pill primary" data-tooltip="The first genre anchors the recipe">Primary</span>' : '') +
+            // A folded genre that holds the instrument in the editor says so
+            // (shown while the editor is open, src/workbench.css).
+            (isCollapsed && cards.some(c => c.id === app.selected) ? '<span class="sb-status-pill sb-editing">Editing</span>' : '') +
             '<span class="sb-tradition-count" aria-label="' + cards.length + ' instrument' + (cards.length === 1 ? '' : 's') + '">' + cards.length + '</span>' +
             '<span class="sb-chev">' + icon('chevron-down', 16) + '</span>' +
           '</button>' +
@@ -17582,20 +17585,14 @@ function renderDriftPanel(card) {
 function renderStackPanel(card) {
   const panel = document.createElement('div');
   panel.className = 'stack-panel';
-  const fmt = card.stackPanel.format || 'prose';
+  // This instrument's own text, in the recipe's format: the format is chosen
+  // once, in the Recipe preview's … menu (app.recipeStackFormat).
+  const fmt = RECIPE_FORMATS.some(([id]) => id === app.recipeStackFormat) ? app.recipeStackFormat : 'rich';
   const text = compileStack(card, fmt);
   panel.innerHTML = `
     <div class="stack-head">
-      <div class="stack-head-label">Descriptor stack</div>
-      <div style="display: flex; gap: var(--s3); align-items: center;">
-        <div class="stack-format" role="group" aria-label="Recipe format">
-          <button type="button" data-fmt="prose" class="${fmt === 'prose' ? 'active' : ''}" aria-pressed="${fmt === 'prose'}">Prose</button>
-          <button type="button" data-fmt="tags" class="${fmt === 'tags' ? 'active' : ''}" aria-pressed="${fmt === 'tags'}">Tags</button>
-          <button type="button" data-fmt="rich" class="${fmt === 'rich' ? 'active' : ''}" aria-pressed="${fmt === 'rich'}">Rich</button>
-          <button type="button" data-fmt="compact" class="${fmt === 'compact' ? 'active' : ''}" aria-pressed="${fmt === 'compact'}">Compact</button>
-        </div>
-        <button class="btn btn-ghost" data-action="stack-close" style="padding: 4px 8px; font-size: var(--fs-micro);">Close</button>
-      </div>
+      <div class="stack-head-label">This instrument · ${esc(RECIPE_FORMATS.find(([id]) => id === fmt)[1])}</div>
+      <button class="btn btn-ghost" data-action="stack-close" style="padding: 4px 8px; font-size: var(--fs-micro);">Close</button>
     </div>
     <div class="stack-text">${text ? esc(text) : '<span class="muted-italic">Nothing configured yet.</span>'}</div>
     <div class="stack-actions">
@@ -17628,7 +17625,6 @@ function _detailFocusTarget(t) {
   if (d.setChain) return ['[data-set-chain=' + q(d.setChain) + '][data-item=' + q(d.item || '') + ']', 'button[data-edit-chain=' + q(d.setChain) + ']'];
   if (d.setTuning != null) return ['button[data-toggle-env="tuning"]'];
   if (d.setRoom != null) return ['button[data-toggle-env="room"]'];
-  if (d.fmt) return ['button[data-fmt=' + q(d.fmt) + ']'];
   // An item of the editor's … menu: back to the … once the editor re-renders.
   if (t.closest('#detail-more-menu') && d.action !== 'move-genre') return ['.detail-more'];
   return null;
@@ -17780,11 +17776,6 @@ function handleCardClick(e, card) {
       card.chain[sId] = itemId || null;
       recordEnvPick(card, sId, { id: card.chain[sId] });
     }
-    rerenderCard(card);
-    return;
-  }
-  if (t.dataset.fmt) {
-    if (card.stackPanel) card.stackPanel.format = t.dataset.fmt;
     rerenderCard(card);
     return;
   }
