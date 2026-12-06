@@ -294,14 +294,17 @@ def readable(line):
 
 def _stressed_at(phones):
     """-> the index of the last primary-stressed vowel (secondary only for a
-    word with no primary stress; any vowel last), or None."""
+    word with no primary stress), or None for a reading that stresses no
+    vowel. Such a reading (the dictionary's first reading of a small word,
+    whose other readings stress it) does not say which vowel a singer
+    stresses, and its last vowel can be one the stressed reading does not
+    have, so the word gets no key: a pair is lost, never a wrong one
+    admitted."""
     vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
-    if not vowels:
-        return None
     # Secondary first would rhyme a word ending ... L OW2 with one on OW1.
     stressed = ([i for i in vowels if phones[i][-1] == "1"]
                 or [i for i in vowels if phones[i][-1] == "2"])
-    return (stressed or vowels)[-1]
+    return stressed[-1] if stressed else None
 
 
 def end_key(line, relation):
@@ -320,7 +323,8 @@ def end_key(line, relation):
     marks the vowel here too, so a few assonances the engine accepts are
     left out; a pair is lost, never a wrong one admitted. A word whose
     readings leave its last stress undecided has no key either
-    (`stress_disputed`)."""
+    (`stress_disputed`), nor has a word whose reading stresses no vowel
+    (`_stressed_at`)."""
     ws = words_of(line)
     phones = cmudict().get(ws[-1]) if ws else None
     if not phones or ws[-1] in stress_disputed():
