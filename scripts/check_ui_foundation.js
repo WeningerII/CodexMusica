@@ -902,14 +902,20 @@ async function loadDelta(page) {
       );
       await page.keyboard.press('Escape');
       // The format selector drives the preview (and so Copy recipe).
-      await page.selectOption('#sb-recipe-format', 'tags');
+      // The format is chosen in the preview's … menu.
+      const pickFormat = async (id) => {
+        await page.click('#sidebar-recipe-preview .rp-more');
+        await page.click(`#rp-menu [data-rp-format="${id}"]`);
+      };
+      await pickFormat('tags');
       const tags = await page.evaluate(
         () =>
           document.querySelector('#sidebar-recipe-preview .rp-text')?.textContent ===
           compileRecipeStack(app.cards, 'tags', { ceiling: RECIPE_CHAR_CEILING })
       );
       check(tags, 'M. choosing Tags did not show the Tags recipe in the preview');
-      await page.selectOption('#sb-recipe-format', 'rich');
+      await pickFormat('rich');
+      await page.waitForTimeout(200); // the menu's 150ms close motion
       // Collapse leaves a rail at the right edge.
       await page.click('[data-ui="recipe-collapse"]');
       await settleRecipe(page);
