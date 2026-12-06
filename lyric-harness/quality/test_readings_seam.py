@@ -205,7 +205,9 @@ OPEN_B = _partner("seam/open_2", lambda w: w in _open_rhymes(OPEN_A))
 # readings differ in their vowel only, both vowels of the dictionary's own
 # set and both stressed, so either reading can be judged as a rhyme.
 # RHYME_FIRST rhymes with its FIRST reading (the one `eng`'s first-reading
-# policy keeps) and not its second.
+# policy keeps) and not its second; RHYME_SECOND rhymes with its SECOND
+# reading and not its first, so a judge that tries only the first reading
+# cannot find the rhyme (§3c).
 _SMALL = set().union(*lh.weak_sets(LEX))
 _ARPABET_VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH",
                    "IY", "OW", "OY", "UH", "UW"}
@@ -226,17 +228,30 @@ def _vowel_two_ways(w):
     return va != vb and va in _ARPABET_VOWELS and vb in _ARPABET_VOWELS
 
 
-def _first_only(w):
+def _by_reading(w):
+    """-> (the words that rhyme with the first reading, those that rhyme
+    with the second)."""
     rs = _two_ways(w)
-    first = _rhymes_with(rs[0], _split(rs[0])[0])
-    second = _rhymes_with(rs[1], _split(rs[1])[0])
+    return (_rhymes_with(rs[0], _split(rs[0])[0]),
+            _rhymes_with(rs[1], _split(rs[1])[0]))
+
+
+def _first_only(w):
+    first, second = _by_reading(w)
     return first - second
 
 
+def _second_only(w):
+    first, second = _by_reading(w)
+    return second - first
+
+
 TWO_VOWELS = _draw("seam/two_vowels", lambda w: (
-    _vowel_two_ways(w) and bool(_first_only(w))))
+    _vowel_two_ways(w) and bool(_first_only(w)) and bool(_second_only(w))))
 RHYME_FIRST = _partner("seam/two_vowels_rhyme",
                        lambda w: w in _first_only(TWO_VOWELS))
+RHYME_SECOND = _partner("seam/two_vowels_rhyme_second",
+                        lambda w: w in _second_only(TWO_VOWELS))
 
 
 # READ TWO WAYS ON THE LAST CONSONANT (§6, §7): a word whose two readings
@@ -316,7 +331,7 @@ def _line(i, last=None):
 
 _OPEN_A, _OPEN_B = _one_syllable(OPEN_A), _one_syllable(OPEN_B)
 print(f"drawn at seed {CL.seed()}: open {OPEN_A}/{OPEN_B}, read two ways "
-      f"{TWO_VOWELS}/{RHYME_FIRST}, coda read two ways "
+      f"{TWO_VOWELS}/{RHYME_FIRST} and /{RHYME_SECOND}, coda read two ways "
       f"{TWO_CODAS}/{CODA_RHYME}")
 
 
@@ -746,7 +761,7 @@ def test_declared_reading_settles_a_structure():
     import subprocess as _sp
     import tempfile as _tf
     print("\n3c. a declared reading settles a declared structure")
-    lines = [_line(2, TWO_VOWELS), _line(3, RHYME_FIRST), _line(4), _line(5)]
+    lines = [_line(2, TWO_VOWELS), _line(3, RHYME_SECOND), _line(4), _line(5)]
     with _tf.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write("\n".join(lines) + "\n")
         draft = f.name
@@ -768,13 +783,13 @@ def test_declared_reading_settles_a_structure():
         none = scheme_findings(None)
         # 2026-10-30, standing rule 5: was "is UNDECIDED" (SCHEME_UNREADABLE
         # at (1, 2)). The structure judge now asks again under each whole
-        # reading, and the word's first reading holds, so nothing stands at
-        # (1, 2).
-        rhyming, other = (list(r) for r in _entries(TWO_VOWELS))
+        # reading, and the word's SECOND reading holds, so nothing stands at
+        # (1, 2): the judge has to go past the first reading to find it.
+        other, rhyming = (list(r) for r in _entries(TWO_VOWELS))
         check("nothing declared: a word read two ways under perfect-rhyme "
-              "holds under one whole reading (its first)",
+              "holds under one whole reading (its second)",
               not any(loc == (1, 2) for _, loc in none),
-              f"{TWO_VOWELS}/{RHYME_FIRST}: {sorted(none)}")
+              f"{TWO_VOWELS}/{RHYME_SECOND}: {sorted(none)}")
         ee = scheme_findings(rhyming)
         check("the rhyming reading declared: the pair is judged, and holds",
               not any(loc == (1, 2) for _, loc in ee), f"{sorted(ee)}")
