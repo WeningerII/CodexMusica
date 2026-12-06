@@ -861,7 +861,9 @@ def test_the_two_qualification_tables_cannot_drift_apart():
                         "production-qualification.yml")
     text = open(path, encoding="utf-8").read()
     pairs = (("component-joined", "detectors"),
-             ("component-joined-remaining", "detectors-remaining"))
+             ("component-joined-remaining", "detectors-remaining"),
+             ("component-joined-10-11", "detectors-10-11"),
+             ("component-joined-13-14", "detectors-13-14"))
     jobs = ("component", *(job for pair in pairs for job in pair))
     matrices, blocks = {}, {}
     for job in jobs:
