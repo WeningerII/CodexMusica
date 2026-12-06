@@ -203,6 +203,8 @@ function uiSubroute(sub, { push = false, state = null } = {}) {
 function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   const page = UI_PAGES[view];
   if (!page) return;
+  const prevSurface = document.querySelector('.ui-surface:not([hidden])');
+  const prevTab = document.querySelector('.ui-header nav button.active');
   // A new page starts with its header and Your recipe in view.
   document.body.classList.remove('ui-scrolled');
   // A deferred boot (src/app.js _BOOT_DEFER): any page but one that holds the
@@ -241,6 +243,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   document.querySelectorAll('.ui-surface').forEach((el) => {
     el.hidden = el.id !== 'surface-' + view;
   });
+  uiFadeThrough(prevSurface, $ui('surface-' + view), prevTab);
   if (!waiting) UI_PAGES[view].render?.();
   const dock = $ui('chat-dock');
   if (view === 'lyrics') {
@@ -2378,6 +2381,49 @@ const uiAnim = (el, frames, o) =>
     ? el.animate(frames, o)
     : null;
 const uiFadeIn = (el, o = {}) => uiAnim(el, { opacity: [0, 1] }, { duration: 150, fade: 1, ...o });
+// Changing pages: Material's fade through (material-components-android
+// MaterialFadeThrough and FadeThroughProvider): 450ms (motionDurationLong1),
+// emphasized easing; the page left fades out over the first 35%, the next
+// fades in over the rest while it grows from 92%. The tab indicator slides
+// across as on any Material tab row. Reduce Motion: a short fade only.
+let uiPageAnims = [];
+function uiFadeThrough(prev, next, prevTab) {
+  uiPageAnims.forEach((a) => a.finish());
+  if (!prev || !next || prev === next) return;
+  const o = { duration: 450, easing: UI_EASE[1] };
+  const tab = document.querySelector('.ui-header nav button.active');
+  if (prevTab && tab && prevTab !== tab)
+    uiAnim(
+      tab,
+      {
+        transform: [
+          `translateX(${prevTab.offsetLeft - tab.offsetLeft}px) scaleX(${prevTab.offsetWidth / tab.offsetWidth})`,
+          'none',
+        ],
+      },
+      { duration: 250, easing: UI_EASE[1], pseudoElement: '::after' }
+    );
+  const into = uiAnim(
+    next,
+    [
+      { opacity: 0, transform: 'scale(0.92)' },
+      { opacity: 0, offset: 0.35 },
+      { opacity: 1, transform: 'none' },
+    ],
+    o
+  );
+  if (!into) return uiFadeIn(next);
+  prev.classList.add('ui-surface-leaving');
+  prev.inert = true;
+  const out = prev.animate([{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], o);
+  out.finished
+    .catch(() => {})
+    .then(() => {
+      prev.classList.remove('ui-surface-leaving');
+      prev.inert = false;
+    });
+  uiPageAnims = [into, out];
+}
 // The menu opens from its trigger's edge (up or down) and closes back toward it.
 function uiMenuMotion(menu, open) {
   if (open)
