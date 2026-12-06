@@ -3868,14 +3868,16 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
-        # Pair the longer return-plan partitions with shorter planner partitions
-        # on PRs. Each panel still covers its full original five coordinates.
+        # Pair the two full sets of PR coordinates using the measured workload.
+        # In run 47612882785, return-plan 4 and planner 2 together took
+        # 11:07 after setup. Give that return-plan shard a shorter planner
+        # partition, and keep all five coordinates of each suite.
         include:
-          - { shard: 1, pr_plan_shard: 3 }
-          - { shard: 2, pr_plan_shard: 5 }
+          - { shard: 1, pr_plan_shard: 5 }
+          - { shard: 2, pr_plan_shard: 2 }
           - { shard: 3, pr_plan_shard: 1 }
-          - { shard: 4, pr_plan_shard: 2 }
-          - { shard: 5, pr_plan_shard: 4 }
+          - { shard: 4, pr_plan_shard: 4 }
+          - { shard: 5, pr_plan_shard: 3 }
     name: plan (${{ matrix.shard }}/5)
     defaults:
       run:
