@@ -1924,6 +1924,45 @@ def test_no_drawn_pair_word_is_stressed_after_its_main_stress():
               f"last stress undecided", not bad, str(bad[:8]))
 
 
+def test_a_word_with_no_stressed_vowel_has_no_end_key():
+    """A word whose reading stresses no vowel has no end key and is in no
+    drawn pair."""
+    # The dictionary's first reading of such a word marks every vowel
+    # unstressed, and its other readings may stress one, so which vowel a
+    # singer stresses is not in the reading the tool keeps. The tool cut its
+    # key at the last vowel, which can rhyme it on a vowel the stressed
+    # reading does not have. Like a word whose last stress is disputed, it
+    # gets no key: a pair is lost, never a wrong one admitted. The lines are
+    # drawn, and the property is read from the dictionary's first reading.
+    from quality import corpus_lines as CL
+    cmu = CL.cmudict()
+
+    def unstressed(w):
+        ph = cmu.get(w) or ()
+        return (any(p[-1].isdigit() for p in ph)
+                and not any(p[-1] in "12" for p in ph))
+
+    drawn = CL.lines(5, "nokey-check", seed_value=3, where=lambda l: (
+        CL.readable(l) and unstressed(CL.words_of(l)[-1])))
+    ends = sorted({CL.words_of(l)[-1] for l in drawn})
+    for relation in ("rhyme", "assonance"):
+        keyed = sorted({CL.words_of(l)[-1] for l in drawn
+                        if CL.end_key(l, relation) is not None})
+        check(f"{relation}: a line ending on a word whose reading stresses "
+              f"no vowel has no end key", not keyed,
+              f"drawn end words {ends}; keyed {keyed}")
+        words = [w for p in CL.draw_word_pairs(200, "nokey-check", relation,
+                                               seed_value=7) for w in p]
+        words += [CL.words_of(l)[-1] for p in CL.draw_pairs(
+            200, "nokey-check", relation, seed_value=7) for l in p]
+        bad = sorted({w for w in words if unstressed(w)})
+        check(f"{relation}: no drawn pair word has a reading that stresses "
+              f"no vowel", not bad, str(bad[:8]))
+    check("no consonant before the stressed vowel is read for such a word "
+          "(`onset`)", all(CL.onset(w) is None for w in ends),
+          f"drawn end words {ends}")
+
+
 def test_every_keyed_end_word_has_one_last_stress_to_the_engine():
     """Every end word the tool keys has one last-stressed syllable to the
     engine, unless the engine reads it in a way the dictionary file does
