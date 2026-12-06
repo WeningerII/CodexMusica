@@ -1,6 +1,6 @@
 /* exported UI, UI_ICONS, uiEmptyState, uiFind, uiFocus, uiStart, uiReceiveReply, uiOpenSurface, uiSync, uiRegisterPage, uiAddGenre, uiAddInstrument, uiNewTask, uiSaveLyrics, uiExport, uiImport, uiRecipeGenres, uiCount, uiTabIndex, uiDownload, uiSubroute, uiRouteOf, uiOpenInLyrics, uiInertOutside */
 /* global UILayout, _whenWorkspace, _workspaceReady, uiEnsureWorkspace, _releaseEngine, _renderBootError, uiLyricsOpened, LY */
-/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, _detailAnchorFor, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
+/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, dupCard, _detailAnchorFor, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
 /* The shared application shell: one header, one navigation, one recipe
    workspace and session, one AI writer, one set of panels. Built alongside the
    canonical app (src/app.js) and catalog, which stay the only engine.
@@ -85,6 +85,8 @@ const UI_SHELL_ACTIONS = new Set([
   'new-recipe',
   'theme',
   'recipe-collapse',
+  'recipe-select',
+  'recipe-pick',
   'recipe-env',
   'recipe-filter',
   'lightbox',
@@ -390,6 +392,8 @@ function uiRecipePanelSetup() {
     `<span id="recipe-autosave" class="cm-status recipe-autosave" hidden></span>` +
     // Filter instruments: the field under the header, shown on request (and
     // whenever a filter is in force, so a filtered tree always says so).
+    // Select: tick instruments (or whole genres) and act on them at once.
+    `<button type="button" class="cm-btn cm-btn-icon" data-ui="recipe-select" aria-pressed="false" aria-label="Select instruments" data-tooltip="Select instruments">${icon('square-check', 18)}</button>` +
     `<button type="button" class="cm-btn cm-btn-icon recipe-filter-toggle" data-ui="recipe-filter" aria-controls="sidebar-filter" aria-expanded="false" aria-label="Filter instruments" data-tooltip="Filter instruments">${icon('search', 18)}</button>` +
     `<button type="button" class="cm-btn cm-btn-icon" data-ui="recipe-collapse" aria-controls="workspace-sidebar"></button>`;
   panel.prepend(head);
@@ -408,6 +412,17 @@ function uiRecipePanelSetup() {
   add.id = 'recipe-add-row';
   add.className = 'recipe-add-row';
   $ui('sidebar-traditions').after(add);
+  // Select mode's bar, in the add row's place: what is picked, and what to do.
+  const bulk = document.createElement('div');
+  bulk.id = 'recipe-bulk';
+  bulk.className = 'recipe-add-row';
+  bulk.hidden = true;
+  bulk.innerHTML =
+    `<span id="recipe-bulk-n" role="status"></span>` +
+    uiButton('recipe-pick', 'Duplicate', 'copy', 'data-id="dup" class="cm-btn cm-btn-outline"') +
+    uiButton('recipe-pick', 'Remove', 'trash-2', 'data-id="remove" class="cm-btn cm-btn-outline"') +
+    uiButton('recipe-select', 'Done', 'check', 'class="cm-btn cm-btn-tonal"');
+  add.after(bulk);
   // Suggestions (src/app.js renders #sidebar-staple) and Recording
   // environment travel together, after the genres.
   const context = document.createElement('div');
@@ -638,6 +653,18 @@ function uiSync() {
     ? 'Describe a change to this recipe…'
     : 'Describe the recording you want…';
   uiLabelAddButtons();
+  // Select mode: the bar replaces the add row and counts what is picked.
+  const picked = app._picked;
+  document.body.classList.toggle('recipe-selecting', !!picked);
+  $ui('recipe-bulk').hidden = !picked;
+  $ui('recipe-add-row').hidden = !!picked;
+  document.querySelector('[data-ui="recipe-select"]').setAttribute('aria-pressed', !!picked);
+  if (picked) {
+    $ui('recipe-bulk-n').textContent = picked.size + ' selected';
+    $ui('recipe-bulk')
+      .querySelectorAll('[data-id]')
+      .forEach((b) => (b.disabled = !picked.size));
+  }
   uiEditorChrome(wasEditorOpen);
   $ui('btn-undo').disabled = app.historyIndex <= 0;
   $ui('btn-redo').disabled = app.historyIndex >= app.history.length - 1;
@@ -1241,6 +1268,32 @@ function uiStart() {
       case 'recipe-env':
         uiOpenEnvironment(id);
         break;
+      case 'recipe-select':
+        // On: an empty pick; off (Done, or the header button again): no picks.
+        app._picked = app._picked ? null : new Set();
+        renderSidebarTraditions();
+        uiSync();
+        break;
+      case 'recipe-pick': {
+        // One history entry for the whole pick, so one Undo reverses it.
+        const ids = app._picked;
+        const n = ids.size;
+        if (id === 'remove') app.cards = app.cards.filter((c) => !ids.has(c.id));
+        else ids.forEach((cid) => dupCard(cid, true));
+        ids.clear();
+        pushHistory();
+        renderAll();
+        uiSync();
+        showToast(
+          `${id === 'remove' ? 'Removed' : 'Duplicated'} ${n} instrument${n === 1 ? '' : 's'}`,
+          'success',
+          {
+            label: 'Undo',
+            run: () => (undo(), uiSync()),
+          }
+        );
+        break;
+      }
       case 'recipe-collapse': {
         const pref = uiRecipeFold();
         // Only a person's fold or open animates (src/workbench.css, Motion for

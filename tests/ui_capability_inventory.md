@@ -903,7 +903,7 @@ notes: Shipped as Phase 2 of UI Capability Inventory Plan. Lost in master-detail
 name: tradition-group-delete
 kind: data-action
 selector: '.sb-tradition-header [data-delete-tradition]'
-surface: Your recipe — genre … menu — Remove genre
+surface: Your recipe — the bin on each genre header — Remove genre
 implementation: click handler awaits confirmDialog; on confirm pushHistory once then rmCards each with skipHistory:true
 status: reachable
 precondition: 1+ cards
@@ -1313,7 +1313,7 @@ precondition: 1+ cards
 name: recipe-row-menu
 kind: widget
 selector: '.sb-card-row [data-menu-toggle]'
-surface: Your recipe — … on each instrument row (Duplicate, Pin to top, Move to genre…, Explore variations, Find similar instruments, Remove)
+surface: Your recipe — … on each instrument row (Pin to top, Move to genre…, Explore variations, Find similar instruments; Duplicate and Remove sit on the row)
 implementation: menu markup in renderSidebarCard (src/app.js); opened, placed, keyboard-driven and closed by uiToggleMenu / uiMenuControls in src/workbench.js
 status: reachable
 precondition: 1+ cards
@@ -1323,8 +1323,8 @@ notes: Escape closes it first and returns focus to the trigger. check_ui_foundat
 ```yaml
 name: recipe-row-duplicate
 kind: data-action
-selector: '.sb-menu [data-card-action="duplicate"]'
-surface: Your recipe — row … menu — Duplicate
+selector: '.sb-card-actions [data-card-action="duplicate"]'
+surface: Your recipe — Duplicate (copy icon) on each instrument row
 implementation: handleAction('duplicate') (src/app.js)
 status: reachable
 precondition: 1+ cards
@@ -1373,8 +1373,8 @@ precondition: 1+ cards
 ```yaml
 name: recipe-row-remove
 kind: data-action
-selector: '.sb-menu [data-card-action="delete"]'
-surface: Your recipe — row … menu — Remove (Undo restores it)
+selector: '.sb-card-actions [data-card-action="delete"]'
+surface: Your recipe — Remove (bin icon) on each instrument row (Undo restores it)
 implementation: handleAction('delete') → rmCard (src/app.js)
 status: reachable
 precondition: 1+ cards
@@ -1384,17 +1384,39 @@ precondition: 1+ cards
 name: recipe-genre-menu
 kind: widget
 selector: '.sb-tradition-header [data-menu-toggle]'
-surface: Your recipe — … on each genre (Make primary genre, Move up, Move down, Remove genre)
+surface: Your recipe — … on each genre (Move up, Move down; make primary and Remove genre sit on the header)
 implementation: menu markup in renderSidebarTraditions (src/app.js); uiToggleMenu in src/workbench.js
 status: reachable
 precondition: 1+ cards
 ```
 
 ```yaml
+name: recipe-select-mode
+kind: data-action
+selector: '[data-ui="recipe-select"]'
+surface: Your recipe header — Select instruments (on: each row and each genre name ticks; Done or the button again ends it)
+implementation: app._picked (a Set while selecting) in src/workbench.js; renderSidebarCard / the row and header clicks in src/app.js
+status: pending
+precondition: 1+ cards
+notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
+```
+
+```yaml
+name: recipe-select-bulk
+kind: data-action
+selector: '#recipe-bulk [data-ui="recipe-pick"]'
+surface: Your recipe — select mode's bar — Duplicate and Remove the picked instruments ("n selected"), one history entry so one Undo reverses it
+implementation: the recipe-pick action in src/workbench.js (dupCard with skipHistory, or a filter of app.cards, then one pushHistory)
+status: pending
+precondition: 1+ cards
+notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
+```
+
+```yaml
 name: recipe-genre-make-primary
 kind: data-action
 selector: '.sb-tradition-header [data-make-primary]'
-surface: Your recipe — genre … menu — Make primary genre (disabled on the first genre)
+surface: Your recipe — the star on each genre header — Make primary genre (filled and pressed on the primary genre)
 implementation: dropTraditionOnTradition(id, first genre, above) + pushHistory + renderAll (src/app.js) — one undoable step
 status: reachable
 precondition: 1+ cards
