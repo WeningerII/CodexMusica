@@ -250,6 +250,24 @@ async function stubPhotos(ctx) {
 // is check_lazy_app.js's to gate. The embedded build has the engine at load
 // (Engine.ready() at once), and a page with no Engine at all predates the
 // split.
+// Your recipe animates its width when folded or opened (src/workbench.css,
+// Motion for Your recipe), and the Instrument preview column opens the same
+// way. Wait a frame for the transition to start, then for every running
+// animation in the workspace to finish, before measuring.
+async function settleRecipe(page) {
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const ws = document.querySelector('.workspace');
+            const anims = ws ? ws.getAnimations({ subtree: true }) : [];
+            Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => resolve());
+          })
+        )
+      )
+  );
+}
 async function ready(page) {
   await page.waitForFunction(
     () =>
@@ -589,35 +607,38 @@ async function loadDelta(page) {
         'H. Forward did not return to the next section'
       );
 
-      // I. Collapse is remembered and Reset layout clears it, for each
-      // presentation: a sidebar collapses to a rail (Genre), the dock to its
-      // header (Instrument). They are separate remembered preferences.
+      // I. Every page presents Your recipe as the same right-hand column, so
+      // a fold on one page holds on every page; it is remembered across a
+      // reload and Reset layout clears it. The column animates when folded or
+      // opened, so each measure waits for that motion to finish.
       stage = 'I. Collapse is remembered';
-      const panelBox = () =>
-        page.evaluate(() => {
+      const panelBox = async () => {
+        await settleRecipe(page);
+        return page.evaluate(() => {
           const r = document.getElementById('workspace-sidebar').getBoundingClientRect();
           return { width: r.width, height: r.height, mode: document.body.dataset.recipe };
         });
+      };
       await page.click('[data-ui="recipe-collapse"]');
-      const collapsedDock = await panelBox();
+      const collapsedHere = await panelBox();
       check(
-        collapsedDock.mode === 'dock',
-        `I. the Instrument page shows Your recipe as ${collapsedDock.mode}`
+        collapsedHere.mode === 'sidebar-right',
+        `I. the Instrument page shows Your recipe as ${collapsedHere.mode}`
       );
       check(
-        collapsedDock.height <= 64,
-        `I. collapsing the Your recipe dock left it ${collapsedDock.height}px tall`
+        collapsedHere.width <= 64,
+        `I. collapsing Your recipe on the Instrument page left it ${collapsedHere.width}px wide`
       );
       await page.click('button[data-view="genre"]');
-      await page.click('[data-ui="recipe-collapse"]');
       const collapsed = await panelBox();
-      // Either side: Genre may present the column left ('sidebar') or right
-      // ('sidebar-right').
       check(
-        collapsed.mode.startsWith('sidebar'),
+        collapsed.mode === 'sidebar-right',
         `I. the Genre page shows Your recipe as ${collapsed.mode}`
       );
-      check(collapsed.width <= 64, `I. collapsing Your recipe left it ${collapsed.width}px wide`);
+      check(
+        collapsed.width <= 64,
+        `I. a fold on the Instrument page left Your recipe ${collapsed.width}px wide on Genre`
+      );
 
       // F. reload: the session, the theme and the collapse all come back.
       stage = 'F. reload:';
@@ -632,6 +653,8 @@ async function loadDelta(page) {
         status: document.getElementById('ui-autosave').textContent.trim(),
         undo: document.getElementById('btn-undo').disabled,
       }));
+      // (width above is read after a reload, where the remembered fold is
+      // applied before first paint, so no motion runs.)
       check(restored.name === 'Gate session', 'F. the reload lost the session name');
       check(restored.cards === marker, `F. the reload restored ${restored.cards} cards`);
       check(restored.theme === 'light', 'B. the theme choice did not survive a reload');
@@ -642,12 +665,15 @@ async function loadDelta(page) {
       );
       check(restored.undo, 'F. Undo can step behind the restored session');
       await page.click('button[data-view="instrument"]');
-      const restoredDock = await panelBox();
-      check(restoredDock.height <= 64, 'I. the collapsed recipe dock did not survive a reload');
+      const restoredHere = await panelBox();
+      check(
+        restoredHere.width <= 64,
+        'I. after a reload the fold did not hold on the Instrument page'
+      );
       await page.click('[data-ui="menu"]');
       await page.click('[data-ui="reset-layout"]');
-      const resetDock = await panelBox();
-      check(resetDock.height > 150, 'I. Reset layout did not expand the collapsed recipe dock');
+      const resetHere = await panelBox();
+      check(resetHere.width > 150, 'I. Reset layout did not open the folded recipe panel');
       await page.click('button[data-view="genre"]');
       const reset = (await panelBox()).width;
       check(reset > 150, 'I. Reset layout did not expand the collapsed recipe panel');
@@ -828,6 +854,12 @@ async function loadDelta(page) {
         'M. a row menu did not open onto its items'
       );
       await page.keyboard.press('Escape');
+      // A menu closes over 150ms (Material's close motion, uiMenuMotion).
+      await page
+        .waitForFunction(() => !document.querySelector('.sb-menu:not([hidden])'), null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       const closed = await page.evaluate(() => ({
         open: !!document.querySelector('.sb-menu:not([hidden])'),
         editor: document.body.classList.contains('editor-open'),
@@ -874,16 +906,28 @@ async function loadDelta(page) {
       );
       await page.keyboard.press('Escape');
       // The format selector drives the preview (and so Copy recipe).
-      await page.selectOption('#sb-recipe-format', 'tags');
+      // The format is chosen in the preview's … menu.
+      const pickFormat = async (id) => {
+        await page.click('#sidebar-recipe-preview .rp-more');
+        await page.click(`#rp-menu [data-rp-format="${id}"]`);
+      };
+      await pickFormat('tags');
       const tags = await page.evaluate(
         () =>
           document.querySelector('#sidebar-recipe-preview .rp-text')?.textContent ===
           compileRecipeStack(app.cards, 'tags', { ceiling: RECIPE_CHAR_CEILING })
       );
       check(tags, 'M. choosing Tags did not show the Tags recipe in the preview');
-      await page.selectOption('#sb-recipe-format', 'rich');
+      await pickFormat('rich');
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('rp-menu')?.hidden !== false, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       // Collapse leaves a rail at the right edge.
       await page.click('[data-ui="recipe-collapse"]');
+      await settleRecipe(page);
       const rail = await page.evaluate(() =>
         document.getElementById('workspace-sidebar').getBoundingClientRect().toJSON()
       );
@@ -1295,6 +1339,8 @@ async function loadDelta(page) {
           const s = document.querySelector('#instrument-preview .ip-insp-scroll');
           return { box: [r.left, r.top, r.width, r.height], scroll: s.scrollTop };
         });
+      // The preview column opens with motion; measure it once it has landed.
+      await settleRecipe(page);
       const before = await pageBox();
       // Open: the thumb at once, scaled up, while the larger copy is held back.
       photos.hold();
@@ -1788,6 +1834,12 @@ async function loadDelta(page) {
         `Q. ⋮ does not open the card's menu (${JSON.stringify(menu)})`
       );
       await page.keyboard.press('Escape');
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('cm-tile-menu').hidden, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       check(
         await page.evaluate(
           (s) =>
@@ -1946,13 +1998,30 @@ async function loadDelta(page) {
         page.$eval(voice + ' .cm-tile-add', (b) => ({
           on: b.classList.contains('is-on'),
           label: b.getAttribute('aria-label'),
+          text: b.textContent.trim(),
+          opacity: getComputedStyle(b).opacity,
         }));
       await addTo('');
+      await page.mouse.move(0, 0);
       const solo = await voiceAdd();
       check(
         !solo.on,
         `Q. with Add to: Independent, Voice (only in genres) shows ✓ (${solo.label})`
       );
+      check(
+        solo.text === 'Add' && solo.opacity === '1',
+        `Q. the instrument Add is not readable before hover (${JSON.stringify(solo)})`
+      );
+      await page.click(voice + ' .cm-tile-add');
+      await page.waitForSelector(voice + ' .cm-tile-add.is-on');
+      const independent = await page.evaluate(
+        () => app.cards.filter((c) => c.instrumentId === 'voice' && !c.traditionId).length
+      );
+      check(independent === 1, 'Q. the visible Add did not add exactly one independent Voice');
+      // Add opens the instrument editor. Close it before returning to the tile.
+      await page.locator('body.editor-open #detail-view [data-ui="close-editor"]').click();
+      await page.click(voice + ' .cm-tile-add');
+      await page.waitForSelector(voice + ' .cm-tile-add:not(.is-on)');
       await addTo('delta_blues');
       const inDelta = await voiceAdd();
       check(
@@ -2402,7 +2471,8 @@ async function loadDelta(page) {
       await page.click('button[data-view="map"]');
       await page.waitForTimeout(800);
       await page.click('[data-ui="session"]');
-      await page.waitForTimeout(300);
+      // The sheet rises from the bottom edge; measure it once it has landed.
+      await settleRecipe(page);
       const sheet = await page.evaluate(() => {
         const s = document.getElementById('workspace-sidebar').getBoundingClientRect();
         const m = document.getElementById('map-frame').getBoundingClientRect();
