@@ -72,6 +72,7 @@ const UI_SHELL_ACTIONS = new Set([
   'save',
   'saved',
   'session',
+  'recipe-copy',
   'close-session',
   'menu',
   'reset-layout',
@@ -202,6 +203,8 @@ function uiSubroute(sub, { push = false, state = null } = {}) {
 function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   const page = UI_PAGES[view];
   if (!page) return;
+  // A new page starts with its header and Your recipe in view.
+  document.body.classList.remove('ui-scrolled');
   // A deferred boot (src/app.js _BOOT_DEFER): any page but one that holds the
   // engine back releases it, and before the workspace is in, a page shows its
   // mounted skeleton and draws once it is.
@@ -636,7 +639,10 @@ function uiSync() {
     'editor-open',
     UI.editor && !!app.selected && app.cards.length > 0
   );
-  $ui('ui-count').textContent = String(app.cards.length);
+  $ui('ui-recipe-bar-n').textContent = app.cards.length
+    ? '· ' + app.cards.length + (app.cards.length === 1 ? ' instrument' : ' instruments')
+    : '· empty';
+  $ui('ui-recipe-bar').querySelector('[data-ui="recipe-copy"]').disabled = !app.cards.length;
   const n = app.cards.length;
   document.body.classList.toggle('recipe-is-empty', n === 0);
   $ui('recipe-panel-meta').textContent = n ? uiRecipeSummary() : '';
@@ -688,6 +694,54 @@ function uiEditorChrome(wasOpen = document.body.classList.contains('editor-open'
     detail.querySelector('.detail-actions')?.insertAdjacentHTML('afterbegin', uiListen());
   }
   uiEditorMotion(detail, wasOpen);
+}
+// ── Your recipe on a phone ── Below 900px the recipe is a bar along the
+// bottom of every page: the Recipe button (it opens the sheet) named with
+// what is in it, and Copy recipe, the page's main action, with its words.
+// Scrolling a page down tucks the header and this bar away and gives the page
+// their room; any scroll up brings both back. That is Material's
+// HideViewOnScrollBehavior (material-components-android): out on a downward
+// scroll over motionDurationMedium4 (400ms), in on an upward one over
+// motionDurationLong2 (500ms), both with the emphasized easing
+// (src/workbench.css, .ui-scrolled).
+function uiRecipeBarSetup() {
+  const bar = document.createElement('div');
+  bar.id = 'ui-recipe-bar';
+  bar.className = 'ui-recipe-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Your recipe');
+  const open = document.querySelector('[data-ui="session"]');
+  open.insertAdjacentHTML(
+    'beforeend',
+    '<span id="ui-recipe-bar-n" class="ui-recipe-bar-n"></span>'
+  );
+  bar.append(open);
+  bar.insertAdjacentHTML(
+    'beforeend',
+    uiButton('recipe-copy', 'Copy recipe', 'copy', 'class="cm-btn cm-btn-primary"')
+  );
+  document.body.append(bar);
+  const last = new WeakMap();
+  let still = 0;
+  const phone = matchMedia('(max-width: 899px)');
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      const el = e.target;
+      if (!phone.matches || !(el instanceof Element) || el.closest('#workspace-sidebar')) return;
+      const top = el.scrollTop;
+      const dy = top - (last.get(el) ?? 0);
+      last.set(el, top);
+      // The bars' own slide resizes the page and moves its scroll a little;
+      // that is not the person scrolling, so it is ignored while they move.
+      if (document.body.classList.contains('session-open') || performance.now() < still) return;
+      const hide = dy > 8 && top > 48 ? true : dy < -8 || top < 8 ? false : null;
+      if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
+      document.body.classList.toggle('ui-scrolled', hide);
+      still = performance.now() + 550;
+    },
+    { capture: true, passive: true }
+  );
 }
 function uiOpenEditor(id) {
   app.selected = id;
@@ -964,7 +1018,7 @@ function uiStart() {
       `<button class="cm-tab" data-view="${v}">${icon(i, 20)}<span>${l}</span></button>`
   ).join(
     ''
-  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}<span id="ui-count">0</span>${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
+  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Your recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
   document.body.prepend(header);
   const more = document.createElement('div');
   more.id = 'ui-menu';
@@ -1090,6 +1144,7 @@ function uiStart() {
   $ui('btn-redo').dataset.tooltip = 'Redo (Ctrl/Cmd+Shift+Z)';
   $ui('btn-save').dataset.tooltip = 'Save a named copy of this session';
   oldHeader.remove();
+  uiRecipeBarSetup();
   UITheme.onChange(uiSyncThemeControl);
   uiSyncThemeControl();
   // Preserve the original browse tree, filters, editor and save controls. Browsing
@@ -1184,7 +1239,11 @@ function uiStart() {
         $ui('btn-saved').click();
         uiSetMenu(false);
         break;
+      case 'recipe-copy':
+        $ui('sb-recipe-copy')?.click();
+        break;
       case 'session':
+        document.body.classList.remove('ui-scrolled');
         document.body.classList.toggle('session-open');
         document
           .querySelector('[data-ui="session"]')

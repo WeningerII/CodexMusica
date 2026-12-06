@@ -5248,7 +5248,9 @@ function lyPlaceLineBar() {
     dock = $ui('ly-linedock');
   if (!bar || !dock) return;
   bar.hidden = true;
-  if ($ui('ly-doc-wrap').hidden) {
+  // No line yet (a new song's Start card): nothing for the line tools to act
+  // on, and on a phone the dock would sit over the Start card's buttons.
+  if ($ui('ly-doc-wrap').hidden || !LY.model?.sung?.length) {
     dock.hidden = true;
     return;
   }
