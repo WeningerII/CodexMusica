@@ -13,6 +13,45 @@ import { createChatRouter, CHAT_LIMITS } from './chat.js';
 import { LIMITS } from './gemini_agent.js';
 import { bindEvidenceContext } from './lyrics_evidence_binding.js';
 import { projectDraftText, draftFromText } from './lyric_text.js';
+import { drawBatch, dictionaryReadings } from './corpus_lines.mjs';
+
+// The words are drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests): a pair of last words of sung lines
+// that rhyme on the dictionary, which the real grade holds to group 1,2, and
+// two more words for the rows the projection tests cut. A word is passed over
+// unless it is letters only, at least 2 letters, holds no other word taken,
+// sits in none, and sits in none of the fixed text these tests write around
+// it, so a search for it finds only the place the test put it.
+const DRAWN = drawBatch({
+  rhyme: {
+    n: 24,
+    tag: 'lyrics-evidence-binding/rhyme',
+    wordPairs: 'rhyme',
+    spread: true,
+    unlikeSpelling: true,
+  },
+});
+const FIXED =
+  'SETUP rhyme groups head VERSE CHORUS SECTION BROKEN inline not a header extra sung lyric';
+const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
+const WORDS = [];
+for (const pair of DRAWN.rhyme.word_pairs) {
+  const fits = (w, taken) =>
+    /^[a-z]{2,}$/.test(w) &&
+    !FIXED.toLowerCase().includes(w) &&
+    !taken.some((x) => x.includes(w) || w.includes(x));
+  const taken = [...WORDS];
+  if (!fits(pair[0], taken) || !fits(pair[1], [...taken, pair[0]])) {
+    console.log(`passed over the drawn pair ${JSON.stringify(pair)} (seed ${DRAWN.rhyme.seed})`);
+    continue;
+  }
+  WORDS.push(...pair);
+  if (WORDS.length === 4) break;
+}
+assert.equal(WORDS.length, 4, `four usable drawn words (corpus draw seed ${DRAWN.rhyme.seed})`);
+// A and B rhyme; C and D are other words the rows hold.
+const [A, B, C, D] = WORDS;
+const A_PHONES = READINGS.get(A)[0].split(' ');
 const nativeFetch = globalThis.fetch;
 function frontend(text) {
   const api = vm.createContext({ uiRegisterPage() {}, TextEncoder });
@@ -31,10 +70,10 @@ function frontend(text) {
   return { api, context, semanticId };
 }
 for (const [label, text] of [
-  ['plain', '[SETUP — rhyme groups — 1,2]\ncat\nhat'],
+  ['plain', `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`],
   [
     'sectioned Unicode repeated words',
-    '[SETUP — rhyme groups — 1,2]\n[VERSE]\n  😀 cat cat  \n\n[CHORUS]\nhat cat\n',
+    `[SETUP — rhyme groups — 1,2]\n[VERSE]\n  😀 ${A} ${A}  \n\n[CHORUS]\n${B} ${A}\n`,
   ],
 ])
   test(`real ${label} page binds through HTTP with exact declaration proof`, async () => {
@@ -105,6 +144,15 @@ for (const [label, text] of [
       });
       assert.equal(view.freshness, 'current');
       assert(view.pairs.some((p) => p.canGo));
+      if (label === 'plain') {
+        // Each graded word's part sits where the test put it: A opens line 1
+        // and B opens line 2. "Some pair can go" alone does not check where
+        // an occurrence sits.
+        const parts = Object.values(view.occurrences).flatMap((o) => o.parts);
+        const at = (w, start) => parts.some((p) => p.text === w && p.start === start);
+        assert(at(A, text.indexOf('\n') + 1), JSON.stringify(parts));
+        assert(at(B, text.lastIndexOf('\n') + 1), JSON.stringify(parts));
+      }
       assert.deepEqual(evidence.request_binding.context, JSON.parse(JSON.stringify(f.context)));
       assert.equal(evidence.request_binding.source_projection.source_text, args.lines.join('\n'));
       for (const mutate of [
@@ -127,13 +175,13 @@ for (const [label, text] of [
         const rows = evidence.request_binding.source_projection.rows;
         assert.equal(rows.filter((r) => r.kind === 'section').length, 2);
         assert.equal(rows.filter((r) => r.kind === 'blank').length, 2);
-        const catStarts = Object.values(view.occurrences)
+        const starts = Object.values(view.occurrences)
           .flatMap((o) => o.parts)
-          .filter((p) => p.text === 'cat')
+          .filter((p) => p.text === A)
           .map((p) => p.start);
         const first = text.indexOf('😀') + 3;
-        assert(catStarts.includes(first), JSON.stringify(catStarts));
-        assert(catStarts.includes(first + 4), JSON.stringify(catStarts));
+        assert(starts.includes(first), JSON.stringify(starts));
+        assert(starts.includes(first + A.length + 1), JSON.stringify(starts));
         for (const o of Object.values(view.occurrences))
           for (const part of o.parts) assert.equal(text.slice(part.start, part.end), part.text);
       }
@@ -146,8 +194,8 @@ for (const [label, text] of [
             {
               line: 1,
               token: 1,
-              word: 'cat',
-              phones: ['K', 'AE1', 'T'],
+              word: A,
+              phones: A_PHONES,
               basis: 'declared',
               source: 'different reading',
             },
@@ -196,7 +244,9 @@ for (const [label, text] of [
       for (const document of [
         f.context.document + '\nextra sung lyric',
         '[BROKEN\n' + f.context.document,
-        f.context.document.replace('cat', 'bat'),
+        f.context.document.slice(0, f.context.document.lastIndexOf(A)) +
+          D +
+          f.context.document.slice(f.context.document.lastIndexOf(A) + A.length),
       ])
         assert.equal(
           bindEvidenceContext(evidence, { ...f.context, document }).request_binding,
@@ -218,10 +268,10 @@ test('the projection breaks rows where the tool does: a lone carriage return and
   // Bug hunt 2026-11-20, finding 35: the tool now reads these as row breaks,
   // and the projection has to name the same rows or no evidence binds.
   for (const text of [
-    'cat\rhat',
-    '[VERSE]\r cat cat \r\r[CHORUS]\rhat\r',
-    'cat\u2028  hat\u2029mat',
-    'cat\r\nhat\rmat\nsat',
+    `${A}\r${B}`,
+    `[VERSE]\r ${A} ${A} \r\r[CHORUS]\r${B}\r`,
+    `${A}\u2028  ${B}\u2029${C}`,
+    `${A}\r\n${B}\r${C}\n${D}`,
   ]) {
     const projection = projectDraftText(text);
     assert.equal(projection.source_text, draftFromText(text).join('\n'), JSON.stringify(text));
@@ -232,14 +282,14 @@ test('the projection breaks rows where the tool does: a lone carriage return and
       else assert(row.kind === 'blank' ? !raw.trim() : /^\[[^\]]*\]$/.test(raw.trim()));
     }
   }
-  assert.equal(projectDraftText('cat\rhat').rows.length, 2);
+  assert.equal(projectDraftText(`${A}\r${B}`).rows.length, 2);
 });
 
 test('projection accounts for every row using the existing sung-row convention', () => {
   for (const text of [
-    '[VERSE]\n\n cat cat \n[CHORUS]\nhat',
-    '😀 cat\r\n  \r\n[SECTION]\r\nhat',
-    '[BROKEN\ncat [inline]\nnot a header',
+    `[VERSE]\n\n ${A} ${A} \n[CHORUS]\n${B}`,
+    `😀 ${A}\r\n  \r\n[SECTION]\r\n${B}`,
+    `[BROKEN\n${A} [inline]\nnot a header`,
   ]) {
     const projection = projectDraftText(text);
     assert.equal(projection.source_text, draftFromText(text).join('\n'));

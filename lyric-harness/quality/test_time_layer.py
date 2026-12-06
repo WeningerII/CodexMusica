@@ -17,12 +17,28 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 from lyric_harness import Lexicon  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality.time_layer import (TimeDeclaration, analyse,  # noqa: E402
                                 grid_index, line_final_control,
                                 phase_statistic, syllable_stream)
 
 FAILURES = []
 LEX = Lexicon()
+
+# THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+# QUATRAIN is four plain lines of 8 to 10 words the dictionary reads, and
+# SHORT_PAIR two of 5 to 7 words: the checks that read them ask only for
+# ordinary sung lines and take either a result or a named refusal.
+# ISOSYLLABIC is two drawn rhyme pairs of lines of exactly ten syllables by
+# the dictionary, set AABB: the isosyllabic, every-line-rhyming form the
+# line-final tripwire is about, as the typed quatrain was.
+QUATRAIN = tuple(CL.lines(4, "time_layer/quatrain",
+                          CL.filter_from("8-10", plain=True, is_readable=True)))
+SHORT_PAIR = tuple(CL.lines(2, "time_layer/short",
+                            CL.filter_from("5-7", plain=True, is_readable=True)))
+ISOSYLLABIC = tuple(line for pair in CL.draw_pairs(
+    2, "time_layer/isosyllabic", "rhyme",
+    where=CL.filter_from(syllable_span="10-10", plain=True)) for line in pair)
 
 
 def check(name, cond, detail=""):
@@ -63,10 +79,7 @@ def test_null_is_the_items_own_stream():
 
 def test_kl_bias_is_absorbed_by_the_null():
     print("\n3. KL is positively biased at small n and the null carries it")
-    lines = ["the cat came back and sat upon the mat",
-             "a dog ran out and stood beside the road",
-             "she took the coat and left it on the chair",
-             "he paid the man and carried home the load"]
+    lines = list(QUATRAIN)
     res = analyse(LEX, lines, tdecl=TimeDeclaration(n_perm=300))
     if res.get("kl") is None:
         # `True` until 2026-08-23: it said "declines CLEANLY" while accepting
@@ -93,10 +106,7 @@ def test_h3_tripwire_line_final_in_isosyllabic_form():
     # Ten syllables per line, every line rhyming: the isosyllabic case where
     # line-final phase is DETERMINED by the form. If the control fires here,
     # the statistic reads form rather than placement and the layer is void.
-    iso = ["the silver morning settles on the stone",
-           "a hollow evening rattles in the bone",
-           "the yellow water gathers at the door",
-           "a shallow gutter carries to the shore"]
+    iso = list(ISOSYLLABIC)
     res = line_final_control(LEX, iso, tdecl=TimeDeclaration(n_perm=500))
     if res.get("kl") is None:
         check("the control refuses rather than reporting a determined result "
@@ -125,10 +135,7 @@ def test_saturation_refuses_rather_than_returning_a_weak_p():
     # eligible slots as events, so the event and slot phase distributions
     # coincide by construction. The first run returned p = 0.087 on the rap
     # verse, which reads as a near-miss and is nothing of the kind.
-    lines = ["the silver morning settles on the stone",
-             "a hollow evening rattles in the bone",
-             "the yellow water gathers at the door",
-             "a shallow gutter carries to the shore"]
+    lines = list(ISOSYLLABIC)
     st = syllable_stream(LEX, lines)
     idx = grid_index(st, "stress")
     slots = [i for i in range(len(st))
@@ -153,10 +160,7 @@ def test_saturation_refuses_rather_than_returning_a_weak_p():
 
 def test_registered_h3_control_is_a_tautology_and_says_so():
     print("\n4c. a control that cannot fire must announce itself")
-    iso = ["the silver morning settles on the stone",
-           "a hollow evening rattles in the bone",
-           "the yellow water gathers at the door",
-           "a shallow gutter carries to the shore"]
+    iso = list(ISOSYLLABIC)
     res = line_final_control(LEX, iso, tdecl=TimeDeclaration(n_perm=200),
                              mode="within")
     if res.get("saturation", 0) >= 0.999:
@@ -215,10 +219,7 @@ def test_period_is_withheld_on_a_null_result():
           f"{dict(picks)} — E[KL] grows with bin count, so argmax lands on "
           f"the largest period offered. The observed sonnet split was 27/40 "
           f"at P=8 and 13/40 at P=6, indistinguishable from this")
-    lines = ["the cat came back and sat upon the mat",
-             "a dog ran out and stood beside the road",
-             "she took the coat and left it on the chair",
-             "he paid the man and carried home the load"]
+    lines = list(QUATRAIN)
     res = analyse(LEX, lines, tdecl=TimeDeclaration(n_perm=300))
     if res.get("kl") is not None and res["p"] >= 0.05:
         check("a non-significant result withholds its period",
@@ -231,8 +232,7 @@ def test_period_is_withheld_on_a_null_result():
 
 def test_h4_shuffle_destroys_the_pairing_not_the_marginals():
     print("\n5. H4 — the null preserves every marginal it should")
-    lines = ["the cat came back and sat upon the mat",
-             "a dog ran out and stood beside the road"]
+    lines = QUATRAIN[:2]
     st = syllable_stream(LEX, lines)
     idx = grid_index(st, "stress")
     slots = [i for i in range(len(st)) if idx[i] is not None
@@ -247,8 +247,7 @@ def test_h4_shuffle_destroys_the_pairing_not_the_marginals():
 
 def test_grid_units_are_different_measurements():
     print("\n6. the two grid units are not interchangeable")
-    lines = ["the silver morning settles on the stone",
-             "a hollow evening rattles in the bone"]
+    lines = ISOSYLLABIC[:2]
     st = syllable_stream(LEX, lines)
     s_idx = [i for i in grid_index(st, "stress") if i is not None]
     y_idx = [i for i in grid_index(st, "syllable") if i is not None]
@@ -264,7 +263,7 @@ def test_declares_that_it_does_not_measure_time():
     d = TimeDeclaration()
     check("isochrony is declared an assumption, in the declaration",
           "ASSUMED" in d.isochrony and "not measured" in d.isochrony)
-    res = analyse(LEX, ["the cat sat on the mat", "the dog ran to the road"],
+    res = analyse(LEX, list(SHORT_PAIR),
                   tdecl=TimeDeclaration(n_perm=100))
     check("every result carries the assumption forward",
           "isochrony" in res and "ASSUMED" in res["isochrony"])
@@ -277,7 +276,7 @@ def test_declares_that_it_does_not_measure_time():
 
 def test_no_score():
     print("\n8. doctrine 6 — the layer reports a statistic, not a score")
-    res = analyse(LEX, ["the cat sat on the mat", "the dog ran to the road"],
+    res = analyse(LEX, list(SHORT_PAIR),
                   tdecl=TimeDeclaration(n_perm=100))
     for k in ("score", "quality", "rating", "grade"):
         check(f"no {k!r} key in the result", k not in res)

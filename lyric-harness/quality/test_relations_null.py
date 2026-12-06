@@ -74,6 +74,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
+import quality.corpus_lines as CL                                 # noqa: E402
 import quality.relations as R                                      # noqa: E402
 import quality.relations_null as N                                 # noqa: E402
 from quality.phonology import get as get_phonology                 # noqa: E402
@@ -96,11 +97,40 @@ def stream_of(lines, lang="eng"):
                           declaration={"language": lang})
 
 
-#: Four lines with a printable caesura structure and a repeated tail, so the
-#: same fixture exercises both declaration steps.  CONSTRUCTED, and that is
-#: admissible here because these are claims about the FUNCTIONS, not about
-#: English verse.
-FIXTURE = [
+def _fixture():
+    """-> four drawn plain lines of 8 to 12 words that all end on one word
+    (the owner's ruling of 1 Dec 2026: no typed lines). One shared last word
+    is a refrain tail over every line, and every word boundary of a line that
+    long is a searched caesura candidate, so the same four lines exercise
+    both declaration steps. The word is one that ends such lines in at least
+    four files; the other three lines are drawn among the lines ending on it,
+    which span few files by nature, so that draw asks for three."""
+    plain = CL.filter_from("8-12", plain=True, is_readable=True)
+    files = {}
+    for name, lines in CL.pool(plain).items():
+        for line in lines:
+            files.setdefault(CL.words_of(line)[-1], set()).add(name)
+    first = CL.draw(1, "relations_null/first", lambda line: (
+        plain(line) and len(files.get(CL.words_of(line)[-1], ())) >= 4))[0]
+    rest = CL.lines(3, "relations_null/tail", lambda line: (
+        plain(line) and line != first["line"]
+        and CL.words_of(line)[-1] == first["last_word"]), min_files=3)
+    return [first["line"]] + rest
+
+
+#: Four drawn lines with a searched caesura and a repeated tail, so the same
+#: fixture exercises both declaration steps (`_fixture`).
+FIXTURE = _fixture()
+
+#: NOT YET DRAWN (§4 only). §4 needs a determinate leonine observation AND a
+#: null replicate refused for unresolved readings. Measured on these four
+#: lines (2026-12-04): the observation counts 1; global_redeal refuses 1 of
+#: 4 replicates and within_line_shuffle 1 of 3, each where the fixed-seed
+#: redeal sets a small word with a stressed alternate reading against the
+#: EY/EE end word. That refusal comes from the redeal of this word bag, not
+#: from a property of its words, so a draw for it would be chosen by the
+#: verdict under test. Left typed until that is decided.
+FIXTURE_S4 = [
     "the harbor froze and the merchant sold his cargo away",
     "the engine made a rattle and the letter went away",
     "a hollow yellow meadow where the mellow fellow lay away",
@@ -514,7 +544,7 @@ def s4_prepare_per_replicate():
     # Observe the actual declaration and judge. A successfully declared
     # caesura does not make uncertain pronunciation readings determinate.
     with patch.object(N, "_measure", side_effect=measured):
-        got, _cens = N.sweep(FIXTURE, phon, "eng",
+        got, _cens = N.sweep(FIXTURE_S4, phon, "eng",
                              schemas={"leonine rhyme":
                                       R.REGISTRY["leonine rhyme"]},
                              n=n, budget=None, prepare=prepare)
@@ -547,7 +577,7 @@ def s4_prepare_per_replicate():
                       / (len(r.values) + 1)) < 1e-12 for r in live))
     # THE OTHER DIRECTION.  Without the step the schema must not appear at
     # all: a row here would mean the capability gate had stopped gating.
-    got2, _c2 = N.sweep(FIXTURE, phon, "eng",
+    got2, _c2 = N.sweep(FIXTURE_S4, phon, "eng",
                         schemas={"leonine rhyme":
                                  R.REGISTRY["leonine rhyme"]},
                         n=1, budget=None, prepare=None)

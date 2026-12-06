@@ -14,10 +14,22 @@ import {
 } from './lyric_tools.js';
 import { encodeState } from './state_codec.js';
 import { declarationsOf, movedDeclarations } from './run_store.js';
+import { drawLines } from './corpus_lines.mjs';
+
+// The one sung line, and the line a changed blueprint carries instead,
+// drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
+// typed writing in tests).
+const [LINE, CHANGED] = drawLines({
+  n: 2,
+  tag: 'p2-role-admission/line',
+  words: '3-8',
+  plain: true,
+}).lines.map((d) => d.line);
+assert.notEqual(LINE, CHANGED);
 
 const base = {
   sections: [{ name: 'verse', bars: 1, meter: { beats: 4, unit: 4 } }],
-  lines: [{ text: 'We hold the light', bar: 1, beat: 1, duration: 4 }],
+  lines: [{ text: LINE, bar: 1, beat: 1, duration: 4 }],
 };
 const cases = [
   ['absent', undefined],
@@ -38,9 +50,9 @@ function inputs(name, role, index = 0) {
     subdivision: 2,
   };
   return {
-    lyric_check: { ...common, lines: ['We hold the light'] },
-    lyric_verify: { ...common, before: ['We hold the light'], after: ['We hold the light'] },
-    lyric_revise: { ...common, draft: ['We hold the light'], writer: 'interview' },
+    lyric_check: { ...common, lines: [LINE] },
+    lyric_verify: { ...common, before: [LINE], after: [LINE] },
+    lyric_revise: { ...common, draft: [LINE], writer: 'interview' },
   };
 }
 for (const [name, role] of cases) {
@@ -67,8 +79,7 @@ for (const [name, role] of cases) {
       assert.equal(read().blueprint, decl.blueprint);
       assert.deepEqual(movedDeclarations(read(), { blueprint: decl.blueprint }), []);
       assert.equal(
-        movedDeclarations(read(), { blueprint: decl.blueprint.replace('We hold', 'We guard') })[0]
-          .field,
+        movedDeclarations(read(), { blueprint: decl.blueprint.replace(LINE, CHANGED) })[0].field,
         'blueprint'
       );
     } else assert.throws(read, refusal);
@@ -152,8 +163,8 @@ test('real MCP admission and synthetic continuation rejection', async (t) => {
         await t.test(`${field}: ${name}`, async () => {
           const decoded = {
             version: 1,
-            input_draft: ['We hold the light'],
-            accepted_lines: ['We hold the light'],
+            input_draft: [LINE],
+            accepted_lines: [LINE],
             answered: {},
             connector_declarations: {
               ...declarationsOf(calls.lyric_revise),
@@ -184,7 +195,7 @@ test('real MCP admission and synthetic continuation rejection', async (t) => {
       await t.test(`${field}: tampered checksum`, async () => {
         const envelope = JSON.parse(
           encodeState({
-            input_draft: ['We hold the light'],
+            input_draft: [LINE],
             connector_declarations: { scheme: 'A' },
           })
         );
