@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
 from quality import relations as R                          # noqa: E402
+from quality import schema_witnesses as SW                  # noqa: E402
 from quality.phonology import get as get_phon, Syllable     # noqa: E402
 from quality.declared_inputs import PeriodPhonology         # noqa: E402
 import lyric_harness as lh                                  # noqa: E402
@@ -450,6 +451,8 @@ def test_beat_and_selectivity():
 
 def test_the_whole_registry():
     print("\n8. THE CENSUS — every schema askable, and it is DERIVED")
+    print(f"     (the witness tables' contrast words are drawn at seed "
+          f"{SW.SEED}; set LYRIC_DRAW_SEED to replay another)")
     from quality import schema_census as CEN
     rep = CEN.census()
     check(f"all {len(R.REGISTRY)} schemas are askable with every declarable coordinate "
@@ -472,7 +475,7 @@ def test_the_whole_registry():
     # is graded with the sections it needs, and must answer exhibit-yes,
     # contrast-no exactly as a DRAWABLE_EXHIBITS row does.
     framed = {n: rep["semantic_status"][n].get("verdicts")
-              for n in R.CENSUS_EXHIBITS}
+              for n in SW.CENSUS_EXHIBITS}
     check("every CENSUS_EXHIBITS row answers [True, False] through "
           "Reviser.grade with its declared sections, if any (M-311)",
           all(v == [True, False] for v in framed.values()), framed)
@@ -482,7 +485,7 @@ def test_the_whole_registry():
     # here as evidence of a defect that no longer exists (doctrine 17).
     fixed = [n for n, f in rep["witness_findings"]
              if f["verdicts"] and f["verdicts"] == f["expected"]]
-    check("every `relations.WITNESS_FINDINGS` row is still graded wrongly "
+    check("every `schema_witnesses.WITNESS_FINDINGS` row is still graded wrongly "
           "or refused — a repaired one belongs in DRAWABLE_EXHIBITS or "
           "CENSUS_EXHIBITS (M-311)", not fixed, fixed)
     # The check above covers a finding only if the census graded it, so the
@@ -490,7 +493,7 @@ def test_the_whole_registry():
     graded = sorted(n for n, _ in rep["witness_findings"])
     check("...and the census re-grades every `WITNESS_FINDINGS` name, so the "
           "check above reaches each of them (M-311)",
-          graded == sorted(R.WITNESS_FINDINGS), graded)
+          graded == sorted(SW.WITNESS_FINDINGS), graded)
     # F7: `enjambed rhyme` was once counted validated on a LINKED-rhyme
     # witness (the same Torry Anderson pair as `linked rhyme`). It must stay
     # out of the exhibit tables and unvalidated while the schema still
@@ -499,7 +502,7 @@ def test_the_whole_registry():
     check("`enjambed rhyme` is a finding, not a witness: absent from "
           "DRAWABLE_EXHIBITS, unvalidated, and still accepting the "
           "linked-not-enjambed pair it must refuse (M-311 F7)",
-          "enjambed rhyme" not in R.DRAWABLE_EXHIBITS
+          "enjambed rhyme" not in SW.DRAWABLE_EXHIBITS
           and rep["semantic_status"]["enjambed rhyme"]["status"]
           == "unvalidated"
           and enj.get("verdicts", [None])[0] is True
@@ -590,7 +593,7 @@ def test_semantic_witnesses_m313():
         m = mandate([list(g) for g in groups], n_lines=len(lines),
                     default_relation="schema:" + name)
         return rv.grade(list(lines), m)
-    ep_lines = R.CONTEXT_CONTROLS["epistrophe / radif"][0]
+    ep_lines = SW.CONTEXT_CONTROLS["epistrophe / radif"][0]
     g = _grade("epistrophe / radif", ep_lines[1:], ("1", "2"))
     check("WHY epistrophe is a context row: its two-line contrast, alone, "
           "REFUSES on an empty `refrain_tail` frame rather than violating",
@@ -608,8 +611,8 @@ def test_semantic_witnesses_m313():
           "drawable), out of CONTEXT_CONTROLS, unvalidated, and grading "
           "flatter~matter and day~May True where both must be False",
           R.REGISTRY["homoioteleuton"].normative == "forbidden"
-          and "homoioteleuton" not in R.DRAWABLE_EXHIBITS
-          and "homoioteleuton" not in R.CONTEXT_CONTROLS
+          and "homoioteleuton" not in SW.DRAWABLE_EXHIBITS
+          and "homoioteleuton" not in SW.CONTEXT_CONTROLS
           and sem["homoioteleuton"]["status"] == "unvalidated"
           and ht.get("verdicts") == [True, False, True, True]
           and ht.get("expected") == [True, False, False, False],
@@ -621,7 +624,7 @@ def test_semantic_witnesses_m313():
           [MO.segment(w) for w in ("flatter", "matter", "day", "May")])
     for name, cap in (("antanaclasis", "'sense'"),
                       ("refrain by reference", "'stub_resolution'")):
-        lines, w, c = R.CONTEXT_CONTROLS[name]
+        lines, w, c = SW.CONTEXT_CONTROLS[name]
         g = _grade(name, lines, w, c)
         check(f"{name}: both controls REFUSE and the refusal names {cap} — "
               f"the grade route has no seam to declare it",
@@ -711,12 +714,118 @@ def test_sourced_tonal_template():
           "derived here", ok)
 
 
+def test_the_witness_tables_are_not_in_the_engine():
+    """THE OWNER'S RULING OF 2026-12-01: no typed writing in the engine. The
+    four tables of exhibit, contrast and finding lines are evidence for the
+    census and these tests, and nothing the song program runs reads them, so
+    they live in `quality/schema_witnesses.py`, outside what `lyric_harness`
+    can import, and `relations` holds none of them."""
+    print("\n11. THE WITNESS TABLES ARE OUTSIDE THE ENGINE (the owner's "
+          "ruling, 2026-12-01)")
+    tables = ("DRAWABLE_EXHIBITS", "CENSUS_EXHIBITS", "WITNESS_FINDINGS",
+              "CONTEXT_CONTROLS")
+    left = [t for t in tables if hasattr(R, t)]
+    check("`relations` holds none of the four witness tables",
+          not left, f"still in relations: {left or 'none'}")
+    from quality import schema_witnesses as SW
+    check("`quality/schema_witnesses.py` holds all four",
+          all(isinstance(getattr(SW, t, None), dict) for t in tables),
+          [t for t in tables if not isinstance(getattr(SW, t, None), dict)])
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "map"))
+    import build as map_build
+    reach = map_build.import_closure()
+    check("the song program's import closure reaches `relations` and not "
+          "`schema_witnesses`, so no shipped module holds the tables",
+          "quality/relations.py" in reach
+          and "quality/schema_witnesses.py" not in reach,
+          f"{len(reach)} modules in the closure")
+
+
+def test_the_witness_rows_read_their_corpus_lines():
+    """THE OWNER'S RULING OF 2026-12-01: real source text is cited by file
+    and line, never quoted. A row of the witness tables that is a line of a
+    corpus file is `schema_witnesses.cite(file, line, digest)`, read from the
+    corpus when the module loads, and an edited contrast is that read line
+    with one word swapped. The files searched are the corpus files the
+    module names, in a citation or a comment: a constructed row that happens
+    to match a line of some other file is not a quotation of it. A name is
+    any `.txt` file name the module holds, whatever its prefix, and each
+    must be exactly one corpus file, so a row read from a file outside the
+    `eng_` songs (`whitman.txt`, or a file of another language) is searched
+    too."""
+    print("\n12. A WITNESS ROW THAT IS A REAL LINE READS IT FROM ITS FILE AND "
+          "LINE (the owner's ruling, 2026-12-01)")
+    import ast
+    import glob
+    import re
+    from quality import corpus_lines as CL
+    from quality import schema_witnesses as SW
+    with open(os.path.join(HERE, "schema_witnesses.py"),
+              encoding="utf-8") as f:
+        src = f.read()
+    corpus = os.path.join(os.path.dirname(HERE), "corpus")
+    named = sorted(set(re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\.txt\b",
+                                  src)))
+    paths = {n: glob.glob(os.path.join(corpus, "**", n), recursive=True)
+             for n in named}
+    check("every corpus file the module names is in the corpus",
+          all(len(v) == 1 for v in paths.values()),
+          sorted(n for n, v in paths.items() if len(v) != 1))
+    whole, near = {}, {}
+    for name, found in paths.items():
+        for p in found:
+            with open(p, encoding="utf-8") as f:
+                for line in CL.sung_lines(f.read()):
+                    ws = tuple(CL.words_of(line))
+                    whole.setdefault(ws, name)
+                    for i in range(len(ws)) if len(ws) >= 4 else ():
+                        near.setdefault(ws[:i] + (None,) + ws[i + 1:], name)
+    tables = ("DRAWABLE_EXHIBITS", "CENSUS_EXHIBITS", "WITNESS_FINDINGS",
+              "CONTEXT_CONTROLS")
+    quoted, edited = [], []
+    for node in ast.parse(src).body:
+        if not (isinstance(node, ast.Assign) and any(
+                getattr(t, "id", "") in tables for t in node.targets)):
+            continue
+        for n in ast.walk(node.value):
+            if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+                continue
+            ws = tuple(CL.words_of(n.value))
+            if ws and ws in whole:
+                quoted.append(f":{n.lineno} {whole[ws]}")
+            elif len(ws) >= 4 and any(
+                    ws[:i] + (None,) + ws[i + 1:] in near
+                    for i in range(len(ws))):
+                edited.append(f":{n.lineno}")
+    print(f"     ({len(named)} corpus files named, {len(whole)} of their "
+          f"lines searched)")
+    check("no row quotes a line of those files; each reads it with `cite`",
+          not quoted, f"{len(quoted)} quoted: {quoted[:6]}")
+    check("no row is one of those lines with one word changed by hand",
+          not edited, f"{len(edited)} edited: {edited[:6]}")
+    print(f"     (contrast words drawn at seed {getattr(SW, 'SEED', None)}: "
+          + "; ".join(f"{t.split('/', 1)[1]} {w}" for t, (w, _)
+                      in sorted(getattr(SW, "DRAWN", {}).items())) + ")")
+    cite = getattr(SW, "cite", None)
+    try:
+        cite("sonnets.txt", 1, "0000000000")
+        moved = None
+    except Exception as e:  # noqa: BLE001 - the type is what is checked
+        moved = e
+    check("`cite` refuses a line whose digest does not match, naming the "
+          "file and line",
+          type(moved).__name__ == "CitationMoved"
+          and "corpus/sonnets.txt:1 " in str(moved), repr(moved))
+
+
 if __name__ == "__main__":
     for fn in (test_orthography, test_delivery, test_stub_resolution,
                test_senses, test_period_surface, test_lifts,
                test_beat_and_selectivity, test_the_whole_registry,
                test_semantic_witnesses_m313,
-               test_sourced_tonal_template):
+               test_sourced_tonal_template,
+               test_the_witness_tables_are_not_in_the_engine,
+               test_the_witness_rows_read_their_corpus_lines):
         fn()
     print("=" * 62)
     if FAILURES:

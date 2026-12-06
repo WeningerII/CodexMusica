@@ -1648,6 +1648,11 @@ test('a call refused in a new-song session names the call its gate admits', asyn
 // first seeds, undeclared so the planner draws the length. Each seed is a new
 // song, whose sweep chooses a catalog setting at random (#902), and a job
 // saved with the native default form, whose plans reach the longest lengths.
+// New songs run at seeds 1 and 2 only: their long case is the settings named
+// next (2026-12-04: six seeds of each kind spent 18 of this test's 39 s, and
+// with them the census file ran out its 120 s limit in CI). Saved jobs keep
+// seeds 1 to 6, since no named setting is a saved job, and their longest plan
+// is held to the same length bound as the whole draw's.
 // One more new song names, by property, the automatic draw's setting with the
 // longest verified contract that plans: its plan's request is the longest a
 // new song's plan carries, so the bound is met there on every run.
@@ -1775,7 +1780,9 @@ test(
       );
       jobs.push([brief.seed, named(brief)]);
     }
-    for (let seed = 1; seed <= 6; seed++) jobs.push([seed, newSong], [seed, savedJob]);
+    for (let seed = 1; seed <= 2; seed++) jobs.push([seed, newSong]);
+    for (let seed = 1; seed <= 6; seed++) jobs.push([seed, savedJob]);
+    let longestSaved = 0;
     for (const [seed, open] of jobs) {
       const plan = await settled(
         await send(client, 'lyric_plan', { session_id: await open(seed), seed })
@@ -1785,6 +1792,7 @@ test(
       assert.equal(plan.tool_result.content.length, 2);
       const v = JSON.parse(verdictBlock.text);
       longest = Math.max(longest, v.plan_lines);
+      if (open === savedJob) longestSaved = Math.max(longestSaved, v.plan_lines);
       // The verdict carries no structured copy, and its size does not follow the plan.
       assert.equal(Object.hasOwn(v, 'plan'), false);
       // `statements` (stage 3) is bounded by its own tables, not by the song:
@@ -1846,6 +1854,10 @@ test(
     // lines (John, #902), so "long" is within a tenth of that cap; it was 400
     // of the old 463.
     assert.ok(longest >= MAX_WRITE_LINES * 0.9, `the longest plan drawn has ${longest} lines`);
+    assert.ok(
+      longestSaved >= MAX_WRITE_LINES * 0.9,
+      `the longest saved job's plan has ${longestSaved} lines`
+    );
   }
 );
 

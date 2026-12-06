@@ -539,5 +539,42 @@ check("and it carries field_store.declaration_tuple's spelling of the "
 check("the field memo key is built on it", _reviser._field_memo_key(("w",))
       is not None)
 
+# 8. A LOCKED DATABASE IS A SLOW CACHE, NEVER A FAILED GRADE.
+# CI's plan shard grades in a process pool, every worker writing one cache
+# file; a write that waited out SQLite's lock raised `database is locked` out
+# of `RhymeField.field` and failed the shard (PR #950, run 46805629177). Here
+# a second connection holds the write lock while a field is stored: the store
+# must keep the value in memory and say nothing, and a later write must land.
+print("\n8. a locked database is a slow cache, never a failed grade")
+with tempfile.TemporaryDirectory() as _d:
+    _path = os.path.join(_d, "fields.sqlite3")
+    _keep = getattr(FS, "LOCK_WAIT_SECONDS", None)
+    FS.LOCK_WAIT_SECONDS = 0.2
+    try:
+        _store = FS.SQLiteFields(FS._open(_path), "fp", 8)
+        _holder = sqlite3.connect(_path)
+        _holder.execute("BEGIN EXCLUSIVE")
+        try:
+            _store["w1"] = [("w", 1, 0.5)]
+            _raised = None
+        except Exception as _e:  # noqa: BLE001 - any raise is the defect
+            _raised = _e
+        _holder.rollback()
+        _holder.close()
+        check("a write under another connection's lock does not raise",
+              _raised is None, repr(_raised))
+        check("and the value is still served from memory",
+              _raised is None and _store["w1"] == [("w", 1, 0.5)])
+        _store["w2"] = [("w", 2, 0.25)]
+        _row = sqlite3.connect(_path).execute(
+            "SELECT count(*) FROM fields WHERE word='w2'").fetchone()[0]
+        check("a write after the lock is released lands in the file",
+              _row == 1, f"{_row} rows")
+    finally:
+        if _keep is None:
+            del FS.LOCK_WAIT_SECONDS
+        else:
+            FS.LOCK_WAIT_SECONDS = _keep
+
 print(f"\n{'ALL PASS' if not FAILS else f'{len(FAILS)} FAILURE(S)'}")
 sys.exit(1 if FAILS else 0)
