@@ -14,6 +14,25 @@ import {
 } from './reader_job_store.js';
 import { canonicalJSON, createCatalogResolver } from './reader_scheduler.js';
 import { createReaderRouter, signReaderRequest } from './reader_routes.js';
+import { drawLines } from './corpus_lines.mjs';
+
+// The source's two lyric lines, and a third that changes one of them, are drawn
+// by seed from the song collection (the owner's rule, 1 Dec 2026: no typed
+// writing in tests). Each line's declared word is its last word, with that
+// word's dictionary phones.
+const [LINE_A, LINE_B, CHANGED] = drawLines({
+  n: 3,
+  tag: 'reader-job-store/lines',
+  words: '3-8',
+  plain: true,
+  keyed: true,
+}).lines.map((d) => ({
+  line: d.line,
+  token: d.line.trim().split(/\s+/).length,
+  word: d.last_word,
+  phones: d.last_phones.split(' '),
+}));
+assert.notEqual(CHANGED.line, LINE_A.line);
 
 const identity = {
   snapshot: 'snapshot-a',
@@ -1334,12 +1353,12 @@ function pronunciationCatalogFixture(t, options = {}) {
     source_path: 'corpus/library/gutenberg-next-ten/934/eng_gilbert.txt',
     title: 'THE MERRYMAN AND HIS MAID [item: PG934-pg934-030]',
     source_sha256: readerSha('source witness'),
-    normalized_sha256: readerSha('A merrymaid sings.\nA popinjay sings.'),
+    normalized_sha256: readerSha(`${LINE_A.line}\n${LINE_B.line}`),
     work_id: 'work_fixture',
     edition_id: 'edition_fixture',
     lines: [
-      { kind: 'lyric', text: '  A merrymaid sings.', analysis_text: 'A merrymaid sings.' },
-      { kind: 'lyric', text: 'A popinjay sings.' },
+      { kind: 'lyric', text: `  ${LINE_A.line}`, analysis_text: LINE_A.line },
+      { kind: 'lyric', text: LINE_B.line },
     ],
     ...options.source,
   };
@@ -1352,22 +1371,8 @@ function pronunciationCatalogFixture(t, options = {}) {
     ...options.binding,
   };
   const pronunciations = [
-    {
-      line: 'A merrymaid sings.',
-      token: 2,
-      word: 'merrymaid',
-      phones: ['M', 'EH1', 'R', 'IY0', 'M', 'EY2', 'D'],
-      basis: 'declared',
-      source: 'Fixture performance choice',
-    },
-    {
-      line: 'A popinjay sings.',
-      token: 2,
-      word: 'popinjay',
-      phones: ['P', 'AA1', 'P', 'IH0', 'N', 'JH', 'EY2'],
-      basis: 'declared',
-      source: 'Fixture performance choice',
-    },
+    { ...LINE_A, basis: 'declared', source: 'Fixture performance choice' },
+    { ...LINE_B, basis: 'declared', source: 'Fixture performance choice' },
   ];
   const files = [];
   const assetPrefix = 'imports/gutenberg-next-ten/pronunciations/';
@@ -1475,10 +1480,8 @@ test('caller pronunciation set is authoritative including empty opt-out; non-Eng
     [],
     [
       {
-        line: 'A merrymaid sings.',
-        token: 2,
-        word: 'merrymaid',
-        phones: ['M', 'EH1', 'D'],
+        ...LINE_A,
+        phones: LINE_A.phones.slice(0, 2),
         basis: 'declared',
         source: 'Caller choice',
       },
@@ -1514,8 +1517,8 @@ test('source-bound defaults reject stale binding IDs, revisions, source hashes, 
     {
       source: {
         lines: [
-          { kind: 'lyric', text: 'A different merrymaid sings.' },
-          { kind: 'lyric', text: 'A popinjay sings.' },
+          { kind: 'lyric', text: CHANGED.line },
+          { kind: 'lyric', text: LINE_B.line },
         ],
       },
     },

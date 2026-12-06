@@ -129,7 +129,10 @@ function libraryWorkspaceAtIdle() {
 
 uiRegisterPage({
   id: 'library',
-  recipe: 'sidebar',
+  // Your recipe is the same right-hand column on every page (src/workbench.js).
+  recipe: 'sidebar-right',
+  // A reading page: Your recipe starts folded so the text keeps its width.
+  recipeFolded: true,
   // A deferred boot keeps the engine back while this page is shown.
   holdsEngine: true,
   mount(surface) {

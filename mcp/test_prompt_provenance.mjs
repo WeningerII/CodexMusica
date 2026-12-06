@@ -74,6 +74,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
@@ -84,7 +85,41 @@ import { _agentInternals } from './gemini_agent.js';
 import { DEFAULT_FORM } from './lyric_workflow.js';
 import { PLAN_FORMS } from './lyric_tools.js';
 import { createRequire } from 'node:module';
+import { drawLines } from './corpus_lines.mjs';
+
+// The words the negative cases quote are drawn by seed (the owner's rule,
+// 1 Dec 2026: no typed writing in tests). The three reviewed mood words are
+// preface ids drawn from the catalog, since a row that admits a word must name
+// a real one; the rest are last words of sung lines from the song collection,
+// letters only. The theme words must not occur in
+// mcp/lyric_tools.js, the file the rows name as declaring them, and the demo
+// word must be one lyric_harness.py quotes as a string, as its case needs.
+// Each draw that fails its condition is passed over, and the count printed.
+const WORD_DRAW = drawLines({ n: 600, tag: 'prompt-provenance/words', letters: true });
+const DRAWN_WORDS = [
+  ...new Set(WORD_DRAW.lines.map((d) => d.last_word).filter((w) => /^[a-z]+$/.test(w))),
+];
+const SOURCE = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+const TOOLS_SRC = SOURCE('mcp/lyric_tools.js');
+const HARNESS_SRC = SOURCE('lyric-harness/lyric_harness.py');
+const inTools = (w) => new RegExp(`\\b${w}\\b`, 'i').test(TOOLS_SRC);
+const free = DRAWN_WORDS.filter((w) => !inTools(w));
+const [THEME, FIXTURE_WORD] = free;
+const demoPool = free.slice(2);
+const DEMO_WORD = demoPool.find((w) => new RegExp(`(['"])${w}\\1`).test(HARNESS_SRC));
+assert.ok(THEME && FIXTURE_WORD && DEMO_WORD, 'drawn words for every negative case');
+console.log(
+  `prompt-provenance words: ${THEME}; ${FIXTURE_WORD}; ${DEMO_WORD}; ` +
+    `passed over ${DRAWN_WORDS.indexOf(FIXTURE_WORD) - 1} found in lyric_tools.js and ` +
+    `${demoPool.indexOf(DEMO_WORD)} that lyric_harness.py does not quote`
+);
 const C = createRequire(import.meta.url)('../scripts/_loader.js');
+const moodKey = (id) =>
+  createHash('sha256').update(`${WORD_DRAW.seed}/prompt-provenance/moods/${id}`).digest('hex');
+const MOODS = C.PREFACE_LEXICON.map((p) => p.id)
+  .sort((a, b) => (moodKey(a) < moodKey(b) ? -1 : moodKey(a) > moodKey(b) ? 1 : 0))
+  .slice(0, 3);
+console.log(`prompt-provenance moods (catalog preface ids): ${MOODS.join(', ')}`);
 
 const REGISTRY = JSON.parse(
   readFileSync(new URL('./fixtures/model_visible_provenance.json', import.meta.url), 'utf8')
@@ -388,8 +423,8 @@ function prefaceDescriptionViolations(list) {
 // field (`declared_in: [{file, as}]`) and the role it has there: `key` (an
 // object or dict key, or an assigned property) or `value` (a compared,
 // assigned or enumerated string). Only that file is read, never a test file:
-// a word quoted somewhere in the codebase — a fixture's "love", a test's
-// "river" — is not evidence that it is a field.
+// a word quoted somewhere in the codebase — in a fixture, in a test — is not
+// evidence that it is a field.
 const ROOT = new URL('../', import.meta.url);
 function declaredIn(lit, { file, as, field }) {
   if (typeof file !== 'string' || !/^(?:mcp|lyric-harness)\/[\w./-]+\.(?:js|mjs|py)$/.test(file))
@@ -415,7 +450,7 @@ function declaredIn(lit, { file, as, field }) {
   if (as !== 'value') return re.test(src) ? null : `is not declared as a ${as} in ${file}`;
   // A value is checked as a value OF a named field: the quoted literal must
   // sit on, or within a few lines after, a line naming that field. Without
-  // it, a file's demo strings ("rain", "day" in lyric_harness.py) qualified.
+  // it, a file's demo strings (lyric_harness.py's) qualified.
   if (typeof field !== 'string' || !/^[A-Za-z_][\w.]*$/.test(field))
     return `declared_in names no field for the value (as: "value" needs field)`;
   const lines = src.split('\n');
@@ -634,10 +669,10 @@ test('a reviewed id does not license the same word in a new sentence', () => {
   const live = {
     surface: 'synthetic',
     where: 'search_prefaces description',
-    text: 'Reviewed prefaces: satirical, keening, brooding, …',
+    text: `Reviewed prefaces: ${MOODS.join(', ')}, …`,
   };
   const registry = {
-    entries: ['satirical', 'keening', 'brooding'].map((literal) => ({
+    entries: MOODS.map((literal) => ({
       literal,
       category: 'pending-removal',
       at: [live.where],
@@ -653,21 +688,25 @@ test('a reviewed id does not license the same word in a new sentence', () => {
     {
       surface: 'synthetic',
       where: 'lyric_plan description',
-      text: 'Write the song in a "brooding" mood.',
+      text: `Write the song in a "${MOODS[2]}" mood.`,
     },
     {
       surface: 'synthetic',
       where: 'search_prefaces description',
-      text: 'Write the song in a "brooding" mood.',
+      text: `Write the song in a "${MOODS[2]}" mood.`,
     },
-    { surface: 'synthetic', where: 'lyric_plan description', text: 'Moods: dark, brooding, …' },
+    {
+      surface: 'synthetic',
+      where: 'lyric_plan description',
+      text: `Moods: ${MOODS[0]}, ${MOODS[2]}, …`,
+    },
   ];
   assert.deepEqual(wordListViolations([live], registry), [], 'the justified list is covered');
   const quoted = quotedViolations(corpus, registry);
   assert.equal(quoted.length, 2, `both new quoted uses are uncovered: ${quoted}`);
   const listed = wordListViolations(corpus, registry);
   assert.ok(
-    listed.some((x) => x.includes('"brooding"') && x.includes('lyric_plan')),
+    listed.some((x) => x.includes(`"${MOODS[2]}"`) && x.includes('lyric_plan')),
     `${listed}`
   );
 });
@@ -677,43 +716,44 @@ test('a field-or-value row must name something the code declares', () => {
     {
       surface: 'synthetic',
       where: 'lyric_plan description',
-      text: 'The song must concern "lighthouses".',
+      text: `The song must concern "${THEME}".`,
     },
   ];
   const row = {
-    literal: 'lighthouses',
+    literal: THEME,
     category: 'field-or-value',
     reason: 'An attempt to admit a theme as if it were a result field.',
     at: ['lyric_plan description'],
-    contexts: ['The song must concern "lighthouses".'],
+    contexts: [`The song must concern "${THEME}".`],
     declared_in: [{ file: 'mcp/lyric_tools.js', as: 'key' }],
   };
   const registry = { entries: [...REGISTRY.entries, row] };
   assert.deepEqual(quotedViolations(corpus, registry), [], 'the row would cover it');
   assert.ok(
     registryProblems([...strings, ...corpus], registry).some(
-      (x) => x.startsWith('"lighthouses"') && x.includes('is not declared as a key')
+      (x) => x.startsWith(`"${THEME}"`) && x.includes('is not declared as a key')
     ),
     'but the row itself is refused'
   );
 });
 
-test('a word quoted in a test fixture is not a declared field', () => {
-  // `love` is quoted in the test suites (a fixture word), which a source-wide
-  // search would have taken as a declaration. Neither declaring file works.
+test('a drawn word mcp/lyric_tools.js does not use is not a declared field', () => {
+  // A drawn word that mcp/lyric_tools.js does not use. A source-wide search
+  // would have taken any word some file quotes as a declaration; a row naming
+  // a test file, or a declaring file that does not hold it, is refused.
   const corpus = [
     {
       surface: 'synthetic',
       where: 'lyric_plan description',
-      text: 'The song must concern "love".',
+      text: `The song must concern "${FIXTURE_WORD}".`,
     },
   ];
   const row = (declared_in) => ({
-    literal: 'love',
+    literal: FIXTURE_WORD,
     category: 'field-or-value',
     reason: 'An attempt to admit a theme found in a test fixture.',
     at: ['lyric_plan description'],
-    contexts: ['The song must concern "love".'],
+    contexts: [`The song must concern "${FIXTURE_WORD}".`],
     declared_in,
   });
   for (const [declared, why] of [
@@ -730,29 +770,29 @@ test('a word quoted in a test fixture is not a declared field', () => {
     assert.deepEqual(quotedViolations(corpus, registry), [], 'the row would cover it');
     const problems = registryProblems([...strings, ...corpus], registry);
     assert.ok(
-      problems.some((x) => x.startsWith('"love"') && x.includes(why)),
+      problems.some((x) => x.startsWith(`"${FIXTURE_WORD}"`) && x.includes(why)),
       `${JSON.stringify(declared)}: expected "${why}" in ${problems}`
     );
   }
 });
 
 test('a demo string in a declaring file is not a value of a named field', () => {
-  // Jony's residual (#688): lyric_harness.py quotes demo and rhyme words
-  // ("rain", "day"). As a bare value they matched; as a value OF a named field
-  // they must sit beside that field, and they do not.
+  // Jony's residual (#688): lyric_harness.py quotes demo and rhyme words. As
+  // a bare value they matched; as a value OF a named field they must sit
+  // beside that field, and they do not.
   const corpus = [
     {
       surface: 'synthetic',
       where: 'lyric_plan description',
-      text: 'The song must concern "rain".',
+      text: `The song must concern "${DEMO_WORD}".`,
     },
   ];
   const row = (declared_in) => ({
-    literal: 'rain',
+    literal: DEMO_WORD,
     category: 'field-or-value',
     reason: 'An attempt to admit a theme from a demo string in a source file.',
     at: ['lyric_plan description'],
-    contexts: ['The song must concern "rain".'],
+    contexts: [`The song must concern "${DEMO_WORD}".`],
     declared_in,
   });
   for (const [declared, why] of [
@@ -765,7 +805,7 @@ test('a demo string in a declaring file is not a value of a named field', () => 
     const registry = { entries: [...REGISTRY.entries, row(declared)] };
     const problems = registryProblems([...strings, ...corpus], registry);
     assert.ok(
-      problems.some((x) => x.startsWith('"rain"') && x.includes(why)),
+      problems.some((x) => x.startsWith(`"${DEMO_WORD}"`) && x.includes(why)),
       `${JSON.stringify(declared)}: expected "${why}" in ${problems}`
     );
   }
