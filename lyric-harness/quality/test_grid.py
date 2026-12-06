@@ -820,7 +820,7 @@ def test_hook_confined_and_the_undeclared_landing():
     f2, _ = hook_findings(_hook_song(fx, "chorus"), [hook])
     check("with the last section DECLARED a chorus, HOOK_CONFINED fires again",
           "HOOK_CONFINED" in {x.code for x in f2},
-          [x.evidence for x in f2][0][:90])
+          ([x.evidence for x in f2] or ["(no findings)"])[0][:90])
     check("and it names the chorus rather than the empty string",
           any("'chorus' sections" in x.evidence for x in f2
               if x.code == "HOOK_CONFINED"))
