@@ -12,6 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createChatRouter, CHAT_LIMITS } from './chat.js';
 import { LIMITS } from './gemini_agent.js';
+import { drawLines } from './corpus_lines.mjs';
 const nativeFetch = globalThis.fetch;
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = path.resolve(import.meta.dirname, '..');
@@ -32,9 +33,23 @@ const sandbox = {
 vm.runInNewContext(source, sandbox, { filename: helper });
 const { run } = sandbox.page;
 run('globalThis.lyInspectionReceive=()=>{}; lyRefresh=()=>{}; lyFocusQuestionSoon=()=>{};');
-const baseDocument =
-  '[SETUP — rhyme groups — 1,2]\n[VERSE]\nnever say the word aloud\nnever leave the room';
-const lines = ['never say the word aloud', 'never leave the room'];
+// Drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
+// typed writing in tests); print LYRIC_DRAW_SEED with a failure to replay it.
+const lines = drawLines({
+  n: 2,
+  tag: 'review-only/lines',
+  words: '3-8',
+  plain: true,
+  readable: true,
+}).lines.map((d) => d.line);
+// The declarations the review cannot judge: a title, a narrative, a required
+// and an avoided word, each a drawn word.
+const [TITLE, NARRATIVE, REQUIRED, AVOIDED] = drawLines({
+  n: 4,
+  tag: 'review-only/declared-words',
+  wordList: true,
+}).words.map((d) => d.word);
+const baseDocument = `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${lines.join('\n')}`;
 const flag = 'L1/L2: FINDING [FLAG] SCHEME_VIOLATION: fixture violation';
 
 test('actual /chat review reaches the page without rewriting or certifying a song', async () => {
@@ -53,7 +68,8 @@ test('actual /chat review reaches the page without rewriting or certifying a son
     ]) {
       const document =
         mode === 'unsupported'
-          ? '[SETUP — title — "Never"]\n[SETUP — narrative — arrival]\n[SETUP — require — never]\n[SETUP — avoid — always]\n' +
+          ? `[SETUP — title — "${TITLE}"]\n[SETUP — narrative — ${NARRATIVE}]\n` +
+            `[SETUP — require — ${REQUIRED}]\n[SETUP — avoid — ${AVOIDED}]\n` +
             baseDocument
           : baseDocument;
       const context = JSON.parse(
@@ -65,7 +81,7 @@ test('actual /chat review reaches the page without rewriting or certifying a son
       );
       context.intent = 'review';
       assert.equal(context.declarations.groups, '1,2');
-      if (mode === 'unsupported') assert.equal(context.declarations.title, 'Never');
+      if (mode === 'unsupported') assert.equal(context.declarations.title, TITLE);
       const called = [];
       const verdict = {
         exit_code: 0,

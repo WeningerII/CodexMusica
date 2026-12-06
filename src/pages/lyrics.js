@@ -8577,6 +8577,10 @@ function lyRenderPendingOnly(tool) {
 }
 uiRegisterPage({
   id: 'lyrics',
+  // Your recipe is the same right-hand column on every page (src/workbench.js).
+  recipe: 'sidebar-right',
+  // A reading page: Your recipe starts folded so the song keeps its width.
+  recipeFolded: true,
   // The Library's in-page handoff (uiOpenInLyrics): text only, no binding.
   imports: { library: (envelope) => lyLibraryImport(envelope, { push: true }) },
   mount(surface) {

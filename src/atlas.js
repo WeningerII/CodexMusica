@@ -27,6 +27,7 @@
 // row draw the same pair from the same table, so a marker and its legend entry
 // always agree, in either theme.
 
+/* global UILayout */
 'use strict';
 
 (function () {
@@ -49,6 +50,7 @@
   var STACK_FILTER_MIN = 7; // the chooser gets a filter from this many members
   var STACK_GROUP_MIN = 7; // ...and group headings
   var KEY_ROWS = 5; // groups named in the on-map key
+  var KEY_HIDDEN_DEFAULT = true;
   var LIST_CAP = 14; // rows per region before "more in view"
   var PAN_STEP = 80; // px per arrow key on the map
 
@@ -2682,7 +2684,8 @@
   // Layout preferences (codex-layout:*, never session state). Reset layout —
   // in Map information or the app's More menu — restores their defaults.
   function pref(key, initial, onReset) {
-    if (window.UILayout) return window.UILayout.remember(key, initial, onReset);
+    // layout.js declares a classic-script constant, not a window property.
+    if (typeof UILayout !== 'undefined') return UILayout.remember(key, initial, onReset);
     var value = initial;
     return {
       get: function () {
@@ -2887,10 +2890,10 @@
         $('t-info').focus();
       }
       if (e.target.closest('[data-act="reset-layout"]')) {
-        if (window.UILayout) window.UILayout.reset();
+        if (typeof UILayout !== 'undefined') UILayout.reset();
         else {
           setCollapsed(false);
-          S.keyHidden = false;
+          S.keyHidden = KEY_HIDDEN_DEFAULT;
           renderKey(inViewPts());
         }
       }
@@ -2902,8 +2905,8 @@
       collapsed: pref('map-side-collapsed', false, function () {
         setCollapsed(false);
       }),
-      keyHidden: pref('map-key-hidden', false, function () {
-        S.keyHidden = false;
+      keyHidden: pref('map-key-hidden', KEY_HIDDEN_DEFAULT, function () {
+        S.keyHidden = KEY_HIDDEN_DEFAULT;
         renderKey(inViewPts());
       }),
     };

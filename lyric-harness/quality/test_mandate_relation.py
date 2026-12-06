@@ -40,13 +40,17 @@ Sections:
      promotes, and nowhere else
 """
 
+import functools
 import sys
 import os
+import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 ".."))
 
+from quality import corpus_lines as CL                      # noqa: E402
 from quality import rhyme_types as RT                       # noqa: E402
+from quality import schema_witnesses as SW                  # noqa: E402
 from quality.schemes import mandate, Mandate, NoMandate      # noqa: E402
 from quality.revise import Reviser                           # noqa: E402
 import lyric_harness as LH                                   # noqa: E402
@@ -62,12 +66,838 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-# `night`/`light` is a masculine rhyme and NOT a feminine one, and that is
-# the whole fixture: one pair a declaration can be right or wrong about.
-LINES = ["The lamp goes out into the night",
-         "and everything I own is light"]
 _R = Reviser(LH.Lexicon())
 _PHON = None
+
+# ---------------------------------------------------------------------------
+# THE WORDS AND LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed
+# lines)
+# ---------------------------------------------------------------------------
+# Every word a check judges is the last word of a sung line drawn from the
+# song collection, and it arrives with that line: the line is what the grade
+# reads. A word is chosen by what CMUdict's own entries say of it
+# (`cmu_raw_entries`, the dictionary before any respelling) and, where a
+# check needs one reading, by the lexicon giving it one
+# (`pronunciation_variants`). It is never chosen by the judge under test.
+# A partner is drawn among the lines ending on the words the first word's
+# sounds name, so its pool can be a few files (`_partner`).
+#
+# Each kind below says which sounds make it. The drawn words and lines are
+# printed once, with the seed; set LYRIC_DRAW_SEED to draw others. No check
+# name holds a drawn word.
+
+RAW = _R.lex.cmu_raw_entries
+_LINE = CL.filter_from("4-8", plain=True, is_readable=True)
+
+
+def _bare(p):
+    return p.rstrip("012")
+
+
+def _is_v(p):
+    return p[-1].isdigit()
+
+
+def _nvow(ph):
+    return sum(_is_v(p) for p in ph)
+
+
+def _vs(ph):
+    return [k for k, p in enumerate(ph) if _is_v(p)]
+
+
+@functools.lru_cache(maxsize=None)
+def _one(w):
+    """-> the word's one dictionary entry, or None when it has none or
+    several."""
+    e = RAW.get(w, ())
+    return tuple(e[0]) if len(e) == 1 else None
+
+
+@functools.lru_cache(maxsize=None)
+def _settled(w):
+    """-> `_one(w)` when the lexicon also gives the word ONE reading (it
+    adds readings of its own before R and for a final -er), else None."""
+    if _one(w) is None:
+        return None
+    return _one(w) if len(_R.lex.pronunciation_variants(w)) == 1 else None
+
+
+@functools.lru_cache(maxsize=None)
+def _mono(w):
+    """-> (sounds before the vowel, the vowel, sounds after it) of a settled
+    one-syllable stressed word, else None."""
+    ph = _settled(w)
+    if ph is None or _nvow(ph) != 1:
+        return None
+    i = _vs(ph)[0]
+    if ph[i][-1] != "1":
+        return None
+    return tuple(ph[:i]), _bare(ph[i]), tuple(ph[i + 1:])
+
+
+def _closed(w):
+    """A settled one-syllable word with a consonant before its vowel and
+    one after it that is not R."""
+    m = _mono(w)
+    return m is not None and bool(m[0]) and bool(m[2]) and m[2][0] != "R"
+
+
+@functools.lru_cache(maxsize=None)
+def _last(line):
+    ws = CL.words_of(line)
+    w = ws[-1] if ws else ""
+    return w if (w.isascii() and w.isalpha() and w.islower()
+                 and len(w) > 1) else None
+
+
+@functools.lru_cache(maxsize=None)
+def _carrying(line):
+    """A line of 4 to 8 words, letters and ordinary punctuation, every word
+    in the dictionary, ending on a plain lower-case word."""
+    return bool(_LINE(line)) and _last(line) is not None
+
+
+def _ending(test):
+    test = functools.lru_cache(maxsize=None)(test)
+    return lambda l: _carrying(l) and test(_last(l))
+
+
+def _drawn(tag, test, min_files=CL.MIN_FILES):
+    """-> (line, its last word): a line drawn among the carrying lines whose
+    last word passes `test`."""
+    d = CL.draw(1, "mandate-relation/" + tag, _ending(test),
+                min_files=min_files)[0]
+    return d["line"], d["last_word"]
+
+
+def _partner(tag, test):
+    """-> `_drawn` for a word whose test names a word drawn before it. Its
+    pool is that word's partners, which can be few, so it passes a floor of
+    one file; the word it partners keeps the floor its own draw states."""
+    return _drawn(tag, test, min_files=1)
+
+
+@functools.lru_cache(maxsize=1)
+def _end_words():
+    return frozenset(_last(l) for kept in CL.pool(_carrying).values()
+                     for l in kept)
+
+
+def _index(key):
+    out = {}
+    for w in _end_words():
+        k = key(w)
+        if k is not None:
+            out.setdefault(k, set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _by_rime():
+    return _index(lambda w: _mono(w)[1:] if _mono(w) else None)
+
+
+@functools.lru_cache(maxsize=1)
+def _by_sound():
+    return _index(_settled)
+
+
+@functools.lru_cache(maxsize=1)
+def _by_entry():
+    return _index(_one)
+
+
+def _rhymes(w):
+    """-> the settled one-syllable words that sound as `w` does from the
+    vowel on, with other sounds before it."""
+    m = _mono(w)
+    return () if not m else tuple(sorted(
+        x for x in _by_rime().get(m[1:], ()) if _mono(x)[0] != m[0]))
+
+
+def _homophones(w):
+    """-> the other settled words with the very sounds of `w`."""
+    return () if not _settled(w) else tuple(sorted(
+        x for x in _by_sound().get(_settled(w), ()) if x != w))
+
+
+@functools.lru_cache(maxsize=None)
+def _fem(w):
+    """-> (sounds before the first vowel, the sounds from it on) of a
+    settled two-syllable word stressed on its first, else None."""
+    ph = _settled(w)
+    if ph is None or _nvow(ph) != 2:
+        return None
+    v = _vs(ph)
+    if ph[v[0]][-1] != "1" or ph[v[1]][-1] != "0":
+        return None
+    return tuple(ph[:v[0]]), tuple(_bare(p) for p in ph[v[0]:])
+
+
+@functools.lru_cache(maxsize=1)
+def _by_fem():
+    return _index(lambda w: _fem(w)[1] if _fem(w) else None)
+
+
+def _fem_rhymes(w):
+    f = _fem(w)
+    return () if not f else tuple(sorted(
+        x for x in _by_fem().get(f[1], ()) if _fem(x)[0] != f[0]))
+
+
+def _count_split(w):
+    """-> the one-entry words that sound as one of `w`'s entries, when
+    `w`'s entries disagree on the syllable count."""
+    es = RAW.get(w, ())
+    if len(es) < 2 or len({_nvow(e) for e in es}) < 2:
+        return ()
+    return tuple(sorted(x for e in es
+                        for x in _by_entry().get(tuple(e), ()) if x != w))
+
+
+@functools.lru_cache(maxsize=1)
+def _by_coda():
+    """{closing consonants: {vowel: words}} over settled one-syllable
+    words that close on a consonant."""
+    out = {}
+    for w in _end_words():
+        m = _mono(w)
+        if m and m[2]:
+            out.setdefault(m[2], {}).setdefault(m[1], set()).add(w)
+    return out
+
+
+def _same_closing(w):
+    """-> settled one-syllable words closing on `w`'s consonants after
+    another vowel."""
+    m = _mono(w)
+    if not m or not m[2]:
+        return ()
+    return tuple(sorted(x for v, ws in _by_coda().get(m[2], {}).items()
+                        if v != m[1] for x in ws))
+
+
+@functools.lru_cache(maxsize=None)
+def _near_closing(w):
+    """-> settled one-syllable words that close on `w`'s LAST consonant
+    after another vowel, but not on the same consonants."""
+    m = _mono(w)
+    if not m or not m[2]:
+        return ()
+    return tuple(sorted(
+        x for c, by_v in _by_coda().items()
+        if c != m[2] and c[-1] == m[2][-1]
+        for v, ws in by_v.items() if v != m[1] for x in ws))
+
+
+def _closings(w):
+    """-> the closing consonants of each entry of a word whose entries are
+    all one syllable, else None."""
+    es = RAW.get(w, ())
+    if not es or any(_nvow(e) != 1 for e in es):
+        return None
+    return {tuple(e[_vs(e)[0] + 1:]) for e in es}
+
+
+def _vowels(w):
+    return {_bare(p) for e in RAW.get(w, ()) for p in e if _is_v(p)}
+
+
+@functools.lru_cache(maxsize=None)
+def _sounds(w):
+    return frozenset(_bare(p) for e in RAW.get(w, ()) for p in e)
+
+
+def _nothing(a, b):
+    """True when two different words share no sound at all in any entry,
+    do not end on the same two letters, and `b` is a settled one-syllable
+    word closed by a consonant (two open syllables agree on an empty
+    closing, which `consonance` counts)."""
+    return (a != b and bool(_sounds(a)) and bool(_sounds(b))
+            and not (_sounds(a) & _sounds(b)) and a[-2:] != b[-2:]
+            and _mono(b) is not None and bool(_mono(b)[2]))
+
+
+@functools.lru_cache(maxsize=None)
+def _toks(line):
+    """-> the line's words in lower case when it is a carrying line whose
+    every chunk is letters with ordinary punctuation after it, so the
+    reader's token k is chunk k; else None."""
+    if not _carrying(line):
+        return None
+    out = []
+    for c in line.split():
+        w = c.rstrip(",.;:!?")
+        if not (w.isascii() and w.isalpha()):
+            return None
+        out.append(w.lower())
+    return tuple(out)
+
+
+def _held_line(tag, at, min_files=CL.MIN_FILES):
+    """-> (line, k): a drawn line and the 0-based word `at(words)` names in
+    it. The slot of that word is `T{k + 1}`."""
+    at = functools.lru_cache(maxsize=None)(at)
+    d = CL.draw(1, "mandate-relation/" + tag,
+                lambda l: _toks(l) is not None and at(_toks(l)) is not None,
+                min_files=min_files)[0]
+    return d["line"], at(_toks(d["line"]))
+
+
+def _inside(test):
+    """-> at(words): the first word, neither first nor last, that passes."""
+    return lambda t: next((k for k in range(1, len(t) - 1) if test(t[k])),
+                          None)
+
+
+def _toks_n(line):
+    """-> the reader's own tokens of a line (its last slot is their count)."""
+    return LH.line_tokens(line)
+
+
+def _line_vowels(t):
+    return frozenset(p for w in t for p in _sounds(w) if p[0] in "AEIOU")
+
+
+_DECL = LH.Declaration()
+
+
+@functools.lru_cache(maxsize=None)
+def _coarse_admits(a, b):
+    """True when the scalar scorer admits the two words in a coarse relation
+    under any of their readings (`lyric_harness.score`, `admits_decl`). It
+    is the PREMISE of section 14, whose subject is the registry route."""
+    return any(LH.admits_decl(LH.score(x, y, _DECL, a, b), _DECL)
+               for x in LH.line_anchors(_R.lex, a)[0]
+               for y in LH.line_anchors(_R.lex, b)[0])
+
+
+@functools.lru_cache(maxsize=1)
+def _by_frame():
+    out = {}
+    for w in _end_words():
+        m = _mono(w)
+        if m and m[0] and m[2]:
+            out.setdefault((m[0], m[2]), {}).setdefault(m[1], set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _frame_partners(w):
+    """-> settled one-syllable words with `w`'s consonants round another
+    vowel, that the scalar scorer admits in no coarse relation with `w`."""
+    m = _mono(w)
+    if not m or not m[0] or not m[2]:
+        return ()
+    return tuple(sorted(
+        x for v, ws in _by_frame().get((m[0], m[2]), {}).items()
+        if v != m[1] for x in ws if not _coarse_admits(w, x)))
+
+
+@functools.lru_cache(maxsize=1)
+def _heads_and_tails():
+    heads, tails = {}, {}
+    for kept in CL.pool(lambda l: _toks(l) is not None).values():
+        for l in kept:
+            t = _toks(l)
+            heads.setdefault(t[0], set()).add(l)
+            tails.setdefault(t[-1], set()).add(l)
+    return heads, tails
+
+
+@functools.lru_cache(maxsize=None)
+def _rimes(w):
+    """-> for every entry of `w`, its sounds from the last vowel on and
+    from the last stressed vowel on (stress marks dropped): every ending a
+    rhyme of the word could be heard on. Empty when it has no entry."""
+    out = set()
+    for e in RAW.get(w, ()):
+        v = _vs(e)
+        if not v:
+            continue
+        out.add(tuple(_bare(p) for p in e[v[-1]:]))
+        st = [k for k in v if e[k][-1] in "12"]
+        if st:
+            out.add(tuple(_bare(p) for p in e[st[-1]:]))
+    return frozenset(out)
+
+
+@functools.lru_cache(maxsize=None)
+def _iy_final(w, stress):
+    """-> the consonant before the final IY of a one-entry word of three or
+    more syllables, when that IY carries `stress` ("0" or "2") and a vowel
+    other than ER stands before the consonant: the word's last syllable is
+    that consonant and IY, however the word is divided."""
+    ph = _one(w)
+    if not ph or _nvow(ph) < 3 or ph[-1] != "IY" + stress:
+        return None
+    if _is_v(ph[-2]) or not _is_v(ph[-3]) or _bare(ph[-3]) == "ER":
+        return None
+    return ph[-2]
+
+
+@functools.lru_cache(maxsize=None)
+def _held(w):
+    """True when a settled `_iy_final(w, "0")` word has one primary stress,
+    not on IY, closed by a nasal or L with another consonant after it: its
+    stressed syllable keeps a closing consonant however it is divided."""
+    ph = _settled(w)
+    if not ph or _iy_final(w, "0") is None:
+        return False
+    p = [k for k in _vs(ph) if ph[k][-1] == "1"]
+    if len(p) != 1 or _bare(ph[p[0]]) == "IY" or p[0] + 2 >= len(ph):
+        return False
+    return ph[p[0] + 1] in ("M", "N", "NG", "L") and not _is_v(ph[p[0] + 2])
+
+
+@functools.lru_cache(maxsize=1)
+def _iy_index():
+    out = {"0": {}, "2": {}, "held": {}}
+    for w in _end_words():
+        for s in "02":
+            c = _iy_final(w, s)
+            if c:
+                out[s].setdefault(c, set()).add(w)
+        if _held(w):
+            out["held"].setdefault(_iy_final(w, "0"), set()).add(w)
+    return out
+
+
+def _last_cons(w):
+    ph = _one(w)
+    return None if not ph or len(ph) < 2 or _is_v(ph[-2]) else ph[-2]
+
+
+def _before_stress(w):
+    """-> the consonant just before the primary-stressed vowel of a
+    one-entry word, or None when a vowel or nothing stands there."""
+    ph = _one(w)
+    k = next((i for i in _vs(ph) if ph[i][-1] == "1"), None) if ph else None
+    return ph[k - 1] if k and not _is_v(ph[k - 1]) else None
+
+
+def _open_iy(w):
+    """A one-entry, one-syllable word of three letters or more ending on a
+    stressed IY, with a consonant before it."""
+    ph = _one(w)
+    return (bool(ph) and _nvow(ph) == 1 and ph[-1] == "IY1" and len(ph) >= 2
+            and len(w) > 2)
+
+
+@functools.lru_cache(maxsize=None)
+def _cluster(ph):
+    """-> (stressed vowel, the consonants after it up to the next vowel or
+    the end) of an entry stressed once, on its first vowel; else None."""
+    v = _vs(ph)
+    if not v or ph[v[0]][-1] != "1" or any(ph[k][-1] != "0" for k in v[1:]):
+        return None
+    return _bare(ph[v[0]]), tuple(ph[v[0] + 1:v[1] if len(v) > 1 else len(ph)])
+
+
+@functools.lru_cache(maxsize=1)
+def _longer():
+    out = {}
+    for w in _end_words():
+        ph = _settled(w)
+        if ph and _nvow(ph) == 2 and _cluster(ph) and _cluster(ph)[1]:
+            out.setdefault(_cluster(ph)[0], []).append(w)
+    return out
+
+
+def _runs_on(w):
+    """-> settled two-syllable words, stressed on the first, whose stressed
+    vowel is `w`'s and whose consonants after it begin with `w`'s closing
+    ones and go on."""
+    m = _mono(w)
+    if not m or not m[2]:
+        return ()
+    n = len(m[2])
+    return tuple(sorted(
+        x for x in _longer().get(m[1], ())
+        if _cluster(_settled(x))[1][:n] == m[2]
+        and len(_cluster(_settled(x))[1]) > n))
+
+
+def _split_cluster(w):
+    """-> (vowel, first consonant after it) when `w` has two or more
+    entries of two or more syllables, each stressed once on its first
+    vowel, that share that vowel and the first consonant after it and
+    disagree on the consonants that follow."""
+    es = [tuple(e) for e in RAW.get(w, ())]
+    if len(es) < 2 or any(_nvow(e) < 2 for e in es):
+        return None
+    cs = [_cluster(e) for e in es]
+    if any(c is None or not c[1] for c in cs):
+        return None
+    if (len({c[0] for c in cs}) != 1 or len({c[1][0] for c in cs}) != 1
+            or len({c[1] for c in cs}) < 2):
+        return None
+    return cs[0][0], cs[0][1][0]
+
+
+#: The floor for the kinds of word the collection holds in fewer than
+#: `CL.MIN_FILES` files (the count beside each is what was measured on
+#: 6 Dec 2026). The pool is then every file that has one.
+_FEW = 1
+
+
+def _draw():
+    D = types.SimpleNamespace()
+    heads, tails = _heads_and_tails()
+
+    # MASC, MASC2: two one-syllable perfect rhymes on different rimes. Each
+    # word is `_closed`; the two of a pair differ before the vowel, so the
+    # pair is a masculine rhyme and not a rime riche.
+    la, a = _drawn("masculine", lambda w: _closed(w) and any(
+        _closed(x) for x in _rhymes(w)))
+    lb, b = _partner("masculine_2",
+                     lambda w: _closed(w) and w in _rhymes(a))
+    D.masc = (la, lb, a, b)
+    lc, c = _drawn("masculine_b", lambda w: (
+        _closed(w) and _mono(w)[1:] != _mono(a)[1:]
+        and any(_closed(x) for x in _rhymes(w))))
+    ld, d = _partner("masculine_b2",
+                     lambda w: _closed(w) and w in _rhymes(c))
+    D.masc2 = (lc, ld, c, d)
+
+    # FEM: a two-syllable rhyme stressed on the first syllable.
+    lf, f = _drawn("feminine",
+                   lambda w: _fem(w) is not None and bool(_fem_rhymes(w)))
+    lf2, f2 = _partner("feminine_2", lambda w: w in _fem_rhymes(f))
+    D.fem = (f, f2)
+
+    # HOM, HOMS: one-syllable words with the very same sounds, spelled
+    # otherwise. Five pairs, no word twice.
+    used, homs = set(), []
+    for i in range(5):
+        lx, x = _drawn(f"homophone_{i}", lambda w: (
+            _mono(w) is not None and bool(_homophones(w)) and w not in used
+            and not (set(_homophones(w)) & used)))
+        ly, y = _partner(f"homophone_{i}_2", lambda w: w in _homophones(x))
+        used |= {x, y}
+        homs.append((lx, ly, x, y))
+    D.hom, D.homs = homs[0], [h[2:] for h in homs[1:]]
+
+    # HOM2: two two-syllable homophones and a rhyme of theirs that begins
+    # otherwise.
+    _, h1 = _drawn("homophone_two", lambda w: (
+        _fem(w) is not None and bool(_homophones(w))
+        and bool(_fem_rhymes(w))))
+    _, h2 = _partner("homophone_two_2", lambda w: w in _homophones(h1))
+    _, h3 = _partner("homophone_two_3", lambda w: w in _fem_rhymes(h1))
+    D.hom2 = (h1, h2, h3)
+
+    # SPLIT: a word whose entries disagree on the syllable count, and a
+    # one-entry word that sounds as one of them (21 files).
+    _, x = _drawn("count_split", lambda w: bool(_count_split(w)),
+                  min_files=_FEW)
+    _, y = _partner("count_split_2", lambda w: w in _count_split(x))
+    D.split = (x, y)
+
+    # SK: four pairs of one-syllable words closing on the same consonants
+    # after different vowels, each pair on other consonants.
+    D.sk, seen = [], set()
+    for i in range(4):
+        l1, x = _drawn(f"closing_{i}", lambda w: (
+            bool(_same_closing(w)) and _mono(w)[2] not in seen))
+        l2, y = _partner(f"closing_{i}_2", lambda w: w in _same_closing(x))
+        seen.add(_mono(x)[2])
+        D.sk.append((l1, l2, x, y))
+
+    # SK_READINGS: a word with several one-syllable entries that close on
+    # different consonants, against a settled word closing on one of them
+    # after a vowel none of its entries has.
+    def several(w):
+        cs = _closings(w)
+        return cs is not None and len(cs) > 1 and any(
+            _mono(x)[1] not in _vowels(w)
+            for c in cs if c for ws in _by_coda().get(c, {}).values()
+            for x in ws)
+    l2, y = _drawn("closing_readings", several)
+    l1, x = _partner("closing_readings_2", lambda w: (
+        _mono(w) is not None and bool(_mono(w)[2])
+        and _mono(w)[2] in _closings(y) and _mono(w)[1] not in _vowels(y)))
+    D.sk_readings = (l1, l2, x, y)
+
+    # SK_OTHER: two closed one-syllable words on different vowels whose
+    # closings end alike and are not the same.
+    l1, x = _drawn("closing_other", lambda w: bool(_near_closing(w)))
+    l2, y = _partner("closing_other_2", lambda w: w in _near_closing(x))
+    D.sk_other = (l1, l2, x, y)
+
+    # SK_OPEN: two open one-syllable words on different vowels.
+    l1, x = _drawn("open", lambda w: _mono(w) is not None and not _mono(w)[2])
+    l2, y = _partner("open_2", lambda w: (
+        _mono(w) is not None and not _mono(w)[2]
+        and _mono(w)[1] != _mono(x)[1]))
+    D.sk_open = (l1, l2, x, y)
+
+    # SK_TOKEN: a line holding, inside it, a word that has `_same_closing`
+    # partners, with a closed one-syllable word of another closing just
+    # before it; and a line ending on one of those partners.
+    def closing_at(t):
+        for k in range(1, len(t) - 1):
+            n = _mono(t[k - 1])
+            if (_same_closing(t[k]) and n and n[2]
+                    and n[2] != _mono(t[k])[2]):
+                return k
+        return None
+    l1, k = _held_line("closing_token", closing_at)
+    x, n = _toks(l1)[k], _toks(l1)[k - 1]
+    l2, y = _partner("closing_token_2",
+                     lambda w: w in _same_closing(x) and w != n)
+    D.sk_token = (l1, l2, k)
+
+    # RHYME_TOKEN: a line holding a `_closed` word inside it, and a line
+    # ending on a rhyme of that word.
+    rhymed = _inside(lambda w: _closed(w) and any(
+        _closed(x) for x in _rhymes(w)))
+    l1, k = _held_line("rhyme_token", rhymed)
+    x = _toks(l1)[k]
+    l2, _ = _partner("rhyme_token_2",
+                     lambda w: _closed(w) and w in _rhymes(x))
+    D.rhyme_token = (l1, l2, k)
+
+    # RHYME_INSIDE: two lines that rhyme INSIDE (a `_closed` word in each,
+    # neither first nor last) and whose last words are `_nothing` to each
+    # other. Thirty first lines are drawn; the first with a second line in
+    # the collection is used, and the ones passed over are counted.
+    D.rhyme_inside, passed = None, 0
+    for cand in CL.lines(30, "mandate-relation/rhyme_inside",
+                         lambda l: _toks(l) is not None
+                         and rhymed(_toks(l)) is not None):
+        t1 = _toks(cand)
+        x, e1 = t1[rhymed(t1)], t1[-1]
+
+        def second(t):
+            if not _nothing(e1, t[-1]):
+                return None
+            return next((j for j in range(1, len(t) - 1)
+                         if _closed(t[j]) and t[j] in _rhymes(x)), None)
+        try:
+            l3, j = _held_line("rhyme_inside_2", second, min_files=1)
+        except CL.PoolTooSmall:
+            passed += 1
+            continue
+        D.rhyme_inside = (cand, l3)
+        break
+    D.rhyme_inside_passed = passed
+    if D.rhyme_inside is None:
+        raise SystemExit(f"draw seed {CL.seed()}: none of 30 drawn lines "
+                         f"has a line that rhymes inside it and ends apart")
+
+    # REFRAIN: three different lines ending on one word, whose words before
+    # it share no ending sound: not the sounds from the last stressed vowel
+    # on, nor those from the last vowel on, in any entry (`_rimes`; the
+    # relation read before a refrain also hears an unstressed last
+    # syllable). The first line is said twice. Thirty first lines are
+    # drawn; the first with two more lines in the collection is used.
+    D.refrain, passed = None, 0
+    for l1 in CL.lines(30, "mandate-relation/refrain", lambda l: (
+            _toks(l) is not None and bool(_rimes(_toks(l)[-2]))
+            and len(tails.get(_toks(l)[-1], ())) >= 3)):
+        rad, heard = [l1], set(_rimes(_toks(l1)[-2]))
+        try:
+            for i in (2, 3):
+                nxt = CL.lines(
+                    1, f"mandate-relation/refrain_{i}", lambda l: (
+                        _toks(l) is not None
+                        and _toks(l)[-1] == _toks(l1)[-1]
+                        and bool(_rimes(_toks(l)[-2]))
+                        and not (_rimes(_toks(l)[-2]) & heard)),
+                    min_files=1)[0]
+                rad.append(nxt)
+                heard |= _rimes(_toks(nxt)[-2])
+        except CL.PoolTooSmall:
+            passed += 1
+            continue
+        D.refrain = [rad[0], rad[1], rad[0], rad[2]]
+        break
+    D.refrain_passed = passed
+    if D.refrain is None:
+        raise SystemExit(f"draw seed {CL.seed()}: none of 30 drawn lines "
+                         f"has two more lines ending on its last word")
+
+    # OPENING: three lines that open on one word and end on three.
+    l1 = CL.lines(1, "mandate-relation/opening", lambda l: (
+        _toks(l) is not None and len(heads.get(_toks(l)[0], ())) >= 3))[0]
+    D.opening = [l1]
+    for i in (2, 3):
+        D.opening.append(CL.lines(
+            1, f"mandate-relation/opening_{i}", lambda l: (
+                _toks(l) is not None and _toks(l)[0] == _toks(l1)[0]
+                and _toks(l)[-1] not in {_toks(x)[-1] for x in D.opening}),
+            min_files=1)[0])
+
+    # FRAME: two one-syllable words with the same consonants round
+    # different vowels, that the scalar scorer admits in no coarse relation.
+    l1, x = _drawn("frame", lambda w: bool(_frame_partners(w)))
+    l2, y = _partner("frame_2", lambda w: w in _frame_partners(x))
+    D.frame = (l1, l2)
+
+    # SAME_TOKEN: a short first line (five words at most, four vowels at
+    # most) holding a `_closed` word inside it, on a vowel its opening word
+    # does not have; a second, different line holding that word inside it;
+    # and a control line that OPENS on the first line's opening word,
+    # shares no vowel with the first line after that, and holds, inside it,
+    # a word `_nothing` to the first word. The shared opening is a relation
+    # between the two lines that does not touch the bound words, so a grade
+    # that stopped reading the bound words would pass the control. Nothing
+    # else is shared, because a relation read over a run of words can cover
+    # two bound words that share nothing. Thirty first lines are drawn; the
+    # first with both other lines in the collection is used.
+    def first_line(t):
+        if (len(t) > 5 or not all(_sounds(w) for w in t)
+                or len(_line_vowels(t)) > 4):
+            return None
+        k = _inside(_closed)(t)
+        return None if k is None or _vowels(t[k]) & _vowels(t[0]) else k
+    D.same_token, passed = None, 0
+    for cand in CL.lines(30, "mandate-relation/same_token",
+                         lambda l: _toks(l) is not None
+                         and first_line(_toks(l)) is not None):
+        t1 = _toks(cand)
+        k = first_line(t1)
+        x, v1 = t1[k], _line_vowels(t1)
+
+        def control(t):
+            if (t[0] != t1[0] or not all(_sounds(w) for w in t)
+                    or _line_vowels(t[1:]) & v1):
+                return None
+            return _inside(lambda w: _nothing(x, w))(t)
+        try:
+            l2, j = _held_line("same_token_2", lambda t: (
+                None if t == t1 else next(
+                    (n for n in range(1, len(t) - 1) if t[n] == x), None)),
+                min_files=1)
+            l3, i = _held_line("other_token", control, min_files=1)
+        except CL.PoolTooSmall:
+            passed += 1
+            continue
+        D.same_token = (cand, l2, l3, k, j, i)
+        break
+    D.same_token_passed = passed
+    if D.same_token is None:
+        raise SystemExit(f"draw seed {CL.seed()}: none of 30 drawn lines "
+                         f"has its second line and its control line")
+
+    # THE PROMOTED FINAL (section 16). `_iy_final` words: P2 and Q2 end on
+    # a SECONDARY-stressed IY after different consonants (32 files); A0, B0
+    # and C0 end on an UNSTRESSED IY. A0 and C0 follow P2's consonant, so
+    # those three end alike; B0 follows a third consonant. C0 is `_held`;
+    # A0's main stress is not on IY. SEA is `_open_iy`; DEG ends on a
+    # stressed IY after two or more syllables (16 files); neither ends on a
+    # consonant any other of the seven has before its IY, and SEA does not
+    # begin its vowel on the consonant A0's stressed vowel follows (the two
+    # would then agree where pararhyme asks them to).
+    ix = _iy_index()
+
+    def leads(w):
+        c = _iy_final(w, "2")
+        return (bool(c) and bool(ix["held"].get(c))
+                and len(ix["0"].get(c, ())) >= 3)
+    lp, p2 = _drawn("final_secondary", leads, min_files=_FEW)
+    cx = _iy_final(p2, "2")
+    lc0, c0 = _partner("final_unstressed_held",
+                       lambda w: _held(w) and _iy_final(w, "0") == cx)
+    la0, a0 = _partner("final_unstressed", lambda w: (
+        _iy_final(w, "0") == cx and w != c0
+        and all(_bare(_one(w)[k]) != "IY" for k in _vs(_one(w))
+                if _one(w)[k][-1] == "1")))
+    lq, q2 = _partner("final_secondary_2",
+                      lambda w: _iy_final(w, "2") not in (None, cx))
+    cy = _iy_final(q2, "2")
+    lb0, b0 = _drawn("final_unstressed_3",
+                     lambda w: _iy_final(w, "0") not in (None, cx, cy))
+    cz = _iy_final(b0, "0")
+    ls, sea = _drawn("open_final", lambda w: (
+        _open_iy(w) and _last_cons(w) not in (cx, cy, cz, _before_stress(a0))))
+    ldg, deg = _drawn("stressed_final", lambda w: (
+        bool(_one(w)) and _nvow(_one(w)) >= 2 and _one(w)[-1] == "IY1"
+        and _last_cons(w) not in (None, cx, cy, cz, _last_cons(sea))),
+        min_files=_FEW)
+    D.iy = dict(SEA=(ls, sea), P2=(lp, p2), Q2=(lq, q2), A0=(la0, a0),
+                B0=(lb0, b0), C0=(lc0, c0), DEG=(ldg, deg))
+    # HIT: a closed one-syllable word on another vowel than IY. LATE: a word
+    # of three or more syllables whose last vowel is a secondary stress,
+    # after its primary, and is not IY.
+    D.hit = _drawn("closed_other", lambda w: (
+        _mono(w) is not None and bool(_mono(w)[2]) and _mono(w)[1] != "IY"))
+
+    def late(w):
+        ph = _one(w)
+        if not ph or _nvow(ph) < 3:
+            return False
+        v = _vs(ph)
+        return (ph[v[-1]][-1] == "2" and _bare(ph[v[-1]]) != "IY"
+                and any(ph[k][-1] == "1" for k in v[:-1]))
+    D.late = _drawn("late_secondary", late)
+    # INSIDE0: a line holding, inside it, an unstressed-IY word that also
+    # ends a line (that line is drawn too). INSIDE2: a line holding a
+    # secondary-IY word inside it (17 files).
+    sc = _last_cons(sea)
+    l0, k0 = _held_line("final_unstressed_inside", _inside(lambda w: (
+        _iy_final(w, "0") not in (None, sc) and w in _end_words())))
+    le0, _ = _partner("final_unstressed_inside_end",
+                      lambda w: w == _toks(l0)[k0])
+    l2, k2 = _held_line("final_secondary_inside", _inside(
+        lambda w: _iy_final(w, "2") not in (None, sc)), min_files=_FEW)
+    D.iy_inside = (l0, k0, le0, l2, k2)
+
+    # THE ASSIGNED-TYPE SECTION. TREE: another `_open_iy` word beginning
+    # otherwise than SEA. SEA_AGAIN: another line ending on SEA. ASH: a
+    # word `_nothing` to SEA.
+    lt, _ = _partner("open_final_2", lambda w: (
+        _open_iy(w) and w != sea and _one(w)[:-1] != _one(sea)[:-1]))
+    again = CL.lines(1, "mandate-relation/open_final_again", lambda l: (
+        _carrying(l) and _last(l) == sea and l != ls), min_files=1)[0]
+    lash, _ = _drawn("nothing", lambda w: _nothing(sea, w))
+    D.assigned = (lt, again, lash)
+
+    # SEMIRHYME'S OTHER EXAMPLES (section 13). GROW: an open one-syllable
+    # word and the same word with -ing, a line ending on each. HUM: a word
+    # closing on one consonant and a `_runs_on` word. ENTER: a
+    # `_split_cluster` word and a closed one-syllable word on its vowel
+    # whose closing begins on its first consonant.
+    def grows(w):
+        m = _mono(w)
+        return (bool(m) and not m[2] and w + "ing" in _end_words()
+                and _settled(w + "ing") == _settled(w) + ("IH0", "NG"))
+    l1, g = _drawn("open_ing", grows)
+    l2, _ = _partner("open_ing_2", lambda w: w == g + "ing")
+    D.grow = (l1, l2)
+    l1, h = _drawn("runs_on", lambda w: (
+        bool(_runs_on(w)) and len(_mono(w)[2]) == 1))
+    l2, _ = _partner("runs_on_2", lambda w: w in _runs_on(h))
+    D.hum = (l1, l2)
+
+    def answers(w, sc_):
+        m = _mono(w)
+        return (m is not None and m[1] == sc_[0] and bool(m[2])
+                and m[2][0] == sc_[1])
+    l2, e = _drawn("split_cluster", lambda w: (
+        _split_cluster(w) is not None
+        and any(answers(x, _split_cluster(w)) for x in _end_words())))
+    l1, _ = _partner("split_cluster_2",
+                     lambda w: answers(w, _split_cluster(e)))
+    D.enter = (l1, l2)
+
+    # Two strings of letters no dictionary reads.
+    D.unread = (CL.nonword("mandate-relation/unread"),
+                CL.nonword("mandate-relation/unread_2"))
+    return D
+
+
+D = _draw()
+print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others):")
+for _k, _v in vars(D).items():
+    print(f"  {_k}: {_v}")
+
+# One pair a declaration can be right or wrong about: a masculine rhyme
+# and NOT a feminine one (MASC above).
+LINES = [D.masc[0], D.masc[1]]
+MA, MB = D.masc[2], D.masc[3]
 
 
 def _phon():
@@ -147,8 +977,8 @@ def test_vocabulary():
         check("an undeclared namespace refuses against the declared list",
               "declared namespaces" in str(e))
     try:
-        RT.satisfies_relation("schema:perfect rhyme", "RHYME", "night",
-                              "light", _phon(), position="end")
+        RT.satisfies_relation("schema:perfect rhyme", "RHYME", MA, MB,
+                              _phon(), position="end")
         check("the schema namespace refuses at the JUDGE", False, "it answered")
     except RT.RelationRefused as e:
         check("a `schema:` name is declarable but NOT judgeable yet — a "
@@ -173,22 +1003,22 @@ def test_judge():
           RT.satisfies_relation("RHYME", "RHYME") is True
           and RT.satisfies_relation("ASSONANCE", "RHYME") is False)
     check("a named type SATISFIES when the pair stands in it",
-          RT.satisfies_relation("masculine rhyme", "RHYME", "night", "light",
-                                p, position="end") is True)
+          RT.satisfies_relation("masculine rhyme", "RHYME", MA, MB,
+                                p, position="end") is True, (MA, MB))
     check("...and its tradition synonym gives the same answer, because "
           "they name one cell",
-          RT.satisfies_relation("qafiya", "RHYME", "night", "light",
+          RT.satisfies_relation("qafiya", "RHYME", MA, MB,
                                 p, position="end") is True)
     check("a named type REFUSES the pair when it does not stand in it — "
           "the classifier can say no, so it is not an instrument that "
           "only ever says yes (doctrine 94)",
-          RT.satisfies_relation("feminine rhyme", "RHYME", "night", "light",
+          RT.satisfies_relation("feminine rhyme", "RHYME", MA, MB,
                                 p, position="end") is False)
     check("...and says yes to a pair that DOES stand in it",
-          RT.satisfies_relation("feminine rhyme", "RHYME", "mother",
-                                "brother", p, position="end") is True)
-    unread = RT.satisfies_relation("masculine rhyme", "RHYME", "zzzqx",
-                                   "light", p, position="end")
+          RT.satisfies_relation("feminine rhyme", "RHYME", D.fem[0],
+                                D.fem[1], p, position="end") is True, D.fem)
+    unread = RT.satisfies_relation("masculine rhyme", "RHYME", D.unread[0],
+                                   MB, p, position="end")
     check("an unreadable member is None — a REFUSAL, never a no. Reading "
           "it as False charges the writer for a word the engine cannot "
           "pronounce (doctrine 79)", unread is None, repr(unread))
@@ -258,7 +1088,7 @@ def test_grade_routing():
           _why(relations={"A": "ASSONANCE"}))
     a = _why(relations={"A": "RIME_RICHE"})
     check("...and a declared relation the pair does NOT stand in still "
-          "binds: night/light is not rime riche. Asked per group, a name "
+          "binds: the pair is not rime riche. Asked per group, a name "
           "is STRICTER than the default",
           a and "RIME_RICHE" in a, a)
     b = _why(relations={"A": ["ASSONANCE", "RIME_RICHE"]})
@@ -267,7 +1097,7 @@ def test_grade_routing():
     check("...and passes when the pair stands in all of them",
           _why(relations={"A": ["ASSONANCE", "RHYME"]}) is None)
     check("an unreadable member REFUSES the pair rather than failing it",
-          str(_R.grade(["zzzqx qqzzx", "and everything I own is light"],
+          str(_R.grade([" ".join(D.unread), LINES[1]],
                        mandate("AA", relations={"A": "masculine rhyme"}))
               .get("refusals", []))[:1] != "")
 
@@ -278,13 +1108,13 @@ def test_position_is_declared():
     check("31 of the 49 named types require a non-None position — the "
           "measurement M-34 rests on",
           (need, len(RT.NAMED)) == (31, 49), "%d of %d" % (need, len(RT.NAMED)))
-    t = RT.classify_pair("night", "light", _phon())
+    t = RT.classify_pair(MA, MB, _phon())
     check("`classify_pair` takes two bare words and leaves position None, "
           "so those 31 can never match on that path — which is why the "
           "`types` verb reports UNNAMED for a masculine rhyme",
           t.position is None and t.names() == (), (t.position, t.names()))
     try:
-        RT.satisfies_relation("masculine rhyme", "RHYME", "night", "light",
+        RT.satisfies_relation("masculine rhyme", "RHYME", MA, MB,
                               _phon())
         check("a named relation with no declared position REFUSES", False,
               "it answered")
@@ -293,7 +1123,7 @@ def test_position_is_declared():
               "than silently answering 'no name here' for two thirds of "
               "the vocabulary (doctrine 45)", "POSITION" in str(e))
     try:
-        RT.satisfies_relation("masculine rhyme", "RHYME", "night", "light",
+        RT.satisfies_relation("masculine rhyme", "RHYME", MA, MB,
                               _phon(), position="nowhere")
         check("an undeclared position value REFUSES", False, "it answered")
     except RT.RelationRefused as e:
@@ -313,7 +1143,7 @@ def test_position_is_declared():
     # which is the ruling working, not a workaround.
     for nm in ("type:eye rhyme", "type:sight rhyme", "type:historical rhyme"):
         try:
-            RT.satisfies_relation(nm, "RHYME", "night", "light", _phon(),
+            RT.satisfies_relation(nm, "RHYME", MA, MB, _phon(),
                                   position="end")
             check("%s REFUSES rather than answering False" % nm, False,
                   "it answered")
@@ -325,7 +1155,7 @@ def test_position_is_declared():
                   "NON-PHONETIC" in str(e))
     check("...and the rule does NOT swallow the 47 phonetic keys: a "
           "masculine rhyme still answers, and answers True",
-          RT.satisfies_relation("masculine rhyme", "RHYME", "night", "light",
+          RT.satisfies_relation("masculine rhyme", "RHYME", MA, MB,
                                 _phon(), position="end") is True)
 
 
@@ -411,10 +1241,10 @@ def test_mandate_level_default():
     #     rather than a knob: `grade()` gated its named-type import on
     #     `m.relations` alone, so a mandate declaring ONLY the default was
     #     graded by the coarse admit set in silence.
-    lines = ["she waited out the falling night",
-             "and there rode up a shining knight",
-             "the light was falling on the bay",
-             "a horse was standing in the way"]
+    # Drawn: lines 1 and 2 end on two one-syllable words with the very same
+    # sounds, spelled otherwise (HOM); lines 3 and 4 on a one-syllable
+    # perfect rhyme that begins on different sounds (MASC2).
+    lines = [D.hom[0], D.hom[1], D.masc2[0], D.masc2[1]]
     aabb = mandate("AABB", n_lines=4)
 
     def _viol(m_):
@@ -435,9 +1265,10 @@ def test_mandate_level_default():
           "the declared relation does not, so a gate that ignored this "
           "field would report a clean draft on a question nobody asked",
           defaulted != coarse, f"coarse {coarse} vs declared {defaulted}")
-    check("the declaration is not a blanket no — night/knight IS a rime "
-          "riche and stands, bay/way is a perfect rhyme and does not",
-          defaulted == ((3, 4),), str(defaulted))
+    check("the declaration is not a blanket no — the two words that sound "
+          "the same ARE a rime riche and stand, the perfect rhyme that "
+          "begins on different sounds does not",
+          defaulted == ((3, 4),), f"{defaulted}: {D.hom[2:]}, {D.masc2[2:]}")
 
 
 
@@ -537,18 +1368,17 @@ def test_the_schema_namespace_is_judged():
           "answered per pair")
     from quality.revise import Reviser
     rv = Reviser()
-    # L2/L4 = 'much'/'touch' (a perfect rhyme); L1/L3 = 'sun'/'turn'.
-    draft = ["we lay all day beneath the sun",
-             "these old hands never asked for much",
-             "the river runs and will not turn",
-             "i felt the cold of your last touch"]
+    # Drawn: L2/L4 end on the closed one-syllable perfect rhyme (MASC);
+    # L1/L3 on two closed words of other vowels and other closings
+    # (SK_OTHER).
+    draft = [D.sk_other[0], LINES[0], D.sk_other[1], LINES[1]]
 
     def _grade(rel, grp=None):
         m = mandate([grp or [2, 4]], n_lines=4, default_relation=rel)
         return rv.grade(draft, m)
 
     g = _grade("schema:perfect rhyme")
-    check("a declared SCHEMA is SATISFIED where it holds — 'much'/'touch' "
+    check("a declared SCHEMA is SATISFIED where it holds — the drawn rhyme "
           "under `schema:perfect rhyme`, the namespace that refused every "
           "one of its 77 names until 2026-08-22",
           not g["violations"] and not g["refusals"],
@@ -561,8 +1391,8 @@ def test_the_schema_namespace_is_judged():
           not g["violations"] and not g["refusals"],
           (g["violations"], g["refusals"]))
     g = _grade("schema:pararhyme")
-    check("...and VIOLATED where it does not hold — much/touch share their "
-          "vowel, so `schema:pararhyme` (vowel differs) fails: the schema "
+    check("...and VIOLATED where it does not hold — the two words share "
+          "their vowel, so `schema:pararhyme` (vowel differs) fails: the schema "
           "route is STRICTER than the default and not merely another way "
           "to pass",
           len(g["violations"]) == 1 and not g["refusals"],
@@ -585,7 +1415,7 @@ def test_the_schema_namespace_is_judged():
     # — and the repoint is the good news, not a workaround. `holorhyme` needed
     # `lexicon`, and the SAME LOT that wrote this check went on to supply it
     # (`quality/morphology.py`, lexeme = root), so the schema now JUDGES and
-    # correctly says `much`/`touch` is not a holorhyme. A check that asserts
+    # correctly says a one-word rhyme is not a holorhyme. A check that asserts
     # "this refuses" is invalidated by the thing it names being built, which
     # is the healthiest possible reason for a test to move. `antanaclasis`
     # needs `sense` — one word in two SENSES — and nothing in this repo
@@ -611,7 +1441,7 @@ def test_the_schema_namespace_is_judged():
     import quality.rhyme_types as _RT
     try:
         _RT.satisfies_relation("schema:perfect rhyme", "RHYME",
-                               "much", "touch", None, position="end")
+                               MA, MB, None, position="end")
         ok = False
     except _RT.RelationRefused as e:
         ok = "instances=" in str(e)
@@ -621,10 +1451,9 @@ def test_the_schema_namespace_is_judged():
           ok)
 
     # THE REFRAIN-TAIL FRAME, SUPPLIED FROM THE DECLARATION.
-    radif = ["the burning wheel keeps turning round again",
-             "the empty street is learning how to end again",
-             "the burning wheel keeps turning round again",
-             "the yearning heart is churning to no end again"]
+    # Drawn (REFRAIN): three different lines that end on one word, the
+    # words before it sharing no ending sound; the first is lines 1 and 3.
+    radif = list(D.refrain)
     m = mandate([[1, 3], [2, 4]], n_lines=4,
                 default_relation="schema:epistrophe / radif")
     g = rv.grade(radif, m)
@@ -655,8 +1484,8 @@ def test_the_schema_namespace_is_judged():
     # condition. The same mandate on a draft with NO refrain tail is what
     # separates them: there the frame cannot be computed and the schema
     # refuses BY NAME, which is only possible if the declaration was read.
-    plain = ["the cat sat on the mat", "i sang beneath the moon",
-             "he wore a funny hat", "and whistled her a tune"]
+    # Drawn: the two one-syllable rhymes (MASC, MASC2), alternating.
+    plain = [LINES[0], D.masc2[0], LINES[1], D.masc2[1]]
     gp = rv.grade(plain, mandate([[1, 3], [2, 4]], n_lines=4,
                                  default_relation="schema:epistrophe / radif"))
     check("...and the SAME declaration on a draft with no refrain tail "
@@ -717,9 +1546,8 @@ def test_identity_is_the_schemas_own_ruling():
     the REPEAT charge byte-identically (doctrine 3 stands)."""
     print("\n9. identity is the schema's own ruling (M-124)")
     rv = Reviser()
-    lines = ["Here the boats lie sober",
-             "Here the tide writes charters",
-             "Here the winter lays its table"]
+    # Drawn (OPENING): three lines that open on one word and end on three.
+    lines = list(D.opening)
     m = mandate([[1, 2, 3]], n_lines=3, relations={"A": "schema:anaphora"})
     g = rv.grade(lines, m)
     check("an anaphora group whose bound words are IDENTICAL is "
@@ -727,7 +1555,7 @@ def test_identity_is_the_schemas_own_ruling():
           "declared ruling, and identity here is the requirement",
           not g["violations"], g["violations"])
     m2 = mandate([[1, 2]], n_lines=2)
-    g2 = rv.grade(["the tide is high", "the tide is high"], m2)
+    g2 = rv.grade([LINES[0], LINES[0]], m2)
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660): ~~a BARE
     # group with identical end words still charges REPEAT~~ — identical
     # words that satisfy a type (`repetition`) are not charged.
@@ -737,24 +1565,25 @@ def test_identity_is_the_schemas_own_ruling():
           g2["violations"])
     m3 = mandate([[1, 2]], n_lines=2,
                  relations={"A": "schema:internal rhyme"})
-    g3 = rv.grade(["the tide runs in the bay all night",
-                   "the guide walks out the bay at dawn"], m3)
+    # Drawn (RHYME_INSIDE): two lines that rhyme inside, on a word neither
+    # first nor last in each, and end on words that share no sound.
+    g3 = rv.grade(list(D.rhyme_inside), m3)
     check("a Differ-identity schema judged on SEARCHED spans reads "
-          "nothing off the bound end words — internal rhyme with "
-          "identical end words is satisfied by its tide~guide spans, "
-          "because the schema's identity rule binds the spans it "
+          "nothing off the bound end words — internal rhyme on two lines "
+          "whose end words share nothing is satisfied by the rhyme inside "
+          "them, because the schema's identity rule binds the spans it "
           "matches, not the slots the mandate drew",
-          not g3["violations"], g3["violations"])
+          not g3["violations"], (D.rhyme_inside, g3["violations"]))
 
 
 def test_the_drawable_pool_holds_through_the_grade_route():
     """§10 — THE M-148 GATE. The certified draw pool and the mandate judge
-    must agree: every name in `relations.DRAWABLE_EXHIBITS` accepts an answer
+    must agree: every name in `schema_witnesses.DRAWABLE_EXHIBITS` accepts an answer
     THROUGH THE GRADE ROUTE — `Reviser.grade` on a mandate declaring the
     schema — never only through the `realise()` stream the certificate was
     issued on. M-148's finding is that the two routes disagreed and nothing
     checked them against each other: the skothending schema certified into
-    the pool (its witness exhibit `gate~goat` has agreeing ONSETS, so the
+    the pool (the two words of its witness exhibit begin alike, so the
     `_seq` onset-inclusion defect could not show there) while refusing 0/6
     of its canonical monosyllable pairs on the route a mandated pair takes.
 
@@ -765,7 +1594,7 @@ def test_the_drawable_pool_holds_through_the_grade_route():
       * the CANONICAL-ANSWER half — the skothending battery at default
         slots, which is the check that would have gone red the day M-117
         shipped (kills restoring the whole-syllable `_seq` flatten), and
-        `day~sea` VIOLATED (kills dropping the empty-cluster rule, without
+        two open syllables VIOLATED (kills dropping the empty-cluster rule, without
         which the ~~77~~ ~~78~~ ~~80~~ 79-schema default door goes vacuous-true on every pair
         of open syllables);
       * the DECLARED-TOKEN half (P2) — the schema judge reads the slot the
@@ -779,11 +1608,11 @@ def test_the_drawable_pool_holds_through_the_grade_route():
     from quality import relations as RL
     rv = Reviser()
     # The planner draws no schema now; the exhibit table
-    # (`relations.DRAWABLE_EXHIBITS`) is the certified set, each exhibit
+    # (`schema_witnesses.DRAWABLE_EXHIBITS`) is the certified set, each exhibit
     # judged through `Reviser.grade` on a mandate declaring the schema.
     bad = []
-    for name in sorted(RL.DRAWABLE_EXHIBITS):
-        a, b, sa, sb = RL.DRAWABLE_EXHIBITS[name][0]
+    for name in sorted(SW.DRAWABLE_EXHIBITS):
+        a, b, sa, sb = SW.DRAWABLE_EXHIBITS[name][0]
         g = rv.grade([a, b], mandate([[sa, sb]], n_lines=2,
                      default_relation=f"schema:{name}"))
         if g["violations"] or g["refusals"]:
@@ -797,70 +1626,77 @@ def test_the_drawable_pool_holds_through_the_grade_route():
     # THE CANONICAL-ANSWER HALF. Five monosyllable pairs with the
     # post-vocalic cluster agreeing in the DECLARED dialect and the nucleus
     # differing — the relation's own definition, and 0/5 before the P1
-    # repair. `milk~walk`, which M-148's field battery listed, is
-    # deliberately in the VIOLATED arm: CMUdict General American reads
-    # `walk` as W-AO-K with the L silent, so that pair is skothending in
-    # SPELLING and not in the declared phonology (doctrine 1 — the
-    # disagreement is located in the dialect coordinate).
+    # repair. A pair M-148's field battery listed is skothending in
+    # SPELLING and not in the declared phonology, where one of its words
+    # has a silent letter (doctrine 1 — the disagreement is located in the
+    # dialect coordinate); the VIOLATED arm here is two words whose
+    # closings only end alike, chosen by their sounds.
     SK = "schema:cluster consonance / skothending span"
 
-    def _sk(a, b):
-        g = rv.grade([f"she kept the {a}", f"he lost the {b}"],
+    def _sk(row):
+        g = rv.grade([row[0], row[1]],
                      mandate("AA", n_lines=2, default_relation=SK))
         if g["refusals"]:
             return "REFUSED: " + g["refusals"][0]["reason"][:80]
         return "violated" if g["violations"] else "satisfied"
 
-    canon = [("fast", "lost"), ("hand", "wind"),
-             ("night", "gate"), ("heart", "short")]
-    wrong = [(a, b, _sk(a, b)) for a, b in canon
-             if _sk(a, b) != "satisfied"]
-    check("the four definite canonical monosyllable pairs are SATISFIED at default "
-          "slots — fast~lost is the canonical English instance, and this "
+    # Drawn (SK): four pairs of one-syllable words, one reading each, that
+    # close on the same consonants after different vowels.
+    wrong = [(row[2:], _sk(row)) for row in D.sk if _sk(row) != "satisfied"]
+    check("four pairs of one-syllable words closing on the same consonants "
+          "after different vowels are SATISFIED at default slots — this "
           "arm is the check that reds on the whole-syllable `_seq` flatten "
-          "(M-148 P1: [F,S,T] vs [L,S,T])",
+          "(M-148 P1: the sounds before the vowel are not the cluster's)",
           not wrong, wrong)
-    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): last's
-    # reading L AE1 S T carries the S-T cluster best ends on, and one reading
-    # holding is enough. superseded: "best~last refuses when permitted
-    # pronunciations differ on last's final T".
-    check("best~last is SATISFIED: one of last's own readings keeps the "
-          "final T, and the obligation needs only one",
-          _sk("best", "last") == "satisfied", _sk("best", "last"))
-    check("`milk~walk` is VIOLATED — walk's L is silent in the declared "
-          "dialect, so the spelling-skothending pair honestly fails the "
-          "phonology the mandate grades through",
-          _sk("milk", "walk") == "violated", _sk("milk", "walk"))
-    check("`day~sea` is VIOLATED, not vacuously satisfied — two open "
-          "syllables share an EMPTY post-vocalic cluster, and a cluster "
+    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): one
+    # reading holding is enough. superseded: "the pair refuses when
+    # permitted pronunciations differ on the final consonant".
+    # Drawn (SK_READINGS): a word whose entries close on different
+    # consonants, against a word closing on one of those.
+    check("a word with several readings is SATISFIED: one of its own "
+          "readings closes on the other word's consonants, and the "
+          "obligation needs only one",
+          _sk(D.sk_readings) == "satisfied",
+          (D.sk_readings[2:], _sk(D.sk_readings)))
+    # Drawn (SK_OTHER): closings that end alike and are not the same.
+    check("two words whose closings only END alike are VIOLATED — the "
+          "relation is the whole run of consonants after the vowel, in "
+          "the phonology the mandate grades through",
+          _sk(D.sk_other) == "violated",
+          (D.sk_other[2:], _sk(D.sk_other)))
+    # Drawn (SK_OPEN): two open syllables on different vowels.
+    check("two OPEN syllables are VIOLATED, not vacuously satisfied — they "
+          "share an EMPTY post-vocalic cluster, and a cluster "
           "relation over zero consonants must answer False with the reason, "
           "or the ~~77~~ ~~78~~ ~~80~~ 79-schema default door satisfies every such pair silently",
-          _sk("day", "sea") == "violated", _sk("day", "sea"))
+          _sk(D.sk_open) == "violated", (D.sk_open[2:], _sk(D.sk_open)))
 
     # THE DECLARED-TOKEN HALF (P2), BY CONTRAST. One draft, one schema,
-    # two slots: `fast` (T3) answers `lost`, `held` (T2) does not. Under
-    # the instances route both mandates would be judged at the schema's
-    # own line-final loci and answer identically — the contrast is what
-    # proves the declared token is READ.
-    draft = ["he held fast against the wind", "the thing he loved and lost"]
-    g_hit = rv.grade(draft, mandate([["1.T3", 2]], n_lines=2,
+    # two slots (SK_TOKEN): a word inside line 1 answers line 2's last
+    # word, and the word just before it, closing on other consonants, does
+    # not. Under the instances route both mandates would be judged at the
+    # schema's own line-final loci and answer identically — the contrast
+    # is what proves the declared token is READ.
+    draft, _k = list(D.sk_token[:2]), D.sk_token[2]
+    _at, _before = f"1.T{_k + 1}", f"1.T{_k}"
+    g_hit = rv.grade(draft, mandate([[_at, 2]], n_lines=2,
                                     default_relation=SK))
-    g_miss = rv.grade(draft, mandate([["1.T2", 2]], n_lines=2,
+    g_miss = rv.grade(draft, mandate([[_before, 2]], n_lines=2,
                                      default_relation=SK))
-    check("a schema at a DECLARED token is judged AT that token — "
-          "`fast`@1.T3 ~ `lost`@2.end SATISFIED",
+    check("a schema at a DECLARED token is judged AT that token — the "
+          "word inside line 1 ~ the last word of line 2 SATISFIED",
           not g_hit["violations"] and not g_hit["refusals"],
-          (g_hit["violations"], g_hit["refusals"]))
+          (draft, _at, g_hit["violations"], g_hit["refusals"]))
     check("...and the NEIGHBOURING token under the same schema is "
-          "VIOLATED (`held`@1.T2), which is the contrast that proves the "
+          "VIOLATED, which is the contrast that proves the "
           "slot is read — both answer alike through the instances route",
           len(g_miss["violations"]) == 1 and not g_miss["refusals"],
-          (g_miss["violations"], g_miss["refusals"]))
+          (draft, _before, g_miss["violations"], g_miss["refusals"]))
 
     # A SPAN SHAPE ONE TOKEN CANNOT BIND REFUSES BY NAME (doctrine 20/79):
     # `free_run` searches windows, and reinterpreting it as "this one word"
     # would judge a different schema under the declared one's name.
-    g_fr = rv.grade(draft, mandate([["1.T3", 2]], n_lines=2,
+    g_fr = rv.grade(draft, mandate([[_at, 2]], n_lines=2,
                                    default_relation="schema:multisyllabic "
                                                     "rhyme"))
     check("a free_run schema at a declared slot REFUSES with the locus "
@@ -871,22 +1707,25 @@ def test_the_drawable_pool_holds_through_the_grade_route():
 
     # THE CLASS-ROUTE CONTROL (M-148 E2): the route that already read
     # declared slots correctly still does.
-    d3 = ["I saw the cat go slipping out", "he went and tipped his hat"]
-    g_cls = rv.grade(d3, mandate([["1.T4", 2]], n_lines=2,
-                                 default_relation="class:RHYME"))
-    check("the CLASS route at a declared slot is unmoved — cat@1.T4 ~ "
-          "hat@2.end still satisfies `class:RHYME` (the measured E2 "
-          "control)",
+    # Drawn (RHYME_TOKEN): a word inside line 1 and a line ending on a
+    # rhyme of it.
+    d3 = list(D.rhyme_token[:2])
+    g_cls = rv.grade(d3, mandate([[f"1.T{D.rhyme_token[2] + 1}", 2]],
+                                 n_lines=2, default_relation="class:RHYME"))
+    check("the CLASS route at a declared slot is unmoved — a word inside "
+          "line 1 ~ its rhyme at the end of line 2 still satisfies "
+          "`class:RHYME` (the measured E2 control)",
           not g_cls["violations"] and not g_cls["refusals"],
-          (g_cls["violations"], g_cls["refusals"]))
+          (d3, g_cls["violations"], g_cls["refusals"]))
 
 
 def test_the_type_judge_past_one_syllable():
     """§11. M-58 — THE NAMED-TYPE JUDGE PAST THE MONOSYLLABLE KEY.
 
     The registry keys most names at one-syllable cells — an enumeration
-    accident, not a claim — so `cellar`/`seller` under `type:rime riche`
-    was graded a VIOLATION while `types` called it rime riche on every
+    accident, not a claim — so two two-syllable words of identical sound
+    under `type:rime riche` were graded a VIOLATION while `types` called
+    them rime riche on every
     channel of every syllable. Three dispositions now, each pinned:
     EXTENSIBLE names take the anchored-tail rule (the registry's own
     polysyllabic spelling — feminine is (0,1,1)+(1,1,1)); a
@@ -905,41 +1744,48 @@ def test_the_type_judge_past_one_syllable():
         except RT.RelationRefused:
             return "REFUSED"
 
-    check("the entry's own measured defect: cellar/seller satisfies "
-          "`type:rime riche` — identical sound, different word, and "
-          "length is nowhere in the definition",
-          ask("type:rime riche", "cellar", "seller") is True)
-    # 2026-10-01, THE ANY-READING RULE: flour read F L AW1 ER0 is the
-    # identical sound of flower, a different word. superseded: "flour/flower
-    # is unresolved when permitted syllable counts differ" (None).
-    check("flour/flower satisfies `type:rime riche` under flour's two-"
-          "syllable reading — identical sound, different word",
-          ask("type:rime riche", "flour", "flower") is True)
-    check("...while the four monosyllable answers hold exactly as before",
-          all(ask("type:rime riche", a, b) is True
-              for a, b in (("rain", "reign"), ("rain", "rein"),
-                           ("hoard", "horde"), ("bore", "boar"))))
-    check("a failed extension is a REAL no, never a refusal — "
-          "cellar/teller is a perfect rhyme (onset differs at the "
+    # Drawn (HOM2): W1 and W2 are two-syllable words, stressed on the
+    # first, with the very same sounds and other spellings; W3 rhymes with
+    # them and begins otherwise.
+    W1, W2, W3 = D.hom2
+    check("the entry's own measured defect: two-syllable words of "
+          "identical sound satisfy `type:rime riche` — identical sound, "
+          "different word, and length is nowhere in the definition",
+          ask("type:rime riche", W1, W2) is True, (W1, W2))
+    # 2026-10-01, THE ANY-READING RULE: one reading of the first word is
+    # the identical sound of the second, a different word. superseded:
+    # "the pair is unresolved when permitted syllable counts differ" (None).
+    # Drawn (SPLIT): a word whose entries disagree on the syllable count,
+    # and a one-entry word that sounds as one of them.
+    check("a word whose entries disagree on the count satisfies "
+          "`type:rime riche` with the word that sounds as one of them — "
+          "identical sound, different word",
+          ask("type:rime riche", *D.split) is True, D.split)
+    check("...while four one-syllable pairs of identical sound hold "
+          "exactly as before",
+          all(ask("type:rime riche", a, b) is True for a, b in D.homs),
+          D.homs)
+    check("a failed extension is a REAL no, never a refusal — the rhyme "
+          "that begins otherwise is a perfect rhyme (onset differs at the "
           "anchor) and not rime riche",
-          ask("type:rime riche", "cellar", "teller") is False)
+          ask("type:rime riche", W1, W3) is False, (W1, W3))
     check("a COUNT-DEFINITIONAL name at the wrong length is a real no: "
           "masculine rhyme MEANS the final stressed monosyllable, and "
-          "the same pair IS feminine rhyme — the vocabulary answers, so "
+          "the rhyming pair IS feminine rhyme — the vocabulary answers, so "
           "refusing would be false modesty",
-          ask("type:masculine rhyme", "cellar", "seller") is False
-          and ask("type:feminine rhyme", "cellar", "teller") is True)
+          ask("type:masculine rhyme", W1, W2) is False
+          and ask("type:feminine rhyme", W1, W3) is True)
     check("a name that is NEITHER refuses naming the registry's gap — "
           "alliteration has no 2-syllable key and no ruled extension, and "
           "the pair may well stand in it (doctrine 79)",
-          ask("type:alliteration", "cellar", "seller") == "REFUSED")
+          ask("type:alliteration", W1, W2) == "REFUSED")
     check("a partial relation CONTINUES across the span, so it answers at "
-          "any length: cellar/seller's vowels agree, so pararhyme (the "
+          "any length: the two words' vowels agree, so pararhyme (the "
           "vowel must differ) is a real no",
-          ask("type:pararhyme", "cellar", "seller") is False)
+          ask("type:pararhyme", W1, W2) is False)
     check("the identity family extends too: a repeated word is "
           "`type:identical rhyme` at any length",
-          ask("type:identical rhyme", "cellar", "cellar") is True)
+          ask("type:identical rhyme", W1, W1) is True)
     # MUTATION 1, hand-proven: empty the EXTENSIBLE set and the entry's
     # headline defect returns as a REFUSAL (not the old False — item 1's
     # honesty holds even under the mutation, which is itself the proof
@@ -947,10 +1793,10 @@ def test_the_type_judge_past_one_syllable():
     keep = RT.EXTENSIBLE
     try:
         RT.EXTENSIBLE = frozenset()
-        check("MUTATION: with EXTENSIBLE emptied, cellar/seller stops "
-              "satisfying and REFUSES — the extension is what answers, "
+        check("MUTATION: with EXTENSIBLE emptied, the two-syllable pair "
+              "stops satisfying and REFUSES — the extension is what answers, "
               "and item 1's refusal is what catches the gap",
-              ask("type:rime riche", "cellar", "seller") == "REFUSED")
+              ask("type:rime riche", W1, W2) == "REFUSED")
     finally:
         RT.EXTENSIBLE = keep
     # MUTATION 2, hand-proven: put pararhyme in COUNT_DEFINITIONAL and
@@ -962,12 +1808,12 @@ def test_the_type_judge_past_one_syllable():
         check("MUTATION: with alliteration marked count-definitional, the "
               "refusal collapses to a flat False — the three-way "
               "disposition is what keeps the registry's gap honest",
-              ask("type:alliteration", "cellar", "seller") is False)
+              ask("type:alliteration", W1, W2) is False)
     finally:
         RT.COUNT_DEFINITIONAL = keep2
     check("...and both mutations are reverted",
-          ask("type:rime riche", "cellar", "seller") is True
-          and ask("type:alliteration", "cellar", "seller") == "REFUSED")
+          ask("type:rime riche", W1, W2) is True
+          and ask("type:alliteration", W1, W2) == "REFUSED")
 
 
 def test_the_default_door_reads_normative():
@@ -978,11 +1824,12 @@ def test_the_default_door_reads_normative():
     from quality import relations as RL
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ["the cat sat on the mat", "and wore a little hat"]
+    lines = list(LINES)
     stream = RL.build_stream(list(lines), phon)
     sch = RL.REGISTRY["perfect rhyme"]
-    check("the premise: perfect rhyme answers cat/hat on this stream by "
-          "name", (1, 2) in RL.line_pairs_for(sch, stream))
+    check("the premise: perfect rhyme answers the drawn rhyme on this "
+          "stream by name", (1, 2) in RL.line_pairs_for(sch, stream),
+          (MA, MB))
     RL._WVP_MEMO.clear()
     before = RL.whole_vocabulary_pairs(lines, phon)
     check("...and the default door names it on that pair",
@@ -1026,28 +1873,32 @@ def test_the_default_door_reads_normative():
           "is live and not vacuous",
           "homoioteleuton" in bad and len(bad) >= 3, f"{sorted(bad)}")
     check("...and none of them has a certified exhibit row",
-          not (set(bad) & set(RL.DRAWABLE_EXHIBITS)))
+          not (set(bad) & set(SW.DRAWABLE_EXHIBITS)))
 
 
 def test_every_drawable_schema_answers_its_own_example():
     """§13 — the M-245 gate: every drawable name SATISFIES the pair its
     definition names and VIOLATES a pair its definition excludes, through
-    the grade route (`relations.DRAWABLE_EXHIBITS`).
+    the grade route (`schema_witnesses.DRAWABLE_EXHIBITS`).
 
     THE DEFECT THIS PINS, 2026-09-05. A connector user's seed-33 song drew
-    `semirhyme` on lines 8 and 10 and the grade flagged drum~stomach; so did
-    drum~summer, drum~drummer — and bend~ending, the schema's OWN example,
-    which had VIOLATED its own judge from the day the schema was drawable.
-    The coda channel was read at the anchor SYLLABLE, and English
-    resyllabifies: bend is [N,D], EN.DING's stressed syllable is [N]. The
+    `semirhyme` on lines 8 and 10 and the grade flagged the pair it wrote;
+    so it did three more pairs of that shape — and the schema's OWN example
+    (the exhibit row), which had VIOLATED its own judge from the day the
+    schema was drawable. The coda channel was read at the anchor SYLLABLE,
+    and English resyllabifies: the shorter word closes on two consonants,
+    and the longer word's stressed syllable keeps only the first. The
     M-148 gate (§10) could not see it, because the witness's exhibit was
-    grow~growing, an open syllable that agrees on an empty coda.  A witness
+    an open syllable and the same word in -ing, which agree on an empty
+    coda.  A witness
     proves SOME pair answers; this section asks whether the pair the
     definition NAMES answers, for all twenty-two, and whether a near miss
     does not — the second half is what keeps the first from being vacuous.
     """
     print("\n13. the M-245 gate — every drawable schema answers its own "
           "example and refuses its own near miss, through the grade route")
+    print(f"     (contrast words drawn at seed {SW.SEED}; set LYRIC_DRAW_SEED "
+          "to replay another)")
     from quality import relations as RL
     rv = Reviser()
 
@@ -1060,8 +1911,8 @@ def test_every_drawable_schema_answers_its_own_example():
         return "violated" if g["violations"] else "satisfied"
 
     wrong = []
-    for name in sorted(RL.DRAWABLE_EXHIBITS):
-        ex, con = RL.DRAWABLE_EXHIBITS[name]
+    for name in sorted(SW.DRAWABLE_EXHIBITS):
+        ex, con = SW.DRAWABLE_EXHIBITS[name]
         got_ex, got_con = _grade(name, *ex), _grade(name, *con)
         if got_ex != "satisfied":
             wrong.append((name, "exhibit", ex[:2], got_ex))
@@ -1070,16 +1921,23 @@ def test_every_drawable_schema_answers_its_own_example():
     check("all drawable exhibits SATISFY and all contrasts VIOLATE — none "
           "refused — on the route a planned mandate takes",
           not wrong, wrong)
-    check("semirhyme's exhibit IS the registry's own example, bend~ending, "
-          "and the M-148 witness exhibit for it (grow~growing, an open "
-          "syllable) still satisfies beside it",
-          RL.DRAWABLE_EXHIBITS["semirhyme"][0][:2] == ("a bend", "an ending")
-          and _grade("semirhyme", "we watched it grow",
-                     "and kept on growing", "1", "2") == "satisfied")
+    # The exhibit is READ from the witness table, and the registry row is
+    # asked whether the source it cites names the exhibit's two last words.
+    # Drawn (GROW): an open one-syllable word and the same word in -ing,
+    # the shape of the M-148 witness exhibit.
+    sem_ex = SW.DRAWABLE_EXHIBITS["semirhyme"][0]
+    cited = " ".join(t.why for t in RL.REGISTRY["semirhyme"].traditions)
+    check("semirhyme's exhibit IS the example the registry's cited source "
+          "gives, and an open one-syllable word with the same word in -ing "
+          "(the M-148 witness shape) still satisfies beside it",
+          all(CL.words_of(x)[-1] in cited for x in sem_ex[:2])
+          and _grade("semirhyme", D.grow[0], D.grow[1], "1", "2")
+          == "satisfied", (sem_ex[:2], D.grow))
     # THE MUTATION, IN PLACE: semirhyme's coda rule read at the anchor
     # SYLLABLE with plain Agree — the pre-M-245 declaration — refuses the
     # registry's own example on the same route, and the cluster scope with
-    # plain (non-prefix) Agree refuses hum~humble.  Both halves of the
+    # plain (non-prefix) Agree refuses a word closing on one consonant
+    # against a longer word that goes on from it.  Both halves of the
     # repair are load-bearing, and the check above can fail.
     import dataclasses as _dc
     sem = RL.REGISTRY["semirhyme"]
@@ -1099,21 +1957,24 @@ def test_every_drawable_schema_answers_its_own_example():
         return RL.pair_satisfies(schema, st, (0, -1), (1, -1))
 
     check("MUTATION — the anchor-syllable coda read (the declaration "
-          "before M-245) answers False on bend~ending: the example the "
+          "before M-245) answers False on the exhibit: the example the "
           "schema names refused its own judge",
-          _pair(old, "a bend", "an ending") is False
-          and _pair(sem, "a bend", "an ending") is True,
-          f"old {_pair(old, 'a bend', 'an ending')}, "
-          f"now {_pair(sem, 'a bend', 'an ending')}")
+          _pair(old, *sem_ex[:2]) is False
+          and _pair(sem, *sem_ex[:2]) is True,
+          f"old {_pair(old, *sem_ex[:2])}, now {_pair(sem, *sem_ex[:2])}")
+    # Drawn (HUM): a word closing on one consonant and a two-syllable word
+    # that goes on from that consonant. Drawn (ENTER): a word whose entries
+    # disagree on the consonants after its stressed vowel, against a closed
+    # one-syllable word on that vowel; main answers it UNDECIDED, and that
+    # is kept as main has it.
     check("MUTATION — the cluster scope with plain Agree still refuses "
-          "hum~humble ([M] against [M,B]); the PREFIX predicate is the "
-          "other half of the repair",
-          _pair(half, "a hum", "so humble") is False
-          and _pair(sem, "a hum", "so humble") is True
-          and _pair(sem, "a bend", "he entered") is None,
-          f"half {_pair(half, 'a hum', 'so humble')}, "
-          f"now {_pair(sem, 'a hum', 'so humble')}, "
-          f"enter {_pair(sem, 'a bend', 'he entered')}")
+          "one closing consonant against that consonant and another; the "
+          "PREFIX predicate is the other half of the repair",
+          _pair(half, *D.hum) is False
+          and _pair(sem, *D.hum) is True
+          and _pair(sem, *D.enter) is None,
+          f"{D.hum}: half {_pair(half, *D.hum)}, now {_pair(sem, *D.hum)}; "
+          f"{D.enter}: {_pair(sem, *D.enter)}")
 
 
 
@@ -1123,8 +1984,8 @@ def test_e2_default_grade_reaches_the_registry():
     Existing sections cover declared types, schemas and their counterexamples.
     This witness guards the remaining closure claim at the default grade door,
     where the end words share no admitted coarse relation but stand in a
-    registry schema (tip/top, pararhyme). ~~where the end words disagree but
-    the internal cat/hat pair rhymes~~ -- struck 2026-10-02 (M-317): a group
+    registry schema (pararhyme). ~~where the end words disagree but a pair
+    inside the lines rhymes~~ -- struck 2026-10-02 (M-317): a group
     is judged at the words it binds.
     """
     from unittest.mock import patch
@@ -1133,13 +1994,17 @@ def test_e2_default_grade_reaches_the_registry():
     print("\n14. E-2 — the default grader consults the registry")
     rv = Reviser()
     # REPINNED 2026-10-02 (`MISSING.md` M-317, the bound words, owner
-    # ruling): ~~"cat spoon" / "hat orange", satisfied by the internal
-    # cat/hat rhyme~~. A group binds its END words now, and an internal
-    # rhyme elsewhere in the two lines no longer satisfies it -- that old
-    # witness is the rule's own counterexample, pinned below. The registry
-    # is still consulted at the bound words: tip/top share no admitted
-    # coarse relation and stand in pararhyme.
-    lines = ["we saw the tip", "they kept the top"]
+    # ruling): ~~two lines satisfied by the rhyme inside them~~. A group
+    # binds its END words now, and an internal rhyme elsewhere in the two
+    # lines no longer satisfies it -- that old witness is the rule's own
+    # counterexample, pinned below. The registry is still consulted at the
+    # bound words: the pair shares no admitted coarse relation and stands
+    # in pararhyme.
+    # Drawn (FRAME): two one-syllable words with the same consonants round
+    # different vowels, chosen with the scalar scorer admitting them in no
+    # coarse relation (that is the premise; the registry route is the
+    # subject).
+    lines = list(D.frame)
     m = mandate("AA")
     graded = rv.grade(lines, m)
     v = graded["verdicts"][0]
@@ -1149,9 +2014,11 @@ def test_e2_default_grade_reaches_the_registry():
           and "pararhyme" in v.get("satisfied_by", ())
           and not graded["violations"] and not graded["refusals"],
           v.get("satisfied_by"))
-    old = rv.grade(["cat spoon", "hat orange"], m)
+    # Drawn (RHYME_INSIDE): two lines that rhyme inside and end on words
+    # that share no sound.
+    old = rv.grade(list(D.rhyme_inside), m)
     check("...and an internal rhyme elsewhere in the lines does not satisfy "
-          "the end words: cat/hat no longer rescues spoon/orange",
+          "the end words: the rhyme inside no longer rescues them",
           len(old["violations"]) == 1 and not old["refusals"],
           [x.get("satisfied_by") for x in old["verdicts"]])
 
@@ -1205,7 +2072,7 @@ def test_the_edge_label_carries_two_relations_over_one_pair():
 
     # THE LOAD-BEARING HALF. Storage no judge reads would be M-35's own defect
     # one layer in, so the two edges are driven through `grade()` and required
-    # to DISAGREE: `night`/`light` is a masculine rhyme (and assonance, and
+    # to DISAGREE: the drawn pair is a masculine rhyme (and assonance, and
     # consonance) and is not rime riche.
     g = _R.grade(LINES, m)
     verdicts = {v["label"]: v for v in g["verdicts"]}
@@ -1280,11 +2147,11 @@ def test_the_edge_label_carries_two_relations_over_one_pair():
 def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
     """`MISSING.md` M-319, owner ruling 2026-10-11, option (b) "Looser".
 
-    `cmudict.dict` writes the unstressed final -y of company/reality/liberty
-    as IY2 and of harmony/memory/money as IY0; `eng.py` reads stress 2 as
-    prominence 1. Before the ruling a declared `schema:perfect rhyme`
-    passed sea~company and failed sea~harmony — one sung shape, two
-    verdicts. The ruling: a DECLARED perfect rhyme also anchors a
+    `cmudict.dict` writes the unstressed final -y of some words as IY2 and
+    of others as IY0; `eng.py` reads stress 2 as prominence 1. Before the
+    ruling a declared `schema:perfect rhyme` passed an open stressed IY
+    word with an IY2 final and failed it with an IY0 final — one sung
+    shape, two verdicts. The ruling: a DECLARED perfect rhyme also anchors a
     line-final word on its unstressed final syllable, read at prominence 1,
     the syllable `Declaration.final_promotion` promotes. The pair stands if
     either anchoring works.
@@ -1292,41 +2159,52 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
     THE DESIGN THIS PINS, stated because it is narrower than "every IY
     final passes": the promoted final behaves EXACTLY as an IY2 final
     already did, so every other perfect-rhyme channel still binds. Above
-    all the onset at the anchor must still DIFFER, so company~harmony and
-    harmony~symphony (both finals `N IY`) violate — as the IY2 pair
-    company~britney (`N IY2` / `N IY2`) always has — while harmony~memory
-    (`N IY` / `R IY`) satisfies on the promoted finals alone.
+    all the onset at the anchor must still DIFFER, so two finals with one
+    consonant before the IY violate — as two IY2 finals that begin alike
+    always have — while two IY0 finals after different consonants satisfy
+    on the promoted finals alone.
+
+    THE VERDICTS ARE MAIN'S. Each word is drawn by what the dictionary
+    writes (the stress on its final IY, the consonant before it); what the
+    grade answers on them is what it answered on the words typed here
+    before 6 Dec 2026. Nothing is re-pinned by the draw.
     """
     print("\n16. M-319 — a DECLARED perfect rhyme admits the promoted final")
     from quality import relations as RL
     from quality.revise import ReviseDeclaration
     rel = "schema:perfect rhyme"
-    words = ["sea", "company", "reality", "harmony", "memory", "money",
-             "degree"]
+    # Drawn (THE PROMOTED FINAL): seven words and the line each ends.
+    L = {k: v[0] for k, v in D.iy.items()}
+    W = {k: v[1] for k, v in D.iy.items()}
+    words = [W[k] for k in ("SEA", "P2", "Q2", "A0", "B0", "C0", "DEG")]
     rows = LH.screen_pairs(words, relation=rel)
     got = {(r["a"], r["b"]): r["named"] for r in rows}
-    # The three that still VIOLATE: identical anchor onsets (N~N).
-    violate = {("company", "harmony"), ("company", "money"),
-               ("harmony", "money")}
-    want = {k: k not in violate for k in got}
-    check("the screen, measured: the IY0 finals now satisfy with `sea` as "
-          "the IY2 finals always did; 18 satisfies, 3 violates, 0 refused "
-          "(was 6 / 15 / 0)", got == want,
-          sorted(k for k in got if got[k] != want[k]))
-    check("sea~harmony, sea~memory, sea~money SATISFY (M-319's defect)",
-          all(got[("sea", w)] is True for w in ("harmony", "memory", "money")))
-    check("sea~company, sea~reality, sea~degree are UNCHANGED (satisfy): "
-          "option (a), the stricter repair, was rejected",
-          all(got[("sea", w)] is True
-              for w in ("company", "reality", "degree")))
+
+    def _fin(w):
+        return _iy_final(w, "0") or _iy_final(w, "2")
+    # The three that still VIOLATE: the last syllables begin alike (P2, A0
+    # and C0 have one consonant before their final IY).
+    want = {k: not (_fin(k[0]) and _fin(k[0]) == _fin(k[1])) for k in got}
+    check("the screen, measured: the unstressed-IY finals now satisfy with "
+          "the open stressed word as the secondary-IY finals always did; "
+          "18 satisfies, 3 violates, 0 refused (was 6 / 15 / 0)",
+          got == want and (len(want), sum(want.values())) == (21, 18),
+          (words, sorted(k for k in got if got[k] != want[k])))
+    check("the open stressed word with each unstressed-IY final SATISFIES "
+          "(M-319's defect)",
+          all(got[(W["SEA"], W[k])] is True for k in ("A0", "B0", "C0")))
+    check("the open stressed word with each secondary-IY final and with "
+          "the stressed-IY word are UNCHANGED (satisfy): option (a), the "
+          "stricter repair, was rejected",
+          all(got[(W["SEA"], W[k])] is True for k in ("P2", "Q2", "DEG")))
     check("the dictionary reading stands and the REGISTRY row is unchanged: "
           "the screen's own relation list (the undeclared default's reading) "
-          "still does not list perfect rhyme for sea~harmony",
+          "still does not list perfect rhyme for an unstressed-IY final",
           RL.REGISTRY["perfect rhyme"].spans == (RL.END_ANCHOR, RL.END_ANCHOR)
           and all("perfect rhyme" not in r["schema_relations"]
-                  for r in rows if (r["a"], r["b"]) == ("sea", "harmony"))
+                  for r in rows if (r["a"], r["b"]) == (W["SEA"], W["A0"]))
           and all("perfect rhyme" in r["schema_relations"]
-                  for r in rows if (r["a"], r["b"]) == ("sea", "company")))
+                  for r in rows if (r["a"], r["b"]) == (W["SEA"], W["P2"])))
 
     rv = Reviser()
     rv_off = Reviser(rdecl=ReviseDeclaration(promote=False))
@@ -1337,52 +2215,68 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
         return len(x["violations"]), len(x["refusals"])
 
     def pair(a, b):
-        return [f"we walked down to the {a}", f"and all we found was {b}"]
+        return [L[a], L[b]]
 
-    check("grade, default end slots: sea~harmony and sea~memory hold",
-          g(rv, pair("sea", "harmony")) == (0, 0)
-          and g(rv, pair("sea", "memory")) == (0, 0))
-    check("grade, declared end TOKENS (the slotted route): sea~harmony "
-          "holds there too — same judge, same coordinate",
-          g(rv, pair("sea", "harmony"), ("1.T6", "2.T6")) == (0, 0))
-    check("grade: harmony~memory holds on the promoted finals alone "
-          "(N IY / R IY, onsets differ)",
-          g(rv, pair("harmony", "memory")) == (0, 0))
-    check("final_promotion OFF: no promoted anchor — sea~harmony violates "
-          "again, at the default slots and at the declared tokens, while "
-          "sea~company (a lexical IY2) still holds",
-          g(rv_off, pair("sea", "harmony")) == (1, 0)
-          and g(rv_off, pair("sea", "harmony"), ("1.T6", "2.T6")) == (1, 0)
-          and g(rv_off, pair("sea", "company")) == (0, 0))
-    check("NOT LINE-FINAL: a declared token mid-line is not promoted — "
-          "`harmony` bound at L2.T1 violates against `sea`, while `company` "
-          "there holds on its lexical IY2",
-          g(rv, ["we walked down to the sea", "harmony was all we found"],
-            ("1.T6", "2.T1")) == (1, 0)
-          and g(rv, ["we walked down to the sea", "company was all we found"],
-                ("1.T6", "2.T1")) == (0, 0))
-    check("STILL FAILS: sea~hit (vowel), sea~harmonize (its final AY2 is "
-          "lexically stressed, so nothing is promoted), harmony~symphony "
-          "and company~harmony (anchor onsets identical, N~N)",
-          g(rv, pair("sea", "hit")) == (1, 0)
-          and g(rv, pair("sea", "harmonize")) == (1, 0)
-          and g(rv, pair("harmony", "symphony")) == (1, 0)
-          and g(rv, pair("company", "harmony")) == (1, 0))
+    def ends(a, b):
+        """-> the two lines' LAST slots, named as tokens."""
+        return (f"1.T{len(_toks_n(L[a]))}", f"2.T{len(_toks_n(L[b]))}")
+
+    check("grade, default end slots: the open stressed word holds with two "
+          "unstressed-IY finals",
+          g(rv, pair("SEA", "A0")) == (0, 0)
+          and g(rv, pair("SEA", "B0")) == (0, 0))
+    check("grade, declared end TOKENS (the slotted route): it holds there "
+          "too — same judge, same coordinate",
+          g(rv, pair("SEA", "A0"), ends("SEA", "A0")) == (0, 0))
+    check("grade: two unstressed-IY finals hold on the promoted finals "
+          "alone (the consonants before the IY differ)",
+          g(rv, pair("A0", "B0")) == (0, 0))
+    check("final_promotion OFF: no promoted anchor — the unstressed-IY "
+          "final violates again, at the default slots and at the declared "
+          "tokens, while the secondary-IY final (a lexical stress) still "
+          "holds",
+          g(rv_off, pair("SEA", "A0")) == (1, 0)
+          and g(rv_off, pair("SEA", "A0"), ends("SEA", "A0")) == (1, 0)
+          and g(rv_off, pair("SEA", "P2")) == (0, 0))
+    # Drawn (INSIDE0, INSIDE2): a line holding an unstressed-IY word
+    # inside it, and one holding a secondary-IY word inside it.
+    l0, k0, le0, l2, k2 = D.iy_inside
+    sea_end = f"1.T{len(_toks_n(L['SEA']))}"
+    check("NOT LINE-FINAL: a declared token mid-line is not promoted — an "
+          "unstressed-IY word bound inside its line violates against the "
+          "open stressed word, while a secondary-IY word there holds on "
+          "its lexical stress",
+          g(rv, [L["SEA"], l0], (sea_end, f"2.T{k0 + 1}")) == (1, 0)
+          and g(rv, [L["SEA"], l2], (sea_end, f"2.T{k2 + 1}")) == (0, 0),
+          (l0, l2))
+    # Drawn (HIT, LATE): a closed word on another vowel; a word whose last
+    # vowel is a lexical secondary stress that is not IY.
+    check("STILL FAILS: a closed word on another vowel; a word whose last "
+          "vowel is lexically stressed and is not IY (nothing is "
+          "promoted); two unstressed-IY finals, and a secondary-IY with an "
+          "unstressed-IY final, whose last syllables begin alike",
+          g(rv, [L["SEA"], D.hit[0]]) == (1, 0)
+          and g(rv, [L["SEA"], D.late[0]]) == (1, 0)
+          and g(rv, pair("A0", "C0")) == (1, 0)
+          and g(rv, pair("P2", "A0")) == (1, 0))
 
     # THE MECHANISM, at the span builder: a promoted span is offered only
     # by the declared row, only on a line-final token, and only when the
-    # declaration promotes.
+    # declaration promotes. The unstressed-IY word is inside the first
+    # line (INSIDE0) and ends the second.
     phon = rv._relation_phonology()
-    st = RL.build_stream(["harmony was all we found",
-                          "we sang of harmony"], phon)
+    st = RL.build_stream([l0, le0], phon)
     decl_row = RL.declared_token_schema(RL.REGISTRY["perfect rhyme"])
     off_row = RL.declared_token_schema(RL.REGISTRY["perfect rhyme"],
                                        promote=False)
     rule = decl_row.spans[0]
-    mid = list(RL._spans_at(rule, st, st.tokens[(0, 0)], "L0.T0"))
-    end = list(RL._spans_at(rule, st, st.tokens[(1, 3)], "L1.T3"))
-    check("the span builder: mid-line `harmony` gets ONE (lexical) span, "
-          "line-final `harmony` gets the lexical span AND the promoted final",
+    n_end = len(_toks_n(le0)) - 1
+    mid = list(RL._spans_at(rule, st, st.tokens[(0, k0)], f"L0.T{k0}"))
+    end = list(RL._spans_at(rule, st, st.tokens[(1, n_end)],
+                            f"L1.T{n_end}"))
+    check("the span builder: the word mid-line gets ONE (lexical) span, "
+          "the same word line-final gets the lexical span AND the promoted "
+          "final",
           [s.promoted for s in mid] == [False]
           and [s.promoted for s in end] == [False, True]
           and len(end[1].idx) == 1, ([s.idx for s in mid],
@@ -1415,34 +2309,39 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
     # BEFORE -> AFTER: these failed while the allowance was perfect rhyme's
     # alone (measured on 3e4d7e3f7: (1, 0) each) and hold now.
     check("other END_ANCHOR types take the promoted final: assonance, "
-          "family rhyme and consonance hold sea~harmony and sea~symphony",
-          all(gr(rv, r2, pair("sea", w)) == (0, 0)
-              for w in ("harmony", "symphony")
+          "family rhyme and consonance hold the open stressed word with "
+          "two unstressed-IY finals",
+          all(gr(rv, r2, pair("SEA", w)) == (0, 0)
+              for w in ("A0", "C0")
               for r2 in ("schema:assonance", "schema:family rhyme",
                          "schema:consonance")))
-    # THE CONTROL IS `symphony` SINCE 2026-10-30 (M-322), ~~`harmony`~~:
-    # harmony's non-rhotic reading (HH AA1 ...) leaves its stressed syllable
-    # without a coda, and two empty codas agree (E-5 keeps empty/empty
-    # agreement), so unpromoted consonance holds sea~harmony under that one
-    # whole reading. symphony's stressed syllable keeps its M in every
-    # reading, so the promoted final is the only thing that can hold it.
-    check("...and with final_promotion OFF they fail again (sea~symphony)",
-          all(gr(rv_off, r2, pair("sea", "symphony")) == (1, 0)
+    # THE CONTROL IS THE `_held` WORD (C0) SINCE 2026-10-30 (M-322): a word
+    # whose stressed vowel stands before R has a non-rhotic reading that
+    # leaves its stressed syllable without a closing consonant, and two
+    # empty closings agree (E-5 keeps empty/empty agreement), so unpromoted
+    # consonance holds it under that one whole reading. C0's stressed
+    # syllable keeps a closing consonant in its one reading, so the
+    # promoted final is the only thing that can hold it.
+    check("...and with final_promotion OFF they fail again (the word whose "
+          "stressed syllable keeps its closing consonant)",
+          all(gr(rv_off, r2, pair("SEA", "C0")) == (1, 0)
               for r2 in ("schema:assonance", "schema:family rhyme",
                          "schema:consonance")))
     # NEGATIVE: nothing else is weakened.
-    check("NOT WEAKENED: sea~hit still fails under every END_ANCHOR type "
-          "asked; rime riche, semirhyme and pararhyme still fail "
-          "sea~harmony (their other channels decide); alliteration (no "
-          "END_ANCHOR member) answers exactly as before",
-          all(gr(rv, r2, pair("sea", "hit")) == (1, 0)
+    hit = [L["SEA"], D.hit[0]]
+    check("NOT WEAKENED: the closed word on another vowel still fails "
+          "under every END_ANCHOR type asked; rime riche, semirhyme and "
+          "pararhyme still fail the unstressed-IY final (their other "
+          "channels decide); alliteration (no END_ANCHOR member) answers "
+          "exactly as before",
+          all(gr(rv, r2, hit) == (1, 0)
               for r2 in ("schema:perfect rhyme", "schema:assonance",
                          "schema:family rhyme", "schema:consonance"))
-          and all(gr(rv, r2, pair("sea", "harmony")) == (1, 0)
+          and all(gr(rv, r2, pair("SEA", "A0")) == (1, 0)
                   for r2 in ("schema:rime riche", "schema:semirhyme",
                              "schema:pararhyme"))
-          and gr(rv, "schema:alliteration", pair("sea", "harmony"))
-          == gr(rv_off, "schema:alliteration", pair("sea", "harmony")))
+          and gr(rv, "schema:alliteration", pair("SEA", "A0"))
+          == gr(rv_off, "schema:alliteration", pair("SEA", "A0")))
 
 def test_eod_assigned_type_and_identical_words():
     """End-of-day plan (#519 6448819660), grader workstream: a group is held
@@ -1461,17 +2360,19 @@ def test_eod_assigned_type_and_identical_words():
                                        else {})))
         return [v["why"] for v in x["violations"]], len(x["refusals"])
 
-    def pair(a, b):
-        return [f"we walked down to the {a}", f"and all we found was {b}"]
-
+    # Drawn (THE ASSIGNED-TYPE SECTION): SEA's line; a line ending on
+    # another open stressed-IY word that begins otherwise; another line
+    # ending on SEA; a line ending on a word that shares no sound with it.
+    sea = D.iy["SEA"][0]
+    tree, again, ash = D.assigned
     check("an assigned type that does not hold FAILS though the pair is a "
-          "basic rhyme: pararhyme on tree~sea (vowels agree, so it is not "
-          "pararhyme) — no basic relation rescues it",
-          len(g("schema:pararhyme", pair("tree", "sea"))[0]) == 1)
+          "basic rhyme: pararhyme on two open words of one vowel (vowels "
+          "agree, so it is not pararhyme) — no basic relation rescues it",
+          len(g("schema:pararhyme", [tree, sea])[0]) == 1)
     check("an assigned type that holds PASSES and the extra relations the "
-          "pair also stands in are not charged: assonance on tree~sea",
-          g("schema:assonance", pair("tree", "sea")) == ([], 0))
-    same = pair("sea", "sea")
+          "pair also stands in are not charged: assonance on that pair",
+          g("schema:assonance", [tree, sea]) == ([], 0))
+    same = [sea, again]
     check("identical end words, no assigned type: they satisfy a type "
           "(repetition), so grade() charges no REPEAT (it did on 3e4d7e3f7)",
           g(None, same) == ([], 0), g(None, same))
@@ -1482,26 +2383,31 @@ def test_eod_assigned_type_and_identical_words():
           check_scheme(rv.lex, same, "AA", Declaration())["violations"]
           == [])
     check("NOT WEAKENED: a pair that stands in no type still fails",
-          len(g(None, pair("sea", "ash"))[0]) == 1)
+          len(g(None, [sea, ash])[0]) == 1)
     # #519 finding b (2026-10-27): the same at words bound off the line end.
-    mid = ["we saw the sea today", "they crossed the sea again"]
+    # Drawn (SAME_TOKEN): two lines holding one word inside them, and a
+    # control line that opens as the first does, shares nothing else with
+    # it, and holds an unrelated word inside it.
+    l1, l2, l3, k, j, i = D.same_token
+    mid = [l1, l2]
+    at, other = [f"1.T{k + 1}", f"2.T{j + 1}"], [f"1.T{k + 1}", f"2.T{i + 1}"]
 
-    def gm(rel, lines):
-        x = rv.grade(lines, mandate([["1.T4", "2.T4"]], n_lines=2,
+    def gm(rel, lines, slots):
+        x = rv.grade(lines, mandate([slots], n_lines=2,
                                     **({"default_relation": rel} if rel
                                        else {})))
         return [v["why"] for v in x["violations"]], len(x["refusals"])
-    check("identical words bound at 1.T4/2.T4, no assigned type: they "
+    check("identical words bound inside both lines, no assigned type: they "
           "satisfy repetition there, so no REPEAT is charged",
-          gm(None, mid) == ([], 0), gm(None, mid))
+          gm(None, mid, at) == ([], 0), (mid, at, gm(None, mid, at)))
     check("...as assigning schema:repetition already answered",
-          gm("schema:repetition", mid) == ([], 0))
+          gm("schema:repetition", mid, at) == ([], 0))
     check("...and the trial grade agrees",
-          rv.grade(mid, mandate([["1.T4", "2.T4"]], n_lines=2),
+          rv.grade(mid, mandate([at], n_lines=2),
                    _verdicts_only=True)["violations"] == [])
     check("NOT WEAKENED: different words bound there still fail",
-          len(gm(None, ["we saw the sea today",
-                        "they crossed the ash again"])[0]) == 1)
+          len(gm(None, [l1, l3], other)[0]) == 1,
+          ([l1, l3], other, gm(None, [l1, l3], other)))
 
 
 def test_holorhyme_reads_every_syllable_of_both_lines():
