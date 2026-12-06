@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 from lyric_harness import Declaration, Lexicon  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality.fit_matrix import (MatrixDeclaration,  # noqa: E402
                                 FittedComparator, anchor_of, background_pairs,
                                 collect, corpus_pairs, fit, fit_all,
@@ -36,14 +37,103 @@ def check(name, cond, detail=""):
 
 
 SONNET = "ABABCDCDEFEFGG"
-TOY = [
-    (["the winter came and covered up the stone",
-      "a summer wind went whistling through the pine",
-      "she left the gate and walked away alone",
-      "he counted out the barrels of the wine"] * 3 +
-     ["and so the season turned itself around",
-      "and left the empty orchard on the ground"], SONNET),
-]
+#: The codas check 4 reads: one consonant closing the last syllable.
+CODAS = ("N", "T", "D", "S", "L")
+
+
+def _passed(what, why):
+    print(f"passed over (draw seed {CL.seed()}): {what!r}: {why}")
+
+
+def _coda(line):
+    """-> the coda of the line's last word when the reader anchors it on one
+    syllable, else None (no anchor, or an anchor of two or more)."""
+    anc = anchor_of(LEX, CL.words_of(line)[-1], DECL)
+    return tuple(anc[0]["coda"]) if anc and len(anc) == 1 else None
+
+
+def _toy():
+    """-> [(14 drawn lines, SONNET)]: three drawn rhyme pairs set as the
+    typed toy was, a quatrain of two pairs three times over and then a
+    couplet, so every pair the scheme mandates is a pair the dictionary
+    rhymes and the quatrain's pairs are each observed three times.
+
+    THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines):
+    rhyme pairs of plain lines of 6 to 10 words, chosen by the pronouncing
+    dictionary (`CL.draw_pairs`) and by the reader's anchors (`anchor_of`,
+    what the matrix is fitted ON), never by the matrix under test. The
+    shape the typed toy had is kept, because checks 3 and 4 read it:
+      * every last word is anchored on ONE syllable, so the two sides of a
+        pair line up syllable for syllable;
+      * the COUPLET's two last words close on one and the same consonant,
+        one of CODAS, and on nothing else;
+      * the QUATRAIN's last words each close on a consonant, none of them
+        the couplet's. So the couplet's coda is rare among the toy's own
+        words, as D was in the typed toy (N closed twelve of its fourteen
+        lines and went unrewarded): a coda half the background carries
+        does not earn, whatever the matrix does;
+      * the six last words are six different words.
+    A drawn pair that cannot take its place is passed over and printed."""
+    drawn = CL.draw_pairs(60, "matrix/toy", "rhyme",
+                          where=CL.filter_from("6-10", plain=True))
+    couplet = x = None
+    for at, pair in enumerate(drawn):
+        a, b = _coda(pair[0]), _coda(pair[1])
+        if a and a == b and len(a) == 1 and a[0] in CODAS:
+            couplet, x = pair, a[0]
+            break
+        _passed(pair, f"no couplet: its last words do not both close on "
+                      f"one of {CODAS} alone, in a one-syllable anchor")
+    if couplet is None:
+        raise SystemExit(f"draw seed {CL.seed()}: none of 60 drawn pairs "
+                         f"can be the toy's couplet")
+    taken = {CL.words_of(line)[-1] for line in couplet}
+    quatrain = []
+    for k, pair in enumerate(drawn):
+        if k == at:
+            continue
+        codas = [_coda(line) for line in pair]
+        ends = {CL.words_of(line)[-1] for line in pair}
+        if any(not c or x in c for c in codas):
+            _passed(pair, f"no quatrain pair: a last word is open, is "
+                          f"anchored on two syllables or more, or closes "
+                          f"on the couplet's {x}")
+            continue
+        if ends & taken:
+            _passed(pair, "it ends on a word the toy already ends on")
+            continue
+        quatrain.append(pair)
+        taken |= ends
+        if len(quatrain) == 2:
+            break
+    if len(quatrain) < 2:
+        raise SystemExit(f"draw seed {CL.seed()}: the 60 drawn pairs hold "
+                         f"no two quatrain pairs for a couplet on {x}")
+    (a, a2), (b, b2) = quatrain
+    return [([a, b, a2, b2] * 3 + list(couplet), SONNET)]
+
+
+def _stress_words():
+    """-> two drawn line-ending words the reader anchors on a stressed
+    syllable, as both typed words were: the stress channel is observed in
+    the toy only between stressed anchors, so an unstressed one would
+    score nothing with the channel on or off."""
+    out = []
+    for d in CL.draw_words(12, "matrix/stress-words"):
+        anc = anchor_of(LEX, d["word"], DECL)
+        if anc and anc[0]["stress"] > 0:
+            out.append(d["word"])
+            if len(out) == 2:
+                return out
+        else:
+            _passed(d["word"], "the reader does not anchor it on a "
+                               "stressed syllable")
+    raise SystemExit(f"draw seed {CL.seed()}: fewer than two of 12 drawn "
+                     f"words are anchored on a stressed syllable")
+
+
+TOY = _toy()
+WORD_A, WORD_B = _stress_words()
 
 
 def _toy_comparator(**kw):
@@ -99,8 +189,8 @@ def test_stress_channel_is_excluded_by_default():
           "model treats it as independent, which it is not")
     c_on = _toy_comparator(use_stress_channel=True)
     c_off = _toy_comparator(use_stress_channel=False)
-    aa = anchor_of(LEX, "sun", DECL)
-    ab = anchor_of(LEX, "much", DECL)
+    aa = anchor_of(LEX, WORD_A, DECL)
+    ab = anchor_of(LEX, WORD_B, DECL)
     on, parts_on = c_on.score(aa, ab)
     off, parts_off = c_off.score(aa, ab)
     check("the stress channel contributes nothing when off",

@@ -432,10 +432,10 @@ class CapacityOracle(unittest.TestCase):
 
     def test_pending_requires_real_record_and_draft(self):
         machine = dict(status='suspended', exit=4, plan_lines=2)
-        state = dict(version=1, accepted_lines=['my stone','your home'], answered={'propose': [], 'propose_group': []},
-                     pending=dict(kind='propose', record={'line':1, 'draft':hashlib.md5(b'my stone\nyour home').hexdigest()[:12]}, prompt='write the line', answer=None))
+        state = dict(version=1, accepted_lines=['one two','three four'], answered={'propose': [], 'propose_group': []},
+                     pending=dict(kind='propose', record={'line':1, 'draft':hashlib.md5(b'one two\nthree four').hexdigest()[:12]}, prompt='write the line', answer=None))
         self.assertTrue(_checkpoint_valid(state,4,machine,2))
-        for field,value in [('kind','made_up'), ('record',{}), ('answer','already answered')]:
+        for field,value in [('kind','made_up'), ('record',{}), ('answer','five')]:
             broken=copy.deepcopy(state); broken['pending'][field]=value
             self.assertFalse(_checkpoint_valid(broken,4,machine,2))
         self.assertFalse(_checkpoint_valid(state,4,{},2))
