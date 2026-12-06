@@ -42,8 +42,11 @@ class MatrixPlacementTests(unittest.TestCase):
 
     def test_attested_runner_python_is_exact_and_consistent(self):
         workflows = Path(__file__).resolve().parents[1] / '.github' / 'workflows'
-        for name in ['ci', 'production-qualification', 'capacity-proof', 'capacity-matrix']:
-            text = (workflows / (name + '.yml')).read_text()
+        workflow_names = ['ci', 'production-qualification', 'capacity-proof']
+        attested = {name: (workflows / (name + '.yml')).read_text() for name in workflow_names}
+        for name in ['capacity-matrix-source-roster', 'capacity-matrix-result']:
+            attested[name] = self.job(name)
+        for name, text in attested.items():
             versions = re.findall(r"python-version: '([^']+)'", text)
             self.assertTrue(versions, name)
             self.assertEqual(set(versions), {'3.11.16'}, name)
@@ -69,7 +72,8 @@ class MatrixPlacementTests(unittest.TestCase):
     def test_workflow_result_commands_refuse_missing_or_unsuccessful_matrix(self):
         matrix = self.job('capacity-matrix-result')
         self.assertIn('name: qualification-capacity-matrix', matrix)
-        self.assertRegex(matrix, r'(?m)^    needs: capacity-matrix$')
+        self.assertIn('needs: [capacity-matrix, capacity-matrix-source-roster]', matrix)
+        self.assertIn('ROSTER_RESULT: ${{ needs.capacity-matrix-source-roster.result }}', matrix)
         self.assertIn('RESULT: ${{ needs.capacity-matrix.result }}', matrix)
         final = self.job('qualification-result')
         needs = re.search(r'(?m)^    needs:\s*\[([^\]]+)\]$', final)
@@ -82,14 +86,14 @@ class MatrixPlacementTests(unittest.TestCase):
         for name, variable in comparisons:
             self.assertIn(name, dependencies)
             self.assertIn(variable + ': ${{ needs.' + name + '.result }}', final)
-        for body, variable in [(matrix, 'RESULT'), (final, 'MATRIX_RESULT'),
+        for body, variable in [(matrix, 'RESULT'), (matrix, 'ROSTER_RESULT'), (final, 'MATRIX_RESULT'),
                                *[(final, name) for _, name in comparisons]]:
             self.assertIn('if: always()', body)
             command = re.search(r'(?m)^        run: (test .+)$', body)
             self.assertIsNotNone(command)
             for result in ['success', '', 'skipped', 'cancelled', 'failure']:
                 env = {**os.environ, 'RESULT': 'success', 'CAPACITY_RESULT': 'success',
-                       'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success',
+                       'ROSTER_RESULT': 'success', 'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success',
                        'REMAINING_RESULT': 'success', variable: result}
                 completed = subprocess.run(['bash', '-c', command.group(1)], env=env,
                                            capture_output=True, timeout=5)

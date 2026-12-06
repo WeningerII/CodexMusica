@@ -48,24 +48,124 @@ jobs:
   # wall is claimed. CI retains its image smoke test and acceptance controls.
   capacity-matrix:
     uses: ./.github/workflows/capacity-matrix.yml
-    # The merge reads this run's attempts and artifacts to pick each shard's
-    # evidence (scripts/select_capacity_shards.py).
+    # The image selector and the cells look up trusted CI evidence.
     permissions:
       contents: read
       actions: read
       packages: read
 
+  capacity-matrix-source-roster:
+    name: capacity-matrix / source-roster
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      paths: ${{ steps.roster.outputs.paths }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11.16'
+          architecture: 'x64'
+      - name: Derive the exact runtime source closure from the full checkout
+        id: roster
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          paths=$(python3 scripts/merge_lyrics_capacity.py --source-roster)
+          test -n "$paths"
+          {
+            echo 'paths<<SOURCE_ROSTER'
+            printf '%s\n' "$paths"
+            echo 'SOURCE_ROSTER'
+          } >> "$GITHUB_OUTPUT"
+
+  # Merge and verify the shards on the required result runner.
   capacity-matrix-result:
     name: qualification-capacity-matrix
-    needs: capacity-matrix
-    if: always()
+    needs: [capacity-matrix, capacity-matrix-source-roster]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - name: Require the merged matrix from this workflow attempt
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/merge_lyrics_capacity.py
+            /scripts/select_capacity_shards.py
+            /lyric-harness/quality/__init__.py
+            /lyric-harness/quality/release_assets.py
+            ${{ needs.capacity-matrix-source-roster.outputs.paths }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11.16'
+          architecture: 'x64'
+      - name: Require the source closure derived from the full checkout
+        env:
+          FULL_ROSTER: ${{ needs.capacity-matrix-source-roster.outputs.paths }}
+        run: |
+          set -euo pipefail
+          test -n "$FULL_ROSTER"
+          local_roster=$(python3 scripts/merge_lyrics_capacity.py --source-roster) || local_roster=
+          if [ "$local_roster" != "$FULL_ROSTER" ]; then
+            git sparse-checkout disable
+            local_roster=$(python3 scripts/merge_lyrics_capacity.py --source-roster)
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$local_roster" = "$FULL_ROSTER"
+      # EVERY ATTEMPT'S SHARD ARTIFACTS, ONE FOLDER EACH. Downloading only
+      # `*-${{ github.run_attempt }}` made "Re-run failed jobs" unable to pass:
+      # the shards it did not re-run keep their earlier attempt's artifact
+      # (run 41352566807 attempt 2 refused for want of capacity-upper.json
+      # with all four shards under the ceiling). Which attempt's evidence
+      # answers for each shard is decided by `select_capacity_shards.py` from
+      # this run's job metadata, never by which folders happen to exist; it
+      # refuses rather than fall back to an older attempt.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: lyrics-capacity-*-*
+          path: capacity-artifacts
+      - name: Each shard's evidence from the attempt that ran it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -l capacity-artifacts
+          python3 scripts/select_capacity_shards.py --repo="$GITHUB_REPOSITORY" \
+            --run-id="$GITHUB_RUN_ID" --attempt="$GITHUB_RUN_ATTEMPT" --sha="$GITHUB_SHA" \
+            --shards=pole-unloaded,upper-unloaded,middle-unloaded,rest-unloaded,pole-loaded,upper-loaded,middle-loaded,rest-loaded --artifacts-dir=capacity-artifacts \
+            --out-dir=capacity-evidence --provenance=capacity-evidence/shard-provenance.json
+      - name: One matrix out of every shard, or a refusal that names the shard
+        run: |
+          set -euo pipefail
+          ls -l capacity-evidence
+          python3 scripts/merge_lyrics_capacity.py \
+            capacity-evidence/capacity-pole-unloaded.json \
+            capacity-evidence/capacity-upper-unloaded.json \
+            capacity-evidence/capacity-middle-unloaded.json \
+            capacity-evidence/capacity-rest-unloaded.json \
+            capacity-evidence/capacity-pole-loaded.json \
+            capacity-evidence/capacity-upper-loaded.json \
+            capacity-evidence/capacity-middle-loaded.json \
+            capacity-evidence/capacity-rest-loaded.json \
+            --provenance=capacity-evidence/shard-provenance.json \
+            --out=capacity-evidence/capacity.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lyrics-capacity
+          path: capacity-evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Require successful matrix execution
+        if: always()
         env:
           RESULT: ${{ needs.capacity-matrix.result }}
-        run: test "$RESULT" = success
+          ROSTER_RESULT: ${{ needs.capacity-matrix-source-roster.result }}
+        run: test "$RESULT" = success && test "$ROSTER_RESULT" = success
 
   capacity-proof:
     uses: ./.github/workflows/capacity-proof.yml
