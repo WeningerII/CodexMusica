@@ -232,9 +232,6 @@ svg:not(.mark) {
   background: transparent;
   color: inherit;
 }
-.filter-chip button:hover {
-  background: var(--cm-hover);
-}
 .filter-chip svg {
   width: 14px;
   height: 14px;
@@ -250,10 +247,6 @@ svg:not(.mark) {
   color: var(--cm-link);
   font-weight: 500;
   font-size: var(--cm-text-sm);
-}
-#clear-filters:hover,
-.panel-action:hover {
-  background: var(--cm-hover);
 }
 .pill {
   flex: none;
@@ -280,7 +273,6 @@ svg:not(.mark) {
   white-space: nowrap;
 }
 .tool-btn:hover {
-  background: var(--cm-hover);
   color: var(--cm-text);
   text-decoration: none;
 }
@@ -304,7 +296,6 @@ svg:not(.mark) {
   color: var(--cm-text-secondary);
 }
 .icon-btn:hover {
-  background: var(--cm-hover);
   color: var(--cm-text);
 }
 .link-btn {
@@ -512,9 +503,6 @@ svg:not(.mark) {
   background: transparent;
   color: var(--cm-text);
   text-align: left;
-}
-.rowbtn:hover {
-  background: var(--cm-hover);
 }
 .rowbtn[aria-current='true'],
 .rowbtn[aria-pressed='true'] {
@@ -756,9 +744,6 @@ svg:not(.mark) {
   background: transparent;
   color: var(--cm-text-secondary);
 }
-.route-chip button:hover {
-  background: var(--cm-hover);
-}
 .route-dot {
   flex: none;
   width: 10px;
@@ -808,9 +793,6 @@ svg:not(.mark) {
   color: var(--cm-text);
   font-size: var(--cm-text-sm);
   text-align: left;
-}
-.key-row:hover {
-  background: var(--cm-hover);
 }
 .key-row[aria-pressed='true'] {
   background: var(--cm-accent-soft);
@@ -883,10 +865,6 @@ svg:not(.mark) {
 }
 .zoombtn + .zoombtn {
   border-top: 1px solid var(--cm-border-subtle);
-}
-.zoombtn:hover,
-.map-btn:hover {
-  background: var(--cm-hover);
 }
 .map-btn {
   min-height: var(--cm-touch);

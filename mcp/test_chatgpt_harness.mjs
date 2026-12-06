@@ -11,6 +11,39 @@ import { join } from 'node:path';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { stated } from './statement_fixture.mjs';
+import { drawBatch } from './corpus_lines.mjs';
+
+// Every line and word sent as song text is drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests). Short
+// readable lines whose last words have an end key, so the edit draft is read
+// and held to its declared rhyme; two drawn end words for the screen; twelve
+// drawn lines for the revise the creation order refuses.
+const DRAWN = drawBatch({
+  short: {
+    n: 4,
+    tag: 'chatgpt-harness/short',
+    words: '2-4',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+  long: {
+    n: 16,
+    tag: 'chatgpt-harness/long',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+});
+const SEED = `corpus draw seed ${DRAWN.short.seed}`;
+const SHORT = DRAWN.short.lines.map((d) => d.line);
+const LONG = DRAWN.long.lines.map((d) => d.line);
+const endWord = (line) =>
+  line
+    .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+    .at(-1)
+    .toLowerCase();
 
 function storeFor(t) {
   const directory = mkdtempSync(join(tmpdir(), 'chatgpt-mcp-'));
@@ -42,16 +75,16 @@ test('real lyric sweep, plan and screen receipts persist between operations', as
   assert(sessions.store.get(session_id).response.body.session.native.task.workflow.plan);
   sessions = new WorkflowSessions({ store: new JobStore(directory) });
   const screened = await run('lyric_screen', {
-    words: ['stove', 'coat'],
+    words: [endWord(LONG[0]), endWord(LONG[1])],
     relation: 'class:ASSONANCE',
   });
-  assert.equal(screened.exit_code, 0, JSON.stringify(screened));
+  assert.equal(screened.exit_code, 0, `${SEED}: ${JSON.stringify(screened)}`);
   const kept = sessions.store.get(session_id).response.body.session.native.task.workflow;
   assert.equal(kept.screen?.plan_sha256, kept.plan.sha256);
   sessions = new WorkflowSessions({ store: new JobStore(directory) });
   const q = sessions.submit(session_id, 'lyrics', 'lyric_revise', {
     seed,
-    draft: Array(12).fill('The kettle whistles by the stove'),
+    draft: LONG.slice(2, 14),
   });
   await sessions.wait(q.operation_id);
   assert.match(
@@ -75,11 +108,11 @@ test('real edit revision restores a question across reconnect and rejects change
   const initial = await run({
     scheme: 'AA',
     relation: 'type:rime riche',
-    draft: ['Copper cat', 'Azure dog'],
+    draft: SHORT.slice(0, 2),
     max_rounds: 1,
     backtrack: 0,
   });
-  assert.equal(verdictOf(initial).exit_code, 4);
+  assert.equal(verdictOf(initial).exit_code, 4, SEED);
   assert(!/run_[a-f0-9]{64}/.test(JSON.stringify(initial)));
   // The raw engine's footnote names run_id; the session's names what works here.
   assert.match(
@@ -88,12 +121,12 @@ test('real edit revision restores a question across reconnect and rejects change
   );
   sessions = new WorkflowSessions({ store: new JobStore(directory) });
   const changed = await run({
-    draft: ['Different song', 'Entirely replaced'],
-    answer: 'I hold you.',
+    draft: SHORT.slice(2, 4),
+    answer: LONG[14],
   });
   assert(changed.isError);
   assert.match(changed.content[0].text, /SESSION_CONTINUATION/);
-  const answered = await run({ answer: 'I left the basket underneath the oak' });
+  const answered = await run({ answer: LONG[15] });
   assert(!answered.isError, JSON.stringify(answered));
   assert(verdictOf(answered).folded, JSON.stringify(answered));
 });

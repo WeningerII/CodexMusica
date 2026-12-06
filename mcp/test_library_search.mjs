@@ -15,6 +15,24 @@ import { test } from 'node:test';
 import express from 'express';
 import { LibrarySearch, searchText, SEARCH_LIMIT } from './library_search.js';
 import { libraryPublicRouter, redactLibraryUrl } from './library_routes.js';
+import { drawLines } from './corpus_lines.mjs';
+
+// The song word these fixtures search for is drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests): the
+// first drawn last word of three to eight lower-case letters that is part of
+// none of the fixed words set beside it, so a search finds it only where a
+// test put it. The fixed words carry no imagery: `the`, `again`, `song`,
+// `and more`, the stock contributor, the query the log must not record
+// (`secret`), and the folded words the folding checks are about.
+const BESIDE = ['the', 'again', 'song', 'secret', 'and', 'more', 'anon', 'hafez', 'strasse'];
+const WORD_DRAW = drawLines({ n: 40, tag: 'library-search/word', letters: true });
+const DRAWN_WORDS = WORD_DRAW.lines.map((d) => d.last_word);
+const WORD = DRAWN_WORDS.find((w) => /^[a-z]{3,8}$/.test(w) && !BESIDE.some((b) => b.includes(w)));
+assert.ok(WORD, `a drawn word to search for (corpus draw seed ${WORD_DRAW.seed})`);
+console.log(
+  `library-search word: ${WORD}; passed over ${DRAWN_WORDS.indexOf(WORD)} drawn words ` +
+    `(corpus draw seed ${WORD_DRAW.seed})`
+);
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const harness = path.join(here, '..', 'lyric-harness');
@@ -137,16 +155,17 @@ test('contributor order puts the empty contributor first, then title, then id', 
 });
 
 test('instr: first match, 1-based in code points, projected onto the right line', (t) => {
-  const { store } = build(t, [item('u1', {}, 'ḤĀFEẒ sea\nthe sea again')]);
-  const body = store.search(q({ q: 'sea' }));
+  const { store } = build(t, [item('u1', {}, `ḤĀFEẒ ${WORD}\nthe ${WORD} again`)]);
+  const body = store.search(q({ q: WORD }));
   assert.equal(body.total, 1);
   const hit = body.items[0].search_hit;
-  assert.deepEqual(hit.normalized_cp_range, [6, 9]); // after 5 non-ASCII code points and a space
+  // After the name's 5 code points and a space.
+  assert.deepEqual(hit.normalized_cp_range, [6, 6 + WORD.length]);
   assert.equal(hit.line_id, 'line_u1_0');
   assert.equal(hit.row_offset, 0);
   assert.equal(hit.precision, 'exact');
-  assert.deepEqual(hit.source_ranges[0].codepoint_range, [6, 9]);
-  assert.equal(body.items[0].snippet, 'ḤĀFEẒ sea');
+  assert.deepEqual(hit.source_ranges[0].codepoint_range, [6, 6 + WORD.length]);
+  assert.equal(body.items[0].snippet, `ḤĀFEẒ ${WORD}`);
 });
 
 test('a match never spans two units, and empty bodies never claim one', (t) => {
@@ -184,8 +203,8 @@ test('filters: equality, "all", collection membership and work', (t) => {
 });
 
 test('held units: metadata and an empty snippet, never a hit projection', (t) => {
-  const { store } = build(t, [item('u1', { availability: 'held', title_search: 'sea' })]);
-  const body = store.search(q({ q: 'sea' }));
+  const { store } = build(t, [item('u1', { availability: 'held', title_search: WORD })]);
+  const body = store.search(q({ q: WORD }));
   assert.equal(body.items[0].snippet, '');
   assert.equal(body.items[0].search_hit, null);
   assert.equal(store.metadataById('u1').availability, 'held');
@@ -274,7 +293,7 @@ test('header readings: logical chunks are joined and projection reads only what 
 });
 
 test('searchText folds as the Worker did: NFC, casefold table, whitespace collapse', () => {
-  assert.equal(searchText('  The SEA\n\tSTRASSE '), 'the sea strasse');
+  assert.equal(searchText(`  The\u00a0 ${WORD.toUpperCase()}\n\tSTRASSE `), `the ${WORD} strasse`);
   assert.equal(searchText('Straße'), 'strasse');
   assert.equal(searchText('é'), 'é');
 });
@@ -296,7 +315,7 @@ async function serve(t, router) {
 }
 
 test('routes: health, cacheable search and metadata, refusals', async (t) => {
-  const { store } = build(t, [item('u1', { title_search: 'sea song' }, 'the sea')]);
+  const { store } = build(t, [item('u1', { title_search: `${WORD} song` }, `the ${WORD}`)]);
   const get = await serve(t, libraryPublicRouter({ search: store }));
   const health = await (await get('/health')).json();
   assert.equal(health.contract, 1);
@@ -309,12 +328,15 @@ test('routes: health, cacheable search and metadata, refusals', async (t) => {
     pronunciation_numbering: ['v1', 'v1+voices', 'v2', 'v2+voices'],
   });
 
-  const res = await get('/search?q=sea');
+  const res = await get(`/search?q=${WORD}`);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'public, max-age=300');
   const etag = res.headers.get('etag');
   assert.equal((await res.json()).total, 1);
-  assert.equal((await get('/search?q=sea', { headers: { 'If-None-Match': etag } })).status, 304);
+  assert.equal(
+    (await get(`/search?q=${WORD}`, { headers: { 'If-None-Match': etag } })).status,
+    304
+  );
 
   const bad = await get('/search?limit=0');
   assert.equal(bad.status, 400);
@@ -348,7 +370,7 @@ test('the request log never records search terms', async (t) => {
   assert.equal(redactLibraryUrl('/mcp?x=1'), '/mcp?x=1');
   // Every spelling Express routes to search, through a real app logging the
   // way server_http.js does: each answers 200 and none logs its query.
-  const { store } = build(t, [item('u1', { title_search: 'sea song' }, 'the secret sea')]);
+  const { store } = build(t, [item('u1', { title_search: `${WORD} song` }, `the secret ${WORD}`)]);
   const app = express();
   const logged = [];
   app.use((req, _res, next) => (logged.push(redactLibraryUrl(req.originalUrl)), next()));
@@ -471,7 +493,7 @@ async function spawnServer(t, env) {
 }
 
 test('server_http loads a configured search store on first use, not at startup', async (t) => {
-  const { dir } = build(t, [item('u1', {}, 'love and more')]);
+  const { dir } = build(t, [item('u1', {}, `${WORD} and more`)]);
   const server = await spawnServer(t, { LIBRARY_SEARCH_DIR: dir });
   assert.deepEqual(await server.library(), { state: 'not_loaded', failures: [], corpus: 'absent' });
   assert.deepEqual(
@@ -479,7 +501,7 @@ test('server_http loads a configured search store on first use, not at startup',
     { state: 'not_loaded', failures: [], corpus: 'absent' },
     'twice'
   );
-  const res = await fetch(`${server.base}/library/v1/search?q=love`);
+  const res = await fetch(`${server.base}/library/v1/search?q=${WORD}`);
   assert.equal(res.status, 200);
   assert.deepEqual(ids(await res.json()), ['u1']);
   assert.deepEqual(await server.library(), { state: 'ready', failures: [], corpus: 'absent' });
@@ -490,7 +512,7 @@ test('an unusable store is reported failed, by name, and its routes answer 503',
   const server = await spawnServer(t, { LIBRARY_SEARCH_DIR: missing });
   assert.deepEqual(await server.library(), { state: 'not_loaded', failures: [], corpus: 'absent' });
   assert.doesNotMatch(server.log(), /search store is unusable/, 'nothing loaded at startup');
-  const res = await fetch(`${server.base}/library/v1/search?q=love`);
+  const res = await fetch(`${server.base}/library/v1/search?q=${WORD}`);
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error.code, 'LIBRARY_UNAVAILABLE');
   assert.deepEqual(await server.library(), {
@@ -504,7 +526,7 @@ test('an unusable store is reported failed, by name, and its routes answer 503',
 
 test('with no Library store configured the state is absent after first use', async (t) => {
   const server = await spawnServer(t, {});
-  assert.equal((await fetch(`${server.base}/library/v1/search?q=love`)).status, 503);
+  assert.equal((await fetch(`${server.base}/library/v1/search?q=${WORD}`)).status, 503);
   assert.deepEqual(await server.library(), { state: 'absent', failures: [], corpus: 'absent' });
 });
 
@@ -575,7 +597,7 @@ test('a corpus package that fails its hash marks the Library failed, by name', a
 });
 
 test('public health observes unloaded stores and concurrent first searches return complete data', async (t) => {
-  const { dir } = build(t, [item('u1', {}, 'love and more')]);
+  const { dir } = build(t, [item('u1', {}, `${WORD} and more`)]);
   const server = await spawnServer(t, { LIBRARY_SEARCH_DIR: dir });
   for (let i = 0; i < 2; i++) {
     const health = await (await fetch(`${server.base}/library/v1/health`)).json();
@@ -585,7 +607,7 @@ test('public health observes unloaded stores and concurrent first searches retur
     assert.equal(health.snapshot_id, null);
   }
   const responses = await Promise.all(
-    [1, 2].map(() => fetch(`${server.base}/library/v1/search?q=love`))
+    [1, 2].map(() => fetch(`${server.base}/library/v1/search?q=${WORD}`))
   );
   for (const response of responses) {
     assert.equal(response.status, 200);
@@ -594,17 +616,17 @@ test('public health observes unloaded stores and concurrent first searches retur
 });
 
 test('a failed first load can recover on explicit retry after the store is repaired', async (t) => {
-  const { dir } = build(t, [item('u1', {}, 'love and more')]);
+  const { dir } = build(t, [item('u1', {}, `${WORD} and more`)]);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'library-retry-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const missing = path.join(root, 'store');
   const server = await spawnServer(t, { LIBRARY_SEARCH_DIR: missing });
-  assert.equal((await fetch(`${server.base}/library/v1/search?q=love`)).status, 503);
+  assert.equal((await fetch(`${server.base}/library/v1/search?q=${WORD}`)).status, 503);
   fs.cpSync(dir, missing, { recursive: true });
   await fetch(`${server.base}/library/v1/health`);
   assert.equal((await server.library()).state, 'failed');
   const responses = await Promise.all(
-    [1, 2].map(() => fetch(`${server.base}/library/v1/search?q=love`))
+    [1, 2].map(() => fetch(`${server.base}/library/v1/search?q=${WORD}`))
   );
   for (const response of responses) {
     assert.equal(response.status, 200);
