@@ -22,38 +22,38 @@
   "partial": {
     "version": 1,
     "input_draft": [
-      "If there 's a sough o' pzffc",
-      "He was the father of the wzgxc",
-      "Ye hungry and perishing souls, draw prjdn",
-      "Well tried through many a varying cvffx"
+      "Crooning ancient pzffc",
+      "Oh, for an hour as the day wzgxc",
+      "He ran, and he never was caught prjdn",
+      "Our monarch rules there, and forbids us to cvffx"
     ],
-    "journal_id": "cd470053df6b47bcb4a7359c0bcb4ac8",
-    "input_fingerprint": "247224d24d74",
+    "journal_id": "acd3466a0f9f43fc9497ceb87a4c0b0e",
+    "input_fingerprint": "7051c9871585",
     "config_key": "nested-cfg",
     "proposer": "fake",
     "accepted_lines": [
-      "If there 's a sough o' cholera",
-      "He was the father of the fatherless:",
-      "Ye hungry and perishing souls, draw near;",
-      "Well tried through many a varying cvffx"
+      "Crooning ancient ballads,",
+      "Oh, for an hour as the day advances,",
+      "He ran, and he never was caught alive,",
+      "Our monarch rules there, and forbids us to cvffx"
     ],
     "round": 1,
     "status": "accepted",
     "proposals": [
       {
         "kind": "propose",
-        "question_sha256": "87b4761fdf2392b822e979da3de296fd872819e47b547e9736e23e07052a527c",
-        "answer": "If there 's a sough o' cholera"
+        "question_sha256": "0ee3ae15cdb87d925b007ea7dd3df04de03da5d441c871cbf26ab54f53a7ca05",
+        "answer": "Crooning ancient ballads,"
       },
       {
         "kind": "propose",
-        "question_sha256": "d5d06cc26bcb9c3c6275809eb3ddb7d5d85991a576806f34ac85b14b4fc0ee62",
-        "answer": "He was the father of the fatherless:"
+        "question_sha256": "55fa069f00a12ae7727b5d0f1cbc1743c3e8b4a4d095ef8189cd970fb97c9c68",
+        "answer": "Oh, for an hour as the day advances,"
       },
       {
         "kind": "propose",
-        "question_sha256": "2311fa1c01491807f4dee26f279636ed35410becba8682a75762024d226c61cb",
-        "answer": "Ye hungry and perishing souls, draw near;"
+        "question_sha256": "30e4287ebdee70b0eb8cb8b491bd73ea20b813843011661bf9c1cb936ca5b043",
+        "answer": "He ran, and he never was caught alive,"
       }
     ],
     "answered": {
@@ -62,25 +62,25 @@
           "line": 1,
           "attempt": 0,
           "round": 1,
-          "draft": "247224d24d74",
+          "draft": "7051c9871585",
           "batch": null,
-          "text": "If there 's a sough o' cholera"
+          "text": "Crooning ancient ballads,"
         },
         {
           "line": 2,
           "attempt": 0,
           "round": 1,
-          "draft": "4bf9a30060db",
+          "draft": "741c76b6c9c9",
           "batch": null,
-          "text": "He was the father of the fatherless:"
+          "text": "Oh, for an hour as the day advances,"
         },
         {
           "line": 3,
           "attempt": 0,
           "round": 1,
-          "draft": "922706257e54",
+          "draft": "015d382e0748",
           "batch": null,
-          "text": "Ye hungry and perishing souls, draw near;"
+          "text": "He ran, and he never was caught alive,"
         }
       ],
       "propose_group": [],
@@ -91,7 +91,7 @@
       {
         "kind": "propose",
         "proposal_index": 0,
-        "question_sha256": "87b4761fdf2392b822e979da3de296fd872819e47b547e9736e23e07052a527c",
+        "question_sha256": "0ee3ae15cdb87d925b007ea7dd3df04de03da5d441c871cbf26ab54f53a7ca05",
         "round": 1,
         "attempt": 0,
         "members": [1],
@@ -100,23 +100,23 @@
         "reasons": [
           "fixed 4, introduced 0, disclosing 2 new note(s) [(1, 'SCHEME_UNREADABLE'), (2, 'SCHEME_UNREADABLE')], changed only [1]"
         ],
-        "before_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-        "after_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8",
-        "outcome_id": "33526064cdac34029766368a62abd4a58a45247df6de47f1fba460afd9b08535",
-        "applied_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8"
+        "before_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+        "after_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c",
+        "outcome_id": "d0964658a049ecb3c7ef798174924f6f7b9dcb401af79d8e86d0d6506b9b534a",
+        "applied_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c"
       }
     ],
     "resume_proof": {
       "version": 1,
-      "journal_id": "cd470053df6b47bcb4a7359c0bcb4ac8",
+      "journal_id": "acd3466a0f9f43fc9497ceb87a4c0b0e",
       "checkpoint_loaded": true,
-      "input_checkpoint_sha256": "a49b6db2a28604c85203b4f010f6b570143dfabb735fc600947a1c70959eff95",
-      "input_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-      "accepted_draft_sha256_at_start": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0",
+      "input_checkpoint_sha256": "04a1df060bab9e8b131245e07b53f19f1b27903316510356aae46f8dfcf43f31",
+      "input_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+      "accepted_draft_sha256_at_start": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769",
       "applied_outcome_ids_at_start": [
-        "33526064cdac34029766368a62abd4a58a45247df6de47f1fba460afd9b08535",
-        "4f65f5bb42e7f6b87fd443aa407141db8ebb190919720a3485cd6703c1ac960e",
-        "945a4fc375aa6bcb9335fa07fcfdf4fbd8be0abb10e795426265436f75e41b42"
+        "6a2835cc7a9bbc5065768dcca4b5a451bfa2a584dc687a0d1badcde7caaab8fa",
+        "b8f2d6c91600bda970fa2900ebbc181c53faea220435e40df46eef42a9f27535",
+        "d0964658a049ecb3c7ef798174924f6f7b9dcb401af79d8e86d0d6506b9b534a"
       ],
       "completed_proposals_at_start": 3,
       "completed_proposals_replayed": 1,
@@ -128,38 +128,38 @@
   "original": {
     "version": 1,
     "input_draft": [
-      "If there 's a sough o' pzffc",
-      "He was the father of the wzgxc",
-      "Ye hungry and perishing souls, draw prjdn",
-      "Well tried through many a varying cvffx"
+      "Crooning ancient pzffc",
+      "Oh, for an hour as the day wzgxc",
+      "He ran, and he never was caught prjdn",
+      "Our monarch rules there, and forbids us to cvffx"
     ],
-    "journal_id": "cd470053df6b47bcb4a7359c0bcb4ac8",
-    "input_fingerprint": "247224d24d74",
+    "journal_id": "acd3466a0f9f43fc9497ceb87a4c0b0e",
+    "input_fingerprint": "7051c9871585",
     "config_key": "nested-cfg",
     "proposer": "fake",
     "accepted_lines": [
-      "If there 's a sough o' cholera",
-      "He was the father of the fatherless:",
-      "Ye hungry and perishing souls, draw near;",
-      "Well tried through many a varying cvffx"
+      "Crooning ancient ballads,",
+      "Oh, for an hour as the day advances,",
+      "He ran, and he never was caught alive,",
+      "Our monarch rules there, and forbids us to cvffx"
     ],
     "round": 1,
     "status": "accepted",
     "proposals": [
       {
         "kind": "propose",
-        "question_sha256": "87b4761fdf2392b822e979da3de296fd872819e47b547e9736e23e07052a527c",
-        "answer": "If there 's a sough o' cholera"
+        "question_sha256": "0ee3ae15cdb87d925b007ea7dd3df04de03da5d441c871cbf26ab54f53a7ca05",
+        "answer": "Crooning ancient ballads,"
       },
       {
         "kind": "propose",
-        "question_sha256": "d5d06cc26bcb9c3c6275809eb3ddb7d5d85991a576806f34ac85b14b4fc0ee62",
-        "answer": "He was the father of the fatherless:"
+        "question_sha256": "55fa069f00a12ae7727b5d0f1cbc1743c3e8b4a4d095ef8189cd970fb97c9c68",
+        "answer": "Oh, for an hour as the day advances,"
       },
       {
         "kind": "propose",
-        "question_sha256": "2311fa1c01491807f4dee26f279636ed35410becba8682a75762024d226c61cb",
-        "answer": "Ye hungry and perishing souls, draw near;"
+        "question_sha256": "30e4287ebdee70b0eb8cb8b491bd73ea20b813843011661bf9c1cb936ca5b043",
+        "answer": "He ran, and he never was caught alive,"
       }
     ],
     "answered": {
@@ -168,25 +168,25 @@
           "line": 1,
           "attempt": 0,
           "round": 1,
-          "draft": "247224d24d74",
+          "draft": "7051c9871585",
           "batch": null,
-          "text": "If there 's a sough o' cholera"
+          "text": "Crooning ancient ballads,"
         },
         {
           "line": 2,
           "attempt": 0,
           "round": 1,
-          "draft": "4bf9a30060db",
+          "draft": "741c76b6c9c9",
           "batch": null,
-          "text": "He was the father of the fatherless:"
+          "text": "Oh, for an hour as the day advances,"
         },
         {
           "line": 3,
           "attempt": 0,
           "round": 1,
-          "draft": "922706257e54",
+          "draft": "015d382e0748",
           "batch": null,
-          "text": "Ye hungry and perishing souls, draw near;"
+          "text": "He ran, and he never was caught alive,"
         }
       ],
       "propose_group": [],
@@ -197,7 +197,7 @@
       {
         "kind": "propose",
         "proposal_index": 0,
-        "question_sha256": "87b4761fdf2392b822e979da3de296fd872819e47b547e9736e23e07052a527c",
+        "question_sha256": "0ee3ae15cdb87d925b007ea7dd3df04de03da5d441c871cbf26ab54f53a7ca05",
         "round": 1,
         "attempt": 0,
         "members": [1],
@@ -206,30 +206,30 @@
         "reasons": [
           "fixed 4, introduced 0, disclosing 2 new note(s) [(1, 'SCHEME_UNREADABLE'), (2, 'SCHEME_UNREADABLE')], changed only [1]"
         ],
-        "before_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-        "after_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8",
-        "outcome_id": "33526064cdac34029766368a62abd4a58a45247df6de47f1fba460afd9b08535",
-        "applied_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8"
+        "before_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+        "after_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c",
+        "outcome_id": "d0964658a049ecb3c7ef798174924f6f7b9dcb401af79d8e86d0d6506b9b534a",
+        "applied_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c"
       },
       {
         "kind": "propose",
         "proposal_index": 1,
-        "question_sha256": "d5d06cc26bcb9c3c6275809eb3ddb7d5d85991a576806f34ac85b14b4fc0ee62",
+        "question_sha256": "55fa069f00a12ae7727b5d0f1cbc1743c3e8b4a4d095ef8189cd970fb97c9c68",
         "round": 1,
         "attempt": 0,
         "members": [2],
         "accepted": true,
         "applied": true,
         "reasons": ["fixed 4, introduced 0, changed only [2]"],
-        "before_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8",
-        "after_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca",
-        "outcome_id": "945a4fc375aa6bcb9335fa07fcfdf4fbd8be0abb10e795426265436f75e41b42",
-        "applied_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca"
+        "before_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c",
+        "after_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374",
+        "outcome_id": "b8f2d6c91600bda970fa2900ebbc181c53faea220435e40df46eef42a9f27535",
+        "applied_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374"
       },
       {
         "kind": "propose",
         "proposal_index": 2,
-        "question_sha256": "2311fa1c01491807f4dee26f279636ed35410becba8682a75762024d226c61cb",
+        "question_sha256": "30e4287ebdee70b0eb8cb8b491bd73ea20b813843011661bf9c1cb936ca5b043",
         "round": 1,
         "attempt": 0,
         "members": [3],
@@ -238,19 +238,19 @@
         "reasons": [
           "fixed 4, introduced 0, disclosing 2 new note(s) [(3, 'SCHEME_UNREADABLE'), (4, 'SCHEME_UNREADABLE')], changed only [3]"
         ],
-        "before_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca",
-        "after_draft_sha256": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0",
-        "outcome_id": "4f65f5bb42e7f6b87fd443aa407141db8ebb190919720a3485cd6703c1ac960e",
-        "applied_draft_sha256": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0"
+        "before_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374",
+        "after_draft_sha256": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769",
+        "outcome_id": "6a2835cc7a9bbc5065768dcca4b5a451bfa2a584dc687a0d1badcde7caaab8fa",
+        "applied_draft_sha256": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769"
       }
     ],
     "resume_proof": {
       "version": 1,
-      "journal_id": "cd470053df6b47bcb4a7359c0bcb4ac8",
+      "journal_id": "acd3466a0f9f43fc9497ceb87a4c0b0e",
       "checkpoint_loaded": false,
       "input_checkpoint_sha256": null,
-      "input_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-      "accepted_draft_sha256_at_start": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
+      "input_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+      "accepted_draft_sha256_at_start": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
       "applied_outcome_ids_at_start": [],
       "completed_proposals_at_start": 0,
       "completed_proposals_replayed": 0,
@@ -264,7 +264,7 @@
       {
         "kind": "propose",
         "proposal_index": 0,
-        "question_sha256": "87b4761fdf2392b822e979da3de296fd872819e47b547e9736e23e07052a527c",
+        "question_sha256": "0ee3ae15cdb87d925b007ea7dd3df04de03da5d441c871cbf26ab54f53a7ca05",
         "round": 1,
         "attempt": 0,
         "members": [1],
@@ -273,30 +273,30 @@
         "reasons": [
           "fixed 4, introduced 0, disclosing 2 new note(s) [(1, 'SCHEME_UNREADABLE'), (2, 'SCHEME_UNREADABLE')], changed only [1]"
         ],
-        "before_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-        "after_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8",
-        "outcome_id": "33526064cdac34029766368a62abd4a58a45247df6de47f1fba460afd9b08535",
-        "applied_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8"
+        "before_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+        "after_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c",
+        "outcome_id": "d0964658a049ecb3c7ef798174924f6f7b9dcb401af79d8e86d0d6506b9b534a",
+        "applied_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c"
       },
       {
         "kind": "propose",
         "proposal_index": 1,
-        "question_sha256": "d5d06cc26bcb9c3c6275809eb3ddb7d5d85991a576806f34ac85b14b4fc0ee62",
+        "question_sha256": "55fa069f00a12ae7727b5d0f1cbc1743c3e8b4a4d095ef8189cd970fb97c9c68",
         "round": 1,
         "attempt": 0,
         "members": [2],
         "accepted": true,
         "applied": true,
         "reasons": ["fixed 4, introduced 0, changed only [2]"],
-        "before_draft_sha256": "d148acd46d90dea1b5b0180ca8805575edfea415a5575058394698ba638c57f8",
-        "after_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca",
-        "outcome_id": "945a4fc375aa6bcb9335fa07fcfdf4fbd8be0abb10e795426265436f75e41b42",
-        "applied_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca"
+        "before_draft_sha256": "f0c89b6a872c14328c5ae4da861cbbe559e698c7bbcc4dc2e19441fc1214873c",
+        "after_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374",
+        "outcome_id": "b8f2d6c91600bda970fa2900ebbc181c53faea220435e40df46eef42a9f27535",
+        "applied_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374"
       },
       {
         "kind": "propose",
         "proposal_index": 2,
-        "question_sha256": "2311fa1c01491807f4dee26f279636ed35410becba8682a75762024d226c61cb",
+        "question_sha256": "30e4287ebdee70b0eb8cb8b491bd73ea20b813843011661bf9c1cb936ca5b043",
         "round": 1,
         "attempt": 0,
         "members": [3],
@@ -305,36 +305,36 @@
         "reasons": [
           "fixed 4, introduced 0, disclosing 2 new note(s) [(3, 'SCHEME_UNREADABLE'), (4, 'SCHEME_UNREADABLE')], changed only [3]"
         ],
-        "before_draft_sha256": "41fa3b28084853d9b60443c79ddec30ae749552d83c48654b6a859c5695cbcca",
-        "after_draft_sha256": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0",
-        "outcome_id": "4f65f5bb42e7f6b87fd443aa407141db8ebb190919720a3485cd6703c1ac960e",
-        "applied_draft_sha256": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0"
+        "before_draft_sha256": "db808f895bead17c9002b1f18ea78fd3ae57d0559c439d4fadf1a61ae1e33374",
+        "after_draft_sha256": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769",
+        "outcome_id": "6a2835cc7a9bbc5065768dcca4b5a451bfa2a584dc687a0d1badcde7caaab8fa",
+        "applied_draft_sha256": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769"
       },
       {
         "kind": "propose",
         "proposal_index": 3,
-        "question_sha256": "34a17bdec4adb735306014c9469f31d13655e3eb4ab6cb890e35e747713a84ac",
+        "question_sha256": "5aa1df62163db649dd39ae10334782d7d6025e0ed7b4d31b9109c048fab9d4fb",
         "round": 1,
         "attempt": 0,
         "members": [4],
         "accepted": true,
         "applied": true,
         "reasons": ["fixed 4, introduced 0, changed only [4]"],
-        "before_draft_sha256": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0",
-        "after_draft_sha256": "077915e27f697cf1819fbdcec4bf8982d58998f56229571110c94331266d8b13",
-        "outcome_id": "e83a48c4f1c8732b013e1e59963ea74cdb106cc858747edc801180786d892b4a",
-        "applied_draft_sha256": "077915e27f697cf1819fbdcec4bf8982d58998f56229571110c94331266d8b13"
+        "before_draft_sha256": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769",
+        "after_draft_sha256": "323705018ba5351eb82fdd6d5e6c4ec4a815a0d5caa9a5872893610aefe84c09",
+        "outcome_id": "3d50fc11ddba6e1e632cc30808abc0610680115a03e475540c8509d6b06c5b58",
+        "applied_draft_sha256": "323705018ba5351eb82fdd6d5e6c4ec4a815a0d5caa9a5872893610aefe84c09"
       }
     ],
     "resume_proof": {
       "version": 1,
-      "journal_id": "cd470053df6b47bcb4a7359c0bcb4ac8",
+      "journal_id": "acd3466a0f9f43fc9497ceb87a4c0b0e",
       "checkpoint_loaded": true,
-      "input_checkpoint_sha256": "6fe524d3d6521eed4c4c29ad40d894380786a3a2490bb636d7d179a4b2e7581b",
-      "input_draft_sha256": "16b6de427116058923472c193a8cdcc0cac14026c46bd0936c8e75d9b488347e",
-      "accepted_draft_sha256_at_start": "8f28833ebe8539b4d62c372f560aff93fbe45a007008f0e59406ba14a16546a0",
+      "input_checkpoint_sha256": "89bcc0b776e48ab8103043b629c22887ec8caef02509b8b808bfe965d44b7eaa",
+      "input_draft_sha256": "1dba0c26375799021739f9af5a828ff2eb3bfb9fb5cdcee763aef7c74fbe9cfb",
+      "accepted_draft_sha256_at_start": "670dfb4b2cf0578003c0a86c8832d7c680b7a12c033521163f29164c4d144769",
       "applied_outcome_ids_at_start": [
-        "33526064cdac34029766368a62abd4a58a45247df6de47f1fba460afd9b08535"
+        "d0964658a049ecb3c7ef798174924f6f7b9dcb401af79d8e86d0d6506b9b534a"
       ],
       "completed_proposals_at_start": 3,
       "completed_proposals_replayed": 3,
@@ -345,9 +345,9 @@
     "stale_answers": 0
   },
   "final_lines": [
-    "If there 's a sough o' cholera",
-    "He was the father of the fatherless:",
-    "Ye hungry and perishing souls, draw near;",
-    "Well tried through many a varying year,"
+    "Crooning ancient ballads,",
+    "Oh, for an hour as the day advances,",
+    "He ran, and he never was caught alive,",
+    "Our monarch rules there, and forbids us to fight."
   ]
 }
