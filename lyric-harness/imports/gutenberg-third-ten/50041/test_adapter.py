@@ -13,6 +13,16 @@ adapter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adapter)
 ROWS = json.loads((HERE/'candidates.json').read_text())
 BY = {r['id']:r for r in ROWS}
+# Song text this file checks is CITED, not quoted: it is read from the byte-pinned
+# source witness by html line number at test time (1-based, source.html.gz).
+SOURCE_LINES = gzip.decompress((HERE/'source.html.gz').read_bytes()).decode('utf-8-sig').split('\n')
+
+
+def src_line(number):
+    """The cleaned text of one source html line, as the adapter reads it."""
+    out = adapter.clean(SOURCE_LINES[number - 1])
+    assert out, f'source line {number} is empty'
+    return out
 
 
 class SourceBoundaryTests(unittest.TestCase):
@@ -43,23 +53,29 @@ class SourceBoundaryTests(unittest.TestCase):
         self.assertEqual({r['id'] for r in ROWS if r['disposition']=='excluded'}, {'58', '67'})
 
     def test_first_last_boundaries(self):
-        self.assertEqual(BY['1']['text'].splitlines()[0], 'One year ago were we sixteen,')
-        self.assertEqual(BY['71']['text'].splitlines()[-1], 'And never touch the filthy stuff again!')
+        self.assertEqual(BY['1']['text'].splitlines()[0], src_line(550))
+        self.assertEqual(BY['71']['text'].splitlines()[-1], src_line(3905))
         self.assertTrue(all(row['verse_line_count'] >= 8 for row in ROWS))
 
     def test_whole_final_stanzas(self):
-        self.assertIn('How your heart is thumping', BY['38']['text'])
-        self.assertIn('Don’t you wish EACH DAY was only Sunday night?', BY['38']['text'])
+        self.assertIn(src_line(2408), BY['38']['text'].splitlines())
+        self.assertIn(src_line(2435), BY['38']['text'].splitlines())
 
 class StageDirectionTests(unittest.TestCase):
     def test_wilderness_stage_directions_excluded(self):
         text = BY['17']['text']
-        self.assertNotIn('Symphony', text)
-        self.assertNotIn('Solo—', text)
-        self.assertNotIn('Music—', text)
-        self.assertNotIn('Dance & Chorus—', text)
-        self.assertIn('Oh, ain’t I glad, etc.', text)
-        self.assertIn('Ahaa—Ahaa—Ahaa—Ahaa.', text)
+        lines = text.splitlines()
+        # Source lines 1390 (Music), 1398.. (Solo), 1412 (Symphony) and 1422.. (Dance & Chorus)
+        # are staging, printed in the witness but not sung.
+        self.assertNotIn(src_line(1390), text)
+        for n in (1398, 1415, 1425, 1435, 1445, 1455):
+            self.assertNotIn(src_line(n), text)
+        self.assertNotIn(src_line(1412).strip('[].'), text)
+        for n in (1422, 1432, 1442, 1452):
+            label, sung = src_line(n).split('—', 1)
+            self.assertNotIn(label + '—', text)
+            self.assertIn(sung, lines)
+        self.assertIn(src_line(1395), lines)
 
 if __name__ == '__main__':
     unittest.main()

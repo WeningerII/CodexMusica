@@ -1,9 +1,27 @@
-"""Run with reconstructed source: python test_adapter.py /tmp/76941.txt."""
-import json,re,sys
+"""Run with reconstructed source: python test_adapter.py /tmp/76941.txt.
+
+With no argument the source is read from source.txt.gz beside this file.
+
+No song text is typed here. Every verse line, tune line and apparatus label the
+checks look for is read from the source by its 1-based line number (SRC_LINE),
+so the file holds numbers, not writing."""
+import gzip,json,re,sys,tempfile
 from pathlib import Path
 from adapter import parse
 root=Path(__file__).parent
-items=parse(sys.argv[1])
+if len(sys.argv)>1:source_path=sys.argv[1]
+else:
+  _tmp=tempfile.NamedTemporaryFile('w',suffix='.txt',delete=False,encoding='utf-8')
+  _tmp.write(gzip.decompress((root/'source.txt.gz').read_bytes()).decode('utf-8'));_tmp.close()
+  source_path=_tmp.name
+SOURCE_LINES=Path(source_path).read_text().splitlines()
+def src(n):
+  """The source's line n (1-based) as the adapter reads it: trimmed, italics marks removed."""
+  return SOURCE_LINES[n-1].strip().replace('_','')
+# Lines of the source this file cites (line number -> role).
+SRC_LINE=dict(blast=10822,neighbour=10798,sadest=10803,chorus=17110,hark=11060,
+  dorset=6483,captain=8330,both=13731,second=10437,by_h_s=9814,year=12627,prat=16105,air_landlady=17195,air_tars=18168)
+items=parse(source_path)
 assert items==json.loads((root/'candidates.json').read_text())
 assert len(items)==199
 assert len({x['id'] for x in items})==199
@@ -13,28 +31,27 @@ for x in items:
   assert not re.search(r'\[[^\]]*(?:missing|lost|fragment)[^\]]*\]',x['text'],re.I)
   assert not any(re.match(r'(?:To the [Tt]une|Tune[ ,—-]|Printed in )',l.strip()) for l in x['text'].splitlines())
 # Do not discard legitimate verse merely because it begins with By.
-assert 'By fatal chance of powder; by one blast' in items[73]['text']
-assert 'CHARLES SACKVILLE, Earl of Dorset' not in items[24]['text']
+assert src(SRC_LINE['blast']) in items[73]['text']
+# The byline names the author, then the year after its last comma; neither is verse.
+assert src(SRC_LINE['dorset']).rsplit(',',1)[0] not in items[24]['text']
 assert 'To the Tune' not in items[6]['text']
 print('76941: 199 contents verse units;191 eligible;8 whole-work exclusions;metadata stripped')
-assert '# APPARATUS: THE CAPTAIN’S ANSWER.' in items[42]['text']
-assert '# APPARATUS: BOTH.' in items[119]['text']
-assert '[CHORUS]\nThink of Jefferys the seaman’s hard fate.' in items[176]['text']
+assert '# APPARATUS: '+src(SRC_LINE['captain']) in items[42]['text']
+assert '# APPARATUS: '+src(SRC_LINE['both']) in items[119]['text']
+# The source prints "CHORUS. <words>"; the adapter makes the label its own line.
+assert '[CHORUS]\n'+re.sub(r'^CHORUS[.]\s*','',src(SRC_LINE['chorus'])) in items[176]['text']
 assert '[CHORUS]' in items[77]['text']
 for x in items:
  for line in x['text'].splitlines():
   assert not re.fullmatch(r'[. *·—–-]{3,}',line.strip())
   assert not re.match(r'(?i)^chorus[.:]?(?:\s|$)',line.strip())
-  assert line.strip() not in {'MAN.','MAID.','MOLLY.','BILLY.','TOM.','JACK.','BOTH.','CAPTAIN.','THE CAPTAIN’S ANSWER.','MESSENGER.','1ST WOMAN.','2ND WOMAN.'}
-assert '# APPARATUS: The Second Part.' in items[67]['text']
-assert '# APPARATUS: By Sir H. S.' in items[60]['text']
-assert '# APPARATUS: (? 1756)' in items[100]['text']
-assert '# APPARATUS: By J. PRAT.' in items[160]['text']
-assert '# APPARATUS: Air--The Landlady of France.' in items[178]['text']
-assert '# APPARATUS: Air--Tars of the ‘Blanche.’' in items[193]['text']
-assert 'What is it, neighbour? Pray, to me unfold.' in items[73]['text']
-assert 'The sadest news that ever mortal told.' in items[73]['text']
-assert 'Then hark, etc.' in items[77]['text']
+  # A speaker label is a short all-capitals line ending in a full stop; none may stand as a verse row.
+  assert not re.fullmatch(r"[0-9A-Z’' ]+[.]",line.strip()),line
+for role,k in (('second',67),('by_h_s',60),('year',100),('prat',160),('air_landlady',178),('air_tars',193)):
+  assert '# APPARATUS: '+src(SRC_LINE[role]) in items[k]['text'],role
+for role in ('neighbour','sadest'):
+  assert src(SRC_LINE[role]) in items[73]['text'],role
+assert src(SRC_LINE['hark']) in items[77]['text']
 
 # Verify actual staged text through the existing reader; no shared-reader changes.
 import importlib.util,tempfile
