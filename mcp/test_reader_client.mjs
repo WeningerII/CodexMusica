@@ -17,6 +17,11 @@ import {
 import { createPythonBridge } from './python_bridge.js';
 import { canonicalReaderQuery, canonicalReaderSigningInput } from './reader_protocol.js';
 import { createReaderRouter, signReaderRequest } from './reader_routes.js';
+import cutLinesHelper from '../scripts/_drawn_cut_lines.js';
+import drawnLinesHelper from '../scripts/_drawn_lines.js';
+
+const { cutLines } = cutLinesHelper;
+const { drawnLines } = drawnLinesHelper;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const secret = 'test-reader-private-secret-32bytes-only';
@@ -385,10 +390,18 @@ test('the create path verifies a large reading off the event loop, with the same
   const directory = await mkdtemp(path.join(tmpdir(), 'reader-large-catalog-'));
   try {
     await mkdir(path.join(directory, 'readings'));
-    // About 30 MB of lines, as Kalevala's canonical reading is.
+    // About 30 MB of lines, as Kalevala's canonical reading is. Each row ends
+    // on the same drawn line of 36 to 45 characters, the length of the typed
+    // words it replaced, so the reading keeps its size.
+    const drawn = drawnLines({ tag: 'reader-client/long-reading', n: 60, maxChars: 45 });
+    const filler = drawn.lines.find((line) => line.length >= 36);
+    assert.ok(
+      filler,
+      `a drawn line of 36 to 45 characters (corpus draw seed ${drawn.seed}, tag reader-client/long-reading)`
+    );
     const lines = Array.from({ length: 200_000 }, (_, i) => ({
       kind: 'lyric',
-      text: `Line ${i} of a long reading, mieleni minun tekevi, aivoni ajattelevi`,
+      text: `Line ${i} of a long reading, ${filler}`,
       row: i,
       ranges: [i, i + 64],
     }));
@@ -613,11 +626,14 @@ test('successful bounded leases requeue automatically until the whole traversal 
 // declaration set does (src/library/analysis.js savedInterpretation).
 test('a job queued across the word-cut release is refused, never run, never rewritten', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'reader-cut-'));
-  const line = 'Oh--oh, oh my love';
+  // `Up--up, up c d`, every word drawn (scripts/_drawn_cut_lines.js): the
+  // standalone `up` is token 2 under the earlier cut and token 3 under the
+  // current one.
+  const { OH: line, up } = cutLines('reader-client/cut-lines');
   const choice = (token) => ({
     line,
     token,
-    word: 'oh',
+    word: up,
     phones: ['AA1'],
     basis: 'declared',
     source: 'the singer',

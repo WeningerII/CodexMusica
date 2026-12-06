@@ -24,7 +24,10 @@ if (
   );
   process.exitCode = 2;
 } else {
-  const deadline = performance.now() + 300_000;
+  // 7.5 minutes; the workflow step's own limit is 8, so this budget, with
+  // its message, ends a slow gate first. ~~300_000~~ (five minutes) until the
+  // state test drew its lines (see the harness run below).
+  const deadline = performance.now() + 450_000;
   const suffix = randomBytes(8).toString('hex');
   const volume = `lyrics-image-${suffix}`;
   const containers = [];
@@ -35,9 +38,7 @@ if (
     new Promise((resolve, reject) => {
       const remaining = cleanup ? timeoutMs : Math.min(timeoutMs, deadline - performance.now());
       if (remaining <= 0)
-        return reject(
-          new Error('Production image gate exceeded its five-minute execution budget.')
-        );
+        return reject(new Error('Production image gate exceeded its 7.5-minute execution budget.'));
       const child = spawn('docker', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
       const chunks = [];
       let bytes = 0,
@@ -96,10 +97,11 @@ if (
     }
     return args;
   };
-  const runTests = async (label, files, command, timeoutMs) => {
+  const runTests = async (label, files, command, timeoutMs, extra = []) => {
     const name = `lyrics-${label}-${suffix}`;
     containers.push(name);
     console.log(`Production image: ${label} (Node 22, network disabled, 2 GiB limit)`);
+    const started = performance.now();
     await docker(
       [
         'run',
@@ -107,6 +109,7 @@ if (
         name,
         ...isolation,
         ...(await mounts(files)),
+        ...extra,
         '--workdir=/app/mcp',
         '--entrypoint=node',
         imageId,
@@ -114,11 +117,14 @@ if (
       ],
       { timeoutMs }
     );
+    // Each run's wall, against its limit, so a limit can be set from the log.
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    console.log(`Production image: ${label} took ${seconds} s of ${timeoutMs / 1000} s`);
   };
 
   // Runs inside the actual service container. Only localhost is reachable.
   // The exec limit below is the readiness window, the 10 s status request and
-  // 5 s of process start-up and overhead; the five-minute budget still caps it.
+  // 5 s of process start-up and overhead; the 7.5-minute budget still caps it.
   const probeExecMs = READY_MS + 10_000 + 5_000;
   // Neither the signing key nor its hash is written to tool or CI output.
   const probe = `
@@ -165,11 +171,29 @@ if (
     imageId = await docker(['image', 'inspect', '--format={{.Id}}', image], { quiet: true });
     assert.match(imageId, /^sha256:[0-9a-f]{64}$/);
     // Use the immutable inspected ID throughout so a moved tag cannot mix builds.
+    // The state test draws its lines from the song collection (the owner's
+    // rule, 1 Dec 2026: no typed writing in tests). The image ships no corpus,
+    // and release_assets.py --check refuses one anywhere under
+    // /app/lyric-harness, so the checkout's songs are mounted read-only
+    // outside it and named to the drawing tool (mcp/corpus_lines.mjs).
+    // Choosing the drawn lines on the real engine costs time. In the image the
+    // run took 148.9 s (job 143438616852, PR #957's head), against 88 s for
+    // the typed version; the limit is more than twice that. ~~210_000~~ for
+    // the typed version. Each run prints its own time against its limit.
+    const songs = path.join(root, 'lyric-harness', 'corpus', 'song');
+    await access(songs);
+    if (songs.includes(','))
+      throw new Error('The checkout path cannot contain a comma for Docker bind mounts.');
     await runTests(
       'harness',
-      ['test_lyric_state.mjs'],
+      ['test_lyric_state.mjs', 'corpus_lines.mjs', 'rhyme_answer_fixture.mjs'],
       ['test_lyric_state.mjs', '--harness'],
-      210_000
+      330_000,
+      [
+        '--mount',
+        `type=bind,src=${songs},dst=/draw-songs,readonly`,
+        '--env=LYRIC_DRAW_SONGS=/draw-songs',
+      ]
     );
     await runTests(
       'persistence',

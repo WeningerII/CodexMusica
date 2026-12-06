@@ -190,6 +190,23 @@ jobs:
           echo "proof: $proof"
           [ "$rc" = 0 ] || exit "$rc"
           echo "image_id=$(docker image inspect --format='{{.Id}}' codex-lyrics-capacity)" >> "$GITHUB_OUTPUT"
+      # THE DRAFT IS DRAWN HERE, NOT IN THE IMAGE. Every cell grades a draft
+      # drawn by seed from the song collection (scripts/draw_capacity_filler.py;
+      # the owner's rule of 1 Dec 2026, no typed writing). The image ships no
+      # corpus -- quality/release_assets.py refuses one in a release, and the
+      # resident connector runs that check at startup -- so the draw runs on
+      # this runner from the checkout, reading the tested image's own
+      # cmudict.dict, and the container gets the drawn lines read-only. The
+      # receipt (seed, tag, the dictionary's sha256, every line passed over)
+      # is in this step's log and, summarised, in the shard's report.
+      - name: Draw this shard's draft from the song collection
+        env:
+          TESTED_IMAGE: ${{ steps.reused.outputs.image_id || steps.image.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network=none --entrypoint cat "$TESTED_IMAGE" /app/lyric-harness/cmudict.dict > lyric-harness/cmudict.dict
+          python3 scripts/draw_capacity_filler.py --out="$RUNNER_TEMP/capacity-filler"
+          cat "$RUNNER_TEMP/capacity-filler/filler.json"
       - name: Measure this shard's cells at the deployed envelope
         timeout-minutes: 40
         env:
@@ -204,8 +221,10 @@ jobs:
           docker run --rm --network=none --cpus=1 --memory=2g --memory-swap=2g --pids-limit=256 \
             --mount "type=bind,src=$GITHUB_WORKSPACE/scripts,dst=/app/scripts,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/capacity-evidence,dst=/evidence" \
+            --mount "type=bind,src=$RUNNER_TEMP/capacity-filler,dst=/filler,readonly" \
             --workdir=/app --entrypoint=python3 "$TESTED_IMAGE" \
             /app/scripts/check_lyrics_capacity.py --cells="$CELLS" --library-mode="$LIBRARY_MODE" \
+            --filler-dir=/filler \
             --out="/evidence/capacity-$NAME.json" \
             > "capacity-evidence/shard-$NAME.log" 2>&1
           rc=$?

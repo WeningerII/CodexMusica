@@ -59,6 +59,34 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import lyric_harness as lh  # noqa: E402
+from quality.corpus_lines import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes.
+SONNETS_37 = cite("sonnets.txt", 37, "e163f91bf4")
+SONNETS_38 = cite("sonnets.txt", 38, "bf9d8df68b")
+MYNYDDOG_672 = cite("song/cym_song_mynyddog.txt", 672, "887cf3c9c2")
+MYNYDDOG_299 = cite("song/cym_song_mynyddog.txt", 299, "15138a746f")
+MYNYDDOG_935 = cite("song/cym_song_mynyddog.txt", 935, "0f1f3284d1")
+HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
+UUDEMPIA_187 = cite("song/fin_kanteletar_uudempia.txt", 187, "e4d4b402bc")
+ADDISON_9 = cite("song/eng_hymn_addison.txt", 9, "a51aadc31e")
+LAULUKIRJA_2639 = cite("song/fin_wahanen_laulukirja.txt", 2639, "3fc6961d22")
+LAULUKIRJA_2832 = cite("song/fin_wahanen_laulukirja.txt", 2832, "35ef38a065")
+LAULUKIRJA_2928 = cite("song/fin_wahanen_laulukirja.txt", 2928, "ffcdbdc3e4")
+LAULUKIRJA_2984 = cite("song/fin_wahanen_laulukirja.txt", 2984, "9b12994f89")
+LAULUKIRJA_3059 = cite("song/fin_wahanen_laulukirja.txt", 3059, "c855bf07da")
+GALL_189 = cite("song/eng_celtic_msm_richard_gall.txt", 189, "257fa26c05")
+KANTELETAR_7328 = cite("song/fin_kanteletar.txt", 7328, "af69d1f5f5")
+KANTELETAR_7956 = cite("song/fin_kanteletar.txt", 7956, "36cb763943")
+KANTELETAR_8114 = cite("song/fin_kanteletar.txt", 8114, "017576bc9e")
+KANTELETAR_8123 = cite("song/fin_kanteletar.txt", 8123, "0c45885da2")
+KANTELETAR_8132 = cite("song/fin_kanteletar.txt", 8132, "b089c2569b")
+KANTELETAR_8141 = cite("song/fin_kanteletar.txt", 8141, "e82a83da41")
+KANTELETAR_26503 = cite("song/fin_kanteletar.txt", 26503, "ca9b4d2258")
+HANBY_54 = cite("song/eng_parlour_benjamin_hanby.txt", 54, "2d0a53ba3b")
 
 LEX = lh.Lexicon()
 DECL = lh.Declaration()
@@ -256,8 +284,8 @@ def test_a_tie_at_the_maximum_is_reported():
     # eight pairings reach the same maximum. `best_score` keeps the FIRST, and
     # a report that named it without saying it had a twin would be doctrine
     # 45's defect one level down.
-    aa = anchors("From fairest creatures we desire increase,")
-    bb = anchors("That thereby beauty’s rose might never die,")
+    aa = anchors(SONNETS_37)
+    bb = anchors(SONNETS_38)
     s = lh.best_score(aa, bb, DECL, "increase", "die")
     sp = s["spans"]
     check("a real oracle pair with two spans at the maximum reports the tie",
@@ -757,9 +785,9 @@ def _raises(fn, exc):
 #: every check under it into a pass over an empty population (doctrine 20).
 _CYM_SONG = os.path.join(HERE, "..", "corpus", "song",
                          "cym_song_mynyddog.txt")
-_CYM_WITNESSES = ("Rhowch, &c.",
-                  "Ond dyma'r gwirionedd, &c.",
-                  'Dysgwch ddweyd "Na," &c.')
+_CYM_WITNESSES = (MYNYDDOG_672,
+                  MYNYDDOG_299,
+                  MYNYDDOG_935)
 _CYM_EXPECTED = 33
 
 
@@ -813,7 +841,7 @@ def test_the_welsh_pointer_is_read_as_welsh():
           all(lh.is_chorus_stub(w, language="cym") for w in _CYM_WITNESSES))
     # 5. THE UNDECLARED CALL REFUSES TO PICK. `&c.` is attested in two
     #    traditions, so the line alone cannot say which printed it.
-    for w in _CYM_WITNESSES[:1] + ("Oh, my poor Nelly Gray, &c.",):
+    for w in _CYM_WITNESSES[:1] + (HANBY_30,):
         got = lh.chorus_stub_match(w)
         check("undeclared, a SHARED form answers `cannot tell` and still "
               "answers `stub`: %r" % w[:30],
@@ -821,26 +849,25 @@ def test_the_welsh_pointer_is_read_as_welsh():
               and got[1] == "&c. / etc. (et cetera)", str(got))
     check("...while a form attested in ONE tradition still names it "
           "undeclared, so this is a refusal and not a blanket None",
-          lh.chorus_stub_match("Va rahalla ra j. n. e.") == (
+          lh.chorus_stub_match(UUDEMPIA_187) == (
               "fin", "j. n. e. (ja niin edelleen)")
           and lh.chorus_stub_match("dan lain-lain d. s. b.") == (
               "msa", "d. s. b. (dan sebagainya)"))
     check("`chorus_stub_languages` reports the attestation set, and `()` for "
           "a line that carries no pointer",
-          lh.chorus_stub_languages("Rhowch, &c.") == ("eng", "cym")
-          and lh.chorus_stub_languages("Va rahalla ra j. n. e.") == ("fin",)
-          and lh.chorus_stub_languages("The spacious firmament on high,")
+          lh.chorus_stub_languages(MYNYDDOG_672) == ("eng", "cym")
+          and lh.chorus_stub_languages(UUDEMPIA_187) == ("fin",)
+          and lh.chorus_stub_languages(ADDISON_9)
           == ())
     # 6. THE OTHER DIRECTION, and it is the one the set was worth building
     #    for. These five lines end in `etc.` and are NOT refrain pointers —
     #    they are truncated source citations in editorial Finnish prose.
     fin_false = (
-        'Ruotsinkielisestä: "Toma glas i godt kalas", etc.',
-        'Mukailtu C. M. BellmanIN teoksesta "Fader Berg i hornet stöter" etc.',
-        'Mukailtu C. M. BellmanIN teoksesta "Hjertat mig klämmer" etc.',
-        'Mukailtu C. M. Bellman teoksesta: "Supa klockan öfver tolf" etc.',
-        'Mukailtu C. M. Bellman teoksesta "Käraste Bröder, Systrar och '
-        'vänner" etc.')
+        LAULUKIRJA_2639,
+        LAULUKIRJA_2832,
+        LAULUKIRJA_2928,
+        LAULUKIRJA_2984,
+        LAULUKIRJA_3059)
     for line in fin_false:
         check("a Finnish citation truncation is NOT a Finnish pointer: %r"
               % line[:40],
@@ -858,10 +885,10 @@ def test_the_welsh_pointer_is_read_as_welsh():
     check("the `\"quoted,\" &c.` shape does NOT separate citations from "
           "pointers — 5 real pointers share it, so no heuristic replaces the "
           "coordinate",
-          bool(quoted.search('Dysgwch ddweyd "Na," &c.'))
-          and lh.is_chorus_stub('Dysgwch ddweyd "Na," &c.', language="cym")
-          and bool(quoted.search('"O come awa, lassie," &c.'))
-          and lh.is_chorus_stub('"O come awa, lassie," &c.', language="eng"),
+          bool(quoted.search(MYNYDDOG_935))
+          and lh.is_chorus_stub(MYNYDDOG_935, language="cym")
+          and bool(quoted.search(GALL_189))
+          and lh.is_chorus_stub(GALL_189, language="eng"),
           "cym_song_mynyddog.txt:935,947,960 and "
           "eng_british_richard_lovelace.txt:1273, "
           "eng_celtic_msm_richard_gall.txt:189")
@@ -869,7 +896,7 @@ def test_the_welsh_pointer_is_read_as_welsh():
 
 def test_the_refrain_stub_is_not_english():
     print("\n8. BACKLOG 2.4 — the refrain pointer's LANGUAGE is a coordinate")
-    eng = ("Oh, my poor Nelly Gray, &c.",
+    eng = (HANBY_30,
            "Then come, weel speed my pleughman lad, &c",
            "Farewell to the shore, etc.")
     for line in eng:
@@ -880,14 +907,14 @@ def test_the_refrain_stub_is_not_english():
               lh.chorus_stub_match(line, language="eng")
               == ("eng", "&c. / etc. (et cetera)"))
     # Every `j. n. e.` line in corpus/song/fin_*.txt, verbatim.
-    fin = ("Aita mulle päälle kaatui j. n. e. [41]",
-           "Pytikästä j. n. e. (vaikka loppumattomaan).",
-           'Härkä ei juo vettä j. n. e."',
-           'Nuora ei lyö härkää j. n. e."',
-           'Hiiri ei pure nuoraa j. n. e."',
-           'Kissa ei syö hiirtä j. n. e."',
-           '"Kiesuksen jätän siaani, j. n. e."',
-           "Va rahalla ra j. n. e.")
+    fin = (KANTELETAR_7328,
+           KANTELETAR_7956,
+           KANTELETAR_8114,
+           KANTELETAR_8123,
+           KANTELETAR_8132,
+           KANTELETAR_8141,
+           KANTELETAR_26503,
+           UUDEMPIA_187)
     for line in fin:
         got = lh.chorus_stub_match(line)
         check(f"fin: {line[:36]!r}",
@@ -900,25 +927,25 @@ def test_the_refrain_stub_is_not_english():
     check("Malay compact spelling is the same declared pointer",
           lh.chorus_stub_match("dan lain-lain d.s.b.", language="msa")
           == ("msa", "d. s. b. (dan sebagainya)"))
-    for line in ("Farewell to the old Kentucky shore.",
+    for line in (HANBY_54,
                  "And I'll never see my darling any more,",
-                 "The spacious firmament on high,",
+                 ADDISON_9,
                  "she said j. n. e. and then walked out",
                  "a fine etcetera of small complaints"):
         check(f"a real line is NOT a stub: {line[:32]!r}",
               not lh.is_chorus_stub(line))
     check("the language is a COORDINATE, not a guess (doctrine 45)",
-          lh.chorus_stub_match("Va rahalla ra j. n. e.", language="eng")
+          lh.chorus_stub_match(UUDEMPIA_187, language="eng")
           is None
-          and lh.chorus_stub_match("Va rahalla ra j. n. e.",
+          and lh.chorus_stub_match(UUDEMPIA_187,
                                    language="fin") is not None,
           "asking for English does not silently answer with Finnish")
     test_the_welsh_pointer_is_read_as_welsh()
     check("is_chorus_stub keeps its one-argument boolean contract",
-          lh.is_chorus_stub("Oh, my poor Nelly Gray, &c.") is True
-          and lh.is_chorus_stub("The spacious firmament on high,") is False)
+          lh.is_chorus_stub(HANBY_30) is True
+          and lh.is_chorus_stub(ADDISON_9) is False)
     check("CHORUS_STUB is still a compiled pattern matching any convention",
-          bool(lh.CHORUS_STUB.search("Oh, my poor Nelly Gray, &c."))
+          bool(lh.CHORUS_STUB.search(HANBY_30))
           and bool(lh.CHORUS_STUB.search("Härkä ei juo vettä j. n. e.")))
 
 
