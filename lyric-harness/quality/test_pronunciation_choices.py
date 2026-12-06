@@ -163,7 +163,6 @@ def _draw():
     # OOV is also a word the low fallback reader can read (the last test of
     # the fallback needs one).
     D.oov = ending('unread', lambda w: unread(w) and low.read(w) is not None)
-    D.oov2 = ending('unread_2', lambda w: unread(w) and w != D.oov)
     # The word draw's last word stops at a hyphen, so the hyphen-joined
     # word is read off the line's last chunk.
     def chunk(line):
