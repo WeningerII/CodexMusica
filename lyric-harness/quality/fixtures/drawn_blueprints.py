@@ -221,6 +221,203 @@ def moonlight(seed_value=None):
     return {"_note": note, "title": " ".join(title), "hooks": [hook], **bp}
 
 
+#: The mandate song: 41 lines, two verses of twelve lines at two 4/4 bars a
+#: line, two choruses of eight at one bar a line, and a one-bar outro. Its
+#: END WORDS carry a web, read off the written fixture it replaces
+#: (`mandate_song.txt`) by the dictionary alone and kept here as line
+#: numbers, so a test can count from the web rather than from the engine.
+#:
+#: `MANDATE_FAMILIES`: lines whose end words rhyme, by family. Each member is
+#: the lines that end on ONE word, drawn as different lines; two families
+#: never share a rhyme.
+MANDATE_FAMILIES = {
+    "K1": ((1,), (3, 36), (34,)),
+    "K2": ((2,), (4, 20), (18,), (40,)),
+    "K3": ((6,), (8,)),
+    "K4": ((9, 25), (27,)),
+    "K5": ((10,), (12,)),
+    "A": ((13,), (17,)),
+    "B": ((14,), (16, 24), (22,)),
+    "C": ((19,), (35,), (15,)),
+    "K9": ((21,), (23,)),
+    "K10": ((26,), (28,)),
+    "K11": ((29,), (31,)),
+    "K12": ((30,), (32,)),
+}
+#: The second chorus's word-for-word returns: line -> the line it repeats.
+MANDATE_RETURNS = {33: 13, 37: 17, 38: 18, 39: 19}
+#: Lines no other line rhymes with, and the vowel group each joins (None: a
+#: vowel run of its own).
+MANDATE_LONE = {5: "G3", 7: "G3", 11: "G2", 41: None}
+#: Vowel groups: families and lone lines whose end words share their vowels
+#: from the last stress on (`CL.end_key(..., "assonance")`) without rhyming.
+#: A family named in no group has a vowel run of its own.
+MANDATE_VOWELS = {"G1": ("K1", "A", "C", "K9"), "G2": ("K2",), "G3": (),
+                  "G4": ("K3", "K10", "K12")}
+#: The syllables of every line: past the eight slots a chorus bar holds at
+#: two slots a pulse, inside the sixteen of a verse line's two bars.
+MANDATE_SYLLABLES = (9, 12)
+_MANDATE_SECTIONS = (("verse1", 1, 12, 2), ("chorus", 13, 20, 1),
+                     ("verse2", 21, 32, 2), ("chorus2", 33, 40, 1),
+                     ("outro", 41, 41, 1))
+
+
+def _mandate_fits(line):
+    facts = _facts(line)
+    return (facts is not None
+            and MANDATE_SYLLABLES[0] <= facts[0] <= MANDATE_SYLLABLES[1])
+
+
+@functools.lru_cache(maxsize=1)
+def _mandate_pools():
+    """-> (end words by rhyme, rhymes by vowel run, source files by end word)
+    over the lines a mandate-song line may be."""
+    words, rhymes, files = ({}, {}, {})
+    for name, lines in CL.collection():
+        for line in lines:
+            if not _mandate_fits(line):
+                continue
+            rhyme = CL.end_key(line, "rhyme")
+            if rhyme is None:
+                continue
+            word = CL.words_of(line)[-1]
+            words.setdefault(rhyme, set()).add(word)
+            rhymes.setdefault(CL.end_key(line, "assonance"), set()).add(rhyme)
+            files.setdefault(word, set()).add(name)
+    return words, rhymes, files
+
+
+def mandate_web(seed_value=None):
+    """-> {line number: drawn line} for the mandate song's 41 lines, the
+    web above held by the dictionary.
+
+    Each family's rhyme is drawn as a line (a file first, then a line) among
+    rhymes with words enough for the family, from the floor of files. A
+    family that shares a vowel group with one drawn before it, a lone line
+    in such a group, a family's lines once its rhyme is drawn, and a second
+    line ending on a word already drawn are partner draws: each is drawn
+    from the lines its drawn partner leaves, which can span fewer files than
+    the floor, so they pass `min_files=1`. A rhyme is drawn only where every
+    family of its vowel group still to come keeps a rhyme of its own."""
+    words, rhymes, files = _mandate_pools()
+    tag = "drawn-blueprint/mandate-song"
+    used_rhymes, used_vowels, used_words = set(), set(), set()
+    group_vowel, line_of = {}, {}
+
+    def new(line):
+        # no drawn line twice: two source lines alike once bare are one line
+        return _bare(line) not in {_bare(l) for l in line_of.values()}
+
+    def room(rhyme, members):
+        free = words[rhyme] - used_words
+        again = [len(m) for m in members if len(m) > 1]
+        return len(free) >= len(members) and all(
+            any(len(files[w]) >= times for w in free) for times in again)
+
+    def matched(rest, free):
+        if not rest:
+            return True
+        return any(room(r, rest[0]) and matched(rest[1:], free - {r})
+                   for r in sorted(free))
+
+    def draw_rhyme(tag_part, members, vowel, later):
+        def keep(line):
+            if not _mandate_fits(line) or not new(line):
+                return False
+            rhyme = CL.end_key(line, "rhyme")
+            if (rhyme is None or rhyme in used_rhymes
+                    or not room(rhyme, members)):
+                return False
+            run = CL.end_key(line, "assonance")
+            if vowel is not None and run != vowel:
+                return False
+            if vowel is None and run in used_vowels:
+                return False
+            return matched(later, {r for r in rhymes[run]
+                                   if r != rhyme and r not in used_rhymes})
+        line = CL.lines(1, f"{tag}/{tag_part}", where=keep,
+                        seed_value=seed_value,
+                        min_files=1 if vowel is not None else CL.MIN_FILES)[0]
+        used_rhymes.add(CL.end_key(line, "rhyme"))
+        used_vowels.add(CL.end_key(line, "assonance"))
+        return line
+
+    def fill(name, rhyme):
+        for member in sorted(MANDATE_FAMILIES[name], key=len, reverse=True):
+            first = CL.lines(
+                1, f"{tag}/{name}/{member[0]}", seed_value=seed_value,
+                min_files=1,
+                where=lambda l: (_mandate_fits(l) and new(l)
+                                 and CL.end_key(l, "rhyme") == rhyme
+                                 and CL.words_of(l)[-1] not in used_words
+                                 and len(files[CL.words_of(l)[-1]])
+                                 >= len(member)))[0]
+            word = CL.words_of(first)[-1]
+            used_words.add(word)
+            line_of[member[0]] = first
+            for again in member[1:]:
+                line_of[again] = CL.lines(
+                    1, f"{tag}/{name}/{again}", seed_value=seed_value,
+                    min_files=1,
+                    where=lambda l: (_mandate_fits(l) and new(l)
+                                     and CL.words_of(l)[-1] == word))[0]
+
+    lone_of = {}
+    for n, group in MANDATE_LONE.items():
+        lone_of.setdefault(group, []).append(n)
+    for group, names in MANDATE_VOWELS.items():
+        vowel = None
+        for at, name in enumerate(names):
+            later = ([MANDATE_FAMILIES[o] for o in names[at + 1:]]
+                     + [((n,),) for n in lone_of.get(group, ())])
+            line = draw_rhyme(f"{name}/rhyme", MANDATE_FAMILIES[name], vowel,
+                              later)
+            vowel = CL.end_key(line, "assonance")
+            fill(name, CL.end_key(line, "rhyme"))
+        group_vowel[group] = vowel
+    grouped = {n for names in MANDATE_VOWELS.values() for n in names}
+    for name in MANDATE_FAMILIES:
+        if name not in grouped:
+            line = draw_rhyme(f"{name}/rhyme", MANDATE_FAMILIES[name], None,
+                              [])
+            fill(name, CL.end_key(line, "rhyme"))
+    for n in sorted(MANDATE_LONE):
+        group = MANDATE_LONE[n]
+        mates = [((m,),) for m in lone_of.get(group, ())
+                 if m != n and m not in line_of] if group else []
+        line = draw_rhyme(f"lone/{n}", ((n,),), group_vowel.get(group), mates)
+        used_words.add(CL.words_of(line)[-1])
+        if group is not None and group_vowel.get(group) is None:
+            group_vowel[group] = CL.end_key(line, "assonance")
+        line_of[n] = line
+    for n, back in MANDATE_RETURNS.items():
+        line_of[n] = line_of[back]
+    return {n: _bare(line_of[n]) for n in sorted(line_of)}
+
+
+def mandate_song(seed_value=None):
+    """The mandate song: the web above, at the written fixture's places."""
+    web = mandate_web(seed_value)
+    sections, lines = [], []
+    bar = 1
+    for name, first, last, bars in _MANDATE_SECTIONS:
+        count = last - first + 1
+        sections.append({"name": name, "bars": count * bars,
+                         "start_bar": bar, "meter": dict(
+                             _FOUR_FOUR, groups=list(_FOUR_FOUR["groups"]))})
+        for n in range(first, last + 1):
+            lines.append({"text": web[n], "bar": bar, "beat": 1,
+                          "duration": bars * _FOUR_FOUR["beats"],
+                          "section": name})
+            bar += bars
+    seed = CL.seed() if seed_value is None else int(seed_value)
+    return {"_note": "Drawn fixture: the web is declared in "
+                     "quality/fixtures/drawn_blueprints.py and every line is "
+                     f"a seeded draw from the song corpus (LYRIC_DRAW_SEED="
+                     f"{seed}, tag drawn-blueprint/mandate-song). Not a song.",
+            "sections": sections, "lines": lines}
+
+
 def text_of(blueprint):
     """-> the blueprint as a draft: a `[section]` header, its lines, and a
     blank line between sections."""
@@ -248,7 +445,8 @@ def write(blueprint, directory, stem):
     return bp, txt
 
 
-BUILDERS = {"song": song, "moonlight": moonlight}
+BUILDERS = {"song": song, "moonlight": moonlight,
+            "mandate_song": mandate_song}
 
 
 def main(argv=None):
