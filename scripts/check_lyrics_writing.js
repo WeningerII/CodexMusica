@@ -4,7 +4,32 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
+
+// THE SONG WORDS ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): bare lines from the song collection (scripts/_drawn_lines.js). LINE
+// is the line typed into the draft. `word` is the word the range checks find
+// twice in one row: three or more small letters, so no bracketed header holds
+// it, and not the stand-in text of the mismatch check, which has to differ
+// from it. `ends` are three lines' last words, all different, set one to a line
+// where only declared marks are read. The numbered `Line N ends here` rows
+// stay as they are: they are place labels, not song writing.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-writing/lines',
+  words: '4-7',
+  maxChars: 30,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-writing/lines`;
+const LINE = DRAW.lines[0];
+const LAST = DRAW.lines.map((line) => wordsOf(line).at(-1));
+const DRAWN = {
+  word: LAST.find((word) => /^[a-z]{3,}$/.test(word) && word !== 'wrong'),
+  ends: [...new Map(LAST.map((word) => [word.toLowerCase(), word])).values()].slice(0, 3),
+};
+assert.ok(LINE && DRAWN.word && DRAWN.ends.length === 3, `the draw gave too few lines (${SAID})`);
 const out = process.env.TEST_EVIDENCE || '/tmp/lyrics-writing-evidence';
 fs.mkdirSync(out, { recursive: true });
 (async () => {
@@ -49,29 +74,26 @@ fs.mkdirSync(out, { recursive: true });
         await page.locator('#lyrics-draft').evaluate((el) => el === document.activeElement),
         true
       );
-      await page.locator('#lyrics-draft').fill('[Verse 1]\nI write my own first line');
-      assert.equal(
-        await page.locator('#lyrics-draft').inputValue(),
-        '[Verse 1]\nI write my own first line'
-      );
-      const checks = await page.evaluate(() => {
+      await page.locator('#lyrics-draft').fill(`[Verse 1]\n${LINE}`);
+      assert.equal(await page.locator('#lyrics-draft').inputValue(), `[Verse 1]\n${LINE}`);
+      const checks = await page.evaluate(({ word, ends }) => {
         const results = [];
         const check = (ok, label) => {
           if (!ok) throw new Error(label);
           results.push(label);
         };
         const t =
-          '[VERSE]\nnight, night e\u0301 👩‍👩‍👦\n' +
+          `[VERSE]\n${word}, ${word} e\u0301 👩‍👩‍👦\n` +
           Array.from({ length: 45 }, (_, i) => `Line ${i + 1} ends here`).join('\n');
         lyDraft().value = t;
         uiSaveLyrics();
         pushHistory();
         lyRefresh(true);
-        const first = t.indexOf('night'),
-          second = t.indexOf('night', first + 1);
+        const first = t.indexOf(word),
+          second = t.indexOf(word, first + 1);
         const parts = [
-          { start: first, end: first + 5, text: 'night' },
-          { start: second, end: second + 5, text: 'night' },
+          { start: first, end: first + word.length, text: word },
+          { start: second, end: second + word.length, text: word },
         ];
         check(lyValidateRangeParts(t, parts).ok, 'ordered disjoint parts accepted');
         check(!lyValidateRangeParts(t, [...parts].reverse()).ok, 'reversed parts refused');
@@ -148,8 +170,8 @@ fs.mkdirSync(out, { recursive: true });
         const painted = [...document.querySelectorAll('.ly-relation-mark')];
         check(
           painted.length === 2 &&
-            painted[0].textContent === 'night' &&
-            painted[1].textContent === 'night' &&
+            painted[0].textContent === word &&
+            painted[1].textContent === word &&
             painted[1].dataset.occurrences === '["a","b"]',
           'actual overlay retains exact overlapping endpoints'
         );
@@ -172,7 +194,7 @@ fs.mkdirSync(out, { recursive: true });
           'ending inspection clears only inspection marks'
         );
         const draft = lyDraft();
-        draft.setSelectionRange(first, first + 5, 'backward');
+        draft.setSelectionRange(first, first + word.length, 'backward');
         draft.focus({ preventScroll: true });
         lyViewportScroller().scrollTop = 250;
         const origin = lyCaptureWritingOrigin();
@@ -201,7 +223,7 @@ fs.mkdirSync(out, { recursive: true });
         check(
           lyGoToRangeParts({ text: t, canGo: true, parts }, 1).ok &&
             draft.selectionStart === second &&
-            draft.selectionEnd === second + 5,
+            draft.selectionEnd === second + word.length,
           'Go selects second exact occurrence without searching'
         );
         check(
@@ -231,7 +253,7 @@ fs.mkdirSync(out, { recursive: true });
         );
         LY.tool = '';
         const declared = lyRhymeMarks(
-          lyParse('[SETUP — rhyme groups — 1.end,2.end; 1.end,3.end]\nnight\nlight\nbright')
+          lyParse('[SETUP — rhyme groups — 1.end,2.end; 1.end,3.end]\n' + ends.join('\n'))
         );
         check(
           declared.ends.get('1:1')?.length === 2,
@@ -245,7 +267,7 @@ fs.mkdirSync(out, { recursive: true });
           'overlap gutter preserves family IDs'
         );
         return results;
-      });
+      }, DRAWN);
       if (process.env.TEST_SHARED_DOCK === '1') {
         const initial = await page.locator('#lyrics-draft').inputValue();
         const trigger = page.locator('#ly-linedock [data-ui="ly-menu"]');
@@ -292,6 +314,7 @@ fs.mkdirSync(out, { recursive: true });
     await browser.close();
   }
 })().catch((e) => {
+  console.error(SAID);
   console.error(e);
   process.exitCode = 1;
 });

@@ -18,6 +18,59 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+#: The most function-tagged tokens a drawn line may hold, as a share of its
+#: tokens. The floor's function-word check reads the whole draft's share
+#: against a ceiling that is at least 0.48 for a draft this short
+#: (`quality/floor.py`, the profiles' `function_word_ratio_max`: fixed
+#: percentiles of 0.48 to 0.53, and a curve that is over 0.51 at 24 tokens
+#: or fewer). A draft of lines at 0.4 or under is at 0.4 or under, so that
+#: check, which is not what this file is about, cannot flag a drawn draft.
+FUNCTION_SHARE_MAX = 0.4
+
+
+def drawn_draft():
+    """-> (original, edited first line): four drawn lines set as the typed
+    draft was. Lines 1 and 3 are one and the same line; lines 2 and 4 are
+    two different lines that end on the same word; the edited first line is
+    another line that ends on line 1's word.
+
+    THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines):
+    plain lines of 3 to 6 words that the dictionary reads in full, from
+    different files, read in the order drawn. Two lines that end on one
+    word are the first two drawn that do. A line is passed over (and
+    printed) when the tagger and tag set the floor's function-word feature
+    reads (`quality.features.FUNCTION_TAGS`) give it a share over
+    FUNCTION_SHARE_MAX: chosen by what the check reads, never by its
+    verdict."""
+    from quality import corpus_lines as CL
+    from quality import sentencehood as SH
+    from quality.features import FUNCTION_TAGS
+
+    tag = SH.tagger()
+    by_word, twos = {}, []
+    for row in CL.draw(300, 'p2-full-floor/lines',
+                       CL.filter_from('3-6', plain=True, is_readable=True)):
+        line, word = row['line'], row['last_word']
+        tagged = tag(SH._tokens(line))
+        share = sum(1 for _w, t in tagged if t in FUNCTION_TAGS) / len(tagged)
+        if share > FUNCTION_SHARE_MAX:
+            print(f'passed over (draw seed {CL.seed()}): {line!r}: '
+                  f'function-tag share {share:.2f} > {FUNCTION_SHARE_MAX}',
+                  flush=True)
+            continue
+        held = by_word.setdefault(word, [])
+        if line in held or len(held) == 2:
+            continue
+        held.append(line)
+        if len(held) == 2:
+            twos.append(held)
+            if len(twos) == 2:
+                (first, edited), (second, fourth) = twos
+                return [first, second, first, fourth], edited
+    raise CL.PoolTooSmall(f'draw seed {CL.seed()}: 300 drawn lines hold no '
+                          f'two words that each end two of them')
+
+
 class FullFloorReturnCharacterization(unittest.TestCase):
     def test_full_floor_repeat_licence_and_return_flags(self):
         from quality.release_assets import verify_asset
@@ -48,8 +101,9 @@ class FullFloorReturnCharacterization(unittest.TestCase):
                           'NLTK_DATA': str(nltk_root.resolve()),
                           'verified_assets': verified}, sort_keys=True), flush=True)
         lex = Lexicon()
-        original = ['I hold the light', 'We face the night',
-                    'I hold the light', 'You face the night']
+        original, edited_first = drawn_draft()
+        print(json.dumps({'draft': original, 'edited_first': edited_first},
+                         sort_keys=True), flush=True)
         selected_codes = {'LEXICAL_MONOTONY', 'LEXICAL_REPETITION_DECLARED',
                           'REPEAT_IN_VERSE', 'REFRAIN_REPEAT',
                           'SCHEME_VIOLATION', 'RETURN_NOT_VERBATIM'}
@@ -61,7 +115,7 @@ class FullFloorReturnCharacterization(unittest.TestCase):
                     with self.subTest(licence=licence, returns=declared, edited=edited):
                         lines = list(original)
                         if edited:
-                            lines[0] = 'I guard the light'
+                            lines[0] = edited_first
                         before = list(lines)
                         mandate = S.mandate('ABAB', n_lines=4,
                                             returns=[[1, 3]] if declared else None)
