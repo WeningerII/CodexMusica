@@ -615,9 +615,13 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
           == disowned, str(ev.get("population", {}).get(
               "not_requested_schemas")))
     # The control: a pair the dictionary says shares neither rhyme nor
-    # stressed vowel. The declared relation fails it too, and no disowned
-    # type nor `perfect rhyme` may be written on it.
-    a, b = CL.draw_word_pairs(1, tag, "none", where=lambda w: w in common)[0]
+    # stressed vowel, nor its last sound (two words ending on the same
+    # consonant are a slant rhyme the declared relation may accept). The
+    # declared relation fails it too, and no disowned type nor `perfect
+    # rhyme` may be written on it.
+    a, b = next((x, y) for x, y in CL.draw_word_pairs(
+        8, tag, "none", where=lambda w: w in common)
+        if ph[x][-1].rstrip("012") != ph[y][-1].rstrip("012"))
     mid = [_on(w, 1, tag, where)[0] for w in (a, b)]
     code, text, _ = grade([outer[0], *mid, outer[1]])
     fails = [ln for ln in text.splitlines()
