@@ -110,6 +110,21 @@ class MatrixPlacementTests(unittest.TestCase):
 
 
 class DetectorEvidenceTests(unittest.TestCase):
+    def test_mutation_14_partitions_preserve_every_declared_detector(self):
+        component = 'mutation-14'
+        self.assertIn(component, Q.SPLIT_COMPONENTS)
+        names = set(self.parts._names_for(component))
+        sweep = self.parts.sweep
+        full = {m.name: list(m.subset) for m in sweep.selected_mutations(names)}
+        combined = {name: [] for name in full}
+        for part in self.parts.PARTS:
+            mutations = sweep.selected_mutations(names, part)
+            self.assertTrue(mutations, part)
+            for mutation in mutations:
+                combined[mutation.name].extend(mutation.subset)
+        self.assertEqual({k: sorted(v) for k, v in combined.items()},
+                         {k: sorted(v) for k, v in full.items()})
+
     def setUp(self):
         with patch.object(sys, 'path', [str(Q.HARNESS / 'quality'), *sys.path]):
             import qualification_parts

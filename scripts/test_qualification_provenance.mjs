@@ -256,21 +256,22 @@ test('deployment requires independent provenance and keeps exact source, complet
     receipt.version = 2;
     receipt.execution = { route: 'full', detectors: [] };
   }
-  const split = {
+  const split = (component, offset) => ({
     route: 'split',
     detectors: ['revise', 'other'].map((part, i) => ({
       part,
-      artifact_id: 30 + i,
-      artifact_name: `qualification-detectors-mutation-7-${part}-1`,
+      artifact_id: 30 + offset + i,
+      artifact_name: `qualification-detectors-${component}-${part}-1`,
       artifact_digest: 'sha256:' + 'f'.repeat(64),
       receipt_sha256: 'f'.repeat(64),
-      job_id: 40 + i,
-      runner_id: 50 + i,
-      runner_name: `GitHub Actions ${50 + i}`,
+      job_id: 40 + offset + i,
+      runner_id: 50 + offset + i,
+      runner_name: `GitHub Actions ${50 + offset + i}`,
       identity: { ...identity, runtime: { platform: 'Linux' } },
     })),
-  };
-  routed.receipts[6].execution = split;
+  });
+  routed.receipts[6].execution = split('mutation-7', 0);
+  routed.receipts[13].execution = split('mutation-14', 2);
   const originals = structuredClone(routed.receipts);
   assert(validateQualification(routed, image, verified, repository, p, originals));
   assert.throws(() => validateQualification(routed, image, verified, repository, p));
@@ -279,7 +280,8 @@ test('deployment requires independent provenance and keeps exact source, complet
     (rows) => (rows[6].execution.detectors[0].artifact_digest = 'sha256:' + '7'.repeat(64)),
     (rows) => (rows[6].execution.detectors[0].runner_name = 'another runner'),
     (rows) => (rows[6].execution = { route: 'full', detectors: [] }),
-    (rows) => (rows[7].execution = structuredClone(split)),
+    (rows) => (rows[7].execution = split('mutation-7', 4)),
+    (rows) => (rows[13].execution.detectors[0].runner_id = 0),
   ]) {
     const changed = structuredClone(routed);
     corrupt(changed.receipts);
@@ -288,6 +290,12 @@ test('deployment requires independent provenance and keeps exact source, complet
       /archive-verified execution receipts/
     );
   }
+  const unsplit = structuredClone(routed);
+  unsplit.receipts[14].execution = split('mutation-15', 6);
+  assert.throws(
+    () => validateQualification(unsplit, image, verified, repository, p, unsplit.receipts),
+    /archive-verified execution receipts/
+  );
   const jobs = [{ name: 'qualification-detectors-mutation-7-other' }];
   await assert.rejects(
     requireLegacyQualification(async () => ({ jobs, total_count: jobs.length }), runId, 2),

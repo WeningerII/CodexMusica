@@ -62,7 +62,7 @@ MUTATION_SHARDS = 16
 #: check`, deleted 2026-11-29 with the comparator pin by the owner's ruling of
 #: 2026-11-22 ("Delete all, strike rule 4").
 COMPONENTS = tuple(f"mutation-{i}" for i in range(1, MUTATION_SHARDS + 1))
-SPLIT_COMPONENTS = COMPONENTS[6:13]
+SPLIT_COMPONENTS = COMPONENTS[6:14]
 DETECTOR_PARTS = ("revise", "other")
 
 

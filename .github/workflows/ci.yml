@@ -820,7 +820,8 @@ jobs:
       # exception must name one finding and be reviewed, never a blanket class.
       # The local image needs no registry credential and no extra permission.
       - name: Offline pipeline, restart recovery, reader qualification and image vulnerability gate
-        timeout-minutes: 24
+        # Leave room for scan evidence after a probe uses its full budget.
+        timeout-minutes: 25
         env:
           TRIVY_VERSION: 0.76.1
           TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0

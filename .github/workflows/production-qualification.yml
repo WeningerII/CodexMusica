@@ -247,7 +247,6 @@ jobs:
             mutation-4,
             mutation-5,
             mutation-6,
-            mutation-14,
             mutation-15,
             mutation-16,
           ]
@@ -268,6 +267,8 @@ jobs:
   # but their comparisons waited until mutation 7's detector ended at
   # 04:42:10. Each comparison only consumes its own two receipts. Let the
   # two groups become eligible separately and require both at aggregation.
+  # In 47655332995, mutation 14 took 20m22s on the complete route after a
+  # 3s runner wait. Use the independent revision detector for this shard too.
   detectors:
     needs: capacity-proof
     name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
@@ -276,7 +277,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-7, mutation-9]
+        component: [mutation-7, mutation-9, mutation-14]
         part: [revise, other]
     env: &detector-env
       OMP_NUM_THREADS: '1'
@@ -321,7 +322,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [mutation-7, mutation-9]
+        component: [mutation-7, mutation-9, mutation-14]
     env: *detector-env
     steps: &comparison-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

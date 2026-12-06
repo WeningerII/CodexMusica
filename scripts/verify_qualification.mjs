@@ -44,7 +44,7 @@ function validExecution(receipt) {
   if (route === 'full') return detectors.length === 0;
   return (
     route === 'split' &&
-    COMPONENTS.slice(6, 13).includes(receipt.component) &&
+    COMPONENTS.slice(6, 14).includes(receipt.component) &&
     detectors.length === 2 &&
     detectors[0]?.artifact_id !== detectors[1]?.artifact_id &&
     detectors[0]?.job_id !== detectors[1]?.job_id &&
