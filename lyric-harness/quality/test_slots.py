@@ -19,6 +19,7 @@ Sections:
   9  `span_provenance` guards every key it reads (the crash this found)
 """
 
+import functools
 import os
 import subprocess
 import sys
@@ -30,21 +31,238 @@ import lyric_harness as LH                                      # noqa: E402
 from quality import relations as REL                            # noqa: E402
 from quality import schemes as SC                               # noqa: E402
 from quality import slots as SL                                 # noqa: E402
+from quality import corpus_lines as CL                          # noqa: E402
 from quality.revise import Reviser                              # noqa: E402
 
 FAILURES = []
 LEX = LH.Lexicon()
 
-#: One line with a content word at the head, a polysyllable mid-line and a
+# THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+# Every line is a plain sung line the dictionary reads, with no elision mark
+# and no token that is only punctuation, so the engine's tokens are its words
+# as written. Each draw keeps only lines whose words have the property its
+# checks read, named at the draw.
+_PLAIN = CL.filter_from(plain=True, is_readable=True)
+#: Every such line, read once: each draw below filters this set.
+_USABLE = frozenset(
+    line for lines in CL.pool(
+        lambda line: (_PLAIN(line) and "'" not in line
+                      and len(CL.words_of(line)) == len(line.split()))
+    ).values() for line in lines)
+
+
+#: Each such line's words, read once.
+_WORDS = {line: tuple(CL.words_of(line)) for line in _USABLE}
+
+
+def _usable(line):
+    return line in _USABLE
+
+
+def _written(line):
+    """-> the line's words as written, without their punctuation."""
+    return [t.strip(".,;:!?") for t in line.split()]
+
+
+@functools.lru_cache(maxsize=None)
+def _readings(word):
+    return LEX.entries.get(word.lower()) or []
+
+
+def _stressable(word):
+    return any(p[-1] == "1" for r in _readings(word) for p in r)
+
+
+def _first_stressed(word):
+    """Two syllables or more in every reading, the first stressed and none
+    after it: the rime span from the last stress is the whole word."""
+    rs = _readings(word)
+    vs = [[p for p in r if p[-1].isdigit()] for r in rs]
+    return bool(rs) and all(len(v) >= 2 and v[0][-1] == "1"
+                            and all(p[-1] == "0" for p in v[1:]) for v in vs)
+
+
+@functools.lru_cache(maxsize=None)
+def _stressed_throughout(word):
+    """True when every reading of the word stresses a syllable and it is not
+    a small word the lexicon may sing weak at a line's end: an end word a
+    judge can hold to its stressed syllable under any reading."""
+    rs = _readings(word)
+    return (bool(rs) and all(any(p[-1] in "12" for p in r) for r in rs)
+            and not LH.weak_token(LEX, word, phrase_final=True))
+
+
+@functools.lru_cache(maxsize=None)
+def _stressed_vowels(word):
+    """-> the vowel of the last stressed syllable, in every reading."""
+    out = set()
+    for r in _readings(word):
+        st = [p[:-1] for p in r if p[-1] in "12"]
+        if st:
+            out.add(st[-1])
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _sounds(word):
+    """-> (vowels, consonants) over every reading: the vowels of the last
+    syllable and of the last stressed one, and every consonant."""
+    vowels, consonants = set(), set()
+    for r in _readings(word):
+        vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+        if not vs:
+            continue
+        stressed = [i for i in vs if r[i][-1] in "12"] or vs
+        vowels |= {r[vs[-1]][:-1], r[stressed[-1]][:-1]}
+        consonants |= {p for p in r if not p[-1].isdigit()}
+    return vowels, consonants
+
+
+@functools.lru_cache(maxsize=None)
+def _syllables(word):
+    """-> the word's syllable counts, one per reading."""
+    return frozenset(sum(p[-1].isdigit() for p in r) for r in _readings(word))
+
+
+def _closed(word):
+    """True when every reading of the word ends on a consonant."""
+    rs = _readings(word)
+    return bool(rs) and all(not r[-1][-1].isdigit() for r in rs)
+
+
+def _apart(a, b):
+    """True when two words, each stressed in every reading
+    (`_stressed_throughout`), have one syllable count in every reading, the
+    same for both, so neither is matched by a span that reaches back past
+    it. Each ends on a consonant in every reading, so the two never meet on
+    two open last syllables. They share no consonant, no vowel at their end
+    or their stress in any reading, and not their spelled ending."""
+    va, ca = _sounds(a)
+    vb, cb = _sounds(b)
+    return (a != b and _stressed_throughout(a) and _stressed_throughout(b)
+            and len(_syllables(a)) == 1 and _syllables(a) == _syllables(b)
+            and _closed(a) and _closed(b) and not va & vb and not ca & cb
+            and CL.spelled_end(a) != CL.spelled_end(b))
+
+
+def _index():
+    rhymes, ending = {}, {}
+    for line in _USABLE:
+        word = _WORDS[line][-1]
+        ending.setdefault(word, set()).add(line)
+        key = CL.end_key(line, "rhyme")
+        if key is not None:
+            rhymes.setdefault(key, set()).add(word)
+    return rhymes, ending
+
+
+#: {rhyme key: end words} and {end word: lines}, over the usable lines.
+_RHYMES, _ENDING = _index()
+
+
+def _partners(a, b):
+    """True when b rhymes a by the dictionary and is a plain rhyme of it:
+    another word, on another consonant before the stressed vowel
+    (`corpus_lines.onset`), since the same one is an identical rhyme."""
+    return (a != b and CL.end_key(a, "rhyme") == CL.end_key(b, "rhyme")
+            and CL.onset(a) != CL.onset(b))
+
+
+@functools.lru_cache(maxsize=None)
+def _echoes(line):
+    """-> the words of a line before its last that another usable line ends
+    on, and that share nothing with its last word (`_apart`). A line ending
+    on one relates to this line there, and not at the two end words."""
+    ws = _WORDS[line]
+    return frozenset(w for w in ws[:-1] if _apart(w, ws[-1])
+                     and _ENDING.get(w, set()) - {line})
+
+
+@functools.lru_cache(maxsize=None)
+def _echoing_partners(word):
+    """-> the usable lines that end on a plain rhyme of `word` and have an
+    echo (`_echoes`)."""
+    key = CL.end_key(word, "rhyme")
+    return frozenset(line for w in _RHYMES.get(key, ()) if _partners(word, w)
+                     for line in _ENDING[w] if _echoes(line))
+
+
+def _line_shape(line):
+    """L1: five to nine words. The first is one the lexicon does not sing
+    weak and can stress, so the head loci have a referent. The 4th is
+    stressed on its first syllable alone, in two syllables or more, so its
+    rime span is the whole word, and it does not end the line. The line has
+    an echo (`_echoes`), and another line with an echo ends on a plain rhyme
+    of its 4th word (`_partners`)."""
+    if not _usable(line):
+        return False
+    ws = _WORDS[line]
+    if not 5 <= len(ws) <= 9 or ws[-1] == ws[3]:
+        return False
+    if LH.weak_token(LEX, ws[0]) or not _stressable(ws[0]):
+        return False
+    if not _first_stressed(ws[3]) or CL.end_key(ws[3], "rhyme") is None:
+        return False
+    return bool(_echoes(line)) and any(
+        _WORDS[other][-1] != ws[-1] for other in _echoing_partners(ws[3]))
+
+
+#: L1, with a content word at the head, a polysyllable mid-line and a
 #: readable end, so every locus this path resolves has a referent in it. A
 #: fixture that could not exercise a locus would let that locus's check pass
 #: by examining nothing.
-LINE = "Silver rivers carry morning light"
-
-DRAFT = ["Silver rivers carry morning light",
-         "A distant bell was warning",
-         "The quiet water holds a silver",
-         "Nothing here is calm or clever"]
+LINE = CL.lines(1, "slots/line", _line_shape)[0]
+_L1 = _WORDS[LINE]
+#: L2 ends on a plain rhyme of L1's 4th word (`_partners`), not on L1's end
+#: word, and has an echo of its own.
+#: L3 ends on one of L1's echoes and L4 on one of L2's. So each letter pair
+#: relates through a word one line has before its end, while the two end
+#: words share nothing (`_apart`): a plain ABAB mandate binds the end words
+#: and violates both pairs, where a judge reading the other words would hold
+#: them. Lines ending on one given word span few files by nature, so these
+#: three draws ask for one file, not fifty.
+_PARTNER = CL.lines(
+    1, "slots/partner",
+    lambda line: (line in _echoing_partners(_L1[3])
+                  and _WORDS[line][-1] != _L1[-1]),
+    min_files=1)[0]
+_L3 = CL.lines(
+    1, "slots/echo_of_1",
+    lambda line: (_usable(line) and _WORDS[line][-1] in _echoes(LINE)
+                  and line not in (LINE, _PARTNER)),
+    min_files=1)[0]
+DRAFT = [LINE, _PARTNER, _L3,
+         CL.lines(1, "slots/echo_of_2",
+                  lambda line: (_usable(line)
+                                and _WORDS[line][-1] in _echoes(_PARTNER)
+                                and line not in (LINE, _PARTNER, _L3)),
+                  min_files=1)[0]]
+#: A line whose end word is stressed in every reading, on a vowel never that
+#: of L1's 4th word in any reading of either, so a named perfect rhyme fails
+#: on it outright rather than finding no coordinates.
+OTHER_VOWEL = CL.lines(
+    1, "slots/other_vowel",
+    lambda line: (_usable(line)
+                  and _stressed_throughout(_WORDS[line][-1])
+                  and not (_stressed_vowels(_WORDS[line][-1])
+                           & _stressed_vowels(_L1[3]))))[0]
+#: A line opening on a small word the lexicon may sing weak and can stress.
+SMALL_HEAD = CL.lines(
+    1, "slots/small_head",
+    lambda line: (_usable(line)
+                  and LH.weak_token(LEX, _WORDS[line][0])
+                  and _stressable(_WORDS[line][0])))[0]
+#: The same line with its first word replaced by a drawn non-word.
+NONWORD_HEAD = " ".join([CL.nonword("slots/head")] + SMALL_HEAD.split()[1:])
+UNREAD = CL.nonword("slots/unread")
+#: Two drawn rhyme pairs set ABAB: plain-letter pairs that rhyme, each end
+#: word one a grade can hold to a rhyme without refusing it (`keyed`).
+_KEYED = CL.filter_from(keyed=True)
+_CLEAN = CL.draw_pairs(2, "slots/clean", "rhyme",
+                       where=lambda line: _usable(line) and _KEYED(line))
+CLEAN = (_CLEAN[0][0], _CLEAN[1][0], _CLEAN[0][1], _CLEAN[1][1])
+#: Two plain lines, for a disclosure about the declaration, not the draft.
+MIXED = tuple(CL.lines(2, "slots/mixed", _usable))
 
 
 def check(name, cond, detail=""):
@@ -57,7 +275,7 @@ def check(name, cond, detail=""):
 
 def test_default_is_line_anchors():
     print("\n1. the DEFAULT slot IS `line_anchors`, called and not copied")
-    for text in DRAFT + [LINE, "", "zzzqx"]:
+    for text in DRAFT + [LINE, "", UNREAD]:
         want = LH.line_anchors(LEX, text)
         got = SL.resolve(LEX, text, 1)
         if want != got:
@@ -107,22 +325,21 @@ def test_anchor_with_no_referent():
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
     # stressed, so `The` anchors on its own stressed reading DH AH1 -- and
     # still never on the next word. superseded: `The` returned NO anchor.
-    anc, lab, _ = SL.resolve(LEX, "The falcon rode above the windy plain",
-                             SL.parse_slot("1.headrime"))
+    anc, lab, _ = SL.resolve(LEX, SMALL_HEAD, SL.parse_slot("1.headrime"))
+    small = _written(SMALL_HEAD)[0]
     check("a last-stressed anchor inside a small word anchors on that word, "
           "sung stressed, and never falls back to the next word",
-          lab == "The" and anc and anc[0][0]["stress"] == 1
-          and anc[0][0]["word"] == "The", f"label {lab!r}")
-    anc, lab, _ = SL.resolve(LEX, "Qzzxv falcon rode above the windy plain",
-                             SL.parse_slot("1.T1"))
+          lab == small and anc and anc[0][0]["stress"] == 1
+          and anc[0][0]["word"] == small, f"label {lab!r}")
+    anc, lab, _ = SL.resolve(LEX, NONWORD_HEAD, SL.parse_slot("1.T1"))
     check("a declared token the dictionary cannot read returns NO anchor "
           "rather than falling back to the next word — the same answer "
           "`relations._anchor_pos` gives by raising NoReferent",
-          anc == [] and lab == "", "line-initial `Qzzxv` has no reading")
+          anc == [] and lab == "", "the line-initial non-word has no reading")
     anc2, lab2, _ = SL.resolve(LEX, LINE, SL.parse_slot("1.headrime"))
     check("and it DOES resolve when the head word carries a stress, so the "
           "check above is about the referent and not about the locus",
-          anc2 and lab2 == "Silver", f"label {lab2!r}")
+          anc2 and lab2 == _written(LINE)[0], f"label {lab2!r}")
     anc3, _, _ = SL.resolve(LEX, LINE, SL.parse_slot("1.T40"))
     check("a token index past the end of the line returns no anchor rather "
           "than the nearest word", anc3 == [])
@@ -229,14 +446,14 @@ def test_grade_reads_the_slot():
     rv = Reviser()
     m = SC.mandate([["1.T4", 2], [3, 4]], n_lines=4)
     g = rv.grade(DRAFT, m)
+    fourth, partner = _written(LINE)[3], _written(DRAFT[1])[-1]
     v = [x for x in g["verdicts"] if x["lines"] == (1, 2)]
     check("the mid-line binding is GRADED: L1's 4th word against L2's end",
           len(v) == 1, f"{len(v)} verdict(s) for (1, 2)")
     if v:
         check("and it names the words the resolved span covers, not the "
-              "line's end word — `morning` is L1's 4th token and `light` is "
-              "its end",
-              v[0]["endwords"] == ("morning", "warning"),
+              "line's end word — L1's 4th word, against L2's end word",
+              v[0]["endwords"] == (fourth, partner),
               f"{v[0]['endwords']}")
         check("scored by `best_score`, the comparator every threshold here "
               "was calibrated on — the placement moves, the judge does not",
@@ -258,14 +475,17 @@ def test_grade_reads_the_slot():
     named = SC.mandate([["1.T4", 2]], n_lines=2,
                        relations=["type:perfect rhyme (last stressed syllable)"])
     passed = rv.grade(DRAFT[:2], named)
-    failed = rv.grade([DRAFT[0], "we waited there until the night"], named)
+    failed = rv.grade([DRAFT[0], OTHER_VOWEL], named)
     check("the same explicit token slot has a determinate named pass and "
-          "failure: morning/warning rhyme, morning/night do not",
+          "failure: the 4th word rhymes with L2's end word, and not with the "
+          "end of a line whose stressed vowel is another",
           len(passed["verdicts"]) == 1 and not passed["violations"]
           and not passed["refusals"]
           and len(failed["violations"]) == 1 and not failed["refusals"]
           and failed["violations"][0]["lines"] == (1, 2)
-          and failed["violations"][0]["endwords"] == ("morning", "night"))
+          and failed["violations"][0]["endwords"]
+          == (fourth, _written(OTHER_VOWEL)[-1]),
+          f"{failed['violations']} {failed['refusals']}")
 
 
 def test_untouched_path():
@@ -305,8 +525,7 @@ def test_untouched_path():
           and (g["pairs_mandated"], g["pairs_judged"], g["pairs_refused"])
           == (2, 2, 0),
           str([(v['lines'], v['satisfied_by']) for v in g['verdicts']]))
-    clean_lines = ['we follow every beam of light', 'the stones are wet with rain',
-                   'and keep our candles through the night', 'we hear the distant train']
+    clean_lines = list(CLEAN)
     clean = rv.grade(clean_lines, SC.mandate('ABAB', n_lines=4))
     matrix = rv._matrix(clean_lines)[3]
     check("determinate plain-letter pairs still return both ordinary matrix verdicts",
@@ -331,7 +550,8 @@ def test_provenance_guard():
     prov = LH.span_provenance(anc[0])
     check("and a slot span actually answers: the crash this found was "
           "`KeyError: 'syl_in_word'` three frames down inside `best_score`",
-          prov is not None and prov["words"] == ["morning"], f"{prov}")
+          prov is not None and prov["words"] == [_written(LINE)[3]],
+          f"{prov}")
     check("a span from a reader that tags NEITHER gets the documented None "
           "— 'cannot say' is this function's answer and a traceback is not "
           "a way of saying it",
@@ -498,8 +718,7 @@ def test_the_span_kind_is_disclosed():
           "the schema's own vocabulary, not the scalar comparator's",
           m2.mixed_span_groups() == [])
     rv = Reviser()
-    found = rv.inspect(["the cat sat on the mat",
-                        "he tipped his fine new hat"],
+    found = rv.inspect(list(MIXED),
                        SC.mandate([["1.endword", 2]], n_lines=2))
     check("`inspect()` carries the disclosure as CALL metadata — a key, "
           "never a Finding (the `blueprint_declared` precedent): the "

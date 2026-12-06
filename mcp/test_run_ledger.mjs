@@ -30,6 +30,46 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { RUNS } from './lyric_tools.js';
 import { LEDGER_CAP, RunLedger, RunStore } from './run_store.js';
+import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
+
+// The draft, the answer and the rewrite are drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests). Each
+// of the other three must FAIL rime riche against line 1, so the run stays
+// open: a line whose end word shares line 1's from the stressed vowel on and
+// the sound just before it could pass, and is passed over (printed).
+const richeKey = (phones) => {
+  const p = phones.split(' ');
+  let v = p.findLastIndex((x) => x.endsWith('1'));
+  if (v < 0) v = p.findLastIndex((x) => /\d$/.test(x));
+  return p.slice(Math.max(0, v - 1)).join(' ');
+};
+const POOL = drawLines({
+  n: 16,
+  tag: 'run-ledger/lines',
+  words: '2-8',
+  plain: true,
+  readable: true,
+  keyed: true,
+});
+const [FIRST, ...REST] = POOL.lines;
+// Every reading of each drawn end word: no other line could pass rime riche under any.
+const READ = dictionaryReadings(POOL.lines.map((d) => d.last_word));
+const passedOver = [];
+const others = REST.filter((d) => {
+  const clash =
+    d.line === FIRST.line ||
+    anyReadingShares(READ, d.last_word, FIRST.last_word, richeKey, {
+      [d.last_word]: d.last_phones,
+      [FIRST.last_word]: FIRST.last_phones,
+    });
+  if (clash) passedOver.push(`${d.last_word}: could pass rime riche with ${FIRST.last_word}`);
+  return !clash;
+});
+assert.ok(others.length >= 3, `three drawn lines failing rime riche (seed ${POOL.seed})`);
+const DRAFT = [FIRST.line, others[0].line];
+const ANSWER = others[1].line;
+const REWRITTEN = [FIRST.line, others[2].line];
+console.log(`  run ledger draw: seed ${POOL.seed}; passed over ${JSON.stringify(passedOver)}`);
 
 const server = buildServer({ task: { domain: 'lyrics' } });
 const client = new Client({ name: 'run-ledger', version: '1' }, { capabilities: {} });
@@ -56,7 +96,7 @@ const start = () =>
   call({
     scheme: 'AA',
     relation: 'type:rime riche',
-    draft: ['Copper cat', 'Azure dog'],
+    draft: DRAFT,
     writer: 'interview',
     max_rounds: 1,
     backtrack: 0,
@@ -78,14 +118,14 @@ try {
   const r1 = verdict(await start());
   assert.equal(r1.exit_code, 4);
   assert.equal(r1.run_revision, 1);
-  const r2 = verdict(await call({ run_id: r1.run_id, run_revision: 1, answer: 'I hold you.' }));
+  const r2 = verdict(await call({ run_id: r1.run_id, run_revision: 1, answer: ANSWER }));
   assert.equal(r2.run_revision, 2, `the answered run is at revision 2 (exit ${r2.exit_code})`);
   RUNS.del(r1.run_id); // what a restart, an eviction or the TTL does to the record
   const staleOpen = await call({
     run_id: r1.run_id,
     run_revision: 1,
     state: r1.state,
-    answer: 'I hold you.',
+    answer: ANSWER,
   });
   check('record lost, lines open: revision 1 is refused as stale before any work', () => {
     assert.equal(staleOpen.isError, true, text(staleOpen).slice(0, 300));
@@ -105,7 +145,7 @@ try {
     writer: 'interview',
     max_rounds: 1,
     backtrack: 0,
-    draft: ['Copper cat', 'Azure dog'],
+    draft: DRAFT,
   });
   check('the latest revision still continues, and its revision goes on from the ledger', () => {
     assert.doesNotMatch(text(latest), /stale run revision|already finished/);
@@ -120,12 +160,12 @@ try {
   // was the only way on — one a /chat user cannot take. The ledger knows the
   // run, so the rewritten draft continues it, as a parked run is continued.
   const n1 = verdict(await start());
-  const n2 = verdict(await call({ run_id: n1.run_id, run_revision: 1, answer: 'I hold you.' }));
+  const n2 = verdict(await call({ run_id: n1.run_id, run_revision: 1, answer: ANSWER }));
   RUNS.del(n1.run_id);
-  // A rewrite that still FAILS rime riche, so the run stays open. ~~'Azure
-  // cat'~~ until 2026-11-20: cat/cat now passes rime riche (owner's ruling: a
-  // word may rhyme with itself); cat/hat differs at the onset, so it does not.
-  const rewritten = ['Copper cat', 'Azure hat'];
+  // A rewrite that still FAILS rime riche, so the run stays open (a word may
+  // rhyme with itself under rime riche, owner's ruling, so line 1's own end
+  // word would pass it; the drawn rewrite ends on a word that does not).
+  const rewritten = REWRITTEN;
   const onward = await call({
     run_id: n1.run_id,
     run_revision: n2.run_revision,
@@ -182,24 +222,24 @@ try {
   // that carries the state without the capability (the /chat checkpoint
   // recovery carries none).
   const s1 = verdict(await start());
-  const s2 = verdict(await call({ run_id: s1.run_id, run_revision: 1, answer: 'I hold you.' }));
+  const s2 = verdict(await call({ run_id: s1.run_id, run_revision: 1, answer: ANSWER }));
   RUNS.del(s1.run_id);
-  const staleBare = await call({ state: s1.state, answer: 'I hold you.' });
+  const staleBare = await call({ state: s1.state, answer: ANSWER });
   check('record lost: a moved-past state with no run_id is refused before any work', () => {
     assert.equal(staleBare.isError, true, text(staleBare).slice(0, 300));
     assert.match(text(staleBare), /already continued.*Nothing was run.*recover_only/);
   });
-  const latestBare = await call({ state: s2.state, draft: ['Copper cat', 'Azure dog'] });
+  const latestBare = await call({ state: s2.state, draft: DRAFT });
   check('the latest state with no run_id still continues', () =>
     assert.doesNotMatch(text(latestBare), /already continued|stale run revision/)
   );
-  const againBare = await call({ state: s2.state, draft: ['Copper cat', 'Azure dog'] });
+  const againBare = await call({ state: s2.state, draft: DRAFT });
   check('and once it has been continued, sending it again is refused', () => {
     assert.equal(againBare.isError, true, text(againBare).slice(0, 300));
     assert.match(text(againBare), /already continued/);
   });
   const respaced = JSON.stringify(JSON.parse(s1.state), null, 1);
-  const staleRespaced = await call({ state: respaced, answer: 'I hold you.' });
+  const staleRespaced = await call({ state: respaced, answer: ANSWER });
   check('a re-spaced copy of a moved-past state is the same state, refused (BB8 R2)', () => {
     assert.equal(staleRespaced.isError, true, text(staleRespaced).slice(0, 300));
     assert.match(text(staleRespaced), /already continued/);
@@ -211,13 +251,13 @@ try {
 
   // ── Run finished ──────────────────────────────────────────────────────
   const f1 = verdict(await start());
-  verdict(await call({ run_id: f1.run_id, run_revision: 1, answer: 'I hold you.' }));
+  verdict(await call({ run_id: f1.run_id, run_revision: 1, answer: ANSWER }));
   RUNS.finish(f1.run_id); // the clean-finish path (exit 0)
   const staleDone = await call({
     run_id: f1.run_id,
     run_revision: 1,
     state: f1.state,
-    answer: 'I hold you.',
+    answer: ANSWER,
   });
   check('a finished run refuses an older revision before any work', () => {
     assert.equal(staleDone.isError, true, text(staleDone).slice(0, 300));
@@ -232,7 +272,7 @@ try {
     new_run: true,
     scheme: 'AA',
     relation: 'type:rime riche',
-    draft: ['Copper cat', 'Azure dog'],
+    draft: DRAFT,
     writer: 'interview',
     max_rounds: 1,
     backtrack: 0,
@@ -248,13 +288,13 @@ try {
   // so it is refused, and the refusal names the way out: recover_only reads
   // the accepted lyrics from what the caller holds, new_run goes on.
   const w1 = verdict(await start());
-  verdict(await call({ run_id: w1.run_id, run_revision: 1, answer: 'I hold you.' })); // "lost"
+  verdict(await call({ run_id: w1.run_id, run_revision: 1, answer: ANSWER })); // "lost"
   RUNS.del(w1.run_id);
   const resumed = await call({
     run_id: w1.run_id,
     run_revision: 1,
     state: w1.state,
-    answer: 'I hold you.',
+    answer: ANSWER,
   });
   check(
     'crash window: the undelivered revision is refused, naming recover_only and new_run',
@@ -266,7 +306,7 @@ try {
   const fromHeld = await call({ state: w1.state, recover_only: true });
   check('crash window: recover_only reads the accepted lyrics from the held revision', () => {
     assert.notEqual(fromHeld.isError, true, text(fromHeld).slice(0, 300));
-    assert.match(text(fromHeld), /Copper cat/);
+    assert.ok(text(fromHeld).includes(FIRST.line), text(fromHeld).slice(0, 300));
   });
 
   // ── Fails closed (3PO, BB8 N3) ────────────────────────────────────────
@@ -284,12 +324,12 @@ try {
     );
     RUNS.ledger = corrupt;
     const g1 = verdict(await start()); // a fresh run is unaffected
-    const closed = await call({ run_id: g1.run_id, run_revision: 1, answer: 'I hold you.' });
+    const closed = await call({ run_id: g1.run_id, run_revision: 1, answer: ANSWER });
     check('while unhealthy, a continuation is refused before any work', () => {
       assert.equal(closed.isError, true, text(closed).slice(0, 300));
       assert.match(text(closed), /RUN_LEDGER_UNAVAILABLE.*Nothing was run/);
     });
-    const closedBare = await call({ state: g1.state, answer: 'I hold you.' });
+    const closedBare = await call({ state: g1.state, answer: ANSWER });
     check('and so is a state with no run_id', () =>
       assert.match(text(closedBare), /RUN_LEDGER_UNAVAILABLE/)
     );
@@ -308,7 +348,7 @@ try {
     // run's continuation is still refused, and checking it writes nothing.
     const restarted = new RunLedger(path.join(bad, 'run-ledger.json'), { log: () => {} });
     RUNS.ledger = restarted;
-    const replay = await call({ run_id: g1.run_id, run_revision: 1, answer: 'I hold you.' });
+    const replay = await call({ run_id: g1.run_id, run_revision: 1, answer: ANSWER });
     check('restarted on an unreadable file, a replay is still refused (BB8 A2)', () => {
       assert.equal(replay.isError, true, text(replay).slice(0, 300));
       assert.match(text(replay), /RUN_LEDGER_UNAVAILABLE/);
@@ -352,7 +392,7 @@ try {
     };
     let f2;
     try {
-      f2 = verdict(await call({ run_id: f1.run_id, run_revision: 1, answer: 'I hold you.' }));
+      f2 = verdict(await call({ run_id: f1.run_id, run_revision: 1, answer: ANSWER }));
     } finally {
       fs.openSync = realOpen;
     }
@@ -366,7 +406,7 @@ try {
       run_id: f1.run_id,
       run_revision: 1,
       state: f1.state,
-      answer: 'I hold you.',
+      answer: ANSWER,
     });
     check('meanwhile the stale revision is refused as stale (the ledger kept it in memory)', () =>
       assert.match(text(stale), /stale run revision 1; current revision is 2\. Nothing was run/)
@@ -381,7 +421,7 @@ try {
       writer: 'interview',
       max_rounds: 1,
       backtrack: 0,
-      draft: ['Copper cat', 'Azure dog'],
+      draft: DRAFT,
     });
     check('the latest revision continues: the check saved durably and recovered', () => {
       assert.doesNotMatch(
@@ -403,7 +443,7 @@ try {
       run_id: f1.run_id,
       run_revision: 1,
       state: f1.state,
-      answer: 'I hold you.',
+      answer: ANSWER,
     });
     check('after a restart the stale revision is still refused as stale', () =>
       assert.match(text(staleAfter), /stale run revision 1; current revision is [2-9]/)

@@ -647,6 +647,8 @@ def main():
     ap.add_argument('--library-mode', choices=('unloaded', 'loaded'), default='loaded')
     ap.add_argument('--cells', default=','.join(f'{size}:{seed}' for size, seed in CELLS),
                     help='the lines:seed cells of the declared matrix to measure, in order')
+    ap.add_argument('--filler-dir', required=True,
+                    help='the directory scripts/draw_capacity_filler.py wrote: the drawn draft every cell grades')
     args = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(143)))
     try:
@@ -667,6 +669,18 @@ def main():
               "limits": LIMITS, "isolation": isolation(), "measurements": [],
               "memory_trace": [], "library_load_memory_trace": [], "failures": [],
               "source_sha256": source_identity()}
+    # The draft every cell grades is drawn by seed from the song collection
+    # (scripts/draw_capacity_filler.py); its receipt names the seed, the tag,
+    # the lines and the dictionary the draw read. Shards must agree on it
+    # (merge_lyrics_capacity.SHARED).
+    try:
+        with open(Path(args.filler_dir) / 'filler.json', encoding='utf-8') as handle:
+            drawn = json.load(handle)
+        report['filler'] = {key: drawn.get(key) for key in
+                            ('seed', 'tag', 'lines', 'lines_sha256', 'cmudict_sha256')}
+    except (OSError, ValueError) as error:
+        report['filler'] = None
+        report['failures'].append(f'the drawn filler receipt cannot be read: {error}')
     before_events = memory_events()
     if not args.local and 'oom_kill' not in before_events:
         report['failures'].append('cgroup OOM-kill accounting is unavailable; production isolation cannot be qualified')
@@ -705,7 +719,8 @@ def main():
                 library_before = resident.health().get('library') or {}
                 target = Path(tmp) / f'{size}-{seed}-{mode}.json'
                 command = [sys.executable, str(ROOT / 'scripts/measure_verb_memory.py'),
-                           f'--seed={seed}', f'--lines={size}', '--verb=both', f'--json={target}']
+                           f'--seed={seed}', f'--lines={size}', '--verb=both', f'--json={target}',
+                           f'--filler-dir={args.filler_dir}']
                 if mode == 'worker':
                     command += ['--worker', f"--rounds={LIMITS['worker_rounds']}"]
                 print(f'Capacity lines={size} seed={seed} mode={mode}', flush=True)

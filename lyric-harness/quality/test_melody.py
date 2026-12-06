@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quality import corpus_lines as CL
 from quality import plan
 from quality.melody import validate_melody
 
@@ -16,6 +17,14 @@ PHRASE = {'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]},
                     {'pitch_hz': None, 'ticks': 1},
                     {'pitch_hz': 487.2, 'ticks': 4},
                     {'pitch_hz': 432.5, 'ticks': 8}]}
+
+# THE DRAFT IS DRAWN (the owner's ruling of 1 Dec 2026: no typed lines):
+# sixteen plain sung lines of 4 to 9 words, one for each line the plan
+# declares, from sixteen different files of the song collection. The checks
+# ask only that a draft of the plan's length carries the tune through fill
+# and render; they read nothing in the words.
+DRAFT = CL.lines(16, "melody/draft", CL.filter_from("4-9", plain=True))
+print(f"draft drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw another)")
 
 class MelodyTests(unittest.TestCase):
     def test_tune_controls_grid_and_survives_fill(self):
@@ -30,12 +39,12 @@ class MelodyTests(unittest.TestCase):
         self.assertEqual(p['choices']['meter']['chosen_from'], 'declared melody; no meter draw')
         self.assertIn('487.2 Hz / 4 ticks', p['writer_brief'])
         self.assertIn('not certified', p['writer_brief'])
-        bp = plan.fill_plan(p, ['The red sun falls into the sea'] * 16)
+        bp = plan.fill_plan(p, list(DRAFT))
         self.assertEqual(bp['melody'], tune)
         bp['melody']['notes'][0]['pitch_hz'] = 100
         tune['notes'][0]['pitch_hz'] = 200
         self.assertEqual(p['melody']['notes'][0]['pitch_hz'], 432.5)
-        self.assertTrue(plan.render_song(p, ['The red sun falls into the sea'] * 16))
+        self.assertTrue(plan.render_song(p, list(DRAFT)))
 
     def test_invalid_coordinates_refuse(self):
         cases = [None, [], {}, dict(PHRASE, extra=True), dict(PHRASE, bars=True),
@@ -69,7 +78,7 @@ class MelodyTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn('--melody=', r.stdout)
             self.assertEqual(json.loads(out.read_text())['melody'], PHRASE)
-            draft.write_text(('The red sun falls into the sea\n') * 16)
+            draft.write_text(''.join(line + '\n' for line in DRAFT))
             r = subprocess.run(args + ['--fill=' + str(draft)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertEqual(json.loads(out.read_text())['melody'], PHRASE)
