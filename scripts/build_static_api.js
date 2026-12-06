@@ -53,12 +53,11 @@ for (const a of process.argv.slice(2)) {
 // while a relative one still resolves against the repo root — matches build_html.
 const OUT = path.resolve(__dirname, '..', flags.out || 'api');
 const LIMIT = flags.limit ? parseInt(flags.limit, 10) : Infinity;
-// Leave one core for the parent thread and the OS. CI runners are small, so
-// cap rather than assume: an over-subscribed pool just thrashes, and each
-// worker holds its own catalog copy, so the pool is not free in memory either.
-const JOBS = flags.jobs
-  ? Math.max(1, parseInt(flags.jobs, 10))
-  : Math.max(1, Math.min(8, (os.cpus() || []).length - 1 || 1));
+// The parent waits for the compile workers before writing the catalog.
+// Use the process's available CPU count during that phase. Keep the eight
+// worker bound because each worker holds its own catalog copy.
+const AVAILABLE_CPUS = os.availableParallelism();
+const JOBS = flags.jobs ? Math.max(1, parseInt(flags.jobs, 10)) : Math.min(8, AVAILABLE_CPUS);
 
 const EMPTY_OPTS = {
   exclude: new Set(),
@@ -142,6 +141,9 @@ function compileAllParallel(list) {
 
 async function main() {
   const t0 = Date.now();
+  process.stderr.write(
+    `Static API compiler: ${JOBS} job(s), os.availableParallelism()=${AVAILABLE_CPUS}\n`
+  );
   mkdir(OUT);
   mkdir(path.join(OUT, 'traditions'));
   mkdir(path.join(OUT, 'instruments'));

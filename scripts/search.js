@@ -28,6 +28,11 @@
 // The score function aggregates per-slot scores using score.js.
 
 const C = require('./_loader.js');
+// Catalog rows are fixed after loading. Keep the first matching row, as the
+// search's linear lookups did, without rescanning the catalog for each move.
+const instrumentById = new Map();
+for (const instrument of C.INSTRUMENTS)
+  if (!instrumentById.has(instrument.id)) instrumentById.set(instrument.id, instrument);
 const {
   buildMergedContext,
   isolatedStaplesForPart,
@@ -55,8 +60,28 @@ function makeContextProvider(traditions, weight = 0.5) {
   };
 }
 
+// Cache scores only for the lifetime of a single climb. Candidate moves
+// normally change one slot, so the remaining catalog variant and context
+// objects are the same. Keep neighbor-enabled and chain scores independent.
+function cachedVariantScore(useNeighbors) {
+  const scoresByContext = new Map();
+  return (variant, context) => {
+    let scores = scoresByContext.get(context);
+    if (!scores) {
+      scores = new Map();
+      scoresByContext.set(context, scores);
+    }
+    if (!scores.has(variant))
+      scores.set(
+        variant,
+        scoreVariant(variant, context, { useNeighbors, skipSignals: true }).score
+      );
+    return scores.get(variant);
+  };
+}
+
 // === Score a full configuration ===
-function scoreConfig(config) {
+function scoreConfig(config, scoreInstrument, scoreChain) {
   let total = 0;
   const breakdown = {};
 
@@ -71,7 +96,7 @@ function scoreConfig(config) {
   // Score each instrument slot's variant choices
   let instrumentScore = 0;
   for (const inst of config.instruments) {
-    const i = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const i = instrumentById.get(inst.id);
     if (!i) continue;
     let instSum = 0;
     for (const part of i.parts || []) {
@@ -80,8 +105,7 @@ function scoreConfig(config) {
       const variant = part.variants.find((v) => v.id === variantId);
       if (!variant) continue;
       const scoringCtx = getCtxForPart(part.id);
-      const r = scoreVariant(variant, scoringCtx, { useNeighbors: true, skipSignals: true });
-      instSum += r.score;
+      instSum += scoreInstrument(variant, scoringCtx);
     }
     instrumentScore += instSum;
   }
@@ -100,8 +124,7 @@ function scoreConfig(config) {
         if (!sec) continue;
         const item = sec.items.find((x) => x.id === itemId);
         if (!item) continue;
-        const r = scoreVariant(item, ctx, { useNeighbors: false, skipSignals: true });
-        chainScore += r.score * 0.5; // chain weight slightly lower than instruments
+        chainScore += scoreChain(item, ctx) * 0.5; // chain weight slightly lower than instruments
       }
     }
   }
@@ -201,7 +224,7 @@ function* variantSwapMoves(config) {
   const pinned = config.pinned || null;
   for (let i = 0; i < config.instruments.length; i++) {
     const inst = config.instruments[i];
-    const cataInst = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     const pinnedParts = pinned && Array.isArray(pinned[inst.id]) ? pinned[inst.id] : null;
     for (const part of cataInst.parts || []) {
@@ -380,8 +403,10 @@ function* allMoves(config) {
 // === Hill-climbing search ===
 function search(seed, options = {}) {
   const maxIters = options.maxIters || 100;
+  const scoreInstrument = cachedVariantScore(true);
+  const scoreChain = cachedVariantScore(false);
   let current = seed;
-  let currentScore = scoreConfig(current).total;
+  let currentScore = scoreConfig(current, scoreInstrument, scoreChain).total;
   const trace = [{ score: currentScore, desc: 'seed' }];
 
   for (let iter = 0; iter < maxIters; iter++) {
@@ -390,7 +415,7 @@ function search(seed, options = {}) {
     let bestDesc = null;
 
     for (const move of allMoves(current)) {
-      const moveScore = scoreConfig(move.config).total;
+      const moveScore = scoreConfig(move.config, scoreInstrument, scoreChain).total;
       if (moveScore > bestScore) {
         best = move.config;
         bestScore = moveScore;
@@ -413,7 +438,7 @@ function search(seed, options = {}) {
   // scoreConfig exactly: per-part isolated provider at weight 0.5, neighbors on.
   const getFinalCtx = makeContextProvider(current.traditions, 0.5);
   for (const inst of current.instruments || []) {
-    const cataInst = C.INSTRUMENTS.find((x) => x.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     inst.scores = inst.scores || {};
     for (const part of cataInst.parts || []) {
@@ -421,14 +446,16 @@ function search(seed, options = {}) {
       if (!vid) continue;
       const variant = (part.variants || []).find((v) => v.id === vid);
       if (!variant) continue;
-      inst.scores[part.id] = scoreVariant(variant, getFinalCtx(part.id), {
-        useNeighbors: true,
-        skipSignals: true,
-      }).score;
+      inst.scores[part.id] = scoreInstrument(variant, getFinalCtx(part.id));
     }
   }
 
-  return { config: current, score: currentScore, trace, breakdown: scoreConfig(current).breakdown };
+  return {
+    config: current,
+    score: currentScore,
+    trace,
+    breakdown: scoreConfig(current, scoreInstrument, scoreChain).breakdown,
+  };
 }
 
 // === Multi-start hill-climbing search ===
@@ -475,7 +502,7 @@ function randomizeVariants(seed, seedNum) {
   const newConfig = structuredClone(seed);
   let counter = 0;
   for (const inst of newConfig.instruments) {
-    const cataInst = C.INSTRUMENTS.find((i) => i.id === inst.id);
+    const cataInst = instrumentById.get(inst.id);
     if (!cataInst) continue;
     for (const part of cataInst.parts || []) {
       const variants = (part.variants || []).filter((v) => v.auto !== false); // skip explicit-only variants
@@ -580,7 +607,7 @@ function seedFromTradition(tradId, stapleIds = [], opts = {}) {
   for (const iid of exclude)
     if (allInstrumentIds.delete(iid) && Array.isArray(opts.removed)) opts.removed.push(iid);
   const instruments = [...allInstrumentIds].map((iid) => {
-    const i = C.INSTRUMENTS.find((x) => x.id === iid);
+    const i = instrumentById.get(iid);
     if (!i) return { id: iid, slots: {}, scores: {} };
     const slots = {};
     const scores = {};
@@ -623,7 +650,7 @@ function seedFromTradition(tradId, stapleIds = [], opts = {}) {
   // so optimization cannot erase a documented regional form or vocal ensemble.
   const pinned = {};
   for (const instEntry of instruments) {
-    const instrument = C.INSTRUMENTS.find((i) => i.id === instEntry.id);
+    const instrument = instrumentById.get(instEntry.id);
     for (const part of instrument?.parts || []) {
       const variantId = t.pin_parts === true ? t.parts?.[part.id] : undefined;
       const variant = part.variants.find((v) => v.id === variantId);
