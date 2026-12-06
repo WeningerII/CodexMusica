@@ -949,7 +949,7 @@ def test_semantic_witnesses_m313():
     # The four words are CITED from the recorded finding's own rows (the
     # quoted couplet and the quoted pair), never typed here: the last word
     # of each line the row's slots name.
-    rows = R.WITNESS_FINDINGS["homoioteleuton"][1]
+    rows = SW.WITNESS_FINDINGS["homoioteleuton"][1]
 
     def _tails(row):
         lines, slots = row[0], row[1]
