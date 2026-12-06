@@ -66,6 +66,14 @@ const server = http.createServer((req, res) => {
       await page.route('https://**/*', (route) => route.abort()); // External fonts are not part of the imagery test.
       await page.goto(url, { waitUntil: 'networkidle' });
       await page.waitForSelector('#canvas-host canvas');
+      const keyToggle = page.locator('#legend-key [data-act="toggle-key"]');
+      await keyToggle.waitFor({ state: 'attached' });
+      // The floating key stays out of the way at the existing mobile breakpoint.
+      assert.equal(await keyToggle.isVisible(), !mode.isMobile);
+      assert.equal(await keyToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal((await keyToggle.textContent()).trim(), 'Show');
+      assert.notEqual(await page.locator('#key-body').getAttribute('hidden'), null);
+      assert.equal(await page.locator('#key-body').isVisible(), false);
       await delay(400);
       const initial = requests.slice();
       const initialBytes = initial.reduce(
@@ -137,6 +145,16 @@ const server = http.createServer((req, res) => {
         pageErrors: errors.length,
         missingTiles: failures.length,
       });
+      if (!mode.isMobile) {
+        await keyToggle.click();
+        assert.equal(await keyToggle.getAttribute('aria-expanded'), 'true');
+        await page.reload({ waitUntil: 'networkidle' });
+        await keyToggle.waitFor();
+        assert.equal(await keyToggle.getAttribute('aria-expanded'), 'true');
+        await page.locator('#t-info').click();
+        await page.locator('[data-act="reset-layout"]').click();
+        assert.equal(await keyToggle.getAttribute('aria-expanded'), 'false');
+      }
       await context.close();
     }
     // Tile failures must not disable search/zoom or cause a retry loop.

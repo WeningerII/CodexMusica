@@ -33,9 +33,12 @@ The examples that follow are there to name the failure in words a reader can
 check, not to do the detecting.
 """
 
+import collections
+import functools
 import os
 import random
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -69,20 +72,173 @@ N_PAIRS = 1200
 TYPED_FPR_CEILING = 0.060
 ADMITTED_FPR_CEILING = 0.012
 
-#: The other side of the same coin. A ceiling alone can always be met by making
-#: the rule refuse everything, so the canonical list below has to stay at 20/20.
-CANONICAL_RHYMES = [
-    ("night", "light"), ("hand", "land"), ("state", "gate"), ("see", "free"),
-    ("day", "way"), ("low", "snow"), ("die", "eye"), ("me", "be"),
-    ("true", "you"), ("moon", "june"), ("heart", "art"), ("rain", "pain"),
-    ("time", "rhyme"), ("song", "long"), ("tree", "free"),
-    ("station", "nation"), ("mother", "brother"), ("fire", "desire"),
-    ("mind", "find"), ("care", "bear"),
-]
-
 FAILURES = []
 LEX = Lexicon()
 DECL = Declaration()
+
+# ---------------------------------------------------------------------------
+# THE WORDS ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines)
+# ---------------------------------------------------------------------------
+# Six thousand words that end sung lines of the song collection are drawn
+# (`corpus_lines.draw_words`) and read in order; each word a check needs is
+# the first drawn word of its kind. A kind is what CMUdict's own entry says
+# of the word (`cmu_raw_entries`, the dictionary before any respelling). The
+# PRICED pair alone is chosen with two of the comparator's own measures
+# (`cluster_sim`, `vowel_sim`), which are its premise: the band's cut on
+# them is the subject. The drawn words are printed once with the seed.
+RAW = LEX.cmu_raw_entries
+
+
+def _bare(p):
+    return p.rstrip("012")
+
+
+def _vs(ph):
+    return [k for k, x in enumerate(ph) if x[-1].isdigit()]
+
+
+@functools.lru_cache(maxsize=None)
+def _entry(w):
+    """-> the word's one dictionary entry when the lexicon also gives it one
+    reading and it is three or more plain letters; else None."""
+    e = RAW.get(w, ())
+    if len(e) != 1 or not (w.isalpha() and len(w) > 2):
+        return None
+    return tuple(e[0]) if len(LEX.pronunciation_variants(w)) == 1 else None
+
+
+@functools.lru_cache(maxsize=None)
+def _mono(w):
+    """-> (sounds before the vowel, the vowel, sounds after it) of an
+    `_entry` word of one stressed syllable with a consonant either side of
+    its vowel, the closing one not R; else None."""
+    ph = _entry(w)
+    if ph is None or len(_vs(ph)) != 1:
+        return None
+    i = _vs(ph)[0]
+    if ph[i][-1] != "1" or i == 0 or i == len(ph) - 1 or ph[i + 1] == "R":
+        return None
+    return ph[:i], _bare(ph[i]), ph[i + 1:]
+
+
+def _stress(w):
+    """-> the stress marks of an `_entry` word's vowels, in order."""
+    ph = _entry(w)
+    return None if ph is None else "".join(ph[k][-1] for k in _vs(ph))
+
+
+def _draw():
+    D = types.SimpleNamespace()
+    pool = [d["word"] for d in CL.draw_words(6000, "mut-band/words")]
+    monos = [w for w in pool if _mono(w)]
+
+    def first(test, what):
+        for w in pool:
+            if test(w):
+                return w
+        raise SystemExit(f"draw seed {CL.seed()}: the 6,000 drawn words "
+                         f"hold no {what}")
+
+    # RHYMES: twenty pairs of line-ending words that the dictionary rhymes
+    # (`corpus_lines.draw_word_pairs`), each word with one reading.
+    D.rhymes = CL.draw_word_pairs(20, "mut-band/rhymes", "rhyme",
+                                  where=lambda w: _entry(w) is not None)
+    # PAIR: two one-syllable words alike from the vowel on, begun otherwise.
+    by_rime = collections.defaultdict(list)
+    for w in monos:
+        by_rime[_mono(w)[1:]].append(w)
+    # Neither is a word the engine demotes: the first also opens EXPOSE's
+    # phrase, where a demoted word would carry no stress to anchor on.
+    demoted = L.WEAK_ALWAYS | L.WEAK_NONFINAL
+    a = first(lambda w: _mono(w) is not None and w not in demoted and any(
+        _mono(x)[0] != _mono(w)[0] for x in by_rime[_mono(w)[1:]]),
+        "one-syllable rhyme")
+    D.pair = (a, next(x for x in by_rime[_mono(a)[1:]]
+                      if _mono(x)[0] != _mono(a)[0]))
+    # EXPOSE: a phrase of three words. Its first is PAIR's first word, its
+    # second a drawn word the engine demotes (`WEAK_ALWAYS`,
+    # `WEAK_NONFINAL`), its third a one-syllable word that shares no sound
+    # with PAIR's second word, which is the word the phrase is set against.
+    # The reader must offer an anchor of the phrase that reaches back past
+    # its last word (`line_anchors`): the first weak word and last word, in
+    # drawn order, that give one are used.
+    weak = [w for w in pool if w.isalpha()
+            and w in (L.WEAK_ALWAYS | L.WEAK_NONFINAL)]
+    far = [w for w in monos if not (
+        set(map(_bare, _entry(w))) & set(map(_bare, _entry(D.pair[1]))))]
+    D.expose = next(
+        ((f"{D.pair[0]} {k} {f}", D.pair[1]) for k in weak for f in far[:5]
+         if max(len(x) for x in line_anchors(
+             LEX, f"{D.pair[0]} {k} {f}", promote=False)[0]) >= 2), None)
+    if D.expose is None:
+        raise SystemExit(f"draw seed {CL.seed()}: no phrase whose anchor "
+                         f"reaches back past its last word")
+    # PRICED: two one-syllable words on one vowel whose closings differ and
+    # score 0.60 or more, and under 0.80, on `cluster_sim`.
+    D.priced = None
+    for w in monos:
+        for x in monos:
+            if (x != w and _mono(x)[1] == _mono(w)[1]
+                    and _mono(x)[2] != _mono(w)[2]
+                    and 0.60 <= cluster_sim(list(_mono(w)[2]),
+                                            list(_mono(x)[2])) < 0.80):
+                D.priced = (w, x)
+                break
+        if D.priced:
+            break
+    if not D.priced:
+        raise SystemExit(f"draw seed {CL.seed()}: no priced pair")
+    # SEMI: a one-syllable word, and a two-syllable word stressed on its
+    # first whose LAST syllable has that word's vowel and closing.
+    def last_syllable(w):
+        ph = _entry(w)
+        if _stress(w) != "10":
+            return None
+        k = _vs(ph)[1]
+        return _bare(ph[k]), ph[k + 1:]
+    tails = collections.defaultdict(list)
+    for w in pool:
+        if last_syllable(w):
+            tails[last_syllable(w)].append(w)
+    short = first(lambda w: _mono(w) is not None and bool(tails[_mono(w)[1:]]),
+                  "word with a longer word ending as it does")
+    D.semi = (tails[_mono(short)[1:]][0], short)
+    # LATE: a word whose last vowel is a secondary stress after its primary.
+    # It is the last word of a drawn line: the word draw keeps only words
+    # with an end key, and these have none.
+    late = functools.lru_cache(maxsize=None)(lambda w: (
+        _stress(w) is not None and len(_stress(w)) >= 2
+        and _stress(w)[-1] == "2" and "1" in _stress(w)[:-1]))
+    D.late = CL.draw(1, "mut-band/late", lambda l: bool(CL.words_of(l))
+                     and late(CL.words_of(l)[-1]))[0]["last_word"]
+    # ANCHORS: a two-syllable word stressed on its last; one stressed on its
+    # first; a one-syllable word; a word of four or more syllables with a
+    # secondary stress, then its primary on the last but one.
+    D.anchors = [
+        first(lambda w: _stress(w) == "01", "word stressed on its last"),
+        first(lambda w: _stress(w) == "10", "word stressed on its first"),
+        D.pair[0],
+        first(lambda w: _stress(w) is not None and len(_stress(w)) >= 4
+              and _stress(w)[-2:] == "10" and "2" in _stress(w)[:-2],
+              "long word with an early secondary stress"),
+    ]
+    # ONE CONSONANT: a two-syllable word stressed on its first with exactly
+    # one consonant between its vowels.
+    def single(w):
+        ph = _entry(w)
+        return (_stress(w) == "10"
+                and _vs(ph)[1] - _vs(ph)[0] == 2)
+    D.single = first(single, "word with one consonant between two vowels")
+    return D
+
+
+from quality import corpus_lines as CL  # noqa: E402
+D = _draw()
+print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
+      f"{vars(D)}")
+#: The other side of the same coin. A ceiling alone can always be met by making
+#: the rule refuse everything, so the drawn rhymes have to stay at 20/20.
+CANONICAL_RHYMES = list(D.rhymes)
 
 
 def check(name, cond, detail=""):
@@ -295,14 +451,17 @@ def test_band_is_tail_aligned():
           f"check above has gone vacuous and proves nothing.")
 
     # (c) the exposing case, in words, so a reader can check the machine.
-    r, t = rel("get to go", "receipt")
-    check("`get to go` / `receipt` is NOT a rhyme",
+    # Drawn (EXPOSE): a three-word phrase whose FIRST word rhymes with the
+    # word it is set against and whose last word shares no sound with it.
+    r, t = rel(*D.expose)
+    check("a phrase whose first word alone rhymes with the other word is "
+          "NOT a rhyme",
           not is_rhyme(r),
-          f"{r} at {t:.3f}. Head-aligned this compared get(EH,T) with "
-          f"ceipt(IY,T), found the T codas identical and the front vowels "
-          f"close, and typed a 0.579 pair as RHYME. Tail-aligned the nucleus "
-          f"similarity is 0.245. This is the report line the whole red-team "
-          f"round started from.")
+          f"{D.expose}: {r} at {t:.3f}. Head-aligned this compares the "
+          f"phrase's first syllable with the word's, finds them alike and "
+          f"types the pair as RHYME. Tail-aligned it compares the last "
+          f"syllables, which share nothing. A pair of that shape is the "
+          f"report line the whole red-team round started from.")
 
 
 # ---------------------------------------------------------------------------
@@ -536,11 +695,16 @@ def test_declaration_defaults_are_pinned():
               f"got {got!r}. {why}")
 
     # Behavioural, not just a value: the priced consequences of theta_coda.
-    r, t = rel("independents", "powersoft")
-    check("independents/powersoft is NOT typed as rhyme at the shipped "
-          "theta_coda", not is_rhyme(r),
-          f"{r} at {t:.3f}. NTS~FT scores exactly 0.600, so this pair passed "
-          f"at theta_coda 0.60 and is the case that priced the change.")
+    # Drawn (PRICED): two words on one vowel whose different closings score
+    # between 0.60 and 0.80 on `cluster_sim`.
+    r, t = rel(*D.priced)
+    _cs = cluster_sim(list(_mono(D.priced[0])[2]), list(_mono(D.priced[1])[2]))
+    check("a pair whose closings score between the old cut and the shipped "
+          "one is NOT typed as rhyme at the shipped theta_coda",
+          not is_rhyme(r),
+          f"{D.priced}: {r} at {t:.3f}. Their closings score {_cs:.3f}, so "
+          f"the pair passes at theta_coda 0.60; a pair of that kind priced "
+          f"the change.")
     # UPDATED 2026-08-11: `coda_agreement` defaults to `identity` (cell BA),
     # which does not consult `theta_coda` at all -- it is an exact-tuple
     # predicate, not a magnitude cut. Lowering theta_coda alone now changes
@@ -551,7 +715,7 @@ def test_declaration_defaults_are_pinned():
     # ...and the nucleus declared SCALAR too since 2026-09-22: the shipped
     # licensed nucleus refuses this pair's vowels whatever the coda cut says,
     # so the coda threshold is only demonstrable under the scalar nucleus.
-    r60, _ = rel("independents", "powersoft",
+    r60, _ = rel(*D.priced,
                  decl=Declaration(theta_coda=0.60, coda_agreement="scalar",
                                   nucleus_agreement="scalar"))
     check("...and it IS admitted again at 0.60 under the scalar coordinate, "
@@ -561,13 +725,20 @@ def test_declaration_defaults_are_pinned():
 
     # The semirhyme discount, stated as a difference rather than as a number
     # buried in a total, so it cannot be silently zeroed.
-    aa, bb = anchor_of("remember"), anchor_of("her")
-    on = score(aa, bb, Declaration(), "remember", "her")
+    # Drawn (SEMI): a two-syllable word and a one-syllable word that sounds
+    # as its last syllable does.
+    aa, bb = anchor_of(D.semi[0]), anchor_of(D.semi[1])
+    on = score(aa, bb, Declaration(), *D.semi)
     off = score(aa, bb, Declaration(trailing_syllable_penalty=0.0),
-                "remember", "her")
+                *D.semi)
     extra = abs(len(aa) - len(bb))
-    check("the extra unmatched syllable costs exactly 0.15 per syllable",
-          extra >= 1 and abs((off["total"] - on["total"]) - 0.15 * extra) < 1e-6,
+    # The two totals are each rounded to three places, so their difference
+    # is the penalty to within 0.001. (Main's typed pair happened to round
+    # exactly and was held to 1e-6; a drawn pair cannot be.)
+    check("the extra unmatched syllable costs 0.15 per syllable, to the "
+          "three places the totals are rounded to",
+          extra >= 1
+          and abs((off["total"] - on["total"]) - 0.15 * extra) <= 0.001 + 1e-9,
           f"{off['total']} without the penalty, {on['total']} with it, "
           f"{extra} extra syllable(s)")
     check("and it is flagged, not merely subtracted",
@@ -581,22 +752,35 @@ def test_declaration_defaults_are_pinned():
 def test_anchor_rule():
     print("\n5. the anchor is the LAST stressed syllable to the end "
           "(mutations M14, M15, M16)")
-    a = anchor_of("applesauce")
-    check("applesauce anchors on its final SECONDARY stress, one syllable",
-          len(a) == 1 and a[0]["nucleus"] == "AO",
-          f"got {[s['nucleus'] for s in a]}. The declaration says 'last "
+    # Drawn (LATE): a word whose last vowel is a secondary stress after its
+    # primary. The expected vowel is read from its dictionary entry.
+    a = anchor_of(D.late)
+    last = _bare(_entry(D.late)[_vs(_entry(D.late))[-1]])
+    check("a word with a late secondary stress anchors on that final "
+          "SECONDARY stress, one syllable",
+          len(a) == 1 and a[0]["nucleus"] == last,
+          f"{D.late}: got {[s['nucleus'] for s in a]}, entry ends on {last}. "
+          f"The declaration says 'last "
           f"primary stress to end of unit' and the docstring says rap anchors "
           f"on late secondaries. An off-by-one in the reverse scan, or a scan "
-          f"that only accepts primary stress, both anchor this on AE1 and "
-          f"silently redefine the declared coordinate.")
-    for w, n in (("receipt", 1), ("nation", 2), ("cat", 1),
-                 ("imagination", 2)):
+          f"that only accepts primary stress, both anchor this on its "
+          f"primary and silently redefine the declared coordinate.")
+    # Drawn (ANCHORS): four words; the count each must anchor is the number
+    # of vowels from its last stressed vowel on, by its dictionary entry.
+    for what, w in zip(("a word stressed on its last syllable",
+                        "a two-syllable word stressed on its first",
+                        "a one-syllable word",
+                        "a long word stressed on its last syllable but one"),
+                       D.anchors):
+        marks = _stress(w)
+        n = len(marks) - max(marks.rfind("1"), marks.rfind("2"))
         got = len(anchor_of(w))
-        check(f"{w} anchors {n} syllable(s)", got == n, f"got {got}")
+        check(f"{what} anchors from its last stressed vowel on",
+              got == n, f"{w}: got {got}, the entry says {n}")
 
     # The mosaic reach: line_anchors offers the SECOND-to-last stress too, and
     # it is the generator of exactly the unequal-length spans M1 mis-aligned.
-    ancs, _, _ = line_anchors(LEX, "imagination", promote=DECL.final_promotion)
+    ancs, _, _ = line_anchors(LEX, D.anchors[3], promote=DECL.final_promotion)
     lens = sorted(len(x) for x in ancs)
     check("line_anchors offers a span reaching back past the last stress",
           max(lens) >= 3, f"span lengths {lens}. Dropping the second-to-last "
@@ -620,17 +804,21 @@ def test_comparator_and_projection():
     check("cluster_sim empty against non-empty is 0.0",
           cluster_sim([], ["T"]) == 0.0)
 
-    t = score(anchor_of("night"), anchor_of("light"), DECL,
-              "night", "light")["total"]
+    t = score(anchor_of(D.pair[0]), anchor_of(D.pair[1]), DECL,
+              *D.pair)["total"]
     check("two words differing ONLY in their first onset score exactly 1.0",
           t == 1.0,
           f"got {t}. The first onset is the rhyme-defining EXCLUSION: it is "
           f"shown and not scored. Scoring it penalises a pair for differing "
           f"exactly where rhyme requires it to.")
 
-    sy = syllabify(LEX.transcribe_word("nation")[0])
-    check("syllabify maximises the legal ONSET: nation is N-EY / SH-AH-N",
-          len(sy) == 2 and sy[0]["coda"] == [] and sy[1]["onset"] == ["SH"],
+    # Drawn (ONE CONSONANT): a two-syllable word with one consonant between
+    # its vowels; that consonant is read from its dictionary entry.
+    sy = syllabify(LEX.transcribe_word(D.single)[0])
+    between = _entry(D.single)[_vs(_entry(D.single))[0] + 1]
+    check("syllabify maximises the legal ONSET: one consonant between two "
+          "vowels begins the second syllable",
+          len(sy) == 2 and sy[0]["coda"] == [] and sy[1]["onset"] == [between],
           f"got {[(s['onset'], s['nucleus'], s['coda']) for s in sy]}. "
           f"Interior onset and interior coda are separate channels with "
           f"separate weights, so a cut in the wrong place moves material "
@@ -644,11 +832,11 @@ def test_comparator_and_projection():
 def test_scalar_and_band_alignments_currently_differ():
     print("\n7. [DECLARED 2026-08-11, deliberately NOT unified] score() aligns "
           "from the HEAD while channel_agreement aligns from the TAIL")
-    aa, _, _ = line_anchors(LEX, "get to go", promote=False)
-    bb, _, _ = line_anchors(LEX, "receipt", promote=False)
+    aa, _, _ = line_anchors(LEX, D.expose[0], promote=False)
+    bb, _, _ = line_anchors(LEX, D.expose[1], promote=False)
     A = max(aa, key=len)
     B = min(bb, key=len)
-    s = score(A, B, DECL, "get to go", "receipt")
+    s = score(A, B, DECL, *D.expose)
     head_nuc = vowel_sim(A[0]["nucleus"], B[0]["nucleus"])
     tail_nuc = vowel_sim(A[-1]["nucleus"], B[-1]["nucleus"])
     check("the two halves of one comparison read the same anchor differently",

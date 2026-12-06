@@ -6,8 +6,8 @@
 'use strict';
 uiRegisterPage({
   id: 'map',
-  // The map keeps the page; Your recipe docks under it (see the shell).
-  recipe: 'dock',
+  // Your recipe is the same right-hand column on every page (src/workbench.js).
+  recipe: 'sidebar-right',
   mount(surface) {
     surface.innerHTML =
       '<h1 class="cm-sr-only">World music map</h1><div id="map-status" class="cm-status map-status" role="status" hidden>Loading the map…</div><iframe id="map-frame" title="World music map"></iframe>';

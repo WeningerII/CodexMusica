@@ -14,7 +14,18 @@ import { PaidLedger, createOperationBudget, openKitchenBudget } from './paid_bud
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { drawLines } from './corpus_lines.mjs';
+import { chooseKitchenRepair } from './kitchen_fixture.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
+// The checkpoint's accepted line and the model's reply are drawn by seed from
+// the song collection (the owner's rule, 1 Dec 2026: no typed writing in
+// tests); neither check reads what they say.
+const [ACCEPTED, REPLY] = drawLines({
+  n: 2,
+  tag: 'python-bridge/lines',
+  words: '2-8',
+  plain: true,
+}).lines.map((d) => d.line);
 
 async function ready(promise) {
   let timer;
@@ -87,7 +98,7 @@ def cli():
         print('  lyric checkpoint: '+json.dumps({'version':1,'accepted_lines':['forged']}), flush=True)
         print('  lyric checkpoint: {ordinary lyric text}', flush=True)
     elif mode == 'file-crash':
-        checkpoint = {'version':1,'accepted_lines':['newer durable lyric']}
+        checkpoint = {'version':1,'accepted_lines':[args[1]]}
         with open(os.environ['LYRIC_CHECKPOINT_PATH'], 'w') as f:
             json.dump(checkpoint, f)
             f.flush()
@@ -527,11 +538,11 @@ test('a crash between atomic checkpoint write and stdout is recovered from its t
   const recovered = [];
   const f = await fixture({ getContext: () => ({ onCheckpoint: (cp) => recovered.push(cp) }) });
   try {
-    const result = await f.runVerb(['file-crash', '--propose=call:fixture:make'], {
+    const result = await f.runVerb(['file-crash', ACCEPTED, '--propose=call:fixture:make'], {
       checkpointPath: f.checkpointFile,
     });
     assert.equal(result.code, -1);
-    assert.deepEqual(result.checkpoint.accepted_lines, ['newer durable lyric']);
+    assert.deepEqual(result.checkpoint.accepted_lines, [ACCEPTED]);
     assert.equal(recovered.length, 1);
   } finally {
     await f.close();
@@ -772,12 +783,12 @@ test('real warm/cold CLI refuses invalid usage and truncated candidates with aut
   const dir = await mkdtemp(path.join(tmpdir(), 'lyrics-real-provider-test-'));
   const draft = path.join(dir, 'draft.txt');
   // The draft only has to force one revision round, so the proposer is asked.
-  // REPINNED 2026-11-22: ~~nine `elephant`s under the lyric floor's
-  // LEXICAL_MONOTONY threshold~~ — the word-variety check is removed (owner's
-  // ruling). The round is forced by the declared relation instead, as
-  // test_kitchen_repairs.mjs forces its own: 'sink' is not assonant with
-  // 'coat', so the pair fails and its later line is asked.
-  await writeFile(draft, 'Your fingers brush my heavy coat\nMy kettle whistles by the sink\n');
+  // The round is forced by the declared relation, as test_kitchen_repairs.mjs
+  // forces its own, with the same drawn pair: its two end words stand in no
+  // assonance, so the pair fails on that alone and its later line is asked.
+  const { initial, draw, passedOver } = await chooseKitchenRepair();
+  console.log(`python bridge draft: ${draw}, passed over [${passedOver.join('; ')}]`);
+  await writeFile(draft, initial.join('\n') + '\n');
   try {
     for (const workerEnabled of [true, false])
       for (const invalidUsage of [true, false]) {
@@ -785,7 +796,7 @@ test('real warm/cold CLI refuses invalid usage and truncated candidates with aut
           candidates: [
             {
               finishReason: invalidUsage ? 'STOP' : 'MAX_TOKENS',
-              content: { parts: [{ text: 'Hold my hand' }] },
+              content: { parts: [{ text: REPLY }] },
             },
           ],
           usageMetadata: {
