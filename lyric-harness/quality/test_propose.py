@@ -54,14 +54,21 @@ sections 1-5, 7 and 7b PUT TOGETHER: everything outside section 6 builds no
 `quality/propose.py` imports nothing but `re`. Whole file: 40-44s with the
 machine to itself, 48s measured while `quality/test_loop.py` ran beside it.
 
+SINCE THE LINES ARE DRAWN (the block under the stand-ins), that is no longer
+the whole cost: choosing the two drafts runs the engine before section 1,
+one `brief()` for each candidate looked at and one loop for each candidate
+kept, and the file no longer runs without the lexicon.
+
 Run: python3 quality/test_propose.py
 """
 
 import hashlib
 import os
 import re
+import json
 import subprocess
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -71,6 +78,8 @@ from quality import propose  # noqa: E402
 from quality.propose import (ModelProposer,  # noqa: E402
                              parse_line, parse_group, render_line,
                              render_group)
+from quality import corpus_lines as CL  # noqa: E402
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 
 FAILURES = []
 
@@ -256,24 +265,320 @@ class PB:
         return None
 
 
-DRAFT = ["It gleamed like polished silver",
-         "We wandered deep into the mind",
-         "The whole thing felt like a dream"]
+# -- the drawn words and lines -------------------------------------------
+#
+# NOTHING BELOW IS WRITTEN HERE (the owner's ruling of 1 Dec 2026). Every
+# line and every lyric word this file renders, parses or sends to a loop is
+# a seeded draw from the song collection through `quality/corpus_lines.py`:
+# `LYRIC_DRAW_SEED` picks another set, and the set in use is printed once
+# when the file runs. What stays typed is what is not a lyric: the marks a
+# parse case is about (a fence, a `LINE:` marker, a quotation mark, an
+# apostrophe), the chat a stub model wraps round its answer, and the
+# one-letter placeholders of the set-order checks.
+#
+# HOW EACH IS CHOSEN.
+#   - The two drafts the real loops run on come from the builders in
+#     `quality/fixtures/drawn_blueprints.py` (BB8's, shared with
+#     `quality/test_loop.py`), each narrowed here by a CONTROL RUN that reads
+#     the engine's objects and never a prompt: `_object_run_closes` for the
+#     four-line draft, `_object_run_reaches_tier_2` for the three-line one.
+#     What those runs establish is a PREMISE of sections 6 and 7d. Their
+#     subject is the other route, the same loop driven by a stub that is
+#     handed nothing but the prompt, and every result asserted there is
+#     about that route.
+#   - A stand-in brief's word lists (`candidates`, `forbidden_modal`, the
+#     words a search proposed) are lists the prompt must NOT print. Their
+#     words are drawn from the collection's line-end words and kept only when
+#     no draft line holds them and no string of the modules that write a
+#     prompt does, so "the word is not in the prompt" can only
+#     fail because a renderer printed the list. The written fixture's modal
+#     list began with the line's own end word; a drawn end word can be a
+#     word some prompt sentence uses, so the incumbent is carried in its own
+#     field alone, as `brief()` carries it.
+#   - The lines the parser is shown are letters and spaces alone, so the
+#     marks of each case are the only marks in it.
+
+_LETTERS = re.compile(r"[A-Za-z][A-Za-z ]*")
+
+
+def _plain_line(words):
+    base = CL.filter_from(words=words, is_readable=True)
+    return lambda line: base(line) and _LETTERS.fullmatch(line) is not None
+
+
+def _end(line):
+    return CL.words_of(line)[-1]
+
+
+def _calls_of(brief):
+    """The words a brief's line must answer, in the order the brief holds
+    them: what the mandate block of its prompt is rendered from."""
+    return [word for _label, _members, partners in brief.must_answer
+            for _n, word in partners]
+
+
+def _oracle_offer(R, text, calls):
+    """-> words a test may swap in for `text`'s end word: the engine's own
+    joint field over `calls`, consulted here as an oracle and never shown
+    to the writer by the system."""
+    from lyric_harness import raw_final_token
+    if not text or not calls:
+        return []
+    here = (raw_final_token(text) or "").lower()
+    offered, _head = R.joint_field(calls, exclude=(here,))
+    return [w for w in offered if w != here]
+
+
+class _Runaway(BaseException):
+    """A control run asked more questions than any run that closes needs.
+    Not an `Exception`, so no handler inside the loop can take it for a
+    writer's failure and carry on."""
+
+
+#: The most questions a control run may ask before it is stopped and its
+#: draft passed over. A run that closes asks two (the four-line draft) or a
+#: handful (tier 2). `revise_loop` has no bound of its own by default
+#: (`max_rounds` is None), and on some drawn three-line drafts the
+#: object-driven tier-2 run asks the same four group questions in a cycle
+#: without end: seen at seed 3, 1,129 questions in 110 seconds and still
+#: going. That is the engine's to fix; this only keeps the draw from waiting
+#: on it.
+MOST_QUESTIONS = 24
+#: The same stop for the two runs under test, the ones driven by a stub that
+#: reads the prompt (sections 6 and 7d), set far above anything a run that
+#: ends asks: with a renderer fault planted, the 7d run asked about fifty
+#: prompts and ended by itself, and its own checks then said what was wrong.
+#: Past this the run is stopped and the section fails on a check that says
+#: so, where it would otherwise sit until the CI job's time limit.
+MOST_PROMPTS = 200
+
+
+def _object_writer(oracle):
+    """A line writer that reads the `Brief` OBJECT and never a prompt: on
+    its k-th question for a line it swaps in the k-th word the oracle
+    offers for the brief's own calls. Section 6's stub does the same from
+    the prompt alone."""
+    from quality.loop import swap_end_word
+    asked = {}
+
+    def write(brief, lines, attempt, reasons=None, whole=()):
+        write.questions += 1
+        if write.questions > MOST_QUESTIONS:
+            raise _Runaway()
+        offered = _oracle_offer(oracle, brief.text, _calls_of(brief))
+        if not brief.text or not offered:
+            return None
+        k = asked.get(brief.text, 0)
+        asked[brief.text] = k + 1
+        return swap_end_word(brief.text, offered[min(k, len(offered) - 1)])
+    write.questions = 0
+    return write
+
+
+_SOURCES = []
+
+
+def _prompt_sources():
+    """The lower-cased text of the modules whose strings reach a prompt."""
+    if not _SOURCES:
+        text = ""
+        for name in ("propose.py", "plan.py", "loop.py"):
+            with open(os.path.join(HERE, name), encoding="utf-8") as f:
+                text += f.read().lower()
+        _SOURCES.append(text)
+    return _SOURCES[0]
+
+
+_ORACLE = []
+
+
+def _oracle():
+    """One plain `Reviser` for every oracle question the draws ask."""
+    if not _ORACLE:
+        from quality.revise import Reviser
+        _ORACLE.append(Reviser())
+    return _ORACLE[0]
+
+
+def _object_run_closes(fx, why):
+    """The premise of section 6: driven by the brief objects, the loop
+    fixes exactly L1 and L2 of this draft, each on the first word it is
+    offered (two questions asked), ends in success with nothing unresolved
+    and no whole-draft flag, and leaves L3 and L4 as drawn. And of 6b: the
+    oracle's modal head for the word L1 must answer holds a word L1 does
+    not end on. A draft that fails is passed over with what failed, in
+    `why`."""
+    from quality.loop import revise_loop
+    ends = [_end(line) for line in fx.lines]
+    writer = _object_writer(_oracle())
+    try:
+        res = revise_loop(fx.reviser(), fx.lines, "ABAB", propose=writer)
+    except _Runaway:
+        why.append(f"kept by the builder, passed over here: the "
+                   f"object-driven run was stopped after {MOST_QUESTIONS} "
+                   f"questions")
+        return False
+    fx.object_run = res
+    fixed = sorted(res.rounds[0].fixed_lines) if res.rounds else []
+    failed = [name for name, ok in (
+        (f"stop reason {res.stop_reason!r}", res.stop_reason == "success"),
+        (f"fixed {fixed}", fixed == [1, 2]),
+        (f"{writer.questions} question(s) asked", writer.questions == 2),
+        (f"{len(res.unresolved)} line(s) unresolved", not res.unresolved),
+        (f"{len(res.whole_flags)} whole-draft flag(s)", not res.whole_flags),
+        ("L3 or L4 changed", res.lines[2:] == fx.lines[2:]),
+        ("the oracle's modal head holds no other word",
+         any(w != ends[0] for w in _oracle().modal_head(ends[2]))),
+    ) if not ok]
+    if failed:
+        why.append("kept by the builder, passed over here: the object-driven "
+                   "run gave " + ", ".join(failed))
+    return not failed
+
+
+def _object_run_reaches_tier_2(lines):
+    """The premise of section 7d: the default grade answers both pairs of
+    this draft and finds both violated, and the loop driven by the
+    OBJECT-reading group writer accepts a tier-2 attempt on it.
+    -> (what failed, that run): an empty list when the premise is met."""
+    from quality.loop import default_propose_group, revise_loop
+    from quality.revise import Reviser
+    from quality.schemes import mandate
+    broad = _oracle().grade(lines, [[1, 3], [2, 3]])
+    violated = [tuple(v['lines']) for v in broad['violations']]
+    if (broad['refusals'] or broad['pairs_refused']
+            or violated != [(1, 3), (2, 3)]):
+        return [f"the default grade refuses {broad['pairs_refused']} pair(s) "
+                f"and finds {violated} violated"], None
+    declared = mandate([[1, 3], [2, 3]], n_lines=3,
+                       default_relation='class:RHYME')
+    def group_writer(gb):
+        group_writer.questions += 1
+        if group_writer.questions > MOST_QUESTIONS:
+            raise _Runaway()
+        return default_propose_group(gb)
+    group_writer.questions = 0
+    try:
+        base = revise_loop(Reviser(), lines, declared,
+                           propose_group=group_writer)
+    except _Runaway:
+        return [f"the object-driven run was stopped after {MOST_QUESTIONS} "
+                f"group questions"], None
+    if not any(a.accepted and a.tier == 2
+               for rr in base.rounds for a in rr.attempts):
+        return [f"the object-driven run accepts no tier-2 attempt (stop "
+                f"reason {base.stop_reason!r})"], base
+    return [], base
+
+
+def _draw():
+    D = types.SimpleNamespace(seed=CL.seed(), why_cliche=[], why_conflict=[],
+                              cliche=None, conflict=None, tier2_run=None,
+                              absent=[])
+    D.cliche = DB.cliche_draft(
+        "propose/cliche", lambda fx: _object_run_closes(fx, D.why_cliche),
+        D.why_cliche)
+    for lines in DB.conflict_drafts("propose/conflict", _oracle(),
+                                    D.why_conflict):
+        failed, run = _object_run_reaches_tier_2(lines)
+        if not failed:
+            D.conflict, D.tier2_run = list(lines), run
+            break
+        D.why_conflict.append("kept by the builder, passed over here: "
+                              + ", ".join(failed))
+    if D.cliche is None or D.conflict is None:
+        return D
+    # The lines the parser, the batch question and the repair question are
+    # shown: letters and spaces alone, all different.
+    D.plain = list(dict.fromkeys(
+        CL.lines(26, "propose/plain", _plain_line("5-8"))))[:21]
+    drafts = " ".join(D.cliche.lines + D.conflict + D.plain).lower()
+    sources = _prompt_sources()
+
+    # Drawn first by length alone, then kept when absent: asking the whole
+    # word pool whether the sources hold each word costs half a minute.
+    drawn = CL.draw_words(160, "propose/absent",
+                          lambda w: len(w) >= 5 and w.isalpha())
+    D.absent = [w["word"] for w in drawn
+                if w["word"] not in drafts and w["word"] not in sources][:36]
+    return D
+
+
+D = _draw()
+if D.cliche is None or D.conflict is None or len(D.absent) < 36:
+    print(f"drawn at LYRIC_DRAW_SEED={D.seed}")
+    check("a drawn four-line draft exists whose two declared stock pairs "
+          "open L1 and L2 and nothing else, and which the object-driven "
+          "loop closes", D.cliche is not None, "; ".join(D.why_cliche))
+    check("a drawn three-line draft exists whose third line no word can "
+          "answer, and on which the object-driven loop accepts a tier-2 "
+          "attempt", D.conflict is not None, "; ".join(D.why_conflict))
+    if D.cliche is not None and D.conflict is not None:
+        check("36 of 160 drawn words are in no draft line and no prompt "
+              "string", False, f"{len(D.absent)} kept")
+    print("=" * 62)
+    print(f"{len(FAILURES)} FAILING: {', '.join(FAILURES)}")
+    sys.exit(1)
+
+#: The three-line draft: L3 sits in group A with L1 and in group B with L2.
+DRAFT = D.conflict
+T1, T2, T3 = (_end(line) for line in DRAFT)
+#: The four-line draft and its end words; L1/L3 and L2/L4 are the two
+#: declared stock pairs.
+CLICHE = D.cliche.lines
+E1, E2, E3, E4 = (_end(line) for line in CLICHE)
+PAIRS_EVIDENCE = f"{E1}/{E3}; {E2}/{E4}"
+#: Words no draft line and no prompt string holds, dealt out by role.
+_A = iter(D.absent)
+CANDIDATES = [next(_A) for _ in range(4)]
+MODAL = [next(_A) for _ in range(4)]
+PARTIAL_1 = tuple(next(_A) for _ in range(3))
+PARTIAL_2 = tuple(next(_A) for _ in range(3))
+PIVOT_WORD, PIVOT_ALSO = next(_A), [next(_A), next(_A)]
+ANCHOR_WORD, ANCHOR_ALSO = next(_A), (next(_A), next(_A))
+SEEDED_CANDIDATES = [next(_A) for _ in range(6)]
+SEEDED_MODAL = [next(_A) for _ in range(4)]
+UNLISTED = [next(_A) for _ in range(4)]
+SWAPPED_END, OTHER_CALL = next(_A), next(_A)
+#: Letters-and-spaces lines: nine for the parse cases, three for the repair
+#: question, eight for the batch question, and one to quote speech from.
+(GOOD, SECOND, THIRD, FOURTH, FIFTH, SIXTH, X, Y, Z) = D.plain[:9]
+REPAIR = tuple(D.plain[9:12])
+EIGHT = D.plain[12:20]
+SPOKEN = D.plain[20].split()
+
+
+
+def _passed_over(why):
+    """Candidates passed over: the builder adds a second line for one the
+    caller's premise rejects, which is not counted twice."""
+    return sum(1 for w in why if not w.startswith("candidate rejected"))
+
+
+print(f"drawn at LYRIC_DRAW_SEED={D.seed}")
+print(f"  three-line draft, passed over {_passed_over(D.why_conflict)}: "
+      f"{DRAFT}")
+print(f"  four-line draft, passed over {_passed_over(D.why_cliche)}: "
+      f"{CLICHE}")
+for _why in D.why_conflict + D.why_cliche:
+    print(f"    passed over: {_why}")
+print(f"  words held out of every prompt: {D.absent}")
+print(f"  plain lines: {D.plain}")
 
 PIVOT_BRIEF = B(
     line_no=3, text=DRAFT[2],
     findings=[F("SCHEME_VIOLATION", "flag",
                 "L1 and L3 are both in group A [1, 3] but do not stand in the relation it requires",
-                "NO_RELATION (score 0.118; 'silver' ~ 'dream')", [1, 3])],
-    # `forbidden_modal=["dream"]` UNTIL 2026-08-16, which encoded a Brief
-    # `brief()` can no longer emit: on a joint-conflict pivot the modal head
-    # is empty BY CONSTRUCTION (`joint_conflict` is `not candidates and not
-    # forbidden_modal`), so the only exclusion such a line ever carries is
-    # its INCUMBENT — which is now its own field. Nothing went red on the old
-    # spelling, which is exactly why it had to be moved deliberately: a stub
-    # that renders a state production cannot reach tests the renderer against
-    # a shape no writer will ever see.
-    candidates=[], forbidden_modal=[], forbidden_incumbent="dream",
+                f"NO_RELATION (score 0.118; '{T1}' ~ '{T3}')", [1, 3])],
+    # `forbidden_modal=[<the incumbent>]` UNTIL 2026-08-16, which encoded a
+    # Brief `brief()` can no longer emit: on a joint-conflict pivot the modal
+    # head is empty BY CONSTRUCTION (`joint_conflict` is `not candidates and
+    # not forbidden_modal`), so the only exclusion such a line ever carries
+    # is its INCUMBENT — which is now its own field. Nothing went red on the
+    # old spelling, which is exactly why it had to be moved deliberately: a
+    # stub that renders a state production cannot reach tests the renderer
+    # against a shape no writer will ever see.
+    candidates=[], forbidden_modal=[], forbidden_incumbent=T3,
     # `field_computed=True` is the whole point of this fixture's shape: a
     # joint conflict means `joint_field` RAN over both call words and came
     # back empty, so the empty-head branch must NOT say "no modal head was
@@ -285,36 +590,35 @@ PIVOT_BRIEF = B(
     # empty offer at a joint conflict is NO_ANSWER, read off the brief's
     # own lists by `Reviser.empty_head_cause`.
     empty_head_cause="NO_ANSWER",
-    must_answer=[("A", [1, 3], [(1, "silver")]),
-                 ("B", [2, 3], [(2, "mind")])],
+    must_answer=[("A", [1, 3], [(1, T1)]),
+                 ("B", [2, 3], [(2, T2)])],
     joint_conflict=True,
-    # M-202, 2026-09-03. `silver` and `mind` share no rhyme, so the
+    # M-202, 2026-09-03. The two call words share no rhyme, so the
     # CONJUNCTION over them is empty — which is what `joint_conflict` says
     # and all it says. Each call SEPARATELY is answered by the pool, and
     # until this field existed the prompt printed neither list and told the
     # writer the search was finished. The two entries below are the shape
     # `brief()` emits, and the SlotField stand-in beside them is what the
     # renderer counts "N of M calls answerable" off.
-    fields_by_slot={None: SF(("silver", "mind"))},
-    partial_by_call=(("silver", ("river", "quiver", "shiver")),
-                     ("mind", ("signed", "behind", "unwind"))))
+    fields_by_slot={None: SF((T1, T2))},
+    partial_by_call=((T1, PARTIAL_1), (T2, PARTIAL_2)))
 
 PLAIN_BRIEF = B(
-    line_no=1, text="The candle burned and set the room on fire",
+    line_no=1, text=CLICHE[0],
     findings=[F("CLICHE_PAIR", "flag", "2 rhyme pair(s) on the stock list",
-                "fire/desire; go/know", [1, 2])],
-    candidates=["attire", "sire", "choir", "our"],
-    forbidden_modal=["fire", "higher", "conspire", "entire"],
+                PAIRS_EVIDENCE, [1, 2])],
+    candidates=list(CANDIDATES),
+    forbidden_modal=list(MODAL),
     # THE INCUMBENT, ADDED 2026-08-16. Without it this fixture rendered a
     # `Brief` shape `brief()` cannot emit — every real briefed line with a
     # field carries an incumbent — and the ENTIRE writer-facing statement of
     # rule 2 could be deleted with this suite fully green. `class B`'s field
     # list is pinned to `Brief` by §7c, but a pinned CLASS says nothing about
     # an INSTANCE that leaves the field at its default.
-    forbidden_incumbent="fire",
+    forbidden_incumbent=E1,
     field_computed=True,
     keep=[3, 4],
-    must_answer=[("A", [1, 3], [(3, "desire")])])
+    must_answer=[("A", [1, 3], [(3, E3)])])
 
 WHOLE = [F("LEXICAL_MONOTONY", "flag",
            "vocabulary repeats more than human verse did in calibration",
@@ -330,9 +634,11 @@ WHOLE = [F("LEXICAL_MONOTONY", "flag",
 #: collection here is a `set` on purpose: a renderer that iterates one is
 #: emitting an order the hash seed picked, which is doctrine 66's "tie broken
 #: by iterating a set" and does not reproduce. The stand-ins are redefined
-#: inline because the child process gets no state from this one.
+#: inline because the child process gets no state from this one; the drawn
+#: line and words reach it as one JSON argument, and the child builds its
+#: sets from those lists.
 _SEEDED = r'''
-import hashlib, sys
+import hashlib, json, sys
 sys.path.insert(0, %r)
 from quality.propose import render_line
 
@@ -342,24 +648,26 @@ class F:
         self.message, self.evidence = message, evidence
         self.locations = list(locations)
 
+GIVEN = json.loads(sys.argv[1])
+
 class B:
     line_no = 2
-    text = "He said the word and then he turned to go"
-    findings = {F("CLICHE_PAIR", "flag", "on the stock list", "go/know"),
+    text = GIVEN["text"]
+    findings = {F("CLICHE_PAIR", "flag", "on the stock list", GIVEN["pair"]),
                 F("ANAPHORA_OVERLOAD", "flag", "3 of 4 lines open the same",
-                  "opening 'the' at 75%%")}
-    candidates = {"show", "grow", "flow", "ago", "blow", "snow"}
-    forbidden_modal = {"go", "so", "below", "low"}
+                  GIVEN["opening"])}
+    candidates = set(GIVEN["candidates"])
+    forbidden_modal = set(GIVEN["modal"])
     keep = {4, 3, 1}
     must_answer = []
-    must_rhyme_with = (4, "know")
+    must_rhyme_with = (4, GIVEN["partner"])
     joint_conflict = False
     field_declaration = "field_depth=complete pool, field_band='grader'"
 
 whole = {F("LEXICAL_MONOTONY", "flag", "repeats", "MATTR 0.757"),
          F("FUNCTION_WORD_HEAVY", "flag", "filler", "ratio 0.62")}
 p = render_line(B(), ["a", "b", "c", "d"], whole=whole, attempt=2,
-                reasons=["nothing was fixed", "L2 took the modal 'so'"])
+                reasons=["nothing was fixed", GIVEN["reason"]])
 sys.stdout.write(hashlib.sha256(p.encode()).hexdigest())
 '''
 
@@ -367,7 +675,12 @@ sys.stdout.write(hashlib.sha256(p.encode()).hexdigest())
 def _render_under_seed(seed):
     env = dict(os.environ, PYTHONHASHSEED=str(seed))
     root = os.path.join(HERE, "..")
-    out = subprocess.run([sys.executable, "-c", _SEEDED % root],
+    given = {"text": CLICHE[1], "pair": f"{E2}/{E4}", "partner": E4,
+             "opening": f"opening '{CLICHE[1].split()[0].lower()}' at 75%",
+             "candidates": SEEDED_CANDIDATES, "modal": SEEDED_MODAL,
+             "reason": f"L2 took the modal '{SEEDED_MODAL[0]}'"}
+    out = subprocess.run([sys.executable, "-c", _SEEDED % root,
+                          json.dumps(given)],
                          capture_output=True, text=True, env=env, timeout=120)
     if out.returncode != 0:
         return f"CRASH: {out.stderr[-400:]}"
@@ -447,12 +760,11 @@ def test_render_is_deterministic():
     # stand-in that still carries `candidates`/`forbidden_modal`: the prompt
     # states the rule and the findings, never which words to use or avoid.
     listed = render_line(
-        B(line_no=1, text="x", candidates=["zebra", "apple"],
-          forbidden_modal=["yak", "ant"], forbidden_incumbent="x"), ["x"])
+        B(line_no=1, text="x", candidates=UNLISTED[:2],
+          forbidden_modal=UNLISTED[2:], forbidden_incumbent="x"), ["x"])
     check("a brief's word lists are not rendered: no OFFERED, FORBIDDEN or "
           "word-already-there block, and none of the words",
-          not any(w in listed for w in ("zebra", "apple", "yak", "ant",
-                                        "OFFERED", "FORBIDDEN",
+          not any(w in listed for w in (*UNLISTED, "OFFERED", "FORBIDDEN",
                                         "THE WORD ALREADY THERE")), listed)
 
 
@@ -506,13 +818,13 @@ def test_forbidden_words_are_present_and_labelled():
 def test_reasons_reach_the_prompt():
     print("\n3. REASONS — why the last attempt was rejected reaches the "
           "next prompt, verbatim")
-    reasons = ["L1 took the modal candidate 'higher' — it passes the band "
-               "and it is the most predictable word in the field",
+    reasons = [f"L1 took the modal candidate '{MODAL[0]}' — it passes the "
+               "band and it is the most predictable word in the field",
                "nothing was fixed"]
     p = render_line(PLAIN_BRIEF, DRAFT, whole=WHOLE, attempt=1,
                     reasons=reasons)
     check("every reason string is present VERBATIM, not summarised -- a "
-          "paraphrase of \"took the modal candidate 'higher'\" loses the "
+          "paraphrase of \"took the modal candidate '<word>'\" loses the "
           "word",
           all(r in p for r in reasons))
     check("and it is labelled as the PREVIOUS attempt's rejection",
@@ -593,7 +905,7 @@ def test_whole_draft_findings_are_context_not_a_task():
           "heading",
           "WHOLE-DRAFT FINDINGS" not in render_line(PLAIN_BRIEF, DRAFT))
     check("the per-line findings' evidence is carried too",
-          "fire/desire; go/know" in _section(p, "WHAT THE GRADER FOUND"))
+          PAIRS_EVIDENCE in _section(p, "WHAT THE GRADER FOUND"))
     check("the WHOLE DRAFT is in the prompt with line numbers, and the "
           "target line is marked",
           all(t in p for t in DRAFT) and f">> L{PLAIN_BRIEF.line_no}" in p)
@@ -606,7 +918,7 @@ def test_a_pivot_and_a_joint_conflict_are_stated():
     block = _section(p, "THE RHYME MANDATE")
     check("BOTH groups are named, with the word each one must answer",
           "group A [1, 3]" in block and "group B [2, 3]" in block
-          and "'silver'" in block and "'mind'" in block, block)
+          and f"'{T1}'" in block and f"'{T2}'" in block, block)
     check("the line is called a PIVOT and the conjunction is stated",
           "PIVOT" in block and "EVERY one of them at once" in block)
     # THE JOINT-CONFLICT BLOCK IS GONE (2026-10-27, D6 on #519): it
@@ -614,7 +926,7 @@ def test_a_pivot_and_a_joint_conflict_are_stated():
     check("no search result and no per-call word list is stated",
           "bounded search" not in block
           and "WHAT EACH CALL CAN BE ANSWERED BY" not in block
-          and "river" not in block and "signed" not in block, block)
+          and not any(w in block for w in PARTIAL_1 + PARTIAL_2), block)
     # REPOINTED 2026-08-16. This asserted the literal "NOT one of the
     # FORBIDDEN", which was the old item 3 — a sentence that promised a
     # rejection `verify()` does not make: RULE 3 rejects for MOVING TO a modal
@@ -664,7 +976,7 @@ def test_the_enforced_rules_are_verifys_own_reasons():
     rows = PR._rejection_rows()
     line_q = render_line(PLAIN_BRIEF, DRAFT)
     group_q = render_group(PB(pivot_line_no=3, pivot_text=DRAFT[2],
-                              pivot_word="dream", anchors=(), label="A",
+                              pivot_word=T3, anchors=(), label="A",
                               members=(1, 3), brief=PIVOT_BRIEF, lines=DRAFT,
                               attempt=0, reasons=None, whole=()))
     check("the line question and the group question list every row, with "
@@ -695,7 +1007,7 @@ def test_the_two_writing_bans_are_stated_as_rules():
     common = PL._limit_common_partner({})
     line_q = render_line(PLAIN_BRIEF, DRAFT)
     group_q = render_group(PB(pivot_line_no=3, pivot_text=DRAFT[2],
-                              pivot_word="dream", anchors=(), label="A",
+                              pivot_word=T3, anchors=(), label="A",
                               members=(1, 3), brief=PIVOT_BRIEF, lines=DRAFT,
                               attempt=0, reasons=None, whole=()))
     batch_q = PR.render_batch([B(line_no=1, text=DRAFT[0]),
@@ -756,7 +1068,13 @@ def test_the_two_writing_bans_are_stated_as_rules():
 def test_parse_accepts_the_supported_shapes():
     print("\n5. PARSE — every supported shape, and every ambiguous one "
           "refused")
-    good = "And all night long she nursed a small attire"
+    good = GOOD
+    # The quoted-speech cases are one drawn line with the marks set round
+    # its own words: the first word spoken, the last, one in the middle.
+    opens = f'"{SPOKEN[0]}," {" ".join(SPOKEN[1:])}'
+    closes = f'{" ".join(SPOKEN[:-1])} "{SPOKEN[-1]}"'
+    curly = f'“{SPOKEN[0]},” {" ".join(SPOKEN[1:])}'
+    middle = f'{" ".join(SPOKEN[:2])} "{SPOKEN[2]}" {" ".join(SPOKEN[3:])}'
     cases = [
         ("bare line", good, good),
         ("bare line with whitespace", f"\n  {good}  \n", good),
@@ -764,8 +1082,8 @@ def test_parse_accepts_the_supported_shapes():
         ("fenced block with a language tag", f"```text\n{good}\n```", good),
         ("fence after prose", f"Here you go:\n\n```\n{good}\n```\n", good),
         ("LINE: marker", f"LINE: {good}", good),
-        ("LINE: marker after prose", f"I chose 'attire'.\nLINE: {good}",
-         good),
+        ("LINE: marker after prose",
+         f"I chose '{_end(good)}'.\nLINE: {good}", good),
         ("lowercase line: marker", f"line: {good}", good),
         ("echoed L3: label", f"L3: {good}", good),
         ("echoed label inside a marker", f"LINE: L3: {good}", good),
@@ -776,23 +1094,17 @@ def test_parse_accepts_the_supported_shapes():
         # shape, so an apostrophe is never read as a wrapper the way a
         # quotation mark is.
         ("a line that opens AND closes on an apostrophe",
-         "'Cause I was never goin'", "'Cause I was never goin'"),
-        ("the same with U+2019", "’Cause I was never goin’",
-         "’Cause I was never goin’"),
+         f"'{SECOND}'", f"'{SECOND}'"),
+        ("the same with U+2019", f"’{SECOND}’", f"’{SECOND}’"),
         # QUOTED SPEECH AT ONE END IS A LINE, NOT A WRAPPER (bug hunt
         # 2026-11-20, finding 26). `_QUOTE_CHARS`' own comment says a line
         # that both OPENS and CLOSES on a quotation mark is refused; the
         # test was `or`, so a line of dialogue that merely started or ended
         # on one was thrown away unread.
-        ("speech that OPENS the line", '"Stay," she whispered by the door',
-         '"Stay," she whispered by the door'),
-        ("speech that CLOSES the line", 'She whispered "stay"',
-         'She whispered "stay"'),
-        ("curly speech that opens the line",
-         "“Stay,” she said and closed the door",
-         "“Stay,” she said and closed the door"),
-        ("speech in the middle of the line", 'She said "stay" softly',
-         'She said "stay" softly'),
+        ("speech that OPENS the line", opens, opens),
+        ("speech that CLOSES the line", closes, closes),
+        ("curly speech that opens the line", curly, curly),
+        ("speech in the middle of the line", middle, middle),
     ]
     for name, raw, want in cases:
         got = parse_line(raw)
@@ -802,22 +1114,23 @@ def test_parse_accepts_the_supported_shapes():
         ("empty", ""),
         ("whitespace only", "   \n\n  "),
         ("no letters at all", "-- 42 --"),
-        ("two bare lines", f"{good}\nOr maybe this one instead"),
+        ("two bare lines", f"{good}\n{THIRD}"),
         ("prose around a bare line, no marker",
          f"Here is my line:\n{good}\nHope that helps."),
-        ("two LINE: markers", f"LINE: {good}\nLINE: something else"),
-        ("two fenced blocks", f"```\n{good}\n```\n```\nother\n```"),
-        ("a fence holding two lines", f"```\n{good}\nand another\n```"),
+        ("two LINE: markers", f"LINE: {good}\nLINE: {THIRD}"),
+        ("two fenced blocks", f"```\n{good}\n```\n```\n{FOURTH}\n```"),
+        ("a fence holding two lines", f"```\n{good}\n{FIFTH}\n```"),
         ("an empty fence", "```\n\n```"),
         ("fence and marker that DISAGREE",
-         f"```\n{good}\n```\nLINE: a different line entirely"),
+         f"```\n{good}\n```\nLINE: {SIXTH}"),
         ("a quote-wrapped line", f'"{good}"'),
         ("a curly-quote-wrapped line", f"“{good}”"),
         ("a backtick-wrapped line", f"`{good}`"),
         # Opens AND closes on a quotation mark: still refused, whatever is
         # between them, because wrapper and speech cannot be told apart.
         ("a line that opens and closes on speech",
-         '"Stay," she said, "and close the door"'),
+         f'"{SPOKEN[0]}," {" ".join(SPOKEN[1:3])}, '
+         f'"{" ".join(SPOKEN[3:])}"'),
         ("a marker with nothing after it", "LINE:"),
         ("not a string at all", None),
     ]
@@ -834,8 +1147,7 @@ def test_parse_group_needs_every_marker():
     # the roles would put the role-to-line mapping back in the reader's
     # head, which is the guess this parser exists to refuse.
     MEM = (1, 3, 5)
-    x, y, z = ("The first line ends here", "The second ends there",
-               "The third ends elsewhere")
+    x, y, z = X, Y, Z
     ok = parse_group(f"L1: {x}\nL3: {y}\nL5: {z}", MEM)
     check("accepts one marker per member, in members order",
           ok == (x, y, z), ok)
@@ -848,10 +1160,10 @@ def test_parse_group_needs_every_marker():
     check("a two-member group is just k=2, the case this replaced",
           parse_group(f"L1: {x}\nL3: {y}", (1, 3)) == (x, y))
     # Finding 26, in the group parser, which cleans each member the same way.
+    spoken = f'"{SPOKEN[0]}," {" ".join(SPOKEN[1:])}'
     check("accepts a member that opens on quoted speech",
-          parse_group('L2: "Stay," she said\nL4: and so I stayed', (2, 4))
-          == ('"Stay," she said', "and so I stayed"),
-          parse_group('L2: "Stay," she said\nL4: and so I stayed', (2, 4)))
+          parse_group(f'L2: {spoken}\nL4: {y}', (2, 4)) == (spoken, y),
+          parse_group(f'L2: {spoken}\nL4: {y}', (2, 4)))
     for name, raw, mem in [
             ("bare lines", f"{x}\n{y}\n{z}", MEM),
             ("a MISSING member", f"L1: {x}\nL3: {y}", MEM),
@@ -869,25 +1181,12 @@ def test_parse_group_needs_every_marker():
 
 # -- 6. end to end, through a real loop ---------------------------------
 
-#: 36 TOKENS SINCE 2026-09-14, from 37 -- the same one-word cut as
-#: test_loop.py's CLICHE ("then", which occurs once), for the same reason:
-#: the section profile's measured range moved to 28-36 with the tokenizer
-#: correction, and at 37 this draft sat one token past it, so its cliche
-#: pairs were NOTES and no line opened. See test_loop.py for why THAT word.
-CLICHE = ["The candle burned and set the room on fire",
-          "He said the word and he turned to go",
-          "And all night long she nursed a small desire",
-          "She never asked the thing she had to know"]
-
-
-
-def _cliche_floor():
-    """The shipped stock-pair list is not enforced since 2026-10-27 (D6 on
-    #519); the pairs `CLICHE` was written to trip are declared the way a
-    user would declare them."""
-    from quality import floor as FL
-    return FL.SlopFloor(decl=FL.FloorDeclaration(cliche_pairs=frozenset(
-        {frozenset(("fire", "desire")), frozenset(("go", "know"))})))
+#: `CLICHE` is drawn (`quality/fixtures/drawn_blueprints.py`, `cliche_draft`):
+#: two drawn rhyming pairs set ABAB, inside the section profile's 28-36
+#: tokens, where a pair outside that range would be a NOTE and no line would
+#: open. Its two pairs are declared as stock pairs the way a user would
+#: declare them (the shipped list is not enforced since 2026-10-27, D6 on
+#: #519), and `D.cliche.reviser()` is a `Reviser` under that declaration.
 
 
 _LINE_RE = re.compile(r"^THE LINE TO REVISE\n  L\d+: (.*)$", re.MULTILINE)
@@ -906,18 +1205,6 @@ def _reads_the_prompt(prompt):
     calls = re.findall(r"L\d+ \('([^']+)'\)",
                        _section(prompt, "THE RHYME MANDATE"))
     return (line.group(1) if line else None, calls)
-
-
-def _oracle_offer(R, text, calls):
-    """-> words a test may swap in for `text`'s end word: the engine's own
-    joint field over `calls`, consulted here as an oracle and never shown
-    to the writer by the system."""
-    from lyric_harness import raw_final_token
-    if not text or not calls:
-        return []
-    here = (raw_final_token(text) or "").lower()
-    offered, _head = R.joint_field(calls, exclude=(here,))
-    return [w for w in offered if w != here]
 
 
 def test_model_proposer_drives_a_real_loop_to_success():
@@ -942,6 +1229,8 @@ def test_model_proposer_drives_a_real_loop_to_success():
 
     def call(prompt):
         seen.append(prompt)
+        if len(seen) > MOST_PROMPTS:
+            raise _Runaway()
         text, calls = _reads_the_prompt(prompt)
         offered = _oracle_offer(oracle, text, calls)
         if text is None or not offered:
@@ -952,8 +1241,24 @@ def test_model_proposer_drives_a_real_loop_to_success():
         asked[text] = k + 1
         return f"LINE: {swap_end_word(text, offered[min(k, len(offered) - 1)])}"
 
-    R = Reviser(floor=_cliche_floor())
-    res = revise_loop(R, CLICHE, "ABAB", propose=ModelProposer(call).propose)
+    R = D.cliche.reviser()
+    try:
+        res = revise_loop(R, CLICHE, "ABAB",
+                          propose=ModelProposer(call).propose)
+    except _Runaway:
+        check(f"the prompt-driven run ends within {MOST_PROMPTS} prompts",
+              False, "stopped: the loop went on asking")
+        return
+    # THE DRAFT IS CHOSEN BY THE OBJECT-DRIVEN RUN (`_object_run_closes`): a
+    # writer handed each `Brief` itself closes this draft, fixing L1 and L2.
+    # That is the premise. Everything below is about THIS run, whose writer
+    # is handed the prompt and nothing else.
+    control = D.cliche.object_run
+    check("a writer reading only the prompt ends on the same lines as one "
+          "reading the brief objects, for the same reason",
+          res.lines == control.lines
+          and res.stop_reason == control.stop_reason,
+          f"{res.stop_reason} against {control.stop_reason}")
     # REPINNED under the N-relation field (was: L1/L3 left unjudged): the
     # first word offered for L1 is now judged under every reading, so the
     # per-line work closes with nothing unjudged. MEASURED: unresolved [],
@@ -1046,12 +1351,13 @@ def test_a_forbidden_word_is_rejected_by_the_grader():
                     return swap_end_word(text, w)
         return None
 
-    R = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=2),
-                floor=_cliche_floor())
+    R = D.cliche.reviser(
+        rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=2))
     res = revise_loop(R, CLICHE, "ABAB", propose=ModelProposer(call).propose)
     reasons = " | ".join(a.reason for r in res.rounds for a in r.attempts)
-    check("the stub took words from the old modal head",
-          bool(taken), taken[:4])
+    check("PREMISE (the draw's): the oracle's modal head held a word for the "
+          "stub to take, and it took one",
+          bool(taken), f"{len(taken)} taken")
     check("...and no attempt was rejected for taking a predictable word",
           "modal candidate" not in reasons and "doctrine 9" not in reasons,
           reasons[:200])
@@ -1066,17 +1372,17 @@ def test_group_prompt_states_the_tier2_situation():
     print("\n7. TIER 2 — the group prompt says the MANDATE is what needs "
           "revising, and round-trips through ModelProposer")
     # THE `_word` FIELDS ARE THE PROPOSAL. This fixture used to set them to
-    # "dream" and "silver" — the words the two lines ALREADY end on — which
-    # made the suite agree with a `render_group` that printed them as
-    # `(ends on 'dream')` and read as correct. On a real `revise_loop` they
+    # the words the two lines ALREADY end on, which made the suite agree
+    # with a `render_group` that printed them as `(ends on '<that word>')`
+    # and read as correct. On a real `revise_loop` they
     # are the words the search is ASKING FOR, so the rendering was wrong on
     # both lines at once and no test could see it, because the fixture
     # encoded the same misreading. They differ from the current end words
     # here on purpose: that is the only way this section can fail.
-    pb = PB(pivot_line_no=3, pivot_text=DRAFT[2], pivot_word="mankind",
-            pivot_offered=["mankind", "signed", "kind"],
-            anchors=(AS(line_no=1, text=DRAFT[0], word="deliver",
-                        offered=("deliver", "river", "quiver"), calls=()),),
+    pb = PB(pivot_line_no=3, pivot_text=DRAFT[2], pivot_word=PIVOT_WORD,
+            pivot_offered=[PIVOT_WORD, *PIVOT_ALSO],
+            anchors=(AS(line_no=1, text=DRAFT[0], word=ANCHOR_WORD,
+                        offered=(ANCHOR_WORD, *ANCHOR_ALSO), calls=()),),
             label="A", members=[1, 3], brief=PIVOT_BRIEF, lines=DRAFT,
             attempt=0, reasons=None, whole=WHOLE)
     p = render_group(pb)
@@ -1091,8 +1397,8 @@ def test_group_prompt_states_the_tier2_situation():
     # the prompt.
     check("the search's proposed words and every option list stay out of "
           "the group prompt",
-          not any(w in p for w in ("mankind", "signed", "deliver", "river",
-                                   "quiver"))
+          not any(w in p for w in (PIVOT_WORD, *PIVOT_ALSO, ANCHOR_WORD,
+                                   *ANCHOR_ALSO))
           and "PROPOSING" not in p and "OPTIONS" not in p
           and "OFFERED" not in p, p[:0])
     _bad7, _seen7 = _end_word_claims(p)
@@ -1218,16 +1524,19 @@ def test_group_prompt_states_the_tier2_situation():
           "SCHEME_VIOLATION" in p and "score 0.118" in p)
 
     got = {}
+    # The reply a group writer would send: each line with its end word moved
+    # to the word the search proposed for it.
+    from quality.loop import swap_end_word
+    moved_1 = swap_end_word(DRAFT[0], ANCHOR_WORD)
+    moved_3 = swap_end_word(DRAFT[2], PIVOT_WORD)
 
     def call(prompt):
         got["prompt"] = prompt
-        return ("L1: It gleamed like polished deliver\n"
-                "L3: The whole thing felt like mankind")
+        return f"L1: {moved_1}\nL3: {moved_3}"
     out = ModelProposer(call).propose_group(pb)
     check("ModelProposer.propose_group returns the lines in `members` "
           "order, NOT in the order the response happened to list them",
-          out == ("It gleamed like polished deliver",
-                  "The whole thing felt like mankind"), out)
+          out == (moved_1, moved_3), out)
     check("...off the prompt render_group produced", got["prompt"] == p)
 
     # REPINNED 2026-11-21 (bug hunt finding 25): ~~`is None`~~ on both. An
@@ -1242,22 +1551,18 @@ def test_group_prompt_states_the_tier2_situation():
           isinstance(ModelProposer(declines).propose_group(pb), UnreadReply))
 
     def one_line(prompt):
-        return "LINE: The whole thing felt like mankind"
+        return f"LINE: {moved_3}"
     check("a single-line response to a GROUP request is refused rather "
           "than written into one of the k slots",
           isinstance(ModelProposer(one_line).propose_group(pb), UnreadReply))
 
 
-#: The same three lines `quality/test_loop.py` carries under this name, and
-#: they are here for the same verified property: `brief(SILVER_MIND, [[1,3],
-#: [2,3]])` reports L3 `joint_conflict=True` — "silver" and "mind" share no
-#: rhyme, so no single word answers both groups — which is the ONLY way into
-#: tier 2. Spelled out rather than imported from that suite, matching how
-#: `CLICHE` above is spelled out: a test suite importing another test suite's
-#: fixtures makes one file's edit break the other's run for no stated reason.
-SILVER_MIND = ["It gleamed like polished silver",
-               "We wandered deep into the mind",
-               "The whole thing felt like a dream"]
+#: The three-line draft under the name `quality/test_loop.py` gives its own:
+#: `DRAFT` above, drawn by `conflict_drafts` so that L3 sits in two groups
+#: whose other end words share no last stressed vowel, and no single word
+#: answers both. That is the ONLY way into tier 2. The two suites draw their
+#: own drafts with the one builder; neither imports the other.
+SILVER_MIND = DRAFT
 
 
 def test_the_stand_in_agrees_with_the_dataclass_it_stands_in_for():
@@ -1336,10 +1641,10 @@ def test_the_stand_in_agrees_with_the_dataclass_it_stands_in_for():
           a_declared <= a_used, sorted(a_declared - a_used))
     check("`render_group` reads the REAL dataclasses, not just the stand-ins",
           render_group(GroupBrief(
-              pivot_line_no=3, pivot_text=DRAFT[2], pivot_word="dream",
-              pivot_offered=["mankind"],
-              anchors=(AnchorSlot(line_no=1, text=DRAFT[0], word="silver",
-                                  offered=("deliver",)),),
+              pivot_line_no=3, pivot_text=DRAFT[2], pivot_word=T3,
+              pivot_offered=[PIVOT_WORD],
+              anchors=(AnchorSlot(line_no=1, text=DRAFT[0], word=T1,
+                                  offered=(ANCHOR_WORD,)),),
               label="A", members=[1, 3],
               brief=PIVOT_BRIEF, lines=DRAFT, attempt=0)).count("PIVOT") > 0)
 
@@ -1417,6 +1722,8 @@ def test_model_proposer_serves_a_real_tier_2():
 
     def call(prompt):
         seen.append(prompt)
+        if len(seen) > MOST_PROMPTS:
+            raise _Runaway()
         # THE WORDS COME FROM THE TEST, NOT THE PROMPT (2026-10-27, D6 on
         # #519): the prompt names no proposal, so the stub takes the
         # search's proposal off the GroupBrief the test-side wrapper below
@@ -1450,18 +1757,20 @@ def test_model_proposer_serves_a_real_tier_2():
     broad = R.grade(SILVER_MIND, [[1, 3], [2, 3]])
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): the
     # readings that left this default unresolved are asked one whole reading
-    # at a time, so both pairs are now JUDGED -- silver/dream violates under
-    # every reading, mind/dream holds under one and names it. Still no
-    # definite joint conflict, so the declared coarse question below stays.
+    # at a time, so both pairs are now JUDGED. On the written fixture this
+    # replaced, (1, 3) violated under every reading and (2, 3) held under
+    # one and named it. Still no definite joint conflict, so the declared
+    # coarse question below stays.
     # superseded: "the historical default remains explicitly unjudged".
-    # 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner ruling):
-    # mind/dream held only through other words of the two lines under one
-    # reading. A group now holds when its BOUND words relate, and mind/dream
-    # share no relation, so both pairs are judged and both violate. The
-    # readings witness lives on in `test_production_revision.py` (palm/calm,
-    # history/eye). superseded: (2, 3) held and named its readings.
-    check("the historical default is judged at its end words: both pairs "
-          "answered, both violated, nothing refused",
+    # 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner ruling): that
+    # (2, 3) held only through other words of the two lines under one
+    # reading. A group now holds when its BOUND words relate, so both pairs
+    # are judged and both violate. The readings witness lives on in
+    # `test_production_revision.py`. superseded: (2, 3) held and named its
+    # readings. The drawn draft is KEPT for this answer
+    # (`_object_run_reaches_tier_2`), so the check below is a premise.
+    check("PREMISE (the draw's): the default grade judges this draft at its "
+          "end words: both pairs answered, both violated, nothing refused",
           not broad['refusals'] and broad['pairs_refused'] == 0
           and [tuple(v['lines']) for v in broad['violations']]
           == [(1, 3), (2, 3)])
@@ -1472,7 +1781,13 @@ def test_model_proposer_serves_a_real_tier_2():
     def propose_group(gb):
         briefs.append(gb)
         return _mp.propose_group(gb)
-    res = revise_loop(R, SILVER_MIND, declared, propose_group=propose_group)
+    try:
+        res = revise_loop(R, SILVER_MIND, declared,
+                          propose_group=propose_group)
+    except _Runaway:
+        check(f"the prompt-driven tier-2 run ends within {MOST_PROMPTS} "
+              f"prompts", False, "stopped: the loop went on asking")
+        return
     check("the loop reaches tier 2 through `ModelProposer` at all -- an "
           "arity mismatch here is a TypeError, not a quiet no-op",
           seen, f"{len(seen)} group prompt(s)")
@@ -1484,8 +1799,8 @@ def test_model_proposer_serves_a_real_tier_2():
     # its own `PB`, so it could only ever be as right as the fixture. On a
     # REAL run the loop fills the two `_word` fields with its search's
     # proposal, and the old rendering turned that into "L3 ... (ends on
-    # 'mankind')" beside a line ending on "dream" — wrong on both lines, in
-    # every one of these prompts.
+    # '<the proposed word>')" beside a line ending on another word — wrong
+    # on both lines, in every one of these prompts.
     scans = [_end_word_claims(p) for p in seen]
     bad = [c for b, _ in scans for c in b]
     examined = sum(n for _, n in scans)
@@ -1509,7 +1824,7 @@ def test_model_proposer_serves_a_real_tier_2():
     pivot_no = next(m.group(1) for row in seen[0].split("\n")
                     for m in [_ROLE_ROW.match(row)] if m)
     planted = seen[0] + (f"\n  as they stand now, L{pivot_no} currently ends "
-                         f"on 'mankind'\n")
+                         f"on '{PIVOT_WORD}'\n")
     bad_p, examined_p = _end_word_claims(planted)
     check("the guard is LIVE: plant the 2026-08-14 misstatement back into a "
           "real prompt and the scan reports it",
@@ -1519,21 +1834,42 @@ def test_model_proposer_serves_a_real_tier_2():
     # THE PROPOSAL IS REAL AND STAYS OUT OF THE PROMPT (2026-10-27, D6 on
     # #519): the search's words differ from what each line ends on now, and
     # no prompt names one of them.
-    proposals, leaked = 0, []
+    #
+    # HOW "NAMES NONE" IS TESTED CHANGED WITH THE DRAWN DRAFT (2026-12-06).
+    # The written fixture's search proposed rare words, so searching each
+    # prompt for the proposed word was enough. A drawn draft's search can
+    # propose a word the question's own sentences use, or the word another
+    # line of the draft ends on, and the search for it then succeeds though
+    # nothing named it (seen at seeds 3 and 4). So each prompt is rendered a
+    # second time from the same `GroupBrief` with every proposed and offered
+    # word replaced by words no prompt holds. A prompt that names a proposal
+    # is a prompt those two texts differ in.
+    import dataclasses
+
+    def _others(words):
+        return type(words)(D.absent[i % len(D.absent)]
+                           for i in range(len(words)))
+    proposals, naming = 0, []
     for p, gb in zip(seen, briefs):
         rows = [(getattr(gb, "pivot_text", ""), getattr(gb, "pivot_word", ""))]
         rows += [(getattr(a, "text", ""), getattr(a, "word", ""))
                  for a in getattr(gb, "anchors", ())]
-        for text, word in rows:
-            if not (text and word) or _last_word(text) == word.lower():
-                continue
-            proposals += 1
-            if re.search(rf"\b{re.escape(word)}\b", p):
-                leaked.append(word)
+        proposals += sum(1 for text, word in rows
+                         if text and word and _last_word(text) != word.lower())
+        other = dataclasses.replace(
+            gb, pivot_word=PIVOT_WORD, pivot_offered=_others(gb.pivot_offered),
+            pivot_line_offered=_others(gb.pivot_line_offered),
+            pivot_line_forbidden=_others(gb.pivot_line_forbidden),
+            anchors=tuple(dataclasses.replace(a, word=ANCHOR_WORD,
+                                              offered=_others(a.offered))
+                          for a in gb.anchors))
+        if render_group(other) != p:
+            naming.append(f"L{gb.pivot_line_no}")
     check("every proposal differs from its line's current end word, and no "
           "group prompt names one",
-          proposals and not leaked,
-          f"{proposals} proposal(s), leaked {leaked}")
+          proposals and not naming,
+          f"{proposals} proposal(s); prompt(s) that change with the "
+          f"proposed words: {naming}")
     # RESTATED 2026-08-17 under MANDATORY PURSUIT (loop.MANDATORY_PURSUE):
     # the ONE backtrack still lands — same pair, same lines — and the loop
     # then refuses to call the result a success, because the accepted word is
@@ -1553,9 +1889,10 @@ def test_model_proposer_serves_a_real_tier_2():
     # loop escalates to tier 2 only for a declared group proposer
     # (`_group_declared`), and since 2026-10-27 no empty offer sends an
     # undeclared run there first.
-    from quality.loop import default_propose_group
-    baseline = revise_loop(Reviser(), SILVER_MIND, declared,
-                           propose_group=default_propose_group)
+    # THE OBJECT-DRIVEN RUN IS THE DRAW'S OWN (`_object_run_reaches_tier_2`):
+    # the draft was kept because that run accepts a tier-2 attempt, so it is
+    # read back here and not run a second time.
+    baseline = D.tier2_run
     check("a proposer reading only the prompt has the same accepted artifact and coverage as the object-driven writer",
           res.lines == baseline.lines and res.stop_reason == baseline.stop_reason
           and res.coverage == baseline.coverage
@@ -1568,11 +1905,11 @@ def test_model_proposer_serves_a_real_tier_2():
 
 _ROLE_ROW = re.compile(r"^\s*(?:PIVOT|MEMBER)\s+L(\d+): (.*)$")
 #: A STATUS-QUO claim, and the `s`/`ing` is what makes it one. The shipped
-#: rendering says `L3 to bind on 'mankind'` and `words L1 could bind on` — both
+#: rendering says `L3 to bind on '<word>'` and `words L1 could bind on` — both
 #: PROPOSALS, and both use the bare infinitive, so neither matches. What
 #: matches is the present indicative quoting a word: the 2026-08-14 defect's
-#: `(ends on 'mankind')`, and any later re-phrasing of it (`L3 currently ends
-#: on 'mankind'`). Keyed on the VERB FORM rather than on one literal layout,
+#: `(ends on '<word>')`, and any later re-phrasing of it (`L3 currently ends
+#: on '<word>'`). Keyed on the VERB FORM rather than on one literal layout,
 #: because the previous spelling of this scanner pinned two exact phrasings
 #: that the fix then removed, and a detector matching nothing reads exactly
 #: like a detector finding nothing (doctrine 20).
@@ -1665,14 +2002,18 @@ def _proposed_word(prompt, marker):
 def test_model_proposer_surface():
     print("\n7b. ModelProposer's own contract")
     calls = []
+    # The reply: the brief's own line with its end word moved to a word no
+    # list holds.
+    from quality.loop import swap_end_word
+    swapped = swap_end_word(PLAIN_BRIEF.text, SWAPPED_END)
 
     def call(prompt):
         calls.append(prompt)
-        return "LINE: The candle burned and set the room alight"
+        return f"LINE: {swapped}"
     mp = ModelProposer(call)
     got = mp.propose(PLAIN_BRIEF, DRAFT, 0)
     check("propose(brief, lines, attempt) -> str",
-          got == "The candle burned and set the room alight", got)
+          got == swapped, got)
     check("...and it renders exactly render_line's prompt",
           calls[0] == render_line(PLAIN_BRIEF, DRAFT, whole=(), attempt=0,
                                   reasons=None))
@@ -1700,7 +2041,7 @@ def test_model_proposer_surface():
           isinstance(long_line, UnreadReply)
           and str(propose.MAX_LINE_CHARS) in long_line.unread_reason,
           repr(long_line))
-    group = PB(pivot_line_no=3, pivot_text=DRAFT[2], pivot_word="dream",
+    group = PB(pivot_line_no=3, pivot_text=DRAFT[2], pivot_word=T3,
                anchors=(), label="A", members=(1, 3), brief=PIVOT_BRIEF,
                lines=DRAFT, attempt=0, reasons=None, whole=())
     check("a group response nothing can be parsed out of is an UnreadReply",
@@ -1715,7 +2056,7 @@ def test_model_proposer_surface():
         return text.upper()
     check("`parse=` overrides the tier-1 parser only",
           ModelProposer(call, parse=custom).propose(PLAIN_BRIEF, DRAFT, 0)
-          == "LINE: THE CANDLE BURNED AND SET THE ROOM ALIGHT")
+          == f"LINE: {swapped}".upper())
 
     def boom(prompt):
         raise RuntimeError("transport is down")
@@ -1763,7 +2104,7 @@ def test_the_offer_carries_no_schema_gap_disclosure():
     check("`propose.py` prints no '77-SCHEMA' disclosure",
           "77-SCHEMA" not in src and "schema_route_note" not in src)
     from quality.propose import _mandate_block
-    b = B(must_answer=[("A", [1, 3], [(3, "sight")])])
+    b = B(must_answer=[("A", [1, 3], [(3, OTHER_CALL)])])
     out = "\n".join(_mandate_block(b))
     check("the mandate block says 'must stand in at least one relation with'",
           "must stand in at least one relation with" in out
@@ -1776,30 +2117,30 @@ def test_the_offer_carries_no_schema_gap_disclosure():
            "reads and Q the part of line M: P and Q are the same word.")
     other = row.replace("the same word", "different words")
     ruled = "\n".join(_mandate_block(B(
-        must_answer=[("A", [1, 3], [(3, "sight")])], group_rules={"A": (row,)})))
+        must_answer=[("A", [1, 3], [(3, OTHER_CALL)])], group_rules={"A": (row,)})))
     check("a group that declares a rule is stated by that rule, printed "
           "under its row, and not as 'at least one relation'",
           "  group A [1, 3] — this line must satisfy the rule printed under "
-          "this row with each of: L3 ('sight')\n    " + row == ruled, ruled)
+          f"this row with each of: L3 ('{OTHER_CALL}')\n    " + row == ruled,
+          ruled)
     both = "\n".join(_mandate_block(B(
-        must_answer=[("A", [1, 3], [(3, "sight")])],
+        must_answer=[("A", [1, 3], [(3, OTHER_CALL)])],
         group_rules={"A": (row, other)})))
     check("a group that declares two is stated by both",
           "  group A [1, 3] — this line must satisfy every rule printed "
-          "under this row with each of: L3 ('sight')\n    " + row
+          f"under this row with each of: L3 ('{OTHER_CALL}')\n    " + row
           + "\n    " + other == both, both)
     check("a rule declared for another group changes nothing here",
           "\n".join(_mandate_block(B(
-              must_answer=[("A", [1, 3], [(3, "sight")])],
+              must_answer=[("A", [1, 3], [(3, OTHER_CALL)])],
               group_rules={"B": (row,)}))) == out)
     check("a RETURN is stated as a return whatever rule its label carries",
           "RULE of group" not in "\n".join(_mandate_block(B(
-              must_answer=[("A", [1, 3], [(3, "sight")])],
+              must_answer=[("A", [1, 3], [(3, OTHER_CALL)])],
               return_groups=("A",), group_rules={"A": (row,)}))))
     from quality.propose import DECLARED_RULES_HEADING, render_group
     repair = dict(whole_repair=True, whole=(), mandate_description="  A: lines [1, 3]",
-                  lines=("first line", "second line", "third line"),
-                  attempt=0, reasons=None, members=(1, 3))
+                  lines=REPAIR, attempt=0, reasons=None, members=(1, 3))
     plain = render_group(PB(**repair))
     with_rows = render_group(PB(**repair, rule_rows=(row,)))
     check("the question that repairs the declared requirements prints "
@@ -1813,17 +2154,18 @@ def test_the_offer_carries_no_schema_gap_disclosure():
     # A MEMBER'S OTHER GROUPS (2026-11-22, the follow-up to finding 2). The
     # block that tells another member what it "must also answer" gave the
     # words of its other groups and never the rule one of them declares.
-    coupled = dict(pivot_line_no=3, pivot_text="third line", pivot_word="",
+    coupled = dict(pivot_line_no=3, pivot_text=REPAIR[2], pivot_word="",
                    pivot_offered=(), label="A", members=(1, 3),
-                   brief=B(must_answer=[("A", [1, 3], [(1, "line")])]),
-                   lines=("first line", "second line", "third line"),
-                   attempt=0, reasons=None, whole=())
-    member = dict(line_no=1, text="first line", word="", offered=(),
-                  calls=("sight",))
+                   brief=B(must_answer=[("A", [1, 3],
+                                         [(1, _end(REPAIR[0]))])]),
+                   lines=REPAIR, attempt=0, reasons=None, whole=())
+    member = dict(line_no=1, text=REPAIR[0], word="", offered=(),
+                  calls=(OTHER_CALL,))
     bare = render_group(PB(**coupled, anchors=(AS(**member),)))
     ruled_member = render_group(PB(**coupled, anchors=(
         AS(**member, call_rules=(row.replace("group A", "group B"),)),)))
-    said = "  Besides group A [1, 3], L1 must also answer: 'sight'.\n"
+    said = (f"  Besides group A [1, 3], L1 must also answer: "
+            f"'{OTHER_CALL}'.\n")
     check("a member's own block prints the rule of each other group it "
           "must still answer, under the row that lists the words, and "
           "nothing else in the question moves",
@@ -1843,7 +2185,7 @@ def test_the_protected_lines_are_every_line_outside_the_question():
     and a line carrying a note is still not this question's to change."""
     print("\n7f. the protected set is every line outside the question")
     from quality.propose import render_batch
-    lines = [f"line number {n} of the draft" for n in range(1, 9)]
+    lines = list(EIGHT)
     # The stored field exactly as that run held it: only L3 had no finding.
     b5 = B(line_no=5, text=lines[4], keep=[3])
     b7 = B(line_no=7, text=lines[6], keep=[3])

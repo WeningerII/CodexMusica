@@ -17,34 +17,124 @@ Sections:
   7  the bound is declared, and a truncation would be loud
 """
 
+import functools
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 ".."))
 
+import lyric_harness as LH                                     # noqa: E402
+from quality import corpus_lines as CL                         # noqa: E402
 from quality import recover as RC                              # noqa: E402
 from quality import slots as SL                                # noqa: E402
 
 FAILURES = []
 
-MARKED = ["[VERSE 1]",
-          "Silver rivers carry morning light",
-          "A distant bell was warning",
-          "The quiet water holds a silver",
-          "Nothing here is calm or clever",
-          "",
-          "[CHORUS]",
-          "Golden evening turns to grey",
-          "And every road runs far away"]
-BLANKS = ["Silver rivers carry morning light",
-          "A distant bell was warning",
-          "",
-          "The quiet water holds a silver",
-          "Nothing here is calm or clever"]
-BARE = ["Silver rivers carry morning light",
-        "A distant bell was warning",
-        "The quiet water holds a silver"]
+# THE SONG IS DRAWN (the owner's ruling of 1 Dec 2026: no test types its own
+# lines). Six sung lines of the collection, each plain letters and marks with
+# no elision mark and every word read by the dictionary, so every line's
+# syllables are counted (§3). Each draw names the property of its words that
+# the checks read, taken from the words' own dictionary readings and the
+# reader's own small-word lists, never from the recovery or a grade:
+#   L1  two to four words. Its first word has one reading, with a primary
+#       stress, and is not on the small-word lists, so it is the line's
+#       `head`; that word also ends another line of the collection. Its last
+#       word is another word with a rhyme there. With four words or fewer,
+#       that last word is also one of the line's `T2` to `T4` (§9).
+#   L2  ends on a rhyme of L1's last word, the two read alike from the last
+#       primary-stressed vowel on (`corpus_lines.end_key`), one reading each:
+#       an edge at the two line ends, and at L1's `T<n>`.
+#   L3  ends on L1's first word: REPEAT edges at a placement, L1's head
+#       against L3's end (§8's last check).
+#   L4  ends on a word no line before it ends on.
+#   L5, L6  a rhyme pair (`corpus_lines.draw_pairs`) on two more such words.
+# No two lines end on one word: an end word on two lines is read as an
+# identical rhyme and handed to `--groups=`, where §8 asserts no REPEAT edge
+# goes. The section marks stay typed: they are the format this module reads,
+# not song words. A line drawn on its own keeps the tool's floor of files
+# (`corpus_lines.MIN_FILES`); L2 and L3 are drawn among a word's partners,
+# which can be few at a seed, so they pass a floor of one file.
+_LEX = LH.Lexicon()
+_SMALL = set().union(*LH.weak_sets(_LEX))
+_READ = CL.filter_from(plain=True, is_readable=True)
+
+
+@functools.lru_cache(maxsize=None)
+def _words(line):
+    """-> the line's words when it is plain letters and marks with no elision
+    mark, every word plain letters the dictionary reads, else None."""
+    ws = CL.words_of(line)
+    ok = (ws and "'" not in line and _READ(line)
+          and all(w.isascii() and w.isalpha() for w in ws))
+    return ws if ok else None
+
+
+def _one(word):
+    """-> the word's one reading, or None when it has none or several."""
+    rs = _LEX.pronunciation_variants(word) or ()
+    return tuple(rs[0]) if len(rs) == 1 else None
+
+
+def _stressed(word):
+    """True for a word with one reading, a primary stress in it, and off the
+    reader's small-word lists."""
+    r = _one(word)
+    return (r is not None and word not in _SMALL
+            and any(p.endswith("1") for p in r))
+
+
+@functools.lru_cache(maxsize=1)
+def _ends():
+    """-> {key under `corpus_lines.end_key`, or None: {word, ...}} over the
+    words the usable lines end on, keyed only for a word with one reading."""
+    out = {}
+    for kept in CL.pool(_words).values():
+        for line in kept:
+            w = _words(line)[-1]
+            out.setdefault(CL.end_key(w, "rhyme") if _one(w) else None,
+                           set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _rhymes(word):
+    """-> the other words usable lines end on that rhyme with `word`."""
+    k = CL.end_key(word, "rhyme") if _one(word) else None
+    return frozenset() if k is None else frozenset(_ends()[k] - {word})
+
+
+@functools.lru_cache(maxsize=1)
+def _ending_words():
+    return frozenset().union(*_ends().values())
+
+
+def _opening(line):
+    ws = _words(line)
+    return (ws is not None and 2 <= len(ws) <= 4 and _stressed(ws[0])
+            and ws[0] in _ending_words() and ws[-1] != ws[0]
+            and bool(_rhymes(ws[-1]) - {ws[0]}))
+
+
+def _ending_on(test):
+    return lambda line: _words(line) is not None and test(_words(line)[-1])
+
+
+L1 = CL.lines(1, "recover/opening", _opening)[0]
+_HEAD, _END1 = _words(L1)[0], _words(L1)[-1]
+L2 = CL.lines(1, "recover/rhyme", _ending_on(
+    lambda w: w in _rhymes(_END1) and w != _HEAD), min_files=1)[0]
+L3 = CL.lines(1, "recover/head_returns", _ending_on(
+    lambda w: w == _HEAD), min_files=1)[0]
+_USED = {_HEAD, _END1, _words(L2)[-1]}
+L4 = CL.lines(1, "recover/other", _ending_on(lambda w: w not in _USED))[0]
+_USED.add(_words(L4)[-1])
+L5, L6 = CL.draw_pairs(1, "recover/chorus", where=_ending_on(
+    lambda w: w not in _USED))[0]
+
+MARKED = ["[VERSE 1]", L1, L2, L3, L4, "", "[CHORUS]", L5, L6]
+BLANKS = [L1, L2, "", L3, L4]
+BARE = [L1, L2, L3]
 
 
 def check(name, cond, detail=""):
@@ -286,6 +376,16 @@ def test_the_doctrine_14_claim_is_GRADED_not_grepped():
 
     placed = [e for e in reps
               if "." in str(e["a"]) or "." in str(e["b"])]
+    # The drawn song puts its first line's opening word at its third line's
+    # end, so the check below has a placed REPEAT edge to read. Asserted, so
+    # a song without one fails here instead of skipping the check below.
+    check("the fixture HAS a REPEAT edge at a placement: the first line's "
+          "opening word, which the third line ends on",
+          any({str(e["a"]), str(e["b"])} & {"1.head", "1.headrime"}
+              and {str(e["a"]).split(".")[0], str(e["b"]).split(".")[0]}
+              == {"1", "3"} for e in placed),
+          f"{len(placed)} placed REPEAT edge(s): "
+          f"{[(e['a'], e['b']) for e in placed][:4]}")
     if placed:
         # REPOINTED 2026-09-27: this check required the reason to name
         # `_normalise_returns` as the unmigrated remedy, i.e. it pinned the
@@ -388,6 +488,9 @@ def test_the_placement_set_is_the_CALLERS_and_it_is_reachable():
 
 
 def main():
+    print(f"the song drawn at seed {CL.seed()}:")
+    for line in MARKED:
+        print(f"    {line}")
     for fn in (test_provenance_is_closed, test_sections_prefer_the_declaration,
                test_what_is_counted, test_meter_is_refused,
                test_the_web_is_over_placements,

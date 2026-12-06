@@ -18,9 +18,44 @@ import {
 } from './verdict_view.js';
 import { publicToolResult } from './workflow_sessions.js';
 import { isStanding } from './lyric_tools.js';
+import { drawBatch } from './corpus_lines.mjs';
 
+// The words and lines these views print are drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests). The
+// views only format what the grader sent, so any words do; NO_READING is a
+// made-up word, standing for one the dictionary does not list.
+const DRAWN = drawBatch({
+  words: { n: 14, tag: 'verdict-view/words', wordList: true, nonwords: 1 },
+  lead: { n: 1, tag: 'verdict-view/lead', words: '2-2', letters: true },
+  title: { n: 1, tag: 'verdict-view/title', words: '2-5' },
+  song: { n: 12, tag: 'verdict-view/song', words: '3-6', letters: true },
+});
+const W = DRAWN.words.words.map((d) => d.word);
+const NO_READING = DRAWN.words.nonwords[0];
+const UNREAD_LINE = `${DRAWN.lead.lines[0].line} ${NO_READING}`;
+const TITLE = DRAWN.title.lines[0].line;
+const esc = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The stored song: three drawn lines, and each line's last word with its
+// drawn reading for the pronunciation options. A line whose last word holds a
+// quote mark is passed over and printed: the findings quote end words in
+// single quotes, which such a word would cut short.
+const SONG_DRAWN = [];
+for (const d of DRAWN.song.lines) {
+  if (SONG_DRAWN.length === 3) break;
+  if (/^[a-z]+$/.test(d.last_word)) SONG_DRAWN.push(d);
+  else console.log(`verdict-view song line passed over: ${d.last_word} holds a quote mark`);
+}
+assert.equal(SONG_DRAWN.length, 3, `three drawn song lines (seed ${DRAWN.song.seed})`);
+const SONG = SONG_DRAWN.map((d) => d.line);
+const lastOf = (k) => ({
+  line: SONG[k],
+  token: SONG[k].split(' ').length,
+  word: SONG_DRAWN[k].last_word,
+});
+const END = (k) => lastOf(k).word;
 const song =
-  '[VERSE — 3 lines — 3 bars of 4/4]\nOne line here\nTwo line there\nThree line near\n\n' +
+  `[VERSE — 3 lines — 3 bars of 4/4]\n${SONG.join('\n')}\n\n` +
   '[FINISHED — seed 7 — exit 3 — ROUND_LIMIT after 2 round(s) — UNRESOLVED: L2]';
 const note = (code, locations, evidence = 'the whole explanation, at length') => ({
   code,
@@ -54,7 +89,7 @@ const findings = [
     'SCHEME_VIOLATION',
     [1, 3],
     'L1 and L3 are both in group A but do not stand in the relation it requires',
-    "NO_RELATION: no admitted relation (score 0.3; 'here' ~ 'near')"
+    `NO_RELATION: no admitted relation (score 0.3; '${END(0)}' ~ '${END(2)}')`
   ),
   { ...note('MODAL_RHYME', [2, 3]), message: 'L2/L3 rhyme on a modal pair' },
   note('CROWDED', [1]),
@@ -88,17 +123,20 @@ const verdict = {
   pronunciation_options: {
     items: [
       {
-        line: 'Two line there',
-        token: 1,
-        word: 'Two',
+        ...lastOf(1),
         matching_lines: [2],
-        dictionary_readings: [{ phones: ['T', 'UW1'] }, { phones: ['T', 'UW0'] }],
+        // Two readings, so the view names the word: its drawn reading, and the
+        // same phones with no stress (the view counts readings, it reads none).
+        dictionary_readings: [
+          { phones: SONG_DRAWN[1].last_phones.split(' ') },
+          { phones: SONG_DRAWN[1].last_phones.replace(/[12]/g, '0').split(' ') },
+        ],
       },
-      { line: 'One line here', token: 1, word: 'One', matching_lines: [1] },
+      { ...lastOf(0), matching_lines: [1] },
     ],
     total: 9,
   },
-  final_draft: ['One line here', 'Two line there', 'Three line near'],
+  final_draft: SONG,
   final_draft_sha256: 'f'.repeat(64),
   presentation_text: song,
   song_at_stop: song,
@@ -142,10 +180,10 @@ test('blocking: one line per thing that stands, merged, and one per unjudged lin
   const lines = blockingOf(verdict);
   assert.deepEqual(lines, [
     'L1/3: SLOTS_EXCEEDED — more syllables than slots (7 syllables, 6 slots)',
-    "L1/3: SCHEME_VIOLATION — L1 and L3 are both in group A but do not stand in the relation it requires (NO_RELATION: no admitted relation); compared 'here' ~ 'near'",
+    `L1/3: SCHEME_VIOLATION — L1 and L3 are both in group A but do not stand in the relation it requires (NO_RELATION: no admitted relation); compared '${END(0)}' ~ '${END(2)}'`,
     // ~~'L2/3: MODAL_RHYME — …'~~ — a banned pair no longer stands (2026-10-04).
-    'L2: not judged — prominence, meter, rhyme with L3 (PROMINENCE_UNDECIDED); words with more than one reading: L2 Two',
-    'L3: not judged — rhyme with L2; words with more than one reading: L2 Two',
+    `L2: not judged — prominence, meter, rhyme with L3 (PROMINENCE_UNDECIDED); words with more than one reading: L2 ${lastOf(1).word}`,
+    `L3: not judged — rhyme with L2; words with more than one reading: L2 ${lastOf(1).word}`,
   ]);
   const standing = findings.filter(isStanding).map((f) => f.code);
   assert.deepEqual(
@@ -201,7 +239,7 @@ test('detail returns the part asked for, narrowed to lines when given', () => {
   assert.equal(one('coverage').coverage.obligations.length, 3);
   assert.deepEqual(
     one('pronunciations', [1]).pronunciation_options.items.map((o) => o.word),
-    ['One']
+    [lastOf(0).word]
   );
   assert.deepEqual(detailOf(verdict, 'findings', [9]).findings, []);
 });
@@ -302,7 +340,7 @@ const pair = (a, b, extra = {}) => ({
   ...extra,
 });
 const screenPairs = [
-  pair('tape', 'drape', {
+  pair(W[0], W[1], {
     relations: ['ASSONANCE', 'RHYME', 'perfect rhyme'],
     coarse_relations: ['ASSONANCE', 'RHYME'],
     schema_relations: ['perfect rhyme'],
@@ -310,15 +348,15 @@ const screenPairs = [
     codes: ['HOMEOTELEUTON'],
     reason: null,
   }),
-  pair('tape', 'mic', { score: 0.818 }),
-  pair('tape', 'zzyzx', {
+  pair(W[0], W[2], { score: 0.818 }),
+  pair(W[0], 'zzyzx', {
     refused: true,
     reason: "'zzyzx' is not in the dictionary",
     undecided: [],
   }),
 ];
 const screenReport =
-  '  SCREEN: 3 pair(s) from 4 word(s)\n  tape ~ drape  1.000  BANNED: HOMEOTELEUTON  | ' +
+  `  SCREEN: 3 pair(s) from 4 word(s)\n  ${W[0]} ~ ${W[1]}  1.000  BANNED: HOMEOTELEUTON  | ` +
   'x'.repeat(4000) +
   '\n  1 banned, 1 refused, 0 standing in at least one relation, 1 standing in none\n' +
   '  ANCHOR : every word anchors as a declared token';
@@ -343,9 +381,9 @@ test('a finished screen publishes one line per pair and the report’s own count
   assert.equal(short.exit_code, 0);
   assert.equal(short.measurement_status, 'screened');
   assert.deepEqual(short.pairs, [
-    'tape ~ drape 1.000 — BANNED: HOMEOTELEUTON — ASSONANCE, RHYME — schemas: perfect rhyme — 15 schema(s) undecided',
-    'tape ~ mic 0.818 — no coarse relation — grade: the default relation remains unresolved in 3 schema(s) — 15 schema(s) undecided',
-    "tape ~ zzyzx 0.500 — REFUSED: 'zzyzx' is not in the dictionary — no coarse relation",
+    `${W[0]} ~ ${W[1]} 1.000 — BANNED: HOMEOTELEUTON — ASSONANCE, RHYME — schemas: perfect rhyme — 15 schema(s) undecided`,
+    `${W[0]} ~ ${W[2]} 0.818 — no coarse relation — grade: the default relation remains unresolved in 3 schema(s) — 15 schema(s) undecided`,
+    `${W[0]} ~ zzyzx 0.500 — REFUSED: 'zzyzx' is not in the dictionary — no coarse relation`,
   ]);
   assert.deepEqual(
     short.counts,
@@ -361,16 +399,16 @@ test('a finished screen publishes one line per pair and the report’s own count
 
 test('a declared relation’s answer rides each pair line', () => {
   assert.equal(
-    pairLine(pair('line', 'I', { named: true, named_reason: null, reason: null })),
-    'line ~ I 0.500 — no coarse relation — SATISFIES the declared relation — 15 schema(s) undecided'
+    pairLine(pair(W[3], 'I', { named: true, named_reason: null, reason: null })),
+    `${W[3]} ~ I 0.500 — no coarse relation — SATISFIES the declared relation — 15 schema(s) undecided`
   );
-  assert.match(pairLine(pair('mic', 'line', { named: false })), /VIOLATES the declared relation/);
+  assert.match(pairLine(pair(W[2], W[3], { named: false })), /VIOLATES the declared relation/);
   assert.match(
-    pairLine(pair('I', 'sign', { named: null, named_reason: "'I' has two readings" })),
+    pairLine(pair('I', W[4], { named: null, named_reason: "'I' has two readings" })),
     /declared relation not judged: 'I' has two readings/
   );
   assert.match(
-    pairLine(pair('sun', 'much', { why: 'NO_RELATION: no admitted relation' })),
+    pairLine(pair(W[5], W[6], { why: 'NO_RELATION: no admitted relation' })),
     /grade: NO_RELATION: no admitted relation — 15/,
     'the grader’s own charge is named whole'
   );
@@ -589,14 +627,14 @@ test('unknown words are not mislabeled as having multiple readings', () => {
     },
     pronunciation_options: {
       items: [
-        { word: 'streetlights', matching_lines: [12, 25], dictionary_readings: [] },
+        { word: NO_READING, matching_lines: [12, 25], dictionary_readings: [] },
         {
           word: 'the',
           matching_lines: [12, 25],
           dictionary_readings: [{ phones: ['DH', 'AH0'] }, { phones: ['DH', 'IY1'] }],
         },
         {
-          word: 'quick',
+          word: W[13],
           matching_lines: [12],
           dictionary_readings: [{ phones: ['K', 'W', 'IH1', 'K'] }],
         },
@@ -607,7 +645,7 @@ test('unknown words are not mislabeled as having multiple readings', () => {
     blockingOf(v),
     [12, 25].map(
       (n) =>
-        `L${n}: not judged — meter (UNREADABLE_INTERIOR_WORD); words with more than one reading: L${n} the; no dictionary reading listed: L${n} streetlights`
+        `L${n}: not judged — meter (UNREADABLE_INTERIOR_WORD); words with more than one reading: L${n} the; no dictionary reading listed: L${n} ${NO_READING}`
     )
   );
 });
@@ -673,8 +711,8 @@ test('mixed expanded function failures retain known lines alongside unlocated co
     code: 'END_WORD_UNREADABLE',
     line,
     token: 3,
-    word: 'streetlights',
-    text: 'Wait for streetlights',
+    word: NO_READING,
+    text: UNREAD_LINE,
   }));
   const unlocated = {
     id: 'function:END_WORD_UNREADABLE:0',
@@ -686,8 +724,8 @@ test('mixed expanded function failures retain known lines alongside unlocated co
       side,
       section_line: 1,
       token: 3,
-      word: 'streetlights',
-      text: 'Wait for streetlights',
+      word: NO_READING,
+      text: UNREAD_LINE,
     })),
   };
   const v = {
@@ -700,7 +738,7 @@ test('mixed expanded function failures retain known lines alongside unlocated co
   assert.deepEqual(blockingOf(v), [
     ...[1, 3].map(
       (n) =>
-        `L${n}: not judged — function (END_WORD_UNREADABLE); unreadable: token 3 'streetlights'`
+        `L${n}: not judged — function (END_WORD_UNREADABLE); unreadable: token 3 '${NO_READING}'`
     ),
     'whole draft: not judged — function:draft, function:END_WORD_UNREADABLE:0',
   ]);
@@ -791,29 +829,31 @@ test('a pair in no relation prints its total as span similarity that no cut appl
   const why =
     "NO_RELATION: no admitted relation at its cut (theta_rhyme=0.75; per-relation cuts {'ASSONANCE': 0.75}) — none of the relations it stands in is in the declared admit set ['ASSONANCE']";
   assert.match(
-    pairLine(pair('route', 'lamp', { score: 0.85, why, reason: null })),
-    /^route ~ lamp span similarity 0\.850 \(no relation, so no cut applies\) — no coarse relation — grade: NO_RELATION/
+    pairLine(pair(W[7], W[8], { score: 0.85, why, reason: null })),
+    new RegExp(
+      `^${esc(W[7])} ~ ${esc(W[8])} span similarity 0\\.850 \\(no relation, so no cut applies\\) — no coarse relation — grade: NO_RELATION`
+    )
   );
   assert.match(
     pairLine(
-      pair('home', 'alone', {
+      pair(W[9], W[10], {
         score: 0.974,
         relations: ['ASSONANCE'],
         coarse_relations: ['ASSONANCE'],
         reason: null,
       })
     ),
-    /^home ~ alone 0\.974 — ASSONANCE/,
+    new RegExp(`^${esc(W[9])} ~ ${esc(W[10])} 0\\.974 — ASSONANCE`),
     'a pair that stands in a relation keeps its bare total: that total is what the cut is compared with'
   );
   assert.match(
-    pairLine(pair('tape', 'mic', { score: 0.818 })),
-    /^tape ~ mic 0\.818 — /,
+    pairLine(pair(W[0], W[2], { score: 0.818 })),
+    new RegExp(`^${esc(W[0])} ~ ${esc(W[2])} 0\\.818 — `),
     'an unresolved pair is not relabelled: the grader did not say NO_RELATION'
   );
   assert.match(
-    pairLine(pair('tape', 'zzyzx', { refused: true, why: 'NO_RELATION: x' })),
-    /^tape ~ zzyzx 0\.500 — REFUSED/,
+    pairLine(pair(W[0], 'zzyzx', { refused: true, why: 'NO_RELATION: x' })),
+    new RegExp(`^${esc(W[0])} ~ zzyzx 0\\.500 — REFUSED`),
     'a refused pair is not relabelled'
   );
 });
@@ -1056,7 +1096,7 @@ test('the short verdict keeps the plan lineage whole, and has none on a first pl
   const lineage = {
     first_plan: { seed: 16, plan_sha256: 'a'.repeat(64) },
     plans_recorded: 2,
-    declared_changes: [{ field: 'title', first: 'Salt and Rain', now: null }],
+    declared_changes: [{ field: 'title', first: TITLE, now: null }],
     drawn_changes: [{ what: 'hook', first: true, now: false }],
     note: 'PLAN REPLACED: this is not the first plan this session recorded (that was seed 16).',
   };
@@ -1380,10 +1420,10 @@ test('a pair unjudged for an unread end word lists no two-reading words', () => 
     pronunciation_options: {
       items: [
         two('the', 1),
-        two('river', 1),
+        two(W[11], 1),
         { word: 'qzxvbrt', matching_lines: [1], dictionary_readings: [] },
         two('and', 2),
-        two('carried', 2),
+        two(W[12], 2),
       ],
     },
   };
@@ -1408,7 +1448,7 @@ test('a pair unjudged for an unread end word lists no two-reading words', () => 
   );
   assert.ok(
     blockingOf(undecided)[0].includes(
-      'words with more than one reading: L1 the, river; L2 and, carried'
+      `words with more than one reading: L1 the, ${W[11]}; L2 and, ${W[12]}`
     ),
     blockingOf(undecided)[0]
   );

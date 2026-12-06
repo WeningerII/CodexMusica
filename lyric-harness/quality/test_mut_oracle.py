@@ -58,6 +58,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
+import collections  # noqa: E402
+import functools  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+import types  # noqa: E402
+
 import battery  # noqa: E402
 from lyric_harness import (Declaration, Lexicon, check_scheme,  # noqa: E402
                            line_readability, line_tokens, raw_final_token,
@@ -65,9 +71,191 @@ from lyric_harness import (Declaration, Lexicon, check_scheme,  # noqa: E402
                            same_scheme_class, scheme_class, score, best_score,
                            line_anchors)
 
+from lyric_harness import (CLICHE_PAIRS, SUFFIXES, _KNOWN_WORDS,  # noqa: E402
+                           admits_decl)
+from quality import corpus_lines as CL  # noqa: E402
+
 FAILURES = []
 LEX = Lexicon()
 DECL = Declaration()
+
+# ---------------------------------------------------------------------------
+# THE LINES AND WORDS ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed
+# lines)
+# ---------------------------------------------------------------------------
+# A word is the last word of a sung line drawn from the song collection and
+# arrives with that line. It is chosen by CMUdict's own entries
+# (`cmu_raw_entries`), and in section 4 by the scalar scorer's answer on each
+# PAIR, which is that section's premise: its subject is the count of broken
+# triangles. The two table facts of section 5 (a cliche pair, a shared
+# ending) are read from the engine's own tables. The drawn material is
+# printed once with the seed.
+RAW = LEX.cmu_raw_entries
+PLAIN = CL.filter_from("4-8", plain=True, is_readable=True)
+
+
+@functools.lru_cache(maxsize=None)
+def _last(line):
+    ws = CL.words_of(line)
+    w = ws[-1] if ws else ""
+    return w if (bool(PLAIN(line)) and w.isascii() and w.isalpha()
+                 and w.islower() and len(w) > 2) else None
+
+
+@functools.lru_cache(maxsize=None)
+def _mono(w):
+    """-> (sounds before the vowel, the vowel, sounds after it) of a word
+    with one dictionary entry, one reading in the lexicon and one stressed
+    syllable closed by a consonant other than R; else None."""
+    e = RAW.get(w, ())
+    if len(e) != 1 or len(LEX.pronunciation_variants(w)) != 1:
+        return None
+    ph = tuple(e[0])
+    v = [k for k, x in enumerate(ph) if x[-1].isdigit()]
+    if len(v) != 1 or ph[v[0]][-1] != "1" or v[0] == len(ph) - 1 \
+            or ph[v[0] + 1] == "R":
+        return None
+    return ph[:v[0]], ph[v[0]].rstrip("012"), ph[v[0] + 1:]
+
+
+def _ending_on(tag, test, min_files=CL.MIN_FILES):
+    """-> (line, its last word): a drawn line whose last word passes."""
+    test = functools.lru_cache(maxsize=None)(test)
+    d = CL.draw(1, "mut-oracle/" + tag,
+                lambda l: _last(l) is not None and test(_last(l)),
+                min_files=min_files)[0]
+    return d["line"], d["last_word"]
+
+
+NARROW = Declaration(admit=("RHYME", "RIME_RICHE"), nucleus_agreement="scalar")
+
+
+@functools.lru_cache(maxsize=None)
+def _admits(a, b, narrow):
+    """True when the scalar scorer admits the two words, under the narrowed
+    door (`NARROW`) or the default one."""
+    decl = NARROW if narrow else DECL
+    aa, _, _ = line_anchors(LEX, a, promote=decl.final_promotion)
+    bb, _, _ = line_anchors(LEX, b, promote=decl.final_promotion)
+    return admits_decl(best_score(aa, bb, decl, a, b), decl)
+
+
+def _draw():
+    D = types.SimpleNamespace()
+    ends = sorted({_last(l) for kept in CL.pool(
+        lambda l: _last(l) is not None).values() for l in kept})
+    monos = [w for w in ends if _mono(w)]
+    # SECTION 2: a rhyming pair of lines (1 and 3), a line whose last word
+    # is changed for a string no dictionary reads (2), and another line (4).
+    one, three = CL.draw_pairs(1, "mut-oracle/refusal", "rhyme",
+                               where=PLAIN)[0]
+    two, four = CL.lines(2, "mut-oracle/refusal/others",
+                         where=lambda l: _last(l) is not None)
+    D.unread = CL.nonword("mut-oracle/unread")
+    D.unread_line = " ".join(two.split()[:-1] + [D.unread])
+    D.refusal = [one, D.unread_line, three, four]
+    # SECTION 3: four lines, for the count of mandated pairs alone.
+    D.four = CL.lines(4, "mut-oracle/mandate", where=PLAIN)
+    # SECTION 4, THE CHAIN: three one-syllable words closing alike, A, B, C,
+    # where the scalar scorer under the narrowed door admits A with B and B
+    # with C and not A with C, and under the default door admits all three
+    # pairs. Each ends a drawn line.
+    by_coda = collections.defaultdict(list)
+    for w in monos:
+        by_coda[_mono(w)[2]].append(w)
+
+    def chained(a):
+        for b in by_coda[_mono(a)[2]]:
+            if b == a or not _admits(a, b, True):
+                continue
+            for c in by_coda[_mono(a)[2]]:
+                if (c not in (a, b) and _admits(b, c, True)
+                        and not _admits(a, c, True)
+                        and all(_admits(x, y, False) for x, y in
+                                ((a, b), (b, c), (a, c)))):
+                    return b, c
+        return None
+    # Sixty lines ending on such words are drawn; the first whose word
+    # leads a chain is used.
+    for d in CL.draw(60, "mut-oracle/chain", lambda l: (
+            _last(l) is not None and _mono(_last(l)) is not None
+            and len(by_coda[_mono(_last(l))[2]]) >= 3)):
+        if chained(d["last_word"]) is not None:
+            la, a = d["line"], d["last_word"]
+            break
+    else:
+        raise SystemExit(f"draw seed {CL.seed()}: none of 60 drawn words "
+                         f"leads a chain")
+    b, c = chained(a)
+    lb, _ = _ending_on("chain_2", lambda w: w == b, min_files=1)
+    lc, _ = _ending_on("chain_3", lambda w: w == c, min_files=1)
+    D.chain, D.chain_words = [la, lb, lc], (a, b, c)
+    # SECTION 4, THE WHOLE TRIANGLE: three lines ending on three words that
+    # sound alike from the vowel on and begin on three different sounds.
+    by_rime = collections.defaultdict(list)
+    for w in monos:
+        by_rime[_mono(w)[1:]].append(w)
+
+    def tripled(w):
+        seen = [w]
+        for x in by_rime[_mono(w)[1:]]:
+            if all(_mono(x)[0] != _mono(y)[0] for y in seen):
+                seen.append(x)
+        return seen[:3] if len(seen) >= 3 else None
+    l1, t1 = _ending_on("triangle", lambda w: _mono(w) is not None
+                        and tripled(w) is not None)
+    _, t2, t3 = tripled(t1)
+    l2, _ = _ending_on("triangle_2", lambda w: w == t2, min_files=1)
+    l3, _ = _ending_on("triangle_3", lambda w: w == t3, min_files=1)
+    D.triangle, D.rhyme = [l1, l2, l3], (t1, t2)
+    # SECTION 5: two words of the very same sounds, spelled otherwise.
+    by_sound = collections.defaultdict(list)
+    for w in monos:
+        by_sound[tuple(RAW[w][0])].append(w)
+    _, h = _ending_on("same_sound", lambda w: _mono(w) is not None
+                      and len(by_sound[tuple(RAW[w][0])]) > 1)
+    D.same_sound = (h, next(x for x in by_sound[tuple(RAW[h][0])] if x != h))
+    # A cliche pair, read from the engine's own table by seed.
+    D.cliche = tuple(sorted(random.Random(f"{CL.seed()}/mut-oracle/cliche")
+                            .choice(sorted(CLICHE_PAIRS, key=sorted))))
+    # A rhyme whose two words end on -ing (the table's three-letter ending
+    # fires on any stem), and a rhyme whose two words end on -er with stems
+    # the known-word list does not hold (a short ending fires on real stems
+    # only) and that share no longer ending of the table.
+    D.ing = CL.draw_word_pairs(1, "mut-oracle/ing", "rhyme",
+                               where=lambda w: w.endswith("ing")
+                               and len(w) > 5)[0]
+
+    def bare_er(w):
+        return (w.endswith("er") and len(w) > 4
+                and w[:-2] not in _KNOWN_WORDS
+                and not any(w.endswith(s) for s in SUFFIXES if s != "er"))
+    D.er = CL.draw_word_pairs(1, "mut-oracle/er", "rhyme", where=bare_er)[0]
+    # SECTION 6: a line of letters ending on a word with U+2019 before its
+    # final d (23 files print one; the pool is every file that has one); a
+    # word the dictionary spells with an opening apostrophe, by seed, and
+    # one more drawn word.
+    D.curly = CL.lines(1, "mut-oracle/curly", min_files=1, where=lambda l: (
+        re.fullmatch(r"[A-Za-z]+(?: [A-Za-z]+)* [A-Za-z]+\u2019d", l)
+        is not None and 3 <= len(l.split()) <= 7))[0]
+    elided = sorted(w for w in LEX.entries if w.startswith("'")
+                    and w[1:].isalpha() and len(w) > 3)
+    D.elided = random.Random(f"{CL.seed()}/mut-oracle/elided").choice(elided)
+    # A line with no mark after its last word.
+    D.plain = CL.lines(1, "mut-oracle/plain", where=lambda l: (
+        bool(PLAIN(l)) and l.split()[-1].isalpha()))[0]
+    return D
+
+
+# The guarded exit sits above the draw, so a guarded run does no more work
+# than it did when the words were typed.
+if (__name__ == "__main__"
+        and os.environ.get("LYRIC_MUTATE_ACTIVE") == "recursion-guard"):
+    sys.exit(0)
+
+D = _draw()
+print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
+      f"{vars(D)}")
 
 #: The sonnet oracle at the SHIPPED declaration: CMUdict General American,
 #: conjunctive_band=True, theta_rhyme 0.75, theta_coda 0.80, theta_nucleus
@@ -154,10 +342,7 @@ def test_sonnet_oracle_headline():
 
 def test_refusal_is_recorded_not_counted():
     print("\n2. an unreadable end word is a RECORDED REFUSAL (doctrine 79)")
-    lines = ["the night was long and cold",
-             "a shape of purest zzzqx",
-             "and all the stars were gold",
-             "beneath a moon of wax"]
+    lines = list(D.refusal)
     res = check_scheme(LEX, lines, "ABAB", DECL)
     check("the pair containing the unreadable word is REFUSED",
           res["pairs_refused"] == 1 and res["refusals"][0]["lines"] == (2, 4),
@@ -171,10 +356,10 @@ def test_refusal_is_recorded_not_counted():
           f"mandated {res['pairs_mandated']}, judged {res['pairs_judged']}, "
           f"refused {res['pairs_refused']}")
 
-    rec = line_readability(LEX, "a shape of purest zzzqx")
+    rec = line_readability(LEX, D.unread_line)
     check("the record says the END WORD is what could not be read",
           rec["final_unreadable"] and not rec["readable"]
-          and rec["final_token"] == "zzzqx",
+          and rec["final_token"] == D.unread,
           str({k: rec[k] for k in ("final_token", "readable",
                                    "final_unreadable")}))
     check("and it names the instrument, not the poet",
@@ -205,7 +390,7 @@ def test_scheme_mandate():
         check(f"same_scheme_class({a!r}, {b!r}) is {want}",
               same_scheme_class(a, b) is want, why)
 
-    lines = ["a summer day", "the open door", "a broken vow", "we drive away"]
+    lines = list(D.four)
     for scheme, want in (("AXXA", 1), ("ABCA", 1), ("AABB", 2),
                          ("AAAA", 6), ("XXXX", 0)):
         got = check_scheme(LEX, lines, scheme, DECL)["pairs_mandated"]
@@ -221,18 +406,18 @@ def test_scheme_mandate():
 
 def test_transitivity_defect():
     print("\n4. the graph's self-consistency check (mutation M19)")
-    # sun ~ gone ~ stone, and sun !~ stone: a CHAINED SLANT, the structure
+    # A ~ B ~ C, and A !~ C: a CHAINED SLANT, the structure
     # doctrine 2 says has no letter representation. Declaring all three one
     # class is therefore a defect the letter scheme cannot express, which is
-    # the only thing this counter exists to say.
-    lines = ["the deed is done", "the light has gone", "a heart of stone"]
+    # the only thing this counter exists to say. Drawn (THE CHAIN above).
+    lines = list(D.chain)
     res = check_scheme(LEX, lines, "AAA", DECL)
     edges = {p["endwords"]: ("+".join(p["relations"]), p["score"])
              for p in res["pair_scores"]}
     # THE ADMIT SET IS WHAT DECIDES, and that is the content of this
     # section since 2026-08-22 (doctrine 17). It read
     # `res["transitivity_defect_triangles"] == 1` under `DECL` — the DEFAULT
-    # — with a detail explaining that done/stone "clears the .75 scalar and
+    # — with a detail explaining that the outer pair "clears the .75 scalar and
     # fails on the RELATION". That was true while the default admitted only
     # the two rhyme relations. The default now admits every relation the
     # taxonomy names, CONSONANCE among them, so the same three lines are a
@@ -244,28 +429,25 @@ def test_transitivity_defect():
     # asserting only the default would drop the `admits` second-clause
     # exercise the section was built for. Both are here.
     check("under the DEFAULT door the triangle is COMPLETE — CONSONANCE is "
-          "admitted, so done/stone is a real edge and there is no defect",
+          "admitted, so the outer pair is a real edge and there is no defect",
           res["transitivity_defect_triangles"] == 0,
           f"{edges}; admit={Declaration().admit}")
     # SINCE 2026-09-22 THE SHIPPED NUCLEUS IS A LICENSED IDENTITY, under which
     # RHYME is (near-)transitive and none of these three pairs stands in it,
     # so the broken class is demonstrated under the SCALAR nucleus declared
-    # beside the narrowed door: done~gone and gone~stone stand in RHYME and
-    # done~stone does not.
-    narrow = check_scheme(LEX, lines, "AAA",
-                          Declaration(admit=("RHYME", "RIME_RICHE"),
-                                      nucleus_agreement="scalar"))
+    # beside the narrowed door: A~B and B~C are admitted there and A~C is
+    # not.
+    narrow = check_scheme(LEX, lines, "AAA", NARROW)
     check("...and NARROWING the door to the two rhyme relations (scalar "
           "nucleus declared) makes the same three lines a broken class "
-          "again — done/stone clears the .75 scalar and fails on the "
+          "again — the outer pair clears the .75 scalar and fails on the "
           "RELATION, which is `admits`'s second clause and the only thing "
           "this counter exists to say",
           narrow["transitivity_defect_triangles"] == 1,
           f"{ {p['endwords']: ('+'.join(p['relations']), round(p['score'], 3)) for p in narrow['pair_scores']} }"
           f"; admit=('RHYME', 'RIME_RICHE'). A counter that fired on "
           f"COMPLETE triangles instead would report a broken class as clean.")
-    res2 = check_scheme(LEX, ["the deed is done", "the sun has won",
-                              "a race begun"], "AAA", DECL)
+    res2 = check_scheme(LEX, list(D.triangle), "AAA", DECL)
     check("a complete triangle is NOT a defect",
           res2["transitivity_defect_triangles"] == 0,
           str({p["endwords"]: "+".join(p["relations"])
@@ -282,7 +464,8 @@ def test_value_layer():
     # A pair stands in EVERY relation its sound supports: identity is also
     # rhyme, rime riche is also rhyme. What must hold is that each of
     # REPEAT and RIME_RICHE is IN the set exactly where identity says so.
-    cat, sea, night = rel("cat", "cat"), rel("sea", "see"), rel("night", "light")
+    cat, sea, night = (rel(D.rhyme[0], D.rhyme[0]), rel(*D.same_sound),
+                       rel(*D.rhyme))
     check("an identical word stands in REPEAT (and in RHYME beside it)",
           "REPEAT" in cat["relations"] and "RHYME" in cat["relations"],
           f"{sorted(cat['relations'])}. doctrine 3: REPEAT inverts by "
@@ -300,20 +483,22 @@ def test_value_layer():
           and not night["relations"] & {"REPEAT", "RIME_RICHE"},
           f"{sorted(night['relations'])}")
     check("the cliche pair is flagged",
-          "cliche_pair" in rel("fire", "desire")["flags"],
-          "doctrine 9: passing the band by reaching for fire/desire is the "
-          "slop direction, and revise.py's modal exclusion is built on it")
+          "cliche_pair" in rel(*D.cliche)["flags"],
+          "doctrine 9: passing the band by reaching for a pair of the "
+          "cliche table is the slop direction, and revise.py's modal "
+          "exclusion is built on it")
     check("the shared-suffix stem check fires",
           any(f.startswith("shared_suffix") for f in
-              rel("running", "gunning")["flags"]),
+              rel(*D.ing)["flags"]),
           "grammatical rather than phonetic rhyme")
     check("...and does NOT fire where the stem is not a word",
           not any(f.startswith("shared_suffix") for f in
-                  rel("weather", "feather")["flags"]),
-          "-er/-ed/-es/-s only count on real stems: `weath` and `feath` are "
-          "not words, so this is a phonetic rhyme and not a grammatical one. "
-          "(`water`/`matter` DOES fire, because `wat` and `matt` both appear "
-          "in the frequency list -- which is the rule working, not failing.)")
+                  rel(*D.er)["flags"]),
+          "-er/-ed/-es/-s only count on real stems: what is left of these "
+          "two words without -er is not in the known-word list, so this is "
+          "a phonetic rhyme and not a grammatical one. (A pair whose stems "
+          "both appear in that list DOES fire -- which is the rule working, "
+          "not failing.)")
 
 
 # ---------------------------------------------------------------------------
@@ -322,31 +507,32 @@ def test_value_layer():
 
 def test_ingestion():
     print("\n6. reading a line into words (mutations M22, M24)")
+    # Drawn: a line of letters whose last word has U+2019 before its d.
+    curly = [w.replace("\u2019", "'") for w in D.curly.split()]
     check("U+2019 is normalised wherever a word is extracted",
-          line_tokens("The rose prepar’d") == ["The", "rose",
-                                                    "prepar'd"],
-          f"got {line_tokens('The rose prepar’d')}. Doctrine 26: the "
-          f"matrix fitter's endword() did not, `prepar’d` split, the "
+          line_tokens(D.curly) == curly,
+          f"got {line_tokens(D.curly)}. Doctrine 26: the "
+          f"matrix fitter's endword() did not, such a word split, the "
           f"bare letter 'd' became an end word 75 times, 9.2% of the "
           f"training pairs were corrupted and two of eight registered "
           f"predictions flipped verdict.")
-    check("U+2018 too", line_tokens("‘tis done") == ["'tis", "done"],
-          str(line_tokens("‘tis done")))
+    # A word the dictionary spells with an opening apostrophe, written here
+    # with U+2018 in its place, and one more drawn word after it.
+    opened = f"\u2018{D.elided[1:]} {D.rhyme[0]}"
+    check("U+2018 too", line_tokens(opened) == [D.elided, D.rhyme[0]],
+          str(line_tokens(opened)))
     check("the end word is the line's LAST token",
-          raw_final_token("The rose prepar’d") == "prepar'd")
+          raw_final_token(D.curly) == curly[-1])
     check("...even when the dictionary cannot read it",
-          raw_final_token("i saw the cat zzzqx") == "zzzqx",
+          raw_final_token(D.unread_line) == D.unread,
           "a path that takes the last word the DICTIONARY could read reports "
-          "the rhyme word as `cat`, and on Shakespeare's `grow'st` line "
-          "reports `thou`. Measured at 5.14% of song lines before it was "
-          "fixed.")
+          "the rhyme word as the word before it. Measured at 5.14% of song "
+          "lines before it was fixed.")
     check("parentheticals are not words",
-          raw_final_token("we drove away (chorus)") == "away")
+          raw_final_token(f"{D.plain} ({D.rhyme[1]})") == D.plain.split()[-1])
 
 
 if __name__ == "__main__":
-    if os.environ.get("LYRIC_MUTATE_ACTIVE") == "recursion-guard":
-        sys.exit(0)
     # THE QUICK SECTIONS FIRST, AND A FAILURE THERE ENDS THE RUN (2026-10-02).
     # The headline runs the whole 152-sonnet battery, and under M18 (every
     # UNRELATED pair mandated) that is ~12,800 mandated pairs, each failing

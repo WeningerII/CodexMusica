@@ -16,6 +16,7 @@ import { canonicalJSON } from './reader_scheduler.js';
 import { ReaderJobStore } from './reader_job_store.js';
 import { signReaderRequest } from './reader_routes.js';
 import { stated } from './statement_fixture.mjs';
+import { drawLines } from './corpus_lines.mjs';
 import { EXPECTED_PLAN_META } from './execution_context.js';
 
 async function freePort() {
@@ -1019,12 +1020,15 @@ test(
       output += c;
     });
     const exited = new Promise((resolve) => child.once('exit', resolve));
-    // Two lines put together from a word list by position: the call is
-    // answered before anything reads them.
-    const POOL = ['seven', 'lantern', 'gravel', 'copper', 'window', 'harbor'];
-    const draft = [0, 1].map((i) =>
-      [0, 1, 2, 3].map((k) => POOL[(i * 2 + k) % POOL.length]).join(' ')
-    );
+    // Two lines drawn by seed from the song collection (the owner's rule,
+    // 1 Dec 2026: no typed writing in tests): the call is answered before
+    // anything reads them.
+    const draft = drawLines({
+      n: 2,
+      tag: 'connector_http/plan-hash',
+      words: '4',
+      plain: true,
+    }).lines.map((d) => d.line);
     const said = (r) => r.content?.[0]?.text ?? '';
     const revise = async (path, seed, meta, settings = {}) => {
       const client = new Client({ name: 'plan-hash', version: '1' }, { capabilities: {} });
@@ -1187,10 +1191,13 @@ exec "$PLAN_DIES_PYTHON" "$@"
       output += c;
     });
     const exited = new Promise((resolve) => child.once('exit', resolve));
-    const POOL = ['seven', 'lantern', 'gravel', 'copper', 'window', 'harbor'];
-    const draft = [0, 1].map((i) =>
-      [0, 1, 2, 3].map((k) => POOL[(i * 2 + k) % POOL.length]).join(' ')
-    );
+    // Two drawn lines, as in the test above.
+    const draft = drawLines({
+      n: 2,
+      tag: 'connector_http/plan-dies',
+      words: '4',
+      plain: true,
+    }).lines.map((d) => d.line);
     const said = (r) => r.content?.[0]?.text ?? '';
     // -> the call's result and the verbs the interpreter was started for.
     const revise = async (seed, meta) => {

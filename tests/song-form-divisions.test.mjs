@@ -100,9 +100,9 @@ print(json.dumps(out))`;
       assert.deepEqual(groups,c.variant===0 ? [[3,6,9]] : [[3,7,11],[4,8,12]]);
       assert.deepEqual(c.sections.map(x=>x.role),['verse','refrain','verse','refrain','verse','refrain']);
       const revised=structuredClone(lines);
-      revised[0].text='independent stanza';
+      revised[0].text='two';
       assert.equal(grade(sections,revised).verdict,'pass');
-      revised[groups[0].at(-1)-1].text='changed refrain';
+      revised[groups[0].at(-1)-1].text='three';
       const result=grade(sections,revised);
       const failures = result.checks.filter(x=>x.outcome==='fail');
       assert.deepEqual(failures.map(x=>x.kind).sort(), ['returns', 'verbatim-refrain']);
@@ -113,10 +113,10 @@ print(json.dumps(out))`;
       const [responseLines]=c.returnGroups;
       assert.deepEqual(responseLines, [2,4,6]);
       const calls = structuredClone(lines);
-      for (let n=0; n<calls.length; n+=2) calls[n].text = 'independent ' + n;
+      for (let n=0; n<calls.length; n+=2) calls[n].text = 'two ' + n;
       assert.equal(grade(sections,calls).verdict,'pass',c.id);
       const last=calls.at(-1);
-      last.text='changed response';
+      last.text='three';
       const drift=grade(sections,calls);
       assert.equal(drift.verdict,'fail',c.id);
       assert.deepEqual(drift.checks.filter(x=>x.outcome==='fail').map(x=>[x.kind,x.lines]),[['returns',responseLines]]);
@@ -348,7 +348,7 @@ for contract in json.load(sys.stdin):
     total=sum(s["lines"] or 2 for s in contract["sections"])
     p=plan.make_plan(11,lines=total,song_form=contract)
     assert all(s["textualFunction"]["criterion"] in p["writer_brief"] for s in contract["sections"] if "textualFunction" in s)
-    draft=["line " + str(i) for i in range(1,total+1)]
+    draft=["one " + str(i) for i in range(1,total+1)]
     for group in contract["returnGroups"]:
         for copy in group[1:]:
             draft[copy-1] = draft[group[0]-1]
@@ -376,13 +376,13 @@ print(json.dumps(results))
     for(const c of checks) sections[c.section-1].functionReading={section:c.section,role:c.role,draft_sha256:c.draft_sha256,judgment:'affirmed',source:'test reader',reason:'fixture reading'};
     assert.equal(grade().verdict,'pass',id);
     const changed=draft.slice();
-    changed[0]+=' changed';
+    changed[0]+=' two';
     assert.equal(grade(changed).verdict,'unknown',id);
     if (id === 'bop') {
       const repeated=contracts[i].returnGroups[0];
       assert.deepEqual(repeated,variant===0 ? [7,16,23] : [7,16,23,30]);
       const broken=draft.slice();
-      broken[repeated.at(-1)-1]='different ending';
+      broken[repeated.at(-1)-1]='two';
       const wrong=grade(broken);
       assert.equal(wrong.verdict,'fail');
       assert.ok(wrong.checks.some(c=>c.kind==='returns' && c.outcome==='fail'));
@@ -392,7 +392,7 @@ print(json.dumps(results))
     if(id==='sevenling') assert.deepEqual(contracts[i].sections.map(s=>s.lines),[3,3,1]);
     if (id === 'nonsense-refrain-song') {
       assert.ok(grade().checks.some(c=>c.kind==='verbatim-refrain' && c.outcome==='pass'));
-      const changedRefrain=draft.slice(); changedRefrain[sections.at(-1).lineSpan[0]]='changed refrain';
+      const changedRefrain=draft.slice(); changedRefrain[sections.at(-1).lineSpan[0]]='two';
       assert.ok(grade(changedRefrain).checks.some(c=>c.kind==='verbatim-refrain' && c.outcome==='fail'));
     }
     sections[checks[0].section-1].functionReading.judgment='rejected';

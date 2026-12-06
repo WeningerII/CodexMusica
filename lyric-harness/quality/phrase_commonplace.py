@@ -6,7 +6,7 @@ and REFUSED as a rejection on the evidence it produced.
     python3 quality/phrase_commonplace.py --nulls      # §5, the two nulls
     python3 quality/phrase_commonplace.py --period     # §6, and its control
     python3 quality/phrase_commonplace.py --scaling    # §9's second table
-    python3 quality/phrase_commonplace.py --self-test  # §8, the fixtures
+    python3 quality/phrase_commonplace.py --self-test  # §8, on drawn lines
     python3 quality/phrase_commonplace.py FILE         # score a lyric
     python3 quality/phrase_commonplace.py --check      # 0 ok 1 moved 2 unknown
 
@@ -95,6 +95,14 @@ WHY IT IS REFUSED. Four measurements, in the order they were made.
      weight` when the Claude-authored `examples/` were removed; the results
      file's §8 transcript still showed the old string until 2026-08-14.
 
+     NOTE (2026-12-02): the module keeps NO fixture line now. Under the
+     owner's ruling of 1 Dec 2026 (no typed lines), `self_test` takes two
+     sung lines that `quality/test_phrase_commonplace.py` draws by seed
+     from the corpus, and `--self-test` runs that file. A drawn line is a
+     corpus line, so it is scored with its own author left out. Neither the
+     gallows line nor the rope line is a fixture; what they showed about
+     FIGURES is §7 of the results file, and no drawn line can show it.
+
   4. THE POPULATION IS THE WRONG ONE AND CANNOT BE THE RIGHT ONE. See
      `blocker()` below — this is doctrine 92 and it is the load-bearing
      result.
@@ -121,6 +129,7 @@ import collections
 import os
 import random
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -425,40 +434,45 @@ def check(lines, index=None, n=4, k=None, force=False):
 # Fixtures — doctrine 94: a positive-case suite cannot find a generous rule
 # ---------------------------------------------------------------------------
 
-#: MUST FIRE. A real corpus 4-gram at the top of the dispersion ranking.
-FIXTURE_FIRES = "the glory of the morning on the water"
+def self_test(fires, silent, index=None):
+    """The four fixtures, on two sung lines the caller draws.
 
-#: MUST STAY SILENT. A cliche as a FIGURE (the stock hanging-ballad trope)
-#: and unique as a STRING (dispersion 0 over the corpus index, measured).
-#: That the instrument is silent here is the finding, not a bug to be
-#: tuned away.
-FIXTURE_SILENT = "and every gallows post remembered his weight"
+    `fires` and `silent` are each `{"line": ..., "file": ...}`: a sung line
+    of `corpus/song/` and the file it is in, the row `quality/corpus_lines.py`
+    `draw` returns. This module keeps no line of its own (the owner's ruling
+    of 1 Dec 2026: no typed lines), and it does not import the draw tool,
+    which the song program must not load. The lines are drawn in
+    `quality/test_phrase_commonplace.py`; `--self-test` runs that file.
 
-
-def self_test(index=None):
+    Both are corpus lines, so both are scored with their own author left
+    out (doctrine 13). FIRE: two or more OTHER authors carry one of the
+    line's 4-grams. SILENT: no other author carries any of them.
+    """
     idx = index or PhraseIndex()
     ok = True
 
-    c, w = idx.dispersion(tokens(FIXTURE_FIRES), 4)
+    c, w = idx.dispersion(tokens(fires["line"]), 4,
+                          exclude=idx.files.index(fires["file"]))
     fired = c >= 2
-    print(f"  FIRE   {'PASS' if fired else 'FAIL'}  "
-          f"{FIXTURE_FIRES!r}\n         -> {c} authors, witness {w!r}")
+    print(f"  FIRE   {'PASS' if fired else 'FAIL'}  a line of "
+          f"{fires['file']}\n         -> {c} other authors, witness {w!r}")
     ok &= fired
 
-    c, w = idx.dispersion(tokens(FIXTURE_SILENT), 4)
-    silent = c == 0
-    print(f"  SILENT {'PASS' if silent else 'FAIL'}  "
-          f"{FIXTURE_SILENT!r}\n         -> {c} authors, witness {w!r}")
-    ok &= silent
+    c, w = idx.dispersion(tokens(silent["line"]), 4,
+                          exclude=idx.files.index(silent["file"]))
+    quiet = c == 0
+    print(f"  SILENT {'PASS' if quiet else 'FAIL'}  a line of "
+          f"{silent['file']}\n         -> {c} other authors, witness {w!r}")
+    ok &= quiet
 
-    r = check([FIXTURE_FIRES])
+    r = check([fires["line"]])
     refused = isinstance(r, Refusal) and bool(r)
     print(f"  REFUSE {'PASS' if refused else 'FAIL'}  "
           f"check() refuses by default and is TRUTHY, so it cannot be read "
           f"as a clean pass")
     ok &= refused
 
-    forced = check([FIXTURE_FIRES], index=idx, force=True)
+    forced = check([fires["line"]], index=idx, force=True)
     reach = not isinstance(forced, Refusal) and len(forced) == 1
     print(f"  REACH  {'PASS' if reach else 'FAIL'}  "
           f"force=True reaches the instrument (doctrine 84): "
@@ -1091,7 +1105,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     if a.self_test:
-        return 0 if self_test() else 1
+        # The fixtures are drawn lines, and the draw tool is not this
+        # module's to import, so the self-test runs where they are drawn.
+        return subprocess.call([sys.executable,
+                                os.path.join(HERE, "test_phrase_commonplace.py"),
+                                "--self-test"])
     if a.check:
         return check_pins(run_all())
     if a.measure or a.nulls or a.period or a.scaling:
