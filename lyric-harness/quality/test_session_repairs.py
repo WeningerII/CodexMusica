@@ -7,6 +7,43 @@ from lyric_harness import Lexicon
 from quality.revise import Reviser
 from quality.fit import Subdivision
 from quality.plan import render_blueprint_song
+from quality import corpus_lines as CL
+from quality import fit as FT
+from quality import meter_bands as MB
+
+
+# THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+# Each draw is keyed by seed and tag; a drawn line is passed over only for a
+# property of its own words, and each pass-over is printed.
+def _plain(n, tag, words="3-7"):
+    return CL.lines(n, tag, CL.filter_from(words, plain=True))
+
+
+def _unread_nonword(tag, tries=20):
+    """-> (word, [(word, reason), ...]): the first drawn string no
+    dictionary reads that the fallback's `high` layers refuse and its `low`
+    letter layer reads, and the strings passed over first. A string of
+    consonants gives the letter layer a vowel only for some letters."""
+    high = Lexicon(fallback="high").g2p_fallback
+    low = Lexicon(fallback="low").g2p_fallback
+    passed = []
+    for k in range(tries):
+        word = CL.nonword(f"{tag}-{k}")
+        if high.read(word) is not None:
+            passed.append((word, "the high fallback reads it"))
+        elif low.read(word) is None:
+            passed.append((word, "the letter layer gives its letters no vowel"))
+        else:
+            return word, passed
+    raise CL.PoolTooSmall(f"{tag}: no string in {tries} that only the low fallback reads")
+
+
+def _dactyl(word):
+    """True when the dictionary's first reading has three syllables
+    stressed first and unstressed after (1, 0, 0)."""
+    ph = CL.cmudict().get(word)
+    return bool(ph) and [p[-1] for p in ph if p[-1].isdigit()] == ["1", "0", "0"]
+
 
 class SessionRepairs(unittest.TestCase):
     def blueprint(self):
@@ -20,14 +57,21 @@ class SessionRepairs(unittest.TestCase):
                 {"text": "", "section": "chorus", "bar": 2, "beat": 1, "duration": 4}]}
 
     def test_repeated_names_keep_instance_meters_and_revised_words(self):
-        text = render_blueprint_song(self.blueprint(), ["First revised line", "Second revised line"])
-        self.assertEqual(text.count("First revised line"), 1)
-        self.assertEqual(text.count("Second revised line"), 1)
+        drawn = _plain(4, "session_repairs/render")
+        first, second = drawn[0], next(
+            (line for line in drawn[1:] if line not in drawn[0] and drawn[0] not in line), None)
+        for line in drawn[1:drawn.index(second) if second in drawn else None]:
+            print(f"passed over (draw seed {CL.seed()}): {line!r}: it holds the first "
+                  "drawn line or sits inside it, so a count of one could not be read")
+        self.assertIsNotNone(second, "four drawn lines, none apart from the first")
+        text = render_blueprint_song(self.blueprint(), [first, second])
+        self.assertEqual(text.count(first), 1)
+        self.assertEqual(text.count(second), 1)
         self.assertIn("1 bar of 7/8", text)
         self.assertIn("1 bar of 4/4", text)
-        self.assertLess(text.index("First revised line"), text.index("1 bar of 4/4"))
+        self.assertLess(text.index(first), text.index("1 bar of 4/4"))
         with self.assertRaises(ValueError):
-            render_blueprint_song(self.blueprint(), ["one line"])
+            render_blueprint_song(self.blueprint(), [first])
 
     def test_function_counts_do_not_change_or_rank_the_plan(self):
         from quality.plan import parse_sweep_want, sweep_holds
@@ -45,16 +89,40 @@ class SessionRepairs(unittest.TestCase):
         # Both bands are deleted (owner rulings 2026-09-28 and 2026-10-01),
         # so the reader they shared is checked through what it still feeds:
         # the stress-run disclosure. Declared voices make the parenthesized
-        # words sung, and the elephants' two weak syllables then show up.
-        text = ("My kettle whistles (elephant elephant elephant elephant "
-                "elephant elephant)")
+        # words sung, and their two weak syllables then show up.
+        # A drawn line, then a drawn word stressed first and weak twice,
+        # repeated six times in parentheses: sung only when voices are
+        # declared. Each count is the reader's own on the text it should
+        # read: the line alone, or the line with the brackets dropped. The
+        # dictionary alone gives the repeated word a longest weak run of 2,
+        # and the line is held under 2, so declared voices read exactly 2.
+        # The disclosure reads with the meter bands' adopted reader, so the
+        # expected counts are that reader's too.
+        phon = MB.reader(MB.ADOPTED_READER)
+
+        def weak(text):
+            return FT.read_line(text, phon=phon, strip_parens=False).prominence_runs[1]
+        main = None
+        for line in _plain(12, "session_repairs/parens-line"):
+            if weak(line) >= 2:
+                print(f"passed over (draw seed {CL.seed()}): {line!r}: a weak run of "
+                      f"{weak(line)} already, so the parenthesis could change nothing")
+                continue
+            main = line
+            break
+        self.assertIsNotNone(main, "no drawn line with a weak run under two")
+        word = CL.draw_words(1, "session_repairs/parens-word", where=_dactyl)[0]["word"]
+        sung = " ".join([word] * 6)
+        text = f"{main} ({sung})"
         default, voices = {}, {}
         self.assertEqual(Reviser(lex=Lexicon())._band_findings(
             [text], runs_out=default), {})
         self.assertEqual(Reviser(lex=Lexicon(strip_parens=False))._band_findings(
             [text], runs_out=voices), {})
-        self.assertEqual(default[1][1], 1)
+        self.assertEqual(default[1][1], weak(main))
+        self.assertEqual(voices[1][1], weak(f"{main} {sung}"))
         self.assertEqual(voices[1][1], 2)
+        self.assertGreater(voices[1][1], default[1][1])
 
     def test_mixed_pickups_are_not_mislabelled_as_uniform(self):
         from quality.plan import section_header
@@ -64,7 +132,19 @@ class SessionRepairs(unittest.TestCase):
         self.assertIn("lines start on different beats", header)
 
     def test_meter_uses_declared_fallback_without_claiming_unknown_as_known(self):
-        lines = ["Moonshot lights the house", "Blundin builds the next machine"]
+        # Two drawn lines the dictionary reads in full, each led by a drawn
+        # string no dictionary reads: with no fallback, or the high one, its
+        # syllables are unknown and the count is a lower bound; the low
+        # fallback's letter layer reads it. A string the letter layer cannot
+        # read, or the high layers can, is passed over and printed.
+        drawn = CL.lines(2, "session_repairs/meter",
+                         CL.filter_from("3-5", plain=True, is_readable=True))
+        lines = []
+        for i, line in enumerate(drawn):
+            word, passed = _unread_nonword(f"session_repairs/meter-{i}")
+            for w, why in passed:
+                print(f"passed over (draw seed {CL.seed()}): {w!r}: {why}")
+            lines.append(f"{word} {line}")
         readings = {}
         for mode in [None, "high", "low"]:
             r = Reviser(lex=Lexicon(fallback=mode))

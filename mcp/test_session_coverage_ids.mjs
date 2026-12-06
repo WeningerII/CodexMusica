@@ -5,6 +5,33 @@ import { connectConnector } from './client.js';
 import { buildServer } from './tools.js';
 import { BRIEFS } from './lyric_tools.js';
 import { legacySnapshot, legacySweep, stated } from './statement_fixture.mjs';
+import { drawBatch } from './corpus_lines.mjs';
+
+// The screened words, the draft's one line and its unreadable word are drawn
+// by seed from the song collection (the owner's rule, 1 Dec 2026: no typed
+// writing in tests). The line is letters and spaces only and every word of it
+// has a dictionary reading, so the only end word no reading reaches is the
+// drawn non-word, a string of consonants no dictionary reads.
+const DRAWN = drawBatch({
+  words: { n: 2, tag: 'session-coverage-ids/words', wordList: true },
+  filler: {
+    n: 1,
+    tag: 'session-coverage-ids/filler',
+    words: '6-9',
+    letters: true,
+    plain: true,
+    readable: true,
+    nonwords: 1,
+  },
+});
+const WORDS = DRAWN.words.words.map((d) => d.word);
+const FILLER = DRAWN.filler.lines[0].line;
+const UNREAD = DRAWN.filler.nonwords[0];
+const SAID = `corpus draw seed ${DRAWN.filler.seed}: ${JSON.stringify(FILLER)}, unreadable word ${UNREAD}`;
+// 24 copies of the drawn line; the one at index `at` has the non-word in place
+// of its last word, any closing mark kept.
+const UNREAD_LINE = FILLER.replace(/[A-Za-z']+([^A-Za-z']*)$/, `${UNREAD}$1`);
+const draftWith = (at) => Array.from({ length: 24 }, (_, i) => (i === at ? UNREAD_LINE : FILLER));
 
 // P9's session cases (duplicate coverage rows for one end word), split from
 // test_session_repairs.mjs: together they run about 90 s on the real harness,
@@ -18,11 +45,12 @@ import { legacySnapshot, legacySweep, stated } from './statement_fixture.mjs';
 // (legacySweep), planned and graded here for real.
 const VC = 'verse-chorus';
 
-// Every draft here is the same filler line plus one 'zorblax' line, so any two
-// drafts share all but one line and the brief ledger (which matches a song by
-// content across sessions) would treat each case and seed as the same song: an
-// earlier run's protected zorblax line would gate the next draft. Each case and
-// each seed starts with an empty ledger, and this file leaves none behind.
+// Every draft here is the same drawn line plus one line ending on the drawn
+// non-word, so any two drafts share all but one line and the brief ledger (which
+// matches a song by content across sessions) would treat each case and seed as
+// the same song: an earlier run's protected non-word line would gate the next
+// draft. Each case and each seed starts with an empty ledger, and this file
+// leaves none behind.
 after(() => BRIEFS.resetForTests());
 
 async function connect(session) {
@@ -50,35 +78,39 @@ test('two checks refusing one end word leave unique coverage ids and a grade rec
     const sw = job.verdict;
     assert.deepEqual(sw.accepted_shown, [6]);
     await c.call('lyric_plan', { seed: 6, lines: 24, form: VC });
-    await c.call('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' });
+    await c.call('lyric_screen', { words: WORDS, relation: 'class:ASSONANCE' });
     // Seed 6 at 24 lines: verse, chorus (L7-L12), prechorus, chorus, outro. Only L7,
     // the first chorus line, ends on a word the phonology cannot read.
     // RE-MEASURED 2026-11-13: the planner draws from the whole section table now (owner's
     // ruling: refrain and burden are ordinary sections), so every seed plans a different
     // song. Superseded: seed 16, whose chorus opened on L3.
-    const draft = Array.from(
-      { length: 24 },
-      (_, i) => `the road I remember turns again ${i === 6 ? 'zorblax' : 'tonight'}`
-    );
+    const draft = draftWith(6);
     const grade = verdict(await c.call('lyric_grade', { seed: 6, form: VC, draft }));
-    assert.equal(grade.measurement_status, 'graded');
+    assert.equal(grade.measurement_status, 'graded', SAID);
     // Two overlapping checks both refuse L7 ...
     const refusing = grade.findings.filter(
       (f) => f.code === 'END_WORD_UNREADABLE' && f.locations.includes(7)
     );
-    assert.equal(refusing.length, 2, JSON.stringify(refusing));
+    assert.equal(refusing.length, 2, `${SAID}: ${JSON.stringify(refusing)}`);
     // ... and the coverage still holds one row per id, so the receipt is recorded.
     const ids = grade.coverage.obligations.map((row) => row.id);
     assert.deepEqual(
       ids.filter((id, i) => ids.indexOf(id) !== i),
-      []
+      [],
+      SAID
     );
-    assert(c.snapshot().task.workflow.grade, JSON.stringify(grade.coverage.refused_obligations));
+    assert(
+      c.snapshot().task.workflow.grade,
+      `${SAID}: ${JSON.stringify(grade.coverage.refused_obligations)}`
+    );
     // ... and revision starts on that exact draft: the user-visible symptom was
     // CREATION_GRADE here (3PO 6345764378). attempts 0 stops at the first stop.
     const revised = await c.call('lyric_revise', { seed: 6, form: VC, draft, attempts: 0 });
-    assert(!revised.isError, JSON.stringify(revised.content?.[0]?.text).slice(0, 400));
-    assert(Number.isInteger(verdict(revised).exit_code));
+    assert(
+      !revised.isError,
+      `${SAID}: ${JSON.stringify(revised.content?.[0]?.text).slice(0, 400)}`
+    );
+    assert(Number.isInteger(verdict(revised).exit_code), SAID);
   } finally {
     await c.close();
   }
@@ -119,7 +151,7 @@ test('an end word refused by two or three overlapping checks keeps one id', asyn
       const sw = job.verdict;
       assert.deepEqual(sw.accepted_shown, [seed]);
       const { plan } = verdict(await c.call('lyric_plan', { seed, lines: 24, form: VC }));
-      await c.call('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' });
+      await c.call('lyric_screen', { words: WORDS, relation: 'class:ASSONANCE' });
       assert.equal(plan.line_slots.find((l) => l.line === line).function, fn, `seed ${seed}`);
       const fns = plan.sections.map((x) => x.function);
       for (const f of new Set(needs))
@@ -127,27 +159,27 @@ test('an end word refused by two or three overlapping checks keeps one id', asyn
           fns.filter((x) => x === f).length >= needs.filter((x) => x === f).length,
           `seed ${seed} plans ${fns}`
         );
-      const draft = Array.from(
-        { length: 24 },
-        (_, i) => `the road I remember turns again ${i === line - 1 ? 'zorblax' : 'tonight'}`
-      );
+      const draft = draftWith(line - 1);
       const grade = verdict(await c.call('lyric_grade', { seed, form: VC, draft }));
-      assert.equal(grade.measurement_status, 'graded');
+      assert.equal(grade.measurement_status, 'graded', `seed ${seed}, ${SAID}`);
       const rows = grade.coverage.obligations.filter(
         (row) => row.id === `function:END_WORD_UNREADABLE:L${line}`
       );
-      assert.equal(rows.length, 1, `seed ${seed}: ${JSON.stringify(rows)}`);
-      assert.equal(rows[0].word, 'zorblax');
+      assert.equal(rows.length, 1, `seed ${seed}, ${SAID}: ${JSON.stringify(rows)}`);
+      assert.equal(rows[0].word, UNREAD, `seed ${seed}, ${SAID}`);
       const ids = grade.coverage.obligations.map((row) => row.id);
       assert.deepEqual(
         ids.filter((id, i) => ids.indexOf(id) !== i),
         [],
-        `seed ${seed}`
+        `seed ${seed}, ${SAID}`
       );
-      assert(c.snapshot().task.workflow.grade, `seed ${seed}: no grade receipt`);
+      assert(c.snapshot().task.workflow.grade, `seed ${seed}, ${SAID}: no grade receipt`);
       const revised = await c.call('lyric_revise', { seed, form: VC, draft, attempts: 0 });
-      assert(!revised.isError, JSON.stringify(revised.content?.[0]?.text).slice(0, 400));
-      assert(Number.isInteger(verdict(revised).exit_code));
+      assert(
+        !revised.isError,
+        `seed ${seed}, ${SAID}: ${JSON.stringify(revised.content?.[0]?.text).slice(0, 400)}`
+      );
+      assert(Number.isInteger(verdict(revised).exit_code), `seed ${seed}, ${SAID}`);
     } finally {
       await c.close();
     }

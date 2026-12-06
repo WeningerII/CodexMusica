@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
+from quality import corpus_lines as CL                # noqa: E402
 from quality import sentencehood as SH                # noqa: E402
 from quality.fixtures import seeded_lines as SL       # noqa: E402
 
@@ -21,6 +22,77 @@ from quality.fixtures import seeded_lines as SL       # noqa: E402
 # at 8, 14, 23 and 25 (seed 100), and five drafts with none.
 WITNESS = SL.draft(100, 25, (8, 14, 23, 25))
 PLAIN = [SL.draft(seed, 12) for seed in range(1, 6)]
+
+#: THE BOUNDARY LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed
+#: lines). The verbless line is the first of 60 drawn plain lines of 5 to 9
+#: words that the tagger reads with no finite verb and a function-tag share
+#: of at least 0.38, the human verbless median the calibration measured; the
+#: tagger and the tag set are the inputs `line_is_stacked` reads, never its
+#: verdict. Each line passed over is printed. The fragment is the first of 20
+#: drawn lines of fewer than MIN_TOKENS tokens, with at least
+#: COMMAS_PER_TOKEN_MIN commas per token, that the tagger reads with no finite
+#: verb and a function-tag share of at most FUNC_SHARE_MAX: every input of the
+#: predicate but its length says stack, so only MIN_TOKENS keeps it out.
+VERBLESS_SHARE = 0.38
+
+
+def _finite(tt):
+    """True when the tagged tokens hold a finite verb, by the tag set
+    `line_is_stacked` reads: a FINITE tag, or VB outside `to`/modal scope."""
+    prev = ""
+    for _w, t in tt:
+        if t in SH.FINITE or (t == "VB" and prev not in ("TO", "MD")):
+            return True
+        prev = t
+    return False
+
+
+def drawn_verbless_line():
+    """-> (line, [(line, reason), ...]): the first drawn line that is
+    verbless and function-word-rich, and the drawn lines passed over before
+    it, each with the property of its words that passed it over."""
+    from quality.features import FUNCTION_TAGS
+    tag = SH.tagger()
+    passed = []
+    for row in CL.draw(60, "sentencehood/verbless", CL.filter_from("5-9", plain=True)):
+        tt = tag(SH._tokens(row["line"]))
+        share = sum(1 for _w, t in tt if t in FUNCTION_TAGS) / len(tt)
+        if _finite(tt):
+            passed.append((row["line"], "the tagger reads a finite verb"))
+        elif share < VERBLESS_SHARE:
+            passed.append((row["line"], f"function-tag share {share:.2f} < {VERBLESS_SHARE}"))
+        else:
+            return row["line"], passed
+    raise CL.PoolTooSmall("sentencehood/verbless: no verbless, function-word-rich line in 60 drawn")
+
+
+def _short_with_commas(line):
+    """Fewer than MIN_TOKENS tokens, and at least COMMAS_PER_TOKEN_MIN commas
+    per token."""
+    n = len(SH._tokens(line))
+    return (0 < n < SH.ADOPTED["MIN_TOKENS"]
+            and line.count(",") / n >= SH.ADOPTED["COMMAS_PER_TOKEN_MIN"])
+
+
+def drawn_fragment():
+    """-> (line, [(line, reason), ...]): the first drawn short line with
+    commas that the tagger reads with no finite verb and a function-tag share
+    of at most FUNC_SHARE_MAX, and the lines passed over first."""
+    from quality.features import FUNCTION_TAGS
+    tag = SH.tagger()
+    passed = []
+    for row in CL.draw(20, "sentencehood/fragment", _short_with_commas):
+        tt = tag(SH._tokens(row["line"]))
+        share = sum(1 for _w, t in tt if t in FUNCTION_TAGS) / len(tt)
+        if _finite(tt):
+            passed.append((row["line"], "the tagger reads a finite verb"))
+        elif share > SH.ADOPTED["FUNC_SHARE_MAX"]:
+            passed.append((row["line"], f"function-tag share {share:.2f} > "
+                           f"{SH.ADOPTED['FUNC_SHARE_MAX']}"))
+        else:
+            return row["line"], passed
+    raise CL.PoolTooSmall("sentencehood/fragment: no fragment a stack but for its length in 20 drawn")
+
 
 FAILURES = []
 
@@ -59,15 +131,21 @@ def test_the_witness():
 
 def test_the_boundary():
     print("\n2. the boundary — verbless is NOT stacked (doctrine 7)")
-    # an ordinary human verbless line: prepositional, function-word-rich.
-    # The calibration measured human verbless lines at func-share median
-    # 0.38; the predicate's ceiling is 0.15, so this shape must never trip.
-    check("a prepositional verbless line is not a stack",
-          not SH.line_is_stacked("Down by the river in the morning light"))
+    # an ordinary human verbless line, function-word-rich. The calibration
+    # measured human verbless lines at func-share median 0.38; the
+    # predicate's ceiling is 0.15, so this shape must never trip.
+    verbless, passed = drawn_verbless_line()
+    for line, why in passed:
+        print(f"     passed over (draw seed {CL.seed()}): {line!r}: {why}")
+    check("a drawn verbless, function-word-rich line is not a stack",
+          not SH.line_is_stacked(verbless), verbless)
     check("a comma-spliced noun inventory is",
           SH.line_is_stacked(SL.stack(7)), SL.stack(7))
+    fragment, passed = drawn_fragment()
+    for line, why in passed:
+        print(f"     passed over (draw seed {CL.seed()}): {line!r}: {why}")
     check("a short fragment is beneath the predicate's notice",
-          not SH.line_is_stacked("Almost."))
+          not SH.line_is_stacked(fragment), fragment)
     check("an imperative is finite — a comma-spliced imperative is a "
           "sentence", not SH.line_is_stacked(SL.imperative(7)),
           SL.imperative(7))

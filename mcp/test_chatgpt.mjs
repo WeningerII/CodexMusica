@@ -15,6 +15,21 @@ import { startRecipe, editRecipe, renderRecipe } from './engine.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity, decodeState, encodeState } from './state_codec.js';
 import { PaidLedger, createOperationBudget } from './paid_budget.js';
+import { drawBatch } from './corpus_lines.mjs';
+
+// Every song line is drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests). One accepted line must hold a
+// character outside ASCII, so the stored progress is shown to keep such text
+// exactly: it is the first such line of a wider draw.
+const DRAWN = drawBatch({
+  lines: { n: 11, tag: 'chatgpt/lines', words: '3-8', plain: true, keyed: true },
+  wide: { n: 150, tag: 'chatgpt/non-ascii', words: '3-8' },
+});
+const LINES = DRAWN.lines.lines.map((d) => d.line);
+// eslint-disable-next-line no-control-regex
+const NON_ASCII = DRAWN.wide.lines.map((d) => d.line).find((line) => /[^\x00-\x7f]/.test(line));
+assert.ok(NON_ASCII, `a drawn line outside ASCII (corpus draw seed ${DRAWN.wide.seed})`);
+const PASTED = LINES.slice(7, 11);
 
 function storeFor(t) {
   const directory = mkdtempSync(join(tmpdir(), 'chatgpt-mcp-'));
@@ -378,7 +393,7 @@ test('unknown provider outcome blocks resume while retaining accepted lyrics', a
 test('a second interruption exports inherited accepted lyrics without authorizing replay', async (t) => {
   for (const providerStarted of [false, true]) {
     const { store, directory } = storeFor(t);
-    const accepted = ['I kept the café open.', '', 'You’d left your coat behind.'];
+    const accepted = [NON_ASCII, '', LINES[0]];
     let executions = 0;
     const sessions = new WorkflowSessions({
       store,
@@ -472,7 +487,7 @@ test('fresh progress supersedes the inherited draft and retains its own replay d
 });
 
 test('private result envelopes are hidden without changing the song or verdict', () => {
-  const song = '[VERSE]\nThe kettle whistles by the stove';
+  const song = `[VERSE]\n${LINES[1]}`;
   const raw = {
     content: [
       { type: 'text', text: song },
@@ -484,7 +499,7 @@ test('private result envelopes are hidden without changing the song or verdict',
           workspace: { private: true },
           state: 'secret',
           checkpoint: 'secret2',
-          final_draft: ['The kettle whistles by the stove'],
+          final_draft: [LINES[1]],
         }),
       },
     ],
@@ -1115,10 +1130,10 @@ test('a session an engine change stopped says so in plain words and names calls 
     "CONTINUATION_MIGRATION_REQUIRED: The lyric engine changed after this session was recorded, so the session cannot continue. What it recorded was judged by the earlier engine and is not carried into this one, but nothing it holds is lost. Call lyric_revise with this session_id and recover_only: true: it returns the lines and answers of the session's revision, or says that no revision has run.";
   const CREATE = `${STOPPED} Then call begin_lyrics for a new session, plan the song again there with lines set to the number of lines you keep (lyric_sweep, lyric_plan, lyric_screen), and check the lines against that plan with lyric_grade.`;
   const EDIT = `${STOPPED} Then call begin_lyrics with phase edit for a new session, and check the lines there with lyric_recover and lyric_check.`;
-  const kept = ['kept line one', 'kept line two'];
+  const kept = [LINES[2], LINES[3]];
   const journal = {
     version: 1,
-    input_draft: ['first line one', 'first line two'],
+    input_draft: [LINES[4], LINES[5]],
     accepted_lines: kept,
     answered: { propose: [], propose_group: [] },
   };
@@ -1150,7 +1165,7 @@ test('a session an engine change stopped says so in plain words and names calls 
   };
   // A new song whose revision had returned: every call stops, the lines read back.
   const song = stopped('create', held);
-  refusedWith(song, 'lyric_revise', { answer: 'another line' }, CREATE);
+  refusedWith(song, 'lyric_revise', { answer: LINES[6] }, CREATE);
   refusedWith(song, 'lyric_grade', { seed: 1, draft: kept }, CREATE);
   const exported = JSON.parse(sessions.recover(song, 'lyrics').content[0].text);
   assert.deepEqual(exported.final_draft, kept);
@@ -1165,7 +1180,7 @@ test('a session an engine change stopped says so in plain words and names calls 
   );
   // Lyrics the person supplied.
   const pasted = stopped('edit', held);
-  refusedWith(pasted, 'lyric_revise', { answer: 'another line' }, EDIT);
+  refusedWith(pasted, 'lyric_revise', { answer: LINES[6] }, EDIT);
   assert.deepEqual(
     JSON.parse(sessions.recover(pasted, 'lyrics').content[0].text).final_draft,
     kept
@@ -1236,7 +1251,7 @@ test('saved progress another engine wrote stops the resume, not the session', as
     const asked = sessions.submit(opened.session_id, 'lyrics', 'lyric_revise', { seed: 31 });
     await sessions.wait(asked.operation_id);
     const lost = sessions.submit(asked.operation_id, 'lyrics', 'lyric_revise', {
-      answer: 'another line',
+      answer: LINES[6],
     });
     await sessions.wait(lost.operation_id);
     const read = sessions.status(lost.operation_id, 'lyrics');
@@ -1903,12 +1918,7 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
   // it before dispatch (#671 B1) and names the supplied-lyrics calls, and a
   // detail it lacks is refused rather than null.
   const edit = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
-  const draft = [
-    'the river runs beneath the town',
-    'and carries all our voices down',
-    'I held the lantern by the door',
-    'and waited there forevermore',
-  ];
+  const draft = PASTED;
   const graded = data(
     await call(client, 'lyric_grade', { session_id: edit.session_id, seed: 1, draft })
   );
