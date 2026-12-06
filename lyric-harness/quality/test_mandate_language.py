@@ -254,18 +254,21 @@ def test_drift_fires():
     # their sample files). Forty-one plain sung lines of the collection in
     # the shape SONG_SCHEME and SONG_RETURN declare: L33..L40 return L13..L20,
     # four of them verbatim (13, 17, 18, 19) and four varied (14, 15, 16,
-    # 20). A varied return keeps the first two words of its line and takes
-    # the rest of another drawn line, which is how the written fixture this
-    # block used to open (`quality/fixtures/mandate_song.txt`) varied its
-    # second chorus: the opening kept, the rest changed. `returns_check`
+    # 20). A varied return keeps the opening of its line and takes the rest
+    # of another drawn line: 34 and 36 keep their first word, 35 and 40
+    # their first two, which is how the written fixture this block used to
+    # open (`quality/fixtures/mandate_song.txt`) varied its second chorus.
+    # One kept word is what `compare_returns` names an anaphoric return and
+    # two a preserved head, so both names are still reached. `returns_check`
     # reads the two lines of each return and the count of lines, and nothing
     # else of the text.
     plain = CL.filter_from("4-12", plain=True)
     drawn = CL.lines(37, "mandate-language/song", where=plain)
     lines = drawn[:32] + drawn[12:20] + [drawn[32]]
-    for at, other_line in zip((34, 35, 36, 40), drawn[33:]):
-        lines[at - 1] = " ".join(lines[at - 21].split()[:2]
-                                 + other_line.split()[2:])
+    for at, keep, other_line in zip((34, 35, 36, 40), (1, 2, 1, 2),
+                                    drawn[33:]):
+        lines[at - 1] = " ".join(lines[at - 21].split()[:keep]
+                                 + other_line.split()[keep:])
     m = S.mandate(SONG_SCHEME, returns=SONG_RETURN)
     found = m.returns_check(lines)
     pairs = sorted((i, j) for _, i, j, _, _ in found)
