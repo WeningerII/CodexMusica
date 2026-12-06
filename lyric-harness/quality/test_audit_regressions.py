@@ -146,23 +146,32 @@ Gate = collections.namedtuple('Gate', 'lines bad good other1 other3')
 
 def _door(tag):
     m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
-    rv = Reviser()
 
     def ok(c):
         (a, fix), other = c
         if not _unrelated(a, other) or _end(fix) == _end(other):
             return False
         draft = [a, other]
-        if not ({b.line_no for b in rv.brief(draft, m)} == {2}
-                and rv.verify(draft, [a, fix], m, {2})['accepted']):
-            return False
-        # The loop the tests below run finishes clean on that repair.
-        looped = Reviser(rdecl=ReviseDeclaration(
-            max_rounds=3, attempts_per_line=3, backtrack_width=0))
-        with contextlib.redirect_stdout(io.StringIO()):
-            result = revise_loop(looped, list(draft), m,
-                                 propose=lambda *a, **k: fix)
-        return result.stop_reason == 'success' and result.lines[1] == fix
+        # Asked twice: the in-process loops below build a plain `Reviser()`,
+        # and `lyric_harness.py revise` (the seedless CLI test) builds
+        # `Reviser(writing=True)`, which also refuses a repair that brings in
+        # a writing-ban pair (HOMEOTELEUTON / MODAL_RHYME). At
+        # LYRIC_DRAW_SEED=3 the first draw met the plain premise and not the
+        # writing one, so the CLI run kept the violation.
+        for writing in (False, True):
+            rv = Reviser(writing=writing)
+            if not ({b.line_no for b in rv.brief(draft, m)} == {2}
+                    and rv.verify(draft, [a, fix], m, {2})['accepted']):
+                return False
+            # The loop the tests below run finishes clean on that repair.
+            looped = Reviser(writing=writing, rdecl=ReviseDeclaration(
+                max_rounds=3, attempts_per_line=3, backtrack_width=0))
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = revise_loop(looped, list(draft), m,
+                                     propose=lambda *a, **k: fix)
+            if not (result.stop_reason == 'success' and result.lines[1] == fix):
+                return False
+        return True
     (a, fix), other = _first(
         tag, itertools.product(_pairs(10, tag, 'assonance'), _lines(10, tag)),
         ok, 'a violated assonance pair and a repair of it')
