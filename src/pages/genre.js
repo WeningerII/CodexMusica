@@ -926,6 +926,8 @@ function gpRenderMain() {
   // The A–Z bar stays with the layout controls.
   $ui('genre-maintabs').insertAdjacentHTML('beforeend', G.jump);
   $ui('genre-maintabs').classList.toggle('gp-maintabs-jump', !!G.jump);
+  // With no A–Z bar (List), the count takes the row beside the controls.
+  if (!G.jump && $ui('gp-count')) $ui('genre-maintabs').append($ui('gp-count'));
   uiRowsRestore(host, keep);
   gpMarkOpen(open);
   gpRestoreFocus(focus);
