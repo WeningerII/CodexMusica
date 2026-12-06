@@ -99,6 +99,23 @@ const server = http.createServer((req, res) => {
         }
       }
       if (mode.width > 900) {
+        // Moving the side panel floats it over the map; the map keeps its
+        // own column instead of sliding into the empty side column (it went
+        // blank at 0px wide).
+        await map.locator('#side .layout-move').focus();
+        await page.keyboard.press('Shift+ArrowRight');
+        await page.waitForTimeout(100);
+        const mapWidth = await map
+          .locator('#canvas-host')
+          .evaluate((n) => n.getBoundingClientRect().width);
+        assert(
+          mapWidth > 400,
+          `${mode.name}: a moved side panel leaves the map ${mapWidth}px wide`
+        );
+        checks++;
+        await map.locator('#side [aria-label^="Reset"]').first().click();
+      }
+      if (mode.width > 900) {
         for (const mutation of ['removed', 'hidden']) {
           const opener = map.locator('#key-body [data-act="open-noorigin"]');
           await opener.click();
