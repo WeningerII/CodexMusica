@@ -33,18 +33,25 @@ class HighReportTests(unittest.TestCase):
         self.assertGreaterEqual(int(re.search(r"const MAX_LINES = (\d+)", source)[1]), top)
 
     def test_space_form_declarations_have_the_same_public_result(self):
-        cases = [
-            ("types", "cat", "--", "hat", "--lang", "eng"),
-            ("cynghanedd", "the cat sat", "--lang", "eng"),
-            ("brief", "quality/fixtures/song.txt", "--groups=1,2", "--blueprint", "/missing-blueprint.json"),
-            ("finish", "quality/fixtures/song.txt", "--seed=21", "--relation", "not-a-relation"),
-        ]
-        for args in cases:
-            with self.subTest(args=args):
-                spaced, _ = run_cli(*args)
-                joined, _ = run_cli(*args[:-2], args[-2] + "=" + args[-1])
-                self.assertEqual((spaced.returncode, spaced.stdout, spaced.stderr),
-                                 (joined.returncode, joined.stdout, joined.stderr))
+        # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+        # their sample files). The last two cases name a draft file; it is
+        # the drawn bar-grid song (`quality/fixtures/drawn_blueprints.py`),
+        # written to a scratch directory for the length of the test.
+        from quality.fixtures import drawn_blueprints as DB
+        with tempfile.TemporaryDirectory() as tmp:
+            _blueprint, draft = DB.write(DB.song(), tmp, "song")
+            cases = [
+                ("types", "cat", "--", "hat", "--lang", "eng"),
+                ("cynghanedd", "the cat sat", "--lang", "eng"),
+                ("brief", draft, "--groups=1,2", "--blueprint", "/missing-blueprint.json"),
+                ("finish", draft, "--seed=21", "--relation", "not-a-relation"),
+            ]
+            for args in cases:
+                with self.subTest(args=args):
+                    spaced, _ = run_cli(*args)
+                    joined, _ = run_cli(*args[:-2], args[-2] + "=" + args[-1])
+                    self.assertEqual((spaced.returncode, spaced.stdout, spaced.stderr),
+                                     (joined.returncode, joined.stdout, joined.stderr))
         result, _ = run_cli("types", "cat", "--", "hat", "--lang")
         self.assertEqual(result.returncode, 2)
         self.assertIn("requires a value", result.stdout)
