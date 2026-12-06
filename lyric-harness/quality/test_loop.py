@@ -3367,39 +3367,40 @@ if __name__ == "__main__":
     # `quality/shard.py` (2026-09-05, `MISSING.md` M-244). `TEST_LOOP_SHARD=k/n`
     # runs the sections whose index here is ≡ k-1 (mod n); unset runs them
     # all, byte-identical to the serial block this replaces. The tuple's
-    # ORDER is the balance: put the slowest first, from the SECTION COST
-    # printout every run leaves behind.
+    # ORDER is the balance. Runs 47399632276 and 47411876522 measured the
+    # sections used by both the two-way mutation and four-way PR deal. The
+    # latter run's heavier two-way sum falls from 486s to 406s with this order.
     from quality.shard import run_sections
-    _SECTIONS = (test_success_stop,
+    _SECTIONS = (test_the_flagged_subset_is_published_apart_from_the_open_lines,
                test_a_batch_waits_for_every_line_walked_before_it,
                test_a_one_letter_capital_keeps_its_case,
-               test_no_progress_stop,
+               test_optin_layers_are_disclosed_and_success_is_per_line,
                test_round_limit_stop,
-               test_tier2_backtrack_resolves_a_joint_conflict,
+               test_a_rejected_group_rewrite_is_recorded_and_quoted_next_round,
                test_tier2_tries_and_correctly_rejects,
                test_tier2_rewrites_a_group_of_three_or_more,
-               test_the_loop_never_touches_an_unreported_line,
-               test_swap_end_word_refuses_a_disagreeing_reading,
-               test_no_mandate_is_a_refusal_not_a_pass,
                test_strip_parens_is_a_declared_coordinate,
-               test_optin_layers_are_disclosed_and_success_is_per_line,
+               test_tier2_that_walks_nothing_falls_through_to_tier1,
+               test_a_line_is_briefed_against_the_draft_as_it_now_stands,
+               test_the_loop_never_touches_an_unreported_line,
+               test_no_progress_stop,
                test_declared_returns_are_asked_and_have_no_move,
-               test_group_brief_carries_the_situation,
+               test_backtrack_width_still_bounds_the_search,
                test_propose_sees_the_whole_draft_rubric,
                test_tier2_still_resolves_a_joint_conflict_through_group_brief,
-               test_backtrack_width_still_bounds_the_search,
+               test_group_brief_carries_the_situation,
                test_a_dead_end_and_an_open_line_each_name_their_own_rule,
-               test_a_line_is_briefed_against_the_draft_as_it_now_stands,
+               test_no_mandate_is_a_refusal_not_a_pass,
                test_tier2_does_not_offer_a_pair_its_own_grader_rejects,
                test_pursuit_is_mandatory_and_success_below_it_unreportable,
                test_a_stuck_line_is_asked_again_once_the_draft_has_moved,
-               test_tier2_that_walks_nothing_falls_through_to_tier1,
+               test_swap_end_word_refuses_a_disagreeing_reading,
                test_a_return_is_a_class_and_is_revised_together,
                test_the_escalation_reads_the_declared_backtrack_width,
                test_the_rebrief_carries_to_the_rest_of_the_round,
                test_the_batch_door_and_the_recorded_verdict,
-               test_a_rejected_group_rewrite_is_recorded_and_quoted_next_round,
-               test_the_flagged_subset_is_published_apart_from_the_open_lines,
+               test_tier2_backtrack_resolves_a_joint_conflict,
+               test_success_stop,
                test_a_group_try_the_grader_never_read_is_not_called_rejected)
     sys.exit(run_sections(_SECTIONS, "TEST_LOOP_SHARD", FAILURES,
                           footer="all loop regressions pass"))

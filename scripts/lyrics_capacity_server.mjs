@@ -5,7 +5,14 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { queuePressure, memoryPublisher, draftJsonBytes } from './lyrics_capacity_queue.mjs';
+import {
+  queuePressure,
+  memoryPublisher,
+  draftJsonBytes,
+  instrumentChildren,
+  hasLyricRssOverlap,
+  queuePressureDue,
+} from './lyrics_capacity_queue.mjs';
 import { RUNS, LYRIC_TOOL_SCHEMAS, lyricCapacity } from '../mcp/lyric_tools.js';
 import {
   WORKER_STATE_BYTES,
@@ -250,15 +257,23 @@ setInterval(async () => {
   if (typeof request.id !== 'string' || !Number.isSafeInteger(request.instrument_pid))
     throw new Error('Invalid private queue-pressure request');
   const last = pressureLast.get(request.id);
-  if (last != null && Date.now() - last < 20000) return;
+  // The initial phases can land during plan or fill. A short cold CLI can
+  // exit between periodic probes, so look for a live lyric child sooner
+  // until a full-queue snapshot has actually recorded the overlap.
+  if (!queuePressureDue(last, Date.now(), () => instrumentChildren(request.instrument_pid))) return;
   pressureBusy = true;
   try {
+    let overlapSeen = last?.overlapSeen ?? false;
     for (const phase of last == null ? ['count', 'bytes', 'full'] : ['full']) {
-      pressureRows.push(
-        await queuePressure(phase, { requestId: request.id, instrumentPid: request.instrument_pid })
-      );
+      const row = await queuePressure(phase, {
+        requestId: request.id,
+        instrumentPid: request.instrument_pid,
+      });
+      pressureRows.push(row);
+      if (phase === 'full' && row.instrument_alive && hasLyricRssOverlap(row.instrument_children))
+        overlapSeen = true;
     }
-    pressureLast.set(request.id, Date.now());
+    pressureLast.set(request.id, { finishedAt: Date.now(), overlapSeen });
     fs.writeFileSync(
       pressureEvidence + '.tmp',
       JSON.stringify({ version: 1, server_pid: process.pid, rows: pressureRows }) + '\n',

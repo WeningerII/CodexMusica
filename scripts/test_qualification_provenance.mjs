@@ -4,7 +4,10 @@ import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { qualificationProvenance } from './qualification_provenance.mjs';
+import {
+  qualificationProvenance,
+  requireLegacyQualification,
+} from './qualification_provenance.mjs';
 import { COMPONENTS, expectedCommand, validateQualification } from './verify_qualification.mjs';
 import { QUALIFICATION_JOBS } from './verify_ci.mjs';
 
@@ -24,12 +27,12 @@ function fixture() {
     artifacts: read('artifacts'),
   };
 }
-function resolve(f = fixture(), attempt = 2) {
+function resolve(f = fixture(), attempt = 2, branch) {
   const get = async (path) => {
     const m = path.match(/attempts\/(\d+)(\/jobs)?/);
     return m ? (m[2] ? f.jobs : f.metas)[Number(m[1]) - 1] : f.artifacts;
   };
-  return qualificationProvenance({ get, repository, runId, attempt, sha });
+  return qualificationProvenance({ get, repository, runId, attempt, sha, branch });
 }
 function rerun(f, component) {
   const j = f.jobs[1].jobs.find((j) => j.name === `qualification-${component}`);
@@ -62,6 +65,24 @@ test('#883 recorded partial retry selects every original execution, not relisted
     )
   );
   assert.equal(p.find((x) => x.component === 'mutation-7').artifact_id, 14501419609);
+});
+test('branch validation binds both attempts and artifacts without widening deployment scope', async () => {
+  const branch = 'codex/validation';
+  const expected = await resolve();
+  const f = fixture();
+  for (const meta of f.metas) {
+    meta.head_branch = branch;
+    meta.event = 'workflow_dispatch';
+  }
+  for (const artifact of f.artifacts.artifacts) artifact.workflow_run.head_branch = branch;
+  await assert.rejects(resolve(f), /foreign attempt 1/);
+  assert.deepEqual(await resolve(f, 2, branch), expected);
+  const artifact = f.artifacts.artifacts.find((a) => a.name === expected[0].artifact_name);
+  artifact.workflow_run.head_branch = 'main';
+  await assert.rejects(resolve(f, 2, branch), /foreign, expired or unbound artifact/);
+  artifact.workflow_run.head_branch = branch;
+  f.metas[0].event = 'schedule';
+  await assert.rejects(resolve(f, 2, branch), /foreign attempt 1/);
 });
 test('a recorded run that still lists the deleted calibration jobs resolves without reading them', async () => {
   const f = fixture();
@@ -229,6 +250,57 @@ test('deployment requires independent provenance and keeps exact source, complet
   const image = { commit: sha, repository_source_sha256: identity.source_sha256 };
   const verified = { commit: sha, qualification: { commit: sha, run_id: runId, run_attempt: 2 } };
   assert(validateQualification(value, image, verified, repository, p));
+  const routed = structuredClone(value);
+  routed.version = 3;
+  for (const receipt of routed.receipts) {
+    receipt.version = 2;
+    receipt.execution = { route: 'full', detectors: [] };
+  }
+  const split = (component, offset) => ({
+    route: 'split',
+    detectors: ['revise', 'other'].map((part, i) => ({
+      part,
+      artifact_id: 30 + offset + i,
+      artifact_name: `qualification-detectors-${component}-${part}-1`,
+      artifact_digest: 'sha256:' + 'f'.repeat(64),
+      receipt_sha256: 'f'.repeat(64),
+      job_id: 40 + offset + i,
+      runner_id: 50 + offset + i,
+      runner_name: `GitHub Actions ${50 + offset + i}`,
+      identity: { ...identity, runtime: { platform: 'Linux' } },
+    })),
+  });
+  routed.receipts[6].execution = split('mutation-7', 0);
+  routed.receipts[13].execution = split('mutation-14', 2);
+  const originals = structuredClone(routed.receipts);
+  assert(validateQualification(routed, image, verified, repository, p, originals));
+  assert.throws(() => validateQualification(routed, image, verified, repository, p));
+  for (const corrupt of [
+    (rows) => rows[6].execution.detectors.pop(),
+    (rows) => (rows[6].execution.detectors[0].artifact_digest = 'sha256:' + '7'.repeat(64)),
+    (rows) => (rows[6].execution.detectors[0].runner_name = 'another runner'),
+    (rows) => (rows[6].execution = { route: 'full', detectors: [] }),
+    (rows) => (rows[7].execution = split('mutation-7', 4)),
+    (rows) => (rows[13].execution.detectors[0].runner_id = 0),
+  ]) {
+    const changed = structuredClone(routed);
+    corrupt(changed.receipts);
+    assert.throws(
+      () => validateQualification(changed, image, verified, repository, p, originals),
+      /archive-verified execution receipts/
+    );
+  }
+  const unsplit = structuredClone(routed);
+  unsplit.receipts[14].execution = split('mutation-15', 6);
+  assert.throws(
+    () => validateQualification(unsplit, image, verified, repository, p, unsplit.receipts),
+    /archive-verified execution receipts/
+  );
+  const jobs = [{ name: 'qualification-detectors-mutation-7-other' }];
+  await assert.rejects(
+    requireLegacyQualification(async () => ({ jobs, total_count: jobs.length }), runId, 2),
+    /split-capable workflows require execution receipts/
+  );
   // Exercise the real CLI and its independently fetched provenance, including
   // module loading (a circular top-level import must not deadlock promotion).
   const dir = mkdtempSync(join(tmpdir(), 'qualification-provenance-'));
@@ -315,8 +387,7 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
   const jobs = new Map();
   let job = null;
   let inJobs = false;
-  let matrix = null;
-  let matrixDone = false;
+  const bodies = new Map();
   for (const line of lines) {
     if (/^jobs:\s*$/.test(line)) {
       inJobs = true;
@@ -328,23 +399,48 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
     if (id) {
       job = id[1];
       jobs.set(job, job);
+      bodies.set(job, []);
       continue;
     }
     const name = /^ {4}name:\s*(\S.*?)\s*$/.exec(line);
     if (name && job) jobs.set(job, name[1]);
-    if (job === 'component' && !matrixDone) {
-      if (/^ {8}component:\s*$/.test(line)) matrix = [];
-      else if (matrix && /^\s*\]\s*$/.test(line)) matrixDone = true;
-      else if (matrix) {
-        const c = /^\s+([a-z0-9-]+),?\s*$/.exec(line);
-        if (c) matrix.push(c[1]);
-      }
-    }
+    if (job) bodies.get(job).push(line);
   }
-  assert.deepEqual(matrix, [...COMPONENTS]);
-  assert.equal(jobs.get('component'), 'qualification-${{ matrix.component }}');
+  const matrix = (id) => {
+    const list = bodies
+      .get(id)
+      .join('\n')
+      .match(/^ {8}component:\s*\[([^\]]+)\]/m);
+    assert.ok(list, id);
+    return list[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  };
+  const splitGroups = [
+    ['detectors', 'component-joined'],
+    ['detectors-remaining', 'component-joined-remaining'],
+    ['detectors-10-11', 'component-joined-10-11'],
+    ['detectors-13-14', 'component-joined-13-14'],
+  ];
+  const components = ['component', ...splitGroups.map(([, comparison]) => comparison)];
+  for (const id of components) assert.equal(jobs.get(id), 'qualification-${{ matrix.component }}');
+  assert.deepEqual(components.flatMap(matrix).sort(), [...COMPONENTS].sort());
+  for (const [detector, comparison] of splitGroups) {
+    assert.deepEqual(matrix(detector), matrix(comparison));
+    assert.equal(matrix(detector).length, 2);
+    assert.ok(bodies.get(detector).includes('        part: [revise, other]'));
+    assert.ok(bodies.get(comparison).includes(`    needs: [capacity-proof, ${detector}]`));
+    assert.equal(
+      jobs.get(detector),
+      'qualification-detectors-${{ matrix.component }}-${{ matrix.part }}'
+    );
+  }
   const ran = [...jobs.entries()]
-    .flatMap(([id, n]) => (id === 'component' ? COMPONENTS.map((c) => `qualification-${c}`) : [n]))
+    .filter(([id]) => !splitGroups.some(([detector]) => id === detector))
+    .flatMap(([id, n]) =>
+      components.includes(id) ? matrix(id).map((c) => `qualification-${c}`) : [n]
+    )
     .filter((n) => n.startsWith('qualification-'));
   assert.deepEqual([...ran].sort(), [...QUALIFICATION_JOBS].sort());
 });
