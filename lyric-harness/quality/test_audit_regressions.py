@@ -3331,4 +3331,29 @@ class AuditRegressions(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    coordinate = "TEST_AUDIT_REGRESSIONS_SHARD"
+    if not os.environ.get(coordinate):
+        unittest.main(verbosity=2)
+
+    from quality.shard import dealt
+
+    # The eight longest cases in the 2026-12-05 complete local profile.
+    # Alternating them before the rediscovered tail priced both halves at
+    # 127–129s of case work. All discovered tests remain in the deal.
+    slowest = (
+        "test_a_try_the_grader_never_read_is_not_called_a_rejected_attempt",
+        "test_seedless_cli_renders_and_resumes_exact_accepted_draft",
+        "test_an_answer_that_is_not_one_line_of_text_never_reaches_the_draft",
+        "test_a_run_held_at_a_question_that_quoted_the_list_still_replays",
+        "test_unreadable_replies_are_reported_as_unread_and_a_decline_as_a_decline",
+        "test_a_group_asked_for_after_an_unread_line_reply_does_not_call_it_rejected",
+        "test_the_repeated_opening_message_counts_the_lines_it_lists",
+        "test_the_group_questions_give_the_rule_their_reviser_grades_by",
+    )
+    names = unittest.defaultTestLoader.getTestCaseNames(AuditRegressions)
+    names = [name for name in slowest if name in names] + [name for name in names if name not in slowest]
+    selected, _ = dealt(names, coordinate)
+    if not selected:
+        sys.exit("REFUSED — empty audit regression partition")
+    suite = unittest.TestSuite(AuditRegressions(name) for name in sorted(selected))
+    sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())

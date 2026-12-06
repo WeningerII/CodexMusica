@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { access } from 'node:fs/promises';
+import { access, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -167,40 +167,7 @@ if (
     console.log('Production image: healthy pinned build, durable recovery/accounting, private stable signing (' + mode + ' restart)');
   `;
 
-  try {
-    imageId = await docker(['image', 'inspect', '--format={{.Id}}', image], { quiet: true });
-    assert.match(imageId, /^sha256:[0-9a-f]{64}$/);
-    // Use the immutable inspected ID throughout so a moved tag cannot mix builds.
-    // The state test draws its lines from the song collection (the owner's
-    // rule, 1 Dec 2026: no typed writing in tests). The image ships no corpus,
-    // and release_assets.py --check refuses one anywhere under
-    // /app/lyric-harness, so the checkout's songs are mounted read-only
-    // outside it and named to the drawing tool (mcp/corpus_lines.mjs).
-    // Choosing the drawn lines on the real engine costs time. In the image the
-    // run took 148.9 s (job 143438616852, PR #957's head), against 88 s for
-    // the typed version; the limit is more than twice that. ~~210_000~~ for
-    // the typed version. Each run prints its own time against its limit.
-    const songs = path.join(root, 'lyric-harness', 'corpus', 'song');
-    await access(songs);
-    if (songs.includes(','))
-      throw new Error('The checkout path cannot contain a comma for Docker bind mounts.');
-    await runTests(
-      'harness',
-      ['test_lyric_state.mjs', 'corpus_lines.mjs', 'rhyme_answer_fixture.mjs'],
-      ['test_lyric_state.mjs', '--harness'],
-      330_000,
-      [
-        '--mount',
-        `type=bind,src=${songs},dst=/draw-songs,readonly`,
-        '--env=LYRIC_DRAW_SONGS=/draw-songs',
-      ]
-    );
-    await runTests(
-      'persistence',
-      ['test_job_store.mjs', 'test_paid_budget.mjs'],
-      ['--test', '--test-concurrency=1', 'test_job_store.mjs', 'test_paid_budget.mjs'],
-      45_000
-    );
+  const checkRestart = async () => {
     await docker(['volume', 'create', volume], { quiet: true });
     volumeCreated = true;
     const server = `lyrics-server-${suffix}`;
@@ -236,6 +203,62 @@ if (
     await docker(['exec', server, 'node', '--input-type=module', '-e', probe, commit, 'after'], {
       timeoutMs: probeExecMs,
     });
+  };
+
+  try {
+    imageId = await docker(['image', 'inspect', '--format={{.Id}}', image], { quiet: true });
+    assert.match(imageId, /^sha256:[0-9a-f]{64}$/);
+    // Use the immutable inspected ID throughout so a moved tag cannot mix builds.
+    // The state test draws its lines from the song collection (the owner's
+    // rule, 1 Dec 2026: no typed writing in tests). The image ships no corpus,
+    // and release_assets.py --check refuses one anywhere under
+    // /app/lyric-harness, so the checkout's songs are mounted read-only
+    // outside it and named to the drawing tool (mcp/corpus_lines.mjs).
+    // Choosing the drawn lines on the real engine costs time. In the image the
+    // run took 148.9 s (job 143438616852, PR #957's head), against 88 s for
+    // the typed version; the limit is more than twice that. ~~210_000~~ for
+    // the typed version. Each run prints its own time against its limit.
+    const songs = path.join(root, 'lyric-harness', 'corpus', 'song');
+    await access(songs);
+    if (songs.includes(','))
+      throw new Error('The checkout path cannot contain a comma for Docker bind mounts.');
+    // Each lane gets its own container. Wait for all of them before cleanup
+    // so one failure cannot interrupt the other checks or leak their state.
+    const harness = Promise.allSettled([
+      runTests(
+        'harness',
+        ['test_lyric_state.mjs', 'corpus_lines.mjs', 'rhyme_answer_fixture.mjs'],
+        ['test_lyric_state.mjs', '--harness'],
+        330_000,
+        [
+          '--mount',
+          `type=bind,src=${songs},dst=/draw-songs,readonly`,
+          '--env=LYRIC_DRAW_SONGS=/draw-songs',
+        ]
+      ),
+    ]);
+    const shortProbes = Promise.allSettled([
+      runTests(
+        'persistence',
+        ['test_job_store.mjs', 'test_paid_budget.mjs'],
+        ['--test', '--test-concurrency=1', 'test_job_store.mjs', 'test_paid_budget.mjs'],
+        45_000
+      ),
+      checkRestart(),
+    ]).then(async (results) => {
+      const readyFile = process.env.IMAGE_SCAN_READY_FILE;
+      if (readyFile && results.every(({ status }) => status === 'fulfilled')) {
+        await writeFile(readyFile, '', { flag: 'wx' });
+      }
+      return results;
+    });
+    const results = await Promise.allSettled([harness, shortProbes]);
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected'
+        ? [result]
+        : result.value.filter(({ status }) => status === 'rejected')
+    );
+    if (failures.length) throw new Error(failures.map(({ reason }) => reason.message).join('\n'));
     console.log(
       'Production lyrics image gate passed: real harness/worker/proposer/verification and durable restart.'
     );

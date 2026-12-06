@@ -214,16 +214,22 @@ function csvLines(r, snapshot, lines) {
   return text;
 }
 
-/** One unit's entries in order, as [name, text] (SOURCES excluded: see sourceEntry). */
-export function unitEntries(item, format, snapshot) {
+function readingEntry(item, format, snapshot) {
   const r = item.reading,
     id = r.reading_unit_id;
   const field = (name) => (item.fields && name in item.fields ? item.fields[name] : r[name]);
+  if (format === 'json') return [`READINGS/${id}.json`, item.json_text ?? canonical(r)];
+  if (format === 'text') return [`READINGS/${id}.txt`, field('normalized_text')];
+  return [`READINGS/${id}.csv`, csvLines(r, snapshot, field('lines'))];
+}
+function sharedEntries(item, snapshot) {
+  const r = item.reading;
+  const id = r.reading_unit_id;
   const out = [];
-  if (format === 'json') out.push([`READINGS/${id}.json`, item.json_text ?? canonical(r)]);
-  else if (format === 'text') out.push([`READINGS/${id}.txt`, field('normalized_text')]);
-  else out.push([`READINGS/${id}.csv`, csvLines(r, snapshot, field('lines'))]);
-  out.push([`TRANSCRIPTIONS/${id}.txt`, field('source_text')]);
+  out.push([
+    `TRANSCRIPTIONS/${id}.txt`,
+    item.fields && 'source_text' in item.fields ? item.fields.source_text : r.source_text,
+  ]);
   out.push([`PROVENANCE/${id}.json`, canonical(provenance(r, snapshot)) + '\n']);
   out.push([`ATTRIBUTIONS/${id}.txt`, credits(r)]);
   for (const notice of r.rights.notices ?? []) {
@@ -234,6 +240,10 @@ export function unitEntries(item, format, snapshot) {
     out.push([`NOTICES/${id}-${notice.sha256}.txt`, notice.text]);
   }
   return out;
+}
+/** One unit's entries in order, as [name, text] (SOURCES excluded: see sourceEntry). */
+export function unitEntries(item, format, snapshot) {
+  return [readingEntry(item, format, snapshot), ...sharedEntries(item, snapshot)];
 }
 export function rootEntries(ids, snapshot) {
   return [
@@ -353,11 +363,10 @@ export function buildExportStore(exportDir, outDir) {
           exportItem.json_text = text;
         }
         const entries = {};
+        const facts = ([name, text]) => [name, ...entryFacts(text)];
+        const sharedFacts = sharedEntries(exportItem, snapshot).map(facts);
         for (const format of FORMATS)
-          entries[format] = unitEntries(exportItem, format, snapshot).map(([name, text]) => [
-            name,
-            ...entryFacts(text),
-          ]);
+          entries[format] = [facts(readingEntry(exportItem, format, snapshot)), ...sharedFacts];
         const blob = deflate(JSON.stringify(exportItem));
         fs.writeSync(itemsFd, blob);
         units.push({

@@ -4,6 +4,8 @@ Canonical manifest/index and admitted reading bytes stay identical. The separate
 import manifest lists installed objects and explains every omitted body/source.
 """
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import gzip
 import hashlib
@@ -50,13 +52,11 @@ def export_snapshot(source, output, chunk_limit=1024 * 1024):
     for item in index["readings"]: by_source.setdefault(item["source_sha256"], []).append(item)
     admitted_sources = {digest for digest, units in by_source.items() if all(u["availability"] == "readable" for u in units)}
     installed, omitted = {}, []
-    def copy(path, expected=None):
-        raw = (source / path).read_bytes()
+    def record(path, raw, expected=None):
         digest = sha(raw)
         if expected is not None and digest != expected: raise CatalogError(f"artifact hash: {path}")
-        target = output / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(raw)
         installed[path] = {"sha256": digest, "bytes": len(raw)}
-    copy("manifest.json", sha(manifest_raw))
+    record("manifest.json", manifest_raw)
     for path, digest in manifest["artifacts"].items():
         if path.startswith("readings/"):
             unit_id = Path(path).stem
@@ -68,17 +68,14 @@ def export_snapshot(source, output, chunk_limit=1024 * 1024):
                 omitted.append({"path": path, "sha256": digest, "reason": "whole source contains unadmitted or unclassified material"}); continue
         elif path not in {"index.json", "identity_registry.json"}:
             raise CatalogError(f"unclassified deployment artifact: {path}")
-        copy(path, digest)
-    # Bounded entity records for D1 staging. Bodies remain in immutable R2 objects.
-    chunk, size, chunk_paths = [], 2, []
+        record(path, index_raw if path == "index.json" else (source / path).read_bytes(), digest)
+    # Validate the bounded D1 staging records before writing the final packs.
+    chunk, size = [], 2
     def flush():
         nonlocal chunk, size
         if not chunk: return
-        path = f"imports/catalog-{len(chunk_paths):05d}.json"
         raw = canonical(chunk)
         if len(raw) > chunk_limit: raise CatalogError("import chunk size")
-        target = output / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(raw)
-        installed[path] = {"sha256": sha(raw), "bytes": len(raw)}; chunk_paths.append(path)
         chunk, size = [], 2
     for family in ("collections", "works", "editions", "readings"):
         for record in index[family]:
@@ -88,11 +85,10 @@ def export_snapshot(source, output, chunk_limit=1024 * 1024):
             chunk.append(row); size += row_size
     flush()
     descriptor = {"schema_version": 1, "snapshot_id": manifest["snapshot_id"], "canonical_manifest_sha256": sha(manifest_raw),
-                  "counts": manifest["counts"], "artifacts": installed, "omitted": omitted, "import_chunks": chunk_paths,
+                  "counts": manifest["counts"], "artifacts": installed, "omitted": omitted, "import_chunks": [],
                   "whole_sources": {digest: {"availability": "readable" if digest in admitted_sources else "held",
                        "source_paths": sorted({u["source_path"] for u in units}), "reason": "all reading units admitted" if digest in admitted_sources else "whole original withheld; admitted source transcription remains in its reading"} for digest, units in by_source.items()}}
-    (output / "import_manifest.json").write_bytes(canonical(descriptor))
-    return attach_references(output, pack_export(output, descriptor, source), source.parent)
+    return pack_export(output, descriptor, source, reference_dir=source.parent)
 
 
 def gunzip_checked(path, size):
@@ -132,10 +128,12 @@ def attach_references(output, descriptor, reference_dir):
     return descriptor
 
 
-def annotate_chunks(output, descriptor):
+def annotate_chunks(output, descriptor, *, paths=None):
     """Add seek metadata and header row counts without assembling a large unit."""
     output = Path(output); positions, utf16_positions = {}, {}
     for info in descriptor["packs"]:
+        if paths is not None and info["path"] not in paths:
+            continue
         path = output / info["path"]; value = json.loads(gunzip_checked(path, info["raw_bytes"]))
         changed = False
         if info["kind"] == "reading_chunks":
@@ -165,46 +163,60 @@ def annotate_chunks(output, descriptor):
     return descriptor
 
 
-def pack_export(output, descriptor, canonical_source):
-    """Convert approved raw objects to bounded gzip packs, then remove raw copies."""
+def pack_export(output, descriptor, canonical_source, *, reference_dir=None):
+    """Write bounded gzip packs directly from the verified canonical snapshot."""
+    with ThreadPoolExecutor(max_workers=1) as compressor:
+        return _pack_export(output, descriptor, canonical_source, reference_dir, compressor)
+
+
+def _pack_export(output, descriptor, canonical_source, reference_dir, compressor):
     output = Path(output); canonical_source = Path(canonical_source); snapshot = descriptor["snapshot_id"]; packs = []
     artifacts = descriptor["artifacts"]
-    index = json.loads((output / "index.json").read_bytes())
+    index = json.loads((canonical_source / "index.json").read_bytes())
     works = {work["work_id"]: work for work in index["works"]}
-    manifest = json.loads((output / "manifest.json").read_bytes())
+    manifest = json.loads((canonical_source / "manifest.json").read_bytes())
     label_path = canonical_source.parent.parent / "data/lyric_label_prefixes.json"
     label_raw = label_path.read_bytes() if label_path.exists() else None
     label_sha = sha(label_raw) if label_raw is not None else None
     declarations = {("corpus/song/" + item["file"], item["line"]): item
                     for item in json.loads(label_raw)["prefixes"]} if label_raw is not None else {}
     descriptor["derived_metadata"] = {"version": 1, "label_registry_sha256": label_sha}
-    for path in descriptor["import_chunks"]: (output / path).unlink()
-    descriptor["import_chunks"] = []
-    for path in list(artifacts):
-        if path.startswith("imports/"): del artifacts[path]
-
     def compressed(path, raw):
         zipped = gzip.compress(raw, compresslevel=6, mtime=0)
         target = output / path; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(zipped)
         return {"path": path, "raw_sha256": sha(raw), "raw_bytes": len(raw), "gzip_sha256": sha(zipped), "gzip_bytes": len(zipped)}
 
-    def pack(value, kind):
-        raw = canonical(value)
+    pending_packs = deque()
+    annotation_paths = set()
+
+    def finish_pack():
+        info, result = pending_packs.popleft()
+        info.update(result.result())
+
+    def pack(raw, kind, *, annotate=False):
         if len(raw) > 1024 * 1024: raise CatalogError("pack exceeds 1 MiB raw envelope")
-        info = compressed(f"packs/{kind}-{len(packs):05d}.json.gz", raw); info["kind"] = kind; packs.append(info)
-        return info["path"]
+        path = f"packs/{kind}-{len(packs):05d}.json.gz"
+        if annotate:
+            annotation_paths.add(path)
+        # Number packs in input order and bound the compressor's raw buffers.
+        # Compression can overlap parsing the next reading.
+        if len(pending_packs) == 4:
+            finish_pack()
+        info = {"path": path, "kind": kind}
+        packs.append(info)
+        pending_packs.append((info, compressor.submit(compressed, path, raw)))
+        return path
 
     for path in ("manifest.json", "index.json", "identity_registry.json"):
-        raw = (output / path).read_bytes(); info = compressed(path + ".gz", raw)
+        raw = (canonical_source / path).read_bytes(); info = compressed(path + ".gz", raw)
         artifacts[path].update(representation="gzip_metadata", gzip_path=info["path"], gzip_sha256=info["gzip_sha256"], gzip_bytes=info["gzip_bytes"])
-        (output / path).unlink()
     site_index = {"snapshot_id": snapshot, "counts": descriptor["counts"], "collections": index["collections"]}
     descriptor["site_index"] = compressed("site_index.json.gz", canonical(site_index))
 
     def fragments(path, raw):
         text = raw.decode("utf-8"); pieces = [text[i:i + 128 * 1024] for i in range(0, len(text), 128 * 1024)]; paths = []
         for i, piece in enumerate(pieces):
-            paths.append(pack({"snapshot_id": snapshot, "artifact_path": path, "part_index": i, "part_count": len(pieces), "raw_utf8_fragment": piece}, "fragments"))
+            paths.append(pack(canonical({"snapshot_id": snapshot, "artifact_path": path, "part_index": i, "part_count": len(pieces), "raw_utf8_fragment": piece}), "fragments"))
         artifacts[path].update(representation="utf8_fragments", pack_paths=paths)
         return paths
 
@@ -225,67 +237,79 @@ def pack_export(output, descriptor, canonical_source):
                 if piece or not pieces: pieces.append(piece)
             paths = []
             for i, piece in enumerate(pieces):
-                paths.append(pack({"snapshot_id": snapshot, "reading_unit_id": unit, "reading_revision": reading["reading_revision"],
-                                   "field": field, "part_index": i, "part_count": len(pieces), "value": piece}, "reading_chunks"))
+                paths.append(pack(canonical({"snapshot_id": snapshot, "reading_unit_id": unit, "reading_revision": reading["reading_revision"],
+                                             "field": field, "part_index": i, "part_count": len(pieces), "value": piece}),
+                                  "reading_chunks", annotate=True))
             references[field] = paths
         header = {k: v for k, v in reading.items() if k not in {"lines", "source_text", "normalized_text", "search", "source_map"}}
         header["source_map"] = {k: v for k, v in reading["source_map"].items() if k != "rows"}
         return header, references
 
-    pending, pending_paths, size = [], [], 128
+    frames = {family: canonical({"snapshot_id": snapshot, family: []}).split(b"[]", 1)
+              for family in ("readings", "sources")}
+    pending, pending_paths, size, has_header = [], [], 128, False
     def flush(family):
-        nonlocal pending, pending_paths, size
+        nonlocal pending, pending_paths, size, has_header
         if not pending: return
-        path = pack({"snapshot_id": snapshot, family: pending}, family)
+        # Each row is already canonical. Preserve the same JSON array bytes
+        # while assembling a pack from the rows used for its size calculation.
+        prefix, suffix = frames[family]
+        path = pack(prefix + b"[" + b",".join(pending) + b"]" + suffix, family, annotate=has_header)
         for raw_path in pending_paths: artifacts[raw_path]["pack_paths"] = [path]
-        pending, pending_paths, size = [], [], 128
+        pending, pending_paths, size, has_header = [], [], 128, False
 
     for original_summary in index["readings"]:
         summary = compact_summary(original_summary, works.get(original_summary["work_id"]))
-        path = summary["path"]; reading = None; part_paths = None; logical_paths = None; labels = []
-        raw = (output / path if path in artifacts else canonical_source / path).read_bytes()
+        path = summary["path"]; reading = None; logical_paths = None; labels = []
+        raw = (canonical_source / path).read_bytes()
         if sha(raw) != manifest["artifacts"][path]: raise CatalogError("source metadata reading hash")
         original_reading = json.loads(raw)
         summary["source_basis"] = source_basis(original_reading, manifest["artifacts"][path])
-        if path in artifacts:
+        admitted = path in artifacts
+        if admitted:
             reading = original_reading
             labels = source_labels(reading, declarations, label_sha)
-            row = {"summary": summary, "reading": reading}
-            if labels: row["source_labels"] = labels
-            if len(canonical(row)) + 128 > 1024 * 1024:
+        row_fields = {"summary": summary}
+        if labels: row_fields["source_labels"] = labels
+        # The reading was verified against the pinned manifest above. The
+        # export verifier still re-encodes each packed reading to check it
+        # against that manifest. Emit reading first, before the other keys.
+        packed_row = b'{"reading":' + (raw if admitted else b"null") + b"," + canonical(row_fields)[1:]
+        length = len(packed_row) + 1
+        if admitted:
+            if length + 127 > 1024 * 1024:
                 part_paths = fragments(path, raw)
                 reading, logical_paths = logical_chunks(summary["reading_unit_id"], reading)
+                row_fields.update(reading=reading, reading_parts=part_paths,
+                                  reading_is_header=True, reading_chunks=logical_paths)
+                packed_row = canonical(row_fields)
+                length = len(packed_row) + 1
             else: artifacts[path].update(representation="reading", pack_paths=[])
-            (output / path).unlink()
-        row = {"summary": summary, "reading": reading}
-        if labels: row["source_labels"] = labels
-        if part_paths: row["reading_parts"] = part_paths
-        if logical_paths: row.update(reading_is_header=True, reading_chunks=logical_paths)
-        length = len(canonical(row)) + 1
         if length + 128 > 1024 * 1024: raise CatalogError("summary exceeds pack envelope")
         if size + length > 1024 * 1024: flush("readings")
-        pending.append(row); size += length
+        pending.append(packed_row); size += length
+        has_header = has_header or logical_paths is not None
         if reading is not None and not logical_paths: pending_paths.append(path)
     flush("readings")
     for path in list(artifacts):
         if not path.startswith("sources/"): continue
-        raw = (output / path).read_bytes(); row = {"path": path, "sha256": artifacts[path]["sha256"], "text": raw.decode("utf-8")}
-        length = len(canonical(row)) + 1
+        raw = (canonical_source / path).read_bytes()
+        packed_row = canonical({"path": path, "sha256": artifacts[path]["sha256"], "text": raw.decode("utf-8")})
+        length = len(packed_row) + 1
         if length + 128 > 1024 * 1024: fragments(path, raw)
         else:
             if size + length > 1024 * 1024: flush("sources")
             artifacts[path].update(representation="utf8_source", pack_paths=[])
-            pending.append(row); pending_paths.append(path); size += length
-        (output / path).unlink()
+            pending.append(packed_row); pending_paths.append(path); size += length
     flush("sources")
+    while pending_packs:
+        finish_pack()
     descriptor["packs"] = packs; descriptor["import_chunks"] = [p["path"] for p in packs]
-    # Remove only registered, checksum-identical raw staging copies.
-    for path, info in artifacts.items():
-        leftover = output / path
-        if leftover.exists():
-            if sha(leftover.read_bytes()) != info["sha256"]: raise CatalogError("changed raw staging artifact")
-            leftover.unlink()
-    annotate_chunks(output, descriptor)
+    annotate_chunks(output, descriptor, paths=annotation_paths)
+    if reference_dir is not None:
+        # Attachment writes the reference files and manifest only. Its full
+        # verification checks the same pack bytes plus the attached references.
+        return attach_references(output, descriptor, reference_dir)
     verify_export(output)
     return descriptor
 
