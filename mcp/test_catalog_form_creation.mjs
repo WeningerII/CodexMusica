@@ -12,6 +12,7 @@ import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { legacySession, legacySweep } from './statement_fixture.mjs';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
+import { formWords } from './form_words_fixture.mjs';
 
 // CI runs this file as four processes, one per group named for it in
 // scripts/ci_node_test_groups.json; a plain `node --test` of the file still
@@ -83,6 +84,68 @@ async function sessionHost(t) {
 // those drawn types.
 const CLASS_RHYME = { relation: 'class:RHYME' };
 
+// The song words these drafts set beside their number words, drawn by seed
+// from the song collection (the owner's rule, 1 Dec 2026: no typed writing in
+// tests; mcp/form_words_fixture.mjs). Number words, single letters, made-up
+// nonwords and the function words a meter needs stay typed. Each name says
+// what its tests need of the words: RHYME.one rhymes with "one", and so on.
+const WORDS = formWords({ tag: 'catalog_form_creation' });
+const RHYME = {
+  one: WORDS.rhymesWith('one', 4),
+  two: WORDS.rhymesWith('two', 4),
+  ten: WORDS.rhymesWith('ten', 2),
+  six: WORDS.rhymesWith('six', 2),
+  eight: WORDS.rhymesWith('eight', 1),
+  three: WORDS.rhymesWith('three', 2),
+};
+// Four one-syllable words that rhyme together and with no number word.
+const FAMILY = WORDS.family(4);
+// Three words stressed on the second of two syllables (Long Metre's iambs).
+const IAMBS = WORDS.iambs(3);
+// Two words stressed on the first of two syllables whose unstressed last
+// syllables rhyme (a syllabic rhyme), and one whose last syllable does not.
+const SYLLABIC = WORDS.syllabic(2);
+const UNSYLLABIC = WORDS.unlikeTrochee(SYLLABIC[0]);
+// For the triolet's two ending groups and two internal groups: three syllabic
+// rhymes, a light rhyme, and two families for the inner places.
+const SYLLABIC3 = WORDS.syllabic(3);
+const LIGHT = WORDS.light();
+const INNER = WORDS.family(5, [LIGHT[0]]);
+const INNER2 = WORDS.family(3, [LIGHT[0], INNER[0]]);
+// Two alliterative long lines and a second half that alliterates with
+// neither lift of the first line's first half.
+const ALLITERATIVE = [WORDS.alliterative(), WORDS.alliterative()];
+const UNALLITERATIVE = WORDS.breaking(ALLITERATIVE[0][0]);
+// Two stressed one-syllable words that rhyme with no limerick ending.
+const LIFTS = WORDS.plain(2, ['three', 'two', 'six', 'five', ...RHYME.three, ...RHYME.two]);
+console.log(
+  `catalog form words (${WORDS.draw}): ` +
+    JSON.stringify({
+      RHYME,
+      FAMILY,
+      IAMBS,
+      SYLLABIC,
+      UNSYLLABIC,
+      SYLLABIC3,
+      LIGHT,
+      INNER,
+      INNER2,
+    }) +
+    ` ${JSON.stringify({ ALLITERATIVE, UNALLITERATIVE, LIFTS })}; passed over [${WORDS.passedOver.join('; ')}]`
+);
+const half = ([a, b], mark) => `${a.join(' ')} ${mark} ${b.join(' ')}`;
+// The word-role forms' words, read with the staged tagger and WordNet: two
+// nouns that share a noun sense, two that WordNet holds as antonyms, two
+// adjectives and three -ing verbs the tagger reads as such on one line, and
+// determiner-adjective-noun phrases of two, three and four words.
+const LEXICAL = WORDS.lexical();
+console.log(`catalog role words (${WORDS.draw}): ${JSON.stringify(LEXICAL)}`);
+const [NOUN, SYNONYM] = LEXICAL.synonym;
+const [POLE, OPPOSITE] = LEXICAL.antonym;
+const ADJECTIVES = LEXICAL.adjectives.join(' ');
+const ING = LEXICAL.ing.join(' ');
+const PHRASES = LEXICAL.phrases.map((row) => row.join(' '));
+
 function measured(operation) {
   assert.ok(!operation.tool_error, JSON.stringify(operation.tool_result.content));
   const value = verdictOf(operation.tool_result);
@@ -151,12 +214,17 @@ test(
 );
 
 for (const [formId, profile, initial, wrong] of [
-  ['leonine-verse', 'caesural-rhyme', ['zero one / none', 'two | blue'], 'one ten / none'],
+  [
+    'leonine-verse',
+    'caesural-rhyme',
+    ['zero one / none', `two | ${RHYME.two[0]}`],
+    'one ten / none',
+  ],
   [
     'alliterative-verse',
     'alliterative-long-line',
-    ['bright red / black drums', 'eels hide | oak bends'],
-    'bright red / soft stones',
+    [half(ALLITERATIVE[0], '/'), half(ALLITERATIVE[1], '|')],
+    half([ALLITERATIVE[0][0], UNALLITERATIVE], '/'),
   ],
 ])
   test(
@@ -192,7 +260,8 @@ for (const [formId, profile, initial, wrong] of [
       assert.equal((await form('lyric_grade', { draft })).verdict, 'pass');
       if (formId === 'alliterative-verse') {
         assert.equal(
-          (await form('lyric_grade', { draft: ['bright red black drums', draft[1]] })).verdict,
+          (await form('lyric_grade', { draft: [ALLITERATIVE[0].flat().join(' '), draft[1]] }))
+            .verdict,
           'unknown'
         );
       }
@@ -267,7 +336,7 @@ test(
     assert.match(planDigest, /^[a-f0-9]{64}$/);
 
     const screened = measured(
-      await host.run('lyric_screen', { words: ['home', 'alone'], relation: 'class:RHYME' })
+      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
     );
     assert.equal(screened.exit_code, 0);
     // Distinct counting-word rows deliberately break each represented chorus
@@ -608,10 +677,12 @@ test(
       }))
     );
     const screened = measured(
-      await host.run('lyric_screen', { words: ['array', 'zero'], relation })
+      await host.run('lyric_screen', { words: [IAMBS[0], 'zero'], relation })
     );
     assert.equal(screened.exit_code, 0, screened.report);
-    const draft = ['array', 'zero', 'begin', 'today'].map((word) => Array(4).fill(word).join(' '));
+    const draft = [IAMBS[0], 'zero', IAMBS[1], IAMBS[2]].map((word) =>
+      Array(4).fill(word).join(' ')
+    );
     const op = await host.run('lyric_grade', { seed, draft });
     assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
     const grade = measured(await host.read(op.operation_id, 'full'));
@@ -923,7 +994,7 @@ test(
 
 for (const [form, variant, good] of [
   ['couplet', 1, ['two one', 'three none']],
-  ['triplet', 0, ['two one', 'three none', 'four ton']],
+  ['triplet', 0, ['two one', 'three none', 'four ' + RHYME.one[0]]],
 ]) {
   test(
     `the writer binds the selected terminal rhyme for ${form} and regrades after reconnect`,
@@ -1017,16 +1088,16 @@ test(
         catalog.checks.find((c) => c.kind === 'rhyme-distinct').outcome,
       ];
     }
-    const good = await grade(['one', 'eight', 'none', 'weight']);
+    const good = await grade(['one', 'eight', 'none', RHYME.eight[0]]);
     assert.deepEqual(evidence(good), ['pass', 'pass', 'pass', 'pass']);
     assert.ok(
       good.checks
         .filter((c) => c.kind === 'rhyme')
         .every((c) => c.nativeOutcome === 'pass' && c.identityOutcome === 'pass')
     );
-    assert.equal((await grade(['one', 'eight', 'six', 'weight'])).verdict, 'fail');
-    assert.equal((await grade(['one', 'eight', 'xqzxqz', 'weight'])).verdict, 'unknown');
-    const collapsed = await grade(['one', 'none', 'ton', 'sun']);
+    assert.equal((await grade(['one', 'eight', 'six', RHYME.eight[0]])).verdict, 'fail');
+    assert.equal((await grade(['one', 'eight', 'xqzxqz', RHYME.eight[0]])).verdict, 'unknown');
+    const collapsed = await grade(['one', 'none', RHYME.one[0], RHYME.one[1]]);
     assert.deepEqual(evidence(collapsed), ['fail', 'pass', 'pass', 'fail']);
     await host.reconnect();
     const revised = await host.run('lyric_revise', {
@@ -1076,8 +1147,8 @@ test(
       'two ten',
       'two none',
       'two one',
-      'two ton',
-      'two men',
+      'two ' + RHYME.one[0],
+      'two ' + RHYME.ten[0],
       'two one',
       'two ten',
     ];
@@ -1225,7 +1296,7 @@ test(
         const draft = positions.map((position, i) => {
           const tokens = Array(position).fill('two');
           tokens[position - 1] = i === 0 ? 'one' : internal ? 'none' : 'three';
-          tokens.push(i === 0 ? 'hammer' : ending ? 'summer' : 'table');
+          tokens.push(i === 0 ? SYLLABIC[0] : ending ? SYLLABIC[1] : UNSYLLABIC);
           return tokens.join(' ');
         });
         const grade = await host.run('lyric_grade', { ...request, draft });
@@ -1287,7 +1358,7 @@ test(
       C: 'schema:internal rhyme',
       D: 'schema:internal rhyme',
     });
-    const endings = ['hammer', 'bee', 'summer', '', 'river', 'beauty'];
+    const endings = [SYLLABIC3[0], LIGHT[0], SYLLABIC3[1], '', SYLLABIC3[2], LIGHT[1]];
     // REPINNED 2026-11-23 (owner's ruling: a rhyme tie inside a line may be
     // named at any word up to the longest sung line, picked as often as real
     // sung lines have a word there): ~~seven words before each ending, and
@@ -1299,10 +1370,7 @@ test(
       .map(([, place]) => (place === 'head' ? 0 : Number(place.slice(1)) - 1));
     const width = Math.max(7, ...innerPlaces.map((pos) => pos + 1));
     const words = endings.map((end) => [...Array(width).fill('two'), end]);
-    const vocabulary = [
-      ['sun', 'run', 'done', 'fun', 'bun'],
-      ['pen', 'hen', 'den'],
-    ];
+    const vocabulary = [INNER, INNER2];
     const targets = [];
     for (const [group, members] of layers.entries()) {
       members.forEach(([line, place], index) => {
@@ -1350,20 +1418,29 @@ for (const example of [
   {
     id: 'byr-a-thoddaid',
     good: [
-      ...['one', 'sun', 'done', 'run'].map((end) => 'two two two two two two two ' + end),
+      ...['one', ...RHYME.one.slice(0, 3)].map((end) => 'two two two two two two two ' + end),
       'two ten',
       'two none',
     ],
-    openEnding: [4, 'two son'],
+    openEnding: [4, 'two ' + RHYME.one[3]],
     missingEnding: [5, 'two qzxvvv'],
-    change: [5, 'two red'],
+    change: [5, 'two six'],
     failedKind: 'rhyme',
     groups: '1,2,3,4,6',
   },
   {
     id: 'rubaiyat-stanza',
     variant: 1,
-    good: ['one', 'sun', 'red', 'done', 'said', 'bed', 'blue', 'fed'].map((w) => 'zero ' + w),
+    good: [
+      'one',
+      RHYME.one[0],
+      FAMILY[0],
+      RHYME.one[1],
+      FAMILY[1],
+      FAMILY[2],
+      'six',
+      FAMILY[3],
+    ].map((w) => 'zero ' + w),
     change: [3, 'zero ten'],
     failedKind: 'rhyme',
     groups: '1,2,4;3,5,6,8',
@@ -1373,25 +1450,25 @@ for (const example of [
     variant,
     good: [
       'one',
-      'red',
-      'sun',
-      'said',
-      'blue',
-      'bed',
-      'through',
+      FAMILY[0],
+      RHYME.one[0],
+      FAMILY[1],
+      RHYME.two[0],
+      FAMILY[2],
+      RHYME.two[1],
       'ten',
       'two',
-      'men',
-      ...(variant ? ['den'] : []),
+      RHYME.ten[0],
+      ...(variant ? [RHYME.ten[1]] : []),
     ].map((w) => 'zero ' + w),
-    change: [9, 'zero red'],
+    change: [9, 'zero ' + FAMILY[0]],
     failedKind: 'rhyme',
     groups: '1,3;2,4,6;5,7,9;8,10' + (variant ? ',11' : ''),
   })),
   {
     id: 'traditional-ballad',
-    good: ['two ten', 'two one', 'two eight', 'two sun'],
-    change: [2, 'two men'],
+    good: ['two ten', 'two one', 'two eight', 'two ' + RHYME.one[0]],
+    change: [2, 'two ' + RHYME.ten[0]],
     failedKind: 'rhyme-distinct',
     groups: '2,4',
   },
@@ -1399,16 +1476,16 @@ for (const example of [
     id: 'pantoum',
     good: [
       'two one',
-      'three red',
-      'four sun',
-      'five said',
-      'three red',
-      'six blue',
-      'five said',
-      'seven through',
-      'six blue',
-      'four sun',
-      'seven through',
+      'three ' + FAMILY[0],
+      'four ' + RHYME.one[0],
+      'five ' + FAMILY[1],
+      'three ' + FAMILY[0],
+      'six ' + RHYME.two[0],
+      'five ' + FAMILY[1],
+      'seven ' + RHYME.two[1],
+      'six ' + RHYME.two[0],
+      'four ' + RHYME.one[0],
+      'seven ' + RHYME.two[1],
       'two one',
     ],
     change: [11, 'nine one'],
@@ -1572,7 +1649,7 @@ test(
     );
     assert.equal(screen.exit_code, 0, JSON.stringify(screen));
     const text =
-      'one two three four five six seven eight nine ten eleven twelve red blue green white'
+      'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'
         .split(' ')
         .map((number) => 'two ' + number);
     for (const i of [5, 10, 15]) text[i] = text[0];
@@ -1766,7 +1843,17 @@ test(
       lengths
     );
     measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
-    const ends = ['one', 'none', 'two', 'ton', 'sun', 'blue', 'fun', 'run', 'through'];
+    const ends = [
+      'one',
+      'none',
+      'two',
+      RHYME.one[0],
+      RHYME.one[1],
+      RHYME.two[0],
+      RHYME.one[2],
+      RHYME.one[3],
+      RHYME.two[1],
+    ];
     const draft = ends.map((end, i) => [...Array(lengths[i] - 1).fill('ten'), end].join(' '));
     async function coverage(name, args) {
       const run = await host.run(name, { seed, ...args });
@@ -1882,10 +1969,10 @@ for (const [id, variant, partition, scheme] of [
       );
       measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
       const ends = {
-        a: ['one', 'none', 'ton', 'sun', 'run'],
-        b: ['two', 'blue', 'through', 'true', 'shoe'],
-        c: ['ten', 'pen'],
-        d: ['six', 'mix', 'fix'],
+        a: ['one', 'none', ...RHYME.one.slice(0, 3)],
+        b: ['two', ...RHYME.two],
+        c: ['ten', RHYME.ten[0]],
+        d: ['six', ...RHYME.six],
       };
       const draft = scheme
         ? [...scheme].map((k) => 'six ' + ends[k].shift())
@@ -2125,7 +2212,11 @@ for (const [id, variant, widths, scheme, partition] of [
         widths
       );
       measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
-      const ends = { a: ['one', 'none', 'ton'], b: ['two', 'blue'], c: ['ten', 'pen', 'hen'] };
+      const ends = {
+        a: ['one', 'none', RHYME.one[0]],
+        b: ['two', RHYME.two[0]],
+        c: ['ten', ...RHYME.ten],
+      };
       const draft = [...scheme].map((key, i) =>
         [...Array(widths[i] - 1).fill('six'), ends[key].shift()].join(' ')
       );
@@ -2144,7 +2235,7 @@ for (const [id, variant, widths, scheme, partition] of [
       );
       assert.equal(good.arrangement, 'one-printed-line-per-phrase');
       const wrong = [...draft];
-      wrong[0] = 'six fix';
+      wrong[0] = 'six ' + RHYME.six[0];
       const verify = (form) => {
         assert.equal(form.verdict, 'fail');
         for (const k of ['rhyme', 'syllables'])
@@ -2885,44 +2976,17 @@ test(
 );
 
 for (const [id, variant, words, disclosure] of [
-  [
-    'didactic-cinquain',
-    0,
-    [
-      'sum',
-      'positive negative',
-      'computing multiplying dividing',
-      'the large red integer',
-      'total',
-    ],
-    /four-word noun phrase/,
-  ],
+  ['didactic-cinquain', 0, [NOUN, ADJECTIVES, ING, PHRASES[3], SYNONYM], /four-word noun phrase/],
   [
     'diamante',
     0,
-    [
-      'sum',
-      'positive negative',
-      'computing multiplying dividing',
-      'sum amount total amount',
-      'computing multiplying dividing',
-      'positive negative',
-      'total',
-    ],
+    [NOUN, ADJECTIVES, ING, [NOUN, SYNONYM, NOUN, SYNONYM].join(' '), ING, ADJECTIVES, SYNONYM],
     /pivot|four related nouns/,
   ],
   [
     'diamante',
     1,
-    [
-      'addition',
-      'positive negative',
-      'computing multiplying dividing',
-      'addition addition deduction subtraction',
-      'computing multiplying dividing',
-      'positive negative',
-      'subtraction',
-    ],
+    [POLE, ADJECTIVES, ING, [POLE, POLE, OPPOSITE, OPPOSITE].join(' '), ING, ADJECTIVES, OPPOSITE],
     /pivot|four related nouns/,
   ],
   [
@@ -2937,12 +3001,7 @@ for (const [id, variant, words, disclosure] of [
     ],
     /English short–long–short–long–long/,
   ],
-  [
-    'gogyohka',
-    0,
-    ['the sum', 'the total', 'the red integer', 'the large red integer', 'the new figure'],
-    /linguistic phrasing/,
-  ],
+  ['gogyohka', 0, PHRASES, /linguistic phrasing/],
 ]) {
   test(
     'registered lexical phrase workflow: ' + id + '/' + variant,
@@ -3207,7 +3266,7 @@ test(
       ['problem', 'exploration', 'resolution-or-attempt']
     );
     assert.equal((await grade({ catalog_function_readings: readings })).verdict, 'pass');
-    draft[22] = 'changed ending';
+    draft[22] = 'seven eight';
     const changed = await grade({ catalog_function_readings: readings });
     assert.equal(changed.verdict, 'fail');
     assert.ok(changed.checks.some((c) => c.kind === 'returns' && c.outcome === 'fail'));
@@ -3249,7 +3308,7 @@ test(
       plan.request.song_form.lineRequirements.map((r) => r.stresses),
       [3, 3, 2, 2, 3]
     );
-    measured(await host.run('lyric_screen', { words: ['weight', 'eight'], relation }));
+    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
     const get = async (draft, readings) => {
       const op = await host.run('lyric_grade', {
         seed,
@@ -3261,12 +3320,13 @@ test(
       return result.coverage.catalog_form;
     };
     const feet = (...words) => words.map((word) => 'of the ' + word).join(' ');
+    const [lift, other] = LIFTS;
     const draft = [
-      feet('red', 'green', 'three'),
-      feet('six', 'five', 'tree'),
-      feet('red', 'two'),
-      feet('green', 'blue'),
-      feet('red', 'blue', 'bee'),
+      feet(lift, other, 'three'),
+      feet('six', 'five', RHYME.three[0]),
+      feet(lift, 'two'),
+      feet(other, RHYME.two[0]),
+      feet(lift, RHYME.two[0], RHYME.three[1]),
     ];
     const first = await get(draft);
     const checks = (form, kind) => form.checks.filter((c) => c.kind === kind);
@@ -3301,14 +3361,14 @@ test(
     ];
     assert.equal((await get(draft, readings)).verdict, 'pass');
     const sameCount = await get(
-      ['red of the of the green of the three', ...draft.slice(1)],
+      [`${lift} of the of the ${other} of the three`, ...draft.slice(1)],
       readings
     );
     assert.equal(sameCount.verdict, 'fail');
     assert.ok(checks(sameCount, 'stresses').every((c) => c.outcome === 'pass'));
     assert.ok(checks(sameCount, 'rhyme').every((c) => c.outcome === 'pass'));
     assert.ok(checks(sameCount, 'regular-anapestic-line').some((c) => c.outcome === 'fail'));
-    const nonmatching = await get([...draft.slice(0, 4), 'green four'], readings);
+    const nonmatching = await get([...draft.slice(0, 4), other + ' four'], readings);
     assert.equal(nonmatching.verdict, 'fail');
     assert.ok(checks(nonmatching, 'stresses').some((c) => c.outcome === 'fail'));
     assert.ok(checks(nonmatching, 'rhyme').some((c) => c.outcome === 'fail'));

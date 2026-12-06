@@ -20,6 +20,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { drawBatch } from './corpus_lines.mjs';
+
+// Song text is drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests). What stays typed is a label.
+const DRAWN = drawBatch({
+  lines: { n: 4, tag: 'connector-contracts/lines', words: '2-8', plain: true },
+  words: { n: 2, tag: 'connector-contracts/words', wordList: true },
+});
+const LINES = DRAWN.lines.lines.map((d) => d.line);
+const WORDS = DRAWN.words.words.map((d) => d.word);
 
 async function local(task) {
   const server = buildServer(task ? { task } : {});
@@ -529,7 +539,7 @@ test('the production build reader ignores runtime identity overrides and refuses
 });
 
 test('recover string input preserves the same section information as its array twin', () => {
-  const lines = ['[VERSE]', 'I hold your hand', '', '[CHORUS]', '(I love you)'];
+  const lines = ['[VERSE]', LINES[0], '', '[CHORUS]', `(${LINES[1]})`];
   const args = { lines_text: lines.join('\n') };
   takeLines(args, 'lines', 'lines_text', { preserveStructure: true });
   assert.deepEqual(args.lines, lines);
@@ -545,7 +555,7 @@ test('recover string input preserves the same section information as its array t
 
 test('actual revision dispatch refuses conflicting draft and proposal representations', async () => {
   const c = await local({ domain: 'lyrics' });
-  const draft = ['Copper cat', 'Azure dog'];
+  const draft = [LINES[2], LINES[3]];
   const state = encodeState({
     version: 1,
     input_draft: draft,
@@ -1115,7 +1125,7 @@ test('an undeclared argument is refused by name on every server, a retired one i
     });
     const stale = await client.callTool({
       name: 'lyric_screen',
-      arguments: { session_id: sid, words: ['stove', 'coat'] },
+      arguments: { session_id: sid, words: WORDS },
     });
     assert.equal(stale.isError, true);
     assert.match(stale.content[0].text, /^STALE_SESSION: .*get_operation/);

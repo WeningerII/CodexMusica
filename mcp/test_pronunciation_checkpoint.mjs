@@ -9,22 +9,41 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
   const { buildServer } = await import('./tools.js');
   const { RUNS, _workerInternals } = await import('./lyric_tools.js');
   const { decodeState } = await import('./state_codec.js');
+  const { chooseRhymeAnswers } = await import('./rhyme_answer_fixture.mjs');
+  // The four lines and the writer's two answers are drawn by seed and chosen
+  // on the real engine (the owner's rule, 1 Dec 2026: no typed writing in
+  // tests): the first answer rhymes with L1 and is accepted, the second does
+  // not rhyme with L3 and is refused. L1's first two words are joined by a
+  // double hyphen, so its last word's token number moves by one from v1 to v2.
+  // The chooser judges each candidate under this test's own declarations:
+  // group A ties L1's last token, by its v1 number, to L2's end, and that
+  // token carries its first dictionary reading as a pinned pronunciation.
+  const declare = (l1, { endToken, endPhones }) => ({
+    groups: `1.T${endToken.v1},2.end;3.end,4.end`,
+    numbering: 'v1',
+    pronunciations: [
+      {
+        line: l1,
+        token: endToken.v1,
+        word: endToken.word,
+        phones: endPhones,
+        basis: 'dictionary',
+        source: 'test: the drawn end word',
+      },
+    ],
+  });
+  const { input, proposals, endPhones, endToken, declared, draw, passedOver } =
+    await chooseRhymeAnswers({
+      tag: 'pronunciation-checkpoint',
+      joinFirstWords: true,
+      declare,
+      // Group A is bound at L1's token, not its line end, so the end-rhyme
+      // floor leaves that pair to its declared anchor and says so on every
+      // draft (quality/revise.py).
+      declarationNotes: ['FLOOR_LOCUS_SCOPE'],
+    });
+  console.log(`pronunciation checkpoint draw: ${draw}, passed over [${passedOver.join('; ')}]`);
   let calls = 0;
-  // REPINNED 2026-11-23: ~~'I watched the window like a diplomat'~~ — the
-  // same-spelled-ending ban now cuts a word's spelling at the vowel its rhyme
-  // starts on, a lighter last syllable included (bug hunt 2026-11-21, finding
-  // 17), so 'cat' / 'diplomat' is one spelled ending. The first answer was
-  // refused and the second was then accepted (before: the first accepted,
-  // the second refused as fixing nothing), and this file still passed
-  // (measured on both trees). 'matte' rhymes with 'cat' and spells the ending
-  // its own way (measured: accepted, and the second refused as before). The
-  // word is fixed, not drawn (review of this change, 2026-11-27): the line is
-  // a whole scripted answer, and this test reads what the tool does with it,
-  // not the ban.
-  const proposals = [
-    'I watched the window dry from gloss to matte',
-    'The copper kettle cooled beside the door',
-  ];
   const writer = createServer(async (req, res) => {
     for await (const _chunk of req) {
       /* local fixture only */
@@ -68,20 +87,9 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
       .find((v) => Number.isInteger(v?.exit_code));
   };
   const original = {
-    draft: ['Oh--oh my cat', 'Dog', 'Sun', 'Tree'],
-    groups: '1.T3,2.end;3.end,4.end',
-    numbering: 'v1',
+    draft: input,
+    ...declared,
     relation: 'class:RHYME',
-    pronunciations: [
-      {
-        line: 'Oh--oh my cat',
-        token: 3,
-        word: 'cat',
-        phones: ['K', 'AE1', 'T'],
-        basis: 'dictionary',
-        source: 'test: chosen cat',
-      },
-    ],
     writer: 'kitchen',
     attempts: 1,
     backtrack: 0,
@@ -91,15 +99,14 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
     assert.equal(Object.hasOwn(original.pronunciations[0], 'numbering'), false);
     const first = verdict(await call(original));
     // The first answer is accepted and the second is not, so the checkpoint
-    // holds a line the loop wrote beside the chosen reading of 'cat'. Without
-    // this the file passed while both answers went the other way (see the
-    // repin note on `proposals`).
-    assert.deepEqual(first.final_draft, [
-      original.draft[0],
-      proposals[0],
-      ...original.draft.slice(2),
-    ]);
-    assert.equal(first.pronunciations[0].token, 4);
+    // holds a line the loop wrote beside the chosen reading of L1's last word.
+    // Without this the file passed once while both answers went the other way.
+    assert.deepEqual(
+      first.final_draft,
+      [original.draft[0], proposals[0], ...original.draft.slice(2)],
+      draw
+    );
+    assert.equal(first.pronunciations[0].token, endToken.v2, draw);
     assert.equal(first.pronunciations[0].numbering, 'v2');
     assert.equal(calls, 2);
     assert(first.checkpoint, JSON.stringify(first));
@@ -116,7 +123,17 @@ test('cacheless kitchen checkpoint normalizes resends without another provider r
     };
     const changedPhones = await call({
       ...normalized,
-      pronunciations: [{ ...first.pronunciations[0], phones: ['K', 'AH1', 'T'] }],
+      // The same reading with its first vowel's stress flipped.
+      pronunciations: [
+        {
+          ...first.pronunciations[0],
+          phones: endPhones.map((p, n) =>
+            n === endPhones.findIndex((q) => /\d$/.test(q))
+              ? p.slice(0, -1) + (p.endsWith('1') ? '0' : '1')
+              : p
+          ),
+        },
+      ],
     });
     assert.equal(changedPhones.isError, true);
     const changedOccurrence = await call({ ...normalized, numbering: 'v1' });
