@@ -164,6 +164,10 @@ jobs:
         with:
           component: ${{ matrix.component }}
 
+  # In run 47607722674, mutations 8 and 10–13 had both receipts by 04:39:03,
+  # but their comparisons waited until mutation 7's detector ended at
+  # 04:42:10. Each comparison only consumes its own two receipts. Let the
+  # two groups become eligible separately and require both at aggregation.
   detectors:
     needs: capacity-proof
     name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
@@ -172,16 +176,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component:
-          [mutation-7, mutation-8, mutation-9, mutation-10, mutation-11, mutation-12, mutation-13]
+        component: [mutation-7, mutation-9]
         part: [revise, other]
-    env:
+    env: &detector-env
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       PYTHONHASHSEED: '0'
       MUTATE_SCRATCH: /tmp/mutate-scratch
-    steps:
+    steps: &detector-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/prepare-qualification-detectors
       - name: Compare this partition on one runner
@@ -193,27 +196,34 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  detectors-remaining:
+    needs: capacity-proof
+    name: qualification-detectors-${{ matrix.component }}-${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-8, mutation-10, mutation-11, mutation-12, mutation-13]
+        part: [revise, other]
+    env: *detector-env
+    steps: *detector-steps
+
   component-joined:
     needs: [capacity-proof, detectors]
     if: ${{ !cancelled() }}
     name: qualification-${{ matrix.component }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
-    permissions:
+    permissions: &comparison-permissions
       contents: read
       actions: read
     strategy:
       fail-fast: false
       matrix:
-        component:
-          [mutation-7, mutation-8, mutation-9, mutation-10, mutation-11, mutation-12, mutation-13]
-    env:
-      OMP_NUM_THREADS: '1'
-      MKL_NUM_THREADS: '1'
-      OPENBLAS_NUM_THREADS: '1'
-      PYTHONHASHSEED: '0'
-      MUTATE_SCRATCH: /tmp/mutate-scratch
-    steps:
+        component: [mutation-7, mutation-9]
+    env: *detector-env
+    steps: &comparison-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/prepare-qualification-detectors
       # Missing or incomplete partition evidence runs the original comparison.
@@ -227,8 +237,29 @@ jobs:
           component: ${{ matrix.component }}
           detector-evidence: detector-parts
 
+  component-joined-remaining:
+    needs: [capacity-proof, detectors-remaining]
+    if: ${{ !cancelled() }}
+    name: qualification-${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions: *comparison-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [mutation-8, mutation-10, mutation-11, mutation-12, mutation-13]
+    env: *detector-env
+    steps: *comparison-steps
+
   qualification-result:
-    needs: [capacity-proof-result, capacity-matrix-result, component, component-joined]
+    needs:
+      [
+        capacity-proof-result,
+        capacity-matrix-result,
+        component,
+        component-joined,
+        component-joined-remaining,
+      ]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -255,7 +286,8 @@ jobs:
           CAPACITY_RESULT: ${{ needs.capacity-proof-result.result }}
           MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}
           JOINED_RESULT: ${{ needs.component-joined.result }}
-        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success && test "$JOINED_RESULT" = success
+          REMAINING_RESULT: ${{ needs.component-joined-remaining.result }}
+        run: test "$RESULT" = success && test "$CAPACITY_RESULT" = success && test "$MATRIX_RESULT" = success && test "$JOINED_RESULT" = success && test "$REMAINING_RESULT" = success
       # Previously: RE-RUN ALL JOBS, NEVER "RE-RUN FAILED JOBS". Every artifact this
       # workflow hands on is keyed by `github.run_attempt`: each component's
       # evidence, the capacity proof and this aggregate's download pattern. A

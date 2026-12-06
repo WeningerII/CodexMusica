@@ -56,6 +56,13 @@ class MatrixPlacementTests(unittest.TestCase):
         for name in ('component', 'detectors', 'component-joined'):
             self.assertIn('runs-on: ubuntu-24.04', self.job(name))
             self.assertIn('uses: ./.github/actions/prepare-qualification-detectors', self.job(name))
+        for name, shared in [('detectors-remaining', 'detector-steps'),
+                             ('component-joined-remaining', 'comparison-steps')]:
+            body = self.job(name)
+            self.assertIn('runs-on: ubuntu-24.04', body)
+            self.assertIn(f'steps: *{shared}', body)
+        self.assertIn('steps: &detector-steps', self.job('detectors'))
+        self.assertIn('steps: &comparison-steps', self.job('component-joined'))
         nightly = self.ci.split('\n  nightly:', 1)[1]
         self.assertIn('runs-on: ubuntu-24.04', nightly.split('steps:', 1)[0])
 
@@ -65,19 +72,25 @@ class MatrixPlacementTests(unittest.TestCase):
         self.assertRegex(matrix, r'(?m)^    needs: capacity-matrix$')
         self.assertIn('RESULT: ${{ needs.capacity-matrix.result }}', matrix)
         final = self.job('qualification-result')
-        needs = re.search(r'(?m)^    needs: \[([^\]]+)\]$', final)
+        needs = re.search(r'(?m)^    needs:\s*\[([^\]]+)\]$', final)
         self.assertIsNotNone(needs)
-        self.assertIn('capacity-matrix-result', [x.strip() for x in needs.group(1).split(',')])
+        dependencies = {value.strip() for value in needs.group(1).split(',')}
+        self.assertIn('capacity-matrix-result', dependencies)
         self.assertIn('MATRIX_RESULT: ${{ needs.capacity-matrix-result.result }}', final)
-        self.assertIn('component-joined', [x.strip() for x in needs.group(1).split(',')])
-        self.assertIn('JOINED_RESULT: ${{ needs.component-joined.result }}', final)
-        for body, variable in [(matrix, 'RESULT'), (final, 'MATRIX_RESULT'), (final, 'JOINED_RESULT')]:
+        comparisons = [('component-joined', 'JOINED_RESULT'),
+                       ('component-joined-remaining', 'REMAINING_RESULT')]
+        for name, variable in comparisons:
+            self.assertIn(name, dependencies)
+            self.assertIn(variable + ': ${{ needs.' + name + '.result }}', final)
+        for body, variable in [(matrix, 'RESULT'), (final, 'MATRIX_RESULT'),
+                               *[(final, name) for _, name in comparisons]]:
             self.assertIn('if: always()', body)
             command = re.search(r'(?m)^        run: (test .+)$', body)
             self.assertIsNotNone(command)
             for result in ['success', '', 'skipped', 'cancelled', 'failure']:
                 env = {**os.environ, 'RESULT': 'success', 'CAPACITY_RESULT': 'success',
-                       'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success', variable: result}
+                       'MATRIX_RESULT': 'success', 'JOINED_RESULT': 'success',
+                       'REMAINING_RESULT': 'success', variable: result}
                 completed = subprocess.run(['bash', '-c', command.group(1)], env=env,
                                            capture_output=True, timeout=5)
                 self.assertEqual(completed.returncode == 0, result == 'success',

@@ -409,18 +409,24 @@ test('the deploy gate requires exactly the jobs the qualification workflow runs,
       .map((s) => s.trim())
       .filter(Boolean);
   };
-  const components = ['component', 'component-joined'];
+  const splitGroups = [
+    ['detectors', 'component-joined'],
+    ['detectors-remaining', 'component-joined-remaining'],
+  ];
+  const components = ['component', ...splitGroups.map(([, comparison]) => comparison)];
   for (const id of components) assert.equal(jobs.get(id), 'qualification-${{ matrix.component }}');
   assert.deepEqual(components.flatMap(matrix).sort(), [...COMPONENTS].sort());
-  assert.deepEqual(matrix('detectors'), matrix('component-joined'));
-  assert.ok(bodies.get('detectors').includes('        part: [revise, other]'));
-  assert.ok(bodies.get('component-joined').includes('    needs: [capacity-proof, detectors]'));
-  assert.equal(
-    jobs.get('detectors'),
-    'qualification-detectors-${{ matrix.component }}-${{ matrix.part }}'
-  );
+  for (const [detector, comparison] of splitGroups) {
+    assert.deepEqual(matrix(detector), matrix(comparison));
+    assert.ok(bodies.get(detector).includes('        part: [revise, other]'));
+    assert.ok(bodies.get(comparison).includes(`    needs: [capacity-proof, ${detector}]`));
+    assert.equal(
+      jobs.get(detector),
+      'qualification-detectors-${{ matrix.component }}-${{ matrix.part }}'
+    );
+  }
   const ran = [...jobs.entries()]
-    .filter(([id]) => id !== 'detectors')
+    .filter(([id]) => !splitGroups.some(([detector]) => id === detector))
     .flatMap(([id, n]) =>
       components.includes(id) ? matrix(id).map((c) => `qualification-${c}`) : [n]
     )
