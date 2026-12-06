@@ -1396,9 +1396,8 @@ kind: data-action
 selector: '[data-ui="recipe-select"]'
 surface: Your recipe header — Select instruments (on: each row and each genre name ticks; Done or the button again ends it)
 implementation: app._picked (a Set while selecting) in src/workbench.js; renderSidebarCard / the row and header clicks in src/app.js
-status: pending
+status: reachable
 precondition: 1+ cards
-notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
 ```
 
 ```yaml
@@ -1407,9 +1406,8 @@ kind: data-action
 selector: '#recipe-bulk [data-ui="recipe-pick"]'
 surface: Your recipe — select mode's bar — Duplicate and Remove the picked instruments ("n selected"), one history entry so one Undo reverses it
 implementation: the recipe-pick action in src/workbench.js (dupCard with skipHistory, or a filter of app.cards, then one pushHistory)
-status: pending
+status: reachable
 precondition: 1+ cards
-notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
 ```
 
 ```yaml
