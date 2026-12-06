@@ -47,6 +47,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 import lyric_harness  # noqa: E402,F401
+from quality import corpus_lines as CL  # noqa: E402
 from quality import plan as P  # noqa: E402
 
 #: PRE-REGISTERED (2026-11-03, before any assertion below was run): the seed
@@ -293,22 +294,54 @@ class FormDefaults(unittest.TestCase):
         vc = P.make_plan(1, form="verse-chorus")["total_lines"]
         op = P.make_plan(1, form="open")["total_lines"]
         self.assertNotEqual(vc, op)
+        # Two sung lines drawn by seed (the owner's rule): a draft whose
+        # length is wrong for the open plan. Its length is 2, so the open
+        # plan's total must not be 2 for the draft to be "short"; that is
+        # asserted, not assumed.
+        short = CL.lines(2, "test_bias_census/finish_short_draft",
+                         CL.filter_from(words="3-8", letters=True))
+        self.assertNotEqual(op, len(short), f"seed={CL.seed()}")
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "short.txt")
             with open(draft, "w", encoding="utf-8") as fh:
-                fh.write("one line\nanother line\n")
+                fh.write("\n".join(short) + "\n")
             out = self._cli("finish", draft, "--seed=1")
-        self.assertIn(f"the plan declares {op} line(s)", out)
+        self.assertIn(f"the plan declares {op} line(s)", out,
+                      f"draw seed={CL.seed()}")
 
 
 class FrequencyTrace(unittest.TestCase):
     """D6 on #519: no system-chosen word reaches the writer or the draft."""
 
-    LINES = ["the night is long and cold", "I walk along the river",
-             "my heart is never old", "the water runs forever"]
+    @classmethod
+    def _draw_unrhymed_draft(cls):
+        """4 sung lines, drawn by seed, that must NOT satisfy the AAAA
+        all-rhyme mandate. The property is judged by the pronouncing
+        dictionary, not by the engine under test: candidates are drawn from
+        40 different files and taken in order, keeping a line only when its
+        last word shares neither a rhyme key nor a stressed-vowel key with
+        a line already kept, so no two of the four rhyme or assonate and
+        the four cannot all rhyme under any judge. One tag for the class:
+        the three tests below read the same draft."""
+        cands = CL.lines(40, "test_bias_census/frequency_trace",
+                         CL.filter_from(words="3-8", letters=True,
+                                        is_readable=True))
+        kept, rhymes, vowels = [], set(), set()
+        for line in cands:
+            r, a = CL.end_key(line, "rhyme"), CL.end_key(line, "assonance")
+            if r is None or a is None or r in rhymes or a in vowels:
+                continue
+            kept.append(line)
+            rhymes.add(r)
+            vowels.add(a)
+            if len(kept) == 4:
+                return kept
+        raise AssertionError(f"no 4 unrhymed lines among 40 draws, "
+                             f"seed={CL.seed()}")
 
     @classmethod
     def setUpClass(cls):
+        cls.LINES = cls._draw_unrhymed_draft()
         from quality.loop import revise_loop
         from quality.revise import Reviser
         from quality.schemes import mandate
@@ -317,17 +350,19 @@ class FrequencyTrace(unittest.TestCase):
         cls.result = revise_loop(cls.reviser, list(cls.LINES), cls.mandate)
 
     def test_default_stub_changes_nothing(self):
-        self.assertEqual(self.result.lines, self.LINES)
-        self.assertNotEqual(self.result.stop_reason, "success")
+        why = f"draw seed={CL.seed()}"
+        self.assertEqual(self.result.lines, self.LINES, why)
+        self.assertNotEqual(self.result.stop_reason, "success", why)
 
     def test_no_brief_offers_candidates(self):
         briefs = self.reviser.brief(list(self.LINES), self.mandate)
         # Non-vacuous (Jony, #693): there are briefs, and every one still
         # HAS the field, so a rename fails here instead of passing silently.
-        self.assertTrue(briefs)
-        self.assertTrue(all(hasattr(b, "candidates") for b in briefs))
+        why = f"draw seed={CL.seed()}"
+        self.assertTrue(briefs, why)
+        self.assertTrue(all(hasattr(b, "candidates") for b in briefs), why)
         offered = [b for b in briefs if b.candidates]
-        self.assertEqual(offered, [])
+        self.assertEqual(offered, [], why)
 
     def test_raw_cli_revise_default_changes_nothing(self):
         # THE CLI PATH (Don, #693): `revise FILE MANDATE` with no --propose
@@ -346,20 +381,22 @@ class FrequencyTrace(unittest.TestCase):
             out = r.stdout + r.stderr
             with open(draft, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), body)
-        self.assertIn("PROPOSER: stub (the default)", out)
+        why = f"draw seed={CL.seed()}"
+        self.assertIn("PROPOSER: stub (the default)", out, why)
         m = re.search(r"DRAFT: handed in 4 line\(s\), md5 (\w+) "
                       r"\u2014 emitted 4 line\(s\), md5 (\w+) \(UNCHANGED\)",
                       out)
-        self.assertIsNotNone(m, out[-2000:])
-        self.assertEqual(m.group(1), m.group(2))
-        self.assertIn("tier 2 was NOT entered", out)
+        self.assertIsNotNone(m, f"{why}\n{out[-2000:]}")
+        self.assertEqual(m.group(1), m.group(2), why)
+        self.assertIn("tier 2 was NOT entered", out, why)
 
     def test_tier_two_is_not_entered_without_a_declared_writer(self):
         reasons = [a.reason for r in self.result.rounds for a in r.attempts]
-        self.assertTrue(reasons)
+        seed = f"draw seed={CL.seed()}"
+        self.assertTrue(reasons, seed)
         for why in reasons:
-            self.assertIn("the PROPOSER declined at attempt 0", why)
-            self.assertIn("tier 2 was NOT entered", why)
+            self.assertIn("the PROPOSER declined at attempt 0", why, seed)
+            self.assertIn("tier 2 was NOT entered", why, seed)
 
 
 if __name__ == "__main__":
