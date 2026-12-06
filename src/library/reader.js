@@ -559,7 +559,6 @@ const CSS = `
 #surface-library .rd-bar{position:sticky;top:8px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--cm-surface-overlay,var(--cm-surface));border:1px solid var(--cm-border);box-shadow:var(--cm-shadow-2);border-radius:var(--cm-radius-md);padding:8px 10px;margin:12px 0;font-size:var(--cm-text-sm)}
 #surface-library .rd-bar b{margin-inline-end:auto}
 #surface-library .rd-bar button{background:none;border:0;color:var(--cm-link);padding:6px 8px;min-height:32px;font:inherit;cursor:pointer;border-radius:var(--cm-radius-sm);display:inline-flex;align-items:center;gap:4px}
-#surface-library .rd-bar button:hover{background:var(--cm-hover)}
 #surface-library .rd-lines{font-family:Georgia,'Times New Roman',serif;line-height:1.8;white-space:pre-wrap;margin:20px 0}
 #surface-library .rd-line{display:grid;grid-template-columns:34px minmax(0,1fr) 24px;gap:9px;padding:1px 3px;border-radius:var(--cm-radius-sm);scroll-margin-top:120px}
 #surface-library .rd-lines[dir=rtl] .rd-line{direction:ltr}
@@ -567,7 +566,7 @@ const CSS = `
 #surface-library .rd-text{overflow-wrap:anywhere;min-width:0}
 #surface-library .rd-num{padding:0;border:0;background:none;color:var(--cm-text-faint);font:12px/2.6 var(--cm-font);text-align:right;cursor:pointer;border-radius:var(--cm-radius-sm)}
 #surface-library .rd-num:disabled{cursor:default}
-#surface-library .rd-num:not(:disabled):hover{color:var(--cm-accent-text);background:var(--cm-hover)}
+#surface-library .rd-num:not(:disabled):hover{color:var(--cm-accent-text)}
 #surface-library .rd-src{border:0;background:none;color:var(--cm-text-faint);font-size:12px;padding:0;opacity:0;cursor:pointer}
 #surface-library .rd-line:hover .rd-src,#surface-library .rd-line:focus-within .rd-src{opacity:1}
 #surface-library .rd-k-title,#surface-library .rd-k-apparatus,#surface-library .rd-k-structure{font:var(--cm-text-sm)/1.7 var(--cm-font);color:var(--cm-text-muted)}

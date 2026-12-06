@@ -121,7 +121,6 @@
   border: 0;
 }
 #surface-lyrics .ly-link-btn:hover {
-  background: var(--cm-hover);
   color: var(--cm-link);
 }
 #surface-lyrics .ly-actions {
@@ -517,9 +516,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-#surface-lyrics .ly-menu-item:hover {
-  background: var(--cm-hover);
-}
 /* The tick shows the state aria-checked already gives; its alt text is empty
    so it is not read as part of the item's name. */
 #surface-lyrics .ly-menu-item[aria-checked='true']::after {
@@ -567,9 +563,6 @@
 }
 #surface-lyrics .ly-title-btn svg {
   color: var(--cm-text-muted);
-}
-#surface-lyrics .ly-title-btn:hover {
-  background: var(--cm-hover);
 }
 #surface-lyrics .ly-title-input {
   width: min(560px, 100%);
@@ -674,9 +667,6 @@
   text-align: left;
   cursor: pointer;
 }
-#surface-lyrics .ly-sec:hover {
-  background: var(--cm-hover);
-}
 #surface-lyrics .ly-sec svg {
   color: var(--cm-text-muted);
 }
@@ -742,9 +732,6 @@
   color: var(--cm-text-secondary);
   font: 500 11px var(--cm-font);
   cursor: pointer;
-}
-#surface-lyrics .ly-rail-btn:hover {
-  background: var(--cm-hover);
 }
 #surface-lyrics .ly-page[data-outline='rail'] .ly-rail-btn,
 #surface-lyrics .ly-page[data-outline='overlay'] .ly-rail-btn {
@@ -1198,10 +1185,6 @@
   font: 500 14px var(--cm-font);
   cursor: pointer;
 }
-#surface-lyrics .ly-itab:hover,
-#surface-lyrics .ly-mtab:hover {
-  background: var(--cm-hover);
-}
 #surface-lyrics .ly-itab[aria-selected='true'],
 #surface-lyrics .ly-mtab[aria-selected='true'] {
   border-bottom-color: var(--cm-accent);
@@ -1231,9 +1214,6 @@
   color: var(--cm-text);
   text-align: left;
   cursor: pointer;
-}
-#surface-lyrics .ly-toolrow:hover {
-  background: var(--cm-hover);
 }
 #surface-lyrics .ly-toolrow.is-selected {
   border-color: var(--cm-accent-soft-hover);

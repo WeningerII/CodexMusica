@@ -10,12 +10,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lyric_harness as LH
 from quality import grid as G
 from quality import mark_coverage
+from quality.corpus_lines import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes.
+HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
+MYNYDDOG_672 = cite("song/cym_song_mynyddog.txt", 672, "887cf3c9c2")
+DURFEY_14620 = cite("song/eng_hall_thomas_durfey.txt", 14620, "0f3d78da6c")
 
 
 class StubResolutionTest(unittest.TestCase):
     chorus = ['Oh my poor Nelly Gray, they have taken you away',
               'And I will never see my darling any more']
-    stub = ['Oh, my poor Nelly Gray, &c.']
+    stub = [HANBY_30]
 
     def compare(self, first, again, blocks):
         return G.compare_returns(first, again, reference_blocks=blocks,
@@ -63,7 +72,7 @@ class StubResolutionTest(unittest.TestCase):
 
     def test_shared_detector_and_language(self):
         for line, lang, prefix in [('Oh Gray, &c. [41]', 'eng', 'Oh Gray,'),
-                                   ('Rhowch, &c.', 'cym', 'Rhowch,'),
+                                   (MYNYDDOG_672, 'cym', 'Rhowch,'),
                                    ('Aita mulle j. n. e. [41]', 'fin', 'Aita mulle'),
                                    ('dan lain d. s. b.', 'msa', 'dan lain')]:
             self.assertTrue(LH.is_chorus_stub(line, lang))
@@ -94,14 +103,14 @@ class StubResolutionTest(unittest.TestCase):
             self.assertTrue(all(row['printed'] == self.stub[0] for row in remaining))
 
     def test_italic_pointer_is_not_a_complete_target(self):
-        for text in ('The Muses now, _&c._', '_The Muses now, &c._',
+        for text in (DURFEY_14620, '_The Muses now, &c._',
                      '_The Muses now_, &c.', 'The Muses now, _&c._ [41]'):
             self.assertTrue(LH.is_chorus_stub(text, 'eng'))
             self.assertEqual(LH.chorus_stub_incipit(text, 'eng'), 'The Muses now,')
             self.assertEqual(LH.chorus_stub_languages(text), ('eng', 'cym'))
             self.assertFalse(LH.is_chorus_stub(text, 'fin'))
         full = ['With a Fa la la la la']
-        incomplete = full + ['The Muses now, _&c._']
+        incomplete = full + [DURFEY_14620]
         self.assertEqual(self.compare(['With a Fa la, &c.'], full,
                                       [incomplete, full]).kind, 'VERBATIM')
         self.assertEqual(self.compare(['With a Fa la, &c.'], full,
