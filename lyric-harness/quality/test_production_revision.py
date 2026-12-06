@@ -4,6 +4,8 @@ Offline only: real graders and a deterministic writer at the existing proposer s
 """
 import json
 import copy
+import functools
+import string
 import os
 from pathlib import Path
 import subprocess
@@ -18,14 +20,245 @@ from quality.schemes import mandate
 from quality.loop import revise_loop, _try_tier2, _anchor_obligations
 from quality.propose import parse_group, parse_batch, render_line, render_group
 from quality.recover import recover
+from quality import corpus_lines as CL
+# The draws below use the journal test's own screen and helpers
+# (`quality/test_production_journal.py`): `_first_under` passes over, and
+# prints, a drawn draft whose function-word share is at or over its bound,
+# and never asks the verifier while choosing.
+from quality import test_production_journal as journal
 
-CLEAN = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat']
-LONG = 'The elephant elephant elephant elephant elephant elephant elephant stove'
+# NO LINE OF A SONG IS TYPED HERE (the owner's rule, 1 Dec 2026). The drafts
+# are drawn by seed from the song collection (`quality/corpus_lines.py`); a
+# failure names the seed (`SAID`). Constructed lines are built from drawn
+# words: a drawn word repeated, a numeral put into a drawn line, a drawn
+# line's end word replaced by a made-up one.
+SAID = journal.SAID
+TRIES = journal.TRIES
+_PLAIN = CL.filter_from(plain=True)
+
+
+def _plain_two_words(line):
+    return journal._two_words(line) and _PLAIN(line)
+
+
+@functools.lru_cache(maxsize=1)
+def _lexicon():
+    import lyric_harness as LH
+    return LH, LH.Lexicon()
+
+
+@functools.lru_cache(maxsize=None)
+def _one_reading(word):
+    """True for a word the lexicon reads one way at a line's end and never
+    sings weak. A relation that needs the stress of its end words (a named
+    rhyme type) is refused, not failed, on a word read two ways, and these
+    tests need an answer. This is the lexicon's own entry, read before any
+    grade runs (as `quality/test_rhyme_organization.py` reads it)."""
+    LH, lex = _lexicon()
+    return (len(LH.end_word_readings(lex, word)) == 1
+            and not LH.weak_token(lex, word, phrase_final=True))
+
+
+def _marked_end(line):
+    """True when the line's last word ends in an apostrophe. The lexicon
+    reads such a word through its own reduction (a dropped final g), not as
+    the bare word `CL.words_of` gives, so the bare word's entry does not
+    say how the line ends."""
+    return line.rstrip(string.punctuation.replace("'", '') + ' ').endswith("'")
+
+
+def _settled(line):
+    """A plain line of two or more words whose end word reads one way, as
+    written: no apostrophe closes it."""
+    return (_plain_two_words(line) and not _marked_end(line)
+            and _one_reading(CL.words_of(line)[-1]))
+
+
+def _end(line):
+    """The line's last word as written, without the punctuation after it. A
+    line built here carries none of the drawn line's commas: a short line
+    with no verb and a comma is what the stacked-line note counts
+    (`quality/sentencehood.py`), and the typed lines had none."""
+    return line.rsplit(None, 1)[1].rstrip(string.punctuation)
+
+
+def _numeral(line):
+    """`line` with a numeral after its first word."""
+    head, rest = line.split(None, 1)
+    return f'{head} 123 {rest}'
+
+
+def _first_kept(tag, candidates, keep, why, drafts_of):
+    """-> the first candidate `keep` holds for whose drafts are under the
+    journal test's function-word bound. Each candidate passed over before it
+    is printed with the reason; the verifier is not asked. With no
+    `drafts_of`, `keep` alone decides."""
+    for n, candidate in enumerate(candidates):
+        if not keep(candidate):
+            print(f'{tag}: passed over drawn candidate {n}: {why} ({SAID})',
+                  file=sys.stderr)
+            continue
+        if drafts_of is None:
+            return candidate
+        share = round(max(journal._share(draft) for draft in drafts_of(candidate)), 3)
+        if share < journal.SHARE_BOUND:
+            return candidate
+        print(f'{tag}: passed over drawn candidate {n}: function-word share '
+              f'{share}, bound {journal.SHARE_BOUND} ({SAID})', file=sys.stderr)
+    raise AssertionError(
+        f'{tag}: none of the {len(candidates)} drawn candidates is kept '
+        f'({why}) with a function-word share under {journal.SHARE_BOUND} ({SAID})')
+
+
+def _alone(lines):
+    """-> each line as a draft of its own. Lines each under the bound make a
+    draft under it however they are put together."""
+    return [[line] for line in lines]
+
+
+def _opens_apart(pair):
+    """Two lines that open on different words."""
+    return len({CL.words_of(line)[0] for line in pair}) == 2
+
+
+# The two-line draft most tests here revise: a drawn pair of lines whose end
+# words share a vowel and do not rhyme, so it stands under `class:ASSONANCE`
+# and carries no finding a rhyme would (a pair on the most expected rhyme
+# partner is flagged as one). Its lines open on different words: the
+# projection test below reads the pair as a broken anaphora, and mends it by
+# opening line 1 on line 2's first word.
+CLEAN = list(_first_kept(
+    'revision/pair',
+    CL.draw_pairs(4 * TRIES, 'revision/pair', relation='assonance',
+                  where=_settled),
+    lambda pair: (CL.end_key(pair[0], 'rhyme') != CL.end_key(pair[1], 'rhyme')
+                  and _opens_apart(pair)),
+    'the end words rhyme, or both lines open on one word', _alone))
+def _long(fill):
+    """`fill` repeated and CLEAN[0]'s end word: a line half again as long as
+    the pair's second line, in words as `quality/floor.py` counts a line's
+    length (the typed pair was nine words against six). The two never make a
+    draft of equal-length lines, which carries a note of its own that a
+    shorter line would clear."""
+    return ' '.join([fill] * (-(-3 * len(CLEAN[1].split()) // 2) - 1)
+                    + [_end(CLEAN[0])])
+
+
+def _low(fill):
+    """A line of low variety: `fill` six times and CLEAN[0]'s end word."""
+    return f"{' '.join([fill] * 6)} {_end(CLEAN[0])}"
+
+
+def _numbered(fill):
+    """A short line with a numeral in it."""
+    return f'{fill} 123 {_end(CLEAN[0])}'
+
+
+# A drawn word, repeated to make the long line and the line of low variety.
+# It is screened as the lines are: a word that fills them with function
+# words (a pronoun, say) is passed over.
+FILL = journal._first_under(
+    'revision/fill',
+    [word['word'] for word in CL.draw_words(TRIES, 'revision/fill')],
+    lambda fill: _alone([_long(fill), _low(fill), _numbered(fill)]))
+LONG = _long(FILL)
 # A line with a real, repairable defect on it: its end word is one no
 # dictionary reads, so its mandated pair is unjudged and the line is briefed;
 # CLEAN[0] repairs it. LONG played this part until the prominence band it
 # overflowed was deleted (owner ruling 2026-10-01).
-FLAGGED = 'My kettle whistles by the qzzxv'
+UNREAD = CL.nonword('revision/unread')
+FLAGGED = f'{journal._stem(CLEAN[0])} {UNREAD}'
+
+
+def _apart(line):
+    """True when `line`'s end word shares neither its end vowel nor a final
+    consonant with CLEAN[0]'s, read off the dictionary alone: a line that
+    stands in no end relation with CLEAN[0]."""
+    if not _settled(line):
+        return False
+    mine, theirs = CL.words_of(line)[-1], CL.words_of(CLEAN[0])[-1]
+    vowel, coda = journal._vowel(mine), CL.final_coda(mine)
+    return bool(vowel is not None and coda
+                and vowel != journal._vowel(theirs)
+                and not set(coda) & set(CL.final_coda(theirs) or ()))
+
+
+# A second line that breaks CLEAN[0]'s end relation, whichever is declared.
+OFF = journal._first_under(
+    'revision/apart', CL.lines(2 * TRIES, 'revision/apart', where=_apart),
+    lambda line: _alone([line]))
+
+
+def _hooked(line):
+    """-> (the first two words of `line`, CLEAN with those words put at the
+    head of each line)."""
+    words = ' '.join(CL.words_of(line)[:2])
+    return words, [f'{words} {text}' for text in CLEAN]
+
+
+def _hook_absent(line):
+    """A hook CLEAN does not already hold, so its absence is a real flag."""
+    hook = f" {' '.join(CL.words_of(line)[:2])} "
+    return (journal._readable_two_words(line)
+            and not any(hook in f" {' '.join(CL.words_of(text))} " for text in CLEAN))
+
+
+def _swap(line, n, word):
+    """`line` with its word `n` (counted from 1) replaced by `word`."""
+    words = line.split()
+    words[n - 1] = word
+    return ' '.join(words)
+
+
+def _counted(line, n):
+    """True for a plain line of `n` or more words that the dictionary reads
+    and whose words are the ones a split on spaces gives, so `T<k>` names
+    the k-th of them."""
+    return (_PLAIN(line) and CL.readable(line)
+            and n <= len(line.split()) == len(CL.words_of(line)))
+
+
+def _one_stressed_syllable(word):
+    return CL.syllables(word) == 1 and CL.end_key(word, 'assonance') is not None
+
+
+def _anchored(line):
+    """A line whose fourth word is one stressed syllable."""
+    return _counted(line, 4) and _one_stressed_syllable(CL.words_of(line)[3])
+
+
+def _sung_vowels(word):
+    """-> every vowel the lexicon could stress in `word`: over each of its
+    readings, the vowels that reading stresses, or all of its vowels when it
+    stresses none (a small word may be sung stressed)."""
+    _, lex = _lexicon()
+    out = set()
+    for reading in lex.pronunciation_variants(word) or ():
+        vowels = [p for p in reading if p[-1].isdigit()]
+        out.update(p[:-1] for p in ([p for p in vowels if p[-1] in '12'] or vowels))
+    return out
+
+
+def _heads_apart(pair):
+    """Two lines whose first words share no vowel on any reading the lexicon
+    gives either, so they stand in no assonance whichever reading is sung."""
+    first, second = (_sung_vowels(CL.words_of(line)[0]) for line in pair)
+    return bool(first and second and not first & second)
+
+
+def _framed(word, tag):
+    """-> a drawn one-syllable word with `word`'s first and final consonants
+    and another vowel, by the dictionary: its partner in consonance."""
+    first, coda, vowel = CL.initial_onset(word), CL.final_coda(word), journal._vowel(word)
+    return CL.draw_words(1, tag, where=lambda w: (
+        w != word and CL.syllables(w) == 1 and CL.initial_onset(w) == first
+        and CL.final_coda(w) == coda
+        and journal._vowel(w) not in (None, vowel)))[0]['word']
+
+
+HOOK, HOOKED = _hooked(journal._first_under(
+    'revision/hook', CL.lines(2 * TRIES, 'revision/hook', where=_hook_absent),
+    lambda line: _alone(_hooked(line)[1])))
 
 class ProductionRevisionTests(unittest.TestCase):
     @classmethod
@@ -37,8 +270,23 @@ class ProductionRevisionTests(unittest.TestCase):
         # T2 is a word no dictionary reads. (It was `this`, unanchorable as a
         # demoted small word until the owner ruled on 2026-10-01 that a
         # small word may be sung stressed; DH IH1 S now anchors.)
-        before = ['Hold qzzxv cup beside the glass', 'The reed will bend beneath the rain']
-        after = ['Hold red cups beside the glass', before[1]]
+        # Drawn: line 2's fourth word is one stressed syllable; line 1's
+        # second word is replaced by a made-up word (before) and by a drawn
+        # one-syllable word with the fourth word's own vowel (after).
+        def drafts(pair):
+            host, mate = pair
+            anchor = CL.words_of(mate)[3]
+            vowel = CL.end_key(anchor, 'assonance')
+            answer = CL.draw_words(1, f'revision/anchor/{anchor}', where=lambda w: (
+                w != anchor and CL.syllables(w) == 1
+                and CL.end_key(w, 'assonance') == vowel))[0]['word']
+            return [[_swap(host, 2, CL.nonword('revision/anchor')), mate],
+                    [_swap(host, 2, answer), mate]]
+        before, after = drafts(journal._first_under(
+            'revision/anchor',
+            list(zip(CL.lines(TRIES, 'revision/anchor/host', where=lambda l: _counted(l, 3)),
+                     CL.lines(TRIES, 'revision/anchor/mate', where=_anchored))),
+            drafts))
         m = mandate([['1.T2', '2.T4']], n_lines=2,
                     default_relation='class:ASSONANCE')
         r = Reviser(rdecl=ReviseDeclaration(max_rounds=2, attempts_per_line=1,
@@ -70,8 +318,21 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertEqual(reverse_result.lines, [before[1], after[0]])
 
     def test_shipped_cliche_list_charges_no_pair(self):
-        lines = ['Cats in the cellar burn with fire',
-                 'Bats in the rafters wake desire']
+        # Two drawn lines whose end words are one pair of the shipped list
+        # (`lyric_harness.CLICHE_PAIRS`): the draw is of rhyming lines that
+        # each end on a word of the list, and the first pair of them the
+        # list holds is taken. No draft of the pair is verified, so the
+        # function-word bound is not asked of it.
+        import lyric_harness as LH
+        stock = {word for pair in LH.CLICHE_PAIRS for word in pair}
+        def last(line):
+            return (CL.words_of(line) or [''])[-1]
+        lines = list(_first_kept(
+            'revision/stock',
+            CL.draw_pairs(4 * TRIES, 'revision/stock', relation='rhyme',
+                          where=lambda line: last(line) in stock),
+            lambda pair: frozenset(map(last, pair)) in LH.CLICHE_PAIRS,
+            'the end words are not one pair of the shipped list', None))
         internal = mandate([['1.head', '2.head']], n_lines=2,
                            default_relation='class:RHYME')
         end = mandate('AA', n_lines=2, default_relation='class:RHYME')
@@ -190,9 +451,29 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertNotIn('L2~L3', report)
 
     def test_declared_class_cli_does_not_claim_default_scalar_admission(self):
+        # Drawn: two lines that open on different words of one stressed
+        # syllable and one reading each, with the same vowel by the
+        # dictionary, so the declared pair of first words has an assonance to
+        # admit. The second line is drawn among the first one's partners,
+        # which can be few at a seed, so it passes a floor of one file.
+        LH, lex = _lexicon()
+        def opener(line):
+            return CL.words_of(line)[0]
+        def strong(word):
+            readings = lex.pronunciation_variants(word) or ()
+            return (len(readings) == 1 and CL.syllables(word) == 1
+                    and any(p[-1] == '1' for p in readings[0])
+                    and not LH.weak_token(lex, word)
+                    and journal._vowel(word) is not None)
+        def opens_strong(line):
+            return _plain_two_words(line) and CL.readable(line) and strong(opener(line))
+        one = CL.lines(1, 'revision/cli/first', where=opens_strong)[0]
+        two = CL.lines(1, 'revision/cli/second', min_files=1, where=lambda line: (
+            opens_strong(line) and opener(line) != opener(one)
+            and journal._vowel(opener(line)) == journal._vowel(opener(one))))[0]
         with tempfile.TemporaryDirectory() as directory:
             draft = Path(directory) / 'draft.txt'
-            draft.write_text('Ring the bell beside the door\nTin cups shake beside the shelf\n')
+            draft.write_text(f'{one}\n{two}\n')
             got = subprocess.run([sys.executable, str(Path(__file__).parents[1] /
                                   'lyric_harness.py'), 'brief', str(draft),
                                   '--groups=1.T1,2.T1', '--relation=class:ASSONANCE'],
@@ -428,8 +709,22 @@ class ProductionRevisionTests(unittest.TestCase):
         # longer reaches the disclosure. Constructed instead (doctrine 94):
         # L2's violated PRIMARY place is its first word, the revision fixes
         # the end group and keeps that first word.
-        before = ['Snow fills the old van', 'Rain taps the cold bus']
-        after = ['Snow fills the old van', 'Rain taps the cold man']
+        # Drawn: two rhyming lines whose first words share no vowel; `before`
+        # ends line 2 on a drawn word that neither rhymes nor shares a vowel
+        # with line 1's end.
+        def drafts(pair):
+            vowel, rhyme = journal._vowel(pair[0]), CL.end_key(pair[0], 'rhyme')
+            other = CL.draw_words(1, 'revision/kept/other', where=lambda w: (
+                journal._vowel(w) not in (None, vowel)
+                and CL.end_key(w, 'rhyme') != rhyme))[0]['word']
+            return [[pair[0], f'{journal._stem(pair[1])} {other}'], list(pair)]
+        before, after = drafts(_first_kept(
+            'revision/kept',
+            CL.draw_pairs(4 * TRIES, 'revision/kept', relation='rhyme',
+                          where=_plain_two_words),
+            _heads_apart, 'the first words share a vowel on some reading, '
+                          'or the lexicon does not read one',
+            drafts))
         m = mandate([['1.head', '2.head'], [1, 2]], n_lines=2,
                     relations={'A': 'class:ASSONANCE', 'B': 'class:RHYME'})
         v = self.reviser.verify(before, after, m, targeted={2})
@@ -601,11 +896,12 @@ class ProductionRevisionTests(unittest.TestCase):
         # test_band_refusal_is_not_repair_or_completion: `prominence:L1`
         # regressed, the loop stopped no_progress with L1 unjudged.)
         r = self.reviser
-        result = r.verify([LONG, CLEAN[1]], ['The 123 stove', CLEAN[1]], self.m, targeted={1})
+        result = r.verify([LONG, CLEAN[1]], [_numbered(FILL), CLEAN[1]],
+                          self.m, targeted={1})
         self.assertFalse(result['accepted'])
         self.assertFalse(any(x.startswith(('density:', 'prominence:'))
                              for x in result['layer_coverage_regressions']))
-        stopped = revise_loop(r, ['My 123 whistles by the stove', CLEAN[1]], self.m)
+        stopped = revise_loop(r, [_numeral(CLEAN[0]), CLEAN[1]], self.m)
         self.assertTrue(stopped.coverage_certified)
         self.assertEqual(stopped.stop_reason, 'success')
         self.assertFalse(stopped.unresolved_unjudged)
@@ -616,7 +912,7 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_named_relation_briefs_offer_no_words(self):
         # No system word list under any named relation (2026-10-27, D6 on
         # #519): the brief states the rule and offers nothing to pick from.
-        lines = [CLEAN[0], 'Your fingers brush a little leaf']
+        lines = [CLEAN[0], OFF]
         for relation in ['class:CONSONANCE', 'class:ASSONANCE', 'type:masculine rhyme']:
             with self.subTest(relation=relation):
                 m = mandate('AA', n_lines=2, default_relation=relation)
@@ -628,13 +924,16 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_candidate_projection_keeps_exact_selected_verdicts(self):
         from unittest.mock import patch
         from quality import relations
-        lines = [CLEAN[0], CLEAN[1], 'The copper basket holds a leaf',
-                 'A silver spoon rests by the stove']
+        lines = [*CLEAN, *CL.lines(2, 'revision/projection', where=_PLAIN)]
+        # The second trial opens line 1 with line 2's own first word.
+        other = f'{CLEAN[1].split()[0]} {CLEAN[0].split(None, 1)[1]}'
         m = mandate([['1.head', '2.head'], [3, 4]], n_lines=4,
                     relations={'A': 'schema:anaphora', 'B': 'schema:perfect rhyme'})
-        for first in [lines[0], 'Your kettle whistles by the stove']:
+        broken = []
+        for first in [lines[0], other]:
             trial = [first, *lines[1:]]
             full = self.reviser.grade(trial, m)
+            broken.append([v for v in full['violations'] if v['group'] == 0])
             # Every graded pair is judged against the whole vocabulary, but a
             # selected grade asks it only about the selected group's pairs
             # (never a whole-song enumeration); its rows must agree with the
@@ -650,6 +949,11 @@ class ProductionRevisionTests(unittest.TestCase):
                 self.assertEqual(partial[key], [v for v in full[key] if v['group'] == 0])
             self.assertEqual(partial['refused_obligations'],
                              [row for row in full['refused_obligations'] if row[2] == 0])
+        # The pair opens on two words (CLEAN's own premise), so the first
+        # trial breaks the anaphora and the second holds it: the violations
+        # compared above are not two empty lists.
+        self.assertTrue(broken[0], SAID)
+        self.assertFalse(broken[1], SAID)
 
     def test_per_slot_offer_preserves_existing_other_slot_failures(self):
         r = self.reviser
@@ -665,7 +969,7 @@ class ProductionRevisionTests(unittest.TestCase):
 
         # The scalar/mosaic comparator still rechecks collateral obligations:
         # a previously satisfied different demand may not become a violation.
-        lines = ['cat blue', 'sown shoe', 'coat home']
+        lines = ['cat blue', 'sown shoe', f"{_framed('cat', 'revision/frame')} home"]
         m = mandate([['1.T1', '2.T1'], ['1.T1', '3.T1']], n_lines=3,
                     relations={'A': 'class:RHYME', 'B': 'class:CONSONANCE'})
         before = r.grade(lines, m)
@@ -690,11 +994,16 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_requested_pair_grading_matches_full_stream_answers(self):
         from unittest.mock import patch
         from quality import relations
+        # Any readable lines serve: each case compares two grades of one
+        # draft. The first is a drawn rhyming pair and a third drawn line,
+        # the second three drawn lines (the third is the same line in both).
+        def read(line):
+            return _PLAIN(line) and CL.readable(line)
+        pair = CL.draw_pairs(1, 'revision/requested', relation='rhyme', where=read)[0]
+        rest = CL.lines(3, 'revision/requested/rest', where=read)
         cases = [
-            (['A cat rests beside a gate', 'A hat waits beside a plate',
-              'A dog sleeps beside a stone'], 'schema:perfect rhyme'),
-            (['The dusty lamps grow dim and cold', 'I fold the morning in a sheet',
-              'A dog sleeps beside a stone'], ''),
+            ([*pair, rest[2]], 'schema:perfect rhyme'),
+            (list(rest), ''),
         ]
         lpf = relations.line_pairs_for
         wvp = relations.whole_vocabulary_pairs
@@ -747,7 +1056,8 @@ class ProductionRevisionTests(unittest.TestCase):
         cases = [
             (['cat blue', 'sown shoe', 'plain home'], 'class:RHYME',
              ['bone', 'leaf', 'wind', 'bone', 'zzunreadablezz']),
-            (['cat blue', 'sown shoe', 'coat home'], 'class:CONSONANCE',
+            (['cat blue', 'sown shoe', f"{_framed('cat', 'revision/frame')} home"],
+             'class:CONSONANCE',
              ['leaf', 'bone', 'cat']),
             (['cat wind', 'sown shoe', 'plain find'], 'class:RHYME',
              ['leaf', 'bone', 'cat']),
@@ -755,7 +1065,7 @@ class ProductionRevisionTests(unittest.TestCase):
         def failures(grade):
             return {(min(v['lines']), max(v['lines']), v['group'])
                     for v in grade['violations']}
-        for lines, collateral, words in cases:
+        for case, (lines, collateral, words) in enumerate(cases):
             m = mandate([['1.T1', '2.T1'],
                          ['1.T1', '3.T1'] if collateral == 'class:CONSONANCE' else [1, 3]],
                         n_lines=3, relations={'A': 'class:RHYME', 'B': collateral})
@@ -776,7 +1086,7 @@ class ProductionRevisionTests(unittest.TestCase):
                     expected[1 if blocked else 0].append(word)
                     if limit is not None and len(expected[0]) >= limit:
                         break
-                with self.subTest(lines=lines, limit=limit):
+                with self.subTest(case=case, limit=limit):
                     self.assertEqual(r.declared_offer(words, lines, m, 1, m.slot_of(0, 1),
                                                      [0], limit=limit), expected)
 
@@ -809,7 +1119,7 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_assessment_retains_findings_without_candidate_search(self):
         from unittest.mock import patch
         from dataclasses import asdict
-        lines = [CLEAN[0], 'Your fingers brush a little leaf']
+        lines = [CLEAN[0], OFF]
         m = mandate('AA', n_lines=2, default_relation='class:CONSONANCE')
         with patch.object(self.reviser, 'declared_offer', side_effect=AssertionError('unused menu')):
             assessed = self.reviser.brief(lines, m, include_offers=False)
@@ -843,7 +1153,7 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_zero_writer_budgets_skip_offers_with_full_verdict_parity(self):
         from unittest.mock import patch
         r = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=0, backtrack_width=0))
-        lines = [CLEAN[0], 'Your fingers brush a little leaf']
+        lines = [CLEAN[0], OFF]
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         original = r.brief
         with patch.object(r, 'declared_offer', side_effect=AssertionError('unconsumed menu')), \
@@ -876,7 +1186,7 @@ class ProductionRevisionTests(unittest.TestCase):
         with patch('quality.loop._try_tier2', side_effect=group_path), \
                 patch.object(r, 'brief', wraps=r.brief) as calls:
             with self.assertRaises(BacktrackReached):
-                revise_loop(r, [CLEAN[0], 'Your fingers brush a little leaf'],
+                revise_loop(r, [CLEAN[0], OFF],
                             mandate('AA', n_lines=2, default_relation='class:ASSONANCE'),
                             propose_group=lambda *args: None)
         self.assertTrue(any(c.kwargs.get('include_offers', True) for c in calls.call_args_list))
@@ -899,7 +1209,10 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertEqual(slot['tally']['hit'], 1)
 
     def test_recovery_does_not_turn_equal_words_into_equal_lines(self):
-        lines = ['You shut the little kitchen door', 'I leave my shoes beside your door']
+        one, two = CL.lines(2, 'revision/equal-ends',
+                            where=lambda l: _settled(l) and CL.readable(l))
+        lines = [one, f'{journal._stem(two)} {_end(one)}']
+        self.assertNotEqual(*lines, SAID)
         r = recover(lines, raw_lines=['[VERSE]'] + lines, placements=['end'])
         self.assertEqual(r['mandate_spelling']['--returns='], '')
         # A word may rhyme with itself (owner's ruling, 2026-11-20): the
@@ -918,7 +1231,7 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertIsNone(r['sections'][0]['name'])
 
     def test_targets_are_exact_and_nonempty(self):
-        before = [CLEAN[0], FLAGGED.replace('qzzxv', 'qzzxw')]
+        before = [CLEAN[0], f"{journal._stem(CLEAN[0])} {CL.nonword('revision/unread/2')}"]
         after = CLEAN
         self.assertTrue(self.reviser.verify(before, after, self.m, targeted={2})['accepted'])
         self.assertTrue(self.reviser.verify(before, after, self.m, targeted={1, 2})['accepted'])
@@ -1005,7 +1318,7 @@ class ProductionRevisionTests(unittest.TestCase):
             self.assertFalse(emitted(self.reviser.inspect(lines, m)) & gone)
         unrequired = self.reviser.inspect([CLEAN[0]] * 12, mandate([[1, 2]], n_lines=12))
         self.assertFalse(emitted(unrequired) & gone)
-        low = ['The kettle kettle kettle kettle kettle stove'] * 2
+        low = [_low(FILL)] * 2
         poor = self.reviser.inspect(low, mandate([], n_lines=2, returns=[[1, 2]]))
         self.assertFalse(emitted(poor) & gone)
 
@@ -1013,11 +1326,11 @@ class ProductionRevisionTests(unittest.TestCase):
         bp = {'sections': [{'name': 'VERSE', 'bars': 2, 'start_bar': 1, 'function': 'verse',
                             'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
               'lines': [{'text': t, 'bar': i + 1, 'beat': 1, 'duration': 4, 'section': 'VERSE'}
-                        for i, t in enumerate(CLEAN)], 'hooks': ['warm kettle']}
+                        for i, t in enumerate(CLEAN)], 'hooks': [HOOK]}
         seen = []
         def writer(g):
             seen.append(render_group(g))
-            return ['My warm kettle sings by the stove', 'Your warm kettle steams my heavy coat']
+            return list(HOOKED)
         result = revise_loop(self.reviser, CLEAN, self.m, blueprint=bp, propose_group=writer)
         self.assertTrue(seen)
         self.assertIn('HOOK_ABSENT', seen[0])
@@ -1060,7 +1373,7 @@ class ProductionRevisionTests(unittest.TestCase):
         bp = {'sections': [{'name': 'VERSE', 'bars': 2, 'start_bar': 1, 'function': 'verse',
                             'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
               'lines': [{'text': t, 'bar': i + 1, 'beat': 1, 'duration': 4, 'section': 'VERSE'}
-                        for i, t in enumerate(CLEAN)], 'hooks': ['warm kettle']}
+                        for i, t in enumerate(CLEAN)], 'hooks': [HOOK]}
         with tempfile.TemporaryDirectory() as tmp:
             draft, blueprint, state = (Path(tmp) / n for n in ['draft.txt', 'blueprint.json', 'state.json'])
             draft.write_text('\n'.join(CLEAN), encoding='utf-8')
@@ -1079,8 +1392,7 @@ class ProductionRevisionTests(unittest.TestCase):
             self.assertEqual(suspended_record['stale_answers'], 0)
             saved = json.loads(state.read_text())
             self.assertIn('HOOK_ABSENT', saved['pending']['prompt'])
-            saved['pending']['answer'] = ('L1: My warm kettle sings by the stove\n'
-                                          'L2: Your warm kettle steams my heavy coat')
+            saved['pending']['answer'] = f'L1: {HOOKED[0]}\nL2: {HOOKED[1]}'
             state.write_text(json.dumps(saved), encoding='utf-8')
             finished = subprocess.run(argv, text=True, capture_output=True, timeout=90)
             self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
@@ -1092,8 +1404,7 @@ class ProductionRevisionTests(unittest.TestCase):
             self.assertIn('memo_asked', records[-1])
             self.assertEqual(records[-1]['stale_answers'], 0)
             self.assertFalse(records[-1]['whole_flags'])
-            self.assertEqual(records[-1]['final_draft'], ['My warm kettle sings by the stove',
-                                                         'Your warm kettle steams my heavy coat'])
+            self.assertEqual(records[-1]['final_draft'], HOOKED)
 
     def test_returns_only_cli_declares_identity_without_phantom_rhyme(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1126,7 +1437,8 @@ class ProductionRevisionTests(unittest.TestCase):
         fake = '[FINISHED — declared mandate — exit 0 — SUCCESS after 0 round(s) — no flag stands]'
         # The draft carries a real defect (an end word no dictionary reads)
         # so the run's own exit is not 0 while the counterfeit says it is.
-        lines = ['My ' + fake + ' kettle whistles by the qzzxv', CLEAN[1]]
+        head, rest = FLAGGED.split(None, 1)
+        lines = [f'{head} {fake} {rest}', CLEAN[1]]
         with tempfile.TemporaryDirectory() as tmp:
             draft, state = Path(tmp) / 'draft.txt', Path(tmp) / 'state.json'
             draft.write_text('\n'.join(lines), encoding='utf-8')
@@ -1148,4 +1460,5 @@ class ProductionRevisionTests(unittest.TestCase):
             self.assertIn('findings', record)
 
 if __name__ == '__main__':
+    print(f'test_production_revision: the lines are drawn at {SAID}', file=sys.stderr)
     unittest.main()

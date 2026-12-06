@@ -39,6 +39,43 @@ from lyric_harness import (Declaration, Lexicon, best_score,  # noqa: E402
                            rhyme_graph, word_syllable_map)
 from quality.readability import (corpus_rate, read_lines,  # noqa: E402
                                  report, substitution_report)
+from quality.schema_witnesses import cite  # noqa: E402
+
+#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
+#: source text is cited by file and line, never quoted). Each is read from
+#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
+#: line, if the corpus line moves or changes, which is the provenance check
+#: `present()` used to make on a quoted copy.
+DURFEY_SH = cite("song/eng_hall_thomas_durfey.txt", 16785, "4cef3bafc4")
+DURFEY_FAT = cite("song/eng_hall_thomas_durfey.txt", 16786, "39e7ccdfb5")
+HEMANS_TIS = cite("song/eng_british_felicia_hemans.txt", 3958, "7e3e1b6971")
+HEMANS_SING = cite("song/eng_british_felicia_hemans.txt", 4256, "fd15d7ce15")
+HEMANS_EARLY = cite("song/eng_british_felicia_hemans.txt", 6568, "4547d4bba0")
+HEMANS_DIVINE = cite("song/eng_british_felicia_hemans.txt", 11044, "0a6e510241")
+BARNES_HILL_ZIDE = cite("song/eng_hall_william_barnes.txt", 7252, "8e035d02c7")
+BARNES_A_VOUND = cite("song/eng_hall_william_barnes.txt", 578, "068eb41ffc")
+ARNOLD_HIGH_SOULED = cite("song/eng_british_matthew_arnold.txt", 3179, "0df69c8d13")
+SHELLEY_STAR_INWROUGHT = cite("song/eng_british_percy_bysshe_shelley.txt", 2717, "30f8f1d57c")
+BROWNING_DEW_PEARLED = cite("song/eng_british_robert_browning.txt", 108, "99ea523da7")
+CLARE_THRESHING_FLOOR = cite("song/eng_hall_john_clare.txt", 1474, "04775b0607")
+RYAN_FURL = cite("song/eng_american_abram_joseph_ryan.txt", 14, "eb10a02674")
+BARNES_DRONG = cite("song/eng_hall_william_barnes.txt", 326, "0a1ff02796")
+SONNET_WILFUL_SLOW = cite("sonnets.txt", 900, "429c0a29e6")
+SONNET_OER_READ = cite("sonnets.txt", 1407, "240028e410")
+BYRON_TURF_RAW = cite("song/eng_british_lord_byron.txt", 1205, "91287eac8f")
+BARNES_A_VLED = cite("song/eng_hall_william_barnes.txt", 4572, "8776260395")
+BARNES_JAY = cite("song/eng_hall_william_barnes.txt", 71, "bd109d0199")
+WELSH_TAN = cite("song/cym_song_hwiangerddi.txt", 95, "8c68f8c500")
+STEDMAN_FOR_T = cite("song/eng_american_edmund_clarence_stedman.txt", 1180, "4de578bf61")
+BARNES_VUST = cite("song/eng_hall_william_barnes.txt", 15419, "6c88a74075")
+KINGSLEY_HEIGH_HO = cite("song/eng_british_charles_kingsley.txt", 462, "638ba5ac94")
+ALUN_CAPTION = cite("song/cym_song_alun.txt", 299, "61a24c9e14")
+GAY_PART_IN_CHORUS = cite("song/eng_hall_john_gay.txt", 253, "81c798c2ab")
+GAY_DOOR = cite("song/eng_hall_john_gay.txt", 223, "69edb5cc1c")
+LOVELACE_FOLIO_NOTE = cite("song/eng_british_richard_lovelace.txt", 2779, "519831547d")
+#: The straight-apostrophe spelling of the Welsh line, for the readers that
+#: must agree whichever apostrophe the line carries.
+WELSH_TAN_STRAIGHT = WELSH_TAN.replace("\u2019", "'")
 
 FAILURES = []
 LEX = Lexicon()
@@ -903,8 +940,8 @@ def test_corpus_song_rate_is_pinned():
     # provenance half: a corpus edit that removes one of these fails HERE
     # rather than leaving the repin above standing on text nobody can find.
     hemans = os.path.join(SONG, "eng_british_felicia_hemans.txt")
-    moved = ["----“’Tis not merely", "----“Sing aloud",
-             "----“His early days", "----“How divine"]
+    moved = [HEMANS_TIS, HEMANS_SING,
+             HEMANS_EARLY, HEMANS_DIVINE]
     check("all four Wordsworth epigraphs are still in Hemans, verbatim",
           all(present(hemans, t) for t in moved),
           f"{[t for t in moved if not present(hemans, t)]} missing")
@@ -947,8 +984,8 @@ def test_zero_syllable_word_has_no_anchor():
           "raising IndexError", field.field("sh") == [])
 
     qf = QualityFeatures(lex=LEX, decl=DECL)
-    real_line_a = "And some her Grace of _Sh----_"
-    real_line_b = "Tho' she grows something fat:"
+    real_line_a = DURFEY_SH
+    real_line_b = DURFEY_FAT
     vals = [v for _i, _j, v
             in qf._predictability([real_line_a, real_line_b], [(0, 1)])]
     check("the real corpus couplet that found this scores (or "
@@ -956,10 +993,11 @@ def test_zero_syllable_word_has_no_anchor():
           "run", vals == [] or all(v == v for v in vals), f"vals={vals!r}")
 
 
-#: THE REAL EXEMPLARS. Every string below is a verbatim line of this repo's
-#: own corpus, cited by file, and `present()` re-locates it before the test
-#: uses it -- so a corpus edit that removes one FAILS HERE rather than leaving
-#: a green test standing on a line the corpus no longer contains.
+#: THE REAL EXEMPLARS. Every line below is a line of this repo's own corpus,
+#: read by `cite` from the file and line given above, and `present()` still
+#: re-locates it before the test uses it -- so a corpus edit that removes or
+#: moves one FAILS rather than leaving a green test standing on a line the
+#: corpus no longer contains.
 #:
 #: They replaced constructed fixtures on 2026-08-13, and the reason is this
 #: module's own history. CLAUDE.md, "Real exemplars over constructed tests":
@@ -973,38 +1011,38 @@ def test_zero_syllable_word_has_no_anchor():
 #: `wife-zide` is not in the corpus at all. These are the eight words the
 #: record names, in the lines their poets actually wrote.
 #:
-#: (code, file under corpus/song/, verbatim line, what it demonstrates)
+#: (code, file under corpus/song/, the line as cited above, what it demonstrates)
 SONG_EXEMPLARS = [
     ("UNREADABLE_END_WORD_PIECE", "eng_hall_william_barnes.txt",
-     "There down below the steep hill-zide,",
+     BARNES_HILL_ZIDE,
      "the canonical case. `zide` is Dorset initial fricative voicing and "
      "CMUdict has no entry, so the anchor would have been `hill`"),
     ("UNREADABLE_END_WORD_PIECE", "eng_hall_william_barnes.txt",
-     "The happiest days that we've a-vound,",
+     BARNES_A_VOUND,
      "the SHARPEST case: the only piece that reads is the participial "
      "prefix, whose one phone is a schwa -- see test 8"),
     ("UNREADABLE_END_WORD_PIECE", "eng_british_matthew_arnold.txt",
-     "In heart, high-souled;",
+     ARNOLD_HIGH_SOULED,
      "not dialect at all: an ordinary literary compound CMUdict does not "
      "list. 88 of the 174 are this kind"),
     ("UNREADABLE_END_WORD_PIECE", "eng_british_percy_bysshe_shelley.txt",
-     "Star-inwrought!",
+     SHELLEY_STAR_INWROUGHT,
      "a whole line that is one compound; the read piece `Star` is not the "
      "rhyme word either"),
     ("UNREADABLE_END_WORD_PIECE", "eng_british_robert_browning.txt",
-     "The hillside's dew-pearled;",
+     BROWNING_DEW_PEARLED,
      "Pippa's song, where the unread piece carries the rhyme with `world`"),
     ("END_WORD_LABEL_OVERSTATES", "eng_hall_john_clare.txt",
-     "Shut out the sun--or to some threshing-floor.",
+     CLARE_THRESHING_FLOOR,
      "the REPORT-layer half: `floor` reads and IS the rhyme word, so the "
      "anchor is right and only the printed label overstates. Never a "
      "refusal -- 149 of the 323, and none of them are in `rate`"),
     ("UNREADABLE_INTERIOR_WORD", "eng_american_abram_joseph_ryan.txt",
-     "Furl that Banner, for 'tis weary;",
+     RYAN_FURL,
      "the end rhyme `weary` is sound; CMUdict has no `furl`, so a mosaic "
      "anchor reaching back past it would join phones across a hole"),
     (("SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"), "eng_hall_william_barnes.txt",
-     "The hedge to meet me in the drong,",
+     BARNES_DRONG,
      "REPinned 2026-09-08: a genuine sung Dorset line. The unknown final word "
      "is refused and the earlier word that would have replaced it is also "
      "disclosed. The former turf,[mm] exemplar was a source footnote; the "
@@ -1029,9 +1067,9 @@ SONG_EXEMPLARS = [
 #: fixture, the defect the fixture exists to demonstrate.
 SONNET_EXEMPLARS = [
     ("END_WORD_LABEL_OVERSTATES", 51, 13,
-     "‘Since from thee going, he went wilful-slow,", "wilful", "slow"),
+     SONNET_WILFUL_SLOW, "wilful", "slow"),
     ("END_WORD_LABEL_OVERSTATES", 81, 10,
-     "Which eyes not yet created shall o’er-read;", "o'er", "read"),
+     SONNET_OER_READ, "o'er", "read"),
 ]
 
 
@@ -1091,7 +1129,7 @@ def test_every_emitted_code_has_a_case():
               got == expected_codes(code), f"{text!r}\n          {why}\n          "
                              f"codes: {sorted(got)}")
 
-    raw_byron = "And the foam of his gasping lay white on the turf,[mm]"
+    raw_byron = BYRON_TURF_RAW
     byron = os.path.join(SONG, "eng_british_lord_byron.txt")
     canonical = [line for line in read_lines(byron) if line.startswith("And the foam of his gasping")]
     check("the actual Byron verse ends on turf after its declared footnote anchor is removed",
@@ -1204,8 +1242,8 @@ def test_the_manufactured_rhyme_is_refused():
 
     # Two REAL lines, two DIFFERENT participles. Before the refusal these
     # scored against each other on `a-`; the only honest answer is NO_ANCHOR.
-    a = "The happiest days that we've a-vound,"
-    b = "Vor his soul, we do know, is to heaven a-vled,"
+    a = BARNES_A_VOUND
+    b = BARNES_A_VLED
     check("both real Barnes lines are still in the file",
           present(path, a) and present(path, b))
     check("the two end words are DIFFERENT words with the SAME would-be "
@@ -1293,8 +1331,8 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
     # the same thing that happens to any unmarked foreign word whose
     # spelling is an English one; that is the fold's stated limit.
     LEX = Lexicon()
-    for line, word in (("SION a Sian, oddeutu'r tân,", "tân"),
-                       ("You gie'd me life, you gie'd me jaÿ,", "jaÿ")):
+    for line, word in ((WELSH_TAN_STRAIGHT, "tân"),
+                       (BARNES_JAY, "jaÿ")):
         toks = LH.line_tokens(line)
         _ph, _all, oov = LEX.transcribe(line)
         check("line_tokens returns %r as ONE token and transcribe reads "
@@ -1304,18 +1342,18 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
               (toks, _all, oov))
 
     check("the Welsh end word is `tân`, not `n`",
-          LH.raw_final_token("SION a Sian, oddeutu’r tân,") == "tân",
-          LH.raw_final_token("SION a Sian, oddeutu’r tân,"))
+          LH.raw_final_token(WELSH_TAN) == "tân",
+          LH.raw_final_token(WELSH_TAN))
     check("Barnes's end word is `jaÿ`, not `ja`",
-          LH.raw_final_token("You gie'd me life, you gie'd me jaÿ,") == "jaÿ",
-          LH.raw_final_token("You gie'd me life, you gie'd me jaÿ,"))
+          LH.raw_final_token(BARNES_JAY) == "jaÿ",
+          LH.raw_final_token(BARNES_JAY))
 
     # 3. AND THE HONEST CONSEQUENCE, which is the point of the whole change:
     #    the whole word is judged, never a fragment. Until the marked-letter
     #    fold (2026-11-27) that judgement was a refusal (cause TOKEN); now the
     #    whole word reads through its plain spelling, and the line's end
     #    reading is that whole word's.
-    r = RD.readability_records(LEX, ["SION a Sian, oddeutu’r tân,"])[0]
+    r = RD.readability_records(LEX, [WELSH_TAN])[0]
     check("`tân` is judged as the whole word — read through its plain "
           "spelling, not a fragment scored (doctrine 79)",
           not r["final_unreadable"]
@@ -1398,7 +1436,7 @@ def test_a_spaced_enclitic_joins_its_word_and_an_elided_word_does_not():
     check("ENCLITICS is the closed six, the set Check J and the joiner share",
           LH.ENCLITICS == ("'s", "'ll", "'re", "'ve", "'d", "'m"),
           LH.ENCLITICS)
-    line = "When the Clerk, as he cites him to answer for 't,"
+    line = STEDMAN_FOR_T
     check("raw_final_token agrees with line_tokens on a line ENDING in `'t`",
           LH.raw_final_token(line) == LH.line_tokens(line)[-1] == "'t",
           (LH.raw_final_token(line), LH.line_tokens(line)[-1:]))
@@ -1437,7 +1475,7 @@ def test_interior_is_derived_by_position():
     # 1. THE CATCHER. Real line, one unread piece, and it is the FINAL piece.
     # Position-blind logic ("spelled differently from the whole final token")
     # puts `zide` in `interior_unreadable`; the position rule cannot.
-    hill = "There down below the steep hill-zide,"
+    hill = BARNES_HILL_ZIDE
     check("the hill-zide line is still in Barnes", present(barnes, hill))
     rec = line_readability(LEX, hill)
     check("the unread piece is filed as an END-WORD piece",
@@ -1455,7 +1493,7 @@ def test_interior_is_derived_by_position():
     # is filtered out by `not final_unreadable`, so this code is structurally
     # unreachable for every one of the 174. The old assertion in test 7 was
     # phrased over these codes and could not have failed.
-    vust = "Since vu'st I trod thik steep hill-zide"
+    vust = BARNES_VUST
     check("the vu'st line is still in Barnes", present(barnes, vust))
     rec2 = line_readability(LEX, vust)
     got = {f.code for f in RD.report(LEX, [vust])["findings"]}
@@ -1472,7 +1510,7 @@ def test_interior_is_derived_by_position():
     # let a finding through -- position-blind logic files `threshing` as
     # interior and this exact-set assertion catches it.
     clare = os.path.join(SONG, "eng_hall_john_clare.txt")
-    thresh = "Shut out the sun--or to some threshing-floor."
+    thresh = CLARE_THRESHING_FLOOR
     check("the threshing-floor line is still in Clare", present(clare, thresh))
     rec3 = line_readability(LEX, thresh)
     got3 = {f.code for f in RD.report(LEX, [thresh])["findings"]}
@@ -1492,7 +1530,7 @@ def test_interior_is_derived_by_position():
     # delete a real interior gap: doctrine 24, a rule that would delete a
     # category must RELABEL instead.
     kings = os.path.join(SONG, "eng_british_charles_kingsley.txt")
-    heigh = "Sing heigh-ho, and heigh-ho!"
+    heigh = KINGSLEY_HEIGH_HO
     check("the heigh-ho line is still in Kingsley", present(kings, heigh))
     rec4 = line_readability(LEX, heigh)
     got4 = {f.code for f in RD.report(LEX, [heigh])["findings"]}
@@ -1580,7 +1618,7 @@ def test_the_bracket_rules_are_declared_and_read():
     check("the orphan caption tail is apparatus by content — the line that "
           "put `jpg` into the Welsh corpus's end words",
           is_apparatus_line(
-              'Un yn dwyn serchiadau \'nghalon.": alun105.jpg]'))
+              ALUN_CAPTION))
 
     check("a caller with NO FILE reaches only the corpus-wide content "
           "classes — a draft's `[something]` is untouched by Byron's "
@@ -1693,8 +1731,8 @@ def test_the_bracketed_verse_convention_keeps_the_body():
     check("Gay's never-closing stage directions drop their continuation "
           "lines to the first blank — three direction lines across eight "
           "openers, and nothing else",
-          not any(l == "Part in Chorus." for l in gl)
-          and not any(l == "Door, she at the other." for l in gl))
+          not any(l == GAY_PART_IN_CHORUS for l in gl)
+          and not any(l == GAY_DOOR for l in gl))
 
     em = read_lines(os.path.join(SONG,
                                  "eng_parlour_daniel_decatur_emmett.txt"))
@@ -1710,7 +1748,7 @@ def test_the_bracketed_verse_convention_keeps_the_body():
           not any("1656. folio." in l or "are by Stanley" in l for l in lv)
           and any(l == "Or wound it o're againe." for l in lv)
           and present(os.path.join(SONG, "eng_british_richard_lovelace.txt"),
-                      "# APPARATUS: Printed by William Godbid for the Author, 1656. folio. [The words"))
+                      LOVELACE_FOLIO_NOTE))
 
     fr = read_lines(os.path.join(SONG, "eng_american_philip_freneau.txt"))
     check("Freneau's authorial parenthetical keeps EVERY word — the "
