@@ -1351,11 +1351,14 @@ def test_kills_keep_the_run():
 if __name__ == "__main__":
     # Dealt and timed through `quality/shard.py`, the one idiom (M-244):
     # TEST_LOOP_REDESIGN_SHARD=k/n runs the sections whose index is k-1 mod n.
+    # In run 47556922569, the through-the-verb replay took 488s and the
+    # batch answer section took 79s on the same shard. Put the batch answer
+    # on the lighter fourth shard and keep the short escalation on the second.
     from quality.shard import run_sections
     _SECTIONS = (test_verify_reads_no_offer,
-                 test_every_batch_answer_has_a_standing,
-                 test_group_questions_offer_words,
                  test_escalation_asks_without_the_one_move_menu,
+                 test_group_questions_offer_words,
+                 test_every_batch_answer_has_a_standing,
                  test_resume_equals_replay,
                  test_resume_through_the_verb,
                  test_safe_point_stops,
