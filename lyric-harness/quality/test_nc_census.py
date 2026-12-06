@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
+from quality import corpus_lines as CL                        # noqa: E402
 from quality import fit as FIT                                # noqa: E402
 from quality import grid as GR                                # noqa: E402
 from quality import schemes as SC                             # noqa: E402
@@ -58,16 +59,71 @@ NC = ("MANDATE_SCOPE_DECLARED", "RETURN_OUT_OF_RANGE", "COLLISION_UNDECLARED",
 SEVEN = Cycle(pulses=7, unit=8, groups=(3, 2, 2))
 SOURCE = "NC CENSUS — a setting decided in this file, not a measurement"
 
-#: Six lines. The mandate below groups only 1-4 and scopes to 1-4, so L5/L6
-#: are outside the mandate's own scope and a collision touching one of them is
-#: UNDECLARED rather than a violation. Both of those are conditions no
-#: song-writing CLI run produces, which is why the two codes are `NC`.
-SIX = ["the kitchen light is burning at half past four",
-       "and nobody came back to climb the stairs",
-       "i counted every window on the floor",
-       "she left the coffee cooling on the chairs",
-       "i heard him turn the handle of the door",
-       "the morning came and rearranged the squares"]
+
+
+def _passed(what, why):
+    print(f"passed over (draw seed {CL.seed()}): {what!r}: {why}")
+
+
+def _six():
+    """-> six drawn lines, set A B A B A B: lines 1, 3, 5 rhyme on one end
+    key and lines 2, 4, 6 on another, by the pronouncing dictionary
+    (`CL.end_key`), and no two of a three end on the same word.
+
+    THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+    The mandate below groups only 1-4 and scopes to 1-4, so L5/L6 are
+    outside the mandate's own scope and a collision touching one of them is
+    UNDECLARED rather than a violation. Both of those are conditions no
+    song-writing CLI run produces, which is why the two codes are `NC`.
+    L5 rhymes with the group of L1 and L3, and L6 with that of L2 and L4,
+    as the typed six did. Drawn rhyme pairs of plain lines of 6 to 10 words
+    are read in order, and a three is the first three lines on one end key
+    with three different last words; each line passed over is printed."""
+    threes, held = [], {}
+    for pair in CL.draw_pairs(120, "nc-census/six", "rhyme",
+                              where=CL.filter_from("6-10", plain=True)):
+        key = CL.end_key(pair[0], "rhyme")
+        if any(key == k for k, _ in threes):
+            _passed(pair, "its end key already has its three lines")
+            continue
+        got = held.setdefault(key, [])
+        for line in pair:
+            if len(got) == 3:
+                _passed(line, "its end key already has its three lines")
+            elif CL.words_of(line)[-1] in {CL.words_of(g)[-1] for g in got}:
+                _passed(line, "its last word already ends a line of its three")
+            else:
+                got.append(line)
+        if len(got) == 3:
+            threes.append((key, got))
+            if len(threes) == 2:
+                (_, a), (_, b) = threes
+                return [a[0], b[0], a[1], b[1], a[2], b[2]]
+    raise SystemExit(f"draw seed {CL.seed()}: 120 drawn rhyme pairs hold no "
+                     f"two end keys with three lines each")
+
+
+def _four_units():
+    """-> a drawn plain line the fit's reader reads as exactly four units,
+    the second or the third of them prominent: under the 7/8 setting below
+    (heads at pulses 0, 3 and 5, one unit to a pulse) that unit is off a
+    head. Chosen by the reader the fit reads with (`FIT.read_line`), never
+    by the grid check; each line passed over is printed."""
+    for line in CL.lines(40, "nc-census/four-units",
+                         CL.filter_from(syllable_span="4-4", plain=True)):
+        units = FIT.read_line(line).units
+        if len(units) != 4:
+            _passed(line, f"the reader reads {len(units)} units, not four")
+        elif not (units[1].prominent or units[2].prominent):
+            _passed(line, "neither its second nor its third unit is prominent")
+        else:
+            return line
+    raise SystemExit(f"draw seed {CL.seed()}: none of 40 drawn four-syllable "
+                     f"lines has a prominent second or third unit")
+
+
+SIX = _six()
+FOUR_UNITS = _four_units()
 
 fired = {}
 
@@ -145,7 +201,7 @@ def test_the_meter_layer_and_live_tempo_refusal():
     # BEATGRID_INCOMPLETE -- a grid that answers for some units and not all.
     partial = BeatGrid(cycle=SEVEN, positions={(0, 0): F(0)},
                        derived_from="notation", source=SOURCE)
-    h = fit_line("So say the road", place, beatgrid=partial, line_index=0)
+    h = fit_line(FOUR_UNITS, place, beatgrid=partial, line_index=0)
     check("BEATGRID_INCOMPLETE fires on a grid that holds SOME of the line — "
           "it answers for what it has and refuses the rest",
           "BEATGRID_INCOMPLETE" in _rcodes(h), sorted(_rcodes(h)))
@@ -158,7 +214,7 @@ def test_the_meter_layer_and_live_tempo_refusal():
                     positions={(0, 0): F(0), (0, 1): F(1),
                                (0, 2): F(2), (0, 3): F(3)},
                     derived_from="notation", source=SOURCE)
-    off = fit_line("So say the road", place, beatgrid=full, line_index=0)
+    off = fit_line(FOUR_UNITS, place, beatgrid=full, line_index=0)
     off_codes = {x.code for x in off.findings}
     check("PROMINENCE_OFF_HEAD fires under a COMPLETE grid that lands a "
           "prominent unit off a group head",

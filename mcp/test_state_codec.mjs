@@ -14,13 +14,24 @@ import {
 import { continuationSemanticIdentity } from './state_codec.js';
 import { jsonBytes, STATE_WIRE_BYTES } from './payload_limits.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
+import { drawBatch } from './corpus_lines.mjs';
 
+// The journal's lines are drawn by seed from the song collection (the owner's
+// rule, 1 Dec 2026: no typed writing in tests). One input line holds a
+// character outside ASCII, so the codec is shown to keep such text exactly.
+const DRAWN = drawBatch({
+  lines: { n: 2, tag: 'state-codec/lines', words: '2-8' },
+  wide: { n: 150, tag: 'state-codec/non-ascii', words: '2-8' },
+});
+const [KEPT, ANSWER] = DRAWN.lines.lines.map((d) => d.line);
+const NON_ASCII = DRAWN.wide.lines.map((d) => d.line).find((line) => /\P{ASCII}/u.test(line));
+assert.ok(NON_ASCII, `a drawn line outside ASCII (seed ${DRAWN.wide.seed})`);
 const checkpoint = {
   version: 1,
-  input_draft: ['I hold your hand', '我爱你'],
-  accepted_lines: ['I hold your hand', 'I love you'],
-  proposals: [{ kind: 'propose', question_sha256: 'a'.repeat(64), answer: 'I love you' }],
-  answered: { propose: [{ line: 2, text: 'I love you' }], propose_group: [] },
+  input_draft: [KEPT, NON_ASCII],
+  accepted_lines: [KEPT, ANSWER],
+  proposals: [{ kind: 'propose', question_sha256: 'a'.repeat(64), answer: ANSWER }],
+  answered: { propose: [{ line: 2, text: ANSWER }], propose_group: [] },
   connector_declarations: { seed: 3, wants: ['lines<=24'] },
 };
 const wire = encodeState(checkpoint);

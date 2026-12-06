@@ -845,9 +845,9 @@ New rows in scripts/check_payload_budget.js, gzip-6; the existing five are not r
 | library-reader | <=20,480 |
 | library-analysis | ~~<=24,576~~ <=30,720 (2026-11-19) |
 | library-compare | <=6,144 |
-| library-shelves-path (codex.html + core + catalog.json) | ~~<=393,216~~ <=403,104 (owner-approved raises; 2026-11-20) |
+| library-shelves-path (codex.html + core + catalog.json) | ~~<=393,216~~ ~~<=403,104~~ <=404,128 (owner-approved raises; 2026-11-20, 2026-12-06) |
 | library-reader-path (codex.html + core + reader + largest r/ head file) | <=425,984 |
-| page (existing) | 389,120 |
+| page (existing) | ~~389,120~~ 390,144 (owner-approved raise; 2026-12-06) |
 
 `check_library_data` enforces catalog.json <=4,096 gz, collections.json <=98,304 gz, every r/ head file <=24,576 gz and every art rendition <=25,600 B. PR 2 re-sets the c/ and w/ budgets from the measured row text.
 

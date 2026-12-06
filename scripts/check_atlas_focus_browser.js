@@ -73,6 +73,11 @@ const server = http.createServer((req, res) => {
       await page.keyboard.press('Escape');
       await focused('#t-info', 'information panel returns focus');
       const entries = mode.width > 900 ? ['information', 'legend'] : ['information'];
+      // The desktop key starts collapsed; open it through its visible control.
+      if (entries.includes('legend')) {
+        await map.locator('#legend-key [data-act="toggle-key"]').click();
+        await map.locator('#key-body').waitFor({ state: 'visible' });
+      }
       for (const entry of entries) {
         for (const dismissal of ['Escape', 'close']) {
           if (entry === 'information') await info.click();

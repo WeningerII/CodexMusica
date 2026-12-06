@@ -50,6 +50,61 @@ import { buildServer } from './tools.js';
 import { encodeState, continuationSemanticIdentity } from './state_codec.js';
 import { requestContext } from './execution_context.js';
 import { answeredLines, draftFromText } from './lyric_text.js';
+import { readFileSync } from 'node:fs';
+import { drawLines } from './corpus_lines.mjs';
+
+// Two words are drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests), from the last words of sung lines.
+// PAD ends the padding phrase `and the PAD`: three letters, so every count
+// below holds, and one syllable in every dictionary reading, so the reader
+// reads each phrase as three one-syllable dictionary words. HEAD is the
+// five-letter word of the reviewer's line. Draws without those properties
+// are passed over, and the count printed.
+const SYLLABLES = new Map();
+for (const row of readFileSync(
+  new URL('../lyric-harness/cmudict.dict', import.meta.url),
+  'utf8'
+).split('\n')) {
+  const [head, ...phones] = row.split(' ');
+  if (!head || !phones.length) continue;
+  const word = head.replace(/\(\d+\)$/, '');
+  if (!SYLLABLES.has(word)) SYLLABLES.set(word, new Set());
+  SYLLABLES.get(word).add(phones.filter((ph) => /\d$/.test(ph)).length);
+}
+const DRAWN_WORDS = drawLines({ n: 600, tag: 'meter-admission/words', letters: true }).lines.map(
+  (d) => d.last_word
+);
+const PAD = DRAWN_WORDS.find(
+  (w) => /^[a-z]{3}$/.test(w) && [...(SYLLABLES.get(w) || [])].join() === '1'
+);
+const HEAD = DRAWN_WORDS.find((w) => /^[a-z]{5}$/.test(w) && w !== PAD);
+assert.ok(PAD && HEAD, 'two drawn words with the properties asked for');
+console.log(
+  `meter-admission words: ${PAD}, ${HEAD}; passed over ${DRAWN_WORDS.indexOf(PAD)} and ` +
+    `${DRAWN_WORDS.indexOf(HEAD)} drawn words without them`
+);
+const PHRASE = `and the ${PAD}`;
+// The sung lines of the row-break tests are drawn the same way: lines of four
+// to ten words, made of letters, spaces and ordinary punctuation, so each is
+// one row whatever breaks it from the next. A repeated line is passed over,
+// and so is one that opens with an answer's label (`Line:`), which the answer
+// reader takes off. ROWS are two whole lines. STEPPED is a third, set as a
+// stepped line: its last two words each on a row of their own, indented.
+const ROW_DRAW = drawLines({ n: 8, tag: 'meter-admission/rows', letters: true, words: '4-10' });
+const DRAWN_ROWS = [...new Set(ROW_DRAW.lines.map((d) => d.line))].filter(
+  (line) => !/^line\s*:/i.test(line)
+);
+assert.ok(DRAWN_ROWS.length >= 3, `three drawn rows (draw seed ${ROW_DRAW.seed})`);
+const ROWS = DRAWN_ROWS.slice(0, 2);
+const STEPPED = ((words) => [
+  words.slice(0, -2).join(' '),
+  `    ${words.at(-2)}`,
+  `        ${words.at(-1)}`,
+])(DRAWN_ROWS[2].split(/\s+/));
+console.log(
+  `meter-admission rows (draw seed ${ROW_DRAW.seed}): ${JSON.stringify({ ROWS, STEPPED })}; ` +
+    `passed over ${ROW_DRAW.lines.length - DRAWN_ROWS.length} of ${ROW_DRAW.lines.length} drawn lines`
+);
 
 // ── the values and their derivation ──────────────────────────────────────
 test('the caps are the confirmed values, derived from the connector ceilings', () => {
@@ -127,7 +182,7 @@ test('an undeclared line is costed at 1.5 digits per unit; the witness line is e
 });
 
 test('a declared line: the stressed vowels of each declared reading plus 1.5 per undeclared unit', () => {
-  const line = 'zyx ' + 'and the sea '.repeat(16);
+  const line = 'zyx ' + `${PHRASE} `.repeat(16);
   const text = line.trim();
   const phones = Array(128).fill('AH0');
   const b = lineDigitBound(text, [{ index: 2, line: text, token: 1, word: 'zyx', phones }]);
@@ -159,7 +214,7 @@ test('a declared line: the stressed vowels of each declared reading plus 1.5 per
     [1, 2]
   );
   // An opening quotation mark is not a character of the declared token.
-  const quoted = '‘zyx and the sea';
+  const quoted = `‘zyx ${PHRASE}`;
   const q = lineDigitBound(quoted, [
     { index: 1, line: quoted, token: 1, word: '‘zyx', phones: ['AH1'] },
   ]);
@@ -167,15 +222,15 @@ test('a declared line: the stressed vowels of each declared reading plus 1.5 per
 });
 
 test('declarations are not merged by token number: one number under two numberings is two tokens', () => {
-  // Reviewer A's line. Under v1 its tokens are `U--h Lawdy U--h Lawdy`; under
-  // v2 `U h Lawdy U h Lawdy`. The harness maps each row through its own
+  // Reviewer A's line, its word drawn. Under v1 its tokens are
+  // `U--h HEAD U--h HEAD`; under v2 `U h HEAD U h HEAD`. The harness maps each row through its own
   // numbering (pronunciation.numbered_token) and accepts all four rows, as
   // v2 tokens 3, 2, 6 and 4: 512 declared digits.
-  const line = 'U--h Lawdy U--h Lawdy';
+  const line = `U--h ${HEAD} U--h ${HEAD}`;
   const rows = [
-    [2, 'v1', 'Lawdy'],
+    [2, 'v1', HEAD],
     [2, 'v2', 'h'],
-    [4, 'v1', 'Lawdy'],
+    [4, 'v1', HEAD],
     [4, 'v2', 'U'],
   ].map(([token, numbering, word]) => ({ ...decl(line, 128, token, word), numbering }));
   const b = lineDigitBound(
@@ -197,7 +252,7 @@ test('declarations are not merged by token number: one number under two numberin
   // words after it move no token number).
   assert(b.bound <= METER_LINE_DIGITS_CAP);
   assert.doesNotThrow(() => admitRecognitionArgs({ draft: [line], pronunciations: rows }));
-  const long = line + ' and the sea'.repeat(15);
+  const long = line + ` ${PHRASE}`.repeat(15);
   const longRows = rows.map((r) => ({ ...r, line: long }));
   const lb = lineDigitBound(
     long,
@@ -261,7 +316,7 @@ const OVER_LINE_BOUND = METER_LINE_DIGITS_CAP + 1;
 // (#851) at 507 characters: at the 195 it had, its bound is 416, which the
 // cap of 769 admits.
 const BOUND_ONLY_WORDS = 3 * 42;
-const BOUND_ONLY = ('zyx ' + 'and the sea '.repeat(42)).trim();
+const BOUND_ONLY = ('zyx ' + `${PHRASE} `.repeat(42)).trim();
 const BOUND_ONLY_DECL = [decl(BOUND_ONLY, 128, 1, 'zyx')];
 const boundOnly = boundOf(BOUND_ONLY, BOUND_ONLY_DECL);
 // A short line over the per-line cap by declaration alone: every one of its
@@ -1283,7 +1338,7 @@ test('mutant guards: check order, declared-only lines, the draft at its largest,
   // (8) Two rows at one (numbering, token) take out the FEWEST units their
   // words name: taking out more would lower the bound below what the
   // recognizer can reach.
-  const text = 'zyx and the sea';
+  const text = `zyx ${PHRASE}`;
   const units = [...text].length + 1;
   const two = lineDigitBound(text, [
     { index: 1, line: text, token: 1, numbering: 'v2', word: 'zyxzyx', phones: ['AH1'] },
@@ -1315,7 +1370,7 @@ test('pasted text breaks into rows at every line break, not only at a line feed'
   // between them became one row, and the call was refused with "each array
   // item must be exactly one lyric line; use the newline text field for
   // multiple rows" although the caller had used that field.
-  const rows = ['the rain falls on the road', 'the river overflowed'];
+  const rows = ROWS;
   for (const br of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
     const text = rows.join(br);
     assert.deepEqual(draftFromText(text), rows, JSON.stringify(br));
@@ -1352,7 +1407,7 @@ test('a break the reader splits on is a row wherever rows are counted or pasted'
       return e.cause;
     }
   };
-  const rows = ['the rain falls on the road', 'the river overflowed'];
+  const rows = ROWS;
   const atCap = Array(RAW_ROWS_CAP).fill('la');
   for (const br of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
     const said = JSON.stringify(br);
@@ -1376,7 +1431,7 @@ test('a break the reader splits on is a row wherever rows are counted or pasted'
     takeLines(pasted, 'lines', 'lines_text', { preserveStructure: true });
     assert.deepEqual(pasted.lines, rows, `recover ${said}`);
     // The stepped form keeps a row's leading spaces and breaks rows the same.
-    const stepped = ['the rain falls', '    on the road', '        tonight'];
+    const stepped = STEPPED;
     assert.deepEqual(draftFromText(stepped.join(br), 'triadic-line'), stepped, `stepped ${said}`);
     // An interview answer's lines, each measured alone.
     assert.deepEqual(

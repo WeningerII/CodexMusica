@@ -24,6 +24,7 @@ Sections:
      counted as a bypass, never served.
 """
 
+import functools
 import io
 import json
 import os
@@ -36,6 +37,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 import lyric_harness as LH  # noqa: E402
+from quality import frequency as _FREQ  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality import replay_memo as RM  # noqa: E402
 
 FAILS = []
@@ -83,22 +86,135 @@ def run_warm(*args):
     return code, out.getvalue(), err.getvalue()
 
 
-# 2026-09-08: the historical four/own default relation was explicitly
-# UNKNOWN, not a definite violation the writer can be asked to repair
-# (decided since the any-reading rule of 2026-10-01: it holds).
-# Keep that negative below; exercise replay with a repair whose declared
-# assonance and every other required coordinate are answered. L1 ends on a
-# word no dictionary reads, so its mandated pair is unjudged and L1 is
-# briefed. (L1 was seven elephants, a prominence-band repair, until the owner
-# deleted that band 2026-10-01.)
-HISTORICAL_LINES = ["The bank foreclosed and boarded up the store",
-                    "the freight train left the siding after four",
-                    "we packed the truck with everything we own",
-                    "and drove until the radio was gone"]
-LINES = ["My kettle whistles by the qzzxv",
-         "Your fingers brush my heavy coat"]
+# THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+# Every line is a plain sung line the dictionary reads, with no elision mark;
+# each draw names the property of its words that its checks read.
+_PLAIN = CL.filter_from("5-8", plain=True, is_readable=True)
+_LEX = LH.Lexicon()
+
+
+def _usable(line):
+    return _PLAIN(line) and "'" not in line
+
+
+def _last(line):
+    return CL.words_of(line)[-1]
+
+
+_STOPS = {"P": "voiceless", "T": "voiceless", "K": "voiceless",
+          "B": "voiced", "D": "voiced", "G": "voiced"}
+
+
+def _one_stop_syllable(word):
+    """One syllable, primary stress, ending on one stop consonant."""
+    ph = CL.cmudict().get(word) or []
+    vowels = [p for p in ph if p[-1].isdigit()]
+    return (len(vowels) == 1 and vowels[0][-1] == "1" and len(ph) >= 2
+            and ph[-1] in _STOPS and ph[-2][-1].isdigit())
+
+
+@functools.lru_cache(maxsize=None)
+def _sounds(word):
+    """-> (vowels at the end and the stress, consonants) over every reading
+    the lexicon gives the word."""
+    vowels, consonants = set(), set()
+    for r in _LEX.entries.get(word) or []:
+        vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+        if not vs:
+            continue
+        stressed = [i for i in vs if r[i][-1] in "12"] or vs
+        vowels |= {r[vs[-1]][:-1], r[stressed[-1]][:-1]}
+        consonants |= {p for p in r if not p[-1].isdigit()}
+    return vowels, consonants
+
+
+@functools.lru_cache(maxsize=None)
+def _firm(word):
+    """-> the word's one syllable count when every reading stresses a
+    syllable and ends on a consonant and all readings count alike, else
+    None."""
+    rs = _LEX.entries.get(word) or []
+    counts = {sum(p[-1].isdigit() for p in r) for r in rs}
+    if (rs and len(counts) == 1
+            and all(any(p[-1] in "12" for p in r) for r in rs)
+            and all(not r[-1][-1].isdigit() for r in rs)):
+        return counts.pop()
+    return None
+
+
+def _apart(a, b):
+    """True when two end words share nothing a sound relation reads: each
+    is firm (`_firm`) with the same syllable count, and they share no
+    consonant, no vowel at their end or their stress, and not their spelled
+    ending."""
+    (va, ca), (vb, cb) = _sounds(a), _sounds(b)
+    return (a != b and _firm(a) is not None and _firm(a) == _firm(b)
+            and not va & vb and not ca & cb
+            and CL.spelled_end(a) != CL.spelled_end(b))
+
+
+def _assonant(w, v):
+    """Same stressed vowel, each closed by one stop, the two stops of one
+    voicing at different places."""
+    return (w != v and _one_stop_syllable(w) and _one_stop_syllable(v)
+            and CL.end_key(w, "assonance") == CL.end_key(v, "assonance")
+            and CL.cmudict()[w][-1] != CL.cmudict()[v][-1]
+            and _STOPS[CL.cmudict()[w][-1]] == _STOPS[CL.cmudict()[v][-1]])
+
+
+#: The one-stop-syllable words that end a usable line, so a draw can keep
+#: only words that have an assonant partner (`_assonant`) to find.
+_STOP_ENDS = frozenset(_last(line) for lines in CL.pool(_usable).values()
+                       for line in lines if _one_stop_syllable(_last(line)))
+
+
+def _has_partner(word):
+    return any(_assonant(v, word) for v in _STOP_ENDS)
+
+
+# A repair whose declared assonance and every other required coordinate
+# are answered. L1 ends on a drawn non-word no dictionary reads, so its
+# mandated pair is unjudged and L1 is briefed. L2 ends on a one-syllable
+# word closed by one stop. The answer is L1 with that non-word replaced by
+# a drawn word on the same stressed vowel (`corpus_lines.end_key`,
+# assonance), closed by a stop of the same voicing at another place: an
+# assonance that is not a rhyme, so no rhyme ban can speak.
+_L1 = CL.lines(1, "replay_memo/briefed", _usable)[0]
+_L2 = CL.lines(1, "replay_memo/partner", lambda line: (
+    _usable(line) and _one_stop_syllable(_last(line))
+    and _has_partner(_last(line))))[0]
+_W = _last(_L2)
+# One word's assonant partners span few files by nature, so this draw asks
+# for one.
+_A = CL.draw_words(1, "replay_memo/answer", lambda w: _assonant(w, _W),
+                   min_files=1)[0]["word"]
+_HEAD = " ".join(_L1.split()[:-1])
+LINES = [f"{_HEAD} {CL.nonword('replay_memo/unread')}", _L2]
 MAND = "--groups=1,2"
-ANSWER = "My kettle whistles by the stove"
+ANSWER = f"{_HEAD} {_A}"
+# The historical default-reading draft: groups (2, 3) and (1, 4). L1 and L4
+# end on an assonance that is not a rhyme, built as the answer above is, so
+# that group holds and no rhyme ban can speak. L2 and L3 end on words that
+# share nothing (`_apart`), so that group is a real violation the run must
+# stop on.
+
+
+
+_H1 = CL.lines(1, "replay_memo/historical_1", lambda line: (
+    _usable(line) and _one_stop_syllable(_last(line))
+    and _has_partner(_last(line))))[0]
+_H4 = CL.lines(1, "replay_memo/historical_4", lambda line: (
+    _usable(line) and _assonant(_last(line), _last(_H1))), min_files=1)[0]
+_PAIR = (_H1, _H4)
+_H2 = CL.lines(1, "replay_memo/historical_2",
+               lambda line: _usable(line) and _firm(_last(line)) is not None)[0]
+_H3 = CL.lines(1, "replay_memo/historical_3", lambda line: (
+    _usable(line) and _apart(_last(line), _last(_H2))))[0]
+HISTORICAL_LINES = [_PAIR[0], _H2, _H3, _PAIR[1]]
+# A drawn line-end word the eng-song frequency table has partners for, so a
+# ranking and a field have something to read.
+_RAIN = CL.draw_words(1, "replay_memo/ranked", lambda w: bool(
+    _FREQ.LAYER.conditional("eng-song", w, scoring=_FREQ.UNSEEN)))[0]["word"]
 REPAIR_ARGS = (MAND, "--relation=class:ASSONANCE", "--max-rounds=1",
                "--attempts=1", "--backtrack=0")
 
@@ -236,13 +352,13 @@ with tempfile.TemporaryDirectory(prefix="rm_unknown_") as unknown_dir:
     # relation, so the run suspends on a REAL rhyme repair -- L3's end word
     # against `four` -- and still invents no pronunciation and changes no
     # line. superseded: rc 0, finished, nothing asked.
-    check("the original default-reading fixture suspends on a real rhyme "
-          "repair (L3 against `four`) without inventing a pronunciation or "
-          "changing a line",
+    check("the historical default-reading fixture suspends on a real rhyme "
+          "repair (L3 against L2's end word) without inventing a "
+          "pronunciation or changing a line",
           rc == 4 and unknown["status"] == "suspended"
           and journal["accepted_lines"] == HISTORICAL_LINES
           and (journal["pending"] or {}).get("record", {}).get("line") == 3
-          and "L2 ('four') — VIOLATED" in out
+          and f"L2 ({_last(HISTORICAL_LINES[1])!r}) — VIOLATED" in out
           and not journal["answered"]["propose"]
           and not journal["answered"]["propose_group"], err)
 
@@ -252,7 +368,7 @@ da = os.path.join(d_cold, "draft.txt")
 db = os.path.join(d_cold, "draft_b.txt")
 shutil.copy(da, db)
 with open(db, "a", encoding="utf-8") as fh:
-    fh.write("one more line the other draft does not have\n")
+    fh.write(CL.lines(1, "replay_memo/extra", _usable)[0] + "\n")
 argv = ["revise", da, MAND]
 k_same = RM.run_key(argv, input_paths=(da,))
 check("the same inputs freeze to the same key",
@@ -311,25 +427,25 @@ from quality.revise import Reviser as _Rv
 _RV.field_memo_clear()
 lex6 = LH.Lexicon()
 r1 = _Rv(lex=lex6)
-f1 = r1._field_one("rain")
+f1 = r1._field_one(_RAIN)
 t1 = _RV.field_memo_tally()
 check("the first Reviser MISSES and stores (one miss, one held)",
       t1["miss"] == 1 and t1["hit"] == 0 and t1["held"] == 1, str(t1))
 r2 = _Rv(lex=lex6)
-f2 = r2._field_one("rain")
+f2 = r2._field_one(_RAIN)
 t2 = _RV.field_memo_tally()
 check("a SECOND Reviser, same lexicon and declaration, HITS — and the field is "
       "the same list, not a recomputation",
       t2["hit"] == 1 and t2["miss"] == 1 and f2 == f1, str(t2))
 r3 = _Rv(lex=lex6, decl=LH.Declaration(theta_rhyme=0.9))
-f3 = r3._field_one("rain")
+f3 = r3._field_one(_RAIN)
 t3 = _RV.field_memo_tally()
 check("a Reviser with a DIFFERENT declaration (theta 0.9) misses — the "
       "declaration is in the key",
       t3["miss"] == 2 and t3["hit"] == 1, str(t3))
 lex_np = LH.Lexicon(strip_parens=False)
 r4 = _Rv(lex=lex_np)
-r4._field_one("rain")
+r4._field_one(_RAIN)
 t4 = _RV.field_memo_tally()
 check("a Reviser over a lexicon with a different aside rule misses — the "
       "lexicon's identity is in the key",
@@ -337,8 +453,8 @@ check("a Reviser over a lexicon with a different aside rule misses — the "
 os.environ["LYRIC_FIELD_MEMO"] = "0"
 try:
     _RV.field_memo_clear()
-    r5 = _Rv(lex=lex6); r5._field_one("rain")
-    r6 = _Rv(lex=lex6); r6._field_one("rain")
+    r5 = _Rv(lex=lex6); r5._field_one(_RAIN)
+    r6 = _Rv(lex=lex6); r6._field_one(_RAIN)
     t5 = _RV.field_memo_tally()
     check("LYRIC_FIELD_MEMO=0 bypasses the store: two Revisers, zero hits, "
           "zero misses, nothing held",
@@ -363,10 +479,11 @@ print("\n7. THE PER-PAIR SCHEMA MEMO (M-217's remainder) — a candidate draft t
 from quality import relations as _R7
 from quality.revise import _relation_phonology as _phon7
 _p7 = _phon7()
-_base7 = ["I saw the cat run down the road", "we wore the hat and left the load",
-          "the moon came up above the hill", "the river froze and lay there still",
-          "a coat hung dripping by the door", "the kettle ticked upon the floor"]
-_var7 = list(_base7); _var7[2] = "a lantern swung above the sill"
+# Six drawn lines, and a variant whose third line is a seventh drawn line:
+# the memo's arithmetic needs only lines that differ.
+_drawn7 = CL.lines(7, "replay_memo/pair_memo", _usable)
+_base7 = _drawn7[:6]
+_var7 = list(_base7); _var7[2] = _drawn7[6]
 _names7 = ["perfect rhyme", "consonance", "anaphora", "internal rhyme",
            "head rhyme (positional)", "semirhyme"]
 
@@ -420,9 +537,16 @@ check("a stream under a different declaration misses on every pair — the "
 # predecessor's text in its signature, so changing the predecessor re-judges
 # its pairs too; an un-hyphenated neighbour is not part of the line.
 _R7.pair_memo_clear()
-_hy = ["the lantern swung and lit the win-", "dow frame and every rafter",
-       "the moon came up above the hill", "the river froze and lay there still"]
-_hy2 = list(_hy); _hy2[0] = "the candle guttered on the win-"
+# A word cut across two lines by a hyphen, built from drawn material: L1 is a
+# drawn line whose last word, of five letters or more, keeps its first three
+# letters and a hyphen; L2 is the rest of that word, then a drawn line. The
+# variant changes L1's other words (another drawn line) and keeps the cut.
+_hyd = CL.lines(5, "replay_memo/hyphen", lambda line: (
+    _usable(line) and len(_last(line)) >= 5 and line.split()[-1].isalpha()))
+_cut = _last(_hyd[0])
+_hy = [" ".join(_hyd[0].split()[:-1] + [_cut[:3] + "-"]),
+       f"{_cut[3:]} {_hyd[1]}", _hyd[2], _hyd[3]]
+_hy2 = list(_hy); _hy2[0] = " ".join(_hyd[4].split()[:-1] + [_cut[:3] + "-"])
 _lp7(_hy, "perfect rhyme"); t1 = _R7.pair_memo_tally()
 _lp7(_hy2, "perfect rhyme"); t2 = _R7.pair_memo_tally()
 check("a change to a hyphen-cut line also re-judges the line it continues "
@@ -461,9 +585,10 @@ print("\n8. THE PAIR-SCORE AND RANKING MEMOS (M-217's remainder, levers 2 and 3)
       "identical key, a different profile or declaration misses, the served "
       "objects are the same verdicts, and the two kill switches bypass them")
 _RV.score_rank_memo_clear()
-_lines8 = ["I saw the cat run down the road", "we wore the hat and left the load",
-           "the moon came up above the hill", "the river froze and lay there still"]
-_var8 = list(_lines8); _var8[2] = "a lantern swung above the sill"
+# Four drawn lines and a variant whose third line is a fifth drawn line.
+_drawn8 = CL.lines(5, "replay_memo/score_memo", _usable)
+_lines8 = _drawn8[:4]
+_var8 = list(_lines8); _var8[2] = _drawn8[4]
 lex8 = LH.Lexicon()
 ra = _Rv(lex=lex8)
 _, _, _, m1 = ra._matrix(_lines8)
@@ -491,23 +616,23 @@ check("a different declaration misses on every pair — the declaration is in "
       "the key", t4["miss"] == 21 and t4["hit"] == 3, str(t4))
 # THE RANKING MEMO
 _RV.score_rank_memo_clear(); _RV.field_memo_clear()
-h1 = ra.modal_head("rain")
+h1 = ra.modal_head(_RAIN)
 r1 = _RV.rank_memo_tally()
-h2 = rb.modal_head("rain")
+h2 = rb.modal_head(_RAIN)
 r2 = _RV.rank_memo_tally()
 check("the first ranking misses and is recorded; a second Reviser's identical "
       "ask is served (one miss, one hit) and the forbidden head is the same list",
       r1["miss"] == 1 and r1["hit"] == 0 and r2["hit"] == 1 and h1 == h2
       and h1 is not h2, f"{r1} -> {r2}")
-h3 = rd_.modal_head("rain")
+h3 = rd_.modal_head(_RAIN)
 r3 = _RV.rank_memo_tally()
 check("a different declaration's ranking misses — the declaration is in the key",
       r3["miss"] == 2, str(r3))
 check("the spelled-rime memo holds every word the rankings read, and the same "
       "word asked twice reads once", r3["rimes"] > 0
-      and ra._spelled_rime("rain") == ra._spelled_rime_compute("rain"))
+      and ra._spelled_rime(_RAIN) == ra._spelled_rime_compute(_RAIN))
 for var, fn in (("LYRIC_SCORE_MEMO", lambda: _Rv(lex=lex8)._matrix(_var8)),
-                ("LYRIC_RANK_MEMO", lambda: _Rv(lex=lex8).modal_head("rain"))):
+                ("LYRIC_RANK_MEMO", lambda: _Rv(lex=lex8).modal_head(_RAIN))):
     os.environ[var] = "0"
     try:
         _RV.score_rank_memo_clear()

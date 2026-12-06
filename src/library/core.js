@@ -277,7 +277,6 @@ const CSS = `
 #surface-library .lib-topline span{display:inline-flex;align-items:center;gap:6px}
 #surface-library .lib-snapshot{font-family:var(--cm-font-mono,ui-monospace,monospace);color:var(--cm-text-muted)}
 #surface-library .lib-icon-btn,#surface-library .lib-core button.lib-btn,#surface-library .lib-coll-actions button,#surface-library .lib-core .cm-empty-actions button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--cm-border);border-radius:var(--cm-radius-md,8px);background:var(--cm-surface);color:var(--cm-text);cursor:pointer;font:inherit}
-#surface-library .lib-icon-btn:hover,#surface-library .lib-core button.lib-btn:hover,#surface-library .lib-coll-actions button:hover,#surface-library .lib-core .cm-empty-actions button:hover{background:var(--cm-hover)}
 #surface-library .lib-icon-btn:focus-visible,#surface-library .lib-core button:focus-visible,#surface-library .lib-core a:focus-visible{outline:2px solid var(--cm-focus,var(--cm-accent));outline-offset:2px}
 #surface-library .lib-rail{flex:0 0 272px;position:sticky;top:8px;display:flex;flex-direction:column;max-height:calc(100vh - 140px);border:1px solid var(--cm-border);border-radius:var(--cm-radius-lg,12px);background:var(--cm-surface);overflow:hidden}
 #surface-library .lib-rail[hidden]{display:none}
@@ -287,7 +286,6 @@ const CSS = `
 #surface-library .lib-rail-scroll{flex:1;overflow-y:auto;position:relative;min-height:200px}
 #surface-library .lib-rail-spacer{position:relative}
 #surface-library .lib-spine{position:absolute;left:0;right:0;height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;border:0;border-bottom:1px solid var(--cm-border-subtle,var(--cm-border));background:transparent;color:var(--cm-text);text-align:left;cursor:pointer;font:inherit}
-#surface-library .lib-spine:hover{background:var(--cm-hover)}
 #surface-library .lib-spine[aria-current="true"]{background:var(--cm-accent-soft);color:var(--cm-accent-text)}
 #surface-library .lib-spine b{font-family:var(--cm-font-mono,ui-monospace,monospace);font-size:11px;color:var(--cm-text-muted);font-weight:500;min-width:3.2em}
 #surface-library .lib-spine span{display:flex;flex-direction:column;min-width:0}
@@ -319,7 +317,6 @@ const CSS = `
 #surface-library .lib-tone-3{--lib-tone:color-mix(in srgb,var(--cm-violet,#8b5cf6) 12%,var(--cm-surface))}
 #surface-library .lib-quick{position:absolute;right:6px;bottom:6px;display:flex;gap:6px}
 #surface-library .lib-quick button{width:36px;height:36px;display:grid;place-items:center;border-radius:var(--cm-radius-pill,999px);border:1px solid var(--cm-border);background:var(--cm-surface-overlay,var(--cm-surface));color:var(--cm-text);cursor:pointer;box-shadow:var(--cm-shadow-2)}
-#surface-library .lib-quick button:hover{background:var(--cm-hover)}
 #surface-library .lib-quick button[aria-pressed="true"]{background:var(--cm-accent);color:var(--cm-on-accent);border-color:var(--cm-accent)}
 #surface-library .lib-quick button[aria-pressed="mixed"]{background:var(--cm-accent-soft);color:var(--cm-accent-text)}
 #surface-library .lib-caption{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -329,14 +326,14 @@ const CSS = `
 #surface-library .lib-caption-row{position:relative;display:flex;align-items:flex-start;gap:4px}
 #surface-library .lib-caption-row>button:first-child{flex:1}
 #surface-library .lib-caption .lib-menu-btn{all:unset;flex:0 0 28px;height:28px;display:grid;place-items:center;border-radius:var(--cm-radius-md,8px);color:var(--cm-text-secondary);cursor:pointer}
-#surface-library .lib-caption .lib-menu-btn:hover{background:var(--cm-hover);color:var(--cm-text)}
+#surface-library .lib-caption .lib-menu-btn:hover{color:var(--cm-text)}
 #surface-library .lib-caption .lib-menu-btn:focus-visible{outline:2px solid var(--cm-focus,var(--cm-accent))}
 #surface-library .lib-menu{position:fixed;z-index:40;min-width:220px;display:flex;flex-direction:column;padding:4px;border:1px solid var(--cm-border);border-radius:var(--cm-radius-md,8px);background:var(--cm-surface-overlay,var(--cm-surface));box-shadow:var(--cm-shadow-3)}
 #surface-library .lib-menu button{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--cm-text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
-#surface-library .lib-menu button:hover,#surface-library .lib-menu button:focus{background:var(--cm-hover);outline:none}
+#surface-library .lib-menu button:hover,#surface-library .lib-menu button:focus{background:var(--cm-neutral-fill);outline:none}
 #surface-library .lib-caption small{font-size:12px;color:var(--cm-text-secondary)}
 #surface-library .lib-more{flex:0 0 172px;display:grid;place-items:center;aspect-ratio:3/4;border:1px dashed var(--cm-border);border-radius:var(--cm-radius-md,8px);background:transparent;color:var(--cm-text-secondary);cursor:pointer;font:inherit}
-#surface-library .lib-more:hover{background:var(--cm-hover);color:var(--cm-text)}
+#surface-library .lib-more:hover{color:var(--cm-text)}
 #surface-library .lib-foot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;color:var(--cm-text-muted);font-size:12px}
 #surface-library .lib-foot a{color:var(--cm-accent-text)}
 #surface-library .lib-core button[disabled]{opacity:.5;cursor:default}

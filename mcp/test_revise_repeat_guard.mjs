@@ -16,6 +16,7 @@ import {
   MAX_COMPLETED_REVISE_KEYS,
   _agentInternals,
 } from './gemini_agent.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const nativeFetch = globalThis.fetch;
 const surface = {
@@ -44,12 +45,24 @@ const task = () => ({
   completedSteps: [],
   turns: 0,
 });
-const draft = ['Your fingers brush my heavy coat', 'My kettle whistles by the sink'];
+// Every line is drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests): the guard keys the work by the
+// lines' text, never by what they say, so any fifteen different lines serve.
+const LINES = [
+  ...new Set(
+    drawLines({ n: 24, tag: 'revise-repeat-guard/lines', words: '2-8', plain: true }).lines.map(
+      (d) => d.line
+    )
+  ),
+];
+assert.ok(LINES.length >= 15, `fifteen different drawn lines: ${JSON.stringify(LINES)}`);
+const [L1, L2, FIXED_L2, ADDED, REWRITTEN_L1, CHANGED_L2, NEW_L1] = LINES;
+const draft = [L1, L2];
 const decl = { groups: '1,2', relation: 'class:ASSONANCE' };
 // The demonstrated case (3PO, #519 6393659117): the writer fixed line 2 and
 // left line 1 open, so the run stops with open lines (exit 3) on a song that
 // is NOT the draft sent, and the model re-sends its ORIGINAL draft.
-const accepted = [draft[0], 'My kettle whistles by the stove'];
+const accepted = [draft[0], FIXED_L2];
 const verdict = (v) => ({ content: [{ type: 'text', text: JSON.stringify(v) }] });
 const parked = () =>
   verdict({
@@ -174,7 +187,7 @@ test('every spelling the tools read as the same song is the same work (3PO 63937
   for (const other of [
     [`${draft[0]} [softly]`, draft[1]],
     [draft[1], draft[0]],
-    [...draft, 'And the light goes out'],
+    [...draft, ADDED],
   ])
     assert.notEqual(reviseRepeatKey('lyric_revise', { draft: other, ...decl }), k);
   // End to end: the array first, then the text spelling with headers and
@@ -188,7 +201,7 @@ test('the key is the dispatched work: changed effective declarations, answers an
   // A changed draft runs.
   // Rewritten at the open line, on the song the run stopped on (#853: a
   // parked rewrite may change only the lines that can fix it).
-  const changed = ['Your fingers brush my winter coat', accepted[1]];
+  const changed = [REWRITTEN_L1, accepted[1]];
   assert.equal(
     (
       await turn([
@@ -285,7 +298,7 @@ test('across turns the guard holds while the result is in the signed history, st
   // Two turns later the first result is pruned to a stub: the stub keeps the
   // key, status and exit code, so the repeat is still answered, without the
   // song (the stub does not keep final_draft).
-  const changed = [draft[0], 'My kettle hums beside the stove'];
+  const changed = [draft[0], CHANGED_L2];
   const second = await turn([{ draft: changed, ...decl }], { history: first.out.history });
   const third = await turn([{ draft, ...decl }], { history: second.out.history });
   assert.equal(third.dispatched, 0);
@@ -496,7 +509,7 @@ test('completion receipt capacity refuses new keyed work without evicting old pr
   const repeated = await turn([{ draft, ...decl }], { priorTask });
   assert.equal(repeated.dispatched, 0);
   assert.equal(repeats(repeated.out), 1);
-  const changed = { draft: ['A new synthetic line', draft[1]], ...decl };
+  const changed = { draft: [NEW_L1, draft[1]], ...decl };
   const full = await turn([changed], { priorTask });
   assert.equal(full.dispatched, 0);
   assert.match(full.out.calls[0].error, /^REVISE_RECEIPTS_FULL:/);
@@ -542,7 +555,7 @@ test('completion receipts are carried by the first checkpoint after a finished r
 // the decorated closed-line rewrite is refused exactly like the bare one.
 // Line 3 is in no group and no return, so it is closed; line 2 shares line
 // 1's group, so the loop's group question may move it (Andrej on #866).
-const three = ['Placeholder line one', 'Placeholder line two', 'Placeholder line three'];
+const three = LINES.slice(7, 10);
 const threeDecl = { groups: '1,2', relation: 'class:ASSONANCE' };
 const parkedThree = () =>
   verdict({
@@ -568,10 +581,9 @@ test('a parked rewrite of a closed line is refused with or without array decorat
     assert.match(out.calls[1].error || '', /changes line\(s\) 3, which are not open/);
   }
   // A genuine change of sung-line count is refused by name, not admitted.
-  const { out, dispatched } = await turn(
-    [first, { draft: [...three, 'An added placeholder line'], ...threeDecl }],
-    { tool: parkedThree }
-  );
+  const { out, dispatched } = await turn([first, { draft: [...three, LINES[10]], ...threeDecl }], {
+    tool: parkedThree,
+  });
   assert.equal(dispatched, 1);
   assert.match(out.calls[1].error || '', /sends 4 sung line\(s\) for a 3-line song/);
   // The open line and its group partner, decorated or not, still reach the tool.
@@ -617,7 +629,7 @@ const second = async (lines, decl, sendDraft) =>
   );
 
 test('declared groups give the same changeable lines in either order', async () => {
-  const four = ['Placeholder one', 'Placeholder two', 'Placeholder three', 'Placeholder four'];
+  const four = LINES.slice(11, 15);
   for (const groups of ['1,2;2,3', '2,3;1,2']) {
     const decl = { groups, relation: 'class:ASSONANCE' };
     const ok = await second(four, decl, rewriteOf(four, [1, 2]));

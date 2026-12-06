@@ -43,6 +43,7 @@ import { _argvInternals, _verdictInternals, lyricInstructions } from './lyric_to
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { buildServer } from './tools.js';
 import { connectConnector } from './client.js';
+import { drawBatch } from './corpus_lines.mjs';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
@@ -1860,14 +1861,30 @@ test(
     assert.equal(plan.plan_request.form, form);
     assert.equal(plan.plan_request.song_form, undefined);
     assert.equal(taskOf(id).workflow.plan.sha256, plan.plan_sha256);
-    await ran('lyric_screen', { words: ['stone', 'road'] });
-    // The grade, under the recorded plan; another selector is refused. The
-    // draft is placeholder text, one numbered line per planned line.
-    const NUMBER = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
-    const draft = Array.from(
-      { length: plan.plan_lines },
-      (_, i) => `Placeholder text for line ${NUMBER[i % 8]} of ${NUMBER[Math.floor(i / 8) % 8]}`
+    // The screened words and the draft are drawn by seed from the song
+    // collection (the owner's rule, 1 Dec 2026: no typed writing in tests):
+    // two last words of sung lines, and one sung line per planned line, of 4
+    // to 8 words, every word in the dictionary.
+    const drawn = drawBatch({
+      words: { n: 2, tag: 'statements/legacy-screen', wordList: true },
+      lines: {
+        n: plan.plan_lines,
+        tag: 'statements/legacy-draft',
+        words: '4-8',
+        letters: true,
+        plain: true,
+        readable: true,
+      },
+    });
+    const said = `corpus draw seed ${drawn.lines.seed}, tags statements/legacy-screen and statements/legacy-draft`;
+    console.log(
+      `${said}: screened ${JSON.stringify(drawn.words.words.map((d) => d.word))}, ` +
+        `draft ${JSON.stringify(drawn.lines.lines.map((d) => d.line))}`
     );
+    await ran('lyric_screen', { words: drawn.words.words.map((d) => d.word) });
+    // The grade, under the recorded plan; another selector is refused.
+    const draft = drawn.lines.lines.map((d) => d.line);
+    assert.equal(draft.length, plan.plan_lines, said);
     for (const selector of [{ form: other }, { catalog_form: catalogForm(seed) }])
       await refusedWith('lyric_grade', { seed, draft, ...selector }, 'CREATION_PLAN');
     const graded = await ran('lyric_grade', { seed, draft });

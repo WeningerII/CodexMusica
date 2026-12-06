@@ -43,7 +43,6 @@ hidden, not declared here:
   CI runs on Python 3.11 (`.github/workflows/ci.yml`).
 
 ## Commands
-    python3 lyric_harness.py demo                          # acceptance suite
     python3 lyric_harness.py score fire -- desire          # graded pair, sub-scores
     python3 lyric_harness.py score "shoulder blades" -- "cold as Hades"
     python3 lyric_harness.py candidates obstacle 20        # ranked rhyme field
