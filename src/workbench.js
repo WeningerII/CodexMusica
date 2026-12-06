@@ -365,7 +365,7 @@ function uiPlaceRecipeParts() {
 }
 // The two native add controls (#btn-traditions, #btn-add) keep their ids and
 // handlers wherever they sit; only the words follow the place and the recipe.
-function uiLabelAddButtons(phone = isMobileLayout()) {
+function uiLabelAddButtons() {
   const genres = uiRecipeGenres().length;
   const set = (id, text, label) => {
     const node = $ui(id);
