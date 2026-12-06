@@ -129,7 +129,8 @@ function libraryWorkspaceAtIdle() {
 
 uiRegisterPage({
   id: 'library',
-  recipe: 'sidebar',
+  // Your recipe is the same right-hand column on every page (src/workbench.js).
+  recipe: 'sidebar-right',
   // A deferred boot keeps the engine back while this page is shown.
   holdsEngine: true,
   mount(surface) {

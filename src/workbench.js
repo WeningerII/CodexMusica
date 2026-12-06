@@ -100,7 +100,7 @@ const UI_SHELL_ACTIONS = new Set([
 //                 '' for none); pop is true for Back/Forward within the page
 //   currentRoute?()  the sub-route to resume at when the nav button returns
 //                 to this page (a page without one always opens at '#<id>')
-//   recipe?       'sidebar' (default, left), 'sidebar-right' or 'dock': how
+//   recipe?       'sidebar-right' (default, right), 'sidebar' (left) or 'dock': how
 //                 Your recipe is presented on this route (UI_RECIPE_MODES)
 //   mount(surface)  build the page once inside <section id="surface-<id>">
 //   render?()     show current state; called on every visit and refresh
@@ -287,11 +287,13 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 }
 // ── Recipe panel ── #workspace-sidebar is the one recipe workspace on every
 // route: the same cards, the same editor (#workspace-detail) and the same
-// commands. A page only chooses how it is presented: page.recipe is
-// 'sidebar' (a column on the left, the default), 'sidebar-right' (a column on
-// the right) or 'dock' (a resizable strip under the page). Below 900px it is
-// always the Recipe sheet. Collapsing is a remembered layout preference per
-// presentation, cleared by Reset layout.
+// commands, in the same place. Every page presents it as 'sidebar-right' (a
+// column on the right, the default), so moving between pages never moves the
+// recipe; 'sidebar' (left) and 'dock' (a strip under the page) remain
+// available presentations but no page uses them. Below 900px it is always the
+// Recipe sheet. Collapsing is a remembered layout preference per presentation,
+// so with one presentation a fold on one page holds on every page; Reset
+// layout clears it.
 //
 // The panel reads, top to bottom: Your recipe + Autosaved; the session name
 // and "n genres · m instruments"; each genre with its instrument rows (Edit
@@ -302,7 +304,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 // and the AI recipe entry. The dock lays the same pieces side by side.
 const uiRecipeCollapsed = {};
 function uiRecipeMode() {
-  return UI_PAGES[UI.view]?.recipe || 'sidebar';
+  return UI_PAGES[UI.view]?.recipe || 'sidebar-right';
 }
 function uiApplyRecipeMode() {
   const mode = uiRecipeMode();
@@ -451,8 +453,8 @@ function uiRecipePanelSetup() {
     uiRecipeAskAI(e.submitter || ai.querySelector('.recipe-ai-send'));
   });
   for (const mode of UI_RECIPE_MODES)
-    // The Lyrics page is the one 'sidebar' page; its recipe starts folded so
-    // the song gets the width. A person's own choice is remembered as before.
+    // The left-hand form starts folded; the right-hand form every page uses
+    // starts open. A person's own choice is remembered as before.
     uiRecipeCollapsed[mode] = UILayout.remember(
       'recipe-collapsed-' + mode,
       mode === 'sidebar',

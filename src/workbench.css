@@ -679,14 +679,24 @@ body:has(.modal-bg.open.inline-tree) .toast {
   .workspace #workspace-detail {
     display: none !important;
   }
+  /* The Recipe sheet is the same on every page: it rises from the bottom
+     edge to three quarters of the space under the header, so the page (the
+     map, the song) stays in view above it. */
   .session-open .workspace #workspace-sidebar {
     display: flex !important;
     position: fixed !important;
-    inset: 108px 0 0 !important;
+    inset: auto 0 0 !important;
     width: 100% !important;
-    height: calc(100dvh - 108px) !important;
+    height: calc((100dvh - 108px) * 0.75) !important;
     z-index: 45;
-    box-shadow: none !important;
+    border-top: 1px solid var(--cm-border);
+    border-radius: var(--cm-radius-lg) var(--cm-radius-lg) 0 0;
+    box-shadow: var(--cm-shadow-3) !important;
+  }
+  /* A page's own bottom bar (the Lyrics tabs) steps aside while the sheet is
+     up, so it never draws over the sheet's last rows. */
+  .workbench.session-open #surface-lyrics .ly-mnav {
+    display: none !important;
   }
   .session-actions {
     padding: 8px 12px;
@@ -1126,9 +1136,13 @@ body.workbench {
    16px strip and pushed the bar 22px below the viewport. At short heights the
    whole drawer scrolls and the recipe bar rides its bottom edge instead. */
 @media (max-width: 899px) and (max-height: 500px) {
+  /* On a short landscape screen a three-quarter sheet would leave too little
+     to work in, so the sheet takes the whole height under the header. */
   .session-open .workspace #workspace-sidebar {
     display: block !important;
     overflow-y: auto !important;
+    inset: 108px 0 0 !important;
+    height: calc(100dvh - 108px) !important;
   }
   .session-open #sidebar-scroll {
     flex: none;
@@ -2400,14 +2414,6 @@ body.workbench {
   .recipe-panel-title {
     font-size: var(--cm-text-lg);
   }
-  .workbench[data-view='map'].session-open .workspace #workspace-sidebar,
-  .workbench[data-view='lyrics'].session-open .workspace #workspace-sidebar {
-    inset: auto 0 0 !important;
-    height: calc((100dvh - 108px) * 0.6) !important;
-    border-top: 1px solid var(--cm-border);
-    border-radius: var(--cm-radius-lg) var(--cm-radius-lg) 0 0;
-    box-shadow: var(--cm-shadow-3) !important;
-  }
   .workbench .sb-card-edit,
   .workbench .sb-more,
   .workbench .sb-add-to-tradition,
@@ -3151,5 +3157,61 @@ html.cm-lightbox-open body {
   }
   .session-open #sidebar-traditions #detail-view .detail-tab-bar {
     top: 61px !important;
+  }
+}
+
+/* ── Motion for Your recipe ──
+   The panel has one home, so it only moves when a person folds or opens it.
+   Opening decelerates into place (emphasized decelerate, 400ms); folding away
+   is quicker (emphasized accelerate, 200ms): Material's rule that an exit is
+   faster than an entrance. The panel's contents fade in as it opens, and the
+   column never animates while its edge is being dragged. On a phone the
+   Recipe sheet rises from the bottom edge the same way. Reduced motion keeps
+   only a short fade. Tokens: src/theme.css (--cm-motion-*). */
+@keyframes cm-recipe-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes cm-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes cm-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (min-width: 900px) {
+  .workbench .workspace {
+    transition: grid-template-columns var(--cm-motion-duration-medium4)
+      var(--cm-motion-easing-emphasized-decelerate);
+  }
+  .workbench.recipe-collapsed .workspace {
+    transition-duration: var(--cm-motion-duration-short4);
+    transition-timing-function: var(--cm-motion-easing-emphasized-accelerate);
+  }
+  .layout-dragging .workbench .workspace {
+    transition: none;
+  }
+  .workbench:not(.recipe-collapsed) #workspace-sidebar > :not(.recipe-panel-head) {
+    animation: cm-recipe-in var(--cm-motion-duration-medium2) var(--cm-motion-easing-standard);
+  }
+}
+@media (max-width: 899px) {
+  .workbench.session-open .workspace #workspace-sidebar {
+    animation: cm-sheet-in var(--cm-motion-duration-medium4)
+      var(--cm-motion-easing-emphasized-decelerate);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workbench .workspace {
+    transition: none !important;
+  }
+  .workbench #workspace-sidebar > *,
+  .workbench.session-open .workspace #workspace-sidebar {
+    animation: cm-fade-in var(--cm-motion-duration-short3) linear !important;
   }
 }
