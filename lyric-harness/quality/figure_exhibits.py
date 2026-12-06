@@ -2,7 +2,7 @@
 """ONE-LINE WITNESSES FOR THE INTRA-LINE FIGURES — the census's second evidence route.
 
 WHY THIS FILE EXISTS. `quality/schema_census.py` gives a schema semantic
-evidence only through `relations.DRAWABLE_EXHIBITS`, graded by `Reviser.grade`
+evidence only through `schema_witnesses.DRAWABLE_EXHIBITS`, graded by `Reviser.grade`
 over a declared mandate. That route is a PAIR route: a mandate group is a set
 of lines, and `slots.mandate` REFUSES a within-line binding by name (it points
 at `quality/figures.py`). So the schemas whose every placement is
