@@ -1297,9 +1297,10 @@ notes: Two separators carry this name (left and right column); only the one for 
 ```yaml
 name: recipe-row-edit
 kind: data-action
-selector: '.sb-card-row [data-card-action="edit"]'
-surface: Your recipe — Edit on each instrument row
-implementation: renderSidebarCard / the [data-card-action] wiring in renderSidebarTraditions (src/app.js) — the same path as selecting the row
+selector: '.sb-card-row > .sb-card'
+surface: Your recipe — select an instrument row to edit it (the row is its own Edit)
+implementation: renderSidebarCard (src/app.js) and the shell's row click (src/workbench.js) open the editor on that card
+notes: Until 2026-12-06 each row also had an Edit link that did exactly what selecting the row does; the duplicate went, the action stays on the row.
 status: reachable
 precondition: 1+ cards
 ```
@@ -1469,12 +1470,12 @@ precondition: 1+ cards
 ```yaml
 name: recipe-open-full-editor
 kind: data-action
-selector: '[data-ui="recipe-open-editor"]'
-surface: Your recipe header — Open full editor (the selected instrument, else the first)
-implementation: uiOpenEditor in src/workbench.js
+selector: '.sb-card-row > .sb-card'
+surface: Your recipe — open an instrument's full editor by selecting its row
+implementation: renderSidebarCard (src/app.js) and the shell's row click (src/workbench.js) open the editor on that card
 status: reachable
-precondition: empty
-notes: An icon button in the right-hand column's header on every page from 900px (it was in the Map's dock before the panel had one home); disabled while the recipe is empty. Hidden on a phone, where the sheet's rows open the editor.
+precondition: 1+ cards
+notes: Was a separate Open full editor button (the Map's dock, then briefly the column header); selecting a row does the same, so the duplicate went on 2026-12-06 and the action stays on the row.
 ```
 
 ```yaml

@@ -443,129 +443,58 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
 .rp-expand svg { transition: transform var(--t-norm) var(--ease); }
 #sidebar-recipe-preview.is-collapsed .rp-expand svg { transform: rotate(180deg); }
 
-/* Detail pane — Phase 3 of layout refactor. Right pane shows selected card. */
+/* Detail pane (the instrument editor). Top to bottom: the pinned bar (where
+   the card sits + Close, src/workbench.js), the name, Listen / Duplicate /
+   Remove / …, Sounds near this recipe folded to one line, then one row of
+   section tabs whose sliding indicator is the accent colour. */
 .detail-view { max-width: 1100px; margin: 0 auto; }
-.detail-breadcrumb-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s5); }
-.detail-breadcrumb { font-size: var(--fs-micro); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); display: flex; align-items: center; gap: var(--s2); cursor: pointer; }
-.detail-breadcrumb:hover { color: var(--text-2); }
-.detail-breadcrumb-status { display: inline-flex; align-items: center; gap: 4px; color: var(--color-blue); }
-.detail-breadcrumb-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.detail-breadcrumb-status.secondary { color: var(--text-3); }
-.detail-actions { display: flex; gap: var(--s1); align-items: center; }
-.detail-actions .icon-btn { padding: 6px; color: var(--text-2); }
-.detail-actions .icon-btn:hover { color: var(--text); }
-.detail-actions .icon-btn.is-danger { color: var(--color-red); }
+.detail-breadcrumb-row { flex: 1; min-width: 0; }
+.detail-breadcrumb { display: block; max-width: 100%; border: 0; padding: 0; background: none; font: 14px var(--font-body); color: var(--text-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-breadcrumb:hover { color: var(--text); }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px 16px; }
+.detail-actions .is-danger { color: var(--cm-danger-text); }
+.detail-actions .listen { color: var(--text); text-decoration: none; }
+/* Sounds near this recipe (Phase 2 of the UI Capability Inventory Plan): the
+   4 traditions nearest the workspace centroid, in a disclosure. Opening it
+   changes its height in place (Material expand: 300ms standard). */
+.detail-stack-signature { margin: 0 16px 12px; border: 1px solid var(--border); border-radius: 12px; interpolate-size: allow-keywords; }
+.detail-stack-signature > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 8px 16px; list-style: none; cursor: pointer; font-size: 14px; color: var(--text-2); }
+.detail-stack-signature > summary::-webkit-details-marker { display: none; }
+.detail-stack-signature > summary strong { color: var(--text); }
+.detail-stack-signature > summary svg { flex: none; transition: transform var(--cm-motion-duration-short4) var(--cm-motion-easing-standard); }
+.detail-stack-signature[open] > summary svg { transform: rotate(180deg); }
+.detail-stack-signature::details-content { block-size: 0; overflow: clip; transition: block-size var(--cm-motion-duration-medium2) var(--cm-motion-easing-standard), content-visibility var(--cm-motion-duration-medium2) allow-discrete; }
+.detail-stack-signature[open]::details-content { block-size: auto; }
+.dss-info { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px 12px; }
+.dss-trad, .dss-browse { font-size: var(--fs-caption); font-weight: var(--fw-medium); color: var(--text-2); background: none; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; cursor: pointer; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.dss-browse { display: inline-flex; align-items: center; gap: 4px; border-color: transparent; }
+.dss-trad:hover, .dss-browse:hover { color: var(--text); }
+.dss-empty { font-size: var(--fs-caption); color: var(--text-3); }
 
-/* Stack signature strip — Phase 2 of UI Capability Inventory Plan.
- * Renders above the detail header when 2+ cards are in the workspace.
- * Surfaces the 4 traditions nearest the workspace centroid.
- * Visual weight intentionally low — informational strip, not focal. */
-.detail-stack-signature {
-  display: grid;
-  align-items: center;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  margin-bottom: var(--s4);
-  background: var(--surface-2);
-  border-radius: var(--r2);
-  border: 1px solid var(--surface-3);
-}
-.detail-stack-signature .dss-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.detail-stack-signature .dss-label {
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-}
-.detail-stack-signature .dss-traditions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  align-items: center;
-}
-.detail-stack-signature .dss-trad {
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-medium);
-  color: var(--text-2);
-  background: var(--surface-1, var(--surface));
-  border: 1px solid var(--surface-3);
-  border-radius: var(--r1);
-  padding: 3px 8px;
-  cursor: pointer;
-  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
-}
-.detail-stack-signature .dss-trad:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-.detail-stack-signature .dss-empty {
-  font-size: var(--fs-caption);
-  font-style: italic;
-  color: var(--text-3);
-}
-.detail-stack-signature .dss-browse {
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-medium);
-  color: var(--text-2);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: var(--r1);
-  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
-}
-.detail-stack-signature .dss-browse:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.detail-header { display: grid; gap: var(--s4); align-items: start; margin-bottom: var(--s4); }
-.detail-thumb { width: 80px; height: 80px; border-radius: 10px; background: var(--family-tint, var(--surface-2)); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.detail-thumb svg, .detail-thumb img { width: 56px; height: 56px; }
+.detail-header { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s4); align-items: start; padding: 16px; }
+.detail-header > *, .detail-subtitle > * { min-width: 0; overflow-wrap: anywhere; }
+.detail-thumb { width: 64px; height: 64px; border-radius: 10px; background: var(--family-tint, var(--surface-2)); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.detail-thumb svg, .detail-thumb img { width: 44px; height: 44px; }
 .detail-title-block { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .detail-title { font-family: var(--font-display); font-weight: var(--fw-semibold); line-height: 1.2; color: var(--text); }
 .detail-title .detail-preface { font-style: italic; color: var(--accent); font-weight: var(--fw-regular); margin-right: 8px; }
-/* Primary-card marker — small ANCHOR pill in the detail-title row.
-   Surfaces when the displayed card is _determinePrimaryCard(app.cards).
-   The sidebar's PRIMARY pill marks the tradition group at the tree level;
-   this marks the card at the detail-pane level so the semantic travels
-   with the user when they navigate into a card. Soft-blue ties it to the
-   tradition family without competing with the instrument name. */
-.detail-title .detail-primary-marker {
-  display: inline-block;
-  vertical-align: middle;
-  margin-left: var(--s3);
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--color-blue-soft);
-  color: var(--color-blue);
-  font-family: var(--font-body);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.08em;
-  line-height: 1.4;
-  cursor: help;
-}
-.detail-subtitle { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-body); color: var(--text-2); }
-.detail-subtitle .detail-family { font-size: var(--fs-micro); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-3); }
+/* The primary card's Anchor pill: the sidebar's Primary marks the genre;
+   this marks the card, so the meaning travels into the editor. */
+.detail-title .detail-primary-marker { display: inline-block; vertical-align: middle; margin-left: var(--s3); padding: 2px 8px; border-radius: 999px; background: var(--color-blue-soft); color: var(--color-blue); font-family: var(--font-body); font-size: var(--fs-micro); font-weight: var(--fw-semibold); line-height: 1.4; cursor: help; }
+.detail-subtitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-body); color: var(--text-2); }
 .detail-subtitle .detail-sep { color: var(--text-4); }
 
-.detail-trait-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s5); }
+.detail-trait-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .trait-pill { display: inline-flex; align-items: center; padding: 4px 10px; background: var(--surface-2); border-radius: 12px; font-size: var(--fs-caption); color: var(--text-2); }
 
-.detail-tab-bar { align-items: center; gap: var(--s5); border-bottom: 1px solid var(--border); margin-bottom: var(--s4); }
-.detail-tab { display: inline-flex; align-items: center; border: none; background: transparent; cursor: pointer; color: var(--text-2); font-weight: var(--fw-medium); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 120ms, border-color 120ms; }
+.detail-tab-bar { display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.detail-tab-bar::-webkit-scrollbar { display: none; }
+.detail-tab-bar :focus-visible { outline-offset: -2px; }
+.detail-tab { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 8px 12px; border: none; background: transparent; cursor: pointer; color: var(--text-2); font-size: 13px; font-weight: var(--fw-medium); white-space: nowrap; }
 .detail-tab:hover { color: var(--text); }
-.detail-tab.is-active { color: var(--text); font-weight: var(--fw-semibold); border-bottom-color: var(--accent); }
+.detail-tab.is-active { color: var(--cm-accent-text); font-weight: var(--fw-semibold); }
+.detail-tab::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--cm-accent); transform-origin: left; opacity: 0; }
+.detail-tab.is-active::after { opacity: 1; }
 
 .detail-tab-content { min-height: 200px; }
 .detail-tab-content > .composer-section:first-child { padding-top: 0; border-top: none; }
@@ -1077,34 +1006,11 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
     border-left: 3px solid var(--family-color, var(--color-blue));
     border-radius: var(--r2);
   }
-  #sidebar-traditions #detail-view .detail-breadcrumb-row { margin-bottom: var(--s3); }
   /* The breadcrumb names the genre you are already sitting inside. Its action
      cluster (duplicate / pin / remove) is the half worth keeping. */
   #sidebar-traditions #detail-view .detail-breadcrumb { display: none; }
-  #sidebar-traditions #detail-view .detail-actions { margin-left: auto; }
   /* The row that opened the panel stays visually attached to it. */
   .sb-card.is-selected { position: relative; z-index: 1; }
-
-  /* --- Card tab row ------------------------------------------------------
-     Intrinsically-sized tabs in a scrolling row, so no label breaks mid-word
-     inside the narrow inline panel. `overflow-y: hidden` is required — with
-     `overflow-x: auto` alone, overflow-y computes to auto and clips the
-     active underline. */
-  .detail-tab-bar {
-    gap: var(--s4);
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    scroll-padding-inline: var(--s4);
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    border-bottom: none;
-    box-shadow: inset 0 -1px 0 var(--border);
-  }
-  .detail-tab-bar::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  .detail-tab-bar :focus-visible { outline-offset: -2px; }
-  .detail-tab { flex: none; margin-bottom: 0; }
 
   /* --- Recipe: pinned bottom sheet ---------------------------------------
      Was the bottom zone of a viewport-tall sidebar, which on a phone meant it
@@ -1221,7 +1127,6 @@ button.part-options-cell { background: none; border: 0; padding: 0; margin: 0; m
   :root { --fs-nano: 12px; --fs-code: 12px;}
 
   /* Tighter tab row. */
-  .detail-tab-bar { gap: var(--s3); }
 
   /* Two columns: the thumb and the title. */
 }
