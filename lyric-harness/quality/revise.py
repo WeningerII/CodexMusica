@@ -8097,28 +8097,3 @@ class Reviser:
             print("\n  The loop does not write, and here it is not asking "
                   "you to. Nothing above is a line to revise.", file=stream)
         return briefs
-
-
-if __name__ == "__main__":
-    r = Reviser()
-    demo = ["The candle burned and set the room on fire",
-            "He said the word and then he turned to go",
-            "And all night long she nursed a small desire",
-            "She never asked the thing she had to know"]
-    r.report(demo, "ABAB")
-
-    print("\n" + "=" * 70)
-    print("THE SAME FOUR LINES UNDER AN OVERLAPPING COVER")
-    print("Line 3 is put in two groups at once: it must answer L1 AND L2.")
-    print("There is no letter string for that — a letter is a property of a")
-    print("LINE, and this is a property of a RELATION (doctrine 2).")
-    print("=" * 70)
-    r.report(demo, SC.Cover(n_lines=4, groups=[[1, 3], [2, 3]]))
-
-    print("\n" + "=" * 70)
-    print("AND WITH NO MANDATE AT ALL — the vacuous pass, refused")
-    print("=" * 70)
-    try:
-        r.brief(demo)
-    except NoMandate as e:
-        print(f"NoMandate: {e}")

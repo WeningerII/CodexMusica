@@ -81,11 +81,14 @@ So the suite is organised around FIRING, not around passing:
 
 import dataclasses
 import sys
+import collections
+import functools
 import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import quality.schemes as S                                      # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -107,14 +110,6 @@ def raises(fn, frag=""):
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EX = os.path.join(HERE, "fixtures")
-
-
-def song(name):
-    with open(os.path.join(EX, name)) as fh:
-        return [l.rstrip() for l in fh.read().splitlines()
-                if l.strip() and not l.strip().startswith("[")]
-
 
 #: the letter mandate this repo already grades this song against
 SONG_SCHEME = "XXXXXXXXXXXXABCBADCDXXXXXXXXXXXXEFGFEHGHX"
@@ -255,9 +250,27 @@ def test_three_statements():
 # ---------------------------------------------------------------------------
 
 def test_drift_fires():
-    print("\n§3  doctrine 94 — the zero can still fire, and does, 4x on the "
-          "real text")
-    lines = song("mandate_song.txt")
+    print("\n§3  doctrine 94 — the zero can still fire, and does, 4x on a "
+          "drawn text")
+    # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+    # their sample files). Forty-one plain sung lines of the collection in
+    # the shape SONG_SCHEME and SONG_RETURN declare: L33..L40 return L13..L20,
+    # four of them verbatim (13, 17, 18, 19) and four varied (14, 15, 16,
+    # 20). A varied return keeps the opening of its line and takes the rest
+    # of another drawn line: 34 and 36 keep their first word, 35 and 40
+    # their first two, which is how the written fixture this block used to
+    # open (`quality/fixtures/mandate_song.txt`) varied its second chorus.
+    # One kept word is what `compare_returns` names an anaphoric return and
+    # two a preserved head, so both names are still reached. `returns_check`
+    # reads the two lines of each return and the count of lines, and nothing
+    # else of the text.
+    plain = CL.filter_from("4-12", plain=True)
+    drawn = CL.lines(37, "mandate-language/song", where=plain)
+    lines = drawn[:32] + drawn[12:20] + [drawn[32]]
+    for at, keep, other_line in zip((34, 35, 36, 40), (1, 2, 1, 2),
+                                    drawn[33:]):
+        lines[at - 1] = " ".join(lines[at - 21].split()[:keep]
+                                 + other_line.split()[keep:])
     m = S.mandate(SONG_SCHEME, returns=SONG_RETURN)
     found = m.returns_check(lines)
     pairs = sorted((i, j) for _, i, j, _, _ in found)
@@ -273,25 +286,42 @@ def test_drift_fires():
 
     print("\n    and the detector is not merely present — break one and it "
           "counts one more")
+    # L33 is L13; the drifted copy ends on another drawn word.
+    last13 = CL.words_of(lines[32])[-1]
+    moved = CL.draw_words(1, "mandate-language/song/moved",
+                          where=lambda w: w != last13)[0]["word"]
     drifted = list(lines)
-    drifted[32] = "We kept the ledger open every night"       # L33 was L13
+    drifted[32] = f"{lines[32].rsplit(None, 1)[0]} {moved}"
     found2 = m.returns_check(drifted)
     ok("a refrain that drifts by one word is caught",
        (13, 33) in [(i, j) for _, i, j, _, _ in found2]
        and len(found2) == len(found) + 1,
        f"{len(found)} -> {len(found2)}")
 
-    print("\n    the couplet fixture's refrain returns VERBATIM, and that "
+    print("\n    a couplet draft's refrain returns VERBATIM, and that "
           "is a measured pass and not an absent check")
-    cl = song("mandate_couplets.txt")
+    # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+    # their sample files). Twenty-seven plain sung lines of the collection,
+    # the fourth returning as the twenty-eighth. `returns_check` reads the
+    # two lines of a return and the count of lines and nothing else, so no
+    # rhyme is asked of the couplets here; `quality/fixtures/
+    # mandate_couplets.txt`, which this block used to open, is no longer read.
+    couplets = CL.lines(27, "mandate-language/couplets", where=plain)
+    cl = couplets + [couplets[3]]
     cm = S.mandate([[i, i + 1] for i in range(1, 28, 2)], n_lines=28,
                    returns="refrain:4,28")
-    ok("L4/L28 return verbatim -> no finding", cm.returns_check(cl) == [])
+    ok("L4/L28 return verbatim -> no finding", cm.returns_check(cl) == [],
+       f"L4 {cl[3]!r} (LYRIC_DRAW_SEED={CL.seed()})")
+    # The altered return ends on another drawn word: one word moved, as the
+    # written fixture's alteration moved one.
+    last = CL.words_of(cl[27])[-1]
+    other = CL.draw_words(1, "mandate-language/couplets/other",
+                          where=lambda w: w != last)[0]["word"]
     broken = list(cl)
-    broken[27] = broken[27].replace("say it slow", "say it cold")
+    broken[27] = f"{cl[27].rsplit(None, 1)[0]} {other}"
     ok("and the same check FIRES when L28 is altered",
        len(cm.returns_check(broken)) == 1,
-       "-- the pass above is a measurement, not a silence")
+       f"-- the pass above is a measurement, not a silence; L28 {broken[27]!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -955,9 +985,13 @@ def test_check_identity_needs_the_whole_draft():
        (_last_refrain_line(pan), pan.n_lines) == (7, 8),
        "-- a shipped form, not a constructed fixture")
 
-    full = ["a rhyme", "the burden comes first", "a second rhyme",
-            "the burden comes last", "the burden comes first", "c rhyme",
-            "the burden comes last", "c again"]
+    # DRAWN (the owner's ruling of 1 Dec 2026: no typed lines). Six plain
+    # sung lines; the second and the fourth are the form's two refrain
+    # lines and come back as its fifth and seventh. `check_identity` reads
+    # which lines are the same and how many there are, and nothing else.
+    pl = CL.lines(6, "mandate-language/pantoum",
+                  where=CL.filter_from("4-12", plain=True))
+    full = [pl[0], pl[1], pl[2], pl[3], pl[1], pl[4], pl[3], pl[5]]
     ok("the whole 8-line draft, refrains holding, still reports NOTHING",
        pan.check_identity(full) == [],
        "-- the fix did not buy its reach with noise on the clean case")
@@ -1032,15 +1066,26 @@ def test_check_identity_needs_the_whole_draft():
        smsg[:72])
 
     print("\n    and the guard has not started swallowing what it grades")
-    good = ["Do not go gentle into that good night", "b", "Rage, rage",
-            "d", "e", "Do not go gentle into that good night",
-            "g", "h", "Rage, rage", "j", "k",
-            "Do not go gentle into that good night", "m", "n", "Rage, rage",
-            "p", "q", "Do not go gentle into that good night", "Rage, rage"]
+    # DRAWN: thirteen plain sung lines of five words or more. The first is
+    # the villanelle's first refrain (lines 1, 6, 12, 18), the second its
+    # second (3, 9, 15, 19), and the other eleven fill the rest in order.
+    vl = CL.lines(13, "mandate-language/villanelle",
+                  where=CL.filter_from("5-12", plain=True))
+    a1, a2, rest = vl[0], vl[1], iter(vl[2:])
+    good = [a1 if k in (1, 6, 12, 18) else a2 if k in (3, 9, 15, 19)
+            else next(rest) for k in range(1, 20)]
     ok("a full 19-line villanelle whose refrains hold still reports NOTHING",
-       vil.check_identity(good) == [])
+       vil.check_identity(good) == [], f"refrains {a1!r}, {a2!r}")
+    # The drifted refrain is line 12 with ONE word inside it, neither its
+    # first nor its last, changed for another drawn word.
+    ws = a1.split()
+    at = len(ws) // 2
+    moved = CL.draw_words(
+        1, "mandate-language/villanelle/moved",
+        where=lambda w: w != CL.words_of(ws[at])[-1].lower()
+        if CL.words_of(ws[at]) else True)[0]["word"]
     drift = list(good)
-    drift[11] = "Do not go gently into that good night"
+    drift[11] = " ".join(ws[:at] + [moved] + ws[at + 1:])
     dgot = vil.check_identity(drift)
     ok("and the drifted refrain is still caught as a NAMED KIND, with no "
        "LINE_COUNT row on a draft of the declared length",
@@ -1396,10 +1441,37 @@ def test_placed_return_judge():
     import lyric_harness as LH
     lex = LH.Lexicon()
     m = S.mandate("ABAB", n_lines=4, returns=[["1.head", "3.head"]])
-    same = ["morning breaks the hill", "b line here",
-            "morning leaves the shore", "d line here"]
-    diff = ["morning breaks the hill", "b line here",
-            "evening leaves the shore", "d line here"]
+    # DRAWN: five plain sung lines, every word in the dictionary (the judge
+    # takes a line's first word the dictionary reads as its head). Lines 1
+    # and 3 of `same` open on one word (the third line is drawn among the
+    # lines that open as the first does); `diff` has another drawn line
+    # third, opening on another word.
+    plain = CL.filter_from("4-12", plain=True, is_readable=True)
+
+    @functools.lru_cache(maxsize=None)
+    def head(line):
+        """-> the first word of a plain line whose first two chunks are
+        letters with ordinary punctuation after them, else None. The reader
+        joins a spaced enclitic to the word before it (`Sweet 's` is one
+        token), so a line that opens that way is left out."""
+        chunks = line.split()
+        if not plain(line) or not all(
+                c.rstrip(",.;:!?").isalpha() for c in chunks[:2]):
+            return None
+        return chunks[0].rstrip(",.;:!?").lower()
+    opens = collections.Counter(
+        head(l) for kept in CL.pool(lambda l: head(l) is not None).values()
+        for l in kept)
+    one = CL.lines(1, "mandate-language/placed", where=lambda l: (
+        head(l) is not None and opens[head(l)] > 1))[0]
+    two, four = CL.lines(2, "mandate-language/placed/fill",
+                         where=lambda l: head(l) is not None)
+    again = CL.lines(1, "mandate-language/placed/again", min_files=1,
+                     where=lambda l: head(l) == head(one) and l != one)[0]
+    other = CL.lines(1, "mandate-language/placed/other",
+                     where=lambda l: head(l) not in (None, head(one)))[0]
+    same = [one, two, again, four]
+    diff = [one, two, other, four]
 
     ok("it REFUSES without a lexicon rather than defaulting to one — "
        "resolving a placement to a word needs one, and picking silently "
@@ -1412,7 +1484,8 @@ def test_placed_return_judge():
        "check worth having (doctrine 48)",
        [f[3] for f in fs] == ["NOT_RETURNED_AT"])
     ok("...and it NAMES both words rather than reporting a bare mismatch",
-       bool(fs) and "morning" in fs[0][4] and "evening" in fs[0][4])
+       bool(fs) and head(one) in fs[0][4].lower()
+       and head(other) in fs[0][4].lower(), fs[0][4] if fs else "")
     ok("a whole-line mandate reaches this judge and it says NOTHING — the "
        "placed judge grades placed classes only",
        S.mandate("ABAB", n_lines=4,
