@@ -8,7 +8,22 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines');
 const root = path.resolve(__dirname, '..');
+
+// THE RELATIONS STEP'S TWO LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no
+// typed writing in tests): short bare lines from the song collection
+// (scripts/_drawn_lines.js). The step reads where focus goes, not the words.
+const RELATIONS_DRAW = drawnLines({
+  n: 400,
+  tag: 'layout-usability/relations-lines',
+  words: '3-4',
+  maxChars: 20,
+  bare: true,
+});
+const RELATIONS_SAID = `draw seed=${RELATIONS_DRAW.seed} tag=layout-usability/relations-lines`;
+assert.ok(RELATIONS_DRAW.lines.length >= 2, `the draw gave too few lines (${RELATIONS_SAID})`);
+const RELATIONS_DRAFT = `[Verse]\n${RELATIONS_DRAW.lines[0]}\n${RELATIONS_DRAW.lines[1]}`;
 const mime = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -164,10 +179,19 @@ async function treeFocus(page, width) {
     await page.keyboard.press('Enter');
     await settle(page);
   }
+  // Duplicate and Remove sit on the row itself: press the i-th visible one.
+  const rowAct = async (i, action) => {
+    await page
+      .locator('#sidebar-traditions .sb-card-actions [data-card-action="' + action + '"]:visible')
+      .nth(i)
+      .focus();
+    await page.keyboard.press('Enter');
+    await settle(page);
+  };
   const where = width + 'px tree focus, ';
   // Duplicate → the copy's … menu.
   let before = await cardIds();
-  await runItem(more(0), 'Duplicate');
+  await rowAct(0, 'duplicate');
   let f = await focused();
   const copy = (await cardIds()).find((id) => !before.includes(id));
   assert.ok(copy, where + 'Duplicate adds a card');
@@ -205,7 +229,7 @@ async function treeFocus(page, width) {
     (b) => b.closest('.sb-card-row').querySelector('.sb-card').dataset.cardId
   );
   const removedGenre = await genreOf(removed);
-  await runItem(more(1), 'Remove');
+  await rowAct(1, 'delete');
   f = await focused();
   assert.ok(!(await cardIds()).includes(removed), where + 'Remove removes the card');
   assert.ok(
@@ -213,12 +237,19 @@ async function treeFocus(page, width) {
     where + 'Remove focuses another card: ' + JSON.stringify(f)
   );
   assert.equal(await genreOf(f.card), removedGenre, where + 'Remove stays in the genre');
-  // Edit → the editor's heading.
-  await page.locator('#sidebar-traditions .sb-card-edit:visible').first().focus();
+  // Enter on a row (the row is its own Edit) opens that card's editor, and
+  // focus stays on a real control.
+  const row = page.locator('#sidebar-traditions .sb-card:visible').first();
+  const rowId = await row.getAttribute('data-card-id');
+  await row.focus();
   await page.keyboard.press('Enter');
   await settle(page);
   f = await focused();
-  assert.ok(f.title, where + 'Edit focuses the editor heading: ' + JSON.stringify(f));
+  assert.ok(
+    !f.body &&
+      (await page.evaluate(() => document.getElementById('detail-view')?.dataset.cardId)) === rowId,
+    where + 'Enter on a row opens its editor and keeps focus: ' + JSON.stringify(f)
+  );
   // A genre's Move down → that genre's … menu.
   const genreMenu = page
     .locator('#sidebar-traditions .sb-tradition-header .sb-more:visible')
@@ -239,10 +270,16 @@ async function treeFocus(page, width) {
   // Remove genre → the genre beside it (Remove tradition is undoable and
   // asks nothing; confirmDialog resolves it at once).
   const gone = order[0];
-  const goneMenu = page.locator(
-    '#sidebar-traditions [data-tradition-id="' + gone + '"] .sb-tradition-header .sb-more'
-  );
-  await runItem(goneMenu, /^Remove .* group$/);
+  // Remove genre is the bin on the genre's header.
+  await page
+    .locator(
+      '#sidebar-traditions [data-tradition-id="' +
+        gone +
+        '"] .sb-tradition-header [data-delete-tradition]'
+    )
+    .focus();
+  await page.keyboard.press('Enter');
+  await settle(page);
   f = await focused();
   const left = await page.evaluate(() =>
     [...document.querySelectorAll('#sidebar-traditions .sb-tradition-group')].map(
@@ -544,22 +581,21 @@ async function editorKeyboard(page, where) {
     tag('the character search is named')
   );
   await prefaceKeyboard(page, tag);
-  // Output: the format switcher is a named group that says which format is
-  // shown and keeps focus on the format just pressed.
+  // Output: this instrument's own text in the recipe's format (chosen once,
+  // in the Recipe preview's … menu), with no switcher of its own.
   await page.locator('.detail-tab[data-tab="stack"]').focus();
   await page.keyboard.press('Enter');
-  await page.locator('#detail-view button[data-fmt="tags"]').focus();
-  await page.keyboard.press('Enter');
-  const fmt = await page.evaluate(() => ({
-    focus: document.activeElement?.dataset?.fmt || document.activeElement?.tagName,
-    pressed: document.activeElement?.getAttribute('aria-pressed'),
-    group: document.activeElement?.parentElement?.getAttribute('aria-label'),
+  const out = await page.evaluate(() => ({
+    label: document.querySelector('#detail-view .stack-head-label')?.textContent,
+    format: app.recipeStackFormat || 'rich',
+    switcher: !!document.querySelector('#detail-view [data-fmt]'),
   }));
-  assert.deepEqual(
-    fmt,
-    { focus: 'tags', pressed: 'true', group: 'Recipe format' },
-    tag('a format button keeps focus and reads as pressed in a named group')
+  assert.ok(
+    !out.switcher && new RegExp(out.format, 'i').test(out.label),
+    tag('Output shows the recipe format and has no switcher of its own: ' + JSON.stringify(out))
   );
+  // The full recipe dialog's switcher is a named group that says which format
+  // is shown and keeps focus on the format just pressed.
   // The full recipe dialog's switcher does the same.
   await page.evaluate(() => {
     renderRecipeStack();
@@ -1095,7 +1131,7 @@ async function editorKeyboard(page, where) {
       );
       await editorKeyboard(page, width + 'px');
       if (width >= 1024) {
-        await page.locator('.detail-actions [data-action="pin"]').hover();
+        await page.locator('.detail-actions .detail-more').hover();
         await page.getByRole('tooltip').waitFor();
         await inside(page, '#layout-tooltip');
         await noOverflow(page);
@@ -1239,7 +1275,7 @@ async function editorKeyboard(page, where) {
       if (width === 1280) {
         // Relations opens inline beside the song here; opening it from the
         // keyboard puts focus on its Close, not on the page body (Jony #13).
-        await page.locator('#lyrics-draft').fill('[Verse]\nThe morning light\nIs warm and bright');
+        await page.locator('#lyrics-draft').fill(RELATIONS_DRAFT);
         await page.locator('[data-ui="ly-find-open"]').click();
         await page.keyboard.press('Escape');
         await page.locator('[data-ui="ly-relations"]').focus();
@@ -1558,7 +1594,11 @@ async function editorKeyboard(page, where) {
       await page.getByRole('button', { name: 'Add Delta blues', exact: true }).click();
       await page.locator('.sb-card').first().waitFor({ state: 'attached' });
       await page.locator('[data-ui="session"]').click();
-      await page.getByRole('button', { name: 'Edit Voice', exact: true }).click();
+      await page
+        .locator('#sidebar-traditions .sb-card')
+        .filter({ hasText: /^Voice/ })
+        .first()
+        .click();
       await page.locator('.detail-tab[data-tab="parts"]').waitFor();
       await editorKeyboard(page, '390x780 Edit Voice');
       await page.locator('#detail-view [data-action="delete"]').click();
@@ -1929,17 +1969,22 @@ async function editorKeyboard(page, where) {
         items[items.length - 1].focus();
       });
       await page.keyboard.press('Tab');
+      // The sheet rises to three quarters of the space under the header on
+      // every page, so the strip of page above it stays in use; what Tab must
+      // never reach is a control hidden under the sheet.
       const landed = await page.evaluate(() => {
         const a = document.activeElement;
+        const sheetTop = document.getElementById('workspace-sidebar').getBoundingClientRect().top;
+        const onPage = !!document.getElementById('discovery')?.contains(a);
         return {
-          onPage: !!document.getElementById('discovery')?.contains(a),
+          underSheet: onPage && a.getBoundingClientRect().bottom > sheetTop + 1,
           what: a?.getAttribute('aria-label') || a?.id || a?.tagName,
         };
       });
       assert.equal(
-        landed.onPage,
+        landed.underSheet,
         false,
-        'Keyboard guards: Tab from the Recipe sheet does not land on the page under it: ' +
+        'Keyboard guards: Tab from the Recipe sheet does not land on a control hidden under it: ' +
           JSON.stringify(landed)
       );
       // Closing the sheet gives the page back.
@@ -2756,9 +2801,8 @@ async function editorKeyboard(page, where) {
         `Environment at ${width}px: moving a group up says the environment moved`
       );
       await page.evaluate(() => (document.getElementById('ui-live').textContent = ''));
-      // Removing a genre asks nothing (Undo restores it).
-      await page.locator('[data-menu-toggle][aria-label="Bluegrass actions"]').first().click();
-      await page.locator('.sb-menu:not([hidden]) [data-delete-tradition="bluegrass"]').click();
+      // Removing a genre (the bin on its header) asks nothing (Undo restores it).
+      await page.locator('.sb-tradition-header [data-delete-tradition="bluegrass"]').click();
       assert.match(
         await said(),
         /^Delta blues now leads\. The recording environment now comes from .+ \(Delta blues\)\.$/,
@@ -3308,7 +3352,7 @@ async function editorKeyboard(page, where) {
         '#workspace-sidebar .sb-tradition-toggle[aria-expanded="false"]:visible'
       );
       if (await fold.count()) await fold.first().tap();
-      await page.locator('#workspace-sidebar .sb-card-edit:visible').first().tap();
+      await page.locator('#workspace-sidebar .sb-card:visible').first().tap();
       await page.locator('#detail-view .detail-tab-bar').waitFor();
       await page.waitForTimeout(700);
       const box = () =>
@@ -3387,8 +3431,8 @@ async function editorKeyboard(page, where) {
           editor: !!document.getElementById('detail-view'),
           focus: document.activeElement?.className,
         })),
-        { sheet: true, editor: false, focus: 'sb-card-edit' },
-        'Phone editor: the first Escape closes the editor, onto its Edit, and keeps the sheet'
+        { sheet: true, editor: false, focus: 'sb-card' },
+        'Phone editor: the first Escape closes the editor, onto its row, and keeps the sheet'
       );
       await page.keyboard.press('Escape');
       await page.waitForTimeout(300);
@@ -3419,6 +3463,7 @@ async function editorKeyboard(page, where) {
     server.close();
   }
 })().catch((error) => {
+  console.error(RELATIONS_SAID);
   console.error(error);
   server.close();
   process.exitCode = 1;

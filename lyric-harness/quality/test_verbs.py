@@ -864,7 +864,6 @@ def _every_verb_fixture():
         "qafiya": ["qafiya", quat],
         "cynghanedd": ["cynghanedd", "--lang=eng", "the cattle waded"],
         "prasa": ["prasa", "2", "the cattle waded", "the battle faded"],
-        "demo": ["demo"],
         "wiring": ["wiring"],
         "types": ["types", "fire", "--", "desire"],
         # Pair ban screening (2026-08-18, the no-private-instruments
@@ -7061,6 +7060,55 @@ def test_group_types_land_on_the_group_the_page_meant():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def test_no_script_entrance_grades_typed_lines():
+    """No module's script entrance runs a draft typed into the program.
+
+    The owner ruled on 2026-12-01 that no typed writing, human- or
+    AI-written, belongs in the engine. The `demo` verb went with that
+    ruling (section 7's roster no longer lists it). Five modules also ran
+    four typed lines through themselves when started as a script with no
+    file: `floor.py`, `revise.py`, `features.py`, `within_item.py` and
+    `figures.py`. This reads every non-test module's `__main__` block and
+    fails on a list or tuple that holds two or more strings of three or
+    more words, which is the shape each of those drafts had. A printed
+    message is a single string in a call, so it is not that shape.
+    """
+    print("\n63. no script entrance grades lines typed into the program "
+          "(the owner's ruling, 2026-12-01)")
+    files = sorted(glob.glob(os.path.join(ROOT, "*.py"))
+                   + glob.glob(os.path.join(HERE, "*.py"))
+                   + glob.glob(os.path.join(HERE, "*", "*.py"))
+                   + glob.glob(os.path.join(ROOT, "map", "*.py")))
+    found, read = [], 0
+    for path in files:
+        if os.path.basename(path).startswith("test_"):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                tree = ast.parse(fh.read())
+        except SyntaxError:
+            continue
+        read += 1
+        for node in tree.body:
+            if not (isinstance(node, ast.If)
+                    and isinstance(node.test, ast.Compare)
+                    and isinstance(node.test.left, ast.Name)
+                    and node.test.left.id == "__name__"):
+                continue
+            for sub in ast.walk(node):
+                if not isinstance(sub, (ast.List, ast.Tuple)):
+                    continue
+                lines = [e.value for e in sub.elts
+                         if isinstance(e, ast.Constant)
+                         and isinstance(e.value, str)
+                         and len(e.value.split()) >= 3]
+                if len(lines) >= 2:
+                    found.append(f"{os.path.relpath(path, ROOT)}:{sub.lineno}")
+    check("the sweep read the harness's modules", read > 100, f"read {read}")
+    check("no `__main__` block holds a typed draft", not found,
+          f"typed drafts at: {found or 'none'}")
+
+
 if __name__ == "__main__":
     # COST-ORDERED, SLOWEST FIRST — 2026-09-05 (`MISSING.md` M-244), from a
     # full local run of all 53 sections (3,782.9 s): the seed sweep 533.5 s,
@@ -7134,6 +7182,7 @@ if __name__ == "__main__":
         test_a_proposer_that_cannot_reach_its_writer_refuses_by_name,
         test_tryline_is_the_loops_own_acceptance_decision,
         test_group_types_land_on_the_group_the_page_meant,
+        test_no_script_entrance_grades_typed_lines,
     )
     # SHARDING (2026-08-18) AND THE PER-SECTION PROFILE (2026-09-01) LIVED
     # INLINE HERE and are ONE idiom in `quality/shard.py` since 2026-09-05

@@ -8401,7 +8401,6 @@ commands (the fifteen spine verbs):
   qafiya FILE|L...        Arabic/Persian qafiya profile audit
   cynghanedd [--lang=cym|eng] [--caesura=marked|search] [--marks=M,M] "line"   Welsh consonantal answer
   prasa  K L...           position-K consonant agreement
-  demo                    run the acceptance suite
 
 the quality layer (each says which module answered):
   normalize-numbering FILE [--groups=...] [--returns=...] [--numbering=...]
@@ -8709,7 +8708,6 @@ VERB_LAYERS = (
     ("meter (template)", "lyric_harness.py", "spine"),
     ("qafiya / prasa / cynghanedd", "lyric_harness.py", "spine"),
     ("internal / density / weight", "lyric_harness.py", "spine"),
-    ("demo", "lyric_harness.py", "the acceptance suite"),
     ("wiring", "lyric_harness.py", "this map, checked against the dispatch"),
     ("types", "quality/rhyme_types.py", "9-axis coordinate + anchor"),
     ("screen", "quality/revise.py", "pair screening -- every relation "
@@ -17765,49 +17763,6 @@ def main():
                   f"measurement handed back, never a defect (doctrine 96/79)")
             sys.exit(3)
 
-    elif cmd == "demo":
-        print("DECLARATION")
-        print(decl.show())
-        print("\n--- score: the cliche that is phonetically perfect ---")
-        for a, b in [("fire", "desire"), ("orange", "door hinge"),
-                     ("hospital", "obstacle"), ("bear", "bare"),
-                     ("day", "day"), ("bend", "ending"),
-                     ("nation", "station"), ("love", "move")]:
-            p1, _, _ = lex.transcribe(a)
-            p2, _, _ = lex.transcribe(b)
-            s = score(anchor(syllabify(p1)), anchor(syllabify(p2)),
-                      decl, a.split()[-1], b.split()[-1])
-            print(_fmt_score(a, b, s))
-        print("\n--- candidates: what kills fire/desire ---")
-        eng = CandidateEngine(lex, decl)
-        for q in ("desire", "obstacle"):
-            res = eng.candidates(q, 12)
-            print(f"{q}:")
-            for c in res["candidates"]:
-                fl = f"   [{', '.join(c['flags'])}]" if c["flags"] else ""
-                print(f"  {c['score']:.3f}  {c['word']}  "
-                      f"{relation_label(c['relations'])}{fl}")
-        print("\n--- scheme check: AABB with a planted failure ---")
-        lines = ["The river took the bridge at dawn",
-                 "and no one saw the water again",
-                 "the cattle waded through the silt",
-                 "past every fence the county rebuilt"]
-        res = check_scheme(lex, lines, "AABB", decl)
-        for p in res["pair_scores"]:
-            print(f"  L{p['lines'][0]}-L{p['lines'][1]} "
-                  f"({p['endwords'][0]}/{p['endwords'][1]}): "
-                  f"{p['score']}  {relation_label(set(p['relations']))}")
-            if p["spans_note"]:
-                print(f"        {p['spans_note']}")
-        print(f"  violations: {res['violations']}")
-        print(f"  collisions: {res['collisions']}")
-        print("\n--- meter: iambic tetrameter check ---")
-        for e in check_meter(lex, ["The river took the bridge at dawn",
-                                   "a broken analytical excuse"],
-                             "./" * 4):
-            for row in meter_report_lines(e):
-                print(row)
-        print(meter_basis_line())
     else:
         # WAS EXIT 0. An unrecognised verb printed one line and returned
         # SUCCESS, so a pipeline could not tell `lyric_harness.py schme ...`
