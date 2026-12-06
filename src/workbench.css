@@ -348,28 +348,6 @@ h3 {
 .detail-view {
   padding: 0 !important;
 }
-.detail-header {
-  grid-template-columns: 80px minmax(0, 1fr);
-  padding: 16px !important;
-}
-.detail-header > *,
-.detail-subtitle > * {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.detail-subtitle,
-.detail-breadcrumb-row,
-.detail-actions {
-  flex-wrap: wrap;
-}
-.detail-stack-signature {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.detail-stack-signature .dss-trad {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .detail-title {
   font-size: 21px !important;
 }
@@ -381,27 +359,11 @@ h3 {
   flex-wrap: nowrap !important;
   padding: 0 8px !important;
 }
-.detail-tab {
-  min-height: 44px !important;
-  padding: 8px !important;
-  font-size: 13px !important;
-  white-space: nowrap;
-}
 .detail-tab-content {
   padding: 16px !important;
 }
-.detail-breadcrumb {
-  padding: 12px !important;
-  flex-wrap: wrap !important;
-}
-.detail-stack-signature {
-  font-size: 13px;
-}
 .part-row-grid {
   min-width: 0;
-}
-.detail-trait-pills {
-  padding: 0 16px !important;
 }
 .modal {
   background: var(--cm-surface) !important;
@@ -836,9 +798,6 @@ body:has(.modal-bg.open.inline-tree) .toast {
 .ui-header ~ .workspace #workspace-detail {
   padding: 0 !important;
 }
-.detail-stack-signature {
-  margin: 8px 12px !important;
-}
 .sb-card-text {
   min-width: 0;
 }
@@ -1122,20 +1081,6 @@ body.workbench {
     padding: 6px !important;
     gap: 2px !important;
   }
-}
-/* Keep every editor destination visible in narrow detail panes. */
-.detail-tab-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow: visible;
-}
-.detail-tab {
-  justify-content: center;
-  min-width: 0;
-  gap: 4px;
-}
-.detail-tab span {
-  white-space: normal;
 }
 /* Landscape phones (844x390): the recipe drawer is 282px tall, and its fixed
    chrome (session actions, name, filter) plus the recipe bar left the tree a
@@ -1423,13 +1368,6 @@ body.workbench {
 .recipe-autosave[hidden] {
   display: none;
 }
-/* Open full editor: the selected instrument (else the first) in the editor.
-   On a phone the sheet's rows open it directly. */
-@media (max-width: 899px) {
-  .recipe-open-editor {
-    display: none;
-  }
-}
 .recipe-autosave {
   flex: none;
 }
@@ -1703,19 +1641,6 @@ body.workbench {
   justify-self: end;
   margin: 0;
   gap: 0;
-}
-.sb-card-edit {
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--cm-radius-md);
-  background: none;
-  color: var(--cm-link);
-  font: 500 var(--cm-text-md) var(--cm-font);
-  cursor: pointer;
-}
-.sb-card-edit:hover {
-  background: var(--cm-accent-soft);
 }
 /* A row's or genre's … menu. Fixed beside its trigger (UILayout.anchor). */
 .workbench .sb-menu {
@@ -2240,7 +2165,6 @@ body.workbench {
   .recipe-panel-title {
     font-size: var(--cm-text-lg);
   }
-  .workbench .sb-card-edit,
   .workbench .sb-more,
   .workbench .sb-add-to-tradition,
   .workbench .sb-tradition-toggle,
@@ -3044,4 +2968,32 @@ html.cm-lightbox-open body {
   .workbench.session-open .workspace #workspace-sidebar {
     animation: cm-fade-in var(--cm-motion-duration-short3) linear !important;
   }
+}
+
+/* ── Instrument editor ── (layout in src/index.template.html, Detail pane;
+   motion in src/workbench.js, uiEditorMotion). The pinned bar: where the card
+   sits, then Close. */
+.workbench .ui-detail-tools {
+  align-items: center;
+  gap: 8px;
+  min-height: 61px;
+  box-sizing: border-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-stack-signature::details-content,
+  .detail-stack-signature > summary svg {
+    transition: none !important;
+  }
+}
+/* Your recipe's header stays one row at the column's 360px default: the
+   title gives way before its controls. */
+.workbench .recipe-panel-head {
+  gap: 4px;
+  padding-right: 8px;
+}
+.workbench .recipe-panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
