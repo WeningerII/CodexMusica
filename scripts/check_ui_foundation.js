@@ -855,7 +855,11 @@ async function loadDelta(page) {
       );
       await page.keyboard.press('Escape');
       // A menu closes over 150ms (Material's close motion, uiMenuMotion).
-      await page.waitForTimeout(200);
+      await page
+        .waitForFunction(() => !document.querySelector('.sb-menu:not([hidden])'), null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       const closed = await page.evaluate(() => ({
         open: !!document.querySelector('.sb-menu:not([hidden])'),
         editor: document.body.classList.contains('editor-open'),
@@ -1819,7 +1823,12 @@ async function loadDelta(page) {
         `Q. ⋮ does not open the card's menu (${JSON.stringify(menu)})`
       );
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(200); // the menu's 150ms close motion
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('cm-tile-menu').hidden, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       check(
         await page.evaluate(
           (s) =>
