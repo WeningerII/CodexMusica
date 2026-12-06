@@ -2432,9 +2432,16 @@ class DomainOutcomes(Fixtured, unittest.TestCase):
         restressed = lambda w: (w.isalpha() and len(E[w]) > 1 and _nsyl(E[w][0]) >= 2
                                 and len({_nsyl(r) for r in E[w]}) == 1
                                 and len({stress(r) for r in E[w]}) > 1)
-        words = self.words(60, restressed)
+        # The pool of such words is small (32 at main's dictionary after
+        # #998); take up to 60, as many as it holds.
+        for n in (60, 40, 30, 20):
+            try:
+                words = self.words(n, restressed)
+                break
+            except CL.PoolTooSmall:
+                continue
         around = self.lines(60, _clean_line)
-        for i in range(30):
+        for i in range(len(words) // 2):
             a, b = words[2 * i:2 * i + 2]
             first, second = around[2 * i:2 * i + 2]
             text = f"{a} {first}\n{second} {b}"
