@@ -30,6 +30,7 @@ from quality.test_schema_instance_evidence import EvidenceTests
 x=EvidenceTests();x.setUp()
 r=x.report();r['identity']['provenance']['voices']=True
 from quality.schema_instance_evidence import from_stream
+r['_test_words'] = list(EvidenceTests.WORDS)
 r['_test_declaration_variants'] = [from_stream(x.stream, x.phon,
     declarations=d, provenance={'reader_scheme':'v2','voices':True})['identity']
     for d in ({'voices':True,'readings':{'1.T1':'other'}},
@@ -40,6 +41,11 @@ print(json.dumps(r))
     { env: { ...process.env, PYTHONPATH: 'lyric-harness' }, encoding: 'utf8' }
   )
 );
+// The fixture's words are drawn by the Python fixture (the owner's ruling of
+// 1 Dec 2026: no typed lines) and carried in the report it generates, so
+// this test reads the same draw: WORDS[0] is the word its first line
+// repeats, WORDS[1] the word between, WORDS[2] the second line's word.
+const WORDS = generated._test_words;
 function fixture() {
   const evidence = structuredClone(generated);
   const source = evidence.source_text;
@@ -77,7 +83,7 @@ test('actual serialized instances bind by exact source map, including repeated w
   assert.equal(view.pairs.length, f.evidence.records.length);
   assert(view.pairs.some((p) => p.canGo));
   const starts = Object.values(view.occurrences).flatMap((o) =>
-    o.parts.filter((p) => p.text === 'cat').map((p) => p.start)
+    o.parts.filter((p) => p.text === WORDS[0]).map((p) => p.start)
   );
   assert(starts.includes(8));
   assert(starts.includes(16));
@@ -234,7 +240,7 @@ test('stale Go never calls editor; failed Return offers Stay without mutation; B
 
 test('candidate options and declarations do not manufacture measured pairs; partial coverage stays partial', () => {
   const f = fixture();
-  f.context.candidateOptions = [{ a: 'cat', b: 'hat' }];
+  f.context.candidateOptions = [{ a: WORDS[0], b: WORDS[2] }];
   f.context.declarations = [{ members: [1, 2] }];
   f.evidence.records = [];
   f.evidence.coverage = {
@@ -274,7 +280,7 @@ test('writing hook shape isolates a selected pair and clears same-text stale mar
 test('binding uses supplied sung-row ordinals, never searches repeated spellings', async () => {
   const { projectDraftText } = await import('../mcp/lyric_text.js');
   const f = fixture();
-  const raw = '[VERSE]\n  cat bat cat  \nhat';
+  const raw = `[VERSE]\n  ${WORDS[0]} ${WORDS[1]} ${WORDS[0]}  \n${WORDS[2]}`;
   const rows = raw.split('\n').map((raw, i) => ({ raw, text: raw.trim(), i }));
   const model = { text: raw, rows, sung: rows.slice(1) };
   const submittedContext = {

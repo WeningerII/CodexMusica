@@ -153,7 +153,7 @@ const STYLE = `
 #surface-library .lw-table th{text-align:left;font-weight:600;font-size:12px;letter-spacing:.02em;color:var(--cm-text-secondary);padding:10px 12px;border-bottom:1px solid var(--cm-border);background:var(--cm-surface-subtle)}
 #surface-library .lw-table td{padding:10px 12px;border-bottom:1px solid var(--cm-border-subtle);vertical-align:top}
 #surface-library .lw-table tr:last-child td{border-bottom:0}
-#surface-library .lw-table tbody tr:hover{background:var(--cm-hover)}
+#surface-library .lw-table tbody tr:hover{background:var(--cm-neutral-fill)}
 #surface-library .lw-title{display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;background:none;padding:0;color:var(--cm-text);font:inherit;cursor:pointer;width:100%}
 #surface-library .lw-title svg{flex:none;margin-top:2px;color:var(--cm-text-muted)}
 #surface-library .lw-title strong{display:block;font-weight:600;color:var(--cm-link)}

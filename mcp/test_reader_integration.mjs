@@ -16,6 +16,13 @@ import {
   probeReaderScheme,
 } from './reader_scheduler.js';
 import { createPythonBridge } from './python_bridge.js';
+import { drawLines } from './corpus_lines.mjs';
+
+// The reading unit's text is a line drawn by seed from the song collection
+// (the owner's rule, 1 Dec 2026: no typed writing in tests). The test only
+// hashes it, and the reader it would go to is a stub.
+const UNIT_LINE = drawLines({ n: 1, tag: 'reader-integration/unit', plain: true, words: '3-8' })
+  .lines[0].line;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -213,8 +220,8 @@ test('a queued job without the reader scheme is refused at lease even with null 
       availability: 'readable',
       source_path: 'corpus/library/scheme.txt',
       source_sha256: sha('original'),
-      normalized_text: 'Oh--oh, oh my love',
-      normalized_sha256: sha('Oh--oh, oh my love'),
+      normalized_text: UNIT_LINE,
+      normalized_sha256: sha(UNIT_LINE),
       work_id: 'work_scheme',
       edition_id: 'edition_scheme',
     };
