@@ -640,6 +640,51 @@ let at = null;
       }
     }
 
+    // ---- F. a finger at reading speed tucks the header and recipe bar ------
+    // The bars follow the person's own scrolling (src/workbench.js). Driven
+    // only by 120px wheel steps, they once answered nothing slower than a
+    // flick: a finger moves a few pixels a frame. A 250px drag at 150px/s
+    // hides them, and a 120px drag back brings them back.
+    if (vp.phone && vp.height > vp.width) {
+      checks++;
+      // uiNavigate closes the sheet, as any page change does; it is reopened
+      // after, for the drag and drop below.
+      const sheet = await page.evaluate("document.body.classList.contains('session-open')");
+      await page.evaluate("uiNavigate('genre')");
+      await page.waitForTimeout(600);
+      const cdp = await ctx.newCDPSession(page);
+      const drag = async (y0, dy) => {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: vp.width / 2, y: y0 }],
+        });
+        const steps = Math.round(Math.abs(dy) / 2.5);
+        for (let i = 1; i <= steps; i++) {
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: vp.width / 2, y: y0 + (dy * i) / steps }],
+          });
+          await page.waitForTimeout(16);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(700);
+        return page.evaluate(() => document.body.classList.contains('ui-scrolled'));
+      };
+      const mid = Math.round(vp.height / 2);
+      const down = await drag(mid + 100, -250);
+      const up = await drag(mid - 50, 120);
+      if (!down || up)
+        fail(
+          vp,
+          `a slow finger scroll should tuck the bars away and scrolling back should return them: hidden after the drag down ${down}, after the drag up ${up}`
+        );
+      await cdp.detach();
+      if (sheet) {
+        await page.click('[data-ui="session"]');
+        await page.waitForTimeout(600);
+      }
+    }
+
     // ---- H. drag and drop, driven by the viewport's real input --------------
     // HTML5 drag-and-drop is mouse-only: `dragstart` never fires from a finger,
     // so for as long as the tree used it, reparenting a card into another genre

@@ -724,6 +724,9 @@ function uiRecipeBarSetup() {
   const last = new WeakMap();
   let still = 0;
   let user = -1e9;
+  // Distance scrolled since the direction last changed: a finger at reading
+  // speed moves a few pixels a frame, which no single event would cross.
+  let run = 0;
   const phone = matchMedia('(max-width: 899px)');
   // Only the person's own scrolling moves the bars, as Material's
   // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
@@ -745,9 +748,11 @@ function uiRecipeBarSetup() {
       const now = performance.now();
       if (document.body.classList.contains('session-open') || now < still || now - user > 800)
         return;
-      const hide = dy > 8 && top > 48 ? true : dy < -8 || top < 8 ? false : null;
+      run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
+      const hide = run > 24 && top > 48 ? true : run < -24 || top < 8 ? false : null;
       if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
       document.body.classList.toggle('ui-scrolled', hide);
+      run = 0;
       still = performance.now() + 550;
     },
     { capture: true, passive: true }
