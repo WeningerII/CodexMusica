@@ -203,6 +203,16 @@ def moonlight(seed_value=None):
     the hook does not hold."""
     bp = build(MOONLIGHT, "drawn-blueprint/moonlight", seed_value)
     hook = next(l["text"] for l in bp["lines"] if l["section"] == "chorus1")
+    need = hook.split()
+    for line in bp["lines"]:
+        have = line["text"].split()
+        if not line["section"].startswith("chorus") and any(
+                have[i:i + len(need)] == need
+                for i in range(len(have) - len(need) + 1)):
+            raise ValueError(
+                f"the hook's words stand outside the chorus, in "
+                f"{line['section']} (LYRIC_DRAW_SEED="
+                f"{CL.seed() if seed_value is None else int(seed_value)})")
     used = {w for l in bp["lines"] for w in CL.words_of(l["text"])}
     title = [d["word"] for d in CL.draw_words(
         2, "drawn-blueprint/moonlight/title",
