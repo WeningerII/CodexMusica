@@ -26,6 +26,100 @@ import {
   UNAVAILABLE,
 } from './lexicon_basis.js';
 import { stated } from './statement_fixture.mjs';
+import { drawBatch } from './corpus_lines.mjs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+// Every line this file sends is drawn by seed from the song collection (the
+// owner's rule, 1 Dec 2026: no typed writing in tests). None of these checks
+// reads what the lines say, only the basis each run records.
+const DRAWN = drawBatch({
+  rows: { n: 2, tag: 'lexicon-basis/rows', words: '1-4', plain: true },
+  open: {
+    n: 16,
+    tag: 'lexicon-basis/open',
+    words: '2-6',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+  song: {
+    n: 12,
+    tag: 'lexicon-basis/song',
+    words: '4-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  },
+});
+const DRAW = `corpus draw seed ${DRAWN.rows.seed}`;
+const SONG = DRAWN.song.lines.map((d) => d.line);
+const endWord = (line) =>
+  line
+    .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+    .at(-1)
+    .toLowerCase();
+// How many readings the staged dictionary lists for each word, every reading
+// counted (`word(2)` rows included).
+const readingCounts = (words) => {
+  const want = new Set(words);
+  const counts = new Map(words.map((w) => [w, 0]));
+  const dict = readFileSync(new URL('../lyric-harness/cmudict.dict', import.meta.url), 'utf8');
+  for (const row of dict.split('\n')) {
+    const head = row.slice(0, row.indexOf(' ')).replace(/\(\d+\)$/, '');
+    if (want.has(head)) counts.set(head, counts.get(head) + 1);
+  }
+  return counts;
+};
+// The open run's lines. Each end word must have one dictionary reading: with
+// two (be: B IY1 and B IY0, at seed 6), the rewrite's rhyme pair is left
+// unjudged, the continued run ends uncertified, and the moved declaration is
+// never reached. A drawn line whose end word has more or fewer is passed over
+// and printed, before any run.
+const OPEN_COUNTS = readingCounts(DRAWN.open.lines.map((d) => endWord(d.line)));
+const OPEN_PASSED = [];
+const OPEN_LINES = DRAWN.open.lines
+  .map((d) => d.line)
+  .filter((line) => {
+    const n = OPEN_COUNTS.get(endWord(line));
+    if (n !== 1) OPEN_PASSED.push(`${endWord(line)} has ${n} readings`);
+    return n === 1;
+  })
+  .slice(0, 4);
+assert.equal(OPEN_LINES.length, 4, `${DRAW}: too few open lines [${OPEN_PASSED.join('; ')}]`);
+console.log(`lexicon basis open lines: ${DRAW}, passed over [${OPEN_PASSED.join('; ')}]`);
+
+// The lookup's word pair. Its first word is one only the default supplement
+// reads: a word of that version's file that the dictionary lacks, picked by
+// seed. A hyphenated number compound does not qualify: the reader reads it by
+// its parts, so the dictionary alone reads it too (measured: seventy-two /
+// blue is typed with no supplement). Its partner is drawn from the words songs
+// end lines on whose rhyme key is the first word's, from its last stressed
+// vowel on.
+const SUPPLEMENT_PAIR = `
+import sys, json, random, re
+sys.path.insert(0, ".")
+from quality import corpus_lines as CL
+tag = sys.argv[1]
+m = json.load(open("data/lexicon_supplement_versions.json"))
+path = next(v["path"] for v in m["versions"] if v["id"] == m["default"])
+first = {}
+for row in open(path, encoding="utf-8"):
+    if row.startswith(("#", "word\\t")):
+        continue
+    w, ph = row.rstrip("\\n").split("\\t")[:2]
+    first.setdefault(w, ph.split())
+own = sorted(w for w in first if w not in CL.cmudict() and "-" not in w)
+word = random.Random(f"{CL.seed()}/{tag}").choice(own)
+ph = first[word]
+at = max(i for i, p in enumerate(ph) if p[-1] in "12")
+key = tuple(re.sub(r"\\d", "", p) for p in ph[at:])
+partners = CL.draw_words(6, tag, where=lambda w: w != word and CL.end_key(w, "rhyme") == key)
+print(json.dumps({"seed": CL.seed(), "word": word, "own": own,
+                  "partners": [p["word"] for p in partners]}))
+`;
+const HARNESS = fileURLToPath(new URL('../lyric-harness/', import.meta.url));
 
 const V1 = LEXICON_MANIFEST.versions.find((v) => v.id === 'v1');
 const DEFAULT = LEXICON_MANIFEST.versions.find((v) => v.id === LEXICON_MANIFEST.default);
@@ -160,7 +254,7 @@ const coverage = {
   obligations: [{ id: 'meter:L1', layer: 'meter', status: 'answered' }],
   refused_obligations: [],
 };
-const draft = ['one line', 'two line'];
+const draft = DRAWN.rows.lines.map((d) => d.line);
 const gradeVerdict = (lexicon) => ({
   ..._verdictInternals.verdictOf({
     code: 0,
@@ -263,7 +357,7 @@ const revise = (client, args) =>
 const OPEN = {
   scheme: 'AA',
   relation: 'type:rime riche',
-  draft: ['Copper cat', 'Azure dog'],
+  draft: OPEN_LINES.slice(0, 2),
   writer: 'interview',
   max_rounds: 1,
   backtrack: 0,
@@ -276,7 +370,7 @@ test(
     const c = await connect('lexicon-basis');
     try {
       const first = verdictOf(await revise(c, OPEN));
-      assert.equal(first.exit_code, 4, JSON.stringify(first).slice(0, 600));
+      assert.equal(first.exit_code, 4, `${DRAW}: ${JSON.stringify(first).slice(0, 600)}`);
       assert.deepEqual(first.lexicon, { supplement_id: DEFAULT.id, sha256: DEFAULT.sha256 });
       const rec = RUNS.byId(first.run_id);
       assert.equal(rec.decl.lexicon_supplement, DEFAULT.id);
@@ -290,27 +384,27 @@ test(
         run_id: first.run_id,
         run_revision: first.run_revision,
         lexicon_supplement: NONE,
-        answer: 'I hold you.',
+        answer: OPEN_LINES[2],
       });
       assert.equal(moved.isError, true);
       assert.match(text(moved), /lexicon_supplement/);
 
       // State, with the cached run forgotten (a restart): carried from the state.
       RUNS.del(first.run_id);
-      const fromState = verdictOf(await revise(c, { state: first.state, answer: 'I hold you.' }));
+      const fromState = verdictOf(await revise(c, { state: first.state, answer: OPEN_LINES[2] }));
       assert.deepEqual(fromState.lexicon, { supplement_id: DEFAULT.id, sha256: DEFAULT.sha256 });
 
       // A saved sha256 the shipped file does not have: refused by name.
       const forged = decodeState(first.state);
       forged.connector_declarations.lexicon_supplement_sha256 = ZERO;
-      const badHash = await revise(c, { state: encodeState(forged), answer: 'I hold you.' });
+      const badHash = await revise(c, { state: encodeState(forged), answer: OPEN_LINES[2] });
       assert.equal(badHash.isError, true);
       assert.match(text(badHash), new RegExp(`${UNAVAILABLE}: the run was graded under`));
 
       // A version this build does not ship: refused by name, not a schema dump.
       const future = decodeState(first.state);
       future.connector_declarations.lexicon_supplement = 'v9';
-      const unknown = await revise(c, { state: encodeState(future), answer: 'I hold you.' });
+      const unknown = await revise(c, { state: encodeState(future), answer: OPEN_LINES[2] });
       assert.equal(unknown.isError, true);
       assert.match(text(unknown), new RegExp(`${UNAVAILABLE}: .*v9`));
 
@@ -324,7 +418,7 @@ test(
       assert.equal(stripped.lexicon?.supplement_id, DEFAULT.id, 'the worker state records it');
       const mismatched = await revise(c, {
         state: encodeState(stripped),
-        answer: 'I hold you.',
+        answer: OPEN_LINES[2],
       });
       assert.equal(verdictOf(mismatched).exit_code, 2);
       assert.match(text(mismatched), new RegExp(`${UNAVAILABLE}: this deferred run was started`));
@@ -340,7 +434,7 @@ test(
       };
       const freshLegacyWire = async () => {
         const run = verdictOf(await revise(c, OPEN));
-        assert.equal(run.exit_code, 4, JSON.stringify(run).slice(0, 600));
+        assert.equal(run.exit_code, 4, `${DRAW}: ${JSON.stringify(run).slice(0, 600)}`);
         RUNS.del(run.run_id); // as for the first run: continued from its state alone
         return legacyOf(run.state);
       };
@@ -348,11 +442,11 @@ test(
       const upgraded = await revise(c, {
         state: legacyWire,
         lexicon_supplement: DEFAULT.id,
-        answer: 'I hold you.',
+        answer: OPEN_LINES[2],
       });
       assert.equal(upgraded.isError, true);
       assert.match(text(upgraded), /state declarations moved: .*lexicon_supplement/);
-      const kept = verdictOf(await revise(c, { state: legacyWire, answer: 'I hold you.' }));
+      const kept = verdictOf(await revise(c, { state: legacyWire, answer: OPEN_LINES[2] }));
       assert.deepEqual(kept.lexicon, { supplement_id: null, sha256: null });
       assert.equal(decodeState(kept.state).connector_declarations.lexicon_supplement, NONE);
       // The consumed legacy wire is not continued twice, and re-encoding the
@@ -362,7 +456,7 @@ test(
         legacyWire,
         encodeState(Object.fromEntries(Object.entries(decodeState(legacyWire)).reverse())),
       ]) {
-        const replay = await revise(c, { state: wire, answer: 'I hold you.' });
+        const replay = await revise(c, { state: wire, answer: OPEN_LINES[2] });
         assert.equal(replay.isError, true, text(replay).slice(0, 400));
         assert.match(text(replay), /already continued/);
       }
@@ -372,7 +466,7 @@ test(
         await revise(c, {
           state: await freshLegacyWire(),
           lexicon_supplement: NONE,
-          answer: 'I hold you.',
+          answer: OPEN_LINES[2],
         })
       );
       assert.deepEqual(restated.lexicon, { supplement_id: null, sha256: null });
@@ -388,14 +482,17 @@ test(
           run_id: kept.run_id,
           run_revision: rev,
           ...(legacyRun.status === 'parked'
-            ? { draft: ['Copper cat', 'A copper hat'] }
-            : { answer: 'I hold you.' }),
+            ? { draft: [OPEN_LINES[0], OPEN_LINES[3]] }
+            : { answer: OPEN_LINES[2] }),
           ...extra,
         });
       const viaRun = await next(kept.run_revision, { lexicon_supplement: NONE });
       assert.notEqual(viaRun.isError, true, text(viaRun).slice(0, 400));
       const continued = verdictOf(viaRun);
       assert.deepEqual(continued.lexicon, { supplement_id: null, sha256: null });
+      // Still continuable, so the next call is refused for its moved
+      // declaration and for nothing else.
+      assert.ok([3, 4].includes(continued.exit_code), `${DRAW}: ${text(viaRun).slice(0, 400)}`);
       const movedRun = await next(continued.run_revision ?? kept.run_revision, {
         lexicon_supplement: DEFAULT.id,
       });
@@ -425,8 +522,8 @@ test(
       );
       const seed = swept.accepted_shown[0];
       await c.call('lyric_plan', { seed, lines: 12 });
-      await c.call('lyric_screen', { words: ['stove', 'coat'] });
-      const lines = Array(12).fill('The kettle whistles by the stove');
+      await c.call('lyric_screen', { words: SONG.slice(0, 2).map(endWord) });
+      const lines = SONG;
       // A blank line between rows: the sweep draws its form, a paragraph form
       // needs one between paragraphs, and a line form skips blank rows.
       const graded = verdictOf(
@@ -455,13 +552,45 @@ test(
   'lyric_types reads the basis lyric_screen reads: default, none, and refusals (M-321)',
   { timeout: 300000 },
   async () => {
+    let pair = null;
     const types = (c, extra) =>
       c.callTool(
-        { name: 'lyric_types', arguments: { word_a: 'streetlights', word_b: 'nights', ...extra } },
+        { name: 'lyric_types', arguments: { word_a: pair[0], word_b: pair[1], ...extra } },
         undefined,
         { timeout: 120000 }
       );
     const raw = await connect('lexicon-types');
+    // The first partner the default basis reads as a perfect rhyme is used; a
+    // partner it reads otherwise (an identical rhyme, the same consonant
+    // before the vowel) is passed over and printed.
+    const drawn = JSON.parse(
+      execFileSync('python3', ['-B', '-c', SUPPLEMENT_PAIR, 'lexicon-basis/types'], {
+        cwd: HARNESS,
+        encoding: 'utf8',
+      })
+    );
+    const passedOver = [];
+    for (const partner of drawn.partners) {
+      pair = [drawn.word, partner];
+      const v = verdictOf(await types(raw));
+      if (
+        v.measurement_status === 'typed' &&
+        /registry schemas: [^\n]*perfect rhyme/.test(v.report)
+      )
+        break;
+      passedOver.push(
+        `${partner}: ${v.measurement_status}, ${(v.report.match(/registry schemas: [^\n]*/) || ['no schemas'])[0]}`
+      );
+      pair = null;
+    }
+    const PAIR_DRAW = `corpus draw seed ${drawn.seed}: ${drawn.word} of ${JSON.stringify(drawn.own)}`;
+    console.log(
+      `lexicon types pair: ${PAIR_DRAW}, ${pair?.[1]}; passed over [${passedOver.join('; ')}]`
+    );
+    assert.ok(
+      pair,
+      `no drawn partner reads as a perfect rhyme (${PAIR_DRAW}; [${passedOver.join('; ')}])`
+    );
     const server = buildServer({ task: { domain: 'lyrics' } });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);

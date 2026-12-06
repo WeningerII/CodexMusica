@@ -215,7 +215,6 @@
 }
 #surface-genre .gp-all:hover,
 .gp-roots button:hover {
-  background: var(--cm-hover);
   color: var(--cm-text);
 }
 #surface-genre .gp-all[aria-pressed='true'],
@@ -345,7 +344,6 @@
   cursor: pointer;
 }
 .gp-axis-clear:hover {
-  background: var(--cm-hover);
   color: var(--cm-text);
 }
 .gp-axis-clear[hidden] {
@@ -473,9 +471,6 @@
   font: var(--cm-text-md) var(--cm-font);
   text-align: left;
   cursor: pointer;
-}
-#surface-genre .gp-open:hover {
-  background: var(--cm-hover);
 }
 /* The text column takes the row; the actions keep their size at its end. */
 .gp-row-text {
