@@ -67,7 +67,7 @@ The reachability check supports these standardized preconditions. The check grou
 | `genre detail` | Open Delta blues from the catalog for detail controls. |
 | `genre: all genres` | Use the sidebar All genres category reset. In Rows (the default layout) it is one row per first letter with the A–Z bar. RESET returns the page to the full catalog in Rows. |
 | `genre list layout` | Click the Genre page's List layout button (Rows is the default). Surfaces the List rows. RESET returns the page to Rows. |
-| `map view` | `uiNavigate('map')`. The Map presents Your recipe as a dock. RESET returns every group to the Genre section with both search fields cleared. |
+| `map view` | `uiNavigate('map')`. The Map presents Your recipe as the right-hand column, as every page does. RESET returns every group to the Genre section with both search fields cleared. |
 | `photo enlarged` | As `instrument picker open, similar drill-down active` (the Instrument inspector on `voice`), then its photo (`.ip-media [data-ui="lightbox"]`) is clicked. The gate serves every remote photo as a local PNG, so the photo exists offline. RESET closes it (`uiCloseLightbox`). |
 | `modal open: <id>` | `openModal(<id>)`. Modal IDs: `modal-trad`, `modal-saved`, `modal-save`, `modal-preface`, `modal-recipe-stack`, `modal-attributions` (`modal-add` has no dialog; it routes to the Instrument page). Use this only when the entry targets the modal frame itself (`#modal-X.open`), not its contents — for contents, use one of the populated-state preconditions above. |
 
@@ -217,7 +217,7 @@ precondition: instrument picker open
 name: workspace-rename
 kind: widget
 selector: '#ws-rename-btn'
-surface: Your recipe — pencil next to the session name (in the dock, in its header row)
+surface: Your recipe — pencil next to the session name
 implementation: click handler calls startRenameWorkspace which swaps in ws-name-input; Enter/blur commits, Escape cancels
 status: reachable
 precondition: 1+ cards
@@ -1173,22 +1173,22 @@ notes: Reports only what the automatic copy of the open session did. Save (named
 name: recipe-panel-collapse
 kind: widget
 selector: '[data-ui="recipe-collapse"]'
-surface: Your recipe header — collapse to a rail (sidebar) or to its header (dock), and expand
-implementation: uiApplyRecipeMode / uiRecipeCollapsed (UILayout.remember) in src/workbench.js
+surface: Your recipe header — collapse to a rail at the right edge, and expand (animated)
+implementation: uiApplyRecipeMode / uiRecipeFold (UILayout.remember) in src/workbench.js
 status: reachable
 precondition: empty
-notes: Remembered per presentation under codex-layout:*; Reset layout clears it. Hidden below 900px, where the Recipe sheet has its own Close. check_ui_foundation.js I.
+notes: One remembered fold for the building pages (Genre, Instrument, Map) and one for the reading pages (Lyrics, Library, starts folded), under codex-layout:*; Reset layout clears both. Hidden below 900px, where the Recipe sheet has its own Close. check_ui_foundation.js I.
 ```
 
 ```yaml
 name: recipe-dock-resize
 kind: drag-drop
-selector: '.layout-splitter-y'
-surface: top edge of the Your recipe dock (the Map) — drag to resize
-implementation: UILayout.splitter({ side 'top' }) in src/layout.js, registered by uiLayoutControls
+selector: '.layout-splitter[aria-label="Resize recipe sidebar"]'
+surface: Your recipe beside the Map (and every page) — drag its edge to resize
+implementation: UILayout.splitter({ key 'sidebar-right', side 'left' }) in src/layout.js, registered by uiLayoutControls
 status: reachable
 precondition: empty
-notes: Keyboard alternative on the same separator (Up/Down, Shift for larger steps, Home resets, End maximises); double-click resets. Visible only while the dock is the presentation and expanded.
+notes: The Map's dock resized from its top edge until 2026-12-06, when Your recipe moved to the right-hand column on every page; the same resize is now the column's left edge (drag or Left/Right, Shift for larger steps, Home resets; double-click resets). Visible while the column is expanded. The id is kept for prototype/manifest.json row 98.
 ```
 
 ```yaml
@@ -1266,9 +1266,9 @@ precondition: 'genre just imported'
 ```yaml
 name: map-your-recipe-dock
 kind: widget
-selector: '.workbench[data-recipe="dock"] #workspace-sidebar .recipe-panel-head'
-surface: Map — Your recipe docked under the map, the same panel and editor as Genre and Instrument
-implementation: map page recipe 'dock' (src/pages/map.js); dock presentation in src/workbench.css
+selector: '.workbench[data-recipe="sidebar-right"] #workspace-sidebar .recipe-panel-head'
+surface: Map — Your recipe in the right-hand column beside the map, the same panel, place and editor as every page
+implementation: map page recipe 'sidebar-right' (src/pages/map.js); the presentation in src/workbench.css
 status: reachable
 precondition: 'map view'
 notes: A tradition's stock recipe in the atlas card is labelled "Default recipe" and is a different object. check_ui_foundation.js E proves one node and one state across the three pages.
@@ -1470,11 +1470,11 @@ precondition: 1+ cards
 name: recipe-open-full-editor
 kind: data-action
 selector: '[data-ui="recipe-open-editor"]'
-surface: Your recipe dock — Open full editor (the selected instrument, else the first)
+surface: Your recipe header — Open full editor (the selected instrument, else the first)
 implementation: uiOpenEditor in src/workbench.js
 status: reachable
 precondition: empty
-notes: Shown in the dock presentation; disabled while the recipe is empty.
+notes: An icon button in the right-hand column's header on every page from 900px (it was in the Map's dock before the panel had one home); disabled while the recipe is empty. Hidden on a phone, where the sheet's rows open the editor.
 ```
 
 ```yaml
@@ -2448,8 +2448,8 @@ precondition: instrument picker open, similar drill-down active
 name: instrument-your-recipe-dock
 kind: widget
 selector: '#surface-instrument'
-surface: Instrument — Your recipe as the dock under the page (select, duplicate, remove, pin, move to another genre and variations stay on its rows and in the shared editor)
-implementation: uiRegisterPage({ recipe: 'dock' }) in src/pages/instrument.js; dock presentation in src/workbench.css
+surface: Instrument — Your recipe in the right-hand column beside the page, the same panel and place as every page (select, duplicate, remove, pin, move to another genre and variations stay on its rows and in the shared editor)
+implementation: uiRegisterPage({ recipe: 'sidebar-right' }) in src/pages/instrument.js; the presentation in src/workbench.css
 status: reachable
 precondition: instrument picker open
 ```

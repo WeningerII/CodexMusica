@@ -70,6 +70,13 @@ const VERBOSE = !!flags.verbose;
 // 899 is where the layout switches to the single-scrolling-page model.
 const MOBILE_MAX = 899;
 const TOUCH_MIN = 44;
+// The Recipe sheet rises from the bottom edge (src/workbench.css, Motion for
+// Your recipe). Wait a frame for it to start, then for it to land, before
+// probing what a finger can reach.
+const SETTLE = `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const ws = document.querySelector('.workspace');
+  Promise.all((ws ? ws.getAnimations({ subtree: true }) : []).map((a) => a.finished.catch(() => {}))).then(() => resolve());
+})))`;
 
 const VIEWPORTS = [
   { name: 'android-360', width: 360, height: 800, phone: true },
@@ -467,7 +474,10 @@ let at = null;
       continue;
     }
     await page.waitForFunction(() => document.querySelectorAll('.sb-card').length > 0);
-    if (mobile) await page.click('[data-ui="session"]');
+    if (mobile) {
+      await page.click('[data-ui="session"]');
+      await page.evaluate(SETTLE);
+    }
 
     let r = await page.evaluate(PROBE);
     assertViewport(r, 'with a workspace loaded');
@@ -500,6 +510,7 @@ let at = null;
         )
           await page.click('[data-ui="session"]');
         await page.waitForTimeout(250);
+        await page.evaluate(SETTLE);
       }
     }
     for (const cap of CAPABILITIES) {

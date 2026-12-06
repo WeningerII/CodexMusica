@@ -1944,17 +1944,22 @@ async function editorKeyboard(page, where) {
         items[items.length - 1].focus();
       });
       await page.keyboard.press('Tab');
+      // The sheet rises to three quarters of the space under the header on
+      // every page, so the strip of page above it stays in use; what Tab must
+      // never reach is a control hidden under the sheet.
       const landed = await page.evaluate(() => {
         const a = document.activeElement;
+        const sheetTop = document.getElementById('workspace-sidebar').getBoundingClientRect().top;
+        const onPage = !!document.getElementById('discovery')?.contains(a);
         return {
-          onPage: !!document.getElementById('discovery')?.contains(a),
+          underSheet: onPage && a.getBoundingClientRect().bottom > sheetTop + 1,
           what: a?.getAttribute('aria-label') || a?.id || a?.tagName,
         };
       });
       assert.equal(
-        landed.onPage,
+        landed.underSheet,
         false,
-        'Keyboard guards: Tab from the Recipe sheet does not land on the page under it: ' +
+        'Keyboard guards: Tab from the Recipe sheet does not land on a control hidden under it: ' +
           JSON.stringify(landed)
       );
       // Closing the sheet gives the page back.
