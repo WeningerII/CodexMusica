@@ -192,6 +192,8 @@ def _homograph_rhyme_case(tag, how="rhyme"):
     for d in CL.draw_words(12, tag, where=_is_homograph):
         h = d["word"]
         key = CL.end_key(h, "rhyme")
+        if how == "rhyme" and key is None:
+            continue  # no rhyme key (#998): nothing can rhyme on this reading
         nuclei = {r[1] for r in map(_parts, _cmu_all()[h])}
         if how == "rhyme":
             def partner(l, h=h, key=key):
@@ -202,8 +204,9 @@ def _homograph_rhyme_case(tag, how="rhyme"):
         else:
             def partner(l, nuclei=nuclei):
                 w = _end_word(l)
+                k = CL.end_key(l, "assonance")
                 return (w in CL.cmudict() and _plain_end(l)
-                        and CL.end_key(l, "assonance")[0] not in nuclei
+                        and k is not None and k[0] not in nuclei
                         and _plain_short(l))
         try:
             line_h = CL.lines(1, tag, where=lambda l, h=h: _end_word(l) == h
@@ -343,7 +346,7 @@ def test_doctrine_25_tripwire():
     # judges them below.
     def open_syllable(l):
         return (_plain_short(l) and _plain_end(l)
-                and len(CL.end_key(l, "rhyme")) == 1)
+                and len(CL.end_key(l, "rhyme") or ()) == 1)
 
     pair = next((p for p in CL.draw_pairs(10, "test_doctrine_25_tripwire",
                                           "rhyme", where=open_syllable)
