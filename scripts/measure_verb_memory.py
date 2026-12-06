@@ -11,10 +11,13 @@ WHAT IT MEASURES: Linux child ru_maxrss for the connector's exact heavy
 argv: `lyric_grade`'s `song` step against a filled blueprint, and the first
 `finish --propose=defer:` call on a fresh journal. The current capacity gate
 is scripts/check_lyrics_capacity.py; this instrument supplies its evidence.
-The draft is deterministic filler sized to the generated plan. This measures
-grade and initial deferred repair, not writer answers, accepted edits, or
-multi-round convergence. Earlier flat-memory observations are not a proof of
-the current implementation's cost: the declared cold/warm matrix must run.
+The draft is sized to the generated plan, and its lines are drawn by seed
+from the song collection by scripts/draw_capacity_filler.py: --filler-dir
+names the directory it wrote, and a smaller plan takes the first lines.
+This measures grade and initial deferred repair, not writer answers,
+accepted edits, or multi-round convergence. Earlier flat-memory
+observations are not a proof of the current implementation's cost: the
+declared cold/warm matrix must run.
 
 WHAT IT DOES NOT DO: it does not declare production isolation by itself.
 Exit 3 and 4 count only with the corresponding structured result and valid
@@ -25,9 +28,9 @@ simultaneous sum of worker plus connector memory; the gate also checks the
 actual cgroup limits and OOM counter.
 
 Usage:
-  python3 scripts/measure_verb_memory.py --seed=N [--lines=N] [--verb=grade|revise|both] [--json=PATH]
-  python3 scripts/measure_verb_memory.py --seed=N --verb=grade --heap
-  python3 scripts/measure_verb_memory.py --seed=N --worker [--rounds=K] [--verb=...]
+  python3 scripts/measure_verb_memory.py --seed=N --filler-dir=DIR [--lines=N] [--verb=grade|revise|both] [--json=PATH]
+  python3 scripts/measure_verb_memory.py --seed=N --filler-dir=DIR --verb=grade --heap
+  python3 scripts/measure_verb_memory.py --seed=N --filler-dir=DIR --worker [--rounds=K] [--verb=...]
 
 THE `--heap` MODE is the finer instrument: WHERE do the megabytes live?
 It runs ONE verb in-process (the worker's own cli() swap, so the code path
@@ -254,27 +257,26 @@ def _measurement_row(verb, code, wall, peak=None, retained=None, output="", stat
     return typed
 
 
-# Deterministic filler: ten openings crossed with sixty distinct CMUdict-
-# readable end words, so every declared capacity workload (18/24/31 lines)
-# gets a draft with no repeated end word. Planning and grading remain real.
-_STARTS = [
-    "The morning light fell over the", "I carried every question to the",
-    "We waited out the weather by the", "She wrote her answer slowly on the",
-    "A cold wind took the paper from the", "The city hummed its warning through the",
-    "My brother kept his silence in the", "The garden gave its colors to the",
-    "I traded all my silver for the", "The last bus rattled homeward past the",
-]
-_ENDS = [
-    "river", "garden", "station", "window", "harbor", "mountain", "ladder",
-    "ocean", "letter", "candle", "shoulder", "winter", "corner", "doorway",
-    "meadow", "engine", "anchor", "feather", "lantern", "thunder", "valley",
-    "mirror", "curtain", "gravel", "timber", "saddle", "copper", "marble",
-    "cellar", "border", "willow", "ember", "hollow", "ribbon", "shadow",
-    "summer", "supper", "hammer", "clover", "arrow", "sorrow", "yellow",
-    "pillow", "canyon", "chapel", "wagon", "pepper", "cotton", "velvet",
-    "salmon", "table", "basket", "bucket", "jacket", "magnet", "petal",
-    "signal", "tunnel", "carpet", "planet",
-]
+def _filler(filler_dir, n_lines):
+    """-> (lines, receipt) from the directory scripts/draw_capacity_filler.py
+    wrote, or (None, reason) when it cannot give n_lines lines. The draft is
+    drawn by seed from the song collection, never typed (the owner's rule,
+    1 Dec 2026); there is no typed fallback."""
+    if not filler_dir:
+        return None, "--filler-dir=DIR is required: the draft is drawn by scripts/draw_capacity_filler.py"
+    try:
+        with open(os.path.join(filler_dir, "filler.txt"), encoding="utf-8") as f:
+            lines = [l.rstrip("\n") for l in f if l.strip()]
+        with open(os.path.join(filler_dir, "filler.json"), encoding="utf-8") as f:
+            receipt = json.load(f)
+    except (OSError, ValueError) as error:
+        return None, f"the drawn filler in {filler_dir} cannot be read: {error}"
+    text = "\n".join(lines) + "\n"
+    if receipt.get("lines_sha256") != hashlib.sha256(text.encode("utf-8")).hexdigest():
+        return None, f"the drawn filler in {filler_dir} does not match its receipt's lines_sha256"
+    if len(lines) < n_lines:
+        return None, f"the drawn filler holds {len(lines)} lines and the plan declares {n_lines}"
+    return lines[:n_lines], {k: receipt.get(k) for k in ("seed", "tag", "lines_sha256", "cmudict_sha256")}
 
 
 def _run_measured(argv, out_path):
@@ -522,8 +524,10 @@ def _heap_profile(argv):
 def main(argv):
     global JSON_PATH
     seed, verb, heap, worker, rounds = None, "both", False, False, 3
-    requested_lines = None
+    requested_lines = filler_dir = None
     for a in argv:
+        if a.startswith("--filler-dir="):
+            filler_dir = a.split("=",1)[1]
         if a.startswith("--json="):
             JSON_PATH = a.split("=",1)[1]
         if a.startswith("--lines="):
@@ -543,6 +547,9 @@ def main(argv):
             heap = True
     if seed is None:
         print("REFUSED — --seed=N is required: a measurement with no declared seed is not reproducible")
+        return 2
+    if not filler_dir:
+        print("REFUSED — --filler-dir=DIR is required: the draft is drawn by scripts/draw_capacity_filler.py, and there is no typed fallback")
         return 2
     if heap and verb == "both":
         print("REFUSED — --heap profiles ONE verb per process (the tracer and the memos are process-global); pass --verb=grade or --verb=revise")
@@ -581,12 +588,16 @@ def main(argv):
         REPORT["plan_version"] = actual_plan.get("plan_version")
         if requested_lines is not None and n_lines != requested_lines:
             raise RuntimeError("plan changed the requested workload length")
-        lines = [f"{_STARTS[i % len(_STARTS)]} {_ENDS[i % len(_ENDS)]}" for i in range(n_lines)]
+        lines, filler = _filler(filler_dir, n_lines)
+        if lines is None:
+            print(f"REFUSED — {filler}")
+            return 2
+        REPORT["filler"] = filler
         REPORT["draft_sha256"] = hashlib.sha256("\n".join(lines).encode()).hexdigest()
-        REPORT["scope"] = "grade and initial deferred repair on deterministic filler; no writer answers or convergence claim"
+        REPORT["scope"] = "grade and initial deferred repair on drawn filler; no writer answers or convergence claim"
         with open(draft_path, "w") as f:
             f.write("\n".join(lines) + "\n")
-        print(f"seed={seed} lines={n_lines} (deterministic filler draft)")
+        print(f"seed={seed} lines={n_lines} (drawn filler draft, draw seed={filler['seed']} tag={filler['tag']})")
 
         if worker:
             return _worker_sequence(seed, n_lines, draft_path, td, verb, rounds)
