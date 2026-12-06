@@ -1274,9 +1274,10 @@ jobs:
       node_version: ${{ steps.build-node.outputs.node-version }}
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
-    # A complete cold rebuild and byte comparison took 4m06s on one CPU.
-    # PR run 47563746436 spent 17m waiting for this producer's regular runner.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
+    # The cold one-core build and its verified handoff took 14m21s in
+    # PR run 47645782053. The full runner lets the compiler use its workers.
+    # Cap the short catalog smoke fan-out below to limit runner contention.
+    runs-on: ubuntu-latest
     # MEASURED at ~10-15 minutes green when first pinned; the same apt-stall
     # class as verify hung THIS job 44m+ on the run for PR #168 (2026-08-18).
     # REPINNED 2026-10-06 from ~~30~~ to 45 for step 9's fault classes. PR
@@ -1613,6 +1614,9 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
+      # All eight shards ran in under 2m apiece in 47645782053, while the
+      # image waited for admission. Keep two such shards eligible at a time.
+      max-parallel: ${{ github.event_name == 'pull_request' && 2 || 8 }}
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     name: catalog (shard ${{ matrix.shard }}/8)
