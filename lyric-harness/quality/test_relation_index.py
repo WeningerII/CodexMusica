@@ -17,6 +17,8 @@ Sections:
   4  the widening is indexed: the two-line rime riche brief that timed out
      CI grades a small fraction of the lexicon, not all of it
 """
+import collections
+import functools
 import os
 import random
 import sys
@@ -24,6 +26,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
+from quality import corpus_lines as CL                            # noqa: E402
 from quality import prove_relation_index as P                     # noqa: E402
 from quality import relation_index as RI                          # noqa: E402
 from quality import schemes as SC                                 # noqa: E402
@@ -31,6 +34,40 @@ from quality.revise import Reviser                                # noqa: E402
 
 FAILURES = []
 R = Reviser()
+
+# THE CALL WORDS AND LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no
+# typed lines). A call is a one-syllable word whose rhyme the dictionary
+# gives at least WELL_RHYMED other words, so each relation has words to
+# offer and to drop; that is judged on `corpus_lines.cmudict`, never on the
+# index or the grade under test.
+WELL_RHYMED = 20
+
+
+@functools.lru_cache(maxsize=1)
+def _rhyme_counts():
+    """-> {rhyme key: number of dictionary words that end on it}."""
+    return collections.Counter(k for k in (CL.end_key(w, "rhyme") for w in CL.cmudict()) if k)
+
+
+def _well_rhymed(word):
+    phones = CL.cmudict().get(word)
+    if not (word.isalpha() and phones
+            and [p[-1] for p in phones if p[-1].isdigit()] == ["1"]):
+        return False
+    key = CL.end_key(word, "rhyme")
+    return bool(key) and _rhyme_counts()[key] > WELL_RHYMED
+
+
+def _call_line(line):
+    """A plain line the dictionary reads, whose last word as written (its
+    trailing marks aside) is letters only and well rhymed: an elision mark
+    there makes the engine read another word than the dictionary's."""
+    last = line.split()[-1].rstrip(".,;:!?)\"”")
+    return (CL.filter_from(plain=True, is_readable=True)(line) and last.isalpha()
+            and _well_rhymed(last.lower()))
+
+
+CALLS = [w["word"] for w in CL.draw_words(2, "relation_index/calls", where=_well_rhymed)]
 
 
 def check(name, cond, detail=""):
@@ -48,7 +85,7 @@ def test_no_dropped_word_is_accepted():
     rng = random.Random(20260928)
     for name in names:
         for layout in P.LAYOUTS:
-            for call in ("cat", "door"):
+            for call in CALLS:
                 r = P.prove(R, name, call, layout, 5, rng, pool_size=400)
                 r.update(name=name, layout=layout, call=call)
                 rows.append(r)
@@ -78,7 +115,7 @@ def test_the_check_is_two_sided():
         got = {}
         for name in ("schema:perfect rhyme", "type:masculine rhyme",
                      "class:RHYME", "door:RHYME,RIME_RICHE"):
-            r = P.prove(R, name, "cat", "end", 10, random.Random(1),
+            r = P.prove(R, name, CALLS[0], "end", 10, random.Random(1),
                         pool_size=400)
             got[name] = r.get("violations", [])
     finally:
@@ -91,11 +128,15 @@ def test_the_check_is_two_sided():
 
 def test_the_offer_is_the_full_scans_offer():
     print("\n3. the indexed offer is the full scan's offer, in order")
-    cases = (("class:RHYME", "cat"), ("schema:perfect rhyme", "night"),
-             ("type:masculine rhyme", "door"), ("schema:assonance", "sea"))
-    diffs = []
-    for name, call in cases:
-        lines = [f"a line that ends on {call}", "and one that ends on stone"]
+    names = ("class:RHYME", "schema:perfect rhyme", "type:masculine rhyme",
+             "schema:assonance")
+    ends = CL.draw(len(names), "relation_index/offer-call", _call_line)
+    others = CL.lines(len(names), "relation_index/offer-other",
+                      CL.filter_from(plain=True, is_readable=True))
+    diffs, sizes = [], []
+    for name, end, other in zip(names, ends, others):
+        call = end["last_word"]
+        lines = [end["line"], other]
         m = SC.mandate([[1, 2]], n_lines=2, default_relation=name)
         keep = R._widening_filter(lines, m, 2, None, [0], R._matrix(lines)[1])
         near = [row["word"] for row in R.engine.candidates(
@@ -105,14 +146,32 @@ def test_the_offer_is_the_full_scans_offer():
                                   None, [0], limit=24)
         if full != idx:
             diffs.append((name, call, full[:6], idx[:6]))
+        sizes.append(len(full))
         print(f"          {name} / {call}: {len(full)} offered either way")
     check("the same words in the same order, on every case", not diffs,
           f"{diffs}" if diffs else "")
+    check("every case offers words, so no case compares two empty offers",
+          all(sizes), f"{sizes}")
 
 
 def test_the_widening_is_indexed():
     print("\n4. the widening that timed out CI now grades a fraction of it")
-    lines = ["Copper cat", "Azure dog"]
+    # Two drawn lines of two words whose last words the dictionary does not
+    # rhyme, so the rime riche menu is empty and the brief widens. A line
+    # ending on the first line's rhyme is passed over and printed.
+    drawn = CL.lines(6, "relation_index/widening",
+                     CL.filter_from("2", plain=True, is_readable=True))
+    key = CL.end_key(drawn[0], "rhyme")
+    second = None
+    for line in drawn[1:]:
+        if CL.end_key(line, "rhyme") != key:
+            second = line
+            break
+        print(f"          passed over (draw seed {CL.seed()}): {line!r}: "
+              "it ends on the first line's rhyme")
+    if second is None:
+        raise CL.PoolTooSmall("relation_index/widening: five lines on one rhyme")
+    lines = [drawn[0], second]
     m = SC.mandate("AA", n_lines=2, default_relation="type:rime riche")
     orig, n = R.grade, [0]
 

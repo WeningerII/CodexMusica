@@ -20,6 +20,35 @@ import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { BRIEFS } from './lyric_tools.js';
 import { legacySession, legacyStated, legacySweep } from './statement_fixture.mjs';
+import { drawLines } from './corpus_lines.mjs';
+
+// Every line and word sent as song text is drawn by seed from the song
+// collection (the owner's rule, 1 Dec 2026: no typed writing in tests).
+// ~~A typed twelve-line draft written to seed 31's plan.~~ The draft is twelve
+// drawn lines, readable and with an end key, so the grade reads every line and
+// holds it to the plan: drawn lines break the plan's rhyme groups and leave
+// its returns unrepeated, flags no attempt-free run can close, which is what
+// parks the song (exit 3) and opens the interview (exit 4). L3, a partner of
+// a group and of a return, is rewritten as another drawn line; the screen's
+// two words are the end words of two more.
+const DRAWN = drawLines({
+  n: 15,
+  tag: 'chatgpt-parked/lines',
+  words: '4-8',
+  plain: true,
+  readable: true,
+  keyed: true,
+});
+const SEED = `corpus draw seed ${DRAWN.seed}`;
+const LINES = DRAWN.lines.map((d) => d.line);
+const DRAFT = LINES.slice(0, 12);
+const rewriteL3 = (draft) => draft.map((line, i) => (i === 2 ? LINES[12] : line));
+const endWord = (line) =>
+  line
+    .match(/[A-Za-z]+(?:'[A-Za-z]+)*/g)
+    .at(-1)
+    .toLowerCase();
+const SCREEN_WORDS = [endWord(LINES[13]), endWord(LINES[14])];
 
 function storeFor(t) {
   const directory = mkdtempSync(join(tmpdir(), 'chatgpt-mcp-'));
@@ -29,8 +58,8 @@ function storeFor(t) {
 
 test('a parked new song continues exactly as its note says', { timeout: 300_000 }, async (t) => {
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
-  // The draft below is written to the native plan of seed 31: a job saved
-  // with its legacy-form sweep recorded (#902), planned here for real.
+  // The plan is seed 31's: a job saved with its legacy-form sweep recorded
+  // (#902), planned here for real. The draft is the drawn one (DRAFT).
   const job = await legacySweep(legacyStated({ seed_from: 31, count: 1, lines: 12 }));
   let session_id = await legacySession(sessions, job.task);
   const run = async (name, args) => {
@@ -42,26 +71,12 @@ test('a parked new song continues exactly as its note says', { timeout: 300_000 
   };
   const seed = job.verdict.accepted_shown[0];
   await run('lyric_plan', { seed, lines: 12 });
-  await run('lyric_screen', { words: ['stove', 'coat'], relation: 'class:ASSONANCE' });
-  const draft = [
-    'The kettle hums a low and steady tone',
-    'I hear it singing when I am alone',
-    'Morning light',
-    'The window holds the frost',
-    'I count the things I lost',
-    // ~~'Morning light'~~ — since 2026-10-04 banned pairs no longer hold a line
-    // open (owner's ruling), so the park comes from the plan's declared
-    // returns (3-7, 4-8, 5-9, 6-10) not repeated verbatim, line FLAGs no
-    // attempt-free run can close. L3 itself is not open: it is a partner (of
-    // group A and of return 3-7), so a parked rewrite may change it.
-    'Morning lights',
-    'Down the road the old dog sleeps',
-    'Down the lane the cold fog creeps',
-    'Nobody calls the house at night',
-    'Nobody walls the mouse from sight',
-    'I will keep the fire going',
-    'I will keep the fire glowing',
-  ];
+  await run('lyric_screen', { words: SCREEN_WORDS, relation: 'class:ASSONANCE' });
+  // Since 2026-10-04 banned pairs no longer hold a line open (owner's
+  // ruling), so the park comes from line FLAGs no attempt-free run can close:
+  // the plan's groups and returns the drawn lines do not keep. L3 is a partner
+  // (of a group and of a return), so a parked rewrite may change it.
+  const draft = DRAFT;
   const budget = { max_rounds: 1, attempts: 0, backtrack: 0 };
   await run('lyric_grade', { seed, draft });
   // An earlier run on this song left L3 protected. L3 is not open at the
@@ -72,7 +87,7 @@ test('a parked new song continues exactly as its note says', { timeout: 300_000 
   t.after(() => BRIEFS.resetForTests());
   await BRIEFS.capture({ runId: 'an-earlier-run', cur: draft, input: draft, flagged: [3] });
   const parked = await run('lyric_revise', { seed, draft, ...budget });
-  assert.equal(verdictOf(parked.tool_result).exit_code, 3, JSON.stringify(parked));
+  assert.equal(verdictOf(parked.tool_result).exit_code, 3, `${SEED}: ${JSON.stringify(parked)}`);
   for (const e of BRIEFS.free.values())
     if (!e.retired) assert.ok(!e.prot.includes(3), JSON.stringify(e.prot));
   // As data: the choice is the writer's (which words), and the call that
@@ -106,10 +121,8 @@ test('a parked new song continues exactly as its note says', { timeout: 300_000 
   // revised, and the same draft stops on the same lines.
   const again = await run('lyric_revise', { seed, new_run: true, ...budget });
   assert(!again.tool_error, JSON.stringify(again));
-  assert.equal(verdictOf(again.tool_result).exit_code, 3, JSON.stringify(again));
-  const rewritten = draft.map((line) =>
-    line === 'Morning light' ? 'Morning comes in slow' : line
-  );
+  assert.equal(verdictOf(again.tool_result).exit_code, 3, `${SEED}: ${JSON.stringify(again)}`);
+  const rewritten = rewriteL3(draft);
   // Skipping the grade is refused, and the refusal names the grade.
   const skipped = await run('lyric_revise', { draft: rewritten, new_run: true, ...budget });
   assert.match(skipped.tool_result.content[0].text, /CREATION_GRADE: lyric_grade must answer/);
@@ -128,8 +141,8 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const sessions = new WorkflowSessions({ store: storeFor(t).store });
-    // The draft below is written to the native plan of seed 31: a job saved
-    // with its legacy-form sweep recorded (#902), planned here for real.
+    // The plan is seed 31's: a job saved with its legacy-form sweep recorded
+    // (#902), planned here for real. The draft is the drawn one (DRAFT).
     const sweepArgs = legacyStated({ seed_from: 31, count: 1, lines: 12 });
     const job = await legacySweep(sweepArgs);
     let session_id = await legacySession(sessions, job.task);
@@ -163,7 +176,7 @@ test(
       call: { tool: 'lyric_screen', args: {} },
     });
     const screened = await run(outcome(planned).call.tool, {
-      words: ['stove', 'coat'],
+      words: SCREEN_WORDS,
       relation: 'class:ASSONANCE',
     });
     assert(!screened.tool_error, JSON.stringify(screened));
@@ -173,23 +186,10 @@ test(
       by: 'writer',
       call: { tool: 'lyric_grade', args: { seed } },
     });
-    const draft = [
-      'The kettle hums a low and steady tone',
-      'I hear it singing when I am alone',
-      'Morning light',
-      'The window holds the frost',
-      'I count the things I lost',
-      'Morning lights',
-      'Down the road the old dog sleeps',
-      'Down the lane the cold fog creeps',
-      'Nobody calls the house at night',
-      'Nobody walls the mouse from sight',
-      'I will keep the fire going',
-      'I will keep the fire glowing',
-    ];
+    const draft = DRAFT;
     const graded = await run('lyric_grade', { seed, draft });
     const short = verdictOf(graded.tool_result);
-    assert([0, 3].includes(short.exit_code), JSON.stringify(short));
+    assert([0, 3].includes(short.exit_code), `${SEED}: ${JSON.stringify(short)}`);
     assert.equal(Object.keys(short).at(-1), 'next', JSON.stringify(short));
     assert.match(
       short.next,
@@ -199,9 +199,7 @@ test(
     assert.deepEqual(short.next_call, { tool: 'lyric_revise', args: { seed } });
     assert.deepEqual(short.outcome, { kind: 'next_call', by: 'writer', call: short.next_call });
     assert.doesNotMatch(short.next, /new_run/);
-    const rewritten = draft.map((line) =>
-      line === 'Morning light' ? 'Morning comes in slow' : line
-    );
+    const rewritten = rewriteL3(draft);
     const edited = await run('lyric_revise', { seed, draft: rewritten });
     assert.match(text(edited), /CREATION_GRADE: lyric_grade must answer/);
     // As `next` says: the grade's seed and no draft. The refused call above
@@ -209,7 +207,11 @@ test(
     const opened = await run('lyric_revise', { seed });
     assert(!opened.tool_error, JSON.stringify(opened));
     const open = verdictOf(opened.tool_result);
-    assert.equal(open.exit_code, 4, 'the interview run is open: it asks its first question');
+    assert.equal(
+      open.exit_code,
+      4,
+      `the interview run is open: it asks its first question (${SEED})`
+    );
     // A pending question is the writer's to answer, through the same tool.
     assert.deepEqual(open.outcome, {
       kind: 'decision',
