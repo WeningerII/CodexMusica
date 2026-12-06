@@ -23,6 +23,7 @@ Run: python3 quality/test_song_function.py
 import glob
 import json
 import os
+import random
 import sys
 import collections
 from fractions import Fraction as F
@@ -1400,12 +1401,31 @@ def test_answer_and_call_response_relations():
 # dictionary (`_key`: the word's phones from its vowel, stress marks
 # dropped), never off the reader under test and never judged by hand. The
 # line every end word closes is a drawn line without its last word. The
-# strings no dictionary reads are drawn too (`CL.nonword`), each of its own
-# length so no two are alike; `UNREAD` is the one the rows below set among
-# read words.
-NONSENSE = tuple(CL.nonword(f"song-function/contrast/unread/{k}",
-                            length=6 + k) for k in range(4))
-UNREAD = NONSENSE[0]
+# strings no dictionary reads are drawn too. `UNREAD`, the one the rows
+# below set among read words, is spelled like a word (`_spelled_nonword`),
+# so a reader that guesses a word's sound from its letters reads it and
+# fails these rows; the other three have no vowel letter (`CL.nonword`),
+# each of its own length so no two are alike.
+
+
+def _spelled_nonword(tag, pairs=3):
+    """-> a drawn string spelled like a word that no dictionary reads:
+    `pairs` drawn consonant letters, each followed by a drawn vowel letter.
+    It is chosen by the dictionary and its own spelling, never by the reader
+    under test. It ends on a vowel letter, so no ending the reader strips
+    before it looks a word up is there to strip."""
+    rng = random.Random(f"{CL.seed()}/{tag}/spelled-nonword")
+    while True:
+        w = "".join(rng.choice("bcdfghjklmnpqrstvwxz") + rng.choice("aeiou")
+                    for _ in range(pairs))
+        if w not in CL.cmudict():
+            return w
+
+
+UNREAD = _spelled_nonword("song-function/contrast/unread/0")
+NONSENSE = (UNREAD,) + tuple(
+    CL.nonword(f"song-function/contrast/unread/{k}", length=6 + k)
+    for k in range(1, 4))
 
 
 def _mono(w):
@@ -1489,9 +1509,12 @@ def _row(bridge_ends, key=True, **kw):
 
 def test_the_contrast_truth_table():
     print("\n12. BRIDGE CONTRAST — the rhyme channel's truth table (#676)")
-    for w in NONSENSE:
-        check(f"fixture: {w!r} is unread by the declared reader",
-              G.rime_cmudict()(w) is None)
+    check("fixture: NONSENSE[0] has vowel letters and the other three have "
+          "none", [any(c in "aeiou" for c in w) for w in NONSENSE]
+          == [True, False, False, False], str(NONSENSE))
+    for k, w in enumerate(NONSENSE):
+        check(f"fixture: NONSENSE[{k}] is unread by the declared reader",
+              G.rime_cmudict()(w) is None, repr(w))
     # The report asks five questions of every song below; the two refusals
     # every one of them carries (no chorus, no hook) are the same and not
     # about contrast, so the contrast question alone moves the counts.
@@ -1972,23 +1995,24 @@ def test_a_titled_plan_with_no_hook_can_finish():
                                title=t)
             bp, cov, found = graded(plan)
             has_hook = bool(plan.get("hook_slot"))
-            check(f"{form!r}, title {t!r}: the function layer is ANSWERED — a "
+            titled = "titled" if t else "untitled"
+            check(f"{form!r}, {titled}: the function layer is ANSWERED — a "
                   f"planner-admitted declaration is never a refusal no draft "
                   f"could clear",
                   fn_status(cov) == "answered",
-                  f"function:draft={fn_status(cov)} "
+                  f"title={t!r} function:draft={fn_status(cov)} "
                   f"hook_slot={plan.get('hook_slot')}")
-            check(f"{form!r}, title {t!r}: the missing hook is "
+            check(f"{form!r}, {titled}: the missing hook is "
                   + ("not a question at all (a slot is declared)" if has_hook
                      else "DISCLOSED as not requested, never as answered"),
                   row(cov, "HOOK_UNDECLARED") == ([] if has_hook
                                                   else ["not_requested"]),
-                  str(row(cov, "HOOK_UNDECLARED")))
-            check(f"{form!r}, title {t!r}: the blueprint carries the plan's "
+                  f"title={t!r} {row(cov, 'HOOK_UNDECLARED')}")
+            check(f"{form!r}, {titled}: the blueprint carries the plan's "
                   f"own reason, and only when it declared no hook",
                   bool(bp["hook_slot_refused"]) == (not has_hook)
                   and bp["hook_slot_refused"] == plan["hook_slot_refused"],
-                  repr(bp["hook_slot_refused"])[:120])
+                  f"title={t!r} " + repr(bp["hook_slot_refused"])[:120])
 
     plan = P.make_plan(1, form="open", lines=16, relation="class:RHYME",
                        title=title)
