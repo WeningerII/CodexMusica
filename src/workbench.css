@@ -766,7 +766,7 @@ body:has(.modal-bg.open.inline-tree) .toast {
   }
   /* Above the pinned recipe bar, never over its Undo, Redo or Copy. */
   .toast {
-    bottom: 72px !important;
+    bottom: 88px !important;
   }
   .rp-tool {
     display: inline-flex !important;
@@ -2147,9 +2147,9 @@ body.workbench {
   .workbench #sidebar-recipe-preview {
     grid-template-columns: minmax(0, 1fr) auto auto auto auto;
     grid-template-areas:
-      'count undo redo more expand'
+      'count count count count count'
       'text text text text text'
-      'copy copy copy copy copy';
+      'copy undo redo more expand';
     gap: 4px 2px;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
     box-shadow: var(--cm-shadow-2);
@@ -2157,10 +2157,14 @@ body.workbench {
   .workbench #sidebar-recipe-preview .rp-count-unit {
     display: none;
   }
-  /* Copy recipe keeps its words: a full-width button under the bar's row. */
+  /* Copy recipe keeps its words, at the thumb next to Undo and Redo. */
   .workbench #sidebar-recipe-preview .rp-copy {
-    min-height: 48px;
-    margin: 4px 0 0;
+    min-height: 44px;
+    margin-right: 6px;
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: var(--cm-text-md);
+    white-space: nowrap;
   }
   .workbench #sidebar-recipe-preview .rp-expand {
     width: 44px;
@@ -3055,12 +3059,16 @@ html.cm-lightbox-open body {
     min-height: 48px;
     color: var(--cm-text);
     font-weight: 600;
+    white-space: nowrap;
   }
   .ui-recipe-bar .cm-btn-primary {
     background: var(--cm-accent);
     color: var(--cm-on-accent);
   }
   .ui-recipe-bar-n {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--cm-text-muted);
     font-weight: 400;
   }
@@ -3078,8 +3086,6 @@ html.cm-lightbox-open body {
   .session-open .ui-recipe-bar {
     display: none;
   }
-}
-@media (max-width: 899px) {
   /* Lyrics' own tabs sit on Your recipe's bar, and follow it down when it
      tucks away. */
   .workbench #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
@@ -3090,8 +3096,13 @@ html.cm-lightbox-open body {
   .ui-scrolled #genre-maintabs .gp-layout {
     display: none;
   }
-  .ui-scrolled #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav,
-  .session-open #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
+  .ui-scrolled #surface-lyrics .ly-page[data-size='narrow'] .ly-mnav {
     bottom: 0;
+  }
+}
+@media (max-width: 340px) {
+  .ui-recipe-bar [data-ui='session'] svg,
+  .workbench #sidebar-recipe-preview .rp-copy svg {
+    display: none;
   }
 }

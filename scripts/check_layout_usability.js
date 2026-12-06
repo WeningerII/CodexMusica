@@ -1987,8 +1987,9 @@ async function editorKeyboard(page, where) {
         'Keyboard guards: Tab from the Recipe sheet does not land on a control hidden under it: ' +
           JSON.stringify(landed)
       );
-      // Closing the sheet gives the page back.
-      await page.locator('[data-ui="session"]').click();
+      // Closing the sheet gives the page back. On a phone the sheet covers
+      // Your recipe's bar, so its own Close is the way out.
+      await page.locator('[data-ui="close-session"]').click();
       assert.equal(
         await page.evaluate(() => document.getElementById('discovery').inert),
         false,

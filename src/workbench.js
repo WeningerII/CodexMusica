@@ -723,7 +723,15 @@ function uiRecipeBarSetup() {
   document.body.append(bar);
   const last = new WeakMap();
   let still = 0;
+  let user = -1e9;
   const phone = matchMedia('(max-width: 899px)');
+  // Only the person's own scrolling moves the bars, as Material's
+  // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
+  const mark = (e) => {
+    if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key)) user = performance.now();
+  };
+  for (const t of ['wheel', 'touchmove', 'keydown'])
+    document.addEventListener(t, mark, { capture: true, passive: true });
   document.addEventListener(
     'scroll',
     (e) => {
@@ -734,7 +742,9 @@ function uiRecipeBarSetup() {
       last.set(el, top);
       // The bars' own slide resizes the page and moves its scroll a little;
       // that is not the person scrolling, so it is ignored while they move.
-      if (document.body.classList.contains('session-open') || performance.now() < still) return;
+      const now = performance.now();
+      if (document.body.classList.contains('session-open') || now < still || now - user > 800)
+        return;
       const hide = dy > 8 && top > 48 ? true : dy < -8 || top < 8 ? false : null;
       if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
       document.body.classList.toggle('ui-scrolled', hide);
