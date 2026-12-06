@@ -95,15 +95,20 @@ class HighReportTests(unittest.TestCase):
     def test_types_honors_fallback(self):
         # Words the pronouncing dictionary does not read: the last words of
         # sung lines it lacks. Which of them the fallback can derive is the
-        # engine's judgement, so draw several pairs and take the first the
-        # engine answers with a derived reading.
+        # engine's judgement, so draw many and pair words that share their
+        # last three letters (a derived agreement needs a shared ending),
+        # then take the first pair the engine answers with a derived reading.
         tag = f"{TAG}/types_fallback"
         ends = [d["last_word"] for d in CL.draw(
-            16, tag, lambda l: CL.words_of(l) and len(CL.words_of(l)[-1]) >= 5
+            200, tag, lambda l: CL.words_of(l) and len(CL.words_of(l)[-1]) >= 5
             and CL.words_of(l)[-1].isalpha()
             and CL.words_of(l)[-1] not in CL.cmudict())]
+        by_end = {}
+        for w in dict.fromkeys(ends):
+            by_end.setdefault(w[-3:], []).append(w)
+        pairs = [(g[0], g[1]) for g in by_end.values() if len(g) >= 2][:20]
         outcomes = []
-        for w1, w2 in zip(ends[::2], ends[1::2]):
+        for w1, w2 in pairs:
             plain, _ = run_cli("types", w1, "--", w2)
             derived, _ = run_cli("types", w1, "--", w2, "--fallback=high")
             if ("UNREADABLE" in plain.stdout and "UNREADABLE" not in derived.stdout
