@@ -2219,7 +2219,7 @@ function addCard(instrumentId, opts) {
   }
   return c;
 }
-function dupCard(id) {
+function dupCard(id, skipHistory) {
   const o = app.cards.find(c => c.id === id);
   if (!o) return;
   const i = app.cards.indexOf(o);
@@ -2238,7 +2238,7 @@ function dupCard(id) {
   // response, for settings nobody set there (BB8 6685465828, 5(e)).
   delete copy.envWritten;
   app.cards.splice(i + 1, 0, copy);
-  if (typeof pushHistory === 'function') pushHistory();
+  if (!skipHistory && typeof pushHistory === 'function') pushHistory();
   return copy;
 }
 function rmCard(id, opts) {
@@ -12943,6 +12943,7 @@ function _kebab(label) {
 // callers keep resolving.
 const ICON_PATHS_LOCAL = {
   'music':   '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  'star':    '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z"/>',
 };
 
 function icon(name, size = 16) {
@@ -15148,13 +15149,15 @@ function renderSidebarTraditions() {
     // buttons are real and always in the tree, so their handlers below and the
     // inventory selectors see them whether or not the menu is open.
     const menuId = 'sb-gm-' + String(tradId).replace(/[^a-z0-9_-]/gi, '_');
+    // On the header: make primary (a star, filled on the primary genre) and
+    // remove genre; the … menu keeps Move up and Move down.
     const groupMenu = grouped ? (
+      '<button type="button" class="sb-icon sb-make-primary" data-make-primary="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled aria-pressed="true"') + ' aria-label="' + (canMoveUp ? 'Make ' + esc(name) + ' the primary genre' : esc(name) + ' is the primary genre') + '" data-tooltip="' + (canMoveUp ? 'Make primary genre' : 'Primary genre') + '">' + icon('star', 18) + '</button>' +
+      '<button type="button" class="sb-icon sb-tradition-delete" data-delete-tradition="' + esc(tradId) + '" aria-label="Remove ' + esc(name) + ' group" data-tooltip="Remove genre">' + icon('trash-2', 18) + '</button>' +
       '<button type="button" class="sb-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="' + menuId + '" aria-label="' + esc(name) + ' actions" data-tooltip="Genre actions">' + icon('ellipsis', 18) + '</button>' +
       '<div class="cm-menu sb-menu" id="' + menuId + '" role="menu" aria-label="' + esc(name) + ' actions" hidden>' +
-        '<button type="button" role="menuitem" class="sb-make-primary" data-make-primary="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled') + '>' + icon('arrow-up', 16) + '<span>' + (canMoveUp ? 'Make primary genre' : 'Primary genre') + '</span></button>' +
         '<button type="button" role="menuitem" class="sb-tradition-move sb-tradition-move-up" data-move-trad-up="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' group up">' + icon('arrow-up', 16) + '<span>Move up</span></button>' +
         '<button type="button" role="menuitem" class="sb-tradition-move sb-tradition-move-down" data-move-trad-down="' + esc(tradId) + '"' + (canMoveDown ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' group down">' + icon('arrow-down', 16) + '<span>Move down</span></button>' +
-        '<button type="button" role="menuitem" class="sb-tradition-delete is-danger" data-delete-tradition="' + esc(tradId) + '" aria-label="Remove ' + esc(name) + ' group">' + icon('trash-2', 16) + '<span>Remove genre</span></button>' +
       '</div>'
     ) : '';
     return (
@@ -15166,7 +15169,8 @@ function renderSidebarTraditions() {
           (grouped ? '<span class="sb-tradition-glyphs">' + traditionGlyphsHTML(tradId, 20) + '</span>' : '') +
           // The name is the collapse toggle, so the keyboard reaches it as a
           // real button; a click anywhere else on the header toggles too.
-          '<button type="button" class="sb-tradition-toggle" aria-expanded="' + !isCollapsed + '">' +
+          '<button type="button" class="sb-tradition-toggle" aria-expanded="' + !isCollapsed + '"' + (app._picked ? ' aria-pressed="' + cards.every(c => app._picked.has(c.id)) + '"' : '') + '>' +
+            '<span class="sb-check" aria-hidden="true">' + icon('check', 14) + '</span>' +
             '<span class="sb-tradition-name">' + esc(grouped ? name : 'Independent instruments') + '</span>' +
             (grouped && isPrimary ? '<span class="sb-status-pill primary" data-tooltip="The first genre anchors the recipe">Primary</span>' : '') +
             // A folded genre that holds the instrument in the editor says so
@@ -15226,6 +15230,16 @@ function renderSidebarTraditions() {
       // primary have handlers below); only the rest of the header toggles.
       if (e.target.closest('.sb-menu, [data-menu-toggle]')) return;
       const tradId = h.parentElement.dataset.traditionId;
+      // Select mode: the header picks (or unpicks) every instrument in it.
+      if (app._picked) {
+        const ids = app.cards.filter(c => (c.traditionId || '__ungrouped__') === tradId).map(c => c.id);
+        const all = ids.every(id => app._picked.has(id));
+        ids.forEach(id => (all ? app._picked.delete(id) : app._picked.add(id)));
+        renderSidebarTraditions();
+        uiSync();
+        _refocusTree([() => _treeGenreControl(tradId, 'toggle')]);
+        return;
+      }
       if (app.collapsedTraditionGroups.has(tradId)) app.collapsedTraditionGroups.delete(tradId);
       else app.collapsedTraditionGroups.add(tradId);
       renderSidebarTraditions();
@@ -15343,6 +15357,14 @@ function renderSidebarTraditions() {
   host.querySelectorAll('.sb-card').forEach(btn => {
     btn.addEventListener('click', (e) => {
       const cardId = btn.dataset.cardId;
+      // Select mode: a row picks or unpicks its instrument.
+      if (app._picked) {
+        if (!app._picked.delete(cardId)) app._picked.add(cardId);
+        renderSidebarTraditions();
+        uiSync();
+        _refocusTree([() => _treeCardControl(cardId, 'card')]);
+        return;
+      }
       // Mobile: the row is a disclosure, so a second tap on the open one
       // closes it. Desktop has a permanent detail pane — there is nothing to
       // close, and clearing the selection would blank half the screen.
@@ -15475,7 +15497,7 @@ function renderSidebarCard(card) {
   const menuId = 'sb-cm-' + String(card.id).replace(/[^a-z0-9_-]/gi, '_');
   const moveTargets = _moveTargetsFor(card);
   const item = (action, ic, label, extra) =>
-    '<button type="button" role="menuitem" class="sb-card-action' + (action === 'delete' ? ' is-danger' : '') + '" data-card-action="' + action + '" data-card-id="' + cid + '"' + (extra || '') + '>' + icon(ic, 16) + '<span>' + label + '</span></button>';
+    '<button type="button" role="menuitem" class="sb-card-action" data-card-action="' + action + '" data-card-id="' + cid + '"' + (extra || '') + '>' + icon(ic, 16) + '<span>' + label + '</span></button>';
 
   // The card is a <button> (select + open the editor; drag to another genre),
   // so its own controls cannot live inside it. The row is a grid: the card,
@@ -15487,8 +15509,10 @@ function renderSidebarCard(card) {
   return (
     '<div class="sb-card-row">' +
     '<button class="sb-card' + (isSelected ? ' is-selected' : '') + (card.pinned ? ' is-pinned' : '') + '" data-card-id="' + cid + '" ' +
+      (app._picked ? 'aria-pressed="' + app._picked.has(card.id) + '" ' : '') +
       'title="Select to edit; drag to move between genres (hold first on touch)" style="--family-tint: ' + familyTint + '; --family-color: ' + familyColor + ';">' +
       '<span class="sb-drag-hint" aria-hidden="true">' + icon('grip-vertical', 14) + '</span>' +
+      '<span class="sb-check" aria-hidden="true">' + icon('check', 14) + '</span>' +
       '<span class="sb-card-thumb">' + thumb + '</span>' +
       '<span class="sb-card-text">' +
         '<span class="sb-card-line1">' +
@@ -15503,15 +15527,15 @@ function renderSidebarCard(card) {
       '</span>' +
     '</button>' +
     '<div class="sb-card-actions" role="group" aria-label="' + esc(name) + ' actions">' +
+      '<button type="button" class="sb-icon" data-card-action="duplicate" data-card-id="' + cid + '" aria-label="Duplicate ' + esc(name) + '" data-tooltip="Duplicate">' + icon('copy', 18) + '</button>' +
+      '<button type="button" class="sb-icon" data-card-action="delete" data-card-id="' + cid + '" aria-label="Remove ' + esc(name) + '" data-tooltip="Remove">' + icon('trash-2', 18) + '</button>' +
       '<button type="button" class="sb-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="' + menuId + '" aria-label="More actions for ' + esc(name) + '" data-tooltip="More actions">' + icon('ellipsis', 18) + '</button>' +
     '</div>' +
     '<div class="cm-menu sb-menu" id="' + menuId + '" role="menu" aria-label="' + esc(name) + ' actions" hidden>' +
-      item('duplicate', 'copy', 'Duplicate') +
       item('pin', 'pin', card.pinned ? 'Unpin' : 'Pin to top') +
       item('move-genre', 'folder-open', 'Move to genre…', moveTargets.length ? ' aria-haspopup="menu"' : ' disabled') +
       item('drift', 'shuffle', 'Explore variations') +
       item('similar', 'network', 'Find similar instruments') +
-      item('delete', 'trash-2', 'Remove') +
     '</div>' +
     '</div>'
   );
@@ -16241,7 +16265,7 @@ function wireTreeDragAndDrop() {
     if (e.button !== undefined && e.button !== 0) return; // left / primary only
     if (app._dnd) cleanup();
     // Controls inside a row act on their own; they are not drag handles.
-    if (e.target.closest('.sb-menu, [data-menu-toggle], .sb-card-actions, .sb-add-to-tradition')) return;
+    if (e.target.closest('.sb-menu, [data-menu-toggle], .sb-card-actions, .sb-add-to-tradition, .sb-icon')) return;
     const header = e.target.closest('[data-drag-tradition]');
     const card = e.target.closest('.sb-card');
     let kind, id, source;
