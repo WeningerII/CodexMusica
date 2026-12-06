@@ -628,6 +628,21 @@ html[data-theme] body {
   }
 }
 
+/* Motion. Material 3's easing curves and durations, copied from Google's own
+   web components (@material/web 2.5.0: internal/motion/animation.js and
+   tokens/versions/latest/sass/_md-sys-motion.scss). Material's rule: an
+   entrance decelerates and an exit is quicker; reduced motion swaps movement
+   for a short fade. */
+:root {
+  --cm-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --cm-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --cm-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --cm-motion-duration-short3: 150ms;
+  --cm-motion-duration-short4: 200ms;
+  --cm-motion-duration-medium2: 300ms;
+  --cm-motion-duration-medium4: 400ms;
+}
+
 /* State layer. One overlay, coloured from the control's own text colour, drawn
    over its fill: 8% on hover, as Material sets it, and 12% on press (Material
    lists 10%, with a ripple on top; without one, 12% keeps a press visibly
