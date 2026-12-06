@@ -5614,6 +5614,9 @@ if __name__ == "__main__":
     # Keep the two large group/collision sections in separate residues in
     # both shapes. The heavier two-way sum fell from 722s to 503s when the
     # latter run's section timings were replayed with this order.
+    # On 47658234564 the heaviest four-way residue was 385.4s.
+    # Exchange same-parity sections to bring that replay to 314.6s
+    # while keeping both two-way partitions intact.
     from quality.shard import run_sections
     _SECTIONS = (test_the_per_call_menu_is_screened_by_the_grader,
                  test_the_loop_does_not_write,
@@ -5627,17 +5630,17 @@ if __name__ == "__main__":
                test_verify_never_returns_a_score,
                test_no_mandate_is_a_refusal_not_a_pass,
                test_every_way_of_declaring_the_same_mandate_agrees,
-               test_an_overlapping_cover_is_gradeable,
-               test_meter_folds_into_the_same_finding_set,
                test_the_song_the_loop_could_not_grade,
+               test_meter_folds_into_the_same_finding_set,
+               test_an_overlapping_cover_is_gradeable,
                test_a_derived_cover_is_independent_at_another_theta,
                test_the_whole_draft_half_reaches_the_report,
                test_x_is_not_a_rhyme_class_in_the_floor_either,
-               test_a_declared_return_is_not_slop,
+               test_overlapping_spans_reaches_the_loop_not_only_fit,
                test_the_field_is_the_graders_own_field,
                test_an_offer_the_ban_emptied_points_at_the_group_backtrack,
                test_reject_taking_the_modal_candidate,
-               test_what_the_loop_can_say_on_the_declared_mandate,
+               test_uncovered_bars_reaches_the_loop_not_only_fit,
                test_the_modal_set_against_a_declared_reference,
                test_the_collision_set_is_partitioned_not_silenced,
                test_why_a_collision_earns_no_field,
@@ -5651,11 +5654,11 @@ if __name__ == "__main__":
                test_scheme_unreadable_is_not_a_violation,
                test_scope_reaches_the_collision_loop,
                test_the_readability_report_joins_the_revision_loop,
-               test_overlapping_spans_reaches_the_loop_not_only_fit,
+               test_a_declared_return_is_not_slop,
                test_accept_a_real_fix,
                test_findings_are_not_printed_six_times,
                test_substituted_end_word_reaches_the_loop,
-               test_uncovered_bars_reaches_the_loop_not_only_fit,
+               test_what_the_loop_can_say_on_the_declared_mandate,
                test_a_blank_line_is_refused_not_renumbered,
                test_a_holding_requirement_is_not_fixed_by_breaking_it,
                test_the_mandate_block_is_gated_on_the_mandate,
