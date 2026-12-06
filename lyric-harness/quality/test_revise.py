@@ -155,6 +155,7 @@ from the Python API on every entry.
 Run: python3 quality/test_revise.py
 """
 
+import atexit
 import collections
 import functools
 import json
@@ -173,6 +174,7 @@ from lyric_harness import (Declaration, NEAR_RELATIONS,  # noqa: E402
                            check_scheme, line_anchors, load_lyric_lines,
                            readability_records, rhyme_graph, spelled_rime)
 from quality import corpus_lines as CL  # noqa: E402
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 from quality import fit as FT  # noqa: E402
 from quality import frequency as FREQ  # noqa: E402
 from quality import readability as RD  # noqa: E402
@@ -246,10 +248,17 @@ def _holds(line, words):
     return any(have[i:i + k] == words for i in range(len(have) - k + 1))
 
 
-@functools.lru_cache(maxsize=1)
 def hook_song():
     """-> (lines, blueprint, spare): the drawn song, its blueprint as a dict,
-    and the line a test puts where the hook was.
+    and the line a test puts where the hook was. Each caller gets its own
+    copy of the blueprint."""
+    lines, blueprint, spare = _hook_song()
+    return lines, json.loads(blueprint), spare
+
+
+@functools.lru_cache(maxsize=1)
+def _hook_song():
+    """The draw behind `hook_song`, once.
 
     Lines of six to twelve plain words the dictionary reads. The hook and
     the spare are a drawn rhyme pair (`CL.draw_pairs`, the partner's word
@@ -269,6 +278,9 @@ def hook_song():
             break
         print(f"  hook song: drawn pair {at} passed over, its second line "
               "holds the first's words")
+    else:
+        raise RuntimeError("hook song: every drawn pair's second line holds "
+                           "the first's words")
     kept = [hook]
     for at, line in enumerate(CL.lines(24, "revise/hook-song", where=where),
                               1):
@@ -296,7 +308,7 @@ def hook_song():
         2, "revise/hook-song/title", where=lambda w: w not in need))
     blueprint = {"title": title, "hooks": [hook], "sections": sections,
                  "lines": placed}
-    return tuple(lines), blueprint, spare
+    return tuple(lines), json.dumps(blueprint), spare
 
 #: A REAL villanelle -- ABA rhyme throughout, two verbatim refrains (A1 at
 #: lines 1/6/12/18, A2 at 3/9/15/19) -- written for test 26, checked for
@@ -331,6 +343,27 @@ def song_lines():
     with open(SONG, encoding="utf-8") as fh:
         return [l.rstrip() for l in fh.read().splitlines()
                 if l.strip() and not l.strip().startswith("[")]
+
+
+@functools.lru_cache(maxsize=1)
+def _drawn_mandate():
+    bp = DB.mandate_song()
+    scratch = tempfile.mkdtemp(prefix="test-revise-drawn-")
+    atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+    path, _draft = DB.write(bp, scratch, "mandate_song")
+    return tuple(line["text"] for line in bp["lines"]), path
+
+
+def drawn_mandate():
+    """-> (lines, blueprint path): the mandate song DRAWN
+    (`quality/fixtures/drawn_blueprints.py`, `mandate_song`), with the
+    written fixture's 41 places, `SONG_SCHEME`'s chorus pairs and the rest of
+    its end-word web held by the dictionary, every line a seeded draw. The
+    lines are a fresh list for each caller; the blueprint is written once to
+    a scratch file, because the readers here take a path. The sections that
+    read it are the ones converted so far; the others still read `SONG`."""
+    lines, path = _drawn_mandate()
+    return list(lines), path
 
 
 def check(name, cond, detail=""):
@@ -702,7 +735,7 @@ def test_the_group_grader_reproduces_check_scheme():
 
 def test_the_song_the_loop_could_not_grade():
     print("\n14. the song with no letter scheme — both paths")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     check("41 lines", len(lines) == 41, str(len(lines)))
 
     # -- the LETTER path, unchanged: unaffected by the graph's overlap state
@@ -890,7 +923,7 @@ def test_findings_are_not_printed_six_times():
 
     # 4. The original global invariant, kept: nothing anywhere in the shipped
     #    song repeats either. This one CAN go vacuous, so it says so.
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     briefs = R.brief(lines, SONG_SCHEME)
     dupes = []
     for b in briefs:
@@ -909,7 +942,7 @@ def test_findings_are_not_printed_six_times():
 
 def test_x_is_not_a_rhyme_class_in_the_floor_either():
     print("\n17. the fourth site of the X-is-a-class defect")
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = SC.mandate(SONG_SCHEME)
     fl, pseudo = R._floor_for(m)
     check("the floor is handed the MANDATE's pairs, not the letters",
@@ -924,7 +957,7 @@ def test_x_is_not_a_rhyme_class_in_the_floor_either():
           f"mandate of 8. Not fixed here (quality/features.py is not this "
           f"cell's file); routed around, and reported.")
     b = [x for x in R.brief(lines, SONG_SCHEME) if x.line_no == 5]
-    check("so nothing is briefed to rhyme 'mailboxes' with 'does'",
+    check("so nothing is briefed to rhyme L5, a line the mandate leaves free",
           not b or not any(mem for _, mem, calls in b[0].must_answer
                            if 1 in mem),
           "L5 is declared free; it answers nothing")
@@ -1118,7 +1151,7 @@ def test_the_field_is_the_graders_own_field():
 def test_no_joint_candidate_was_a_coordinate_of_a_literal():
     print("\n19. doctrine 58 — 'the mandate needs revising' was a constant")
     from lyric_harness import admits, best_score
-    lines = song_lines()
+    lines, _bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
     # REPOINTED 2026-08-11 after cell BA's coda-identity fix changed which
     # words band-pass: `does` was a FIFTH call word answering a cross-group
@@ -1162,7 +1195,20 @@ def test_no_joint_candidate_was_a_coordinate_of_a_literal():
     check("every one of them passes the grader against every call",
           "joint field member fails the grader" not in FAILURES,
           "so the emptiness was a property of `n=200`, not of the lexicon")
-    b = [x for x in R.brief(lines, m) if x.line_no == 14]
+    # The written song's L14 and L16 ended on a pair this file declares a
+    # cliche (`DECLARED_CLICHES`), and that declaration was L14's one brief.
+    # The drawn song's L14 and L16 rhyme by the dictionary; their end words
+    # are declared the same way here, or the check below reads no brief.
+    declared = DECLARED_CLICHES | {frozenset(
+        CL.words_of(lines[n - 1])[-1] for n in (14, 16))}
+    rc = Reviser(lex=R.lex, decl=R.decl, floor=FL.SlopFloor(
+        decl=FL.FloorDeclaration(cliche_pairs=declared)))
+    rc._engine = R.engine
+    b = [x for x in rc.brief(lines, m) if x.line_no == 14]
+    check("CONTROL: L14 is briefed, on the cliche pair it ends on, or the "
+          "check below reads nothing",
+          b and any(f.code == "CLICHE_PAIR" for f in b[0].findings),
+          sorted(f.code for f in b[0].findings) if b else "L14 not flagged")
     # REPOINTED 2026-10-27 (D6): the brief names no field at all now, and
     # still never blames the mandate.
     check("and the brief at L14 neither blames the mandate nor names a field",
@@ -1809,7 +1855,7 @@ def test_the_modal_set_against_a_declared_reference():
 
 def test_meter_folds_into_the_same_finding_set():
     print("\n25. the METER layer joins rhyme in ONE finding set, no new veto")
-    lines = song_lines()
+    lines, song_bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     check("with no blueprint, nothing changes",
@@ -1817,7 +1863,7 @@ def test_meter_folds_into_the_same_finding_set():
           "meter is opt-in: omitting `blueprint=` leaves brief/inspect/"
           "verify exactly as they were before this test existed")
 
-    found_no_sub = R.inspect(lines, m, blueprint=SONG_BLUEPRINT)
+    found_no_sub = R.inspect(lines, m, blueprint=song_bp)
     whole_codes = {w.code for w in found_no_sub["whole"]}
     check("a blueprint with NO declared subdivision reports ONCE, not "
           "per line",
@@ -1832,10 +1878,10 @@ def test_meter_folds_into_the_same_finding_set():
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py test 25, a declared choice "
                                 "for this fixture only")
-    found = R.inspect(lines, m, blueprint=SONG_BLUEPRINT, subdivision=sub)
+    found = R.inspect(lines, m, blueprint=song_bp, subdivision=sub)
     unsat = sorted(ln for ln, fs in found["per_line"].items()
                    for f in fs if f.code == "SLOTS_EXCEEDED")
-    fitted = FT.fit_song(SONG_BLUEPRINT, subdivision=sub)
+    fitted = FT.fit_song(song_bp, subdivision=sub)
     expected_unsat = [i for i, line in enumerate(fitted.lines, 1)
                       if any(f.code == "SLOTS_EXCEEDED" for f in line.findings)]
     check("inspect reports exactly the fit engine's proven slot overflows, "
@@ -1875,7 +1921,7 @@ def test_meter_folds_into_the_same_finding_set():
           res["reasons"])
 
     try:
-        R._meter_findings(lines[:-1], SONG_BLUEPRINT, sub)
+        R._meter_findings(lines[:-1], song_bp, sub)
         ok = False
     except ValueError:
         ok = True
@@ -2103,7 +2149,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     print("\n28. `blueprint_declared` — a caller reading inspect()/verify()'s "
          "own returned dict, without the call site in view, can tell "
          "'meter is clean' from 'meter was never asked'")
-    lines = song_lines()
+    lines, song_bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
     no_bp = R.inspect(lines, m)
@@ -2113,7 +2159,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
           "an OPT-IN layer is the ordinary case, not a defect on the draft",
           not any("BLUEPRINT" in f.code for f in no_bp["whole"]))
 
-    with_bp = R.inspect(lines, m, blueprint=SONG_BLUEPRINT)
+    with_bp = R.inspect(lines, m, blueprint=song_bp)
     check("declared blueprint: the key says so",
           with_bp["blueprint_declared"] is True)
     check("...present ALONGSIDE the meter/function findings it now carries, "
@@ -2124,7 +2170,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     v_no_bp = R.verify(lines, lines, m)
     check("verify() carries the same key when no blueprint is passed",
           v_no_bp["blueprint_declared"] is False)
-    v_with_bp = R.verify(lines, lines, m, blueprint=SONG_BLUEPRINT)
+    v_with_bp = R.verify(lines, lines, m, blueprint=song_bp)
     check("...and flips to True with one, on the SAME lines both sides",
           v_with_bp["blueprint_declared"] is True)
 
@@ -2132,13 +2178,16 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     # Finding that could appear on one side of a diff and not the other, so
     # it cannot perturb `fixed`/`new` — verified directly against test 25's
     # own accepted revision rather than asserted in the abstract here.
+    # A drawn line set IN FRONT of L1 (the written test typed a tail after
+    # it): the line keeps its end word, so its rhymes stand, and outgrows its
+    # two bars, nine to twelve syllables more against sixteen slots.
     after = list(lines)
-    after[0] = (lines[0] + " today and every single morning after that as "
-                "well, over and over again without end")
+    after[0] = " ".join(CL.lines(1, "revise/overflow", where=CL.filter_from(
+        syllable_span="9-12", plain=True))[0].split() + [lines[0]])
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py test 28, reusing test 25's "
                                 "own rejected revision")
-    res = R.verify(lines, after, m, targeted={1}, blueprint=SONG_BLUEPRINT,
+    res = R.verify(lines, after, m, targeted={1}, blueprint=song_bp,
                    subdivision=sub)
     check("the same rejection test 25 exercises still rejects, with the "
           "new key just along for the ride",
@@ -2148,7 +2197,7 @@ def test_blueprint_declared_says_whether_meter_was_asked():
     # brief() does NOT surface the key — it is a per-line Brief list, and
     # whether meter was asked is a whole-draft fact. Call inspect() for it
     # (see brief()'s own docstring).
-    briefs = R.brief(lines, m, blueprint=SONG_BLUEPRINT)
+    briefs = R.brief(lines, m, blueprint=song_bp)
     check("brief()'s own objects carry no such attribute — by design, not "
           "by oversight",
           bool(briefs) and not hasattr(briefs[0], "blueprint_declared"))
@@ -2816,7 +2865,7 @@ def test_the_readability_report_joins_the_revision_loop():
     # `final_unreadable`, which is `not line_anchors(...)`; `promote` is the
     # one coordinate that differs between the two calls, and it is a bool.
     flips = 0
-    for text in _RD_FREE + _RD_PIECE + load_lyric_lines(SONG):
+    for text in _RD_FREE + _RD_PIECE + drawn_mandate()[0]:
         a_t, _, _ = line_anchors(R.lex, text, promote=True)
         a_f, _, _ = line_anchors(R.lex, text, promote=False)
         flips += (not a_t) != (not a_f)
@@ -2824,7 +2873,7 @@ def test_the_readability_report_joins_the_revision_loop():
           "not — cannot flip `final_unreadable`, so recomputing the records "
           "is not a second opinion (doctrine 1)",
           flips == 0,
-          f"0 flips over {len(_RD_FREE + _RD_PIECE + load_lyric_lines(SONG))} "
+          f"0 flips over {len(_RD_FREE + _RD_PIECE + drawn_mandate()[0])} "
           f"lines, at BOTH values of the boolean")
 
 
@@ -3724,7 +3773,7 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
 
     # NON-DISCRIMINATING, and it is why the gap survived: every shipped
     # blueprint covers every bar it declares.
-    clean = os.path.join(HERE, "fixtures", "mandate_song.blueprint.json")
+    clean = drawn_mandate()[1]
     cres = FT.fit_song(clean, subdivision=sub)
     check("NON-DISCRIMINATING: the shipped blueprint has NO uncovered bar, "
           "so it reports zero either side of the wiring — no existing "
