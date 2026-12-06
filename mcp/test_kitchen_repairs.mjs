@@ -17,21 +17,14 @@ import { JobStore, createJobRouter } from './job_store.js';
 import { _workerInternals } from './lyric_tools.js';
 import { acceptedRepairs } from '../scripts/battery_repairs.mjs';
 import { completedArtifact } from '../scripts/battery_verdict.mjs';
+import { chooseKitchenRepair } from './kitchen_fixture.mjs';
 
-// 2026-10-01: L1 was a seven-'elephant' line briefed only because it broke
-// the prominence band [2, 7], which the owner deleted that day
-// (lyric-harness/CLAUDE.md, "AND THE PROMINENCE BAND IS DELETED TOO"). With no
-// band, L1 carried no line finding: the only finding left was the whole-draft
-// LEXICAL_MONOTONY, asked as an L1+L2 group rewrite that this fixture's
-// one-line writer cannot answer, so nothing was verified and no repair was
-// counted. The repaired line is now briefed by a genuine violation of the
-// declared relation: 'sink' is not assonant with 'coat', the replacement's
-// 'stove' is, and the later line of a violated pair is the one asked.
-// superseded: initial ['The elephant elephant elephant elephant elephant
-// elephant elephant stove', 'Your fingers brush my heavy coat'], L1 replaced,
-// "Preserve the second line", noop answer initial[0].
-const initial = ['Your fingers brush my heavy coat', 'My kettle whistles by the sink'];
-const replacement = 'My kettle whistles by the stove';
+// The repaired line is briefed by a genuine violation of the declared relation
+// (class:ASSONANCE over groups 1,2): the later line of a violated pair is the
+// one asked. The lines are drawn and chosen on the real engine before the HTTP
+// run (kitchen_fixture.mjs).
+const { initial, replacement, draw, passedOver } = await chooseKitchenRepair();
+console.log(`kitchen repair draw: ${draw}, passed over [${passedOver.join('; ')}]`);
 const sha = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const nativeFetch = globalThis.fetch;
 const directory = mkdtempSync(join(tmpdir(), 'kitchen-repair-http-'));

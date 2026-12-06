@@ -68,6 +68,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 from lyric_harness import Lexicon, line_tokens, word_syllable_map  # noqa: E402
+from quality import corpus_lines as CL                             # noqa: E402
 from quality.controls import (cross_item_redeal, differs,          # noqa: E402
                               rime_pool_redeal)
 import quality.relations as R                                      # noqa: E402
@@ -93,15 +94,61 @@ def rime(w):
     return None if not sy else (sy[-1]["nucleus"], tuple(sy[-1]["coda"]))
 
 
-#: Four tiny items with different vocabularies, so a leave-one-out pool is
-#: genuinely a different pool for each. Constructed, and that is admissible
-#: here because these are claims about the FUNCTION, not about English verse.
-ITEMS = [
-    ["the winter froze the harbor", "a merchant sold his cargo"],
-    ["she wrote a letter slowly", "the engine made a rattle"],
-    ["a hollow yellow meadow", "the mellow fellow waited"],
-    ["they carried heavy timber", "the ferry crossed at midnight"],
-]
+def _passed(what, why):
+    print("passed over (draw seed %s): %r: %s" % (CL.seed(), what, why))
+
+
+#: The four stress shapes a drawn item's words may have: one syllable, weak
+#: or strong, and two with either one strong. `cross_item_redeal` deals a
+#: word a same-shaped word from the OTHER items, so a word whose shape no
+#: other item holds cannot be dealt one and its line would break the
+#: preservation claim for a reason that is the draw's, not the function's.
+COMMON_SHAPES = {(0,), (1,), (1, 0), (0, 1)}
+#: Lines to an item. At 12 the admissible null's share left its declared
+#: band at 1 of 201 draw seeds (1.71x at seed 6); at 18 it stayed inside at
+#: all 121 tried.
+ITEM_LINES = 18
+
+
+def _items():
+    """-> four drawn items, each ITEM_LINES neighbouring lines of ONE song
+    file, the four files different: so each item has its own vocabulary and
+    its own rime inventory, which is what §2 and §4 are about.
+
+    THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines).
+    A line is drawn, then the item is the first ITEM_LINES lines from it
+    on, in its file's order, that are plain, 4 to 8 words, read in full by
+    the dictionary and made of COMMON_SHAPES words (`shape` below, the
+    reader's own). A start with too few such lines in the next
+    4 x ITEM_LINES, or with one of them twice, is passed over and printed.
+    Chosen by the dictionary and the reader's stress shapes, never by the
+    redeals under test."""
+    base = CL.filter_from("4-8", plain=True, is_readable=True)
+    files = dict(CL.collection())
+
+    def fits(line):
+        return base(line) and all(shape(w) in COMMON_SHAPES
+                                  for w in line_tokens(line))
+
+    out = []
+    for row in CL.draw(120, "null-shapes/items", base):
+        lines = files[row["file"]]
+        at = lines.index(row["line"])
+        run = [l for l in lines[at:at + 4 * ITEM_LINES] if fits(l)][:ITEM_LINES]
+        if len(run) < ITEM_LINES:
+            _passed(row["line"], "only %d fitting lines follow it in %s"
+                    % (len(run), row["file"]))
+        elif len(set(run)) < ITEM_LINES:
+            _passed(row["line"], "a line comes twice among those after it")
+        else:
+            out.append(run)
+            if len(out) == 4:
+                return out
+    raise SystemExit("draw seed %s: 120 drawn lines start fewer than four "
+                     "items" % CL.seed())
+
+
+ITEMS = _items()
 
 _SUBPROC = r"""
 import sys
@@ -285,21 +332,42 @@ def main():
 # §5-8  quality/relations_null.py — the census, the sweep, the planted floor
 # ---------------------------------------------------------------------------
 
-#: An ABCD ABCD text: every rhyme partner is FOUR lines away. Constructed, and
-#: admissible for the same reason ITEMS above is -- these are claims about the
-#: FUNCTIONS, not about English verse. The wide gap is the point: it puts the
-#: observed `local_fraction@2` on the floor so the planted arm has somewhere to
-#: go, which a quatrain would not.
-FAR = [
-    "the winter froze the shallow lake",
-    "a lantern burned across the night",
-    "the miller hummed a quiet song",
-    "the gutters filled with autumn rain",
-    "the carpenter had bread to make",
-    "the harbour tower showed a light",
-    "the road to market ran too long",
-    "the horses waited on the plain",
-]
+def _far():
+    """-> an ABCD ABCD text: every rhyme partner is FOUR lines away. The
+    wide gap is the point: it puts the observed `local_fraction@2` on the
+    floor so the planted arm has somewhere to go, which a quatrain would
+    not.
+
+    THE LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed lines):
+    four drawn rhyme pairs of plain lines of 5 to 7 words, on four
+    different end keys by the pronouncing dictionary (`CL.end_key`), the
+    first lines of the pairs and then their partners. A pair is passed
+    over (and printed) when its end key is already taken, or when the
+    reader gives either last word more than one reading: an end rhyme
+    between readings is undecided now (#656), and a text with none decided
+    measures nothing. Chosen by the dictionary and the reader's count of
+    readings, never by the relations under test."""
+    keys, pairs = set(), []
+    for pair in CL.draw_pairs(80, "null-shapes/far", "rhyme",
+                              where=CL.filter_from("5-7", plain=True)):
+        key = CL.end_key(pair[0], "rhyme")
+        many = [w for w in (CL.words_of(l)[-1] for l in pair)
+                if len(LEX.pronunciation_variants(w)) != 1]
+        if key in keys:
+            _passed(pair, "its end key is already taken")
+        elif many:
+            _passed(pair, "the reader gives %s more than one reading"
+                    % ", ".join(many))
+        else:
+            keys.add(key)
+            pairs.append(pair)
+            if len(pairs) == 4:
+                return [a for a, _ in pairs] + [b for _, b in pairs]
+    raise SystemExit("draw seed %s: 80 drawn rhyme pairs hold fewer than "
+                     "four for the far text" % CL.seed())
+
+
+FAR = _far()
 
 
 def coverage_refusal_sections(cov):

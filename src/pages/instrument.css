@@ -16,6 +16,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(320px, var(--ip-inspector-width, 400px), 50%);
   grid-template-rows: auto minmax(0, 1fr);
+  /* The preview column opens with the same motion as Your recipe
+     (src/workbench.css); src/theme.css holds the tokens. */
+  transition: grid-template-columns var(--cm-motion-duration-medium4)
+    var(--cm-motion-easing-emphasized-decelerate);
   grid-template-areas:
     'head head'
     'body insp';
@@ -195,9 +199,6 @@
   color: var(--cm-text);
   cursor: pointer;
 }
-.ip-check:hover {
-  background: var(--cm-hover);
-}
 .ip-check > span:nth-child(2) {
   flex: 1;
 }
@@ -222,9 +223,6 @@
   font-size: var(--cm-text-sm);
   text-decoration: none;
   cursor: pointer;
-}
-.ip-link:hover {
-  background: var(--cm-hover);
 }
 
 /* ── List ── */
@@ -348,10 +346,6 @@
   text-align: left;
   cursor: pointer;
 }
-.ip-row-main:hover,
-.ip-sim-main:hover {
-  background: var(--cm-hover);
-}
 .ip-glyph,
 .ip-photo {
   flex-shrink: 0;
@@ -420,11 +414,6 @@
   font: 500 var(--cm-text-sm) var(--cm-font);
   text-decoration: none;
   cursor: pointer;
-}
-#surface-instrument .listen:hover,
-.ip-row > [data-ui='instrument-add']:hover,
-.ip-sim > [data-ui='instrument-add']:hover {
-  background: var(--cm-hover);
 }
 #surface-instrument .listen svg {
   color: var(--cm-red);
@@ -655,9 +644,6 @@
   padding: 6px 8px;
   border-radius: var(--cm-radius-sm);
   cursor: pointer;
-}
-.ip-opt:hover {
-  background: var(--cm-hover);
 }
 .ip-opt.is-on {
   background: var(--cm-accent-soft);
@@ -989,9 +975,30 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   }
 }
 
+.layout-dragging .ip {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ip {
+    transition: none;
+  }
+}
+
 /* ── Folding by the page's width ── */
+/* The preview takes its column only while an instrument is open, so with
+   nothing open the categories and the list have the whole page. With the
+   preview open, a page narrower than 1180px folds the categories behind
+   their toggle. */
+@container discovery (min-width: 761px) {
+  .ip:not(.is-previewing) {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+  .ip:not(.is-previewing) .ip-inspector {
+    display: none;
+  }
+}
 @container discovery (max-width: 1180px) {
-  #instrument-body {
+  .ip.is-previewing #instrument-body {
     grid-template-columns: minmax(0, 1fr);
     /* The list's box holds all of it (not one screen), so the Rows jump bar
        can stick for the whole scroll. */
@@ -999,12 +1006,12 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     overflow: auto;
     align-content: start;
   }
-  .ip-cats-toggle {
+  .ip.is-previewing .ip-cats-toggle {
     display: inline-flex;
     justify-self: start;
     margin: 12px 20px 0;
   }
-  .ip-cats {
+  .ip.is-previewing .ip-cats {
     display: none;
     overflow: visible;
     margin: 8px 20px 0;
@@ -1012,17 +1019,17 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     border: 1px solid var(--cm-border-subtle);
     border-radius: var(--cm-radius-lg);
   }
-  #instrument-body.ip-cats-open .ip-cats {
+  .ip.is-previewing #instrument-body.ip-cats-open .ip-cats {
     display: block;
   }
-  .ip-cat-list {
+  .ip.is-previewing .ip-cat-list {
     flex-direction: row;
     flex-wrap: wrap;
   }
-  .ip-cat {
+  .ip.is-previewing .ip-cat {
     border: 1px solid var(--cm-border-subtle);
   }
-  .ip-list {
+  .ip.is-previewing .ip-list {
     min-height: auto;
     overflow: visible;
   }

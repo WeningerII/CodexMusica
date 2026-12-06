@@ -2633,8 +2633,3 @@ if __name__ == "__main__":
                 p, (set, frozenset)) else str(p) for p in o)
         raise TypeError(repr(o))
     print(json.dumps(floor.decl.__dict__, indent=2, default=_jsonable))
-    demo = ["And so the morning comes and so it goes",
-            "And all the world is turning in the rain",
-            "And every heart is beating in the cold",
-            "And every soul is reaching through the pain"]
-    floor.report(demo, "ABAB")
