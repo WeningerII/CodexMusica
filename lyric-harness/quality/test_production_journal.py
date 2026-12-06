@@ -1,5 +1,7 @@
 """Bounded continuation admission: real journals, deterministic writers, no API."""
 import contextlib
+import functools
+import hashlib
 import io
 import json
 import os
@@ -13,8 +15,175 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lyric_harness as LH
+from quality import corpus_lines as CL
+from quality import features as F
 from quality.revise import Brief
 from quality.propose import ProposerUnavailable
+
+# THE LINES ARE DRAWN. No line of lyric is typed in this file: each is drawn
+# from the song collection (quality/corpus_lines.py) by LYRIC_DRAW_SEED, every
+# draw under its own tag, or built from drawn lines as its test says. The
+# strings that stay typed name the part a string plays in a journal
+# ('original line', 'accepted one') and hold no lyric.
+#
+# Several tests here ask the real verifier to accept a repair, and it refuses
+# a repair that brings a flag of its own. The floor flags a draft of these
+# lengths when more than about half of its words are function words
+# (FUNCTION_WORD_HEAVY), and some drawn lines are that. So each such fixture
+# counts the share with the harness's own tagger (quality/features.py) and
+# takes the first drawn candidate whose drafts are all under SHARE_BOUND,
+# printing each candidate it passes over. The share is the number the floor
+# itself reads, counted as scripts/check_p2_return_restore_browser.js counts
+# it; the floor's verdict on it is not read. The verifier is not asked: a
+# candidate under the bound that it still refuses fails its test, and the
+# failure names the seed.
+SHARE_BOUND = 0.45
+TRIES = 12
+SAID = f'LYRIC_DRAW_SEED={CL.seed()}'
+_SHARE = F.QualityFeatures(features=('function_word_ratio',))
+
+
+def _share(lines):
+    return _SHARE.extract(lines, features=('function_word_ratio',))['function_word_ratio']
+
+
+def _first_under(tag, candidates, drafts_of, keep=None, why=''):
+    """-> the first candidate whose drafts (`drafts_of(candidate)`) each have
+    a function-word share under SHARE_BOUND. With `keep`, a candidate it does
+    not hold is passed over first, and printed with `why`."""
+    for n, candidate in enumerate(candidates):
+        if keep is not None and not keep(candidate):
+            print(f'{tag}: passed over drawn candidate {n}: {why} ({SAID})',
+                  file=sys.stderr)
+            continue
+        share = round(max(_share(draft) for draft in drafts_of(candidate)), 3)
+        if share < SHARE_BOUND:
+            return candidate
+        print(f'{tag}: passed over drawn candidate {n}: function-word share '
+              f'{share}, bound {SHARE_BOUND} ({SAID})', file=sys.stderr)
+    raise AssertionError(
+        f'{tag}: none of the first {len(candidates)} drawn candidates is kept '
+        f'with a function-word share under {SHARE_BOUND} ({SAID})')
+
+
+def _stem(line):
+    """-> the line without its last word."""
+    return line.rsplit(None, 1)[0]
+
+
+def _two_words(line):
+    return len(CL.words_of(line)) >= 2
+
+
+def _readable_two_words(line):
+    return _two_words(line) and CL.readable(line)
+
+
+def _vowel(text):
+    """-> the stressed vowel of the text's last word on the dictionary,
+    without the mark `CL.end_key` adds to a vowel before R; None for a word
+    with no key."""
+    key = CL.end_key(text, 'assonance')
+    if not key:
+        return None
+    return key[0][:-1] if key[0].endswith('R') and key[0] != 'ER' else key[0]
+
+
+@functools.lru_cache(maxsize=None)
+def _pair():
+    """-> (a, b): two sung lines of different files whose last words differ
+    and share their stressed vowel on the dictionary (`CL.draw_pairs`,
+    "assonance"; some pairs rhyme as well)."""
+    return _first_under(
+        'journal/pair',
+        CL.draw_pairs(TRIES, 'journal/pair', relation='assonance', where=_two_words),
+        lambda pair: [list(pair)])
+
+
+@functools.lru_cache(maxsize=None)
+def _nested_lines():
+    """-> (before, answers): four lines, two drawn pairs like `_pair`'s, and
+    the same four with the last word of each changed for a string no
+    dictionary reads (`CL.nonword`)."""
+    pairs = CL.draw_pairs(2 * TRIES, 'journal/nested', relation='assonance',
+                          where=_two_words)
+    answers = _first_under(
+        'journal/nested',
+        [[line for pair in pairs[n:n + 2] for line in pair]
+         for n in range(0, len(pairs), 2)],
+        lambda four: [four])
+    unread = [CL.nonword(f'journal/nested/{n}') for n in range(1, 5)]
+    assert len(set(unread)) == 4, f'the four unreadable words differ ({SAID})'
+    return [f'{_stem(line)} {word}' for line, word in zip(answers, unread)], answers
+
+
+def _reviser():
+    from quality.revise import Reviser, ReviseDeclaration
+    return Reviser(rdecl=ReviseDeclaration(attempts_per_line=1, max_rounds=2))
+
+
+def _digest(lines):
+    return hashlib.sha256(json.dumps(lines, ensure_ascii=False,
+        separators=(',', ':')).encode()).hexdigest()
+
+
+def nested_partial_replay(reviser):
+    """Three lines accepted by the real verifier, a resume that re-applies
+    the first, then a second resume that restores all three and adds the
+    fourth. -> what each stage left in the journal.
+
+    `quality/fixtures/capture_wall_nested_replay.py` records this as the
+    connector's replay fixture (`mcp/fixtures/wall_nested_replay.json`), so
+    that fixture and the test below read one run of one draw."""
+    from quality.loop import _try_tier1
+    from quality.schemes import mandate
+    # Every line of `before` ends on an unreadable word inside a mandated
+    # pair, so each is briefed and each answer reads; each pair's answers
+    # assonate. (The prominence band flagged all four until the owner
+    # deleted it 2026-10-01.)
+    before, answers = _nested_lines()
+    m = mandate([[1, 2], [3, 4]], n_lines=4, default_relation='class:ASSONANCE')
+    calls = []
+    def writer(b, *args, **kwargs):
+        calls.append(b.line_no)
+        return answers[b.line_no - 1]
+    def step(one, current, n):
+        b = next(b for b in reviser.brief(current, m, include_offers=False)
+                 if b.line_no == n)
+        b.round_no = 1
+        attempt, after = _try_tier1(reviser, b, list(current), m, reviser.rdecl,
+                                    None, None, None, None, one)
+        if not attempt.accepted:
+            raise AssertionError(
+                f'line {n} of the drawn answers was refused: {attempt.reason} ({SAID})')
+        one.checkpoint(after, 1, 'accepted')
+        return after
+    out = {'before': list(before), 'answers': list(answers)}
+    with tempfile.TemporaryDirectory() as tmp, \
+         patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
+         contextlib.redirect_stdout(io.StringIO()):
+        cp = Path(tmp)/'cp'
+        one, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
+        current = list(before)
+        for n in [1, 2, 3]:
+            current = step(one, current, n)
+        out['original'] = json.loads(cp.read_text())
+        out['calls_after_original'] = list(calls)
+        resumed, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
+        step(resumed, list(before), 1)
+        out['partial'] = json.loads(cp.read_text())
+        out['calls_after_partial'] = list(calls)
+        # Another wall interrupts this replay. The next invocation must
+        # reconstruct B/C as historical prefix, not lose them or call the
+        # provider again. A new D then makes real post-checkpoint progress.
+        twice, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
+        current = list(before)
+        for n in [1, 2, 3, 4]:
+            current = step(twice, current, n)
+        out['calls_after_final'] = list(calls)
+        out['final_record'] = twice.verification_record()
+        out['final_lines'] = current
+    return out
 
 
 class JournalCapacity(unittest.TestCase):
@@ -327,17 +496,17 @@ class KitchenVerificationReceipts(unittest.TestCase):
     """Real verifier decisions, durable application and replay accounting."""
     @classmethod
     def setUpClass(cls):
-        from quality.revise import Reviser, ReviseDeclaration
         from quality.schemes import mandate
-        cls.r = Reviser(rdecl=ReviseDeclaration(attempts_per_line=1, max_rounds=2))
+        cls.r = _reviser()
         cls.m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         # L1 ends on a word no dictionary reads, so the mandated pair is
         # unjudged and L1 is briefed for repair; the answer reads and
         # assonates. (The prominence band flagged L1 until the owner deleted
-        # it 2026-10-01.)
-        cls.before = ['My kettle whistles by the qzzxv',
-                      'Your fingers brush my heavy coat']
-        cls.after = ['My kettle whistles by the stove', cls.before[1]]
+        # it 2026-10-01.) `after` is a drawn pair; `before` is the pair with
+        # the last word of its first line changed for a drawn unreadable one.
+        first, second = _pair()
+        cls.after = [first, second]
+        cls.before = [f"{_stem(first)} {CL.nonword('journal/unread')}", second]
 
     def drive_one(self, one):
         from quality.loop import _try_tier1
@@ -348,7 +517,6 @@ class KitchenVerificationReceipts(unittest.TestCase):
                           None, None, None, None, one)
 
     def test_verified_acceptance_precedes_applied_checkpoint_and_replays_once(self):
-        import hashlib
         calls = []
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
@@ -459,11 +627,22 @@ class KitchenVerificationReceipts(unittest.TestCase):
     def test_actual_group_repair_is_verified_and_applied_by_the_loop(self):
         from quality.loop import revise_loop
         groups = []
-        # A real flag the group backtrack answers: door/coat share no
-        # nucleus, so L2 carries SCHEME_VIOLATION; the line writer declines
-        # and the group writer moves L1 to `stove`. (An unjudged pair, the
-        # class fixture, is repaired line by line, never by the backtrack.)
-        before = ['My kettle whistles by the door', self.before[1]]
+        # A real flag the group backtrack answers: L1 ends on a drawn word
+        # that shares neither its stressed vowel nor its rhyme with L2's
+        # last word on the dictionary, so L2 carries SCHEME_VIOLATION; the
+        # line writer declines and the group writer moves L1 to the pair's
+        # own word. (An unjudged pair, the class fixture, is repaired line
+        # by line, never by the backtrack.)
+        first, second = self.after
+        vowel, rhyme = _vowel(second), CL.end_key(second, 'rhyme')
+        other = _first_under(
+            'journal/other',
+            [w['word'] for w in CL.draw_words(
+                TRIES, 'journal/other',
+                where=lambda w: (_vowel(w) not in (None, vowel)
+                                 and CL.end_key(w, 'rhyme') != rhyme))],
+            lambda word: [[f'{_stem(first)} {word}', second]])
+        before = [f'{_stem(first)} {other}', second]
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
              contextlib.redirect_stdout(io.StringIO()):
@@ -486,15 +665,30 @@ class KitchenVerificationReceipts(unittest.TestCase):
 
     def test_whole_draft_hook_attests_actual_application_with_round(self):
         from quality.loop import revise_loop
+        # The hook is the first two words of a drawn line; the rewrite puts
+        # it at the head of both lines of the pair. A hook the pair already
+        # holds is passed over: the hook is found absent only when it stands
+        # nowhere in the draft (`quality/grid.py`), and the rewrite below
+        # answers that finding.
         before = list(self.after)
-        after = ['My warm kettle sings by the stove',
-                 'Your warm kettle steams my heavy coat']
+        def hooked(line):
+            words = ' '.join(CL.words_of(line)[:2])
+            return words, [f'{words} {text}' for text in before]
+        def absent(line):
+            hook = f" {hooked(line)[0]} "
+            return not any(hook in f" {' '.join(CL.words_of(text))} "
+                           for text in before)
+        hook, after = hooked(_first_under(
+            'journal/hook',
+            CL.lines(TRIES, 'journal/hook', where=_readable_two_words),
+            lambda line: [hooked(line)[1]],
+            absent, 'the pair already holds these two words'))
         bp = {'sections': [{'name': 'VERSE', 'bars': 2, 'start_bar': 1,
                             'function': 'verse',
                             'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
               'lines': [{'text': t, 'bar': i + 1, 'beat': 1, 'duration': 4,
                          'section': 'VERSE'} for i, t in enumerate(before)],
-              'hooks': ['warm kettle']}
+              'hooks': [hook]}
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
              contextlib.redirect_stdout(io.StringIO()):
@@ -516,84 +710,42 @@ class KitchenVerificationReceipts(unittest.TestCase):
             self.assertTrue(outcomes[0]['applied'])
 
     def test_nested_partial_replay_preserves_furthest_artifact_and_restores_full_chain(self):
-        from quality.loop import _try_tier1
-        from quality.schemes import mandate
-        import hashlib
-        # Every line ends on an unreadable word inside a mandated pair, so
-        # each is briefed and each answer reads; rain/gate assonate. (The
-        # prominence band flagged all four until the owner deleted it
-        # 2026-10-01.)
-        before = ['My kettle whistles by the qzzxv', 'Your fingers brush my heavy qzzxw',
-                  'The window shakes beneath the heavy qzzxy',
-                  'His folded paper rests upon the qzzxz']
-        answers = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat',
-                   'The window shakes beneath the heavy rain',
-                   'His folded paper rests upon the gate']
-        m = mandate([[1, 2], [3, 4]], n_lines=4, default_relation='class:ASSONANCE')
-        calls = []
-        def writer(b, *args, **kwargs):
-            calls.append(b.line_no)
-            return answers[b.line_no - 1]
-        def step(one, current, n):
-            b = next(b for b in self.r.brief(current, m, include_offers=False)
-                     if b.line_no == n)
-            b.round_no = 1
-            attempt, after = _try_tier1(self.r, b, list(current), m, self.r.rdecl,
-                                        None, None, None, None, one)
-            self.assertTrue(attempt.accepted, attempt.reason)
-            one.checkpoint(after, 1, 'accepted')
-            return after
-        def digest(lines):
-            return hashlib.sha256(json.dumps(lines, ensure_ascii=False,
-                separators=(',', ':')).encode()).hexdigest()
-        with tempfile.TemporaryDirectory() as tmp, \
-             patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
-             contextlib.redirect_stdout(io.StringIO()):
-            cp = Path(tmp)/'cp'
-            one, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
-            current = list(before)
-            for n in [1, 2, 3]:
-                current = step(one, current, n)
-            original = json.loads(cp.read_text())
-            original_ids = [o['outcome_id'] for o in original['verified_outcomes']]
-            self.assertEqual(len(original_ids), 3)
-            resumed, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
-            step(resumed, list(before), 1)
-            partial = json.loads(cp.read_text())
-            self.assertEqual(partial['accepted_lines'], original['accepted_lines'])
-            self.assertEqual([o['outcome_id'] for o in partial['verified_outcomes']], original_ids[:1])
-            self.assertEqual(calls, [1, 2, 3])
-            # Another wall interrupts this replay. The next invocation must
-            # reconstruct B/C as historical prefix, not lose them or call the
-            # provider again. A new D then makes real post-checkpoint progress.
-            twice, _ = LH._checkpoint_proposer(writer, None, before, 'nested-cfg', 'fake')
-            current = list(before)
-            for n in [1, 2, 3, 4]:
-                current = step(twice, current, n)
-            record = twice.verification_record()
-            outcomes, proof = record['verified_outcomes'], record['resume_proof']
-            self.assertEqual(current, answers)
-            self.assertEqual(calls, [1, 2, 3, 4])
-            self.assertEqual([o['outcome_id'] for o in outcomes[:3]], original_ids)
-            self.assertEqual(len({o['outcome_id'] for o in outcomes}), 4)
-            self.assertEqual(proof['applied_outcome_ids_at_start'], original_ids[:1])
-            self.assertEqual(proof['accepted_draft_sha256_at_start'], digest(original['accepted_lines']))
-            self.assertEqual(proof['completed_proposals_replayed'], 3)
-            self.assertEqual(proof['completed_proposal_redispatches'], 0)
-            self.assertEqual(proof['new_proposer_dispatches'], 1)
-            position = digest(before)
-            for outcome in outcomes:
-                self.assertTrue(outcome['accepted'] and outcome['applied'])
-                self.assertEqual(outcome['before_draft_sha256'], position)
-                position = outcome['applied_draft_sha256']
-            self.assertEqual(position, digest(answers))
+        run = nested_partial_replay(self.r)
+        before, answers = run['before'], run['answers']
+        original, partial = run['original'], run['partial']
+        original_ids = [o['outcome_id'] for o in original['verified_outcomes']]
+        self.assertEqual(len(original_ids), 3)
+        self.assertEqual(run['calls_after_original'], [1, 2, 3])
+        self.assertEqual(partial['accepted_lines'], original['accepted_lines'])
+        self.assertEqual([o['outcome_id'] for o in partial['verified_outcomes']], original_ids[:1])
+        self.assertEqual(run['calls_after_partial'], [1, 2, 3])
+        record = run['final_record']
+        outcomes, proof = record['verified_outcomes'], record['resume_proof']
+        self.assertEqual(run['final_lines'], answers)
+        self.assertEqual(run['calls_after_final'], [1, 2, 3, 4])
+        self.assertEqual([o['outcome_id'] for o in outcomes[:3]], original_ids)
+        self.assertEqual(len({o['outcome_id'] for o in outcomes}), 4)
+        self.assertEqual(proof['applied_outcome_ids_at_start'], original_ids[:1])
+        self.assertEqual(proof['accepted_draft_sha256_at_start'], _digest(original['accepted_lines']))
+        self.assertEqual(proof['completed_proposals_replayed'], 3)
+        self.assertEqual(proof['completed_proposal_redispatches'], 0)
+        self.assertEqual(proof['new_proposer_dispatches'], 1)
+        position = _digest(before)
+        for outcome in outcomes:
+            self.assertTrue(outcome['accepted'] and outcome['applied'])
+            self.assertEqual(outcome['before_draft_sha256'], position)
+            position = outcome['applied_draft_sha256']
+        self.assertEqual(position, _digest(answers))
 
 
 class DeferredAuditRegressions(unittest.TestCase):
     def test_model_line_labels_are_bound_to_the_requested_target(self):
         from quality.propose import ModelProposer, UnreadReply, parse_line
-        text = 'I left the basket underneath the oak'
-        b = Brief(1, 'Copper cat')
+        # Two drawn lines: the reply, and the line it is asked about. Both
+        # are plain (letters and , . ; : ! ? '), which `parse_line` returns
+        # as written.
+        text, asked = CL.lines(2, 'journal/label', where=CL.filter_from(plain=True))
+        b = Brief(1, asked)
         for wrap in (lambda s: s, lambda s: '```text\n' + s + '\n```',
                      lambda s: 'LINE: ' + s):
             for line in (2, 31):
@@ -603,7 +755,7 @@ class DeferredAuditRegressions(unittest.TestCase):
                 # read as this line's; it now comes back as an unread reply,
                 # which uses one attempt, where None was read as a decline.
                 self.assertIsInstance(
-                    ModelProposer(lambda p: raw).propose(b, ['Copper cat'], 0),
+                    ModelProposer(lambda p: raw).propose(b, [asked], 0),
                     UnreadReply)
             self.assertEqual(parse_line(wrap('L1: ' + text), line_no=1), text)
             self.assertEqual(parse_line(wrap(text), line_no=1), text)
@@ -677,8 +829,10 @@ class DeferredAuditRegressions(unittest.TestCase):
         # L1/L2 end on a word no dictionary reads, so every mandated pair
         # is unjudged and every line is briefed. (The prominence band
         # flagged them until the owner deleted it 2026-10-01; the syllable
-        # band before that.)
-        lines = ['Qzzxv', 'Qzzxv', 'Dog']
+        # band before that.) The unreadable word is a drawn string
+        # (`CL.nonword`); L3 is one drawn word.
+        unread = CL.nonword('journal/atomic')
+        lines = [unread, unread, CL.draw_words(1, 'journal/atomic/word')[0]['word']]
         m = mandate([[1, 3], [1, 2]], n_lines=3, returns=[[1, 2]],
                     default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=2, attempts_per_line=1,
@@ -720,7 +874,12 @@ class DeferredAuditRegressions(unittest.TestCase):
         from quality.revise import Reviser, ReviseDeclaration
         from quality.loop import _try_tier2
         from quality.schemes import mandate
-        lines = ['Qzzxv', 'Qzzxv', 'Dog', 'The empty room is still']
+        # L1 and L2 are one drawn unreadable string, L3 one drawn word, L4 a
+        # drawn line outside every group; a second drawn line replaces L4.
+        unread = CL.nonword('journal/identity')
+        outside, replaced = CL.lines(2, 'journal/identity/outside')
+        lines = [unread, unread,
+                 CL.draw_words(1, 'journal/identity/word')[0]['word'], outside]
         m = mandate([[1, 3]], n_lines=4, returns=[[1, 2]],
                     default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(attempts_per_line=1, backtrack_width=1))
@@ -737,10 +896,11 @@ class DeferredAuditRegressions(unittest.TestCase):
         self.assertEqual(first.attempt, second.attempt)
         self.assertNotEqual(LH._brief_key(first), LH._brief_key(second),
                             'attempt numbering restarts for each pivot')
-        changed = replace(first, lines=tuple(lines[:3] + ['The room now holds a crowd']))
+        changed = replace(first, lines=tuple(lines[:3] + [replaced]))
         self.assertNotEqual(LH._brief_key(first), LH._brief_key(changed),
                             'an outside line changes the question context')
 
 
 if __name__ == '__main__':
+    print(f'test_production_journal: the lines are drawn at {SAID}', file=sys.stderr)
     unittest.main()

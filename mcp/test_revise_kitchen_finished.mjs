@@ -18,11 +18,13 @@ import { createChatRouter, CHAT_LIMITS } from './chat.js';
 import { LIMITS, runTurn, completedRevises, reviseRepeatKey } from './gemini_agent.js';
 import { buildServer } from './tools.js';
 import { _workerInternals } from './lyric_tools.js';
+import { chooseKitchenRepair } from './kitchen_fixture.mjs';
 
-// The kitchen-repair fixture (test_kitchen_repairs.mjs): 'sink' breaks the
-// declared assonance with 'coat'; the writer's 'stove' repairs it.
-const initial = ['Your fingers brush my heavy coat', 'My kettle whistles by the sink'];
-const replacement = 'My kettle whistles by the stove';
+// The kitchen-repair fixture (kitchen_fixture.mjs, shared with
+// test_kitchen_repairs.mjs): drawn lines chosen on the real engine, where L2
+// breaks the declared assonance with L1 and the writer's replacement repairs it.
+const { initial, replacement, draw, passedOver } = await chooseKitchenRepair();
+console.log(`kitchen repair draw: ${draw}, passed over [${passedOver.join('; ')}]`);
 const repaired = [initial[0], replacement];
 const decl = { groups: '1,2', relation: 'class:ASSONANCE' };
 // Writer changes the song, clean stop at exit 0 with one writer hit.

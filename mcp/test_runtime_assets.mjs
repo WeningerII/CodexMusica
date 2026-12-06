@@ -289,7 +289,7 @@ test('required production mode exports exact recovery without Python or assets w
     const client=new Client({name:'required-recovery',version:'1'},{capabilities:{}});
     const [a,b]=InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a),client.connect(b)]);
-    const journal={version:1,input_draft:['Original line'],accepted_lines:['Exact recovered love line'],answered:{propose:[],propose_group:[]}};
+    const journal={version:1,input_draft:['Original line'],accepted_lines:['Exact recovered line'],answered:{propose:[],propose_group:[]}};
     const checkpoint=JSON.stringify(journal);
     try {
       const result=await client.callTool({name:'lyric_revise',arguments:{recover_only:true,checkpoint}});

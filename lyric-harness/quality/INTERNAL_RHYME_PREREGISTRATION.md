@@ -30,9 +30,16 @@ words fixed, so vocabulary and scheme are held while PLACEMENT is broken) are
 both correct and both generalize: placement is the coordinate under test for
 every schema in the registry, not just this one. They are carried into the
 web-wide work, and `quality/internal_rhyme_rate.py` is retired as a
-standalone instrument in the same commit that lands its successor — a
+standalone instrument ~~in the same commit that lands its successor~~ — a
 one-cell instrument kept alive beside a general one is the private-workflow
 defect standing rule 3 exists to stop.
+
+**RETIRED 2026-12-02, BEFORE ITS SUCCESSOR LANDED, so the struck clause no
+longer holds.** The owner ruled on 1 Dec that no typed writing stays in the
+engine or its tools. The instrument's two falsifiers ran on lines typed into
+the file (`RAVEN`, the F1 fixture, and `AABB_ONLY`, the F2 fixture), and
+nothing imported the file, so it was deleted, falsifiers and all. Git history
+holds it: `git show 3c3e466696:lyric-harness/quality/internal_rhyme_rate.py`.
 
 **One instrument property banked here because it cost a falsifier to learn**
 (see the F2 amendment below): at this reader's grain — stressed-syllable

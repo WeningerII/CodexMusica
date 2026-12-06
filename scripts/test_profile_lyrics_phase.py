@@ -19,7 +19,7 @@ class FirstMenuProfileTests(unittest.TestCase):
     def test_profiles_only_first_menu_and_preserves_every_argument(self):
         events, calls = [], []
         profile = phase.FirstMenuProfile(lambda kind, **kw: events.append((kind, kw)))
-        owner, lines, mandate = object(), ['unchanged words'], object()
+        owner, lines, mandate = object(), ['one two'], object()
 
         def original(instance, received_lines, received_mandate, *, include_offers=True, target_lines=None):
             calls.append((instance, received_lines, received_mandate, include_offers, target_lines, profile.active))
@@ -116,7 +116,7 @@ class FirstMenuProfileTests(unittest.TestCase):
                 ' r=Reviser()\n r.brief([],include_offers=False)\n'
                 ' r.brief([],include_offers=True,target_lines=[1])\n'
                 ' time.sleep(10)\n return 4\n')
-            (root / 'draft.txt').write_text('exact input')
+            (root / 'draft.txt').write_text('one two')
             (root / 'plan.json').write_text('{}')
             # THE TWO BUDGETS ARE MEASURED FROM DIFFERENT ZEROS, and that is the
             # whole reason these numbers are what they are. The wall budget runs
