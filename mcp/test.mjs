@@ -10028,6 +10028,7 @@ if (!runs('offline') || PART === null) {
         // since verify would reject the fix for that new flag; any other flag
         // fails.
         let vPair = null;
+        let vPairAlone = null;
         const vPassed = [];
         for (let at = 100; at < DRAWN.livePairs.pairs.length && !vPair; at += 6) {
           const chunk = DRAWN.livePairs.pairs.slice(at, at + 6);
@@ -10042,6 +10043,7 @@ if (!runs('offline') || PART === null) {
             });
             if (flagCodes(alone).length === 0) {
               vPair = [x, y];
+              vPairAlone = alone;
               break;
             }
             assert.ok(
@@ -10072,6 +10074,13 @@ if (!runs('offline') || PART === null) {
         // clears, so a spare whose draft also carries a flag in PASSABLE (a
         // whole-draft count the fix can clear as well, as FUNCTION_WORD_HEAVY
         // did at draw seed 8) is passed over and printed; any other flag fails.
+        // Verify counts notes too: a spare whose draft carries a note the
+        // fixed pair does not (UNIFORM_LINE_LENGTH, a whole-draft count of
+        // its two lines' lengths) would have that note counted as fixed as
+        // well, so it is passed over and printed the same way.
+        const findingCodes = (v) => (v.findings || []).map((f) => f.code);
+        const vGoodCodes = new Set(findingCodes(vPairAlone));
+        const DRAFT_NOTES = new Set(['UNIFORM_LINE_LENGTH']);
         let vBroken = null;
         for (const line of vSpares) {
           const hit = screenedPair(vScreen, vEnd, endWord(line));
@@ -10087,13 +10096,26 @@ if (!runs('offline') || PART === null) {
             relation: V_RELATION,
           });
           const codes = flagCodes(alone);
+          const vNotes = findingCodes(alone).filter(
+            (code) => !codes.includes(code) && !vGoodCodes.has(code)
+          );
           if (
             alone.certified === true &&
             codes.length > 0 &&
-            codes.every((code) => code === 'SCHEME_VIOLATION')
+            codes.every((code) => code === 'SCHEME_VIOLATION') &&
+            vNotes.length === 0
           ) {
             vBroken = line;
             break;
+          }
+          if (
+            alone.certified === true &&
+            codes.length > 0 &&
+            codes.every((code) => code === 'SCHEME_VIOLATION') &&
+            vNotes.every((code) => DRAFT_NOTES.has(code))
+          ) {
+            vPassed.push(`spare ${endWord(line)}: ${vNotes.join('+')}`);
+            continue;
           }
           assert.ok(
             passable(alone, ['SCHEME_VIOLATION']),
