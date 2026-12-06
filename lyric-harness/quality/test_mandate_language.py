@@ -86,6 +86,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import quality.schemes as S                                      # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -107,14 +108,6 @@ def raises(fn, frag=""):
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EX = os.path.join(HERE, "fixtures")
-
-
-def song(name):
-    with open(os.path.join(EX, name)) as fh:
-        return [l.rstrip() for l in fh.read().splitlines()
-                if l.strip() and not l.strip().startswith("[")]
-
 
 #: the letter mandate this repo already grades this song against
 SONG_SCHEME = "XXXXXXXXXXXXABCBADCDXXXXXXXXXXXXEFGFEHGHX"
@@ -255,9 +248,24 @@ def test_three_statements():
 # ---------------------------------------------------------------------------
 
 def test_drift_fires():
-    print("\n§3  doctrine 94 — the zero can still fire, and does, 4x on the "
-          "real text")
-    lines = song("mandate_song.txt")
+    print("\n§3  doctrine 94 — the zero can still fire, and does, 4x on a "
+          "drawn text")
+    # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+    # their sample files). Forty-one plain sung lines of the collection in
+    # the shape SONG_SCHEME and SONG_RETURN declare: L33..L40 return L13..L20,
+    # four of them verbatim (13, 17, 18, 19) and four varied (14, 15, 16,
+    # 20). A varied return keeps the first two words of its line and takes
+    # the rest of another drawn line, which is how the written fixture this
+    # block used to open (`quality/fixtures/mandate_song.txt`) varied its
+    # second chorus: the opening kept, the rest changed. `returns_check`
+    # reads the two lines of each return and the count of lines, and nothing
+    # else of the text.
+    plain = CL.filter_from("4-12", plain=True)
+    drawn = CL.lines(37, "mandate-language/song", where=plain)
+    lines = drawn[:32] + drawn[12:20] + [drawn[32]]
+    for at, other_line in zip((34, 35, 36, 40), drawn[33:]):
+        lines[at - 1] = " ".join(lines[at - 21].split()[:2]
+                                 + other_line.split()[2:])
     m = S.mandate(SONG_SCHEME, returns=SONG_RETURN)
     found = m.returns_check(lines)
     pairs = sorted((i, j) for _, i, j, _, _ in found)
@@ -273,25 +281,42 @@ def test_drift_fires():
 
     print("\n    and the detector is not merely present — break one and it "
           "counts one more")
+    # L33 is L13; the drifted copy ends on another drawn word.
+    last13 = CL.words_of(lines[32])[-1]
+    moved = CL.draw_words(1, "mandate-language/song/moved",
+                          where=lambda w: w != last13)[0]["word"]
     drifted = list(lines)
-    drifted[32] = "We kept the ledger open every night"       # L33 was L13
+    drifted[32] = f"{lines[32].rsplit(None, 1)[0]} {moved}"
     found2 = m.returns_check(drifted)
     ok("a refrain that drifts by one word is caught",
        (13, 33) in [(i, j) for _, i, j, _, _ in found2]
        and len(found2) == len(found) + 1,
        f"{len(found)} -> {len(found2)}")
 
-    print("\n    the couplet fixture's refrain returns VERBATIM, and that "
+    print("\n    a couplet draft's refrain returns VERBATIM, and that "
           "is a measured pass and not an absent check")
-    cl = song("mandate_couplets.txt")
+    # DRAWN (the owner's rule of 1 Dec 2026: no written lines in tests or
+    # their sample files). Twenty-seven plain sung lines of the collection,
+    # the fourth returning as the twenty-eighth. `returns_check` reads the
+    # two lines of a return and the count of lines and nothing else, so no
+    # rhyme is asked of the couplets here; `quality/fixtures/
+    # mandate_couplets.txt`, which this block used to open, is no longer read.
+    couplets = CL.lines(27, "mandate-language/couplets", where=plain)
+    cl = couplets + [couplets[3]]
     cm = S.mandate([[i, i + 1] for i in range(1, 28, 2)], n_lines=28,
                    returns="refrain:4,28")
-    ok("L4/L28 return verbatim -> no finding", cm.returns_check(cl) == [])
+    ok("L4/L28 return verbatim -> no finding", cm.returns_check(cl) == [],
+       f"L4 {cl[3]!r} (LYRIC_DRAW_SEED={CL.seed()})")
+    # The altered return ends on another drawn word: one word moved, as the
+    # written fixture's alteration moved one.
+    last = CL.words_of(cl[27])[-1]
+    other = CL.draw_words(1, "mandate-language/couplets/other",
+                          where=lambda w: w != last)[0]["word"]
     broken = list(cl)
-    broken[27] = broken[27].replace("say it slow", "say it cold")
+    broken[27] = f"{cl[27].rsplit(None, 1)[0]} {other}"
     ok("and the same check FIRES when L28 is altered",
        len(cm.returns_check(broken)) == 1,
-       "-- the pass above is a measurement, not a silence")
+       f"-- the pass above is a measurement, not a silence; L28 {broken[27]!r}")
 
 
 # ---------------------------------------------------------------------------
