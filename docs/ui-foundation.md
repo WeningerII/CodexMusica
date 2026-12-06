@@ -45,7 +45,7 @@ A page registers once, at load, from its own file:
 ```js
 uiRegisterPage({
   id: 'genre', // one of genre | instrument | map | lyrics
-  recipe: 'sidebar-right', // every page: Your recipe's one home ('sidebar' and 'dock' remain, unused)
+  recipe: 'sidebar-right', // every page: Your recipe's one home ('sidebar' remains, unused)
   recipeFolded: false, // optional: true for a reading page (Lyrics, Library), whose fold starts folded
   mount(surface) {}, // build the page once inside <section id="surface-genre">
   render() {}, // show current state; called on every visit and refresh
@@ -62,7 +62,7 @@ uiRegisterPage({
 ```
 
 The shell refuses an unknown route, a second registration, an unknown `recipe`
-presentation (`UI_RECIPE_MODES`: `sidebar`, `sidebar-right`, `dock`), and an
+presentation (`UI_RECIPE_MODES`: `sidebar`, `sidebar-right`), and an
 action name the shell or another page already owns. Route order, labels, icons and colours
 are the shell's (`UI_ROUTES`); deep links are `codex.html#genre|instrument|map|lyrics`
 and `codex.html?trad=<id>` (opens that tradition's Genre detail once and leaves the
@@ -148,12 +148,6 @@ recipe" and is a different object (copying it never touches Your recipe).
   `@material/web`): opening decelerates over 400 ms, folding accelerates over
   200 ms, and reduced motion keeps a short fade.
 - `recipe: 'sidebar'` — the same column on the left. No page uses it.
-- `recipe: 'dock'` — no page uses it — a compact strip under the page, 220 px by default so the page — the map — keeps the screen: the
-  header row carries the session name, counts, Autosaved, AI recipe and Open
-  full editor; below it the recipe rows | Recording environment and Suggestions
-  | Recipe preview (one line) and Copy recipe, each column scrolling on its own.
-  Resizable from its top edge (drag or Up/Down, 220 px to 70 % of the
-  workspace), collapsible to its header. The editor opens beside the page.
 - Below 900 px — the Recipe sheet (header button). Its toolbar carries AI
   recipe, Add genre, Add instrument and Close; the recipe bar (count, Undo,
   Redo, Copy recipe, expand) is pinned to its bottom. It is the same on every

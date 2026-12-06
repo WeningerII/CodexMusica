@@ -1183,12 +1183,12 @@ notes: One remembered fold for the building pages (Genre, Instrument, Map) and o
 ```yaml
 name: recipe-dock-resize
 kind: drag-drop
-selector: '.layout-splitter-y'
-surface: top edge of the Your recipe dock (the Map) — drag to resize
-implementation: UILayout.splitter({ side 'top' }) in src/layout.js, registered by uiLayoutControls
-status: retired
-precondition: n/a
-notes: Retired 2026-12-06 when every page moved Your recipe to the right-hand column (one home); the right-hand column resizes from its left edge instead (recipe-sidebar resize). The dock presentation itself still exists in the shell, unused.
+selector: '.layout-splitter[aria-label="Resize recipe sidebar"]'
+surface: Your recipe beside the Map (and every page) — drag its edge to resize
+implementation: UILayout.splitter({ key 'sidebar-right', side 'left' }) in src/layout.js, registered by uiLayoutControls
+status: reachable
+precondition: empty
+notes: The Map's dock resized from its top edge until 2026-12-06, when Your recipe moved to the right-hand column on every page; the same resize is now the column's left edge (drag or Left/Right, Shift for larger steps, Home resets; double-click resets). Visible while the column is expanded. The id is kept for prototype/manifest.json row 98.
 ```
 
 ```yaml
@@ -1470,11 +1470,11 @@ precondition: 1+ cards
 name: recipe-open-full-editor
 kind: data-action
 selector: '[data-ui="recipe-open-editor"]'
-surface: Your recipe dock — Open full editor (the selected instrument, else the first)
+surface: Your recipe header — Open full editor (the selected instrument, else the first)
 implementation: uiOpenEditor in src/workbench.js
 status: reachable
 precondition: empty
-notes: Shown in the dock presentation; disabled while the recipe is empty.
+notes: An icon button in the right-hand column's header on every page from 900px (it was in the Map's dock before the panel had one home); disabled while the recipe is empty. Hidden on a phone, where the sheet's rows open the editor.
 ```
 
 ```yaml
@@ -2448,8 +2448,8 @@ precondition: instrument picker open, similar drill-down active
 name: instrument-your-recipe-dock
 kind: widget
 selector: '#surface-instrument'
-surface: Instrument — Your recipe as the dock under the page (select, duplicate, remove, pin, move to another genre and variations stay on its rows and in the shared editor)
-implementation: uiRegisterPage({ recipe: 'dock' }) in src/pages/instrument.js; dock presentation in src/workbench.css
+surface: Instrument — Your recipe in the right-hand column beside the page, the same panel and place as every page (select, duplicate, remove, pin, move to another genre and variations stay on its rows and in the shared editor)
+implementation: uiRegisterPage({ recipe: 'sidebar-right' }) in src/pages/instrument.js; the presentation in src/workbench.css
 status: reachable
 precondition: instrument picker open
 ```

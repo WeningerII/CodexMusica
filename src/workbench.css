@@ -1191,10 +1191,7 @@ body.workbench {
    discovery surface makes way for it instead of being covered (the search
    field was cut mid-word and every row's Listen and Add sat under the panel). */
 @media (min-width: 1100px) {
-  .workbench.assistant-open:not(.assistant-floating):not([data-view='lyrics']):not(
-      [data-recipe='dock']
-    )
-    .workspace {
+  .workbench.assistant-open:not(.assistant-floating):not([data-view='lyrics']) .workspace {
     grid-template-columns:
       var(--recipe-col, clamp(220px, var(--sidebar-width, 300px), 30vw))
       minmax(0, 1fr) 480px;
@@ -1204,9 +1201,7 @@ body.workbench {
    a 1366px laptop the genre list narrowed until names overlapped their
    Listen links, so below this the panel overlays the editor instead. */
 @media (min-width: 1500px) {
-  .workbench.assistant-open.editor-open:not(.assistant-floating):not([data-view='lyrics']):not(
-      [data-recipe='dock']
-    )
+  .workbench.assistant-open.editor-open:not(.assistant-floating):not([data-view='lyrics'])
     .workspace {
     grid-template-columns:
       var(--recipe-col, clamp(220px, var(--sidebar-width, 300px), 20vw)) minmax(0, 1fr) clamp(
@@ -1425,9 +1420,15 @@ body.workbench {
 .recipe-session:empty {
   display: none;
 }
-.recipe-autosave[hidden],
-.recipe-open-editor {
+.recipe-autosave[hidden] {
   display: none;
+}
+/* Open full editor: the selected instrument (else the first) in the editor.
+   On a phone the sheet's rows open it directly. */
+@media (max-width: 899px) {
+  .recipe-open-editor {
+    display: none;
+  }
 }
 .recipe-autosave {
   flex: none;
@@ -2146,8 +2147,7 @@ body.workbench {
   .workbench.recipe-collapsed .recipe-autosave {
     display: none;
   }
-  /* Collapsed: a rail with only its expand control (sidebars), or the header
-     row alone (dock). */
+  /* Collapsed: a rail with only its expand control. */
   .workbench[data-recipe='sidebar'].recipe-collapsed .workspace,
   .workbench[data-recipe='sidebar-right'].recipe-collapsed .workspace {
     --recipe-col: 56px;
@@ -2191,186 +2191,6 @@ body.workbench {
   .workbench[data-recipe='sidebar-right'].editor-open #workspace-detail {
     grid-row: 1;
     grid-column: 2;
-  }
-  /* The dock: the page keeps the top of the workspace, Your recipe the strip
-     below it — recipe rows | Recording environment | Recipe preview — and the
-     editor opens beside the page rather than over it. */
-  .workbench[data-recipe='dock'] .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .workbench[data-recipe='dock'].editor-open .workspace {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, var(--detail-width, 440px), 45vw);
-  }
-  .workbench[data-recipe='dock'] #discovery {
-    grid-row: 1;
-    grid-column: 1;
-  }
-  .workbench[data-recipe='dock'].editor-open #workspace-detail {
-    position: static;
-    grid-row: 1;
-    grid-column: 2;
-    width: auto;
-    box-shadow: none;
-  }
-  .workbench[data-recipe='dock'] .workspace #workspace-sidebar {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    display: grid !important;
-    grid-template-columns: minmax(300px, 1.2fr) minmax(260px, 1fr) minmax(300px, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      'head head head'
-      'tree context preview';
-    /* Compact by default so the page (the map) keeps the screen; the top
-       edge resizes it (220px up to 70% of the workspace). */
-    height: var(--dock-height, 220px) !important;
-    border-right: 0;
-    border-top: 1px solid var(--cm-border);
-  }
-  .workbench[data-recipe='dock'].recipe-collapsed .workspace #workspace-sidebar {
-    height: auto !important;
-  }
-  .workbench[data-recipe='dock'] .recipe-panel-head {
-    grid-area: head;
-    gap: 12px;
-    min-height: 44px;
-    padding: 4px 8px 4px 20px;
-    border-bottom: 1px solid var(--cm-border-subtle);
-  }
-  .workbench[data-recipe='dock'] .recipe-panel-title {
-    flex: none;
-    font-size: var(--cm-text-lg);
-  }
-  .workbench[data-recipe='dock'] .recipe-session {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-  .workbench[data-recipe='dock'] #sidebar-header {
-    padding: 0 !important;
-    min-width: 0;
-  }
-  .workbench[data-recipe='dock'] #sidebar-header h2.ws-name {
-    color: var(--cm-text-secondary);
-    font: 500 var(--cm-text-md) var(--cm-font) !important;
-  }
-  .workbench[data-recipe='dock'] .recipe-panel-meta {
-    margin: 0;
-    white-space: nowrap;
-  }
-  .workbench[data-recipe='dock'] .recipe-open-editor {
-    display: inline-flex;
-    min-height: 36px;
-    padding: 4px 12px;
-  }
-  /* An empty recipe has no context or preview, so the empty card takes those
-     two columns. Spanning the tree column too put it under #sidebar-scroll
-     (Add a genre / Add instrument), which covered its title and actions. */
-  .workbench[data-recipe='dock'] #recipe-empty {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-  .workbench[data-recipe='dock'] #sidebar-scroll {
-    grid-area: tree;
-    gap: 6px;
-    padding: 6px 12px 8px !important;
-  }
-  .workbench[data-recipe='dock'] .sb-tradition-header {
-    min-height: 40px;
-  }
-  .workbench[data-recipe='dock'] .sb-card-row > .sb-card {
-    min-height: 44px;
-    padding: 3px 4px !important;
-  }
-  .workbench[data-recipe='dock'] .sb-card-thumb {
-    width: 32px !important;
-    height: 32px !important;
-  }
-  .workbench[data-recipe='dock'] .sb-tradition-group {
-    border: 0;
-    padding: 0;
-  }
-  .workbench[data-recipe='dock'] #sidebar-scroll .sb-tradition-header {
-    top: -6px;
-  }
-  .workbench[data-recipe='dock'] #sidebar-scroll > .recipe-add-row {
-    bottom: -8px;
-  }
-  .workbench[data-recipe='dock'] .recipe-add-row {
-    flex-direction: row;
-    flex-wrap: wrap;
-    margin-top: 0;
-  }
-  .workbench[data-recipe='dock'] .recipe-context {
-    grid-area: context;
-    min-height: 0;
-    overflow: auto;
-    gap: 10px;
-    padding: 8px 16px 10px;
-    border-left: 1px solid var(--cm-border-subtle);
-  }
-  .workbench[data-recipe='dock'] .recipe-context .recipe-env {
-    order: -1;
-  }
-  .workbench[data-recipe='dock'] .recipe-env-head h3,
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview .rp-label {
-    font-size: var(--cm-text-md) !important;
-  }
-  .workbench[data-recipe='dock'] .recipe-env-head .cm-btn-icon {
-    min-width: 32px;
-    min-height: 32px;
-  }
-  .workbench[data-recipe='dock'] .recipe-env-rows {
-    margin-top: 4px;
-  }
-  .workbench[data-recipe='dock'] .recipe-env-row {
-    min-height: 34px;
-    padding: 4px 10px 4px 12px;
-  }
-  .workbench[data-recipe='dock'] .recipe-env-source {
-    margin-top: 4px;
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview {
-    grid-area: preview;
-    align-content: start;
-    min-height: 0;
-    overflow: auto;
-    gap: 6px;
-    padding: 8px 16px !important;
-    border-top: 0 !important;
-    border-left: 1px solid var(--cm-border-subtle);
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview .rp-format {
-    min-height: 32px;
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview .rp-text {
-    max-height: calc(1.5em + 18px);
-    padding: 8px 10px !important;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview.is-expanded .rp-text {
-    max-height: 40vh;
-    white-space: normal;
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview .rp-open {
-    min-height: 24px;
-  }
-  .workbench[data-recipe='dock'] #sidebar-recipe-preview .rp-copy {
-    min-height: 40px;
-  }
-  /* AI recipe sits in the dock's header row; its field is the sidebar's. */
-  .workbench[data-recipe='dock'] .recipe-panel-head > .recipe-ai {
-    padding: 0;
-    background: none;
-  }
-  .workbench[data-recipe='dock'] .recipe-panel-head > .recipe-ai .recipe-ai-field {
-    display: none;
   }
 }
 /* 900–1250px: the editor overlays the page (see above); on the right-hand

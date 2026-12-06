@@ -57,7 +57,7 @@ const UI_PAGES = {};
 const UI_PAGE_ACTIONS = {};
 // How a route presents Your recipe (docs/ui-foundation.md): a column on the
 // left, a column on the right, or a strip under the page.
-const UI_RECIPE_MODES = ['sidebar', 'sidebar-right', 'dock'];
+const UI_RECIPE_MODES = ['sidebar', 'sidebar-right'];
 // Actions the shell's own click handler owns. A page that registers one of
 // these names would silently never run, so registration refuses it.
 const UI_SHELL_ACTIONS = new Set([
@@ -85,8 +85,8 @@ const UI_SHELL_ACTIONS = new Set([
   'new-recipe',
   'theme',
   'recipe-collapse',
-  'recipe-env',
   'recipe-open-editor',
+  'recipe-env',
   'recipe-filter',
   'lightbox',
   'rows-scroll',
@@ -100,7 +100,7 @@ const UI_SHELL_ACTIONS = new Set([
 //                 '' for none); pop is true for Back/Forward within the page
 //   currentRoute?()  the sub-route to resume at when the nav button returns
 //                 to this page (a page without one always opens at '#<id>')
-//   recipe?       'sidebar-right' (default, right), 'sidebar' (left) or 'dock': how
+//   recipe?       'sidebar-right' (default, right) or 'sidebar' (left): how
 //                 Your recipe is presented on this route (UI_RECIPE_MODES)
 //   mount(surface)  build the page once inside <section id="surface-<id>">
 //   render?()     show current state; called on every visit and refresh
@@ -289,8 +289,8 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 // route: the same cards, the same editor (#workspace-detail) and the same
 // commands, in the same place. Every page presents it as 'sidebar-right' (a
 // column on the right, the default), so moving between pages never moves the
-// recipe; 'sidebar' (left) and 'dock' (a strip under the page) remain
-// available presentations but no page uses them. Below 900px it is always the
+// recipe; 'sidebar' (left) remains an available presentation but no page
+// uses it. Below 900px it is always the
 // Recipe sheet. Collapsing is a remembered layout preference: one fold for the
 // building pages and one for the reading pages (uiRecipeFoldKey); Reset layout
 // clears both.
@@ -301,7 +301,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 // independent instrument; Suggestions for this recipe; Recording environment
 // (from the card the recipe's environment really comes from, envCardOf);
 // Recipe preview with its format, count, Open full recipe and Copy recipe;
-// and the AI recipe entry. The dock lays the same pieces side by side.
+// and the AI recipe entry.
 const uiRecipeCollapsed = {};
 // The fold a page reads. The pages where Your recipe is built (Genre,
 // Instrument, Map) share one fold, so folding it on one holds on all three;
@@ -329,7 +329,6 @@ function uiApplyRecipeMode() {
     toggle.setAttribute('aria-label', label);
     toggle.dataset.tooltip = label;
     const glyph = {
-      dock: collapsed ? 'panel-bottom' : 'chevron-down',
       'sidebar-right': collapsed ? 'panel-right-open' : 'panel-right-close',
       sidebar: collapsed ? 'panel-left-open' : 'panel-left-close',
     }[mode];
@@ -342,15 +341,12 @@ function uiApplyRecipeMode() {
 // The same nodes move; nothing is copied, so every handler stays attached.
 //   phone      Add genre / Add instrument ride the sheet's top toolbar, where
 //              a thumb reaches them without scrolling the recipe.
-//   dock       the session name, counts and AI recipe sit in the header row,
-//              and Suggestions + Recording environment form the middle column.
-//   otherwise  the name under the header; Add, Suggestions and Recording
-//              environment follow the genres in the scrolling column.
+// The name sits under the header; Add, Suggestions and Recording
+// environment follow the genres in the scrolling column.
 function uiPlaceRecipeParts() {
   const panel = $ui('workspace-sidebar');
   if (!panel || !$ui('recipe-add-row')) return;
   const phone = isMobileLayout();
-  const dock = !phone && uiRecipeMode() === 'dock';
   const actions = $ui('recipe-actions');
   const addHost = phone ? actions : $ui('recipe-add-row');
   const before = phone ? actions.querySelector('[data-ui="close-session"]') : null;
@@ -359,28 +355,12 @@ function uiPlaceRecipeParts() {
     if (node && (node.parentElement !== addHost || phone)) addHost.insertBefore(node, before);
   }
   uiLabelAddButtons(phone);
-  const session = $ui('recipe-session');
-  const header = $ui('sidebar-header'),
-    meta = $ui('recipe-panel-meta');
-  if (dock) {
-    if (header.parentElement !== session) session.append(header, meta);
-  } else if (header.parentElement === session) {
-    panel.insertBefore(header, $ui('recipe-empty'));
-    panel.insertBefore(meta, $ui('recipe-empty'));
-  }
-  // The dock is a compact strip (the map stays prominent): AI recipe rides
-  // its header row; the full "Describe a change" field is the sidebar's.
   const ai = $ui('recipe-ai');
-  if (dock) {
-    if (ai.parentElement !== session.parentElement)
-      session.parentElement.insertBefore(ai, document.querySelector('.recipe-open-editor'));
-  } else if (ai.previousElementSibling !== $ui('sidebar-recipe-preview')) {
+  if (ai.previousElementSibling !== $ui('sidebar-recipe-preview')) {
     $ui('sidebar-recipe-preview').after(ai);
   }
   const context = $ui('recipe-context');
-  if (dock) {
-    if (context.parentElement !== panel) panel.insertBefore(context, $ui('sidebar-recipe-preview'));
-  } else if (context.parentElement !== $ui('sidebar-scroll')) {
+  if (context.parentElement !== $ui('sidebar-scroll')) {
     $ui('sidebar-scroll').append(context);
   }
 }
@@ -416,7 +396,7 @@ function uiRecipePanelSetup() {
     // A mirror of the header's autosave status (#ui-autosave stays the one
     // live region); src/workbench.css shows one of the two, never both.
     `<span id="recipe-autosave" class="cm-status recipe-autosave" hidden></span>` +
-    `<button type="button" class="cm-btn cm-btn-outline recipe-open-editor" data-ui="recipe-open-editor">${icon('maximize-2', 16)}<span>Open full editor</span></button>` +
+    `<button type="button" class="cm-btn cm-btn-icon recipe-open-editor" data-ui="recipe-open-editor" aria-label="Open full editor" data-tooltip="Open full editor">${icon('maximize-2', 18)}</button>` +
     // Filter instruments: the field under the header, shown on request (and
     // whenever a filter is in force, so a filtered tree always says so).
     `<button type="button" class="cm-btn cm-btn-icon recipe-filter-toggle" data-ui="recipe-filter" aria-controls="sidebar-filter" aria-expanded="false" aria-label="Filter instruments" data-tooltip="Filter instruments">${icon('search', 18)}</button>` +
@@ -438,7 +418,7 @@ function uiRecipePanelSetup() {
   add.className = 'recipe-add-row';
   $ui('sidebar-traditions').after(add);
   // Suggestions (src/app.js renders #sidebar-staple) and Recording
-  // environment travel together: after the genres, or the dock's middle column.
+  // environment travel together, after the genres.
   const context = document.createElement('div');
   context.id = 'recipe-context';
   context.className = 'recipe-context';
@@ -2363,17 +2343,6 @@ function uiLayoutControls() {
     limits: () => [320, Math.min(700, innerWidth * 0.45)],
     enabled: () => UILayout.wide() && document.body.classList.contains('editor-open'),
   });
-  // The docked presentation (the Map) resizes from its top edge.
-  UILayout.splitter({
-    container: workspace,
-    panel: sidebar,
-    key: 'dock',
-    property: '--dock-height',
-    title: 'Resize Your recipe',
-    side: 'top',
-    limits: () => [220, Math.max(220, Math.round(workspace.clientHeight * 0.7))],
-    enabled: () => UILayout.wide() && uiRecipeMode() === 'dock' && !uiRecipeFold()?.get(),
-  });
   for (const [route] of UI_ROUTES) UI_PAGES[route]?.layout?.();
   UILayout.floating($ui('assistant-slot'), {
     key: 'assistant',
@@ -2529,9 +2498,6 @@ const UI_ICONS = {
   // Rows of cards of different widths (drawn for the shell, Lucide style).
   rows: uiSvg(
     '<rect x="3" y="4" width="7" height="6" rx="1"></rect><rect x="12" y="4" width="9" height="6" rx="1"></rect><rect x="3" y="14" width="9" height="6" rx="1"></rect><rect x="14" y="14" width="7" height="6" rx="1"></rect>'
-  ),
-  'panel-bottom': uiSvg(
-    '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 15h18"></path>'
   ),
   globe:
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-earth" aria-hidden="true"><path d="M21.54 15H17a2 2 0 0 0-2 2v4.54"></path><path d="M7 3.34V5a3 3 0 0 0 3 3a2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17"></path><path d="M11 21.95V18a2 2 0 0 0-2-2a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05"></path><circle cx="12" cy="12" r="10"></circle></svg>',
