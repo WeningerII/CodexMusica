@@ -7110,26 +7110,23 @@ def test_no_script_entrance_grades_typed_lines():
 
 
 if __name__ == "__main__":
-    # COST-ORDERED, SLOWEST FIRST — 2026-09-05 (`MISSING.md` M-244), from a
-    # full local run of all 53 sections (3,782.9 s): the seed sweep 533.5 s,
-    # the comparator/meter flags 350.9 s, then a long tail under 190 s.
-    # Residue dealing (below, through `quality/shard.py`) balances by DESIGN
-    # over this order and by ACCIDENT over the chronological one it
-    # replaces — M-182 measured that accident at 948 s against 1,265 s on
-    # two shards. The SECTION COST printout every run leaves behind is what
-    # this tuple is re-cut from when the costs move.
+    # Rebalance the existing eight residue partitions when section costs
+    # shift. The hosted profiles from runs 47443735458 and 47437304748 put
+    # several of the slowest sections together in shards 3 and 6. Four
+    # exchanges reduce the largest sum of observed section costs from 611s
+    # to 426s, before runner admission and setup. Every section remains here.
     _SECTIONS = (
-        test_the_seed_sweep_is_reachable_from_the_command_line,
-        test_what_the_command_line_prints_is_what_it_means,
         test_the_comparator_and_the_meter_flags_reach_the_graders,
+        test_what_the_command_line_prints_is_what_it_means,
+        test_the_seed_sweep_is_reachable_from_the_command_line,
         test_both_meter_coordinates_are_disclosed_and_collisions_are_typed,
         test_a_refused_window_says_what_its_reasons_allow,
-        test_brief_refuses_instead_of_tracebacking,
+        test_no_script_entrance_grades_typed_lines,
         test_blueprint_mismatch_refuses_on_every_verb,
         test_propose_selects_who_writes_the_line,
         test_the_title_a_lyric_declares_reaches_the_check_or_refuses,
         test_finish_is_the_one_door_from_draft_to_rendered_song,
-        test_the_loop_verbs_exit_on_what_stands_at_the_stop,
+        test_the_report_rolls_up_without_dropping_anything,
         test_finish_exits_3_on_a_whole_draft_flag_alone,
         test_a_near_miss_flag_refuses_on_the_reviser_verbs,
         test_every_verb_runs,
@@ -7140,13 +7137,13 @@ if __name__ == "__main__":
         test_a_missing_staged_resource_refuses_instead_of_crashing,
         test_the_loop_suspends_instead_of_guessing,
         test_the_batch_door_asks_independent_lines_together,
-        test_song_exits_on_a_flag,
+        test_every_workflow_file_is_parseable_yaml,
         test_the_candidate_field_says_which_ordering_it_is,
         test_a_file_the_harness_cannot_read_refuses_on_every_verb,
         test_fallback_reaches_every_verb_ahead_of_the_verb_name,
         test_the_structures_spelling_reaches_the_verbs,
         test_every_report_names_the_draft_it_read,
-        test_the_report_rolls_up_without_dropping_anything,
+        test_the_loop_verbs_exit_on_what_stands_at_the_stop,
         test_every_verb_reads_its_own_arguments,
         test_no_flag_silently_changes_a_measurement,
         test_a_song_wide_relation_may_not_stand_beside_a_structure,
@@ -7171,7 +7168,7 @@ if __name__ == "__main__":
         test_refrain_writes_the_villanelle,
         test_readability_prints_what_the_fallback_invented,
         test_no_broad_exception_handler_hides_a_call,
-        test_every_workflow_file_is_parseable_yaml,
+        test_song_exits_on_a_flag,
         test_the_collision_cut_is_one_constant_and_cannot_drift,
         test_every_test_file_is_accounted_for_by_ci,
         test_brief_prints_the_group_backtrack_pointer,
@@ -7182,7 +7179,7 @@ if __name__ == "__main__":
         test_a_proposer_that_cannot_reach_its_writer_refuses_by_name,
         test_tryline_is_the_loops_own_acceptance_decision,
         test_group_types_land_on_the_group_the_page_meant,
-        test_no_script_entrance_grades_typed_lines,
+        test_brief_refuses_instead_of_tracebacking,
     )
     # SHARDING (2026-08-18) AND THE PER-SECTION PROFILE (2026-09-01) LIVED
     # INLINE HERE and are ONE idiom in `quality/shard.py` since 2026-09-05

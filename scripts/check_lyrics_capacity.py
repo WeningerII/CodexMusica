@@ -491,10 +491,12 @@ SOURCE_ENTRIES = (
 PYTHON_ROOTS = ('lyric-harness', 'scripts', 'mcp')
 
 
-def _python_imports(path):
+def _python_edges(path):
     """-> the module names a Python file imports, at any depth (lazy imports
-    inside functions included), with relative imports made absolute."""
+    inside functions included), with relative imports made absolute, and paths
+    named as whole script literals. Collect both from one parse of the file."""
     import ast
+    import re
     tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
     package = None
     for root in PYTHON_ROOTS:
@@ -503,9 +505,9 @@ def _python_imports(path):
         except ValueError:
             continue
         parts = list(rel.with_suffix('').parts)
-        package = parts[:-1] if parts[-1] != '__init__' else parts[:-1]
+        package = parts[:-1]
         break
-    names = set()
+    names, scripts = set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             names.update(alias.name for alias in node.names)
@@ -521,7 +523,10 @@ def _python_imports(path):
                 names.add(stem)
             # `from quality import grid` imports the submodule quality.grid.
             names.update(f'{stem}.{alias.name}' if stem else alias.name for alias in node.names)
-    return names
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if re.fullmatch(SCRIPT_PATH, node.value):
+                scripts.add(node.value)
+    return names, scripts
 
 
 def _resolve_python(name):
@@ -557,7 +562,7 @@ def _js_imports(path):
 SCRIPT_PATH = r'[\w.\-/]+\.(?:py|js|mjs|cjs)'
 
 
-def _script_literals(path):
+def _resolve_scripts(path, literals):
     """-> repository files a module names as a whole string literal that is a
     script path: what it launches as a subprocess or worker rather than
     imports (runtime_assets.js runs 'quality/verify_capacity.py'; the
@@ -569,15 +574,6 @@ def _script_literals(path):
     its label tables) also counts: that makes the identity stricter, never
     weaker. Running prose is never a whole literal of this shape, and a
     backticked mention is not a quoted literal."""
-    import re
-    text = path.read_text(encoding='utf-8')
-    if path.suffix == '.py':
-        import ast
-        literals = {node.value for node in ast.walk(ast.parse(text, filename=str(path)))
-                    if isinstance(node, ast.Constant) and isinstance(node.value, str)
-                    and re.fullmatch(SCRIPT_PATH, node.value)}
-    else:
-        literals = set(re.findall(rf"""['"]({SCRIPT_PATH})['"]""", text))
     bases = [path.parent, *(ROOT / root for root in PYTHON_ROOTS), ROOT]
     found = set()
     for literal in literals:
@@ -592,13 +588,19 @@ def source_closure(*, harness_modules=None):
     """-> sorted repository paths the measured runtime loads from its entry
     points: the Python import closure (static, so imports inside functions
     count), the relative JS import closure, and every script a member
-    launches by a literal path (`_script_literals`).
+    launches by a literal path (`_resolve_scripts`).
 
     THIS IS REPOSITORY-MODULE IDENTITY, NOT DATA OR WORKLOAD IDENTITY. Files a
     member reads as data are outside it, including the catalog modules
     `scripts/_loader.js` evaluates from references/*.js with readFileSync and
     new Function, and every data/ or corpus table. Two shards that agree on
     this identity ran the same code, not necessarily the same inputs."""
+    from functools import cache
+    import re
+
+    # Share repeat module lookups inside this traversal only. Before/after
+    # measurements each resolve a fresh closure against the actual files.
+    resolve_python = cache(_resolve_python)
     # The checkout merger can project the harness tree through the same
     # runtime_modules inventory that Docker assembly uses. The producer's
     # default still walks every source actually present in its measured image.
@@ -612,12 +614,16 @@ def source_closure(*, harness_modules=None):
             continue
         seen.add(path)
         if path.suffix == '.py':
-            for name in _python_imports(path):
-                todo.extend(_resolve_python(name))
+            imports, scripts = _python_edges(path)
+            for name in imports:
+                todo.extend(resolve_python(name))
         elif path.suffix in ('.js', '.mjs', '.cjs'):
             todo.extend(p for p in _js_imports(path) if ROOT in p.parents)
-        if path.suffix in ('.py', '.js', '.mjs', '.cjs'):
-            todo.extend(_script_literals(path))
+            text = path.read_text(encoding='utf-8')
+            scripts = set(re.findall(rf"""['"]({SCRIPT_PATH})['"]""", text))
+        else:
+            continue
+        todo.extend(_resolve_scripts(path, scripts))
     return sorted(str(p.relative_to(ROOT)) for p in seen)
 
 
