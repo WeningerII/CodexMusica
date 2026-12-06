@@ -80,7 +80,9 @@ Sections:
      exactly the uninterrupted ones.
 """
 
+import collections
 import copy
+import functools
 import json
 import os
 import subprocess
@@ -90,6 +92,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from quality import corpus_lines as CL  # noqa: E402
 from quality import loop as LP  # noqa: E402
 from quality import revise as RV  # noqa: E402
 from quality import schemes as SC  # noqa: E402
@@ -99,66 +102,157 @@ FAILS = []
 
 
 def check(name, cond, detail=""):
+    """The seed is printed with every failure, so a failure on drawn text can
+    be replayed (`LYRIC_DRAW_SEED=<seed> python3 quality/test_loop_redesign.py`)."""
     tag = "PASS" if cond else "FAIL"
-    print(f"  {tag}  {name}" + (f"  [{detail}]" if detail and not cond
-                                else ""))
+    print(f"  {tag}  {name}" + (f"  [{detail}; LYRIC_DRAW_SEED={CL.seed()}]"
+                                if not cond else ""))
     if not cond:
         FAILS.append(name)
 
 
 # ---------------------------------------------------------------------------
-# Fixtures. Each is quoted from the suite that owns it, so a reader can see
-# where its premise was first measured.
+# Text. THE OWNER'S RULE (1 Dec 2026): no typed song text in a test. Every
+# line, word and rhyme pair below is DRAWN by seed from the public-domain
+# song collection (`quality/corpus_lines.py`), one tag per test, and judged
+# on the pronouncing dictionary, never on the engine's own rhyme judge. What
+# a draft needs to be (a broken couplet, a rhyming pair, two lines that end
+# on one word) is a property the draw is filtered or picked for; what a test
+# needs the ENGINE to say (a batch is asked, an answer is accepted) is
+# checked as a premise, and a candidate the engine does not take is replaced
+# by the next drawn one, as `mcp/test_session_repairs.mjs` does for its
+# uncertified stop.
 # ---------------------------------------------------------------------------
 
-#: test_revise.py `CLICHE`, mandate "ABAB" on the undeclared default (§4 there:
-#: taking a forbidden modal candidate is rejected).
-CLICHE = ["The candle burned and set the room on fire",
-          "He said the word and he turned to go",
-          "And all night long she nursed a small desire",
-          "She never asked the thing she had to know"]
+#: Plain letters, five to nine words, every word read by the dictionary: a
+#: line the loop's fixtures can all use.
+_W = CL.filter_from(words="5-9", max_chars=56, letters=True, is_readable=True)
 
-#: test_revise.py §41's couplet, under a DECLARED relation. MEASURED
-#: 2026-10-02: the raw modal head of 'four' has 15 words; under class:RHYME
-#: `declared_offer` keeps 7 (among them 'door') and drops 8 (among them
-#: 'tour', 'detour').
-STAIR = ["the kitchen light is burning at half past four",
-         "and my brother came back to climb the stair"]
 
-#: Phase 1's defect-2 and defect-4 reproductions (LOOP_REDESIGN.md §1.1).
-AABB = ["I left the kettle on the stove",
-        "and walked out to the empty yard",
-        "the wind came knocking at the door",
-        "and left its footprints in the sand"]
+def _end(line):
+    return CL.words_of(line)[-1]
 
-#: test_loop.py `ANCHOR_HAS_A_LIVE_GROUP` / `LIVE_GROUPS`: a pivot with a
-#: live group on each side, which reaches tier 2.
-LIVE = ["the kitchen light is burning at half past four",
-        "and nobody came back to climb the stairs",
-        "she left the coffee cooling on the chairs",
-        "i heard him turn the handle of the door"]
-LIVE_GROUPS = [[1, 2], [2, 3], [3, 4]]
 
-#: A couplet whose end words have no screened offer under a declared schema,
-#: so a FULL brief of L2 runs the whole-lexicon widening. MEASURED 2026-10-02
-#: under `schema:perfect rhyme`: `brief(target_lines={2})` offers 0 words and
-#: calls `_widen_pool` once and a limited `declared_offer` once. It is what
-#: makes 1(a)'s "no offer search inside verify" able to fail.
-#: ~~"the river ran beneath the silver"~~ REPINNED 2026-10-12 (`MISSING.md`
-#: M-319, owner ruling 2026-10-11): a declared perfect rhyme now admits the
-#: promoted final, so `silver`'s unstressed -er answers `remember`,
-#: `together`, `under` ... — 17 verified offers, the field is no longer
-#: empty and the premise this fixture exists for was gone. `ninth` has no
-#: perfect rhyme under either anchoring (a monosyllable, nothing to
-#: promote; MEASURED: 0 offered), so the line now ends there. The name
-#: SILVER is kept so the sections citing it still read.
-SILVER = ["the river ran beneath the ninth",
-          "we waited there for half a month"]
+def _apart(a, b):
+    """True when the dictionary gives the end words of lines `a` and `b`
+    neither a rhyme nor a stressed vowel in common: a pair a rhyme
+    declaration is certain to call broken. Judged on `cmudict`, never on the
+    engine."""
+    ra, rb = CL.end_key(a, "rhyme"), CL.end_key(b, "rhyme")
+    va, vb = CL.end_key(a, "assonance"), CL.end_key(b, "assonance")
+    return (None not in (ra, rb, va, vb) and ra != rb and va[:1] != vb[:1])
+
+
+def _clear_pairs(n, tag, where=_W):
+    """-> n drawn rhyming pairs of lines whose end words do not share their
+    last two letters: the engine refuses a repair that introduces such a
+    rhyme (HOMEOTELEUTON, "prohibited writing rhyme pair"), which a pair a
+    test hands it as the fix must not be. (It also bans the commonest rhymes
+    outright, MODAL_RHYME, which only the engine can say: a test that needs
+    an accepted fix screens these pairs with `verify`.)"""
+    out = [p for p in CL.draw_pairs(20 * n, tag, "rhyme", where=where)
+           if _end(p[0])[-2:] != _end(p[1])[-2:]]
+    assert len(out) >= n, f"no clear rhyming pairs (LYRIC_DRAW_SEED={CL.seed()})"
+    return out[:n]
+
+
+def _nudge(line):
+    """The mechanical edit the scripted proposers make to a line they have
+    nothing better to say about: its first word dropped. The end word and so
+    the rhyme are untouched."""
+    ws = line.split()
+    return " ".join(ws[1:]) if len(ws) > 3 else line
+
+
+class _Bag:
+    """Drawn lines for ONE test, taken in order: `take` hands out the first
+    unused line that meets a condition, so a draft is built from lines of
+    different files and no line is used twice."""
+
+    def __init__(self, tag, n=120):
+        self.lines = CL.lines(n, tag, where=_W)
+
+    def take(self, ok=lambda line: True):
+        for i, line in enumerate(self.lines):
+            if ok(line):
+                return self.lines.pop(i)
+        raise AssertionError("the drawn bag holds no line that meets the "
+                             f"condition (LYRIC_DRAW_SEED={CL.seed()})")
+
+    def apart_pair(self):
+        # A line whose end word has no rhyme or vowel key (#998) can be
+        # apart from nothing: start from one that has both.
+        a = self.take(lambda line: None not in (
+            CL.end_key(line, "rhyme"), CL.end_key(line, "assonance")))
+        return a, self.take(lambda line: _apart(a, line))
+
+
+@functools.lru_cache(maxsize=1)
+def _end_word_files():
+    """-> {end word: files holding a `_W` line that ends on it}."""
+    n = collections.Counter()
+    for _name, kept in CL.pool(_W).items():
+        n.update({_end(line) for line in kept})
+    return n
+
+
+@functools.lru_cache(maxsize=1)
+def _rhyme_sizes():
+    """-> {rhyme key: words in the dictionary that have it}."""
+    return collections.Counter(CL.end_key(w, "rhyme") for w in CL.cmudict())
+
+
+def _rhymeless(word):
+    """A monosyllable no other dictionary word rhymes with: the property
+    that left the old fixture's end words with no perfect-rhyme offer. Judged
+    on `cmudict` alone."""
+    phones = CL.cmudict()[word]
+    key = CL.end_key(word, "rhyme")
+    return (key is not None and sum(1 for p in phones if p[-1].isdigit()) == 1
+            and _rhyme_sizes()[key] == 1)
+
+
+def _tail(line, word):
+    """-> the drawn line with its last word swapped for `word`."""
+    return " ".join(CL.words_of(line)[:-1] + [word])
 
 
 def _m(scheme_or_groups, n, relation=None):
     m = SC.mandate(scheme_or_groups, n_lines=n)
     return SC.mandate(m, default_relation=relation) if relation else m
+
+
+#: test_loop.py `LIVE_GROUPS`: a pivot with a live group on each side, which
+#: reaches tier 2.
+LIVE_GROUPS = [[1, 2], [2, 3], [3, 4]]
+
+
+def _drafts(tag):
+    """-> the drafts the sections drive, drawn under `tag`:
+
+      AABB    two couplets, each broken (no rhyme, no shared stressed vowel).
+      COUPLET one broken couplet.
+      EIGHT   AABBCCDD: three broken couplets and one that rhymes, so the
+              verb asks the second line of three of them.
+      LIVE    four lines under `LIVE_GROUPS`: the middle two rhyme, and each
+              outer line is broken against its neighbour (test_loop.py
+              `ANCHOR_HAS_A_LIVE_GROUP`).
+      RHYMES  a rhyming couplet, for the tests that need an answer that fixes
+              AABB's or COUPLET's second line.
+    Broken and rhyming are the dictionary's word, not the engine's."""
+    bag = _Bag(tag)
+    out = {"AABB": [], "COUPLET": list(bag.apart_pair()), "EIGHT": []}
+    for _ in range(2):
+        out["AABB"] += bag.apart_pair()
+    for _ in range(3):
+        out["EIGHT"] += bag.apart_pair()
+    pairs = _clear_pairs(2, tag)
+    out["EIGHT"] += list(pairs[0])
+    x, y = pairs[1]
+    out["LIVE"] = [bag.take(lambda line: _apart(line, x)), x, y,
+                   bag.take(lambda line: _apart(line, y))]
+    out["BAG"] = bag
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -167,15 +261,24 @@ def _m(scheme_or_groups, n, relation=None):
 
 def test_verify_reads_no_offer():
     print("\n1. verify builds no brief and no offer (D6, 2026-10-27)")
+    tag = "test_loop_redesign/verify_reads_no_offer"
     m_cl, m_st = _m("ABAB", 4), _m("AA", 2, "class:RHYME")
-    pairs = [("CLICHE moves off its incumbent", CLICHE,
-              [CLICHE[0], "He said the word and he turned to go again"]
-              + CLICHE[2:], m_cl, {2}),
-             ("STAIR takes 'door', the old FORBIDDEN head", STAIR,
-              [STAIR[0], "and my brother came back to open the door"],
-              m_st, {2}),
-             ("STAIR keeps its incumbent 'stair'", STAIR,
-              [STAIR[0], "and my brother climbed the stair"], m_st, {2})]
+    # Until 2026-10-27 `verify` built a per-line brief for rule 3's forbidden
+    # head, so what it was handed decided how much offer search ran. The
+    # pairs below are the three cases that rule read: an end word moved off
+    # its incumbent in an ABAB draft; a couplet whose second line moves onto
+    # another end word; and one that keeps its end word. All are drawn.
+    bag = _Bag(tag, 40)
+    (a1, a2), (b1, b2), (s1, s2) = CL.draw_pairs(3, tag, "rhyme", where=_W)
+    abab = [a1, b1, a2, b2]
+    moved_off = bag.take(lambda line: _end(line) != _end(b1))
+    elsewhere = bag.take(lambda line: _end(line) != _end(s2))
+    pairs = [("an ABAB end word moves off its incumbent", abab,
+              [abab[0], moved_off] + abab[2:], m_cl, {2}),
+             ("a couplet's second line takes another end word", [s1, s2],
+              [s1, elsewhere], m_st, {2}),
+             ("a couplet's second line keeps its end word", [s1, s2],
+              [s1, _nudge(s2)], m_st, {2})]
     seen = {"brief": 0, "widen": 0, "schema_widen": 0, "limited": 0}
     real = (RV.Reviser.brief, RV.Reviser._widen_pool,
             RV.Reviser.schema_widened_field, RV.Reviser.declared_offer)
@@ -215,25 +318,16 @@ def test_verify_reads_no_offer():
 # 2. every batch answer has a standing
 # ---------------------------------------------------------------------------
 
-#: Four of eight lines open with "and". REPINNED 2026-11-24 (owner's ruling
-#: of 22 Nov 2026: the same-first-word check comes out): ~~over the anaphora
-#: threshold at this length (MEASURED 2026-10-02: 43.2% at 54 tokens).
-#: Rewriting one opener leaves 3 of 8 and closes the finding on the other
-#: three, which are rhyme-independent, so the four are asked as ONE batch
-#: [1, 3, 5, 7]~~. With the check gone nothing reads the openers: through
-#: the verb under AABBCCDD (`--attempts=1 --backtrack=0`) the batch is L2, L4
-#: and L6, and no line's rewrite closes another's finding (MEASURED
-#: 2026-11-24, revision-loop shard 2/4 of run 45347222528). Sections 4 and 5
+#: HISTORY OF THE EIGHT-LINE FIXTURE (`EIGHT`, built in `_drafts`). Until
+#: 2026-11-24 it was an eight-line draft whose four odd lines opened on one
+#: word, over the same-first-word threshold; rewriting one opener closed the
+#: finding on the other three, so the four were asked as ONE batch. REPINNED
+#: 2026-11-24 (owner's ruling of 22 Nov 2026: the same-first-word check comes
+#: out): nothing reads the openers now. Through the verb under AABBCCDD
+#: (`--attempts=1 --backtrack=0`) the batch is the second line of each broken
+#: couplet, and no line's rewrite closes another's finding. Sections 4 and 5
 #: still drive it as an eight-line draft; the batch that one member's
-#: acceptance closes is now CLOSED_BY_PARTNER's, in sections 2(b) and 6.
-ANAPHORA = ["and the river wanders past the mill",
-            "the heron stands there waiting until",
-            "and the children whistle in the rain",
-            "a farmer leans upon his cane",
-            "and the lantern flickers by the wall",
-            "my mother folds her winter shawl",
-            "and the kettle rattles on the coal",
-            "a sparrow settles on the pole"]
+#: acceptance closes is now the partner draft's, in sections 2(b) and 6.
 
 #: `quality/test_loop.py` CHECK 3's draft (`CLOSE`): L1 and L2 are one rhyme
 #: group, L3 is in none, and L2 and L3 end on the same word. L2's flag is the
@@ -243,10 +337,32 @@ ANAPHORA = ["and the river wanders past the mill",
 #: 2026-11-23 under `class:RHYME`, pursuing REPEAT_ACROSS_GROUPS: L2 is asked
 #: once and its rewrite accepted, and L3 is closed (`resolved_elsewhere`
 #: [3]).
-CLOSED_BY_PARTNER = ["morning light was burning at half past four",
-                     "and nobody came back to climb the stairs",
-                     "wet empty coats are hanging on the stairs"]
-CLOSED_BY_PARTNER_FIX = "and nobody came back to cross the floor"
+#:
+#: DRAWN (1 Dec 2026): a word that ends sung lines in at least `MIN_FILES`
+#: files is drawn; two lines ending on it are L2 and L3; a rhyming pair that
+#: is apart from that word is L1 and the fix for L2. `_partners` hands back
+#: several such drafts, because whether the engine asks L2 and L3 as one
+#: batch is the engine's judgement, not the dictionary's: a test takes the
+#: first draft whose premise the engine meets.
+def _partners(tag, k=4):
+    """-> [(draft, fix for L2, an answer for L3)], k candidates drawn under
+    `tag`. The draft is [L1, L2, L3]: L1 and the fix rhyme with each other and
+    have nothing in common with the end word L2 and L3 share."""
+    words = [d["word"] for d in CL.draw_words(
+        k, tag, where=lambda w: _end_word_files()[w] >= CL.MIN_FILES)]
+    out = []
+    for w in words:
+        l2, l3 = CL.lines(2, tag, where=lambda l, w=w: _W(l) and _end(l) == w)
+        # The first drawn pair whose second line the ENGINE takes as the fix
+        # for L2 (it refuses, for one, a pair its modal-rhyme ban names).
+        for l1, fix in _clear_pairs(
+                30, tag, where=lambda l, l2=l2: _W(l) and _apart(l, l2)):
+            if Reviser().verify([l1, l2, l3], [l1, fix, l3],
+                                _m([[1, 2]], 3, "class:RHYME"),
+                                targeted={2})["accepted"]:
+                break
+        out.append(([l1, l2, l3], fix, _nudge(l3)))
+    return out
 
 
 class _Deferred:
@@ -287,15 +403,31 @@ class _Deferred:
 
 def test_every_batch_answer_has_a_standing():
     print("\n2. every batch answer has a standing (§2.2 option B, T3, C2)")
+    tag = "test_loop_redesign/every_batch_answer_has_a_standing"
     flags = ("--relation=class:RHYME", "--attempts=1")
 
-    # (a) AABB: pending until reached, then judged exactly once.
-    run = _Deferred(AABB, "AABB", *flags, "--backtrack=1")
+    # (a) AABB: pending until reached, then judged exactly once. L1 and L2 are
+    # apart, so are L3 and L4; L2's answer is L2 less its first word (it stays
+    # broken: a different drawn line could be accepted for what else it
+    # mends), and L4's answer is a line that rhymes with L3.
+    bag = _Bag(tag)
+    l1, l2 = bag.apart_pair()
+    # L4's answer is the second line of the first drawn pair that the ENGINE
+    # takes as a fix for L4 (it refuses, for one, a pair its modal-rhyme ban
+    # names), judged on the draft as it stands by a reviser that writes, as the
+    # verb's does.
+    m_aabb = _m("AABB", 4, "class:RHYME")
+    for l3, answer4 in _clear_pairs(60, tag):
+        aabb = [l1, l2, l3, bag.take(lambda line: _apart(line, l3))]
+        if Reviser(writing=True).verify(aabb, aabb[:3] + [answer4], m_aabb,
+                                        targeted={4})["accepted"]:
+            break
+    answer2 = _nudge(l2)        # stays broken: only its first word goes
+    run = _Deferred(aabb, "AABB", *flags, "--backtrack=1")
     run.call()
     check("PREMISE: L2 and L4 are asked as one batch", run.asked() ==
           ("propose_batch", [2, 4]), str(run.asked()))
-    run.call("L2: and walked out to the empty field\n"
-             "L4: and left its footprints near the drawer")
+    run.call(f"L2: {answer2}\nL4: {answer4}")
     st = run.read()
     outs = {(o["line"], o["round"]): o["accepted"] for o in st["outcomes"]}
     check("after the batch answer L2 is judged (rejected) and L4 holds no "
@@ -319,13 +451,14 @@ def test_every_batch_answer_has_a_standing():
 
     # (b) a member closed by an earlier member's acceptance: not_applied.
     # REPINNED 2026-11-24 (owner's ruling of 22 Nov 2026: the same-first-word
-    # check comes out). ~~ANAPHORA under AABBCCDD through the verb: the four
-    # 'and' lines asked as one batch [1, 3, 5, 7], and L1's accepted rewrite
-    # closing the finding on L3, L5 and L7~~. With the check gone the verb
-    # asks L2, L4 and L6, and no line's rewrite closes another's finding
-    # (MEASURED: revision-loop shard 2/4 of run 45347222528). The draft is now
-    # CLOSED_BY_PARTNER, as in (c): L2's rhyme fix also ends L3's repeated
-    # end word. That needs REPEAT_ACROSS_GROUPS pursued.
+    # check comes out). ~~An eight-line draft under AABBCCDD through the verb:
+    # the four lines with one opener asked as one batch [1, 3, 5, 7], and
+    # L1's accepted rewrite closing the finding on L3, L5 and L7~~. With the
+    # check gone the verb asks L2, L4 and L6, and no line's rewrite closes
+    # another's finding (MEASURED: revision-loop shard 2/4 of run
+    # 45347222528). The draft is now `_partners`', as in (c): L2's rhyme fix
+    # also ends L3's repeated end word. That needs REPEAT_ACROSS_GROUPS
+    # pursued.
     # WHAT MOVED, AND WHY: this check ran through the verb and now runs the
     # verb's own `defer:` proposer in-process, as sections 6 and 7 do. The
     # verb refuses `--pursue=REPEAT_ACROSS_GROUPS` ("`brief()` cannot offer a
@@ -342,15 +475,22 @@ def test_every_batch_answer_has_a_standing():
     rd = RV.ReviseDeclaration(max_rounds=2, attempts_per_line=1,
                               backtrack_width=0,
                               pursue=frozenset({"REPEAT_ACROSS_GROUPS"}))
-    run = _inproc(CLOSED_BY_PARTNER, _m([[1, 2]], 3, "class:RHYME"), rd,
-                  answers={0: f"L2: {CLOSED_BY_PARTNER_FIX}\n"
-                              "L3: wet empty coats are hanging by the door"})
-    pend = (run[0]["after"] or {}).get("pending") or {}
-    asked = (pend.get("kind"), [r["line"] for r in
-                                (pend.get("record") or {}).get("records", ())])
-    check("PREMISE: L2 and L3 are asked as one batch",
+    # Whether the engine asks L2 and L3 as one batch is its own judgement, so
+    # the first drawn draft it does so for is the one the checks run on.
+    tried = []
+    for draft, fix, answer3 in _partners(tag):
+        run = _inproc(draft, _m([[1, 2]], 3, "class:RHYME"), rd,
+                      answers={0: f"L2: {fix}\nL3: {answer3}"})
+        pend = (run[0]["after"] or {}).get("pending") or {}
+        asked = (pend.get("kind"), [r["line"] for r in
+                                    (pend.get("record") or {}).get("records", ())])
+        tried.append(asked)
+        if run[0]["kind"] == "asked" and asked == ("propose_batch", [2, 3]):
+            break
+    check("PREMISE: L2 and L3 are asked as one batch (of the drawn drafts the "
+          f"engine was offered, {len(tried)} tried)",
           run[0]["kind"] == "asked" and asked == ("propose_batch", [2, 3]),
-          str(asked))
+          str(tried))
     # The proposer's state after `json.loads(json.dumps(...))`, not the live
     # object (see `_inproc`), so the entry is checked as a next process would
     # read it back.
@@ -372,25 +512,25 @@ def test_every_batch_answer_has_a_standing():
 
     # (c) THE COUPLING TEST: the hook changes nothing about the walk.
     # REPINNED 2026-11-23 (owner's ruling of 22 Nov 2026: the same-first-word
-    # check comes out). ~~ANAPHORA under AABBCCDD, the proposer dropping each
-    # asked line's opening "and"~~: that walk passed lines by only because
-    # one opener's rewrite closed the same-first-word flag on the others.
-    # With the check gone it passed nothing by, and the premise below failed
-    # while the coupling check still passed on a walk the hook never saw.
-    # The draft is now CLOSED_BY_PARTNER, where L2's rewrite closes L3.
+    # check comes out). ~~An eight-line draft under AABBCCDD, the proposer
+    # dropping each asked line's opening word~~: that walk passed lines by
+    # only because one opener's rewrite closed the same-first-word flag on the
+    # others. With the check gone it passed nothing by, and the premise below
+    # failed while the coupling check still passed on a walk the hook never
+    # saw. The draft is now the partner draft of (b), where L2's rewrite
+    # closes L3.
     def scripted(with_hook):
         asked = []
 
         def propose(brief, lines, attempt, reasons=None, whole=()):
             asked.append((brief.line_no, attempt, brief.round_no))
-            return (CLOSED_BY_PARTNER_FIX if brief.line_no == 2
-                    else lines[brief.line_no - 1])
+            return fix if brief.line_no == 2 else lines[brief.line_no - 1]
         if with_hook:
             propose.skipped = lambda *a, **k: None
         rd = RV.ReviseDeclaration(max_rounds=2, attempts_per_line=1,
                                   backtrack_width=0,
                                   pursue=frozenset({"REPEAT_ACROSS_GROUPS"}))
-        res = LP.revise_loop(Reviser(rdecl=rd), list(CLOSED_BY_PARTNER),
+        res = LP.revise_loop(Reviser(rdecl=rd), list(draft),
                              _m([[1, 2]], 3, "class:RHYME"), propose=propose)
         return asked, list(res.lines), res.stop_reason, [
             (r.round_no, [(a.line_no, a.accepted) for a in r.attempts],
@@ -410,17 +550,34 @@ def test_every_batch_answer_has_a_standing():
 # 3. group questions offer words
 # ---------------------------------------------------------------------------
 
-COUPLET = ["I left the kettle on the stove",
-           "and walked out to the empty yard"]
+def _no_rhyme_couplet(tag):
+    """-> a couplet whose two end words no dictionary word rhymes with: a
+    drawn pair of lines with their end words swapped for two drawn words of
+    that kind. MEASURED 2026-10-02, with a pair of such end words under
+    `schema:perfect rhyme`: `brief(target_lines={2})` offered 0 words and
+    called `_widen_pool` once and a limited `declared_offer` once. REPINNED
+    2026-10-12 (`MISSING.md` M-319, owner ruling 2026-10-11): a declared
+    perfect rhyme admits the promoted final, so an end word of two or more
+    syllables is answered by words that end on its unstressed syllable; a
+    monosyllable has nothing to promote, so the end words are drawn from
+    monosyllables (`_rhymeless`). Whether the lexicon the engine offers from
+    is wider than the dictionary is the engine's own matter."""
+    words = CL.draw_words(2, tag, where=_rhymeless)
+    bag = _Bag(tag, 10)
+    return [_tail(bag.take(), d["word"]) for d in words]
 
 
 def test_group_questions_offer_words():
     print("\n3. group questions offer NO words (D6 on #519, 2026-10-27)")
     from quality.propose import render_group
-    run = _Deferred(COUPLET, "AA", "--relation=class:RHYME", "--attempts=1",
+    tag = "test_loop_redesign/group_questions_offer_words"
+    bag = _Bag(tag)
+    couplet = list(bag.apart_pair())
+    still_apart = _nudge(couplet[1])
+    run = _Deferred(couplet, "AA", "--relation=class:RHYME", "--attempts=1",
                     "--backtrack=1")
     run.call()
-    run.call("and walked out to the empty field")
+    run.call(still_apart)
     st = run.read()
     prompt = (st.get("pending") or {}).get("prompt", "")
     check("PREMISE: the rejected line answer escalated to a group question "
@@ -436,22 +593,28 @@ def test_group_questions_offer_words():
            if any(t in l for t in ("OFFERED", "OPTIONS", "FORBIDDEN"))][:4])
 
     m_ab = _m("AABB", 4, "class:RHYME")
-    b2 = [b for b in Reviser().brief(AABB, m_ab) if b.line_no == 2][0]
+    aabb = list(bag.apart_pair()) + list(bag.apart_pair())
+    b2 = [b for b in Reviser().brief(aabb, m_ab) if b.line_no == 2]
+    check("PREMISE: L2 of a broken AABB draft has a brief",
+          len(b2) == 1, str([b.line_no for b in Reviser().brief(aabb, m_ab)]))
     check("the line brief builds no place field to print",
-          not b2.fields_by_slot and not b2.candidates, str(b2.fields_by_slot))
+          b2 and not b2[0].fields_by_slot and not b2[0].candidates,
+          str(b2 and b2[0].fields_by_slot))
 
     seen = []
     rd = RV.ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                               backtrack_width=1)
-    LP.revise_loop(Reviser(rdecl=rd), list(SILVER),
+    no_rhyme = _no_rhyme_couplet(tag)
+    LP.revise_loop(Reviser(rdecl=rd), list(no_rhyme),
                    _m("AA", 2, "schema:perfect rhyme"),
                    propose=lambda *a, **k: None,
                    propose_group=lambda gb: seen.append(gb))
     gf = [gb for gb in seen if getattr(gb, "path", "") == "group_first"]
     # Group-first was dispatched on an EMPTY offer field; with no field
-    # computed, SILVER is asked its line question first.
-    check("SILVER is no longer sent group-first on an empty offer field, and "
-          "any group question it reaches prints no menu",
+    # computed, this couplet is asked its line question first.
+    check("a couplet whose end words nothing rhymes with is no longer sent "
+          "group-first on an empty offer field, and any group question it "
+          "reaches prints no menu",
           not gf and all("OPTIONS" not in render_group(gb)
                          and "OFFERED" not in render_group(gb) for gb in seen),
           str([getattr(gb, "path", "?") for gb in seen]))
@@ -464,9 +627,10 @@ def test_escalation_asks_without_the_one_move_menu():
     # R2 measured test_verbs §59 at 8 min 4 s: tier 2 built
     # `member_place_field` (a trial song graded per candidate word) for
     # every member whose coupled menu was empty, and since D6 the group
-    # question prints no `one_move`. On this couplet the previous loop.py
+    # question prints no `one_move`. On the old couplet the previous loop.py
     # called it twice and rendered the same question bytes.
     from quality.propose import render_group
+    tag = "test_loop_redesign/escalation_asks_without_the_one_move_menu"
     calls = []
     real = RV.Reviser.member_place_field
 
@@ -480,14 +644,20 @@ def test_escalation_asks_without_the_one_move_menu():
         out = real_verify(self, *a, **k)
         verifies.append(bool(out["accepted"]))
         return out
-    RV.Reviser.member_place_field = counting
-    RV.Reviser.verify = counting_verify
     rd = RV.ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                               backtrack_width=1)
-    rhyming = (COUPLET[0], "and walked out through the cove")
-    still = (COUPLET[0], "and walked out to the empty field")
-    outcomes = {}
-    try:
+    # A drawn rhyming pair (L1, its partner) supplies the group answer that
+    # fixes the couplet; L2 of the couplet and the answer that stays broken
+    # are drawn lines apart from L1. Whether the engine ACCEPTS the rhyming
+    # answer is its own judgement, so up to five pairs are drawn and the
+    # first one it accepts is the one the checks run on.
+    bag = _Bag(tag)
+
+    def run_case(first, partner):
+        couplet = [first, bag.take(lambda line: _apart(first, line))]
+        still = (first, _nudge(couplet[1]))
+        rhyming = (first, partner)
+        outcomes = {}
         for name, answer in (("accepted", rhyming), ("refused", still)):
             asked = []
             verifies.clear()
@@ -495,11 +665,22 @@ def test_escalation_asks_without_the_one_move_menu():
             def pg(gb, answer=answer):
                 asked.append((gb.path, tuple(gb.members), render_group(gb)))
                 return answer
-            res = LP.revise_loop(Reviser(rdecl=rd), list(COUPLET),
+            res = LP.revise_loop(Reviser(rdecl=rd), list(couplet),
                                  _m("AA", 2, "class:RHYME"),
                                  propose=lambda *a, **k: still[1],
                                  propose_group=pg)
             outcomes[name] = (asked, list(res.lines), list(verifies))
+        return couplet, rhyming, outcomes
+    RV.Reviser.member_place_field = counting
+    RV.Reviser.verify = counting_verify
+    try:
+        tried = 0
+        for first, partner in _clear_pairs(5, tag):
+            tried += 1
+            calls.clear()
+            couplet, rhyming, outcomes = run_case(first, partner)
+            if outcomes["accepted"][1] == list(rhyming):
+                break
     finally:
         RV.Reviser.member_place_field = real
         RV.Reviser.verify = real_verify
@@ -516,10 +697,11 @@ def test_escalation_asks_without_the_one_move_menu():
           all("L1" in q and "L2" in q and "RHYME" in q
               for _p, _m2, q in acc[0] + ref[0]),
           acc[0][0][2][:300] if acc[0] else "")
-    check("a rhyming answer is ACCEPTED by verify() and applied",
+    check("a rhyming answer is ACCEPTED by verify() and applied (of the "
+          f"drawn pairs, {tried} tried)",
           acc[1] == list(rhyming) and True in acc[2], str(acc[1:]))
     check("a non-rhyming answer is REFUSED by verify() and the draft is kept",
-          ref[1] == list(COUPLET) and ref[2] and not any(ref[2][-1:]),
+          ref[1] == list(couplet) and ref[2] and not any(ref[2][-1:]),
           str(ref[1:]))
 
 
@@ -582,8 +764,7 @@ def _drive(lines, mand, rd, use_cursor):
                     if cands and e.key[2] == 0:
                         words[-1] = cands[0]
                     else:
-                        words = (words[1:] if words[0] == "and" else
-                                 ["and"] + words)
+                        words = _nudge(" ".join(words)).split()
                     answers[e.key] = " ".join(words)
                 else:
                     answers[e.key] = tuple(cur[n - 1] for n in obj.members)
@@ -594,10 +775,11 @@ def _drive(lines, mand, rd, use_cursor):
 
 def test_resume_equals_replay():
     print("\n4. resume from the saved position equals replay (§2.0, T1, T2)")
-    cases = (("AABB", AABB, _m("AABB", 4, "class:RHYME"), 1, 1),
-             ("COUPLET", COUPLET, _m("AA", 2, "class:RHYME"), 1, 1),
-             ("ANAPHORA", ANAPHORA, _m("AABBCCDD", 8, "class:RHYME"), 2, 0),
-             ("LIVE", LIVE, _m(LIVE_GROUPS, 4, "class:RHYME"), 1, 1))
+    d = _drafts("test_loop_redesign/resume_equals_replay")
+    cases = (("AABB", d["AABB"], _m("AABB", 4, "class:RHYME"), 1, 1),
+             ("COUPLET", d["COUPLET"], _m("AA", 2, "class:RHYME"), 1, 1),
+             ("EIGHT", d["EIGHT"], _m("AABBCCDD", 8, "class:RHYME"), 2, 0),
+             ("LIVE", d["LIVE"], _m(LIVE_GROUPS, 4, "class:RHYME"), 1, 1))
     for name, lines, mand, att, back in cases:
         rd = RV.ReviseDeclaration(max_rounds=3, attempts_per_line=att,
                                   backtrack_width=back)
@@ -678,17 +860,17 @@ def _converse(lines, scheme, flags, strip_cursor, calls=8):
         if kind == "propose":
             answer = " ".join(cur[asked[0] - 1].split()[::-1])
         else:
-            answer = "\n".join(f"L{n}: " + (" ".join(cur[n - 1].split()[1:])
-                                             if cur[n - 1].startswith("and ")
-                                             else cur[n - 1]) for n in asked)
+            answer = "\n".join(f"L{n}: " + _nudge(cur[n - 1]) for n in asked)
     return seen, records, run
 
 
 def test_resume_through_the_verb():
     print("\n5. resume equals replay through the real verb (§2.0, T1, T2, T7)")
     flags = ("--relation=class:RHYME", "--attempts=1", "--backtrack=1")
-    for name, lines, scheme in (("AABB", AABB, "AABB"),
-                                ("ANAPHORA", ANAPHORA, "AABBCCDD")):
+    tag = "test_loop_redesign/resume_through_the_verb"
+    d = _drafts(tag)
+    for name, lines, scheme in (("AABB", d["AABB"], "AABB"),
+                                ("EIGHT", d["EIGHT"], "AABBCCDD")):
         cur_seen, cur_rec, _ = _converse(lines, scheme, flags, False)
         rep_seen, rep_rec, _ = _converse(lines, scheme, flags, True)
         check(f"{name}: every question, outcome, disposition, stale count and "
@@ -723,9 +905,9 @@ def test_resume_through_the_verb():
             " ".join(cur[asked[0] - 1].split()[::-1]) if kind == "propose"
             else "\n".join(f"L{n}: {cur[n - 1]}" for n in asked))
         return st
-    _, _, run = _converse(AABB, "AABB", flags, False, calls=2)
+    _, _, run = _converse(d["AABB"], "AABB", flags, False, calls=2)
     st = answer_pending(run)
-    st["answered"]["propose"][0]["text"] = "an edited earlier answer"
+    st["answered"]["propose"][0]["text"] = d["BAG"].take()
     with open(run.state, "w") as fh:
         json.dump(st, fh)
     p = subprocess.run(run.cmd, cwd=ROOT, capture_output=True, text=True,
@@ -735,7 +917,7 @@ def test_resume_through_the_verb():
           "and says `cursor_stripped: digest`",
           rec.get("cursor_stripped") == "digest"
           and rec.get("cursor_resumed") is False, str(rec)[:300])
-    _, _, run = _converse(AABB, "AABB", flags, False, calls=2)
+    _, _, run = _converse(d["AABB"], "AABB", flags, False, calls=2)
     st = answer_pending(run)          # read before the file is reopened for writing
     with open(run.state, "w") as fh:
         json.dump(st, fh)
@@ -880,9 +1062,7 @@ def _inproc(lines, mand, rd, plan=None, strip=(), calls=200, answers=None):
                 asked = ([x["line"] for x in r["records"]]
                          if pend["kind"] == "propose_batch" else r["members"])
                 pend["answer"] = "\n".join(
-                    f"L{n}: " + (" ".join(cur[n - 1].split()[1:])
-                                 if cur[n - 1].startswith("and ")
-                                 else "and " + cur[n - 1]) for n in asked)
+                    f"L{n}: " + _nudge(cur[n - 1]) for n in asked)
             write(st)
     raise AssertionError(f"the conversation did not end in {calls} calls")
 
@@ -924,24 +1104,36 @@ def test_safe_point_stops():
     print("\n6. a call that nears its deadline stops at a safe point and the "
           "next call finishes the same run (§2.3b, §2.8 E; T4)")
     # REPINNED 2026-11-24 (owner's ruling of 22 Nov 2026: the same-first-word
-    # check comes out). ~~("ANAPHORA batch", ANAPHORA under AABBCCDD)~~: its
-    # four 'and' lines were a batch whose menus were built member by member.
-    # With the check gone its batch builds no menu at all (steps [['grade',
-    # 'grade'], ['grade', 'grade', 'verdict', 'grade']], revision-loop shard
-    # 3/4 of run 45347222528). CLOSED_BY_PARTNER, pursuing the repeated end
+    # check comes out). ~~An eight-line batch case~~: its odd lines were a
+    # batch whose menus were built member by member. With the check gone its
+    # batch builds no menu at all (steps [['grade', 'grade'], ['grade',
+    # 'grade', 'verdict', 'grade']], revision-loop shard 3/4 of run
+    # 45347222528). The partner draft (`_partners`), pursuing the repeated end
     # word as section 2(b) does, asks L2 and L3 as one batch and builds their
     # two menus one after the other (MEASURED 2026-11-24: call 0's steps
-    # 'grade', 'grade', 'menu', 'menu').
-    cases = (("PARTNER batch", CLOSED_BY_PARTNER,
-              _m([[1, 2]], 3, "class:RHYME"),
-              RV.ReviseDeclaration(max_rounds=2, attempts_per_line=1,
-                                   backtrack_width=0,
-                                   pursue=frozenset({"REPEAT_ACROSS_GROUPS"})),
-              "menu"),
-             ("COUPLET group", COUPLET, _m("AA", 2, "class:RHYME"),
+    # 'grade', 'grade', 'menu', 'menu'). Whether the engine builds the two
+    # menus is its own judgement, so the first drawn partner draft whose
+    # uninterrupted run does is used.
+    tag = "test_loop_redesign/safe_point_stops"
+    d = _drafts(tag)
+    rd_partner = RV.ReviseDeclaration(
+        max_rounds=2, attempts_per_line=1, backtrack_width=0,
+        pursue=frozenset({"REPEAT_ACROSS_GROUPS"}))
+    m_partner = _m([[1, 2]], 3, "class:RHYME")
+    partner = None
+    for draft, fix, answer3 in _partners(tag):
+        partner = draft
+        try:
+            if _first_between(_inproc(draft, m_partner, rd_partner),
+                              "menu") is not None:
+                break
+        except TypeError:
+            break
+    cases = (("PARTNER batch", partner, m_partner, rd_partner, "menu"),
+             ("COUPLET group", d["COUPLET"], _m("AA", 2, "class:RHYME"),
               RV.ReviseDeclaration(max_rounds=2, attempts_per_line=1,
                                    backtrack_width=1), "member menu"),
-             ("LIVE group", LIVE, _m(LIVE_GROUPS, 4, "class:RHYME"),
+             ("LIVE group", d["LIVE"], _m(LIVE_GROUPS, 4, "class:RHYME"),
               RV.ReviseDeclaration(max_rounds=2, attempts_per_line=1,
                                    backtrack_width=1), "member menu"))
     for name, lines, mand, rd, between in cases:
@@ -1003,7 +1195,8 @@ def test_group_menus_resume_member_by_member():
     and both equal the uninterrupted ones. None of this fixture's whole runs
     asks a group question whose members both need a menu, so it is driven
     here directly."""
-    lines, mand = LIVE, _m(LIVE_GROUPS, 4, "class:RHYME")
+    lines = _drafts("test_loop_redesign/group_menus_resume_member_by_member")["LIVE"]
+    mand = _m(LIVE_GROUPS, 4, "class:RHYME")
     R = Reviser()
     want = [R.member_place_field(list(lines), mand, ln, gi)
             for ln, gi in ((1, 0), (3, 2))]
@@ -1032,23 +1225,41 @@ def test_group_menus_resume_member_by_member():
 
 
 #: A line that binds at TWO places (its second word and its end), so its
-#: menu is built place by place. MEASURED 2026-10-03: `brief(target_lines=
-#: {1})` gives L1 the places `1.T2` (0 words offered) and its end (24).
+#: menu was built place by place. MEASURED 2026-10-03: `brief(target_lines=
+#: {1})` gave L1 the places `1.T2` (0 words offered) and its end (24).
 #: REPINNED 2026-11-23 (owner's ruling of 22 Nov 2026: the same-first-word
-#: check comes out). ~~["the silver river ran beneath the stove", "and
-#: every lantern burned the month", "the winter came and took the yard"]
-#: with groups [["1.T2", 2], [1, 3]]~~: L1's only flag was that check (two
-#: of the three lines open on "the"). With it gone L1 had no brief, and the
-#: byte-identical check below compared two empty results. A broken pair is
-#: flagged on its later line, so the line that binds at two places is now
-#: the later member of both groups: L3, at its second word against L1's end
-#: and at its end against L2's. MEASURED 2026-11-23: `brief(target_lines=
-#: {3})` gives L3 two SCHEME_VIOLATION flags, group A [1, 3] at 'month' and
-#: group B [2, 3] at 'yard'.
-TWO_PLACES = ["and every lantern burned the month",
-              "the winter came and took the yard",
-              "the silver river ran beneath the stove"]
+#: check comes out). ~~A draft whose L1 was flagged only by that check (two
+#: of the three lines opened on one word), with groups [["1.T2", 2], [1,
+#: 3]]~~: with it gone L1 had no brief, and the byte-identical check below
+#: compared two empty results. A broken pair is flagged on its later line, so
+#: the line that binds at two places is now the later member of both groups:
+#: L3, at its second word against L1's end and at its end against L2's.
+#: MEASURED 2026-11-23: `brief(target_lines={3})` gives L3 two
+#: SCHEME_VIOLATION flags, group A [1, 3] at one end word and group B [2, 3]
+#: at another.
+#:
+#: DRAWN (1 Dec 2026): L3's second word and L1's end word are apart, and so
+#: are L3's end word and L2's, by the dictionary; whether the engine binds
+#: L3 at both places is its own judgement (a second word it will not bind at
+#: leaves one place), so the first drawn L3 for which it does is used.
 TWO_PLACES_GROUPS = [["3.T2", 1], [2, 3]]
+
+
+def _two_places(tag, tries=8):
+    """-> ([L1, L2, L3], brief of L3 or None): the first of `tries` drawn
+    drafts for which the engine's brief of L3 answers both groups."""
+    bag = _Bag(tag)
+    mand = _m(TWO_PLACES_GROUPS, 3, "class:RHYME")
+    for _ in range(tries):
+        l3 = bag.take(lambda line: len(CL.words_of(line)) >= 2)
+        lines = [bag.take(lambda line: _apart(CL.words_of(l3)[1], line)),
+                 bag.take(lambda line: _apart(l3, line)), l3]
+        want = Reviser().brief(list(lines), mand, target_lines={3})
+        if (len(want) == 1 and want[0].line_no == 3
+                and [lab for lab, _mem, _prs in want[0].must_answer]
+                == ["A", "B"]):
+            break
+    return lines, want
 
 
 def test_menus_resume_place_by_place():
@@ -1060,8 +1271,8 @@ def test_menus_resume_place_by_place():
     from quality.propose import render_line
     print("\n9. a brief builds no menu, so no place step is taken or saved "
           "(D6, 2026-10-27; was §2.3b option B)")
-    lines, mand = TWO_PLACES, _m(TWO_PLACES_GROUPS, 3, "class:RHYME")
-    want = Reviser().brief(list(lines), mand, target_lines={3})
+    mand = _m(TWO_PLACES_GROUPS, 3, "class:RHYME")
+    lines, want = _two_places("test_loop_redesign/menus_resume_place_by_place")
     check("PREMISE: the line that binds at two places has a brief, and it "
           "answers both of its groups",
           len(want) == 1 and want[0].line_no == 3
@@ -1081,7 +1292,8 @@ def test_menus_resume_place_by_place():
 def test_kills_keep_the_run():
     print("\n7. a killed call keeps the run; repeated kills at one position "
           "are reported, never refused (§2.3c-d, §2.8 E; T5)")
-    lines, mand = AABB, _m("AABB", 4, "class:RHYME")
+    lines = _drafts("test_loop_redesign/kills_keep_the_run")["AABB"]
+    mand = _m("AABB", 4, "class:RHYME")
     rd = RV.ReviseDeclaration(max_rounds=3, attempts_per_line=1,
                               backtrack_width=1)
     try:
