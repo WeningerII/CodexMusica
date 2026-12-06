@@ -8,7 +8,23 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { drawnLines } = require('./_drawn_lines');
 const root = path.resolve(__dirname, '..');
+
+// THE THREE LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): short bare lines from the song collection (scripts/_drawn_lines.js),
+// one to a section. This check reads the sections' order and count, not their
+// words.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-sections-focus/lines',
+  words: '2-3',
+  maxChars: 16,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-sections-focus/lines`;
+assert.ok(DRAW.lines.length >= 3, `the draw gave too few lines (${SAID})`);
+const DRAFT = `[Verse]\n${DRAW.lines[0]}\n[Chorus]\n${DRAW.lines[1]}\n[Bridge]\n${DRAW.lines[2]}`;
 const htmlArg = process.argv.find((arg) => arg.startsWith('--html='));
 const html = path.resolve(htmlArg ? htmlArg.slice(7) : path.join(root, 'codex.html'));
 const server = http.createServer((req, res) => {
@@ -56,9 +72,7 @@ const server = http.createServer((req, res) => {
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
         await page.goto(origin + '/codex.html#lyrics');
-        await page
-          .locator('#lyrics-draft')
-          .fill('[Verse]\nMorning light\n[Chorus]\nWarm and bright\n[Bridge]\nHome tonight');
+        await page.locator('#lyrics-draft').fill(DRAFT);
         await page.locator('[data-ui="ly-find-open"]').click();
         await page.keyboard.press('Escape');
         if (width < 900) await page.locator('[data-ui="ly-mobile"][data-id="tools"]').click();
@@ -132,6 +146,7 @@ const server = http.createServer((req, res) => {
     await new Promise((resolve) => server.close(resolve));
   }
 })().catch((e) => {
+  console.error(SAID);
   console.error(e);
   process.exitCode = 1;
 });

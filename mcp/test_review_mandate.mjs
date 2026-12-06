@@ -20,6 +20,7 @@ import { LIMITS } from './gemini_agent.js';
 import { buildServer } from './tools.js';
 import { _workerInternals } from './lyric_tools.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
+import { drawLines } from './corpus_lines.mjs';
 const groupedTests = groupRegistry.createRegistrar(nativeTest, 'mcp/test_review_mandate.mjs');
 const test = groupedTests.test;
 
@@ -46,12 +47,15 @@ vm.runInNewContext(
 const pageRun = pageSandbox.page.run;
 pageRun('globalThis.lyInspectionReceive=()=>{}; lyRefresh=()=>{}; lyFocusQuestionSoon=()=>{};');
 
-const lines = [
-  'The evening wind returns the song',
-  'It carries every hour along',
-  'The river keeps the colour grey',
-  'And night is slower than the day',
-];
+// Drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
+// typed writing in tests); print LYRIC_DRAW_SEED with a failure to replay it.
+const lines = drawLines({
+  n: 4,
+  tag: 'review-mandate/lines',
+  words: '3-8',
+  plain: true,
+  readable: true,
+}).lines.map((d) => d.line);
 const document = `[VERSE]\n${lines.join('\n')}`;
 const binding = { document_sha256: 'a'.repeat(64), context_sha256: 'b'.repeat(64) };
 // One sung line over the tools' 512-character limit (it was 200 until issue

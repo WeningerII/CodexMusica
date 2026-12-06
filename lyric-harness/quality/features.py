@@ -880,13 +880,3 @@ class QualityFeatures:
                 tags[-2] in ("PRP", "NN", "NNS") and tags[-3] in NOUN_TAGS:
             n += 1
         return n
-
-
-if __name__ == "__main__":
-    qf = QualityFeatures()
-    demo = ["That time of year thou mayst in me behold",
-            "When yellow leaves, or none, or few, do hang",
-            "Upon those boughs which shake against the cold",
-            "Bare ruined choirs, where late the sweet birds sang"]
-    for k, v in qf.extract(demo, "ABAB").items():
-        print(f"  {k:32s} {v:.4f}")

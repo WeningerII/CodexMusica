@@ -7,6 +7,7 @@ import { RUNS, _workerInternals } from './lyric_tools.js';
 import { encodeState, decodeState } from './state_codec.js';
 import { TOOL_BUDGET_MS } from './budget.js';
 import { createHash } from 'node:crypto';
+import { drawLines } from './corpus_lines.mjs';
 
 const peers = [];
 async function connect(name) {
@@ -35,12 +36,70 @@ const a = await connect('continuation-race-A'),
   b = await connect('continuation-race-B');
 const call = (client, args) =>
   client.callTool({ name: 'lyric_revise', arguments: args }, undefined, { timeout: 120000 });
+// Every line and answer below is drawn by seed from the song collection (the
+// owner's rule, 1 Dec 2026: no typed writing in tests); print the seed when a
+// check fails. A pass-over is printed, decided before the run under test.
+const PASSABLE = new Set([
+  'MODAL_RHYME',
+  'HOMEOTELEUTON',
+  'FUNCTION_WORD_HEAVY',
+  'LEXICAL_MONOTONY',
+]);
+const RACE = { scheme: 'AA', relation: 'type:rime riche' };
+const raceDraw = drawLines({
+  n: 18,
+  tag: 'run_continuation/race',
+  words: '4-8',
+  plain: true,
+  readable: true,
+  keyed: true,
+});
+const raceDrawn = raceDraw.lines.map((d) => d.line);
+const drawSeed = raceDraw.seed;
 try {
+  // The opening pair must miss its declared rime riche, so the run asks a
+  // question. A drawn pair is passed over, and printed, in two cases only,
+  // each a property of its own words: the check finds its ends already
+  // meeting rime riche (no violation at L1/L2, exit 0 or 3), or it cannot
+  // place the relation on them (exit 2, SCHEME_UNREADABLE on L1/L2). Any
+  // other outcome fails.
+  const racePassed = [];
+  let raceDraft = null;
+  for (let i = 0; i + 1 < 12 && !raceDraft; i += 2) {
+    const pair = raceDrawn.slice(i, i + 2);
+    const checked = await a.callTool(
+      { name: 'lyric_check', arguments: { lines: pair, ...RACE } },
+      undefined,
+      { timeout: 120000 }
+    );
+    const v = verdict(checked);
+    const found = [...(v.findings || []), ...(v.unreadable_findings || [])];
+    const missed = found.some((f) => f.code === 'SCHEME_VIOLATION' && `${f.locations}` === '1,2');
+    const unplaced =
+      v.exit_code === 2 &&
+      found.some(
+        (f) => f.code === 'SCHEME_UNREADABLE' && /^L1\/L2 are mandated together/.test(f.message)
+      );
+    if (missed) {
+      raceDraft = pair;
+    } else if (unplaced) {
+      racePassed.push(`${i}: exit 2, rime riche cannot be placed on L1/L2`);
+    } else if (v.exit_code === 0 || v.exit_code === 3) {
+      racePassed.push(`${i}: exit ${v.exit_code}, its ends already meet rime riche`);
+    } else {
+      assert.fail(
+        `draw seed ${drawSeed}, race pair ${i}: neither missed, met nor unplaced: ` +
+          JSON.stringify(v).slice(0, 2000)
+      );
+    }
+  }
+  assert.ok(raceDraft, `draw seed ${drawSeed}: no drawn pair misses rime riche [${racePassed}]`);
+  console.log(`race pair: draw seed ${drawSeed}, passed over [${racePassed.join('; ')}]`);
+  const [budgetAnswer, otherA, otherB, answerA, answerB, staleAnswer] = raceDrawn.slice(12);
   const initial = verdict(
     await call(a, {
-      scheme: 'AA',
-      relation: 'type:rime riche',
-      draft: ['Copper cat', 'Azure dog'],
+      ...RACE,
+      draft: raceDraft,
       writer: 'interview',
       max_rounds: 1,
       backtrack: 0,
@@ -54,15 +113,15 @@ try {
     run_id: initial.run_id,
     run_revision: 1,
     attempts: 2,
-    answer: 'I hold you.',
+    answer: budgetAnswer,
   });
   assert.equal(movedBudget.isError, true);
   assert.match(movedBudget.content[0].text, /attempts/);
   const movedDraft = await call(a, {
     run_id: initial.run_id,
     run_revision: 1,
-    draft: ['Different song', 'Entirely replaced'],
-    answer: 'I hold you.',
+    draft: [otherA, otherB],
+    answer: budgetAnswer,
   });
   assert.equal(movedDraft.isError, true);
   assert.match(movedDraft.content[0].text, /original replay draft/);
@@ -72,13 +131,13 @@ try {
       run_id: initial.run_id,
       run_revision: 1,
       scheme: 'AA', // resend only part of the declaration; carry the relation
-      answer: 'I left the basket underneath the oak',
+      answer: answerA,
     }),
     call(b, {
       run_id: initial.run_id,
       run_revision: 1,
       scheme: 'AA', // resend only part of the declaration; carry the relation
-      answer: 'I put the basket underneath the oak',
+      answer: answerB,
     }),
   ]);
   assert.equal([first, second].filter((r) => r.isError).length, 1);
@@ -92,7 +151,7 @@ try {
   const stale = await call(b, {
     run_id: initial.run_id,
     run_revision: 1,
-    answer: 'A stale answer',
+    answer: staleAnswer,
   });
   assert.equal(stale.isError, true);
   assert.match(stale.content[0].text, /stale run revision/);
@@ -105,7 +164,7 @@ try {
   const stopped = verdict(
     await call(a, {
       state: encodeState(nearCapacity),
-      answer: 'I left the basket underneath the oak',
+      answer: answerA,
     })
   );
   assert.equal(stopped.exit_code, 3);
@@ -116,141 +175,140 @@ try {
   const recovery = decodeState(stopped.state);
   assert.equal(recovery.new_run_required, true);
   assert.equal(recovery.capacity_test_evidence, nearCapacity.capacity_test_evidence);
-  assert.equal(recovery.pending.answer, 'I left the basket underneath the oak');
+  assert.equal(recovery.pending.answer, answerA);
   const replayCapacity = await call(a, { state: stopped.state });
   assert.equal(replayCapacity.isError, true);
   assert.match(replayCapacity.content[0].text, /JOURNAL_CAPACITY/);
   console.log(
     'PASS real MCP + real Python: immutable defaults/input; one concurrent continuation; stale revision refused; capacity stop preserves exact artifact and journal and refuses replay.'
   );
-  // Actual seed1/24-line regression: the original nine independent briefs
-  // exceeded the journal limit. After admitting the first seven, the real
-  // replay/verify walk must still reach the omitted questions.
-  // These unchanged answers deliberately fix nothing: no accepted edit can
-  // silently close the remaining obligations on this liveness control.
-  // ~~The batch was the run's FIRST question, [1, 5, 6, 14, 15, 17, 19] with
-  // [21, 23] omitted~~ — since M-305 the brief reads the incident verdict for
-  // BOTH endpoints of a violated pair, so L1 (the earlier endpoint of violated
-  // pairs in groups A and L) is a joint-conflict pivot and tier 2 asks its
-  // group rewrites before the batch door opens. MEASURED on this tree at
-  // attempts 3: group [1,8,9,10,11], L1 x3, group [2,8,13], L2 x3, group
-  // [3,4,9,10,12], L3 x3, group [4,6,7], L4 x3, then the batch door opens on
-  // continuation 16 at pivot L5 with nine independent briefs
-  // [5, 6, 11, 14, 15, 17, 20, 21, 24], of which the first seven fit (336837
-  // state bytes) and [21, 24] are omitted. The omitted pair is re-asked on the
-  // walk's SECOND batch [13, 16, 18, 21, 24], 30 continuations after the
-  // first, while 14, 15, 17 and 20 of the first batch are still unvisited.
-  // ~~That M-305 walk~~ — REPINNED 2026-09-24 for M-309's N-relation model:
-  // the plan no longer DRAWS a relation per group (seed 1 drew light rhyme and
-  // perfect rhyme for two end-bound groups; `plan --seed=1 --lines=24` now
-  // prints "RELATION: none declared and none drawn"), so every group is
-  // judged against every relation and L1 is no longer a joint-conflict
-  // pivot. The door is again the run's FIRST question. MEASURED on this tree
-  // at attempts 3: nine independent briefs [1, 5, 6, 14, 15, 17, 19, 21, 23]
-  // at the harness's prefetch, the first seven fit (314780 state bytes) and
-  // [21, 23] are omitted; L1 x2 and group [1,8,9,10,11] follow, then the
-  // SECOND batch [2, 7, 16, 18, 20, 21, 23] re-asks the omitted pair on
-  // continuation 4 and both are folded after 5, while 5, 6, 14, 15, 17 and
-  // 19 of the first batch are still unvisited.
-  const splitDraft = [
-    'we carry the morning to the stone',
-    'we carry the morning to the rain',
-    'we carry the morning to the door',
-    'we carry the morning to the light',
-    'we carry the morning to the road',
-    'we carry the morning to the name',
-    'we carry the morning to the glass',
-    'we carry the morning to the train',
-    'we carry the morning to the hill',
-    'we carry the morning to the salt',
-    'we carry the morning to the wire',
-    'we carry the morning to the bell',
-    'we carry the morning to the coat',
-    'we carry the morning to the dust',
-    'we carry the morning to the song',
-    'we carry the morning to the tide',
-    'we carry the morning to the map',
-    'we carry the morning to the map',
-    'we carry the morning to the paper',
-    'we carry the morning to the stone',
-    'we carry the morning to the rain',
-    'we carry the morning to the door',
-    'we carry the morning to the light',
-    'we carry the morning to the road',
-  ];
-  // ~~[1, 5, 6, 14, 15, 17, 19, 21, 23]~~ ~~[5, 6, 11, 14, 15, 17, 20, 21, 24]~~
-  // (M-305) [1, 5, 6, 14, 15, 17, 19, 21, 23] (2026-09-24, N-relation model)
-  // — the nine independent briefs the batch door sees on this tree (measured
-  // at the harness's prefetch).
-  // REPINNED 2026-09-28 (measured at the harness's prefetch): the 31-line
-  // cap and the 12-beat line ceiling are deleted, so seed 1 at 24 lines
-  // draws longer lines (fewer overflow their bars) and a denser web; the
-  // door now sees seven independent briefs and admits the first four.
-  // Since 2026-10-01 it admits all seven (see the first-subset pin below).
-  // REPINNED 2026-10-01 for the any-reading rule (CLAUDE.md standing rule
-  // 5; measured): small words anchor at declared slots, so L1 is a group
-  // pivot asked before the door and L2 takes its place among the seven.
-  // superseded: [1, 14, 15, 17, 19, 21, 23].
-  // ~~[2, 14, 15, 17, 19, 21, 23]~~ REPINNED 2026-10-04 (measured): the plan
-  // ties rhymes only at line ends and the record cap rose to 1 MiB (owner's
-  // ruling), so no group pivot precedes the door, which opens on continuation
-  // 0 with eleven independent briefs, all admitted (118608 state bytes).
-  // ~~[1, 2, 3, 4, 5, 14, 15, 17, 19, 21, 23]~~ REPINNED 2026-10-07 for the
-  // bound-word rule (owner ruling 2026-10-02; measured, CI run 37695281044):
-  // group A [1, 8, 9, 10, 11] is judged at the words it binds, so L1 is a
-  // group pivot asked before the door again -- the group, then L1 at
-  // attempts 0, 1 and 2 -- and the door opens on continuation 4 with the
-  // other ten, all admitted (125291 state bytes on main; ~~125291~~ 304438
-  // with PR #479's revise-loop redesign, same walk, measured 2026-10-08).
-  // ~~[2, 3, 4, 5, 14, 15, 17, 19, 21, 23]~~ REPINNED 2026-10-21 (measured at
-  // the harness's prefetch, and again with the journal ceiling lifted, which
-  // admits the same set): the beat count is drawn under the owner's
-  // equal-weight default (`plan.beats_weights`), so seed 1 at 24 lines
-  // re-deals its meter and line ends, L1 is no longer asked as a pivot
-  // before the door, and the door opens on continuation 0 with thirteen
-  // independent briefs, all admitted (283059 state bytes).
-  // THE PIVOT BEFORE THE DOOR IS NOT EXERCISED HERE ANY MORE, and no seed was
-  // found to restore it (searched 2026-10-22, at the harness's prefetch, with
-  // this draft at 24 lines and attempts 3). Over seeds 1-199 only 1, 43 and
-  // 169 declare no return this draft breaks (it repeats L1/L20, L2/L21,
-  // L3/L22, L4/L23, L5/L24 and L17/L18 and nothing else), and all three open
-  // the door on their first question. A seed that breaks a declared return
-  // cannot serve: an unchanged answer is applied to its whole return class
-  // (`apply_candidate`, M-201) and repairs the return, so "unchanged answers
-  // fix nothing" is false for it (seed 15, returns 1,8;2,9;3,10;4,11, asks a
-  // group pivot first and accepts at its second question). quality/test_loop.py
-  // §4-§6 cover the loop's tier-2 group repair on fixed fixtures, not this
-  // protocol's pivot before the door, which now has no MCP test (Jony 6347921225).
-  // ~~[1, 2, 3, 4, 5, 6, 7, 14, 15, 17, 19, 21, 23]~~ REPINNED 2026-10-27
-  // (measured): each group is judged under the type it drew (D1) and the
-  // default form is `open` (D7), so seed 1 at 24 lines flags a different
-  // thirteen, and the door still opens on continuation 0 with all of them.
-  // ~~[1, 2, 4, 8, 10, 11, 12, 13, 14, 18, 19, 20, 24]~~ REPINNED 2026-11-13
-  // (measured): the planner draws from all 22 section functions (refrain and
-  // burden are ordinary sections, owner ruling), so seed 1 at 24 lines
-  // re-deals its sections and line ends and flags a different thirteen; the
-  // door still opens on continuation 0 with all of them (192466 state bytes).
-  // ~~[1, 2, 4, 5, 6, 8, 11, 12, 14, 16, 18, 19, 23]~~ REPINNED 2026-11-23
-  // (bug hunt F21, owner's ruling that a run-on rhyme group may hold up to
-  // five lines; measured on main, CI run 45112853472): seed 1 at 24 lines
-  // deals its apocopated-rhyme group B as lines 1, 7 and 11 where it dealt 1
-  // and 7, so L11 is a group member and no longer independent; the door
-  // still opens on continuation 0 with the other twelve, all admitted
-  // (202030 state bytes): ~~[1, 2, 4, 5, 6, 8, 12, 14, 16, 18, 19, 23]~~.
-  // REPINNED 2026-11-23 on this branch, from the thirteen (owner's ruling: a
-  // rhyme tie inside a line is placed as often as real sung lines have a
-  // word there; measured): the weighted place pick draws from the seed
-  // differently, so seed 1 at 24 lines re-deals its plan and flags a
-  // different eight; the door still opens on continuation 0 with all of
-  // them (114465 state bytes).
-  // MERGED 2026-11-24 (main 4def4c3f77, which carries F21; measured on the
-  // merged tree): F21 deals group B as lines 1, 7 and 11 here too, so L11 is
-  // a flagged group member (12 flagged lines, not 11), and the independent
-  // briefs are still the eight below; the door still opens on continuation 0
-  // with all of them (114519 state bytes: the 54 over the branch's 114465
-  // are group B's third member in the L7 question, its menu and the
-  // flagged-line list).
-  const originalIndependent = [3, 7, 9, 10, 13, 20, 22, 24];
+  // The seed 1, 24-line liveness regression. The original nine independent
+  // briefs exceeded the journal limit; after admitting the first ones, the
+  // real replay/verify walk must still reach the omitted questions. These
+  // unchanged answers deliberately fix nothing: no accepted edit can
+  // silently close the remaining obligations on this liveness control. That
+  // holds only while the plan declares no return, since an unchanged answer
+  // is applied to its whole return class (`apply_candidate`, M-201) and
+  // repairs a broken return; the plan is read and checked for that below.
+  //
+  // The draft is drawn (the owner's rule, 1 Dec 2026), placed so lines 18 and
+  // 20-24 repeat lines 17 and 1-5. That keeps the typed draft's shape; with
+  // no return declared the copies are not returns, and nothing is judged on
+  // them as one. Until 85cae190d8 the draft was typed and the batch's
+  // members were a pinned list, [3, 7, 9, 10, 13, 20, 22, 24], with its
+  // repin history in that file. The members now follow from the engine:
+  // the grade marks a broken pair on its later line, and the batch admits a
+  // brief only when its line is unrelated to every line already chosen or
+  // left out (`prefetch`, after `_related`, in lyric_harness.py), so with no
+  // return and no two groups sharing a line each group adds its earliest
+  // flagged line. A drawn candidate is graded alone, under the same plan;
+  // it is used only when it breaks every pair of every declared group and
+  // carries no flag on a line of its own, as the typed draft did, so the
+  // rest of the walk is the one measured. A candidate whose words meet a
+  // group pair, whose declared relation the grade cannot place on a group
+  // pair, or whose lines carry a passable flag is passed over and printed
+  // before the run starts; any other flag fails. The premises are asserted
+  // on the candidate used, so a moved engine part fails there, not as a
+  // mismatched batch.
+  const SPLIT_PLAN = { seed: 1, lines: 24 };
+  const planned = verdict(
+    await a.callTool({ name: 'lyric_plan', arguments: SPLIT_PLAN }, undefined, {
+      timeout: 120000,
+    })
+  );
+  assert.equal(planned.plan.returns, '', 'the split plan declares no return');
+  const splitGroups = planned.plan.groups.split(';').map((g) =>
+    g
+      .split(',')
+      .map((m) => parseInt(m, 10))
+      .sort((x, y) => x - y)
+  );
+  const grouped = splitGroups.flat();
+  assert.equal(new Set(grouped).size, grouped.length, "no two of the plan's groups share a line");
+  const groupPairs = splitGroups.flatMap((g) =>
+    g.flatMap((x, i) => g.slice(i + 1).map((y) => [x, y]))
+  );
+  const REPEATS = { 18: 17, 20: 1, 21: 2, 22: 3, 23: 4, 24: 5 };
+  const DISTINCT = SPLIT_PLAN.lines - Object.keys(REPEATS).length;
+  const SPLIT_CANDIDATES = 40;
+  const splitDrawn = drawLines({
+    n: SPLIT_CANDIDATES * DISTINCT,
+    tag: 'run_continuation/split',
+    words: '5-8',
+    plain: true,
+    readable: true,
+    keyed: true,
+  }).lines.map((d) => d.line);
+  const splitPassed = [];
+  let splitDraft = null;
+  let splitCandidate = -1;
+  let splitDecided = [];
+  for (let k = 0; k < SPLIT_CANDIDATES && !splitDraft; k++) {
+    const own = splitDrawn.slice(k * DISTINCT, (k + 1) * DISTINCT);
+    const draft = [];
+    for (let n = 1, next = 0; n <= SPLIT_PLAN.lines; n++)
+      draft.push(REPEATS[n] ? draft[REPEATS[n] - 1] : own[next++]);
+    const graded = verdict(
+      await a.callTool({ name: 'lyric_grade', arguments: { ...SPLIT_PLAN, draft } }, undefined, {
+        timeout: 120000,
+      })
+    );
+    assert.equal(graded.plan_sha256, planned.plan_sha256, 'the grade reads the same plan');
+    // A declared relation the grade cannot place on a group pair's words.
+    const unplaced = (graded.unreadable_findings || [])
+      .filter((f) => f.code === 'SCHEME_UNREADABLE')
+      .map((f) => (f.message.match(/^L(\d+)\/L(\d+) are mandated together/) || []).slice(1))
+      .filter((m) => m.length && groupPairs.some((pair) => `${pair}` === `${m}`));
+    if (graded.exit_code === 2 && unplaced.length) {
+      const pairs = unplaced.map((m) => `L${m[0]}/L${m[1]}`);
+      splitPassed.push(`${k}: no coordinates for its declared relation on ${pairs}`);
+      continue;
+    }
+    assert.equal(graded.exit_code, 3, graded.report);
+    const flags = graded.findings.filter((f) => f.severity === 'flag');
+    const others = flags.filter((f) => f.code !== 'SCHEME_VIOLATION');
+    const strange = others.filter((f) => !PASSABLE.has(f.code));
+    assert.deepEqual(strange, [], `draw seed ${drawSeed}, split candidate ${k}`);
+    const onLines = others.filter((f) => f.locations.length);
+    if (onLines.length) {
+      splitPassed.push(`${k}: its lines carry ${onLines.map((f) => `${f.code}[${f.locations}]`)}`);
+      continue;
+    }
+    const broken = new Set(
+      flags.filter((f) => f.code === 'SCHEME_VIOLATION').map((f) => `${f.locations}`)
+    );
+    const met = groupPairs.filter((pair) => !broken.has(`${pair}`));
+    if (met.length) {
+      splitPassed.push(`${k}: its words meet ${met.map((pair) => pair.join('/'))}`);
+      continue;
+    }
+    // The premise the expected batch stands on: the grade's decisions are
+    // every group member but the first (a broken pair marked on its later
+    // line), as its own WHAT TO CHANGE list states them.
+    const decided = [...graded.report.matchAll(/^\s+\d+\. SCHEME_VIOLATION — L(\d+)$/gm)]
+      .map((m) => Number(m[1]))
+      .sort((x, y) => x - y);
+    assert.deepEqual(
+      decided,
+      splitGroups.flatMap((g) => g.slice(1)).sort((x, y) => x - y),
+      `draw seed ${drawSeed}, split candidate ${k}: the grade decides every member but the first`
+    );
+    splitDraft = draft;
+    splitDecided = decided;
+    splitCandidate = k;
+  }
+  assert.ok(
+    splitDraft,
+    `draw seed ${drawSeed}: no drawn split draft qualified [${splitPassed.join('; ')}]`
+  );
+  console.log(
+    `split draft: draw seed ${drawSeed}, candidate ${splitCandidate}, passed over [${splitPassed.join('; ')}]`
+  );
+  // Each group's earliest flagged line.
+  const originalIndependent = splitGroups
+    .map((g) => g.find((n) => splitDecided.includes(n)))
+    .sort((x, y) => x - y);
+  assert.ok(originalIndependent.length > 0, 'the plan declares a group to ask');
   // Any question before the batch is a tier-2 group rewrite or a tier-1
   // retry of its pivot; ~~the door opened on continuation 16~~ (M-305) the
   // door opens on continuation 0 (measured 2026-09-24). ~~18~~ -> 2.
@@ -284,6 +342,7 @@ try {
     })
   );
   assert.equal(split.exit_code, 4);
+  assert.equal(split.plan_sha256, planned.plan_sha256, 'the run reads the plan the grade read');
   let splitState = decodeState(split.state);
   const membersOf = (pending) =>
     pending.kind === 'propose_batch'
@@ -332,41 +391,11 @@ try {
     })
   );
   const firstSubset = splitState.pending.record.records.map((r) => r.line);
-  // ~~[1, 5, 6, 14, 15, 17, 19]~~ ~~[5, 6, 11, 14, 15, 17, 20]~~ (M-305)
-  // [1, 5, 6, 14, 15, 17, 19] (2026-09-24, N-relation model; measured)
-  // ~~[1, 14, 15, 17]~~ (2026-09-28; measured)
-  // [1, 14, 15, 17, 19, 21, 23] (2026-10-01; measured): a batch question
-  // prints the draft and the whole-draft findings once instead of under every
-  // member, so all seven independent briefs now fit the journal bound and the
-  // door admits them all. The bounded split itself stays pinned by
-  // test_production_journal.py's oversized-prompt cases.
-  // ~~[1, 14, 15, 17, 19, 21, 23]~~ [2, 14, 15, 17, 19, 21, 23] (2026-10-01,
-  // any-reading rule; measured): L1 is asked as a pivot before the door.
-  // ~~[2, 14, 15, 17, 19, 21, 23]~~ -> all eleven (2026-10-04; measured).
-  // ~~all eleven~~ -> the ten after L1 (2026-10-07, bound-word rule;
-  // measured): L1 is asked as a pivot before the door, as on 2026-10-01.
-  // ~~the ten after L1~~ -> all thirteen, L1 among them (2026-10-21,
-  // equal-weight beat draw; measured): no pivot precedes the door.
-  // ~~[1, 2, 3, 4, 5, 6, 7, 14, 15, 17, 19, 21, 23]~~ -> the thirteen below
-  // (2026-10-27, per-group type draw and `open` default form; measured): each
-  // group is judged under the type it drew, so the flagged lines move.
-  // Measured with #627 (revise without the word-offer field) merged: this
-  // branch alone omits L14 from the first batch (CI, state 289578 bytes);
-  // the merge order puts #627 first, so the pin is the merged reading.
-  // ~~[1, 2, 4, 8, 10, 11, 12, 13, 14, 18, 19, 20, 24]~~ -> the thirteen below
-  // (2026-11-13, the 22-function roster; measured).
-  // ~~the thirteen~~ -> ~~[1, 2, 4, 5, 6, 8, 12, 14, 16, 18, 19, 23]~~
-  // (2026-11-23, bug hunt F21; measured on main): L11 joins group B and
-  // leaves the independent briefs.
-  // ~~[1, 2, 4, 5, 6, 8, 11, 12, 14, 16, 18, 19, 23]~~ -> the eight below
-  // (2026-11-23, rhyme ties inside a line placed by the measured word places;
-  // measured). MERGED 2026-11-24 (main 4def4c3f77; measured on the merged
-  // tree): with F21 in, L11 is in group B again, and the first subset is
-  // the same eight.
-  assert.deepEqual(firstSubset, [3, 7, 9, 10, 13, 20, 22, 24]);
+  // The literal this replaces, and its repin history, are at 85cae190d8.
+  assert.deepEqual(firstSubset, originalIndependent);
   const omittedTail = originalIndependent.filter((n) => !firstSubset.includes(n));
-  // ~~[21, 23]~~ ~~[21, 24]~~ (M-305) [21, 23] (2026-09-24; measured)
-  // ~~[19, 21, 23]~~ (2026-09-28; measured) [] (2026-10-01; measured)
+  // Every brief fits the journal bound (measured since 2026-10-01; the
+  // omitted tails before that are at 85cae190d8), so none is omitted.
   assert.deepEqual(omittedTail, []);
   for (const n of firstSubset) reached.add(n);
   const verifiedFirst = new Map();
