@@ -18,6 +18,29 @@ sys.path.insert(0, str(ROOT))
 
 from quality import provenance as p
 from quality import corpus_manifest as cm
+from quality import corpus_lines as CL
+
+# NO LINE OF VERSE IS TYPED HERE (the owner's ruling of 1 Dec 2026). A real
+# line or title a check reads is CITED: read from its corpus file by line
+# number and held to the first ten hex digits of its sha256, so a corpus edit
+# that moves it fails by name (`corpus_lines.cite`). Other lines and words
+# are drawn by seed.
+SONG = "song/"
+
+
+def cited(name, line, digest):
+    """-> line `line` of corpus/song/<name>, as the file holds it."""
+    return CL.cite(SONG + name, line, digest)
+
+
+def cited_title(name, line, digest):
+    """-> the title a `--- TITLE:` row declares (also one staged as apparatus)."""
+    return cited(name, line, digest).split("--- TITLE: ", 1)[1]
+
+
+def cited_note(name, line, digest):
+    """-> the text of a `# APPARATUS:` row."""
+    return cited(name, line, digest).split("# APPARATUS: ", 1)[1]
 
 
 class ProductionDataTests(unittest.TestCase):
@@ -34,7 +57,8 @@ class ProductionDataTests(unittest.TestCase):
         script = '''
 import builtins, importlib, os, sys
 from pathlib import Path
-selected, first, missing, no_package = sys.argv[1:]
+selected, first, missing, no_package, by_water, with_money = sys.argv[1:]
+by_water, with_money = by_water.split(), with_money.split()
 if no_package == "True":
     original_import = builtins.__import__
     def without_nltk(name, *args, **kwargs):
@@ -64,13 +88,21 @@ else:
     assert nltk.data.path.count(selected) == 1, nltk.data.path
     assert Path(str(senses._WN.root)) == Path(selected) / "corpora/wordnet"
     assert senses.polysemy("bank") > 1
-    assert senses.sense_of("bank", "she sat beside the river bank".split(), "n") != senses.sense_of("bank", "she took her money to the bank".split(), "n")
-    assert senses._pos(["she", "sat", "beside", "the", "river", "bank"])[1] == "v"
+    assert senses.sense_of("bank", by_water, "n") != senses.sense_of("bank", with_money, "n")
+    assert senses._pos(with_money)[1] == "v"
 print("WordNet staging contract holds")
 '''
+        # Two cited lines that end on `bank`, one a river's and one a savings
+        # bank, each given as its words (`CL.words_of`); the second word of
+        # the money line is a verb.
+        by_water = CL.words_of(cited(
+            "eng_pah_mrs_marion_manville_pope.txt", 27, "7d6387eaf2"))
+        with_money = CL.words_of(cited(
+            "eng_british_jean_ingelow.txt", 315, "3808886eec"))
         result = subprocess.run(
             [sys.executable, "-c", script, str(selected), first,
-             str(missing), str(no_package)], cwd=ROOT, env=env,
+             str(missing), str(no_package), " ".join(by_water),
+             " ".join(with_money)], cwd=ROOT, env=env,
             capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -169,9 +201,12 @@ print("WordNet staging contract holds")
             self.assertEqual((classified, titles, labels), counts, receipt["date"])
         stevenson = dict((title, body) for title, _, body in lyric_items(
             ROOT / "corpus/song/eng_british_robert_louis_stevenson.txt"))
-        self.assertEqual(len(stevenson["I Bed in Summer"]), 12)
-        self.assertNotIn("To Alison Cunningham", stevenson)  # Contents-list heading.
-        self.assertIn("From Her Boy", stevenson)  # The actual dedicatory verse.
+        name = "eng_british_robert_louis_stevenson.txt"
+        self.assertEqual(len(stevenson[cited_title(name, 118, "bb4b83dc9e")]), 12)
+        # A contents-list heading, staged as apparatus:
+        self.assertNotIn(cited_title(name, 39, "f95ca0d72f"), stevenson)
+        # The actual dedicatory verse:
+        self.assertIn(cited_title(name, 16, "027bbb75e1"), stevenson)
 
     def test_m25_residue_is_exact_and_keeps_the_two_verse_controls(self):
         from quality.lyric_reader import lyric_items, normalized_rows
@@ -204,12 +239,14 @@ print("WordNet staging contract holds")
             self.assertEqual(checked, {int(at) for at in record["replacements"]})
         self.assertEqual((item_count, line_count, mark_count), (13, 33, 14))
         controls = (
-            ("eng_british_richard_lovelace.txt", 3351, "In English",
-             [(3353, "Cinna seems poor in show,"), (3354, "And he is so.")]),
+            ("eng_british_richard_lovelace.txt", 3351,
+             cited_title("eng_british_richard_lovelace.txt", 3351, "dd6ce90a58"),
+             [(3353, cited("eng_british_richard_lovelace.txt", 3353, "c687f25d72")),
+              (3354, cited("eng_british_richard_lovelace.txt", 3354, "229a8a0c6c"))]),
             ("eng_celtic_robert_burns.txt", 10520,
-             "The Poet's Reply To The Threat Of A Censorious Critic",
-             [(10526, "With Esop's lion, Burns says: Sore I feel"),
-              (10527, "Each other's scorn, but damn that ass' heel!")]),
+             cited_title("eng_celtic_robert_burns.txt", 10520, "780595df00"),
+             [(10526, cited("eng_celtic_robert_burns.txt", 10526, "fbc399cc0b")),
+              (10527, cited("eng_celtic_robert_burns.txt", 10527, "bc96fb7b9c"))]),
         )
         for name, at, title, lines in controls:
             items = {n: (t, [(r.lineno, r.text) for r in body])
@@ -462,24 +499,27 @@ print("WordNet staging contract holds")
         database = sqlite3.connect(":memory:")
         database.execute("CREATE TABLE fields (fingerprint TEXT, word TEXT, value BLOB, PRIMARY KEY(fingerprint,word))")
         cache = SQLiteFields(database, "judge-a", 1)
-        first, second = [("love", 1, .99)], [("sky", 2, .91)]
-        cache["above"], cache["high"] = first, second
+        # Four different drawn words: two keys and the two words they hold.
+        key_a, key_b, held_a, held_b = (d["word"] for d in CL.draw_words(
+            4, "production-data/field-cache"))
+        first, second = [(held_a, 1, .99)], [(held_b, 2, .91)]
+        cache[key_a], cache[key_b] = first, second
         self.assertEqual(len(cache.decoded), 1)
-        self.assertEqual(cache["above"], first)
-        self.assertEqual(cache["high"], second)
-        self.assertEqual(set(cache), {"above", "high"})
+        self.assertEqual(cache[key_a], first)
+        self.assertEqual(cache[key_b], second)
+        self.assertEqual(set(cache), {key_a, key_b})
         other = SQLiteFields(database, "judge-b", 1)
-        self.assertNotIn("above", other)
+        self.assertNotIn(key_a, other)
         with self.assertRaises(KeyError):
-            other["above"]
+            other[key_a]
         projection = BoundedCache(1)
-        projection["above"], projection["high"] = ["love"], ["sky"]
-        self.assertEqual(list(projection), ["high"])
+        projection[key_a], projection[key_b] = [held_a], [held_b]
+        self.assertEqual(list(projection), [key_b])
         database.close()
 
     def test_field_checkpoint_rejects_executable_pickle_globals(self):
         from quality.field_store import decode_field
-        value = [("love", 4, .8)]
+        value = [(CL.draw_words(1, "production-data/pickled")[0]["word"], 4, .8)]
         self.assertEqual(decode_field(pickle.dumps(value)), value)
         with self.assertRaisesRegex(ValueError, "primitive values only"):
             decode_field(pickle.dumps(os.system))
@@ -488,15 +528,20 @@ print("WordNet staging contract holds")
         import lyric_harness as lh
         corpus = ROOT / "corpus" / "song"
         herrick = lh.load_lyric_lines(corpus / "eng_british_robert_herrick.txt")
-        self.assertIn("The quarrelets of Pearl.", herrick)
-        self.assertNotIn("_Quarrelets_, little squares.", herrick)
+        name = "eng_british_robert_herrick.txt"
+        self.assertIn(cited(name, 607, "3cb86aae1d"), herrick)
+        self.assertNotIn(cited_note(name, 609, "23a170c3d4"), herrick)
         hemans = lh.load_lyric_lines(corpus / "eng_british_felicia_hemans.txt")
-        self.assertIn("Banners are in the field!", hemans)
-        self.assertNotIn("they continue arming themselves_.", hemans)
-        self.assertNotIn("of Saragossa always tolled spontaneously before a king of Spain died.", hemans)
+        name = "eng_british_felicia_hemans.txt"
+        self.assertIn(cited(name, 1694, "aa6674ebc7"), hemans)
+        self.assertNotIn(cited_note(name, 1693, "4031eece98"), hemans)
+        self.assertNotIn(cited_note(name, 1729, "b3c4e90cdb"), hemans)
         from quality.lyric_reader import calibration_items
         durfey = list(calibration_items(corpus / "eng_hall_thomas_durfey.txt"))
-        second = [body for title, _at, body in durfey if "BERENCLOW" in title]
+        # The composer the restored song's title names, read from that title.
+        composer = cited_title("eng_hall_thomas_durfey.txt", 17357, "93978a4d80"
+                               ).split("Set by Mr. ", 1)[1].split(".", 1)[0]
+        second = [body for title, _at, body in durfey if composer in title]
         self.assertEqual(len(second), 1)
         self.assertEqual(len(second[0]), 16, "restored separate song survives deduplication")
         table = (ROOT / "data" / "song_endword_en.tsv").read_text()
@@ -723,12 +768,37 @@ print("WordNet staging contract holds")
     def test_enclitic_audit_counts_disjoint_spellings_without_false_dominance(self):
         from quality import audit_corpus as audit
         from types import SimpleNamespace
+        # THE FIVE TEXTS ARE DRAWN LINES, chosen by the two patterns the
+        # audit itself counts with (`LH._SPACED_ENCLITIC`, and a word
+        # character and then one of `LH.ENCLITICS`), never by its findings.
+        # A SPACED line holds one spaced enclitic and none attached, as some
+        # editions print them; an ATTACHED line the reverse; a NEITHER line
+        # holds an apostrophe and no enclitic of either kind.
+        import re
+        import lyric_harness as LH
+        attached_re = re.compile(r"\w(" + "|".join(
+            re.escape(e) for e in LH.ENCLITICS) + r")\b", re.I)
+
+        def counts(line):
+            text = LH.fold_apostrophes(line)
+            return (len(LH._SPACED_ENCLITIC.findall(text)),
+                    len(attached_re.findall(text)))
+
+        def marked(line):
+            return "'" in LH.fold_apostrophes(line)
+
+        spaced = CL.lines(5, "production-data/enclitic-spaced",
+                          lambda l: marked(l) and counts(l) == (1, 0))
+        attached = CL.lines(6, "production-data/enclitic-attached",
+                            lambda l: marked(l) and counts(l) == (0, 1))
+        neither = CL.lines(1, "production-data/enclitic-neither",
+                           lambda l: marked(l) and counts(l) == (0, 0))
         texts = {
-            "spaced": "There ’s joy. We 'll sing. They 're here.",
-            "attached": "There's joy. We'll sing. They're here.",
-            "tie": "There's joy. We 'll sing.",
-            "mostly_attached": "There's joy. We'll sing. They 're here.",
-            "neither": "'twas 'ithin o' a' 'oman",
+            "spaced": "\n".join(spaced[:3]),
+            "attached": "\n".join(attached[:3]),
+            "tie": "\n".join([attached[3], spaced[3]]),
+            "mostly_attached": "\n".join(attached[4:6] + [spaced[4]]),
+            "neither": neither[0],
         }
         # is_license mirrors CorpusFile's own rule -- `basename.endswith(
         # ".LICENSE.txt")` -- and every path here is ordinary verse, so it is
@@ -848,17 +918,23 @@ print("WordNet staging contract holds")
             self.assertEqual([text for body in sc.items_of(path) for text in body], expected)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plain.txt"
-            path.write_text("[VERSE]\n  A real line\n\n[CHORUS]\n    Another line\n")
-            self.assertEqual(lh.load_lyric_lines(path, with_indent=True), [(2, "A real line"), (4, "Another line")])
+            one, other = CL.lines(2, "production-data/indented",
+                                  CL.filter_from("3-6", plain=True))
+            path.write_text(f"[VERSE]\n  {one}\n\n[CHORUS]\n    {other}\n")
+            self.assertEqual(lh.load_lyric_lines(path, with_indent=True), [(2, one), (4, other)])
 
     def test_explicit_work_votes_preserve_sources_and_distinct_shared_titles(self):
         from quality.lyric_reader import lyric_items, calibration_items, _edition_policy
         path = ROOT / "corpus/song/eng_british_william_blake.txt"
         raw = list(lyric_items(path))
         selected = list(calibration_items(path))
-        self.assertEqual(sum(t == "The Garden Of Love" for t, _, _ in raw), 2)
-        self.assertEqual(sum(t == "The Garden Of Love" for t, _, _ in selected), 1)
-        self.assertTrue(any(t == "I laid me down upon a bank" and len(body) == 8 for t, _, body in selected))
+        name = "eng_british_william_blake.txt"
+        twice = cited_title(name, 943, "8e33ceecde")
+        self.assertEqual(twice, cited_title(name, 1364, "8e33ceecde"))
+        once = cited_title(name, 1353, "40e962b82c")
+        self.assertEqual(sum(t == twice for t, _, _ in raw), 2)
+        self.assertEqual(sum(t == twice for t, _, _ in selected), 1)
+        self.assertTrue(any(t == once and len(body) == 8 for t, _, body in selected))
         path = ROOT / "corpus/song/eng_hymn_montgomery.txt"
         selected = {at for _title, at, _body in calibration_items(path)}
         self.assertTrue({47, 821}.issubset(selected), "distinct psalm paraphrases share closing verses")
