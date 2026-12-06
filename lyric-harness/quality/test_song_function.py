@@ -1306,6 +1306,9 @@ def test_answer_and_call_response_relations():
     from quality.fit import from_blueprint
 
     print("\n11. A-2 directed answer and call-and-response declarations")
+    # The exemplar is a text of the corpus, read from its file. It is found
+    # by the title the file prints over it, the one string of it named
+    # here, and checked by the labels it prints on its own lines.
     path = os.path.join(CORPUS, "eng_british_robert_herrick.txt")
     with open(path) as fh:
         block = fh.read().split("--- TITLE: Upon Love, By Way Of Question And Answer\n", 1)[1]
@@ -1396,8 +1399,13 @@ def test_answer_and_call_response_relations():
 # `H1/H2` and `S1/S2`, a bridge's own). A rhyme key is read off the
 # dictionary (`_key`: the word's phones from its vowel, stress marks
 # dropped), never off the reader under test and never judged by hand. The
-# line every end word closes is a drawn line without its last word.
-NONSENSE = ("zorbleflax", "qwxvzt", "zzqvxl", "vbnmqk")
+# line every end word closes is a drawn line without its last word. The
+# strings no dictionary reads are drawn too (`CL.nonword`), each of its own
+# length so no two are alike; `UNREAD` is the one the rows below set among
+# read words.
+NONSENSE = tuple(CL.nonword(f"song-function/contrast/unread/{k}",
+                            length=6 + k) for k in range(4))
+UNREAD = NONSENSE[0]
 
 
 def _mono(w):
@@ -1424,6 +1432,10 @@ def _contrast_words():
         where=lambda w: _mono(w) and size[CL.end_key(w, "rhyme")] >= 8
     )[0]["word"]
     key = CL.end_key(first, "rhyme")
+    # A partner draw: these seven are drawn from the words that rhyme with
+    # the first, which is drawn from the floor of files above. What one
+    # drawn word leaves can span fewer files than the floor, so the floor
+    # is not asked of it again.
     family = [first] + [d["word"] for d in CL.draw_words(
         7, "song-function/contrast/family/rest", min_files=1,
         where=lambda w: (_mono(w) and w != first
@@ -1498,7 +1510,7 @@ def test_the_contrast_truth_table():
           and rc.get("shared") == [KEY_E] and "witness" not in rc and not r
           and "BRIDGE_IS_A_VERSE" in f and n == BASE, (rc, r, f, n))
 
-    f, r, ch, n = _row([E1, "zorbleflax", S1, S2])
+    f, r, ch, n = _row([E1, UNREAD, S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 3: a shared key with an unread end word -> STILL does not "
           "separate (the shared key is a witness), answered with partial "
@@ -1514,14 +1526,14 @@ def test_the_contrast_truth_table():
           and ch["_separating"] == ["rhyme_inventory"] and not r and not f
           and n == BASE, (rc, r, f, n))
 
-    f, r, ch, n = _row([H1, "zorbleflax", S1, S2])
+    f, r, ch, n = _row([H1, UNREAD, S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 5: disjoint known keys plus an unread end word -> NOT "
           "'separates' (the unread word could be the shared key): not "
           "checked, refused with the count, and it does not vote",
           rc.get("separates") is None and rc.get("unread") == 1
-          and "end words not read (1: 'zorbleflax')" in rc.get("why", "")
-          and rc.get("unread_words") == ["zorbleflax"]
+          and f"end words not read (1: {UNREAD!r})" in rc.get("why", "")
+          and rc.get("unread_words") == [UNREAD]
           and r == ["CHANNEL_NOT_MEASURED"] and "rhyme_inventory" not in ch["_separating"]
           and n == (5, 2, 3), (rc, r, n))
 
@@ -1645,7 +1657,7 @@ def test_the_contrast_truth_table():
 
     # The rhyme inventory itself keeps its meaning for every other reader:
     # the KNOWN keys, and only those.
-    br = _contrast_song([E1, "zorbleflax", S1, S2])
+    br = _contrast_song([E1, UNREAD, S1, S2])
     v = G._channel_values(br, br.instances_of("bridge"), G.rime_cmudict())
     check("the inventory is still the known keys; the unread count rides beside it",
           v["rhyme_inventory"] == {KEY_E, KEY_S} and v.get("_rhyme_unread") == 1
@@ -1668,9 +1680,9 @@ def test_the_contrast_truth_table_reaches_certification():
 
     R = Reviser()
     status = {}
-    for name, ends in (("row 3", [E1, "zorbleflax", S1, S2]),
+    for name, ends in (("row 3", [E1, UNREAD, S1, S2]),
                        ("row 4", [H1, H2, S1, S2]),
-                       ("row 5", [H1, "zorbleflax", S1, S2]),
+                       ("row 5", [H1, UNREAD, S1, S2]),
                        ("row 7", [])):
         texts, blueprint = bp(ends)
         cov = []
@@ -1749,9 +1761,9 @@ def test_the_contrast_witness_names_its_words():
     for label, obj, want in (
             ("as is", bp, {"key": KW, "bridge": [W2],
                            "against": [W1, W2]}),
-            ("frame", framed, {"key": KW, "bridge": [W1, W2],
+            ("both", framed, {"key": KW, "bridge": [W1, W2],
                                "against": [W1, W2]}),
-            ("zzqvx", unread, {"key": KW, "bridge": [W1],
+            ("unread", unread, {"key": KW, "bridge": [W1],
                                "against": [W1, W2]})):
         song, _ = G.song_from_blueprint(obj)
         row = G.bridge_contrast(song, rhyme_key=key)[2]["rhyme_inventory"]
@@ -1760,7 +1772,7 @@ def test_the_contrast_witness_names_its_words():
         check(f"{label}: the key lists are unchanged (machines keep them)",
               row.get("shared") == [KW] and row.get("separates") is False,
               str(row))
-    for label, obj in (("as is", bp), ("frame", framed), ("zzqvx", unread)):
+    for label, obj in (("as is", bp), ("both", framed), ("unread", unread)):
         song, _ = G.song_from_blueprint(obj)
         f = G.bridge_contrast(song, rhyme_key=key)[0]
         check(f"{label}: no BRIDGE_IS_A_VERSE when another channel separates",
@@ -1774,8 +1786,8 @@ def test_the_contrast_witness_names_its_words():
     BASE = (5, 3, 2)
     for label, ends, extra in (
             ("row 2", [E1, H2, S1, S2], {}),
-            ("row 3", [E1, "zorbleflax", S1, S2],
-             {"unread_words": ["zorbleflax"], "witness": [KEY_E]})):
+            ("row 3", [E1, UNREAD, S1, S2],
+             {"unread_words": [UNREAD], "witness": [KEY_E]})):
         f, r, ch, n = _row(ends)
         rc = ch["rhyme_inventory"]
         check(f"{label}: the shared key names its words on each side",
@@ -1787,7 +1799,7 @@ def test_the_contrast_witness_names_its_words():
               and all(rc.get(k) == v for k, v in extra.items()),
               (f, r, n, rc))
         check(f"{label}: an unread end word is never listed as a rhyme word",
-              not any("zorbleflax" in sw["bridge"] + sw["against"]
+              not any(UNREAD in sw["bridge"] + sw["against"]
                       for sw in rc.get("shared_words") or ()))
     # THE CAP: eight verse words on one key are listed as the first six, in
     # line order. Every one of these is of the drawn family (KEY_E).
@@ -1818,7 +1830,7 @@ def test_the_contrast_witness_names_its_words():
           rc.get("shared_words") == [{"key": KEY_E, "bridge": [EIGHT[7]],
                                       "against": eight[:6]}],
           str(rc.get("shared_words")))
-    check("zzqvx: the witness keys still stand beside the words",
+    check("unread: the witness keys still stand beside the words",
           row.get("witness") == [KW]
           and row.get("unread_words") == [Z1], str(row))
     lines = G.contrast_lines(G.bridge_contrast(
@@ -2054,14 +2066,16 @@ def test_a_titled_plan_with_no_hook_can_finish():
             OPEN_DRAFT_TRIES, "song-function/titled/pair",
             where=_plain_line(5, 9), spread=True, unlike_spelling=True)):
         first, last = CL.lines(2, f"song-function/titled/outer/{k}",
-                               where=_plain_line(5, 9, (x, y)))
+                               where=_plain_line(
+                                   5, 9, (_bare(x), _bare(y))))
         rc0, _out0, plain = finish([first, x, y, last])
         if clean(rc0, plain):
             draft_lines = [first, x, y, last]
             break
+        stands = sorted({f.get("code") for f in plain.get("findings") or []
+                         if f.get("severity") == "flag"})
         passed.append(f"{CL.words_of(x)[-1]}/{CL.words_of(y)[-1]}: rc={rc0} "
-                      f"{plain.get('stop_reason')} "
-                      f"{sorted(set(plain.get('whole_flags') or []))}")
+                      f"{plain.get('stop_reason')} {stands}")
     if passed:
         print(f"          drafts passed over: {'; '.join(passed)}")
     check("CONTROL, by the choice of draft: a drawn four-line draft the "
