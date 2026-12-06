@@ -156,6 +156,7 @@ Run: python3 quality/test_revise.py
 """
 
 import collections
+import functools
 import json
 import os
 import shutil
@@ -171,6 +172,7 @@ from lyric_harness import (Declaration, NEAR_RELATIONS,  # noqa: E402
                            RHYME_RELATIONS,
                            check_scheme, line_anchors, load_lyric_lines,
                            readability_records, rhyme_graph, spelled_rime)
+from quality import corpus_lines as CL  # noqa: E402
 from quality import fit as FT  # noqa: E402
 from quality import frequency as FREQ  # noqa: E402
 from quality import readability as RD  # noqa: E402
@@ -225,19 +227,76 @@ SONG_SCHEME = "XXXXXXXXXXXXABCBADCDXXXXXXXXXXXXEFGFEHGHX"
 SONG_RETURN = "chorus:33-40<=13-20"
 SONG_BLUEPRINT = os.path.join(HERE, "fixtures", "mandate_song.blueprint.json")
 
-#: A constructed blueprint that DECLARES section function and a hook --
+#: A drawn song whose blueprint DECLARES section function and a hook --
 #: `SONG_BLUEPRINT` above declares neither, which is exactly right for a
-#: pure-meter test and useless for this file's function-report tests.
-MOONLIGHT_SONG = os.path.join(HERE, "fixtures", "moonlight_fixture.txt")
-MOONLIGHT_BLUEPRINT = os.path.join(HERE, "fixtures",
-                                   "moonlight_fixture.blueprint.json")
+#: pure-meter test and useless for this file's function-report tests. It has
+#: the shape of the written fixture it replaces
+#: (`quality/fixtures/moonlight_fixture.blueprint.json`): these seven
+#: sections, one line to a 4/4 bar on beat 1, the two-line chorus three times
+#: word for word, and the hook the chorus's first line.
+HOOK_SECTIONS = (("verse1", "verse", 4), ("chorus1", "chorus", 2),
+                 ("verse2", "verse", 4), ("chorus2", "chorus", 2),
+                 ("bridge", "bridge", 2), ("verse3", "verse", 4),
+                 ("chorus3", "chorus", 2))
 
 
-def moonlight_lines():
-    with open(MOONLIGHT_SONG, encoding="utf-8") as fh:
-        return [l.rstrip() for l in fh.read().splitlines()
-                if l.strip() and not l.strip().startswith("[")
-                and not l.strip().startswith("#")]
+def _holds(line, words):
+    """True when `words` stand in `line` one after another."""
+    have, k = CL.words_of(line), len(words)
+    return any(have[i:i + k] == words for i in range(len(have) - k + 1))
+
+
+@functools.lru_cache(maxsize=1)
+def hook_song():
+    """-> (lines, blueprint, spare): the drawn song, its blueprint as a dict,
+    and the line a test puts where the hook was.
+
+    Lines of six to twelve plain words the dictionary reads. The hook and
+    the spare are a drawn rhyme pair (`CL.draw_pairs`, the partner's word
+    drawn evenly and spelled differently), so a line whose end word rhymes
+    with the hook's still rhymes with what replaces it. A pair is passed
+    over, and printed, when the spare holds the hook's words in order. A
+    drawn line is passed over, and printed, when it is the spare or one
+    already kept, or holds the hook's words in order: the hook stands only
+    where the chorus does. The title is two drawn end words the hook does
+    not hold, as the written fixture's title was not in its hook."""
+    where = CL.filter_from("6-12", is_readable=True, plain=True)
+    for at, (hook, spare) in enumerate(CL.draw_pairs(
+            3, "revise/hook-song/hook", relation="rhyme", where=where,
+            spread=True, unlike_spelling=True), 1):
+        need = CL.words_of(hook)
+        if not _holds(spare, need):
+            break
+        print(f"  hook song: drawn pair {at} passed over, its second line "
+              "holds the first's words")
+    kept = [hook]
+    for at, line in enumerate(CL.lines(24, "revise/hook-song", where=where),
+                              1):
+        if line in kept or line == spare:
+            print(f"  hook song: drawn line {at} passed over, a line "
+                  "already in the song or the spare")
+        elif _holds(line, need):
+            print(f"  hook song: drawn line {at} passed over, it holds the "
+                  "hook's words")
+        else:
+            kept.append(line)
+    chorus, rest = kept[:2], iter(kept[2:])
+    lines, sections, placed, bar = [], [], [], 1
+    for name, function, bars in HOOK_SECTIONS:
+        texts = chorus if function == "chorus" else [next(rest)
+                                                     for _ in range(bars)]
+        sections.append({"name": name, "bars": bars, "start_bar": bar,
+                         "function": function,
+                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}})
+        placed += [{"text": text, "bar": bar + k, "beat": 1, "duration": 4,
+                    "section": name} for k, text in enumerate(texts)]
+        lines += texts
+        bar += bars
+    title = " ".join(w["word"] for w in CL.draw_words(
+        2, "revise/hook-song/title", where=lambda w: w not in need))
+    blueprint = {"title": title, "hooks": [hook], "sections": sections,
+                 "lines": placed}
+    return tuple(lines), blueprint, spare
 
 #: A REAL villanelle -- ABA rhyme throughout, two verbatim refrains (A1 at
 #: lines 1/6/12/18, A2 at 3/9/15/19) -- written for test 26, checked for
@@ -1935,7 +1994,8 @@ def test_song_function_folds_into_the_same_finding_set():
          "ONE finding set — a blueprint section's `function` and a "
          "blueprint's `hooks` have always been readable and nothing past "
          "`fit.py` ever read them")
-    lines = moonlight_lines()
+    song, blueprint, spare = hook_song()
+    lines = list(song)
     m = R.mandate_from_graph(lines)
 
     no_bp = {w.code for w in R.inspect(lines, m)["whole"]}
@@ -1946,7 +2006,7 @@ def test_song_function_folds_into_the_same_finding_set():
                        "BRIDGE_IS_A_VERSE", "FUNCTION_UNDECLARED"}),
           sorted(no_bp))
 
-    found = R.inspect(lines, m, blueprint=MOONLIGHT_BLUEPRINT)
+    found = R.inspect(lines, m, blueprint=blueprint)
     whole = {w.code: w for w in found["whole"]}
     check("the clean draft reports RETURN_LOCKED — three verbatim choruses "
           "in an identical slot — as a NOTE, not a flag",
@@ -1961,16 +2021,18 @@ def test_song_function_folds_into_the_same_finding_set():
           "there, three times", "HOOK_ABSENT" not in whole)
 
     # Break the hook: all three occurrences rewritten, nothing else touched.
-    hook_line = "we counted every reason we were given to keep counting"
+    hook_line = blueprint["hooks"][0]
     changed_lines = {i + 1 for i, l in enumerate(lines) if l == hook_line}
-    check("the fixture actually contains the hook 3 times, or this proves "
-          "nothing", len(changed_lines) == 3, sorted(changed_lines))
-    # a replacement chosen to introduce no OTHER finding (no shared opening
-    # word, no forbidden modal candidate) so this exercises the net-negative
-    # diff itself rather than being intercepted by an unrelated rule.
-    after = [("riders crossed the bridge without a sound"
-             if l == hook_line else l) for l in lines]
-    broken = R.inspect(after, m, blueprint=MOONLIGHT_BLUEPRINT)
+    check("the draft holds the hook 3 times, or this proves nothing",
+          len(changed_lines) == 3, sorted(changed_lines))
+    # The replacement is the hook's drawn rhyme partner. The derived mandate
+    # can put the hook's line in one group with lines whose end words rhyme
+    # with it (two bridge lines, at the default seed). A replacement that
+    # rhymed with none of them would break those pairs, and `verify` would
+    # turn the change away for them whether or not it counted the hook. The
+    # partner rhymes where the hook did, by the dictionary.
+    after = [spare if l == hook_line else l for l in lines]
+    broken = R.inspect(after, m, blueprint=blueprint)
     b_whole = {w.code: w for w in broken["whole"]}
     check("HOOK_ABSENT now fires, as a FLAG — the writer supplied exact "
           "hook TEXT and it is a factual question with no convention in "
@@ -1978,12 +2040,18 @@ def test_song_function_folds_into_the_same_finding_set():
           "HOOK_ABSENT" in b_whole
           and b_whole["HOOK_ABSENT"].severity == "flag", sorted(b_whole))
 
+    # At some seeds the replacement still adds a flag of its own: the derived
+    # mandate can group the hook's line with a line whose end word does not
+    # rhyme with the hook's by the dictionary, and a whole-draft measure
+    # reads every word. The change is then refused for that flag too, so the
+    # check reads `new_flags`, the flags the diff counts, and not only that
+    # the change was refused.
     res = R.verify(lines, after, m, targeted=changed_lines,
-                   blueprint=MOONLIGHT_BLUEPRINT)
+                   blueprint=blueprint)
     check("verify()'s EXISTING net-negative diff — the same one meter (test "
           "25) and RETURN_NOT_VERBATIM (test 26) both ride — rejects "
           "erasing the hook, with NO new veto rule",
-          not res["accepted"] and (0, "HOOK_ABSENT") in res["new"],
+          not res["accepted"] and (0, "HOOK_ABSENT") in res["new_flags"],
           res["reasons"])
 
     # THE STALENESS PROOF: `_function_findings` must grade THIS DRAFT's
