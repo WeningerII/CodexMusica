@@ -1,6 +1,6 @@
 /* exported UI, UI_ICONS, uiEmptyState, uiFind, uiFocus, uiStart, uiReceiveReply, uiOpenSurface, uiSync, uiRegisterPage, uiAddGenre, uiAddInstrument, uiNewTask, uiSaveLyrics, uiExport, uiImport, uiRecipeGenres, uiCount, uiTabIndex, uiDownload, uiSubroute, uiRouteOf, uiOpenInLyrics, uiInertOutside */
 /* global UILayout, _whenWorkspace, _workspaceReady, uiEnsureWorkspace, _releaseEngine, _renderBootError, uiLyricsOpened, LY */
-/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
+/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, _detailAnchorFor, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
 /* The shared application shell: one header, one navigation, one recipe
    workspace and session, one AI writer, one set of panels. Built alongside the
    canonical app (src/app.js) and catalog, which stay the only engine.
@@ -365,7 +365,7 @@ function uiPlaceRecipeParts() {
 }
 // The two native add controls (#btn-traditions, #btn-add) keep their ids and
 // handlers wherever they sit; only the words follow the place and the recipe.
-function uiLabelAddButtons(phone = isMobileLayout()) {
+function uiLabelAddButtons() {
   const genres = uiRecipeGenres().length;
   const set = (id, text, label) => {
     const node = $ui(id);
@@ -374,16 +374,9 @@ function uiLabelAddButtons(phone = isMobileLayout()) {
     if (node.innerHTML !== html) node.innerHTML = html;
     node.setAttribute('aria-label', label);
   };
-  set(
-    'btn-traditions',
-    phone ? 'Add genre' : genres ? 'Add another genre' : 'Add a genre',
-    genres ? 'Add another genre' : 'Add a genre'
-  );
-  set(
-    'btn-add',
-    phone ? 'Add instrument' : 'Add independent instrument',
-    'Add an independent instrument'
-  );
+  // Short words side by side in one bar; the names say the rest.
+  set('btn-traditions', 'Add genre', genres ? 'Add another genre' : 'Add a genre');
+  set('btn-add', 'Add instrument', 'Add an independent instrument');
 }
 function uiRecipePanelSetup() {
   const panel = $ui('workspace-sidebar');
@@ -575,14 +568,17 @@ function uiOpenEnvironment(which) {
   if (!card) return;
   card._uiTab = which === 'chain' ? 'chain' : 'env';
   card.editingEnv = which === 'room' || which === 'tuning' ? which : null;
-  // On a phone the editor opens inside its genre group in the tree, which
-  // must not stay collapsed around it.
-  if (isMobileLayout()) app.collapsedTraditionGroups?.delete(card.traditionId || '__ungrouped__');
+  // The editor moves to the card the environment lives on: its genre opens and
+  // its row comes into view, selected, so the switch is never out of sight.
+  app.collapsedTraditionGroups?.delete(card.traditionId || '__ungrouped__');
   uiOpenEditor(card.id);
+  renderSidebarTraditions();
   if (isMobileLayout()) {
-    renderSidebarTraditions();
     _revealSelectedCard();
-  } else if (card.editingEnv) {
+  } else {
+    _detailAnchorFor(card.id)?.scrollIntoView({ block: 'nearest', behavior: uiMotion() });
+  }
+  if (!isMobileLayout() && card.editingEnv) {
     document
       .querySelector(`#detail-view [data-toggle-env="${card.editingEnv}"]`)
       ?.scrollIntoView({ block: 'start' });
@@ -2268,7 +2264,7 @@ function uiMenuMotion(menu, open) {
     );
   const up = menu.dataset.up === '1';
   const edge = (n) => (up ? `inset(${n}% 0 0 0)` : `inset(0 0 ${n}% 0)`);
-  const items = [...menu.querySelectorAll('[role="menuitem"]')];
+  const items = [...menu.querySelectorAll('[role^="menuitem"]')];
   if (up) items.reverse();
   menu.getAnimations({ subtree: true }).forEach((x) => x.cancel());
   if (open)
@@ -2361,8 +2357,8 @@ function uiToggleMenu(trigger) {
   uiMenuMotion(menu, true) || uiFadeIn(menu);
   // One Tab stop: the arrow keys move between items, and Tab leaves the menu
   // (closing it, below) rather than walking item by item.
-  menu.querySelectorAll('[role="menuitem"]').forEach((item) => (item.tabIndex = -1));
-  menu.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  menu.querySelectorAll('[role^="menuitem"]').forEach((item) => (item.tabIndex = -1));
+  menu.querySelector('[role^="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
 }
 function uiMenuControls() {
   document.addEventListener(
@@ -2379,7 +2375,7 @@ function uiMenuControls() {
       if (!uiMenuOpen) return;
       // An item runs its own handler (bound on the item) and then closes the
       // menu; a click anywhere else just closes it.
-      const item = e.target.closest('[role="menuitem"]');
+      const item = e.target.closest('[role^="menuitem"]');
       if (item && uiMenuOpen.menu.contains(item)) setTimeout(() => uiCloseMenu(false));
       else if (!uiMenuOpen.menu.contains(e.target)) uiCloseMenu(false);
     },
@@ -2387,7 +2383,7 @@ function uiMenuControls() {
   );
   document.addEventListener('keydown', (e) => {
     if (!uiMenuOpen || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const items = [...uiMenuOpen.menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const items = [...uiMenuOpen.menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
     if (!items.length || !uiMenuOpen.menu.contains(document.activeElement)) return;
     e.preventDefault();
     const at = items.indexOf(document.activeElement);

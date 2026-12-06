@@ -85,7 +85,7 @@ Two entries in this section no longer live in the app bar: `app-bar-traditions` 
 name: app-bar-traditions
 kind: widget
 selector: '#btn-traditions'
-surface: Your recipe — "Add another genre" below the genres (in the phone Recipe sheet's toolbar, "Add genre"); the node keeps its id wherever uiPlaceRecipeParts puts it
+surface: Your recipe — "Add genre" (named Add another genre) in the bar below the genres (on a phone, in the Recipe sheet's toolbar); the node keeps its id wherever uiPlaceRecipeParts puts it
 implementation: DOMContentLoaded click handler opens modal-trad via renderTradPicker
 status: reachable
 precondition: empty
@@ -119,7 +119,7 @@ precondition: empty
 name: app-bar-add-instrument
 kind: widget
 selector: '#btn-add'
-surface: Your recipe — "Add independent instrument" below the genres (in the phone Recipe sheet's toolbar, "Add instrument")
+surface: Your recipe — "Add instrument" (named Add an independent instrument) beside Add genre below the genres (on a phone, in the Recipe sheet's toolbar)
 implementation: click handler calls openModal('modal-add'), which uiOpenSurface turns into the Instrument page
 status: reachable
 precondition: empty
@@ -316,7 +316,7 @@ precondition: 1+ cards
 name: sidebar-recipe-open-full
 kind: widget
 selector: '#sb-open-full-stack'
-surface: Your recipe — "Open full recipe →" under the preview
+surface: Your recipe — Open full recipe in the preview's … menu
 implementation: opens modal-recipe-stack
 status: reachable
 precondition: 1+ cards
@@ -563,9 +563,10 @@ notes: Surfaces only after a commitPrefaceChange call that produces non-empty sh
 ```yaml
 name: stack-format-prose
 kind: data-action
-selector: '#detail-view [data-fmt="prose"]'
-surface: stack tab — Prose format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'prose'
+selector: '#rp-menu [data-rp-format="prose"]'
+surface: Prose format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'prose'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -573,9 +574,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-tags
 kind: data-action
-selector: '#detail-view [data-fmt="tags"]'
-surface: stack tab — Tags format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'tags'
+selector: '#rp-menu [data-rp-format="tags"]'
+surface: Tags format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'tags'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -583,9 +585,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-rich
 kind: data-action
-selector: '#detail-view [data-fmt="rich"]'
-surface: stack tab — Rich format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'rich'
+selector: '#rp-menu [data-rp-format="rich"]'
+surface: Rich format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'rich'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -593,9 +596,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-compact
 kind: data-action
-selector: '#detail-view [data-fmt="compact"]'
-surface: stack tab — Compact format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'compact'
+selector: '#rp-menu [data-rp-format="compact"]'
+surface: Compact format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'compact'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -806,7 +810,7 @@ precondition: 'modal open: modal-preface'
 name: modal-recipe-stack
 kind: modal
 selector: '#modal-recipe-stack.open'
-surface: full recipe stack modal — opened from sidebar "Open full recipe →"
+surface: full recipe stack modal — opened from Open full recipe in the Recipe preview's … menu
 implementation: openModal('modal-recipe-stack'); renderRecipeStack populates
 status: reachable
 precondition: 'modal open: modal-recipe-stack'
@@ -1450,8 +1454,8 @@ precondition: 1+ cards
 ```yaml
 name: recipe-preview-format
 kind: widget
-selector: '#sb-recipe-format'
-surface: Your recipe — Recipe preview — format (Rich, Tags, Prose, Compact)
+selector: '#sidebar-recipe-preview [data-rp-format]'
+surface: Your recipe — Recipe preview — format (Rich, Tags, Prose, Compact) in the preview's … menu, the current one ticked
 implementation: renderSidebarRecipePreview (src/app.js) sets app.recipeStackFormat, shared with the full-recipe dialog; Copy recipe copies the format shown
 status: reachable
 precondition: 1+ cards

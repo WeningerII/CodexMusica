@@ -566,22 +566,21 @@ async function editorKeyboard(page, where) {
     tag('the character search is named')
   );
   await prefaceKeyboard(page, tag);
-  // Output: the format switcher is a named group that says which format is
-  // shown and keeps focus on the format just pressed.
+  // Output: this instrument's own text in the recipe's format (chosen once,
+  // in the Recipe preview's … menu), with no switcher of its own.
   await page.locator('.detail-tab[data-tab="stack"]').focus();
   await page.keyboard.press('Enter');
-  await page.locator('#detail-view button[data-fmt="tags"]').focus();
-  await page.keyboard.press('Enter');
-  const fmt = await page.evaluate(() => ({
-    focus: document.activeElement?.dataset?.fmt || document.activeElement?.tagName,
-    pressed: document.activeElement?.getAttribute('aria-pressed'),
-    group: document.activeElement?.parentElement?.getAttribute('aria-label'),
+  const out = await page.evaluate(() => ({
+    label: document.querySelector('#detail-view .stack-head-label')?.textContent,
+    format: app.recipeStackFormat || 'rich',
+    switcher: !!document.querySelector('#detail-view [data-fmt]'),
   }));
-  assert.deepEqual(
-    fmt,
-    { focus: 'tags', pressed: 'true', group: 'Recipe format' },
-    tag('a format button keeps focus and reads as pressed in a named group')
+  assert.ok(
+    !out.switcher && new RegExp(out.format, 'i').test(out.label),
+    tag('Output shows the recipe format and has no switcher of its own: ' + JSON.stringify(out))
   );
+  // The full recipe dialog's switcher is a named group that says which format
+  // is shown and keeps focus on the format just pressed.
   // The full recipe dialog's switcher does the same.
   await page.evaluate(() => {
     renderRecipeStack();
