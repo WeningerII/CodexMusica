@@ -291,9 +291,9 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 // column on the right, the default), so moving between pages never moves the
 // recipe; 'sidebar' (left) and 'dock' (a strip under the page) remain
 // available presentations but no page uses them. Below 900px it is always the
-// Recipe sheet. Collapsing is a remembered layout preference per presentation,
-// so with one presentation a fold on one page holds on every page; Reset
-// layout clears it.
+// Recipe sheet. Collapsing is a remembered layout preference: one fold for the
+// building pages and one for the reading pages (uiRecipeFoldKey); Reset layout
+// clears both.
 //
 // The panel reads, top to bottom: Your recipe + Autosaved; the session name
 // and "n genres · m instruments"; each genre with its instrument rows (Edit
@@ -303,12 +303,23 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
 // Recipe preview with its format, count, Open full recipe and Copy recipe;
 // and the AI recipe entry. The dock lays the same pieces side by side.
 const uiRecipeCollapsed = {};
+// The fold a page reads. The pages where Your recipe is built (Genre,
+// Instrument, Map) share one fold, so folding it on one holds on all three;
+// the reading pages (Lyrics, Library: page.recipeFolded) share a second that
+// starts folded, so the song and the text keep their width. The column sits in
+// the same place either way.
+function uiRecipeFoldKey() {
+  return uiRecipeMode() + (UI_PAGES[UI.view]?.recipeFolded ? '-reading' : '');
+}
+function uiRecipeFold() {
+  return uiRecipeCollapsed[uiRecipeFoldKey()];
+}
 function uiRecipeMode() {
   return UI_PAGES[UI.view]?.recipe || 'sidebar-right';
 }
 function uiApplyRecipeMode() {
   const mode = uiRecipeMode();
-  const collapsed = !!uiRecipeCollapsed[mode]?.get();
+  const collapsed = !!uiRecipeFold()?.get();
   document.body.dataset.recipe = mode;
   document.body.classList.toggle('recipe-collapsed', collapsed);
   const toggle = document.querySelector('[data-ui="recipe-collapse"]');
@@ -452,14 +463,21 @@ function uiRecipePanelSetup() {
     e.preventDefault();
     uiRecipeAskAI(e.submitter || ai.querySelector('.recipe-ai-send'));
   });
-  for (const mode of UI_RECIPE_MODES)
-    // The left-hand form starts folded; the right-hand form every page uses
-    // starts open. A person's own choice is remembered as before.
+  for (const mode of UI_RECIPE_MODES) {
+    // The left-hand form starts folded; the right-hand form starts open on
+    // the building pages and folded on the reading pages (uiRecipeFoldKey). A
+    // person's own choice is remembered as before.
     uiRecipeCollapsed[mode] = UILayout.remember(
       'recipe-collapsed-' + mode,
       mode === 'sidebar',
       () => uiApplyRecipeMode()
     );
+    uiRecipeCollapsed[mode + '-reading'] = UILayout.remember(
+      'recipe-collapsed-' + mode + '-reading',
+      true,
+      () => uiApplyRecipeMode()
+    );
+  }
   // Crossing 900px moves the add controls between the sheet and the panel.
   matchMedia('(max-width: 899px)').addEventListener?.('change', () => uiPlaceRecipeParts());
 }
@@ -1244,7 +1262,7 @@ function uiStart() {
         break;
       }
       case 'recipe-collapse': {
-        const pref = uiRecipeCollapsed[uiRecipeMode()];
+        const pref = uiRecipeFold();
         pref.set(!pref.get());
         uiApplyRecipeMode();
         b.focus({ preventScroll: true });
@@ -1437,8 +1455,9 @@ function uiAnnounce(text) {
 
 // While the Recipe sheet covers the page (below 900px), the page under it
 // leaves the Tab order: focus must not walk controls nobody can see (WCAG
-// 2.4.11), as the Instrument inspector does for its catalogue. A partial
-// sheet (Map, Lyrics) leaves the page above it in use.
+// 2.4.11), as the Instrument inspector does for its catalogue. The sheet
+// rises to three quarters of the space under the header and leaves the page
+// above it in use; with the editor open it takes the whole height.
 function uiSyncSheetCovered() {
   const page = $ui('discovery'),
     sheet = $ui('workspace-sidebar');
@@ -1450,7 +1469,11 @@ function uiSyncSheetCovered() {
   ) {
     const s = sheet.getBoundingClientRect(),
       p = page.getBoundingClientRect();
-    covered = s.top <= p.top + 1 && s.bottom >= Math.min(p.bottom, innerHeight) - 1;
+    // The sheet grows to the whole height while the editor is open in it
+    // (src/workbench.css); count it as covering from the start of that growth.
+    covered =
+      !!sheet.querySelector('#detail-view') ||
+      (s.top <= p.top + 1 && s.bottom >= Math.min(p.bottom, innerHeight) - 1);
   }
   if (page.inert !== covered) page.inert = covered;
 }
@@ -2310,8 +2333,7 @@ function uiLayoutControls() {
     property: '--sidebar-width',
     title: 'Resize recipe sidebar',
     limits: () => [220, Math.min(520, innerWidth * 0.35)],
-    enabled: () =>
-      UILayout.wide() && uiRecipeMode() === 'sidebar' && !uiRecipeCollapsed.sidebar?.get(),
+    enabled: () => UILayout.wide() && uiRecipeMode() === 'sidebar' && !uiRecipeFold()?.get(),
   });
   // The right-hand column resizes from its left edge; its width is its own
   // remembered preference, independent of the left-hand column's.
@@ -2323,10 +2345,7 @@ function uiLayoutControls() {
     title: 'Resize recipe sidebar',
     side: 'left',
     limits: () => [280, Math.min(560, innerWidth * 0.4)],
-    enabled: () =>
-      UILayout.wide() &&
-      uiRecipeMode() === 'sidebar-right' &&
-      !uiRecipeCollapsed['sidebar-right']?.get(),
+    enabled: () => UILayout.wide() && uiRecipeMode() === 'sidebar-right' && !uiRecipeFold()?.get(),
   });
   UILayout.splitter({
     container: workspace,
@@ -2347,7 +2366,7 @@ function uiLayoutControls() {
     title: 'Resize Your recipe',
     side: 'top',
     limits: () => [220, Math.max(220, Math.round(workspace.clientHeight * 0.7))],
-    enabled: () => UILayout.wide() && uiRecipeMode() === 'dock' && !uiRecipeCollapsed.dock?.get(),
+    enabled: () => UILayout.wide() && uiRecipeMode() === 'dock' && !uiRecipeFold()?.get(),
   });
   for (const [route] of UI_ROUTES) UI_PAGES[route]?.layout?.();
   UILayout.floating($ui('assistant-slot'), {

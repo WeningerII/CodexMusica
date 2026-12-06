@@ -693,6 +693,12 @@ body:has(.modal-bg.open.inline-tree) .toast {
     border-radius: var(--cm-radius-lg) var(--cm-radius-lg) 0 0;
     box-shadow: var(--cm-shadow-3) !important;
   }
+  /* Editing an instrument in the sheet needs the room: the sheet grows to the
+     whole height under the header while the editor is open in it, and comes
+     back down when the editor closes. */
+  .workbench.session-open:has(#workspace-sidebar #detail-view) .workspace #workspace-sidebar {
+    height: calc(100dvh - 108px) !important;
+  }
   /* A page's own bottom bar (the Lyrics tabs) steps aside while the sheet is
      up, so it never draws over the sheet's last rows. */
   .workbench.session-open #surface-lyrics .ly-mnav {
@@ -3203,6 +3209,8 @@ html.cm-lightbox-open body {
 @media (max-width: 899px) {
   .workbench.session-open .workspace #workspace-sidebar {
     animation: cm-sheet-in var(--cm-motion-duration-medium4)
+      var(--cm-motion-easing-emphasized-decelerate);
+    transition: height var(--cm-motion-duration-medium4)
       var(--cm-motion-easing-emphasized-decelerate);
   }
 }
