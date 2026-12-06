@@ -2,19 +2,75 @@
 import copy
 import itertools
 import os
+import re
 import sys
 import unittest
 import unicodedata
 from fractions import Fraction
 from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lyric_harness import Lexicon
+from quality import corpus_lines as CL
 from quality import fit, grid, meter, phonology, plan, schemes
+
+# THE ENGLISH LINES AND WORDS ARE DRAWN (the owner's ruling of 1 Dec 2026: no
+# typed lines). Four hundred sung lines of 3 to 6 words are drawn and read in
+# order; each line a test needs is the first of its kind.
+#   SUNG      a line of letters and spaces only that the reader reads whole.
+#             The tests that use it are about what an insertion changes
+#             (a run in another script, a bracketed unreadable word), so the
+#             plain line is their control.
+#   COMPOUND  a line holding a hyphen-joined word, every part in the
+#             dictionary, that the reader reads whole once each hyphen is a
+#             space. It has its own draw: such lines are few.
+# The two words are chosen by CMUdict's own entries (`cmu_raw_entries`, the
+# dictionary before any respelling), never by the reader under test:
+#   SPLIT     a line-ending word whose entries disagree on the syllable count.
+#   SETTLED   a line-ending word with two or more entries, all of one count.
+RAW = Lexicon().cmu_raw_entries
+_HYPHEN_WORD = re.compile(r"[A-Za-z]+-[A-Za-z]+")
+
+
+def _counts(word):
+    return [sum(p[-1].isdigit() for p in entry) for entry in RAW.get(word, ())]
+
+
+def _draw():
+    got = {}
+    for line in CL.lines(400, "production-harness/lines",
+                         CL.filter_from("3-6", plain=True)):
+        if "sung" not in got and re.fullmatch(r"[A-Za-z ]+", line) \
+                and fit.read_line(line).certain:
+            got["sung"] = line
+    lettered = CL.filter_from("3-6", letters=True)
+    for line in CL.lines(40, "production-harness/compound",
+                         lambda l: lettered(l) and "--" not in l
+                         and _HYPHEN_WORD.search(l) is not None):
+        if CL.syllables(line) is not None \
+                and fit.read_line(line.replace("-", " ")).certain:
+            got["compound"] = line
+            break
+    for row in CL.draw_words(400, "production-harness/words"):
+        counts = _counts(row["word"])
+        if "split" not in got and len(set(counts)) > 1:
+            got["split"] = row["word"]
+        elif "settled" not in got and len(counts) > 1 and len(set(counts)) == 1:
+            got["settled"] = row["word"]
+    missing = sorted({"sung", "compound", "split", "settled"} - set(got))
+    if missing:
+        raise SystemExit(f"draw seed {CL.seed()}: the draw holds no {missing}")
+    return got
+
+
+DRAWN = _draw()
+SUNG = DRAWN["sung"]
+print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): {DRAWN}")
 
 
 def blueprint():
     return {"sections": [{"name": "verse", "bars": 2, "meter":
                           {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-            "lines": [{"text": "I hold your hand", "section": "verse", "bar": 1,
+            "lines": [{"text": SUNG, "section": "verse", "bar": 1,
                        "beat": 1, "duration": 4}]}
 
 
@@ -175,35 +231,51 @@ class HarnessProduction(unittest.TestCase):
         self.assertEqual(placements[0].duration, Fraction(7, 2))
 
     def test_text_accountability(self):
-        r = fit.read_line("I 我我我我 love you")
+        # The drawn line with a Han run set after its first word.
+        words = SUNG.split()
+        plain = fit.read_line(SUNG)
+        self.assertEqual(plain.tokens, tuple(words))
+        mixed = " ".join([words[0], "我我我我"] + words[1:])
+        r = fit.read_line(mixed)
         self.assertFalse(r.certain)
         self.assertEqual(r.refused[0].token, "我我我我")
         # Reader scheme v2: `widx` indexes `line_tokens` (`tokens`), where the
-        # Han run is no English token and is refused, not counted.
-        self.assertEqual([u.widx for u in r.units], [0, 1, 2])
-        self.assertEqual(r.tokens, ("I", "love", "you"))
-        # v1 (legacy replay) indexed the whitespace chunks instead.
-        legacy = fit.read_line("I 我我我我 love you", reader_scheme="v1")
-        self.assertEqual([u.widx for u in legacy.units], [0, 2, 3])
+        # Han run is no English token and is refused, not counted: the units
+        # and the tokens are the plain line's.
+        self.assertEqual([u.widx for u in r.units],
+                         [u.widx for u in plain.units])
+        self.assertEqual({u.widx for u in r.units}, set(range(len(words))))
+        self.assertEqual(r.tokens, tuple(words))
+        # v1 (legacy replay) indexed the whitespace chunks instead: every
+        # word after the run sits one further on.
+        legacy = fit.read_line(mixed, reader_scheme="v1")
+        self.assertEqual([u.widx for u in legacy.units],
+                         [w if w == 0 else w + 1
+                          for w in (u.widx for u in plain.units)])
         self.assertEqual(legacy.refused[0].token, "我我我我")
-        compound = fit.read_line("long-lost love")
+        # A hyphen-joined word is read as its parts.
+        spaced = fit.read_line(DRAWN["compound"].replace("-", " "))
+        compound = fit.read_line(DRAWN["compound"])
         self.assertTrue(compound.certain)
-        self.assertEqual(compound.count, 3)
+        self.assertEqual(compound.count, spaced.count)
+        self.assertEqual(compound.count, CL.syllables(DRAWN["compound"]))
         self.assertEqual(fit.read_line("maa maa,maa", phonology.get("fin")).count, 3)
         text = "rāmaḥ rāmaḥ"
         a, b = (fit.read_line(t, phonology.get("san")) for t in
                 (text, unicodedata.normalize("NFD", text)))
         self.assertEqual((a.count, a.certain, a.tokens), (b.count, b.certain, b.tokens))
         self.assertGreater(a.count, 0)
-        self.assertTrue(fit.read_line("I love you (qzxqzx)").certain)
-        self.assertFalse(fit.read_line("I love you (qzxqzx)", strip_parens=False).certain)
+        bracketed = f"{SUNG} ({CL.nonword('production-harness/bracketed')})"
+        self.assertTrue(fit.read_line(bracketed).certain)
+        self.assertFalse(fit.read_line(bracketed, strip_parens=False).certain)
 
     def test_ambiguous_reading_accountability(self):
-        r = fit.read_line("our fire")
+        r = fit.read_line(DRAWN["split"])
         self.assertFalse(r.certain)
         self.assertEqual({f.cause for f in r.refused}, {"UNRESOLVED_READING"})
-        self.assertEqual(fit.read_line("wind").count, 1)
-        self.assertTrue(fit.read_line("wind").certain)
+        settled = fit.read_line(DRAWN["settled"])
+        self.assertEqual(settled.count, _counts(DRAWN["settled"])[0])
+        self.assertTrue(settled.certain)
 
     def test_sanskrit_line_mora_mapping(self):
         r = fit.read_line("yam ayuṅkta", phonology.get("san"))
@@ -244,7 +316,7 @@ class HarnessProduction(unittest.TestCase):
         self.assertNotIn("INSPECTION ONLY", p["writer_brief"])
         self.assertFalse(hasattr(plan, "execution_limits"))
         self.assertFalse(hasattr(plan, "draft_execution_bound"))
-        filled = plan.fill_plan(p, ["I hold your hand"] * 144)
+        filled = plan.fill_plan(p, [SUNG] * 144)
         self.assertEqual(len(filled["lines"]), 144)
 
     def test_explicit_briefs_are_reproducible_and_satisfied(self):

@@ -28,6 +28,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 const { start } = require('./_pages_server.js');
+const { cutLines } = require('./_drawn_cut_lines');
 
 const ROOT = path.resolve(__dirname, '..');
 const DATA = path.join(ROOT, 'library', 'data');
@@ -1776,6 +1777,10 @@ const idbOp = (page, op, key, value) =>
       }),
     [op, key, value]
   );
+// The saved choices' lines, every word drawn (scripts/_drawn_cut_lines.js names
+// each shape): LONE is `U--h, N`, SPLIT is `j:--k l m`, OH is `Up--up, up c d`,
+// OHS says `up` once more, and PLAIN is a drawn five-word line.
+const CUT = cutLines('library-page/cut-lines');
 const savedChoice = (line, token, word) => ({
   line,
   token,
@@ -1805,9 +1810,9 @@ SECTIONS.declarations = async function ({ page, base, tag, log }) {
   await idb('put', key, {
     declarations: {
       pronunciations: [
-        savedChoice('U--h, Lawdy', 2, 'Lawdy'),
-        savedChoice('ways:--and the road', 2, '--and'),
-        savedChoice('Oh--oh, oh my love', 2, 'oh'),
+        savedChoice(CUT.LONE, 2, CUT.lone),
+        savedChoice(CUT.SPLIT, 2, `--${CUT.right}`),
+        savedChoice(CUT.OH, 2, CUT.up),
       ],
     },
   });
@@ -1821,18 +1826,18 @@ SECTIONS.declarations = async function ({ page, base, tag, log }) {
     page.evaluate((s) => document.querySelector(s)?.innerText || '', `#surface-library ${sel}`);
   check(
     `${tag} declarations: the renumbering is said`,
-    /“Lawdy” token 2 → 3/.test(await text('[data-cut="renumbered"]')),
+    (await text('[data-cut="renumbered"]')).includes(`“${CUT.lone}” token 2 → 3`),
     await text('[data-cut="renumbered"]')
   );
   check(
     `${tag} declarations: the uncovered choice needs a decision`,
-    /--and/.test(await text('[data-cut="undecided"]')),
+    (await text('[data-cut="undecided"]')).includes(`--${CUT.right}`),
     await text('[data-cut="undecided"]')
   );
   check(
     `${tag} declarations: a number naming different words under the two cuts is set aside naming both`,
-    /“oh” at characters 9–10 under the earlier word cut and “oh” at characters 5–6 under the current one/.test(
-      await text('[data-cut="undecided"]')
+    (await text('[data-cut="undecided"]')).includes(
+      `“${CUT.up}” at ${CUT.ohEarlier} under the earlier word cut and “${CUT.up}” at ${CUT.ohCurrent} under the current one`
     ),
     await text('[data-cut="undecided"]')
   );
@@ -1863,7 +1868,10 @@ SECTIONS.declarations = async function ({ page, base, tag, log }) {
   const body = log.find((l) => l.startsWith('BODY ')) || '';
   check(
     `${tag} declarations: the rebound choice is sent on its new number, the removed one never`,
-    /"token":3/.test(body) && !/--and/.test(body) && !/"token":2/.test(body) && !/"oh"/.test(body),
+    /"token":3/.test(body) &&
+      !body.includes(`--${CUT.right}`) &&
+      !/"token":2/.test(body) &&
+      !body.includes(`"word":${JSON.stringify(CUT.up)}`),
     body
   );
   const after = (await idb('list', key))[key] || {};
@@ -1943,9 +1951,9 @@ SECTIONS.retained = async function ({ page, base, tag }) {
   if (!check(`${tag} retained: current inspector mounted`, !!(await inspectorOpen(page)))) return;
   const key = `interpretation:${EPI_A}:`;
   const rows = [
-    savedChoice('U--h, Lawdy', 3, 'Lawdy'), // a match only under the current cut
-    savedChoice('the night is long above', 5, 'above'), // same characters under both
-    savedChoice('Oh--oh, oh, oh my love', 3, 'oh'), // different characters under each
+    savedChoice(CUT.LONE, 3, CUT.lone), // a match only under the current cut
+    savedChoice(CUT.PLAIN, 5, CUT.last), // same characters under both
+    savedChoice(CUT.OHS, 3, CUT.up), // different characters under each
   ];
   // The current page saves an interpretation (marked), and holds these rows
   // as a record it wrote under the current cut.
@@ -2009,8 +2017,8 @@ SECTIONS.retained = async function ({ page, base, tag }) {
   const undecided = await text('[data-cut="undecided"]');
   check(
     `${tag} retained: the number that names different words is set aside, naming both`,
-    /“oh” at characters 13–14 under the earlier word cut and “oh” at characters 9–10 under the current one/.test(
-      undecided
+    undecided.includes(
+      `“${CUT.up}” at ${CUT.ohsEarlier} under the earlier word cut and “${CUT.up}” at ${CUT.ohsCurrent} under the current one`
     ),
     undecided
   );
@@ -2025,8 +2033,8 @@ SECTIONS.retained = async function ({ page, base, tag }) {
     after.token_cut === 'v2' &&
       JSON.stringify(after.declarations?.pronunciations?.map((r) => [r.word, r.token])) ===
         JSON.stringify([
-          ['Lawdy', 3],
-          ['above', 5],
+          [CUT.lone, 3],
+          [CUT.last, 5],
         ]) &&
       after.undecided?.length === 1,
     JSON.stringify(after).slice(0, 400)

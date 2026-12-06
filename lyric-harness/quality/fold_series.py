@@ -2,14 +2,24 @@
 M-170 time audit's item 3, as an instrument rather than a scratch script
 (standing rule 3: a measurement used twice is a defect report).
 
-Recipe (test_verbs §44's own): `plan --seed=SEED` declares N lines; the
-draft is N filler lines `we carry the morning to the <word>`, every one
-of them flagged under the plan-derived mandate; the command is
+Recipe: `plan --seed=SEED` declares N lines; the draft is N sung lines
+drawn by seed from the song collection, one per file; the command is
 `finish DRAFT --seed=SEED --propose=defer:STATE` — the live path, the
 blueprint and subdivision the plan's own. Each fold fills
-`pending.answer` with a plausible one-liner from a pool, re-runs the
-IDENTICAL command in a fresh process, and prints the wall time beside
+`pending.answer` with a sung line from a pool drawn the same way (from
+the lines the shipped answer parser reads back as themselves), re-runs
+the IDENTICAL command in a fresh process, and prints the wall time beside
 the load-independent quantity: the grading calls the run reports.
+
+THE LINES ARE DRAWN, NOT TYPED (2026-12-02). The draft and the answer pool
+were typed: N filler lines from one typed template over a bank of end words
+(test_verbs §44's recipe) and eight typed one-liners. Under the
+owner's ruling of 1 Dec 2026 (no typed lines) both are drawn by
+`quality/corpus_lines.py`, keyed by `LYRIC_DRAW_SEED` (printed on the CMD
+line), which is a different seed from the plan's `--seed`. Drawn lines are
+not chosen to be flagged: what the plan's mandate makes of them is what the
+series times. Series measured before this date used the typed draft and are
+not comparable draft for draft.
 
 Usage:  python3 quality/fold_series.py TAG [--seed=16] [--folds=6]
                 [extra finish args...]      e.g.  a1 --attempts=1
@@ -26,16 +36,38 @@ import tempfile
 import time
 
 HARN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BANK = ("stone rain door light road name glass train hill salt wire bell "
-        "coat dust song tide map north paper").split()
-POOL = ["and set it gently down beside the road",
-        "then leave it on the step and close the gate",
-        "a lantern hangs above the kitchen door",
-        "the kettle ticks, the window holds the frost",
-        "she folds the letter twice and says my name",
-        "the last bus idles, someone waves it on",
-        "and nobody has said the thing out loud",
-        "the river takes the light and gives it back"]
+if HARN not in sys.path:
+    sys.path.insert(0, HARN)
+
+from quality import corpus_lines  # noqa: E402
+from quality.propose import parse_line  # noqa: E402
+
+#: How many answers the pool holds; a fold answers line L with
+#: `pool[(fold + L) % ANSWERS]`.
+ANSWERS = 8
+
+
+def filler(n, seed_value=None):
+    """-> n sung lines drawn by seed, one per file while files last: the
+    draft."""
+    return corpus_lines.lines(n, "fold_series/filler", seed_value=seed_value)
+
+
+def reads_back(line):
+    """True when the shipped answer parser (`quality.propose.parse_line`)
+    reads `line` back as itself. It refuses, on purpose, a line wrapped in
+    quotation marks, and a refused answer stops the run, so an answer is
+    drawn only from lines it reads back. Found 2026-12-02: draw seed 2 drew
+    such a line and the density fixture stopped refused at its second
+    call."""
+    return parse_line(line) == line
+
+
+def answer_pool(seed_value=None):
+    """-> the `ANSWERS` sung lines a fold answers with, drawn by seed from
+    the lines `reads_back` keeps."""
+    return corpus_lines.lines(ANSWERS, "fold_series/answers", where=reads_back,
+                              seed_value=seed_value)
 
 
 def declared_lines(seed, extra=()):
@@ -52,7 +84,10 @@ def declared_lines(seed, extra=()):
 
 def answer_pending(pending, fold, answer_for_line=None):
     """Render every current deferred question; unknown kinds refuse explicitly."""
-    choose = answer_for_line or (lambda line: POOL[(fold + line) % len(POOL)])
+    if answer_for_line is None:
+        pool = answer_pool()
+        answer_for_line = lambda line: pool[(fold + line) % len(pool)]  # noqa: E731
+    choose = answer_for_line
     kind, record = pending['kind'], pending['record']
     if kind == 'propose':
         return choose(record['line'])
@@ -84,12 +119,12 @@ def main(argv):
     state = os.path.join(d, f"state{seed}_{tag}.json")
     if os.path.exists(state) or os.path.exists(draft):
         sys.exit("REFUSED — draft/state already exists; use a new tag to preserve evidence")
-    with open(draft, "w") as f:
-        f.write("".join(f"we carry the morning to the {BANK[i % len(BANK)]}\n"
-                        for i in range(n)))
+    with open(draft, "w", encoding="utf-8") as f:
+        f.write("".join(f"{line}\n" for line in filler(n)))
     cmd = [sys.executable, "lyric_harness.py", "finish", draft, f"--seed={seed}",
            f"--propose=defer:{state}"] + extra
-    print(f"CMD: {' '.join(cmd)}   ({n} lines; dir {d})", flush=True)
+    print(f"CMD: {' '.join(cmd)}   ({n} lines drawn by seed "
+          f"{corpus_lines.seed()}; dir {d})", flush=True)
     for fold in range(folds + 1):
         on_record = 0
         if os.path.exists(state):

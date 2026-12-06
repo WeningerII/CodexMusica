@@ -260,10 +260,13 @@ class WithinItemFeatures(QualityFeatures):
 
 
 if __name__ == "__main__":
-    wf = WithinItemFeatures()
-    demo = ["That time of year thou mayst in me behold",
-            "When yellow leaves, or none, or few, do hang",
-            "Upon those boughs which shake against the cold",
-            "Bare ruined choirs, where late the sweet birds sang"]
-    for k, v in wf.extract(demo, "ABAB").items():
+    # A draft is read from FILE, one line per line. Until 2026-12-01 this
+    # block ran four typed lines; the owner ruled that no typed writing
+    # belongs in the engine, so the lines come from the file named.
+    if len(sys.argv) < 2:
+        sys.exit("usage: python3 quality/within_item.py FILE [SCHEME]")
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    scheme = sys.argv[2] if len(sys.argv) > 2 else None
+    for k, v in WithinItemFeatures().extract(lines, scheme).items():
         print(f"  {k:32s} {v:+.4f}")

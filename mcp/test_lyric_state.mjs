@@ -10,6 +10,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { RUNS, BRIEFS, LYRIC_TOOL_SCHEMAS, _workerInternals } from './lyric_tools.js';
 import { RunStore, newRunId } from './run_store.js';
+import { sungLines } from './corpus_lines.mjs';
+import { chooseRhymeAnswers } from './rhyme_answer_fixture.mjs';
 import { withExecutionContext } from './execution_context.js';
 import {
   encodeState,
@@ -18,6 +20,14 @@ import {
   STATE_DECODED_BYTES,
   RECOVERY_RESULT_BYTES,
 } from './state_codec.js';
+
+// Every line sent as song text is drawn by seed from the song collection (the
+// owner's rule, 1 Dec 2026: no typed writing in tests). The offline checks
+// below only carry a two-line draft (TWO) and a changed copy (CHANGED); the
+// harness check's lines come from rhyme_answer_fixture.mjs.
+const OFF = sungLines({ n: 3, tag: 'lyric-state/offline', words: '1-4', plain: true });
+const TWO = [OFF[0], OFF[1]];
+const CHANGED = [OFF[0], OFF[2]];
 
 const peers = [];
 async function connect(name) {
@@ -48,7 +58,7 @@ try {
     run_id: idA,
     seed: 91357,
     status: 'suspended',
-    draft: ['Cat', 'Dog'],
+    draft: TWO,
     state: encodeState({}),
     decl: { seed: 91357, title: 'CLIENT_A_PRIVATE_TITLE' },
   });
@@ -101,8 +111,8 @@ try {
   const noGrid = await b.callTool({
     name: 'lyric_verify',
     arguments: {
-      before: ['Cat', 'Dog'],
-      after: ['Cat', 'Log'],
+      before: TWO,
+      after: CHANGED,
       scheme: 'AA',
       blueprint: '{}',
     },
@@ -112,8 +122,8 @@ try {
   const malformedGrid = await b.callTool({
     name: 'lyric_verify',
     arguments: {
-      before: ['Cat', 'Dog'],
-      after: ['Cat', 'Log'],
+      before: TWO,
+      after: CHANGED,
       scheme: 'AA',
       blueprint: 'not JSON',
       subdivision: 4,
@@ -124,8 +134,8 @@ try {
   const uncertainId = newRunId();
   const uncertainCheckpoint = encodeState({
     version: 1,
-    input_draft: ['Cat', 'Dog'],
-    accepted_lines: ['Cat', 'Dog'],
+    input_draft: TWO,
+    accepted_lines: TWO,
     answered: { propose: [], propose_group: [] },
     uncertain_proposal: true,
   });
@@ -134,7 +144,7 @@ try {
     status: 'uncertain_proposal',
     checkpoint: uncertainCheckpoint,
     decl: { seed: 91357, writer: 'kitchen' },
-    draft: ['Cat', 'Dog'],
+    draft: TWO,
   });
   const unknownResume = await a.callTool({
     name: 'lyric_revise',
@@ -151,9 +161,9 @@ try {
   assert.match(message(legacy), /CONTINUATION_MIGRATION_REQUIRED/);
   const recoveryJournal = {
     version: 1,
-    input_draft: ['Original line'],
-    accepted_lines: ['Accepted love line'],
-    answered: { propose: [{ answer: 'Accepted love line' }], propose_group: [] },
+    input_draft: [OFF[0]],
+    accepted_lines: [OFF[2]],
+    answered: { propose: [{ answer: OFF[2] }], propose_group: [] },
     pending: { kind: 'propose', line: 1 },
   };
   const recoveryWire = JSON.stringify({
@@ -257,7 +267,7 @@ try {
         version: 1,
         status: 'journal_capacity',
         new_run_required: true,
-        accepted_lines: ['I love you'],
+        accepted_lines: [OFF[1]],
       }),
     },
   });
@@ -266,7 +276,7 @@ try {
     name: 'lyric_revise',
     arguments: {
       scheme: 'AA',
-      draft: ['I hold your hand', 'I love you'],
+      draft: TWO,
       subdivision: 4,
       blueprint: JSON.stringify({ notes: 'x'.repeat(33 * 1024) }),
     },
@@ -274,7 +284,7 @@ try {
   assert.match(message(hugeDeclaration), /DECLARATION_CAPACITY.*no writer was started/);
   const independentState = encodeState({
     version: 1,
-    input_draft: ['I hold your hand', 'I love you'],
+    input_draft: TWO,
     connector_declarations: {
       scheme: 'AA',
       writer: 'interview',
@@ -296,7 +306,7 @@ try {
     name: 'lyric_revise',
     arguments: {
       state: independentState,
-      draft: ['I hold your hand', 'Changed original input'],
+      draft: CHANGED,
     },
   });
   assert.match(message(movedReplay), /state resume requires its original replay_draft/);
@@ -331,31 +341,18 @@ try {
   // Opt-in staged-data integration: real CLI, worker, proposer adapter and
   // registered MCP tool, with only the external model replaced by localhost.
   if (process.argv.includes('--harness')) {
-    // 2026-10-01: the fixture was ['Cat', 'Dog'] under 'AA'/'type:rime
-    // riche', and BOTH lines were briefed only because a one-word line broke
-    // the prominence band [2, 7] — which the owner deleted that day
-    // (CLAUDE.md, "AND THE PROMINENCE BAND IS DELETED TOO"). With no band
-    // only the violated pair's later line is briefed, so the run made one
-    // provider request, not two. Two independent pairs (AABB) under perfect
-    // rhyme give two briefed lines again: L2's answer ends on an offered
-    // (not modal) rhyme of 'Cat' and is accepted; L4's ends on 'door', which
-    // does not rhyme with 'Sun', so it is rejected and L4 stays open — the
-    // run still stops at exit 3 with a line open, and is parked, as before.
-    // superseded: input ['Cat', 'Dog'], scheme 'AA', relation 'type:rime
-    // riche', both answers (ending 'oak' / 'door') accepted for the band.
-    const input = ['Cat', 'Dog', 'Sun', 'Tree'];
-    // REPINNED 2026-11-23: ~~'I watched the window like a diplomat'~~ — the
-    // same-spelled-ending ban now cuts a word's spelling at the vowel its
-    // rhyme starts on, a lighter last syllable included (bug hunt 2026-11-21,
-    // finding 17), so 'cat' / 'diplomat' is one spelled ending and L2's
-    // answer was refused. 'matte' rhymes with 'Cat' and spells the ending its
-    // own way (measured: accepted). The word is fixed, not drawn (review of
-    // this change, 2026-11-27): the line is a whole scripted answer, and this
-    // test reads what the tool does with it, not the ban.
-    const proposals = [
-      'I watched the window dry from gloss to matte',
-      'The copper kettle cooled beside the door',
-    ];
+    // Two independent pairs (AABB) under perfect rhyme give two briefed
+    // lines (2026-10-01: before the owner deleted the prominence band, a
+    // one-word line was briefed for the band alone). The writer's answer for
+    // L2 rhymes with L1 and is accepted; its answer for L4 does not rhyme
+    // with L3, so it is rejected and L4 stays open: the run stops at exit 3
+    // with a line open, and is parked. DRAWN (the owner's rule, 1 Dec 2026),
+    // ~~typed lines and answers~~: rhyme_answer_fixture.mjs draws them and
+    // checks both outcomes on the real engine first.
+    const { input, proposals, draw, passedOver } = await chooseRhymeAnswers({
+      tag: 'lyric-state/kitchen',
+    });
+    console.log(`lyric state draw: ${draw}, passed over [${passedOver.join('; ')}]`);
     const accepted = [input[0], proposals[0], input[2], input[3]];
     let calls = 0,
       abortOnRequest;

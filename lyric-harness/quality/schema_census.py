@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import relations as R                          # noqa: E402
+from quality import schema_witnesses as SW                  # noqa: E402
 from quality import rhyme_types as RT                       # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
 import lyric_harness as lh                                  # noqa: E402
@@ -106,7 +107,7 @@ FIXTURE_ONLY = {
 #: is not "nobody registered a witness" (`MISSING.md` M-313, 2026-09-25).
 #: A blocker names the coordinate that is missing; the verdicts beside it are
 #: never written here — `census()` measures them from the rows in
-#: `relations.CONTEXT_CONTROLS` on every run (doctrine 48), and a row that
+#: `schema_witnesses.CONTEXT_CONTROLS` on every run (doctrine 48), and a row that
 #: starts answering `[True, False]` leaves this table's text unused.
 SEMANTIC_BLOCKERS = {
     # -- REPETITION FIGURES AND NON-ENGLISH PAIR RHYMES (M-313) -------------
@@ -308,8 +309,8 @@ def census():
     findings = []
     for name, sch in sorted(R.REGISTRY.items()):
         found = None
-        if name in R.WITNESS_FINDINGS:
-            ref, rows = R.WITNESS_FINDINGS[name]
+        if name in SW.WITNESS_FINDINGS:
+            ref, rows = SW.WITNESS_FINDINGS[name]
             got = [_verdict(ls, sl, sec) for ls, sl, sec, _ in rows]
             want = [exp for *_, exp in rows]
             found = {"ref": ref, "verdicts": [v for v, _ in got],
@@ -325,8 +326,8 @@ def census():
         if not R.figure_pair_representable(sch) and name not in R.FULL_SHAPES:
             semantic[name] = {"status": "unsupported_shape",
                               "blocker": "member bindings/template not implemented"}
-        elif name in R.CENSUS_EXHIBITS:
-            controls = [_verdict(*row)[0] for row in R.CENSUS_EXHIBITS[name]]
+        elif name in SW.CENSUS_EXHIBITS:
+            controls = [_verdict(*row)[0] for row in SW.CENSUS_EXHIBITS[name]]
             ok = controls == [True, False]
             semantic[name] = {"status": "witness_and_contrast" if ok
                               else "unvalidated", "verdicts": controls,
@@ -336,10 +337,10 @@ def census():
                               "blocker": None if ok else
                               "declared census controls do not both produce "
                               "definite expected verdicts"}
-        elif name in R.DRAWABLE_EXHIBITS and R.pair_scope_representable(
+        elif name in SW.DRAWABLE_EXHIBITS and R.pair_scope_representable(
                 R.declared_pair_schema(sch)):
             controls = []
-            for a,b,sa,sb in R.DRAWABLE_EXHIBITS[name]:
+            for a,b,sa,sb in SW.DRAWABLE_EXHIBITS[name]:
                 got = verifier.grade([a,b], mandate([[sa,sb]], n_lines=2,
                                       default_relation="schema:"+name))
                 controls.append(None if got["refusals"] else not got["violations"])
@@ -348,11 +349,11 @@ def census():
                               "evidence": "DRAWABLE_EXHIBITS through declared mandate slots and Reviser.grade",
                               "blocker": None if controls == [True,False] else
                               "declared controls do not both produce definite expected verdicts"}
-        elif name in R.CONTEXT_CONTROLS and R.pair_scope_representable(sch):
-            # ONE draft, both groups in ONE mandate (`relations.CONTEXT_CONTROLS`
+        elif name in SW.CONTEXT_CONTROLS and R.pair_scope_representable(sch):
+            # ONE draft, both groups in ONE mandate (`schema_witnesses.CONTEXT_CONTROLS`
             # says why these rows cannot be two-line drawable pairs); each
             # group's own verdict is read, a refusal naming it being None.
-            lines, w, c = R.CONTEXT_CONTROLS[name]
+            lines, w, c = SW.CONTEXT_CONTROLS[name]
             m = mandate([list(w), list(c)], n_lines=len(lines),
                         default_relation="schema:"+name)
             got = verifier.grade(list(lines), m)
@@ -445,7 +446,7 @@ def main():
              if f["verdicts"] != f["expected"] or not f["verdicts"]]
     if wrong:
         print(f"  grader findings, re-graded this run ({len(wrong)}; "
-              "`relations.WITNESS_FINDINGS`):")
+              "`schema_witnesses.WITNESS_FINDINGS`):")
         for n, f in wrong:
             print(f"    {n} [{f['ref']}]: graded {f['verdicts']}, "
                   f"expected {f['expected']}"

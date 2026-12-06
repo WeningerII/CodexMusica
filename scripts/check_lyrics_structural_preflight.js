@@ -6,7 +6,46 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
+const { dictionaryReadings } = require('../mcp/corpus_lines.mjs');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const ROOT = path.join(__dirname, '..');
+
+// THE LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): bare four-word lines from the song collection (scripts/_drawn_lines.js).
+// The chorus's first line and one more line open on the same two words, so a
+// reading can name the second word in either, and the dictionary reads that
+// word. No line holds another, so each `replace` below changes the one line it
+// names. Four words to a line is what the return comparison's token distance
+// counts.
+const DRAW = drawnLines({ n: 6000, tag: 'lyrics-structural/lines', words: '4-4', bare: true });
+const LINES = (() => {
+  const opening = (line) => wordsOf(line).slice(0, 2).join(' ');
+  // One read of the dictionary, for the second word of every drawn line.
+  const second = (line) => wordsOf(line)[1].toLowerCase();
+  const readings = dictionaryReadings([...new Set(DRAW.lines.map(second))]);
+  const first = new Map();
+  for (const line of DRAW.lines) {
+    const earlier = first.get(opening(line));
+    if (earlier === undefined) {
+      first.set(opening(line), line);
+      continue;
+    }
+    const word = wordsOf(earlier)[1];
+    const [phones] = readings.get(second(earlier)) ?? [];
+    if (!phones) continue;
+    const taken = [earlier, line];
+    for (const other of DRAW.lines) {
+      if (taken.length === 8) break;
+      if (!taken.some((held) => held.includes(other) || other.includes(held))) taken.push(other);
+    }
+    assert.equal(taken.length, 8, `eight drawn lines (corpus draw seed ${DRAW.seed})`);
+    const [chorus1, sameOpening, chorus2, verse1, verse2, extra1, extra2, third] = taken;
+    return { chorus1, chorus2, verse1, verse2, extra1, extra2, third, sameOpening, word, phones };
+  }
+  return assert.fail(
+    `no two drawn lines open on the same two words, the second one the dictionary reads (corpus draw seed ${DRAW.seed})`
+  );
+})();
 
 async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js')) {
   const source = fs.readFileSync(sourcePath, 'utf8');
@@ -89,8 +128,8 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
     });
     return { c, run, draft, calls, toasts, app, focused };
   }
-  const song =
-    '[CHORUS]\nI lead you home\nWe watch the rain\n\n[VERSE]\nThe road bends east\nA lantern lights the lane\n\n[CHORUS]\nI lead you home\nWe watch the rain';
+  const chorus = `[CHORUS]\n${LINES.chorus1}\n${LINES.chorus2}`;
+  const song = `${chorus}\n\n[VERSE]\n${LINES.verse1}\n${LINES.verse2}\n\n${chorus}`;
   const decl = '[SETUP — rhyme groups — 2,4,6]\n[SETUP — returns — 1,5;2,6]\n';
   const full = decl + song;
   // Failing-before behavior, independent of the new return-value API.
@@ -159,8 +198,8 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
     ok(padded.draft.value.includes(`${padding}[SETUP — title — Test]${padding}`));
     for (const op of ["LY_ACTIONS['ly-sec-remove']('0')", "LY_ACTIONS['ly-sec-dup']('0')"]) {
       const duplicate = context(
-        '[SETUP — title — Test]\n[VERSE]\nHello\n' +
-          `${padding}[SETUP — title — Test]${padding}\n[CHORUS]\nWorld`
+        `[SETUP — title — Test]\n[VERSE]\n${LINES.verse1}\n` +
+          `${padding}[SETUP — title — Test]${padding}\n[CHORUS]\n${LINES.chorus1}`
       );
       refusal(duplicate, op, 'title: Test');
     }
@@ -290,7 +329,7 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
   eq(importedRefusal.app.lyricMeta, importedMeta);
 
   // Unreferenced clone/delete must work, not just the refusal controls.
-  const extra = '\n\n[VERSE]\nClouds gather above the hill\nThe gate stands open';
+  const extra = `\n\n[VERSE]\n${LINES.extra1}\n${LINES.extra2}`;
   for (const action of ['ly-sec-dup', 'ly-sec-remove']) {
     const h = context(full + extra);
     eq(h.run(`LY_ACTIONS['${action}']('3').applied`), true);
@@ -303,9 +342,10 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
     eq(h.toasts.length, 1);
     eq(h.toasts[0].tone, 'success');
   }
-  const read =
-    '[SETUP — reading — token 2 "lead" in "I lead you home" — L IY1 D — declared — source: fixture — numbering v2 — cut v2]';
-  const hook = '[SETUP — hook — "I lead you home"]';
+  const readOf = (line) =>
+    `[SETUP — reading — token 2 "${LINES.word}" in "${line}" — ${LINES.phones} — declared — source: fixture — numbering v2 — cut v2]`;
+  const read = readOf(LINES.chorus1);
+  const hook = `[SETUP — hook — "${LINES.chorus1}"]`;
   const readings = context(read + '\n' + hook + '\n' + song);
   const beforeRead = readings.run('lyDeclarationsOf(LY.model)');
   eq(readings.run('lyEditSections(({blocks}) => { blocks.push(blocks.shift()); }, "Moved.")'), {
@@ -325,10 +365,9 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
     [hook, 'hook line'],
     [read, 'reading'],
   ]) {
-    const targetSong = song.replace(
-      /I lead you home\nWe watch the rain$/,
-      'Clouds gather above the hill\nThe gate stands open'
-    );
+    // The last chorus's two lines, replaced by two other lines.
+    const targetSong =
+      song.slice(0, song.lastIndexOf(LINES.chorus1)) + `${LINES.extra1}\n${LINES.extra2}`;
     const h = context(binding + '\n' + targetSong);
     const metadata = JSON.parse(JSON.stringify(h.app.lyricMeta));
     const historyIndex = h.app.historyIndex;
@@ -348,9 +387,7 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
   ok(typeof melodyText === 'string', 'actual melody form did not produce a valid fixture');
   refusal(context(melodyText), "LY_ACTIONS['ly-sec-move']('0:1')", 'melody');
   const unique = context(
-    read.replace('I lead you home', 'I lead the chorus') +
-      '\n' +
-      song.replace('The road bends east', 'I lead the chorus')
+    readOf(LINES.sameOpening) + '\n' + song.replace(LINES.verse1, LINES.sameOpening)
   );
   eq(
     unique.run('lyEditSections(({blocks}) => { blocks.push(blocks.splice(1,1)[0]); }, "Moved.")'),
@@ -360,7 +397,7 @@ async function checkStructural(sourcePath = path.join(ROOT, 'src/pages/lyrics.js
     }
   );
   eq(unique.run('lyDeclarationsOf(LY.model).pronunciations.map(r => [r.line,r.token])'), [
-    ['I lead the chorus', 2],
+    [LINES.sameOpening, 2],
   ]);
 
   // Force a refusal at the seam: each caller must propagate it and must not
@@ -493,8 +530,8 @@ import json, sys
 sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'lyric-harness'))})
 from quality.grid import compare_returns
 from quality.schemes import parse_returns
-a = ['I lead you home', 'We watch the rain', 'We wait until dawn']
-b = ['I lead you home', 'We watch the rain']
+b = json.loads(sys.argv[1])
+a = b + [sys.argv[2]]
 out = []
 for first, again in [(a,b), (b,a)]:
     r = compare_returns(first, again, stub_test=lambda line: False)
@@ -503,6 +540,8 @@ for first, again in [(a,b), (b,a)]:
 assert [r.pairs() for r in parse_returns('5,3;6,4', n_lines=6)] == [[(3,5)],[(4,6)]]
 print(json.dumps(out))
 `,
+        JSON.stringify([LINES.chorus1, LINES.chorus2]),
+        LINES.third,
       ],
       { encoding: 'utf8' }
     )
@@ -532,11 +571,11 @@ print(json.dumps(out))
   // Oracle IDs are declared here, not recovered from production parsing or
   // its remapping helper. A1 and A2 deliberately have identical words.
   const sectionRows = [
-    ['[CHORUS]', 'I lead you home', 'We watch the rain'],
-    ['[VERSE]', 'The road bends east', 'A lantern lights the lane'],
-    ['[CHORUS]', 'I lead you home', 'We watch the rain'],
+    ['[CHORUS]', LINES.chorus1, LINES.chorus2],
+    ['[VERSE]', LINES.verse1, LINES.verse2],
+    ['[CHORUS]', LINES.chorus1, LINES.chorus2],
     ['[INTRO]'],
-    ['[VERSE]', 'Clouds gather above the hill', 'The gate stands open'],
+    ['[VERSE]', LINES.extra1, LINES.extra2],
   ];
   const occurrenceIds = [[1, 2], [3, 4], [5, 6], [], [7, 8]];
   const groupMembers = [
@@ -657,9 +696,18 @@ print(json.dumps(out))
   eq(totals, { cases: 930, applied: 468, refused: 462 });
   return checks;
 }
-module.exports = checkStructural;
+// A failure prints the draw it ran on, so the same lines can be drawn again.
+async function checkStructuralDrawn(...args) {
+  try {
+    return await checkStructural(...args);
+  } catch (e) {
+    console.error(`STRUCTURAL PREFLIGHT draw seed=${DRAW.seed} tag=lyrics-structural/lines`);
+    throw e;
+  }
+}
+module.exports = checkStructuralDrawn;
 if (require.main === module)
-  checkStructural(process.argv[2])
+  checkStructuralDrawn(process.argv[2])
     .then((n) =>
       console.log(`STRUCTURAL PREFLIGHT: ${n} assertions passed (VM, no browser/storage claim)`)
     )
