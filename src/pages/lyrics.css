@@ -1544,20 +1544,20 @@
   padding: 12px 16px;
   gap: 12px;
 }
-/* A phone keeps the song's head to one row: the title, the review state and
-   Song actions. Review is on Lyrics' own bar, and the workspace is the one
-   Your recipe names. */
+/* A phone keeps the song's head to one row: the title, the review state,
+   Review and Song actions. The workspace is the one Your recipe names. */
 #surface-lyrics .ly-page[data-size='narrow'] .ly-head {
-  flex-wrap: nowrap;
   align-items: center;
 }
 #surface-lyrics .ly-page[data-size='narrow'] .ly-head-main {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
+#surface-lyrics .ly-page[data-size='narrow'] .ly-head-note {
+  flex: 1 1 100%;
+}
 #surface-lyrics .ly-page[data-size='narrow'] .ly-badge-wrap[data-state='blank'],
-#surface-lyrics .ly-page[data-size='narrow'] .ly-workspace,
-#surface-lyrics .ly-page[data-size='narrow'] .ly-head-actions > [data-ui='ly-tab'] {
+#surface-lyrics .ly-page[data-size='narrow'] .ly-workspace {
   display: none;
 }
 #surface-lyrics .ly-page[data-size='narrow'] .ly-title {
@@ -1586,7 +1586,12 @@
   min-width: 44px;
   padding: 8px;
 }
-/* Song actions is its … alone; the words stay its name. */
+/* Review and Song actions are their icons alone; the words stay their names. */
+#surface-lyrics .ly-page[data-size='narrow'] .ly-head-actions > .cm-btn {
+  min-width: 44px;
+  padding: 8px;
+}
+#surface-lyrics .ly-page[data-size='narrow'] .ly-head-actions > .cm-btn > span,
 #surface-lyrics .ly-page[data-size='narrow'] .ly-head-actions .ly-menu-wrap > .cm-btn > span,
 #surface-lyrics
   .ly-page[data-size='narrow']
