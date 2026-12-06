@@ -44,11 +44,28 @@ import subprocess
 import sys
 import tempfile
 
-DRAFT = ["My kettle whistles by the qzzxv", "Your fingers brush my heavy coat 4"]
+# THE DRAFT IS DRAWN, NOT TYPED (the owner's rule of 2026-12-01: no typed
+# writing in tests). Line 1 is a sung line whose last word is replaced by an
+# unreadable word (the loop must suspend on it); line 2 is a sung line with a
+# numeral after it (a resume read under `v2`, which refuses the numeral, is
+# visible in the output); the answer is a sung line whose end assonates with
+# line 2's, so the answered question is a legitimate fix under
+# `class:ASSONANCE`. The seed and tags are recorded in the fixture; the
+# lines are the pre-batch record, kept verbatim like the rest of it.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import corpus_lines as CL  # noqa: E402
+
+_WHERE = CL.filter_from(words="5-9", letters=True, is_readable=True)
+_FIRST = CL.draw(1, "reader_v1_defer_states/first", where=_WHERE)[0]["line"]
+_PAIR = CL.draw_pairs(1, "reader_v1_defer_states/pair", relation="assonance",
+                      where=_WHERE)[0]
+_HEAD = _FIRST.rsplit(None, 1)[0]
+DRAFT = [_HEAD + " " + CL.nonword("reader_v1_defer_states/nonword"),
+         _PAIR[0].rstrip(" .,;:!?'\"-") + " 4"]
 VERB = ["revise", "<WORK>/draft.txt", "--groups=1,2", "--relation=class:ASSONANCE",
         "--max-rounds=1", "--attempts=1", "--backtrack=0", "--propose=defer:<WORK>/state.json"]
 WORK = "<WORK>"
-ANSWER = "My kettle whistles by the stove"
+ANSWER = _PAIR[1]
 
 
 def _run(harness, work, deadline=None):
@@ -113,7 +130,11 @@ def main(harness, out):
                         key + "_written": resumed})
         records.append(rec)
     with open(out, "w", encoding="utf-8") as fh:
-        json.dump({"captured_at": "fce4bf0f (pre-batch origin/main)", "draft": DRAFT,
+        json.dump({"captured_at": "fce4bf0f (pre-batch origin/main)",
+                   "drawn_with": {"seed": CL.seed(), "tags": [
+                       "reader_v1_defer_states/first", "reader_v1_defer_states/pair",
+                       "reader_v1_defer_states/nonword"]},
+                   "draft": DRAFT, "answer": ANSWER,
                    "verb": VERB, "states": records}, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
 
