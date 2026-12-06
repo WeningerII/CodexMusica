@@ -860,22 +860,29 @@ def test_the_two_qualification_tables_cannot_drift_apart():
     path = os.path.join(root, ".github", "workflows",
                         "production-qualification.yml")
     text = open(path, encoding="utf-8").read()
-    matrices = {}
-    for job in ("component", "component-joined", "detectors"):
+    pairs = (("component-joined", "detectors"),
+             ("component-joined-remaining", "detectors-remaining"))
+    jobs = ("component", *(job for pair in pairs for job in pair))
+    matrices, blocks = {}, {}
+    for job in jobs:
         block = re.search(r"^  " + job + r":\n(.*?)(?=^  [\w-]+:|\Z)", text, re.M | re.S)
         matrix = re.search(r"^ {8}component:\s*\[([^\]]*)\]", block.group(1), re.M) if block else None
         check(f"the workflow declares the {job} matrix where this can read it",
               matrix is not None)
         if matrix:
+            blocks[job] = block.group(1)
             matrices[job] = [x.strip() for x in matrix.group(1).split(",") if x.strip()]
-    if len(matrices) == 3:
-        listed = matrices["component"] + matrices["component-joined"]
+    if len(matrices) == len(jobs):
+        listed = matrices["component"] + [component for comparison, _ in pairs
+                                          for component in matrices[comparison]]
         check("and the comparison matrices run exactly the components the table declares",
               sorted(listed) == sorted(py["components"]),
               f"matrices {listed} vs table {py['components']}")
-        check("and each joined comparison has both detector jobs",
-              matrices["component-joined"] == matrices["detectors"] and
-              "        part: [revise, other]" in text)
+        for comparison, detector in pairs:
+            check(f"and {comparison} has both detector jobs for exactly its components",
+                  matrices[comparison] == matrices[detector] and
+                  "        part: [revise, other]" in blocks[detector].splitlines() and
+                  f"    needs: [capacity-proof, {detector}]" in blocks[comparison].splitlines())
     # THE CHECK CAN FAIL, and the planted defect is the one this entry was
     # written during: a shard count moved on one side only.
     planted = dict(js, components=js["components"][:-1])
