@@ -730,8 +730,13 @@ function uiRecipeBarSetup() {
   const phone = matchMedia('(max-width: 899px)');
   // Only the person's own scrolling moves the bars, as Material's
   // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
+  // Typing is not scrolling: while a text field has focus the bars hold
+  // still, so the words under the caret never move with them.
+  const typing = () => document.activeElement?.matches?.('input, textarea, [contenteditable]');
   const mark = (e) => {
-    if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key)) user = performance.now();
+    if (typing()) user = -1e9;
+    else if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key))
+      user = performance.now();
   };
   for (const t of ['wheel', 'touchmove', 'keydown'])
     document.addEventListener(t, mark, { capture: true, passive: true });

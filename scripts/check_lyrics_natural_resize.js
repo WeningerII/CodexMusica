@@ -240,6 +240,10 @@ const settle = async (p) => {
         else await p.keyboard.press('ArrowRight');
         if (mode === 'type-navigate') await p.keyboard.press('Control+Home');
         if (mode === 'type-wheel') {
+          // The wheel turns over the lyrics, not over whatever bar the pointer
+          // was left on when the window shrank (Your recipe's bar on a phone).
+          const page = await p.locator('#ly-page').boundingBox();
+          await p.mouse.move(page.x + page.width / 2, page.y + page.height / 3);
           await p.mouse.wheel(0, 600);
           await p.waitForFunction(() => window.__wheelIntent !== undefined, null, { polling: 10 });
         }
