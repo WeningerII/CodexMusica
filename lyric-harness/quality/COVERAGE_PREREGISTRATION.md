@@ -314,7 +314,7 @@ R2 · `HOOK_UNDECLARED` R2 · `TITLE_UNDECLARED` R2 ·
 
 | item | argument |
 |---|---|
-| `demo` | the harness's own acceptance suite — grades nothing you wrote |
+| ~~`demo`~~ | ~~the harness's own acceptance suite — grades nothing you wrote~~ REMOVED 2026-12-01: the verb is gone, with the owner's ruling that no typed writing belongs in the engine |
 | `qafiya` | Arabic/Persian rawi/ridf/taʾsis audit; English vowel classes only "stand in for Arabic letters" |
 | `prasa` | Sanskrit *dvitīyākṣara-prāsa*, an Indic positional constraint no English song declares |
 | `cynghanedd` | its own header prints "ENGLISH IMITATION of a Welsh form, not cynghanedd on Welsh" |

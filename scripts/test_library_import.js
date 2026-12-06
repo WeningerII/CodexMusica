@@ -6,6 +6,17 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { webcrypto } = require('node:crypto');
 const api = require('../src/library-import.js');
+const { cutLines } = require('./_drawn_cut_lines');
+const { drawnLines } = require('./_drawn_lines');
+
+// The imported reading's two lines, and the line an edit puts in place of the
+// first, drawn by seed from the song collection.
+const DRAW = drawnLines({ tag: 'library-import/reading', n: 12, words: '3-6' });
+assert.ok(
+  DRAW.lines.length >= 3,
+  `three drawn lines (corpus draw seed ${DRAW.seed}, tag library-import/reading)`
+);
+const [FIRST, SECOND, EDITED] = DRAW.lines;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 async function envelope(overrides = {}) {
@@ -16,7 +27,7 @@ async function envelope(overrides = {}) {
     draftId: 'draft:imported',
     createdAt: '2026-10-08T00:00:00Z',
     payload: {
-      text: 'The evening wind\nReturns the song',
+      text: `${FIRST}\n${SECOND}`,
       title: 'Test reading',
       language: 'eng',
       scope: 'whole',
@@ -28,7 +39,7 @@ async function envelope(overrides = {}) {
         revisionId: 'revision:one',
         rights: { attribution: 'Source credit', notices: ['First notice', 'Second notice'] },
       },
-      lineage: [{ row: 1, sourceLine: 12, sourceStart: 100, sourceEnd: 116 }],
+      lineage: [{ row: 1, sourceLine: 12, sourceStart: 100, sourceEnd: 100 + FIRST.length }],
       declarations: [],
     },
     ...overrides,
@@ -423,7 +434,7 @@ test('working-copy download binds the complete text and mandatory credits in one
   original.meta.libraryOrigin.provenance.rights.longNotice = 'Source attribution '.repeat(20000);
   original.meta.libraryOrigin.declarations = [{ type: 'meter', line: 1, value: '7/8' }];
   original.meta.libraryOrigin.adapted = true;
-  const edited = 'An edited opening\nReturns the song';
+  const edited = `${EDITED}\n${SECOND}`;
   const bundle = await api.makeWorkingCopyEnvelope(edited, original.meta, webcrypto);
   assert.equal(bundle.payload.text, edited);
   assert.equal(
@@ -536,10 +547,13 @@ test('Lyrics activation preserves the old private continuation without aborting 
   // migration). The imported copy keeps it verbatim (the digest covers it,
   // so it is never rewritten), and nothing the page sends the grader reads
   // it: it binds no word in Lyrics.
+  // The line is `Up--up, up c d`, every word drawn (scripts/_drawn_cut_lines.js),
+  // and the line after it a drawn five-word line.
+  const CUT = cutLines('library-import/cut-lines');
   const legacyChoice = {
-    line: 'Oh--oh, oh my love',
+    line: CUT.OH,
     token: 2,
-    word: 'oh',
+    word: CUT.up,
     phones: ['AA1'],
     basis: 'declared',
     source: 'the singer',
@@ -548,7 +562,7 @@ test('Lyrics activation preserves the old private continuation without aborting 
   const carried = await envelope({
     payload: {
       ...base.payload,
-      text: 'Oh--oh, oh my love\nThe evening wind returns',
+      text: `${CUT.OH}\n${CUT.PLAIN}`,
       declarations: [{ pronunciations: [legacyChoice] }],
     },
   });

@@ -3,14 +3,24 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { LYRIC_TOOL_SCHEMAS, _argvInternals, _verdictInternals } from './lyric_tools.js';
 import { declarationsOf, movedDeclarations } from './run_store.js';
+import { joinedLines } from './joined_line_fixture.mjs';
+
+// The lines are drawn by seed from the song collection (the owner's rule,
+// 1 Dec 2026: no typed writing in tests), as joined_line_fixture.mjs says:
+// a line whose first two words are joined by a double hyphen, so its last
+// word is token n under v1 and n + 1 under v2, and two plain lines.
+const F = joinedLines({ tag: 'pronunciation-choices' });
+console.log(`pronunciation choices draw: ${F.draw}, passed over [${F.passedOver.join('; ')}]`);
+const [JA, JB] = F.joinWords;
+const { v1: T1, v2: T2 } = F.end;
 const pronunciations = [
   {
-    line: 'Cut that record',
-    token: 3,
-    word: 'record',
-    phones: ['R', 'EH1', 'K', 'ER0', 'D'],
+    line: F.plain,
+    token: F.plainEnd.tokens,
+    word: F.plainEnd.word,
+    phones: F.plainEnd.phones,
     basis: 'dictionary',
-    source: 'writer: noun, the disc',
+    source: 'writer: the reading meant',
   },
 ];
 
@@ -52,7 +62,7 @@ test('choices and options come from the authenticated result', () => {
       status: 'graded',
       pronunciations,
       pronunciation_options: options,
-      final_draft: ['Cut that record'],
+      final_draft: [F.plain],
       findings: [],
     },
   });
@@ -107,7 +117,12 @@ test('source numbering is optional, bounded and preserved across schemas and arg
 
 test('chat options copy actual numbering and do not label unmarked held options', async () => {
   const { _agentInternals: AI } = await import('./gemini_agent.js');
-  const option = { line: 'Oh--oh (oh) oh', token: 4, word: 'oh', dictionary_readings: [] };
+  const option = {
+    line: `${JA}--${JB} (${JB}) ${JB}`,
+    token: 4,
+    word: JB,
+    dictionary_readings: [],
+  };
   for (const numbering of ['v1', 'v1+voices', 'v2', 'v2+voices', undefined]) {
     const item = numbering ? { ...option, numbering } : option;
     const got = AI.loopFields({ pronunciation_options: { items: [item] } }).pronunciation_options
@@ -122,17 +137,17 @@ test('normalization is independent of optional metadata capacity', async () => {
   const { _workerInternals } = await import('./lyric_tools.js');
   const original = declarationsOf({
     title: '',
-    groups: '1.T3,2.end',
+    groups: `1.T${T1},2.end`,
     numbering: 'v1',
     lexicon_supplement: 'none',
     pronunciations: [
       {
-        line: 'Oh--oh my cat',
-        token: 3,
-        word: 'cat',
-        phones: ['K', 'AE1', 'T'],
+        line: F.joined,
+        token: T1,
+        word: F.end.word,
+        phones: F.end.phones,
         basis: 'dictionary',
-        source: 'test: chosen cat',
+        source: 'test: chosen end word',
         numbering: 'v1',
       },
     ],
@@ -141,26 +156,26 @@ test('normalization is independent of optional metadata capacity', async () => {
     CONNECTOR_DECLARATION_BYTES - Buffer.byteLength(JSON.stringify(original))
   );
   const candidate = {
-    groups: '1.T4,2.end',
+    groups: `1.T${T2},2.end`,
     numbering: 'v2',
-    pronunciations: [{ ...original.pronunciations[0], token: 4, numbering: 'v2' }],
+    pronunciations: [{ ...original.pronunciations[0], token: T2, numbering: 'v2' }],
   };
   try {
     await _verdictInternals.restoreEquivalentNumbering(
       candidate,
       original,
-      ['Oh--oh my cat', 'I carry a dog'],
+      [F.joined, F.plain],
       'v2'
     );
     assert.deepEqual(movedDeclarations(original, candidate), []);
     assert.deepEqual(candidate.pronunciations, original.pronunciations);
     assert.equal(candidate.groups, original.groups);
-    const oldDraft = ['Oh--oh my cat', 'I carry a dog'];
-    const rewritten = ['Oh my new cat', 'I carry a dog'];
+    const oldDraft = [F.joined, F.plain];
+    const rewritten = [F.other, F.plain];
     const parked = { status: 'parked', replay_draft: oldDraft, draft: oldDraft };
     const effective = _verdictInternals.numberingInputForRun(parked, { draft: rewritten });
     assert.equal(effective, rewritten);
-    const moved = { groups: '1.T4,2.end', numbering: 'v2' };
+    const moved = { groups: `1.T${T2},2.end`, numbering: 'v2' };
     await _verdictInternals.restoreEquivalentNumbering(moved, original, effective, 'v2');
     assert(
       movedDeclarations(original, moved).some((d) => d.field === 'groups'),

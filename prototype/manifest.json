@@ -2565,6 +2565,24 @@
       "gate": "check_library_page",
       "status": "pending",
       "scenario": null
+    },
+    {
+      "n": 281,
+      "id": "recipe-select-mode",
+      "treatment": "Keep",
+      "kind": "D",
+      "gate": "reach",
+      "status": "pending",
+      "scenario": null
+    },
+    {
+      "n": 282,
+      "id": "recipe-select-bulk",
+      "treatment": "Keep",
+      "kind": "D",
+      "gate": "reach",
+      "status": "pending",
+      "scenario": null
     }
   ]
 }
