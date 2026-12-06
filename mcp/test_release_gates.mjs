@@ -1780,7 +1780,8 @@ test('qualification workflow authorizes private image pulls and keeps reuse fail
     join(import.meta.dirname, '..', '.github/workflows/production-qualification.yml'),
     'utf8'
   );
-  const shard = workflow.match(/^ {2}shard:\n[\s\S]*?(?=^ {2}[\w-]+:)/m)[0];
+  const shard = workflow.split(/^ {2}shard:\n/m)[1]?.split(/^ {2}[\w-]+:/m)[0];
+  assert(shard, 'capacity matrix shard job exists');
   const call = caller.match(/^ {2}capacity-matrix:\n[\s\S]*?(?=^ {2}[\w-]+:)/m)[0];
   assert.match(shard, /permissions:\n {6}contents: read\n {6}actions: read\n {6}packages: read/);
   assert.match(call, /permissions:\n {6}contents: read\n {6}actions: read\n {6}packages: read/);
