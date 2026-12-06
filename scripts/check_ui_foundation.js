@@ -854,6 +854,12 @@ async function loadDelta(page) {
         'M. a row menu did not open onto its items'
       );
       await page.keyboard.press('Escape');
+      // A menu closes over 150ms (Material's close motion, uiMenuMotion).
+      await page
+        .waitForFunction(() => !document.querySelector('.sb-menu:not([hidden])'), null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       const closed = await page.evaluate(() => ({
         open: !!document.querySelector('.sb-menu:not([hidden])'),
         editor: document.body.classList.contains('editor-open'),
@@ -900,14 +906,25 @@ async function loadDelta(page) {
       );
       await page.keyboard.press('Escape');
       // The format selector drives the preview (and so Copy recipe).
-      await page.selectOption('#sb-recipe-format', 'tags');
+      // The format is chosen in the preview's … menu.
+      const pickFormat = async (id) => {
+        await page.click('#sidebar-recipe-preview .rp-more');
+        await page.click(`#rp-menu [data-rp-format="${id}"]`);
+      };
+      await pickFormat('tags');
       const tags = await page.evaluate(
         () =>
           document.querySelector('#sidebar-recipe-preview .rp-text')?.textContent ===
           compileRecipeStack(app.cards, 'tags', { ceiling: RECIPE_CHAR_CEILING })
       );
       check(tags, 'M. choosing Tags did not show the Tags recipe in the preview');
-      await page.selectOption('#sb-recipe-format', 'rich');
+      await pickFormat('rich');
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('rp-menu')?.hidden !== false, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       // Collapse leaves a rail at the right edge.
       await page.click('[data-ui="recipe-collapse"]');
       await settleRecipe(page);
@@ -1817,6 +1834,12 @@ async function loadDelta(page) {
         `Q. ⋮ does not open the card's menu (${JSON.stringify(menu)})`
       );
       await page.keyboard.press('Escape');
+      // The menu's 150ms close motion.
+      await page
+        .waitForFunction(() => document.getElementById('cm-tile-menu').hidden, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
       check(
         await page.evaluate(
           (s) =>

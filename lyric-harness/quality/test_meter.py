@@ -19,12 +19,22 @@ from fractions import Fraction as F
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
+from quality import corpus_lines as CL  # noqa: E402
 from quality.meter import (CATALOGUE, Cycle, Density, Marker,  # noqa: E402
                            MeterMap, Polymeter, Polyrhythm, compositions,
                            get_named, lcm_fraction, n_compositions,
                            register_named)
 
 FAILURES = []
+
+# THE ONE SUNG LINE IS DRAWN (the owner's ruling of 1 Dec 2026: no typed
+# lines): a plain line of 3 to 5 words the dictionary reads in full, so its
+# score fit is a count and not a refusal. The check that reads it compares
+# the fit with and without an annotation; it asks nothing else of the words.
+SUNG_LINE = CL.lines(1, "meter/annotated-line",
+                     CL.filter_from("3-5", plain=True, is_readable=True))[0]
+print(f"sung line drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw "
+      f"another): {SUNG_LINE!r}")
 
 
 def check(name, cond, detail=""):
@@ -343,7 +353,7 @@ class MetricComplexityTests(unittest.TestCase):
         from quality import fit
         bp = {'sections': [{'name': 'verse', 'bars': 2,
                             'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
-              'lines': [{'bar': 1, 'beat': 1, 'duration': 4, 'text': 'the rain is falling'}]}
+              'lines': [{'bar': 1, 'beat': 1, 'duration': 4, 'text': SUNG_LINE}]}
         baseline = fit.fit_song(bp)
         annotated = copy.deepcopy(bp)
         annotated['sections'][0]['metric_complexity'] = [
