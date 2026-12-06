@@ -182,9 +182,13 @@ def _stock_pair_lines(n, tag, where):
                          f"both words (LYRIC_DRAW_SEED={CL.seed()})")
 
 
+@functools.lru_cache(maxsize=None)
 def _predictable(pair):
     """True when the floor's own predictability feature reads the pair above
-    its 0.90 axis (the feature, not the PREDICTABLE_RHYME finding)."""
+    its 0.90 axis (the feature, not the PREDICTABLE_RHYME finding). The
+    feature scores the pair against the whole vocabulary (about a second a
+    pair, several under QF3), so callers ask it only of the pairs they need
+    and each answer is kept."""
     got = FLOOR.qf._predictability(list(pair), [(0, 1)])
     return bool(got) and got[0][2] > 0.90
 
@@ -197,8 +201,14 @@ def _trip_pairs(tag, n=9):
     line-length CV of zero), mostly closed-class words, all pairs
     predictable, so each length-sensitive check has what it reads. Picked
     on the three features, never on the findings they feed."""
-    good = [pr for pr in _pairs(1500, tag, words="12-12")
-            if all(_heavy(l, 0.56) for l in pr) and _predictable(pr)]
+    # The first n usable pairs in draw order, found lazily: the same pairs a
+    # full scan would keep first, without scoring the rest of the draw.
+    good = []
+    for pr in _pairs(1500, tag, words="12-12"):
+        if all(_heavy(l, 0.56) for l in pr) and _predictable(tuple(pr)):
+            good.append(pr)
+            if len(good) == n:
+                break
     assert len(good) >= n, (f"{tag}: {len(good)} usable pairs in the draw "
                             f"(LYRIC_DRAW_SEED={CL.seed()})")
     return tuple(good[:n])
@@ -211,15 +221,21 @@ def _predictable_quatrain(tag):
     `predictable_pair_fraction_max`). The pairs are picked on the FEATURE, not
     on the finding the callers then ask about."""
     sec = next(p for p in PROFILES if p.name == "section")
-    good = [p for p in _pairs(120, tag, words="5-9") if _predictable(p)]
+    drawn = [tuple(p) for p in _pairs(120, tag, words="5-9")]
 
     def fits(two):
         n = sum(len(FLOOR.qf._tokens(x)) for x in two[0] + two[1])
         prof, exact = declaration_for(n, 4)
         return prof is not None and prof.name == sec.name and exact
-    combos = ((a, b) for a in good for b in good if a is not b)
-    a, b = _first(combos, fits, "a predictable quatrain in the section "
-                  "profile", tag)
+    # Every ordered pair of distinct predictable pairs, in draw order: the
+    # cheap token test runs first, so the costly feature is asked only of
+    # the pairs a fitting quatrain would use. The first quatrain accepted is
+    # the one a scan of every predictable pair would accept first.
+    combos = ((a, b) for i, a in enumerate(drawn)
+              for j, b in enumerate(drawn) if i != j)
+    a, b = _first(combos, lambda two: fits(two) and _predictable(two[0])
+                  and _predictable(two[1]),
+                  "a predictable quatrain in the section profile", tag)
     return list(a) + list(b)
 
 
