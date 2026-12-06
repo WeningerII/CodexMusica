@@ -46,7 +46,6 @@ from quality import fit as FIT                          # noqa: E402
 from quality import corpus_lines as CL                  # noqa: E402
 from quality import sourced_tables as ST                # noqa: E402
 
-BLUEPRINT = os.path.join(HERE, "fixtures", "song.blueprint.json")
 SONG_DIR = CL.SONG_DIR
 ROOT = os.path.dirname(HERE)
 
@@ -245,37 +244,11 @@ def _somali(tag):
 
 
 def _song_blueprint(tag):
-    """-> the shipped fixture's blueprint with every line's TEXT drawn.
-
-    `fixtures/song.blueprint.json` is a constructed fixture (doctrine 94):
-    what it exercises is where each line sits and how many syllables it
-    holds, not what it says. So the sections, bars, beats and durations are
-    read from it, and each line is replaced by a drawn line of the same
-    syllable count, under the same first-reading phonology the checks use.
-    The fixture's two shapes survive: a line that returns verbatim returns the
-    same drawn line, and the one line holding a token no dictionary reads
-    keeps a drawn line of its readable count plus a drawn non-word."""
-    from quality.phonology.eng import English
-    phon = English(readings="first")
-    with open(BLUEPRINT, encoding="utf-8") as f:
-        bp = json.load(f)
-    shape = {}                        # fixture text -> (count, certain)
-    for line in bp["lines"]:
-        if line["text"] not in shape:
-            u = read_line(line["text"], phon)
-            shape[line["text"]] = (u.count, u.certain)
-    want = collections.Counter(c for c, _ in shape.values())
-    pool = {c: _need(tag, lambda l: _certain(l, phon), n, syl=c)
-            for c, n in want.items()}
-    drawn = {}
-    for text, (count, certain) in shape.items():
-        drawn[text] = pool[count].pop()
-        if not certain:
-            drawn[text] += " " + CL.nonword(tag)
-    bp = dict(bp)
-    bp.pop("_note", None)
-    bp["lines"] = [dict(l, text=drawn[l["text"]]) for l in bp["lines"]]
-    return bp
+    """-> the bar-grid fixture song, every word drawn: the shared builder's
+    `song()` (`quality/fixtures/drawn_blueprints.py`), so this file and the
+    other tests that need the song read one drawn fixture."""
+    from quality.fixtures import drawn_blueprints as DB
+    return DB.song()
 
 
 SEVEN = Cycle(pulses=7, unit=8, groups=(3, 2, 2))
