@@ -3167,7 +3167,9 @@ html.cm-lightbox-open body {
 }
 
 /* ── Motion for Your recipe ──
-   The panel has one home, so it only moves when a person folds or opens it.
+   The panel has one home, so it only moves when a person folds or opens it:
+   the fold button sets html.recipe-moving for the length of the motion, and
+   loading or switching pages lands the column in place without animating.
    Opening decelerates into place (emphasized decelerate, 400ms); folding away
    is quicker (emphasized accelerate, 200ms): Material's rule that an exit is
    faster than an entrance. The panel's contents fade in as it opens, and the
@@ -3191,18 +3193,18 @@ html.cm-lightbox-open body {
   }
 }
 @media (min-width: 900px) {
-  .workbench .workspace {
+  .recipe-moving .workbench .workspace {
     transition: grid-template-columns var(--cm-motion-duration-medium4)
       var(--cm-motion-easing-emphasized-decelerate);
   }
-  .workbench.recipe-collapsed .workspace {
+  .recipe-moving .workbench.recipe-collapsed .workspace {
     transition-duration: var(--cm-motion-duration-short4);
     transition-timing-function: var(--cm-motion-easing-emphasized-accelerate);
   }
   .layout-dragging .workbench .workspace {
     transition: none;
   }
-  .workbench:not(.recipe-collapsed) #workspace-sidebar > :not(.recipe-panel-head) {
+  .recipe-moving .workbench:not(.recipe-collapsed) #workspace-sidebar > :not(.recipe-panel-head) {
     animation: cm-recipe-in var(--cm-motion-duration-medium2) var(--cm-motion-easing-standard);
   }
 }
@@ -3218,7 +3220,7 @@ html.cm-lightbox-open body {
   .workbench .workspace {
     transition: none !important;
   }
-  .workbench #workspace-sidebar > *,
+  .recipe-moving .workbench #workspace-sidebar > *,
   .workbench.session-open .workspace #workspace-sidebar {
     animation: cm-fade-in var(--cm-motion-duration-short3) linear !important;
   }

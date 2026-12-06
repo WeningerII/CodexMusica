@@ -1263,6 +1263,12 @@ function uiStart() {
       }
       case 'recipe-collapse': {
         const pref = uiRecipeFold();
+        // Only a person's fold or open animates (src/workbench.css, Motion for
+        // Your recipe): loading or switching pages lands the column in place.
+        const root = document.documentElement;
+        root.classList.add('recipe-moving');
+        clearTimeout(uiRecipeFold.timer);
+        uiRecipeFold.timer = setTimeout(() => root.classList.remove('recipe-moving'), 600);
         pref.set(!pref.get());
         uiApplyRecipeMode();
         b.focus({ preventScroll: true });
