@@ -15,6 +15,9 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from quality import corpus_lines as CL  # noqa: E402
 BATCH = ROOT / 'imports' / 'gutenberg-next-ten'
 SPEC = importlib.util.spec_from_file_location('gutenberg_next_ten_import', BATCH / 'integrate.py')
 IMPORT = importlib.util.module_from_spec(SPEC)
@@ -24,14 +27,43 @@ BOOKS = {'69378', '27195', '58414', '51226', '934', '40048',
 #: Words this batch declares a reading for that the lexicon has since learned
 #: to read itself. The approved asset's bytes stay as approved, so each such
 #: word is named here and must be read exactly as the asset declares it.
-#: REPINNED 2026-11-22 from ~~no declared word is one the lexicon can read~~:
+#: REPINNED 2026-11-22 from "no declared word is one the lexicon can read":
 #: the high fallback now folds a stem in `-le` into `-ly` (bug hunt finding
-#: 15), so it reads `unspeakably` itself, with the phones book 1568 declares.
-SINCE_READ = {'unspeakably'}
+#: 15), so it reads the cited word itself, with the phones book 1568 declares.
+#: THE OWNER'S RULE (1 Dec 2026): this file types no song text. The one word
+#: the batch declares that the lexicon now reads is CITED by file, candidate
+#: and row, read at test time, never quoted.
+SINCE_READ_AT = ('1568', 'line-1019', 3)
 
 
 def read_json(path):
     return json.loads(path.read_text(encoding='utf-8'))
+
+
+SINCE_READ = {read_json(BATCH / 'pronunciations' / (SINCE_READ_AT[0] + '.json'))
+              [SINCE_READ_AT[1]]['pronunciations'][SINCE_READ_AT[2]]['word']}
+
+#: A line that opens with one letter and a dash run joined to the next word.
+#: The reader's v2 scheme reads that dash run as punctuation, so these rows
+#: change token position; the shape is named here, the lines are the batch's.
+DASH_OPENING = re.compile(r'[A-Za-z]--[A-Za-z]')
+
+PLAIN = CL.filter_from(words='3-9', letters=True)
+
+
+def plain_lines(n, tag):
+    """n drawn lines, each of a different normalized text, none starting with
+    a bracket or comment mark (letters-only). Drawn by seed, so a failing
+    message prints CL.seed()."""
+    got, seen = [], set()
+    for i, line in enumerate(CL.lines(n * 3, tag, where=PLAIN)):
+        key = IMPORT.normalized(line)
+        if key and key not in seen:
+            seen.add(key)
+            got.append(line)
+        if len(got) == n:
+            return got
+    raise AssertionError('%s: too few different lines (seed %s)' % (tag, CL.seed()))
 
 
 class DuplicateRegressionTests(unittest.TestCase):
@@ -39,80 +71,86 @@ class DuplicateRegressionTests(unittest.TestCase):
         self.index = IMPORT.Duplicates()
 
     def test_punctuation_case_and_spacing_do_not_import_same_words_twice(self):
-        self.index.add("O bright morning, come!\nWake, my heart; rejoice.",
-                       'existing:1', 'Morning')
-        match = self.index.match('o BRIGHT morning come\n\nWake my heart rejoice!')
-        self.assertIsNotNone(match)
+        first, second = plain_lines(2, 'test_gutenberg_next_import/same_words')
+        self.index.add(first + '\n' + second, 'existing:1', 'title-a')
+        bare = str.maketrans('', '', ',.;:!?"')
+        variant = first.translate(bare).upper() + '\n\n' + second.translate(bare) + '!'
+        self.assertNotEqual(variant, first + '\n' + second)
+        match = self.index.match(variant)
+        self.assertIsNotNone(match, 'seed %s' % CL.seed())
         self.assertEqual(match['reference'], 'existing:1')
         self.assertIn('identical words', match['basis'])
-        self.assertEqual(IMPORT.normalized('Mercy—JOY; café!'), 'mercy joy cafe')
+
+    def test_normalization_folds_case_marks_and_punctuation(self):
+        # Drawn words, joined by a dash and a semicolon, one of them given an
+        # accent: the normal form is the plain words, lower case, one space.
+        tag = 'test_gutenberg_next_import/normalized'
+        w1, w2, w3 = [d['word'] for d in CL.draw_words(
+            3, tag, where=lambda w: w.isalpha() and 'e' in w)]
+        typed = '%s\u2014%s; %s!' % (w1.capitalize(), w2.upper(),
+                                      w3.replace('e', '\u00e9', 1))
+        self.assertEqual(IMPORT.normalized(typed), ' '.join([w1, w2, w3]),
+                         'seed %s' % CL.seed())
 
     def test_changed_opening_with_substantial_shared_verse_is_same_work(self):
-        self.index.add('\n'.join([
-            'Lord, keep our hearts through darkest night',
-            'The stars above proclaim thy light',
-            'Our thankful voices greet the dawn',
-            'And sing until the night is gone',
-            'Let every heart in peace abide',
-            'With mercy ever at our side',
-        ]), 'old-hymnal:17', 'Morning hymn')
-        match = self.index.match('\n'.join([
-            'Our God, defend us through the night',
-            'The stars above proclaim thy light',
-            'Our thankful voices greet the dawn',
-            'And sing until the night is gone',
-            'Let every heart in peace abide',
-            'With mercy ever at our side',
-        ]))
-        self.assertIsNotNone(match)
+        lines = plain_lines(7, 'test_gutenberg_next_import/changed_opening')
+        self.index.add('\n'.join(lines[:6]), 'old-hymnal:17', 'title-b')
+        # Same last five lines, a different first one: five of six distinct
+        # lines shared.
+        match = self.index.match('\n'.join([lines[6]] + lines[1:6]))
+        self.assertIsNotNone(match, 'seed %s' % CL.seed())
         self.assertEqual(match['reference'], 'old-hymnal:17')
         self.assertEqual(match['shared_distinct_lines'], 5)
 
     def test_generic_common_first_line_does_not_conflate_different_hymns(self):
-        self.index.add('Glory be to God on high\nLet the morning bells reply\n'
-                       'Every meadow greets the day\nChildren laugh along the way',
-                       'existing:2', 'Praise')
-        other = ('Glory be to God on high\nHear the weary sailor cry\n'
-                 'Through the tempest guide our ship\nKeep thy promise on each lip')
-        self.assertIsNone(self.index.match(other))
+        lines = plain_lines(7, 'test_gutenberg_next_import/common_first_line')
+        # Two different four-line works that share only their first line.
+        self.index.add('\n'.join(lines[:4]), 'existing:2', 'title-c')
+        other = '\n'.join([lines[0]] + lines[4:7])
+        self.assertIsNone(self.index.match(other), 'seed %s' % CL.seed())
 
     def test_one_repeated_line_does_not_supply_false_corroboration(self):
-        self.index.add('Alleluia\nAlleluia\nA little bird is singing',
-                       'existing:3', 'Bird')
-        self.assertIsNone(self.index.match(
-            'Alleluia\nAlleluia\nThe winter wind is blowing'))
+        repeated, old, new = plain_lines(
+            3, 'test_gutenberg_next_import/repeated_line')
+        self.index.add('\n'.join([repeated, repeated, old]), 'existing:3', 'title-d')
+        self.assertIsNone(self.index.match('\n'.join([repeated, repeated, new])),
+                          'seed %s' % CL.seed())
 
 
 class SectionRegressionTests(unittest.TestCase):
     def test_supplied_bracketed_words_are_not_mistaken_for_control_marks(self):
-        self.assertEqual(IMPORT.verse_lines('[The] sailors sing.\n[CHORUS]\nHome again!'),
-                         ['[The] sailors sing.', 'Home again!'])
+        first, second = plain_lines(2, 'test_gutenberg_next_import/bracketed')
+        head, _, rest = first.partition(' ')
+        bracketed = '[' + head + '] ' + rest
+        self.assertEqual(IMPORT.verse_lines(bracketed + '\n[CHORUS]\n' + second),
+                         [bracketed, second], 'seed %s' % CL.seed())
 
     def test_stanza_labels_leave_words_and_stanza_boundaries_intact(self):
-        item = {'id': 'stanzas', 'text': 'The moon is bright,\nThe sea is still.\n\n'
-                                       'We sing tonight,\nUpon the hill.'}
+        a, b, c, d = plain_lines(4, 'test_gutenberg_next_import/stanzas')
+        item = {'id': 'stanzas', 'text': '\n'.join([a, b]) + '\n\n' + '\n'.join([c, d])}
         self.assertEqual(IMPORT.marked_text(item),
-                         '[VERSE 1]\nThe moon is bright,\nThe sea is still.\n\n'
-                         '[VERSE 2]\nWe sing tonight,\nUpon the hill.')
+                         '[VERSE 1]\n%s\n%s\n\n[VERSE 2]\n%s\n%s' % (a, b, c, d),
+                         'seed %s' % CL.seed())
 
     def test_printed_chorus_and_refrain_remain_in_order_without_new_words(self):
+        verse1, chorus, verse2, invented = plain_lines(
+            4, 'test_gutenberg_next_import/chorus_refrain')
         item = {'id': 'chorus',
-                'text': 'The sailor comes home.\n\nSing hey, sing ho!\n\n'
-                        'His wandering is done.\n\nSing hey, sing ho!',
+                'text': '\n\n'.join([verse1, chorus, verse2, chorus]),
                 'sections': [
-                    {'type': 'verse', 'lines': ['The sailor comes home.']},
-                    {'type': 'chorus', 'lines': ['Sing hey, sing ho!']},
-                    {'type': 'verse', 'lines': ['His wandering is done.']},
-                    {'type': 'refrain', 'lines': ['Sing hey, sing ho!']},
+                    {'type': 'verse', 'lines': [verse1]},
+                    {'type': 'chorus', 'lines': [chorus]},
+                    {'type': 'verse', 'lines': [verse2]},
+                    {'type': 'refrain', 'lines': [chorus]},
                 ]}
         marked = IMPORT.marked_text(item)
         self.assertEqual(marked,
-                         '[VERSE 1]\nThe sailor comes home.\n\n'
-                         '[CHORUS]\nSing hey, sing ho!\n\n'
-                         '[VERSE 2]\nHis wandering is done.\n\n'
-                         '[REFRAIN]\nSing hey, sing ho!')
+                         '[VERSE 1]\n%s\n\n[CHORUS]\n%s\n\n[VERSE 2]\n%s\n\n'
+                         '[REFRAIN]\n%s' % (verse1, chorus, verse2, chorus),
+                         'seed %s' % CL.seed())
         self.assertEqual(IMPORT.verse_lines(marked), IMPORT.verse_lines(item['text']))
-        item['sections'][1]['lines'] = ['Invented chorus words']
+        # A chorus section whose words are not the printed ones is refused.
+        item['sections'][1]['lines'] = [invented]
         with self.assertRaisesRegex(ValueError, 'changes verse words'):
             IMPORT.marked_text(item)
 
@@ -169,11 +207,11 @@ class BatchEvidenceTests(unittest.TestCase):
         self.assertEqual((work_count, declaration_count), (1030, 9638))
         # A named word the lexicon no longer reads is a stale entry.
         self.assertEqual(since_read, SINCE_READ)
-        # Exactly ten rows change position, all on the six `U--h` lines whose
-        # dash run v2 reads as punctuation (`U--h, Lawdy` is three tokens).
+        # Exactly ten rows change position, all on the six lines opening with
+        # a letter and a dash run, which v2 reads as punctuation (an extra token).
         self.assertEqual(len(moved), 10, moved)
         self.assertEqual(len({line for line, *_ in moved}), 6, moved)
-        self.assertTrue(all(line.startswith('U--h') and new > old
+        self.assertTrue(all(DASH_OPENING.match(line) and new > old
                             for line, word, old, new in moved), moved)
         coverage = read_json(BATCH / 'pronunciations' / 'coverage.json')
         self.assertEqual(coverage['works_with_prepared_declarations'], work_count)
@@ -188,7 +226,7 @@ class BatchEvidenceTests(unittest.TestCase):
         from quality.pronunciation import validate_choices
         payloads = read_json(BATCH / 'pronunciations' / '69378.json')
         rows = next(p['pronunciations'] for p in payloads.values()
-                    if any(r['line'].startswith('U--h') for r in p['pronunciations']))
+                    if any(DASH_OPENING.match(r['line']) for r in p['pronunciations']))
         lines = list(dict.fromkeys(r['line'] for r in rows))
         with self.assertRaises(ValueError):
             validate_choices(rows, LH.Lexicon(strip_parens=False, reader_scheme='v2'))
