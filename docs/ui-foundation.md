@@ -166,12 +166,12 @@ ask the integration owner):
 - **Genres** — each genre a card: drag grip, glyphs, name (the collapse toggle),
   Primary on the first, and a … menu: Make primary genre, Move up, Move down,
   Remove genre. Each instrument row: icon, catalog name, its current character
-  word, **Edit** (opens the editor on it) and a … menu: Duplicate, Pin to top,
+  word (selecting the row opens the editor on it) and a … menu: Duplicate, Pin to top,
   Move to genre…, Explore variations, Find similar instruments, Remove — each
   the editor's own command (`handleAction`). Rows still drag to another genre,
   and genres to a new order. "+ Add instrument" adds to that genre; below the
-  genres, Add another genre (`#btn-traditions`) and Add independent instrument
-  (`#btn-add`).
+  genres, one bar with Add genre (`#btn-traditions`) and Add instrument
+  (`#btn-add`) side by side.
 - **Suggestions for this recipe** — the existing suggestion (a genre close in
   sound to the primary, Try another, Add), closed until opened.
 - **Recording environment** — Room, Tuning and a Signal chain summary of the
@@ -179,10 +179,11 @@ ask the integration owner):
   every output format uses), labelled "From <instrument> · <genre>". Each row
   opens the editor on that card at Environment (Room and Tuning with their
   picker open) or Signal chain.
-- **Recipe preview** — the format (Rich, Tags, Prose, Compact; the same
-  `app.recipeStackFormat` the full-recipe dialog uses), the first lines with a
-  control to show all, "n / 1,000 characters", Open full recipe, and Copy recipe
-  (copies the format shown).
+- **Recipe preview** — one line, "Rich · n / 1,000 characters", with a … menu
+  holding the format (Rich, Tags, Prose, Compact, the current one ticked; the
+  same `app.recipeStackFormat` the full-recipe dialog uses) and Open full
+  recipe; the first lines with a control to show all; and Copy recipe (copies
+  the format shown).
 - **AI recipe** — opens the one AI writer; "Describe a change to this recipe…"
   sends the request with the current recipe attached (as Lyrics' "Use current
   recipe" does). The writer's reply is offered with its own "Use recipe", which

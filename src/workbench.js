@@ -374,16 +374,9 @@ function uiLabelAddButtons(phone = isMobileLayout()) {
     if (node.innerHTML !== html) node.innerHTML = html;
     node.setAttribute('aria-label', label);
   };
-  set(
-    'btn-traditions',
-    phone ? 'Add genre' : genres ? 'Add another genre' : 'Add a genre',
-    genres ? 'Add another genre' : 'Add a genre'
-  );
-  set(
-    'btn-add',
-    phone ? 'Add instrument' : 'Add independent instrument',
-    'Add an independent instrument'
-  );
+  // Short words side by side in one bar; the names say the rest.
+  set('btn-traditions', 'Add genre', genres ? 'Add another genre' : 'Add a genre');
+  set('btn-add', 'Add instrument', 'Add an independent instrument');
 }
 function uiRecipePanelSetup() {
   const panel = $ui('workspace-sidebar');
@@ -2268,7 +2261,7 @@ function uiMenuMotion(menu, open) {
     );
   const up = menu.dataset.up === '1';
   const edge = (n) => (up ? `inset(${n}% 0 0 0)` : `inset(0 0 ${n}% 0)`);
-  const items = [...menu.querySelectorAll('[role="menuitem"]')];
+  const items = [...menu.querySelectorAll('[role^="menuitem"]')];
   if (up) items.reverse();
   menu.getAnimations({ subtree: true }).forEach((x) => x.cancel());
   if (open)
@@ -2361,8 +2354,8 @@ function uiToggleMenu(trigger) {
   uiMenuMotion(menu, true) || uiFadeIn(menu);
   // One Tab stop: the arrow keys move between items, and Tab leaves the menu
   // (closing it, below) rather than walking item by item.
-  menu.querySelectorAll('[role="menuitem"]').forEach((item) => (item.tabIndex = -1));
-  menu.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  menu.querySelectorAll('[role^="menuitem"]').forEach((item) => (item.tabIndex = -1));
+  menu.querySelector('[role^="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
 }
 function uiMenuControls() {
   document.addEventListener(
@@ -2379,7 +2372,7 @@ function uiMenuControls() {
       if (!uiMenuOpen) return;
       // An item runs its own handler (bound on the item) and then closes the
       // menu; a click anywhere else just closes it.
-      const item = e.target.closest('[role="menuitem"]');
+      const item = e.target.closest('[role^="menuitem"]');
       if (item && uiMenuOpen.menu.contains(item)) setTimeout(() => uiCloseMenu(false));
       else if (!uiMenuOpen.menu.contains(e.target)) uiCloseMenu(false);
     },
@@ -2387,7 +2380,7 @@ function uiMenuControls() {
   );
   document.addEventListener('keydown', (e) => {
     if (!uiMenuOpen || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const items = [...uiMenuOpen.menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const items = [...uiMenuOpen.menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
     if (!items.length || !uiMenuOpen.menu.contains(document.activeElement)) return;
     e.preventDefault();
     const at = items.indexOf(document.activeElement);

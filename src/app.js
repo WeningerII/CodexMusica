@@ -15669,14 +15669,20 @@ function renderSidebarRecipePreview() {
   // head's children take part in it directly (.rp-head is display: contents),
   // so the same Copy recipe button can sit under the text in the panel and in
   // the bar's single row on a phone without a second copy of it.
+  // One line above the text: the format and the count ("Rich · 960 / 1,000"),
+  // then a … menu holding the other formats and Open full recipe — the one
+  // place the format is chosen (the full-recipe dialog and Output follow it).
+  const fmtLabel = (RECIPE_FORMATS.find(([id]) => id === fmt) || ['rich', 'Rich'])[1];
   host.innerHTML =
     '<div class="rp-head">' +
-      '<h3 class="rp-label" id="rp-label">Recipe preview</h3>' +
-      '<select class="cm-select rp-format" id="sb-recipe-format" aria-label="Recipe format">' +
-        RECIPE_FORMATS.map(([id, label]) => '<option value="' + id + '"' + (id === fmt ? ' selected' : '') + '>' + label + '</option>').join('') +
-      '</select>' +
+      '<h3 class="rp-label sr-only" id="rp-label">Recipe preview</h3>' +
       '<span class="rp-count ' + band + '" data-tooltip="Recipes stay within ' + group(CEILING) + ' characters">' +
-        '<span class="rp-count-n">' + group(len) + ' / ' + group(CEILING) + '</span><span class="rp-count-unit"> characters</span></span>' +
+        '<span class="rp-count-fmt">' + esc(fmtLabel) + ' · </span><span class="rp-count-n">' + group(len) + ' / ' + group(CEILING) + '</span><span class="rp-count-unit"> characters</span></span>' +
+      '<button type="button" class="icon-btn rp-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="rp-menu" aria-label="Recipe format and full recipe" data-tooltip="Format and full recipe">' + icon('ellipsis', 18) + '</button>' +
+      '<div class="cm-menu sb-menu" id="rp-menu" role="menu" aria-label="Recipe format" hidden>' +
+        RECIPE_FORMATS.map(([id, label]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === fmt) + '" class="sb-card-action" data-rp-format="' + id + '">' + (id === fmt ? icon('check', 16) : '<span class="rp-tick"></span>') + '<span>' + label + '</span></button>').join('') +
+        '<button type="button" role="menuitem" class="sb-card-action" id="sb-open-full-stack">' + icon('maximize-2', 16) + '<span>Open full recipe</span></button>' +
+      '</div>' +
       '<button class="icon-btn rp-tool" data-proxy="btn-undo" aria-label="Undo">' + icon('undo', 16) + '</button>' +
       '<button class="icon-btn rp-tool" data-proxy="btn-redo" aria-label="Redo">' + icon('redo', 16) + '</button>' +
       '<button type="button" class="rp-copy" id="sb-recipe-copy" aria-label="Copy recipe">' + icon('copy', 18) + '<span class="rp-copy-label">Copy recipe</span></button>' +
@@ -15686,16 +15692,13 @@ function renderSidebarRecipePreview() {
     '</div>' +
     (text
       ? '<div class="rp-text" role="region" aria-label="Recipe text" tabindex="0">' + esc(text) + '</div>'
-      : '<div class="rp-empty">Nothing configured yet.</div>') +
-    '<button type="button" class="rp-open" id="sb-open-full-stack">Open full recipe ' + icon('arrow-right', 14) + '</button>';
+      : '<div class="rp-empty">Nothing configured yet.</div>');
 
-  const formatSelect = document.getElementById('sb-recipe-format');
-  if (formatSelect) formatSelect.addEventListener('change', () => {
-    app.recipeStackFormat = formatSelect.value;
+  host.querySelectorAll('[data-rp-format]').forEach(b => b.addEventListener('click', () => {
+    app.recipeStackFormat = b.dataset.rpFormat;
     renderSidebarRecipePreview();
-    const again = document.getElementById('sb-recipe-format');
-    if (again) again.focus({ preventScroll: true });
-  });
+    host.querySelector('.rp-more')?.focus({ preventScroll: true });
+  }));
   const expandBtn = document.getElementById('sb-recipe-expand');
   if (expandBtn) expandBtn.addEventListener('click', () => {
     // Read the layout at click time, not render time: a resize across 900px
