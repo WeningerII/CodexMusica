@@ -39,12 +39,17 @@ test('lyrics image reclaims only unused hosted toolchains before building', () =
   assert(cleanup, 'disk cleanup must precede the image build');
   assert(job.indexOf(cleanup) < job.indexOf('- name: Build the deployed lyrics runtime'));
   assert.match(cleanup, /if: runner\.environment == 'github-hosted'/);
-  assert.deepEqual(cleanup.match(/sudo rm[^\n]+/g), [
+  assert.match(cleanup, /bash \.github\/scripts\/reclaim-lyrics-runner-space\.sh/);
+  const reclaim = readFileSync(
+    join(import.meta.dirname, '..', '.github', 'scripts', 'reclaim-lyrics-runner-space.sh'),
+    'utf8'
+  );
+  assert.deepEqual(reclaim.match(/sudo rm[^\n]+/g), [
     'sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet',
   ]);
   assert.match(cleanup, /for tool in docker node npm python3 git curl tar sha256sum; do/);
   assert.match(cleanup, /command -v "\$tool"/);
-  assert.equal((cleanup.match(/df -B1 \/ \/var\/lib\/docker/g) || []).length, 2);
+  assert.equal((reclaim.match(/df -B1 \/ \/var\/lib\/docker/g) || []).length, 2);
   assert.match(cleanup, /tee image-build-evidence\/disk\.txt/);
   assert.match(job, /path: image-build-evidence\//);
 });
@@ -1775,7 +1780,8 @@ test('qualification workflow authorizes private image pulls and keeps reuse fail
     join(import.meta.dirname, '..', '.github/workflows/production-qualification.yml'),
     'utf8'
   );
-  const shard = workflow.match(/^ {2}shard:\n[\s\S]*?(?=^ {2}[\w-]+:)/m)[0];
+  const shard = workflow.split(/^ {2}shard:\n/m)[1]?.split(/^ {2}[\w-]+:/m)[0];
+  assert(shard, 'capacity matrix shard job exists');
   const call = caller.match(/^ {2}capacity-matrix:\n[\s\S]*?(?=^ {2}[\w-]+:)/m)[0];
   assert.match(shard, /permissions:\n {6}contents: read\n {6}actions: read\n {6}packages: read/);
   assert.match(call, /permissions:\n {6}contents: read\n {6}actions: read\n {6}packages: read/);

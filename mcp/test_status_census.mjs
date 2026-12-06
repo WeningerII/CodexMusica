@@ -13,7 +13,7 @@
 // interrupted, retired, refused), read and followed through a real session
 // server.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test as nativeTest } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { automaticFormCandidates } from './lyric_form.js';
+import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
   CREATION_FORM,
   DEFAULT_FORM,
@@ -51,6 +52,9 @@ import {
   withOutcome,
   withSessionOutcome,
 } from './lyric_workflow.js';
+
+const groupedTests = groupRegistry.createRegistrar(nativeTest, 'mcp/test_status_census.mjs');
+const test = groupedTests.test;
 
 const RUN = { run_id: '<run>', run_revision: 3 };
 // The Song Forms catalog's ids: a new song's form is one of them (#902).
@@ -1933,3 +1937,5 @@ test(
     }
   }
 );
+
+groupedTests.complete();

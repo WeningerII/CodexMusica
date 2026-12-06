@@ -282,7 +282,8 @@ jobs:
   # asking anything at all. Against 37 jobs and 17 minutes of duplicated work
   # on essentially every pull request, that is the trade being made.
   dup:
-    runs-on: ubuntu-latest
+    # PRs answer locally. Keep the existing runner for push-only gh lookups.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     # WAIT_SECONDS + one 30 s question + startup, with room to spare.
     timeout-minutes: 4
     outputs:
@@ -472,67 +473,11 @@ jobs:
       # and merely slow.
       - name: Scope — can this diff move a built artifact?
         id: scope
-        run: |
-          set -uo pipefail
-          affected=true
-          base=""
-          default_branch="${{ github.event.repository.default_branch }}"
-          # THE BASE IS THE MERGE-BASE ON A TOPIC BRANCH, NOT THE PREVIOUS TIP
-          # (2026-09-02, `lyric-harness/MISSING.md` M-199). Asking
-          # "did THIS PUSH touch the closure?" makes the question stop being
-          # asked while its answer is still NO: run #1218 caught `llms.txt`
-          # stale on the push that staled it, that red was one of ten and went
-          # unfixed, and every later push touched nothing in the closure -- so
-          # the branch went green carrying a KNOWN failure and it resurfaced
-          # only at the merge. "Has anything ON THIS BRANCH touched the
-          # closure?" keeps asking until it is fixed. Costed before it was
-          # taken: `freshness` is 13.1 min against a 15.4-min critical path
-          # (`verify`) on run #1240, so this buys wall-clock nothing and spends
-          # runner-minutes only. A push to the default branch keeps the
-          # previous tip, which is that branch's own merge-base.
-          case "${{ github.event_name }}" in
-            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
-            push)
-              if [ "${{ github.ref_name }}" = "$default_branch" ]; then
-                base="${{ github.event.before }}"
-              else
-                git fetch --no-tags origin "$default_branch" >/dev/null 2>&1 || true
-                base="$(git merge-base FETCH_HEAD "${{ github.sha }}" 2>/dev/null || echo "")"
-                [ -n "$base" ] && echo "Topic branch — base is the merge-base with $default_branch: $base"
-              fi
-              ;;
-          esac
-
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            echo "No usable base commit — assuming artifacts affected."
-          elif ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "Base commit $base is not present (force-push?) — assuming artifacts affected."
-          # --no-renames: a rename lists its OLD path too, so moving a build
-          # input out of the closure still counts as touching it.
-          elif ! changed=$(git diff --no-renames --name-only "$base" "${{ github.sha }}" 2>/dev/null); then
-            echo "Could not compute a diff — assuming artifacts affected."
-          elif [ -z "$changed" ]; then
-            echo "Empty diff — assuming artifacts affected."
-          else
-            echo "Changed files:"
-            echo "$changed" | sed 's/^/  /'
-            # Classify every changed path against the derived closure. Prints
-            # true/false; CODEX_CLOSURE_VERBOSE puts the per-path reason in the
-            # log so a "rebuilding" decision is always attributable to a file.
-            # Uses only node builtins + git, so it runs before setup-node/npm ci.
-            # Paths go on stdin (a long diff outgrows ARG_MAX), and only a
-            # literal "false" skips: a classifier that failed answers neither.
-            ans="$(printf '%s\n' "$changed" | CODEX_CLOSURE_VERBOSE=1 node scripts/check_build_closure.js --affected -)"
-            case "$ans" in
-              true) echo "→ at least one changed path is in the artifact build closure; rebuilding." ;;
-              false)
-                affected=false
-                echo "→ no changed path is read by any artifact builder." ;;
-              *) echo "→ the closure classifier gave no answer (${ans:-empty}) — assuming artifacts affected." ;;
-            esac
-          fi
-          echo "artifacts_affected=$affected" >> "$GITHUB_OUTPUT"
-          echo "artifacts_affected=$affected"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/artifact-scope.sh
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -545,8 +490,18 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Formatting (prettier --check)
-        run: npm run format:check
+      - name: Formatting, docs drift and documented-command validity
+        run: |
+          set -euo pipefail
+          npm run format:check > "$RUNNER_TEMP/format.log" 2>&1 &
+          format_pid=$!
+          npm run check-docs > "$RUNNER_TEMP/docs.log" 2>&1 &
+          docs_pid=$!
+          failed=0
+          wait "$format_pid" || failed=1
+          wait "$docs_pid" || failed=1
+          cat "$RUNNER_TEMP/format.log" "$RUNNER_TEMP/docs.log"
+          exit "$failed"
 
       - name: Validate references
         run: npm run validate
@@ -563,9 +518,6 @@ jobs:
 
       - name: Signature mirror parity (src/app.js TRADITION_SIGNATURES == the JSON)
         run: node scripts/build_signatures.js --check
-
-      - name: Docs drift + documented-command validity
-        run: npm run check-docs
 
       # The native Library tab may not lose a work the old Site made readable.
       # Every committed per-unit baseline (tests/library/units-*.tsv.gz, pinned
@@ -629,16 +581,40 @@ jobs:
     # has measured nothing, so calling it a failure is doctrine 20 upside
     # down: CANNOT RUN is not a PASS, and it is not a FAIL either.
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Require actual all-family proof from this workflow attempt
         env:
           RESULT: ${{ needs.capacity-proof.result }}
         run: test "$RESULT" = success
 
-  lyrics-image:
-    needs: [dup, gate]
+  lyrics-image-controls:
+    # These commands only use the checkout. Run them alongside gate.
+    needs: dup
     if: needs.dup.outputs.already_covered != 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - name: High-severity production dependency advisories
+        timeout-minutes: 2
+        run: npm --prefix mcp audit --omit=dev --audit-level=high --package-lock-only --fetch-retries=0 --fetch-timeout=20000
+      - name: Image gate readiness polling against stalled and unhealthy fixtures
+        if: ${{ !cancelled() }}
+        run: node --test scripts/test_lyrics_image_readiness.mjs
+      - name: Capacity acceptance oracle counterexamples
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_lyrics_capacity.py && python3 scripts/test_select_capacity_shards.py
+      - name: Qualification retry provenance and completeness controls
+        if: ${{ !cancelled() }}
+        run: python3 scripts/test_production_qualification.py && node --test scripts/test_qualification_provenance.mjs
+
+  lyrics-image:
+    needs: [dup, gate, lyrics-image-controls]
+    if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
     runs-on: ubuntu-latest
     # 2026-09-08 observed all81 costs: 1600.725s workers1 wall, and 2042.343s
     # aggregate CPU in the later workers4 proof. Proof 45m is 1.25 x their
@@ -682,13 +658,14 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Require the gate and image controls before testing or publishing
+        run: |
+          test "${{ needs.gate.result }}" = success &&
+            test "${{ needs.lyrics-image-controls.result }}" = success
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
-      - name: High-severity production dependency advisories
-        timeout-minutes: 2
-        run: npm --prefix mcp audit --omit=dev --audit-level=high --package-lock-only --fetch-retries=0 --fetch-timeout=20000
       # Run 41166112852 exhausted disk while copying the assembled runtime.
       # This job uses Docker, Node/npm, Python and standard shell tools, not
       # the hosted runner's Android or .NET SDKs. Keep the tool cache, Docker
@@ -700,14 +677,7 @@ jobs:
           set -euo pipefail
           mkdir -p image-build-evidence
           {
-            echo 'Disk bytes before SDK cleanup'
-            df -B1 / /var/lib/docker
-            for sdk in /usr/local/lib/android /usr/share/dotnet; do
-              if [ -d "$sdk" ]; then sudo du -sh -- "$sdk"; fi
-            done
-            sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet
-            echo 'Disk bytes after SDK cleanup'
-            df -B1 / /var/lib/docker
+            bash .github/scripts/reclaim-lyrics-runner-space.sh
             for tool in docker node npm python3 git curl tar sha256sum; do
               command -v "$tool"
             done
@@ -772,7 +742,13 @@ jobs:
           fi
           started=$SECONDS
           set +e
-          docker build --platform=linux/amd64 --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:lyrics-image" -f mcp/Dockerfile -t codex-lyrics-ci . 2>&1 | tee image-build-evidence/build.log
+          # PR images stay local. Use the capacity matrix's faster layer export
+          # and inspect and scan the resulting immutable image as usual.
+          image_output=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            image_output=(--output type=image,push=false,compression=gzip,compression-level=1)
+          fi
+          docker build --platform=linux/amd64 "${image_output[@]}" --build-arg RENDER_GIT_COMMIT="$TESTED_SHA" --build-arg BUILD_RELEASE_ID="${{ github.repository_id }}:${{ github.run_id }}:${{ github.run_attempt }}:lyrics-image" -f mcp/Dockerfile -t codex-lyrics-ci . 2>&1 | tee image-build-evidence/build.log
           rc=${PIPESTATUS[0]}
           set -e
           # Which of the two the proof layer did, read from BuildKit's own log
@@ -828,35 +804,6 @@ jobs:
           name: lyrics-image-build-${{ github.run_attempt }}
           path: image-build-evidence/
           if-no-files-found: error
-      - name: Image gate readiness polling against stalled and unhealthy fixtures
-        run: node --test scripts/test_lyrics_image_readiness.mjs
-      - name: Offline image pipeline and restart recovery
-        timeout-minutes: 8
-        env:
-          TESTED_SHA: ${{ github.sha }}
-        run: node scripts/check_lyrics_image.mjs "${{ steps.image.outputs.image_id }}" "$TESTED_SHA"
-
-      - name: Capacity acceptance oracle counterexamples
-        run: python3 scripts/test_lyrics_capacity.py && python3 scripts/test_select_capacity_shards.py
-      - name: Qualification retry provenance and completeness controls
-        run: python3 scripts/test_production_qualification.py && node --test scripts/test_qualification_provenance.mjs
-      - name: Qualify the reader against the exact production image
-        timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          mkdir -p reader-image-evidence
-          docker run --rm --cpus=1 --memory=2g --network=none \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/reader-image-evidence,dst=/evidence" \
-            --entrypoint node "${{ steps.image.outputs.image_id }}" \
-            /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
-            --output /evidence/reader-qualification.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: reader-image-evidence-${{ github.run_attempt }}
-          path: reader-image-evidence/
-          if-no-files-found: error
-          retention-days: 30
       # VULNERABILITY SCAN AND GATE ON THE EXACT TESTED IMAGE (2026-10-23).
       # The base image alone was scanned by hand; the apt-installed python3 and
       # the application layers exist only here. One unfiltered scan is the
@@ -872,98 +819,49 @@ jobs:
       # means no fixable serious finding, not that the image is secure. An
       # exception must name one finding and be reviewed, never a blanket class.
       # The local image needs no registry credential and no extra permission.
-      - name: Scan the exact tested image and gate fixable HIGH/CRITICAL findings
-        timeout-minutes: 15
+      - name: Offline pipeline, restart recovery, reader qualification and image vulnerability gate
+        # Leave room for scan evidence after a probe uses its full budget.
+        timeout-minutes: 25
         env:
           TRIVY_VERSION: 0.76.1
           TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+          TESTED_SHA: ${{ github.sha }}
           IMAGE_ID: ${{ steps.image.outputs.image_id }}
         run: |
           set -euo pipefail
-          mkdir -p image-vuln-evidence
-          curl -fsSL --retry 2 -o "$RUNNER_TEMP/trivy.tgz" \
-            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP" trivy
-          trivy="$RUNNER_TEMP/trivy"
-          "$trivy" image --scanners vuln --list-all-pkgs --image-src docker --exit-code 0 \
-            --format json --output image-vuln-evidence/trivy-report.json "$IMAGE_ID"
-          "$trivy" version --format json > image-vuln-evidence/trivy-version.json
-          docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_ID" \
-            > image-vuln-evidence/platform.txt
-          node - <<'NODE'
-          const fs = require('fs');
-          const dir = 'image-vuln-evidence';
-          const report = JSON.parse(fs.readFileSync(`${dir}/trivy-report.json`, 'utf8'));
-          const version = JSON.parse(fs.readFileSync(`${dir}/trivy-version.json`, 'utf8'));
-          const imageId = process.env.IMAGE_ID;
-          if (report.Metadata?.ImageID !== imageId)
-            throw new Error(`report names ${report.Metadata?.ImageID}, not the tested image ${imageId}`);
-          if (!report.Metadata?.OS?.Family || !Array.isArray(report.Results) || !report.Results.length)
-            throw new Error('report has no detected OS or no results: refusing to treat it as clean');
-          // Coverage, not just a non-empty report: an OS-only result must not
-          // pass for a full scan. Each expected inventory must be present, with
-          // the exact installed versions kept as evidence.
-          const pkgs = (pred) => report.Results.filter(pred).flatMap((r) => r.Packages || []);
-          const os = pkgs((r) => r.Class === 'os-pkgs');
-          const py = pkgs((r) => r.Type === 'python-pkg');
-          const appNode = pkgs((r) => r.Type === 'node-pkg').filter((p) =>
-            /(^|\/)app\/mcp\/node_modules\//.test(p.FilePath || ''));
-          const find = (list, name) => list.filter((p) => p.Name === name).map((p) => p.Version);
-          const coverage = {
-            // Debian packages by Trivy's ID (epoch and revision included) and PURL.
-            debian_python3: os.filter((p) => /^python3(\.\d+)?(-minimal)?$/.test(p.Name))
-              .map((p) => `${p.ID} ${p.Identifier?.PURL || ''}`.trim()),
-            debian_tzdata: os.filter((p) => p.Name === 'tzdata').map((p) => `${p.ID} ${p.Identifier?.PURL || ''}`.trim()),
-            python_nltk: find(py, 'nltk'),
-            node_zod: find(appNode, 'zod'),
-            node_mcp_sdk: find(appNode, '@modelcontextprotocol/sdk'),
-            totals: { os: os.length, python: py.length, node_app: appNode.length },
-          };
-          const missing = Object.entries(coverage).filter(([k, v]) => k !== 'totals' && !v.length).map(([k]) => k);
-          fs.writeFileSync(`${dir}/coverage.json`, JSON.stringify({ ...coverage, missing }, null, 2) + '\n');
-          if (missing.length)
-            throw new Error(`coverage incomplete, expected inventories absent: ${missing.join(', ')}`);
-          const counts = {};
-          for (const r of report.Results)
-            for (const v of r.Vulnerabilities || []) {
-              const key = `${v.Severity} ${v.FixedVersion ? 'fix available' : (v.Status || 'no fix')}`;
-              counts[key] = (counts[key] || 0) + 1;
-            }
-          const meta = {
-            image_id: imageId,
-            platform: fs.readFileSync(`${dir}/platform.txt`, 'utf8').trim(),
-            os: `${report.Metadata.OS.Family} ${report.Metadata.OS.Name}`,
-            scanner: `trivy ${version.Version}`,
-            db_updated_at: version.VulnerabilityDB?.UpdatedAt,
-            coverage,
-            counts,
-          };
-          if (!meta.db_updated_at) throw new Error('scanner reported no vulnerability DB timestamp');
-          fs.writeFileSync(`${dir}/scan-meta.json`, JSON.stringify(meta, null, 2) + '\n');
-          const rows = Object.entries(counts).sort().map(([k, n]) => `| ${k} | ${n} |`).join('\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            `### Known vulnerabilities in the tested image (report-first)\n\n` +
-            `${meta.image_id} · ${meta.platform} · ${meta.os} · ${meta.scanner} · DB ${meta.db_updated_at}\n\n` +
-            `| severity / status | count |\n|---|---|\n${rows}\n`);
-          console.log(JSON.stringify(meta, null, 2));
-          // The gate, from the same report. Written before failing, so the
-          // uploaded evidence always names exactly what blocked.
-          const blockers = report.Results.flatMap((r) => (r.Vulnerabilities || [])
-            .filter((v) => (v.Severity === 'HIGH' || v.Severity === 'CRITICAL') && v.FixedVersion)
-            .map((v) => ({ id: v.VulnerabilityID, severity: v.Severity, package: v.PkgName,
-                           package_id: v.PkgID || null, installed: v.InstalledVersion,
-                           fixed: v.FixedVersion, path: v.PkgPath || null, target: r.Target })));
-          fs.writeFileSync(`${dir}/blockers.json`, JSON.stringify(blockers, null, 2) + '\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, blockers.length
-            ? `\n**Gate: ${blockers.length} fixable HIGH/CRITICAL finding(s) block this image.**\n\n` +
-              `| id | severity | package | installed | fixed |\n|---|---|---|---|---|\n` +
-              blockers.map((b) => `| ${b.id} | ${b.severity} | ${b.package_id || b.package} | ${b.installed} | ${b.fixed} |`).join('\n') + '\n'
-            : `\n**Gate: no fixable HIGH/CRITICAL finding.** Unfixed findings above remain open.\n`);
-          if (blockers.length)
-            throw new Error(`${blockers.length} fixable HIGH/CRITICAL finding(s): ` +
-              blockers.map((b) => `${b.id} ${b.package_id || b.package} -> ${b.fixed}`).join('; '));
-          NODE
+          mkdir -p reader-image-evidence
+          export IMAGE_SCAN_READY_FILE="$RUNNER_TEMP/image-scan-ready"
+          rm -f "$IMAGE_SCAN_READY_FILE"
+          # The offline probes and the scanner read the same immutable image.
+          # Each supplies its own evidence and every exit status gates the job.
+          timeout 8m node scripts/check_lyrics_image.mjs "$IMAGE_ID" "$TESTED_SHA" > "$RUNNER_TEMP/image-pipeline.log" 2>&1 &
+          pipeline_pid=$!
+          timeout 5m docker run --rm --cpus=1 --memory=2g --network=none \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/reader-image-evidence,dst=/evidence" \
+            --entrypoint node "$IMAGE_ID" \
+            /app/mcp/qualify_reader.mjs --memory-max-bytes 1717567488 \
+            --output /evidence/reader-qualification.json > "$RUNNER_TEMP/image-reader.log" 2>&1 &
+          reader_pid=$!
+          # Trivy competes for CPU and disk during startup. Let the short,
+          # bounded persistence and restart probes finish before it starts.
+          while [ ! -e "$IMAGE_SCAN_READY_FILE" ] && kill -0 "$pipeline_pid" 2>/dev/null; do
+            sleep 1
+          done
+          timeout --kill-after=10s 15m bash .github/scripts/check-lyrics-image-scan.sh > "$RUNNER_TEMP/image-scan.log" 2>&1 &
+          scan_pid=$!
+          failed=0
+          wait "$pipeline_pid" || failed=1
+          wait "$reader_pid" || failed=1
+          wait "$scan_pid" || failed=1
+          cat "$RUNNER_TEMP/image-pipeline.log" "$RUNNER_TEMP/image-reader.log" "$RUNNER_TEMP/image-scan.log"
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: reader-image-evidence-${{ github.run_attempt }}
+          path: reader-image-evidence/
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -1021,7 +919,9 @@ jobs:
     # divides discovered unittest IDs, Node files, connector phases and recipe
     # fixtures before dealing. The verify fan-in proves the expanded inventory
     # and every successful outcome; the serial/default commands remain whole.
-    needs: [dup, gate]
+    # These shards use the checkout directly. Run them alongside gate;
+    # the verify fan-in still requires gate and every shard to pass.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     # Playwright 1.60's Chromium does not support Ubuntu 26.04, now selected
@@ -1314,7 +1214,9 @@ jobs:
   verify:
     needs: [dup, gate, verify-shard]
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    # This job discovers the leaf inventory and verifies records. Run 47428280330
+    # spent 4m32s waiting for a runner to execute this 40s check.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -1339,12 +1241,13 @@ jobs:
       - name: Every leaf ran on exactly one shard
         run: node scripts/run_parallel.js test:ci:serial --split-tests --verify-shards="$RUNNER_TEMP/verify-records" --shards=8 --workers=4 --costs=scripts/ci_verify_costs.json
 
-      - name: All eight shards passed
+      - name: Gate and all eight shards passed
         if: ${{ !cancelled() }}
         run: |
           result="${{ needs.verify-shard.result }}"
           echo "verify shards: $result"
           [ "$result" = "success" ] || { echo "::error::verify shards reported '$result'"; exit 1; }
+          [ "${{ needs.gate.result }}" = "success" ] || { echo "::error::gate did not pass"; exit 1; }
 
   # Reproducibility + two-sided gates. Separate job so the fresh rebuild runs in
   # parallel with `verify`, and still gates the merge (runs on PRs).
@@ -1364,11 +1267,17 @@ jobs:
   # re-measured now; linear scaling from 7.7 min at 2,503 puts it near 4.4, so
   # whatever it measured, it was not this build on this runner.
   freshness-build:
-    needs: [dup, gate]
+    # Resolve the same scope while readiness runs. The final freshness gate
+    # requires both decisions to agree and readiness to have passed.
+    needs: dup
     outputs:
+      artifacts_affected: ${{ steps.scope.outputs.artifacts_affected }}
       node_version: ${{ steps.build-node.outputs.node-version }}
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
+    # The cold one-core build and its verified handoff took 14m21s in
+    # PR run 47645782053. The full runner lets the compiler use its workers.
+    # Cap the short catalog smoke fan-out below to limit runner contention.
     runs-on: ubuntu-latest
     # MEASURED at ~10-15 minutes green when first pinned; the same apt-stall
     # class as verify hung THIS job 44m+ on the run for PR #168 (2026-08-18).
@@ -1384,6 +1293,18 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # The PR event's base SHA can predate both checkout parents.
+          # Match the scope gate's history so both classify that same diff.
+          fetch-depth: 0
+
+      - name: Scope — can this diff move a built artifact?
+        id: scope
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/artifact-scope.sh
 
       - id: build-node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -1410,7 +1331,7 @@ jobs:
       # runs rebuild cold. There is deliberately no restore-keys fallback.
       - name: Identify the complete artifact build inputs
         id: artifact-key
-        if: needs.gate.outputs.artifacts_affected == 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true'
         run: |
           if key=$(node scripts/artifact_build_cache.js key); then
             echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -1420,7 +1341,7 @@ jobs:
 
       - name: Restore an exact artifact build
         id: artifact-cache
-        if: needs.gate.outputs.artifacts_affected == 'true' && steps.artifact-key.outputs.key != '' && github.event_name != 'schedule'
+        if: steps.scope.outputs.artifacts_affected == 'true' && steps.artifact-key.outputs.key != '' && github.event_name != 'schedule'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/fresh
@@ -1435,18 +1356,23 @@ jobs:
           fi
 
       - name: Build a fresh artifact from source
-        if: needs.gate.outputs.artifacts_affected == 'true' && steps.artifact-admission.outputs.reusable != 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true' && steps.artifact-admission.outputs.reusable != 'true'
         run: |
+          awk '/^Cpus_allowed_list:/ { print "Static API CPU affinity:", $2 }' /proc/self/status
+          if [ -r /sys/fs/cgroup/cpu.max ]; then
+            printf 'Static API cgroup CPU quota and period: '
+            cat /sys/fs/cgroup/cpu.max
+          fi
           rm -rf "$RUNNER_TEMP/fresh"
           node scripts/build_static_api.js --out="$RUNNER_TEMP/fresh/api"
           node scripts/build_html.js --out="$RUNNER_TEMP/fresh/codex.html" --quiet
 
       - name: Reproducibility — committed api/ + codex.html == fresh build (0 diff)
-        if: needs.gate.outputs.artifacts_affected == 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true'
         run: node scripts/check_artifact_fresh.js --prebuilt-api="$RUNNER_TEMP/fresh/api" --prebuilt-html="$RUNNER_TEMP/fresh/codex.html"
 
       - name: Record the verified build inventory
-        if: needs.gate.outputs.artifacts_affected == 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true'
         env:
           EXPECTED_KEY: ${{ steps.artifact-key.outputs.key }}
         run: node scripts/artifact_build_cache.js record "$RUNNER_TEMP/fresh" "$EXPECTED_KEY"
@@ -1455,11 +1381,11 @@ jobs:
       # scheduled cold run. One archive avoids uploading thousands of files.
       # Consumers check both the source/runtime identity and every file digest.
       - name: Archive the verified artifact build
-        if: needs.gate.outputs.artifacts_affected == 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true'
         run: tar -czf "$RUNNER_TEMP/verified-fresh-build.tar.gz" -C "$RUNNER_TEMP/fresh" api codex.html library/code artifact-build.json
 
       - name: Share this run's verified artifact build
-        if: needs.gate.outputs.artifacts_affected == 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verified-fresh-build-${{ github.run_attempt }}
@@ -1468,7 +1394,7 @@ jobs:
           retention-days: 7
 
       - name: Cache the verified artifact build
-        if: needs.gate.outputs.artifacts_affected == 'true' && steps.artifact-key.outputs.key != '' && steps.artifact-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.artifacts_affected == 'true' && steps.artifact-key.outputs.key != '' && steps.artifact-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/fresh
@@ -1486,7 +1412,7 @@ jobs:
       # it too, on the committed pair (`npm run check:budget`, in test:serial).
       - name: Payload budget — the lazy page and its engine file within their gzip budgets
         run: |
-          if [ "${{ needs.gate.outputs.artifacts_affected }}" = "true" ]; then
+          if [ "${{ steps.scope.outputs.artifacts_affected }}" = "true" ]; then
             node scripts/check_payload_budget.js --html="$RUNNER_TEMP/fresh/codex.html" --api="$RUNNER_TEMP/fresh/api"
           else
             echo "No artifact input changed — measuring the committed artifacts."
@@ -1625,7 +1551,7 @@ jobs:
   freshness:
     needs: [dup, gate, freshness-build, faults]
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -1642,9 +1568,16 @@ jobs:
       - name: The six shards are one full fault-injection run
         run: node scripts/faults_shards.js "$RUNNER_TEMP/faults-records" 6
 
-      - name: The build job and every fault shard passed
+      - name: Readiness, the build job and every fault shard passed
         if: ${{ !cancelled() }}
+        env:
+          GATE_RESULT: ${{ needs.gate.result }}
+          GATE_SCOPE: ${{ needs.gate.outputs.artifacts_affected }}
+          BUILD_SCOPE: ${{ needs.freshness-build.outputs.artifacts_affected }}
         run: |
+          [ "$GATE_RESULT" = "success" ] || { echo "::error::gate reported '$GATE_RESULT'"; exit 1; }
+          case "$GATE_SCOPE" in true|false) ;; *) echo "::error::missing gate artifact scope"; exit 1 ;; esac
+          [ "$GATE_SCOPE" = "$BUILD_SCOPE" ] || { echo "::error::independent artifact scopes disagree"; exit 1; }
           build="${{ needs.freshness-build.result }}"
           faults="${{ needs.faults.result }}"
           echo "freshness-build: $build · faults: $faults"
@@ -1678,9 +1611,13 @@ jobs:
     # 6.9 + 5.9 + 6.4 + 6.0).
     # M-250 adds the second clause: a pull_request run already tests this commit.
     if: needs.gate.outputs.artifacts_affected == 'true' && needs.dup.outputs.already_covered != 'true'
-    runs-on: ubuntu-latest
+    # Catalog smoke is serial. The measured shards each took under 40s on one CPU.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
+      # All eight shards ran in under 2m apiece in 47645782053, while the
+      # image waited for admission. Keep two such shards eligible at a time.
+      max-parallel: ${{ github.event_name == 'pull_request' && 2 || 8 }}
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     name: catalog (shard ${{ matrix.shard }}/8)
@@ -1809,7 +1746,7 @@ jobs:
     # `cancelled` result when the RUN itself was not cancelled, which is the
     # case that means a shard hit its own timeout and IS a real error.
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the catalog shards
         run: |
@@ -1970,7 +1907,8 @@ jobs:
   # the same commit. A check that cannot fail is decoration (doctrine 48), and
   # adding one to CI makes it worse than decoration: it makes it a promise.
   record:
-    needs: [dup, gate]
+    # The measurements use the checkout directly and can overlap gate.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
@@ -2174,22 +2112,12 @@ jobs:
       # RESULTS_MARK_COVERAGE.md's pins and exits 1 on drift; an off-by-one on
       # any pinned figure fails it, proven by mutation before this step landed.
       # Runs in well under a minute over the whole corpus.
-      - name: Mark coverage against RESULTS_MARK_COVERAGE.md's pins
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/mark_coverage.py --check
-
       # WORD PLACES. Added 2026-11-23, with the owner's ruling that a tied
       # word inside a line is placed where real words sit. The planner reads
       # `data/word_places_en.tsv`: how many sung lines of corpus/song/eng_*
       # have each number of words. `--check` recounts the corpus (about two
       # minutes) and exits 1 if any number moved, so a corpus change moves
       # the table only through `--write`, in a commit that says so.
-      - name: Word places table against a fresh recount of the corpus
-        if: always()
-        working-directory: lyric-harness
-        run: python3 quality/word_places.py --check
-
       # ADVERSARY 7 (CLAUDE.md's roster: "the REPORT — do the number, the
       # label and the evidence agree?"). Added 2026-08-13, and it is the
       # adversary that had NOTHING running it: an audit found audit_spans.py
@@ -2200,10 +2128,23 @@ jobs:
       # fail if it had been run. `--check` runs sweep 1 only (~1 min) and
       # exits 1 when RESULTS_SPANS.md's committed headline stops reproducing;
       # proven red on injected drift before this step was added.
-      - name: Span/label agreement against RESULTS_SPANS.md's headline
+      - name: Recount mark coverage, word places and span/label agreement
         if: always()
         working-directory: lyric-harness
-        run: python3 quality/audit_spans.py --check
+        run: |
+          set -euo pipefail
+          # These three measurements only read the staged checkout.
+          pids=()
+          for check in mark_coverage word_places audit_spans; do
+            python3 "quality/$check.py" --check > "$RUNNER_TEMP/$check.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          cat "$RUNNER_TEMP/mark_coverage.log" "$RUNNER_TEMP/word_places.log" "$RUNNER_TEMP/audit_spans.log"
+          exit "$failed"
 
       # THE SLOP FLOOR'S OWN CALIBRATION, on the only path cheap enough to gate
       # on. Added 2026-08-13. The full `--check` was measured this day at ~2.1
@@ -2805,7 +2746,9 @@ jobs:
     # assertions; internal worker pools drain the ordinary four-wide pool first.
     # Fixed checks have their own four-worker evidence job; suites-result
     # requires both producers and every check still runs after another fails.
-    needs: [dup, gate]
+    # The pool uses the checkout directly. The suites-result fan-in still
+    # depends on gate and the evidence producer.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
@@ -3284,31 +3227,37 @@ jobs:
           fi
           echo "shard ${SUITES_SHARD:-1}/${SUITES_SHARDS:-1}:" \
                "solo='${_mine:-none}' pool=${_pool_k}/${_pool_n}"
-          # These six bijections separate the measured foreground and long
+          # These bijections separate the measured foreground and long
           # single-process sections. Balance uses all three hosted profiles:
-          # null 0, G2P 3, Reader 6, spans 7, readability 0, Screen 0.
+          # null 0, G2P 3, Reader 6, quotes 5, spans 7, readability 0, Screen 0.
           if [ "${SUITES_SHARDS:-1}" -eq 8 ]; then
             export TEST_G2P_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 3) % 8 + 1 ))/8"
             export TEST_READER_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 6) % 8 + 1 ))/8"
+            export TEST_READER_QUOTES_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 5) % 8 + 1 ))/8"
             export TEST_SPANS_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 7) % 8 + 1 ))/8"
             export TEST_READABILITY_SHARD="$(( (${SUITES_SHARD:-1} - 1 + 0) % 8 + 1 ))/8"
             export TEST_SCREEN_SHARD="${SUITES_SHARD:-1}/8"
           elif [ "${SUITES_SHARDS:-1}" -gt 1 ]; then
             export TEST_G2P_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_READER_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
+            export TEST_READER_QUOTES_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_SPANS_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_READABILITY_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
             export TEST_SCREEN_SHARD="${SUITES_SHARD:-1}/${SUITES_SHARDS}"
           else
-            unset TEST_G2P_SHARD TEST_READER_SHARD TEST_SPANS_SHARD TEST_READABILITY_SHARD TEST_SCREEN_SHARD
+            unset TEST_G2P_SHARD TEST_READER_SHARD TEST_READER_QUOTES_SHARD TEST_SPANS_SHARD TEST_READABILITY_SHARD TEST_SCREEN_SHARD
           fi
           # One authoritative named inventory, ordered by measured work before
-          # residue dealing. Each runner owns 13–15 ordinary modules; all six
+          # residue dealing. Each runner owns 13–15 ordinary modules; all seven
           # large modules deal their own complete section/test-ID inventories.
+          # Reader quotes still took 1109s after moving it to the short
+          # foreground shard (47399632276). Deal its existing unittest IDs
+          # across the same runners. Its first partition, with both expensive
+          # real-grade tests, goes to shard 4 with the short foreground.
           _coverage_pid=""
-          for f in relations_null g2p backlog_status battery_rounds coverage_queue spans reader readability \
+          for f in relations_null g2p backlog_status reader_quotes coverage_queue spans reader readability \
                screen lexicon_supplement replay_memo coverage_split structure_census grid gate_census \
-               homograph reader_quotes null_shapes mut_oracle production_revision capacity_receipt \
+               homograph battery_rounds null_shapes mut_oracle production_revision capacity_receipt \
                field_store bias_census high_report floor_window relation_index narrative mandate_relation \
                p2_full_floor writing_rhyme_bans fwer floor nucleus recover homeoteleuton audit_regressions \
                placement meter_digit_bound corpus_audit readings_seam shard song_function \
@@ -3366,7 +3315,7 @@ jobs:
               # The panel deals its own sections by the same coordinate.
               # Keep its index in the list so every other suite's deal holds.
               case "$f" in
-                relations_null|g2p|spans|readability|reader|screen) ;;
+                relations_null|g2p|spans|readability|reader|reader_quotes|screen) ;;
                 *)
                   _owner=$(( (_i - 1) % _pool_n + 1 ))
                   # The named-list columns encode the measured assignment;
@@ -3784,7 +3733,7 @@ jobs:
     # slowest job in the run it exists to summarize.
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Require both complete suites producers
         env:
@@ -3851,6 +3800,16 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
+        # Pair the two full sets of PR coordinates using the measured workload.
+        # In run 47612882785, return-plan 4 and planner 2 together took
+        # 11:07 after setup. Give that return-plan shard a shorter planner
+        # partition, and keep all five coordinates of each suite.
+        include:
+          - { shard: 1, pr_plan_shard: 5 }
+          - { shard: 2, pr_plan_shard: 2 }
+          - { shard: 3, pr_plan_shard: 1 }
+          - { shard: 4, pr_plan_shard: 4 }
+          - { shard: 5, pr_plan_shard: 3 }
     name: plan (${{ matrix.shard }}/5)
     defaults:
       run:
@@ -3882,7 +3841,9 @@ jobs:
       # (shard 1, on seed 0) never reached a step placed after it.
       - name: test_return_plan shard ${{ matrix.shard }}/5 (graded mechanisms dealt by TEST_PLAN_SHARD; the other sections one to a shard)
         run: python3 quality/test_return_plan.py
-      - name: test_plan shard ${{ matrix.shard }}/5 (sections dealt by residue over the cost-ordered tuple; §3 deals its seeds by the same coordinate)
+      - name: test_plan shard ${{ github.event_name == 'pull_request' && matrix.pr_plan_shard || matrix.shard }}/5 (sections dealt by residue over the cost-ordered tuple; §3 deals its seeds by the same coordinate)
+        env:
+          TEST_PLAN_SHARD: ${{ github.event_name == 'pull_request' && matrix.pr_plan_shard || matrix.shard }}/5
         run: python3 quality/test_plan.py
 
   plan-result:
@@ -3892,7 +3853,7 @@ jobs:
     needs: [dup, gate, plan]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the plan shards
         run: |
@@ -3961,7 +3922,7 @@ jobs:
     needs: [dup, gate, capacity]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the capacity shards
         run: |
@@ -3986,7 +3947,8 @@ jobs:
           esac
 
   revision-loop:
-    needs: [dup, gate]
+    # The suites use the checkout directly. The result still requires gate.
+    needs: dup
     # M-250: skip when a pull_request run already tests this commit.
     if: needs.dup.outputs.already_covered != 'true'
     runs-on: ubuntu-latest
@@ -4107,12 +4069,15 @@ jobs:
     needs: [dup, gate, revision-loop]
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the revision-loop shards
+        env:
+          GATE_RESULT: ${{ needs.gate.result }}
         run: |
           result="${{ needs.revision-loop.result }}"
           echo "revision-loop aggregate result: $result"
+          [ "$GATE_RESULT" = "success" ] || { echo "::error::gate reported '$GATE_RESULT'"; exit 1; }
           case "$result" in
             success)
               echo "All shards passed."
@@ -4228,7 +4193,7 @@ jobs:
     # slowest job in the run it exists to summarize.
     timeout-minutes: 15
     if: ${{ !cancelled() && needs.dup.outputs.already_covered != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || 'ubuntu-latest' }}
     steps:
       - name: Aggregate the verbs shards
         run: |

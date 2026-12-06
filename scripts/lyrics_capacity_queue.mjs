@@ -185,6 +185,20 @@ export function childRow(pid, argv, cwd, status) {
         : 'other';
   return { pid, kind, rss: bytes };
 }
+
+export function hasLyricRssOverlap(children) {
+  return (
+    children?.filter(
+      ({ kind, rss }) => ['cli-song', 'cli-finish', 'worker'].includes(kind) && rss > 0
+    ).length === 1
+  );
+}
+
+export function queuePressureDue(last, now, readChildren) {
+  if (!last || now - last.finishedAt >= 20000) return true;
+  return !last.overlapSeen && hasLyricRssOverlap(readChildren());
+}
+
 function payload(bytes, index) {
   const overhead = Buffer.byteLength(JSON.stringify(['--help', '']));
   const length = bytes - overhead;
