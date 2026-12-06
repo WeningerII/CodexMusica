@@ -1308,36 +1308,32 @@ def test_the_four_rejections_on_the_songs_own_shape():
                    n_lines=len(lines),
                    default_relation="schema:perfect rhyme")
     target = remap[33]
-    # NO STOCK CLICHE IS DECLARED ON THE SUBDRAFT. The floor's stock list is
-    # hand-typed, and a drawn family can land on one of its pairs (seed 22
-    # of 1 to 25 does), which stands a second fault on L33 beside the
-    # repeat. These rejections are verify()'s control flow, so this reviser
-    # declares no cliche pair and shares R's engine; the control below
-    # asserts that the repeat is then L33's one fault.
-    rv = Reviser(lex=R.lex, decl=R.decl, floor=FL.SlopFloor(
-        decl=FL.FloorDeclaration(cliche_pairs=frozenset())))
-    rv._engine = R.engine
-    b33 = next(x for x in rv.brief(lines, m) if x.line_no == target)
+    b33 = next(x for x in R.brief(lines, m) if x.line_no == target)
     prefix = lines[target - 1].rsplit(" ", 1)[0]
 
     # The brief carries no field since 2026-10-27 (D6); the test's own
     # oracle reads the internal ranking over the brief's calls.
     # The repeat stands as a SCHEME_VIOLATION on the L13/L33 pair: under
-    # perfect rhyme the same word is not a rhyme of itself.
-    stand = {(f.code, tuple(sorted(f.locations))) for f in b33.findings}
-    check("CONTROL: on the subdraft, L33 stands on its repeat of L13 and on "
-          "nothing else, so each edit below is judged against that one fault",
+    # perfect rhyme the same word is not a rhyme of itself. verify() accepts
+    # and rejects on FLAGS, so the control holds the flags; a note the drawn
+    # words carry (a stock cliche pair at seed 22, a shared spelled suffix at
+    # seed 38) is printed and judged nothing.
+    stand = {(f.code, tuple(sorted(f.locations))) for f in b33.findings
+             if f.severity == "flag"}
+    notes = sorted({f.code for f in b33.findings if f.severity != "flag"})
+    check("CONTROL: on the subdraft, L33's one flagged fault is its repeat "
+          "of L13, so each edit below is judged against that one fault",
           stand == {("SCHEME_VIOLATION", (remap[13], target))},
-          str(sorted(stand)))
+          f"flags {sorted(stand)}; notes {notes}")
     calls33 = tuple(dict.fromkeys(
         w for _, _, cl in b33.must_answer for _, w in cl if w))
-    incumbent = rv.floor.qf._endword(lines[target - 1])
-    oracle33, head33 = rv.joint_field(calls33, exclude=(incumbent,))
+    incumbent = R.floor.qf._endword(lines[target - 1])
+    oracle33, head33 = R.joint_field(calls33, exclude=(incumbent,))
     modal = [w for w in head33 if w != incumbent]
     check("L33's internal ranking still names a most-predictable word",
           bool(modal), str(head33))
-    res = rv.verify(lines, sub(target, f"{prefix} {modal[0]}"),
-                    m, targeted=[target])
+    res = R.verify(lines, sub(target, f"{prefix} {modal[0]}"),
+                   m, targeted=[target])
     # Was "MODAL — ... rejected" until RULE 3 was removed (D6).
     check("MODAL — L33 takes the first word of that head, and it is NOT "
           "rejected for being predictable",
@@ -1357,8 +1353,8 @@ def test_the_four_rejections_on_the_songs_own_shape():
                                  and CL.end_key(w, "rhyme") not in (None, key)
                                  and CL.end_key(w, "assonance") != vowels)
                              )[0]["word"]
-    res = rv.verify(lines, sub(target, f"{prefix} {stranger}"),
-                    m, targeted=[target])
+    res = R.verify(lines, sub(target, f"{prefix} {stranger}"),
+                   m, targeted=[target])
     # The drawn word answers none of L33's mandated partners, so this is a
     # genuine NET-NEGATIVE: fixing the L13/L33 REPEAT this way breaks
     # SCHEME_VIOLATION on TWO separate mandated pairs at once (L33 answers
@@ -1382,18 +1378,25 @@ def test_the_four_rejections_on_the_songs_own_shape():
     # the group's drawn rhyme leaves, a partner draw, so the floor of files
     # is not asked of it again; at seed 23 that leaves one word.
     partners = {CL.words_of(lines[remap[n] - 1])[-1] for n in (13, 17)}
-    answer = CL.draw_words(
-        1, "revise/four-rejections/accept", min_files=1,
-        where=lambda w: (w not in ends and DB.one_reading(w)
-                         and CL.end_key(w, "rhyme") == key
-                         and CL.onset(w) not in {CL.onset(p)
-                                                 for p in partners})
-    )[0]["word"]
-    r2 = rv.verify(lines, sub(target, f"{prefix} {answer}"),
-                   m, targeted=[target])
+    try:
+        answer = CL.draw_words(
+            1, "revise/four-rejections/accept", min_files=1,
+            where=lambda w: (w not in ends and DB.one_reading(w)
+                             and CL.end_key(w, "rhyme") == key
+                             and CL.onset(w) not in {CL.onset(p)
+                                                     for p in partners})
+        )[0]["word"]
+    except CL.PoolTooSmall as empty:
+        # A drawn rhyme with no other word to offer fails here, by name,
+        # rather than ending the section without a check.
+        answer, why = None, f"no drawn word to try: {empty}"
+    if answer is not None:
+        r2 = R.verify(lines, sub(target, f"{prefix} {answer}"),
+                      m, targeted=[target])
+        why = f"{answer!r}: {r2['reasons'][0]}"
     check("ACCEPT — an answering word is accepted, so the loop is not "
           "an always-reject",
-          r2["accepted"], f"{answer!r}: {r2['reasons'][0]}")
+          answer is not None and r2["accepted"], why)
 
 
 def test_what_the_loop_can_say_on_the_declared_mandate():
