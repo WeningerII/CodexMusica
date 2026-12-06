@@ -1,21 +1,165 @@
-"""Reader regressions: source identity, native units and honest unknowns."""
+"""Reader regressions: source identity, native units and honest unknowns.
+
+THE OWNER'S RULE (1 Dec 2026): no typed song text in the engine's tests. Every
+line, word and title below is read at test time, by seed, from the real
+public-domain collection. English text is DRAWN through
+`quality/corpus_lines.py` (one tag per test: `test_form/<test name>`);
+Finnish, Persian, Sanskrit and Literary Chinese lines are CITED, read from
+`corpus/fin_kalevala.txt`, `corpus/fas_hafez.json`, `corpus/san_dcs_verse.txt`
+and `corpus/song/ltc_siku_kr4j0005.txt` by a seed keyed on the test's tag. A
+failure names its seed: replay it with `LYRIC_DRAW_SEED=<n>`. What a test
+asserts about a line it did not type (its syllables, its moras, its rhyme
+spelling) is counted here by a rule written down in this file, never read
+back from the engine under test.
+"""
 import copy
+import functools
 import json
 import os
+import random
+import re
 import sys
+import unicodedata
 import unittest
 from fractions import Fraction
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HARNESS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HARNESS)
 
 from library.form import InvalidDeclaration, analyze_form, analyze_language, decode_beatgrid, source_ground
+from quality import corpus_lines as CL
 from quality.fit import LineFit, LineUnits, Placement, uncovered_bar_findings
 from quality.meter import Cycle
 
+CORPUS = os.path.join(HARNESS, "corpus")
 
-def source(rows, language="fin"):
+# ---- English: drawn from the song collection ------------------------------
+#: Plain lines of three to seven words, no apostrophe or hyphen, ending on a
+#: letter, so every reader splits them into the same words.
+_PLAIN = CL.filter_from(words="3-7", letters=True)
+
+
+def _english(line):
+    return (_PLAIN(line) and line[-1].isalpha()
+            and "'" not in line and "-" not in line)
+
+
+def _rime(word):
+    """The spelling rime the orthographic key reads: the last run of vowel
+    letters (a e i o u y) to the end of the word."""
+    runs = list(re.finditer(r"[aeiouy]+", word))
+    return word[runs[-1].start():] if runs else word
+
+
+# ---- Finnish: cited from the Kalevala --------------------------------------
+_FIN_DIPHTHONGS = {"ai", "ei", "oi", "ui", "yi", "\u00e4i", "\u00f6i", "au", "eu", "iu",
+                   "ou", "ey", "\u00e4y", "\u00f6y", "iy"}
+_FIN_FIRST_SYLLABLE_ONLY = {"ie", "uo", "y\u00f6"}
+_FIN_VOWELS = "aeiouy\u00e4\u00f6"
+
+
+def _fin_syllables(line, ie_everywhere=False):
+    """Syllables of a Finnish line by the written rule: one per vowel nucleus,
+    a long vowel or a diphthong counting once. ie, uo and yö are diphthongs in
+    a word's first syllable only; `ie_everywhere` reads them as diphthongs
+    anywhere, so a line where the two readings differ is a line this rule
+    cannot settle."""
+    total = 0
+    for word in re.findall(r"[a-z\u00e4\u00f6]+", line.lower()):
+        i = nuclei = 0
+        while i < len(word):
+            if word[i] in _FIN_VOWELS:
+                nuclei += 1
+                pair = word[i:i + 2]
+                if len(pair) == 2 and pair[1] in _FIN_VOWELS and (
+                        pair[0] == pair[1] or pair in _FIN_DIPHTHONGS
+                        or (pair in _FIN_FIRST_SYLLABLE_ONLY and (nuclei == 1 or ie_everywhere))):
+                    i += 1
+            i += 1
+        total += nuclei
+    return total
+
+
+@functools.lru_cache(maxsize=1)
+def _fin_pool():
+    """-> the distinct plain Kalevala lines that count exactly eight
+    syllables under both readings of `_fin_syllables`, in file order."""
+    seen, out = set(), []
+    with open(os.path.join(CORPUS, "fin_kalevala.txt"), encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if (line and not line.startswith("#") and line not in seen
+                    and re.fullmatch(r"[A-Za-z\u00e4\u00f6\u00c4\u00d6 ]+[,.;:!?]?", line)
+                    and _fin_syllables(line) == 8 == _fin_syllables(line, True)):
+                seen.add(line)
+                out.append(line)
+    return tuple(out)
+
+
+# ---- Sanskrit: cited from the Digital Corpus of Sanskrit -------------------
+_SAN_VOWELS = ("a", "i", "u", "\u1e5b", "\u1e37", "\u0101", "\u012b", "\u016b", "\u1e5d", "e", "o", "ai", "au")
+_SAN_LONG = ("\u0101", "\u012b", "\u016b", "\u1e5d", "e", "o", "ai", "au")
+_SAN_TOKEN = re.compile("ai|au|[a\u0101i\u012bu\u016b\u1e5b\u1e5d\u1e37eo]|\u1e43|\u1e25|[kgcjt\u1e6dd\u1e0dpb][h]?|"
+                        "[\u1e45\u00f1\u1e47nmyrlv\u015b\u1e63sh]|.")
+
+
+def _san_moras(pada):
+    """Moras of a Sanskrit pada in IAST by the quantitative rule: a syllable
+    is heavy (2) when its vowel is long (\u0101 \u012b \u016b \u1e5d e o ai au),
+    or anusv\u0101ra/visarga or a consonant cluster follows it (across a word
+    boundary too), or a consonant closes it before the pause; else light (1)."""
+    tokens = []
+    for word in unicodedata.normalize("NFC", pada.lower()).split():
+        tokens += _SAN_TOKEN.findall(word)
+    total = 0
+    for i, token in enumerate(tokens):
+        if token not in _SAN_VOWELS:
+            continue
+        j, consonants = i + 1, 0
+        while j < len(tokens) and tokens[j] not in _SAN_VOWELS:
+            consonants += 2 if tokens[j] in ("\u1e43", "\u1e25") else 1
+            j += 1
+        heavy = token in _SAN_LONG or consonants >= 2 or (consonants and j == len(tokens))
+        total += 2 if heavy else 1
+    return total
+
+
+@functools.lru_cache(maxsize=1)
+def _san_pool():
+    """-> the distinct padas of the corpus (the recovered ' | ' halves), in
+    file order, whose characters the mora rule above knows."""
+    seen, out = set(), []
+    with open(os.path.join(CORPUS, "san_dcs_verse.txt"), encoding="utf-8") as f:
+        for raw in f:
+            if raw.startswith("#") or not raw.strip():
+                continue
+            for pada in raw.rstrip("\n").split("\t")[-1].split(" | "):
+                pada = pada.strip()
+                if pada and pada not in seen and re.fullmatch(r"[a-z\u0101\u012b\u016b\u1e5b\u1e5d\u1e37\u1e43\u1e25\u1e45\u00f1\u1e6d\u1e0d\u1e47\u015b\u1e63 ]+", pada):
+                    seen.add(pada)
+                    out.append(pada)
+    return tuple(out)
+
+
+# ---- Persian and Literary Chinese: cited -----------------------------------
+@functools.lru_cache(maxsize=1)
+def _fas_poems():
+    with open(os.path.join(CORPUS, "fas_hafez.json"), encoding="utf-8") as f:
+        return tuple(tuple(p["poem"]) for p in json.load(f) if len(p["poem"]) >= 4)
+
+
+@functools.lru_cache(maxsize=1)
+def _ltc_pool():
+    """-> the distinct lines of one Song ci collection that are four to eight
+    Chinese characters and at most one closing mark."""
+    with open(os.path.join(CORPUS, "song", "ltc_siku_kr4j0005.txt"), encoding="utf-8") as f:
+        lines = CL.sung_lines(f.read())
+    return tuple(dict.fromkeys(l for l in lines if re.fullmatch("[\u4e00-\u9fff]{4,8}[\uff0c\u3002]?", l)))
+
+
+def source(rows, language="fin", title="t"):
     items, dense = [], 0
     for index, text in enumerate(rows):
         kind = "apparatus" if text.startswith("[") else "lyric" if text else "blank"
@@ -25,27 +169,70 @@ def source(rows, language="fin"):
                       "analysis_line": dense if kind == "lyric" else None,
                       "source_cp_range": [index * 20, index * 20 + len(text)]})
     return {"reading_unit_id": "unit", "reading_revision": "revision", "language": language,
-            "title": "Sail away", "completeness": "documented_excerpt", "lines": items}
+            "title": title, "completeness": "documented_excerpt", "lines": items}
 
 
-class FormReaderTests(unittest.TestCase):
+class Drawn(unittest.TestCase):
+    """A test that reads its text by seed: the draws are keyed on the test's
+    own name, and a failure says which seed to replay."""
+
+    def _callTestMethod(self, method):
+        try:
+            return method()
+        except Exception as exc:
+            exc.add_note(f"replay the drawn text with LYRIC_DRAW_SEED={CL.seed()}")
+            raise
+
+    def tag(self):
+        return f"test_form/{self._testMethodName}"
+
+    def rng(self):
+        return random.Random(f"{CL.seed()}/{self.tag()}")
+
+    def fin(self, n):
+        """n distinct eight-syllable Kalevala lines."""
+        return self.rng().sample(_fin_pool(), n)
+
+    def english(self, n, where=None):
+        """n sung English lines from the collection (distinct files)."""
+        return CL.lines(n, self.tag(), where=where or _english)
+
+    def words(self, n):
+        return [d["word"] for d in CL.draw_words(n, self.tag(), where=str.isalpha)]
+
+    def persian(self):
+        """Four consecutive lines of one Hafez ghazal."""
+        rng = self.rng()
+        poem = rng.choice(_fas_poems())
+        start = rng.randrange(len(poem) - 3)
+        return list(poem[start:start + 4])
+
+    def chinese(self, n):
+        return self.rng().sample(_ltc_pool(), n)
+
+    def sanskrit(self):
+        return self.rng().choice(_san_pool())
+
+
+class FormReaderTests(Drawn):
     def test_unmarked_poem_has_native_units_without_invented_geometry(self):
-        original = source(["Vaka vanha Väinämöinen", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        original = source([first, second])
         before = copy.deepcopy(original)
         result = analyze_form(original)
         self.assertEqual(result["sections"], [])
         self.assertIsNone(result["profile"]["total_bars"])
         self.assertTrue(all(v is None for v in result["shape"].values()))
         self.assertEqual(result["rhythm"]["setting"]["coverage"], "not_requested")
-        self.assertEqual(result["rhythm"]["prosody"]["lines"][0]["count"], 8)
+        self.assertEqual(result["rhythm"]["prosody"]["lines"][0]["count"], _fin_syllables(first))
         self.assertEqual(result["stanzas"]["coverage"], "refused")
         self.assertEqual(result["completeness"], "documented_excerpt")
         self.assertEqual(original, before)
         json.dumps(result, allow_nan=False)
 
     def test_repeated_source_names_keep_occurrences_and_source_lines(self):
-        work = source(["[CHORUS]", "Vaka vanha Väinämöinen", "[VERSE 2]",
-                       "Laula kultainen käkönen", "[CHORUS]", "Vaka vanha Väinämöinen"])
+        first, second = self.fin(2)
+        work = source(["[CHORUS]", first, "[VERSE 2]", second, "[CHORUS]", first])
         result = analyze_form(work)
         choruses = [s for s in result["sections"] if s["function"] == "chorus"]
         self.assertEqual(len(choruses), 2)
@@ -61,8 +248,9 @@ class FormReaderTests(unittest.TestCase):
         self.assertTrue(any(r["code"] == "NO_RHYME_KEY" for r in ret["comparison"]["refusals"]))
 
     def test_printed_chorus_apparatus_uses_existing_edition_receipts(self):
+        one, two, three = self.words(3)
         work = source(["[CHORUS]", "# APPARATUS: Chorus", "[VERSE 38]",
-                       "cat", "hat", "[VERSE 39]", "mat"], "eng")
+                       one, two, "[VERSE 39]", three], "eng")
         work["source_path"] = "corpus/song/eng_celtic_robert_burns.txt"
         work["lines"][1]["kind"] = "apparatus"
         before = copy.deepcopy(work)
@@ -87,9 +275,10 @@ class FormReaderTests(unittest.TestCase):
         self.assertNotIn("source_interpretation", result["sections"][0])
 
     def test_printed_inline_chorus_label_does_not_replace_normalized_lyric_text(self):
-        work = source(["[VERSE 1]", "cat hat", "[VERSE 2]", "mat"], "eng")
+        one, two, three = self.words(3)
+        work = source(["[VERSE 1]", f"{one} {two}", "[VERSE 2]", three], "eng")
         work["source_path"] = "corpus/song/eng_celtic_robert_burns.txt"
-        work["lines"][1]["source_text"] = "Chorus.--cat hat"
+        work["lines"][1]["source_text"] = f"Chorus.--{one} {two}"
         before = copy.deepcopy(work)
         result = analyze_form(work)
         chorus = result["sections"][0]
@@ -97,19 +286,21 @@ class FormReaderTests(unittest.TestCase):
                          ("CHORUS", "chorus", ["l2"]))
         self.assertEqual(chorus["source_interpretation"]["printed_mark"], "[VERSE 1]")
         self.assertEqual(chorus["source_interpretation"]["line_ids"], ["l1", "l2"])
-        self.assertEqual(result["rhythm"]["prosody"]["lines"][0]["tokens"], ["cat", "hat"])
+        self.assertEqual(result["rhythm"]["prosody"]["lines"][0]["tokens"], [one, two])
         self.assertEqual(work, before)
 
     def test_off_text_variation_preserves_the_underlying_verbatim_quality(self):
-        work = source(["[CHORUS]", "Vaka vanha Väinämöinen", "[CHORUS]", "Vaka vanha Väinämöinen"])
+        line, = self.fin(1)
+        work = source(["[CHORUS]", line, "[CHORUS]", line])
         ret = analyze_form(work, {"returns": {"varies_off_text": "melodic line"}})["returns"]["pairs"][0]["comparison"]
         self.assertEqual(ret["kind"], "TEXT_VERBATIM_CHANNEL_UNREAD")
         self.assertIn("VERBATIM", ret["qualities"])
         self.assertTrue(any(r["code"] == "VARIES_OFF_TEXT" for r in ret["refusals"]))
 
     def test_part_is_a_persistent_voice_and_refuses_guessed_stanza_ground(self):
-        work = source(["[PART: singer A]", "[VERSE]", "Vaka vanha Väinämöinen",
-                       "[PART: singer B]", "[VERSE 2]", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[PART: singer A]", "[VERSE]", first,
+                       "[PART: singer B]", "[VERSE 2]", second])
         result = analyze_form(work)
         voices = result["voices"]["source_voices"]
         self.assertEqual([(v["label"], v["line_ids"]) for v in voices], [("singer A", ["l3"]), ("singer B", ["l6"])])
@@ -117,20 +308,21 @@ class FormReaderTests(unittest.TestCase):
         self.assertIn("PART", result["stanzas"]["refused_marks"])
 
     def test_call_response_uses_exact_ids_and_cannot_cross_blocks(self):
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, second])
         link = {"call": "l2", "response": "l3", "kind": "call_and_response", "source": "reader interpretation"}
         result = analyze_form(work, {"line_relations": [link]})
         row = result["voices"]["line_relations"]["rows"][0]
         self.assertEqual((row["call_line_id"], row["response_line_id"]), ("l2", "l3"))
         self.assertIn("semantic reply not inferred", result["voices"]["line_relations"]["basis"])
-        cross = source(["[VERSE]", "Vaka vanha Väinämöinen", "[CHORUS]", "Laula kultainen käkönen"])
+        cross = source(["[VERSE]", first, "[CHORUS]", second])
         with self.assertRaises(ValueError):
             analyze_form(cross, {"line_relations": [{**link, "response": "l4"}]})
         self.assertEqual(analyze_form(work, {"line_relations": []})["voices"]["line_relations"]["state"], "empty")
         self.assertEqual(analyze_form(work)["voices"]["line_relations"]["state"], "undeclared")
 
     def test_native_json_couplets_are_source_ground_without_synthetic_marks(self):
-        work = source(["کار", "یار", "دل", "گل"], "fas")
+        work = source(self.persian(), "fas")
         for i, row in enumerate(work["lines"]):
             row.update(couplet=i // 2 + 1, hemistich=i % 2 + 1)
         result = analyze_form(work)
@@ -141,15 +333,17 @@ class FormReaderTests(unittest.TestCase):
         self.assertTrue(all(s["function"] is None and s["bars"] is None for s in result["sections"]))
 
     def test_sanskrit_moras_are_not_relabelled_english_stress(self):
-        result = analyze_form(source(["pṛṣṭhe gariṣṭhe"], "san"))
+        pada = self.sanskrit()
+        result = analyze_form(source([pada], "san"))
         row = result["rhythm"]["prosody"]["lines"][0]
         self.assertEqual(row["unit"], "mora")
-        self.assertEqual(row["count"], 9)
+        self.assertEqual(row["count"], _san_moras(pada))
         self.assertIn("guru", row["prominence_rule"])
         self.assertIn("NOT stress", row["prominence_rule"])
 
     def test_narrative_is_declared_grammar_not_semantic_detection(self):
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "[CHORUS]", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, "[CHORUS]", second])
         result = analyze_form(work, {"narrative": {"source": "reader", "atoms": ["ESTABLISH", "ANCHOR"], "junctions": ["AND_THEN"]}})
         self.assertTrue(result["narrative"]["valid"])
         self.assertEqual(result["narrative"]["semantics"], "unsupported")
@@ -158,7 +352,9 @@ class FormReaderTests(unittest.TestCase):
         self.assertTrue(any("cannot open" in p for p in bad["narrative"]["problems"]))
 
     def _setting(self, groups=(2, 2, 3), all_lines=True):
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "Laula kultainen käkönen"])
+        # Each line is eight syllables in a seven-beat bar (eight over seven).
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, second])
         sid = "l1:block"
         declarations = {"setting": {"source": "declared score", "sections": [{"id": sid, "bars": 2,
                         "meter": {"beats": 7, "unit": 8, "groups": list(groups)}}],
@@ -200,9 +396,13 @@ class FormReaderTests(unittest.TestCase):
         self.assertTrue(all(v is None for v in result["shape"].values()))
         self.assertEqual(result["line_count"], 2)
 
-    def _contrast_work(self, bridge):
-        rows = ["we walked along the day", "and talked along the way", *bridge,
-                "we walked along the night", "and talked along the light"]
+    def _by_rime(self, rime, n):
+        """n sung English lines whose last word ends in the spelling rime
+        `rime`, from n different files of the collection."""
+        return CL.lines(n, self.tag(), where=lambda l: _english(l) and _rime(CL.words_of(l)[-1]) == rime)
+
+    def _contrast_work(self, verse_one, bridge, verse_two):
+        rows = [*verse_one, *bridge, *verse_two]
         ids = [f"l{i + 1}" for i in range(len(rows))]
         groups = (("v1", "verse", ids[0:2]), ("br", "bridge", ids[2:2 + len(bridge)]),
                   ("v2", "verse", ids[2 + len(bridge):]))
@@ -219,30 +419,37 @@ class FormReaderTests(unittest.TestCase):
     def test_bridge_contrast_carries_its_rhyme_coverage(self):
         # #676: the Library's form output reports the rhyme channel with its
         # coverage, and a shared key stays the "does not separate" witness.
-        # Hand-read spelling rimes: day/way -> ay, night/light -> ight,
-        # sea -> ea, tree -> ee.
-        rhyme = analyze_form(*self._contrast_work(["the river and the sea", "the willow and the tree"]))
+        # The spelling rimes are those of the lines drawn: the verses end on
+        # -ay and -ight, the bridge on -ee and -ow (apart) or -ay and -ee
+        # (sharing -ay); the words come from the lines, in line order.
+        ay, ight = self._by_rime("ay", 3), self._by_rime("ight", 2)
+        ee, ow = self._by_rime("ee", 2), self._by_rime("ow", 1)
+        end = lambda line: CL.words_of(line)[-1]
+        verse_one, verse_two = ay[:2], ight
+        rhyme = analyze_form(*self._contrast_work(verse_one, [ee[0], ow[0]], verse_two))
         self.assertEqual(rhyme["bridge_contrast"]["rhyme_inventory"],
-                         {"bridge": ["ea", "ee"], "against": ["ay", "ight"], "shared": [],
+                         {"bridge": ["ee", "ow"], "against": ["ay", "ight"], "shared": [],
                           "coverage": "complete", "unread": 0, "separates": True})
-        shared = analyze_form(*self._contrast_work(["the river and the day", "the willow and the tree"]))
-        # The shared key also comes with its words (#676 follow-up): 'day'
-        # in the bridge; 'day' and 'way' in the verses.
+        shared = analyze_form(*self._contrast_work(verse_one, [ay[2], ee[1]], verse_two))
+        # The shared key also comes with its words (#676 follow-up): the
+        # bridge's one -ay word; the verses' -ay words.
         self.assertEqual(shared["bridge_contrast"]["rhyme_inventory"],
                          {"bridge": ["ay", "ee"], "against": ["ay", "ight"], "shared": ["ay"],
-                          "shared_words": [{"key": "ay", "bridge": ["day"],
-                                            "against": ["day", "way"]}],
+                          "shared_words": [{"key": "ay", "bridge": [end(ay[2])],
+                                            "against": list(dict.fromkeys(end(l) for l in verse_one))}],
                           "coverage": "complete", "unread": 0, "separates": False})
         self.assertFalse([r for r in shared["refusals"] if r["code"] == "CHANNEL_NOT_MEASURED"])
 
     def test_unavailable_language_features_remain_null(self):
-        result = analyze_language(source(["Vaka vanha Väinämöinen"]))
+        line, = self.fin(1)
+        result = analyze_language(source([line]))
         self.assertTrue(all(v["value"] is None and v["coverage"] == "refused" for v in result["features"].values()))
         self.assertEqual(result["availability"], "unsupported")
         json.dumps(result, allow_nan=False)
 
     def test_beatgrid_decodes_full_reading_units_exactly_and_preserves_empty(self):
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, "", second])
         declaration = {"source": "printed score", "derived_from": "notation",
                        "meter": {"beats": 7, "unit": 8, "groups": [2, 2, 3]},
                        "positions": [{"line_id": "l4", "unit": 1, "pulse": "1/3"}]}
@@ -299,12 +506,14 @@ class FormReaderTests(unittest.TestCase):
 
     def test_missing_dictionary_is_a_refusal_and_spelling_diversity_still_runs(self):
         from lyric_harness import LexicalAssetUnavailable
-        work = source(["Sail away sail away", "Sail away home"], "eng")
+        lines = self.english(2)
+        work = source(lines, "eng")
+        tokens = [w for l in lines for w in CL.words_of(l)]
         with patch("lyric_harness.Lexicon", side_effect=LexicalAssetUnavailable("dictionary unavailable")), \
                 patch("quality.sentencehood.report", return_value={"available": False, "findings": [], "stacked": [], "fraction": 0.0, "why": "tagger unavailable"}):
             result = analyze_language(work)
         self.assertEqual(result["features"]["mattr"]["coverage"], "answered")
-        self.assertEqual(result["features"]["mattr"]["value"], 3 / 7)
+        self.assertEqual(result["features"]["mattr"]["value"], len(set(tokens)) / len(tokens))
         self.assertTrue(all(v["value"] is None for k, v in result["features"].items() if k != "mattr"))
         self.assertIsNone(result["sentencehood"]["fraction"])
         self.assertEqual(result["sentencehood"]["coverage"], "refused")
@@ -312,8 +521,11 @@ class FormReaderTests(unittest.TestCase):
 
     def test_readability_coordinates_preserve_line_ids_and_parenthetical_text(self):
         from library.form import _report_coordinates
-        work = source(["[VERSE]", "The road (voice) rises", "Stay home"], "eng")
-        result = _report_coordinates({"records": [{"line": 1, "final_token": "rises"}],
+        head, tail, other = self.english(3)
+        aside, = self.words(1)
+        line = f"{head} ({aside}) {tail}"
+        work = source(["[VERSE]", line, other], "eng")
+        result = _report_coordinates({"records": [{"line": 1, "final_token": CL.words_of(line)[-1]}],
                                       "findings": [{"locations": [2]}], "lines_countable": 0,
                                       "rate_unreadable_final": 0.0}, work["lines"][1:])
         self.assertEqual(result["records"][0]["line_id"], "l2")
@@ -322,8 +534,9 @@ class FormReaderTests(unittest.TestCase):
         self.assertIsNone(result["rate_unreadable_final"])
 
     def test_hook_confinement_is_unknown_for_an_undeclared_occurrence(self):
-        work = source(["sail away", "[CHORUS]", "sail away", "[CHORUS]", "sail away"])
-        hook = analyze_form(work, {"hooks": [{"text": "sail away", "source": "reader"}]})["hooks"]["hooks"][0]
+        line, = self.english(1)
+        work = source([line, "[CHORUS]", line, "[CHORUS]", line], "eng", title=line)
+        hook = analyze_form(work, {"hooks": [{"text": line, "source": "reader"}]})["hooks"]["hooks"][0]
         self.assertTrue(hook["recurs"])
         self.assertTrue(hook["title_in_hook"])
         self.assertEqual(hook["placement_coverage"], "refused")
@@ -331,7 +544,8 @@ class FormReaderTests(unittest.TestCase):
         self.assertFalse(any(f["code"] == "HOOK_CONFINED" for f in hook["findings"]))
 
     def test_duplicate_declared_section_ids_refuse_instead_of_losing_lines(self):
-        work = source(["cat", "hat"], "eng")
+        one, two = self.words(2)
+        work = source([one, two], "eng")
         declaration = {"form": {"sections": [
             {"id": "verse", "function": "verse", "line_ids": ["l1"], "source": "reader"},
             {"id": "verse", "function": "verse", "line_ids": ["l2"], "source": "reader"},
@@ -340,14 +554,15 @@ class FormReaderTests(unittest.TestCase):
             analyze_form(work, declaration)
         # The worker-facing traversal must refuse the same declaration.
         from library.test_analysis import complete
-        work["text"] = "cat\nhat"
+        work["text"] = f"{one}\n{two}"
         with self.assertRaisesRegex(InvalidDeclaration, "declared section IDs must be unique"):
             complete(work, declaration, schemas=[], layers=["form"])
 
     def test_setting_bar_matches_however_the_number_is_written(self):
         # `G.song_from_blueprint` fits `int(bar)`; the line lookup keyed the
         # raw declared value, so a bar written "2" raised KeyError.
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, second])
         lines = [{"line_id": "l2", "section_id": "l1:block", "bar": 1, "beat": 1, "duration": 7},
                  {"line_id": "l3", "section_id": "l1:block", "bar": 2, "beat": 1, "duration": 7}]
         sections = [{"id": "l1:block", "bars": 4, "meter": {"beats": 7, "unit": 8, "groups": [2, 2, 3]}}]
@@ -361,8 +576,9 @@ class FormReaderTests(unittest.TestCase):
         # `analysis._source_lines` falls back to the text when `lines` is
         # empty; the form layer read the same source as having no lines.
         from library.test_analysis import complete
+        first, second = self.fin(2)
         work = {"reading_unit_id": "unit", "reading_revision": "r", "language": "fin",
-                "text": "Vaka vanha\nLaula kultainen\n", "lines": []}
+                "text": f"{first}\n{second}\n", "lines": []}
         absent = dict(work)
         del absent["lines"]
         self.assertEqual(analyze_form(work)["line_count"], analyze_form(absent)["line_count"])
@@ -373,15 +589,16 @@ class FormReaderTests(unittest.TestCase):
     def test_malformed_declarations_refuse_as_invalid_declarations(self):
         # Each of these crashed with TypeError, which the worker reports as a
         # bare READER_ERROR instead of the caller's own mistake.
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, second])
         bad = [
             {"form": {"sections": [{"id": "x", "source": "s", "line_ids": [["l2"]]}]}},
             {"line_relations": [{"source": "s", "call": ["l2"], "response": "l3"}]},
             {"beatgrid": {"source": "s", "derived_from": "score", "positions": [],
                           "meter": {"beats": 7, "unit": 8, "groups": 5}}},
         ]
-        for declaration in bad:
-            with self.subTest(declaration=declaration), self.assertRaises(InvalidDeclaration):
+        for case, declaration in enumerate(bad):
+            with self.subTest(case=case, seed=CL.seed()), self.assertRaises(InvalidDeclaration):
                 analyze_form(work, declaration)
         with self.assertRaises(InvalidDeclaration):
             analyze_form({"lines": [{"id": ["a"], "text": "x"}]})
@@ -389,19 +606,21 @@ class FormReaderTests(unittest.TestCase):
     def test_refusal_message_carries_the_code_the_worker_reads(self):
         # mcp/worker.py takes a reader refusal's code from the message prefix.
         with self.assertRaises(InvalidDeclaration) as raised:
-            analyze_form(source(["cat"], "eng"), {"setting": {"source": "s", "sections": 5, "lines": []}})
+            analyze_form(source(self.words(1), "eng"), {"setting": {"source": "s", "sections": 5, "lines": []}})
         self.assertTrue(str(raised.exception).startswith("INVALID_DECLARATION: "))
         self.assertEqual(str(InvalidDeclaration("INVALID_DECLARATION: x")), "INVALID_DECLARATION: x")
 
     def test_reader_declared_voice_keeps_source_voices_separate(self):
-        work = source(["[PART: narrator]", "[VERSE]", "Vaka vanha Väinämöinen"])
+        line, = self.fin(1)
+        work = source(["[PART: narrator]", "[VERSE]", line])
         result = analyze_form(work, {"form": {"sections": [{"id": "l2:block", "function": "verse",
             "line_ids": ["l3"], "source": "reader", "voice": "answering singer"}]}})
         self.assertEqual(result["voices"]["source_voices"][0]["label"], "narrator")
         self.assertEqual(result["voices"]["declared_voices"][0]["label"], "answering singer")
 
     def test_return_slots_use_declared_geometry_without_claiming_melody(self):
-        work = source(["[CHORUS]", "Vaka vanha Väinämöinen", "[CHORUS]", "Vaka vanha Väinämöinen"])
+        line, = self.fin(1)
+        work = source(["[CHORUS]", line, "[CHORUS]", line])
         declaration = {"setting": {"source": "printed score", "sections": [
             {"id": "l1:block", "bars": 1, "meter": {"beats": 7, "unit": 8, "groups": [2, 2, 3]}},
             {"id": "l3:block", "bars": 1, "meter": {"beats": 7, "unit": 8, "groups": [2, 2, 3]}}],
@@ -418,35 +637,43 @@ class FormReaderTests(unittest.TestCase):
         self.assertIsNone(partial["tune_slot_preserved"])
 
     def test_printed_pointer_resolves_only_to_evidenced_full_source_block(self):
-        work = source(["[CHORUS]", "Sail away", "Stay home", "[VERSE]", "Another day",
-                       "[CHORUS]", "Sail away, &c."], "eng")
+        first, second, other = self.english(3)
+        work = source(["[CHORUS]", first, second, "[VERSE]", other,
+                       "[CHORUS]", f"{first}, &c."], "eng")
         result = analyze_form(work)["returns"]["pairs"][0]["comparison"]
         self.assertEqual(result["kind"], "VERBATIM")
         self.assertEqual(result["again_effective_line_ids"], ["l2", "l3"])
         self.assertEqual(result["source_stub_resolutions"][0]["printed_line_id"], "l7")
         self.assertEqual(result["source_stub_resolutions"][0]["target_section_id"], "l1:block")
         self.assertIsNone(result["tune_slot_preserved"])
-        missing = source(["[CHORUS]", "Sail away, &c.", "[CHORUS]", "Sail away, &c."], "eng")
+        missing = source(["[CHORUS]", f"{first}, &c.", "[CHORUS]", f"{first}, &c."], "eng")
         unresolved = analyze_form(missing)["returns"]["pairs"][0]["comparison"]
         self.assertEqual(unresolved["kind"], "STUB")
         self.assertIsNone(unresolved["line_distance"])
         self.assertEqual(unresolved["source_stub_resolutions"], [])
 
     def test_declared_native_profile_is_shared_by_prosody_not_silently_reset(self):
-        result = analyze_form(source(["流", "樓"], "ltc"), {"phonology": {
+        result = analyze_form(source(self.chinese(2), "ltc"), {"phonology": {
             "standard": "qieyun", "variants": False, "overlap": "settled"}})
         profile = result["rhythm"]["prosody"]["phonology"]
         self.assertEqual(profile["standard"], "qieyun")
         self.assertFalse(profile["variant_map"])
         self.assertEqual(profile["overlap"], "settled")
-        english = analyze_form(source(["The road (voice) rises"], "eng"), {"phonology": {"readings": "first"}})
+        readable = CL.filter_from(words="2-4", letters=True, is_readable=True)
+        head, tail = self.english(2, where=lambda l: _english(l) and readable(l))
+        aside, = self.words(1)
+        # An aside in parentheses counts its syllables: the words of the line
+        # are read by the dictionary's first reading, the setting declared.
+        text = f"{head} ({aside}) {tail}"
+        english = analyze_form(source([text], "eng"), {"phonology": {"readings": "first"}})
         self.assertEqual(english["rhythm"]["prosody"]["phonology"]["readings"], "first")
-        self.assertEqual(english["rhythm"]["prosody"]["lines"][0]["count"], 5)
+        self.assertEqual(english["rhythm"]["prosody"]["lines"][0]["count"], CL.syllables(text))
         with self.assertRaises(InvalidDeclaration):
-            analyze_form(source(["Vaka vanha Väinämöinen"]), {"phonology": {"readings": "first"}})
+            analyze_form(source(self.fin(1)), {"phonology": {"readings": "first"}})
 
     def test_empty_source_blocks_keep_occurrence_order_and_bad_inputs_are_rejected(self):
-        work = source(["[VERSE]", "Vaka vanha Väinämöinen", "[PART: answer]", "[CHORUS]", "Laula kultainen käkönen"])
+        first, second = self.fin(2)
+        work = source(["[VERSE]", first, "[PART: answer]", "[CHORUS]", second])
         result = analyze_form(work)
         self.assertEqual([s["id"] for s in result["sections"]], ["l1:block", "l3:block", "l4:block"])
         self.assertEqual(len(result["returns"]["kinds"]), 16)
@@ -458,27 +685,34 @@ class FormReaderTests(unittest.TestCase):
             analyze_form(work, {"hooks": [{"text": 3, "source": "reader"}]})
 
     def test_fallback_line_ids_and_unicode_ranges_match_complete_stream_coordinates(self):
-        result = analyze_form({"reading_unit_id": "fallback", "language": "fin", "text": "😀 Vaka vanha\r\nLaula kultainen\r\n"})
+        head, tail = self.fin(2)
+        first_text = "😀 " + head
+        result = analyze_form({"reading_unit_id": "fallback", "language": "fin",
+                               "text": first_text + "\r\n" + tail + "\r\n"})
         self.assertEqual(result["line_ids"], ["line:0", "line:1"])
         first, second = result["rhythm"]["prosody"]["lines"]
-        self.assertEqual(first["source_ranges"][0]["codepoint_range"], [0, 12])
-        self.assertEqual(first["source_ranges"][0]["utf16_range"], [0, 13])
-        self.assertEqual(second["source_ranges"][0]["codepoint_range"], [14, 29])
-        self.assertEqual(second["source_ranges"][0]["utf16_range"], [15, 30])
+        # The emoji is one code point and two UTF-16 units; the line break is two of each.
+        start = len(first_text) + 2
+        self.assertEqual(first["source_ranges"][0]["codepoint_range"], [0, len(first_text)])
+        self.assertEqual(first["source_ranges"][0]["utf16_range"], [0, len(first_text) + 1])
+        self.assertEqual(second["source_ranges"][0]["codepoint_range"], [start, start + len(tail)])
+        self.assertEqual(second["source_ranges"][0]["utf16_range"], [start + 1, start + 1 + len(tail)])
 
     def test_form_uses_authoritative_normalized_slice_with_coarse_source_projection(self):
-        work = {"reading_unit_id": "normalization", "language": "fin", "normalized_text": "Vaka vanha",
-                "lines": [{"id": "source-row", "kind": "lyric", "text": "raw source typography",
-                           "source_text": "raw source typography", "normalized_cp_range": [0, 10],
+        line, = self.fin(1)
+        raw = "x" * 21     # raw typography the reader must not read
+        work = {"reading_unit_id": "normalization", "language": "fin", "normalized_text": line,
+                "lines": [{"id": "source-row", "kind": "lyric", "text": raw,
+                           "source_text": raw, "normalized_cp_range": [0, len(line)],
                            "source_ranges": [{"codepoint_range": [50, 71], "utf16_range": [50, 71], "precision": "row"}]}]}
         result = analyze_form(work)
         read = result["rhythm"]["prosody"]["lines"][0]
-        self.assertEqual(read["text"], "Vaka vanha")
-        self.assertEqual(read["count"], 4)
+        self.assertEqual(read["text"], line)
+        self.assertEqual(read["count"], _fin_syllables(line))
         self.assertEqual(read["source_ranges"][0]["precision"], "row")
 
     def test_missing_native_resource_does_not_claim_the_language_engine_is_missing(self):
-        work = source(["流", "樓"], "ltc")
+        work = source(self.chinese(2), "ltc")
         with patch("quality.fit.read_line", side_effect=FileNotFoundError("native table is not staged")):
             result = analyze_form(work)
         prosody = result["rhythm"]["prosody"]
@@ -489,7 +723,8 @@ class FormReaderTests(unittest.TestCase):
 
     def test_capacity_growth_pauses_whole_prosody_without_a_partial_answer(self):
         from quality import fit as F
-        work = source(["Vaka vanha Väinämöinen"] * 600)
+        line, = self.fin(1)
+        work = source([line] * 600)
         original = copy.deepcopy(work)
         native_read = F.read_line
         reads = []
@@ -513,7 +748,7 @@ class RepeatedGeometryRegression(unittest.TestCase):
         cycle = Cycle(4, 4, (2, 2))
         a = Placement(cycle, bar=1, beat=1, duration=4, section="chorus", section_start_bar=1, section_bars=2)
         b = Placement(cycle, bar=3, beat=1, duration=8, section="chorus", section_start_bar=3, section_bars=3)
-        fits = [LineFit(LineUnits("first"), a), LineFit(LineUnits("return"), b)]
+        fits = [LineFit(LineUnits("a"), a), LineFit(LineUnits("b"), b)]
         sections = [{"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 1},
                     {"name": "chorus", "cycle": cycle, "bars": 3, "start_bar": 3}]
         findings = uncovered_bar_findings(fits, sections)
@@ -529,7 +764,7 @@ class RepeatedGeometryRegression(unittest.TestCase):
         placement = Placement(cycle, bar=3, beat=1, duration=8, section="chorus", section_start_bar=3, section_bars=2)
         sections = [{"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 1},
                     {"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 3}]
-        findings = uncovered_bar_findings([LineFit(LineUnits("return"), placement)], sections)
+        findings = uncovered_bar_findings([LineFit(LineUnits("a"), placement)], sections)
         self.assertEqual(len(findings), 1)
         self.assertIn("0 line(s)", findings[0].evidence)
         self.assertTrue(findings[0].message.endswith(": 1, 2"))
