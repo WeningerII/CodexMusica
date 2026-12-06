@@ -34,13 +34,16 @@ sys.path.insert(0, ROOT)
 from lyric_harness import is_apparatus_line as G_APPARATUS         # noqa: E402
 from quality import grid as G                                      # noqa: E402
 from quality import schemes as S                                   # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality.corpus_lines import cite  # noqa: E402
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 
 #: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
 #: source text is cited by file and line, never quoted). Each is read from
 #: `corpus/<path>` when this module loads; `cite` fails, naming the file and
 #: line, if the corpus line moves or changes.
 HANBY_17 = cite("song/eng_parlour_benjamin_hanby.txt", 17, "6526489a66")
+HANBY_18 = cite("song/eng_parlour_benjamin_hanby.txt", 18, "811fb26c6c")
 HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
 HEMANS_1794 = cite("song/eng_british_felicia_hemans.txt", 1794, "fc67b36828")
 INGELOW_1847 = cite("song/eng_british_jean_ingelow.txt", 1847, "a8ee405a18")
@@ -87,9 +90,41 @@ DECLARED = {"verse1": "verse", "pre": "prechorus", "chorus": "chorus",
             "outro": "outro"}
 
 
+#: The bar-grid song those names belong to. DRAWN (the owner's rule of
+#: 1 Dec 2026: no written lines in tests or their sample files): its
+#: structure is declared in `quality/fixtures/drawn_blueprints.py` and every
+#: word is a seeded draw from the song collection.
+BAR_GRID_SONG = DB.song()
+
+
+def _bare(line):
+    """A drawn line as its words alone: lower case, no punctuation."""
+    return " ".join(CL.words_of(line))
+
+
+def _plain_line(lo, hi, taken=()):
+    """-> a `where` for a plain sung line of `lo` to `hi` words, each word
+    read by the dictionary in one way only, with no apostrophe, that is none
+    of `taken`."""
+    plain = CL.filter_from(f"{lo}-{hi}", plain=True)
+    return lambda l: (plain(l) and "'" not in l and DB.one_reading(l)
+                      and _bare(l) not in taken)
+
+
+def _new_words(n, tag, used):
+    """-> n drawn words, one reading each, none of them in `used`."""
+    return [d["word"] for d in CL.draw_words(
+        n, tag, where=lambda w: w not in used and DB.one_reading(w))]
+
+
+#: A drawn line of six words. A helper below builds sections whose every
+#: line is this line and a number, so the sections measure alike.
+SIX_WORDS = _bare(CL.lines(1, "song-function/six-words",
+                           where=_plain_line(6, 6))[0])
+
+
 def scene_song(declare=True):
-    bp = json.load(open(os.path.join(ROOT, "quality", "fixtures",
-                                     "song.blueprint.json")))
+    bp = BAR_GRID_SONG
     secs = [G.Section(
         name=s["name"], bars=s["bars"], start_bar=s["start_bar"],
         meter=G.Meter(s["meter"]["beats"], s["meter"]["unit"],
@@ -267,14 +302,22 @@ def _bridge_is_a_verse_fires():
         G.Section("v1", 8, G.Meter(4, 4), function="verse"),
         G.Section("br", 8, G.Meter(4, 4), function="bridge"),
         G.Section("v2", 8, G.Meter(4, 4), function="verse")]).layout()
-    s.lines = [G.Line(f"a line of six words here {i}", bar=b + 2 * k,
+    s.lines = [G.Line(f"{SIX_WORDS} {i}", bar=b + 2 * k,
                       duration=F(4))
                for b in (1, 9, 17) for k, i in enumerate(range(4))]
     f, _, _ = G.bridge_contrast(s)
     return "BRIDGE_IS_A_VERSE" in {x.code for x in f}
 
 
-HOOK = "we counted every reason we were given to keep counting"
+#: The hook is the drawn chorus's first line, which the chorus's return
+#: prints again; `ONCE` is a line the song prints once; `ABSENT` is a drawn
+#: line the song does not hold.
+_SONG_LINES = [l["text"] for l in BAR_GRID_SONG["lines"]]
+HOOK = next(l["text"] for l in BAR_GRID_SONG["lines"]
+            if l["section"] == "chorus")
+ONCE = _SONG_LINES[1]
+ABSENT = _bare(CL.lines(1, "song-function/absent",
+                        where=_plain_line(4, 8, _SONG_LINES))[0])
 
 
 def test_the_hook():
@@ -300,7 +343,7 @@ def test_the_hook():
     check("'is the title in the hook?' is ANSWERED",
           "TITLE_NOT_IN_HOOK" in codes,
           [x.evidence for x in f if x.code == "TITLE_NOT_IN_HOOK"][0])
-    f2, _ = G.hook_findings(song, hooks=["a counted step a counted breath"])
+    f2, _ = G.hook_findings(song, hooks=[ONCE])
     check("a fragment that occurs once is named a line, not a hook",
           "HOOK_DOES_NOT_RECUR" in {x.code for x in f2})
     # PROMOTED TO A FLAG 2026-08-23 (`MISSING.md` M-84, owner's ruling). The
@@ -330,7 +373,7 @@ def test_the_hook():
                "SECTION_LENGTH_LOCKED", "RETURN_LOCKED")),
           "the locks are measurements against POPULAR_SONG at an "
           "uncalibrated threshold and a writer may depart from them")
-    f3, _ = G.hook_findings(song, hooks=["there is no such phrase"])
+    f3, _ = G.hook_findings(song, hooks=[ABSENT])
     check("a hook that is not in the lyric is named",
           "HOOK_ABSENT" in {x.code for x in f3})
     _, r4 = G.hook_findings(song, hooks=())
@@ -341,29 +384,64 @@ def test_the_hook():
           _raises(lambda: G.Hook("   ")))
 
 
-#: A constructed (doctrine 94) chorus return, built to hold a specific
-#: shape: lines 1, 5, 6, 7 invariant; 2, 3, 4, 8 rewritten with the rhyme
-#: partition preserved (drive/alive, goes/froze, knows/shows, place/place).
-CHORUS_A = [
-    "we are the wire that answers to the drive",
-    "we count the miles until we come alive",
-    "we hold the number steady till it goes",
-    "we let it climb as high as anyone knows",
-    "we are the static waiting for the sign",
-    "we are the current running down the line",
-    "we are the promise nothing can erase",
-    "we are the ledger, counted, in its place",
-]
-CHORUS_B = [
-    "we are the wire that answers to the drive",
-    "we counted every mile before we came alive",
-    "we watched the number settle as it froze",
-    "we let it fall as low as anyone shows",
-    "we are the static waiting for the sign",
-    "we are the current running down the line",
-    "we are the promise nothing can erase",
-    "a second ledger, counted, finds its place",
-]
+#: A chorus and its return, built to hold a specific shape: lines 1, 5, 6
+#: and 7 return word for word; 2, 3, 4 and 8 are rewritten with the rhyme
+#: partition kept. DRAWN (the owner's rule of 1 Dec 2026). The first chorus
+#: is four drawn rhyme pairs, one pair to a couplet, each pair on its own
+#: rhyme. The return changes a counted number of words in each rewritten
+#: line, and every word it puts in is a drawn word neither chorus holds, so
+#: the token edits of a line are the words changed in it and nothing is read
+#: off the comparison under test:
+#:   line 2  five words after its first, its end word kept        5 edits
+#:   line 3  three words after its first, and its end word        4 edits
+#:   line 4  two words after its first, and its end word          3 edits
+#:   line 8  its first four words, its end word kept              4 edits
+#: Lines 3 and 4 end on a drawn rhyme pair of their own, so the couplet
+#: still rhymes and the partition (aabbccdd) holds.
+CHORUS_EDITS = {2: 5, 3: 4, 4: 3, 8: 4}
+
+
+def _chorus_pair():
+    def one_end(line):
+        # No R straight after the vowel: the reader under test folds such
+        # rhymes into classes of its own, and two of these four could then
+        # be one rhyme to it while the dictionary keeps them apart.
+        key = CL.end_key(line, "rhyme")
+        return (_plain_line(7, 10)(line) and key is not None
+                and key[1:2] != ("R",))
+    first, keys = [], set()
+    for x, y in CL.draw_pairs(40, "song-function/chorus", where=one_end):
+        key = CL.end_key(x, "rhyme")
+        if key in keys or len(first) == 8:
+            continue
+        keys.add(key)
+        first += [_bare(x), _bare(y)]
+    assert len(first) == 8, f"four rhyme pairs (LYRIC_DRAW_SEED={CL.seed()})"
+    used = {w for line in first for w in line.split()}
+    new_x, new_y = next(
+        (x, y) for x, y in CL.draw_word_pairs(40, "song-function/chorus/end")
+        if CL.end_key(x, "rhyme") not in keys and not {x, y} & used
+        and CL.end_key(x, "rhyme")[1:2] != ("R",)
+        and DB.one_reading(x) and DB.one_reading(y))
+    fresh = iter(_new_words(14, "song-function/chorus/new",
+                            used | {new_x, new_y}))
+    again = list(first)
+
+    def rewrite(at, positions, end=None):
+        words = first[at - 1].split()
+        for k in positions:
+            words[k] = next(fresh)
+        if end is not None:
+            words[-1] = end
+        again[at - 1] = " ".join(words)
+    rewrite(2, range(1, 6))
+    rewrite(3, range(1, 4), new_x)
+    rewrite(4, range(1, 3), new_y)
+    rewrite(8, range(0, 4))
+    return first, again
+
+
+CHORUS_A, CHORUS_B = _chorus_pair()
 
 
 def chorus_return_song():
@@ -391,22 +469,22 @@ def test_repetition_with_variation():
           f"invariant {list(r.invariant_lines)}, moved "
           f"{[v[0] for v in r.varied_lines]}")
     check("each varied line's own edit distance is reported, not just a set",
-          [v for v in r.varied_lines if v[0] == 2][0][4] == 5
-          and [v for v in r.varied_lines if v[0] == 3][0][4] == 4,
-          "'we count the miles until we come alive' -> 'we counted every "
-          "mile before we came alive' is 5 token edits; 'we hold the "
-          "number steady till it goes' -> 'we watched the number settle "
-          "as it froze' is 4")
+          {v[0]: v[4] for v in r.varied_lines} == CHORUS_EDITS,
+          f"{CHORUS_A[1]!r} -> {CHORUS_B[1]!r} is "
+          f"{CHORUS_EDITS[2]} token edits; {CHORUS_A[2]!r} -> "
+          f"{CHORUS_B[2]!r} is {CHORUS_EDITS[3]} "
+          f"(LYRIC_DRAW_SEED={CL.seed()})")
     check("edit distance, at both scales",
-          r.line_distance == 4 and r.token_distance == 16)
+          r.line_distance == len(CHORUS_EDITS)
+          and r.token_distance == sum(CHORUS_EDITS.values()))
     check("preserved-rhyme-scheme flag, with the phonology NAMED",
           r.rhyme_scheme_preserved is True
           and "CMUdict" in r.declaration.rhyme_key,
-          f"drive/alive and goes/froze hold the partition; key = "
+          f"each couplet still ends on one rhyme; key = "
           f"{r.declaration.rhyme_key[:60]}...")
     check("preserved-tune-slot flag", r.tune_slot_preserved is True)
     check("with NO key declared the rhyme flag is CANNOT TELL, not False",
-          G.compare_returns(["a cat", "a dog"], ["a cat", "a log"]
+          G.compare_returns(CHORUS_A[:2], [CHORUS_A[0], CHORUS_B[1]]
                             ).rhyme_scheme_preserved is None,
           "doctrine 28 and doctrine 45: a silent default here would be a "
           "claim about a phonology nobody named")
@@ -424,8 +502,7 @@ def test_repetition_with_variation():
 
 def _stub_refuses():
     r = G.compare_returns(
-        [HANBY_17,
-         "And I'll never see my darling any more,"],
+        [HANBY_17, HANBY_18],
         [HANBY_30])
     return (r.kind == "STUB" and r.line_distance is None
             and r.refusals and r.refusals[0].code == "STUB_RETURN")
@@ -471,22 +548,29 @@ def test_the_a1_notation():
           and S.identify(S.parse("ABAAABABAB")) is None)
 
     print("\n   5c. AND IT IS ENFORCEABLE, not merely readable")
-    good = ["Do not go gentle into that good night", "b", "Rage, rage",
-            "d", "e", "Do not go gentle into that good night",
-            "g", "h", "Rage, rage", "j", "k",
-            "Do not go gentle into that good night", "m", "n", "Rage, rage",
-            "p", "q", "Do not go gentle into that good night", "Rage, rage"]
+    # DRAWN (the owner's rule of 1 Dec 2026): the two refrains are drawn
+    # lines, and the drifted one has one word in its middle changed for a
+    # drawn word the line does not hold.
+    a1, a2 = (_bare(l) for l in CL.lines(
+        2, "song-function/villanelle", where=_plain_line(6, 9)))
+    good = [a1, "b", a2,
+            "d", "e", a1,
+            "g", "h", a2, "j", "k",
+            a1, "m", "n", a2,
+            "p", "q", a1, a2]
     check("a villanelle whose refrains hold reports nothing",
           v.check_identity(good) == [])
     drift = list(good)
-    drift[11] = "Do not go gently into that good night"
+    was = a1.split()
+    now = _new_words(1, "song-function/villanelle/word", set(was))[0]
+    drift[11] = " ".join(was[:3] + [now] + was[4:])
     bad = v.check_identity(drift)
     check("a refrain that drifted by ONE WORD is caught, and the drift is "
           "given a named KIND",
           len(bad) == 3 and {b[3] for b in bad} == {"LEXICAL_VARIATION"},
-          f"{bad[0][0]} L{bad[0][1]}/L{bad[0][2]}: {bad[0][3]} — 'gentle' -> "
-          f"'gently'. The rhyme partition passes, the band passes, and the "
-          f"line that had to come back did not.")
+          f"{bad[0][0]} L{bad[0][1]}/L{bad[0][2]}: {bad[0][3]} — {was[3]!r} "
+          f"-> {now!r}. The rhyme partition passes, the band passes, and "
+          f"the line that had to come back did not.")
 
 
 # ---------------------------------------------------------------------------
@@ -1228,7 +1312,7 @@ def test_answer_and_call_response_relations():
     texts = [s for s in block.split("--- TITLE:", 1)[0].splitlines()
              if s and not s.startswith("[")]
     check("printed question/answer exemplar has eight pairs",
-          len(texts) == 16 and all("What will love do?" in t for t in texts[::2])
+          len(texts) == 16 and all("Quest." in t for t in texts[::2])
           and all("Ans." in t for t in texts[1::2]))
     bp = {"sections": [{"name": "verse", "function": "verse", "bars": 16,
                         "meter": {"beats": 4, "unit": 4}}],
@@ -1246,9 +1330,13 @@ def test_answer_and_call_response_relations():
           == list(zip(texts[::2], texts[1::2]))
           and all(r["response_role"] == "answer" and r["source"]
                   for r in report["rows"]))
-    song.lines[1].text = "The revised answer"
+    # DRAWN (the owner's rule of 1 Dec 2026): the revised answer is a drawn
+    # line the exemplar does not hold.
+    revised = CL.lines(1, "song-function/revised-answer",
+                       where=lambda l: _plain_line(3, 8)(l) and l not in texts)[0]
+    song.lines[1].text = revised
     check("report reads current draft words rather than a stored snapshot",
-          song.line_relation_report()["rows"][0]["response_text"] == "The revised answer")
+          song.line_relation_report()["rows"][0]["response_text"] == revised)
     blind = copy.deepcopy(bp)
     del blind["line_relations"]
     empty = dict(blind, line_relations=[])
@@ -1298,10 +1386,65 @@ def test_answer_and_call_response_relations():
 # song is built so that the rhyme inventory is the ONLY channel that can
 # separate (same meter, bars, line count, duration, downbeat and words per
 # line on both sides), and every end word is either a plain CMUdict word or
-# a nonsense string no dictionary holds. Hand-judged rhyme keys:
-#   day/way -> EY, night/light -> AY T, home/roam -> OW M, sea/free -> IY.
+# a nonsense string no dictionary holds.
+#
+# DRAWN (the owner's rule of 1 Dec 2026: no written lines or word tables in
+# tests). Every end word is a drawn word of one syllable and one dictionary
+# reading, each the last word of a sung line of the collection: a family of
+# eight on one rhyme (`EIGHT`; the verses end on its first two) and three
+# rhyme pairs on three other rhymes (`N1/N2`, the verses' second pair, and
+# `H1/H2` and `S1/S2`, a bridge's own). A rhyme key is read off the
+# dictionary (`_key`: the word's phones from its vowel, stress marks
+# dropped), never off the reader under test and never judged by hand. The
+# line every end word closes is a drawn line without its last word.
 NONSENSE = ("zorbleflax", "qwxvzt", "zzqvxl", "vbnmqk")
-VERSE_ENDS = ["day", "way", "night", "light"]
+
+
+def _mono(w):
+    """One syllable, one reading, and no R straight after the vowel. The
+    reader under test folds a vowel before R into a class of its own, so
+    its key for such a word is not the dictionary's phones, and `_key`
+    could not state it."""
+    key = CL.end_key(w, "rhyme")
+    return (CL.syllables(w) == 1 and DB.one_reading(w)
+            and key is not None and key[1:2] != ("R",))
+
+
+def _key(w):
+    return " ".join(CL.end_key(w, "rhyme"))
+
+
+def _contrast_words():
+    size = collections.Counter(
+        CL.end_key(w, "rhyme")
+        for w in {w for ws in CL._end_words().values() for w in ws}
+        if _mono(w))
+    first = CL.draw_words(
+        1, "song-function/contrast/family",
+        where=lambda w: _mono(w) and size[CL.end_key(w, "rhyme")] >= 8
+    )[0]["word"]
+    key = CL.end_key(first, "rhyme")
+    family = [first] + [d["word"] for d in CL.draw_words(
+        7, "song-function/contrast/family/rest", min_files=1,
+        where=lambda w: (_mono(w) and w != first
+                         and CL.end_key(w, "rhyme") == key))]
+    pairs, keys = [], {key}
+    for x, y in CL.draw_word_pairs(60, "song-function/contrast/pairs",
+                                   where=_mono):
+        if CL.end_key(x, "rhyme") not in keys and len(pairs) < 3:
+            keys.add(CL.end_key(x, "rhyme"))
+            pairs.append((x, y))
+    assert len(pairs) == 3, f"three more rhymes (LYRIC_DRAW_SEED={CL.seed()})"
+    return family, pairs
+
+
+EIGHT, ((N1, N2), (H1, H2), (S1, S2)) = _contrast_words()
+E1, E2 = EIGHT[:2]
+KEY_E, KEY_S = _key(E1), _key(S1)
+VERSE_ENDS = [E1, E2, N1, N2]
+FRAME = " ".join(_bare(CL.lines(
+    1, "song-function/contrast/frame",
+    where=_plain_line(6, 8))[0]).split()[:-1])
 #: The channels a side with no lines cannot carry (D1), named here from the
 #: table rather than imported from the module under test.
 LINE_CHANNELS = ("line_duration", "downbeat_rate", "line_length",
@@ -1316,7 +1459,7 @@ def _contrast_song(bridge_ends, verse_ends=VERSE_ENDS):
     lines = []
     for start, ends in ((1, verse_ends), (9, bridge_ends), (17, verse_ends)):
         for k, w in enumerate(ends):
-            lines.append(G.Line(f"we said it all and then the {w}",
+            lines.append(G.Line(f"{FRAME} {w}",
                                 bar=start + 2 * k, duration=F(4)))
     s.lines = lines
     return s
@@ -1342,36 +1485,36 @@ def test_the_contrast_truth_table():
     # about contrast, so the contrast question alone moves the counts.
     BASE = (5, 3, 2)
 
-    f, r, ch, n = _row(["home", "roam", "sea", "free"], key=False)
+    f, r, ch, n = _row([H1, H2, S1, S2], key=False)
     check("row 1: no reader -> rhyme channel refused, unchanged",
           ch["rhyme_inventory"].get("separates") is None
           and r == ["CHANNEL_NOT_MEASURED"] and n == (5, 2, 3), (ch["rhyme_inventory"], r, n))
 
-    f, r, ch, n = _row(["day", "roam", "sea", "free"])
+    f, r, ch, n = _row([E1, H2, S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 2: a shared key, every end word read -> does not separate, "
           "complete, answered",
           rc.get("separates") is False and rc.get("coverage") == "complete"
-          and rc.get("shared") == ["EY"] and "witness" not in rc and not r
+          and rc.get("shared") == [KEY_E] and "witness" not in rc and not r
           and "BRIDGE_IS_A_VERSE" in f and n == BASE, (rc, r, f, n))
 
-    f, r, ch, n = _row(["day", "zorbleflax", "sea", "free"])
+    f, r, ch, n = _row([E1, "zorbleflax", S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 3: a shared key with an unread end word -> STILL does not "
           "separate (the shared key is a witness), answered with partial "
           "coverage, never refused",
           rc.get("separates") is False and rc.get("coverage") == "partial"
-          and rc.get("unread") == 1 and rc.get("witness") == ["EY"] and not r
+          and rc.get("unread") == 1 and rc.get("witness") == [KEY_E] and not r
           and "BRIDGE_IS_A_VERSE" in f and n == BASE, (rc, r, f, n))
 
-    f, r, ch, n = _row(["home", "roam", "sea", "free"])
+    f, r, ch, n = _row([H1, H2, S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 4: disjoint and complete -> separates, answered",
           rc.get("separates") is True and rc.get("coverage") == "complete"
           and ch["_separating"] == ["rhyme_inventory"] and not r and not f
           and n == BASE, (rc, r, f, n))
 
-    f, r, ch, n = _row(["home", "zorbleflax", "sea", "free"])
+    f, r, ch, n = _row([H1, "zorbleflax", S1, S2])
     rc = ch["rhyme_inventory"]
     check("row 5: disjoint known keys plus an unread end word -> NOT "
           "'separates' (the unread word could be the shared key): not "
@@ -1407,7 +1550,7 @@ def test_the_contrast_truth_table():
     rhyme_only = type("RhymeOnly", (), {"name": "rhyme only",
                                         "contrast_channels": ("rhyme_inventory",)})
     nothing = type("Nothing", (), {"name": "nothing", "contrast_channels": ()})
-    song = _contrast_song(["day", "way", "night", "light"])
+    song = _contrast_song([E1, E2, N1, N2])
     for label, conv, key in (("every requested channel unmeasured", rhyme_only, None),
                              ("no channel requested", nothing, G.rime_cmudict())):
         f, r, _ = G.bridge_contrast(song, convention=conv, rhyme_key=key)
@@ -1439,7 +1582,7 @@ def test_the_contrast_truth_table():
     # The comparator wordless, the bridge sung (3PO, #685): the outcome and
     # every channel reason name the verse, never the bridge.
     f, r, chv = G.bridge_contrast(
-        _contrast_song(["home", "roam", "sea", "free"], verse_ends=[]),
+        _contrast_song([H1, H2, S1, S2], verse_ends=[]),
         convention=rhyme_only, rhyme_key=G.rime_cmudict())
     check("D1 x row 8, comparator wordless: not applicable, and the reason "
           "names the verse, not the bridge",
@@ -1452,8 +1595,8 @@ def test_the_contrast_truth_table():
           chv)
     rep_na = G.song_function_report(wordless, rhyme_key=G.rime_cmudict(),
                                     convention=rhyme_only_full)
-    rep_one = G.song_function_report(_contrast_song(["home", "roam", "sea",
-                                                     "free"]),
+    rep_one = G.song_function_report(_contrast_song([H1, H2, S1,
+                                                     S2]),
                                      rhyme_key=G.rime_cmudict(),
                                      convention=rhyme_only_full)
     check("D1 x row 8: the inapplicable contrast is in none of the three "
@@ -1468,7 +1611,7 @@ def test_the_contrast_truth_table():
            (rep_one["asked"], rep_one["answered"], rep_one["refused"])))
 
     # The finding claims equality only on what was measured (3PO, #685).
-    f, _, _ = G.bridge_contrast(_contrast_song(["day", "way", "night", "light"]),
+    f, _, _ = G.bridge_contrast(_contrast_song([E1, E2, N1, N2]),
                                 convention=rhyme_only,
                                 rhyme_key=G.rime_cmudict())
     ev = next((x.evidence for x in f if x.code == "BRIDGE_IS_A_VERSE"), "")
@@ -1482,7 +1625,7 @@ def test_the_contrast_truth_table():
           ev)
     # Shared but not identical (3PO, #685): {EY, IY} against {EY, AY T}
     # share EY, so the bridge does not separate -- and is not the same.
-    f, _, ch = G.bridge_contrast(_contrast_song(["day", "sea", "free", "way"]),
+    f, _, ch = G.bridge_contrast(_contrast_song([E1, S1, S2, E2]),
                                  convention=rhyme_only,
                                  rhyme_key=G.rime_cmudict())
     ev = next((x.evidence for x in f if x.code == "BRIDGE_IS_A_VERSE"), "")
@@ -1502,10 +1645,10 @@ def test_the_contrast_truth_table():
 
     # The rhyme inventory itself keeps its meaning for every other reader:
     # the KNOWN keys, and only those.
-    br = _contrast_song(["day", "zorbleflax", "sea", "free"])
+    br = _contrast_song([E1, "zorbleflax", S1, S2])
     v = G._channel_values(br, br.instances_of("bridge"), G.rime_cmudict())
     check("the inventory is still the known keys; the unread count rides beside it",
-          v["rhyme_inventory"] == {"EY", "IY"} and v.get("_rhyme_unread") == 1
+          v["rhyme_inventory"] == {KEY_E, KEY_S} and v.get("_rhyme_unread") == 1
           and v.get("_end_words") == 4, v)
 
 
@@ -1525,9 +1668,9 @@ def test_the_contrast_truth_table_reaches_certification():
 
     R = Reviser()
     status = {}
-    for name, ends in (("row 3", ["day", "zorbleflax", "sea", "free"]),
-                       ("row 4", ["home", "roam", "sea", "free"]),
-                       ("row 5", ["home", "zorbleflax", "sea", "free"]),
+    for name, ends in (("row 3", [E1, "zorbleflax", S1, S2]),
+                       ("row 4", [H1, H2, S1, S2]),
+                       ("row 5", [H1, "zorbleflax", S1, S2]),
                        ("row 7", [])):
         texts, blueprint = bp(ends)
         cov = []
@@ -1540,36 +1683,82 @@ def test_the_contrast_truth_table_reaches_certification():
                      "row 5": "refused", "row 7": "answered"}, status)
 
 
+def _ending_on(text, word):
+    """The line with its last word replaced by `word`."""
+    return " ".join(text.split()[:-1] + [word])
+
+
+def _witness_song():
+    """-> (blueprint, first, second): the drawn function song with the end
+    words of its verses and its bridge set by role. Two verse lines end on a
+    drawn rhyme pair (`first`, then `second`); the bridge's second line ends
+    on `second` too; every other verse line ends on a drawn word of another
+    rhyme, and the bridge's first line on a drawn word whose rhyme no verse
+    line has. So the bridge and the verses share one rhyme key, with known
+    words on each side, and the expectations below follow from this layout
+    and from the dictionary (`_key`), not from the reader under test."""
+    bp = DB.moonlight()
+    first, second = CL.draw_word_pairs(
+        1, "song-function/witness/pair", where=_mono)[0]
+    shared = CL.end_key(first, "rhyme")
+    others = [d["word"] for d in CL.draw_words(
+        10, "song-function/witness/verse",
+        where=lambda w: (_mono(w) and CL.end_key(w, "rhyme") != shared
+                         and w not in (first, second)))]
+    taken = {CL.end_key(w, "rhyme") for w in others} | {shared}
+    apart = CL.draw_words(
+        1, "song-function/witness/bridge",
+        where=lambda w: _mono(w) and CL.end_key(w, "rhyme") not in taken
+    )[0]["word"]
+    verse = [i for i, l in enumerate(bp["lines"])
+             if l["section"].startswith("verse")]
+    bridge = [i for i, l in enumerate(bp["lines"])
+              if l["section"] == "bridge"]
+    assert len(verse) == 12 and bridge == [12, 13], (verse, bridge)
+    ends = dict(zip(verse, [others[0], first] + others[1:6] + [second]
+                    + others[6:]))
+    ends.update({bridge[0]: apart, bridge[1]: second})
+    for at, word in ends.items():
+        bp["lines"][at]["text"] = _ending_on(bp["lines"][at]["text"], word)
+    return bp, first, second
+
+
 def test_the_contrast_witness_names_its_words():
     print("\n#676 follow-up: the shared rhyme keys come with their words, "
           "and the CLI prints the contrast table (Jony's repro 6608139471)")
     import copy
     import subprocess
-    bp_path = os.path.join(ROOT, "quality", "fixtures",
-                           "moonlight_fixture.blueprint.json")
-    with open(bp_path, encoding="utf-8") as fh:
-        bp = json.load(fh)
+    import tempfile
+    # DRAWN (the owner's rule of 1 Dec 2026): the function song is built by
+    # `quality/fixtures/drawn_blueprints.py` and its end words are set by
+    # role in `_witness_song`. `W1` and `W2` are the rhyme pair two verse
+    # lines end on; the two strings no dictionary reads are drawn too.
+    bp, W1, W2 = _witness_song()
+    KW = _key(W1)
+    Z1 = CL.nonword("song-function/witness/unread")
+    Z2 = CL.nonword("song-function/witness/unread-2")
     key = G.rime_cmudict()
-    # Lines 12 and 13 are the bridge: '... no fixed refrain', '... a name'.
+    # Lines 12 and 13 are the bridge. The second case ends the bridge's
+    # first line on W1; the third ends its second line on an unread string.
     framed = copy.deepcopy(bp)
-    framed["lines"][12]["text"] = "no line, no bar, no fixed frame"
+    framed["lines"][12]["text"] = _ending_on(bp["lines"][12]["text"], W1)
     unread = copy.deepcopy(framed)
-    unread["lines"][13]["text"] = "a shape that will not hold a zzqvx"
-    # The expected words are read off the fixture by hand: the verses end in
-    # 'frame' and 'name' (EY M); the bridge ends as each case sets it.
+    unread["lines"][13]["text"] = _ending_on(bp["lines"][13]["text"], Z1)
+    # The expected words follow from the layout: the verses end on W1 and
+    # then W2; the bridge ends as each case sets it.
     for label, obj, want in (
-            ("as is", bp, {"key": "EY M", "bridge": ["name"],
-                           "against": ["frame", "name"]}),
-            ("frame", framed, {"key": "EY M", "bridge": ["frame", "name"],
-                               "against": ["frame", "name"]}),
-            ("zzqvx", unread, {"key": "EY M", "bridge": ["frame"],
-                               "against": ["frame", "name"]})):
+            ("as is", bp, {"key": KW, "bridge": [W2],
+                           "against": [W1, W2]}),
+            ("frame", framed, {"key": KW, "bridge": [W1, W2],
+                               "against": [W1, W2]}),
+            ("zzqvx", unread, {"key": KW, "bridge": [W1],
+                               "against": [W1, W2]})):
         song, _ = G.song_from_blueprint(obj)
         row = G.bridge_contrast(song, rhyme_key=key)[2]["rhyme_inventory"]
         check(f"{label}: the shared key comes with the words on each side",
               row.get("shared_words") == [want], str(row.get("shared_words")))
         check(f"{label}: the key lists are unchanged (machines keep them)",
-              row.get("shared") == ["EY M"] and row.get("separates") is False,
+              row.get("shared") == [KW] and row.get("separates") is False,
               str(row))
     for label, obj in (("as is", bp), ("frame", framed), ("zzqvx", unread)):
         song, _ = G.song_from_blueprint(obj)
@@ -1580,18 +1769,18 @@ def test_the_contrast_witness_names_its_words():
     # THE #685 ROWS, UNCHANGED SEMANTICS, NOW WITH WORDS. Row 2 (a shared
     # key, complete) and row 3 (the same key witnessed beside an unread end
     # word): the findings, refusals and counts are exactly what the truth
-    # table pins, and the words are read off the fixture by hand -- the
-    # bridge ends in 'day', the verses in 'day' and 'way' (EY).
+    # table pins, and the words follow from the drawn table -- the bridge
+    # ends on E1, the verses on E1 and E2 (KEY_E).
     BASE = (5, 3, 2)
     for label, ends, extra in (
-            ("row 2", ["day", "roam", "sea", "free"], {}),
-            ("row 3", ["day", "zorbleflax", "sea", "free"],
-             {"unread_words": ["zorbleflax"], "witness": ["EY"]})):
+            ("row 2", [E1, H2, S1, S2], {}),
+            ("row 3", [E1, "zorbleflax", S1, S2],
+             {"unread_words": ["zorbleflax"], "witness": [KEY_E]})):
         f, r, ch, n = _row(ends)
         rc = ch["rhyme_inventory"]
         check(f"{label}: the shared key names its words on each side",
-              rc.get("shared_words") == [{"key": "EY", "bridge": ["day"],
-                                          "against": ["day", "way"]}],
+              rc.get("shared_words") == [{"key": KEY_E, "bridge": [E1],
+                                          "against": [E1, E2]}],
               str(rc.get("shared_words")))
         check(f"{label}: findings, refusals and counts are unchanged",
               "BRIDGE_IS_A_VERSE" in f and not r and n == BASE
@@ -1601,47 +1790,47 @@ def test_the_contrast_witness_names_its_words():
               not any("zorbleflax" in sw["bridge"] + sw["against"]
                       for sw in rc.get("shared_words") or ()))
     # THE CAP: eight verse words on one key are listed as the first six, in
-    # line order. Hand-built: every one of these ends in EY.
-    eight = ["day", "way", "say", "play", "stay", "ray", "bay", "gray"]
+    # line order. Every one of these is of the drawn family (KEY_E).
+    eight = list(EIGHT)
     capped = G.Song(sections=[
         G.Section("v1", 16, G.Meter(4, 4), function="verse"),
         G.Section("br", 8, G.Meter(4, 4), function="bridge")]).layout()
     capped.lines = (
-        [G.Line(f"we said it all and then the {w}", bar=1 + 2 * k,
+        [G.Line(f"{FRAME} {w}", bar=1 + 2 * k,
                 duration=F(4)) for k, w in enumerate(eight)]
-        + [G.Line(f"we said it all and then the {w}", bar=17 + 2 * k,
+        + [G.Line(f"{FRAME} {w}", bar=17 + 2 * k,
                   duration=F(4)) for k, w in enumerate(
-                      ["gray", "home", "sea", "free"])])
+                      [EIGHT[7], H1, S1, S2])])
     rc = G.bridge_contrast(capped, rhyme_key=key)[2]["rhyme_inventory"]
     # CAPPED WHILE COLLECTING (3PO, #696): duplicates before the cap do not
     # use a slot, and the collected list itself never holds more than six.
     dup = G.Song(sections=[G.Section("v1", 20, G.Meter(4, 4),
                                      function="verse")]).layout()
-    dup_words = ["day", "day", "way", "way", "say", "play", "stay", "ray",
-                 "bay", "gray"]
-    dup.lines = [G.Line(f"we said it all and then the {w}", bar=1 + 2 * k,
+    dup_words = [E1, E1, E2, E2, EIGHT[2], EIGHT[3], EIGHT[4], EIGHT[5],
+                 EIGHT[6], EIGHT[7]]
+    dup.lines = [G.Line(f"{FRAME} {w}", bar=1 + 2 * k,
                         duration=F(4)) for k, w in enumerate(dup_words)]
     collected = G._channel_values(dup, dup.sections, key)["_rhyme_words"]
     check("cap: collected while reading -- six distinct, duplicates skipped",
-          collected == {"EY": ["day", "way", "say", "play", "stay", "ray"]},
+          collected == {KEY_E: [E1, E2, EIGHT[2], EIGHT[3], EIGHT[4], EIGHT[5]]},
           str(collected))
     check("cap: a key's words are capped at six, in line order",
-          rc.get("shared_words") == [{"key": "EY", "bridge": ["gray"],
+          rc.get("shared_words") == [{"key": KEY_E, "bridge": [EIGHT[7]],
                                       "against": eight[:6]}],
           str(rc.get("shared_words")))
     check("zzqvx: the witness keys still stand beside the words",
-          row.get("witness") == ["EY M"]
-          and row.get("unread_words") == ["zzqvx"], str(row))
+          row.get("witness") == [KW]
+          and row.get("unread_words") == [Z1], str(row))
     lines = G.contrast_lines(G.bridge_contrast(
         G.song_from_blueprint(unread)[0], rhyme_key=key)[2])
     check("the printed table names the words, with the key in brackets",
-          any("shared rhyme: 'frame' (bridge) ~ 'frame', 'name' (verse)"
-              "   [key EY M]" in l for l in lines), "\n".join(lines))
+          any(f"shared rhyme: {W1!r} (bridge) ~ {W1!r}, {W2!r} (verse)"
+              f"   [key {KW}]" in l for l in lines), "\n".join(lines))
     check("the printed table states the aggregate apart from any channel "
           "(Don, #696)",
           "  overall: the bridge stands apart from the verse on bars, "
           "line_count, line_length" in lines, "\n".join(lines))
-    row2 = G.contrast_lines(_row(["day", "roam", "sea", "free"])[2])
+    row2 = G.contrast_lines(_row([E1, H2, S1, S2])[2])
     check("row 2: measured, nothing separates -> the cautious negative",
           "  overall: no measured channel establishes separation of the "
           "bridge from the verse" in row2, "\n".join(row2))
@@ -1655,16 +1844,16 @@ def test_the_contrast_witness_names_its_words():
                                rhyme_key=G.rime_cmudict() if key else None)[2]
         return [l for l in G.contrast_lines(ch) if "overall" in l]
     check("unjudged channels stay named beside a measured negative",
-          overall(["home", "roam", "sea", "free"], key=False)
+          overall([H1, H2, S1, S2], key=False)
           == ["  overall: no measured channel establishes separation of the "
               "bridge from the verse; not checked: rhyme_inventory"],
-          str(overall(["home", "roam", "sea", "free"], key=False)))
+          str(overall([H1, H2, S1, S2], key=False)))
     check("every requested channel unmeasured -> not checked, not a negative",
-          overall(["home", "roam", "sea", "free"], key=False,
+          overall([H1, H2, S1, S2], key=False,
                   convention=only(("rhyme_inventory",)))
           == ["  overall: not checked -- no channel was measured"])
     check("no channel requested -> not checked, not a negative",
-          overall(["day", "roam", "sea", "free"], convention=only(()))
+          overall([E1, H2, S1, S2], convention=only(()))
           == ["  overall: not checked -- no channel was requested"])
     wordless = G.contrast_lines(G.bridge_contrast(
         _contrast_song([]), convention=only(("rhyme_inventory",)),
@@ -1674,7 +1863,7 @@ def test_the_contrast_witness_names_its_words():
           and any(l.startswith("  not applicable") for l in wordless),
           "\n".join(wordless))
     both = copy.deepcopy(unread)
-    both["lines"][12]["text"] = "no line, no bar, no fixed qqzzk"
+    both["lines"][12]["text"] = _ending_on(bp["lines"][12]["text"], Z2)
     lines_both = G.contrast_lines(G.bridge_contrast(
         G.song_from_blueprint(both)[0], rhyme_key=key)[2])
     check("no 'not checked -- not checked' stutter (Don's nit, #696)",
@@ -1683,7 +1872,7 @@ def test_the_contrast_witness_names_its_words():
                                     "end"] for l in lines_both),
           "\n".join(lines_both))
     check("the printed table names the unread word",
-          any("coverage partial: not read: 'zzqvx'" in l for l in lines),
+          any(f"coverage partial: not read: {Z1!r}" in l for l in lines),
           "\n".join(lines))
     check("no reader declared: the rhyme row says not checked, and no words",
           any(l.split()[:3] == ["rhyme_inventory", "not", "checked"]
@@ -1693,19 +1882,31 @@ def test_the_contrast_witness_names_its_words():
               G.bridge_contrast(G.song_from_blueprint(bp)[0])[2])))
     # The CLI `function` verb printed findings and returned; the table never
     # reached a person at the command line.
-    proc = subprocess.run(
-        [sys.executable, "-B", os.path.join(ROOT, "lyric_harness.py"),
-         "function", bp_path, "--rhyme-key=cmudict"],
-        cwd=ROOT, capture_output=True, text=True, timeout=600)
+    with tempfile.TemporaryDirectory() as tmp:
+        bp_path = os.path.join(tmp, "function_song.blueprint.json")
+        with open(bp_path, "w", encoding="utf-8") as fh:
+            json.dump(bp, fh)
+        proc = subprocess.run(
+            [sys.executable, "-B", os.path.join(ROOT, "lyric_harness.py"),
+             "function", bp_path, "--rhyme-key=cmudict"],
+            cwd=ROOT, capture_output=True, text=True, timeout=600)
     out = proc.stdout
     check("the CLI `function` verb exits 0, as before (3PO, #696)",
           proc.returncode == 0, f"rc {proc.returncode}: {proc.stderr[-800:]}")
     check("the CLI `function` verb prints the contrast table and the words",
           "contrast: the bridge against the verse" in out
-          and "shared rhyme: 'name' (bridge) ~ 'frame', 'name' (verse)" in out
+          and f"shared rhyme: {W2!r} (bridge) ~ {W1!r}, {W2!r} (verse)" in out
           and "overall: the bridge stands apart from the verse on bars, "
               "line_count, line_length" in out,
           out[-1500:])
+
+
+#: How many drawn four-line drafts the titled-plan test may try before it
+#: fails for want of one the untitled run finishes clean. Measured over 29
+#: seeds when this was written: 55 of 84 drawn drafts were passed over, the
+#: most at one seed twelve, and the default seed's first draft finishes
+#: clean.
+OPEN_DRAFT_TRIES = 20
 
 
 def test_a_titled_plan_with_no_hook_can_finish():
@@ -1731,10 +1932,15 @@ def test_a_titled_plan_with_no_hook_can_finish():
     from quality.revise import Reviser
     print("\n14. a titled plan with no hook can finish (#676)")
     rv = Reviser()
-    title = "Salt and Rain"
+    # DRAWN (the owner's rule of 1 Dec 2026): the title is two drawn words
+    # and the filler is one drawn line, repeated as the written one was.
+    title = " ".join(w.capitalize() for w in _new_words(
+        2, "song-function/titled/title", set()))
+    filler = CL.lines(1, "song-function/titled/filler",
+                      where=_plain_line(6, 9))[0]
 
     def graded(plan, strip=()):
-        lines = ["The harbor wakes before the gulls arrive"] * plan["total_lines"]
+        lines = [filler] * plan["total_lines"]
         bp = P.fill_plan(plan, lines)
         for key in strip:
             bp.pop(key, None)
@@ -1807,17 +2013,23 @@ def test_a_titled_plan_with_no_hook_can_finish():
           f"function:draft={fn_status(cov_hand)} "
           f"{row(cov_hand, 'HOOK_UNDECLARED')}")
 
-    # THE SAME SONG THROUGH THE VERB. Four lines written for seed 7's open
-    # plan (groups 2,3 under class:RHYME; `chair`/`spare` is screened clean).
-    # Before the repair the titled run ended
+    # THE SAME SONG THROUGH THE VERB. Four lines for seed 7's open plan
+    # (groups 2,3 under class:RHYME). Before the repair the titled run ended
     # `exit 2 — UNCERTIFIED … function:draft, function:HOOK_UNDECLARED:3`.
-    draft_lines = ["The harbor wakes before the gulls arrive",
-                   "Dust settles on the kitchen chair",
-                   "Cold rain leaves nothing left to spare",
-                   "We fold the nets and walk the road back home"]
+    #
+    # DRAWN (the owner's rule of 1 Dec 2026). Lines 2 and 3 are a drawn
+    # rhyme pair and lines 1 and 4 are two more drawn lines. The draft used
+    # is the first drawn one the UNTITLED run finishes clean, so the control
+    # below holds by that choice and says so; what is tested is the titled
+    # run on the same draft, which takes no part in the choice. The pair's
+    # second word is drawn evenly over the words that rhyme and is spelled
+    # differently at its end, since the grade bans the commonest pairings and
+    # a shared spelled ending. A draft the untitled run still does not finish
+    # clean (a drawn pair can carry another flag of its own) is passed over
+    # and printed.
     harness = os.path.join(ROOT, "lyric_harness.py")
 
-    def finish(*extra):
+    def finish(draft_lines, *extra):
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "open4.txt")
             with open(draft, "w", encoding="utf-8") as fh:
@@ -1833,13 +2045,34 @@ def test_a_titled_plan_with_no_hook_can_finish():
                   if rows else {})
         return proc.returncode, proc.stdout, result
 
-    rc0, _out0, plain = finish()
-    rc1, out1, titled = finish(f"--title={title}")
+    def clean(rc, result):
+        return (rc == 0 and result.get("stop_reason") == "SUCCESS"
+                and result.get("coverage", {}).get("certified") is True)
+
+    draft_lines, passed, rc0, plain = None, [], None, {}
+    for k, (x, y) in enumerate(CL.draw_pairs(
+            OPEN_DRAFT_TRIES, "song-function/titled/pair",
+            where=_plain_line(5, 9), spread=True, unlike_spelling=True)):
+        first, last = CL.lines(2, f"song-function/titled/outer/{k}",
+                               where=_plain_line(5, 9, (x, y)))
+        rc0, _out0, plain = finish([first, x, y, last])
+        if clean(rc0, plain):
+            draft_lines = [first, x, y, last]
+            break
+        passed.append(f"{CL.words_of(x)[-1]}/{CL.words_of(y)[-1]}: rc={rc0} "
+                      f"{plain.get('stop_reason')} "
+                      f"{sorted(set(plain.get('whole_flags') or []))}")
+    if passed:
+        print(f"          drafts passed over: {'; '.join(passed)}")
+    check("CONTROL, by the choice of draft: a drawn four-line draft the "
+          "untitled run finishes clean (exit 0, certified) was found",
+          draft_lines is not None,
+          f"{OPEN_DRAFT_TRIES} drawn drafts tried "
+          f"(LYRIC_DRAW_SEED={CL.seed()}); passed over: {passed}")
+    if draft_lines is None:
+        return
+    rc1, out1, titled = finish(draft_lines, f"--title={title}")
     cov1 = titled.get("coverage", {})
-    check("CONTROL: the untitled song finishes clean (exit 0, certified)",
-          rc0 == 0 and plain.get("stop_reason") == "SUCCESS"
-          and plain.get("coverage", {}).get("certified") is True,
-          f"rc={rc0} {plain.get('stop_reason')}")
     check("THE SAME SONG WITH A TITLE finishes clean too: exit 0, SUCCESS, "
           "certified, nothing refused, the draft untouched",
           rc1 == 0 and titled.get("status") == "finished"
@@ -1875,10 +2108,11 @@ def test_a_heading_is_only_a_label_and_the_row_says_so():
     from quality import revise as RV
     print("\n15. a heading is only a label, and the coverage row says so (#676)")
     rv = RV.Reviser()
-    lines = ["The harbor wakes before the gulls arrive",
-             "A kettle hums and morning comes alive",
-             "Hold the light until the tide comes in",
-             "Hold the light and let the day begin"]
+    # DRAWN (the owner's rule of 1 Dec 2026): two drawn rhyme pairs, laid
+    # out as the AABB the grade below declares. The row under test is read
+    # off the coverage and does not depend on what the lines say.
+    lines = [l for pair in CL.draw_pairs(
+        2, "song-function/heading", where=_plain_line(5, 9)) for l in pair]
 
     def fn_row(cov):
         return next(c for c in cov if c["id"] == "function:draft")
