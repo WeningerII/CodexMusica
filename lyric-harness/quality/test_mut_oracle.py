@@ -230,8 +230,7 @@ def _draw():
         return (w.endswith("er") and len(w) > 4
                 and w[:-2] not in _KNOWN_WORDS
                 and not any(w.endswith(s) for s in SUFFIXES if s != "er"))
-    D.er = CL.draw_word_pairs(1, "mut-oracle/er", "rhyme", where=bare_er,
-                              min_files=1)[0]
+    D.er = CL.draw_word_pairs(1, "mut-oracle/er", "rhyme", where=bare_er)[0]
     # SECTION 6: a line of letters ending on a word with U+2019 before its
     # final d (23 files print one; the pool is every file that has one); a
     # word the dictionary spells with an opening apostrophe, by seed, and
@@ -247,6 +246,12 @@ def _draw():
         bool(PLAIN(l)) and l.split()[-1].isalpha()))[0]
     return D
 
+
+# The guarded exit sits above the draw, so a guarded run does no more work
+# than it did when the words were typed.
+if (__name__ == "__main__"
+        and os.environ.get("LYRIC_MUTATE_ACTIVE") == "recursion-guard"):
+    sys.exit(0)
 
 D = _draw()
 print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
@@ -528,8 +533,6 @@ def test_ingestion():
 
 
 if __name__ == "__main__":
-    if os.environ.get("LYRIC_MUTATE_ACTIVE") == "recursion-guard":
-        sys.exit(0)
     # THE QUICK SECTIONS FIRST, AND A FAILURE THERE ENDS THE RUN (2026-10-02).
     # The headline runs the whole 152-sonnet battery, and under M18 (every
     # UNRELATED pair mandated) that is ~12,800 mandated pairs, each failing
