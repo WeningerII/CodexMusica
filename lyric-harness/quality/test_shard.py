@@ -1054,8 +1054,12 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
     # `verify_figures` left the pool with the comparator fingerprint (the
     # owner's ruling of 2026-11-22), four ordinary suites, so four fewer
     # modules and four fewer calls.
-    check("the named pool retains 116 distinct modules and seven split suites",
-          len(names) == len(set(names)) == 116 and repeated <= set(names))
+    # REPINNED 2026-12-07 ~~116~~ -> 109 and, below, ~~165~~ -> 158 calls:
+    # the seven non-English phonology suites left the pool (the owner's
+    # ruling that the non-English tests go), seven ordinary suites, so seven
+    # fewer modules and seven fewer calls.
+    check("the named pool retains 109 distinct modules and seven split suites",
+          len(names) == len(set(names)) == 109 and repeated <= set(names))
     seen, section_seen, coordinates = [], [], {name: [] for name in repeated}
     called_by_shard = {}
     with tempfile.TemporaryDirectory(prefix="m244-pool-") as tmp:
@@ -1117,8 +1121,8 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
         expected = collections.Counter(names)
         for name in repeated:
             expected[name] = n
-        check("the actual shell makes 165 calls: every ordinary suite once and every split suite once per shard",
-              counts == expected and len(seen) == 165)
+        check("the actual shell makes 158 calls: every ordinary suite once and every split suite once per shard",
+              counts == expected and len(seen) == 158)
         for name, coords in coordinates.items():
             check(f"{name}: rotated coordinates cover 1..{n} exactly once",
                   collections.Counter(coords) == collections.Counter(f"{k}/{n}" for k in range(1, n + 1)))
@@ -1189,7 +1193,7 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
             run = subprocess.run(["bash", "-o", "pipefail", "-c", local], env=env,
                                  capture_output=True, text=True)
             whole = re.findall(r"^CALLED quality/test_(\w+)\.py$", run.stdout, re.M)
-            check(f"pool with {total or 'unset'} shard count runs the whole 116-module inventory once",
+            check(f"pool with {total or 'unset'} shard count runs the whole 109-module inventory once",
                   run.returncode == 0 and collections.Counter(whole) == collections.Counter(names))
         # Actual child lifetimes, not a replay of the scheduling arithmetic.
         # A recorder holds logical CPU slots while sleeping, so the real shell
@@ -1320,7 +1324,7 @@ def test_panel_sections_keep_the_pool_inventory_and_failure_gate():
               == collections.Counter(called_by_shard[coverage_owner])
               and not restored(state["events"]), run.stderr[-300:])
         # Future list edits can delay Queue until three ordinary jobs are
-        # already live. Exercise admission itself, with all 116 names retained.
+        # already live. Exercise admission itself, with all 109 names retained.
         first_three = [name for name in names if name not in repeated | {"coverage_queue"}][:3]
         lead = ["relations_null", "g2p"] + first_three + ["coverage_queue"]
         delayed_names = lead + [name for name in names if name not in lead]

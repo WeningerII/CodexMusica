@@ -1515,7 +1515,7 @@ quatrains~~ — and never measured the discontinuity, which is the interesting p
 > `msa.abab()` returns `{"pembayang": lines[:2], "maksud": lines[2:], "pairs",
 "confirmed", "syllables"}`, under its own module prohibition: _"This module
 > makes no semantic measurement and must not be extended to make one."_
-> `quality/test_phon_msa.py` §13 **pins the fence** — _"no semantic field is
+> `quality/test_phon_msa.py` (was deleted 2026-12-07 by the owner's ruling that the non-English tests go) §13 **pins the fence** — _"no semantic field is
 > offered"_ asserts the absence of `meaning`/`semantic`/`similarity`/`topic`
 > keys. So the halves are handed over and the measurement must live OUTSIDE
 > `msa.py`; that is a design decision already taken, not an obstacle.
@@ -3483,7 +3483,7 @@ distinction is the whole reason the verdict is `MOVED` and not `FALSE`.**
 **9 occurrences** — `fin_kanteletar` 7, `fin_kanteletar_uudempia` 1,
 `fin_wahanen_laulukirja` 1 — and at 2 vowelless tokens each (`j` and `n`; the
 `e` is readable) that is **18 tokens**. Nothing here was ever wrong; the
-population under it changed, and the same commit broke `quality/test_msa_fin.py`'s
+population under it changed, and the same commit broke `quality/test_msa_fin.py` (was deleted 2026-12-07 by the owner's ruling that the non-English tests go)'s
 nine-volume constants for the same reason. **Every count in this row is pinned
 to the commit it was taken at and re-derived by command** — `corpus/song/` is
 written by other cells while this file is being read.
@@ -3678,7 +3678,7 @@ modernisation probe could FAIL a consistent `w` printing merely because `w`
 outnumbered `v`; this was a different question and is replaced, not tuned.
 Run `python3 quality/audit_corpus.py --check G --only 'fin_kanteletar.txt'`.
 
-`quality/test_msa_fin.py` §13 retains the four same-book spelling pairs and
+`quality/test_msa_fin.py` (was deleted 2026-12-07 by the owner's ruling that the non-English tests go) §13 retains the four same-book spelling pairs and
 checks the real audit path, both majority directions, uniform spellings,
 header-only and medial-only controls, declaration validation and preservation
 of the original text. **No calibration or default alliteration fold changes:**
@@ -3712,7 +3712,7 @@ rule, because the pair is the calibration case for `quality/verify_entries.py`.
 
 **1 · The symbol existed.** `Finnish.rhymes()` landed at `f94383c`, with
 `rime()`, `relation_type()`, `refusal_reason()` and `readability_census()`
-beside it and a corpus arm in `quality/test_msa_fin.py`. `f94383c`'s own commit
+beside it and a corpus arm in `quality/test_msa_fin.py` (was deleted 2026-12-07 by the owner's ruling that the non-English tests go). `f94383c`'s own commit
 title is _"two of my own MISSING entries were false"_ — so this entry went stale
 inside the very round that was meant to be catching that class, which is the
 argument for an instrument rather than another careful read.
@@ -4224,7 +4224,7 @@ where the spec put a line end.
    own rule is that such a gate is one people learn to skip —
    `partition_ambiguous`, 4,456 of them, is the standing precedent for a
    reported state that does not fail. The count is pinned by
-   `quality/test_ltc.py` §15 instead, AT ONE and with the poem named, so a
+   `quality/test_ltc.py` (was deleted 2026-12-07 by the owner's ruling that the non-English tests go) §15 instead, AT ONE and with the poem named, so a
    re-stage that adds another, or a criterion that over-fires, reds a check
    rather than moving a number nobody reads.
 
