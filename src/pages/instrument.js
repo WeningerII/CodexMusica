@@ -1279,7 +1279,11 @@ uiRegisterPage({
   },
   render() {
     ipEnsureManifest();
+    // Coming back to the page finds the list where it was left.
+    const body = $ui('instrument-body');
+    const tops = [...(body?.querySelectorAll('.ip-list, .ip-cats') || [])].map((e) => e.scrollTop);
     renderInstrumentDiscovery();
+    body?.querySelectorAll('.ip-list, .ip-cats').forEach((e, i) => (e.scrollTop = tops[i] || 0));
     if (UI.instrumentPreview && !IP.card) ipRebuild();
     else ipRenderInspector();
   },
