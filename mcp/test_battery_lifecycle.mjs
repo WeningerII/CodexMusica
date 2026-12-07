@@ -237,19 +237,26 @@ await test('failed identity probe preserves the cause and never sends paid work'
 });
 
 await test('round-24 archived park sequence stops at the next boundary after turn 2', async () => {
-  const archived = JSON.parse(
-    readFileSync(
-      new URL('../lyric-harness/quality/results/m256_2026-09-17/round24.json', import.meta.url),
-      'utf8'
-    )
-  );
+  // How many requirements each parked revision left open, turn by turn, in the
+  // archived round-24 run (workflow run 34116990907): counts only, read once
+  // from the run's transcript. The saved file that also held the run's lines
+  // is no longer read.
+  const parks = [
+    [6],
+    [6, 6, 6, 5],
+    [6, 4, 5, 5, 5],
+    [5, 5],
+    [5, 5, 5, 4, 2, 2, 1],
+    [2, 1, 1, 2, 1, 1, 1, 2, 2, 2],
+    [4, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+  ];
   let posts = 0;
   await fixture(
     (req, res) => {
-      const turn = archived.parks[posts++];
+      const turn = parks[posts++];
       json(res, 200, {
         ...checkpoint,
-        tools: turn.open.map((open) => ({
+        tools: turn.map((open) => ({
           name: 'lyric_revise',
           writer: 'kitchen',
           exit_code: 3,
