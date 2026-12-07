@@ -11,16 +11,73 @@ from itertools import combinations, product
 from pathlib import Path
 import math
 import random
+import re
 import sys
 import tempfile
+import unicodedata
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lyric_harness as LH
+from quality import corpus_lines as CL
 from quality import fit as FT, plan as PLN, recover as RC, time_layer as TL
 from quality.features import QualityFeatures
 from quality.floor import SlopFloor
+
+# THE OWNER'S RULE (1 Dec 2026): no typed song text. Every word and line a
+# check below needs is drawn by seed from the song collection through
+# `quality/corpus_lines.py`; a failure message carries the seed
+# (`LYRIC_DRAW_SEED`, else the default) so the draw can be replayed.
+_TAG = "test_computational_audit"
+
+
+def _seed_note():
+    return f"[draw seed {CL.seed()}]"
+
+
+def _plain_sung_line(line):
+    """A drawn line a lyric file prints as sung text: letters and ordinary
+    punctuation only (no bracket), and not one the apparatus rule drops."""
+    return CL._PLAIN.fullmatch(line) is not None and not LH.is_apparatus_line(line)
+
+
+def _stressed_rhyme_pair(lex, tag):
+    """-> two different one-syllable words that rhyme (by the dictionary) and
+    that the engine's own syllable stream reads as two stressed syllables.
+
+    The dictionary draws the candidates; the engine's judgement of stress is
+    the one thing a test of its candidate pairs needs, so several candidates
+    are drawn and the first the engine accepts is taken."""
+    pairs = CL.draw_word_pairs(30, tag, "rhyme",
+                               where=lambda w: CL.syllables(w) == 1)
+    for a, b in pairs:
+        stream = TL.syllable_stream(lex, [a, b])
+        if len(stream) == 2 and all(s['stress'] for s in stream):
+            return a, b
+    raise AssertionError(f"no drawn pair reads as two stressed syllables "
+                         f"{_seed_note()}")
+
+
+def _first_word(line):
+    words = CL.words_of(line)
+    return words[0] if words else ""
+
+
+def _lines_sharing_a_first_word(tag, n, exclude=()):
+    """-> (word, n sung lines from n different files that all begin with it),
+    the word drawn from the first words of drawn lines (never one in
+    `exclude`) whose pool spans enough files to draw fairly."""
+    for candidate in CL.lines(60, tag):
+        w = _first_word(candidate)
+        if not w or w in exclude:
+            continue
+        try:
+            return w, CL.lines(n, tag, where=lambda l, w=w: _first_word(l) == w)
+        except CL.PoolTooSmall:
+            continue
+    raise AssertionError(f"no drawn first word has a wide enough pool "
+                         f"{_seed_note()}")
 
 
 class CombinatorialOracles(unittest.TestCase):
@@ -86,7 +143,8 @@ class CombinatorialOracles(unittest.TestCase):
 class StatisticalCounterexamples(unittest.TestCase):
     def test_diagnostic_uses_the_same_occurrences_and_family_boundary(self):
         from quality import time_attainable as TA
-        st = TL.syllable_stream(TA.LEX, ['cat', 'bat'])
+        words = _stressed_rhyme_pair(TA.LEX, f"{_TAG}/diagnostic_occurrences")
+        st = TL.syllable_stream(TA.LEX, list(words))
         declaration = TL.TimeDeclaration()
         self.assertEqual(TA._beat_pairs(st, declaration),
                          TL._candidate_pairs(st, declaration))
@@ -97,12 +155,14 @@ class StatisticalCounterexamples(unittest.TestCase):
         cls.lex = LH.Lexicon()
 
     def test_different_lines_do_not_share_word_occurrences(self):
-        stream = TL.syllable_stream(self.lex, ['cat', 'bat'])
+        words = _stressed_rhyme_pair(self.lex, f"{_TAG}/different_lines_no_shared_word")
+        note = f"{words!r} {_seed_note()}"
+        stream = TL.syllable_stream(self.lex, list(words))
         decl = TL.TimeDeclaration(max_span=1, null_samples=17)
-        self.assertEqual(TL._candidate_pairs(stream, decl), [((0, 1), (1, 2))])
+        self.assertEqual(TL._candidate_pairs(stream, decl), [((0, 1), (1, 2))], note)
         scores, valid = TL.null_scores(stream, [((0, 1), (1, 2))], LH.Declaration(), decl)
-        self.assertEqual(valid, 17)
-        self.assertEqual(len(scores), 17)
+        self.assertEqual(valid, 17, note)
+        self.assertEqual(len(scores), 17, note)
 
     def test_disjoint_syllables_in_the_same_word_are_still_excluded(self):
         stream = [{'stress': 1, 'line': 0, 'widx': 0},
@@ -184,20 +244,46 @@ class StatisticalCounterexamples(unittest.TestCase):
 
 class RuntimeArithmetic(unittest.TestCase):
     def test_typographic_apostrophes_keep_the_same_words(self):
+        tag = f"{_TAG}/typographic_apostrophes"
+        # A line with one apostrophe inside a word, no hyphen and no other
+        # mark the tokenizer would split on; the oracle is the dictionary
+        # tool's own word split (`words_of`), not the engine's tokenizer.
+        line, = CL.lines(1, tag, where=lambda l: (
+            CL._PLAIN.fullmatch(l) is not None and l.count("'") == 1
+            and '-' not in l and '"' not in l
+            and re.search(r"[A-Za-z]'[A-Za-z]", l) is not None))
         for apostrophe in LH.APOSTROPHES:
-            self.assertEqual(QualityFeatures._tokens(f"I don{apostrophe}t know"),
-                             ["I", "don't", "know"])
-        self.assertEqual(QualityFeatures._endword('The word prepar’d'), "prepar'd")
+            tokens = QualityFeatures._tokens(line.replace("'", apostrophe))
+            self.assertEqual([t.lower() for t in tokens], CL.words_of(line),
+                             f"{apostrophe!r} {_seed_note()}")
+        # A line that ENDS on a word with an apostrophe inside it.
+        end, = CL.lines(1, tag, where=lambda l: (
+            CL._PLAIN.fullmatch(l) is not None and '-' not in l and '"' not in l
+            and CL.words_of(l) and "'" in CL.words_of(l)[-1]))
+        for apostrophe in LH.APOSTROPHES:
+            self.assertEqual(QualityFeatures._endword(end.replace("'", apostrophe)),
+                             CL.words_of(end)[-1], f"{apostrophe!r} {_seed_note()}")
 
     def test_canonically_equivalent_latin_text_has_identical_tokens(self):
-        self.assertEqual(QualityFeatures._tokens('cafe\u0301'),
-                         QualityFeatures._tokens('café'))
+        # A drawn line with its every "e" written two ways: one precomposed
+        # character, or "e" and a combining acute accent.
+        line, = CL.lines(1, f"{_TAG}/canonical_equivalence", where=lambda l: (
+            CL._PLAIN.fullmatch(l) is not None and '-' not in l and '"' not in l
+            and "e" in l and len(CL.words_of(l)) >= 3))
+        composed, decomposed = line.replace('e', '\u00e9'), line.replace('e', 'e\u0301')
+        self.assertNotEqual(composed, decomposed)
+        self.assertEqual(unicodedata.normalize('NFC', decomposed), composed)
+        tokens = QualityFeatures._tokens(decomposed)
+        self.assertEqual(tokens, QualityFeatures._tokens(composed), _seed_note())
+        self.assertEqual(len(tokens), len(CL.words_of(line)), _seed_note())
 
     def test_assumed_meter_preserves_exact_coordinates_in_both_readers(self):
         from quality import grid as GR
+        word = CL.draw_words(1, f"{_TAG}/assumed_meter",
+                             where=lambda w: CL.syllables(w) == 1)[0]["word"]
         blueprint = {"sections": [{"name": "verse", "bars": 2}],
                      "lines": [{"section": "verse", "bar": 1, "beat": 1,
-                                "duration": 1, "text": "cat"}]}
+                                "duration": 1, "text": word}]}
         for beats in (4, 4., "4", Fraction(9, 2), 4.5, "9/2"):
             for unit in (4, 4., "4", Fraction(4)):
                 with self.subTest(beats=beats, unit=unit):
@@ -240,7 +326,7 @@ class RuntimeArithmetic(unittest.TestCase):
     def test_invalid_mattr_windows_are_refused(self):
         for value in (0, -1, True, 2.5, '2'):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                QualityFeatures._mattr(['cat', 'bat'], value)
+                QualityFeatures._mattr(['a', 'b'], value)
 
     def test_anaphora_keeps_first_occurrence_ties(self):
         # REPINNED 2026-11-22 (owner's ruling): the same-first-word check is
@@ -249,10 +335,18 @@ class RuntimeArithmetic(unittest.TestCase):
         # floor's report on these inputs does not depend on that reader.
         self.assertFalse(hasattr(SlopFloor, '_anaphora'))
         floor = SlopFloor()
-        for lines in (['Beta fox', 'Alpha bat', 'Alpha dog', 'Beta cat'],
-                      ['One cat'] * 100 + ['Two cats'] * 100 + ['Two cats']):
+        # Two first words, each opening two drawn lines (so each first word
+        # ties at two): the lines alternate A B B A, the opposite order to
+        # the pairs' first occurrences. Then one line of each word repeated
+        # 100 and 101 times.
+        tag = f"{_TAG}/anaphora_ties"
+        first_a, (a1, a2) = _lines_sharing_a_first_word(tag, 2)
+        first_b, (b1, b2) = _lines_sharing_a_first_word(tag, 2, exclude=(first_a,))
+        for lines in ([b1, a1, a2, b2],
+                      [a1] * 100 + [b1] * 100 + [b1]):
             codes = {f.code for f in floor.check(lines)}
-            self.assertFalse(codes & {'ANAPHORA_OVERLOAD', 'ANAPHORA_DECLARED'})
+            self.assertFalse(codes & {'ANAPHORA_OVERLOAD', 'ANAPHORA_DECLARED'},
+                             _seed_note())
 
     def test_empty_chain_input_has_no_invented_first_line(self):
         self.assertEqual(LH.infer_chains(None, [], LH.Declaration()), [])
@@ -315,21 +409,37 @@ class RecoveryHandoffs(unittest.TestCase):
         cls.lex = LH.Lexicon()
 
     def test_unreadable_words_are_not_reported_as_exact_zero_syllables(self):
-        r = RC.recover(['cat zzzqx', 'bat'], lex=self.lex, placements=('end',))
-        self.assertEqual(r['syllables_per_line'], [1, 1])
-        self.assertEqual(r.how['syllables_per_line'][0], 'REFUSED')
-        self.assertIn('LOWER BOUNDS', RC.render(r))
-        self.assertEqual(r['syllable_readability'][0]['unreadable'], ['zzzqx'])
-        known = RC.recover(['cat', 'bat'], lex=self.lex, placements=('end',))
-        self.assertEqual(known.how['syllables_per_line'][0], 'counted')
+        tag = f"{_TAG}/unreadable_not_zero_syllables"
+        first, second = _stressed_rhyme_pair(self.lex, tag)
+        unreadable = CL.nonword(tag)
+        note = f"{first!r} {second!r} {unreadable!r} {_seed_note()}"
+        r = RC.recover([f'{first} {unreadable}', second], lex=self.lex, placements=('end',))
+        self.assertEqual(r['syllables_per_line'], [1, 1], note)
+        self.assertEqual(r.how['syllables_per_line'][0], 'REFUSED', note)
+        self.assertIn('LOWER BOUNDS', RC.render(r), note)
+        self.assertEqual(r['syllable_readability'][0]['unreadable'], [unreadable], note)
+        known = RC.recover([first, second], lex=self.lex, placements=('end',))
+        self.assertEqual(known.how['syllables_per_line'][0], 'counted', note)
 
     def test_recovery_uses_the_same_normalized_sung_rows_as_grading(self):
+        tag = f"{_TAG}/recovery_same_sung_rows"
+        # Two sung lines, the first with its first "oe" written as the
+        # bracketed ligature `[oe]` (a span the reader resolves to the
+        # letters), and a wrapped footnote of two drawn lines that is not
+        # sung. The file NAME is real: the footnote convention is declared per
+        # file, by name, in `WRAPPED_APPARATUS_FOLLOW`.
+        has_oe = lambda l: _plain_sung_line(l) and l.find('oe') > 0
+        (first,) = CL.lines(1, tag, where=has_oe)
+        second, note_a, note_b = CL.lines(
+            3, tag, where=lambda l: _plain_sung_line(l) and 'oe' not in l)
+        at = first.index('oe')
+        marked = first[:at] + '[oe]' + first[at + 2:]
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / 'eng_american_henry_wadsworth_longfellow.txt'
-            path.write_text('[Verse]\nThe cat meets Ph[oe]bus\n[Footnote: an editorial note\n'
-                            'these words are not sung]\nThe bat flies home\n', encoding='utf-8')
+            path.write_text(f'[Verse]\n{marked}\n[Footnote: {note_a}\n'
+                            f'{note_b}]\n{second}\n', encoding='utf-8')
             expected = LH.load_lyric_lines(str(path))
-            self.assertEqual(expected, ['The cat meets Phoebus', 'The bat flies home'])
+            self.assertEqual(expected, [first, second], _seed_note())
             r = RC.recover_file(str(path), lex=self.lex, placements=('end',))
         self.assertEqual(r['total_lines'], len(expected))
         self.assertEqual(r['sections'][0]['lines'], len(expected))

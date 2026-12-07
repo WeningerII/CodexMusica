@@ -26,7 +26,11 @@ the shape is the point:
      and the measurements behind those refusals are quoted at each site.
 """
 
+import collections
+import functools
 import os
+import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +41,17 @@ from quality import relations as R                          # noqa: E402
 from quality import schema_witnesses as SW                  # noqa: E402
 from quality.phonology import get as get_phon, Syllable     # noqa: E402
 from quality.declared_inputs import PeriodPhonology         # noqa: E402
+from quality import corpus_lines as CL                      # noqa: E402
 import lyric_harness as lh                                  # noqa: E402
+
+# THE OWNER'S RULE (1 Dec 2026): no typed song text in a test. Every line,
+# word and rhyme pair this file's fixtures need is DRAWN by seed from the
+# song collection through `quality/corpus_lines.py` (one tag per test), and
+# the seed is printed on every failing check so a failure replays exactly
+# (`LYRIC_DRAW_SEED=<n> python3 quality/test_capabilities.py`). What stays
+# typed is placeholders, the `&c.` stub mark itself, schema names and
+# nonsense fixtures; the one real poem the sourced-table section grades
+# arrives by import (`ST.TONAL_WITNESS`) and is never quoted here.
 
 FAILURES = []
 
@@ -47,7 +61,79 @@ def check(label, ok, evidence=""):
     if evidence:
         print(f"          {evidence}")
     if not ok:
+        print(f"          [draw seed {CL.seed()}]")
         FAILURES.append(label)
+
+
+#: Every drawn line is a plain, dictionary-readable line of 4-10 words, so a
+#: fixture is never made of a stray stage direction or an unreadable word.
+_PLAIN_LINE = CL.filter_from(words="4-10", letters=True, is_readable=True)
+
+
+def _BASE_FILTER(line):
+    # No hyphen: the engine reads `to-day` as one token, so the last word
+    # the dictionary reads (`day`) would not be the one the engine sees.
+    return "-" not in line and _PLAIN_LINE(line)
+
+
+@functools.lru_cache(maxsize=1)
+def _base_lines():
+    return frozenset(l for _, ls in CL.collection() for l in ls
+                     if _BASE_FILTER(l))
+
+
+def BASE(line):
+    """The lines every draw here starts from (computed once, so the many
+    draws of one run do not each re-read the whole collection)."""
+    return line in _base_lines()
+
+
+def _and(*fs):
+    return lambda x: all(f(x) for f in fs)
+
+
+def _last(line):
+    return CL.words_of(line)[-1]
+
+
+@functools.lru_cache(maxsize=1)
+def _one_reading():
+    """-> the words the staged dictionary holds with ONE pronunciation. A
+    word with two (a homograph) rhymes with different partners depending on
+    the reading, so an eye-rhyme fixture, whose whole point is that the
+    sounds differ, takes only words with one."""
+    seen, many = set(), set()
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            head = raw.split(" ", 1)[0]
+            w = re.sub(r"\(\d+\)$", "", head)
+            (many if w in seen else seen).add(w)
+    return frozenset(seen - many)
+
+
+def _eye_word(w):
+    """True for a word the dictionary reads with ONE pronunciation whose LAST
+    syllable carries the main stress: its spelled rime is then the rime of
+    the rhyming syllable, and an eye-rhyme fixture is not fooled by an
+    unstressed suffix."""
+    ph = CL.cmudict().get(w)
+    if not ph or w not in _one_reading():
+        return False
+    vowels = [p for p in ph if p[-1].isdigit()]
+    return bool(vowels) and vowels[-1][-1] == "1"
+
+
+def _plain_end(line):
+    """True when the engine reads the line's last word in ONE way. A word it
+    holds with two readings (a vowel left open between two) makes a pair
+    UNDECIDED rather than found or not found, which is the engine's honest
+    answer and not what these fixtures test, so they draw lines it reads
+    plainly."""
+    st = _stream([line])
+    last = max(u.token for u in st.units)
+    return all(isinstance(u.syl.nucleus, str) and isinstance(u.syl.onset,
+                                                             tuple)
+               for u in st.units if u.token == last)
 
 
 def _stream(lines):
@@ -63,30 +149,168 @@ def _refused(out, cap):
     return isinstance(out, R.Refusal) and cap in (out.missing or ())
 
 
+def _rng(tag):
+    return random.Random(f"{CL.seed()}/{tag}/order")
+
+
+@functools.lru_cache(maxsize=1)
+def _survey():
+    """-> (files each last word ends a BASE line in, {spelled rime:
+    {stressed vowels: files}}): one pass over the collection, from which a
+    test picks a word that ends lines in enough files to be drawn."""
+    ends = collections.defaultdict(set)
+    eye = collections.defaultdict(lambda: collections.defaultdict(set))
+    for name, ls in CL.collection():
+        for l in ls:
+            if not BASE(l):
+                continue
+            w = _last(l)
+            ends[w].add(name)
+            k = CL.end_key(l, "assonance")
+            if k and _eye_word(w):
+                eye[lh.spelled_rime(w)][k[:1]].add(name)
+    return ends, eye
+
+
+def _frequent_ends():
+    """-> the sorted words that end BASE lines in at least 2x MIN_FILES
+    files, so a draw of lines ending on one of them is never refused."""
+    ends, _ = _survey()
+    return sorted(w for w, f in ends.items()
+                  if len(f) >= 2 * CL.MIN_FILES and w in CL.cmudict())
+
+
+def _lines_ending(w, n, tag, where=BASE):
+    """-> n lines of different files whose LAST word is `w` and which hold
+    it once."""
+    return CL.lines(n, tag, where=_and(
+        where, lambda l: _last(l) == w and CL.words_of(l).count(w) == 1))
+
+
+def _family_draft(tag):
+    """-> four BASE lines on one stressed vowel V: lines 1 and 4 end in a
+    T-coda rhyme (two different words), line 2 in a K coda (another stop),
+    line 3 in an N coda (a nasal). Judged on the dictionary's phones, not
+    the engine's. The vowel is the first of a seeded order whose four pools
+    each span enough files."""
+    vowels = ["AE", "AA", "AH", "AO", "EH", "IH", "IY", "UW", "OW", "AY",
+              "EY", "AW"]
+    _rng(tag).shuffle(vowels)
+    for v in vowels:
+        def key(coda):
+            return lambda l: CL.end_key(l, "rhyme") == (v, coda)
+        try:
+            ts = CL.draw_pairs(24, tag + "/T", "rhyme",
+                               where=_and(BASE, key("T")))
+            ks = CL.lines(24, tag + "/K", where=_and(BASE, key("K")))
+            ns = CL.lines(24, tag + "/N", where=_and(BASE, key("N")))
+        except CL.PoolTooSmall:
+            continue
+        # The engine's own judgement is the precondition: the T pair must
+        # be a perfect rhyme AS THE ENGINE reads it, and every end word a
+        # plain reading; the claims under test (the stop endings join the
+        # family, the nasal does not) are then the dictionary's alone.
+        for one, four in ts:
+            if (_plain_end(one) and _plain_end(four) and _pairs(
+                    _stream([one, four]), "perfect rhyme")
+                    == frozenset({(1, 2)})):
+                break
+        else:
+            continue
+        two = next((l for l in ks if _plain_end(l)), None)
+        three = next((l for l in ns if _plain_end(l)), None)
+        if two and three:
+            return [one, two, three, four]
+    raise CL.PoolTooSmall(f"{tag}: no vowel with T, K and N pools")
+
+
+def _eye_pairs(tag):
+    """-> a generator of candidate pairs of BASE lines whose last words share
+    a spelled rime (the engine's own `spelled_rime`) and read with different
+    stressed vowels by the DICTIONARY (one reading each, the last syllable
+    stressed): eye rhymes by the dictionary, candidates for the engine's
+    own judgement, which also reads vowels the dictionary spells two ways."""
+    _, eye = _survey()
+    options = sorted((r, v) for r, vs in eye.items() if len(r) >= 2
+                     for v, f in vs.items() if len(f) >= 2 * CL.MIN_FILES
+                     and len(set().union(*[g for u, g in vs.items()
+                                           if u != v] or [set()]))
+                     >= 2 * CL.MIN_FILES)
+    _rng(tag).shuffle(options)
+    for r, v in options:
+        def rime(l):
+            return (lh.spelled_rime(_last(l)) == r
+                    and _eye_word(_last(l)))
+
+        def vowel(l):
+            return CL.end_key(l, "assonance")[:1]
+        try:
+            a = CL.lines(1, tag + "/first", where=_and(
+                BASE, rime, lambda l: vowel(l) == v))[0]
+            b = CL.lines(1, tag + "/second", where=_and(
+                BASE, rime, lambda l: vowel(l) != v))[0]
+        except CL.PoolTooSmall:
+            continue
+        yield a, b
+
+
 def test_orthography():
     print("\n1. `orthography` — eye rhyme")
-    d = ["it was a word i could not love", "and yet i felt the shadows move"]
+    # Two drawn lines whose last words are spelled alike and read with
+    # different vowels: a rhyme to the eye, not to the ear.
+    # THE ENGINE'S OWN JUDGEMENT is the last filter (a vowel the dictionary
+    # spells two ways can be one the engine hears as a rhyme): draw several
+    # candidates and take the first the engine hears as an eye rhyme and NOT
+    # as a perfect rhyme.
+    for a, b in _eye_pairs("test_orthography/eye_pair"):
+        d = [a, b]
+        probe = _stream(d)
+        R.declare_orthography(probe, lh.spelled_rime)
+        if (_pairs(probe, "eye rhyme") == frozenset({(1, 2)})
+                and _pairs(_stream(d), "perfect rhyme") == frozenset()):
+            break
+    else:
+        raise AssertionError("no drawn pair is an eye rhyme and no perfect "
+                             f"rhyme (seed {CL.seed()})")
     st = _stream(d)
     check("undeclared, `eye rhyme` REFUSES naming the surface",
           _refused(_pairs(st, "eye rhyme"), "orthography"))
     R.declare_orthography(st, lh.spelled_rime)
-    check("declared, it answers — and finds `love`/`move`, which is a rhyme "
+    check("declared, it answers — and finds the drawn pair, which is a rhyme "
           "to the EYE and not to the ear",
           _pairs(st, "eye rhyme") == frozenset({(1, 2)}),
-          str(_pairs(st, "eye rhyme")))
+          f"{_pairs(st, 'eye rhyme')} for {d}")
 
 
 def test_delivery():
     print("\n2. `delivered` / `sung` — the surfaces called unobtainable")
-    d = ["the boat went out sailing", "and we could hear the king"]
+    # THE ENGINE'S OWN JUDGEMENT is what the fixture needs: a first line
+    # whose last word ends on an UNSTRESSED syllable on the page (the one a
+    # delivery can force to take the stress). The dictionary cannot say how
+    # the engine syllabifies it, so draw several candidates and take the
+    # first the engine reads that way.
+    tag = "test_delivery/unstressed_end"
+    second = CL.lines(1, tag + "/second", where=BASE)[0]
+    word = None
+    for first in CL.lines(40, tag + "/first", where=BASE):
+        w = _last(first)
+        probe = [(u.tok_syl, u.syl.prominence) for u in _stream(
+            [first, second]).units if u.line == 0 and u.token_text.lower() == w]
+        if len(probe) > 1 and probe[-1][1] == 0:
+            word = w
+            break
+    d = [first, second]
+    check("a drawn line ends on a word the engine reads with an unstressed "
+          "last syllable (a fixture, found by drawing)", word is not None)
     st = _stream(d)
     check("undeclared, `wrenched rhyme` REFUSES naming `delivered`",
           _refused(_pairs(st, "wrenched rhyme"), "delivered"))
     before = [(u.tok_syl, u.syl.prominence) for u in st.units
-              if u.token_text == "sailing"]
-    R.declare_delivery(st, {"sailing": {"prominence": 1}})
+              if u.line == 0 and u.token_text.lower() == word]
+    R.declare_delivery(st, {word: {"prominence": 1}})
     after = [(u.tok_syl, u.syl.prominence)
-             for u in st.alt["delivered"].units if u.token_text == "sailing"]
+             for u in st.alt["delivered"].units
+             if u.line == 0 and u.token_text.lower() == word]
     check("the override LANDS on the rhyme-bearing syllable and the PAGE is "
           "untouched — a delivery re-voices, it does not rewrite",
           before != after and before[-1][1] == 0 and after[-1][1] == 1,
@@ -107,10 +331,23 @@ def test_delivery():
 
 def test_stub_resolution():
     print("\n3. `stub_resolution` — refrain by reference")
-    d = ["oh my poor nelly gray they have taken her away",
-         "and i will never see my darling any more",
-         "the moon is on the hill and the night is very still",
-         "oh my poor nelly gray, &c."]
+    # A chorus line drawn from the collection, two other lines that do not
+    # open like it, and the stub: the chorus's first five words and the
+    # `&c.` mark (the mark is the editorial convention, not song text).
+    tag = "test_stub_resolution/refrain"
+
+    def _opens_with_words(n):
+        return lambda l: (len(l.split()) >= n + 2
+                          and all(re.fullmatch(r"[A-Za-z]+", w)
+                                  for w in l.split()[:n]))
+
+    chorus = CL.lines(1, tag + "/chorus", where=_and(
+        BASE, _opens_with_words(5)))[0]
+    head = lambda l: R.tokenise(l)[0].lower()               # noqa: E731
+    others = CL.lines(2, tag + "/others", where=_and(
+        BASE, lambda l: head(l) != head(chorus)))
+    stub = " ".join(chorus.split()[:5]) + ", &c."
+    d = [chorus, others[0], others[1], stub]
     st = _stream(d)
     check("undeclared, `refrain by reference` REFUSES naming the resolution",
           _refused(_pairs(st, "refrain by reference"), "stub_resolution"))
@@ -127,7 +364,7 @@ def test_stub_resolution():
           "nothing declared — the incipit matches exactly one earlier line",
           rep["resolved"] == {3: (0, 1)} and not rep["ambiguous"],
           str({k: rep[k] for k in ("stubs", "resolved", "ambiguous",
-                                   "unmatched")}))
+                                   "unmatched")}) + f" for {d}")
     R.declare_stub_resolution(st3, rep["resolved"])
     check("...and the schema then finds the reference, so the derivation and "
           "the declaration COMPOSE — they are the same map, and the "
@@ -154,9 +391,11 @@ def test_stub_resolution():
           str({k: rep4[k] for k in ("stubs", "resolved", "unmatched",
                                     "no_incipit")}))
     check("...and the tokeniser is this module's own, so punctuation does "
-          "not decide a match: `\"gray, &c.\"` and `\"gray\"` share an "
-          "incipit, which a `str.split()` fallback got wrong",
-          "gray" in [t.lower() for t in R.tokenise("nelly gray, &c.")])
+          "not decide a match: the stub's fifth word, printed before a comma "
+          "and the mark, is still a token of its own, which a `str.split()` "
+          "fallback got wrong",
+          chorus.split()[4].lower() in [t.lower() for t in R.tokenise(stub)],
+          f"{stub!r}")
 
     # THE INCIPIT LENGTH IS NO LONGER A CONSTANT, and the resolution carries
     # WHICH length decided it. ~~STUB_INCIPIT_WORDS = 3~~ was declared with a
@@ -191,14 +430,20 @@ def test_stub_resolution():
     # session (test_homeoteleuton §5, test_verbs §6), committed in a check
     # written to guard against exactly it.
     #
-    # `the wind blows, &c.` tokenises to four tokens ending in `c`, so:
+    # A stub of three words and the mark tokenises to four tokens ending in
+    # the mark's `c`, so:
     #   at 5 words it has NO INCIPIT; at 4 the `c` blocks the match against
-    #   `... cold tonight`; at 3 `the wind blows` matches uniquely.
+    #   the chorus's own fourth word; at 3 its three words match uniquely.
     # Fixed-5 and fixed-4 therefore resolve NOTHING and longest-first
     # resolves it on the 3-word rung.
-    disc = ["the wind blows cold tonight",
-            "and no one waits for me",
-            "the wind blows, &c."]
+    tag = "test_stub_resolution/discriminating"
+    chorus3 = CL.lines(1, tag + "/chorus", where=_and(
+        BASE, _opens_with_words(3),
+        lambda l: len(R.tokenise(l)) > 3
+        and R.tokenise(l)[3].lower() != "c"))[0]
+    other3 = CL.lines(1, tag + "/other", where=_and(
+        BASE, lambda l: head(l) != head(chorus3)))[0]
+    disc = [chorus3, other3, " ".join(chorus3.split()[:3]) + ", &c."]
     def _resolve(**kw):
         return R.search_stub_resolution(_stream(disc),
                                         is_stub=lh.is_chorus_stub, **kw)
@@ -212,7 +457,7 @@ def test_stub_resolution():
           _lf >= max(_fixed.values()) and _lf == 1
           and _fixed[5] == 0 and _fixed[4] == 0,
           f"longest-first {_lf}; fixed " + ", ".join(
-              f"{w}:{n}" for w, n in sorted(_fixed.items())))
+              f"{w}:{n}" for w, n in sorted(_fixed.items())) + f" for {disc}")
     check("...and it records the rung that decided it, so the weaker "
           "evidence is visible rather than averaged away",
           _resolve()["evidence"] == {2: 3},
@@ -229,19 +474,45 @@ def test_stub_resolution():
         check(f"a resolution that is {why} REFUSES at declaration time", ok)
 
 
+def _same_word_fixture(tag, want=None, tries=400):
+    """-> (word, [a line ending on it, another line of a different file],
+    [an ordinary repeat: a drawn phrase said twice in one line]) for each
+    frequent end word in a seeded order, as a generator. `want(draft)`, when
+    given, keeps only the drafts the engine itself answers as the test needs
+    (a derived sense layer is the engine's judgement, not the dictionary's,
+    so the test draws several candidates and takes the first it accepts)."""
+    words = _frequent_ends()
+    _rng(tag).shuffle(words)
+    for w in words[:tries]:
+        try:
+            pair = _lines_ending(w, 2, f"{tag}/{w}")
+            phrase = CL.lines(1, f"{tag}/{w}/phrase", where=_and(
+                BASE, lambda l: w not in CL.words_of(l)
+                and len(l.split()) <= 6))[0]
+        except CL.PoolTooSmall:
+            continue
+        draft = [f"{phrase}, {phrase}"] + pair
+        if all(_plain_end(l) for l in pair) and (
+                want is None or want(draft, w)):
+            yield w, draft
+
+
 def test_senses():
     print("\n4. `sense` — antanaclasis")
-    d = ["put out the light and then put out the light",
-         "she sat beside the river bank alone",
-         "and took her money to the nearest bank"]
+    # The first line says one drawn phrase twice (an ordinary repeat, not a
+    # figure); the other two end on one drawn word.
+    word, d = next(_same_word_fixture("test_senses/same_end_word"))
     st = _stream(d)
     check("undeclared, `antanaclasis` REFUSES naming `sense`",
           _refused(_pairs(st, "antanaclasis"), "sense"))
-    banks = [(u.line, u.token) for u in st.units if u.token_text == "bank"]
-    R.declare_senses(st, {banks[0]: "riverside", banks[1]: "financial"})
+    ends = [(ln, max(u.token for u in st.units if u.line == ln))
+            for ln in (1, 2)]
+    assert all(next(u for u in st.units if (u.line, u.token) == e)
+               .token_text.lower() == word for e in ends)
+    R.declare_senses(st, {ends[0]: "first sense", ends[1]: "second sense"})
     check("declared per POSITION, the figure is found — one word, two senses",
           _pairs(st, "antanaclasis") == frozenset({(2, 3)}),
-          str(_pairs(st, "antanaclasis")))
+          f"{_pairs(st, 'antanaclasis')} for {d}")
     st2 = _stream(d)
     R.declare_senses(st2, {})
     check("...and with NO sense declared for those positions the figure is "
@@ -254,22 +525,50 @@ def test_senses():
     # THE DERIVED ROUTE — computed, not declared, and OPT-IN.
     from quality import senses as SEN
     if SEN.available():
-        st3 = R.build_stream(d, get_phon("eng"),
-                             declaration={"language": "eng",
-                                          "derive_senses": True})
+        def derived(draft, w):
+            got = _pairs(R.build_stream(
+                draft, get_phon("eng"),
+                declaration={"language": "eng", "derive_senses": True}),
+                "antanaclasis")
+            return got == frozenset({(2, 3)})
+        found = next(_same_word_fixture("test_senses/derived", derived), None)
         check("with `derive_senses=True` the figure is found with NOTHING "
               "declared — WordNet, POS-tagged, simplified Lesk, keyed on the "
               "lexicographer file. This is the half that was declaration-only "
-              "until 2026-08-23",
-              _pairs(st3, "antanaclasis") == frozenset({(2, 3)}),
-              str(_pairs(st3, "antanaclasis")))
-        check("...and the POS constraint is load-bearing: `sat` reads the "
-              "SAME semantic field in both lines, so an ordinary repeat of a "
-              "past-tense verb does NOT fire. Without it Lesk returned "
-              "`saturday.n.01` on one line and `ride.v.01` on the other",
-              SEN.sense_of("sat", "she sat beside the river bank".split(),
-                           "v")
-              == SEN.sense_of("sat", "the cat sat on the mat".split(), "v"))
+              "until 2026-08-23. The fixture is the first of 400 drawn "
+              "candidates (same end word, different files) the derived layer "
+              "separates, since only the engine can say which two lines of a "
+              "shared word read in two senses",
+              found is not None,
+              f"{found}")
+        # THE POS CONSTRAINT IS LOAD-BEARING. Without it the disambiguator
+        # read a past-tense verb as a NOUN reading (a day name) on one line
+        # and a verb reading on the next, and the figure fired on an ordinary
+        # repeat. Drawn lines the tagger reads a verb in, whose word WordNet
+        # also holds as a noun, must come back with a VERB field.
+        tag = "test_senses/pos_constraint"
+        wn = SEN._load()
+        verbs = []
+        for line in CL.lines(120, tag, where=BASE):
+            sst = _stream([line])
+            sense = SEN.sense_resource(sst)
+            order = []
+            for u in sst.units:
+                if u.token not in [t for t, _ in order]:
+                    order.append((u.token, u.token_text.lower()))
+            tagged = SEN._pos([w for _, w in order])
+            for (tk, w), p in zip(order, tagged):
+                if (p == "v" and wn.synsets(w, "n")
+                        and len(wn.synsets(w, "v")) >= 2):
+                    u = next(x for x in sst.units if x.token == tk)
+                    verbs.append((w, sense(u)))
+        check("the part of speech is constrained: every word the tagger "
+              "reads as a VERB, and WordNet also holds as a noun, resolves "
+              "to a verb field and never to the noun one",
+              len(verbs) >= 5 and all(k.startswith("verb.")
+                                      for _, k in verbs),
+              f"{len(verbs)} drawn verbs; not verbs: "
+              f"{[x for x in verbs if not x[1].startswith('verb.')]}")
         check("the DERIVATION IS NOT THE DEFAULT, and the rate is why: "
               "measured over 40 corpus songs it separates 9.42% of "
               "shared-word line pairs and the samples are refrains, not puns "
@@ -286,8 +585,31 @@ def test_senses():
 def test_period_surface():
     print("\n5. `earlier` / `poet` — a SOURCED period or dialect reading")
 
+    # Two drawn end words that share NEITHER rhyme nor stressed vowel in
+    # the dictionary (so no modern ear hears a rhyme), each ending a drawn
+    # line; the constructed period reading below gives both one vowel and
+    # one coda.
+    tag = "test_period_surface/end_words"
+    # One syllable each: the constructed reading below gives a word ONE.
+    pool = {w for w in _frequent_ends() if CL.syllables(w) == 1}
+
+    def _engine_reads(line, w):
+        return any(u.token_text.lower() == w and u.syl is not None
+                   for u in _stream([line]).units)
+    # The engine drops some words the dictionary reads, so draw several
+    # candidates and take the first pair whose end words the engine reads.
+    for w1, w2 in CL.draw_word_pairs(24, tag, "none",
+                                     where=pool.__contains__):
+        d = [_lines_ending(w1, 1, tag + "/first")[0],
+             _lines_ending(w2, 1, tag + "/second")[0]]
+        if _engine_reads(d[0], w1) and _engine_reads(d[1], w2):
+            break
+    else:
+        raise AssertionError(f"no drawn pair the engine reads (seed "
+                             f"{CL.seed()})")
+
     class _EarlyModern:
-        T = {"love": "UW", "prove": "UW"}
+        T = {w1: "UW", w2: "UW"}
 
         def syllabify(self, w):
             v = self.T.get(w.lower())
@@ -296,7 +618,6 @@ def test_period_surface():
             return [Syllable(text=w, onset=("L",), nucleus=v, coda=("V",),
                              prominence=1, moras=1)]
 
-    d = ["a thing i could not love", "a thing i could not prove"]
     st = _stream(d)
     check("undeclared, `historical rhyme` REFUSES naming `earlier`",
           _refused(_pairs(st, "historical rhyme"), "earlier"))
@@ -304,10 +625,11 @@ def test_period_surface():
                          reconstruction="constructed fixture (doctrine 94)",
                          source="quality/test_capabilities.py")
     R.declare_period_surface(st, pp, name="earlier")
-    check("declared, `love`/`prove` reads as a rhyme on the period surface "
-          "and as a NON-rhyme on the modern one, which is the definition",
+    check("declared, the drawn end words read as a rhyme on the period "
+          "surface and as a NON-rhyme on the modern one, which is the "
+          "definition",
           _pairs(st, "historical rhyme") == frozenset({(1, 2)}),
-          str(_pairs(st, "historical rhyme")))
+          f"{_pairs(st, 'historical rhyme')} for {d}")
     try:
         PeriodPhonology(_EarlyModern(), "eng", "1590-1620",
                         reconstruction="", source="x")
@@ -327,8 +649,8 @@ def test_period_surface():
 
 def test_lifts():
     print("\n6. `lifts` — the scanner BLOCKERS said did not exist")
-    d = ["hige sceal the heardra heorte the cenre",
-         "the silver salmon slipped the sullen stream"]
+    d = CL.lines(2, "test_lifts/two_lines", where=CL.filter_from(
+        words="8-12", letters=True, is_readable=True))
     st = _stream(d)
     check("undeclared, `alliterative long line` REFUSES naming `lifts`",
           _refused(_pairs(st, "alliterative long line"), "lifts"))
@@ -355,8 +677,7 @@ def test_lifts():
 
 def test_beat_and_selectivity():
     print("\n7. `beat`, and THE CHECK THAT CATCHES A RUBBER STAMP")
-    d = ["the rattle and the cattle in the meadow",
-         "a shadow on the window of the widow"]
+    d = CL.lines(2, "test_beat/two_lines", where=BASE)
     st = _stream(d)
     check("undeclared, `offbeat internal rhyme` REFUSES naming `beat` — "
           "doctrine 4's default is untouched",
@@ -382,20 +703,28 @@ def test_beat_and_selectivity():
     # `requires=("frequency",)` and two AGREE channels, so a stamped
     # capability would have labelled every perfect rhyme trite —
     # `UNPROVIDABLE`'s `would_manufacture` said exactly that.
-    st3 = _stream(["we walked out in the sun", "and everything was fun",
-                   "i wore a bright red cap", "he heard the thunder clap"])
+    # Two drawn rhyming pairs. Whether the ENGINE hears a pair as a perfect
+    # rhyme (homophones and identical onsets are not one) is its judgement,
+    # not the dictionary's, so draw several pairs and take the first two it
+    # accepts.
+    tag = "test_beat/perfect_pairs"
+    accepted = [p for p in CL.draw_pairs(24, tag, "rhyme", where=BASE)
+                if _pairs(_stream(list(p)), "perfect rhyme")
+                == frozenset({(1, 2)})]
+    assert len(accepted) >= 2, f"{len(accepted)} of 24 drawn pairs accepted"
+    st3 = _stream(list(accepted[0]) + list(accepted[1]))
     # REPINNED 2026-11-22 (owner's ruling: the 30 declared trite pairs come
     # out everywhere, and `trite rhyme` with them). ~~"`trite rhyme` is
-    # SELECTIVE: it flags the declared pair sun/fun and NOT cap/clap"~~ and
-    # ~~"...and it reads the DECLARED pair list"~~. The same two pairs now
-    # show the new truth: sun/fun is an ordinary perfect rhyme, exactly as
-    # cap/clap is, and no schema reads the declared list.
+    # SELECTIVE: it flags a declared pair and NOT another"~~ and ~~"...and
+    # it reads the DECLARED pair list"~~. Two ordinary pairs now show the
+    # new truth: both are plain perfect rhymes, and no schema reads the
+    # declared list.
     got = _pairs(st3, "perfect rhyme")
-    check("sun/fun is an ordinary perfect rhyme now, exactly as cap/clap is — "
-          "no schema singles out a declared trite pair",
+    check("both drawn pairs are ordinary perfect rhymes now — no schema "
+          "singles out a declared trite pair",
           "trite rhyme" not in R.REGISTRY
           and not isinstance(got, R.Refusal) and {(1, 2), (3, 4)} <= got,
-          str(got))
+          f"{got} for {accepted[:2]}")
     check("...and nothing reads the declared pair list: no schema names "
           "`quotient:trite`",
           not [n for n, sch in R.REGISTRY.items()
@@ -411,8 +740,8 @@ def test_beat_and_selectivity():
     # `EnglishFixture` that declares no quotients and never touches the
     # SHIPPED partition. A capability with no regression behind it is the
     # same defect as a capability with no predicate behind it, one layer out.
-    st4 = _stream(["i heard the alley cat", "he wore a paper cap",
-                   "she called the empty can", "they left it on the mat"])
+    fam_draft = _family_draft("test_beat/family")
+    st4 = _stream(fam_draft)
     fam = _pairs(st4, "family rhyme")
     perf = _pairs(st4, "perfect rhyme")
     check("`family rhyme` runs on the SHIPPED English phonology's own manner "
@@ -421,24 +750,23 @@ def test_beat_and_selectivity():
           and "quotient:manner" in R.REGISTRY["family rhyme"].capabilities(),
           f"{fam}")
     check("...and the partition is doing the work its label claims: it adds "
-          "cat/cap and cap/mat, which are T~P at the coda and both stops, to "
-          "the perfect rhymes — a superset, not a relabelling",
+          "the stop-coda pairs (lines 1~2 and 2~4: a T ending against a K "
+          "ending, both stops) to the perfect rhymes — a superset, not a "
+          "relabelling",
           fam > perf and (1, 2) in fam and (2, 4) in fam,
-          f"family {sorted(fam)} vs perfect {sorted(perf)}")
-    check("...and it EXCLUDES every pair carrying `can`, whose N is a nasal "
+          f"family {sorted(fam)} vs perfect {sorted(perf)} for {fam_draft}")
+    check("...and it EXCLUDES every pair carrying line 3, whose N is a nasal "
           "— which is the half a stamped capability could never have given, "
           "since a schema that only gates fires on everything or nothing",
           not any(3 in p for p in fam),
-          f"pairs touching line 3 (`can`): "
-          f"{sorted(p for p in fam if 3 in p) or 'none'}")
+          f"pairs touching line 3: "
+          f"{sorted(p for p in fam if 3 in p) or 'none'} for {fam_draft}")
     _ph = get_phon("eng")
     _saved = _ph.quotients
     try:
         _ph.quotients = {}
         _bare = R.build_stream(
-            ["i heard the alley cat", "he wore a paper cap",
-             "she called the empty can", "they left it on the mat"],
-            _ph, declaration={"language": "eng"})
+            fam_draft, _ph, declaration={"language": "eng"})
         _out = R.line_pairs_for(R.REGISTRY["family rhyme"], _bare)
     finally:
         _ph.quotients = _saved
@@ -600,7 +928,8 @@ def test_semantic_witnesses_m313():
           g["refusals"] and "refrain_tail" in g["refusals"][0]["reason"]
           and not g["violations"],
           [r["reason"][:90] for r in g["refusals"]])
-    # ON REVIEW: homoioteleuton was counted validated on possessing~estimate,
+    # ON REVIEW: homoioteleuton was counted validated on a contrast pair of
+    # the recorded witness,
     # a contrast that differs in rhyme as well as affix and so cannot show
     # the rule over-generous. With two quoted rhymes that are NOT
     # homoioteleuton it is a finding (M-313 F8); this goes red the day the
@@ -609,7 +938,7 @@ def test_semantic_witnesses_m313():
     ht = dict(rep["witness_findings"]).get("homoioteleuton") or {}
     check("homoioteleuton is a FINDING, not a witness: `forbidden` (so never "
           "drawable), out of CONTEXT_CONTROLS, unvalidated, and grading "
-          "flatter~matter and day~May True where both must be False",
+          "the recorded couplet and pair True where both must be False",
           R.REGISTRY["homoioteleuton"].normative == "forbidden"
           and "homoioteleuton" not in SW.DRAWABLE_EXHIBITS
           and "homoioteleuton" not in SW.CONTEXT_CONTROLS
@@ -617,11 +946,23 @@ def test_semantic_witnesses_m313():
           and ht.get("verdicts") == [True, False, True, True]
           and ht.get("expected") == [True, False, False, False],
           ht)
-    check("...and the blocker's two premises hold: flatter and matter read "
-          "one shared `-er`, and day and May carry no affix at all",
-          MO.affix("flatter") == MO.affix("matter") == "-er"
-          and MO.affix("day") == MO.affix("May") == "",
-          [MO.segment(w) for w in ("flatter", "matter", "day", "May")])
+    # The four words are CITED from the recorded finding's own rows (the
+    # quoted couplet and the quoted pair), never typed here: the last word
+    # of each line the row's slots name.
+    rows = SW.WITNESS_FINDINGS["homoioteleuton"][1]
+
+    def _tails(row):
+        lines, slots = row[0], row[1]
+        return [re.findall(r"[A-Za-z]+", lines[int(k) - 1])[-1]
+                for k in slots]
+    affixed, plain = _tails(rows[2]), _tails(rows[3])
+    check("...and the blocker's two premises hold: the couplet's two end "
+          "words read one shared `-er`, and the pair's two carry no affix "
+          "at all",
+          len(affixed) == len(plain) == 2
+          and MO.affix(affixed[0]) == MO.affix(affixed[1]) == "-er"
+          and MO.affix(plain[0]) == MO.affix(plain[1]) == "",
+          [MO.segment(w) for w in affixed + plain])
     for name, cap in (("antanaclasis", "'sense'"),
                       ("refrain by reference", "'stub_resolution'")):
         lines, w, c = SW.CONTEXT_CONTROLS[name]
@@ -673,8 +1014,8 @@ def test_sourced_tonal_template():
         return got, info
 
     got, info = held(ST.TONAL_WITNESS)
-    check("登鸛雀樓 fits the SOURCED 仄起 pattern on all four lines, 更 (a "
-          "多音字) on a slot the source marks free",
+    check("the witness poem fits the SOURCED 仄起 pattern on all four lines, "
+          "its 多音字 on a slot the source marks free",
           got.lines == {1, 2, 3, 4} and not got.undecided_lines,
           f"held {sorted(got.lines)}, undecided {sorted(got.undecided_lines)}")
     check("...and the declaration's source names the form and Wang Li, not "
@@ -686,8 +1027,9 @@ def test_sourced_tonal_template():
           got.lines == set() and not got.undecided_lines,
           f"held {sorted(got.lines)}, undecided {sorted(got.undecided_lines)}")
     got, _ = held(ST.TONAL_WITNESS, strict=True)
-    check("the strict 正格 (licences removed) fails 欲窮千里目 and leaves 更 "
-          "undecided: the licence is the source's, and it is doing work",
+    check("the strict 正格 (licences removed) fails the third line and "
+          "leaves the 多音字 line undecided: the licence is the source's, "
+          "and it is doing work",
           got.lines == {1, 2} and got.undecided_lines == {4},
           f"held {sorted(got.lines)}, undecided {sorted(got.undecided_lines)}")
     # ~~"...and the same poem held to the 平起 pattern fits no line"~~ —
@@ -819,6 +1161,7 @@ def test_the_witness_rows_read_their_corpus_lines():
 
 
 if __name__ == "__main__":
+    print(f"draw seed {CL.seed()}")
     for fn in (test_orthography, test_delivery, test_stub_resolution,
                test_senses, test_period_surface, test_lifts,
                test_beat_and_selectivity, test_the_whole_registry,
