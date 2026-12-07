@@ -3144,7 +3144,7 @@ jobs:
       #   (2026-11-12, #851: the line limit rose from 200 to 512 characters,
       #   so its exact search of the letter layer runs to 512 letters; 125 s
       #   wall on a 4-vCPU machine, up from 57 s)
-      - name: The 116 cheap suites (their history is the comment above; 111 until 2026-10-27, when the five bank suites were deleted with the song bank; sound_inventory joined 2026-10-30; connection_schemas the same day; schema_report 2026-10-31; mosaic_rhyme and sequence_unread 2026-10-31; meter_honesty 2026-11-02; bias_census 2026-11-03; meter_strict 2026-11-04; function_disclosure 2026-11-04; p2_full_floor 2026-11-06; meter_digit_bound 2026-11-06; letter_sound 2026-11-23, 119 until then; comparator_pin, source_identity, expected_drift and verify_figures left 2026-11-29 with the comparator pin, 120 until then)
+      - name: The 108 cheap suites (their history is the comment above; the eight non-English phonology suites left 2026-12-07 by the owner's ruling, 116 until then; 111 until 2026-10-27, when the five bank suites were deleted with the song bank; sound_inventory joined 2026-10-30; connection_schemas the same day; schema_report 2026-10-31; mosaic_rhyme and sequence_unread 2026-10-31; meter_honesty 2026-11-02; bias_census 2026-11-03; meter_strict 2026-11-04; function_disclosure 2026-11-04; p2_full_floor 2026-11-06; meter_digit_bound 2026-11-06; letter_sound 2026-11-23, 119 until then; comparator_pin, source_identity, expected_drift and verify_figures left 2026-11-29 with the comparator pin, 120 until then)
         working-directory: lyric-harness
         env:
           OMP_NUM_THREADS: '1'
@@ -3261,16 +3261,16 @@ jobs:
                field_store bias_census high_report floor_window relation_index narrative mandate_relation \
                p2_full_floor writing_rhyme_bans fwer floor nucleus recover homeoteleuton audit_regressions \
                placement meter_digit_bound corpus_audit readings_seam shard song_function \
-               schema_instance_evidence schema_report cross_song msa_fin propose pin_sweep meter_strict \
+               schema_instance_evidence schema_report cross_song propose pin_sweep meter_strict \
                mosaic_rhyme provenance door_census capabilities relations production_data corpus_taxonomy \
                production_journal align sentencehood melody meter_bands production_relations \
                stub_resolution within_item sound_inventory sequence_unread taxonomy nc_census chance_rate \
-               crosslinguistic brief_provenance tempo declared_inputs slots time_layer cym production_harness \
+               crosslinguistic brief_provenance tempo declared_inputs slots time_layer production_harness \
                phrase_commonplace controls meter figure_exhibits fit mut_band function_disclosure suite_sweep \
-               structures e5_coda_adoption positive_control moby_convert computational_audit phon_msa \
-               data_row_claims meter_honesty ltc english_text band rhyme_organization phonology pilot_frame \
-               phon_san interlocking_chain verify_entries phon_fas connection_schemas render_form coda \
-               type_canon register_audit section_marks phon_non mandate_language matrix \
+               structures e5_coda_adoption positive_control moby_convert computational_audit \
+               data_row_claims meter_honesty english_text band rhyme_organization pilot_frame \
+               interlocking_chain verify_entries connection_schemas render_form coda \
+               type_canon register_audit section_marks mandate_language matrix \
                candidate_pair_projection relation_shapes staging letter_sound; do
             # SHARDED ACROSS RUNNERS, 2026-09-01. The list above is already
             # run FOUR-WIDE on one runner (below), so this job was 5,612

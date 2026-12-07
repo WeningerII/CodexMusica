@@ -320,7 +320,10 @@ REGISTRY = {
     17: (MECHANICAL, "python3 quality/test_grid.py", CITED,
          "a check kept after its premise was falsified says so in every "
          "finding it emits"),
-    18: (MECHANICAL, "python3 quality/test_phon_fas.py", CITED,
+    18: (ASSERTED, None, None,
+         "nothing pins this now: the Persian phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "a shared tail ONCE is not a refrain: the radif licence needs a count "
          "AND a declared fraction, and a single pair refuses"),
     19: (MECHANICAL, "python3 quality/test_fit.py", CITED,
@@ -353,7 +356,10 @@ REGISTRY = {
     26: (MECHANICAL, "python3 quality/test_g2p.py", CITED,
          "U+2019 is folded wherever a word is extracted, including in the "
          "layer that reads the apostrophe as data"),
-    27: (MECHANICAL, "python3 quality/test_phon_san.py", CITED,
+    27: (ASSERTED, None, None,
+         "nothing pins this now: the Sanskrit phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "a draw that fails the filter stays in the DENOMINATOR rather than "
          "being dropped out of the null"),
     28: (MECHANICAL, "python3 quality/test_g2p.py", CITED,
@@ -411,7 +417,10 @@ REGISTRY = {
          "collection, the inner layer the work. Which is which is recorded per "
          "row in data/sources.tsv; nothing derives it, and nothing fails when "
          "a row conflates the two."),
-    41: (MECHANICAL, "python3 quality/test_phonology.py", CITED,
+    41: (ASSERTED, None, None,
+         "nothing pins this now: the Finnish, Somali, Middle Chinese and Welsh phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "a control that passes for the wrong reason is caught by a second, "
          "same-positions-no-signal arm"),
     42: (NA, None, None,
@@ -425,10 +434,16 @@ REGISTRY = {
     44: (MECHANICAL, "python3 quality/test_relations.py", CITED,
          "every gap entry's blocker is one of the three named kinds, so 'hard "
          "to build' and 'cannot obtain' cannot be conflated"),
-    45: (MECHANICAL, "python3 quality/test_ltc.py", CITED,
+    45: (ASSERTED, None, None,
+         "nothing pins this now: the Middle Chinese test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the rhyme standard is a declared coordinate and an undeclared value "
          "refuses instead of picking one"),
-    46: (MECHANICAL, "python3 quality/test_msa_fin.py", CITED,
+    46: (ASSERTED, None, None,
+         "nothing pins this now: the Malay and Finnish test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the function-word list is a declared part of the phonology, not an "
          "optimisation bolted on afterwards"),
     47: (MECHANICAL, "python3 quality/test_revise.py", CITED,
@@ -452,7 +467,10 @@ REGISTRY = {
     52: (MECHANICAL, "python3 quality/test_corpus_audit.py", CITED,
          "the Háttatal consonant wipe: the specific channel under test is "
          "checked, not the general legibility"),
-    53: (MECHANICAL, "python3 quality/test_phon_non.py", CITED,
+    53: (ASSERTED, None, None,
+         "nothing pins this now: the Old Norse phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the ǫ/ø -> ö merger is admissible per RELATION -- refused for one "
          "predicate and definite for the other"),
     54: (MECHANICAL, "python3 quality/audit_corpus.py --verify-shape", CITED,
@@ -471,16 +489,19 @@ REGISTRY = {
     58: (MECHANICAL, "python3 quality/counters.py --check", CITED,
          "every committed counter in BACKLOG.md is checked against the command "
          "that measures it, so a bare n-of-N cannot drift from its setting"),
-    59: (MECHANICAL, "python3 quality/test_phon_fas.py",
-         "quality/test_phon_fas.py section 13 pins that the refusal is on SCRIPT and "
-         "not on language, and pins its declared limit -- Arabic in Arabic "
-         "script is NOT refused. The file does not carry the doctrine number.",
+    59: (ASSERTED, None, None,
+         "nothing pins this now: the Persian phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the refusal is declared and its cost is paid in the open rather than "
          "patched with an uncalibrated language detector"),
     60: (MECHANICAL, "python3 quality/test_homograph.py", CITED,
          "two identical absences cannot be said to DIFFER: the refusal is "
          "derived from what the relation needs"),
-    61: (MECHANICAL, "python3 quality/test_ltc.py", CITED,
+    61: (ASSERTED, None, None,
+         "nothing pins this now: the Middle Chinese test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "a rule variant is chosen by lift over a matched control, never by "
          "how often it fires"),
     62: (MECHANICAL, "python3 quality/test_relations.py", CITED,
@@ -489,10 +510,16 @@ REGISTRY = {
     63: (MECHANICAL, "python3 quality/test_relations.py", CITED,
          "every null in the registry states what it PRESERVES and what it "
          "DESTROYS, and the identity-map case is measured rather than argued"),
-    64: (MECHANICAL, "python3 quality/test_msa_fin.py", CITED,
+    64: (ASSERTED, None, None,
+         "nothing pins this now: the Malay and Finnish test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the excess over the matched null is the finding; the raw rate alone "
          "is not"),
-    65: (MECHANICAL, "python3 quality/test_msa_fin.py", CITED,
+    65: (ASSERTED, None, None,
+         "nothing pins this now: the Malay and Finnish test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the apostrophe's rule is derived per language -- five positions, "
          "none of them portable between modules"),
     66: (MECHANICAL, "python3 quality/test_null_shapes.py", CITED,
@@ -515,7 +542,10 @@ REGISTRY = {
     70: (MECHANICAL, "python3 quality/test_corpus_audit.py", CITED,
          "the doctrine's own figure re-measured on the staged file, with the "
          "tokenisation that produced it named"),
-    71: (MECHANICAL, "python3 quality/test_ltc.py", CITED,
+    71: (ASSERTED, None, None,
+         "nothing pins this now: the Middle Chinese test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "a filter that moves the observation and the null together has not "
          "tightened anything, and the arm says so on its own numbers"),
     72: (MECHANICAL, "python3 quality/test_fwer.py", CITED,
@@ -565,11 +595,10 @@ REGISTRY = {
          "count changes. The file does not carry the doctrine number.",
          "a vague life is bounded at the END of its window and the row says in "
          "its own pd_route that it was"),
-    82: (MECHANICAL, "python3 quality/test_phonology.py",
-         "quality/test_phonology.py pins `an extent must be declared, never defaulted` "
-         "and pins that the three spans differ on an unaccented end -- the "
-         "defect this doctrine records. It does not carry the doctrine "
-         "number.",
+    82: (ASSERTED, None, None,
+         "nothing pins this now: the Finnish, Somali, Middle Chinese and Welsh phonology test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "the span is a property of the diweddeb, so `extent` has no default "
          "and an absent argument raises"),
     83: (MECHANICAL, "python3 quality/test_taxonomy.py", CITED,
@@ -593,7 +622,10 @@ REGISTRY = {
          "its own: two 花間集 witnesses share only 91 of 369 poems and each "
          "corrected the other. The rule -- count distinct bytes -- is doctrine "
          "51's, and 51 carries the check."),
-    88: (MECHANICAL, "python3 quality/test_cym.py", CITED,
+    88: (ASSERTED, None, None,
+         "nothing pins this now: the Welsh test, which did, "
+         "was DELETED 2026-12-07 by the owner's ruling that the "
+         "non-English tests go. What it pinned: "
          "an ingestion refusal and a correct refusal are counted separately "
          "rather than pooled into one unreadable rate"),
     89: (MECHANICAL, "python3 quality/test_corpus_audit.py", CITED,
