@@ -5081,6 +5081,18 @@ def make_plan(seed, form=None, lines=None, relation=None,
     if seed is None:
         raise PlanRefused("a plan needs an explicit integer `seed`, given to "
                           "lyric_plan or lyric_grade")
+    if relation:
+        # NO WHOLE-SONG RHYME KIND (owner's ruling, 2026-12-07, "Remove the
+        # setting"): a plan takes no one rhyme kind for every group. A
+        # shape's own rhyme groups keep the shape's kinds, and every other
+        # group's kind is drawn by the seed. Lyrics someone pasted are
+        # graded under a declared relation; a plan is not.
+        raise PlanRefused(
+            f"a song plan takes no single rhyme kind for the whole song "
+            f"(`relation`, here {relation!r}): the shape's own rhymes keep "
+            f"the shape's kinds and every other rhyme's kind is drawn by "
+            f"the seed. Leave `relation` out of lyric_sweep, lyric_plan, "
+            f"lyric_screen, lyric_grade and a seeded lyric_revise.")
     if form is None and song_form is None:
         # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,
         # 2026-12-07, "Yes if one is not named pick with a seed"). ~~`form =

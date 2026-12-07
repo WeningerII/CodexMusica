@@ -4582,15 +4582,15 @@ def test_the_delegated_rulings(FAILURES=None):
           f"{len(_cp)} planned of {len(SEEDS)}, {len(_c_refused)} refused at "
           f"their seed {_c_refused}; mismatches "
           f"{[(k, _listed[k], _planned[k]) for k in _cp if _listed[k] != _planned[k]]}")
-    # A FINDING, NOT A RULE THIS TEST MAKES. The owner: "A chorus has to
-    # repeat yes". Every catalog shape below lists its chorus ONCE in at
-    # least one setting, so a plan in it draws one chorus and no hook
-    # line. Measured 2026-12-07 on the catalog table; pinned so a shape
-    # joining or leaving the list goes red, and reported to the owner.
+    # THE CATALOG'S OWN SINGLE-CHORUS SHAPES. Every catalog shape below
+    # lists its chorus ONCE in at least one setting, so a plan in it draws
+    # one chorus and no hook line. Measured 2026-12-07 and put to the
+    # owner, who ruled "Leave them as they are": the planner follows the
+    # catalog. Pinned so a shape joining or leaving the list goes red.
     _once = sorted({c["id"] for c in _CD.table()
                     if _CD.roles(c).count("chorus") == 1})
     check("...the catalog shapes that list a chorus only once are exactly "
-          "the four measured on 2026-12-07 (reported to the owner)",
+          "the four measured on 2026-12-07 (owner: "Leave them as they are")",
           _once == ["chorus-first", "duet-dialogue-song", "halyard-shanty",
                     "singing-game"], f"{_once}")
     _returning = {k: p for k, p in _cp.items() if _planned[k] >= 2}

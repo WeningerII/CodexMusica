@@ -2222,7 +2222,7 @@ const relationField = z
   .optional()
   .describe(
     "Declare ONE relation every mandated group must stand in, written NAMESPACE:NAME. Namespace it (type: / class: / schema:); overlapping bare names refuse. class: is a coarse relation (a pair stands in every class its sound supports), type: is the named-cell engine, and schema: is a registry schema, which requires the complete declared figure and its placement. An intra-line figure cannot stand in for a pair of lines; missing topology or placement refuses instead of accepting partial edges. When planning a catalog form with prescribed line endings, requesting an eligible nonterminal schema adds a separate group on those lines and preserves the ending rhyme. A plan gives every group one type, declared or drawn with equal odds, and lyric_grade judges each group by its own type alone. A pasted song's group with no declaration (no relation and no group_types entry) is judged against EVERY relation — each coarse relation at its own cut and every registry schema — and is satisfied when, for each pair, the two words the group binds stand in at least one (another word in the line relating does not count); each pair's relations are all reported, and unresolved obligations are disclosed; an unsupported shape never counts as success. Declaring one narrows the requirement to that relation. An unknown name refuses and the refusal lists the declarable names by namespace; for one pair, lyric_types reports its type names, coarse relations and registry schemas. " +
-      sweepNeeds('relation')
+      'A song plan takes no relation (2026-12-07): lyric_sweep, lyric_plan and lyric_grade do not accept one, and a seeded lyric_revise refuses one. It declares how lyrics someone pasted are judged.'
   );
 
 // THE LYRICS PAGE'S PER-LINK TYPE MENU (2026-10-28): a type travels as its
@@ -2605,7 +2605,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2626,7 +2625,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2824,7 +2822,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     form: formField,
     lines: linesField,
     functions: functionsField,
-    relation: relationField,
     melody: melodyField,
     draw: drawField('Repeats are read once.'),
   },
