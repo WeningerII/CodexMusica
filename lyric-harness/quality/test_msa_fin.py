@@ -357,18 +357,20 @@ def test_msa_correct_refusals_are_untouched():
     # printing an apostrophe for the SECOND vowel, which leaves the first
     # syllable ending in two consonants.
     refusals = [
-        ("row 974", _m(974, 0), "complex_medial"),
-        ("row 74", _m(74, 0), "complex_medial"),
-        ("row 356", _m(356, 1), "complex_medial"),
-        ("row 357", _m(357, 1), "complex_medial"),
-        ("built from row 137", _second_vowel_out(_m(137)), "complex_coda"),
-        ("built from row 294", _second_vowel_out(_m(294)), "complex_coda"),
+        ("the word of row 974", _m(974, 0), "complex_medial"),
+        ("the word of row 74", _m(74, 0), "complex_medial"),
+        ("the word of row 356", _m(356, 1), "complex_medial"),
+        ("the word of row 357", _m(357, 1), "complex_medial"),
+        ("the form built from row 137", _second_vowel_out(_m(137)),
+         "complex_coda"),
+        ("the form built from row 294", _second_vowel_out(_m(294)),
+         "complex_coda"),
     ]
     for name, w, code in refusals:
         r = msa.unreadable_reason(w)
-        check(f"the word of {name} still refuses, as {code}",
+        check(f"{name} still refuses, as {code}",
               r is not None and r["code"] == code, str(r))
-        check(f"  and the word of {name} is classed a REFUSAL, not a defect",
+        check(f"  and {name} is classed a REFUSAL, not a defect",
               r is not None and not r["is_defect"])
     for w in REFRAIN_STUB:
         r = msa.unreadable_reason(w)
