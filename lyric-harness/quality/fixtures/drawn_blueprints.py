@@ -15,8 +15,10 @@ What a drawn line is held to, so the numbers a test pins do not move:
     stresses are the same whether a reader takes the first reading or all;
   - it is printed as its words alone, lower case, with no punctuation.
 
-Nothing here runs the code a test is testing: a line is chosen on the staged
-dictionary alone.
+The blueprints run none of the code a test is testing: a line is chosen on
+the staged dictionary alone. The drawn drafts at the end of the file are the
+one exception, and say so where they stand: they are chosen by a control run
+of the engine, and what that choice guarantees is a premise of their tests.
 
 Run: python3 -m quality.fixtures.drawn_blueprints [song|moonlight] [--seed N]
 """
@@ -416,6 +418,154 @@ def mandate_song(seed_value=None):
                      f"a seeded draw from the song corpus (LYRIC_DRAW_SEED="
                      f"{seed}, tag drawn-blueprint/mandate-song). Not a song.",
             "sections": sections, "lines": lines}
+
+
+# -- drawn drafts chosen by a control run -------------------------------
+#
+# THE ONE PLACE THIS MODULE RUNS THE ENGINE. Everything above chooses a line
+# on the staged dictionary alone. A draft whose test needs the engine to open
+# particular lines cannot be chosen that way: whether a drawn rhyme pair
+# trips some other ban is the engine's answer, not the dictionary's. So the
+# builders below draw candidates and keep the first one the engine's own
+# `brief()` reads the way the test needs.
+#
+# What the choice guarantees is therefore a PREMISE of any test that uses the
+# draft, never a result: a test must not assert it and count it as coverage.
+# Each candidate passed over is recorded with the reason, and a caller that
+# gets no draft must fail with those reasons printed, so a `brief()` that
+# stops reporting the flag reds the test instead of emptying it.
+#
+# The engine is imported inside the functions, so importing this module for
+# a blueprint stays as cheap as it was.
+
+
+def _where_ending_on_a_letter(words="6-9"):
+    base = CL.filter_from(words=words, letters=True, is_readable=True)
+    return lambda line: base(line) and line[-1].isalpha()
+
+
+def _reviser(cliches=None, **kw):
+    from quality.floor import FloorDeclaration, SlopFloor
+    from quality.revise import Reviser
+    return Reviser(floor=SlopFloor(FloorDeclaration(
+        cliche_pairs=frozenset(cliches or ()))), **kw)
+
+
+class Draft:
+    """A drawn draft and the declared stock-pair list its checks run under."""
+
+    def __init__(self, lines, cliches=None):
+        self.lines, self.cliches = list(lines), cliches
+
+    def reviser(self, **kw):
+        return _reviser(self.cliches, **kw)
+
+
+def _whole_flags(R, lines, mandate):
+    """Codes of the whole-draft `FUNCTION_WORD_HEAVY` flags the engine's own
+    `inspect()` puts on `lines` (premise of a drawn draft: none stands)."""
+    return sorted(f.code for f in R.inspect(lines, mandate).get("whole", [])
+                  if f.severity == "flag" and f.code in ("FUNCTION_WORD_HEAVY",))
+
+
+def cliche_drafts(tag, why=None):
+    """-> each four-line ABAB draft over two drawn rhyming pairs that the
+    engine's own `brief()` flags on exactly L1 and L2 with `CLICHE_PAIR` and
+    on nothing else.
+
+    L1/L3 and L2/L4 end on the two pairs, and the declared stock-pair list
+    names exactly those two pairs of end words, the way a user would declare
+    them. A draft outside the section profile's token range is passed over
+    by the same test, because there the pair is only a note and no line
+    opens. A draft the engine's own `inspect()` puts a whole-draft
+    `FUNCTION_WORD_HEAVY` flag on is passed over too: the premise of a drawn
+    draft is that no such flag stands on it as drawn. `why` receives one
+    string for each candidate passed over."""
+    pairs = CL.draw_pairs(60, tag, "rhyme", _where_ending_on_a_letter("6-9"))
+    if why is not None and len(pairs) < 2:
+        why.append(f"only {len(pairs)} drawn rhyming pair(s)")
+    for j in range(0, len(pairs) - 1, 2):
+        (a1, a3), (b2, b4) = pairs[j], pairs[j + 1]
+        lines = [a1, b2, a3, b4]
+        ends = [CL.words_of(line)[-1] for line in lines]
+        if len(set(ends)) < 4:
+            if why is not None:
+                why.append(f"candidate {j // 2}: end words repeat {ends}")
+            continue
+        fx = Draft(lines, frozenset((frozenset((ends[0], ends[2])),
+                                     frozenset((ends[1], ends[3])))))
+        flagged = {b.line_no: sorted(f.code for f in b.findings
+                                     if f.severity == "flag")
+                   for b in fx.reviser().brief(fx.lines, "ABAB",
+                                               include_offers=False)}
+        flagged = {n: codes for n, codes in flagged.items() if codes}
+        if flagged != {1: ["CLICHE_PAIR"], 2: ["CLICHE_PAIR"]}:
+            if why is not None:
+                why.append(f"candidate {j // 2}: brief() flagged {flagged}")
+            continue
+        whole = _whole_flags(fx.reviser(), fx.lines, "ABAB")
+        if whole:
+            if why is not None:
+                why.append(f"candidate {j // 2}: whole-draft flags {whole}")
+            continue
+        yield fx
+
+
+def cliche_draft(tag, met=None, why=None):
+    """-> the first `cliche_drafts` candidate `met` accepts (any, when `met`
+    is None), else None. Pass a list as `why` to learn why each candidate
+    was passed over; a caller given None must fail and print it."""
+    why = [] if why is None else why
+    for fx in cliche_drafts(tag, why):
+        if met is None or met(fx):
+            return fx
+        why.append("candidate rejected by the caller's own premise")
+    return None
+
+
+def different_vowel(*lines):
+    """True when every line's end word has a last stressed vowel the
+    dictionary reads and no two of them share it: no pair can rhyme."""
+    keys = [CL.end_key(line, "assonance") for line in lines]
+    return all(keys) and len({k[:1] for k in keys}) == len(keys)
+
+
+def _oracle_conflict(R, mandate, lines, ln):
+    """The engine's own answer for line `ln` of `lines` under `mandate`:
+    its place field reports a joint conflict and offers no word."""
+    m = R.mandate(lines, mandate)
+    groups = m.partners(ln)
+    _, endwords, _, _ = R._matrix(lines)
+    ks = [k for k, _ in groups]
+    pf = R._place_field(lines, m, ln, None, ks, groups, endwords, [None], None)
+    return bool(pf.joint_conflict) and not pf.offered
+
+
+def conflict_drafts(tag, R, why=None):
+    """-> each three-line draft whose line 3 sits in two groups, [1, 3] and
+    [2, 3], that no single word can answer.
+
+    By the dictionary alone: three drawn lines whose end words have three
+    different last stressed vowels (`different_vowel`), so no two of them
+    rhyme. By the engine's own answer: under the mandate [[1, 3], [2, 3]]
+    with the default relation RHYME, reviser `R` reports a joint conflict at
+    line 3 and offers nothing (`_oracle_conflict`). `why` receives one
+    string for each candidate passed over."""
+    from quality import schemes as SC
+    mandate = SC.mandate([[1, 3], [2, 3]], n_lines=3, default_relation="RHYME")
+    drawn = CL.lines(90, tag, _where_ending_on_a_letter("5-9"))
+    for j in range(0, len(drawn) - 2, 3):
+        d = drawn[j:j + 3]
+        if not different_vowel(*d):
+            if why is not None:
+                why.append(f"candidate {j // 3}: end words share a vowel or "
+                           f"one is unread")
+        elif not _oracle_conflict(R, mandate, d, 3):
+            if why is not None:
+                why.append(f"candidate {j // 3}: engine reports no joint "
+                           f"conflict, or offers a word")
+        else:
+            yield d
 
 
 def text_of(blueprint):

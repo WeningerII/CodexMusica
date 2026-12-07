@@ -1,6 +1,6 @@
 /* exported UI, UI_ICONS, uiEmptyState, uiFind, uiFocus, uiStart, uiReceiveReply, uiOpenSurface, uiSync, uiRegisterPage, uiAddGenre, uiAddInstrument, uiNewTask, uiSaveLyrics, uiExport, uiImport, uiRecipeGenres, uiCount, uiTabIndex, uiDownload, uiSubroute, uiRouteOf, uiOpenInLyrics, uiInertOutside */
 /* global UILayout, _whenWorkspace, _workspaceReady, uiEnsureWorkspace, _releaseEngine, _renderBootError, uiLyricsOpened, LY */
-/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
+/* global recipeEditSnapshot, lyricMetaOf, ChainItem, renderSidebar, Room, Tuning, compileRecipeStack, envCardOf, hasEnvironment, renderSidebarTraditions, _revealSelectedCard, dupCard, _detailAnchorFor, Inst, Tradition, UITheme, _chatPersistedState, surpriseTradition, CHAT_BACKEND, CHAT_STORAGE_KEY, _CARD_TRANSIENTS, _addedInstrumentMessage, _chatRecover, _chatReset, _chatSetBusy, _chatSyncCount, addInstrumentFromPicker, app, chatState, esc, icon, importTraditionWithFeedback, isMobileLayout, normalizeWorkspaceCards, pushHistory, redo, renderAll, renderDetail, showToast, undo, uiInspectInstrument, uiLyricsWaiting, _engineLive, engineReady, storedSessionText */
 /* The shared application shell: one header, one navigation, one recipe
    workspace and session, one AI writer, one set of panels. Built alongside the
    canonical app (src/app.js) and catalog, which stay the only engine.
@@ -72,6 +72,7 @@ const UI_SHELL_ACTIONS = new Set([
   'save',
   'saved',
   'session',
+  'recipe-copy',
   'close-session',
   'menu',
   'reset-layout',
@@ -85,6 +86,8 @@ const UI_SHELL_ACTIONS = new Set([
   'new-recipe',
   'theme',
   'recipe-collapse',
+  'recipe-select',
+  'recipe-pick',
   'recipe-env',
   'recipe-filter',
   'lightbox',
@@ -200,6 +203,13 @@ function uiSubroute(sub, { push = false, state = null } = {}) {
 function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   const page = UI_PAGES[view];
   if (!page) return;
+  // A change still running ends first, so the page it left is usable again
+  // before this one routes and focuses.
+  uiPagesSettle();
+  const prevSurface = document.querySelector('.ui-surface:not([hidden])');
+  const prevTab = document.querySelector('.ui-header nav button.active');
+  // A new page starts with its header and Your recipe in view.
+  document.body.classList.remove('ui-scrolled');
   // A deferred boot (src/app.js _BOOT_DEFER): any page but one that holds the
   // engine back releases it, and before the workspace is in, a page shows its
   // mounted skeleton and draws once it is.
@@ -236,6 +246,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   document.querySelectorAll('.ui-surface').forEach((el) => {
     el.hidden = el.id !== 'surface-' + view;
   });
+  uiFadeThrough(prevSurface, $ui('surface-' + view), prevTab);
   if (!waiting) UI_PAGES[view].render?.();
   const dock = $ui('chat-dock');
   if (view === 'lyrics') {
@@ -269,6 +280,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
     a === document.body ||
     !a.isConnected ||
     !a.getClientRects().length ||
+    !!a.closest('.ui-surface-leaving') ||
     a.matches('button[data-view]');
   if (pop && lost) {
     const left = UI.leftFrom[view];
@@ -365,7 +377,7 @@ function uiPlaceRecipeParts() {
 }
 // The two native add controls (#btn-traditions, #btn-add) keep their ids and
 // handlers wherever they sit; only the words follow the place and the recipe.
-function uiLabelAddButtons(phone = isMobileLayout()) {
+function uiLabelAddButtons() {
   const genres = uiRecipeGenres().length;
   const set = (id, text, label) => {
     const node = $ui(id);
@@ -374,16 +386,9 @@ function uiLabelAddButtons(phone = isMobileLayout()) {
     if (node.innerHTML !== html) node.innerHTML = html;
     node.setAttribute('aria-label', label);
   };
-  set(
-    'btn-traditions',
-    phone ? 'Add genre' : genres ? 'Add another genre' : 'Add a genre',
-    genres ? 'Add another genre' : 'Add a genre'
-  );
-  set(
-    'btn-add',
-    phone ? 'Add instrument' : 'Add independent instrument',
-    'Add an independent instrument'
-  );
+  // Short words side by side in one bar; the names say the rest.
+  set('btn-traditions', 'Add genre', genres ? 'Add another genre' : 'Add a genre');
+  set('btn-add', 'Add instrument', 'Add an independent instrument');
 }
 function uiRecipePanelSetup() {
   const panel = $ui('workspace-sidebar');
@@ -397,6 +402,8 @@ function uiRecipePanelSetup() {
     `<span id="recipe-autosave" class="cm-status recipe-autosave" hidden></span>` +
     // Filter instruments: the field under the header, shown on request (and
     // whenever a filter is in force, so a filtered tree always says so).
+    // Select: tick instruments (or whole genres) and act on them at once.
+    `<button type="button" class="cm-btn cm-btn-icon" data-ui="recipe-select" aria-pressed="false" aria-label="Select instruments" data-tooltip="Select instruments">${icon('square-check', 18)}</button>` +
     `<button type="button" class="cm-btn cm-btn-icon recipe-filter-toggle" data-ui="recipe-filter" aria-controls="sidebar-filter" aria-expanded="false" aria-label="Filter instruments" data-tooltip="Filter instruments">${icon('search', 18)}</button>` +
     `<button type="button" class="cm-btn cm-btn-icon" data-ui="recipe-collapse" aria-controls="workspace-sidebar"></button>`;
   panel.prepend(head);
@@ -415,6 +422,17 @@ function uiRecipePanelSetup() {
   add.id = 'recipe-add-row';
   add.className = 'recipe-add-row';
   $ui('sidebar-traditions').after(add);
+  // Select mode's bar, in the add row's place: what is picked, and what to do.
+  const bulk = document.createElement('div');
+  bulk.id = 'recipe-bulk';
+  bulk.className = 'recipe-add-row';
+  bulk.hidden = true;
+  bulk.innerHTML =
+    `<span id="recipe-bulk-n" role="status"></span>` +
+    uiButton('recipe-pick', 'Duplicate', 'copy', 'data-id="dup" class="cm-btn cm-btn-outline"') +
+    uiButton('recipe-pick', 'Remove', 'trash-2', 'data-id="remove" class="cm-btn cm-btn-outline"') +
+    uiButton('recipe-select', 'Done', 'check', 'class="cm-btn cm-btn-tonal"');
+  add.after(bulk);
   // Suggestions (src/app.js renders #sidebar-staple) and Recording
   // environment travel together, after the genres.
   const context = document.createElement('div');
@@ -575,14 +593,17 @@ function uiOpenEnvironment(which) {
   if (!card) return;
   card._uiTab = which === 'chain' ? 'chain' : 'env';
   card.editingEnv = which === 'room' || which === 'tuning' ? which : null;
-  // On a phone the editor opens inside its genre group in the tree, which
-  // must not stay collapsed around it.
-  if (isMobileLayout()) app.collapsedTraditionGroups?.delete(card.traditionId || '__ungrouped__');
+  // The editor moves to the card the environment lives on: its genre opens and
+  // its row comes into view, selected, so the switch is never out of sight.
+  app.collapsedTraditionGroups?.delete(card.traditionId || '__ungrouped__');
   uiOpenEditor(card.id);
+  renderSidebarTraditions();
   if (isMobileLayout()) {
-    renderSidebarTraditions();
     _revealSelectedCard();
-  } else if (card.editingEnv) {
+  } else {
+    _detailAnchorFor(card.id)?.scrollIntoView({ block: 'nearest', behavior: uiMotion() });
+  }
+  if (!isMobileLayout() && card.editingEnv) {
     document
       .querySelector(`#detail-view [data-toggle-env="${card.editingEnv}"]`)
       ?.scrollIntoView({ block: 'start' });
@@ -625,7 +646,10 @@ function uiSync() {
     'editor-open',
     UI.editor && !!app.selected && app.cards.length > 0
   );
-  $ui('ui-count').textContent = String(app.cards.length);
+  $ui('ui-recipe-bar-n').textContent = app.cards.length
+    ? '· ' + app.cards.length + (app.cards.length === 1 ? ' instrument' : ' instruments')
+    : '· empty';
+  $ui('ui-recipe-bar').querySelector('[data-ui="recipe-copy"]').disabled = !app.cards.length;
   const n = app.cards.length;
   document.body.classList.toggle('recipe-is-empty', n === 0);
   $ui('recipe-panel-meta').textContent = n ? uiRecipeSummary() : '';
@@ -642,6 +666,18 @@ function uiSync() {
     ? 'Describe a change to this recipe…'
     : 'Describe the recording you want…';
   uiLabelAddButtons();
+  // Select mode: the bar replaces the add row and counts what is picked.
+  const picked = app._picked;
+  document.body.classList.toggle('recipe-selecting', !!picked);
+  $ui('recipe-bulk').hidden = !picked;
+  $ui('recipe-add-row').hidden = !!picked;
+  document.querySelector('[data-ui="recipe-select"]').setAttribute('aria-pressed', !!picked);
+  if (picked) {
+    $ui('recipe-bulk-n').textContent = picked.size + ' selected';
+    $ui('recipe-bulk')
+      .querySelectorAll('[data-id]')
+      .forEach((b) => (b.disabled = !picked.size));
+  }
   uiEditorChrome(wasEditorOpen);
   $ui('btn-undo').disabled = app.historyIndex <= 0;
   $ui('btn-redo').disabled = app.historyIndex >= app.history.length - 1;
@@ -666,6 +702,80 @@ function uiEditorChrome(wasOpen = document.body.classList.contains('editor-open'
   }
   uiEditorMotion(detail, wasOpen);
 }
+// ── Your recipe on a phone ── Below 900px the recipe is a bar along the
+// bottom of every page: the Recipe button (it opens the sheet) named with
+// what is in it, and Copy recipe, the page's main action, with its words.
+// Scrolling a page down tucks the header and this bar away and gives the page
+// their room; any scroll up brings both back. That is Material's
+// HideViewOnScrollBehavior (material-components-android): out on a downward
+// scroll over motionDurationMedium4 (400ms), in on an upward one over
+// motionDurationLong2 (500ms), both with the emphasized easing
+// (src/workbench.css, .ui-scrolled).
+function uiRecipeBarSetup() {
+  const bar = document.createElement('div');
+  bar.id = 'ui-recipe-bar';
+  bar.className = 'ui-recipe-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Your recipe');
+  const open = document.querySelector('[data-ui="session"]');
+  open.insertAdjacentHTML(
+    'beforeend',
+    '<span id="ui-recipe-bar-n" class="ui-recipe-bar-n"></span>'
+  );
+  bar.append(open);
+  bar.insertAdjacentHTML(
+    'beforeend',
+    uiButton('recipe-copy', 'Copy recipe', 'copy', 'class="cm-btn cm-btn-primary"')
+  );
+  document.body.append(bar);
+  const last = new WeakMap();
+  let still = 0;
+  let user = -1e9;
+  // Distance scrolled since the direction last changed: a finger at reading
+  // speed moves a few pixels a frame, which no single event would cross.
+  let run = 0;
+  const phone = matchMedia('(max-width: 899px)');
+  // Only the person's own scrolling moves the bars, as Material's
+  // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
+  // Typing is not scrolling: while a text field has focus the bars hold
+  // still, so the words under the caret never move with them.
+  const typing = () => document.activeElement?.matches?.('input, textarea, [contenteditable]');
+  const mark = (e) => {
+    if (typing()) user = -1e9;
+    else if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key))
+      user = performance.now();
+  };
+  for (const t of ['wheel', 'touchmove', 'keydown'])
+    document.addEventListener(t, mark, { capture: true, passive: true });
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      const el = e.target;
+      if (!phone.matches || !(el instanceof Element) || el.closest('#workspace-sidebar')) return;
+      const top = el.scrollTop;
+      const dy = top - (last.get(el) ?? 0);
+      last.set(el, top);
+      // The bars' own slide resizes the page and moves its scroll a little;
+      // that is not the person scrolling, so it is ignored while they move.
+      const now = performance.now();
+      if (document.body.classList.contains('session-open') || now < still || now - user > 800)
+        return;
+      run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
+      const hide = run > 24 && top > 48 ? true : run < -24 || top < 8 ? false : null;
+      if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
+      document.body.classList.toggle('ui-scrolled', hide);
+      run = 0;
+      still = performance.now() + 550;
+    },
+    { capture: true, passive: true }
+  );
+}
+// What opened Your recipe and gets focus back: the bar's button, or on Lyrics
+// (whose own bar replaces it on a phone) Recipe there.
+const uiRecipeOpener = () => {
+  const bar = document.querySelector('[data-ui="session"]');
+  return bar?.getClientRects().length ? bar : $ui('ly-mnav')?.querySelector('.ly-mrecipe') || bar;
+};
 function uiOpenEditor(id) {
   app.selected = id;
   UI.editor = true;
@@ -941,7 +1051,7 @@ function uiStart() {
       `<button class="cm-tab" data-view="${v}">${icon(i, 20)}<span>${l}</span></button>`
   ).join(
     ''
-  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}<span id="ui-count">0</span>${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
+  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Your recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
   document.body.prepend(header);
   const more = document.createElement('div');
   more.id = 'ui-menu';
@@ -1067,6 +1177,7 @@ function uiStart() {
   $ui('btn-redo').dataset.tooltip = 'Redo (Ctrl/Cmd+Shift+Z)';
   $ui('btn-save').dataset.tooltip = 'Save a named copy of this session';
   oldHeader.remove();
+  uiRecipeBarSetup();
   UITheme.onChange(uiSyncThemeControl);
   uiSyncThemeControl();
   // Preserve the original browse tree, filters, editor and save controls. Browsing
@@ -1161,7 +1272,11 @@ function uiStart() {
         $ui('btn-saved').click();
         uiSetMenu(false);
         break;
+      case 'recipe-copy':
+        $ui('sb-recipe-copy')?.click();
+        break;
       case 'session':
+        document.body.classList.remove('ui-scrolled');
         document.body.classList.toggle('session-open');
         document
           .querySelector('[data-ui="session"]')
@@ -1171,7 +1286,7 @@ function uiStart() {
         document.body.classList.remove('session-open');
         uiSyncSheetCovered();
         document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-        document.querySelector('[data-ui="session"]').focus({ preventScroll: true });
+        uiRecipeOpener().focus({ preventScroll: true });
         break;
       case 'menu':
         $ui('ui-menu').hidden = !$ui('ui-menu').hidden;
@@ -1245,6 +1360,32 @@ function uiStart() {
       case 'recipe-env':
         uiOpenEnvironment(id);
         break;
+      case 'recipe-select':
+        // On: an empty pick; off (Done, or the header button again): no picks.
+        app._picked = app._picked ? null : new Set();
+        renderSidebarTraditions();
+        uiSync();
+        break;
+      case 'recipe-pick': {
+        // One history entry for the whole pick, so one Undo reverses it.
+        const ids = app._picked;
+        const n = ids.size;
+        if (id === 'remove') app.cards = app.cards.filter((c) => !ids.has(c.id));
+        else ids.forEach((cid) => dupCard(cid, true));
+        ids.clear();
+        pushHistory();
+        renderAll();
+        uiSync();
+        showToast(
+          `${id === 'remove' ? 'Removed' : 'Duplicated'} ${n} instrument${n === 1 ? '' : 's'}`,
+          'success',
+          {
+            label: 'Undo',
+            run: () => (undo(), uiSync()),
+          }
+        );
+        break;
+      }
       case 'recipe-collapse': {
         const pref = uiRecipeFold();
         // Only a person's fold or open animates (src/workbench.css, Motion for
@@ -2220,7 +2361,7 @@ function uiEscape(e) {
     UI.editor = false;
     uiSync();
     document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-    uiFocus(document.querySelector('[data-ui="session"]'));
+    uiFocus(uiRecipeOpener());
   } else if (body.classList.contains('editor-open')) {
     uiCloseEditor();
   } else {
@@ -2260,6 +2401,59 @@ const uiAnim = (el, frames, o) =>
     ? el.animate(frames, o)
     : null;
 const uiFadeIn = (el, o = {}) => uiAnim(el, { opacity: [0, 1] }, { duration: 150, fade: 1, ...o });
+// Changing pages: Material's fade through (material-components-android
+// MaterialFadeThrough and FadeThroughProvider): 450ms (motionDurationLong1),
+// emphasized easing; the page left fades out over the first 35%, the next
+// fades in over the rest while it grows from 92% (on a phone it only
+// fades). The tab indicator slides across as on any Material tab row.
+// Reduce Motion: a short fade only.
+let uiPageAnims = [];
+// Settled at once, not on a later promise turn: a page coming straight back
+// must not still be inert when its own focus call runs.
+const uiPageSettle = (el) => {
+  el.classList.remove('ui-surface-leaving');
+  el.inert = false;
+};
+function uiPagesSettle() {
+  uiPageAnims.forEach((a) => a.finish());
+  document.querySelectorAll('.ui-surface-leaving').forEach(uiPageSettle);
+}
+function uiFadeThrough(prev, next, prevTab) {
+  // Only a change a person makes: the first page at boot just appears.
+  if (!UI.ready || !prev || !next || prev === next) return;
+  const o = { duration: 450, easing: UI_EASE[1] };
+  // Below 900px pages hold bars fixed to the screen (Lyrics' tabs, the
+  // Library rail); a scale would carry them along, so phones fade only.
+  const grow = !matchMedia('(max-width: 899px)').matches;
+  const tab = document.querySelector('.ui-header nav button.active');
+  if (prevTab && tab && prevTab !== tab)
+    uiAnim(
+      tab,
+      {
+        transform: [
+          `translateX(${prevTab.offsetLeft - tab.offsetLeft}px) scaleX(${prevTab.offsetWidth / tab.offsetWidth})`,
+          'none',
+        ],
+      },
+      { duration: 250, easing: UI_EASE[1], pseudoElement: '::after' }
+    );
+  const into = uiAnim(
+    next,
+    [
+      { opacity: 0, transform: grow ? 'scale(0.92)' : 'none' },
+      { opacity: 0, offset: 0.35 },
+      { opacity: 1, transform: 'none' },
+    ],
+    o
+  );
+  if (!into) return uiFadeIn(next);
+  prev.classList.add('ui-surface-leaving');
+  prev.inert = true;
+  const out = prev.animate([{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], o);
+  // Only while it is still the latest change: an older one was settled above.
+  out.onfinish = out.oncancel = () => uiPageAnims[1] === out && uiPageSettle(prev);
+  uiPageAnims = [into, out];
+}
 // The menu opens from its trigger's edge (up or down) and closes back toward it.
 function uiMenuMotion(menu, open) {
   if (open)
@@ -2268,7 +2462,7 @@ function uiMenuMotion(menu, open) {
     );
   const up = menu.dataset.up === '1';
   const edge = (n) => (up ? `inset(${n}% 0 0 0)` : `inset(0 0 ${n}% 0)`);
-  const items = [...menu.querySelectorAll('[role="menuitem"]')];
+  const items = [...menu.querySelectorAll('[role^="menuitem"]')];
   if (up) items.reverse();
   menu.getAnimations({ subtree: true }).forEach((x) => x.cancel());
   if (open)
@@ -2361,8 +2555,8 @@ function uiToggleMenu(trigger) {
   uiMenuMotion(menu, true) || uiFadeIn(menu);
   // One Tab stop: the arrow keys move between items, and Tab leaves the menu
   // (closing it, below) rather than walking item by item.
-  menu.querySelectorAll('[role="menuitem"]').forEach((item) => (item.tabIndex = -1));
-  menu.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  menu.querySelectorAll('[role^="menuitem"]').forEach((item) => (item.tabIndex = -1));
+  menu.querySelector('[role^="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
 }
 function uiMenuControls() {
   document.addEventListener(
@@ -2379,7 +2573,7 @@ function uiMenuControls() {
       if (!uiMenuOpen) return;
       // An item runs its own handler (bound on the item) and then closes the
       // menu; a click anywhere else just closes it.
-      const item = e.target.closest('[role="menuitem"]');
+      const item = e.target.closest('[role^="menuitem"]');
       if (item && uiMenuOpen.menu.contains(item)) setTimeout(() => uiCloseMenu(false));
       else if (!uiMenuOpen.menu.contains(e.target)) uiCloseMenu(false);
     },
@@ -2387,7 +2581,7 @@ function uiMenuControls() {
   );
   document.addEventListener('keydown', (e) => {
     if (!uiMenuOpen || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const items = [...uiMenuOpen.menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const items = [...uiMenuOpen.menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
     if (!items.length || !uiMenuOpen.menu.contains(document.activeElement)) return;
     e.preventDefault();
     const at = items.indexOf(document.activeElement);

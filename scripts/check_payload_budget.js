@@ -22,7 +22,7 @@
 // a host sends depends on its own compressor, so these are a fixed yardstick,
 // not a transfer size.
 //
-//   page         codex.html                                  <=   389,120 (380 KiB)
+//   page         codex.html                                  <=   392,192 (383 KiB)
 //   critical     codex.html + api/browse_boot.json            <=   710,656 (694 KiB)
 //                — the two transfers the first view waits for, each gzipped
 //                on its own, as each is served
@@ -116,7 +116,7 @@
 //                        connection views' visual system, measured 3,670 B
 //                        with #640's factory minifier). A chunk with no row
 //                        here fails: a new chunk cannot ship unbudgeted
-//   library-shelves-path codex.html + core + library/data/catalog.json  <= 403,104
+//   library-shelves-path codex.html + core + library/data/catalog.json  <= 406,176
 //                        — what the Library's first view waits for. Reported
 //                        absent, not failed, while library/data/ is not
 //                        beside the page (PR 2 publishes it)
@@ -158,7 +158,19 @@ const ROOT = path.join(__dirname, '..');
 
 // Raising one of these needs a cited Lighthouse run: see the header.
 const BUDGETS = {
-  page: 389120,
+  // ~~389120~~ raised 2026-12-06 to 390,144 (+1,024 B) for Your recipe's
+  // select mode and its row and genre actions, which add 688 B: main 334606709c
+  // measured 388,834 B, the change 389,522 B. John approved the raise without
+  // a Lighthouse run on 2026-12-06 ("Approved", in the session that built it;
+  // recorded in the PR's description). Owner-approved exception; no
+  // performance certification. ~~390144~~ raised 2026-12-06 to 392,192
+  // (+2,048 B) for the phone recipe bar and hide-on-scroll,
+  // the fade-through page change, the Instrument Filter and Genre's shared
+  // row, which add 1,706 B together: main ef6ce91a5a measured 389,522 B, all
+  // four merged 391,228 B. John approved the raise without a Lighthouse run
+  // on 2026-12-06 ("Approved, raise the budgets and start"). Owner-approved
+  // exception; no performance certification.
+  page: 392192,
   critical: 710656,
   'inline-data': 86016,
   engine: 778240,
@@ -227,8 +239,14 @@ const LIBRARY_BUDGETS = {
   // picker, which adds 460 B: main cfea6a84e3 measured 402,071 B (9 B under), the
   // picker 402,531 B. John approved the raise without a Lighthouse run on
   // 2026-11-20, recorded in #907's description. Owner-approved exception; no
-  // performance certification.
-  'library-shelves-path': 403104,
+  // performance certification. ~~403104~~ raised 2026-12-06 to 404,128
+  // (+1,024 B) for the same select mode as the page budget above, which adds
+  // 688 B here too: main measured 403,094 B (10 B under), the change 403,782 B.
+  // Owner-approved exception (John, 2026-12-06); no performance certification.
+  // ~~404128~~ raised 2026-12-06 to 406,176 (+2,048 B) for the same four
+  // changes as the page budget above: all four merged measure 405,488 B.
+  // Owner-approved exception (John, 2026-12-06); no performance certification.
+  'library-shelves-path': 406176,
   'library-growth': 6144,
 };
 

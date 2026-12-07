@@ -2219,7 +2219,7 @@ function addCard(instrumentId, opts) {
   }
   return c;
 }
-function dupCard(id) {
+function dupCard(id, skipHistory) {
   const o = app.cards.find(c => c.id === id);
   if (!o) return;
   const i = app.cards.indexOf(o);
@@ -2238,7 +2238,7 @@ function dupCard(id) {
   // response, for settings nobody set there (BB8 6685465828, 5(e)).
   delete copy.envWritten;
   app.cards.splice(i + 1, 0, copy);
-  if (typeof pushHistory === 'function') pushHistory();
+  if (!skipHistory && typeof pushHistory === 'function') pushHistory();
   return copy;
 }
 function rmCard(id, opts) {
@@ -12943,6 +12943,7 @@ function _kebab(label) {
 // callers keep resolving.
 const ICON_PATHS_LOCAL = {
   'music':   '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  'star':    '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2L7 14.2 2 9.3l6.9-1z"/>',
 };
 
 function icon(name, size = 16) {
@@ -13663,12 +13664,15 @@ function renderShiftsPanel(card, section) {
       '</div>' + tokensHtml + '</li>';
   }).join('');
 
+  // One line until opened, so a change never pushes the sections down; it
+  // eases in once, when the change is new (src/workbench.css).
+  if (shifts.fresh) { panel.classList.add('is-new'); shifts.fresh = false; }
   panel.innerHTML =
-    '<div class="preface-shifts-header">' +
-      '<span class="preface-shifts-title">Why <strong>' + esc(shifts.targetId) + '</strong> reshaped this card</span>' +
-      '<button type="button" class="preface-shifts-close" aria-label="Dismiss explanation">' + icon('x', 12) + '</button>' +
-    '</div>' +
-    '<ul class="preface-shifts-list">' + rows + '</ul>';
+    '<details class="preface-shifts-more"' + (shifts.open ? ' open' : '') + '><summary class="preface-shifts-title">Why <strong>' + esc(shifts.targetId) + '</strong> changed ' +
+      shifts.changes.length + ' part' + (shifts.changes.length === 1 ? '' : 's') + icon('chevron-down', 16) + '</summary>' +
+    '<ul class="preface-shifts-list">' + rows + '</ul></details>' +
+    '<button type="button" class="preface-shifts-close" aria-label="Dismiss explanation">' + icon('x', 14) + '</button>';
+  panel.querySelector('details').addEventListener('toggle', (e) => { shifts.open = e.target.open; });
 
   panel.querySelector('.preface-shifts-close').addEventListener('click', function () {
     _recentShiftsByCard.delete(card.id);
@@ -13761,15 +13765,13 @@ function commitPrefaceChange(card, prefaceId) {
       startScore: result.startScore,
       finalScore: result.finalScore,
       targetTokenCount: result.targetTokenCount,
+      fresh: true,
     });
   }
   rerenderCard(card);
-  if (result && result.changes.length > 0) {
-    const n = result.changes.length;
-    showToast(`Configured for ${prefaceId} · ${n} ${n === 1 ? 'axis' : 'axes'} changed (Ctrl+Z to revert)`, 'success');
-  } else {
-    showToast(`Preface set to ${prefaceId}`, 'success');
-  }
+  // One message, with Undo: the why-note above the sections says what moved.
+  const n = result ? result.changes.length : 0;
+  showToast(`Character set to ${prefaceId}` + (n ? ` · ${n} ${n === 1 ? 'part' : 'parts'} changed` : ''), 'success', { label: 'Undo', run: undo });
 }
 
 // THE STATE HALF OF A VARIANT PICK. Everything the browser does to a card when a
@@ -13860,9 +13862,10 @@ function reconfigureAfterPartEdit(card, editedPartId, opts) {
       startScore: result.startScore,
       finalScore: result.finalScore,
       targetTokenCount: result.targetTokenCount,
+      fresh: true,
     });
     const n = result.changes.length;
-    showToast(`Reconfigured for ${target} · ${n} ${n === 1 ? 'change' : 'changes'} automatically (Ctrl+Z to revert)`, 'success');
+    showToast(`Character moved to ${target} · ${n} ${n === 1 ? 'part' : 'parts'} changed`, 'success', { label: 'Undo', run: undo });
   }
 }
 
@@ -15146,13 +15149,15 @@ function renderSidebarTraditions() {
     // buttons are real and always in the tree, so their handlers below and the
     // inventory selectors see them whether or not the menu is open.
     const menuId = 'sb-gm-' + String(tradId).replace(/[^a-z0-9_-]/gi, '_');
+    // On the header: make primary (a star, filled on the primary genre) and
+    // remove genre; the … menu keeps Move up and Move down.
     const groupMenu = grouped ? (
+      '<button type="button" class="sb-icon sb-make-primary" data-make-primary="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled aria-pressed="true"') + ' aria-label="' + (canMoveUp ? 'Make ' + esc(name) + ' the primary genre' : esc(name) + ' is the primary genre') + '" data-tooltip="' + (canMoveUp ? 'Make primary genre' : 'Primary genre') + '">' + icon('star', 18) + '</button>' +
+      '<button type="button" class="sb-icon sb-tradition-delete" data-delete-tradition="' + esc(tradId) + '" aria-label="Remove ' + esc(name) + ' group" data-tooltip="Remove genre">' + icon('trash-2', 18) + '</button>' +
       '<button type="button" class="sb-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="' + menuId + '" aria-label="' + esc(name) + ' actions" data-tooltip="Genre actions">' + icon('ellipsis', 18) + '</button>' +
       '<div class="cm-menu sb-menu" id="' + menuId + '" role="menu" aria-label="' + esc(name) + ' actions" hidden>' +
-        '<button type="button" role="menuitem" class="sb-make-primary" data-make-primary="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled') + '>' + icon('arrow-up', 16) + '<span>' + (canMoveUp ? 'Make primary genre' : 'Primary genre') + '</span></button>' +
         '<button type="button" role="menuitem" class="sb-tradition-move sb-tradition-move-up" data-move-trad-up="' + esc(tradId) + '"' + (canMoveUp ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' group up">' + icon('arrow-up', 16) + '<span>Move up</span></button>' +
         '<button type="button" role="menuitem" class="sb-tradition-move sb-tradition-move-down" data-move-trad-down="' + esc(tradId) + '"' + (canMoveDown ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' group down">' + icon('arrow-down', 16) + '<span>Move down</span></button>' +
-        '<button type="button" role="menuitem" class="sb-tradition-delete is-danger" data-delete-tradition="' + esc(tradId) + '" aria-label="Remove ' + esc(name) + ' group">' + icon('trash-2', 16) + '<span>Remove genre</span></button>' +
       '</div>'
     ) : '';
     return (
@@ -15164,9 +15169,13 @@ function renderSidebarTraditions() {
           (grouped ? '<span class="sb-tradition-glyphs">' + traditionGlyphsHTML(tradId, 20) + '</span>' : '') +
           // The name is the collapse toggle, so the keyboard reaches it as a
           // real button; a click anywhere else on the header toggles too.
-          '<button type="button" class="sb-tradition-toggle" aria-expanded="' + !isCollapsed + '">' +
+          '<button type="button" class="sb-tradition-toggle" aria-expanded="' + !isCollapsed + '"' + (app._picked ? ' aria-pressed="' + cards.every(c => app._picked.has(c.id)) + '"' : '') + '>' +
+            '<span class="sb-check" aria-hidden="true">' + icon('check', 14) + '</span>' +
             '<span class="sb-tradition-name">' + esc(grouped ? name : 'Independent instruments') + '</span>' +
             (grouped && isPrimary ? '<span class="sb-status-pill primary" data-tooltip="The first genre anchors the recipe">Primary</span>' : '') +
+            // A folded genre that holds the instrument in the editor says so
+            // (shown while the editor is open, src/workbench.css).
+            (isCollapsed && cards.some(c => c.id === app.selected) ? '<span class="sb-status-pill sb-editing">Editing</span>' : '') +
             '<span class="sb-tradition-count" aria-label="' + cards.length + ' instrument' + (cards.length === 1 ? '' : 's') + '">' + cards.length + '</span>' +
             '<span class="sb-chev">' + icon('chevron-down', 16) + '</span>' +
           '</button>' +
@@ -15221,6 +15230,16 @@ function renderSidebarTraditions() {
       // primary have handlers below); only the rest of the header toggles.
       if (e.target.closest('.sb-menu, [data-menu-toggle]')) return;
       const tradId = h.parentElement.dataset.traditionId;
+      // Select mode: the header picks (or unpicks) every instrument in it.
+      if (app._picked) {
+        const ids = app.cards.filter(c => (c.traditionId || '__ungrouped__') === tradId).map(c => c.id);
+        const all = ids.every(id => app._picked.has(id));
+        ids.forEach(id => (all ? app._picked.delete(id) : app._picked.add(id)));
+        renderSidebarTraditions();
+        uiSync();
+        _refocusTree([() => _treeGenreControl(tradId, 'toggle')]);
+        return;
+      }
       if (app.collapsedTraditionGroups.has(tradId)) app.collapsedTraditionGroups.delete(tradId);
       else app.collapsedTraditionGroups.add(tradId);
       renderSidebarTraditions();
@@ -15338,6 +15357,14 @@ function renderSidebarTraditions() {
   host.querySelectorAll('.sb-card').forEach(btn => {
     btn.addEventListener('click', (e) => {
       const cardId = btn.dataset.cardId;
+      // Select mode: a row picks or unpicks its instrument.
+      if (app._picked) {
+        if (!app._picked.delete(cardId)) app._picked.add(cardId);
+        renderSidebarTraditions();
+        uiSync();
+        _refocusTree([() => _treeCardControl(cardId, 'card')]);
+        return;
+      }
       // Mobile: the row is a disclosure, so a second tap on the open one
       // closes it. Desktop has a permanent detail pane — there is nothing to
       // close, and clearing the selection would blank half the screen.
@@ -15470,7 +15497,7 @@ function renderSidebarCard(card) {
   const menuId = 'sb-cm-' + String(card.id).replace(/[^a-z0-9_-]/gi, '_');
   const moveTargets = _moveTargetsFor(card);
   const item = (action, ic, label, extra) =>
-    '<button type="button" role="menuitem" class="sb-card-action' + (action === 'delete' ? ' is-danger' : '') + '" data-card-action="' + action + '" data-card-id="' + cid + '"' + (extra || '') + '>' + icon(ic, 16) + '<span>' + label + '</span></button>';
+    '<button type="button" role="menuitem" class="sb-card-action" data-card-action="' + action + '" data-card-id="' + cid + '"' + (extra || '') + '>' + icon(ic, 16) + '<span>' + label + '</span></button>';
 
   // The card is a <button> (select + open the editor; drag to another genre),
   // so its own controls cannot live inside it. The row is a grid: the card,
@@ -15482,8 +15509,10 @@ function renderSidebarCard(card) {
   return (
     '<div class="sb-card-row">' +
     '<button class="sb-card' + (isSelected ? ' is-selected' : '') + (card.pinned ? ' is-pinned' : '') + '" data-card-id="' + cid + '" ' +
+      (app._picked ? 'aria-pressed="' + app._picked.has(card.id) + '" ' : '') +
       'title="Select to edit; drag to move between genres (hold first on touch)" style="--family-tint: ' + familyTint + '; --family-color: ' + familyColor + ';">' +
       '<span class="sb-drag-hint" aria-hidden="true">' + icon('grip-vertical', 14) + '</span>' +
+      '<span class="sb-check" aria-hidden="true">' + icon('check', 14) + '</span>' +
       '<span class="sb-card-thumb">' + thumb + '</span>' +
       '<span class="sb-card-text">' +
         '<span class="sb-card-line1">' +
@@ -15498,15 +15527,15 @@ function renderSidebarCard(card) {
       '</span>' +
     '</button>' +
     '<div class="sb-card-actions" role="group" aria-label="' + esc(name) + ' actions">' +
+      '<button type="button" class="sb-icon" data-card-action="duplicate" data-card-id="' + cid + '" aria-label="Duplicate ' + esc(name) + '" data-tooltip="Duplicate">' + icon('copy', 18) + '</button>' +
+      '<button type="button" class="sb-icon" data-card-action="delete" data-card-id="' + cid + '" aria-label="Remove ' + esc(name) + '" data-tooltip="Remove">' + icon('trash-2', 18) + '</button>' +
       '<button type="button" class="sb-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="' + menuId + '" aria-label="More actions for ' + esc(name) + '" data-tooltip="More actions">' + icon('ellipsis', 18) + '</button>' +
     '</div>' +
     '<div class="cm-menu sb-menu" id="' + menuId + '" role="menu" aria-label="' + esc(name) + ' actions" hidden>' +
-      item('duplicate', 'copy', 'Duplicate') +
       item('pin', 'pin', card.pinned ? 'Unpin' : 'Pin to top') +
       item('move-genre', 'folder-open', 'Move to genre…', moveTargets.length ? ' aria-haspopup="menu"' : ' disabled') +
       item('drift', 'shuffle', 'Explore variations') +
       item('similar', 'network', 'Find similar instruments') +
-      item('delete', 'trash-2', 'Remove') +
     '</div>' +
     '</div>'
   );
@@ -15669,14 +15698,20 @@ function renderSidebarRecipePreview() {
   // head's children take part in it directly (.rp-head is display: contents),
   // so the same Copy recipe button can sit under the text in the panel and in
   // the bar's single row on a phone without a second copy of it.
+  // One line above the text: the format and the count ("Rich · 960 / 1,000"),
+  // then a … menu holding the other formats and Open full recipe — the one
+  // place the format is chosen (the full-recipe dialog and Output follow it).
+  const fmtLabel = (RECIPE_FORMATS.find(([id]) => id === fmt) || ['rich', 'Rich'])[1];
   host.innerHTML =
     '<div class="rp-head">' +
-      '<h3 class="rp-label" id="rp-label">Recipe preview</h3>' +
-      '<select class="cm-select rp-format" id="sb-recipe-format" aria-label="Recipe format">' +
-        RECIPE_FORMATS.map(([id, label]) => '<option value="' + id + '"' + (id === fmt ? ' selected' : '') + '>' + label + '</option>').join('') +
-      '</select>' +
+      '<h3 class="rp-label sr-only" id="rp-label">Recipe preview</h3>' +
       '<span class="rp-count ' + band + '" data-tooltip="Recipes stay within ' + group(CEILING) + ' characters">' +
-        '<span class="rp-count-n">' + group(len) + ' / ' + group(CEILING) + '</span><span class="rp-count-unit"> characters</span></span>' +
+        '<span class="rp-count-fmt">' + esc(fmtLabel) + ' · </span><span class="rp-count-n">' + group(len) + ' / ' + group(CEILING) + '</span><span class="rp-count-unit"> characters</span></span>' +
+      '<button type="button" class="icon-btn rp-more" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="rp-menu" aria-label="Format and full recipe" data-tooltip="Format and full recipe">' + icon('ellipsis', 18) + '</button>' +
+      '<div class="cm-menu sb-menu" id="rp-menu" role="menu" aria-label="Recipe format" hidden>' +
+        RECIPE_FORMATS.map(([id, label]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === fmt) + '" class="sb-card-action" data-rp-format="' + id + '">' + (id === fmt ? icon('check', 16) : '<span class="rp-tick"></span>') + '<span>' + label + '</span></button>').join('') +
+        '<button type="button" role="menuitem" class="sb-card-action" id="sb-open-full-stack">' + icon('maximize-2', 16) + '<span>Open full recipe</span></button>' +
+      '</div>' +
       '<button class="icon-btn rp-tool" data-proxy="btn-undo" aria-label="Undo">' + icon('undo', 16) + '</button>' +
       '<button class="icon-btn rp-tool" data-proxy="btn-redo" aria-label="Redo">' + icon('redo', 16) + '</button>' +
       '<button type="button" class="rp-copy" id="sb-recipe-copy" aria-label="Copy recipe">' + icon('copy', 18) + '<span class="rp-copy-label">Copy recipe</span></button>' +
@@ -15686,16 +15721,13 @@ function renderSidebarRecipePreview() {
     '</div>' +
     (text
       ? '<div class="rp-text" role="region" aria-label="Recipe text" tabindex="0">' + esc(text) + '</div>'
-      : '<div class="rp-empty">Nothing configured yet.</div>') +
-    '<button type="button" class="rp-open" id="sb-open-full-stack">Open full recipe ' + icon('arrow-right', 14) + '</button>';
+      : '<div class="rp-empty">Nothing configured yet.</div>');
 
-  const formatSelect = document.getElementById('sb-recipe-format');
-  if (formatSelect) formatSelect.addEventListener('change', () => {
-    app.recipeStackFormat = formatSelect.value;
+  host.querySelectorAll('[data-rp-format]').forEach(b => b.addEventListener('click', () => {
+    app.recipeStackFormat = b.dataset.rpFormat;
     renderSidebarRecipePreview();
-    const again = document.getElementById('sb-recipe-format');
-    if (again) again.focus({ preventScroll: true });
-  });
+    host.querySelector('.rp-more')?.focus({ preventScroll: true });
+  }));
   const expandBtn = document.getElementById('sb-recipe-expand');
   if (expandBtn) expandBtn.addEventListener('click', () => {
     // Read the layout at click time, not render time: a resize across 900px
@@ -16233,7 +16265,7 @@ function wireTreeDragAndDrop() {
     if (e.button !== undefined && e.button !== 0) return; // left / primary only
     if (app._dnd) cleanup();
     // Controls inside a row act on their own; they are not drag handles.
-    if (e.target.closest('.sb-menu, [data-menu-toggle], .sb-card-actions, .sb-add-to-tradition')) return;
+    if (e.target.closest('.sb-menu, [data-menu-toggle], .sb-card-actions, .sb-add-to-tradition, .sb-icon')) return;
     const header = e.target.closest('[data-drag-tradition]');
     const card = e.target.closest('.sb-card');
     let kind, id, source;
@@ -17579,20 +17611,14 @@ function renderDriftPanel(card) {
 function renderStackPanel(card) {
   const panel = document.createElement('div');
   panel.className = 'stack-panel';
-  const fmt = card.stackPanel.format || 'prose';
+  // This instrument's own text, in the recipe's format: the format is chosen
+  // once, in the Recipe preview's … menu (app.recipeStackFormat).
+  const fmt = RECIPE_FORMATS.some(([id]) => id === app.recipeStackFormat) ? app.recipeStackFormat : 'rich';
   const text = compileStack(card, fmt);
   panel.innerHTML = `
     <div class="stack-head">
-      <div class="stack-head-label">Descriptor stack</div>
-      <div style="display: flex; gap: var(--s3); align-items: center;">
-        <div class="stack-format" role="group" aria-label="Recipe format">
-          <button type="button" data-fmt="prose" class="${fmt === 'prose' ? 'active' : ''}" aria-pressed="${fmt === 'prose'}">Prose</button>
-          <button type="button" data-fmt="tags" class="${fmt === 'tags' ? 'active' : ''}" aria-pressed="${fmt === 'tags'}">Tags</button>
-          <button type="button" data-fmt="rich" class="${fmt === 'rich' ? 'active' : ''}" aria-pressed="${fmt === 'rich'}">Rich</button>
-          <button type="button" data-fmt="compact" class="${fmt === 'compact' ? 'active' : ''}" aria-pressed="${fmt === 'compact'}">Compact</button>
-        </div>
-        <button class="btn btn-ghost" data-action="stack-close" style="padding: 4px 8px; font-size: var(--fs-micro);">Close</button>
-      </div>
+      <div class="stack-head-label">This instrument · ${esc(RECIPE_FORMATS.find(([id]) => id === fmt)[1])}</div>
+      <button class="btn btn-ghost" data-action="stack-close" style="padding: 4px 8px; font-size: var(--fs-micro);">Close</button>
     </div>
     <div class="stack-text">${text ? esc(text) : '<span class="muted-italic">Nothing configured yet.</span>'}</div>
     <div class="stack-actions">
@@ -17625,7 +17651,6 @@ function _detailFocusTarget(t) {
   if (d.setChain) return ['[data-set-chain=' + q(d.setChain) + '][data-item=' + q(d.item || '') + ']', 'button[data-edit-chain=' + q(d.setChain) + ']'];
   if (d.setTuning != null) return ['button[data-toggle-env="tuning"]'];
   if (d.setRoom != null) return ['button[data-toggle-env="room"]'];
-  if (d.fmt) return ['button[data-fmt=' + q(d.fmt) + ']'];
   // An item of the editor's … menu: back to the … once the editor re-renders.
   if (t.closest('#detail-more-menu') && d.action !== 'move-genre') return ['.detail-more'];
   return null;
@@ -17777,11 +17802,6 @@ function handleCardClick(e, card) {
       card.chain[sId] = itemId || null;
       recordEnvPick(card, sId, { id: card.chain[sId] });
     }
-    rerenderCard(card);
-    return;
-  }
-  if (t.dataset.fmt) {
-    if (card.stackPanel) card.stackPanel.format = t.dataset.fmt;
     rerenderCard(card);
     return;
   }

@@ -79,6 +79,7 @@ h3 {
   margin: auto;
 }
 .ui-header button,
+.ui-recipe-bar button,
 .session-actions button,
 .ui-detail-tools button,
 .assistant-toolbar button,
@@ -97,14 +98,22 @@ h3 {
   cursor: pointer;
 }
 .ui-header nav button {
+  position: relative;
   border-radius: 0;
   border-bottom: 3px solid transparent;
   padding: 0 14px;
 }
 .ui-header nav button.active {
   color: var(--cm-accent-text);
-  border-bottom-color: var(--cm-accent);
   background: var(--cm-accent-soft);
+}
+/* The indicator is its own layer so it can slide from tab to tab. */
+.ui-header nav button.active::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -3px;
+  height: 3px;
+  background: var(--cm-accent);
 }
 .ui-tools {
   display: flex;
@@ -114,11 +123,6 @@ h3 {
 .ui-tools button:disabled {
   opacity: 0.35;
   cursor: default;
-}
-#ui-count {
-  font-size: 12px;
-  color: var(--cm-text-muted);
-  margin-left: -8px;
 }
 #ui-menu {
   position: absolute;
@@ -233,6 +237,14 @@ h3 {
 }
 .ui-surface[hidden] {
   display: none !important;
+}
+/* The page being left stays drawn over the next while it fades out. */
+#discovery > .ui-surface-leaving {
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 .ui-search {
   display: flex;
@@ -768,8 +780,9 @@ body:has(.modal-bg.open.inline-tree) .toast {
   .modal-body {
     padding: 12px !important;
   }
+  /* Above the pinned recipe bar, never over its Undo, Redo or Copy. */
   .toast {
-    bottom: 12px !important;
+    bottom: 88px !important;
   }
   .rp-tool {
     display: inline-flex !important;
@@ -800,9 +813,6 @@ body:has(.modal-bg.open.inline-tree) .toast {
 }
 .sb-card-text {
   min-width: 0;
-}
-#sidebar-recipe-preview .rp-label {
-  white-space: nowrap;
 }
 .ui-header ~ .workspace #sidebar-header h2 {
   font-size: 18px !important;
@@ -1031,13 +1041,6 @@ body.workbench {
   .workbench .ui-header #btn-redo {
     display: none;
   }
-  .workbench .ui-header .ui-tools [data-ui='session'] span {
-    display: none;
-  }
-  .workbench .ui-header #ui-count {
-    margin: 0;
-    font-size: 12px;
-  }
   .workbench .ui-header .ui-tools [data-ui='menu'] span {
     display: none;
   }
@@ -1074,9 +1077,6 @@ body.workbench {
     min-width: 44px;
     min-height: 44px;
   }
-  .workbench .rp-label {
-    display: none;
-  }
   .workbench .rp-head {
     padding: 6px !important;
     gap: 2px !important;
@@ -1092,8 +1092,8 @@ body.workbench {
   .session-open .workspace #workspace-sidebar {
     display: block !important;
     overflow-y: auto !important;
-    inset: 108px 0 0 !important;
-    height: calc(100dvh - 108px) !important;
+    inset: 56px 0 0 !important;
+    height: calc(100dvh - 56px) !important;
   }
   .session-open #sidebar-scroll {
     flex: none;
@@ -1122,14 +1122,6 @@ body.workbench {
   .workbench .preface-section .preface-row > input {
     flex: 1 1 160px;
     min-width: 0;
-  }
-}
-/* The Recipe button in the header opens the recipe drawer; at desktop width
-   the recipe is always on screen, so the button did nothing when pressed. */
-@media (min-width: 900px) {
-  .workbench .ui-header .ui-tools [data-ui='session'],
-  .workbench .ui-header #ui-count {
-    display: none;
   }
 }
 /* The AI writer is a fixed panel on the right; with room to spare the
@@ -1492,6 +1484,7 @@ body.workbench {
 .sb-tradition-toggle {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1506,12 +1499,21 @@ body.workbench {
   cursor: pointer;
 }
 .workbench .sb-tradition-toggle .sb-tradition-name {
-  flex: 0 1 auto;
+  flex: 1 1 60%;
   min-width: 0;
   color: inherit;
   font: inherit;
 }
-.workbench .sb-status-pill.primary {
+.sb-editing {
+  display: none;
+}
+.workbench.editor-open .sb-status-pill.sb-editing {
+  display: inline-block;
+  background: var(--cm-neutral-fill);
+  color: var(--cm-text);
+}
+.workbench .sb-status-pill.primary,
+.workbench .sb-status-pill.sb-editing {
   flex: none;
   padding: 1px 7px;
   border-radius: var(--cm-radius-pill);
@@ -1648,7 +1650,7 @@ body.workbench {
   min-width: 220px;
   padding: 6px;
 }
-.workbench .sb-menu [role='menuitem'] {
+.workbench .sb-menu [role^='menuitem'] {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -1667,28 +1669,29 @@ body.workbench {
   opacity: 1;
   cursor: pointer;
 }
-.workbench .sb-menu [role='menuitem'] svg {
+.workbench .sb-menu [role^='menuitem'] svg {
   color: var(--cm-text-secondary);
 }
-.workbench .sb-menu [role='menuitem']:disabled {
+.workbench .sb-menu [role^='menuitem']:disabled {
   color: var(--cm-text-disabled);
   cursor: default;
 }
-.workbench .sb-menu [role='menuitem'].is-danger,
-.workbench .sb-menu [role='menuitem'].is-danger svg {
+.workbench .sb-menu [role^='menuitem'].is-danger,
+.workbench .sb-menu [role^='menuitem'].is-danger svg {
   color: var(--cm-danger-text);
 }
 /* Add: to a genre (inside it), another genre, an independent instrument. */
 .workbench .sb-add-to-tradition,
 .recipe-add-row > button {
   display: inline-flex;
+  flex: 1;
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   min-height: 40px;
   padding: 6px 10px;
-  border: 0;
-  border-radius: var(--cm-radius-md);
+  border: 1px solid var(--cm-border);
+  border-radius: 999px;
   background: none;
   color: var(--cm-link);
   font: 500 var(--cm-text-md) var(--cm-font);
@@ -1705,10 +1708,7 @@ body.workbench {
 }
 .recipe-add-row {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-  margin-top: -6px;
+  gap: 8px;
 }
 /* After the genres, and never below the fold: with a long recipe the row
    rides the bottom edge of the scrolling column until its place comes up. */
@@ -1717,7 +1717,7 @@ body.workbench {
   /* Past the column's own bottom padding, to its very edge. */
   bottom: -16px;
   z-index: 3;
-  padding: 2px 0 4px;
+  padding: 8px 0;
   background: var(--cm-surface);
   box-shadow: 0 -1px 0 var(--cm-border-subtle);
 }
@@ -1823,9 +1823,9 @@ body.workbench {
 }
 .recipe-env-head .cm-btn-icon,
 .recipe-panel-head .cm-btn-icon {
-  min-width: 36px;
-  min-height: 36px;
-  padding: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
 }
 .recipe-env-rows {
   display: flex;
@@ -1893,9 +1893,8 @@ body.workbench {
   flex: none;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'label format expand'
+    'count more expand'
     'text text text'
-    'count open open'
     'copy copy copy';
   align-items: center;
   gap: 8px;
@@ -1912,22 +1911,15 @@ body.workbench {
 .workbench #sidebar-recipe-preview .rp-head {
   display: contents !important;
 }
-.workbench #sidebar-recipe-preview .rp-label {
-  grid-area: label;
-  display: block;
-  margin: 0;
-  color: var(--cm-text) !important;
-  font: 600 var(--cm-text-lg) / 1.3 var(--cm-font) !important;
-  letter-spacing: 0 !important;
-  text-transform: none !important;
-  min-width: 0;
+.workbench #sidebar-recipe-preview .rp-more {
+  grid-area: more;
+  width: 36px;
+  height: 36px;
+  color: var(--cm-text-secondary);
 }
-.rp-format {
-  grid-area: format;
-  justify-self: end;
-  min-height: 36px;
-  padding: 4px 8px;
-  font-size: var(--cm-text-md);
+.rp-tick {
+  width: 16px;
+  flex: none;
 }
 .workbench #sidebar-recipe-preview .rp-text,
 .workbench #sidebar-recipe-preview .rp-empty {
@@ -1970,17 +1962,6 @@ body.workbench {
 }
 .workbench #sidebar-recipe-preview.is-expanded .rp-expand svg {
   transform: rotate(180deg);
-}
-.workbench #sidebar-recipe-preview .rp-open {
-  grid-area: open;
-  display: inline-flex;
-  justify-self: end;
-  min-height: 32px;
-  padding: 4px 2px !important;
-  border: 0 !important;
-  background: none !important;
-  color: var(--cm-link) !important;
-  font: 500 var(--cm-text-sm) var(--cm-font) !important;
 }
 .workbench #sidebar-recipe-preview [data-proxy='btn-undo'] {
   grid-area: undo;
@@ -2176,38 +2157,37 @@ body.workbench {
     min-width: 44px;
     min-height: 44px;
   }
-  .workbench .sb-menu [role='menuitem'] {
+  .workbench .sb-menu [role^='menuitem'] {
     min-height: 44px;
   }
   .workbench #sidebar-recipe-preview {
     grid-template-columns: minmax(0, 1fr) auto auto auto auto;
     grid-template-areas:
-      'count undo redo copy expand'
+      'count count count count count'
       'text text text text text'
-      'format format open open open';
+      'copy undo redo more expand';
     gap: 4px 2px;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
     box-shadow: var(--cm-shadow-2);
   }
-  .workbench #sidebar-recipe-preview .rp-label,
-  .workbench #sidebar-recipe-preview .rp-count-unit,
-  .workbench #sidebar-recipe-preview .rp-copy-label {
+  .workbench #sidebar-recipe-preview .rp-count-unit {
     display: none;
   }
+  /* Copy recipe keeps its words, at the thumb next to Undo and Redo. */
   .workbench #sidebar-recipe-preview .rp-copy {
-    min-width: 44px;
-    padding: 8px;
-    background: none;
-    color: var(--cm-text-secondary);
+    min-height: 44px;
+    margin-right: 6px;
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: var(--cm-text-md);
+    white-space: nowrap;
   }
   .workbench #sidebar-recipe-preview .rp-expand {
     width: 44px;
     height: 44px;
   }
   .workbench #sidebar-recipe-preview:not(.is-expanded) .rp-text,
-  .workbench #sidebar-recipe-preview:not(.is-expanded) .rp-empty,
-  .workbench #sidebar-recipe-preview:not(.is-expanded) .rp-open,
-  .workbench #sidebar-recipe-preview:not(.is-expanded) .rp-format {
+  .workbench #sidebar-recipe-preview:not(.is-expanded) .rp-empty {
     display: none !important;
   }
   .workbench #sidebar-recipe-preview.is-expanded .rp-text {
@@ -2216,12 +2196,9 @@ body.workbench {
     max-height: 40vh;
     overflow: auto;
   }
-  .workbench #sidebar-recipe-preview .rp-format {
-    justify-self: start;
-    min-height: 44px;
-  }
-  .workbench #sidebar-recipe-preview .rp-open {
-    min-height: 44px;
+  .workbench #sidebar-recipe-preview .rp-more {
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -2251,9 +2228,6 @@ body.workbench {
 }
 #toast {
   max-width: min(560px, calc(100vw - 32px));
-}
-#toast.toast-success {
-  background: var(--cm-toast-success);
 }
 /* Only the action is a target: the toast never blocks the rows under it. */
 .toast-action {
@@ -2979,12 +2953,6 @@ html.cm-lightbox-open body {
   min-height: 61px;
   box-sizing: border-box;
 }
-@media (prefers-reduced-motion: reduce) {
-  .detail-stack-signature::details-content,
-  .detail-stack-signature > summary svg {
-    transition: none !important;
-  }
-}
 /* Your recipe's header stays one row at the column's 360px default: the
    title gives way before its controls. */
 .workbench .recipe-panel-head {
@@ -2996,4 +2964,190 @@ html.cm-lightbox-open body {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ── One message, with Undo ── A change answers with one snackbar (Material):
+   the inverse surface whatever the change (a success is not green; an error
+   keeps its colour), at the bottom left on a wide screen, clear of the editor
+   and Your recipe. Motion: src/index.template.html, .toast. */
+@media (min-width: 900px) {
+  .workbench .toast {
+    left: 24px;
+    transform: scale(0.8);
+  }
+  .workbench .toast.show {
+    transform: none;
+  }
+}
+
+/* ── Acting on rows and genres ── Duplicate and Remove sit on each row, make
+   primary (a star, filled on the primary genre) and Remove on each genre;
+   the … menus keep the rest. Select mode ticks rows, or a whole genre from
+   its name, and its bar acts on them at once (one Undo). */
+.sb-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--cm-text-secondary);
+  cursor: pointer;
+}
+.sb-icon:hover {
+  background: var(--cm-neutral-fill);
+}
+.sb-make-primary[aria-pressed='true'] {
+  color: var(--cm-accent);
+  cursor: default;
+}
+.sb-make-primary[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.sb-check,
+.recipe-add-row[hidden] {
+  display: none;
+}
+.recipe-selecting .sb-check {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--cm-text-secondary);
+  border-radius: 4px;
+  color: transparent;
+}
+[aria-pressed='true'] > .sb-check {
+  border-color: var(--cm-accent);
+  background: var(--cm-accent);
+  color: var(--cm-on-accent);
+}
+#recipe-bulk {
+  flex-wrap: wrap;
+}
+#recipe-bulk-n {
+  flex-basis: 100%;
+  color: var(--cm-text-secondary);
+  font: 500 var(--cm-text-sm) var(--cm-font);
+}
+
+/* ── Your recipe on a phone ── (src/workbench.js, uiRecipeBarSetup) The page
+   is a column: the header, the page, and the recipe bar along the bottom.
+   Scrolling down tucks the header and the bar away (their margins give their
+   room to the page); scrolling up brings them back: Material's
+   HideViewOnScrollBehavior, out over 400ms and in over 500ms, emphasized. */
+.ui-recipe-bar {
+  display: none;
+}
+@media (max-width: 899px) {
+  .workbench {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  .workbench .ui-header,
+  .ui-recipe-bar {
+    flex: none;
+    transition: margin 500ms cubic-bezier(0.3, 0, 0, 1);
+  }
+  .workspace,
+  .editor-open .workspace {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto !important;
+  }
+  .ui-recipe-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--cm-border);
+    background: var(--cm-surface);
+  }
+  .ui-recipe-bar [data-ui='session'] {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    min-height: 48px;
+    color: var(--cm-text);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ui-recipe-bar .cm-btn-primary {
+    background: var(--cm-accent);
+    color: var(--cm-on-accent);
+  }
+  .ui-recipe-bar-n {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--cm-text-muted);
+    font-weight: 400;
+  }
+  .ui-scrolled .ui-header {
+    margin-top: -108px;
+  }
+  .ui-scrolled .ui-recipe-bar {
+    margin-bottom: -80px;
+  }
+  .ui-scrolled .ui-header,
+  .ui-scrolled .ui-recipe-bar {
+    transition-duration: 400ms;
+  }
+  /* The open sheet has its own footer, and Lyrics has its own bottom bar
+     (with Recipe on it): one bar at the bottom edge, never two. */
+  .session-open .ui-recipe-bar,
+  body[data-view='lyrics'] .ui-recipe-bar {
+    display: none;
+  }
+  /* Genre's layout switch goes with the header; the A–Z bar stays. */
+  .ui-scrolled #genre-maintabs .gp-layout {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .ui-recipe-bar [data-ui='session'] svg,
+  .workbench #sidebar-recipe-preview .rp-copy svg {
+    display: none;
+  }
+}
+/* A landscape phone has width to spare and little height: the header is one
+   row (the brand, the pages, the tools) and Your recipe's bar is slimmer. */
+@media (max-width: 899px) and (max-height: 500px) {
+  .workbench .ui-header {
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: 56px;
+  }
+  .workbench .ui-header nav {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ui-scrolled .ui-header {
+    margin-top: -56px;
+  }
+  .ui-recipe-bar {
+    min-height: 52px;
+    padding-block: 2px;
+  }
+  .ui-recipe-bar [data-ui='session'] {
+    min-height: 44px;
+  }
+  .workbench.session-open:has(#workspace-sidebar #detail-view) .workspace #workspace-sidebar {
+    height: calc(100dvh - 56px) !important;
+  }
+  #assistant-slot {
+    top: 56px;
+  }
+}
+@media (max-width: 799px) and (max-height: 500px) {
+  .workbench .ui-brand-name {
+    display: none;
+  }
 }

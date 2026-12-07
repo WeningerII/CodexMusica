@@ -22,6 +22,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   childRow,
   instrumentChildren,
+  hasLyricRssOverlap,
+  queuePressureDue,
   memoryPublisher,
   draftJsonBytes,
 } from './lyrics_capacity_queue.mjs';
@@ -77,6 +79,40 @@ check('a pid that cannot exist samples as UNKNOWN, never as an empty inventory',
   assert.equal(instrumentChildren(0), null);
   assert.equal(instrumentChildren(-1), null);
   assert.equal(instrumentChildren(2 ** 53), null);
+});
+
+check('a live lyric child gets a full-queue probe before the regular interval', () => {
+  const pending = { finishedAt: 100, overlapSeen: false };
+  const observed = { ...pending, overlapSeen: true };
+  const lyric = { kind: 'cli-song', rss: 1024 };
+  const incidental = { kind: 'other', rss: 1024 };
+  const unreadable = { kind: null, rss: null };
+  assert.equal(
+    queuePressureDue(undefined, 100, () => assert.fail('read before first probe')),
+    true
+  );
+  assert.equal(
+    queuePressureDue(pending, 350, () => [incidental]),
+    false
+  );
+  assert.equal(
+    queuePressureDue(pending, 350, () => null),
+    false
+  );
+  assert.equal(
+    queuePressureDue(pending, 350, () => [lyric, unreadable]),
+    true
+  );
+  assert.equal(hasLyricRssOverlap([lyric, { ...lyric, kind: 'cli-finish' }]), false);
+  assert.equal(hasLyricRssOverlap([{ ...lyric, rss: 0 }]), false);
+  assert.equal(
+    queuePressureDue(observed, 350, () => assert.fail('read after proof')),
+    false
+  );
+  assert.equal(
+    queuePressureDue(observed, 20100, () => assert.fail('read on regular probe')),
+    true
+  );
 });
 
 // One zombie child and one live child, under a parent that reaps neither.

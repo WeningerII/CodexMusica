@@ -85,7 +85,7 @@ Two entries in this section no longer live in the app bar: `app-bar-traditions` 
 name: app-bar-traditions
 kind: widget
 selector: '#btn-traditions'
-surface: Your recipe — "Add another genre" below the genres (in the phone Recipe sheet's toolbar, "Add genre"); the node keeps its id wherever uiPlaceRecipeParts puts it
+surface: Your recipe — "Add genre" (named Add another genre) in the bar below the genres (on a phone, in the Recipe sheet's toolbar); the node keeps its id wherever uiPlaceRecipeParts puts it
 implementation: DOMContentLoaded click handler opens modal-trad via renderTradPicker
 status: reachable
 precondition: empty
@@ -119,7 +119,7 @@ precondition: empty
 name: app-bar-add-instrument
 kind: widget
 selector: '#btn-add'
-surface: Your recipe — "Add independent instrument" below the genres (in the phone Recipe sheet's toolbar, "Add instrument")
+surface: Your recipe — "Add instrument" (named Add an independent instrument) beside Add genre below the genres (on a phone, in the Recipe sheet's toolbar)
 implementation: click handler calls openModal('modal-add'), which uiOpenSurface turns into the Instrument page
 status: reachable
 precondition: empty
@@ -316,7 +316,7 @@ precondition: 1+ cards
 name: sidebar-recipe-open-full
 kind: widget
 selector: '#sb-open-full-stack'
-surface: Your recipe — "Open full recipe →" under the preview
+surface: Your recipe — Open full recipe in the preview's … menu
 implementation: opens modal-recipe-stack
 status: reachable
 precondition: 1+ cards
@@ -563,9 +563,10 @@ notes: Surfaces only after a commitPrefaceChange call that produces non-empty sh
 ```yaml
 name: stack-format-prose
 kind: data-action
-selector: '#detail-view [data-fmt="prose"]'
-surface: stack tab — Prose format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'prose'
+selector: '#rp-menu [data-rp-format="prose"]'
+surface: Prose format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'prose'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -573,9 +574,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-tags
 kind: data-action
-selector: '#detail-view [data-fmt="tags"]'
-surface: stack tab — Tags format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'tags'
+selector: '#rp-menu [data-rp-format="tags"]'
+surface: Tags format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'tags'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -583,9 +585,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-rich
 kind: data-action
-selector: '#detail-view [data-fmt="rich"]'
-surface: stack tab — Rich format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'rich'
+selector: '#rp-menu [data-rp-format="rich"]'
+surface: Rich format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'rich'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -593,9 +596,10 @@ precondition: stack panel open
 ```yaml
 name: stack-format-compact
 kind: data-action
-selector: '#detail-view [data-fmt="compact"]'
-surface: stack tab — Compact format toggle
-implementation: handleCardClick sets card.stackPanel.format = 'compact'
+selector: '#rp-menu [data-rp-format="compact"]'
+surface: Compact format — the Output tab shows this instrument's text in it; chosen in the Recipe preview's … menu
+implementation: renderSidebarRecipePreview sets app.recipeStackFormat = 'compact'; renderStackPanel (src/app.js) follows it
+notes: Output had its own per-instrument format buttons until 2026-12-06; one recipe-wide choice replaced them (the editor, the preview and the full recipe agree).
 status: reachable
 precondition: stack panel open
 ```
@@ -806,7 +810,7 @@ precondition: 'modal open: modal-preface'
 name: modal-recipe-stack
 kind: modal
 selector: '#modal-recipe-stack.open'
-surface: full recipe stack modal — opened from sidebar "Open full recipe →"
+surface: full recipe stack modal — opened from Open full recipe in the Recipe preview's … menu
 implementation: openModal('modal-recipe-stack'); renderRecipeStack populates
 status: reachable
 precondition: 'modal open: modal-recipe-stack'
@@ -899,7 +903,7 @@ notes: Shipped as Phase 2 of UI Capability Inventory Plan. Lost in master-detail
 name: tradition-group-delete
 kind: data-action
 selector: '.sb-tradition-header [data-delete-tradition]'
-surface: Your recipe — genre … menu — Remove genre
+surface: Your recipe — the bin on each genre header — Remove genre
 implementation: click handler awaits confirmDialog; on confirm pushHistory once then rmCards each with skipHistory:true
 status: reachable
 precondition: 1+ cards
@@ -1309,7 +1313,7 @@ precondition: 1+ cards
 name: recipe-row-menu
 kind: widget
 selector: '.sb-card-row [data-menu-toggle]'
-surface: Your recipe — … on each instrument row (Duplicate, Pin to top, Move to genre…, Explore variations, Find similar instruments, Remove)
+surface: Your recipe — … on each instrument row (Pin to top, Move to genre…, Explore variations, Find similar instruments; Duplicate and Remove sit on the row)
 implementation: menu markup in renderSidebarCard (src/app.js); opened, placed, keyboard-driven and closed by uiToggleMenu / uiMenuControls in src/workbench.js
 status: reachable
 precondition: 1+ cards
@@ -1319,8 +1323,8 @@ notes: Escape closes it first and returns focus to the trigger. check_ui_foundat
 ```yaml
 name: recipe-row-duplicate
 kind: data-action
-selector: '.sb-menu [data-card-action="duplicate"]'
-surface: Your recipe — row … menu — Duplicate
+selector: '.sb-card-actions [data-card-action="duplicate"]'
+surface: Your recipe — Duplicate (copy icon) on each instrument row
 implementation: handleAction('duplicate') (src/app.js)
 status: reachable
 precondition: 1+ cards
@@ -1369,8 +1373,8 @@ precondition: 1+ cards
 ```yaml
 name: recipe-row-remove
 kind: data-action
-selector: '.sb-menu [data-card-action="delete"]'
-surface: Your recipe — row … menu — Remove (Undo restores it)
+selector: '.sb-card-actions [data-card-action="delete"]'
+surface: Your recipe — Remove (bin icon) on each instrument row (Undo restores it)
 implementation: handleAction('delete') → rmCard (src/app.js)
 status: reachable
 precondition: 1+ cards
@@ -1380,8 +1384,28 @@ precondition: 1+ cards
 name: recipe-genre-menu
 kind: widget
 selector: '.sb-tradition-header [data-menu-toggle]'
-surface: Your recipe — … on each genre (Make primary genre, Move up, Move down, Remove genre)
+surface: Your recipe — … on each genre (Move up, Move down; make primary and Remove genre sit on the header)
 implementation: menu markup in renderSidebarTraditions (src/app.js); uiToggleMenu in src/workbench.js
+status: reachable
+precondition: 1+ cards
+```
+
+```yaml
+name: recipe-select-mode
+kind: data-action
+selector: '[data-ui="recipe-select"]'
+surface: Your recipe header — Select instruments (on: each row and each genre name ticks; Done or the button again ends it)
+implementation: app._picked (a Set while selecting) in src/workbench.js; renderSidebarCard / the row and header clicks in src/app.js
+status: reachable
+precondition: 1+ cards
+```
+
+```yaml
+name: recipe-select-bulk
+kind: data-action
+selector: '#recipe-bulk [data-ui="recipe-pick"]'
+surface: Your recipe — select mode's bar — Duplicate and Remove the picked instruments ("n selected"), one history entry so one Undo reverses it
+implementation: the recipe-pick action in src/workbench.js (dupCard with skipHistory, or a filter of app.cards, then one pushHistory)
 status: reachable
 precondition: 1+ cards
 ```
@@ -1390,7 +1414,7 @@ precondition: 1+ cards
 name: recipe-genre-make-primary
 kind: data-action
 selector: '.sb-tradition-header [data-make-primary]'
-surface: Your recipe — genre … menu — Make primary genre (disabled on the first genre)
+surface: Your recipe — the star on each genre header — Make primary genre (filled and pressed on the primary genre)
 implementation: dropTraditionOnTradition(id, first genre, above) + pushHistory + renderAll (src/app.js) — one undoable step
 status: reachable
 precondition: 1+ cards
@@ -1450,8 +1474,8 @@ precondition: 1+ cards
 ```yaml
 name: recipe-preview-format
 kind: widget
-selector: '#sb-recipe-format'
-surface: Your recipe — Recipe preview — format (Rich, Tags, Prose, Compact)
+selector: '#sidebar-recipe-preview [data-rp-format]'
+surface: Your recipe — Recipe preview — format (Rich, Tags, Prose, Compact) in the preview's … menu, the current one ticked
 implementation: renderSidebarRecipePreview (src/app.js) sets app.recipeStackFormat, shared with the full-recipe dialog; Copy recipe copies the format shown
 status: reachable
 precondition: 1+ cards
@@ -1968,6 +1992,28 @@ precondition: empty
 ```
 
 ```yaml
+name: phone-recipe-bar
+kind: data-action
+selector: '#ui-recipe-bar [data-ui="recipe-copy"]'
+surface: Phones — Your recipe's bar at the bottom of every page but Lyrics: "Your recipe · N instruments" opens the recipe sheet, Copy recipe copies it; the bar and the header tuck away while the person scrolls down and come back on the way up
+implementation: uiRecipeBarSetup in src/workbench.js; .ui-recipe-bar in src/workbench.css
+status: pending
+precondition: 1+ cards
+notes: Shipped with this change; its ledger row in prototype/manifest.json (and the flip to reachable) lands in a prototype-only follow-up, because a PR that touches prototype/ must leave codex.html unchanged (check_prototype_isolation --base).
+```
+
+```yaml
+name: lyrics-phone-recipe
+kind: data-action
+selector: '#ly-mnav [data-ui="ly-recipe"]'
+surface: Lyrics on a phone — Recipe on Lyrics' own bottom bar (beside Song, Tools, Writer, Review) opens Your recipe's sheet; the page has no second bar at the bottom
+implementation: ly-recipe in src/pages/lyrics.js; uiRecipeOpener in src/workbench.js
+status: pending
+precondition: empty
+notes: Shipped with this change; its ledger row follows in a prototype-only change, as for phone-recipe-bar.
+```
+
+```yaml
 name: genre-browse-disclosure
 kind: widget
 selector: '#genre-browse [data-ui="genre-browse-toggle"]'
@@ -2326,7 +2372,7 @@ precondition: instrument picker open
 name: instrument-categories-disclosure
 kind: data-action
 selector: '[data-ui="ip-cats"]'
-surface: Instrument — "Categories and sound properties" button that discloses the left column when the page is narrow (phone, or an editor open beside it)
+surface: Instrument — Filter on the list's row (Sort, Rows/List), shown when the page is too narrow for the left column (phone, or a preview open beside it); opens the categories and sound properties as a panel over the list; Escape, Filter again or a press outside closes it
 implementation: ip-cats action in src/pages/instrument.js; container query in src/pages/instrument.css
 status: reachable
 precondition: instrument picker open
