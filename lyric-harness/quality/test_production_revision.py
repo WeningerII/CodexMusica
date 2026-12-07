@@ -263,6 +263,72 @@ def _framed(word, tag):
         and journal._vowel(w) not in (None, vowel)))[0]['word']
 
 
+def _slot_word(word):
+    """A word the slot tests can put at a slot or a line end: one syllable,
+    read one way, with a stressed vowel the dictionary gives."""
+    return (word.isalpha() and CL.syllables(word) == 1 and _one_reading(word)
+            and journal._vowel(word) is not None)
+
+
+@functools.lru_cache(maxsize=1)
+def _slot_words():
+    """-> the drawn words the slot tests build their two-word rows from, by
+    role. NO ROW IS TYPED (the owner's rule, 1 Dec 2026): a row is two of
+    these words, the first at the slot the tests swap (`T1`) and the second
+    at the line's end. Chosen by the dictionary alone; each test's own first
+    assertions state what the grader must then say of the rows.
+
+      sown, bone   a drawn rhyming pair: `sown` opens line 2, and `bone` is
+                   the candidate that answers it at line 1's slot.
+      cat          opens line 1 and does not share `sown`'s vowel, so the
+                   slot pair fails before the swap. It has a partner in
+                   consonance (`framed`: its first and final consonants,
+                   another vowel), and `bone` shares neither consonant
+                   with it, so putting `bone` there breaks that consonance.
+      leaf         a candidate on another vowel than `sown`'s: no answer.
+      blue, home   end words on different vowels: the end pair (1, 3) fails
+                   before and after any swap at the slot.
+      shoe, plain  line 2's end word and line 3's first word: bound by no
+                   group.
+      unread       a drawn string no dictionary reads.
+    """
+    sown, bone = CL.draw_word_pairs(1, 'revision/slot/pair', 'rhyme',
+                                    where=_slot_word)[0]
+    pool = [d['word'] for d in CL.draw_words(6 * TRIES, 'revision/slot/words',
+                                             where=_slot_word)]
+    vowel, used = journal._vowel, {sown, bone}
+
+    def take(role, fits=lambda word: True):
+        for word in pool:
+            if word not in used and fits(word):
+                used.add(word)
+                return word
+        raise AssertionError(
+            f'revision/slot: none of the {len(pool)} drawn words can be '
+            f'{role} ({SAID})')
+
+    def opens(word):
+        if (vowel(word) == vowel(sown) or not CL.final_coda(word)
+                or CL.initial_onset(word) == CL.initial_onset(bone)
+                or CL.final_coda(word) == CL.final_coda(bone)):
+            return False
+        try:
+            return bool(_framed(word, 'revision/frame'))
+        except CL.PoolTooSmall:
+            return False
+
+    cat = take('the word that opens line 1', opens)
+    leaf = take('the candidate that answers nothing',
+                lambda word: vowel(word) != vowel(sown))
+    blue = take("line 1's end word")
+    home = take("line 3's end word", lambda word: vowel(word) != vowel(blue))
+    return SimpleNamespace(
+        sown=sown, bone=bone, cat=cat, leaf=leaf, blue=blue, home=home,
+        shoe=take("line 2's end word"), plain=take("line 3's first word"),
+        framed=_framed(cat, 'revision/frame'),
+        unread=CL.nonword('revision/slot/unread'))
+
+
 HOOK, HOOKED = _hooked(journal._first_under(
     'revision/hook', CL.lines(2 * TRIES, 'revision/hook', where=_hook_absent),
     lambda line: _alone(_hooked(line)[1])))
@@ -436,19 +502,39 @@ def _two_rimes(word):
 
 
 @functools.lru_cache(maxsize=1)
+def _settled_end_words():
+    """-> {end rime: {end word, ...}} over every line of the collection that
+    `_settled` keeps: which words a rhyme partner could end on, read once.
+    A drawn sample of lines misses most rimes (two seeds found no partner
+    for any of 48 drawn candidates in a sample of 480 lines when the
+    collection held one for several), so the question "does any line rhyme
+    with this reading" is asked of the whole collection."""
+    out = {}
+    for _name, lines in CL.collection():
+        for line in lines:
+            if _settled(line):
+                out.setdefault(CL.end_key(line, 'rhyme'), set()).add(
+                    CL.words_of(line)[-1])
+    out.pop(None, None)
+    return out
+
+
+@functools.lru_cache(maxsize=1)
 def _one_working_reading():
     """-> (a line that ends on a word read two ways, a line whose end word
     rhymes with the SECOND of those readings and not the first), by the
     dictionary: the pair the any-reading test grades. A grader that took
     only an end word's first reading finds no rhyme in it. (The typed pair
-    could not show that: its first line ended on `wind`, whose FIRST
-    dictionary reading is the one that rhymed with the second line.) The
-    second line's end word reads one way (`_settled`). Chosen by the
-    lexicon's entries; the grader is not asked."""
-    by_rime = {}
-    for line in CL.lines(40 * TRIES, 'revision/one-reading/partner',
-                         where=_settled):
-        by_rime.setdefault(CL.end_key(line, 'rhyme'), line)
+    this replaced could not show that: it rhymed on its first line's end
+    word's FIRST dictionary reading.) The second line's end word reads one
+    way (`_settled`). Chosen by the lexicon's entries; the grader is not
+    asked.
+
+    The first line is the first of its draw whose second reading has a
+    partner ANYWHERE in the collection (`_settled_end_words`), and the
+    partner is then drawn by seed from the lines that rhyme with that
+    reading. Each candidate passed over is printed."""
+    partners = _settled_end_words()
     candidates = CL.lines(
         4 * TRIES, 'revision/one-reading', where=lambda line: (
             _plain_two_words(line) and not _marked_end(line)
@@ -456,13 +542,21 @@ def _one_working_reading():
     for n, line in enumerate(candidates):
         word = CL.words_of(line)[-1]
         first, second = _two_rimes(word)
-        if second in by_rime and CL.words_of(by_rime[second])[-1] != word:
-            return line, by_rime[second]
-        _passed('revision/one-reading', n, 'no drawn line rhymes with its '
-                'end word\'s second reading')
+        if partners.get(second, set()) - {word}:
+            # A partner draw names the word it must answer, so the floor on
+            # files does not bind it (one line is enough).
+            return line, CL.lines(
+                1, 'revision/one-reading/partner', min_files=1,
+                where=lambda other: (
+                    _settled(other)
+                    and CL.end_key(other, 'rhyme') == second
+                    and CL.words_of(other)[-1] != word))[0]
+        _passed('revision/one-reading', n, 'no line of the collection '
+                'rhymes with its end word\'s second reading alone')
     raise AssertionError(
         f'revision/one-reading: none of the {len(candidates)} drawn lines '
-        f'has a partner for one reading alone ({SAID})')
+        f'has a partner anywhere in the collection for one reading alone '
+        f'({SAID})')
 
 
 class ProductionRevisionTests(unittest.TestCase):
@@ -1165,39 +1259,42 @@ class ProductionRevisionTests(unittest.TestCase):
 
     def test_per_slot_offer_preserves_existing_other_slot_failures(self):
         r = self.reviser
-        lines = ['cat blue', 'sown shoe', 'plain home']
+        # Rows of two drawn words (`_slot_words`): the first word is the slot
+        # the mandate binds, the second the line's end word.
+        w = _slot_words()
+        lines = [f'{w.cat} {w.blue}', f'{w.sown} {w.shoe}', f'{w.plain} {w.home}']
         m = mandate([['1.T1', '2.T1'], [1, 3]], n_lines=3, default_relation='class:RHYME')
         before = r.grade(lines, m)
-        after = r.grade(['bone blue', *lines[1:]], m)
-        self.assertEqual({v['group'] for v in before['violations']}, {0, 1})
-        self.assertEqual({v['group'] for v in after['violations']}, {1})
+        after = r.grade([f'{w.bone} {w.blue}', *lines[1:]], m)
+        self.assertEqual({v['group'] for v in before['violations']}, {0, 1}, SAID)
+        self.assertEqual({v['group'] for v in after['violations']}, {1}, SAID)
         self.assertFalse(before['refusals'] or after['refusals'])
-        self.assertEqual(r.declared_offer(['bone', 'leaf'], lines, m, 1, m.slot_of(0, 1), [0]),
-                         (['bone'], ['leaf']))
+        self.assertEqual(r.declared_offer([w.bone, w.leaf], lines, m, 1, m.slot_of(0, 1), [0]),
+                         ([w.bone], [w.leaf]))
 
         # The scalar/mosaic comparator still rechecks collateral obligations:
         # a previously satisfied different demand may not become a violation.
-        lines = ['cat blue', 'sown shoe', f"{_framed('cat', 'revision/frame')} home"]
+        lines = [f'{w.cat} {w.blue}', f'{w.sown} {w.shoe}', f'{w.framed} {w.home}']
         m = mandate([['1.T1', '2.T1'], ['1.T1', '3.T1']], n_lines=3,
                     relations={'A': 'class:RHYME', 'B': 'class:CONSONANCE'})
         before = r.grade(lines, m)
-        after = r.grade(['bone blue', *lines[1:]], m)
-        self.assertEqual({v['group'] for v in before['violations']}, {0})
-        self.assertEqual({v['group'] for v in after['violations']}, {1})
-        self.assertEqual(r.declared_offer(['bone'], lines, m, 1, m.slot_of(0, 1), [0]),
-                         ([], ['bone']))
+        after = r.grade([f'{w.bone} {w.blue}', *lines[1:]], m)
+        self.assertEqual({v['group'] for v in before['violations']}, {0}, SAID)
+        self.assertEqual({v['group'] for v in after['violations']}, {1}, SAID)
+        self.assertEqual(r.declared_offer([w.bone], lines, m, 1, m.slot_of(0, 1), [0]),
+                         ([], [w.bone]))
 
-        # Existing uncertainty is retained rather than advertised as a pass.
-        # (An unreadable word since 2026-10-01: wind/find, this case's pair
-        # until then, holds under wind's reading W AY1 N D — standing rule 5.)
-        lines = ['cat qzzxv', 'sown shoe', 'plain find']
+        # Existing uncertainty is retained rather than advertised as a pass:
+        # line 1 ends on a string no dictionary reads, so its end pair with
+        # line 3 is refused before the swap and after it.
+        lines = [f'{w.cat} {w.unread}', f'{w.sown} {w.shoe}', f'{w.plain} {w.home}']
         m = mandate([['1.T1', '2.T1'], [1, 3]], n_lines=3, default_relation='class:RHYME')
         before = r.grade(lines, m)
-        after = r.grade(['bone qzzxv', *lines[1:]], m)
+        after = r.grade([f'{w.bone} {w.unread}', *lines[1:]], m)
         self.assertTrue(before['refusals'])
         self.assertEqual(before['refused_obligations'], after['refused_obligations'])
-        self.assertEqual(r.declared_offer(['bone'], lines, m, 1, m.slot_of(0, 1), [0]),
-                         (['bone'], []))
+        self.assertEqual(r.declared_offer([w.bone], lines, m, 1, m.slot_of(0, 1), [0]),
+                         ([w.bone], []))
 
     def test_requested_pair_grading_matches_full_stream_answers(self):
         from unittest.mock import patch
@@ -1237,23 +1334,24 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_failed_requested_offer_does_not_evaluate_collateral_fan(self):
         from unittest.mock import patch
         r = self.reviser
-        lines = ['cat blue', 'find shoe', 'plain home']
+        # Rows of two drawn words (`_slot_words`). The two candidates are a
+        # drawn word on another vowel than line 2's slot word (a definite
+        # failure) and a drawn string no dictionary reads (uncertainty).
+        w = _slot_words()
+        lines = [f'{w.cat} {w.blue}', f'{w.sown} {w.shoe}', f'{w.plain} {w.home}']
         m = mandate([['1.T1', '2.T1'], [1, 3]], n_lines=3,
                     relations={'A': 'class:RHYME'})
         actual_grade = r.grade
-        # `qzzxv` is a word no dictionary reads; `wind` was this case's
-        # uncertain word until the any-reading rule (2026-10-01) let it
-        # rhyme with `find` as W AY1 N D.
-        measured = [actual_grade([word + ' blue', *lines[1:]], m, _only_groups={0})
-                    for word in ['leaf', 'qzzxv']]
-        self.assertTrue(measured[0]['violations'])
-        self.assertTrue(measured[1]['refused_obligations'])
+        measured = [actual_grade([f'{word} {w.blue}', *lines[1:]], m, _only_groups={0})
+                    for word in [w.leaf, w.unread]]
+        self.assertTrue(measured[0]['violations'], SAID)
+        self.assertTrue(measured[1]['refused_obligations'], SAID)
         # Both definite failure and actual uncertainty stop before the
         # unrelated default group's 77-schema fan is entered.
         with patch.object(r, 'grade', wraps=actual_grade) as graded:
-            self.assertEqual(r.declared_offer(['leaf', 'qzzxv'], lines, m, 1,
+            self.assertEqual(r.declared_offer([w.leaf, w.unread], lines, m, 1,
                                              m.slot_of(0, 1), [0]),
-                             ([], ['leaf', 'qzzxv']))
+                             ([], [w.leaf, w.unread]))
         self.assertEqual(len(graded.call_args_list), 2)
         self.assertTrue(all(call.kwargs['_only_groups'] == {0}
                             for call in graded.call_args_list))
@@ -1261,14 +1359,24 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_requested_first_offer_matches_complete_grade_oracle(self):
         from quality.loop import swap_at_slot
         r = self.reviser
+        # Rows of two drawn words (`_slot_words`). The third case ends
+        # lines 1 and 3 on the drawn pair that rhymes on a second reading
+        # alone (`_one_working_reading`), and the first case offers that
+        # pair's two-reading word as a candidate, beside a repeated
+        # candidate and a string no dictionary reads. The expectation is
+        # the oracle's below, whatever the words are.
+        w = _slot_words()
+        two_ways, its_partner = (_end(line).lower() for line in _one_working_reading())
         cases = [
-            (['cat blue', 'sown shoe', 'plain home'], 'class:RHYME',
-             ['bone', 'leaf', 'wind', 'bone', 'zzunreadablezz']),
-            (['cat blue', 'sown shoe', f"{_framed('cat', 'revision/frame')} home"],
+            ([f'{w.cat} {w.blue}', f'{w.sown} {w.shoe}', f'{w.plain} {w.home}'],
+             'class:RHYME',
+             [w.bone, w.leaf, two_ways, w.bone, w.unread]),
+            ([f'{w.cat} {w.blue}', f'{w.sown} {w.shoe}', f'{w.framed} {w.home}'],
              'class:CONSONANCE',
-             ['leaf', 'bone', 'cat']),
-            (['cat wind', 'sown shoe', 'plain find'], 'class:RHYME',
-             ['leaf', 'bone', 'cat']),
+             [w.leaf, w.bone, w.cat]),
+            ([f'{w.cat} {two_ways}', f'{w.sown} {w.shoe}', f'{w.plain} {its_partner}'],
+             'class:RHYME',
+             [w.leaf, w.bone, w.cat]),
         ]
         def failures(grade):
             return {(min(v['lines']), max(v['lines']), v['group'])
@@ -1570,7 +1678,7 @@ class ProductionRevisionTests(unittest.TestCase):
         # with the SECOND of those readings and not the first, so the pair
         # is judged and holds on a reading that is not the dictionary's
         # first. Both lines are drawn (`_one_working_reading`). The typed
-        # pair ended on `wind` and `find`, which rhyme on `wind`'s first
+        # pair this replaced rhymed on its first line's end word's FIRST
         # reading, so it held for a grader that read first readings alone.
         # (Was test_unresolved_pronunciation_cannot_certify_scalar_rhyme:
         # refused 1, the readings disagreeing.)

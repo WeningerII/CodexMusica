@@ -5,7 +5,7 @@ WHAT THIS FILE IS FOR
 
 `quality/g2p.py` replaces refusals with answers, which is the most dangerous
 kind of change this repo can make: a refusal is visible and a wrong answer is
-not. So the tests here are not "does it read `viewest`". They are:
+not. So the tests here are not "does it read this one word". They are:
 
   1. the tripwire — the fallback OFF reproduces the battery exactly;
   2. the three counts, kept as three (doctrine 79);
@@ -30,6 +30,7 @@ Run: python3 quality/test_g2p.py
 """
 import os
 import json
+import random
 import re
 import sys
 
@@ -40,6 +41,7 @@ import lyric_harness as lh                                       # noqa: E402
 import quality.g2p as G                                          # noqa: E402
 from quality.phonology import get                                # noqa: E402
 from quality.phonology.eng import English, FALLBACK_MODES        # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 
 FAILURES = []
 LEX = lh.Lexicon()
@@ -74,19 +76,212 @@ def fb(mode="high", **kw):
 
 
 # ---------------------------------------------------------------------------
+# THE WORDS THIS FILE PROBES WITH ARE DRAWN, NOT TYPED (the owner's rule,
+# 1 Dec 2026: no typed song text in tests)
+#
+# A probe here is a word or a line that a layer of the fallback must read,
+# refuse or count. Each test names ONE tag; a `Cast` draws the end words of
+# real sung lines under that tag (quality/corpus_lines.py), makes the
+# candidate form the probe needs (an archaic `-eth`, a British `-our`, a
+# dropped final consonant, a plural, a hyphenated compound), and keeps the
+# FIRST candidate the fallback itself accepts: the property under test is
+# what the engine does with such a form, so the engine, not the draw,
+# decides which draw is an example. A refusal is a NONWORD (`CL.nonword`),
+# which no dictionary reads. The two sets kept typed on purpose are `KNOWN`
+# (§5) and the `-le`/`-ly` words of §5b: closed known-answer tables whose
+# every row pairs a spelling with the phones it must read as, and which no
+# source file or draw can supply.
+# ---------------------------------------------------------------------------
+
+def _cited_dialect():
+    """-> (Dorset words, Scots words), READ from the header of
+    data/eng_elision.tsv, which names the dialect forms the fallback refuses
+    on purpose ("Barnes's Dorset (...) and Scots (...)"). Cited at test time
+    so this file holds none of them."""
+    with open(G.ELISION_PATH, encoding="utf-8") as stream:
+        head = " ".join(l.lstrip("#").strip() for l in stream
+                        if l.startswith("#"))
+    out = []
+    for dialect in ("Dorset", "Scots"):
+        m = re.search(dialect + r" \(([^)]*)\)", head)
+        assert m, f"data/eng_elision.tsv no longer names {dialect} forms"
+        out.append([w.strip() for w in m.group(1).split(",") if w.strip()])
+    return out
+
+
+_HIGH = []
+
+
+def _high():
+    """One high-confidence Fallback, built once for the candidate searches."""
+    if not _HIGH:
+        _HIGH.append(fb())
+    return _HIGH[0]
+
+
+def _tail(phones):
+    """The rhyming part of a reading: its phones, stress marks dropped, from
+    the last primary-stressed vowel (else the last secondary, else the last
+    vowel) to the end. `CL.end_key` on phones instead of on a spelling."""
+    vowels = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    stressed = ([i for i in vowels if phones[i][-1] == "1"]
+                or [i for i in vowels if phones[i][-1] == "2"])
+    at = (stressed or vowels)[-1]
+    return tuple(p.rstrip("012") for p in phones[at:])
+
+
+class Cast:
+    """The probe words of ONE test, drawn under that test's one tag."""
+
+    def __init__(self, tag):
+        self.tag = tag
+        self.used = set()
+        self._nonwords = 0
+
+    def take(self, make, accept, where=None, n=150):
+        """-> the first candidate `make(stem)` that `accept(candidate, stem)`
+        keeps, over end words of sung lines drawn under this tag. Raises
+        with the seed so a failure can be replayed."""
+        def ok(w):
+            return (w.isalpha() and len(w) >= 4 and w in LEX.entries
+                    and (where is None or where(w)))
+        drawn = None
+        while drawn is None:
+            try:
+                drawn = CL.draw_words(n, self.tag, where=ok)
+            except CL.PoolTooSmall:
+                # A narrow filter holds fewer different words than asked
+                # for: ask for fewer. Under 10 words, or under the file
+                # floor, the refusal stands (widen the filter instead).
+                if n <= 10:
+                    raise
+                n //= 2
+        for d in drawn:
+            stem = d["word"]
+            if stem in self.used:
+                continue
+            cand = make(stem)
+            if cand and cand not in self.used and accept(cand, stem):
+                self.used.update((stem, cand))
+                return cand
+        raise AssertionError(f"{self.tag}: none of {n} drawn end words made "
+                             f"an accepted probe (seed {CL.seed()})")
+
+    def plain(self):
+        """A dictionary word, read as it stands."""
+        return self.take(lambda s: s, lambda c, s: True)
+
+    def nonword(self, accept=None):
+        """A string no dictionary reads, that `accept` (when given) keeps."""
+        while True:
+            w = CL.nonword(f"{self.tag}/{self._nonwords}")
+            self._nonwords += 1
+            if w not in self.used and (accept is None or accept(w)):
+                self.used.add(w)
+                return w
+
+    def derived(self):
+        """An archaic `-eth` form of a dictionary word that the morphology
+        layer reads off that word and the default Lexicon refuses."""
+        def accept(c, s):
+            r = _high().read(c)
+            return (c not in LEX.entries and r is not None
+                    and r.layer == "morphology" and r.basis == (s,)
+                    and LEX.transcribe_word(c) == ([], True))
+        return self.take(lambda s: s + "eth", accept)
+
+    def elided(self):
+        """A form of data/eng_elision.tsv (the table's own rows, not typed
+        here) that the elision layer reads and the default Lexicon refuses."""
+        rng = random.Random(f"{CL.seed()}/{self.tag}/elided")
+        forms = sorted(G.load_elisions())
+        rng.shuffle(forms)
+        for form in forms:
+            r = _high().read(form)
+            if (form not in self.used and r is not None
+                    and r.layer == "elision"
+                    and LEX.transcribe_word(form) == ([], True)):
+                self.used.add(form)
+                return form
+        raise AssertionError(f"{self.tag}: no elision-table form is read by "
+                             f"the elision layer (seed {CL.seed()})")
+
+    def british(self):
+        """A British `-our` spelling of a dictionary `-or` word."""
+        def accept(c, s):
+            r = _high().read(c)
+            return (c not in LEX.entries and r is not None
+                    and r.layer == "morphology" and r.basis == (s,)
+                    and LEX.transcribe_word(c) == ([], True))
+        return self.take(lambda s: s[:-2] + "our", accept,
+                         where=lambda w: w.endswith("or"))
+
+    def final_elided(self, silent_gh=False):
+        """-> (form, the phones it must read as): a dictionary word with its
+        last consonant letter (or its silent `gh`) dropped for an
+        apostrophe, the phones taken off the DICTIONARY entry directly."""
+        def accept(c, s):
+            r = _high().read(c)
+            return (c not in LEX.entries and r is not None
+                    and r.layer == "morphology" and r.basis == (s,)
+                    and r.rule.startswith("final elision")
+                    and LEX.transcribe_word(c) == ([], True))
+        if silent_gh:
+            c = self.take(lambda s: s[:-2] + "'", accept,
+                          where=lambda w: w.endswith("gh"))
+            stem = _high().read(c).basis[0]
+            return c, list(LEX.entries[stem][0])
+        c = self.take(lambda s: s[:-1] + "'", accept,
+                      where=lambda w: not w.endswith("gh"))
+        stem = _high().read(c).basis[0]
+        return c, list(LEX.entries[stem][0][:-1])
+
+    def reduction(self, kind, rederived_by=None):
+        """A form `Lexicon.transcribe_word` has always read by its own
+        reduction, without the fallback: "plural" (stem + s), "elided_d"
+        (stem + 'd), "g_dropped" (-ing as -in'). With `rederived_by` (a
+        `Lexicon(fallback=...)`) the form must also be one the fallback's
+        morphology layer re-derives, which is what an overcounting
+        instrument charges to the fallback."""
+        make, where = {
+            "plural": (lambda s: s + "s", None),
+            "elided_d": (lambda s: s + "'d",
+                         lambda w: w + "ed" in LEX.entries),
+            "g_dropped": (lambda s: s[:-1] + "'",
+                          lambda w: w.endswith("ing")),
+        }[kind]
+
+        def accept(c, s):
+            if c in LEX.entries or LEX.transcribe_word(c)[1]:
+                return False
+            return (rederived_by is None
+                    or rederived_by.g2p_fallback.read(c) is not None)
+        return self.take(make, accept, where=where, n=300)
+
+    def compound(self):
+        """Two dictionary words joined by a hyphen, that the dictionary
+        itself has no entry for (the pieces are read, the whole is not)."""
+        a, b = self.plain(), self.plain()
+        return f"{a}-{b}"
+
+
+# ---------------------------------------------------------------------------
 # 1. THE TRIPWIRE
 # ---------------------------------------------------------------------------
 
 def test_default_is_off():
     print("\n1. the fallback is OFF everywhere it was not asked for")
     e = get("eng")
+    word = Cast("test_g2p/test_default_is_off").derived()
     check("the REGISTERED eng has no fallback", e.fallback is None,
           "quality.phonology.get('eng') is what every existing caller holds; "
           "if this flips, every recorded number in the repo silently moves")
-    check("and it still refuses `viewest`", e.syllabify("viewest") == [],
-          "the same refusal test_relations.py pins as known gap 1's canary")
+    check("and it still refuses an archaic form derived from a dictionary word",
+          e.syllabify(word) == [],
+          f"seed {CL.seed()}; the same refusal test_relations.py pins as "
+          f"known gap 1's canary")
     check("`layer_of` says None rather than raising",
-          e.layer_of("viewest") is None,
+          e.layer_of(word) is None,
           "doctrine 28: 'cannot read' is a value in the same range as the "
           "layers, not an exception a caller can forget to catch")
     check("an undeclared mode is refused, not coerced",
@@ -129,7 +324,13 @@ def _production_oracle():
 def test_every_reading_carries_its_layer():
     print("\n3. no pronunciation exists here without its provenance")
     f = fb("low")
-    words = ["love", "viewest", "o'er", "hypotenuse", "carcanet", "to-day"]
+    cast = Cast("test_g2p/test_every_reading_carries_its_layer")
+    derived = cast.derived()
+    # An unreadable coinage that the LETTER layer does answer, so the letter
+    # layer's provenance (no basis) is looked at rather than a refusal.
+    words = [cast.plain(), derived, cast.elided(),
+             cast.nonword(lambda w: f.read(w) is not None),
+             cast.nonword(), cast.compound()]
     got = [(w, f.read(w)) for w in words]
     check("every non-refusal has a declared layer",
           all(r is None or r.layer in G.LAYERS for _, r in got),
@@ -148,8 +349,9 @@ def test_every_reading_carries_its_layer():
     check("`dictionary_derived` is not the same predicate as "
           "`layer == 'dictionary'`",
           (lambda r: r is not None and r.dictionary_derived
-           and r.layer != "dictionary")(fb().read("viewest")),
-          "viewest is derived from a dictionary entry without being one")
+           and r.layer != "dictionary")(fb().read(derived)),
+          f"seed {CL.seed()}: a form derived from a dictionary entry without "
+          f"being one")
     check("a Reading cannot be built without a layer",
           _type_error(lambda: G.Reading(("AH0",))),
           "`layer` has no default, so there is no way to hold a reading and "
@@ -167,9 +369,13 @@ def _type_error(fn):
 def test_refusal_survives():
     print("\n4. a word no declared layer reads still REFUSES")
     f = fb()
-    for w in ("zzzqx", "hypotenuse", "carcanet", "zide", "hwome", "awa"):
-        check(f"{w} refuses", f.read(w) is None)
-    check("and refusing is not an exception", fb().read("zzzqx") is None,
+    cast = Cast("test_g2p/test_refusal_survives")
+    coinages = [cast.nonword() for _ in range(3)]
+    dorset, scots = _cited_dialect()
+    for i, w in enumerate(coinages + dorset[:2] + scots[:1]):
+        check(f"refusal word {i + 1} refuses", f.read(w) is None,
+              f"seed {CL.seed()}")
+    check("and refusing is not an exception", fb().read(coinages[0]) is None,
           "None is the answer; a caller records it as a refusal (doctrine 79)")
 
 
@@ -224,12 +430,20 @@ def test_known_answers():
           "`-st` after a sibilant takes the epenthetic vowel and after a vowel "
           "does not; a constant `S T` gave `Y UW1 S S T`, which is not a "
           "possible English word")
+    # Dictionary words that a suffix rule COULD also read (their stem is a
+    # headword too), drawn: the suffix rule answers each one when asked, and
+    # `read` must still return the dictionary's entry, not the rule's.
+    cast = Cast("test_g2p/test_known_answers")
+    wins = [cast.take(lambda s, k=k: s + k,
+                      lambda c, s: (c in LEX.entries
+                                    and f._suffix(c) is not None))
+            for k in ("s", "ing")]
     check("the DICTIONARY wins over any rule",
-          f.read("loves").layer == "dictionary"
-          and f.read("writing").layer == "dictionary",
-          "`writing` decomposes as `writ`+`-ing` and CMUdict lists `writ`; "
-          "the morphology layer must never be reached for a word the "
-          "dictionary already has")
+          all(f.read(w).layer == "dictionary" for w in wins),
+          f"seed {CL.seed()}: a dictionary word whose stem is also a "
+          f"headword is read by the suffix rule when asked directly; "
+          f"the morphology layer must never be reached for a word the "
+          f"dictionary already has")
 
 
 def test_a_stem_in_le_folds_into_ly():
@@ -313,21 +527,36 @@ def test_elision_rows_all_apply():
           "; ".join(bad) or f"{len(rows)} rows, no hand-written phones in any "
           f"of them")
     import tempfile
+    cast = Cast("test_g2p/test_elision_rows_all_apply")
+    form = cast.elided()
+    absent = cast.nonword()
     with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as t:
-        t.write("o'er\tover\tzzzqx-not-a-headword\t=\tbogus basis\n")
+        t.write(f"{form}\tfull\t{absent}-not-a-headword\t=\tbogus basis\n")
         p = t.name
     try:
-        r = G.Fallback(Raw(), elision_path=p).read("o'er")
+        r = G.Fallback(Raw(), elision_path=p).read(form)
         check("a row whose BASIS is missing does not fabricate a reading",
               r is None or r.layer != "elision",
               "the table carries no phones, so a bad row can only refuse")
     finally:
         os.unlink(p)
     # The layer ORDER is load-bearing, and this is the case that proves it.
-    without = G.Fallback(Raw(), elision_path=os.devnull).read("o'er")
+    # Over every row of the table: with it, the elision layer reads the form;
+    # with the table removed some form is still read, by the productive
+    # morphology rule, and read DIFFERENTLY. That form is the proof.
+    bare = G.Fallback(Raw(), elision_path=os.devnull)
+    withtab = {form: fb().read(form) for form in rows}
+    without = {form: bare.read(form) for form in rows}
+    disputed = sorted(form for form in rows
+                      if without[form] is not None
+                      and without[form].phones != withtab[form].phones)
     check("THE LAYER ORDER IS LOAD-BEARING: elision must precede morphology",
-          (fb().read("o'er").phones == ("AO1", "R")
-           and without is not None and without.phones == ("OW1", "ER0")),
+          (all(r is not None and r.layer in ("elision", "dictionary")
+               for r in withtab.values()) and bool(disputed)
+           and all(withtab[form].layer == "elision" for form in disputed)),
+          f"{len(disputed)} of {len(rows)} table forms are read twice, "
+          f"once by the table and once, differently, by morphology: "
+          f"{disputed}. "
           "CMUdict lists `o'` (OW1), so with the elision table removed the "
           "morphology layer parses `o'er` as `o'` + `-er` and returns a "
           "TWO-syllable OW1 ER0. Both readings are dictionary-derived and "
@@ -339,9 +568,8 @@ def test_elision_rows_all_apply():
 def test_dialect_is_refused_on_purpose():
     print("\n7. dialect is REFUSED, and that is the declared answer")
     f = fb("low")
-    dor = ["zide", "zight", "hwome", "vall", "vloor", "veet", "stwone",
-           "mwore", "zun", "zong"]
-    sco = ["awa", "weel", "hame", "gane", "thegither", "sair"]
+    # The dialect forms the elision table's own header names as refused.
+    dor, sco = _cited_dialect()
     hi = fb()
     check("no HIGH-confidence layer reads Dorset",
           all(hi.read(w) is None for w in dor),
@@ -766,30 +994,70 @@ def test_letter_layer_costs_more_than_it_buys():
 # 11. THE CANARY — and it is still a refusal
 # ---------------------------------------------------------------------------
 
-def test_the_canary_is_still_refused_and_that_is_correct():
-    print("\n11. known gap 1's canary: score \"lot o' news\" -- \"hypotenuse\"")
-    f = fb()
-    check("the HIGH layers refuse `hypotenuse`", f.read("hypotenuse") is None,
-          "it is not derived from anything CMUdict has, so nothing here is "
-          "entitled to a pronunciation for it. THE CANARY IS NOT FIXED BY "
-          "THIS MODULE, and the gap entry has to say so")
-    lo = fb("low").read("hypotenuse")
-    check("the LETTER layer answers it", lo is not None,
-          " ".join(lo.phones) if lo else "-")
-    # Score the pair with the letter reading, and with the attested one.
-    decl = lh.Declaration()
+def _canary_candidates(tag, want=12):
+    """-> up to `want` held-out cases for the canary, each drawn, never typed:
+    two sung lines that rhyme by the pronouncing dictionary
+    (`CL.draw_pairs`), whose second line ends on a word W that is made
+    UNKNOWN to the fallback by taking its entry out of the dictionary it
+    sees. A case is kept when, W's entry gone, the HIGH layers refuse W and
+    the LETTER layer answers it with a reading whose rhyming part is not
+    W's attested one: the situation known gap 1's canary stands for, a
+    refusal that a letter guess would turn into a wrong answer. The
+    engine's own fallback, not the draw, decides which words are such
+    cases. -> [(line, line, word, attested phones, guessed phones)]."""
+    where = CL.filter_from(words="3-8", letters=True, is_readable=True)
+    hidden = dict(LEX.cmu_raw_entries)
 
-    def best(phones):
+    class Shim:
+        entries = hidden
+
+        def transcribe_word(self, w):
+            e = hidden.get(w)
+            return (list(e[0]), False) if e else ([], True)
+
+    high = G.Fallback(Shim(), min_confidence="high")
+    low = G.Fallback(Shim(), min_confidence="low")
+    out = []
+    for a, b in CL.draw_pairs(80, tag, "rhyme", where=where):
+        w = CL.words_of(b)[-1]
+        gold = list(LEX.entries[w][0])
+        saved = hidden.pop(w, None)
+        try:
+            if saved is None or high.read(w) is not None:
+                continue
+            guess = low.read(w)
+        finally:
+            if saved is not None:
+                hidden[w] = saved
+        if guess is None or _tail(list(guess.phones)) == _tail(gold):
+            continue
+        out.append((a, b, w, gold, list(guess.phones)))
+        if len(out) == want:
+            break
+    return out
+
+
+def test_the_canary_is_still_refused_and_that_is_correct():
+    print("\n11. known gap 1's canary: an end word the dictionary lacks, "
+          "scored against its rhyme partner")
+    decl = lh.Declaration()
+    cases = _canary_candidates("test_g2p/test_the_canary", want=16)
+    seed_note = f"seed {CL.seed()}"
+    check("the draw yields held-out end words that the HIGH layers refuse "
+          "and the LETTER layer answers with a different rhyming part",
+          len(cases) >= 10, f"{len(cases)} cases; {seed_note}")
+
+    def best(a, b, w, phones):
         entries = dict(LEX.entries)
-        entries["hypotenuse"] = [phones]
+        entries[w] = [phones]
         saved = LEX.entries
         LEX.entries = entries
         try:
-            a, _, _ = lh.line_anchors(LEX, "lot o' news")
-            b, _, _ = lh.line_anchors(LEX, "hypotenuse")
+            xs, _, _ = lh.line_anchors(LEX, a)
+            ys, _, _ = lh.line_anchors(LEX, b)
             out = {"total": 0.0, "relations": frozenset({"NO_ANCHOR"})}
-            for x in (a or []):
-                for y in (b or []):
+            for x in (xs or []):
+                for y in (ys or []):
                     s = lh.score(x, y, decl)
                     if s["total"] > out["total"]:
                         out = s
@@ -797,19 +1065,36 @@ def test_the_canary_is_still_refused_and_that_is_correct():
         finally:
             LEX.entries = saved
 
-    guessed = best(list(lo.phones))
-    gold = best("HH AY0 P AA1 T AH0 N UW2 S".split())
-    check("the guessed reading yields a NON-relation — a verdict, on an "
-          "invention", guessed["total"] < 0.75,
-          f"guessed {' '.join(lo.phones)} -> {lh.relation_label(guessed)} "
-          f"{guessed['total']:.3f}")
-    check("while the ATTESTED pronunciation yields a real relation",
-          gold["total"] > 0.85,
-          f"gold HH AY0 P AA1 T AH0 N UW2 S -> {lh.relation_label(gold)} "
-          f"{gold['total']:.3f}. So the canary's remedy is a DICTIONARY "
-          f"ENTRY, not a G2P: letter-to-sound converts the refusal into a "
-          f"false 'these do not rhyme', which is strictly worse than the "
-          f"NO_ANCHOR the gap entry complains about")
+    guessed = [best(a, b, w, guess)["total"]
+               for a, b, w, _, guess in cases]
+    gold = [best(a, b, w, true)["total"] for a, b, w, true, _ in cases]
+    n = len(cases)
+    # THE CANARY CASE ITSELF: one pair whose attested reading is a real
+    # relation and whose letter guess is not one. Which pair that is is the
+    # ENGINE's judgement, not the dictionary's (a guess with another rhyming
+    # part can still be admitted as a near relation), so the cases that
+    # have that shape are taken from among the drawn ones.
+    canary = [i for i in range(n) if gold[i] > 0.85 and guessed[i] < 0.75]
+    check("among the drawn cases the engine gives at least one the canary's "
+          "shape: attested a real relation, letter guess a NON-relation — a "
+          "verdict, on an invention",
+          bool(canary),
+          f"{seed_note}; {len(canary)} of {n} cases; (guessed, attested) "
+          f"totals {[(round(guessed[i], 3), round(gold[i], 3)) for i in canary[:3]]}")
+    check("a letter guess is never a better reading than the attested one, "
+          "and a real share of them are not relations at all",
+          sum(guessed) < sum(gold) and 5 * len(
+              [g for g in guessed if g < 0.75]) >= n,
+          f"{seed_note}; guessed totals {sorted(round(g, 3) for g in guessed)}"
+          f" against attested {sorted(round(g, 3) for g in gold)}")
+    check("while the ATTESTED pronunciation yields a real relation for "
+          "nearly every case",
+          5 * len([g for g in gold if g > 0.85]) >= 4 * n,
+          f"{seed_note}; {len([g for g in gold if g > 0.85])} of {n} above "
+          f"0.85. So the canary's remedy is a DICTIONARY "
+          "ENTRY, not a G2P: letter-to-sound converts the refusal into a "
+          "false 'these do not rhyme', which is strictly worse than the "
+          "NO_ANCHOR the gap entry complains about")
 
 
 # ---------------------------------------------------------------------------
@@ -818,27 +1103,45 @@ def test_the_canary_is_still_refused_and_that_is_correct():
 
 def test_three_counts_are_three():
     print("\n12. dictionary / fallback / refused, never two of them")
+    cast = Cast("test_g2p/test_three_counts_are_three")
+    plain, derived, elided = cast.plain(), cast.derived(), cast.elided()
+    coinages = [cast.nonword(), cast.nonword()]
     e = English(fallback="high")
-    c = e.three_counts(["love", "viewest", "o'er", "zzzqx", "hypotenuse"])
+    c = e.three_counts([plain, derived, elided] + coinages)
     check("three keys and they sum to the total",
           c["dictionary"] + c["fallback"] + c["refused"] == c["total"] == 5,
-          str(c))
+          f"{c}; seed {CL.seed()}")
     check("the fallback column is itemised by layer",
           set(c["by_layer"]) == {"morphology", "elision"}, str(c["by_layer"]))
-    off = English().three_counts(["love", "viewest", "o'er", "zzzqx"])
+    off = English().three_counts([plain, derived, elided, coinages[0]])
     check("with the fallback off the middle column is empty, not absent",
           off["fallback"] == 0 and "fallback" in off, str(off))
+    # A drawn, fully readable sung line, then the probes: the derived form,
+    # the elided form and a coinage, in that order.
+    line = CL.lines(1, "test_g2p/test_three_counts_are_three",
+                    where=CL.filter_from(words="3-8", letters=True,
+                                         is_readable=True))[0]
     check("`derived` lists what was answered on an assumption",
           [t for t, _ in English(fallback="high").derived(
-              "Thou viewest o'er the zzzqx")] == ["viewest", "o'er"],
-          "the companion to `unreadable`: one names what was refused, the "
-          "other names what rests on a rule, and a verdict needs both")
+              f"{line} {derived} {elided} {coinages[0]}")]
+          == [derived, elided],
+          f"seed {CL.seed()}: the companion to `unreadable`: one names what "
+          f"was refused, the other names what rests on a rule, and a verdict "
+          f"needs both")
+    # The same fold on a drawn word: a dictionary word that takes `'st` as
+    # the morphology layer reads it, written with the typographic apostrophe.
+    contracted = cast.take(
+        lambda s: s + "'st",
+        lambda c, s: (c not in LEX.entries
+                      and (_high().read(c) or G.Reading((), "x")).layer
+                      == "morphology"
+                      and _high().read(c).basis == (s,)))
     check("U+2019 is folded before the token split, not after",
-          English(fallback="high").derived("Thou grow’st")
-          == [("grow'st", "morphology")],
-          "doctrine 26: the apostrophe is INSIDE the words this layer exists "
-          "for, so a split that treats it as punctuation manufactures the "
-          "refusals the fallback removes")
+          English(fallback="high").derived(f"{line} " + contracted.replace("'", "’"))
+          == [(contracted, "morphology")],
+          f"seed {CL.seed()}; doctrine 26: the apostrophe is INSIDE the words "
+          f"this layer exists for, so a split that treats it as punctuation "
+          f"manufactures the refusals the fallback removes")
 
 
 def test_corpus_scale_counts():
@@ -904,9 +1207,15 @@ def test_lexicon_wiring_default_is_untouched():
     print("\n14. lh.Lexicon(): the default reproduces every prior refusal")
     lex = lh.Lexicon()
     check("no fallback object is built", lex.g2p_fallback is None)
-    for w in ("viewest", "o'er", "savour", "groun'", "hypotenuse"):
+    cast = Cast("test_g2p/test_lexicon_wiring_default_is_untouched")
+    probes = {"derived archaic form": cast.derived(), "poetic elision": cast.elided(),
+              "British spelling": cast.british(),
+              "dropped final consonant": cast.final_elided()[0],
+              "coinage": cast.nonword()}
+    for kind, w in probes.items():
         got = lex.transcribe_word(w)
-        check(f"{w!r} still refuses", got == ([], True), str(got))
+        check(f"the {kind} still refuses", got == ([], True),
+              f"seed {CL.seed()}: {got}")
 
 
 def test_lexicon_wiring_high_reads_the_known_layers():
@@ -915,18 +1224,24 @@ def test_lexicon_wiring_high_reads_the_known_layers():
     check("a Fallback instance is built and stored",
           isinstance(lex.g2p_fallback, G.Fallback))
     bad = []
-    for w in ("viewest", "o'er", "savour", "groun'", "thro'"):
+    cast = Cast("test_g2p/test_lexicon_wiring_high_reads_the_known_layers")
+    probes = [cast.derived(), cast.elided(), cast.british(),
+              cast.final_elided()[0], cast.final_elided(silent_gh=True)[0]]
+    standalone = fb()
+    for w in probes:
         phones, oov = lex.transcribe_word(w)
-        want = KNOWN[w].split()
-        if oov or phones != want:
-            bad.append(f"{w}: want {want}, got "
+        r = standalone.read(w)
+        want = list(r.phones) if r is not None else None
+        if oov or want is None or phones != want:
+            bad.append(f"probe {probes.index(w) + 1}: want {want}, got "
                        f"{'OOV' if oov else phones}")
-    check("known dictionary-derived OOV words are now readable", not bad,
-          "; ".join(bad) or "ok")
-    for w in ("hypotenuse", "shiesty"):
-        got = lex.transcribe_word(w)
-        check(f"a genuine coinage ({w!r}) still refuses at 'high'",
-              got == ([], True), str(got))
+    check("known dictionary-derived OOV words are now readable, and read as "
+          "`Fallback` standing alone reads them", not bad,
+          f"seed {CL.seed()}: " + ("; ".join(bad) or "ok"))
+    for i in range(2):
+        got = lex.transcribe_word(cast.nonword())
+        check(f"a genuine coinage ({i + 1}) still refuses at 'high'",
+              got == ([], True), f"seed {CL.seed()}: {got}")
 
 
 def test_lexicon_wiring_leaves_existing_heuristics_alone():
@@ -937,10 +1252,16 @@ def test_lexicon_wiring_leaves_existing_heuristics_alone():
     # Dictionary hits, the plural-s/'d-elision/g-dropping heuristics, and a
     # plain refusal all have to come out identically with the fallback
     # sitting there unused -- these are not fallback-layer words.
-    for w in ("love", "cats", "wights", "crown'd", "feelin'", "zzzqx"):
+    cast = Cast("test_g2p/test_lexicon_wiring_leaves_existing_heuristics_alone")
+    probes = {"dictionary word": cast.plain(),
+              "plural": cast.reduction("plural"),
+              "'d elision": cast.reduction("elided_d"),
+              "g-dropping": cast.reduction("g_dropped"),
+              "coinage": cast.nonword()}
+    for kind, w in probes.items():
         a, b = off.transcribe_word(w), on.transcribe_word(w)
-        check(f"{w!r} unchanged with fallback wired in", a == b,
-              f"off={a} on={b}")
+        check(f"the {kind} is unchanged with fallback wired in", a == b,
+              f"seed {CL.seed()}: off={a} on={b}")
 
 
 def test_lexicon_wiring_apostrophe_survives_to_the_fallback():
@@ -952,17 +1273,25 @@ def test_lexicon_wiring_apostrophe_survives_to_the_fallback():
     # stripped by the time the fallback is consulted -- this is only
     # possible if the RAW word (not the locally-stripped one) is what gets
     # passed to `g2p_fallback.read`.
-    for w in ("groun'", "thro'"):
+    cast = Cast("test_g2p/test_lexicon_wiring_apostrophe_survives_to_the_fallback")
+    # Each form's phones come off its DICTIONARY headword directly: one
+    # consonant phone fewer for a dropped consonant, all of them for a
+    # dropped silent `gh`.
+    for kind, (w, want) in (("consonant", cast.final_elided()),
+                            ("silent gh", cast.final_elided(silent_gh=True))):
         phones, oov = lex.transcribe_word(w)
-        check(f"{w!r} is read via the elided-final-consonant layer",
-              not oov and phones == KNOWN[w].split(), f"{phones}, oov={oov}")
+        check(f"the dropped {kind} is read via the elided-final layer",
+              not oov and phones == want,
+              f"seed {CL.seed()}: {phones}, oov={oov}, want {want}")
 
 
 def test_lexicon_wiring_counts_are_inspectable():
     print("\n18. lex.g2p_fallback.counts is the SAME tally Fallback keeps, "
           "not a shadow one")
     lex = lh.Lexicon(fallback="high")
-    for w in ("viewest", "o'er", "hypotenuse", "love", "zzzqx"):
+    cast = Cast("test_g2p/test_lexicon_wiring_counts_are_inspectable")
+    for w in (cast.derived(), cast.elided(), cast.nonword(), cast.plain(),
+              cast.nonword()):
         lex.transcribe_word(w)
     c = lex.g2p_fallback.counts
     check("morphology and elision both fired",
@@ -974,7 +1303,8 @@ def test_lexicon_wiring_counts_are_inspectable():
           "every word that reaches `g2p_fallback.read` got there BECAUSE "
           "`Lexicon.transcribe_word` already checked `self.entries` (the "
           "same dict `_DictionaryOnlyLexicon` shares) and failed; "
-          "`love`, above, returns from that check before the fallback is "
+          "a plain dictionary word returns from that check before the "
+          "fallback is "
           "ever called, so it cannot appear in this tally at all")
 
 
@@ -983,14 +1313,17 @@ def test_lexicon_wiring_no_recursion():
           "otherwise cause")
     lex = lh.Lexicon(fallback="low")   # "low" reaches every layer, incl.
                                         # the letter layer, on a real coinage
+    # A coinage the letter layer answers, so the call goes all the way down.
+    coinage = Cast("test_g2p/test_lexicon_wiring_no_recursion").nonword(
+        lambda w: fb("low").read(w) is not None)
     old_limit = sys.getrecursionlimit()
     sys.setrecursionlimit(150)
     try:
-        got = lex.transcribe_word("hypotenuse")
+        got = lex.transcribe_word(coinage)
     finally:
         sys.setrecursionlimit(old_limit)
     check("a genuine coinage resolves without a RecursionError",
-          got[1] is False, str(got))
+          got[1] is False, f"seed {CL.seed()}: {got}")
 
 
 def test_lexicon_wiring_rejects_undeclared_modes():
@@ -1103,8 +1436,10 @@ def test_letter_rules_have_a_live_producer():
           f"wrote {os.path.getsize(tmp)} bytes to a temp path; the producer "
           f"is reachable from nowhere but `--train`, so this is the only "
           f"thing in the repo that runs it")
+    coinage = Cast("test_g2p/test_letter_rules_have_a_live_producer").nonword(
+        lambda w: rules.read(w) is not None)
     check("and what it writes is readable by the loader that consumes it",
-          rules.read("hypotenuse") is not None,
+          rules.read(coinage) is not None,
           "a producer whose output its own loader refuses is a producer that "
           "does not work, and the file on disk would not say so")
     if not SLOW:
@@ -1133,11 +1468,19 @@ def test_letter_rules_have_a_live_producer():
 # instruments a report may use, because they disagree by construction.
 # ---------------------------------------------------------------------------
 
-#: Chosen to hit every column: two plain dictionary words, the three
-#: reductions `Lexicon.transcribe_word` has always had, a compound, one word
-#: per derived layer, and two genuine refusals.
-MIXED = ["love", "cats", "wights", "crown'd", "feelin'", "to-day",
-         "viewest", "o'er", "hypotenuse", "zzzqx"]
+def _mixed(cast, lex):
+    """-> a list that hits every column, drawn under `tag`: two plain
+    dictionary words, the three reductions `Lexicon.transcribe_word` has
+    always had (each one the fallback's morphology layer would re-derive,
+    which is what the overcounting instrument charges to it), a hyphenated
+    compound, one word per derived layer, and two genuine refusals (one the
+    letter layer would answer, so the `low` arm has a letter reading)."""
+    return [cast.plain(), cast.plain(),
+            cast.reduction("plural", lex), cast.reduction("elided_d", lex),
+            cast.reduction("g_dropped", lex), cast.compound(),
+            cast.derived(), cast.elided(),
+            cast.nonword(lambda w: fb("low").read(w) is not None),
+            cast.nonword()]
 
 
 def test_three_counts_have_a_reporting_path():
@@ -1147,11 +1490,14 @@ def test_three_counts_have_a_reporting_path():
     lex = lh.Lexicon(fallback="high")
     lex_off = lh.Lexicon()
     lex_low = lh.Lexicon(fallback="low")
+    cast = Cast("test_g2p/test_three_counts_have_a_reporting_path")
+    MIXED = _mixed(cast, lex)
+    seed_note = f"seed {CL.seed()}"
     c = G.lexicon_three_counts(lex, MIXED)
     check("the three counts sum to the total, and the total is not a "
           "denominator",
           c["dictionary"] + c["fallback"] + c["refused"] == c["total"],
-          str({k: v for k, v in c.items() if k != "by_layer"}))
+          f"{ {k: v for k, v in c.items() if k != 'by_layer'} }; {seed_note}")
     check("`given` accounts for every token handed in",
           c["given"] == c["total"] + c["skipped"] == len(MIXED),
           f"given {c['given']} = total {c['total']} + skipped {c['skipped']}")
@@ -1178,10 +1524,10 @@ def test_three_counts_have_a_reporting_path():
           f"{shim['refused']} against {c['dictionary']}/{c['fallback']}/"
           f"{c['refused']}. `Lexicon(fallback=...)` hands `Fallback` a "
           f"`_DictionaryOnlyLexicon`, which cannot see "
-          f"`Lexicon.transcribe_word`'s own reductions, so `wights`, "
-          f"`crown'd` and `feelin'` get re-derived by the morphology layer "
-          f"and reported as things the fallback ADDED. It added nothing: the "
-          f"harness read all three before this module existed")
+          f"`Lexicon.transcribe_word`'s own reductions (a plural, an elided "
+          f"`'d`, a dropped `g`), so those get re-derived by the morphology "
+          f"layer and reported as things the fallback ADDED. It added "
+          f"nothing: the harness read all three before this module existed")
     check("`lexicon_three_counts` agrees with `English.three_counts` instead, "
           "which is the instrument bound to a real Lexicon",
           (c["dictionary"], c["fallback"], c["refused"], c["by_layer"])
@@ -1195,7 +1541,8 @@ def test_three_counts_have_a_reporting_path():
           "the disclosure says so",
           c["compound_agreement"] >= 1
           and "dictionary" not in c["by_layer"],
-          f"compound_agreement {c['compound_agreement']}; `to-day` splits on "
+          f"compound_agreement {c['compound_agreement']}; a hyphenated "
+          f"compound splits on "
           f"the hyphen exactly as `Lexicon.transcribe` splits a LINE and both "
           f"pieces are in CMUdict, so nothing was derived. A `dictionary` key "
           f"inside `by_layer` is the bug this check exists for -- a layer "
@@ -1218,8 +1565,9 @@ def test_three_counts_have_a_reporting_path():
           and f"WAS read is {c['fallback']}/{c['total']}" not in out,
           f"derived share printed over {read} (dictionary+fallback), not "
           f"{c['total']} (total). The sonnet battery divided by the mandated "
-          f"total and recorded Shakespeare as failing to rhyme `viewest`/"
-          f"`renewest`; the division is done once, here, so a caller cannot "
+          f"total and recorded Shakespeare as failing to rhyme archaic "
+          f"forms such as an `-est` verb against its stem; the division is "
+          f"done once, here, so a caller cannot "
           f"repeat it. The REFUSAL rate above it is over `total` and that is "
           f"correct -- it is the one rate whose denominator is everything")
     check("a reading from the LETTER layer is flagged in the rendering",
@@ -1229,7 +1577,7 @@ def test_three_counts_have_a_reporting_path():
           f"harmful, so a count that includes it may not be printed as though "
           f"it were the same kind of number as a derived one")
     empty = G.format_three_counts(
-        G.lexicon_three_counts(lex_off, ["zzzqx", "qqqzx"]))
+        G.lexicon_three_counts(lex_off, [cast.nonword(), cast.nonword()]))
     check("nothing read is a finding, not a division by zero",
           any("no rate" in l for l in empty), " / ".join(empty))
 
@@ -1238,17 +1586,21 @@ def test_the_counts_are_reachable_from_a_command_line():
     print("\n23. `python3 quality/g2p.py --counts=...` prints them")
     import io
     import contextlib
+    cast = Cast("test_g2p/test_the_counts_are_reachable_from_a_command_line")
+    plain = cast.plain()
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rc = G.main(["g2p.py", "--counts=high", "love", "viewest", "o'er",
-                     "hypotenuse"])
+        rc = G.main(["g2p.py", "--counts=high", plain, cast.derived(),
+                     cast.elided(), cast.nonword()])
     got = buf.getvalue()
-    check("the verb runs and exits 0", rc == 0, got.strip() or "(no output)")
+    check("the verb runs and exits 0", rc == 0,
+          f"seed {CL.seed()}: " + (got.strip() or "(no output)"))
     check("and prints all three counts", "dictionary 1" in got
-          and "fallback 2" in got and "REFUSED 1" in got, got.strip())
+          and "fallback 2" in got and "REFUSED 1" in got,
+          f"seed {CL.seed()}: {got.strip()}")
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        rc2 = G.main(["g2p.py", "--counts=maximum", "love"])
+        rc2 = G.main(["g2p.py", "--counts=maximum", plain])
     check("an undeclared mode REFUSES and exits 2 rather than counting under "
           "a mode nobody declared", rc2 == 2,
           err.getvalue().strip() or f"rc={rc2}")

@@ -2021,7 +2021,24 @@ function uiRowsRestore(host, keep) {
     new ResizeObserver((entries) => {
       const rows = entries.map((e) => e.target);
       rows.filter((t) => !t.isConnected).forEach((t) => uiRowsSized.unobserve(t));
-      uiRowsFill(...rows);
+      // Fill what the reader can see before spending the first frame on
+      // the full lookahead. The idle pass still mounts the same cards for
+      // Find; the normal scroll/jump path can fill a row sooner.
+      const near = [],
+        later = [];
+      for (const row of rows) {
+        if (!row.isConnected) continue;
+        (row.childElementCount || row.parentElement.getBoundingClientRect().top < innerHeight
+          ? near
+          : later
+        ).push(row);
+      }
+      uiRowsFill(...near);
+      if (later.length) {
+        const fill = () => uiRowsFill(...later);
+        if (window.requestIdleCallback) window.requestIdleCallback(fill, { timeout: 160 });
+        else setTimeout(fill, 32);
+      }
     });
   for (const t of host.querySelectorAll('.cm-rows-track')) {
     const was = keep?.rows.get(t.dataset.rows);
