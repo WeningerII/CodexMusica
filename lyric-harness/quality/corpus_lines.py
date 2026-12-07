@@ -459,6 +459,12 @@ def runs(k, n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
         if kept:
             runs_of[name] = kept
     files = sorted(runs_of)
+    if not holding:
+        raise PoolTooSmall(
+            f"{tag}: language {language}: no file holds a run of {n} lines"
+            + ("" if across_stanzas else
+               " on rows running; across_stanzas=True lets stanza marks, "
+               "notes and blank rows lie among a run's lines"))
     floor = min_files if language == "eng" else min(min_files, holding)
     if len(files) < floor or not files:
         raise PoolTooSmall(

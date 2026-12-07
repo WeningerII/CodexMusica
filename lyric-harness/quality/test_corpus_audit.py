@@ -2536,12 +2536,24 @@ def test_a_run_of_neighbouring_lines_stays_inside_one_song():
     # eight lines must not get a call with no filter refused. (It did, in
     # this change's first version: ten of eleven Finnish files hold such a
     # run and the floor was eleven.)
-    short = []
+    short, none = [], []
     for language in (l for l in CL.languages() if l != "eng"):
         for n in (2, 4, 8, 12):
             names = sorted(CL.pool(language=language))
             holding = sum(1 for name in names if CL._runs_of(name, n, False))
             if not holding:
+                # No file holds a run that long on rows running: the
+                # refusal says that, and names the way out, where it once
+                # told a caller who gave no filter to widen the filter.
+                said = _refused(lambda: CL.runs(
+                    1, n, "runs/none-held", seed_value=3,
+                    language=language), CL.PoolTooSmall)
+                none.append((language, n))
+                if not (said and "no file holds a run" in said
+                        and "across_stanzas" in said
+                        and "filter" not in said):
+                    check(f"{language}: with no file holding a run of {n} "
+                          f"lines, the refusal says so", False, str(said))
                 continue
             if holding < len(names):
                 short.append((language, n, holding, len(names)))
@@ -2554,6 +2566,9 @@ def test_a_run_of_neighbouring_lines_stays_inside_one_song():
     check("a run with no filter is drawn in every language and length some "
           "file holds, and some language has a file too short for a length "
           "that others hold", bool(short), str(short[:4]))
+    check("some language holds no run of some length on rows running, and "
+          "its refusal says that and not 'widen the filter'", bool(none),
+          str(none[:4]))
     language, n, holding, _ = short[0]
     keep = sorted(n_ for n_ in sorted(CL.pool(language=language))
                   if CL._runs_of(n_, n, False))[0]
