@@ -13064,7 +13064,11 @@ def main():
         # FLAG the user typed rather than the parameter four frames down.
         if lang == "eng":
             from quality.phonology.eng import English
-            phon = English(fallback=fallback, lexicon=lex)
+            from quality.revise import _relation_phonology
+            # Read as the grade reads (`_relation_phonology`): a word whose
+            # pronunciations differ in length is read, not skipped.
+            phon = English(fallback=fallback, lexicon=lex,
+                           syllable_disputes=_relation_phonology().syllable_disputes)
         else:
             phon = _phonology_or_refuse(lang)
         if preset is not None:
@@ -14385,13 +14389,19 @@ def main():
         raw = ground.lines
         lines = ground.verse_lines
         phon = _phonology_or_refuse(lang)
+        if lang == "eng":
+            # The grade's own relation reader: a word whose pronunciations
+            # differ in length is read, not skipped (`_relation_phonology`).
+            from quality.revise import _relation_phonology
+            phon = _relation_phonology()
         # `--voices` is the aside rule this run declared; under reader scheme
         # v2 the English stream cuts its words under it, as `line_anchors`
         # does (v1's stream read no aside rule here, and still does not).
         if lang == "eng" and voices:
             from quality.phonology.eng import English
             phon = English(fallback=phon.fallback, readings=phon.readings,
-                           strip_parens=False)
+                           strip_parens=False,
+                           syllable_disputes=phon.syllable_disputes)
         # `stanzas=` IS THE PAGE'S OWN GROUND WHERE THE PAGE HAS ONE (M-39,
         # 2026-08-22), and `stanzas=None` -- NOT the pre-computed derivation --
         # where it does not.  Until this entry the line read

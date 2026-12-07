@@ -1084,8 +1084,12 @@ def test_writer_route_reads_every_shape():
         syllable count is left out of the stream) or, with `first`, read
         under its first-listed reading. -> (stream, build)."""
         from quality.phonology.eng import English
+        from quality.revise import _relation_phonology
         ph_ = PHON
-        if first or lexicon is not None:
+        if first and lexicon is None:
+            # The grade's own relation reader reads it under the first.
+            ph_ = _relation_phonology()
+        elif first or lexicon is not None:
             ph_ = English(fallback=PHON.fallback, lexicon=lexicon,
                           syllable_disputes="first" if first else "refuse")
         build = R.cached_builder(lambda p: R.build_stream(
@@ -1179,6 +1183,77 @@ def test_writer_route_reads_every_shape():
           R._unrepresented_tokens(st, {(3, 1), (3, 3)}) == set())
 
 
+def two_lengths(w):
+    """A word of letters whose readings in the lexicon differ in syllable
+    count (fire: one syllable or two)."""
+    return w.isalpha() and len({nsyl_of(r) for r in readings(w)}) > 1
+
+
+def one_inside(line):
+    """Exactly one word of two lengths in the line, with a word either side."""
+    ws = CL.words_of(line)
+    at = [i for i, w in enumerate(ws) if two_lengths(w)]
+    return len(at) == 1 and 0 < at[0] < len(ws) - 1
+
+
+def test_the_grade_reads_a_word_of_two_lengths():
+    print("\n-- 9b. the grade reads a word whose readings differ in syllable "
+          "count; it is not skipped (owner ruling 2026-12-07: any "
+          "pronunciation works) --")
+    from quality.revise import (Reviser, relation_phonology_for,
+                                _relation_phonology)
+    GRADE = _relation_phonology()
+    check("every grade route reads through the one relation reader, which "
+          "reads such a word under its first-listed reading: the Reviser's, "
+          "a plain lexicon's, no lexicon's, and a --voices lexicon's",
+          GRADE.syllable_disputes == "first"
+          and Reviser(lex=LEX)._relation_phonology() is GRADE
+          and relation_phonology_for(None) is GRADE
+          and relation_phonology_for(LEX) is GRADE
+          and relation_phonology_for(lyric_harness.Lexicon(
+              strip_parens=False)).syllable_disputes == "first",
+          GRADE.syllable_disputes)
+    check("the registered reader, which meter and structures read through, "
+          "still refuses such a word (they are not part of the ruling)",
+          PHON.syllable_disputes == "refuse", PHON.syllable_disputes)
+    t = tag("two_lengths")
+    base = plain_line(5, 10)
+    lines = CL.lines(12, t, where=lambda l: base(l) and one_inside(l))
+    drawn(lines=lines)
+    kept, held, over = 0, [], []
+    for line in lines:
+        ws = CL.words_of(line)
+        d = next(i for i, w in enumerate(ws) if two_lengths(w))
+        old = R.build_stream([line], PHON, declaration={"language": "eng"})
+        new = R.build_stream([line], GRADE, declaration={"language": "eng"})
+        # CONTROL: the registered reader leaves the word out, and the units
+        # either side of it then stand next to each other in the stream.
+        toks = [w.lower() for w in old.lexical_tokens[0]]
+        gone = [ti for _, ti, _ in old.unreadable]
+        if toks != ws or gone != [d]:
+            over.append((line, "tokens or refusals differ from the draw"))
+            continue
+        left, right = old.tokens[(0, d - 1)][-1], old.tokens[(0, d + 1)][0]
+        if right != left + 1:
+            over.append((line, "its neighbours are not adjacent"))
+            continue
+        kept += 1
+        units = new.tokens.get((0, d), ())
+        nl, nr = new.tokens[(0, d - 1)][-1], new.tokens[(0, d + 1)][0]
+        held.append((ws[d], not new.unreadable
+                     and len(units) == nsyl_of(readings(ws[d])[0])
+                     and bool(units) and nl < units[0] and units[-1] < nr))
+    for line, why in over:
+        print(f"          passed over ({why}): {line}")
+    check("CONTROL: on most drawn lines the registered reader leaves the word "
+          "out and its neighbours read as adjacent", kept >= 8,
+          f"{kept} of {len(lines)}")
+    check("the grade's reader holds the word, with as many syllables as its "
+          "first-listed reading, between its neighbours",
+          kept > 0 and all(ok for _, ok in held),
+          [w for w, ok in held if not ok])
+
+
 def test_cached_builder_is_bounded():
     """The memo keeps at most `cap` streams, least recently used out, and an
     evicted combination rebuilds identically (the EA-R capacity witness kept
@@ -1225,6 +1300,7 @@ if __name__ == "__main__":
                test_consonance, test_alliteration, test_pruning_is_sound,
                test_planner, test_pair_channel_reads,
                test_writer_route_reads_every_shape,
+               test_the_grade_reads_a_word_of_two_lengths,
                test_cached_builder_is_bounded):
         fn()
     print("=" * 70)
