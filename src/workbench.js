@@ -752,6 +752,8 @@ function uiRecipeBarSetup() {
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Your recipe');
   const open = document.querySelector('[data-ui="session"]');
+  // Its visible label and live count together name the button.
+  open.removeAttribute('aria-label');
   open.insertAdjacentHTML(
     'beforeend',
     '<span id="ui-recipe-bar-n" class="ui-recipe-bar-n"></span>'
@@ -1955,6 +1957,7 @@ function uiTilesPhotos(root, kind, photo) {
 // `prefix` names the list, so a row's key is unique on the page. A row with no
 // items is left out; `label: ''` draws the row without a heading.
 function uiRowsHTML(prefix, groups, { tile, noun }) {
+  const heading = prefix === 'genre' ? 'h2' : 'h3';
   return groups
     .filter((g) => g.items.length)
     .map((g) => {
@@ -1972,7 +1975,7 @@ function uiRowsHTML(prefix, groups, { tile, noun }) {
         .join('');
       // A row is a heading and its named list, not a landmark: 13 letter
       // regions per search turned the landmark list into an index (Jony #127).
-      return `<section class="cm-rows-group" data-rows="${esc(key)}"><div class="cm-rows-head">${label ? `<h3 class="cm-rows-label" tabindex="-1">${label}</h3><span class="cm-rows-count">${uiCount(g.items.length, noun)}</span>` : ''}<div class="cm-rows-nav">${arrows}</div></div><div class="cm-rows-track" role="list" data-rows="${esc(key)}"${label ? ` aria-label="${label}"` : ''}></div></section>`;
+      return `<section class="cm-rows-group" data-rows="${esc(key)}"><div class="cm-rows-head">${label ? `<${heading} class="cm-rows-label" tabindex="-1">${label}</${heading}><span class="cm-rows-count">${uiCount(g.items.length, noun)}</span>` : ''}<div class="cm-rows-nav">${arrows}</div></div><div class="cm-rows-track" role="list" data-rows="${esc(key)}"${label ? ` aria-label="${label}"` : ''}></div></section>`;
     })
     .join('');
 }
