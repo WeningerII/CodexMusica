@@ -242,10 +242,13 @@ def _cliche():
       alike, the grade judges both mandated pairs and holds them, and no
       unmandated pair collides;
     - with no pair declared it carries no flag (`_flags`), so the one flag
-      `rc` adds is the declared cliché.
+      `rc` adds is the declared cliché;
+    - L4's end word, called as §4 calls it, has a predictable head
+      (`rc.joint_field`) holding a word other than L2's own end word, so §4
+      has a word to move L2 onto.
 
-    The last two are the CONTROL §1 states; the first three are read off
-    the drawn words."""
+    The fourth and fifth are the CONTROL §1 states, and the sixth is §4's;
+    the first three are read off the drawn words."""
     on_a_letter = DB._where_ending_on_a_letter("6-9")
     pairs = CL.draw_pairs(
         2 * CLICHE_TRIES, "revise/cliche", "rhyme",
@@ -283,6 +286,13 @@ def _cliche():
         # `Reviser` takes no engine argument; `rc` has R's lexicon and
         # declaration, so it shares R's engine rather than build a second.
         rc._engine = R.engine
+        incumbent = ends[1]
+        _off, head = rc.joint_field((rc.floor.qf._endword(fourth),),
+                                    exclude=(incumbent,))
+        if not [w for w in head if w != incumbent]:
+            print(f"  cliché draft {at + 1} passed over: L4's call has no "
+                  f"head word but L2's end word")
+            continue
         return lines, rc
     raise RuntimeError(f"cliché draft: none of {CLICHE_TRIES} drawn drafts "
                        f"meets its premises "
@@ -890,6 +900,14 @@ def test_reject_a_no_op():
           not res["accepted"] and bool(res["reasons"])
           and res["reasons"][0].startswith(verify_reason("nothing_fixed")),
           "; ".join(res["reasons"])[:80])
+    # The gate §7 and §9 used to reach without asserting: an empty target
+    # set is refused before anything is compared, by that reason alone.
+    empty = rc.verify(lines, list(lines), "ABAB", targeted=set())
+    check("an empty target set is refused, and the one reason is that the "
+          "targets name no line",
+          not empty["accepted"]
+          and empty["reasons"] == [verify_reason("bad_targets")],
+          "; ".join(empty["reasons"])[:80])
 
 
 def test_accept_a_real_fix():
@@ -2819,14 +2837,135 @@ SUFFIX_PILEUP = [
 ]
 SUFFIX_PILEUP_SCHEME = "AAAAAA"
 
-OVERLAP = ["the cat sat on the mat",
-           "the dog ran to the moon",
-           "the rat wore a hat",
-           "the pig danced with a spoon"]
-#: A fails (mat/moon); L1 answers B, L2 answers C. BOTH endpoints excused.
+#: THE OVERLAP DRAFTS, DRAWN (2026-12-07). Until this date `OVERLAP` was
+#: four typed lines and §31's `inner` seven. `_overlap()` and
+#: `_inner_overlap()` draw them, and the covers below are the same.
+#: A fails (L1/L2); L1 answers B, L2 answers C. BOTH endpoints excused.
 OVERLAP_BOTH = [[1, 2], [1, 3], [2, 4]]
 #: A fails; L1 answers B; L2 IS IN NO OTHER GROUP. Nothing may be excused.
 OVERLAP_ONE = [[1, 2], [1, 3]]
+#: The seven-line cover of §31's per-line check: A={1,2}, B={2,5,6},
+#: D={1,7}. L3 and L4 are in no group.
+OVERLAP_INNER = [[1, 2], [2, 5, 6], [1, 7]]
+#: How many drawn drafts `_overlap()` and `_inner_overlap()` each try before
+#: they fail by name.
+OVERLAP_TRIES = 12
+
+
+def _overlap_mandate(spec, n_lines, relation):
+    """-> the mandate `spec` over `n_lines` lines, declaring `relation`."""
+    return SC.mandate(SC.mandate(spec, n_lines=n_lines),
+                      default_relation=relation)
+
+
+def _violated(lines, mandate):
+    """-> the sorted line pairs a conjunctive grade of `lines` under
+    `mandate` finds violated."""
+    return sorted(v["lines"] for v in R.grade(lines, mandate)["violations"])
+
+
+@functools.lru_cache(maxsize=1)
+def _judged_lines():
+    """-> every line of the collection `_judged_end` keeps, once, so the
+    draws below filter on membership rather than read the engine again."""
+    return frozenset(line for kept in CL.pool(_judged_end).values()
+                     for line in kept)
+
+
+@functools.lru_cache(maxsize=1)
+def _overlap():
+    """-> four drawn lines for §30 and §31: L1/L3 and L2/L4 two drawn rhyme
+    pairs (`CL.draw_pairs`, every end word read one way, `_judged_end`).
+
+    A candidate is passed over, and printed, when its four end words are not
+    four words, when L2's end word shares its last stressed vowel with L1's
+    or L3's (`DB.different_vowel`), or when, read conjunctively under the
+    declared `class:RHYME`, `OVERLAP_BOTH` does not judge three pairs and
+    find exactly L1/L2 violated: B and C hold, A fails. §31 states that last
+    premise as its CONTROL."""
+    m_both = _overlap_mandate(OVERLAP_BOTH, 4, "class:RHYME")
+    pairs = CL.draw_pairs(2 * OVERLAP_TRIES, "revise/overlap", "rhyme",
+                          _judged_end)
+    for at in range(OVERLAP_TRIES):
+        (first, third), (second, fourth) = pairs[2 * at], pairs[2 * at + 1]
+        lines = [first, second, third, fourth]
+        why = None
+        if len({CL.words_of(line)[-1] for line in lines}) < 4:
+            why = "two of its end words are one word"
+        elif not (DB.different_vowel(first, second)
+                  and DB.different_vowel(second, third)):
+            why = "L2's end word shares a last stressed vowel with L1's or L3's"
+        elif (R.grade(lines, m_both)["pairs_judged"],
+              _violated(lines, m_both)) != (3, [(1, 2)]):
+            why = ("read conjunctively, its overlapping cover does not judge "
+                   "three pairs with L1/L2 the one violation")
+        if why:
+            print(f"  overlap draft {at + 1} passed over: {why}")
+            continue
+        return lines
+    raise RuntimeError(f"overlap draft: none of {OVERLAP_TRIES} drawn drafts "
+                       f"meets its premises (LYRIC_DRAW_SEED={CL.seed()})")
+
+
+@functools.lru_cache(maxsize=1)
+def _inner_overlap():
+    """-> seven drawn lines for §31's per-line check, under `OVERLAP_INNER`
+    and the declared `schema:perfect rhyme`, whose onset rule one word
+    fails against itself:
+
+    - L5 and L6 are two lines that end on one word, so B holds an internal
+      fault between two lines with no other group;
+    - L2 ends on another word with their rhyme key (`CL.end_key`), so L2
+      answers both members of B;
+    - L1/L7 is a drawn rhyme pair, the first whose L1 end word shares its
+      last stressed vowel with neither L2's nor L5's (`DB.different_vowel`),
+      so D holds and A fails;
+    - L3 and L4 are two drawn lines in no group.
+
+    Every line passes `_judged_end`. An attempt is passed over, and printed,
+    when no drawn pair suits L2 or when, read conjunctively, the cover's
+    violations are not exactly L1/L2 and L5/L6; §31 states that last premise
+    as its CONTROL."""
+    judged = _judged_lines()
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    repeats = collections.Counter(end(line) for line in judged)
+    words_of_key = collections.defaultdict(set)
+    for line in judged:
+        words_of_key[CL.end_key(line, "rhyme")].add(end(line))
+    m_inner = _overlap_mandate(OVERLAP_INNER, 7, "schema:perfect rhyme")
+    outer = CL.draw_pairs(OVERLAP_TRIES, "revise/overlap/inner/outer",
+                          "rhyme", _judged_end)
+    for at in range(OVERLAP_TRIES):
+        tag = f"revise/overlap/inner/{at}"
+        five = CL.lines(1, f"{tag}/repeat", where=lambda line: (
+            line in judged and repeats[end(line)] > 1
+            and len(words_of_key[CL.end_key(line, "rhyme")]) > 1))[0]
+        six = CL.lines(1, f"{tag}/again", min_files=1, where=lambda line: (
+            line in judged and end(line) == end(five) and line != five))[0]
+        two = CL.lines(1, f"{tag}/partner", min_files=1, where=lambda line: (
+            line in judged and end(line) != end(five)
+            and CL.end_key(line, "rhyme") == CL.end_key(five, "rhyme")))[0]
+        pair = next(((one, seven) for one, seven in outer
+                     if DB.different_vowel(one, two)
+                     and DB.different_vowel(one, five)), None)
+        why = None
+        if pair is None:
+            why = ("no drawn pair's first end word differs in its last "
+                   "stressed vowel from L2's and L5's")
+        else:
+            three, four = CL.lines(2, f"{tag}/filler",
+                                   where=lambda line: line in judged)
+            lines = [pair[0], two, three, four, five, six, pair[1]]
+            if _violated(lines, m_inner) != [(1, 2), (5, 6)]:
+                why = ("read conjunctively, its cover's violations are not "
+                       "exactly L1/L2 and L5/L6")
+        if why:
+            print(f"  inner overlap draft {at + 1} passed over: {why}")
+            continue
+        return lines
+    raise RuntimeError(f"inner overlap draft: none of {OVERLAP_TRIES} drawn "
+                       f"drafts meets its premises "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 
 def _find(res, code):
@@ -2863,7 +3002,7 @@ def test_return_out_of_range_names_a_case_it_cannot_be_given():
     # so no call to `inspect()` can ever reach this code by that route.
     five = SC.mandate([[1, 3], [2, 4]], n_lines=5)
     try:
-        R.mandate(OVERLAP, five)
+        R.mandate(_overlap(), five)
         refused_len = ""
     except NoMandate as e:
         refused_len = str(e)
@@ -2887,7 +3026,7 @@ def test_return_out_of_range_names_a_case_it_cannot_be_given():
     # range takes the OTHER branch of the same loop.
     ok = dataclasses.replace(base, returns=(Return(lines=(1, 3), label="R1",
                                                     verbatim=True),))
-    res_ok = R.inspect(OVERLAP, ok)
+    res_ok = R.inspect(_overlap(), ok)
     check("an IN-RANGE verbatim return emits no RETURN_OUT_OF_RANGE at all",
           not _find(res_ok, "RETURN_OUT_OF_RANGE"))
     check("...and reaches the sibling branch instead, so the loop over "
@@ -2906,19 +3045,23 @@ def test_excused_by_overlap_is_a_per_line_condition():
     # Every mandate here DECLARES `class:RHYME` since 2026-08-25 (M-116):
     # the section's subject is the EXCUSAL machinery, which only has work
     # when a pair fails — and under the whole-vocabulary default the
-    # fixture's failing pair mat~moon stands in a searched schema, so
-    # nothing violated and nothing could be excused. The declared relation
-    # restores the failing pair; the per-line excusal claims are untouched
-    # by which judge grades it.
-    m_both = SC.mandate(SC.mandate(OVERLAP_BOTH, n_lines=4),
-                        default_relation="class:RHYME")
-    m_one = SC.mandate(SC.mandate(OVERLAP_ONE, n_lines=4),
-                       default_relation="class:RHYME")
+    # typed fixture's failing pair stood in a searched schema, so nothing
+    # violated and nothing could be excused. The declared relation restores
+    # the failing pair; the per-line excusal claims are untouched by which
+    # judge grades it.
+    draft = _overlap()
+    m_both = _overlap_mandate(OVERLAP_BOTH, 4, "class:RHYME")
+    m_one = _overlap_mandate(OVERLAP_ONE, 4, "class:RHYME")
+    check("CONTROL: read conjunctively, the drawn draft's L1/L2 is the one "
+          "violation under both covers, and B and C hold",
+          _violated(draft, m_both) == [(1, 2)]
+          and _violated(draft, m_one) == [(1, 2)],
+          f"{_violated(draft, m_both)} / {_violated(draft, m_one)}")
 
     # THE DEFAULT IS UNTOUCHED. `excused` is populated only inside the
     # disjunctive branch, so a conjunctive run cannot emit this code at all.
     for name, mm in (("both-pivot", m_both), ("one-sided", m_one)):
-        conj = R.inspect(OVERLAP, mm)
+        conj = R.inspect(draft, mm)
         check(f"conjunctive ({name}): L1/L2 is a SCHEME_VIOLATION flag and "
               f"nothing is excused",
               not _find(conj, "MANDATE_EXCUSED_BY_OVERLAP")
@@ -2926,7 +3069,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
                       for f in _find(conj, "SCHEME_VIOLATION")))
 
     # REACHED: both endpoints answer another of their OWN groups.
-    res = dis.inspect(OVERLAP, m_both)
+    res = dis.inspect(draft, m_both)
     ex = _find(res, "MANDATE_EXCUSED_BY_OVERLAP")
     check("disjunctive, both endpoints pivots: the code fires",
           len(ex) == 1, ex[0].message if ex else "not emitted")
@@ -2942,7 +3085,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
           bool(ex) and "L1 answers B" in ex[0].evidence
           and "L2 answers C" in ex[0].evidence,
           ex[0].evidence[:80] if ex else "")
-    rep = dis.grade(OVERLAP, m_both)
+    rep = dis.grade(draft, m_both)
     check("grade() carries the same per-line reason in `excused_by`, so a "
           "caller reading the dict alone can see it too",
           rep["excused"] and rep["excused"][0].get("excused_by")
@@ -2954,7 +3097,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
     # (the pivot) answered B. L2 then answered NOTHING and no flag said so —
     # doctrine 20's vacuous pass, at the line, inside the module written to
     # close it.
-    res1 = dis.inspect(OVERLAP, m_one)
+    res1 = dis.inspect(draft, m_one)
     check("disjunctive, L2 in ONE group: NOTHING is excused — a line with no "
           "other group to answer has no 'rest' to be excused from",
           not _find(res1, "MANDATE_EXCUSED_BY_OVERLAP"))
@@ -2962,7 +3105,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
           "the revision L2 owes its only group",
           any(f.severity == "flag"
               for f in _find(res1, "SCHEME_VIOLATION")))
-    rep1 = dis.grade(OVERLAP, m_one)
+    rep1 = dis.grade(draft, m_one)
     check("grade() agrees: one violation, none excused",
           len(rep1["violations"]) == 1 and not rep1["excused"],
           f"{len(rep1['violations'])} violation(s), "
@@ -2976,25 +3119,25 @@ def test_excused_by_overlap_is_a_per_line_condition():
     check("a mandate with no overlapping line excuses nothing under the "
           "disjunctive reading either — the code is named for the overlap "
           "and needs one",
-          not dis.grade(OVERLAP, part)["excused"])
+          not dis.grade(draft, part)["excused"])
 
     # PER LINE, NOT PER GROUP. `satisfied[k]` — one boolean for a whole group
     # — was the other half of the same defect: a pivot that answers every
     # member of group B has ANSWERED B, and a failure between two OTHER
     # members of B is not its business.
-    inner = ["the dog ran to the moon",        # 1  A={1,2}, D={1,7}
-             "the cat sat on the mat",         # 2  A, B={2,5,6}
-             "filler line one here",
-             "filler line two here",
-             "the rat wore a hat",             # 5  B
-             "the bat also wore a hat",        # 6  B — REPEAT of 'hat'
-             "the loon sang a tune"]           # 7  D
+    # The draft is `_inner_overlap()`: A={1,2}, B={2,5,6}, D={1,7}, and L5
+    # and L6 end on one word.
     # REPINNED 2026-11-20 (owner's ruling: a word may rhyme with itself):
-    # ~~class:RHYME~~ -- hat/hat passes that as identical rhyme, so the
-    # groups declare `schema:perfect rhyme`, whose own onset rule the same
-    # word fails, and B keeps a real internal fault.
-    m_inner = SC.mandate(SC.mandate([[1, 2], [2, 5, 6], [1, 7]], n_lines=7),
-                         default_relation="schema:perfect rhyme")
+    # ~~class:RHYME~~ -- one word against itself passes that as identical
+    # rhyme, so the groups declare `schema:perfect rhyme`, whose own onset
+    # rule the same word fails, and B keeps a real internal fault.
+    inner = _inner_overlap()
+    m_inner = _overlap_mandate(OVERLAP_INNER, 7, "schema:perfect rhyme")
+    check("CONTROL: L5 and L6 end on one word, and read conjunctively the "
+          "seven-line cover's violations are exactly L1/L2 and L5/L6",
+          CL.words_of(inner[4])[-1] == CL.words_of(inner[5])[-1]
+          and _violated(inner, m_inner) == [(1, 2), (5, 6)],
+          str(_violated(inner, m_inner)))
     rep_i = dis.grade(inner, m_inner)
     ex_i = [(v["lines"], v["label"]) for v in rep_i["excused"]]
     check("L2 answers every member of B in full, so its failure in A is "
