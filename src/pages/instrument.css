@@ -1034,7 +1034,37 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     overflow: visible;
   }
 }
+/* A narrow page always folds the categories, previewing or not: beside the
+   list they left it a column too narrow for its names. */
 @container discovery (max-width: 760px) {
+  .ip #instrument-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    overflow: auto;
+    align-content: start;
+  }
+  .ip .ip-cats-toggle {
+    display: inline-flex;
+    justify-self: start;
+  }
+  .ip .ip-cats {
+    display: none;
+    overflow: visible;
+    padding: 8px 12px;
+    border: 1px solid var(--cm-border-subtle);
+    border-radius: var(--cm-radius-lg);
+  }
+  .ip #instrument-body.ip-cats-open .ip-cats {
+    display: block;
+  }
+  .ip .ip-cat-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .ip .ip-list {
+    min-height: auto;
+    overflow: visible;
+  }
   .ip {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -1169,6 +1199,20 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     flex: none;
   }
   .ip-insp-scroll {
+    overflow: visible;
+  }
+}
+/* A landscape phone scrolls the page as one, not two short columns. */
+@media (max-width: 899px) and (max-height: 500px) {
+  #surface-instrument {
+    overflow: auto;
+  }
+  .ip {
+    height: auto;
+    min-height: 100%;
+  }
+  .ip-cats,
+  .ip-list {
     overflow: visible;
   }
 }
