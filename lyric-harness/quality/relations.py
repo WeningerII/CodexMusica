@@ -8345,6 +8345,33 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
     _ctx_box["stream"] = stream
     out, undecided, refused, lines = {}, {}, {}, {}
     open_pairs = set(requested_pairs) if settle else None
+    # A WORD READ UNDER ONE LENGTH THAT HAS A READING OF ANOTHER (M-324):
+    # the relation reader reads such a word under its first-listed reading
+    # (owner ruling 2026-12-07), so a pair-local False over its line says
+    # nothing about the other length. That pair is handed on as undecided,
+    # and `listed` asks it again under every whole reading through
+    # `resolve_line_pair`, as it does a pair the stream left open. A reader
+    # that skips the word left such a pair undecided already.
+    alt_lines = {li for li, _ in _unrepresented_tokens(stream,
+                                                       set(stream.tokens))}
+
+    def _alt_pairs(schema, settled):
+        if not alt_lines or not pair_scope_representable(schema):
+            return ()
+        if settle:
+            pool = open_pairs
+        elif requested_pairs is not None:
+            pool = requested_pairs
+        else:
+            n = len(text_lines)
+            pool = {tuple(sorted((a + 1, b + 1))) for a in alt_lines
+                    for b in range(n) if b != a}
+        return [p for p in pool
+                if tuple(sorted(p)) not in settled
+                and {q - 1 for q in p} & alt_lines
+                and _unrepresented_tokens(stream, _bound_scope_tokens(
+                    schema, stream, p,
+                    (bound or {}).get(tuple(sorted(p)))))]
     global _ACTIVE_SIGS
     _prev_sigs, _ACTIVE_SIGS = _ACTIVE_SIGS, [stream, None]
     try:
@@ -8365,6 +8392,10 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
                 open_pairs.difference_update(ps)
             for pair in getattr(ps, "undecided", ()):
                 undecided.setdefault(pair, []).append(name)
+            for pair in _alt_pairs(REGISTRY[name],
+                                   set(ps) | set(getattr(ps, "undecided",
+                                                         ()))):
+                undecided.setdefault(tuple(sorted(pair)), []).append(name)
             for li in getattr(ps, "lines", ()):
                 lines.setdefault(li, []).append(name)
     finally:
@@ -10230,6 +10261,23 @@ def _pair_scope_tokens(schema, stream, pair):
     return out
 
 
+def _bound_scope_tokens(schema, stream, pair, bound=None):
+    """`_pair_scope_tokens`, except that a pair BOUND at two words
+    (`bound`, one token per line in line order, as `line_pairs_for` takes
+    it) is judged at those words alone, so only they can carry a reading
+    the stream does not hold."""
+    if not bound:
+        return _pair_scope_tokens(schema, stream, pair)
+    out = set()
+    for q, ti in zip(sorted(pair), bound):
+        li = q - 1
+        n = (len(stream.lexical_tokens[li])
+             if 0 <= li < len(stream.lexical_tokens or ()) else 0)
+        if n and isinstance(ti, int) and -n <= ti < n:
+            out.add((li, ti % n))
+    return out
+
+
 def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     """-> ([{(line, token): (tok, word, phones)}], complete), or (None, False)
     when a cause token cannot be varied (unlocatable, or no reading at all)."""
@@ -10338,6 +10386,11 @@ def _reading_search_open(schema, stream, pair, cap=READING_COMBO_CAP,
     if isinstance(got, Refusal):
         return True
     verdict = got.verdict(pair)
+    if verdict is False:
+        # A word with a reading of another length than the stream holds
+        # (M-324): `resolve_line_pair` asks the pair again under it.
+        return bool(_unrepresented_tokens(
+            stream, _bound_scope_tokens(schema, stream, pair, bound)))
     if verdict is not None:
         return verdict is True
     combos, complete = reading_combos(stream, causes.get(pair, ()), cap)
