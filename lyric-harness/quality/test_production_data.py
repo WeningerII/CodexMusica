@@ -1,12 +1,14 @@
 """Production data admission, population conservation, and source reader regressions."""
 import collections
 import contextlib
+import functools
 import io
 import hashlib
 import json
 import os
 import pickle
 from pathlib import Path
+import random
 import shutil
 import sys
 import tempfile
@@ -20,27 +22,243 @@ from quality import provenance as p
 from quality import corpus_manifest as cm
 from quality import corpus_lines as CL
 
-# NO LINE OF VERSE IS TYPED HERE (the owner's ruling of 1 Dec 2026). A real
-# line or title a check reads is CITED: read from its corpus file by line
-# number and held to the first ten hex digits of its sha256, so a corpus edit
-# that moves it fails by name (`corpus_lines.cite`). Other lines and words
-# are drawn by seed.
-SONG = "song/"
+# NO LINE OF VERSE IS TYPED HERE, AND NO ROW IS CHOSEN BY HAND (the owner's
+# rule of 1 Dec 2026; the cited rows went on 7 Dec 2026). A row a check reads
+# is drawn by seed from a pool built by a rule over the staged English song
+# files (`corpus/song/eng_*.txt`): every title row, every note row, every
+# song, every entry a data table declares. Each expected answer is read off
+# the drawn row's own form, the file around it and the data tables, never
+# asked of the reader under test. Sung lines are drawn by `corpus_lines`.
+# The seed is printed once; `LYRIC_DRAW_SEED` draws other rows.
+SONG_DIR = ROOT / "corpus" / "song"
+#: The row that opens a song, and the mark the staging passes put in front
+#: of an editorial row (the row's own text kept after it).
+TITLE, NOTE = "--- TITLE:", "# APPARATUS:"
+EDITIONS = ROOT / "data" / "calibration_work_editions.json"
+print(f"production data: rows drawn at {CL.SEED_ENV}={CL.seed()} "
+      f"(set it to draw others)")
 
 
-def cited(name, line, digest):
-    """-> line `line` of corpus/song/<name>, as the file holds it."""
-    return CL.cite(SONG + name, line, digest)
+@functools.lru_cache(maxsize=1)
+def _english_files():
+    """-> the English song files, by name, sorted."""
+    return tuple(sorted(name for name in os.listdir(SONG_DIR)
+                        if name.startswith("eng_") and name.endswith(".txt")))
 
 
-def cited_title(name, line, digest):
-    """-> the title a `--- TITLE:` row declares (also one staged as apparatus)."""
-    return cited(name, line, digest).split("--- TITLE: ", 1)[1]
+@functools.lru_cache(maxsize=None)
+def _file_rows(name):
+    """-> the rows of corpus/song/<name>; row n is item n - 1."""
+    return tuple((SONG_DIR / name).read_text(encoding="utf-8").splitlines())
 
 
-def cited_note(name, line, digest):
-    """-> the text of a `# APPARATUS:` row."""
-    return cited(name, line, digest).split("# APPARATUS: ", 1)[1]
+def _sung(text):
+    """True for a sung row by the register's rule (`CL.sung_lines`): not
+    blank, and not a note (`#`), header (`---`) or stanza mark (`[`)."""
+    return bool(text) and not text.startswith(("#", "---", "["))
+
+
+@functools.lru_cache(maxsize=1)
+def _labelled_rows():
+    """-> {(file name, row)}: every row `data/lyric_label_prefixes.json`
+    declares a printed label in front of."""
+    table = json.loads((ROOT / "data/lyric_label_prefixes.json").read_text())
+    return frozenset((entry["file"], entry["line"])
+                     for entry in table["prefixes"])
+
+
+@functools.lru_cache(maxsize=None)
+def _songs(name):
+    """-> ((title row, title, ((row, text), ...), plain), ...): every song
+    of the file. A song is a `--- TITLE:` row and the rows under it up to
+    the next `--- TITLE:` row; its title is the row's text after the mark,
+    and its body its sung rows (`_sung`), each stripped.
+
+    PLAINLY MARKED (`plain`): every stanza mark in it is one whole `[...]`
+    with one bracket of each kind, no sung row in it holds a bracket, and no
+    sung row in it carries a label the prefix table declares. That is read
+    off the rows' form and the table alone; in such a song the reader's
+    bracket and label rules have nothing to change."""
+    out, song = [], None
+    for at, raw in enumerate(_file_rows(name), 1):
+        text = raw.strip()
+        if text.startswith(TITLE):
+            song = [at, text[len(TITLE):].strip(), [], True]
+            out.append(song)
+        elif song is None or not text or text.startswith(("#", "---")):
+            continue
+        elif text.startswith("["):
+            if not (text.endswith("]") and text.count("[") == 1
+                    and text.count("]") == 1):
+                song[3] = False
+        else:
+            if "[" in text or "]" in text or (name, at) in _labelled_rows():
+                song[3] = False
+            song[2].append((at, text))
+    return tuple((at, title, tuple(body), plain)
+                 for at, title, body, plain in out)
+
+
+@functools.lru_cache(maxsize=1)
+def _title_rows():
+    """-> {file name: [title row, ...]}: every `--- TITLE:` row of every
+    English song file."""
+    return {name: [song[0] for song in _songs(name)]
+            for name in _english_files() if _songs(name)}
+
+
+def _song_at(name, at):
+    """-> the song (`_songs`) whose title row is `at`."""
+    return next(song for song in _songs(name) if song[0] == at)
+
+
+@functools.lru_cache(maxsize=1)
+def _plain_files():
+    """-> the English files that hold a plainly marked song."""
+    return frozenset(name for name in _english_files()
+                     if any(song[3] for song in _songs(name)))
+
+
+@functools.lru_cache(maxsize=1)
+def _note_rows():
+    """-> {file name: [row, ...]}: every note row (one that begins
+    `# APPARATUS:`) of every English song file, a title staged as a note
+    (`# APPARATUS: --- TITLE:`) left out."""
+    out = {}
+    for name in _english_files():
+        rows = [at for at, raw in enumerate(_file_rows(name), 1)
+                if raw.strip().startswith(NOTE)
+                and not raw.strip()[len(NOTE):].strip().startswith(TITLE)]
+        if rows:
+            out[name] = rows
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _staged_titles():
+    """-> {file name: [row, ...]}: every title row staged as a note (one
+    that begins `# APPARATUS: --- TITLE:`)."""
+    out = {}
+    for name in _english_files():
+        rows = [at for at, raw in enumerate(_file_rows(name), 1)
+                if raw.strip()[len(NOTE):].strip().startswith(TITLE)
+                and raw.strip().startswith(NOTE)]
+        if rows:
+            out[name] = rows
+    return out
+
+
+def _note_text(name, at):
+    """-> the text a note row (`_note_rows`) keeps after its mark."""
+    return _file_rows(name)[at - 1].strip()[len(NOTE):].strip()
+
+
+def _staged_title(name, at):
+    """-> the title a staged title row (`_staged_titles`) prints."""
+    return _file_rows(name)[at - 1].strip().split(TITLE, 1)[1].strip()
+
+
+@functools.lru_cache(maxsize=None)
+def _beside_notes(step):
+    """-> {file name: [row, ...]}: every sung row of a plainly marked song
+    with a note row on the very next row toward `step`: right below it
+    (`step` 1, the verse just above a note) or right above it (`step` -1,
+    the verse just below a note)."""
+    out = {}
+    for name, notes in _note_rows().items():
+        marked = set(notes)
+        kept = [at for song in _songs(name) if song[3]
+                for at, _text in song[2] if at + step in marked]
+        if kept:
+            out[name] = kept
+    return out
+
+
+def _draws(members, tag):
+    """Yield (file name, member) drawn by seed, without end: the files of
+    `members` ({file name: [member, ...]}) in a drawn order, round after
+    round, and one member drawn in each. Keyed by (seed, tag), so the same
+    seed draws the same rows."""
+    rng = random.Random(f"{CL.seed()}/production-data/{tag}")
+    files = sorted(name for name, kept in members.items() if kept)
+    while True:
+        for name in rng.sample(files, len(files)):
+            yield name, rng.choice(sorted(members[name]))
+
+
+def _take(members, k, tag, premise=None, what=None):
+    """-> k (file name, member) pairs from `_draws`, passing over each that
+    `premise(name, member)` refuses; prints how many were passed over."""
+    taken, passed = [], 0
+    for name, member in _draws(members, tag):
+        if premise is None or premise(name, member):
+            taken.append((name, member))
+            if len(taken) == k:
+                break
+        else:
+            passed += 1
+            if passed > 200 * k:
+                raise AssertionError(f"{tag}: the premise refused {passed} "
+                                     f"draws in a row ({CL.SEED_ENV}="
+                                     f"{CL.seed()})")
+    print(f"  {what or tag}: {k} drawn, {passed} passed over by the premise")
+    return taken
+
+
+def _plain_songs(k, tag, members=None):
+    """-> [(file name, (title row, title, body)), ...]: k songs drawn by
+    their title rows (`_title_rows`, or `members`), a song that is not
+    plainly marked passed over."""
+    taken = _take(members or _title_rows(), k, tag,
+                  lambda name, at: _song_at(name, at)[3],
+                  f"{tag}: plainly marked songs")
+    return [(name, _song_at(name, at)[:3]) for name, at in taken]
+
+
+@functools.lru_cache(maxsize=1)
+def _edition_table():
+    """-> `data/calibration_work_editions.json`, as the file holds it."""
+    return json.loads(EDITIONS.read_text(encoding="utf-8"))
+
+
+@functools.lru_cache(maxsize=1)
+def _no_vote():
+    """-> {(corpus path, title row)}: every title row the edition table
+    gives weight 0 (a printing of a work another printing votes for, or an
+    item excluded from the population)."""
+    table = _edition_table()
+    return frozenset(
+        [(work["file"], e["title_line"]) for work in table["works"]
+         for e in work["editions"] if e["weight"] == 0]
+        + [(e["file"], e["title_line"]) for e in table["excluded"]
+           if e["weight"] == 0])
+
+
+#: How many drawn lines the WordNet probe reads: each one's words are a
+#: context, and its end word is a word the probe asks after.
+SENSE_LINES = 24
+
+
+@functools.lru_cache(maxsize=1)
+def _sense_lines():
+    """-> [[word, ...], ...]: the words (`CL.words_of`) of `SENSE_LINES`
+    drawn sung lines of two words or more, for the WordNet probe."""
+    return [CL.words_of(line) for line in CL.lines(
+        SENSE_LINES, "production-data/wordnet",
+        lambda line: len(CL.words_of(line)) > 1)]
+
+
+def _member(tag):
+    """-> the corpus path of one English song file drawn by seed: the
+    member a manifest check treats as removed."""
+    rng = random.Random(f"{CL.seed()}/production-data/{tag}")
+    return "corpus/song/" + rng.choice(_english_files())
+
+
+def _items(found):
+    """-> {title row: (title, [(row, text), ...])} of a reader's items."""
+    return {at: (title, [(row.lineno, row.text) for row in body])
+            for title, at, body in found}
 
 
 class ProductionDataTests(unittest.TestCase):
@@ -55,10 +273,10 @@ class ProductionDataTests(unittest.TestCase):
         if explicit:
             env["NLTK_DATA"] = str(selected)
         script = '''
-import builtins, importlib, os, sys
+import builtins, importlib, json, os, sys
 from pathlib import Path
-selected, first, missing, no_package, by_water, with_money = sys.argv[1:]
-by_water, with_money = by_water.split(), with_money.split()
+selected, first, missing, no_package, drawn = sys.argv[1:]
+drawn = json.loads(drawn)
 if no_package == "True":
     original_import = builtins.__import__
     def without_nltk(name, *args, **kwargs):
@@ -76,8 +294,9 @@ from quality import senses, features, fetch_data
 if missing == "True":
     assert not senses.available()
     assert senses.sense_resource() is None
-    assert senses.polysemy("bank") == 0
-    assert senses.sense_of("bank", ["river", "bank"]) == "bank"
+    for words in drawn:
+        assert senses.polysemy(words[-1]) == 0, words
+        assert senses.sense_of(words[-1], words) == words[-1], words
 else:
     # Verify the relocated bytes through the actual stager before loading.
     # An explicit NLTK_DATA is a read override, not a second staging target.
@@ -87,23 +306,36 @@ else:
     assert nltk.data.path[0] == selected, nltk.data.path
     assert nltk.data.path.count(selected) == 1, nltk.data.path
     assert Path(str(senses._WN.root)) == Path(selected) / "corpora/wordnet"
-    assert senses.polysemy("bank") > 1
-    assert senses.sense_of("bank", by_water, "n") != senses.sense_of("bank", with_money, "n")
-    assert senses._pos(with_money)[1] == "v"
+    # The expected answers are nltk's own, read from the staged files the
+    # lines above pinned, never `senses`: WordNet's synsets, the Penn tags
+    # of nltk's tagger mapped to WordNet's parts of speech by their first
+    # letter, and the synset nltk's `lesk` (gloss overlap with the context)
+    # picks for a noun of two or more senses, named by its lexicographer
+    # file (a word of fewer is its own sense).
+    from nltk.corpus import wordnet as wn
+    from nltk.wsd import lesk
+    penn = {"N": "n", "V": "v", "J": "a", "R": "r"}
+    def field(word, words):
+        if len(wn.synsets(word, pos="n")) < 2:
+            return word
+        got = lesk(list(words), word, "n")
+        return got.lexname() if got is not None else word
+    # Targets: the drawn end words whose noun senses lie in two or more
+    # lexicographer files, so a context can move the answer.
+    targets = [words[-1] for words in drawn
+               if len({s.lexname() for s in wn.synsets(words[-1], pos="n")}) > 1]
+    assert targets, "CONTROL: no drawn end word is a noun of two fields"
+    for words in drawn:
+        assert senses.polysemy(words[-1]) == len(wn.synsets(words[-1])), words
+        assert senses._pos(words) == [penn.get(tag[:1]) for _, tag in nltk.pos_tag(words)], words
+        for target in targets[:3]:
+            assert senses.sense_of(target, words, "n") == field(target, words), (target, words)
 print("WordNet staging contract holds")
 '''
-        # Two cited lines that end on `bank`, one a river's and one a savings
-        # bank, each given as its words (`CL.words_of`); the second word of
-        # the money line is a verb.
-        by_water = CL.words_of(cited(
-            "eng_pah_mrs_marion_manville_pope.txt", 27, "7d6387eaf2"))
-        with_money = CL.words_of(cited(
-            "eng_british_jean_ingelow.txt", 315, "3808886eec"))
         result = subprocess.run(
             [sys.executable, "-c", script, str(selected), first,
-             str(missing), str(no_package), " ".join(by_water),
-             " ".join(with_money)], cwd=ROOT, env=env,
-            capture_output=True, text=True, timeout=60)
+             str(missing), str(no_package), json.dumps(_sense_lines())],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_wordnet_uses_shared_staging_in_both_import_orders(self):
@@ -199,14 +431,31 @@ print("WordNet staging contract holds")
                     self.assertEqual(list(lyric_items(path)), expected, path.name)
                 list(calibration_items(path))  # All explicit edition identities resolve.
             self.assertEqual((classified, titles, labels), counts, receipt["date"])
-        stevenson = dict((title, body) for title, _, body in lyric_items(
-            ROOT / "corpus/song/eng_british_robert_louis_stevenson.txt"))
-        name = "eng_british_robert_louis_stevenson.txt"
-        self.assertEqual(len(stevenson[cited_title(name, 118, "bb4b83dc9e")]), 12)
-        # A contents-list heading, staged as apparatus:
-        self.assertNotIn(cited_title(name, 39, "f95ca0d72f"), stevenson)
-        # The actual dedicatory verse:
-        self.assertIn(cited_title(name, 16, "027bbb75e1"), stevenson)
+        # TITLE ROWS, DRAWN. The title row of a plainly marked song
+        # (`_songs`) is one item, at that row, with the title the row prints
+        # and the song's sung rows, and so its number of lines, as its body.
+        # CONTROL: plainly marked songs stand in at least `CL.MIN_FILES`
+        # files, so the premise never narrows the draw to a handful.
+        self.assertGreaterEqual(len(_plain_files()), CL.MIN_FILES)
+        for name, (at, title, body) in _plain_songs(6, "items"):
+            items = _items(lyric_items(SONG_DIR / name))
+            self.assertEqual(items.get(at), (title, list(body)), (name, at))
+        # A title row staged as a note (`# APPARATUS: --- TITLE:`, a
+        # contents-list heading) is no item and no item's title. Premise: the
+        # title it prints is not also printed on a title row of its file; a
+        # staged title that is, is passed over.
+        for name, at in _take(
+                _staged_titles(), 2, "staged-titles",
+                lambda name, at: _staged_title(name, at)
+                not in {song[1] for song in _songs(name)}):
+            items = _items(lyric_items(SONG_DIR / name))
+            kinds = {row.lineno: row.kind
+                     for row in normalized_rows(SONG_DIR / name)}
+            self.assertEqual(kinds[at], "apparatus", (name, at))
+            self.assertNotIn(at, items, (name, at))
+            self.assertNotIn(_staged_title(name, at),
+                             {title for title, _ in items.values()},
+                             (name, at))
 
     def test_m25_residue_is_exact_and_keeps_the_two_verse_controls(self):
         from quality.lyric_reader import lyric_items, normalized_rows
@@ -238,20 +487,21 @@ print("WordNet staging contract holds")
                     mark_count += len(marks)
             self.assertEqual(checked, {int(at) for at in record["replacements"]})
         self.assertEqual((item_count, line_count, mark_count), (13, 33, 14))
-        controls = (
-            ("eng_british_richard_lovelace.txt", 3351,
-             cited_title("eng_british_richard_lovelace.txt", 3351, "dd6ce90a58"),
-             [(3353, cited("eng_british_richard_lovelace.txt", 3353, "c687f25d72")),
-              (3354, cited("eng_british_richard_lovelace.txt", 3354, "229a8a0c6c"))]),
-            ("eng_celtic_robert_burns.txt", 10520,
-             cited_title("eng_celtic_robert_burns.txt", 10520, "780595df00"),
-             [(10526, cited("eng_celtic_robert_burns.txt", 10526, "fbc399cc0b")),
-              (10527, cited("eng_celtic_robert_burns.txt", 10527, "bc96fb7b9c"))]),
-        )
-        for name, at, title, lines in controls:
-            items = {n: (t, [(r.lineno, r.text) for r in body])
-                     for t, n, body in lyric_items(ROOT / "corpus/song" / name)}
-            self.assertEqual(items[at], (title, lines))
+        # THE VERSE CONTROLS, every one the receipt names (no row is chosen
+        # here): the review kept each as sung, so its title row is one item
+        # whose title is the one that row prints and whose body is exactly
+        # the rows the receipt lists, with the text the file holds there.
+        controls = receipt["excluded_verse_controls"]
+        self.assertEqual(len(controls), 2)
+        for control in controls:
+            name, at = control["file"], control["title_line"]
+            head = _file_rows(name)[at - 1].strip()
+            self.assertTrue(head.startswith(TITLE), (name, at))
+            self.assertEqual(
+                _items(lyric_items(SONG_DIR / name))[at],
+                (head[len(TITLE):].strip(),
+                 [(n, _file_rows(name)[n - 1].strip())
+                  for n in control["lines"]]), (name, at))
 
     def test_label_prefixes_strip_exactly_and_refuse_drift(self):
         """A label in front of sung words is declared per line and stripped by
@@ -273,9 +523,17 @@ print("WordNet staging contract holds")
                 self.assertTrue(staged.startswith(prefix), (name, line))
                 self.assertEqual(rows[line].kind, "lyric", (name, line))
                 self.assertEqual(rows[line].text, staged[len(prefix):].strip(), (name, line))
-        name, lines = sorted(declared.items())[0]
-        line = sorted(lines)[0]
-        for mutated in ({(name, line): "~" + lines[line]}, {(name, 1): "# "}):
+        # One declaration drawn by seed (its file first), and a row of that
+        # file that no reader takes for sung (blank, a note or a header row):
+        # a drifted label refuses, and so does a label declared on that row.
+        rng = random.Random(f"{CL.seed()}/production-data/label-prefix")
+        name = rng.choice(sorted(declared))
+        line = rng.choice(sorted(declared[name]))
+        unsung = rng.choice([at for at, raw in enumerate(_file_rows(name), 1)
+                             if not raw.strip()
+                             or raw.strip().startswith(("#", "---"))])
+        prefix = declared[name][line]
+        for mutated in ({(name, line): "~" + prefix}, {(name, unsung): prefix}):
             with patch.object(LR, "_label_prefixes", lambda m=mutated: m):
                 with self.assertRaises(ValueError):
                     list(LR.normalized_rows(ROOT / "corpus/song" / name))
@@ -395,10 +653,10 @@ print("WordNet staging contract holds")
         source = frequency.LAYER._sources["eng-song"]
         layer.declare(source)
         end, pair, _ = layer._song_tables(source)
-        # 2026-10-04, the Otterbein / M-25 closing sitting's final rebuild:
+        # 2026-10-04, the M-25 closing sitting's final rebuild:
         # 13836 / 248513 -> 13663 / 247781, literal `word` 407 -> 412
-        # (+7 hymn line endings, -2 Watts lines the label and apparatus pass
-        # marked).
+        # (+7 hymn line endings, -2 lines of one hymn file the label and
+        # apparatus pass marked).
         # 2026-10-15, the M-25 editorial residue (#564/#572): 13663 / 247781
         # -> 13660 / 247762, literal `word` unchanged at 412.
         self.assertEqual((len(end), sum(sum(per.values()) for per in end.values())), (13660, 247762))
@@ -528,27 +786,62 @@ print("WordNet staging contract holds")
             decode_field(pickle.dumps(os.system))
 
     def test_editorial_staging_removes_prose_and_preserves_adjacent_verse(self):
+        # Drawn rows: a note row is no sung line, a sung row beside a note
+        # row is one, and a plainly marked song stays whole in the
+        # calibration population unless the edition table gives its title
+        # row no vote.
         import lyric_harness as lh
-        corpus = ROOT / "corpus" / "song"
-        herrick = lh.load_lyric_lines(corpus / "eng_british_robert_herrick.txt")
-        name = "eng_british_robert_herrick.txt"
-        self.assertIn(cited(name, 607, "3cb86aae1d"), herrick)
-        self.assertNotIn(cited_note(name, 609, "23a170c3d4"), herrick)
-        hemans = lh.load_lyric_lines(corpus / "eng_british_felicia_hemans.txt")
-        name = "eng_british_felicia_hemans.txt"
-        self.assertIn(cited(name, 1694, "aa6674ebc7"), hemans)
-        self.assertNotIn(cited_note(name, 1693, "4031eece98"), hemans)
-        self.assertNotIn(cited_note(name, 1729, "b3c4e90cdb"), hemans)
-        from quality.lyric_reader import calibration_items
-        durfey = list(calibration_items(corpus / "eng_hall_thomas_durfey.txt"))
-        # The composer the restored song's title names, read from that title.
-        composer = cited_title("eng_hall_thomas_durfey.txt", 17357, "93978a4d80"
-                               ).split("Set by Mr. ", 1)[1].split(".", 1)[0]
-        second = [body for title, _at, body in durfey if composer in title]
-        self.assertEqual(len(second), 1)
-        self.assertEqual(len(second[0]), 16, "restored separate song survives deduplication")
-        table = (ROOT / "data" / "song_endword_en.tsv").read_text()
-        self.assertNotIn("emmett\teng_parlour_daniel_decatur_emmett\t", table)
+        from quality.lyric_reader import normalized_rows, calibration_items
+        # NOTE ROWS. A drawn note row is read as apparatus, and its text is
+        # none of the file's sung lines. Premise: that text is not also a
+        # sung row of the file (`_sung`); a note that is, is passed over.
+        for name, at in _take(
+                _note_rows(), 4, "notes",
+                lambda name, at: _note_text(name, at) not in {
+                    raw.strip() for raw in _file_rows(name)
+                    if _sung(raw.strip())}):
+            kinds = {row.lineno: row.kind
+                     for row in normalized_rows(SONG_DIR / name)}
+            self.assertEqual(kinds[at], "apparatus", (name, at))
+            self.assertNotIn(_note_text(name, at),
+                             lh.load_lyric_lines(SONG_DIR / name), (name, at))
+        # THE VERSE BESIDE A NOTE. A drawn sung row of a plainly marked song
+        # standing right above a note row, and one standing right below one
+        # (`_beside_notes`), are read as sung, with the text the file holds.
+        for step, tag in ((1, "above-notes"), (-1, "below-notes")):
+            for name, at in _take(_beside_notes(step), 3, tag):
+                text = _file_rows(name)[at - 1].strip()
+                rows = {row.lineno: row
+                        for row in normalized_rows(SONG_DIR / name)}
+                self.assertEqual((rows[at].kind, rows[at].text),
+                                 ("lyric", text), (name, at))
+                self.assertIn(text, lh.load_lyric_lines(SONG_DIR / name),
+                              (name, at))
+        # THE CALIBRATION POPULATION. A drawn plainly marked song is kept
+        # whole, title and every sung row, unless the edition table gives
+        # its title row weight 0 (`_no_vote`, read from the table itself).
+        for name, (at, title, body) in _plain_songs(4, "calibration"):
+            selected = _items(calibration_items(SONG_DIR / name))
+            unvoted = ("corpus/song/" + name, at) in _no_vote()
+            self.assertEqual(selected.get(at),
+                             None if unvoted else (title, list(body)),
+                             (name, at))
+        # THE END-WORD TABLE COUNTS NO NAME FROM A FILE'S OWN HEADER. Every
+        # word of every English file's own name (the words after its region)
+        # that ends none of the file's sung lines (`CL.collection`) has no row
+        # under that file in `data/song_endword_en.tsv`; no file is chosen.
+        counted = set()
+        for row in (ROOT / "data" / "song_endword_en.tsv").read_text(
+                encoding="utf-8").splitlines():
+            if row and not row.startswith(("#", "word\t")):
+                word, author, _count = row.split("\t")
+                counted.add((word, author))
+        for name, lines in CL.collection():
+            author = name[:-len(".txt")]
+            ends = {CL.words_of(line)[-1] for line in lines
+                    if CL.words_of(line)}
+            for word in set(author.split("_")[2:]) - ends:
+                self.assertNotIn((word, author), counted)
 
     def test_release_gate_binds_decision_and_exact_bytes(self):
         from quality import release_assets as r
@@ -880,7 +1173,7 @@ print("WordNet staging contract holds")
             self.assertEqual((manifest.read_bytes(), population.read_bytes()), original)
 
     def test_removed_english_member_still_owes_every_previous_adoption(self):
-        deleted = "corpus/song/eng_hymn_watts.txt"
+        deleted = _member("removed-member")
         self.assertEqual({module for _label, module in cm.CALIBRATED}, {
             "quality.meter_bands", "quality.build_song_frequency",
             "quality.structure_census", "quality.capacity"})
@@ -894,7 +1187,7 @@ print("WordNet staging contract holds")
             self.assertEqual(cm.readoption_owed(["corpus/song/non_unrelated.txt"], historical), ([], []))
 
     def test_check_carries_deleted_members_into_readoption(self):
-        deleted = "corpus/song/eng_hymn_watts.txt"
+        deleted = _member("deleted-member")
         captured = []
         def owed(drifted):
             captured.extend(drifted)
@@ -911,8 +1204,9 @@ print("WordNet staging contract holds")
         import lyric_harness as lh
         from quality import meter_bands as mb, structure_census as sc
         from quality.lyric_reader import normalized_rows, calibration_items
-        for name in ["eng_parlour_daniel_decatur_emmett.txt", "eng_british_richard_lovelace.txt",
-                     "eng_hymn_watts.txt", "eng_hall_thomas_durfey.txt"]:
+        # Every English song file, so no file is chosen: the readers agree
+        # on all of them.
+        for name in _english_files():
             path = ROOT / "corpus" / "song" / name
             expected = lh.load_lyric_lines(path)
             self.assertEqual([r.text for r in normalized_rows(path) if r.kind == "lyric"], expected)
@@ -928,23 +1222,102 @@ print("WordNet staging contract holds")
 
     def test_explicit_work_votes_preserve_sources_and_distinct_shared_titles(self):
         from quality.lyric_reader import lyric_items, calibration_items, _edition_policy
-        path = ROOT / "corpus/song/eng_british_william_blake.txt"
-        raw = list(lyric_items(path))
-        selected = list(calibration_items(path))
-        name = "eng_british_william_blake.txt"
-        twice = cited_title(name, 943, "8e33ceecde")
-        self.assertEqual(twice, cited_title(name, 1364, "8e33ceecde"))
-        once = cited_title(name, 1353, "40e962b82c")
-        self.assertEqual(sum(t == twice for t, _, _ in raw), 2)
-        self.assertEqual(sum(t == twice for t, _, _ in selected), 1)
-        self.assertTrue(any(t == once and len(body) == 8 for t, _, body in selected))
-        path = ROOT / "corpus/song/eng_hymn_montgomery.txt"
-        selected = {at for _title, at, _body in calibration_items(path)}
-        self.assertTrue({47, 821}.issubset(selected), "distinct psalm paraphrases share closing verses")
-        with patch.dict(_edition_policy(), {(path.relative_to(ROOT).as_posix(), 47): {
-                "title": "wrong title", "body_sha256": "0" * 64, "weight": 1}}):
-            with self.assertRaisesRegex(ValueError, "edition drift"):
-                list(calibration_items(path))
+        # Every entry is drawn by seed from `data/calibration_work_editions.json`
+        # (read here, never through the reader) or from the title rows, and
+        # each answer is read off the table and the files.
+        table = _edition_table()
+        rng = random.Random(f"{CL.seed()}/production-data/editions")
+
+        def read(rel):
+            path = ROOT / rel
+            return list(lyric_items(path)), list(calibration_items(path))
+
+        def printed(rel, title):
+            """-> the title rows of `rel` that print `title`."""
+            return [song[0] for song in _songs(Path(rel).name)
+                    if song[1] == title]
+
+        # A WORK OF SEVERAL PRINTINGS. Every printing is a source item at the
+        # row the table names, with its title; the calibration population
+        # keeps the printing with the vote and no other.
+        for work in rng.sample(table["works"], 2):
+            raw, selected = read(work["file"])
+            raw_at = {at: title for title, at, _ in raw}
+            kept = {at for _, at, _ in selected}
+            for edition in work["editions"]:
+                self.assertEqual(raw_at.get(edition["title_line"]),
+                                 edition["title"], work["work_id"])
+                self.assertEqual(edition["title_line"] in kept,
+                                 edition["weight"] == 1, work["work_id"])
+        # ONE TITLE PRINTED TWICE OR MORE, its printings one work: the source
+        # reader keeps each printing and the population drops the ones the
+        # table gives no vote.
+        work = rng.choice([w for w in table["works"]
+                           if len({e["title"] for e in w["editions"]}) == 1])
+        title = work["editions"][0]["title"]
+        rows = printed(work["file"], title)
+        self.assertGreater(len(rows), 1, work["work_id"])
+        raw, selected = read(work["file"])
+        self.assertEqual(sum(t == title for t, _, _ in raw), len(rows))
+        self.assertEqual(sum(t == title for t, _, _ in selected), len(rows)
+                         - sum((work["file"], at) in _no_vote() for at in rows))
+        # A TITLE PRINTED TWICE OR MORE THAT THE TABLE NAMES NOWHERE: a shared
+        # title alone never merges items, so each printing stays in both.
+        named = ({(w["file"], e["title_line"]) for w in table["works"]
+                  for e in w["editions"]}
+                 | {(e["file"], e["title_line"]) for e in table["excluded"]}
+                 | {(d["file"], at) for d in table["distinct_reviewed"]
+                    for at in d["title_lines"]})
+        shared = collections.defaultdict(list)
+        for name in _english_files():
+            rel = "corpus/song/" + name
+            by_title = collections.defaultdict(list)
+            for song in _songs(name):
+                by_title[song[1]].append(song[0])
+            shared[name] = sorted(
+                title for title, ats in by_title.items() if len(ats) > 1
+                and not any((rel, at) in named for at in ats))
+        (name, title), = _take(shared, 1, "unnamed-twice",
+                               what="titles printed twice, named nowhere")
+        rel = "corpus/song/" + name
+        raw, selected = read(rel)
+        for found in (raw, selected):
+            self.assertEqual(sum(t == title for t, _, _ in found),
+                             len(printed(rel, title)), name)
+        # A SONG OF A FILE THE TABLE NAMES, ITS OWN TITLE ROW NAMED NOWHERE:
+        # a plainly marked one is kept whole.
+        files = {Path(rel).name for rel, _ in named}
+        for name, (at, title, body) in _plain_songs(
+                1, "unnamed-song",
+                {name: [at for at in ats
+                        if ("corpus/song/" + name, at) not in named]
+                 for name, ats in _title_rows().items() if name in files}):
+            self.assertEqual(
+                _items(calibration_items(SONG_DIR / name)).get(at),
+                (title, list(body)), (name, at))
+        # PRINTINGS THE TABLE REVIEWED AS DISTINCT WORKS are all kept.
+        for entry in rng.sample(table["distinct_reviewed"], 2):
+            kept = {at for _, at, _ in read(entry["file"])[1]}
+            self.assertTrue(set(entry["title_lines"]).issubset(kept), entry)
+        # DRIFT. A drawn title row of a plainly marked song refuses when it
+        # is declared with its own title and a body digest that is not its
+        # body's, or with its body's digest and the title of another drawn
+        # song. Premise: that other title is not its own; a song whose title
+        # is, is passed over.
+        (name, (at, title, body)), = _plain_songs(1, "drift")
+        (elsewhere, at_other), = _take(
+            _title_rows(), 1, "drift-title",
+            lambda n, a: _song_at(n, a)[1] != title, "another title")
+        other = _song_at(elsewhere, at_other)[1]
+        path = SONG_DIR / name
+        rel = path.relative_to(ROOT).as_posix()
+        digest = hashlib.sha256("\n".join(text for _, text in body)
+                                .encode()).hexdigest()
+        for drifted in ({"title": title, "body_sha256": "0" * 64, "weight": 1},
+                        {"title": other, "body_sha256": digest, "weight": 1}):
+            with patch.dict(_edition_policy(), {(rel, at): drifted}):
+                with self.assertRaisesRegex(ValueError, "edition drift"):
+                    list(calibration_items(path))
 
 
 if __name__ == "__main__":
