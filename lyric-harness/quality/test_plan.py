@@ -12286,28 +12286,45 @@ def test_the_writing_bans_stop_only_groups_that_can_differ():
     rng = random.Random(2026112201)
     bans = {"HOMEOTELEUTON", "MODAL_RHYME"}
     same = sorted(n for n, sc in RL.REGISTRY.items() if RL.identity_forced(sc))
+    # A type whose rule lets its two words differ, from the whole registry:
+    # since 2026-12-07 the default plan draws a catalog shape, which may
+    # carry no group (and so no such type) to borrow.
+    differ = sorted("schema:" + n for n, sc in RL.REGISTRY.items()
+                    if not RL.identity_forced(sc))
     rows = lambda pl: {c for c, _k, _t in PLN.stop_rules_for(pl)}
     shown, missing, mixed_missing, refused, planned = [], [], [], [], 0
+    from quality import catalog_draw as CD
     for _ in range(10):
         seed = rng.randint(1, 100000)
         name = rng.choice(same)
+        # THE PREMISE, AS A SHAPE (2026-12-07): a catalog shape drawn by
+        # seed among those that prescribe no rhyme group of their own, so
+        # every group of the plan takes the declared type. A shape's own
+        # rhyme groups keep the shape's types, which is a question put to
+        # the owner, not one this check decides.
+        shape = CD.one(f"writing-bans:{seed}",
+                       where=lambda c: not c.get("rhymeGroups"))
         try:
-            p = PLN.make_plan(seed, relation="schema:" + name)
+            p = PLN.make_plan(seed, relation="schema:" + name,
+                              song_form=shape)
         except PLN.PlanRefused:
             refused.append(name)
             continue
         planned += 1
         if rows(p) & bans:
             shown.append((seed, name, sorted(rows(p) & bans)))
-        d = PLN.make_plan(seed)
+        d = PLN.make_plan(seed, song_form=shape)
         other = sorted({v for v in (d.get("relations") or {}).values()
                         if not RL.identity_forced(PLN._schema_of(v)[1])})
         if str(d.get("groups") or "").strip() and other \
                 and not bans <= rows(d):
             missing.append((seed, sorted(rows(d) & bans)))
         n = len([g for g in str(p["groups"]).split(";") if g.strip()])
+        if not n:
+            # A drawn shape whose plan binds no group has no group to retype.
+            continue
         rel = dict(p.get("relations") or {})
-        rel[SC.label((rng.randrange(n),))] = rng.choice(other)
+        rel[SC.label((rng.randrange(n),))] = rng.choice(other or differ)
         if not bans <= rows(dict(p, relations=rel)):
             mixed_missing.append((seed, name))
     check("a plan whose every group repeats its word lists neither writing "
