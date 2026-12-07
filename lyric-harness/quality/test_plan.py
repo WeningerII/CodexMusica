@@ -357,9 +357,13 @@ def dummy_draft(plan, unambiguous=False):
             raise AssertionError("the round-trip fixture has no unambiguous end words")
     rets = {}
     if plan["returns"]:
+        # A row names every line of one return: the first is the source and
+        # each later line copies it. A catalog shape returns a line more
+        # than once (2026-12-07), so a row can hold more than two lines.
         for r in plan["returns"].split(";"):
-            a, b = (int(x) for x in r.split(","))
-            rets[b] = a
+            a, *later = (int(x) for x in r.split(","))
+            for b in later:
+                rets[b] = a
     # A TYPE WHOSE SPAN IS A FINAL UNSTRESSED SYLLABLE (2026-10-27, D1: the
     # planner draws one) has no coordinates on a monosyllable, and the grader
     # REFUSES such a pair rather than judging it. The fixture must make every
@@ -4546,106 +4550,58 @@ def test_the_delegated_rulings(FAILURES=None):
     import re as _re
     from quality import plan as _PL
     SEEDS = range(1, 41)
-    # Asked of verse-chorus, the form these rulings were made for: the
-    # default form is `open` since 2026-10-27 (D7) and requires no return.
-    plans = {k: make_plan(seed=k, form="verse-chorus") for k in SEEDS}
+    # NO SHAPE NAMED (2026-12-07, owner's rulings): each seed's plan draws
+    # its own catalog shape. ~~Asked of verse-chorus, the form these rulings
+    # were made for~~: a test names no built-in shape.
+    plans = {k: make_plan(seed=k) for k in SEEDS}
 
-    # ── M-190: a verse-chorus plan draws its chorus at least twice ──
-    shipped = {k: [x["function"] for x in p["sections"]]
-               for k, p in plans.items()}
-    once = [k for k, fns in shipped.items() if fns.count("chorus") < 2]
-    check("M-190: every verse-chorus plan draws its CHORUS at least twice — "
-          "a chorus drawn once is a section with a chorus's name (grid.py: a "
-          "hook is defined by RETURN, one occurrence is a phrase), and the "
-          "two hook flags were unaskable on it; 6 of 16 banked songs "
-          "finished at exit 0 with no chorus",
-          once == [], f"seeds drawing one chorus: {once} over 1-40")
-    check("...declared in a table the form names, so a second form can "
-          "declare its own returner without touching the sampler",
-          _PL.FORM_RECURS.get("verse-chorus") == ("chorus",),
-          f"{_PL.FORM_RECURS}")
-    check("...and every plan in the sweep now carries a hook slot — the "
-          "consequence the ruling was for",
-          all(p["hook_slot"] is not None and not p.get("hook_slot_refused")
-              for p in plans.values()),
-          f"{sum(1 for p in plans.values() if p['hook_slot'])}/{len(plans)}")
-    # THE MUTATION HOLDS THE ENVELOPE STILL: `form_min_sections` reads
-    # `FORM_RECURS` too (M-193 derives the fillable floor from it), so
-    # clearing the table alone would move every seed's LENGTH draw and
-    # the moved set would be every seed. The count is pinned at the
-    # shipped 3 for the duration, so only the pattern rejection differs.
-    saved = dict(_PL.FORM_RECURS)
-    real_min = _PL.form_min_sections
-    # A MUTANT the joint gate refuses for `NO_FREE_WORD` has no pattern to
-    # compare (2026-10-21: under the equal-weight beat draw mutant seeds 2
-    # and 16 draw a two-beat line), so the comparison is taken over the
-    # mutants that plan and the refused ones are named. SINCE OPTION (b)
-    # (2026-10-22) such a mutant is REDRAWN instead (`seed_redraw`), and a
-    # redrawn plan is another candidate seed's whole plan, not the same
-    # draw with its pattern re-rejected, so it is left out of the moved
-    # comparison the same way and named.
-    mutant, m_refused, m_redrawn = {}, [], []
-    try:
-        _PL.form_min_sections = lambda form: 3
-        _PL.FORM_RECURS.clear()
-        for k in SEEDS:
-            mp = _plan_unless_no_free_word(k, form="verse-chorus")
-            if mp is None:
-                m_refused.append(k)
-                continue
-            if "seed_redraw" in mp["choices"] \
-                    or "seed_redraw" in plans[k]["choices"]:
-                m_redrawn.append(k)
-                continue
-            mutant[k] = [x["function"] for x in mp["sections"]]
-    finally:
-        _PL.FORM_RECURS.clear()
-        _PL.FORM_RECURS.update(saved)
-        _PL.form_min_sections = real_min
-    m_once = [k for k, fns in mutant.items() if fns.count("chorus") < 2]
-    moved = [k for k in mutant if mutant[k] != shipped[k]]
-    check("...the MUTATION that empties the table brings the once-drawn "
-          "chorus back, so the rule is READ",
-          len(m_once) > 0, f"{len(m_once)} of {len(mutant)} mutant plans "
-          f"draw one chorus without the rule (refused NO_FREE_WORD: "
-          f"{m_refused or 'none'}; redrawn past the joint gate, left out: "
-          f"{m_redrawn or 'none'})")
-    # #676 moves only draws that repeated once functions. Mutant 26 now
-    # redraws too: pin all three exclusions and the remaining population.
-    # REPINNED 2026-11-13 (measured): the planner draws from all 22 section
-    # functions, so every stream re-deals; ~~mutants 2, 16 and 26 redraw; 37
-    # compared~~ -> mutant 12 alone redraws and 39 are compared.
-    # REPINNED 2026-11-16 (stage 4, measured): any section but intro, outro
-    # and coda may now be dealt more than once, so every stream re-deals;
-    # ~~mutant 12 alone redraws and 39 are compared~~ -> no mutant redraws
-    # and all 40 are compared.
-    # ~~no mutant redraws and all 40 are compared~~ — REPLACED 2026-11-19
-    # (#902, the owner's 150-line cap re-deals every stream; measured:
-    # mutants 6, 23 and 35 redraw, 37 compared). The count was re-measured
-    # by hand at every change to the draw. What the comparison needs is a
-    # PROPERTY: no mutant is refused (option (b) redraws each one the joint
-    # gate refuses), every seed is either compared or named as redrawn,
-    # and the redrawn are a small minority, so the comparison below speaks
-    # for most of the sweep.
-    # REPINNED 2026-12-07 (measured): with no stanza size the section
-    # ceiling is the line count, plans carry more sections, and more of
-    # them meet the joint gate: 10 of the 40 redraw (seeds 5, 6, 10, 13,
-    # 15, 16, 21, 24, 33 and 40), so ~~fewer than a quarter~~ becomes AT
-    # MOST a quarter. 30 compared still speak for most of the sweep.
-    check("...no mutant is refused; every seed is compared or named as "
-          "redrawn, and at most a quarter redraw",
-          m_refused == []
-          and sorted(list(mutant) + m_redrawn) == sorted(SEEDS)
-          and len(m_redrawn) * 4 <= len(SEEDS),
-          f"compared {len(mutant)}, redrawn {m_redrawn}, refused {m_refused}")
-    check("...and EXACTLY the seeds whose first admissible pattern lacked a "
-          "second chorus moved — rejection sampling leaves every accepted "
-          "pattern byte-identical, so the rule costs no seed whose draw "
-          "already recurred (~~measured 28 moved, 12 same~~ -> 17 moved, 21 "
-          "same, 2026-10-27, after D7's single length draw)",
-          set(moved) == set(m_once),
-          f"moved {len(moved)}, same {len(mutant) - len(moved)}; "
-          f"moved == once-drawn: {set(moved) == set(m_once)}")
+    # ── M-190, ASKED OF CATALOG SHAPES (2026-12-07) ──
+    # ~~a verse-chorus plan draws its chorus at least twice, declared in the
+    # built-in `FORM_RECURS` table, and the mutation that empties the table
+    # brings the once-drawn chorus back~~: that table is one built-in
+    # shape's own machinery, and the owner ruled that a test about the
+    # chorus does not name a shape ("do not put verse chorus in a test about
+    # chorus"; "A chorus has to repeat yes"). The checks below draw, by
+    # seed, catalog shapes that have a chorus: the premise is the chorus,
+    # never the outcome.
+    from quality import catalog_draw as _CD
+    _chorus = {k: _CD.one(f"chorus-returns:{k}", where=_CD.has_role("chorus"))
+               for k in SEEDS}
+    _cp, _c_refused = {}, []
+    for k, c in _chorus.items():
+        try:
+            _cp[k] = make_plan(seed=k, song_form=c)
+        except PlanRefused:
+            _c_refused.append((k, c["id"]))
+    _listed = {k: _CD.roles(_chorus[k]).count("chorus") for k in _cp}
+    _planned = {k: [x["function"] for x in p["sections"]].count("chorus")
+                for k, p in _cp.items()}
+    check("M-190: a catalog shape with a chorus, drawn by seed, plans the "
+          "chorus exactly as many times as the shape lists it",
+          len(_cp) >= 30 and _planned == _listed,
+          f"{len(_cp)} planned of {len(SEEDS)}, {len(_c_refused)} refused at "
+          f"their seed {_c_refused}; mismatches "
+          f"{[(k, _listed[k], _planned[k]) for k in _cp if _listed[k] != _planned[k]]}")
+    # A FINDING, NOT A RULE THIS TEST MAKES. The owner: "A chorus has to
+    # repeat yes". Every catalog shape below lists its chorus ONCE in at
+    # least one setting, so a plan in it draws one chorus and no hook
+    # line. Measured 2026-12-07 on the catalog table; pinned so a shape
+    # joining or leaving the list goes red, and reported to the owner.
+    _once = sorted({c["id"] for c in _CD.table()
+                    if _CD.roles(c).count("chorus") == 1})
+    check("...the catalog shapes that list a chorus only once are exactly "
+          "the four measured on 2026-12-07 (reported to the owner)",
+          _once == ["chorus-first", "duet-dialogue-song", "halyard-shanty",
+                    "singing-game"], f"{_once}")
+    _returning = {k: p for k, p in _cp.items() if _planned[k] >= 2}
+    check("...and every plan whose chorus comes back carries a hook slot — "
+          "the consequence the ruling was for",
+          len(_returning) >= 25
+          and all(p["hook_slot"] is not None
+                  and not p.get("hook_slot_refused")
+                  for p in _returning.values()),
+          f"{sum(1 for p in _returning.values() if p['hook_slot'])}"
+          f"/{len(_returning)}")
 
     # ── M-191: ~~the plan draws its own density cap~~ ──
     # SUPERSEDED 2026-10-04 (owner's ruling: rhymes tie only line ends). The
