@@ -92,13 +92,18 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from lyric_harness import Lexicon, Declaration, infer_chains   # noqa: E402
 from lyric_harness import CMUDICT_PATH                         # noqa: E402
 from quality.corpus import load_sonnets                        # noqa: E402
+from quality.corpus_lines import CitationMoved, cite           # noqa: E402
 
 SEED = 20260810
 THETA = 0.82           # the documented literary-discovery declaration
 
-#: The Whitman slice's own anchor, named once so `preconditions()` and
-#: `whitman_lines()` cannot disagree about what "the recorded slice" is.
-WHITMAN_ANCHOR = "I celebrate myself"
+#: The Whitman slice's first row, cited once so `preconditions()` and
+#: `whitman_lines()` cannot disagree about what "the recorded slice" is:
+#: (file under `corpus/`, row counted from 1, the first ten hex digits of
+#: the row's sha256). Until 2026-12-07 the slice was found by a typed
+#: three-word opening; the row it found is this one, and a corpus edit that
+#: moves or changes it now fails by name (`corpus_lines.cite`).
+WHITMAN_START = ("whitman.txt", 982, "9da3bd6bdd")
 
 #: `--check` caps the null draw. The draw costs the entire runtime and `check`
 #: does not read one figure out of it -- the same call `audit_tang_null.py`,
@@ -115,8 +120,8 @@ SONNETS_PATH = os.path.join(HERE, "..", "corpus", "sonnets.txt")
 def whitman_lines():
     """Exactly battery.py's slice, so the number is comparable to the record."""
     lines = [l.strip() for l in open(WHITMAN_PATH, encoding="utf-8")]
-    start = next(i for i, l in enumerate(lines)
-                 if l.startswith(WHITMAN_ANCHOR))
+    cite(*WHITMAN_START)        # CitationMoved when the row is not the one
+    start = WHITMAN_START[1] - 1
     return [l for l in lines[start:start + 220] if l and len(l) > 15][:150]
 
 
@@ -448,12 +453,13 @@ def preconditions():
     else:
         try:
             n = len(whitman_lines())
-        except StopIteration:
+        except CitationMoved as moved:
             n = None
+            why = str(moved)
         if n is None:
             out.append(("corpus/whitman.txt",
-                        f"the recorded slice starts at {WHITMAN_ANCHOR!r} "
-                        f"and that line is not in the file"))
+                        f"the recorded slice starts at row "
+                        f"{WHITMAN_START[1]} and {why}"))
     if not os.path.exists(SONNETS_PATH):
         out.append(("corpus/sonnets.txt", "the matched positive corpus"))
     return out
