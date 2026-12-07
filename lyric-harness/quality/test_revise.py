@@ -187,13 +187,12 @@ from quality.revise import (COLLISION_FINDINGS, SATISFACTION_FINDINGS,  # noqa: 
                             ReviseDeclaration, Reviser)
 
 FAILURES = []
-#: The fixtures' two cliché pairs (CLICHE's fire/desire, §39's light/night)
-#: are DECLARED here as the test's own cliché list. The shipped stock list is
-#: not enforced since 2026-10-27 (D6 on #519); a list the user declares still
-#: is, so the pairs these fixtures were written to trip are declared the way
-#: a user would declare them.
-DECLARED_CLICHES = frozenset({frozenset(("fire", "desire")),
-                              frozenset(("light", "night"))})
+#: The cliché pair §39's fixture was written to trip is DECLARED here as the
+#: test's own cliché list. The shipped stock list is not enforced since
+#: 2026-10-27 (D6 on #519); a list the user declares still is, so the pair is
+#: declared the way a user would declare it. The cliché draft the first
+#: sections read declares its own pair, on its own reviser (`_cliche`).
+DECLARED_CLICHES = frozenset({frozenset(("light", "night"))})
 R = Reviser(floor=FL.SlopFloor(decl=FL.FloorDeclaration(
     cliche_pairs=DECLARED_CLICHES)))
 
@@ -207,15 +206,97 @@ R = Reviser(floor=FL.SlopFloor(decl=FL.FloorDeclaration(
 #: stale claim doctrine 58 warns about. History: quality/RESULTS_CODA_SHAPE.md
 #: and quality/RESULTS_COLLISION_PARTITION.md §9.
 
-#: 36 TOKENS SINCE 2026-09-14, from 37 -- the same one-word cut as
-#: test_loop.py's CLICHE ("then", which occurs once), for the same reason:
-#: the section profile's measured range moved to 28-36 with the tokenizer
-#: correction, and at 37 this draft sat one token past it, so its cliche
-#: pairs were NOTES and no line opened. See test_loop.py for why THAT word.
-CLICHE = ["The candle burned and set the room on fire",
-          "He said the word and he turned to go",
-          "And all night long she nursed a small desire",
-          "She never asked the thing she had to know"]
+#: THE CLICHÉ DRAFT, DRAWN (2026-12-07). Until this date `CLICHE` was four
+#: typed lines whose L1/L3 closed on a pair `DECLARED_CLICHES` named, cut to
+#: 36 tokens on 2026-09-14 because the section profile's measured range moved
+#: to 28-36 with the tokenizer correction: at 37 the pair was only a NOTE and
+#: no line opened. `_cliche()` draws the draft and declares its own pair.
+#: How many pairs of drawn rhyme pairs `_cliche` tries before it fails by
+#: name.
+CLICHE_TRIES = 20
+
+
+@functools.lru_cache(maxsize=1)
+def _cliche():
+    """-> (lines, rc): four drawn lines rhyming ABAB, and `rc`, a `Reviser`
+    whose floor declares the draft's L1/L3 pair a cliché the way a user
+    would declare one (`FloorDeclaration.cliche_pairs`). `rc` shares R's
+    lexicon, declarations and engine; the declared pair is all it adds.
+
+    `CL.draw_pairs` draws rhyme pairs of lines of six to nine words that end
+    on a letter (`DB._where_ending_on_a_letter`), each end word read one way
+    where it ends a line (`_read_one_way`); two pairs make L1/L3 and L2/L4.
+    Every premise below is read on R, which declares no pair the draft ends
+    on, and a candidate that fails one is passed over and printed:
+
+    - its four end words are four different words;
+    - L2's end word shares its last stressed vowel with neither L1's nor
+      L3's (`DB.different_vowel`), so L1 moved onto L2's end word no longer
+      rhymes with L3 (§3), and the pivot L3 of §12's overlapping cover fails
+      its group with L2;
+    - it has 29 to 35 tokens as the floor counts them (`qf._tokens`): a
+      declared cliché pair is a FLAG only inside the section profile's 28 to
+      36, that flag is what opens L1's brief, and the margin keeps a one-word
+      edit inside the range;
+    - under ABAB, by the default relation and by the declared `class:RHYME`
+      alike, the grade judges both mandated pairs and holds them, and no
+      unmandated pair collides;
+    - with no pair declared it carries no flag (`_flags`), so the one flag
+      `rc` adds is the declared cliché;
+    - L4's end word, called as §4 calls it, has a predictable head
+      (`rc.joint_field`) holding a word other than L2's own end word, so §4
+      has a word to move L2 onto.
+
+    The fourth and fifth are the CONTROL §1 states, and the sixth is §4's;
+    the first three are read off the drawn words."""
+    on_a_letter = DB._where_ending_on_a_letter("6-9")
+    pairs = CL.draw_pairs(
+        2 * CLICHE_TRIES, "revise/cliche", "rhyme",
+        lambda line: on_a_letter(line)
+        and _read_one_way(CL.words_of(line)[-1]))
+    abab = SC.mandate("ABAB", n_lines=4)
+    declared = SC.mandate(abab, default_relation="class:RHYME")
+    for at in range(CLICHE_TRIES):
+        (first, third), (second, fourth) = pairs[2 * at], pairs[2 * at + 1]
+        lines = [first, second, third, fourth]
+        ends = [CL.words_of(line)[-1] for line in lines]
+        tokens = sum(len(R.floor.qf._tokens(line)) for line in lines)
+        why = None
+        if len(set(ends)) < 4:
+            why = "two of its end words are one word"
+        elif not (DB.different_vowel(first, second)
+                  and DB.different_vowel(second, third)):
+            why = "L2's end word shares a last stressed vowel with L1's or L3's"
+        elif not 29 <= tokens <= 35:
+            why = f"it has {tokens} tokens, outside 29 to 35"
+        elif any((g["pairs_judged"], len(g["violations"]),
+                  len(g["collisions"])) != (2, 0, 0)
+                 for g in (R.grade(lines, abab), R.grade(lines, declared))):
+            why = ("the grade does not judge and hold both mandated pairs "
+                   "with no collision")
+        elif _flags(R.inspect(lines, abab)):
+            why = f"it carries the flag(s) {_flags(R.inspect(lines, abab))}"
+        if why:
+            print(f"  cliché draft {at + 1} passed over: {why}")
+            continue
+        rc = Reviser(lex=R.lex, decl=R.decl, rdecl=R.rdecl,
+                     floor=FL.SlopFloor(decl=FL.FloorDeclaration(
+                         cliche_pairs=frozenset({frozenset(
+                             (ends[0], ends[2]))}))))
+        # `Reviser` takes no engine argument; `rc` has R's lexicon and
+        # declaration, so it shares R's engine rather than build a second.
+        rc._engine = R.engine
+        incumbent = ends[1]
+        _off, head = rc.joint_field((rc.floor.qf._endword(fourth),),
+                                    exclude=(incumbent,))
+        if not [w for w in head if w != incumbent]:
+            print(f"  cliché draft {at + 1} passed over: L4's call has no "
+                  f"head word but L2's end word")
+            continue
+        return lines, rc
+    raise RuntimeError(f"cliché draft: none of {CLICHE_TRIES} drawn drafts "
+                       f"meets its premises "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 #: The mandate song's DECLARED mandate (doctrine 94). The song's 41 lines have
 #: maximal cliques that overlap, so no letter scheme represents its graph --
@@ -309,33 +390,132 @@ def _hook_song():
                  "lines": placed}
     return tuple(lines), json.dumps(blueprint), spare
 
-#: A REAL villanelle -- ABA rhyme throughout, two verbatim refrains (A1 at
-#: lines 1/6/12/18, A2 at 3/9/15/19) -- written for test 26, checked for
-#: correctness the same way: every "a"/"b" line takes a DISTINCT rhyming
-#: word, verified empirically (`grade(..., S.REFRAIN_FORMS["villanelle"])`
-#: reports 0 violations over 93 mandated pairs) rather than assumed from
-#: writing it by hand.
-VILLANELLE = [
-    "The tide comes in and takes the sand away",
-    "I watch the gulls go wheeling toward the shore",
-    "I count the boats that will not choose to stay",
-    "The pier lights flicker at the end of day",
-    "and no one walks here who has walked before",
-    "The tide comes in and takes the sand away",
-    "My father used to say the sea would pay",
-    "for every ruined thing it dragged onto the floor",
-    "I count the boats that will not choose to stay",
-    "The rope goes slack, the anchor starts to sway",
-    "the harbor empties like an open door",
-    "The tide comes in and takes the sand away",
-    "I used to think the tide had come today",
-    "a permanent thing, and owed us nothing more",
-    "I count the boats that will not choose to stay",
-    "There's nothing left to keep, and less to delay",
-    "the water met the rocks and gave a roar",
-    "The tide comes in and takes the sand away",
-    "I count the boats that will not choose to stay",
-]
+#: THE VILLANELLE, DRAWN (2026-12-07). Until this date `VILLANELLE` was
+#: nineteen typed lines written for test 26. `_villanelle()` draws them in
+#: the same form, `SC.REFRAIN_FORMS["villanelle"]`.
+#: How many drawn villanelles `_villanelle()` tries before it fails by name.
+VILLANELLE_TRIES = 8
+
+
+def _drifted_inside(lines, index):
+    """-> a copy of `lines` whose line `index` (from 0) has one INTERIOR
+    word, the middle one of its words that is neither first nor last,
+    written as the first word of the other lines, read in order, that
+    differs from it under `normalise_line`: a return that no longer holds
+    word for word, its first and last words unchanged. The line has at least three words
+    (`_villanelle()` passes over an A1 with fewer)."""
+    from quality.grid import normalise_line
+    words = lines[index].split()
+    if len(words) < 3:
+        raise ValueError("an interior drift needs a line of three words")
+    at = len(words) // 2
+    donor = next(w for k, line in enumerate(lines) if k != index
+                 for w in line.split()
+                 if normalise_line(w) and normalise_line(w)
+                 != normalise_line(words[at]))
+    out = list(lines)
+    out[index] = " ".join(words[:at] + [donor] + words[at + 1:])
+    return out
+
+
+def _drifted_first(lines, index):
+    """-> a copy of `lines` whose line `index` (from 0) has its FIRST word
+    written as the first word of the first other line whose first word
+    differs from it under `normalise_line`: a return that no longer holds
+    word for word, every later word unchanged."""
+    from quality.grid import normalise_line
+    words = lines[index].split()
+    donor = next(line.split()[0] for k, line in enumerate(lines)
+                 if k != index and line.split()
+                 and normalise_line(line.split()[0])
+                 != normalise_line(words[0]))
+    out = list(lines)
+    out[index] = " ".join([donor] + words[1:])
+    return out
+
+
+def _villanelle_sets_hold(a, b):
+    """True when the a-lines and the b-lines each rhyme within their set:
+    graded as two groups of distinct lines with no return declared, every
+    pair is judged and none is violated."""
+    n_a, n_b = len(a), len(b)
+    sets = SC.mandate([list(range(1, n_a + 1)),
+                       list(range(n_a + 1, n_a + n_b + 1))],
+                      n_lines=n_a + n_b)
+    g = R.grade(list(a) + list(b), sets)
+    want = n_a * (n_a - 1) // 2 + n_b * (n_b - 1) // 2
+    return (g["pairs_judged"], len(g["violations"])) == (want, 0)
+
+
+@functools.lru_cache(maxsize=1)
+def _villanelle():
+    """-> (lines, a, b): nineteen drawn lines in the villanelle's form
+    ('A1bA2 abA1 abA2 abA1 abA2 abA1A2'), and the seven a-lines and six
+    b-lines they are made of. A1 (a[0]) stands word for word at every place
+    its return names, and A2 (a[1]) the same; the other five a-lines and the
+    six b-lines take one place each.
+
+    The a-lines are seven lines on seven different end words that share
+    one rhyme key (`CL.end_key`); the b-lines are six on six different
+    words that share another key. The first line of each set is drawn among
+    the lines whose key ends lines on enough different words, and each
+    further line among the lines with that key on a word not yet used.
+    Every line passes `_judged_end`.
+
+    An attempt is passed over, and printed, when A1 has fewer than three
+    words (§17b and §26 drift one of its interior words), or when the two
+    sets do not rhyme
+    within themselves: graded as two groups of thirteen distinct lines, with
+    no return declared, all 36 pairs judged and none violated. That reads no
+    return, so it does not choose by what §17b and §26 test; §26 states it
+    as its CONTROL (`_villanelle_sets_hold`)."""
+    judged = _judged_lines()
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    key = lambda line: CL.end_key(line, "rhyme")  # noqa: E731
+    words_of_key = collections.defaultdict(set)
+    for line in judged:
+        words_of_key[key(line)].add(end(line))
+    m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
+    a_group = next(g for g in m.groups if 1 in g)
+    returns = {}
+    for _i, _j, r in m.return_pairs():
+        returns.setdefault(r.label, set(r.lines))
+
+    def rhyme_set(tag, size, avoid):
+        got = CL.lines(1, f"{tag}/0", where=lambda line: (
+            line in judged and key(line) != avoid
+            and len(words_of_key[key(line)]) >= size))
+        for k in range(1, size):
+            used = {end(line) for line in got}
+            got += CL.lines(1, f"{tag}/{k}", min_files=1, where=lambda line: (
+                line in judged and key(line) == key(got[0])
+                and end(line) not in used))
+        return got
+
+    for at in range(VILLANELLE_TRIES):
+        tag = f"revise/villanelle/{at}"
+        a = rhyme_set(f"{tag}/a", 7, None)
+        b = rhyme_set(f"{tag}/b", 6, key(a[0]))
+        refrain = dict(zip(sorted(returns), a[:2]))
+        rest_a, rest_b = iter(a[2:]), iter(b)
+        lines = []
+        for ln in range(1, m.n_lines + 1):
+            label = next((lab for lab, at_lines in returns.items()
+                          if ln in at_lines), None)
+            lines.append(refrain[label] if label else
+                         next(rest_a) if ln in a_group else next(rest_b))
+        if len(a[0].split()) < 3:
+            print(f"  villanelle {at + 1} passed over: A1 has fewer than "
+                  f"three words")
+            continue
+        if not _villanelle_sets_hold(a, b):
+            print(f"  villanelle {at + 1} passed over: its a-lines and "
+                  f"b-lines do not each rhyme within their set")
+            continue
+        return tuple(lines), tuple(a), tuple(b)
+    raise RuntimeError(f"villanelle: none of {VILLANELLE_TRIES} drawn "
+                       f"villanelles meets its premise "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 
 @functools.lru_cache(maxsize=1)
@@ -672,7 +852,22 @@ def test_the_loop_does_not_write():
     print("\n1. the loop grades, it never generates")
     for bad in ("generate", "write", "compose", "rewrite", "draft_line"):
         check(f"Reviser has no {bad!r} method", not hasattr(R, bad))
-    briefs = R.brief(CLICHE, "ABAB")
+    lines, rc = _cliche()
+    abab = SC.mandate("ABAB", n_lines=4)
+    graded = [R.grade(lines, m) for m in
+              (abab, SC.mandate(abab, default_relation="class:RHYME"))]
+    flagged = _flags(R.inspect(lines, abab))
+    check("CONTROL: with no pair declared the cliché draft carries no flag, "
+          "and under ABAB, by the default relation and by the declared "
+          "class:RHYME alike, both mandated pairs are judged and held with "
+          "no collision",
+          not flagged and all(
+              (g["pairs_judged"], len(g["violations"]), len(g["collisions"]))
+              == (2, 0, 0) for g in graded),
+          f"flags {flagged}; " + "; ".join(
+              f"{g['pairs_judged']} judged, {len(g['violations'])} violated, "
+              f"{len(g['collisions'])} colliding" for g in graded))
+    briefs = rc.brief(lines, "ABAB")
     check("brief() returns instructions, not text",
           all(isinstance(b, Brief) for b in briefs) and briefs)
     check("every brief is line-scoped",
@@ -682,72 +877,101 @@ def test_the_loop_does_not_write():
 
 def test_the_brief_excludes_the_modal_region():
     print("\n2. no system word list reaches the writer (D6, 2026-10-27)")
-    b = [x for x in R.brief(CLICHE, "ABAB") if x.line_no == 1][0]
+    lines, rc = _cliche()
+    b = next((x for x in rc.brief(lines, "ABAB") if x.line_no == 1), None)
+    check("CONTROL: L1 is briefed, on the cliché pair its reviser declares, "
+          "or the checks below read nothing",
+          b is not None and any(f.code == "CLICHE_PAIR" for f in b.findings),
+          sorted(f.code for f in b.findings) if b else "L1 not briefed")
     # Until 2026-10-27 this line's brief carried a ranked offer, a FORBIDDEN
     # modal head and the incumbent; the brief states the rule and the
     # findings now, never which words to use or avoid.
     check("a rhyme finding earns NO candidate field: no offer, no FORBIDDEN "
           "head, no incumbent rule, no field computed",
-          not b.candidates and not b.forbidden_modal
+          b is not None and not b.candidates and not b.forbidden_modal
           and not b.forbidden_incumbent and not b.field_computed,
-          f"{len(b.candidates)} offered, {len(b.forbidden_modal)} forbidden")
+          f"{len(b.candidates)} offered, {len(b.forbidden_modal)} forbidden"
+          if b else "L1 not briefed")
     check("...and the rule it must satisfy is still stated",
-          bool(b.must_answer) and bool(b.violated_groups),
-          f"must_answer={b.must_answer}")
+          b is not None and bool(b.must_answer) and bool(b.violated_groups),
+          f"must_answer={b.must_answer}" if b else "L1 not briefed")
 
 
 def test_a_revision_may_not_trade_one_defect_for_another():
     print("\n3. REJECT — fixing the flagged line by breaking another")
-    before = CLICHE
-    # fixes the cliche on L1/L3 and introduces a self-rhyme with L2
+    before, rc = _cliche()
+    # L1 moved onto L2's end word: that fixes the declared cliché on L1/L3
+    # and breaks L1/L3, because L2's end word shares its last stressed vowel
+    # with neither L1's nor L3's (`_cliche`'s premise).
     #
     # THE MANDATE DECLARES ITS RELATION SINCE 2026-08-25 (M-116). Under the
-    # whole-vocabulary default the broken pair go~desire STANDS IN a schema
-    # ('internal rhyme' answers on a searched schwa span), so the bare
-    # letter scheme stopped charging it and the rejection this section
+    # whole-vocabulary default the typed draft's broken pair STOOD IN a
+    # schema ('internal rhyme' answers on a searched schwa span), so the
+    # bare letter scheme stopped charging it and the rejection this section
     # exists to prove went unreachable. Declaring `class:RHYME` — the
     # narrowing route M-59 built — restores the comparator this section
     # always meant: the subject here is verify()'s trade rejection, not the
     # width of the undeclared door.
-    m = SC.mandate(SC.mandate("ABAB", n_lines=len(CLICHE)),
+    m = SC.mandate(SC.mandate("ABAB", n_lines=len(before)),
                    default_relation="class:RHYME")
     after = list(before)
-    after[0] = "The candle burned and left the evening go"
-    res = R.verify(before, after, m, targeted={1})
+    after[0] = _swap_last(before[0], CL.words_of(before[1])[-1])
+    res = rc.verify(before, after, m, targeted={1})
     check("the revision is rejected", not res["accepted"],
           "; ".join(res["reasons"])[:110])
+    check("...for the TRADE: it fixes the declared cliché pair, and the "
+          "L1/L3 pair it breaks is a new flag",
+          any(code == "CLICHE_PAIR" for _, code in res.get("fixed", ()))
+          and any(code == "SCHEME_VIOLATION"
+                  for _, code in res.get("new_flags", ())),
+          f"fixed {res.get('fixed')}, new flags {res.get('new_flags')}")
 
 
 def test_reject_taking_the_modal_candidate():
     print("\n4. a predictable word is NOT rejected for being predictable")
+    from quality.propose import verify_reason
+    lines, rc = _cliche()
     # L2's call is L4's end word under ABAB, read off the draft: L2 holds,
-    # so no brief is issued for it, and the test's own oracle ranks the head.
-    calls = (R.floor.qf._endword(CLICHE[3]),)
-    _off, head = R.joint_field(calls, exclude=("go",))
-    modal = [w for w in head if w != "go"]
-    check("the internal ranking still names a most-predictable word",
-          bool(modal), str(head))
-    after = list(CLICHE)
-    after[1] = f"He said the word and turned to face the {modal[0]}"
-    res = R.verify(CLICHE, after, "ABAB", targeted={2})
+    # so no flag opens a brief for it, and the test's own oracle ranks the
+    # head.
+    incumbent = CL.words_of(lines[1])[-1]
+    calls = (rc.floor.qf._endword(lines[3]),)
+    _off, head = rc.joint_field(calls, exclude=(incumbent,))
+    modal = [w for w in head if w != incumbent]
+    check("CONTROL: the internal ranking still names a most-predictable word",
+          bool(modal), f"{len(head)} in the head")
+    after = list(lines)
+    after[1] = _swap_last(lines[1], modal[0] if modal else incumbent)
+    res = rc.verify(lines, after, "ABAB", targeted={2})
     # Until 2026-10-27 RULE 3 rejected this revision before anything else
     # was asked of it (D6 on #519 removed it).
     check("moving to the most predictable word is not a rejection reason",
           "modal" not in " ".join(res["reasons"])
           and "modal_violations" not in res,
           "; ".join(res["reasons"])[:130])
+    # The verdict is about the WORD whatever a rule calls it: L2 was held
+    # before and is held after, so the revision may fail only for fixing
+    # nothing, and it adds no flag.
+    check("...and nothing else stands against it: it adds no flag, and it "
+          "is accepted or refused only because nothing was fixed",
+          not res.get("new_flags") and (res["accepted"] or all(
+              r.startswith(verify_reason("nothing_fixed"))
+              for r in res["reasons"])),
+          f"new flags {res.get('new_flags')}; "
+          + "; ".join(res["reasons"])[:110])
 
 
 def test_reject_rewriting_untargeted_lines():
     print("\n5. REJECT — revising more than was asked")
     # The two replacements are drawn lines that are not lines of the draft;
     # no check reads their words, only that L4 changed without a target.
-    draft = {_bare(l) for l in CLICHE}
-    after = list(CLICHE)
+    lines, rc = _cliche()
+    draft = {_bare(l) for l in lines}
+    after = list(lines)
     after[0], after[3] = (_bare(l) for l in CL.lines(
         2, "revise/untargeted/stray",
         where=lambda l: _FILLER(l) and _bare(l) not in draft))
-    res = R.verify(CLICHE, after, "ABAB", targeted={1})
+    res = rc.verify(lines, after, "ABAB", targeted={1})
     check("touching an untargeted line is rejected",
           not res["accepted"] and "not targeted" in " ".join(res["reasons"]),
           "; ".join(res["reasons"])[:110])
@@ -755,16 +979,34 @@ def test_reject_rewriting_untargeted_lines():
 
 def test_reject_restructuring():
     print("\n6. REJECT — changing the shape of the draft")
-    res = R.verify(CLICHE, CLICHE[:3], "ABAB", targeted={1})
+    lines, rc = _cliche()
+    res = rc.verify(lines, lines[:3], "ABAB", targeted={1})
     check("dropping a line is rejected", not res["accepted"],
           "; ".join(res["reasons"])[:100])
 
 
 def test_reject_a_no_op():
     print("\n7. REJECT — a revision that fixes nothing")
-    res = R.verify(CLICHE, list(CLICHE), "ABAB", targeted=set())
-    check("an unchanged draft is not accepted", not res["accepted"],
+    from quality.propose import verify_reason
+    lines, rc = _cliche()
+    # TARGETED SINCE 2026-12-07. With `targeted=set()` verify() refused the
+    # call before it compared anything (`bad_targets`), so this check read
+    # that refusal and never the no-op. L1 carries the declared cliché, so
+    # a revision that targets it is one verify() answers in full.
+    res = rc.verify(lines, list(lines), "ABAB", targeted={1})
+    check("an unchanged draft is not accepted, and the reason is that "
+          "nothing was fixed",
+          not res["accepted"] and bool(res["reasons"])
+          and res["reasons"][0].startswith(verify_reason("nothing_fixed")),
           "; ".join(res["reasons"])[:80])
+    # The gate §7 and §9 used to reach without asserting: an empty target
+    # set is refused before anything is compared, by that reason alone.
+    empty = rc.verify(lines, list(lines), "ABAB", targeted=set())
+    check("an empty target set is refused, and the one reason is that the "
+          "targets name no line",
+          not empty["accepted"]
+          and empty["reasons"] == [verify_reason("bad_targets")],
+          "; ".join(empty["reasons"])[:80])
 
 
 def test_accept_a_real_fix():
@@ -772,15 +1014,17 @@ def test_accept_a_real_fix():
     # replace the cliche rhyme with an answering word. The brief offers none
     # since 2026-10-27 (D6), so the test's own oracle supplies them:
     # `joint_field` over the brief's calls, which the system no longer shows.
-    b = [x for x in R.brief(CLICHE, "ABAB") if x.line_no == 1][0]
+    lines, rc = _cliche()
+    b = next((x for x in rc.brief(lines, "ABAB") if x.line_no == 1), None)
     calls = tuple(dict.fromkeys(
-        w for _, _, cl in b.must_answer for _, w in cl if w))
-    oracle, _head = R.joint_field(calls, exclude=("fire",))
+        w for _, _, cl in b.must_answer for _, w in cl if w)) if b else ()
+    oracle, _head = (rc.joint_field(
+        calls, exclude=(CL.words_of(lines[0])[-1],)) if calls else ([], []))
     picked = None
     for w in oracle:
-        trial = list(CLICHE)
-        trial[0] = f"The candle burned and set the room to {w}"
-        res = R.verify(CLICHE, trial, "ABAB", targeted={1})
+        trial = list(lines)
+        trial[0] = _swap_last(lines[0], w)
+        res = rc.verify(lines, trial, "ABAB", targeted={1})
         if res["accepted"]:
             picked = (w, res)
             break
@@ -788,14 +1032,21 @@ def test_accept_a_real_fix():
           picked is not None,
           f"tried {len(oracle)} oracle words" if picked is None
           else f"{picked[0]!r}: {picked[1]['reasons'][0]}")
-    if picked:
-        check("acceptance reports what it fixed",
-              picked[1]["fixed"], str(picked[1]["fixed"])[:80])
+    # Membership, not equality: the answering word can fix a note on L1 too.
+    check("acceptance reports what it fixed: the declared cliché pair",
+          picked is not None and (1, "CLICHE_PAIR") in picked[1]["fixed"],
+          str(picked[1]["fixed"])[:80] if picked else "nothing accepted")
 
 
 def test_verify_never_returns_a_score():
     print("\n9. doctrine 6 — verification is a verdict, not a number")
-    res = R.verify(CLICHE, list(CLICHE), "ABAB", targeted=set())
+    lines, rc = _cliche()
+    # TARGETED SINCE 2026-12-07, as §7: an empty target set was refused
+    # before a verdict was built, so these keys were looked for in a
+    # three-key refusal.
+    res = rc.verify(lines, list(lines), "ABAB", targeted={1})
+    check("CONTROL: verify() answered in full -- it compared the two drafts",
+          "fixed" in res and "new_flags" in res, sorted(res))
     for k in ("score", "quality", "rating", "grade", "total"):
         check(f"no {k!r} key", k not in res)
     check("it reports reasons a caller can act on",
@@ -809,12 +1060,13 @@ def test_verify_never_returns_a_score():
 
 def test_no_mandate_is_a_refusal_not_a_pass():
     print("\n10. doctrine 20 — handed nothing, the loop REFUSES")
-    for fn, args in (("brief", (CLICHE,)),
-                     ("inspect", (CLICHE,)),
-                     ("grade", (CLICHE,)),
-                     ("verify", (CLICHE, list(CLICHE)))):
+    lines, rc = _cliche()
+    for fn, args in (("brief", (lines,)),
+                     ("inspect", (lines,)),
+                     ("grade", (lines,)),
+                     ("verify", (lines, list(lines)))):
         try:
-            getattr(R, fn)(*args)
+            getattr(rc, fn)(*args)
             check(f"{fn}() with no mandate refuses", False,
                   "it returned instead of refusing — a vacuous pass")
         except NoMandate as e:
@@ -827,7 +1079,7 @@ def test_no_mandate_is_a_refusal_not_a_pass():
               "'XXXX' mandates no pair, so grading against it passes "
               "vacuously; " + str(e)[:40])
     try:
-        R.brief(CLICHE, "ABABAB")
+        rc.brief(lines, "ABABAB")
         check("a length mismatch refuses instead of being ignored", False,
               "the old loop dropped a wrong-length scheme in silence")
     except NoMandate:
@@ -864,18 +1116,21 @@ def test_an_overlapping_cover_is_gradeable():
     print("\n12. doctrine 2 — a cover with NO letter scheme, graded")
     # Every mandate in this section DECLARES `class:RHYME` since 2026-08-25
     # (M-116): the subject is the COVER SHAPE — overlap, pivots, excusal —
-    # and under the whole-vocabulary default the pivot's failing pair
-    # go~fire stands in a searched schema, so there was no failure left to
+    # and under the whole-vocabulary default the typed draft's failing pivot
+    # pair stood in a searched schema, so there was no failure left to
     # report against a named group. The declared relation restores the
     # comparator the section was written against; the shape claims are
-    # untouched by which judge grades the pairs.
+    # untouched by which judge grades the pairs. The drawn cliché draft
+    # (`_cliche`) holds L1/L3 and L2/L4 under it (the CONTROL §1 states),
+    # and its L2 and L3 end words share no last stressed vowel.
+    lines, rc = _cliche()
     cov = SC.Cover(n_lines=4, groups=[[1, 3], [2, 3]])
     m = SC.mandate(SC.mandate(cov, n_lines=4),
                    default_relation="class:RHYME")
     check("the cover has no letter representation",
           m.to_letters() is None and m.overlapping_lines() == [3],
           "L3 is in two groups; a letter is a property of a LINE")
-    rep = R.grade(CLICHE, m)
+    rep = rc.grade(lines, m)
     check("it is graded anyway", rep["pairs_mandated"] == 2,
           f"{rep['pairs_mandated']} mandated, "
           f"{len(rep['violations'])} violation(s)")
@@ -884,30 +1139,32 @@ def test_an_overlapping_cover_is_gradeable():
               for v in rep["violations"]),
           str([(v["lines"], v["label"], v["why"])
                for v in rep["violations"]]))
-    b = [x for x in R.brief(CLICHE, m) if x.line_no == 3][0]
+    b = next((x for x in rc.brief(lines, m) if x.line_no == 3), None)
     check("the brief tells the pivot it must answer EVERY group",
-          len(b.must_answer) == 2,
-          "; ".join(f"{lab} {mem}" for lab, mem, _ in b.must_answer))
+          b is not None and len(b.must_answer) == 2,
+          "; ".join(f"{lab} {mem}" for lab, mem, _ in b.must_answer)
+          if b else "L3 not briefed")
     # ~~"and says so when the conjunction is unsatisfiable" / `b.joint_conflict`
-    # / "no word in the lexicon rhymes with both 'fire' and 'go'"~~ — STRUCK
-    # 2026-08-26 (`MISSING.md` M-139), and the strike is the finding.
+    # / "no word in the lexicon rhymes with both" of the typed pivot's two
+    # calls~~ — STRUCK 2026-08-26 (`MISSING.md` M-139), and the strike is the
+    # finding.
     #
     # THAT PREMISE WAS NEVER A FACT ABOUT THE LEXICON. It was a fact about the
     # pre-M-59 two-name door, which `_field_one` was still spelling four days
     # after the verdict stopped using it. MEASURED once the field asks
-    # `decl.admit`: `joint_field(['fire','go'])` returns **14 offered, 6
-    # forbidden** where it returned 0 and 0, and every one of the twenty
-    # answers `go` at **CONSONANCE 0.850** — a tenth of a point ABOVE
-    # `theta_rhyme` — while answering `fire` at RHYME 0.910 or RIME_RICHE
-    # 1.000. So the loop had been telling writers to revise their MANDATE
-    # over a conjunction the grader would have accepted.
+    # `decl.admit`: `joint_field` over the typed pivot's two calls returned
+    # **14 offered, 6 forbidden** where it returned 0 and 0, and every one of
+    # the twenty answered the second call at **CONSONANCE 0.850** — a tenth
+    # of a point ABOVE `theta_rhyme` — while answering the first at RHYME
+    # 0.910 or RIME_RICHE 1.000. So the loop had been telling writers to
+    # revise their MANDATE over a conjunction the grader would have accepted.
     #
     # THE FIELD IS WIDER, NOT UNIFORMLY BETTER, and saying so is the honest
-    # half: `lower`, `slower`, `mower` are words a writer can use;
-    # `balboa`, `figueroa`, `quinoa`, `ochoa` are proper nouns and loanwords
-    # riding the same CONSONANCE cut. That is a question about what the
-    # near relations should COST (`MISSING.md` M-138's open ruling), not a
-    # reason to keep a door the verdict abandoned.
+    # half: some of the twenty were words a writer can use, and some were
+    # proper nouns and loanwords riding the same CONSONANCE cut. That is a
+    # question about what the near relations should COST (`MISSING.md`
+    # M-138's open ruling), not a reason to keep a door the verdict
+    # abandoned.
     #
     # The claim is repointed rather than deleted: what this section is about
     # is that the brief can SAY the conjunction is unsatisfiable, and the
@@ -917,28 +1174,29 @@ def test_an_overlapping_cover_is_gradeable():
     # REPOINTED 2026-10-27 (D6): the brief advertises no offers at all now,
     # so the pivot is told its groups and nothing else.
     check("the pivot's brief advertises no offers and no joint search result",
-          not b.joint_conflict and not b.candidates and not b.forbidden_modal,
+          b is not None and not b.joint_conflict and not b.candidates
+          and not b.forbidden_modal,
           f"{len(b.candidates)} offered, {len(b.forbidden_modal)} forbidden "
-          f"for a pivot answering 'fire' and 'go' — 0 and 0 under the "
-          f"two-name door this field spelled until 2026-08-26")
+          f"for a pivot answering two groups" if b else "L3 not briefed")
     # verify() has to take the same object brief() took, or the loop is only
     # half converted and a caller has to keep a letter string around anyway.
+    # The revision is §3's: L1 moved onto L2's end word.
     ok = SC.mandate(SC.mandate(SC.Cover(n_lines=4, groups=[[1, 3], [2, 4]]),
                                n_lines=4), default_relation="class:RHYME")
-    after = list(CLICHE)
-    after[0] = "The candle burned and set the room to power"
-    res = R.verify(CLICHE, after, ok, targeted={1})
+    after = list(lines)
+    after[0] = _swap_last(lines[0], CL.words_of(lines[1])[-1])
+    res = rc.verify(lines, after, ok, targeted={1})
     check("verify() accepts a Cover and reaches a verdict",
           isinstance(res.get("accepted"), bool) and res["reasons"],
           f"{'ACCEPTED' if res['accepted'] else 'REJECTED'}: "
           + "; ".join(res["reasons"])[:80])
     check("and it agrees with the letter string that means the same thing",
-          res["accepted"] == R.verify(
-              CLICHE, after,
+          res["accepted"] == rc.verify(
+              lines, after,
               SC.mandate(SC.mandate("ABAB", n_lines=4),
                          default_relation="class:RHYME"),
               targeted={1})["accepted"])
-    dis = Reviser(lex=R.lex, decl=R.decl, floor=R.floor,
+    dis = Reviser(lex=R.lex, decl=R.decl, floor=rc.floor,
                   rdecl=ReviseDeclaration(overlap_rule="disjunctive"))
     dis._engine = R.engine
     # REPOINTED 2026-08-13 with the excusal fix in test 31: this check's claim
@@ -953,10 +1211,16 @@ def test_an_overlapping_cover_is_gradeable():
     dm = SC.mandate(
         SC.mandate(SC.Cover(n_lines=4, groups=[[1, 3], [2, 3], [2, 4]]),
                    n_lines=4), default_relation="class:RHYME")
-    # Unambiguous controls isolate the overlap rule from fire's readings.
-    overlap_control = ["bone", "blue", "sown", "shoe"]
-    rep1 = R.grade(overlap_control, dm)
-    rep2 = dis.grade(overlap_control, dm)
+    # DRAWN SINCE 2026-12-07: four typed end words stood here, chosen so no
+    # word had two readings. The cliché draft's end words are each read one
+    # way (`_read_one_way`), so the overlap rule is the one thing the two
+    # graders below differ on.
+    rep1 = rc.grade(lines, dm)
+    rep2 = dis.grade(lines, dm)
+    check("CONTROL: read conjunctively, the three-group cover's one violation "
+          "is the pivot's pair with L2",
+          [tuple(v["lines"]) for v in rep1["violations"]] == [(2, 3)],
+          str([v["lines"] for v in rep1["violations"]]))
     check("the disjunctive reading is REACHABLE and is weaker",
           len(rep2["violations"]) < len(rep1["violations"])
           and len(rep2["excused"]) > 0,
@@ -1256,8 +1520,7 @@ def test_a_declared_return_is_not_slop():
     correct refrain as a word rhyming with itself.
     """
     print("\n17b. a declared RETURN is the requirement, not the slop")
-    lines = [l.strip() for l in VILLANELLE.strip().splitlines()
-             if l.strip()] if isinstance(VILLANELLE, str) else list(VILLANELLE)
+    lines = list(_villanelle()[0])
     m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
     fl, pseudo = R._floor_for(m)
 
@@ -1289,8 +1552,9 @@ def test_a_declared_return_is_not_slop():
 
     # THE OTHER HALF, WITHOUT WHICH THIS IS JUST A MUTED CHECK. Removing a
     # false charge is only correct if the true one survives.
-    broken = list(lines)
-    broken[5] = broken[5].replace("takes", "hauls")
+    # L6, an A1 return, with one interior word changed, its first and last
+    # words kept.
+    broken = _drifted_inside(lines, 5)
     m2 = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
     kinds = [k for _, _, _, k, _ in m2.returns_check(broken)]
     check("a DRIFTED return is still caught, by the layer that owns it",
@@ -1298,6 +1562,14 @@ def test_a_declared_return_is_not_slop():
           f"{sorted(set(kinds))} — one interior word changed and the refrain "
           f"requirement fails, so the subtraction removed a false charge "
           f"without removing a true one.")
+    # The same return with its FIRST word changed and every later word kept:
+    # a comparison that skips a line's first word passes the drift above
+    # only if it also reads the interior, so the two are separate cases.
+    first = m2.returns_check(_drifted_first(lines, 5))
+    check("...and a return whose first word drifted is caught too, on that "
+          "line",
+          any(6 in (i, j) for _label, i, j, _kind, _msg in first),
+          str([(i, j, kind) for _label, i, j, kind, _msg in first][:3]))
 
 
 def test_the_field_is_the_graders_own_field():
@@ -2369,7 +2641,11 @@ def test_grade_asks_the_mandate_before_the_switch():
     print("\n26. BUG FIX — a declared verbatim return is not a REPEAT "
          "violation, and grade() now asks the mandate to find that out")
     m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
-    rep = R.grade(VILLANELLE, m)
+    vil, a_set, b_set = _villanelle()
+    check("CONTROL: the drawn villanelle's seven a-lines and six b-lines "
+          "each rhyme within their set, graded with no return declared",
+          _villanelle_sets_hold(a_set, b_set))
+    rep = R.grade(vil, m)
     check("the correct villanelle has ZERO violations",
           rep["violations"] == [],
           f"{len(rep['violations'])} violation(s); BEFORE this fix the "
@@ -2389,7 +2665,7 @@ def test_grade_asks_the_mandate_before_the_switch():
     # charges all 12.
     _pm = SC.mandate(m, default_relation="schema:perfect rhyme")
     _ret = {tuple(sorted(p[:2])) for p in _pm.return_pairs()}
-    _prep = R.grade(VILLANELLE, _pm)
+    _prep = R.grade(vil, _pm)
     check("...and under `schema:perfect rhyme`, which the same word fails, "
           "not one declared return pair is charged: the mandate licenses "
           "what it required",
@@ -2409,14 +2685,14 @@ def test_grade_asks_the_mandate_before_the_switch():
                      decl=Declaration(admit=frozenset(
                          (RHYME_RELATIONS | NEAR_RELATIONS) - {"RIME_RICHE"})),
                      rdecl=R.rdecl, floor=R.floor)
-    nrep = narrow.grade(VILLANELLE, m)
+    nrep = narrow.grade(vil, m)
     check("...and under a NARROWED admit set (rime riche refused), where a "
           "type cannot license the refrain REPEATs, the correct villanelle "
           "still has ZERO violations: the mandate licenses all 12",
           nrep["violations"] == [] and len(nrep["repeats"]) == 12,
           (len(nrep["violations"]), len(nrep["repeats"])))
 
-    found = R.inspect(VILLANELLE, m)
+    found = R.inspect(vil, m)
     refrain_notes = [(ln, f) for ln, fs in found["per_line"].items()
                      for f in fs if f.code == "REFRAIN_REPEAT"]
     check("all 12 refrain-pair REPEATs (C(4,2)=6 pairs x 2 returns) are "
@@ -2427,8 +2703,9 @@ def test_grade_asks_the_mandate_before_the_switch():
                   f.evidence for _, f in refrain_notes),
           [(ln, f.evidence[:50]) for ln, f in refrain_notes[:2]])
 
-    drifted = list(VILLANELLE)
-    drifted[17] = "The tide comes in and steals the sand away"   # was L18
+    # L18, an A1 return, with one interior word changed, its first and last
+    # words kept.
+    drifted = _drifted_inside(vil, 17)
     d_found = R.inspect(drifted, m)
     broken = [(ln, f) for ln, fs in d_found["per_line"].items()
              for f in fs if f.code == "RETURN_NOT_VERBATIM"]
@@ -2447,7 +2724,7 @@ def test_grade_asks_the_mandate_before_the_switch():
               f"make L18 the same as L{min(broken[0][1].locations)}"),
           [f.message[-110:] for _, f in broken])
 
-    res = R.verify(VILLANELLE, drifted, m, targeted={18})
+    res = R.verify(vil, drifted, m, targeted={18})
     check("verify()'s EXISTING net-negative diff — the same one meter "
           "rides in test 25 — catches the broken return with NO new "
           "veto rule",
@@ -2459,9 +2736,13 @@ def test_grade_asks_the_mandate_before_the_switch():
     # 'unlicensed' setting~~ — identical words that satisfy a type
     # (`repetition`) are not charged; the pairs are still recorded as
     # repeats.
-    _plain = R.grade(["a cat sat on the mat", "a cat sat on the mat",
-                      "a bird flew off the sill", "a bird flew off the sill"],
-                     "AABB")
+    # Two drawn lines on different end words, each set down twice.
+    once = CL.lines(1, "revise/villanelle/plain",
+                    where=lambda line: line in _judged_lines())[0]
+    twice = CL.lines(1, "revise/villanelle/plain/other", where=lambda line: (
+        line in _judged_lines()
+        and CL.words_of(line)[-1] != CL.words_of(once)[-1]))[0]
+    _plain = R.grade([once, once, twice, twice], "AABB")
     check("a PLAIN letter scheme (no Return objects): its two identical-word "
           "pairs satisfy a type and are recorded as repeats, not charged",
           not _plain["violations"] and len(_plain["repeats"]) == 2,
@@ -2672,14 +2953,135 @@ SUFFIX_PILEUP = [
 ]
 SUFFIX_PILEUP_SCHEME = "AAAAAA"
 
-OVERLAP = ["the cat sat on the mat",
-           "the dog ran to the moon",
-           "the rat wore a hat",
-           "the pig danced with a spoon"]
-#: A fails (mat/moon); L1 answers B, L2 answers C. BOTH endpoints excused.
+#: THE OVERLAP DRAFTS, DRAWN (2026-12-07). Until this date `OVERLAP` was
+#: four typed lines and §31's `inner` seven. `_overlap()` and
+#: `_inner_overlap()` draw them, and the covers below are the same.
+#: A fails (L1/L2); L1 answers B, L2 answers C. BOTH endpoints excused.
 OVERLAP_BOTH = [[1, 2], [1, 3], [2, 4]]
 #: A fails; L1 answers B; L2 IS IN NO OTHER GROUP. Nothing may be excused.
 OVERLAP_ONE = [[1, 2], [1, 3]]
+#: The seven-line cover of §31's per-line check: A={1,2}, B={2,5,6},
+#: D={1,7}. L3 and L4 are in no group.
+OVERLAP_INNER = [[1, 2], [2, 5, 6], [1, 7]]
+#: How many drawn drafts `_overlap()` and `_inner_overlap()` each try before
+#: they fail by name.
+OVERLAP_TRIES = 12
+
+
+def _overlap_mandate(spec, n_lines, relation):
+    """-> the mandate `spec` over `n_lines` lines, declaring `relation`."""
+    return SC.mandate(SC.mandate(spec, n_lines=n_lines),
+                      default_relation=relation)
+
+
+def _violated(lines, mandate):
+    """-> the sorted line pairs a conjunctive grade of `lines` under
+    `mandate` finds violated."""
+    return sorted(v["lines"] for v in R.grade(lines, mandate)["violations"])
+
+
+@functools.lru_cache(maxsize=1)
+def _judged_lines():
+    """-> every line of the collection `_judged_end` keeps, once, so the
+    draws below filter on membership rather than read the engine again."""
+    return frozenset(line for kept in CL.pool(_judged_end).values()
+                     for line in kept)
+
+
+@functools.lru_cache(maxsize=1)
+def _overlap():
+    """-> four drawn lines for §30 and §31: L1/L3 and L2/L4 two drawn rhyme
+    pairs (`CL.draw_pairs`, every end word read one way, `_judged_end`).
+
+    A candidate is passed over, and printed, when its four end words are not
+    four words, when L2's end word shares its last stressed vowel with L1's
+    or L3's (`DB.different_vowel`), or when, read conjunctively under the
+    declared `class:RHYME`, `OVERLAP_BOTH` does not judge three pairs and
+    find exactly L1/L2 violated: B and C hold, A fails. §31 states that last
+    premise as its CONTROL."""
+    m_both = _overlap_mandate(OVERLAP_BOTH, 4, "class:RHYME")
+    pairs = CL.draw_pairs(2 * OVERLAP_TRIES, "revise/overlap", "rhyme",
+                          _judged_end)
+    for at in range(OVERLAP_TRIES):
+        (first, third), (second, fourth) = pairs[2 * at], pairs[2 * at + 1]
+        lines = [first, second, third, fourth]
+        why = None
+        if len({CL.words_of(line)[-1] for line in lines}) < 4:
+            why = "two of its end words are one word"
+        elif not (DB.different_vowel(first, second)
+                  and DB.different_vowel(second, third)):
+            why = "L2's end word shares a last stressed vowel with L1's or L3's"
+        elif (R.grade(lines, m_both)["pairs_judged"],
+              _violated(lines, m_both)) != (3, [(1, 2)]):
+            why = ("read conjunctively, its overlapping cover does not judge "
+                   "three pairs with L1/L2 the one violation")
+        if why:
+            print(f"  overlap draft {at + 1} passed over: {why}")
+            continue
+        return lines
+    raise RuntimeError(f"overlap draft: none of {OVERLAP_TRIES} drawn drafts "
+                       f"meets its premises (LYRIC_DRAW_SEED={CL.seed()})")
+
+
+@functools.lru_cache(maxsize=1)
+def _inner_overlap():
+    """-> seven drawn lines for §31's per-line check, under `OVERLAP_INNER`
+    and the declared `schema:perfect rhyme`, whose onset rule one word
+    fails against itself:
+
+    - L5 and L6 are two lines that end on one word, so B holds an internal
+      fault between two lines with no other group;
+    - L2 ends on another word with their rhyme key (`CL.end_key`), so L2
+      answers both members of B;
+    - L1/L7 is a drawn rhyme pair, the first whose L1 end word shares its
+      last stressed vowel with neither L2's nor L5's (`DB.different_vowel`),
+      so D holds and A fails;
+    - L3 and L4 are two drawn lines in no group.
+
+    Every line passes `_judged_end`. An attempt is passed over, and printed,
+    when no drawn pair suits L1 or when, read conjunctively, the cover's
+    violations are not exactly L1/L2 and L5/L6; §31 states that last premise
+    as its CONTROL."""
+    judged = _judged_lines()
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    repeats = collections.Counter(end(line) for line in judged)
+    words_of_key = collections.defaultdict(set)
+    for line in judged:
+        words_of_key[CL.end_key(line, "rhyme")].add(end(line))
+    m_inner = _overlap_mandate(OVERLAP_INNER, 7, "schema:perfect rhyme")
+    outer = CL.draw_pairs(OVERLAP_TRIES, "revise/overlap/inner/outer",
+                          "rhyme", _judged_end)
+    for at in range(OVERLAP_TRIES):
+        tag = f"revise/overlap/inner/{at}"
+        five = CL.lines(1, f"{tag}/repeat", where=lambda line: (
+            line in judged and repeats[end(line)] > 1
+            and len(words_of_key[CL.end_key(line, "rhyme")]) > 1))[0]
+        six = CL.lines(1, f"{tag}/again", min_files=1, where=lambda line: (
+            line in judged and end(line) == end(five) and line != five))[0]
+        two = CL.lines(1, f"{tag}/partner", min_files=1, where=lambda line: (
+            line in judged and end(line) != end(five)
+            and CL.end_key(line, "rhyme") == CL.end_key(five, "rhyme")))[0]
+        pair = next(((one, seven) for one, seven in outer
+                     if DB.different_vowel(one, two)
+                     and DB.different_vowel(one, five)), None)
+        why = None
+        if pair is None:
+            why = ("no drawn pair's first end word differs in its last "
+                   "stressed vowel from L2's and L5's")
+        else:
+            three, four = CL.lines(2, f"{tag}/filler",
+                                   where=lambda line: line in judged)
+            lines = [pair[0], two, three, four, five, six, pair[1]]
+            if _violated(lines, m_inner) != [(1, 2), (5, 6)]:
+                why = ("read conjunctively, its cover's violations are not "
+                       "exactly L1/L2 and L5/L6")
+        if why:
+            print(f"  inner overlap draft {at + 1} passed over: {why}")
+            continue
+        return lines
+    raise RuntimeError(f"inner overlap draft: none of {OVERLAP_TRIES} drawn "
+                       f"drafts meets its premises "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 
 def _find(res, code):
@@ -2716,7 +3118,7 @@ def test_return_out_of_range_names_a_case_it_cannot_be_given():
     # so no call to `inspect()` can ever reach this code by that route.
     five = SC.mandate([[1, 3], [2, 4]], n_lines=5)
     try:
-        R.mandate(OVERLAP, five)
+        R.mandate(_overlap(), five)
         refused_len = ""
     except NoMandate as e:
         refused_len = str(e)
@@ -2740,7 +3142,7 @@ def test_return_out_of_range_names_a_case_it_cannot_be_given():
     # range takes the OTHER branch of the same loop.
     ok = dataclasses.replace(base, returns=(Return(lines=(1, 3), label="R1",
                                                     verbatim=True),))
-    res_ok = R.inspect(OVERLAP, ok)
+    res_ok = R.inspect(_overlap(), ok)
     check("an IN-RANGE verbatim return emits no RETURN_OUT_OF_RANGE at all",
           not _find(res_ok, "RETURN_OUT_OF_RANGE"))
     check("...and reaches the sibling branch instead, so the loop over "
@@ -2759,19 +3161,23 @@ def test_excused_by_overlap_is_a_per_line_condition():
     # Every mandate here DECLARES `class:RHYME` since 2026-08-25 (M-116):
     # the section's subject is the EXCUSAL machinery, which only has work
     # when a pair fails — and under the whole-vocabulary default the
-    # fixture's failing pair mat~moon stands in a searched schema, so
-    # nothing violated and nothing could be excused. The declared relation
-    # restores the failing pair; the per-line excusal claims are untouched
-    # by which judge grades it.
-    m_both = SC.mandate(SC.mandate(OVERLAP_BOTH, n_lines=4),
-                        default_relation="class:RHYME")
-    m_one = SC.mandate(SC.mandate(OVERLAP_ONE, n_lines=4),
-                       default_relation="class:RHYME")
+    # typed fixture's failing pair stood in a searched schema, so nothing
+    # violated and nothing could be excused. The declared relation restores
+    # the failing pair; the per-line excusal claims are untouched by which
+    # judge grades it.
+    draft = _overlap()
+    m_both = _overlap_mandate(OVERLAP_BOTH, 4, "class:RHYME")
+    m_one = _overlap_mandate(OVERLAP_ONE, 4, "class:RHYME")
+    check("CONTROL: read conjunctively, the drawn draft's L1/L2 is the one "
+          "violation under both covers, and B and C hold",
+          _violated(draft, m_both) == [(1, 2)]
+          and _violated(draft, m_one) == [(1, 2)],
+          f"{_violated(draft, m_both)} / {_violated(draft, m_one)}")
 
     # THE DEFAULT IS UNTOUCHED. `excused` is populated only inside the
     # disjunctive branch, so a conjunctive run cannot emit this code at all.
     for name, mm in (("both-pivot", m_both), ("one-sided", m_one)):
-        conj = R.inspect(OVERLAP, mm)
+        conj = R.inspect(draft, mm)
         check(f"conjunctive ({name}): L1/L2 is a SCHEME_VIOLATION flag and "
               f"nothing is excused",
               not _find(conj, "MANDATE_EXCUSED_BY_OVERLAP")
@@ -2779,7 +3185,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
                       for f in _find(conj, "SCHEME_VIOLATION")))
 
     # REACHED: both endpoints answer another of their OWN groups.
-    res = dis.inspect(OVERLAP, m_both)
+    res = dis.inspect(draft, m_both)
     ex = _find(res, "MANDATE_EXCUSED_BY_OVERLAP")
     check("disjunctive, both endpoints pivots: the code fires",
           len(ex) == 1, ex[0].message if ex else "not emitted")
@@ -2795,7 +3201,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
           bool(ex) and "L1 answers B" in ex[0].evidence
           and "L2 answers C" in ex[0].evidence,
           ex[0].evidence[:80] if ex else "")
-    rep = dis.grade(OVERLAP, m_both)
+    rep = dis.grade(draft, m_both)
     check("grade() carries the same per-line reason in `excused_by`, so a "
           "caller reading the dict alone can see it too",
           rep["excused"] and rep["excused"][0].get("excused_by")
@@ -2807,7 +3213,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
     # (the pivot) answered B. L2 then answered NOTHING and no flag said so —
     # doctrine 20's vacuous pass, at the line, inside the module written to
     # close it.
-    res1 = dis.inspect(OVERLAP, m_one)
+    res1 = dis.inspect(draft, m_one)
     check("disjunctive, L2 in ONE group: NOTHING is excused — a line with no "
           "other group to answer has no 'rest' to be excused from",
           not _find(res1, "MANDATE_EXCUSED_BY_OVERLAP"))
@@ -2815,7 +3221,7 @@ def test_excused_by_overlap_is_a_per_line_condition():
           "the revision L2 owes its only group",
           any(f.severity == "flag"
               for f in _find(res1, "SCHEME_VIOLATION")))
-    rep1 = dis.grade(OVERLAP, m_one)
+    rep1 = dis.grade(draft, m_one)
     check("grade() agrees: one violation, none excused",
           len(rep1["violations"]) == 1 and not rep1["excused"],
           f"{len(rep1['violations'])} violation(s), "
@@ -2829,25 +3235,60 @@ def test_excused_by_overlap_is_a_per_line_condition():
     check("a mandate with no overlapping line excuses nothing under the "
           "disjunctive reading either — the code is named for the overlap "
           "and needs one",
-          not dis.grade(OVERLAP, part)["excused"])
+          not dis.grade(draft, part)["excused"])
+
+    # A LINE THAT FAILS ITS OTHER GROUP IS NOT EXCUSED BY IT. Under the
+    # cover A={1,2}, B={2,3}, C={1,3} the drawn draft holds C and fails A and
+    # B: L2 answers neither of its groups, so neither violation it is in may
+    # be excused, though the other line of each pair answers C.
+    chain = _overlap_mandate([[1, 2], [2, 3], [1, 3]], 4, "class:RHYME")
+    check("CONTROL: read conjunctively, the drawn draft fails that cover's "
+          "L1/L2 and L2/L3 and holds L1/L3",
+          _violated(draft, chain) == [(1, 2), (2, 3)],
+          str(_violated(draft, chain)))
+    rep_c = dis.grade(draft, chain)
+    check("disjunctive, a line that fails its other group as well: nothing "
+          "is excused and both violations stand",
+          not rep_c["excused"]
+          and sorted(v["lines"] for v in rep_c["violations"])
+          == [(1, 2), (2, 3)],
+          f"excused {[v['lines'] for v in rep_c['excused']]}, violations "
+          f"{sorted(v['lines'] for v in rep_c['violations'])}")
+
+    # AN UNKNOWN ANSWER BUYS NO EXCUSAL. L4's end word written as a word no
+    # dictionary reads (`CL.nonword`) leaves C={2,4} refused, so whether L2
+    # answers C is unknown, and L1/L2 must stand.
+    unread = list(draft)
+    unread[3] = " ".join(CL.words_of(draft[3])[:-1]
+                         + [CL.nonword("revise/overlap/unknown")])
+    rep_u = dis.grade(unread, m_both)
+    check("disjunctive, an endpoint whose other group cannot be read is not "
+          "excused: two pairs judged, one refused, and L1/L2 stands",
+          (rep_u["pairs_judged"], rep_u["pairs_refused"]) == (2, 1)
+          and not rep_u["excused"]
+          and [v["lines"] for v in rep_u["violations"]] == [(1, 2)],
+          f"judged {rep_u['pairs_judged']}, refused "
+          f"{rep_u['pairs_refused']}, excused "
+          f"{[v['lines'] for v in rep_u['excused']]}, violations "
+          f"{[v['lines'] for v in rep_u['violations']]}")
 
     # PER LINE, NOT PER GROUP. `satisfied[k]` — one boolean for a whole group
     # — was the other half of the same defect: a pivot that answers every
     # member of group B has ANSWERED B, and a failure between two OTHER
     # members of B is not its business.
-    inner = ["the dog ran to the moon",        # 1  A={1,2}, D={1,7}
-             "the cat sat on the mat",         # 2  A, B={2,5,6}
-             "filler line one here",
-             "filler line two here",
-             "the rat wore a hat",             # 5  B
-             "the bat also wore a hat",        # 6  B — REPEAT of 'hat'
-             "the loon sang a tune"]           # 7  D
+    # The draft is `_inner_overlap()`: A={1,2}, B={2,5,6}, D={1,7}, and L5
+    # and L6 end on one word.
     # REPINNED 2026-11-20 (owner's ruling: a word may rhyme with itself):
-    # ~~class:RHYME~~ -- hat/hat passes that as identical rhyme, so the
-    # groups declare `schema:perfect rhyme`, whose own onset rule the same
-    # word fails, and B keeps a real internal fault.
-    m_inner = SC.mandate(SC.mandate([[1, 2], [2, 5, 6], [1, 7]], n_lines=7),
-                         default_relation="schema:perfect rhyme")
+    # ~~class:RHYME~~ -- one word against itself passes that as identical
+    # rhyme, so the groups declare `schema:perfect rhyme`, whose own onset
+    # rule the same word fails, and B keeps a real internal fault.
+    inner = _inner_overlap()
+    m_inner = _overlap_mandate(OVERLAP_INNER, 7, "schema:perfect rhyme")
+    check("CONTROL: L5 and L6 end on one word, and read conjunctively the "
+          "seven-line cover's violations are exactly L1/L2 and L5/L6",
+          CL.words_of(inner[4])[-1] == CL.words_of(inner[5])[-1]
+          and _violated(inner, m_inner) == [(1, 2), (5, 6)],
+          str(_violated(inner, m_inner)))
     rep_i = dis.grade(inner, m_inner)
     ex_i = [(v["lines"], v["label"]) for v in rep_i["excused"]]
     check("L2 answers every member of B in full, so its failure in A is "
@@ -3149,19 +3590,21 @@ def test_scope_reaches_the_collision_loop():
           f"{len(absorbed)} absorbed edge(s)")
 
     # (7) THE SMALL CASE, checkable in one step (doctrine 94's shape: a
-    # constructed fixture beside the real one).
-    # REPOINTED 2026-10-30 (M-322): ~~CLICHE~~ (go/know). `go` gained the
-    # toe-type reading (G OE1) and `know`, spelled ow, did not, so the pair
-    # no longer collides under every reading and both runs were empty.
-    # away/say carry no derived reading.
-    small = [CLICHE[0], "He said the word and then he turned away",
-             CLICHE[2], "She never asked the thing she had to say"]
+    # constructed fixture beside the real one): the cliché draft, whose
+    # L2/L4 rhyme while this mandate speaks only about L1/L3.
+    # REPOINTED 2026-10-30 (M-322): the typed draft's L2/L4 end words stopped
+    # colliding under every reading when one of them gained a derived reading
+    # the other did not, so both runs were empty, and two typed lines took
+    # their place. DRAWN SINCE 2026-12-07: `_cliche` reads each end word one
+    # way where it ends a line (`_read_one_way`), which is the property those
+    # two lines were typed for, and holds L2/L4 by the grade.
+    small, rc = _cliche()
     m4 = SC.mandate([[1, 3]], n_lines=4, scope=[1, 3])
-    ins4 = R.inspect(small, m4)
+    ins4 = rc.inspect(small, m4)
     got = [f.code for fs in ins4["per_line"].values() for f in fs
            if f.code in COLLISION_FINDINGS]
-    plain4 = [f.code for fs in R.inspect(small, SC.mandate([[1, 3]],
-                                                           n_lines=4))
+    plain4 = [f.code for fs in rc.inspect(small, SC.mandate([[1, 3]],
+                                                            n_lines=4))
               ["per_line"].values() for f in fs
               if f.code in COLLISION_FINDINGS]
     check("four lines: L2/L4 rhyme, the mandate speaks only about L1/L3, so "
@@ -3931,21 +4374,23 @@ BLANK_DRAFT_CLEAN = [l for l in BLANK_DRAFT if l.strip()]
 #: a LEADING blank, for the `locations` half: every real line opens with the
 #: same word, so `ANAPHORA_OVERLOAD` named all four of them. REPINNED
 #: 2026-11-22: that check is removed (owner's ruling), so no floor finding
-#: names a line here now, and `BLANK_CLICHE` below carries the seam alone.
+#: names a line here now, and `_blank_cliche()` below carries the seam alone.
 LEADING_BLANK = ["",
                  "and the river ran on",
                  "and the river ran cold",
                  "and the river ran wide",
                  "and the river ran old"]
-#: `CLICHE` behind a leading blank, mandated 1,3;2,4 — chosen so the skew
-#: puts a FLAG on the blank line rather than merely off by one. With the
-#: guard disarmed, `revise_loop` on this draft stops at NO_PROGRESS with
-#: `line 1 tier 1 accepted=False, "no candidates offered"`: it is trying to
-#: swap the end word of ''.
-BLANK_CLICHE = [""] + list(CLICHE)
+def _blank_cliche():
+    """-> the cliché draft (`_cliche`) behind a leading blank, mandated
+    1,3;2,4 — chosen so the skew puts a FLAG on the blank line rather than
+    merely off by one. With the guard disarmed, `revise_loop` on the typed
+    draft this replaces stopped at NO_PROGRESS with `line 1 tier 1
+    accepted=False, "no candidates offered"`: it was trying to swap the end
+    word of ''."""
+    return [""] + list(_cliche()[0])
 
 
-def _floor_as_inspect_would(lines, spec):
+def _floor_as_inspect_would(lines, spec, rev=None):
     """What `inspect()` hands the floor, reconstructed AROUND the refusal.
 
     `SC.mandate(spec, n_lines=len(lines))` is `Reviser.mandate` minus the
@@ -3953,10 +4398,10 @@ def _floor_as_inspect_would(lines, spec):
     so this is not a model of the defect — it is the defect, one call from
     where a caller used to reach it. Keeping the measurement in the suite is
     the point: a refusal with no record of what it refuses is a rule nobody
-    can re-derive.
+    can re-derive. `rev` is the reviser whose floor is asked, R by default.
     """
     m = SC.mandate(spec, n_lines=len(lines))
-    fl, pseudo = R._floor_for(m)
+    fl, pseudo = (rev or R)._floor_for(m)
     return m, fl.check(lines, pseudo)
 
 
@@ -4033,15 +4478,18 @@ def test_a_blank_line_is_refused_not_renumbered():
           f"{[(f.code, f.locations) for f in lead_found]}; true raw lines "
           f"{truth}")
 
-    _mb, blank_cliche = _floor_as_inspect_would(BLANK_CLICHE, [[1, 3], [2, 4]])
+    blank_lines = _blank_cliche()
+    _mb, blank_cliche = _floor_as_inspect_would(
+        blank_lines, [[1, 3], [2, 4]], _cliche()[1])
     cli = [f for f in blank_cliche if f.code == "CLICHE_PAIR"]
     check("and the skew is not always off-by-one into another real line: "
           "here a FLAG is filed on the BLANK itself",
           len(cli) == 1 and cli[0].severity == "flag"
-          and 1 in cli[0].locations and not BLANK_CLICHE[0].strip(),
+          and 1 in cli[0].locations and not blank_lines[0].strip(),
           f"CLICHE_PAIR at {cli[0].locations if cli else None}; the pairs it "
           f"measured are raw L2/L4 and L3/L5. With this guard disarmed, "
-          f"`revise_loop` on this draft returns stop_reason=no_progress and "
+          f"`revise_loop` on the typed draft returned stop_reason=no_progress "
+          f"and "
           f"its first attempt is `line 1 tier 1 accepted=False, 'no "
           f"candidates offered'` — the loop asking for a better end word "
           f"for ''")
@@ -4091,12 +4539,15 @@ def test_a_blank_line_is_refused_not_renumbered():
           "the draft; a strip would manufacture that disagreement")
 
     # -- the invariant the refusal buys -----------------------------------
-    for name, lines, spec in (
-            ("the clean 4-line draft", BLANK_DRAFT_CLEAN, "AABB"),
-            ("the cliche fixture", CLICHE, "ABAB"),
+    # The cliché draft is read by its own reviser, whose declared pair files
+    # the findings and opens the brief these checks read.
+    cliche_lines, rc = _cliche()
+    for name, lines, spec, rev in (
+            ("the clean 4-line draft", BLANK_DRAFT_CLEAN, "AABB", R),
+            ("the cliche fixture", cliche_lines, "ABAB", rc),
             ("the leading-blank draft, blanks removed",
-             [l for l in LEADING_BLANK if l.strip()], [[1, 3], [2, 4]])):
-        res = R.inspect(lines, spec)
+             [l for l in LEADING_BLANK if l.strip()], [[1, 3], [2, 4]], R)):
+        res = rev.inspect(lines, spec)
         locs = sorted({x for f in res["whole"] for x in f.locations}
                       | {x for fs in res["per_line"].values() for f in fs
                          for x in f.locations}
@@ -4106,7 +4557,7 @@ def test_a_blank_line_is_refused_not_renumbered():
               f"{locs} over {len(lines)} lines — the invariant `inspect()` "
               f"always assumed and never held")
         check(f"and no brief on {name} is handed an empty line",
-              all(b.text.strip() for b in R.brief(lines, spec)),
+              all(b.text.strip() for b in rev.brief(lines, spec)),
               "the loop's only move is a word swap on a named line, and "
               "there is no word to swap in ''")
 
@@ -4267,6 +4718,7 @@ def test_substituted_end_word_reaches_the_loop():
           not _find(R.inspect(rd["piece"], m12), "SUBSTITUTED_END_WORD")
           and bool(_find(R.inspect(rd["piece"], m12),
                          "UNREADABLE_END_WORD_PIECE")))
+
 
 def test_uncovered_bars_reaches_the_loop_not_only_fit():
     print("\n37. `UNCOVERED_BARS` reaches `Reviser._meter_findings` — a "
@@ -5236,21 +5688,33 @@ def test_the_field_says_which_door_it_was_read_at():
           "passes the narrowed coarse door",
           fb and all(coarse(B, w) for w in fb), f"{len(fb)} words")
 
-    # -- 45b NO RENDERER DISCLOSES A SKIPPED ROUTE any more.
+    # -- 45b NO RENDERER DISCLOSES A SKIPPED ROUTE any more. The cliché
+    # draft is read by its own reviser, whose declared pair is what opens a
+    # brief with a violated group; the group brief's words are the draft's
+    # own end words and the brief's own calls.
     OLD = "77-SCHEMA HALF OF THE DEFAULT"
-    ba = [x for x in A.brief(CLICHE, "ABAB") if x.violated_groups][0]
+    lines, rc = _cliche()
+    ends = [CL.words_of(line)[-1] for line in lines]
+    ba = next((x for x in rc.brief(lines, "ABAB") if x.violated_groups), None)
+    check("CONTROL: the cliché draft opens a brief with a violated group, or "
+          "the renderers below are handed none",
+          ba is not None, "no brief names a violated group")
+    if ba is None:
+        return
     buf = _io.StringIO()
-    A.report(CLICHE, "ABAB", stream=buf)
-    gb = GroupBrief(pivot_line_no=3, pivot_text=CLICHE[2],
-                    pivot_word="desire", pivot_offered=["attire"],
-                    anchors=(AnchorSlot(line_no=1, text=CLICHE[0],
-                                        word="fire", offered=("choir",),
-                                        calls=("go",)),),
-                    label="A", members=[1, 3], brief=ba, lines=CLICHE,
+    rc.report(lines, "ABAB", stream=buf)
+    gb = GroupBrief(pivot_line_no=3, pivot_text=lines[2],
+                    pivot_word=ends[2], pivot_offered=[ends[0]],
+                    anchors=(AnchorSlot(line_no=1, text=lines[0],
+                                        word=ends[0], offered=(ends[2],),
+                                        calls=tuple(dict.fromkeys(
+                                            w for _, _, cl in ba.must_answer
+                                            for _, w in cl if w))),),
+                    label="A", members=[1, 3], brief=ba, lines=lines,
                     attempt=0)
     tmp = os.path.join(tempfile.gettempdir(), "m139_cliche.txt")
     with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(CLICHE) + "\n")
+        fh.write("\n".join(lines) + "\n")
     proc = _sp.run([sys.executable,
                     os.path.join(HERE, "..", "lyric_harness.py"),
                     "brief", tmp, "ABAB"],
@@ -5258,7 +5722,7 @@ def test_the_field_says_which_door_it_was_read_at():
     sites = {
         "revise.Brief.__str__": str(ba),
         "revise.Reviser.report": buf.getvalue(),
-        "propose.render_line": PR.render_line(ba, CLICHE),
+        "propose.render_line": PR.render_line(ba, lines),
         "propose.render_group": PR.render_group(gb),
         "lyric_harness._print_brief_report": proc.stdout,
     }
