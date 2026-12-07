@@ -6,10 +6,24 @@ found by running earlier code against material it was not designed for, which
 is the only way anything in this project has ever been found.
 
 Run: python3 quality/test_floor.py
+
+NO TYPED SONG TEXT (the owner's rule, 1 Dec 2026). Every line, word and rhyme
+pair a test here feeds the floor is DRAWN by seed from the public-domain song
+collection (`quality/corpus_lines.py`), one tag per test, and a failing check
+prints the seed that drew it: replay with `LYRIC_DRAW_SEED=<seed>`. Where a
+test needs the engine's own verdict rather than the dictionary's ("this pair
+carries its rhyme in its ending"), it draws many candidates and takes the first
+the engine accepts, and says so beside the draw. The anaphoric example sheet
+§13, §14, §15 and §17 are about is built in memory at the run's seed by
+`fixtures/draw_anaphoric.py`, which fixes its shape and draws its words; no
+committed sheet is read.
 """
 
+import functools
 import io
 import os
+import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +31,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import lyric_harness as _lh  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality import floor as FL  # noqa: E402
 from quality.floor import (CALIBRATION, Finding, FloorDeclaration,  # noqa: E402
                            PROFILES, SlopFloor, declaration_for)
@@ -30,6 +45,7 @@ def check(name, cond, detail=""):
     if detail:
         print(f"          {detail}")
     if not cond:
+        print(f"          replay: LYRIC_DRAW_SEED={CL.seed()}")
         FAILURES.append(name)
 
 
@@ -50,11 +66,185 @@ def find(lines, code, scheme=None):
 
 
 # ---------------------------------------------------------------------------
+# Drawn text. Every helper takes the calling test's ONE tag and draws from it
+# only; a test that needs several kinds of line draws them from one call and
+# slices, so two kinds never share a draw.
+
+def _where(*extra, **kw):
+    """-> the line filter these tests draw under: readable by the dictionary,
+    plain letters, no hyphen (the floor reads `heart-break` as one token and
+    the corpus tool as two, so a hyphen would make the two disagree about a
+    line's last word), and every `extra` predicate; `kw` goes to
+    `corpus_lines.filter_from` (`words=`, `syllable_span=`, `max_chars=`)."""
+    base = CL.filter_from(is_readable=True, letters=True, **kw)
+
+    def where(line):
+        return base(line) and "-" not in line and all(f(line) for f in extra)
+    return where
+
+
+def _ending(*suffixes):
+    """-> a line predicate: the line's last word ends with one of `suffixes`."""
+    return lambda line: CL.words_of(line)[-1].endswith(suffixes)
+
+
+def _pairs(n, tag, relation="rhyme", **kw):
+    """-> n (line, line) pairs from two files whose last words rhyme by the
+    dictionary and differ."""
+    extra = kw.pop("extra", ())
+    return CL.draw_pairs(n, tag, relation, where=_where(*extra, **kw))
+
+
+def _bare(line):
+    """-> the line without the punctuation after its last word, so a word
+    drawn for a repetend can follow it."""
+    return re.sub(r"[^A-Za-z']+$", "", line)
+
+
+def _common(where, end=True):
+    """-> the words that end (`end`) or open lines in at least
+    `CL.MIN_FILES` files under `where`: the words a draw of lines closing on
+    them is not refused for."""
+    at = -1 if end else 0
+    held = {}
+    for name, ls in CL.pool(where).items():
+        for w in {CL.words_of(l)[at] for l in ls}:
+            held.setdefault(w, set()).add(name)
+    return {w for w, fs in held.items() if len(fs) >= CL.MIN_FILES}
+
+
+def _on(word, n, tag, where, end=True):
+    """-> n lines from n different files that end (`end`) or open on `word`."""
+    at = -1 if end else 0
+    return CL.lines(n, tag, where=lambda l: where(l)
+                    and CL.words_of(l)[at] == word)
+
+
+def _alike(n, tag, where, end=True):
+    """-> (word, [line, ...]): n lines from n different files that all end
+    (`end`) or all open on ONE word, the word drawn by seed among those at
+    least `CL.MIN_FILES` files share under `where`."""
+    w = random.Random(f"{CL.seed()}/{tag}/alike").choice(
+        sorted(_common(where, end)))
+    return w, _on(w, n, tag, where, end)
+
+
+def _first(cands, accept, what, tag):
+    """-> the first of `cands` the ENGINE accepts. Where a test needs the
+    engine's own judgement and not the dictionary's, it draws many candidates
+    and takes the first the engine accepts; none accepted is a failure that
+    names the seed."""
+    for c in cands:
+        if accept(c):
+            return c
+    raise AssertionError(f"{tag}: no drawn candidate is {what} "
+                         f"(LYRIC_DRAW_SEED={CL.seed()})")
+
+
+def _heavy(line, at_least=0.6):
+    """True when the share of grammar words in `line`, by the floor's own
+    tagger (the extractor's `function_word_ratio`: the feature, not any
+    finding), is at least `at_least`."""
+    r = FLOOR.qf.extract([line], features=["function_word_ratio"])
+    return r["function_word_ratio"] >= at_least
+
+
+def _function_heavy(n, tag, at_least=0.6, **kw):
+    """-> n lines, each at least `at_least` grammar words: the first n of a
+    large draw the tagger passes (a tagger run over the whole collection to
+    build a pool would take minutes, so it is run over the draw)."""
+    got = [l for l in CL.lines(60 * n + 200, tag, where=_where(**kw))
+           if _heavy(l, at_least)]
+    assert len(got) >= n, (f"{tag}: {len(got)} grammar-heavy lines in the "
+                           f"draw (LYRIC_DRAW_SEED={CL.seed()})")
+    return got[:n]
+
+
+def _stock_pair_lines(n, tag, where):
+    """-> ((a, b), [line closing on a, ...], [line closing on b, ...]): one
+    pair of the shipped stock list (`lyric_harness.CLICHE_PAIRS`), drawn by
+    seed among those whose two words each end lines in at least
+    `CL.MIN_FILES` files under `where`, and n lines closing on each word."""
+    rng = random.Random(f"{CL.seed()}/{tag}/stock-pair")
+    stock = sorted(tuple(sorted(p)) for p in _lh.CLICHE_PAIRS)
+    rng.shuffle(stock)
+    for a, b in stock:
+        try:
+            ends = []
+            for w in (a, b):
+                ends.append(CL.lines(
+                    n, tag, where=lambda l, w=w: where(l)
+                    and CL.words_of(l)[-1] == w))
+            return (a, b), ends[0], ends[1]
+        except CL.PoolTooSmall:
+            continue
+    raise AssertionError(f"{tag}: no stock pair has {CL.MIN_FILES} files for "
+                         f"both words (LYRIC_DRAW_SEED={CL.seed()})")
+
+
+@functools.lru_cache(maxsize=None)
+def _predictable(pair):
+    """True when the floor's own predictability feature reads the pair above
+    its 0.90 axis (the feature, not the PREDICTABLE_RHYME finding). The
+    feature scores the pair against the whole vocabulary (about a second a
+    pair, several under QF3), so callers ask it only of the pairs they need
+    and each answer is kept."""
+    got = FLOOR.qf._predictability(list(pair), [(0, 1)])
+    return bool(got) and got[0][2] > 0.90
+
+
+@functools.lru_cache(maxsize=None)
+def _trip_pairs(tag, n=9):
+    """-> n (line, line) rhyme pairs of twelve words each, every line at least
+    56% grammar words by the floor's tagger and every pair above the 0.90
+    predictability axis by the floor's feature: lines of one word count (a
+    line-length CV of zero), mostly closed-class words, all pairs
+    predictable, so each length-sensitive check has what it reads. Picked
+    on the three features, never on the findings they feed."""
+    # The first n usable pairs in draw order, found lazily: the same pairs a
+    # full scan would keep first, without scoring the rest of the draw.
+    good = []
+    for pr in _pairs(1500, tag, words="12-12"):
+        if all(_heavy(l, 0.56) for l in pr) and _predictable(tuple(pr)):
+            good.append(pr)
+            if len(good) == n:
+                break
+    assert len(good) >= n, (f"{tag}: {len(good)} usable pairs in the draw "
+                            f"(LYRIC_DRAW_SEED={CL.seed()})")
+    return tuple(good[:n])
+
+
+def _predictable_quatrain(tag):
+    """-> four lines, two rhyming pairs, each pair one the floor's own
+    predictability feature reads above its 0.90 axis, and the four landing in
+    the `section` profile exactly (a quatrain's profile, which measured no
+    `predictable_pair_fraction_max`). The pairs are picked on the FEATURE, not
+    on the finding the callers then ask about."""
+    sec = next(p for p in PROFILES if p.name == "section")
+    drawn = [tuple(p) for p in _pairs(120, tag, words="5-9")]
+
+    def fits(two):
+        n = sum(len(FLOOR.qf._tokens(x)) for x in two[0] + two[1])
+        prof, exact = declaration_for(n, 4)
+        return prof is not None and prof.name == sec.name and exact
+    # Every ordered pair of distinct predictable pairs, in draw order: the
+    # cheap token test runs first, so the costly feature is asked only of
+    # the pairs a fitting quatrain would use. The first quatrain accepted is
+    # the one a scan of every predictable pair would accept first.
+    combos = ((a, b) for i, a in enumerate(drawn)
+              for j, b in enumerate(drawn) if i != j)
+    a, b = _first(combos, lambda two: fits(two) and _predictable(two[0])
+                  and _predictable(two[1]),
+                  "a predictable quatrain in the section profile", tag)
+    return list(a) + list(b)
+
+
+# ---------------------------------------------------------------------------
 
 def test_never_returns_a_score():
     print("\n1. the gate returns findings, never a number")
-    out = FLOOR.check(["The cat sat down upon the woven mat",
-                       "A dog ran fast across the empty flat"], "AA")
+    out = FLOOR.check(list(_pairs(1, "test_floor/never_returns_a_score")[0]),
+                      "AA")
     check("check() returns a list of Finding",
           isinstance(out, list) and all(isinstance(f, Finding) for f in out),
           f"{len(out)} finding(s)")
@@ -72,9 +262,11 @@ def test_never_returns_a_score():
 def test_too_short_is_silent():
     print("\n2. below two lines the gate declines rather than guesses")
     check("empty input yields no findings", FLOOR.check([]) == [])
-    check("one line yields no findings", FLOOR.check(["a lonely line"]) == [])
+    one, two = CL.lines(2, "test_floor/too_short_is_silent",
+                        where=_where())
+    check("one line yields no findings", FLOOR.check([one]) == [])
     check("blank lines are not counted as lines",
-          FLOOR.check(["", "   ", "one real line"]) == [],
+          FLOOR.check(["", "   ", two]) == [],
           "a stanza break must not become a datapoint")
 
 
@@ -83,24 +275,34 @@ def test_repeat_in_verse():
     # ~~a non-recurring self-rhyme is a violation~~ -- it is disclosed as a
     # note and never charged.
     print("\n3. a non-recurring self-rhyme is disclosed, not charged")
-    lines = ["I walked into the room and saw the light",
-             "I turned away and could not bear the light",
-             "She left the door ajar and crossed the floor",
-             "He counted out the coins and asked for more"]
+    tag = "test_floor/repeat_in_verse"
+    # Two lines that close on ONE word, from different files, with different
+    # penultimate words (so the repeated tail is that word alone), and a rhyme
+    # pair whose words are not it.
+    word, same = _alike(8, tag, _where(words="4-9"))
+    end = same[0]
+    two = _first(same[1:], lambda l: CL.words_of(l)[-2] != CL.words_of(end)[-2],
+                 "a second line closing on the word with another penultimate",
+                 tag)
+    other = _first(_pairs(40, tag, words="4-9"),
+                   lambda pr: word not in map(lambda l: CL.words_of(l)[-1], pr),
+                   "a rhyme pair not on the repeated word", tag)
+    lines = [end, two, *other]
     f = find(lines, "REPEAT_IN_VERSE", "AABB")
     check("REPEAT_IN_VERSE fires", f is not None)
     check("it is a NOTE, not a flag, even when another pair rules a radif "
           "out -- a word may rhyme with itself",
           f is not None and f.severity == "note", f.evidence if f else "")
     check("it names the repeated word and the line",
-          f is not None and "light" in f.evidence and f.locations == [1],
-          f.locations if f else "")
+          f is not None and word in f.evidence and f.locations == [1],
+          f"{f.locations if f else ''}; word {word!r}, seed {CL.seed()}")
 
 
 def test_single_pair_repeat_is_undecidable():
     print("\n3b. on one pair the gate declines to decide")
-    lines = ["I walked into the room and saw the light",
-             "I turned away and could not bear the light"]
+    tag = "test_floor/single_pair_repeat_is_undecidable"
+    _word, same = _alike(2, tag, _where(words="4-9"))
+    lines = list(same)
     f = find(lines, "REPEAT_IN_VERSE", "AA")
     check("it still reports the repetition", f is not None)
     check("but only as a note, not a rejection",
@@ -115,22 +317,27 @@ def test_radif_is_not_a_repeat():
     # Persian/Urdu ghazal shape: fixed repetend closes every line, the rhyme
     # is what precedes it. Flagging this as self-rhyme would be a category
     # error about a whole tradition. The licence is earned by recurrence.
-    ghazal = ["The night was long and I was waiting for you",
-              "The road was cold and I was aching for you",
-              "I sold the house and kept on saving for you",
-              "The years went by and I was praying for you"]
+    # Built from drawn parts: two rhyme pairs, each line closed by the same
+    # two drawn words, so the rhyme is what precedes the repetend.
+    tag = "test_floor/radif_is_not_a_repeat"
+    (p1, p2), tail = _pairs(2, tag, words="4-8"), CL.draw_words(
+        2, tag, where=lambda w: "'" not in w)
+    tail = [d["word"] for d in tail]
+    ghazal = [f"{_bare(l)} {' '.join(tail)}" for l in (*p1, *p2)]
     c = codes(ghazal, "AABB")
     check("REPEAT_IN_VERSE does not fire on a recurring repetend",
           "REPEAT_IN_VERSE" not in c, f"codes: {sorted(c) or 'none'}")
     f = find(ghazal, "RADIF_LICENSED", "AABB")
     check("the suppression is announced rather than silent",
-          f is not None and "for you" in f.evidence,
+          f is not None and " ".join(tail) in f.evidence,
           f.evidence if f else "no RADIF_LICENSED finding")
     # and the qafiya underneath really is being compared
     a, b, radif = FLOOR.qf._strip_radif(ghazal[0], ghazal[1])
+    want = tuple(CL.words_of(l)[-1] for l in p1)
     check("the radif is stripped and the qafiya exposed",
-          (a, b) == ("waiting", "aching") and radif == 2,
-          f"call={a!r} answer={b!r} radif_len={radif}")
+          (a, b) == want and radif == len(tail),
+          f"call={a!r} answer={b!r} radif_len={radif}; drawn {want!r} and "
+          f"{tail!r}, seed {CL.seed()}")
 
 
 def test_the_licence_needs_the_fraction_not_the_bare_count():
@@ -148,25 +355,20 @@ def test_the_licence_needs_the_fraction_not_the_bare_count():
     # own docstring was written about: a repetend closing SOME pairs of MANY.
     #
     # ONE RUN, TWO DENOMINATORS, OPPOSITE VERDICTS — the fraction isolated as
-    # the only moving part. Pairs A and B both close on 'it' (2 pairs); with
-    # three more pairs beside them 2/5 = 40% sits UNDER the declared 50% and
-    # the licence must refuse; the SAME four lines alone are 2/2 = 100% and
-    # it must grant. Under QF2 the first case is licensed too, which reds
+    # the only moving part. Pairs A and B both close on one drawn word (2
+    # pairs); with three more pairs beside them 2/5 = 40% sits UNDER the
+    # declared 50% and the licence must refuse; the SAME four lines alone are
+    # 2/2 = 100% and it must grant. Under QF2 the first case is licensed too, which reds
     # both halves of the refusal below while the control holds on either
     # tree — a check that cannot fail is the defect, so the kill was proven
     # by applying the mutation by hand before this shipped.
-    verse = [
-        "She said she could not risk it",
-        "He turned away and tried to fix it",
-        "The letter came and she would hide it",
-        "He read the name and dropped beside it",
-        "The morning broke across the grey bay",
-        "She walked the long and quiet way",
-        "His boots were heavy on the floor",
-        "He counted out the coins for more",
-        "A candle burned against the light",
-        "The city hummed into the night",
-    ]
+    # Drawn: five rhyme pairs, the first two closed by the same drawn word.
+    tag = "test_floor/the_licence_needs_the_fraction"
+    prs = _pairs(5, tag, words="4-8")
+    (radif,) = [d["word"] for d in CL.draw_words(
+        1, tag, where=lambda w: "'" not in w)]
+    verse = [f"{_bare(l)} {radif}" for pr in prs[:2] for l in pr] \
+        + [l for pr in prs[2:] for l in pr]
     check("a run closing 2 of 5 pairs earns NO licence — the count cleared "
           "and the fraction did not",
           find(verse, "RADIF_LICENSED", "AABBCCDDEE") is None,
@@ -180,8 +382,8 @@ def test_the_licence_needs_the_fraction_not_the_bare_count():
     check("...naming the run's own lines",
           f is not None and 1 in f.locations and 3 in f.locations,
           f.locations if f else "")
-    # THE CONTROL, which must pass on BOTH trees: the identical four 'it'
-    # lines with nothing beside them are 2/2 = 100%, so the licence GRANTS —
+    # THE CONTROL, which must pass on BOTH trees: the identical four
+    # radif lines with nothing beside them are 2/2 = 100%, so the licence GRANTS —
     # proving the refusal above tests the DENOMINATOR and not the licence's
     # existence.
     lic = find(verse[:4], "RADIF_LICENSED", "AABB")
@@ -202,9 +404,9 @@ def test_shared_suffix_needs_a_real_stem():
     # AND THIS SECTION IS THE GATE THE OWNER ASKED FOR, in their words:
     # *"you keep screwing this up you need to be gating this stuff instead of
     # shooting from the hip"*. Three example pairs were picked by eye in one
-    # sitting and all three were wrong — `walking`/`talking` offered as a
-    # clean rhyme (`alk` against `alk`), then `singing`/`ringing` and
-    # `burning`/`turning` built into a fixture as clean (`ing`, `urn`). So no
+    # sitting and all three were wrong — a pair offered as a clean rhyme
+    # whose spelled rime was the same on both sides, and two more built into
+    # a fixture as clean on an ending that was the whole of the rhyme. So no
     # pair is written here at all: `lyric_harness.SHARED_ENDING_CASES` is the
     # declared table of worked pairs AND their verdicts, this drives the whole
     # of it, and adding an example means declaring what it must do.
@@ -227,17 +429,34 @@ def test_shared_suffix_needs_a_real_stem():
     # AND THE VERDICTS REACH THE FINDING, which the table alone cannot say:
     # a predicate that answers correctly and is wired to nothing is this
     # repository's most-repeated defect.
-    fires = ["The board reviewed the clauses it was affecting",
-             "The lawyer read them back and kept objecting"]
+    # The pairs are DRAWN, and the verdict that picks them is the engine's own
+    # (`ending_carries_the_rhyme`): of many drawn rhyme pairs on a grammatical
+    # ending, the first the engine rules CARRIES and the first it rules
+    # SURVIVES are taken. The checks are what the table cannot say: that each
+    # verdict reaches the finding.
+    tag = "test_floor/shared_suffix_needs_a_real_stem"
+
+    def verdict(pr):
+        a, b = (CL.words_of(l)[-1] for l in pr)
+        return _lh.ending_carries_the_rhyme(a, b)[0]
+    fires = list(_first(
+        _pairs(300, tag, extra=(_ending("ing", "ed", "ly"),),
+               words="4-9"),
+        lambda pr: verdict(pr) == _lh.ENDING_IS_THE_RHYME,
+        "a rhyme pair whose ending is the whole of its rhyme", tag))
     f = find(fires, "SHARED_SUFFIX", "AA")
     check("a CARRIES pair reaches the finding, evidence and all",
           f is not None and "spelled rime" in f.evidence,
           f.evidence[:96] if f else "no SHARED_SUFFIX finding")
-    silent = ["The kitchen light still burns and no one cares",
-              "and nobody came back to climb the stairs"]
-    check("a SURVIVES pair produces NO finding — `es` against `airs`, so the "
-          "plural is incidental and the rhyme is care/stair",
-          "SHARED_SUFFIX" not in codes(silent, "AA"))
+    silent = list(_first(
+        _pairs(300, tag, extra=(_ending("s"),), words="4-9"),
+        lambda pr: verdict(pr) == _lh.ENDING_IS_NOT_THE_RHYME
+        and _lh.shared_ending(*(CL.words_of(l)[-1] for l in pr)),
+        "a rhyme pair on a plural whose rhyme survives the ending", tag))
+    check("a SURVIVES pair produces NO finding — the plural is incidental "
+          "and the rhyme is in the stem",
+          "SHARED_SUFFIX" not in codes(silent, "AA"),
+          f"{[CL.words_of(l)[-1] for l in silent]}, seed {CL.seed()}")
     # THE MUTATION: without the spelled-rime condition the rule collapses back
     # to a shared ending alone, which is the defect M-90 opened on.
     survives_now = [(a, b) for a, b, v, _w in cases
@@ -250,12 +469,14 @@ def test_shared_suffix_needs_a_real_stem():
 
 def test_cliche_pair():
     print("\n6. the shipped stock-pair list is not enforced; a user's own is")
-    lines = ["She stood alone and watched the falling rain",
-             "And every year she carried all the pain"]
+    tag = "test_floor/cliche_pair"
+    (wa, wb), la, lb = _stock_pair_lines(1, tag, _where(words="4-9"))
+    lines = [la[0], lb[0]]
     f = find(lines, "CLICHE_PAIR", "AA")
     # 2026-10-27, D6 on #519: the shipped list was a system lexical ban.
-    check("the SHIPPED list no longer fires: rain/pain files nothing",
-          f is None, f.evidence if f else "")
+    check("the SHIPPED list no longer fires: a stock pair files nothing",
+          f is None, f"{f.evidence if f else ''} pair {wa}/{wb}, "
+                     f"seed {CL.seed()}")
     # The list is a DECLARED COORDINATE (doctrine 1), not a module constant
     # the caller has to argue with. Until 2026-08-14 it was the only floor
     # threshold with no field to disagree in.
@@ -271,8 +492,9 @@ def test_cliche_pair():
     equal = SlopFloor(decl=FloorDeclaration(
         cliche_pairs=frozenset(_lh.CLICHE_PAIRS)), qf=FLOOR.qf)
     e = [x for x in equal.check(lines, "AA") if x.code == "CLICHE_PAIR"]
+    pair = "/".join(CL.words_of(l)[-1] for l in lines)
     check("a user list EQUAL to the shipped 30 is enforced",
-          bool(e) and "rain/pain" in e[0].evidence,
+          bool(e) and pair in e[0].evidence,
           e[0].evidence[:120] if e else "the explicit list was ignored")
     check("...and it is DEFINITIONAL, not a measured threshold",
           "cliche_pairs" in CALIBRATION.get("definitional", []),
@@ -283,9 +505,12 @@ def test_cliche_pair():
     check("declaring an empty list silences the check",
           not any(x.code == "CLICHE_PAIR" for x in empty.check(lines, "AA")),
           "the declaration is READ, not decorative")
+    # the user's own list: the pair on these lines and one more, drawn
+    (more,) = CL.draw_word_pairs(1, tag, "rhyme")
     swapped = SlopFloor(
         decl=FloorDeclaration(cliche_pairs=frozenset(
-            [frozenset(("rain", "pain")), frozenset(("moon", "june"))])),
+            [frozenset(CL.words_of(l)[-1] for l in lines),
+             frozenset(more)])),
         qf=FLOOR.qf)
     g = [x for x in swapped.check(lines, "AA") if x.code == "CLICHE_PAIR"]
     check("a list the USER declares still fires, and does not inherit the "
@@ -311,10 +536,10 @@ def test_cliche_pair():
           "data/song_rhymepair_en.tsv are on the list; 9 of the 30 never "
           "fire anywhere in corpus/song/eng_*")
     check("...and it names the missing rhyme test",
-          f is not None and "tears" in f.evidence
-          and "no rhyme test" in f.evidence,
-          "raw string-set membership: tears/years fires 21x over the corpus "
-          "on couplets the repo's own perfect-rhyme table gives count zero")
+          f is not None and "no rhyme test" in f.evidence
+          and "raw string-set membership" in f.evidence,
+          "raw string-set membership: a stock pair fires on couplets the "
+          "repo's own perfect-rhyme table gives count zero")
 
 
 def test_disowned_types_are_not_written_on_the_writers_pair():
@@ -334,15 +559,12 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
                       if s.normative in ("forbidden", "deprecated"))
     harness = os.path.join(HERE, "..", "lyric_harness.py")
 
-    def grade(a, b):
+    def grade(draft_lines):
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "c.txt")
             bp = os.path.join(tmp, "bp.json")
             with open(draft, "w") as fh:
-                fh.write("The road runs long past the old mill gate\n"
-                         f"I walk alone and I carry the {a}\n"
-                         f"The night holds still with a slow {b}\n"
-                         "The dawn comes up and the morning is late\n")
+                fh.write("\n".join(draft_lines) + "\n")
             subprocess.run([sys.executable, harness, "plan", "--seed=7",
                             "--form=open", "--lines=4",
                             "--input-format=literal", f"--fill={draft}",
@@ -358,18 +580,43 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
         return (r.returncode, text,
                 json.loads(result[-1].split("lyric result:", 1)[1]) if result else {})
 
-    # REPINNED 2026-11-21 (bug-hunt finding 10): ~~fire/desire~~ -- desire
-    # now has the smoothed reading D IH0 Z AY1 R, one syllable shorter than
-    # D IH0 Z AY1 ER0 (~~one-syllable~~, corrected 2026-11-23: it has two),
-    # as fire already had F AY1 R, so the pair genuinely satisfies the declared cluster
-    # consonance (both close on R). day/way is the same shape the check
-    # needs: a perfect rhyme, a common pair that the disowned trite and
-    # same-ending schemas would both claim, and a FAIL of the declared
-    # relation (an open syllable has no cluster to agree on).
-    code, text, result = grade("day", "way")
-    fails = [ln for ln in text.splitlines() if "FAILS L2-L3 (day/way)" in ln]
-    check("day/way still FAILS the declared relation (no verdict moves)",
-          code == 3 and len(fails) == 2, f"exit {code}, {len(fails)} FAILS lines")
+    # DRAWN 2026-12-02 (the owner's rule: no typed song text). The pair under
+    # test is a perfect rhyme on an OPEN syllable: the dictionary says the two
+    # words rhyme and end on a vowel, so the engine's cluster consonance (an
+    # open syllable has no cluster to agree on) must fail it while the
+    # disowned `trite` and same-ending schemas would both claim it. The
+    # failure is the engine's verdict, not the dictionary's, so up to three
+    # drawn candidates are tried and the first the engine fails is graded
+    # (rule 4 of the draw protocol). A typed pair had to be re-pinned when the
+    # dictionary's smoothed reading of one of its words moved (bug-hunt
+    # finding 10); a drawn open-syllable pair has no cluster whatever a
+    # reading says. The two outer lines are a drawn rhyme pair, the writer's
+    # own first and last.
+    tag = "test_floor/disowned_types_are_not_written_on_the_writers_pair"
+    where = _where(words="5-9")
+    common = _common(where)
+    ph = CL.cmudict()
+
+    def open_syllable(w):
+        last = ph[w][-1]
+        return last[-1].isdigit() and not last.startswith("ER")
+    outer = _pairs(1, tag, words="5-9")[0]
+    rhymes = CL.draw_word_pairs(
+        3, tag, "rhyme", where=lambda w: w in common and open_syllable(w))
+    for a, b in rhymes:
+        mid = [_on(w, 1, tag, where)[0] for w in (a, b)]
+        code, text, result = grade([outer[0], *mid, outer[1]])
+        # The engine prints the end words as the lines spell them (a
+        # capital "I"), the draw lower-cases them: compare lower-cased.
+        fails = [ln for ln in text.splitlines()
+                 if f"fails l2-l3 ({a}/{b})" in ln.lower()]
+        if code == 3 and len(fails) == 2:
+            break
+    check("an open-syllable rhyme still FAILS the declared relation (no "
+          "verdict moves)",
+          code == 3 and len(fails) == 2,
+          f"exit {code}, {len(fails)} FAILS lines, pair {a}/{b}, "
+          f"seed {CL.seed()}")
     check("...and its relation list names no disowned type",
           fails and not any(n in ln for ln in fails for n in disowned),
           fails[0][:200] if fails else "")
@@ -379,19 +626,29 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
     check("the published evidence carries no record of a disowned type",
           not any(rec.get("schema_name") in disowned
                   for rec in ev.get("records", ())),
-          "a disowned schema is not censused onto the writer's pairs")
+          "a disowned schema is not censused onto the writer's pair")
     check("...and names them as not requested, by the field",
           sorted(ev.get("population", {}).get("not_requested_schemas", ()))
           == disowned, str(ev.get("population", {}).get(
               "not_requested_schemas")))
-    # REPINNED 2026-11-21 (bug-hunt finding 10): ~~chair/choir, 0.315~~ --
-    # choir now reads K W AY1 R as well as K W AY1 ER0, and on that reading
-    # it closes on R with chair, so the declared relation holds. chair/lower
-    # (lower has no smoothed reading: OW, not AY or AW) keeps the control's
-    # shape: consonance only, failing the declared relation.
-    code, text, _ = grade("chair", "lower")
-    check("the chair/lower control: exit 3, `consonance` only",
-          code == 3 and "FAILS L2-L3 (chair/lower): 0.214  consonance" in text)
+    # The control: a pair the dictionary says shares neither rhyme nor
+    # stressed vowel, nor its last sound (two words ending on the same
+    # consonant are a slant rhyme the declared relation may accept). The
+    # declared relation fails it too, and no disowned type nor `perfect
+    # rhyme` may be written on it.
+    a, b = next((x, y) for x, y in CL.draw_word_pairs(
+        8, tag, "none", where=lambda w: w in common)
+        if ph[x][-1].rstrip("012") != ph[y][-1].rstrip("012"))
+    mid = [_on(w, 1, tag, where)[0] for w in (a, b)]
+    code, text, _ = grade([outer[0], *mid, outer[1]])
+    fails = [ln for ln in text.splitlines()
+             if f"fails l2-l3 ({a}/{b})" in ln.lower()]
+    check("the control, a pair with no rhyme and no shared vowel: exit 3, "
+          "FAILS, and neither `perfect rhyme` nor a disowned type on it",
+          code == 3 and fails and "perfect rhyme" not in fails[0]
+          and not any(n in fails[0] for n in disowned),
+          f"exit {code}; {fails[0][:160] if fails else 'no FAILS line'}; "
+          f"pair {a}/{b}, seed {CL.seed()}")
 
 
 def test_cliche_pair_may_only_reject_where_it_was_measured():
@@ -401,15 +658,23 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     user = SlopFloor(decl=FloorDeclaration(
         cliche_pairs=frozenset(_lh.CLICHE_PAIRS) | {frozenset(("x1", "x2"))}),
         qf=FLOOR.qf)
+    tag = "test_floor/cliche_pair_may_only_reject_where_it_was_measured"
 
     def find(lines, code, scheme=None):
         return next((x for x in user.check(lines, scheme) if x.code == code),
                     None)
-    # 34 tokens -> the `section` profile EXACTLY.
-    inband = ["She stood alone and watched the falling rain",
-              "And every year she carried all the pain",
-              "The kettle cooled beside an empty chair",
-              "A neighbour's radio was playing somewhere"]
+    # The `section` profile EXACTLY: two lines closing on a stock pair's two
+    # words, then a drawn rhyme pair; the combination taken is the first that
+    # lands in the profile's measured token range (the profile's, not the
+    # dictionary's, so the engine's `declaration_for` accepts it).
+    (wa, wb), la, lb = _stock_pair_lines(8, tag, _where(words="6-9"))
+    tails = _pairs(8, tag, words="6-9")
+    inband = list(_first(
+        ((x, y, *t) for x in la for y in lb for t in tails),
+        lambda c: (lambda d: d[0] is not None and d[0].name == "section"
+                   and d[1])(declaration_for(
+                       sum(len(FLOOR.qf._tokens(x)) for x in c))),
+        "a quatrain inside the section profile's measured range", tag))
     n = sum(len(FLOOR.qf._tokens(x)) for x in inband)
     prof, exact = declaration_for(n)
     f = find(inband, "CLICHE_PAIR", "AABB")
@@ -421,7 +686,7 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     # CLICHE_PAIR used to be the ONLY flag the gate could still emit.
     # REPINNED 2026-09-04 (M-239): 1,634 tokens is COVERED now; "past every
     # profile's reach" is past 3,245, the lyric profile's upper limit.
-    huge = inband + ["word " * 40] * 90
+    huge = inband + ["x " * 40] * 90
     m = sum(len(FLOOR.qf._tokens(x)) for x in huge)
     pr, ex = declaration_for(m)
     fs = user.check(huge, None)
@@ -460,7 +725,7 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     # reached by narrowing the lyric profile in process (200-400 at 1.25x)
     # and stretching the fixture to ~450 tokens, inside the band and outside
     # the measured range.
-    stretched = inband + ["word " * 40] * 10
+    stretched = inband + ["x " * 40] * 10
     s_tok = sum(len(FLOOR.qf._tokens(x)) for x in stretched)
     with _narrowed_lyric(200, 400, 1.25):
         sp, sx = declaration_for(s_tok)
@@ -502,19 +767,21 @@ def test_anaphora():
     # same-first-word check is removed: its only evidence was one comparison
     # of 152 sonnets with 40 machine-written ones, never made for songs. A
     # writer may open every line on one word and the floor says nothing.
-    same = ["And so the morning comes and so it goes",
-            "And all the world is turning in the rain",
-            "And every heart is beating in the cold",
-            "And every soul is reaching through the pain"]
+    tag = "test_floor/anaphora"
+    where = _where(words="6-9")
+    word, same = _alike(4, tag, where, end=False)
     got = codes(same)
     check("four lines opening on one word raise no opening finding",
-          not (got & REMOVED_CODES), f"codes: {sorted(got)}")
-    varied = ["Morning arrives without ceremony or noise",
-              "She counts the coins left over from the fare",
-              "Nothing about the platform has been repaired",
-              "Later the train will carry someone else"]
+          not (got & REMOVED_CODES),
+          f"codes: {sorted(got)}; opening word {word!r}, seed {CL.seed()}")
+    firsts, varied = set(), []
+    for l in CL.lines(40, tag, where=where):
+        if CL.words_of(l)[0] not in firsts and len(varied) < 4:
+            firsts.add(CL.words_of(l)[0])
+            varied.append(l)
     check("varied openings raise none either",
-          not (codes(varied) & REMOVED_CODES))
+          len(varied) == 4 and not (codes(varied) & REMOVED_CODES),
+          f"seed {CL.seed()}")
 
 
 def test_anaphora_is_a_note_about_a_figure():
@@ -524,8 +791,8 @@ def test_anaphora_is_a_note_about_a_figure():
     # figure~~. The judgement is handed back entirely: the floor has no
     # opening reader, and the lines a plan requires to open alike, which the
     # reviser used to hand it, change nothing.
-    same = ["And so the morning comes and so it goes",
-            "And all the world is turning in the rain"]
+    _word, same = _alike(2, "test_floor/anaphora_is_a_note_about_a_figure",
+                         _where(words="6-9"), end=False)
     check("the floor has no reader of line openings left",
           not hasattr(SlopFloor, "_anaphora"))
     told = SlopFloor(qf=FLOOR.qf)
@@ -553,12 +820,13 @@ def test_thresholds_are_declared_not_hidden():
     # lines that all open with "And"~~ — the same-first-word check is removed, so the grammar-word
     # check carries this claim, on four lines that are 60% grammar words
     # (the lyric row's cut at 40 words is about 51%).
-    heavy = ["and it is the one that we have to be",
-             "and it was the way that you had to see",
-             "and he is the one that they want to be",
-             "and she was the one that I had to see"]
+    # Drawn: four lines, 60% or more grammar words each by the floor's own
+    # tagger (the extractor's `function_word_ratio`, the feature and not the
+    # finding), whose length the profile reaches.
+    tag = "test_floor/thresholds_are_declared_not_hidden"
+    heavy = _function_heavy(4, tag, words="6-9")
     check("the profile supplies the threshold when the field is unset",
-          "FUNCTION_WORD_HEAVY" in codes(heavy))
+          "FUNCTION_WORD_HEAVY" in codes(heavy), f"seed {CL.seed()}")
     loose = SlopFloor(decl=FloorDeclaration(function_word_ratio_max=1.0),
                       qf=FLOOR.qf)
     check("an override beats the measurement and suppresses its own finding",
@@ -638,8 +906,12 @@ def test_length_is_a_coordinate():
     # which is the state these three checks are about. The premise is now a
     # CHECK of its own, so if the branch stops being reachable this section
     # goes red instead of quietly shrinking.
-    long_bad = ["And so the morning comes and so it goes and so it goes"] * 3 \
-        + ["And all the world is turning in the rain again and again"] * 3
+    # Drawn: two twelve-word lines, mostly grammar words, each three times
+    # over (the shape of the typed fixture this replaces: repeated lines, one
+    # line length).
+    x, y = _function_heavy(2, "test_floor/length_is_a_coordinate",
+                           words="12-12")
+    long_bad = [x] * 3 + [y] * 3
     tok = sum(len(FLOOR.qf._tokens(x)) for x in long_bad)
     with _narrowed_lyric(200, 400, 1.25):
         pr, ex = declaration_for(tok)
@@ -682,7 +954,7 @@ def test_length_is_a_coordinate():
     # and no length-sensitive check may run outside a profile. REPINNED
     # 2026-11-22: ~~MATTR, the check that silently changes statistic~~ is
     # removed; the two that remain and would fire on this text are asked.
-    huge = ["word " * 40] * 90
+    huge = ["x " * 40] * 90
     c = {f.code for f in FLOOR.check(huge)}
     check("outside every profile the length-sensitive checks do not run",
           not ({"FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH"} & c)
@@ -804,10 +1076,9 @@ def test_calibration_block_is_honest():
 
 def test_predictability_is_demoted():
     print("\n11. the note stays a note after the number moved in its favour")
-    lines = ["The candle burned and set the room on fire",
-             "And all night long she nursed a small desire",
-             "He said the word and then he turned to go",
-             "She never asked the thing she had to know"]
+    # Drawn: two rhyming pairs, each one the floor's predictability feature
+    # reads above its 0.90 axis, the four inside the `section` profile.
+    lines = _predictable_quatrain("test_floor/predictability_is_demoted")
 
     # THIS FIXTURE FIRES NOTHING, and until 2026-08-14 that made every pin in
     # this section VACUOUS. Four lines land in the `section` profile, which
@@ -823,9 +1094,9 @@ def test_predictability_is_demoted():
           "so the pins below declare the threshold themselves rather than "
           "asserting over an empty list")
 
-    # The same lines under a DECLARED threshold -- both pairs sit at 0.944 and
-    # 0.998 predictability against the shipped 0.90 axis, so the finding fires
-    # and its real evidence string can be read.
+    # The same lines under a DECLARED threshold -- both pairs sit above the
+    # shipped 0.90 axis, so the finding fires and its real evidence string
+    # can be read.
     decl = FloorDeclaration(predictable_pair_fraction_max=0.8333)
     fs = [f for f in SlopFloor(decl).check(lines, "AABB")
           if f.code == "PREDICTABLE_RHYME"]
@@ -878,8 +1149,8 @@ def test_out_of_domain_is_announced():
     print("\n12. running outside the calibration domain is stated, not hidden")
     import io
     buf = io.StringIO()
-    FLOOR.report(["A short couplet here", "Another line to pair"], "AA",
-                 stream=buf)
+    FLOOR.report(list(_pairs(1, "test_floor/out_of_domain_is_announced")[0]),
+                 "AA", stream=buf)
     text = buf.getvalue()
     check("the report names the calibration corpora",
           CALIBRATION["positive_class"] in text)
@@ -893,19 +1164,35 @@ def test_out_of_domain_is_announced():
 FIXTURES = os.path.join(HERE, "fixtures")
 
 
+@functools.lru_cache(maxsize=None)
+def _anaphoric_sheet():
+    """The anaphoric example sheet's 26 body lines, drawn at the run's seed by
+    `fixtures/draw_anaphoric.py` and checked for the shape §13–§17 rely on
+    (and that no line is a whole line of the collection)."""
+    sys.path.insert(0, FIXTURES)
+    try:
+        import draw_anaphoric as DA
+    finally:
+        sys.path.remove(FIXTURES)
+    lines, _header = DA._build()
+    DA._check(lines)
+    return tuple(lines)
+
+
 def _sheet(name):
-    """A lyric sheet's body lines, section markers dropped — the unit the song
-    profile was calibrated on."""
-    with open(os.path.join(FIXTURES, name), encoding="utf-8") as fh:
-        return [l.strip() for l in fh
-                if l.strip() and not (l.strip().startswith("[")
-                                      and l.strip().endswith("]"))]
+    """A lyric sheet's body lines — the unit the song profile was calibrated
+    on. The one sheet is the drawn anaphoric sheet."""
+    assert name == ANAPHORIC, name
+    return list(_anaphoric_sheet())
+
+
+ANAPHORIC = "the drawn anaphoric sheet"
 
 
 def test_the_floor_runs_on_a_song():
     print("\n13. the length-sensitive half runs on a song-length lyric")
     from quality.floor import declaration_for
-    for name, n_lines in (("anaphoric.txt", 26),):
+    for name, n_lines in ((ANAPHORIC, 26),):
         ls = _sheet(name)
         tok = sum(len(FLOOR.qf._tokens(x)) for x in ls)
         prof, exact = declaration_for(tok)
@@ -938,7 +1225,7 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # owner gave: opening many lines on one word was never shown to mark a
     # machine. What stands is that the fixture is still GRADED (its length
     # checks run), and the row pin below.
-    ls = _sheet("anaphoric.txt")
+    ls = _sheet(ANAPHORIC)
     fs14 = FLOOR.check(ls)
     check("the fixture no longer trips the removed same-first-word check",
           not ({f.code for f in fs14} & REMOVED_CODES),
@@ -963,7 +1250,7 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # (~~`quality.floor.CALIBRATION["mattr_window"]`~~, removed 2026-11-22).
     # REPINNED 2026-08-22, `mattr_min` ONLY: 0.7128 -> 0.7118, and it is a
     # READER FIX and not a load. `features.py._tokens` matched `[A-Za-z'\-]+`
-    # until 2026-08-21, so Barnes's `A-baggèn` was two tokens and `jaÿ` was a
+    # until 2026-08-21, so a hyphenated dialect word was two tokens and an accented one was a
     # letter short; MATTR is a TYPE-token ratio and was being computed over a
     # text nobody printed. The eng token total falls -0.420% as fragments
     # merge back into words, and the band's 5th percentile follows.
@@ -1018,40 +1305,30 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
           "to make the repository's examples pass.")
 
 
-#: A sheet that trips EVERY length-sensitive check under the ~~`song`~~ live
-#: lyric-sheet profile at
-#: once, so §15's population is the whole of `LENGTH_SENSITIVE` rather than
-#: whichever codes one fixture happened to fire. REPINNED 2026-09-05 (M-239):
-#: both arms land in `lyric` (4-3,245 tokens), whose thresholds are curves in
-#: ln N, so "under the profile" now means "at this arm's own length".
+#: A sheet that trips EVERY length-sensitive check under the live lyric-sheet
+#: profile at once, so §15's population is the whole of `LENGTH_SENSITIVE`
+#: rather than whichever codes one fixture happened to fire. Both arms land in
+#: `lyric` (4-3,245 tokens), whose thresholds are curves in ln N, so "under the
+#: profile" means "at this arm's own length".
 #:
 #: WHY IT IS BUILT HERE RATHER THAN READ FROM `fixtures/`: the section's claim
 #: is about the SET of findings, so the text has to be answerable to the set.
-#: `anaphoric.txt` — the fixture §15 used until 2026-09-02 — fires exactly ONE
-#: of the five (ANAPHORA_OVERLOAD, 221 tokens, 26 lines), so every `all(...)`
-#: below it was quantifying over a single finding while reading as though it
-#: covered the profile.
+#: the drawn anaphoric sheet fires exactly ONE of the five checks the section was first
+#: written over, so every `all(...)` below it quantified over a single
+#: finding while reading as though it covered the profile.
 #:
-#: HOW THE PAIRS WERE CHOSEN, DECLARED because a fixture picked to make a check
-#: fire is a tuning decision unless it says so. PREDICTABLE_RHYME needs the
-#: fraction of pairs above `predictability_max` (0.90) to exceed ~~the `song`
-#: profile's 0.9333~~ the profile's threshold at this length — REPINNED
-#: 2026-09-05 (M-239): under `lyric` that is the knot table read at the arm's
-#: own N (0.9370 at 234 tokens; at 78 tokens it is 1.0000, the statistic's
-#: ceiling, which is why the short arm's PREDICTABLE_RHYME is pinned SILENT
+#: HOW THE PAIRS ARE CHOSEN, DECLARED because a fixture picked to make a check
+#: fire is a tuning decision unless it says so. The sheet is DRAWN
+#: (`_trip_pairs`): rhyme pairs of twelve-word lines (a line-length CV of zero),
+#: every line mostly grammar words by the floor's tagger, every pair above the
+#: 0.90 predictability axis by the floor's feature. PREDICTABLE_RHYME needs the
+#: fraction of pairs above that axis to exceed the profile's threshold at the
+#: arm's own N (0.9370 at 234 tokens; 1.0000, the statistic's ceiling, below
+#: 164 tokens, which is why the short arm's PREDICTABLE_RHYME is pinned SILENT
 #: below rather than expected to fire). With n pairs the check needs ALL of
-#: them either way: 11/12 is 0.9167 and does not clear. Twelve stock pairs
-#: were measured through
-#: `QualityFeatures._predictability` and three fell below 0.90 — time/rhyme
-#: 0.7213, home/roam 0.7221, eyes/skies 0.8255 — so the nine that cleared are
-#: what is here (day/way 0.9942, night/light 0.9735, heart/part 0.9858,
-#: true/you 1.0000, mind/find 0.9971, fire/desire 0.9438, rain/again 0.9903,
-#: sea/me 0.9997, sun/one 0.9966). Nothing about the CHECK was moved to make
-#: this fire; three unsuitable pairs were dropped from a fixture and the
-#: measurement that dropped them is written down.
-_ALL_FIVE_PAIRS = [("day", "way"), ("night", "light"), ("heart", "part"),
-                   ("true", "you"), ("mind", "find"), ("fire", "desire"),
-                   ("rain", "again"), ("sea", "me"), ("sun", "one")]
+#: them: 11/12 is 0.9167 and does not clear. Nothing about a CHECK was moved to
+#: make it fire: the pairs are picked on the three features the checks read,
+#: and the section's own `got == want` check says whether each fired.
 
 
 class _narrowed_lyric:
@@ -1080,27 +1357,18 @@ class _narrowed_lyric:
 
 
 def _sheet_that_trips_every_length_check(n_pairs=9):
-    """All nine pairs: 18 lines / 234 tokens. The first three: 6 lines / 78
-    tokens — the SAME text shortened, so the two arms differ in length and in
-    nothing else.
+    """All nine pairs: 18 lines. The first three: 6 lines — the SAME text
+    shortened, so the two arms differ in length and in nothing else.
 
-    ~~234 tokens sits inside `song`'s measured 200-400 and 78 inside
-    `short`'s measured 50-150, which is what makes the shrinking expectation
-    below attributable to the profile rather than to the fixture.~~ REPINNED
-    2026-09-05 (M-239): both arms land in the ONE live sheet profile,
-    `lyric` (4-3,245 tokens), and the band rows that used to catch them are
-    superseded. What the two arms now separate is the THRESHOLD: `lyric`'s
-    five cuts are functions of ln N, so the arms are graded against different
-    numbers at 234 and at 78 tokens, and the difference below is attributable
-    to the CURVE rather than to the fixture. The section's tail asserts
-    exactly that (`seen_profiles == ["lyric", "lyric"]` with every curve
-    differing between the two lengths).
+    Both arms land in the ONE live sheet profile, `lyric`. What the two arms
+    separate is the THRESHOLD: `lyric`'s cuts are functions of ln N, so the
+    arms are graded against different numbers at their two lengths, and the
+    difference below is attributable to the CURVE rather than to the fixture.
+    The section's tail asserts exactly that (`seen_profiles == ["lyric",
+    "lyric"]` with every curve differing between the two lengths).
     """
-    out = []
-    for a, b in _ALL_FIVE_PAIRS[:n_pairs]:
-        for w in (a, b):
-            out.append(f"and it is the one that we would have to be the {w}")
-    return out
+    tag = "test_floor/the_song_profile_makes_no_separation_claim"
+    return [l for pr in _trip_pairs(tag)[:n_pairs] for l in pr]
 
 
 def test_the_song_profile_makes_no_separation_claim():
@@ -1155,7 +1423,7 @@ def test_the_song_profile_makes_no_separation_claim():
     # it did not, the derivation below would be a constant wearing a
     # comprehension. The `silent` set below is what computes that, from the
     # row, so it cannot go stale the way this paragraph did.
-    seen_profiles = []
+    seen_profiles, seen_tokens = [], []
     for n_pairs in (9, 3):
         ls = _sheet_that_trips_every_length_check(n_pairs)
         n_tok = sum(len(FLOOR.qf._tokens(l)) for l in ls)
@@ -1168,6 +1436,7 @@ def test_the_song_profile_makes_no_separation_claim():
         if prof is None:
             continue
         seen_profiles.append(prof.name)
+        seen_tokens.append(n_tok)
 
         # Which codes MUST appear: every length-sensitive finding this
         # profile declares a threshold for.
@@ -1190,6 +1459,10 @@ def test_the_song_profile_makes_no_separation_claim():
               f"vacuous — minus the checks whose threshold at {n_tok} tokens "
               f"is the statistic's ceiling ({sorted(silent) or 'none'})",
               got == want, f"want {sorted(want)}; got {sorted(got)}")
+        if n_pairs == 9:
+            check(f"[{prof.name}] the long arm silences no check, so all "
+                  f"{len(LENGTH_SENSITIVE)} findings are under test there",
+                  not silent, f"silent at {n_tok} tokens: {sorted(silent)}")
         if silent:
             check(f"[{prof.name}] ...and a check whose threshold is the "
                   f"ceiling at this length is SILENT here, by resolution and "
@@ -1252,12 +1525,15 @@ def test_the_song_profile_makes_no_separation_claim():
           "them (a curve, not a constant), so the derivation above is not "
           "one number read twice",
           seen_profiles == ["lyric", "lyric"]
-          and all(_lp.threshold(k, 78) != _lp.threshold(k, 234)
-                  for k in _lp.curves),
-          f"{seen_profiles}; function_word_ratio_max at 78 tokens "
-          f"{_lp.threshold('function_word_ratio_max', 78):.4f} vs at 234 "
-          f"{_lp.threshold('function_word_ratio_max', 234):.4f} (REPINNED "
-          f"2026-11-22 from ~~mattr_min~~, removed)")
+          and len(seen_tokens) == 2
+          and all(_lp.threshold(k, seen_tokens[0])
+                  != _lp.threshold(k, seen_tokens[1]) for k in _lp.curves),
+          f"{seen_profiles}; function_word_ratio_max at "
+          f"{seen_tokens[-1]} tokens "
+          f"{_lp.threshold('function_word_ratio_max', seen_tokens[-1]):.4f} "
+          f"vs at {seen_tokens[0]} "
+          f"{_lp.threshold('function_word_ratio_max', seen_tokens[0]):.4f} "
+          f"(REPINNED 2026-11-22 from ~~mattr_min~~, removed)")
 
     # The period half below read the ANAPHORA_OVERLOAD finding on the
     # original fixture, which is where the withdrawal was pinned.
@@ -1265,7 +1541,7 @@ def test_the_song_profile_makes_no_separation_claim():
     # ruling), so the withdrawal is carried by no finding now. What these
     # checks hold instead: no finding states the struck slope as live, and
     # the withdrawal stays legible in the floor's own record (doctrine 17).
-    ls = _sheet("anaphoric.txt")
+    ls = _sheet(ANAPHORIC)
     fs = [f for f in FLOOR.check(ls)
           if f.code in ("ANAPHORA_OVERLOAD", "LEXICAL_MONOTONY",
                         "FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH")]
@@ -1325,7 +1601,7 @@ def test_the_song_profile_did_not_swallow_everything():
               "doctrine 15: length is a coordinate of the declaration. A "
               "profile widened until nothing refuses is not a calibration — "
               "and 3,245 is the corpus's longest item, not a number chosen")
-    huge = ["word " * 40] * 90
+    huge = ["x " * 40] * 90
     c = codes(huge)
     # REPINNED 2026-11-22: ~~and LEXICAL_MONOTONY does not~~ (removed); the
     # length-sensitive checks that remain are the ones that must not run.
@@ -1362,7 +1638,7 @@ def test_the_examples_are_not_in_the_calibration_set():
     check("the calibration set is the one the profile names",
           len(corpus) > 100000, f"{len(corpus)} distinct normalised lines "
                                 f">= 12 chars in corpus/song/eng_*.txt")
-    for name in ("anaphoric.txt",):
+    for name in (ANAPHORIC,):
         lines = {norm(l) for l in _sheet(name) if len(norm(l)) >= 12}
         shared = lines & corpus
         check(f"{name} shares no line with the calibration set", not shared,
@@ -1378,7 +1654,7 @@ def test_anaphora_tie_break_reproduces():
     # doctrine 66. This read `max(set(firsts), key=firsts.count)` until
     # 2026-08-11, and a set of strings iterates in an order Python randomises
     # per process. On the fixture below the RATE was a stable 0.5 and the
-    # reported word alternated between 'alpha' and 'beta' across
+    # reported word alternated between two openings across
     # PYTHONHASHSEED 0-5, taking the finding's line numbers with it — so the
     # evidence and the locations, which are the part a writer acts on, did not
     # reproduce. Only a cross-process run could have found it, so that is what
@@ -1389,7 +1665,9 @@ def test_anaphora_tie_break_reproduces():
     # first~~ has nothing left to ask. What doctrine 66 asks of the floor
     # stands: the WHOLE report on this fixture reproduces across processes.
     import subprocess
-    tie = ["Alpha one", "Beta two", "Alpha three", "Beta four"]
+    # Drawn: four lines of two words each, so their lengths do not vary.
+    tie = CL.lines(4, "test_floor/anaphora_tie_break_reproduces",
+                   where=_where(words="2-2"))
     check("the opening reader that broke ties is gone",
           not hasattr(SlopFloor, "_anaphora"))
     prog = (
@@ -1409,7 +1687,7 @@ def test_anaphora_tie_break_reproduces():
     # when all six runs raised the same error; this one requires the value
     # itself, the tie-break's.
     # REPINNED 2026-11-26 (main 300c21c536 merged into the Rule 1 branch):
-    # ~~seen == {"(0.5, 'alpha')"}~~, the value of the tie-break reader this
+    # ~~seen == one typed (rate, word) pair~~, the value of the tie-break reader this
     # branch removes. Git joined main's assertion to this branch's report
     # without a conflict. Main's reason stands: one answer alone passed when
     # all six runs raised the same error, so the one answer has to be the
@@ -1423,7 +1701,7 @@ def test_anaphora_tie_break_reproduces():
     want = str([(f.code, f.severity, f.locations, f.evidence)
                 for f in report])
     check("six PYTHONHASHSEEDs give one answer, and it is the report itself",
-          seen == {want}, f"{sorted(seen)}")
+          seen == {want}, f"{sorted(seen)}; seed {CL.seed()}")
     got = {f.code for f in report}
     check("the report is the check's: four two-word lines read as uniform "
           "length, and no opening finding",
@@ -1554,7 +1832,7 @@ def test_the_two_mutants_this_suite_could_not_see():
     # QF2 -- the radif licence needs BOTH a count of >= 2 pairs AND a fraction
     # >= radif_min_pair_fraction. The mutant kept only the count. floor.py's
     # own docstring records the case it was written for: in a 31-pair rap
-    # verse, two pairs that happen to end in `it` cleared a bare count of two
+    # verse, two pairs that happen to end on one short word cleared a bare count of two
     # and were licensed as a refrain. Nothing here distinguished "2 of 2" from
     # "2 of many", so this constant -- declared, and marked DEFINITIONAL -- had
     # never been asserted at all.
@@ -1569,23 +1847,35 @@ def test_the_two_mutants_this_suite_could_not_see():
 
 
 
-#: The 5-couplet English ghazal a blind writer returned to the form seed
-#: (`quality/COVERAGE_PREREGISTRATION.md` §F). Radif `turn`, matla on both
-#: lines of the first couplet, takhallus in the last — a correct ghazal, and
-#: the qafiya before the radif does NOT rhyme, which is the second finding.
-GHAZAL_TURN = [
-    "They said the door was locked; I learned the key was never mine to turn.",
-    "The lamp still burns behind the glass, and still the key is not the turn.",
-    "I carried water in my hands across a country made of thirst,",
-    "and every mile the river laughed: what leaves you is the leaving's turn.",
-    "My mother folded winter coats in summer, humming to the moths,",
-    "as if to say, the season keeps whatever waits its turn.",
-    "Some men ask heaven for a sign; I asked the street for one small name,",
-    "and got the rain, the streetlight's hum, a stranger's shoulder, and my "
-    "turn.",
-    "So write it, Claude, the way it came, unpolished, half a thing, alive —",
-    "the poem is not the poem yet; the making is the poem's turn."]
+#: The 10-line shape of the ghazal a blind writer returned to the form seed
+#: (`quality/COVERAGE_PREREGISTRATION.md` §F): one repetend closing six lines,
+#: the matla on both lines of the first couplet and one line in each later
+#: couplet, and four lines the repetend does not touch. The lines are DRAWN
+#: (`_ghazal`), the six from different files on one closing word.
 GHAZAL_GROUPS = [[1, 2, 4, 6, 8, 10]]
+
+
+def _ghazal(tag):
+    """-> ten lines: lines 1, 2, 4, 6, 8 and 10 close on one drawn word and no
+    two of them share their penultimate word (so each pair's repeated tail is
+    that one word), and the other four are drawn lines that do not."""
+    where = _where(words="6-9")
+    word, closing = _alike(24, tag, where)
+    seen, six = set(), []
+    for l in closing:
+        pen = CL.words_of(l)[-2]
+        if pen not in seen and len(six) < 6:
+            seen.add(pen)
+            six.append(l)
+    assert len(six) == 6, (f"{tag}: {len(six)} lines closing on {word!r} "
+                           f"with different penultimate words "
+                           f"(LYRIC_DRAW_SEED={CL.seed()})")
+    rest = [l for l in CL.lines(12, tag, where=where)
+            if CL.words_of(l)[-1] != word][:4]
+    out = list(rest)
+    for at in (0, 1, 3, 5, 7, 9):          # the six closing lines' places
+        out.insert(at, six.pop(0))
+    return out
 
 
 def test_the_radif_licence_says_which_layer_it_speaks_for():
@@ -1609,8 +1899,10 @@ def test_the_radif_licence_says_which_layer_it_speaks_for():
     import quality.schemes as _SC
     from quality.revise import Reviser as _R, ReviseDeclaration as _RD
 
+    ghazal = _ghazal("test_floor/the_radif_licence_says_which_layer")
+
     def _run(rev):
-        f = rev.inspect(list(GHAZAL_TURN),
+        f = rev.inspect(list(ghazal),
                         _SC.mandate(GHAZAL_GROUPS, n_lines=10))
         codes, viol, rad = set(), 0, None
         for x in f["whole"]:
@@ -1625,11 +1917,11 @@ def test_the_radif_licence_says_which_layer_it_speaks_for():
         return codes, viol, rad
 
     codes, viol, rad = _run(_R())
-    check("the radif is recognised on a real ghazal — 'turn' closes 15 of 15 "
-          "mandated pairs, at or above the declared 50%",
+    check("the radif is recognised on a ghazal-shaped draft — one drawn word "
+          "closes 15 of 15 mandated pairs, at or above the declared 50%",
           "RADIF_LICENSED" in codes and rad is not None
           and "15 of 15" in rad.message,
-          rad.message if rad else "not emitted")
+          f"{rad.message if rad else 'not emitted'}; seed {CL.seed()}")
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660): ~~the MANDATE
     # layer flags every one of those pairs anyway~~ — the repeated radif
     # satisfies a registry type (`epistrophe / radif`), and identical words
@@ -1656,11 +1948,11 @@ def test_the_radif_licence_says_which_layer_it_speaks_for():
 
 def test_the_length_gate_is_a_gate():
     print("\n. an uncalibrated length REFUSES to certify — it is not a note")
-    # REPINNED 2026-09-04 (MISSING.md M-239): ~~["A cat", "A hat"]~~, 4
+    # REPINNED 2026-09-04 (MISSING.md M-239): ~~a four-token couplet~~, 4
     # tokens, is COVERED now — the lyric-sheet profile's curves run from 4
     # to 3,245 tokens — so the fixture that reaches no profile is a 3,600-
     # token one, past the corpus's longest item.
-    short = ["word " * 40] * 90
+    short = ["x " * 40] * 90
     n = sum(len(FL.QualityFeatures._tokens(l)) for l in short)
     prof, exact = FL.declaration_for(n)
     check("the premise: this fixture reaches NO profile, so every "
@@ -1699,7 +1991,7 @@ def test_the_length_gate_is_a_gate():
     # band any more (the lyric profile's tolerance is 1.0 and it covers
     # every sheet length), so the band branch is reached by narrowing the
     # profile in process — `_narrowed_lyric` — and asking at 450 tokens.
-    mid = ["word " * 9] * 50
+    mid = ["x " * 9] * 50
     nm = sum(len(FL.QualityFeatures._tokens(l)) for l in mid)
     strict = False
     with _narrowed_lyric(200, 400, 1.25):
@@ -1753,8 +2045,7 @@ def test_the_length_gate_is_a_gate():
     # `MISSING.md` M-25, the residue paragraph). Every calibration item under
     # 9 tokens is one of that paragraph's residue items. ~~the shortest
     # outside them is Gay's 10-token `Air LVII`~~ CORRECTED 2026-10-05: the
-    # 9-token item is Lovelace's `In English` (`Cinna seems poor in show, /
-    # And he is so.`), a real verse translation and not residue. This pins
+    # 9-token item is Lovelace's `In English` (a two-line couplet), a real verse translation and not residue. This pins
     # what the adopted constants do; the residue reading in the next batch is
     # expected to move it to 691/8 (lo 9), ~~back~~ not back to 690/9.
     # REPINNED 2026-10-15 (#564/#572), as expected: ~~696/3~~ -> 691/8. The
@@ -1837,7 +2128,8 @@ def test_the_profile_pick_reads_the_line_count():
         return real(n_tok, n_lines)
     FL.declaration_for = _rec
     try:
-        lines = ["the river runs to where the morning fell"] * 6
+        lines = CL.lines(1, "test_floor/profile_pick_reads_the_line_count",
+                         where=_where(words="6-9")) * 6
         FLOOR.check(lines)
     finally:
         FL.declaration_for = real
@@ -1872,8 +2164,10 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
     by_key = {pk: code for code, (pk, _) in FL.LENGTH_SENSITIVE.items()}
     ev_key = {pk: ek for _, (pk, ek) in FL.LENGTH_SENSITIVE.items()}
 
-    sheet = ["and the way that we go to the day of the fire",
-             "and the way that we go to the day of desire"] * 24
+    # Drawn: one rhyme pair of twelve-word lines, mostly grammar words, above
+    # the predictability axis (`_trip_pairs`), repeated 24 times.
+    tag = "test_floor/a_declared_threshold_is_not_a_corpus_percentile"
+    sheet = list(_trip_pairs(tag, 1)[0]) * 24
     n_tok = sum(len(FLOOR.qf._tokens(l)) for l in sheet)
     prof, exact = declaration_for(n_tok, len(sheet))
     check("the fixture lands in the lyric profile, exactly — the profile "
@@ -1929,8 +2223,15 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
     # THE HALF THE CURVE-SUPPRESSING HELPER NEVER REACHED. `section` carries
     # fixed percentiles and no curves, so `at_length` was already "" there
     # and an override was indistinguishable from a measurement.
-    stanza = ["and the way we go to the fire",
-              "and the way we go to the mire"] * 2
+    # Drawn: a rhyme pair of short grammar-heavy lines, twice, inside the
+    # `section` profile exactly.
+    stanza = list(_first(
+        (pr * 2 for pr in _pairs(600, tag, words="7-9")
+         if all(_heavy(l, 0.6) for l in pr)),
+        lambda q: (lambda d: d[0] is not None and d[0].name == "section"
+                   and d[1])(declaration_for(
+                       sum(len(FLOOR.qf._tokens(l)) for l in q), len(q))),
+        "a grammar-heavy quatrain in the section profile", tag))
     s_tok = sum(len(FLOOR.qf._tokens(l)) for l in stanza)
     sp, s_exact = declaration_for(s_tok, len(stanza))
     check("the stanza fixture lands in `section`, exactly — a profile with "
@@ -1969,10 +2270,7 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
     # ONLY because a declaration supplied the cut — and the finding printed
     # `> 0.8333 (human 95th percentile, section profile)` for a percentile
     # that profile never took.
-    s11 = ["The candle burned and set it on fire",
-           "All night she nursed her small desire",
-           "He said the word and turned to go",
-           "She never asked what she had to know"]
+    s11 = _predictable_quatrain(tag)
     p11, _ = declaration_for(sum(len(FLOOR.qf._tokens(l)) for l in s11),
                              len(s11))
     check("PREMISE: `section` declares no `predictable_pair_fraction_max`, "
