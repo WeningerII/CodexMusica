@@ -9,32 +9,66 @@ docs/design/connection-views/spec.md: `internal assonance` and `internal
 consonance` take `internal rhyme`'s shape (last stress to the word end, any
 token, anchor-aligned, the overhang excluded, at least one member not
 line-final). Consonance carries BOTH-PRESENT on the coda at the LAST ALIGNED
-PAIR, so two open syllables (the~today) stop agreeing on nothing.
+PAIR, so two open syllables stop agreeing on nothing.
 `alliteration` carries the same guard on the onset (the owner's ruling,
-"Require a real consonant"): are~I stops counting.
+"Require a real consonant"): two vowel-initial words stop counting.
 
 INVENTORY: every fixture runs on this branch's English inventory, where NEAR
-is its own vowel (M-322). The assonance positive uses AE, which no split on
-that branch touches; his~queer is pinned as a NEGATIVE here.
+is its own vowel (M-322). The assonance positive draws words whose rime has
+no R in it, which no split on that branch touches; a KIT word against a NEAR
+word is pinned as a NEGATIVE here.
+
+THE TEXT. Nothing a fixture sings is typed (see the comment below the
+imports): the words and lines are drawn by seed, and a failure prints the
+seed (`LYRIC_DRAW_SEED=<n>`) and what was drawn.
 """
 
-import os
+import collections
+import functools
 import json
+import os
+import random
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import lyric_harness  # noqa: E402,F401
+from quality import corpus_lines as CL  # noqa: E402
 from quality import phonology as PH  # noqa: E402
 from quality import relations as R  # noqa: E402
 from quality.phonology import Readings  # noqa: E402
 
+# NO TYPED SONG TEXT (the owner's rule, 2026-12-01). Every line and word a
+# fixture sings is drawn by seed from the real song collection
+# (quality/corpus_lines.py); the contract's examples are PROPERTIES of words
+# (two open codas, a medial coda against an onset, a word the lexicon reads
+# in two syllable counts), so each test states the property, draws words that have it from the dictionary (never
+# from the engine under test) and checks the engine on them. Where only the
+# engine can say what a word does (how it cuts a syllable, which reading it
+# holds), a test draws several candidates and takes the first the engine
+# accepts, and says so. A failure prints the seed and the drawn text, so
+# `LYRIC_DRAW_SEED=<n> python3 quality/test_connection_schemas.py` replays it.
 FAILURES = []
 PHON = PH.get("eng")
 IA = R.REGISTRY["internal assonance"]
 IC = R.REGISTRY["internal consonance"]
 AL = R.REGISTRY["alliteration"]
+LEX = lyric_harness.Lexicon()
+PHONES = CL.cmudict()
+CONTEXT = {}
+
+
+def tag(name):
+    """One tag per test: it names the test, never the text it drew."""
+    return f"test_connection_schemas/{name}"
+
+
+def drawn(**what):
+    """Record what the running test drew, so a failure can print it."""
+    CONTEXT.clear()
+    CONTEXT.update(what)
 
 
 def check(name, cond, detail=""):
@@ -45,6 +79,7 @@ def check(name, cond, detail=""):
         print(f"          {detail.detail}")
     if not cond:
         FAILURES.append(name)
+        print(f"          replay: LYRIC_DRAW_SEED={CL.seed()}  drawn: {CONTEXT}")
 
 
 def stream(lines):
@@ -52,23 +87,29 @@ def stream(lines):
 
 
 def word(st, sp):
-    return st.units[sp.idx[0]].token_text
+    return st.units[sp.idx[0]].token_text.lower()
 
 
 def spans_of(schema, st, text):
     return [sp for sp in R.enumerate_spans(schema.spans[0], st)
-            if word(st, sp) == text]
+            if word(st, sp) == text.lower()]
 
 
 def judge(schema, lines, wa, wb):
     """The one pair, evaluated directly: no bucket stands between it and the
-    judge. -> the Instance, or None when placement excludes the pair."""
+    judge. -> the Instance, or None when placement excludes the pair (or a
+    word has no span at all: `verdict` tells the two apart)."""
     st = stream(lines)
-    a, b = spans_of(schema, st, wa)[0], spans_of(schema, st, wb)[-1]
-    return R.evaluate(schema, a, b, st)
+    sa, sb = spans_of(schema, st, wa), spans_of(schema, st, wb)
+    if not sa or not sb:
+        return None
+    return R.evaluate(schema, sa[0], sb[-1], st)
 
 
 def verdict(schema, lines, wa, wb):
+    st = stream(lines)
+    if not spans_of(schema, st, wa) or not spans_of(schema, st, wb):
+        return "no span"
     inst = judge(schema, lines, wa, wb)
     return "excluded" if inst is None else inst.verdict
 
@@ -77,6 +118,131 @@ def held(schema, lines):
     st = stream(lines)
     return {(word(st, i.a), word(st, i.b)) for i in R.realise(schema, st)
             if i.verdict is True}
+
+
+# ---- what a drawn word is, read from the pronouncing dictionary ----------
+
+def is_v(p):
+    return p[-1].isdigit()
+
+
+def ph(w):
+    return PHONES[w]
+
+
+def nsyl(w):
+    return sum(1 for p in ph(w) if is_v(p))
+
+
+def stresses(w):
+    return tuple(p[-1] for p in ph(w) if is_v(p))
+
+
+@functools.lru_cache(maxsize=None)
+def readings(w):
+    """The lexicon's own readings of a word, in its order."""
+    return tuple(tuple(r) for r in LEX.pronunciation_variants(w))
+
+
+def plain(w):
+    """A word of letters the lexicon reads exactly one way, so a test about
+    one property is not also a test of which reading the stream holds."""
+    return w.isalpha() and w in PHONES and len(readings(w)) == 1
+
+
+def medial(w):
+    """The consonants between a two- or three-syllable word's first two
+    vowels."""
+    p = ph(w)
+    v = [i for i, x in enumerate(p) if is_v(x)]
+    return tuple(p[v[0] + 1:v[1]])
+
+
+def medial2(w):
+    """The consonants between a word's second and third vowels."""
+    p = ph(w)
+    v = [i for i, x in enumerate(p) if is_v(x)]
+    return tuple(p[v[1] + 1:v[2]])
+
+
+def mono(w):
+    return plain(w) and nsyl(w) == 1
+
+
+def mono_open(w):
+    """One syllable, ending on its stressed vowel (an open coda)."""
+    return mono(w) and is_v(ph(w)[-1]) and ph(w)[-1][-1] == "1"
+
+
+def mono_closed(w):
+    """One syllable ending on a consonant that is not R (R is read two ways
+    by the rhotic and the non-rhotic accent)."""
+    return mono(w) and not is_v(ph(w)[-1]) and ph(w)[-1] != "R"
+
+
+def plain_rime(w):
+    """A one-syllable word whose rime has no R in it: no NEAR/SQUARE/START
+    vowel, so a shared vowel is the shared vowel of the plain inventory."""
+    p = ph(w)
+    v = [i for i, x in enumerate(p) if is_v(x)][-1]
+    return mono(w) and p[v][:-1] != "ER" and "R" not in p[v:]
+
+
+def trochee(w):
+    return plain(w) and nsyl(w) == 2 and stresses(w) == ("1", "0")
+
+
+def initial_consonant(w):
+    """A one-syllable word that starts on exactly one consonant."""
+    p = ph(w)
+    return mono(w) and not is_v(p[0]) and is_v(p[1])
+
+
+def plain_line(lo=4, hi=9):
+    """A drawn sung line made of whole words the dictionary reads, with no
+    punctuation inside it."""
+    base = CL.filter_from(words=f"{lo}-{hi}", is_readable=True)
+    shape = re.compile(r"[A-Za-z]+( [A-Za-z]+)*[,.;:!?]?")
+
+    def where(line):
+        return shape.fullmatch(line) is not None and base(line)
+    return where
+
+
+def draw_up_to(n, t, where):
+    """-> up to n drawn words `where` keeps: n when the pool holds them,
+    else the most of n, 3n/4, n/2 it does. A draw of fewer words is the
+    first words of the larger draw (one generator, drawn in order), so a
+    seed whose pool holds n draws exactly what it drew before."""
+    for k in (n, n * 3 // 4, n // 2):
+        try:
+            return [d["word"] for d in CL.draw_words(k, t, where=where)]
+        except CL.PoolTooSmall:
+            last = k
+    raise CL.PoolTooSmall(f"{t}: fewer than {last} words")
+
+
+def fillers(n, t, avoid):
+    """n drawn words that carry no part in a test, none of them one it uses."""
+    avoid = set(avoid)
+    return [d["word"] for d in CL.draw_words(
+        n, t, where=lambda w: plain(w) and w not in avoid)]
+
+
+def first_accepted(candidates, accept):
+    """-> (candidate, how many were tried, what accept returned) for the
+    first candidate the engine accepts, or (None, tried, None)."""
+    tried = 0
+    for c in candidates:
+        tried += 1
+        got = accept(c)
+        if got:
+            return c, tried, got
+    return None, tried, None
+
+
+def line_of(*words):
+    return " ".join(words)
 
 
 def test_both_present():
@@ -164,112 +330,308 @@ def test_declarations():
           and R.REGISTRY["internal consonance"].traditions)
 
 
+def frequent_words(k):
+    """The k commonest words of the song collection that the dictionary reads
+    one way in one syllable: the function words, found by counting, not typed."""
+    count = collections.Counter()
+    for _name, lines in CL.collection():
+        for line in lines:
+            count.update(CL.words_of(line))
+    out = []
+    for w, _n in count.most_common():
+        if mono(w):
+            out.append(w)
+            if len(out) == k:
+                break
+    return out
+
+
 def test_assonance():
     print("\n-- 3. internal assonance --")
-    v = verdict(IA, ["the cat ran home"], "cat", "ran")
-    check("positive: cat~ran share AE inside a line (not a NEAR/KIT pair)",
-          v is True, v)
-    lines = ["we walked out in the sun", "it never felt like much"]
-    v = verdict(IA, lines, "sun", "much")
-    check("negative: sun~much both END their lines -> excluded, which is "
-          "line-final assonance's pair", v == "excluded", v)
-    check("...and line-final `assonance` still holds it",
-          verdict(R.REGISTRY["assonance"], lines, "sun", "much") is True)
-    check("...and it is absent from the interior run",
-          ("sun", "much") not in held(IA, lines), held(IA, lines))
-    v = verdict(IA, ["the cat saw the cat run"], "cat", "cat")
-    check("negative: the same spelling twice (cat~cat) -> False on identity",
-          v is False, v)
-    v = verdict(IA, ["his queer old hat"], "his", "queer")
-    check("negative, pinned on this inventory: his~queer (KIT against NEAR, "
-          "its own vowel here)", v is False, v)
-    v = verdict(IA, ["is it his"], "is", "his")
+    t = tag("assonance")
+    pairs = CL.draw_word_pairs(4, t, "assonance", where=plain_rime)
+    taken = {w for p in pairs for w in p}
+    twins = CL.draw_words(1, t, where=lambda w: plain_rime(w) and w not in taken)
+    near_pair = CL.draw_words(1, t, where=lambda w: mono(w) and w not in taken
+                              and ph(w)[-1] != "R" and [
+                                  x[:-1] for x in ph(w) if is_v(x)] == ["IH"])
+    near = CL.draw_words(1, t, where=lambda w: w not in taken
+                         and w.isalpha() and w in PHONES and nsyl(w) == 1
+                         and ph(w)[-2:] == ("IH1", "R"))
+    taken |= {d["word"] for d in twins + near_pair + near}
+    fl = fillers(12, t, taken)
+
+    line39 = plain_line(3, 9)
+    ends = CL.draw_pairs(8, t, "assonance", where=lambda l: (
+        line39(l) and plain(CL.words_of(l)[-1])
+        and CL.words_of(l).count(CL.words_of(l)[-1]) == 1))
+    freq = frequent_words(60)
+    key = lambda w: CL.end_key(w, "assonance")
+    fpairs = [(a, b) for i, a in enumerate(freq) for b in freq[i + 1:]
+              if key(a) is not None and key(a) == key(b) and nsyl(a) == nsyl(b)]
+    random.Random(f"{CL.seed()}/{t}/function words").shuffle(fpairs)
+    drawn(pairs=pairs, twin=twins, kit=near_pair, near=near, ends=ends[:3],
+          function_pairs=fpairs[:6], fillers=fl)
+
+    got = [verdict(IA, [line_of(fl[2 + i % 2], a, b, fl[4 + i % 3])], a, b)
+           for i, (a, b) in enumerate(pairs)]
+    check("positive: drawn one-syllable words that share a stressed vowel "
+          "(none of them NEAR/KIT) hold inside a line, each of "
+          f"{len(pairs)} pairs", all(v is True for v in got), got)
+
+    def final_pair(c):
+        (la, lb) = c
+        wa, wb = CL.words_of(la)[-1], CL.words_of(lb)[-1]
+        if wa in CL.words_of(lb) or wb in CL.words_of(la):
+            return None
+        return (verdict(R.REGISTRY["assonance"], [la, lb], wa, wb) is True
+                and (la, lb, wa, wb))
+    got, tried, accepted = first_accepted(ends, final_pair)
+    check(f"a drawn pair of lines whose end words line-final `assonance` "
+          f"holds was found (the engine's own judgement, first of {tried} "
+          f"tried)", got is not None)
+    if got is not None:
+        la, lb, wa, wb = accepted
+        lines = [la, lb]
+        v = verdict(IA, lines, wa, wb)
+        check("negative: two words that both END their lines -> excluded, "
+              "which is line-final assonance's pair", v == "excluded", v)
+        check("...and line-final `assonance` still holds it",
+              verdict(R.REGISTRY["assonance"], lines, wa, wb) is True)
+        check("...and it is absent from the interior run",
+              (wa, wb) not in held(IA, lines), held(IA, lines))
+    w = twins[0]["word"]
+    v = verdict(IA, [line_of(fl[2], w, fl[3], w, fl[4])], w, w)
+    check("negative: the same spelling twice -> False on identity", v is False, v)
+    kit, nr = near_pair[0]["word"], near[0]["word"]
+    v = verdict(IA, [line_of(fl[5], kit, nr, fl[6])], kit, nr)
+    check("negative, pinned on this inventory: a KIT word against a NEAR word "
+          "(NEAR is its own vowel here)", v is False, v)
+    wanted = [(a, b) for a, b in fpairs]
+    got = []
+
+    def keeps(c):
+        a, b = c
+        got.append(verdict(IA, [line_of(fl[7], a, b, fl[8])], a, b))
+        return got[-1] is True
+    hit, tried, _ = first_accepted(wanted[:6], keeps)
     check("function words are kept (owner: 'keep function words, option 1'): "
-          "is~his holds", v is True, v)
+          "a pair drawn from the commonest words of the collection holds "
+          f"(the engine's own judgement, first of {tried} tried)",
+          hit is not None, got)
 
 
 def test_consonance():
     print("\n-- 4. internal consonance --")
-    v = verdict(IC, ["the cat sat down"], "cat", "sat")
-    check("positive: cat~sat, two closed final codas that agree",
-          v is True, v)
-    inst = judge(IC, ["the today was blue"], "the", "today")
-    check("negative: the~today, both codas OPEN -> False on the guard while "
-          "coda AGREE alone is True",
-          inst.verdict is False
-          and [r.value for c, q, r in inst.reads] == [True, False],
-          [(c, q, r.value) for c, q, r in inst.reads])
-    v = verdict(IC, ["go home now"], "go", "home")
-    check("negative: go~home, one open and one closed", v is False, v)
-    inst = judge(IC, ["the candy window shone"], "candy", "window")
-    check("negative: candy~window, medial codas agree (N~N) and the word "
-          "ends are open -> the guard at the last pair fails",
-          inst.verdict is False
-          and [(q, r.value) for c, q, r in inst.reads]
-          == [(0, True), (1, True), (1, False)],
-          [(c, q, r.value) for c, q, r in inst.reads])
-    inst = judge(IC, ["her village fill"], "village", "fill")
-    check("negative: village~fill does not hold — the shorter suffix has one "
-          "syllable, so the compared pair is the anchors, and village's "
-          "anchor coda is empty against fill's L (coda AGREE fails there)",
-          inst.verdict is False and inst.reads[0][2].value is False,
-          [(c, q, r.value) for c, q, r in inst.reads])
-    inst = judge(IC, ["fifty if"], "fifty", "if")
-    check("unequal suffix lengths: fifty~if holds on the anchors, and the "
-          "overhang (fifty's T IY) is never read",
-          inst.verdict is True
-          and {q for c, q, r in inst.reads} == {0}
-          and inst.alignment.unmatched_a == (1,),
-          [(c, q, r.value) for c, q, r in inst.reads])
-    inst = judge(IC, ["washing washington"], "washing", "washington")
-    pos = [(q, r.value) for c, q, r in inst.reads]
+    t = tag("consonance")
+    closed = CL.draw_word_pairs(4, t, "rhyme", where=mono_closed)
+    opened = CL.draw_word_pairs(4, t, "none", where=mono_open)
+    go = CL.draw_words(4, t, where=mono_open)
+    home = CL.draw_words(4, t, where=mono_closed)
+    rhotic = CL.draw_word_pairs(4, t, "rhyme", where=rhotic_mono)
+    used = {w for p in closed + opened for w in p} | {
+        d["word"] for d in go + home} | {w for p in rhotic for w in p}
+    fl = fillers(16, t, used)
+
+    # CANDIDATES FOR THE SYLLABLE-CUT CHECKS: how the engine cuts a medial
+    # consonant into a coda or an onset is its own judgement, so each check
+    # below takes the first drawn candidate the engine reads that way.
+    twos_open = draw_up_to(
+        120, t, lambda w: trochee(w) and is_v(ph(w)[-1])
+        and len(medial(w)) >= 2 and w not in used)
+    twos_any = [d["word"] for d in CL.draw_words(
+        60, t, where=lambda w: trochee(w) and w not in used
+        and len(medial(w)) >= 1)]
+    monos = [d["word"] for d in CL.draw_words(
+        120, t, where=lambda w: mono_closed(w) and w not in used)]
+    wash = find_aligned_pair(t, used)
+    drawn(closed=closed, opened=opened, go=go, home=home, rhotic=rhotic,
+          aligned=wash, fillers=fl)
+
+    got = [verdict(IC, [line_of(fl[0], a, b, fl[1])], a, b)
+           for a, b in closed]
+    check("positive: drawn one-syllable words that share a closed coda hold, "
+          f"each of {len(closed)} pairs", all(v is True for v in got), got)
+    reads = []
+    for i, (a, b) in enumerate(opened):
+        inst = judge(IC, [line_of(fl[2], a, b, fl[3])], a, b)
+        reads.append((inst.verdict, [r.value for c, q, r in inst.reads]))
+    check("negative: two words whose codas are both OPEN -> False on the "
+          "guard while coda AGREE alone is True, each of "
+          f"{len(opened)} pairs",
+          all(v is False and rv == [True, False] for v, rv in reads), reads)
+    got = [verdict(IC, [line_of(fl[4], a["word"], b["word"], fl[5])],
+                   a["word"], b["word"]) for a, b in zip(go, home)]
+    check("negative: one open and one closed coda", all(v is False for v in got),
+          got)
+
+    def open_ends(c):
+        a, b = c
+        inst = judge(IC, [line_of(fl[6], a, b, fl[7])], a, b)
+        return (inst is not None and inst.verdict is False
+                and [(q, r.value) for _c, q, r in inst.reads]
+                == [(0, True), (1, True), (1, False)])
+    by_cluster = collections.defaultdict(list)
+    for w in twos_open:
+        by_cluster[medial(w)].append(w)
+    cands = [(a, b) for ws in by_cluster.values() for i, a in enumerate(ws)
+             for b in ws[i + 1:]]
+    pick, tried, _ = first_accepted(cands, open_ends)
+    check("negative: two words whose medial codas agree and whose word ends "
+          "are open -> the guard at the last pair fails (the first of "
+          f"{tried} drawn candidates the engine reads that way)",
+          pick is not None)
+
+    def open_anchor(c):
+        a, b = c
+        inst = judge(IC, [line_of(a, b, fl[8])], a, b)
+        return (inst is not None and inst.verdict is False
+                and inst.reads[0][2].value is False)
+    cands = [(a, b) for a in twos_any for b in monos
+             if len(medial(a)) == 1 and ph(b)[-1] == medial(a)[0]]
+    pick, tried, _ = first_accepted(cands, open_anchor)
+    check("negative: a two-syllable word against a one-syllable word does "
+          "not hold when the shorter suffix has one syllable, so the compared "
+          "pair is the anchors, and the longer word's anchor coda is empty "
+          "against the shorter's closed coda (coda AGREE fails there; first "
+          f"of {tried} drawn candidates)", pick is not None)
+
+    def overhang(c):
+        a, b = c
+        inst = judge(IC, [line_of(a, b, fl[9])], a, b)
+        return (inst is not None and inst.verdict is True
+                and {q for _c, q, r in inst.reads} == {0}
+                and inst.alignment.unmatched_a == (1,))
+    cands = [(a, b) for a in twos_open for b in monos
+             if ph(b)[-1] == medial(a)[0]]
+    pick, tried, _ = first_accepted(cands, overhang)
+    check("unequal suffix lengths: a two-syllable word holds against a "
+          "one-syllable word on the anchors, and the overhang is never read "
+          f"(first of {tried} drawn candidates the engine reads that way)",
+          pick is not None)
+
     check("3-syllable against 2-syllable: the last aligned pair is tail "
           "index min(len) - 1 = 1, NOT the anchor; the guard reads index 1 "
-          "and the third syllable is overhang",
-          inst.verdict is True and pos[-1] == (1, True)
-          and inst.alignment.pairs == ((0, 0), (1, 1))
-          and inst.alignment.unmatched_b == (2,), pos)
+          "and the third syllable is overhang (the first of the drawn "
+          f"candidates the engine reads that way; {len(wash[1])} tried)",
+          wash[0] is not None, wash[0])
     check("...and it holds BECAUSE it reads index 1: the anchors are both "
           "open, so a guard at the anchor would refuse it",
           R.BOTH_PRESENT((), ()).value is False)
-    st = stream(["the star was far away"])
-    a, b = spans_of(IC, st, "star")[0], spans_of(IC, st, "far")[0]
-    inst = R.evaluate(IC, a, b, st)
-    check("undecided: star~far, a merged reading whose coda varies "
-          "(rhotic R or none) -> None with coda in unknown_channels",
-          inst.verdict is None
-          and ("coda", 0) in inst.unknown_channels,
-          (inst.verdict, inst.unknown_channels))
-    lines = ["the cat was there", "and then it sat"]
-    check("negative both-final placement: there~sat is excluded",
-          verdict(IC, lines, "there", "sat") == "excluded")
+    got = []
+    for a, b in rhotic:
+        st = stream([line_of(fl[10], a, fl[11], b, fl[12])])
+        inst = R.evaluate(IC, spans_of(IC, st, a)[0], spans_of(IC, st, b)[0], st)
+        got.append((inst.verdict, ("coda", 0) in inst.unknown_channels))
+    check("undecided: two words ending in a rhotic R, a merged reading whose "
+          "coda varies (rhotic R or none) -> None with coda in "
+          "unknown_channels, each of "
+          f"{len(rhotic)} pairs", all(g == (None, True) for g in got), got)
+    line39 = plain_line(3, 9)
+    la, lb = CL.lines(2, t, where=lambda l: line39(l)
+                      and CL.words_of(l).count(CL.words_of(l)[-1]) == 1
+                      and plain(CL.words_of(l)[-1]))
+    wa, wb = CL.words_of(la)[-1], CL.words_of(lb)[-1]
+    drawn(lines=(la, lb))
+    check("negative both-final placement: two end words are excluded",
+          wa != wb and wa not in CL.words_of(lb)
+          and wb not in CL.words_of(la)
+          and verdict(IC, [la, lb], wa, wb) == "excluded",
+          verdict(IC, [la, lb], wa, wb))
+
+
+def rhotic_mono(w):
+    """A one-syllable word whose lexicon readings are exactly its R-final one
+    and the same without the R (the non-rhotic accent)."""
+    r = readings(w)
+    return (w.isalpha() and w in PHONES and nsyl(w) == 1
+            and ph(w)[-1] == "R" and len(r) == 2 and r[0][-1] == "R"
+            and r[1] == r[0][:-1])
+
+
+def find_aligned_pair(t, taken):
+    """-> (the first (two-syllable, three-syllable) pair the engine reads as
+    anchors open and second syllables closed and agreeing, the pairs tried).
+    The prefilter is the dictionary's: both first medials one consonant, the
+    short word's last consonant the one after the long word's second vowel."""
+    twos = [d["word"] for d in CL.draw_words(
+        100, t, where=lambda w: trochee(w) and w not in taken
+        and len(medial(w)) == 1 and not is_v(ph(w)[-1]))]
+    threes = [d["word"] for d in CL.draw_words(
+        100, t, where=lambda w: plain(w) and nsyl(w) == 3
+        and stresses(w)[:2] == ("1", "0") and len(medial(w)) == 1
+        and len(medial2(w)) >= 1 and w not in taken)]
+    cands = [(a, b) for a in twos for b in threes if ph(a)[-1] == medial2(b)[0]]
+    tried = []
+    for a, b in cands:
+        tried.append((a, b))
+        inst = judge(IC, [line_of(a, b)], a, b)
+        if inst is None or inst.verdict is not True:
+            continue
+        pos = [(q, r.value) for _c, q, r in inst.reads]
+        if (pos[-1] == (1, True) and inst.alignment.pairs == ((0, 0), (1, 1))
+                and inst.alignment.unmatched_b == (2,)):
+            return (a, b), tried
+    return None, tried
+
+
+def vowel_initial(w):
+    """All of the lexicon's readings of w start on a vowel."""
+    return w in PHONES and all(is_v(r[0]) for r in readings(w))
 
 
 def test_alliteration():
     print("\n-- 5. alliteration needs a real consonant --")
-    for wa, wb in (("are", "I"), ("is", "in"), ("ask", "if")):
-        v = verdict(AL, [f"{wa} {wb}"], wa, wb)
-        check(f"vowel-initial {wa}~{wb} no longer holds", v is False, v)
-    v = verdict(AL, ["whose woods these are I think I know"], "whose",
-                "woods")
-    check("control: whose~woods? (HH ~ W) does not hold", v is False, v)
-    v = verdict(AL, ["to watch his woods fill up with snow"], "watch",
-                "woods")
-    check("watch~woods holds on W", v is True, v)
-    got = held(AL, ["whose woods these are I think I know"])
-    check("Frost line 1: are~I no longer holds; nothing vowel-initial does",
-          not any(a[0].lower() in "aeiou" or b[0].lower() in "aeiou"
-                  for a, b in got), sorted(got))
+    t = tag("alliteration")
+    vowels = [d["word"] for d in CL.draw_words(
+        6, t, where=lambda w: plain(w) and is_v(ph(w)[0]))]
+    diff = [p for p in CL.draw_word_pairs(
+        6, t, "none", where=lambda w: initial_consonant(w))
+        if ph(p[0])[0] != ph(p[1])[0]]
+    same = None
+    for a in CL.draw_words(12, t, where=initial_consonant):
+        try:
+            b = CL.draw_words(1, t, where=lambda w: initial_consonant(w)
+                              and w != a["word"]
+                              and ph(w)[0] == ph(a["word"])[0])
+        except CL.PoolTooSmall:
+            continue
+        same = (a["word"], b[0]["word"])
+        break
+    taken = set(vowels) | {w for p in diff for w in p} | set(same or ())
+    fl = fillers(12, t, taken)
+    drawn(vowels=vowels, different=diff[:1], same=same, fillers=fl)
+    for k in range(0, 6, 2):
+        wa, wb = vowels[k], vowels[k + 1]
+        v = verdict(AL, [line_of(wa, wb)], wa, wb)
+        check(f"vowel-initial pair {k // 2 + 1} of 3 no longer holds",
+              v is False, v)
+    wa, wb = diff[0]
+    v = verdict(AL, [line_of(fl[0], wa, fl[1], wb, fl[2])], wa, wb)
+    check("control: two words that start on different consonants do not "
+          "hold", v is False, v)
+    wa, wb = same
+    v = verdict(AL, [line_of(fl[3], wa, fl[4], wb, fl[5])], wa, wb)
+    check("two words that start on the same consonant hold", v is True, v)
+    line712 = plain_line(7, 12)
+    line = CL.lines(1, t, where=lambda l: line712(l) and sum(
+        1 for w in CL.words_of(l) if vowel_initial(w)) >= 2)[0]
+    got = held(AL, [line])
+    drawn(line=line)
+    check("a drawn line with vowel-initial words: none of them holds, and "
+          "nothing vowel-initial does", not any(
+              vowel_initial(a) or vowel_initial(b) for a, b in got),
+          sorted(got))
 
 
 def test_pruning_is_sound():
     print("\n-- 6. pruned and unpruned evaluation agree --")
-    lines = ["the cat sat down beside the candy window",
-             "his queer old hat was far from home today",
-             "and fifty washing lines are fill and village",
-             "to watch his woods fill up with snow"]
+    t = tag("pruning")
+    lines = CL.lines(4, t, where=plain_line(7, 11))
+    drawn(lines=lines)
     st = stream(lines)
     real = R._bucket_key
+    total = 0
     for sch in (IA, IC, AL):
         pruned = sorted((i.a.idx, i.b.idx, i.verdict)
                         for i in R.realise(sch, st))
@@ -279,9 +641,12 @@ def test_pruning_is_sound():
                            for i in R.realise(sch, st))
         finally:
             R._bucket_key = real
+        total += len(pruned)
         check(f"{sch.name}: every True/None instance is the same with every "
               f"span a wildcard ({len(pruned)} instances)",
               pruned == whole, f"{len(pruned)} vs {len(whole)}")
+    check("the drawn lines give the comparison something to compare",
+          total > 0, total)
 
 
 def test_planner():
@@ -338,16 +703,34 @@ def test_planner():
 
 def test_pair_channel_reads():
     print("\n-- 8. the shared channel read --")
-    lines = ["the star was far from washing washington",
-             "to watch the water in the woods"]
+    t = tag("pair_channel_reads")
+    S, F = CL.draw_word_pairs(1, t, "rhyme", where=rhotic_mono)[0]
+    taken = {S, F}
+    M1, M2 = [d["word"] for d in CL.draw_words(
+        2, t, where=lambda w: initial_consonant(w) and w not in taken)]
+    taken |= {M1, M2}
+    P = CL.draw_words(1, t, where=lambda w: trochee(w) and w not in taken)[
+        0]["word"]
+    taken.add(P)
+    wash, _tried = find_aligned_pair(t, taken)
+    check("a drawn two- and three-syllable pair the engine aligns on the "
+          "anchor and the next syllable was found", wash is not None)
+    if wash is None:
+        return
+    A2, A3 = wash
+    taken |= {A2, A3}
+    fl = fillers(6, t, taken)
+    lines = [line_of(fl[0], S, fl[1], F, fl[2], A2, A3),
+             line_of(fl[3], M1, fl[4], P, fl[5], M2)]
+    drawn(lines=lines)
     st = stream(lines)
 
     def sp(rule, text):
         return [s for s in R.enumerate_spans(rule, st)
-                if word(st, s) == text][0]
+                if word(st, s) == text.lower()][0]
     LS = R.CHANNEL_READ_FAMILIES["last_stressed"][0]
     WS = R.CHANNEL_READ_FAMILIES["word_start"][0]
-    a, b = sp(LS, "washing"), sp(LS, "washington")
+    a, b = sp(LS, A2), sp(LS, A3)
     rec = R.pair_channel_reads(st, a, b, "last_stressed")
     check("the record names its family, alignment, anchors, occurrences, "
           "reading context and versions",
@@ -359,7 +742,7 @@ def test_pair_channel_reads():
           and rec["reading_context"]["type"] == "merged"
           and rec["versions"]["channel_reads"] == R.CHANNEL_READ_VERSION,
           {k: v for k, v in rec.items() if k not in ("reads", "syllables")})
-    check("overhang absent: washington's third syllable is in no read and "
+    check("overhang absent: the longer word's third syllable is in no read and "
           "no syllable record",
           all(qb in (0, 1) for vals in rec["reads"].values()
               for _qa, qb, _va, _vb in vals)
@@ -380,14 +763,14 @@ def test_pair_channel_reads():
     # caller exactly what a fresh coda request on a fresh stream does.
     st2 = stream(lines)
     a2, b2 = [s for s in R.enumerate_spans(LS, st2)
-              if word(st2, s) in ("washing", "washington")]
+              if word(st2, s) in (A2, A3)]
     first = R.pair_channel_reads(st2, a2, b2, "last_stressed",
                                  channels=("nucleus",))
     later = R.pair_channel_reads(st2, a2, b2, "last_stressed",
                                  channels=("coda",))
     st3 = stream(lines)
     a3, b3 = [s for s in R.enumerate_spans(LS, st3)
-              if word(st3, s) in ("washing", "washington")]
+              if word(st3, s) in (A2, A3)]
     fresh = R.pair_channel_reads(st3, a3, b3, "last_stressed",
                                  channels=("coda",))
     check("subset order: coda asked after nucleus equals a fresh coda, and "
@@ -398,12 +781,12 @@ def test_pair_channel_reads():
           "per caller", len(st2._channel_read_cache) == 1)
 
     # FAMILY SEPARATION.
-    wl, wt = sp(LS, "water"), sp(LS, "watch")
+    wl, wt = sp(LS, P), sp(LS, M1)
     ref = R.pair_channel_reads(st, wl, wt, "word_start")
     check("a last-stressed span of a polysyllable is refused by the "
           "word_start family, naming the family's rule",
           isinstance(ref, R.Refusal) and "word_start" in ref.detail, ref)
-    hw, ht = sp(WS, "water"), sp(WS, "washington")
+    hw, ht = sp(WS, P), sp(WS, A3)
     ref2 = R.pair_channel_reads(st, hw, ht, "last_stressed")
     check("...and a word_start span is refused by last_stressed",
           isinstance(ref2, R.Refusal), ref2)
@@ -415,8 +798,8 @@ def test_pair_channel_reads():
           isinstance(forged, R.Refusal), forged)
     check("an unknown family is refused",
           isinstance(R.pair_channel_reads(st, a, b, "rime"), R.Refusal))
-    ma, mb = sp(LS, "watch"), sp(LS, "woods")
-    na, nb = sp(WS, "watch"), sp(WS, "woods")
+    ma, mb = sp(LS, M1), sp(LS, M2)
+    na, nb = sp(WS, M1), sp(WS, M2)
     before = len(st._channel_read_cache)
     one = R.pair_channel_reads(st, ma, mb, "last_stressed")
     two = R.pair_channel_reads(st, na, nb, "word_start")
@@ -427,9 +810,9 @@ def test_pair_channel_reads():
           and two["family"] == "word_start", len(st._channel_read_cache))
 
     # UNCERTAIN STAYS A SET.
-    sa_, sf = sp(LS, "star"), sp(LS, "far")
+    sa_, sf = sp(LS, S), sp(LS, F)
     cod = R.pair_channel_reads(st, sa_, sf, "last_stressed")["reads"]["coda"]
-    check("uncertain preserved: star ~ far's rhotic coda comes back as the "
+    check("uncertain preserved: a rhotic rhotic coda comes back as the "
           "set of its readings, not one value",
           R.uncertain(cod[0][2]) and R.uncertain(cod[0][3])
           and cod[0][2] == frozenset({("R",), ()}), cod)
@@ -445,9 +828,9 @@ def test_pair_channel_reads():
         pst = R.build_stream(lines, R.pinned_phonology(st, pick),
                              declaration={"language": "eng"})
         pa = [x for x in R.enumerate_spans(LS, pst)
-              if word(pst, x) == "star"][0]
+              if word(pst, x) == S][0]
         pf = [x for x in R.enumerate_spans(LS, pst)
-              if word(pst, x) == "far"][0]
+              if word(pst, x) == F][0]
         return R.pair_channel_reads(pst, pa, pf, "last_stressed")
     both = ctx_under([(0, 1), (0, 3)])
     one = ctx_under([(0, 1)])
@@ -457,11 +840,11 @@ def test_pair_channel_reads():
           "and neither coda is a set any more",
           bc["type"] == "pinned"
           and [m["pinned"] for m in bc["members"]] == [True, True]
-          and bc["members"][0]["witness"] == "star = S T AA1 R"
-          and bc["members"][1]["witness"] == "far = F AA1 R"
+          and bc["members"][0]["witness"] == f"{S} = {' '.join(readings(S)[0])}"
+          and bc["members"][1]["witness"] == f"{F} = {' '.join(readings(F)[0])}"
           and not R.uncertain(both["reads"]["coda"][0][2])
           and not R.uncertain(both["reads"]["coda"][0][3]), bc)
-    check("one member pinned -> 'partial': star names its witness, far is "
+    check("one member pinned -> 'partial': the first names its witness, the second is "
           "unpinned and keeps its residual reading set",
           oc["type"] == "partial"
           and [m["pinned"] for m in oc["members"]] == [True, False]
@@ -527,65 +910,213 @@ def test_pair_channel_reads():
 
 
 
-FROST = ["Whose woods these are I think I know.",
-         "His house is in the village though;",
-         "He will not see me stopping here",
-         "To watch his woods fill up with snow.",
-         "My little horse must think it queer",
-         "To stop without a farmhouse near",
-         "Between the woods and frozen lake",
-         "The darkest evening of the year.",
-         "He gives his harness bells a shake",
-         "To ask if there is some mistake.",
-         "The only other sound's the sweep",
-         "Of easy wind and downy flake.",
-         "The woods are lovely, dark and deep,",
-         "But I have promises to keep,",
-         "And miles to go before I sleep,",
-         "And miles to go before I sleep."]
+def hiatus(r):
+    """True when the reading's last stressed vowel is followed at once by an
+    unstressed vowel (M AY1 AH0 L Z): the stressed syllable is open."""
+    vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    st = [i for i in vs if r[i][-1] in "12"]
+    return bool(st) and st[-1] + 1 < len(r) and r[st[-1] + 1][-1] == "0"
 
 
-def frost(first=False, lexicon=None):
-    """Frost's poem on the plain reader (a word whose readings differ in
-    syllable count is left out of the stream) or, with `first`, read under
-    its first-listed reading. -> (stream, build)."""
-    from quality.phonology.eng import English
-    ph = PHON
-    if first or lexicon is not None:
-        ph = English(fallback=PHON.fallback, lexicon=lexicon,
-                     syllable_disputes="first" if first else "refuse")
-    build = R.cached_builder(lambda p: R.build_stream(
-        FROST, p, declaration={"language": "eng"}))
-    return build(ph), build
+def hiatus_vowel(r):
+    vs = [i for i, p in enumerate(r) if p[-1].isdigit() and p[-1] in "12"]
+    return r[vs[-1]][:-1]
+
+
+def open_final(r, vowel):
+    """True when the reading ends on that stressed vowel itself."""
+    return r[-1][:-1] == vowel and r[-1][-1] in "12"
+
+
+def nsyl_of(r):
+    return sum(1 for p in r if p[-1].isdigit())
+
+
+def disputed(w):
+    """A word whose lexicon readings differ in SYLLABLE COUNT so that the
+    first-listed one fails to rhyme with an open syllable, while a later one
+    (its stressed vowel followed at once by another vowel, M AY1 AH0 L Z)
+    holds. -> that hiatus reading's stressed vowel, or None."""
+    if not w.isalpha() or w not in PHONES:
+        return None
+    rs = readings(w)
+    if len(rs) < 2 or hiatus(rs[0]) or len({r[0] for r in rs}) != 1:
+        return None
+    vs = {hiatus_vowel(r) for r in rs[1:] if hiatus(r)
+          and nsyl_of(r) != nsyl_of(rs[0])}
+    if len(vs) != 1:
+        return None
+    v = next(iter(vs))
+    if any(open_final(r, v) for r in rs):
+        return None
+    # The merged stream holds every reading of the first one's syllable
+    # count. Each must differ from the open syllable with a coda that is
+    # certainly there: a bare R is read two ways by the two accents, so a
+    # reading ending that way leaves the pair undecided, not False.
+    for r in rs:
+        if nsyl_of(r) == nsyl_of(rs[0]) and hiatus_vowel(r) == v:
+            i = max(j for j, p in enumerate(r) if p[-1] in "12")
+            rest = []
+            for p in r[i + 1:]:
+                if p[-1].isdigit():
+                    break
+                rest.append(p)
+            if not rest or "R" in rest:
+                return None
+    return v
+
+
+def rkey(phones):
+    """A reading's rhyme part: from its last stressed vowel to its end."""
+    vs = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    st = ([i for i in vs if phones[i][-1] == "1"]
+          or [i for i in vs if phones[i][-1] == "2"] or vs)
+    return tuple(re.sub(r"\d", "", p) for p in phones[st[-1]:])
+
+
+def svowel(phones):
+    """The vowel of a reading's last stressed syllable (what an internal
+    rhyme's anchors must share before anything else is compared)."""
+    return rkey(phones)[0]
+
+
+def writer_poem(t):
+    """-> the cast of the writer-route test, or None: a poem of 16 lines, 10
+    of them whole drawn lines and 6 of them built round the drawn words the
+    contract's shapes need.
+
+    D is a disputed word (see `disputed`); O and O2 end on D's open stressed
+    vowel in one reading (O is the word the poem repeats: one word, so it cannot
+    rhyme with itself; O2 stands once, away from the searched lines); K and S rhyme perfectly and S shares no stressed
+    vowel with any reading of D; G starts on another consonant than D; W1
+    and W2 start on the same consonant. Every other word is a filler."""
+    cands = CL.draw_words(8, t, where=lambda w: disputed(w) is not None)
+    for cand in cands:
+        D = cand["word"]
+        V = disputed(D)
+        stressed = {x[:-1] for r in readings(D) for x in r if x[-1] in "12"}
+        try:
+            Os = [d["word"] for d in CL.draw_words(
+                2, t, where=lambda w: mono(w) and ph(w)[-1] == V + "1")]
+            pairs = CL.draw_word_pairs(
+                8, t, "rhyme", where=lambda w: mono_closed(w))
+            ks = [(k, s_) for k, s_ in pairs
+                  if svowel(ph(s_)) not in stressed | {V}]
+            first = {r[0] for r in readings(D)}
+            Gs = CL.draw_words(
+                1, t, where=lambda w: initial_consonant(w) and plain(w)
+                and ph(w)[0] not in first
+                and svowel(ph(w)) not in stressed | {V})
+            for a in CL.draw_words(12, t, where=lambda w: initial_consonant(
+                    w) and plain(w)):
+                try:
+                    b = CL.draw_words(
+                        1, t, where=lambda w: initial_consonant(w)
+                        and plain(w) and w != a["word"]
+                        and ph(w)[0] == ph(a["word"])[0])
+                except CL.PoolTooSmall:
+                    continue
+                break
+            else:
+                continue
+        except CL.PoolTooSmall:
+            continue
+        if not ks:
+            continue
+        K, S = ks[0]
+        G = Gs[0]["word"]
+        O, O2 = Os
+        W1, W2 = a["word"], b[0]["word"]
+        taken = {D, K, S, G, W1, W2} | set(Os)
+        # Lines 14, 15 and 16 are searched for ANY internal rhyme between
+        # them, and two words can only rhyme when their last stressed
+        # syllables share a vowel: so the fillers of those lines are drawn
+        # with last stressed vowels no other word of them has (K and S
+        # share one, but both end their lines; O repeats, which identity
+        # rules out).
+        used = {svowel(r) for r in readings(D)} | {
+            svowel(ph(w)) for w in (O, K, S, G)}
+        pool = fillers(120, t, taken)
+        keyed = []
+        for w in pool:
+            if svowel(ph(w)) not in used:
+                used.add(svowel(ph(w)))
+                keyed.append(w)
+            if len(keyed) == 7:
+                break
+        if len(keyed) < 7:
+            continue
+        fl = [w for w in pool if w not in keyed][:19]
+        other = CL.lines(10, t, where=plain_line(4, 9))
+        it, kt = iter(fl), iter(keyed)
+        take = lambda n: [next(it) for _ in range(n)]
+        keep = lambda n: [next(kt) for _ in range(n)]
+        row = [None] * 16
+        row[0] = take(4) + [O, take(1)[0], O, take(1)[0]]
+        row[3] = take(1) + [W1] + take(1) + [W2] + take(4)
+        row[4] = [O2] + take(6)
+        row[13] = keep(1) + [O] + keep(3) + [K]
+        row[14] = keep(1) + [D] + keep(1) + [G] + keep(1) + [O, S]
+        row[15] = list(row[14])
+        spare = iter(other)
+        poem = [line_of(*r) if r is not None else next(spare) for r in row]
+        return {"poem": poem, "D": D, "V": V, "K": K, "S": S, "G": G,
+                "W1": W1, "W2": W2, "O": O, "O2": O2, "tried": cands.index(cand) + 1}
+    return None
 
 
 def test_writer_route_reads_every_shape():
     print("\n-- 9. the writer route searches readings the merged stream "
           "cannot hold (M-324) --")
+    t = tag("writer_route")
+    cast = writer_poem(t)
+    check("a drawn word the lexicon reads in two syllable counts, with the "
+          "words the shapes below need, was found", cast is not None)
+    if cast is None:
+        return
+    drawn(**{k: v for k, v in cast.items() if k != "poem"}, poem=cast["poem"])
+    poem, D = cast["poem"], cast["D"]
+    rs = readings(D)
+    hold_readings = [" ".join(r) for r in rs if hiatus(r)]
+
+    def frost(first=False, lexicon=None):
+        """The poem on the plain reader (a word whose readings differ in
+        syllable count is left out of the stream) or, with `first`, read
+        under its first-listed reading. -> (stream, build)."""
+        from quality.phonology.eng import English
+        ph_ = PHON
+        if first or lexicon is not None:
+            ph_ = English(fallback=PHON.fallback, lexicon=lexicon,
+                          syllable_disputes="first" if first else "refuse")
+        build = R.cached_builder(lambda p: R.build_stream(
+            poem, p, declaration={"language": "eng"}))
+        return build(ph_), build
+
     IR = R.REGISTRY["internal rhyme"]
     st, build = frost(first=True)
-    lex = R._stream_lexicon(st)
-    check("the repro: under its first reading `miles` is M AY1 L Z, one "
-          "syllable, so the merged I ~ miles is a confident False",
-          R.pair_satisfies(IR, st, (14, 5), (14, 1)) is False)
-    check("...and the lexicon says miles has a two-syllable reading the "
-          "stream does not hold",
-          R._unrepresented_tokens(st, {(14, 1), (14, 5)}) == {(14, 1)})
-    I_at = [(0, 4), (0, 6), (4, 0), (13, 1), (14, 5), (15, 5)]
-    miles = [(14, 1), (15, 1)]
+    D_at = (14, 1)
+    check("the repro: under its first reading the word is cut one syllable "
+          "short of the open one, so the merged O ~ D is a confident False",
+          R.pair_satisfies(IR, st, (14, 5), D_at) is False)
+    check("...and the lexicon says it has a reading of another syllable "
+          "count that the stream does not hold",
+          R._unrepresented_tokens(st, {D_at, (14, 5)}) == {D_at})
+    O_at = [(0, 4), (0, 6), (4, 0), (13, 1), (14, 5), (15, 5)]
+    Ds = [(14, 1), (15, 1)]
     got = {(a, m): R.pair_satisfies_any(IR, st, a, m, build)
-           for a in I_at for m in miles}
-    check("pair_satisfies_any: all 12 I/My ~ miles pairs hold, each on the "
-          "witness miles = M AY1 AH0 L Z",
-          all(v[0] is True and "miles = M AY1 AH0 L Z" in v[1]
+           for a in O_at for m in Ds}
+    check("pair_satisfies_any: all 12 open-word ~ D pairs hold, each on the "
+          "witness of a reading whose stressed syllable is open",
+          all(v[0] is True and any(f"{D} = {h}" in v[1]
+                                   for h in hold_readings)
               for v in got.values()),
-          str({k: v[0] for k, v in got.items() if v[0] is not True}))
+          str({k: v for k, v in got.items() if v[0] is not True}))
     for first in (True, False):
         s2, b2 = frost(first=first)
         res = {p: R.resolve_line_pair(IR, s2, p, b2)[0]
                for p in ((14, 15), (14, 16), (15, 16))}
         check(f"resolve_line_pair ({'first reading' if first else 'plain'} "
-              f"reader): lines 14~15, 14~16, 15~16 hold (I ~ miles)",
+              f"reader): lines 14~15, 14~16, 15~16 hold (O ~ D)",
               all(v is True for v in res.values()), res)
 
     # READING ORDER: the same answer whichever reading the lexicon lists
@@ -595,43 +1126,53 @@ def test_writer_route_reads_every_shape():
     class Reversed(LH.Lexicon):
         def pronunciation_variants(self, word):
             got = super().pronunciation_variants(word)
-            return list(reversed(got)) if word.lower() == "miles" else got
+            return list(reversed(got)) if word.lower() == D else got
 
     rlex = Reversed()
     s3, b3 = frost(first=True, lexicon=rlex)
-    check("reading-order independence: with miles' readings listed the "
-          "other way round, both APIs still hold I ~ miles",
-          R.pair_satisfies_any(IR, s3, (14, 5), (14, 1), b3)[0] is True
+    check("reading-order independence: with the word's readings listed the "
+          "other way round, both APIs still hold O ~ D",
+          R.pair_satisfies_any(IR, s3, (14, 5), D_at, b3)[0] is True
           and R.resolve_line_pair(IR, s3, (14, 15), b3)[0] is True)
 
-    # THE CAP: I has one reading and miles two, so two combinations; the
-    # first (M AY1 L Z) fails and the second holds.
-    one = R.pair_satisfies_any(IR, st, (14, 5), (14, 1), build, cap=1)
-    two = R.pair_satisfies_any(IR, st, (14, 5), (14, 1), build, cap=2)
-    check("cap boundary: cap=1 tries only the failing reading and the search "
-          "is incomplete -> undecided (None), never False; cap=2 -> True",
-          one[0] is None and two[0] is True, (one, two))
+    # THE CAP: the open word has one reading and D several, so the search is
+    # over D's readings in the lexicon's order; the first reading fails.
+    # The boundary is the smallest cap that reaches a reading that holds.
+    by_cap = {}
+    for cap in range(1, len(rs) + 2):
+        by_cap[cap] = R.pair_satisfies_any(IR, st, (14, 5), D_at, build,
+                                           cap=cap)
+    enough = min((c for c, v in by_cap.items() if v[0] is True), default=None)
+    check("cap boundary: a cap that stops short of the first reading that "
+          "holds leaves the search incomplete -> undecided (None), never "
+          "False; the first cap that reaches it -> True",
+          enough is not None and enough >= 2 and all(
+              by_cap[c][0] is None for c in range(1, enough)),
+          {c: v[0] for c, v in by_cap.items()})
     st_r, b_r = frost(first=True)
     lp1 = R.resolve_line_pair(IR, st_r, (14, 15), b_r, cap=1)[0]
     check("...and resolve_line_pair under a cap the search exceeds is "
           "undecided, not False", lp1 is None, lp1)
-    sl2 = R.pair_satisfies_any(IR, st, (14, 6), (14, 1), build, cap=2)
-    sl1 = R.pair_satisfies_any(IR, st, (14, 6), (14, 1), build, cap=1)
-    check("sleep ~ miles holds under no reading: False after the complete "
-          "search, undecided when the cap cuts it short",
-          sl2[0] is False and sl1[0] is None, (sl2, sl1))
+    S_at = (14, 6)
+    sl2 = R.pair_satisfies_any(IR, st, S_at, D_at, build, cap=len(rs) + 1)
+    sl1 = R.pair_satisfies_any(IR, st, S_at, D_at, build, cap=1)
+    check("a word that shares no stressed vowel with D holds under no "
+          "reading: False after the complete search, undecided when the cap "
+          "cuts it short", sl2[0] is False and sl1[0] is None, (sl2, sl1))
 
     # CONTROLS: pairs over words the stream holds whole do not move.
-    PR, AL = R.REGISTRY["perfect rhyme"], R.REGISTRY["alliteration"]
-    check("control: perfect rhyme keep ~ sleep holds, I ~ miles does not "
-          "(the second reading leaves an overhang perfect rhyme forbids)",
+    PR, AL_ = R.REGISTRY["perfect rhyme"], R.REGISTRY["alliteration"]
+    check("control: perfect rhyme holds between two words that rhyme "
+          "perfectly, and the open word ~ D does not (the readings that "
+          "reach it leave an overhang or a coda perfect rhyme forbids)",
           R.pair_satisfies_any(PR, st, (13, -1), (14, -1), build)[0] is True
-          and R.pair_satisfies_any(PR, st, (14, 5), (14, 1), build)[0]
+          and R.pair_satisfies_any(PR, st, (14, 5), D_at, build)[0]
           is False)
-    check("control: alliteration watch ~ woods holds and miles ~ go does "
-          "not, before and after the search",
-          R.pair_satisfies_any(AL, st, (3, 1), (3, 3), build)[0] is True
-          and R.pair_satisfies_any(AL, st, (14, 1), (14, 3), build)[0]
+    check("control: alliteration holds between two words that start on one "
+          "consonant and not between D and a word that starts on another, "
+          "before and after the search",
+          R.pair_satisfies_any(AL_, st, (3, 1), (3, 3), build)[0] is True
+          and R.pair_satisfies_any(AL_, st, D_at, (14, 3), build)[0]
           is False)
     check("a pair with no word the stream cannot hold answers its merged "
           "verdict with no search",

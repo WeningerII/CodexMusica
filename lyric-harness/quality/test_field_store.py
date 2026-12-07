@@ -57,6 +57,7 @@ sys.path.insert(0, ROOT)
 
 import lyric_harness as LH  # noqa: E402
 import quality.features  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality import field_store as FS  # noqa: E402
 from quality.features import QualityFeatures, RhymeField  # noqa: E402
 
@@ -65,7 +66,10 @@ FAILS = []
 
 def check(name, cond, detail=""):
     tag = "PASS" if cond else "FAIL"
-    print(f"  {tag}  {name}" + (f"  [{detail}]" if detail and not cond else ""))
+    # The seed rides on every failure: sections 3, 5 and 6 read words drawn
+    # from the song collection, and a failure replays only under its seed.
+    detail = f"{detail} seed={CL.seed()}".strip()
+    print(f"  {tag}  {name}" + (f"  [{detail}]" if not cond else ""))
     if not cond:
         FAILS.append(name)
 
@@ -96,6 +100,7 @@ WORK = tempfile.mkdtemp(prefix="field_store_")
 ITEM = 18
 
 print("test_field_store — the persistent floor-field store (M-244)")
+print(f"  draw seed {CL.seed()} (LYRIC_DRAW_SEED replays it)")
 
 # ── 1. cross-process byte equality ───────────────────────────────────────
 print("\n1. TWO PROCESSES: one scores a fixed list of real corpus end words "
@@ -223,16 +228,37 @@ FS.clear()
 DB3 = os.path.join(WORK, "declaration.sqlite")
 LEX = LH.Lexicon()
 BASE = LH.Declaration()
-WORD, SECOND = "rain", "stove"
+
+# TWO WORDS DRAWN FROM THE SONG COLLECTION (end words of sung lines), not
+# typed. The suite needs the ENGINE's judgement about them, not the
+# dictionary's: the first must be a word whose field the moved declaration
+# below really changes (a drawn word whose field is the same under both
+# declarations, or empty, could not witness a wrong answer), and the second
+# must score a different, non-empty field. So draw several candidates and
+# take, in order, the first the engine accepts.
+_CANDIDATES = [d["word"] for d in CL.draw_words(
+    10, "test_field_store/declaration_words",
+    where=lambda w: w.isalpha() and len(w) >= 3)]
+_PROBE_BASE = RhymeField(LEX, BASE)
+_PROBE_MOVED = RhymeField(LEX, dataclasses.replace(BASE, coda_agreement="scalar"))
+WORD = next((w for w in _CANDIDATES
+             if _PROBE_BASE.field(w) and _PROBE_BASE.field(w)
+             != _PROBE_MOVED.field(w)), None)
+SECOND = next((w for w in _CANDIDATES
+               if w != WORD and _PROBE_BASE.field(w)
+               and _PROBE_BASE.field(w) != _PROBE_BASE.field(WORD)), None)
+assert WORD and SECOND, (f"no usable word among {len(_CANDIDATES)} drawn "
+                         f"candidates, seed {CL.seed()}")
 
 field_base = RhymeField(LEX, BASE)
 status_base = FS.attach(field_base, database=DB3)
 answer_base = field_base.field(WORD)
 field_base.field(SECOND)          # a second row, for the bound in section 6
 
-#: MEASURED, not assumed: perturbing each of the ~~21~~ 22 declared
+#: MEASURED, not assumed (on three words of the song collection, as the
+#: probe above draws them): perturbing each of the ~~21~~ 22 declared
 #: coordinates (REPINNED 2026-09-18, M-135's `search`) one
-#: at a time and re-scoring `rain`, `stove` and `day`, FIVE move a field —
+#: at a time and re-scoring, FIVE move a field —
 #: `channel_weights`, `trailing_syllable_penalty`, `theta_rhyme`,
 #: `coda_empty_evidence` and `scalar_alignment`. `scalar_alignment` is used
 #: here rather than a threshold on purpose: a key built from the thresholds
@@ -241,16 +267,15 @@ field_base.field(SECOND)          # a second row, for the bound in section 6
 #: RE-MEASURED 2026-09-24 under #375's N-relation defaults
 #: (`nucleus_agreement="licensed"`, `theta_by_relation` ASSONANCE 0.75,
 #: `conjunctive_band`, `final_promotion`), same probe — section 4's
-#: `alternative()` per coordinate, `rain`/`stove`/`day` re-scored: still
+#: `alternative()` per coordinate, three drawn words re-scored: still
 #: 22 coordinates, still FIVE move a field, but a different five —
 #: ~~`channel_weights`, `trailing_syllable_penalty`, `theta_rhyme`,
 #: `coda_empty_evidence`, `scalar_alignment`~~ `admit`,
 #: `channel_weights`, `conjunctive_band`, `coda_agreement` and
 #: `nucleus_agreement`. `scalar_alignment="tail"` now leaves all three
-#: fields byte-identical (rain 1925 vs 1925 candidates), so it could no
-#: longer witness a WRONG ANSWER. `coda_agreement` replaces it for the same
-#: reason it was chosen: a comparator MODE, not a threshold (rain 1925 ->
-#: 2236 candidates under "scalar").
+#: fields byte-identical, so it could no longer witness a WRONG ANSWER.
+#: `coda_agreement` replaces it for the same reason it was chosen: a
+#: comparator MODE, not a threshold (it enlarges the candidate lists).
 MOVED = dataclasses.replace(BASE, coda_agreement="scalar")
 field_moved = RhymeField(LEX, MOVED)
 status_moved = FS.attach(field_moved, database=DB3)
@@ -382,8 +407,12 @@ print("\n5. UNSPELLABLE IS A MISS: attach names the reason, the plain dicts "
 DB5 = os.path.join(WORK, "unspellable.sqlite")
 
 _scoped = copy.copy(LEX)
-_scoped.pronunciations = [{"line": "a line the writer declared a reading for",
-                           "token": 1, "word": "a", "phones": ["AH0"],
+# Any sung line will do: the override is refused for being live, whatever
+# line it names. Drawn, so no song text is typed here.
+_override_line = CL.lines(1, "test_field_store/pronunciation_override")[0]
+_scoped.pronunciations = [{"line": _override_line,
+                           "token": 1, "word": CL.words_of(_override_line)[0],
+                           "phones": ["AH0"],
                            "basis": "declared", "source": "this suite"}]
 field_scoped = RhymeField(_scoped, BASE)
 status_scoped = FS.attach(field_scoped, database=DB5)

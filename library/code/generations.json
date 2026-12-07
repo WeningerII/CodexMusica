@@ -99,13 +99,45 @@
       "retired": "2026-12-07"
     },
     {
-      "id": "71e8ace7e30ad0ba",
+      "id": "2691450f714e44e4",
       "files": [
         "analysis.e3aa1c947f.js",
         "compare.dd92747264.js",
         "connection-bindings.73302dd467.js",
         "connection-views.cc63c4fc8d.js",
-        "core.84dccf2cf3.js",
+        "core.e168d71764.js",
+        "marks.97e3addb07.js",
+        "reader.a183a49ae5.js",
+        "rights.039b2ccbcc.js",
+        "works.996482143c.js"
+      ],
+      "first_published": "2026-12-07",
+      "retired": "2026-12-07"
+    },
+    {
+      "id": "77189ca676f5992e",
+      "files": [
+        "analysis.e3aa1c947f.js",
+        "compare.dd92747264.js",
+        "connection-bindings.73302dd467.js",
+        "connection-views.cc63c4fc8d.js",
+        "core.4d7517acee.js",
+        "marks.97e3addb07.js",
+        "reader.a183a49ae5.js",
+        "rights.039b2ccbcc.js",
+        "works.996482143c.js"
+      ],
+      "first_published": "2026-12-07",
+      "retired": "2026-12-07"
+    },
+    {
+      "id": "6d4e08dd4677ff87",
+      "files": [
+        "analysis.e3aa1c947f.js",
+        "compare.dd92747264.js",
+        "connection-bindings.73302dd467.js",
+        "connection-views.cc63c4fc8d.js",
+        "core.f93f97908e.js",
         "marks.97e3addb07.js",
         "reader.a183a49ae5.js",
         "rights.039b2ccbcc.js",

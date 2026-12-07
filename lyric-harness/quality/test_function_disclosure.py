@@ -2,6 +2,9 @@
 
 Run from lyric-harness: python3 -B quality/test_function_disclosure.py
 Expected readings and prose below are independently specified literals.
+Every sung line a test needs is drawn by seed from the song collection
+(`quality/corpus_lines.py`); a failure message prints the seed so the draw can
+be replayed with LYRIC_DRAW_SEED.
 """
 import copy
 import json
@@ -13,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quality import corpus_lines as CL
 from quality import grid as G
 from quality import plan as P
 from quality.function_disclosure import (
@@ -458,8 +462,18 @@ class NotAskedTests(unittest.TestCase):
         # A bridge that is the first verse again used to pass: pooled over
         # both verses the line length read 6.75 words against its 7.
         meter = {'beats': 4, 'unit': 4}
-        v1 = ['I walk the road beside the sea', 'The wind is all that follows me']
-        v2 = ['The harbor bells ring out at nine', 'I pour another glass of wine']
+        # Exact word counts (the line-length channel is the one that can
+        # separate here, since no rhyme key is declared): both lines of verse
+        # 1 run seven words, verse 2 runs seven and six, so the two verses
+        # pool to 6.75 words a line and the bridge copy of verse 1 reads 7.
+        tag = 'test_a_section_that_copies_one_comparator_is_not_a_contrast'
+        def exactly(n):
+            plain = CL.filter_from(words=f'{n}-{n}', letters=True)
+            return lambda line: plain(line) and len(G.tokens(line)) == n
+        sevens = CL.lines(3, tag, where=exactly(7))
+        sixes = CL.lines(1, tag, where=exactly(6))
+        v1, v2 = sevens[:2], [sevens[2], sixes[0]]
+        self.assertEqual(len(set(v1 + v2)), 4, f'seed {CL.seed()}')
         rows = [('verse', v1), ('verse', v2), ('bridge', v1)]
         sections, lines, bar = [], [], 1
         for i, (fn, texts) in enumerate(rows):
@@ -469,8 +483,10 @@ class NotAskedTests(unittest.TestCase):
                 bar += 1
         song, _ = G.song_from_blueprint({'sections': sections, 'lines': lines})
         findings, _refusals, _channels = G.bridge_contrast(song)
-        self.assertEqual([f.code for f in findings], ['BRIDGE_IS_A_VERSE'])
-        self.assertIn("measured against 'S0' alone", findings[0].evidence)
+        self.assertEqual([f.code for f in findings], ['BRIDGE_IS_A_VERSE'],
+                         f'seed {CL.seed()}')
+        self.assertIn("measured against 'S0' alone", findings[0].evidence,
+                      f'seed {CL.seed()}')
 
     def test_nothing_is_said_where_nothing_was_expected_or_all_of_it_was_asked(self):
         for functions in (('chorus',),            # the verse side is not declared
@@ -522,9 +538,10 @@ class NotAskedTests(unittest.TestCase):
         sections = [dict(name='Verse', function='verse', bars=2, start_bar=1, meter=meter),
                     dict(name='Chorus', function='chorus', bars=2, start_bar=3, meter=meter),
                     dict(name='Build', function='build', bars=2, start_bar=5, meter=meter)]
-        texts = ['the river runs beside the road', 'and carries what the hills have owed',
-                 'come down come down to the water', 'come down come down to the sea',
-                 'the cold wind rises in the pines', 'and every window holds a light']
+        # Six sung lines, one per bar; the check compares the report with and
+        # without the disclosure, so any readable lines serve.
+        texts = CL.lines(6, 'test_the_grade_discloses_them_as_not_requested_rows',
+                         where=CL.filter_from(words='5-9', letters=True, is_readable=True))
         blueprint = {'sections': sections,
                      'lines': [dict(text=t, bar=i + 1, beat=1, duration=4)
                                for i, t in enumerate(texts)]}
@@ -661,10 +678,12 @@ class CapabilityTableTests(unittest.TestCase):
     def test_a_role_on_a_blueprint_line_is_still_refused(self):
         # Refrain and burden are sections; nothing marks a single line.
         from quality import meter as M
+        text = CL.lines(1, 'test_a_role_on_a_blueprint_line_is_still_refused',
+                        where=CL.filter_from(words='3-9', letters=True))[0]
         for role in ('refrain', 'burden'):
             blueprint = {'sections': [dict(name='Verse', function='verse', bars=2,
                                            start_bar=1, meter={'beats': 4, 'unit': 4})],
-                         'lines': [dict(text='one line', bar=1, beat=1, duration=4, role=role)]}
+                         'lines': [dict(text=text, bar=1, beat=1, duration=4, role=role)]}
             with self.subTest(role=role), self.assertRaises(ValueError) as refused:
                 M.validate_blueprint(blueprint)
             self.assertIn("`role` isn't supported yet", str(refused.exception))
