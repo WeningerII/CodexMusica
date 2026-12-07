@@ -2170,6 +2170,663 @@ def test_a_batch_draws_what_each_draw_draws_alone():
           str([b["tag"] for b in batch]))
 
 
+def _refused(call, kind):
+    """-> the message `call` is refused with, or None when it is not
+    refused by an error of `kind`."""
+    try:
+        call()
+    except kind as e:
+        return str(e)
+    return None
+
+
+def test_other_languages_draw_by_the_same_reading_with_their_own_floor():
+    """`language=` draws another language's song files: same rule for a sung line, a floor that fits the language, no line twice."""
+    # The collection holds songs in eight languages. Until 7 Dec 2026 the
+    # tool drew English alone, so a test of another language's reader typed
+    # its lines. Every check here is made on the real files; none types a
+    # line.
+    import collections
+    from quality import corpus_lines as CL
+    names = sorted(n for n in os.listdir(CL.SONG_DIR) if n.endswith(".txt"))
+    prefixes = sorted({n.split("_", 1)[0] for n in names})
+    check("languages() is the prefixes of the song files, English among them",
+          list(CL.languages()) == prefixes and "eng" in prefixes,
+          f"{CL.languages()} against {prefixes}")
+    others = [l for l in CL.languages() if l != "eng"]
+    check("the collection holds other languages to draw", len(others) >= 2,
+          str(others))
+    for language in others:
+        own = [n for n in names if n.startswith(language + "_")]
+        sung = {n: CL.sung_lines(open(os.path.join(CL.SONG_DIR, n),
+                                      encoding="utf-8").read()) for n in own}
+        held = {n: ls for n, ls in sung.items() if ls}
+        pool = CL.pool(language=language)
+        check(f"{language}: the pool is every file of the language that has "
+              f"a sung line, read by the rule English is read by",
+              {n: list(ls) for n, ls in pool.items()} == held,
+              f"{len(pool)} files against {len(held)}")
+        k = min(3, sum(len(set(ls)) for ls in held.values()))
+        drawn = CL.draw(k, "language/draw", seed_value=11, language=language)
+        check(f"{language}: each drawn line is a sung line of the file it "
+              f"names, and says its language",
+              len(drawn) == k and all(
+                  d["line"] in held[d["file"]] and d["language"] == language
+                  and "last_phones" not in d for d in drawn),
+              str([(d["file"], sorted(d)) for d in drawn]))
+        check(f"{language}: the same seed and tag draw the same lines",
+              drawn == CL.draw(k, "language/draw", seed_value=11,
+                               language=language))
+        check(f"{language}: lines() is draw() without the file names",
+              CL.lines(k, "language/draw", seed_value=11, language=language)
+              == [d["line"] for d in drawn])
+        # THE FLOOR. A language with fewer files than MIN_FILES may be
+        # drawn at all only because its floor is its own number of files;
+        # a filter that then leaves a file out is refused, and says how
+        # many of how many files it kept.
+        floor = min(CL.MIN_FILES, len(held))
+        if len(held) > 1:
+            first = sorted(held)[0]
+            only = set(held[first])
+            kept = CL.pool(lambda l: l in only, language=language)
+            said = _refused(lambda: CL.draw(
+                1, "language/narrow", where=lambda l: l in only,
+                seed_value=11, language=language), CL.PoolTooSmall)
+            check(f"{language}: a filter that keeps {len(kept)} of "
+                  f"{len(held)} files is refused under the floor of {floor}, "
+                  f"and the refusal names the language and both counts",
+                  len(kept) >= floor or (
+                      said is not None and f"language {language}" in said
+                      and f"{len(kept)} of {len(held)} files" in said),
+                  str(said))
+            low = CL.draw(1, "language/narrow", where=lambda l: l in only,
+                          seed_value=11, min_files=1, language=language)
+            check(f"{language}: the same filter draws when a lower floor is "
+                  f"asked for by name",
+                  len(low) == 1 and low[0]["line"] in only, str(low))
+        # MORE LINES THAN FILES. Files are taken in rounds: while every
+        # file still has an undrawn line, each round uses each file once,
+        # and no line comes twice.
+        distinct = {n: set(ls) for n, ls in held.items()}
+        rounds = min(3, min(len(v) for v in distinct.values()))
+        many = CL.draw(rounds * len(held), "language/rounds", seed_value=11,
+                       language=language)
+        per = collections.Counter(d["file"] for d in many)
+        check(f"{language}: {rounds * len(held)} lines from {len(held)} "
+              f"files are {rounds} from each file, no line twice",
+              set(per.values()) == {rounds} and len(per) == len(held)
+              and len({d["line"] for d in many}) == len(many), str(per))
+        whole = len(set().union(*distinct.values()))
+        said = _refused(lambda: CL.draw(whole + 1, "language/all",
+                                        seed_value=11, language=language),
+                        CL.PoolTooSmall)
+        check(f"{language}: one line more than the pool's {whole} different "
+              f"lines is refused, never filled with a line drawn twice",
+              said is not None and f"language {language}" in said, str(said))
+        every = CL.lines(whole, "language/all", seed_value=11,
+                         language=language)
+        check(f"{language}: exactly the pool's {whole} different lines can "
+              f"be drawn", len(set(every)) == whole == len(every))
+        words = CL.said(language=language)
+        check(f"{language}: said() gives the run's seed, the language and "
+              f"the files kept of the files held",
+              words == f"{CL.SEED_ENV}={CL.seed()}, language {language}, "
+                       f"pool {len(held)} of {len(held)} files", words)
+        one_file = set(held[sorted(held)[0]])
+        words = CL.said(lambda l: l in one_file, language=language,
+                        seed_value=11)
+        check(f"{language}: given the seed a draw was given and its filter, "
+              f"said() prints that seed and the files the filter keeps",
+              words.startswith(f"{CL.SEED_ENV}=11, language {language}, "
+                               f"pool ") and words.endswith(
+                                   f" of {len(held)} files")
+              and int(words.split("pool ")[1].split(" of ")[0])
+              == len(CL.pool(lambda l: l in one_file, language=language)),
+              words)
+    big = [l for l in others if len(CL.pool(language=l)) >= CL.MIN_FILES]
+    check("a language with at least MIN_FILES files exists, so the floor's "
+          "other half is tested", bool(big), str(big))
+    for language in big:
+        files = sorted(CL.pool(language=language))
+        few = set(files[:CL.MIN_FILES - 1])
+        # The lines no file outside those 49 holds (a line can sit in
+        # several files), so the filter's pool spans 49 files at most.
+        elsewhere = {l for n, ls in CL.pool(language=language).items()
+                     if n not in few for l in ls}
+        kept = CL.pool(lambda l: l not in elsewhere, language=language)
+        said = _refused(lambda: CL.draw(
+            1, "language/floor", where=lambda l: l not in elsewhere,
+            seed_value=11, language=language), CL.PoolTooSmall)
+        check(f"{language}: with {len(files)} files its floor is MIN_FILES; "
+              f"a filter keeping {len(kept)} files is refused",
+              0 < len(kept) < CL.MIN_FILES and said is not None
+              and f"fewer than {CL.MIN_FILES}" in said, str(said))
+    # ENGLISH IS WHAT IT WAS. The keyword left out and the keyword given as
+    # "eng" are one draw. (That an English draw did not move with this
+    # change is shown by `quality/draw_record.py`, run before and after; a
+    # digest pinned here would only say that something had moved.)
+    for seed in (0, 7, 20261201):
+        plain = CL.draw(6, "language/english", seed_value=seed)
+        check(f"seed {seed}: an English draw is the same with language "
+              f"left out and with language=\"eng\"",
+              plain == CL.draw(6, "language/english", seed_value=seed,
+                               language="eng")
+              and all("last_phones" in d for d in plain))
+    check("the English pool is the same with the keyword and without",
+          CL.pool(language="eng") == CL.pool())
+    said = _refused(lambda: CL.draw(1, "language/unknown", language="zzz"),
+                    ValueError)
+    check("a language the collection does not hold is refused, and the "
+          "refusal lists the languages it holds",
+          said is not None and all(l in said for l in CL.languages()),
+          str(said))
+
+
+def test_english_only_draws_and_filters_refuse_another_language_by_name():
+    """A draw or filter that reads the English dictionary says so for another language; it never returns an empty pool with no reason."""
+    from quality import corpus_lines as CL
+    other = next(l for l in CL.languages() if l != "eng")
+    for name, call in (
+            ("draw_pairs", lambda: CL.draw_pairs(1, "refuse/pairs",
+                                                 language=other)),
+            ("draw_words", lambda: CL.draw_words(1, "refuse/words",
+                                                 language=other)),
+            ("draw_word_pairs", lambda: CL.draw_word_pairs(
+                1, "refuse/word-pairs", language=other))):
+        said = _refused(call, CL.EnglishOnly)
+        check(f"{name} refuses language {other} by its own name",
+              said is not None and name in said and repr(other) in said,
+              str(said))
+    for flag in ("letters", "plain", "is_readable", "keyed"):
+        said = _refused(lambda: CL.filter_from(language=other, **{flag: True}),
+                        CL.EnglishOnly)
+        check(f"filter_from({flag}=True) refuses language {other} and names "
+              f"the filter",
+              said is not None and flag in said and repr(other) in said,
+              str(said))
+    said = _refused(lambda: CL.filter_from(syllable_span="4-8",
+                                           language=other), CL.EnglishOnly)
+    check(f"filter_from(syllable_span=...) refuses language {other} and "
+          f"names the filter",
+          said is not None and "syllable_span" in said, str(said))
+    check("EnglishOnly is a ValueError, so a caller that catches bad "
+          "arguments catches it", issubclass(CL.EnglishOnly, ValueError))
+    # THE WORD COUNT, LANGUAGE BY LANGUAGE. It counts the words a line's
+    # spaces part. A language written without spaces (the Chinese files)
+    # has one "word" to a line, so the filter would keep next to nothing:
+    # it is refused by name there, and works everywhere else. Which
+    # languages those are is counted here from the files, apart from the
+    # tool.
+    spaced, unspaced = [], []
+    for language in (l for l in CL.languages() if l != "eng"):
+        lines = [l for ls in CL.pool(language=language).values() for l in ls]
+        runs = sum(1 for l in lines if len(l.split()) == 1)
+        if 2 * runs > len(lines):
+            unspaced.append(language)
+            said = _refused(lambda: CL.filter_from(words="2-6",
+                                                   language=language),
+                            CL.UnspacedLanguage)
+            check(f"{language}: {runs} of {len(lines)} lines hold no space, "
+                  f"and the word-count filter is refused by name",
+                  said is not None and "words" in said
+                  and repr(language) in said and str(runs) in said, str(said))
+            kept = CL.pool(CL.filter_from(max_chars=8, language=language),
+                           language=language)
+            check(f"{language}: the length filter works there",
+                  bool(kept) and all(len(l) <= 8 for ls in kept.values()
+                                     for l in ls), f"{len(kept)} files")
+        else:
+            spaced.append(language)
+            where = CL.filter_from(words="2-6", max_chars=80,
+                                   language=language)
+            kept = CL.pool(where, language=language)
+            check(f"{language}: the word-count and length filters keep "
+                  f"lines of two to six words and at most 80 characters",
+                  bool(kept) and all(2 <= len(l.split()) <= 6 and len(l) <= 80
+                                     for ls in kept.values() for l in ls),
+                  f"{len(kept)} files")
+    check("the collection holds a language written without spaces and "
+          "languages written with them, so both halves were tested",
+          bool(spaced) and bool(unspaced), f"{spaced} / {unspaced}")
+    check("UnspacedLanguage is a ValueError",
+          issubclass(CL.UnspacedLanguage, ValueError))
+    check("the same filters with the language left out are the English "
+          "filter they were",
+          [l for l in CL.collection()[0][1][:200]
+           if CL.filter_from(words="2-6", max_chars=80)(l)]
+          == [l for l in CL.collection()[0][1][:200]
+              if 2 <= len(l.split()) <= 6 and len(l) <= 80])
+    check("an English-only filter still builds for English",
+          callable(CL.filter_from(letters=True, keyed=True, language="eng")))
+
+
+def test_a_run_of_neighbouring_lines_stays_inside_one_song():
+    """runs() draws neighbouring sung lines of ONE song: never across a header row, by default never across a stanza mark, note or blank row, and no two runs of a call share a line."""
+    # A collection file holds many songs, one after another, each under
+    # header rows that begin `---`. Neighbouring sung lines taken from a
+    # file's sung lines alone can therefore be lines of two or three songs:
+    # on 7 Dec 2026 a test helper that did so drew, at one seed of 26, four
+    # lines that crossed two title rows. Every run is checked here against
+    # the file's own rows, read apart from the tool.
+    import hashlib
+    from quality import corpus_lines as CL
+
+    def rows_of(name):
+        with open(os.path.join(CL.SONG_DIR, name), encoding="utf-8") as f:
+            return f.read().split("\n")
+
+    def kind(row):
+        text = row.strip()
+        return ("title" if text.startswith("--- TITLE:") else
+                "header" if text.startswith("---") else
+                "other" if not text or text.startswith(("#", "[")) else "sung")
+
+    # ONE ROW READING. `collection` splits a file into rows one way and
+    # `cite`, which the runs follow, another. For every song file of every
+    # language the two must give the same sung lines, or a run's rows
+    # would not be the collection's lines.
+    apart = [name for language in CL.languages()
+             for name, lines in CL._files_of(language)
+             if [r[2][0] for r in CL._runs_of(name, 1, False)] != list(lines)]
+    check("in every song file of every language, the runs of one line are "
+          "the collection's sung lines in order", not apart, str(apart[:3]))
+    english = [d["file"] for d in CL.draw(40, "runs/files", seed_value=3)]
+    foreign = [n for l in CL.languages() if l != "eng"
+               for n in sorted(CL.pool(language=l))[:3]]
+    crossed = strict_total = loose_total = plain_headers = 0
+    wrong = {"rows": [], "all": [], "loose": [], "title": []}
+    for name in english + foreign:
+        rows = rows_of(name)
+        kinds = [kind(r) for r in rows]
+        sung = [i for i, k in enumerate(kinds) if k == "sung"]
+        titles = [i + 1 for i, k in enumerate(kinds) if k == "title"]
+        plain_headers += kinds.count("header")
+        for n in (2, 4):
+            strict = CL._runs_of(name, n, False)
+            wrong["rows"] += [(name, n, r[0]) for r in strict if not (
+                kinds[r[0] - 1:r[0] - 1 + n] == ["sung"] * n
+                and [x.strip() for x in rows[r[0] - 1:r[0] - 1 + n]]
+                == list(r[2]) and r[3] == r[0] + n - 1)]
+            want = [i + 1 for i in range(len(rows) - n + 1)
+                    if kinds[i:i + n] == ["sung"] * n]
+            if [r[0] for r in strict] != want:
+                wrong["all"].append((name, n, len(strict), len(want)))
+            loose = CL._runs_of(name, n, True)
+            for first, title, text, last in loose:
+                at = sung.index(first - 1)
+                span = sung[at:at + n]
+                between = kinds[span[0]:span[-1] + 1] if len(span) == n else []
+                if (len(span) != n or "title" in between
+                        or "header" in between or last != span[-1] + 1
+                        or [rows[i].strip() for i in span] != list(text)):
+                    wrong["loose"].append((name, n, first))
+                if title != max([t for t in titles if t < first], default=0):
+                    wrong["title"].append((name, n, first, title))
+            if n == 4:
+                strict_total += len(strict)
+                loose_total += len(loose)
+                crossed += max(0, len(sung) - n + 1) - len(loose)
+    files = len(english + foreign)
+    check(f"in {files} files, every strict run of 2 or 4 lines is that many "
+          f"rows running, all sung, from the row it names to the row it "
+          f"ends on", not wrong["rows"], str(wrong["rows"][:3]))
+    check(f"in {files} files, the strict runs are every such stretch of "
+          f"the file", not wrong["all"], str(wrong["all"][:3]))
+    check(f"in {files} files, every run across stanzas is neighbouring "
+          f"sung lines with no row that begins --- among them",
+          not wrong["loose"], str(wrong["loose"][:3]))
+    check(f"in {files} files, each run names the nearest --- TITLE: row "
+          f"above it, and no header row of another kind",
+          not wrong["title"], str(wrong["title"][:3]))
+    check("the files checked hold windows of four neighbouring sung lines "
+          "that cross a header row, which a run must leave out (so the "
+          "checks above had something to leave out)", crossed > 0,
+          f"{crossed} such windows")
+    check("and header rows that are not titles, which a run must not name "
+          "as its title", plain_headers > 0, f"{plain_headers} such rows")
+    check("and stanza marks that the strict runs leave out as well",
+          0 < strict_total < loose_total, f"{strict_total} of {loose_total}")
+    # THE DRAW. A file first, then a run in it; a run can be cited.
+    other = foreign[0].split("_", 1)[0]
+    for language in ("eng", other):
+        got = CL.runs(5, 4, "runs/draw", seed_value=3, language=language)
+        check(f"{language}: five runs of four come from five different "
+              f"files, each with four lines",
+              len({r["file"] for r in got}) == min(5, len(CL.pool(
+                  language=language))) and all(len(r["lines"]) == 4
+                                               for r in got),
+              str([(r["file"], r["row"]) for r in got]))
+        ok = True
+        for r in got:
+            rows = rows_of(r["file"])
+            ok = ok and [x.strip() for x in rows[r["row"] - 1:r["row"] + 3]] \
+                == r["lines"] and r["language"] == language and (
+                    r["title_row"] is None
+                    or kind(rows[r["title_row"] - 1]) == "title")
+        check(f"{language}: each drawn run is the four rows from the row it "
+              f"names, under the title row it names", ok, str(got[0]["row"]))
+        check(f"{language}: the same seed and tag draw the same runs",
+              got == CL.runs(5, 4, "runs/draw", seed_value=3,
+                             language=language))
+        check(f"{language}: run() is the first of runs()",
+              CL.run(4, "runs/draw", seed_value=3, language=language)
+              == got[0])
+    cited = CL.run(3, "runs/cite", seed_value=3)
+    raw = rows_of(cited["file"])[cited["row"] - 1]
+    check("a run's first line can be cited by its file and row",
+          CL.cite("song/" + cited["file"], cited["row"], hashlib.sha256(
+              raw.encode("utf-8")).hexdigest()[:10]) == cited["lines"][0])
+    # THE FILTER IS ASKED ABOUT THE WHOLE RUN.
+    seen = []
+
+    def long_lines(run_lines):
+        seen.append(len(run_lines))
+        return all(len(l.split()) >= 5 for l in run_lines)
+    got = CL.runs(3, 3, "runs/where", where=long_lines, seed_value=3)
+    check("where is asked about a whole run, a list of its lines",
+          set(seen) == {3} and all(len(l.split()) >= 5 for r in got
+                                   for l in r["lines"]), str(set(seen)))
+    said = _refused(lambda: CL.runs(1, 4, "runs/none", seed_value=3,
+                                    where=lambda ls: False), CL.PoolTooSmall)
+    check("a filter no run passes is refused, and the refusal says how many "
+          "files the runs span", said is not None and "span 0 of" in said,
+          str(said))
+    # THE FLOOR COUNTS THE FILES THAT CAN HOLD A RUN. A language with few
+    # files has its file count for a floor; a file too short for a run of
+    # eight lines must not get a call with no filter refused. (It did, in
+    # this change's first version: ten of eleven Finnish files hold such a
+    # run and the floor was eleven.)
+    short, none = [], []
+    for language in (l for l in CL.languages() if l != "eng"):
+        for n in (2, 4, 8, 12):
+            names = sorted(CL.pool(language=language))
+            holding = sum(1 for name in names if CL._runs_of(name, n, False))
+            if not holding:
+                # No file holds a run that long on rows running: the
+                # refusal says that, and names the way out, where it once
+                # told a caller who gave no filter to widen the filter.
+                said = _refused(lambda: CL.runs(
+                    1, n, "runs/none-held", seed_value=3,
+                    language=language), CL.PoolTooSmall)
+                none.append((language, n))
+                if not (said and "no file holds a run" in said
+                        and "across_stanzas" in said
+                        and "filter" not in said):
+                    check(f"{language}: with no file holding a run of {n} "
+                          f"lines, the refusal says so", False, str(said))
+                continue
+            if holding < len(names):
+                short.append((language, n, holding, len(names)))
+            got = _refused(lambda: CL.runs(1, n, "runs/floor", seed_value=3,
+                                           language=language), Exception)
+            if got is not None:
+                check(f"{language}: a run of {n} lines is drawn with no "
+                      f"filter ({holding} of {len(names)} files hold one)",
+                      False, str(got))
+    check("a run with no filter is drawn in every language and length some "
+          "file holds, and some language has a file too short for a length "
+          "that others hold", bool(short), str(short[:4]))
+    check("some language holds no run of some length on rows running, and "
+          "its refusal says that and not 'widen the filter'", bool(none),
+          str(none[:4]))
+    language, n, holding, _ = short[0]
+    keep = sorted(n_ for n_ in sorted(CL.pool(language=language))
+                  if CL._runs_of(n_, n, False))[0]
+    kept_lines = set(CL.pool(language=language)[keep])
+    said = _refused(lambda: CL.runs(
+        1, n, "runs/floor-narrow", seed_value=3, language=language,
+        where=lambda ls: ls[0] in kept_lines),
+        CL.PoolTooSmall) if holding > 1 else "one file"
+    check(f"{language}: a filter that keeps the runs of fewer files than "
+          f"the {holding} that hold a run of {n} is still refused",
+          said is not None, str(said))
+    # NO TWO RUNS OF ONE CALL SHARE A LINE.
+    small = next(l for l in CL.languages()
+                 if len(CL.pool(language=l)) == 1)
+    name = sorted(CL.pool(language=small))[0]
+    # Runs of two, a hundred of them from one file: its runs of two
+    # overlap one another (three to a four-line stanza), so a draw that
+    # did not pass over an overlapping run would share rows at once.
+    overlapping = sum(1 for a, b in zip(CL._runs_of(name, 2, False),
+                                        CL._runs_of(name, 2, False)[1:])
+                      if b[0] <= a[3])
+    several = CL.runs(100, 2, "runs/apart", seed_value=3, language=small)
+    spans = sorted((r["row"], r["row"] + 1) for r in several)
+    check(f"{small}: a hundred runs of two from its one file share no row, "
+          f"though {overlapping} neighbouring runs of the file overlap",
+          len(several) == 100 and overlapping > 50
+          and all(a[1] < b[0] for a, b in zip(spans, spans[1:])),
+          str(spans[:4]))
+    for language in (l for l in CL.languages() if l != "eng"):
+        for seed in (1, 2, 3):
+            try:
+                drawn = CL.runs(14, 4, "runs/apart-all", seed_value=seed,
+                                language=language)
+            except CL.PoolTooSmall:
+                continue
+            by_file = {}
+            for r in drawn:
+                by_file.setdefault(r["file"], []).append(r["row"])
+            if any(abs(a - b) < 4 for rows in by_file.values()
+                   for i, a in enumerate(rows) for b in rows[i + 1:]):
+                check(f"{language}, seed {seed}: fourteen runs of four "
+                      f"share no row", False, str(by_file))
+    lines = len(CL.pool(language=small)[name])
+    said = _refused(lambda: CL.runs(lines // 4 + 1, 4, "runs/apart",
+                                    seed_value=3, language=small),
+                    CL.PoolTooSmall)
+    check(f"{small}: more runs of four than its {lines} lines can hold "
+          f"apart are refused, never made up with a line drawn twice",
+          said is not None and "share no line" in said, str(said))
+    for seed in range(6):
+        many = CL.runs(40, 4, "runs/apart-eng", seed_value=seed)
+        by_file = {}
+        for r in many:
+            by_file.setdefault(r["file"], []).append(r["row"])
+        if any(abs(a - b) < 4 for rows in by_file.values()
+               for i, a in enumerate(rows) for b in rows[i + 1:]):
+            check(f"seed {seed}: forty English runs share no row", False,
+                  str(by_file))
+    across = CL.runs(3, 4, "runs/across", seed_value=3, across_stanzas=True)
+    check("with across_stanzas a run may span more rows than it has lines, "
+          "and still names its first row",
+          all(rows_of(r["file"])[r["row"] - 1].strip() == r["lines"][0]
+              for r in across))
+
+
+def test_keyed_pairs_use_the_callers_key_and_refuse_a_key_that_says_nothing():
+    """draw_keyed_pairs pairs lines by the caller's own key, and refuses a key that pairs everything or nothing."""
+    from quality import corpus_lines as CL
+    other = next(l for l in CL.languages()
+                 if l != "eng" and len(CL.pool(language=l)) >= 5)
+
+    def ending(line):
+        # The caller's reading: the last two letters of the line's last
+        # run of letters. A stand-in for a test's own key; not a rhyme.
+        letters = [c for c in line.lower() if c.isalpha()]
+        return "".join(letters[-2:]) if len(letters) >= 2 else None
+
+    for language in (other, "eng"):
+        pool = CL.pool(language=language)
+        files_of = {}
+        for name, ls in pool.items():
+            for l in ls:
+                files_of.setdefault(l, set()).add(name)
+        pairs = CL.draw_keyed_pairs(8, "keyed/draw", ending, seed_value=5,
+                                    language=language)
+        check(f"{language}: each pair is two different lines the key reads "
+              f"alike, held by two different files",
+              len(pairs) == 8 and all(
+                  a != b and ending(a) == ending(b) is not None
+                  and len(files_of[a] | files_of[b]) >= 2 for a, b in pairs),
+              str([(ending(a), ending(b)) for a, b in pairs]))
+        check(f"{language}: the same seed and tag draw the same pairs",
+              pairs == CL.draw_keyed_pairs(8, "keyed/draw", ending,
+                                           seed_value=5, language=language))
+    for why, key, words in (
+            ("gives every line the same key", lambda l: 1, "same key"),
+            ("gives every line a key of its own", lambda l: l, "of its own"),
+            ("gives no line a key", lambda l: None, "no line")):
+        said = _refused(lambda: CL.draw_keyed_pairs(
+            1, "keyed/refuse", key, seed_value=5, language=other), ValueError)
+        check(f"a key that {why} is refused, and the refusal says so",
+              said is not None and words in said, str(said))
+    first = sorted(CL.pool(language=other))[0]
+    only = set(CL.pool(language=other)[first])
+    said = _refused(lambda: CL.draw_keyed_pairs(
+        1, "keyed/narrow", ending, where=lambda l: l in only, seed_value=5,
+        language=other), CL.PoolTooSmall)
+    check("a pool of one file has no pair from two files and is refused "
+          "as a pool too small",
+          said is not None and "span 0 of" in said, str(said))
+    said = _refused(lambda: CL.draw_keyed_pairs(
+        1, "keyed/narrow", ending, where=lambda l: l in only, seed_value=5,
+        min_files=0, language=other), CL.PoolTooSmall)
+    check("and is refused the same way when the floor is given as 0 (it "
+          "crashed on an empty list in this change's first version)",
+          said is not None, str(said))
+
+
+def test_the_draw_recorder_sees_every_draw_and_every_refusal():
+    """quality/draw_record.py records each kind of draw and each refusal, names the tool it wrapped, and its compare never calls nothing "the same"."""
+    # The recorder is how a change to the drawing tool is shown to move no
+    # line. It is only worth that if it sees every draw. A stand-in test
+    # file makes one call of each kind (it holds names and no line), the
+    # recorder runs it in its own process, and the record is read here.
+    import hashlib
+    import json
+    import re
+    import subprocess
+    import tempfile
+    from quality import corpus_lines as CL
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "draw_record.py")
+    other = next(l for l in CL.languages() if l != "eng")
+    stand_in = (
+        "from quality import corpus_lines as CL\n"
+        "if __name__ == '__main__':\n"
+        "    CL.lines(2, 'stand-in/lines')\n"
+        f"    CL.draw(1, 'stand-in/other', language={other!r})\n"
+        f"    CL.lines(1, 'stand-in/other-lines', language={other!r})\n"
+        "    CL.runs(1, 2, 'stand-in/runs')\n"
+        "    CL.run(2, 'stand-in/run')\n"
+        "    CL.draw_keyed_pairs(1, 'stand-in/keyed', lambda l:\n"
+        "                        l[-2:].lower() if len(l) > 3 else None)\n"
+        "    CL.draw_pairs(1, 'stand-in/pairs')\n"
+        "    word = CL.draw_words(1, 'stand-in/words')[0]['word']\n"
+        "    CL.draw_word_pairs(1, 'stand-in/word-pairs')\n"
+        "    CL.nonword('stand-in/nonword')\n"
+        "    CL.lines(1, 'stand-in/built/' + word)\n"
+        "    try:\n"
+        "        CL.draw(1, 'stand-in/refused', where=lambda l: False)\n"
+        "    except CL.PoolTooSmall:\n"
+        "        pass\n")
+    want = ["draw", "draw", "draw", "runs", "runs", "draw_keyed_pairs",
+            "draw_pairs", "draw_words", "draw_word_pairs", "nonword", "draw",
+            "draw"]
+
+    def run(*args):
+        return subprocess.run([sys.executable, tool, *args], text=True,
+                              capture_output=True)
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "stand_in.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(stand_in)
+        done = run("--seeds=1-2", path)
+        try:
+            record = json.loads(done.stdout)
+        except ValueError:
+            check("the recorder prints one record for the stand-in file",
+                  False, (done.stdout + done.stderr)[-400:])
+            return
+        calls = record["calls"]
+        check("the recorder sees every kind of draw, the new ones and a "
+              "draw of another language through lines() among them",
+              [c["fn"] for c in calls] == want and record["ended"]
+              == "ran to its end", str([c["fn"] for c in calls]))
+        check("a refused draw is recorded, with the class of its refusal, "
+              "at the run's seed and at each other seed",
+              calls[-1]["drawn"].startswith("raises PoolTooSmall ")
+              and all(v.startswith("raises PoolTooSmall ")
+                      for v in calls[-1]["at_seeds"].values())
+              and sorted(calls[-1]["at_seeds"]) == ["1", "2"],
+              str(calls[-1]))
+        check("a draw that is made is recorded as a hash, never as text",
+              all(re.fullmatch(r"[0-9a-f]{16}", c["drawn"])
+                  for c in calls[:-1]), str([c["drawn"] for c in calls]))
+        built = calls[-2]["args"]["tag"]
+        check("a part of a tag built from a drawn word is written as a "
+              "hash; the parts the file writes out are kept",
+              re.fullmatch(r"stand-in/built/<[0-9a-f]{8}>", built)
+              is not None and calls[0]["args"]["tag"] == "stand-in/lines",
+              built)
+        with open(os.path.join(os.path.dirname(tool), "corpus_lines.py"),
+                  "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        check("the record names the corpus_lines.py it wrapped",
+              record.get("tool_sha256") == sha, str(record.get("tool_sha256")))
+
+        def saved(name, value):
+            out = os.path.join(directory, name)
+            with open(out, "w", encoding="utf-8") as f:
+                json.dump(value, f)
+            return out
+        whole = saved("whole.json", record)
+        same = run("--compare", whole, whole)
+        check("a record compared with itself is the same, and the compare "
+              "says both sides were made with one tool",
+              same.returncode == 0 and "ON BOTH SIDES" in same.stdout
+              and "12 compared" in same.stdout, same.stdout[-300:])
+        other_tool = saved("other_tool.json",
+                           dict(record, tool_sha256="0" * 64))
+        told = run("--compare", whole, other_tool)
+        check("with two tools, the compare prints both",
+              told.returncode == 0 and sha[:12] in told.stdout
+              and "000000000000" in told.stdout, told.stdout[-300:])
+        fewer = saved("fewer.json", dict(record, calls=calls[:3] + calls[4:]))
+        lost = run("--compare", whole, fewer)
+        check("a draw that is no longer made is a difference, named with "
+              "its function and tag",
+              lost.returncode == 1 and "made before only" in lost.stdout
+              and "runs" in lost.stdout, lost.stdout[-300:])
+        moved = saved("moved.json", dict(record, calls=[
+            dict(c, drawn="f" * 16) if n == 6 else c
+            for n, c in enumerate(calls)]))
+        differs = run("--compare", whole, moved)
+        check("a draw whose hash differs is a difference at the run's seed",
+              differs.returncode == 1 and "differs at the run's seed"
+              in differs.stdout, differs.stdout[-300:])
+        refused = saved("refused.json", dict(record, calls=calls[:-1] + [
+            dict(calls[-1], drawn="raises ValueError " + "0" * 16)]))
+        changed = run("--compare", whole, refused)
+        check("a refusal that changes its class is a difference",
+              changed.returncode == 1, changed.stdout[-300:])
+        seeds = saved("seeds.json", dict(record, seeds=[1, 2, 3]))
+        uneven = run("--compare", whole, seeds)
+        check("records made at different seeds are refused as a difference",
+              uneven.returncode == 1 and "different seeds" in uneven.stdout,
+              uneven.stdout[-300:])
+        nothing = saved("nothing.json", dict(record, calls=[]))
+        empty = run("--compare", nothing, nothing)
+        check("two records with no draw are NOTHING COMPARED, never 'the "
+              "same'", empty.returncode == 2 and "NOTHING WAS COMPARED"
+              in empty.stdout and "is the same" not in empty.stdout,
+              empty.stdout[-300:])
+        for side in ("before", "after"):
+            os.mkdir(os.path.join(directory, side))
+            for name, value in (("a.json", record),
+                                ("b.json", dict(record, calls=[]))):
+                saved(os.path.join(side, name), value)
+        both = run("--compare", os.path.join(directory, "before"),
+                   os.path.join(directory, "after"))
+        check("a directory compare counts a record with no draw apart "
+              "from the ones that are the same",
+              both.returncode == 0 and "1 the same, 0 differ, 1 hold no "
+              "draw" in both.stdout and "NOTHING COMPARED" in both.stdout,
+              both.stdout[-300:])
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
