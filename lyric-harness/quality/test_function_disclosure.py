@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from quality import corpus_lines as CL
+from quality import catalog_draw as CD
 from quality import grid as G
 from quality import plan as P
 from quality.function_disclosure import (
@@ -131,7 +132,11 @@ class WriterDisclosureTests(unittest.TestCase):
         plan = P.make_plan(11, functions=raw, lines=24)
         self.assertEqual(raw, self.raw)
         self.assertEqual(plan['request']['functions'], self.raw)
-        self.assertEqual([s['function'] for s in plan['sections']], ['verse'])
+        # The drawn catalog shape's sections (2026-12-07: a plan with no
+        # shape named draws one by its seed) are all from the roster, and
+        # the unused list is exactly the roster's rows it did not draw.
+        drawn = [s['function'] for s in plan['sections']]
+        self.assertEqual(set(drawn), {'verse'})
         self.assertEqual(plan['functions_unused'], ['interlude', 'reprise'])
         brief = plan['writer_brief']
         self.assertEqual(brief.count(self.block), 1)
@@ -149,8 +154,8 @@ class WriterDisclosureTests(unittest.TestCase):
         raw = ['verse', 'chorus', 'bridge']
         plan = P.make_plan(12, functions=raw, lines=24)
         self.assertEqual(plan['request']['functions'], raw)
-        self.assertEqual([s['function'] for s in plan['sections']],
-                         ['verse', 'verse', 'verse'])
+        drawn = [s['function'] for s in plan['sections']]
+        self.assertEqual(set(drawn), {'verse'})
         self.assertEqual(plan['functions_unused'], ['bridge', 'chorus'])
         block = ('The request allowed these functions (as written → resolved name):\n'
                  '  "verse" → "verse"\n'
@@ -163,7 +168,8 @@ class WriterDisclosureTests(unittest.TestCase):
     def test_all_allowed_functions_drawn_has_no_undrawn_line(self):
         plan = P.make_plan(11, functions=['verse'], lines=24)
         self.assertEqual(plan['functions_unused'], [])
-        self.assertEqual([s['function'] for s in plan['sections']], ['verse'] * 4)
+        drawn = [s['function'] for s in plan['sections']]
+        self.assertTrue(drawn and set(drawn) == {'verse'}, drawn)
         block = ('The request allowed these functions (as written → resolved name):\n'
                  '  "verse" → "verse"\n'
                  'The sections above are the song; do not add or remove sections based on this list.\n')
@@ -235,14 +241,23 @@ print(json.dumps([plan.make_plan(**case) for case in cases]))
         cases = [{'seed': seed, 'lines': 24, 'functions': functions}
                  for seed in (7, 11, 31)
                  for functions in (None, [], self.raw,
-                                   [' Pre-Chorus ', 'chorus', ' Pre-Chorus '])]
+                                   [' Verse ', ' Pre-Chorus ', 'chorus', ' Pre-Chorus '])]
+        # 2026-12-07: no shape named means a catalog shape drawn by the
+        # seed, and every catalog shape that has a pre-chorus or a chorus
+        # also has a verse, so a roster of pre-chorus and chorus alone
+        # plans nothing. The roster keeps its spaced, hyphenated and
+        # repeated names and adds a verse.
         cases.extend([{'seed': 12, 'lines': 24,
                        'functions': ['verse', 'chorus', 'bridge']},
                       {'seed': 11, 'lines': 24, 'functions': ['verse']}])
         # A verse beside the bridge since 2026-11-15: a bridge needs a
         # section before it, so a roster of bridges alone plans nothing.
-        cases.append({'seed': 11, 'lines': 24, 'functions': ['verse', 'bridge'],
-                      'wants': ['sections.bridge=4']})
+        # 2026-12-07: a stated bridge count is drawn from the catalog
+        # shapes that have a bridge, and each of those has one bridge and
+        # a chorus, so the count is one and the roster names the chorus.
+        cases.append({'seed': 11, 'lines': 24,
+                      'functions': ['verse', 'chorus', 'bridge'],
+                      'wants': ['sections.bridge=1']})
         env = dict(os.environ, PYTHONHASHSEED=str(hashseed),
                    DISCLOSURE_CASES=json.dumps(cases))
         env.pop('DISCLOSURE_OLD_SOURCE', None)
@@ -319,15 +334,27 @@ class PlanReceiptTests(unittest.TestCase):
     receipt), and the type receipt says what a rejection does."""
 
     def test_the_length_receipt_names_its_source(self):
-        for form in ('open', 'verse-chorus'):
-            with self.subTest(form=form):
-                drawn = P.make_plan(5, form=form)
-                self.assertEqual(drawn['choices']['total_lines'], {
-                    'value': drawn['total_lines'],
-                    'chosen_from': f'equal odds over the {len(P.fillable_line_counts(form))} '
-                                   'line totals this request allows'})
-                self.assertEqual(P.make_plan(5, form=form, lines=24)['choices']['total_lines'],
-                                 {'value': 24, 'chosen_from': 'declared'})
+        # 2026-12-07, the owner: "Yes if one is not named pick with a
+        # seed". ~~Each built-in shape ("open", "verse-chorus") at seed 5.~~
+        # A plan that names no shape plans the catalog shape its seed draws,
+        # so its length comes from that shape, and its receipt says so: it
+        # is the receipt planning that same shape by name at the same seed
+        # writes, and it names the catalog form, not the request.
+        seed = CL.seed()
+        drawn = P.make_plan(seed)
+        shape = drawn['choices']['drawn_shape']
+        contract = CD.order(seed)[len(shape['refused'])]
+        self.assertEqual((contract['id'], contract.get('variant', 0)),
+                         (shape['id'], shape['variant']))
+        receipt = drawn['choices']['total_lines']
+        self.assertEqual(receipt['value'], drawn['total_lines'])
+        self.assertRegex(receipt['chosen_from'],
+                         r'^(the only line total|equal odds over the \d+ line totals) '
+                         r'the catalog form can fill')
+        self.assertEqual(P.make_plan(seed, song_form=contract)['choices']['total_lines'], receipt)
+        stated = P.make_plan(seed, lines=drawn['total_lines'])
+        self.assertEqual(stated['choices']['total_lines'],
+                         {'value': drawn['total_lines'], 'chosen_from': 'declared'})
         section = lambda role, lines=None: {'unit': 'section', 'role': role, 'lines': lines}
         catalog = lambda *parts: {'version': 1, 'id': 'probe', 'scope': 'rule', 'variant': 0,
                                   'counts': {}, 'rhymeGroups': [], 'returnGroups': [],
@@ -349,27 +376,47 @@ class PlanReceiptTests(unittest.TestCase):
     def test_the_split_phrase_and_order_receipts_say_what_was_drawn(self):
         # #902: the per-kind receipt printed the envelope [1, 463]; the
         # wordless sections' phrase draw and the order's redraw were unsaid.
-        seen = set()
-        for seed in range(12):
+        # 2026-12-07, the owner: "Yes if one is not named pick with a
+        # seed". ~~The receipts of the built-in shape's free draw at seeds
+        # 0 to 11.~~ A plan that names no shape plans the catalog shape its
+        # seed draws, so its order and its section lengths are that shape's,
+        # and its receipts say so.
+        catalog_lengths = ("the catalog form's section lengths; "
+                           "any it leaves open are split with equal odds")
+        base = CL.seed()
+        for seed in range(base, base + 12):
             built = P.make_plan(seed)
-            sung = [f for f in dict.fromkeys(s['function'] for s in built['sections'])
-                    if f not in P.WORDLESS_FUNCTIONS]
+            self.assertEqual(built['choices']['pattern'], {
+                'functions': [s['function'] for s in built['sections']],
+                'chosen_from': 'declared catalog section sequence'})
             for row in built['choices']['schemes'].values():
-                self.assertTrue(row['lines_chosen_from'].startswith(
-                    f"equal odds over every split of the {built['total_lines']} lines "
-                    f"among the {len(sung)} sung kinds, at least 1 line each"))
-            self.assertIn('an order the placement rules refuse is drawn again',
-                          built['choices']['pattern']['chosen_from'])
-            longest = max(r['lines'] for r in built['choices']['schemes'].values())
+                self.assertEqual(row['lines_chosen_from'], catalog_lengths)
+        # A wordless section's phrases come from the shape's own bars when
+        # it states them, else from equal odds between one phrase and the
+        # longest sung section, and its bars are its phrases' bars.
+        # A drawn shape this seed cannot plan is no premise: it is passed
+        # over, and at least three must plan.
+        seen, planned = set(), 0
+        wordless = lambda c: any(r in P.WORDLESS_FUNCTIONS for r in CD.roles(c))
+        for contract in CD.draw(8, 'wordless-phrase-receipt', where=wordless):
+            try:
+                built = P.make_plan(base, song_form=contract)
+            except P.PlanRefused:
+                continue
+            planned += 1
+            longest = max(r['lines'] for f, r in built['choices']['schemes'].items()
+                          if f not in P.WORDLESS_FUNCTIONS)
             for fn, row in built['choices'].get('wordless_phrases', {}).items():
-                seen.add(fn)
-                self.assertEqual(row['chosen_from'], [1, longest])
-                self.assertLessEqual(1, row['value'])
-                self.assertLessEqual(row['value'], longest)
+                seen.add(row['chosen_from'] if isinstance(row['chosen_from'], str) else 'range')
+                if row['chosen_from'] != "the catalog section's bars":
+                    self.assertEqual(row['chosen_from'], [1, longest])
+                    self.assertLessEqual(1, row['value'])
+                    self.assertLessEqual(row['value'], longest)
                 for section in built['sections']:
                     if section['function'] == fn:
                         self.assertEqual(section['bars'],
                                          row['value'] * built['choices']['bars_per_line'])
+        self.assertGreaterEqual(planned, 3)
         self.assertTrue(seen)
         section = lambda role, lines=None: {'unit': 'section', 'role': role, 'lines': lines}
         catalog = {'version': 1, 'id': 'probe', 'scope': 'rule', 'variant': 0, 'counts': {},

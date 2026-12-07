@@ -296,27 +296,41 @@ class LengthDraws(unittest.TestCase):
 
 
 class FormDefaults(unittest.TestCase):
-    """Each surface's documented default, asserted per entrypoint."""
+    """Each surface with no shape named, asserted per entrypoint.
 
-    def test_make_plan_defaults_to_open(self):
-        self.assertEqual(P.DEFAULT_FORM, "open")
-        self.assertEqual(P.make_plan(1)["request"]["form"], "open")
+    REWRITTEN 2026-12-07 (owner's ruling, "Yes if one is not named pick with
+    a seed"): ~~each surface's default was the built-in `open`~~. A plan that
+    names no shape draws a catalog shape by its own seed, the same one on
+    every surface and every call."""
 
-    def test_connector_source_sends_open(self):
-        # SOURCE-ONLY, and labelled so. What the connector EXECUTES is pinned
-        # in JavaScript, not here: `mcp/test.mjs` (the `planArgs` check, at
-        # about lines 1211-1217) runs `planArgs({seed: 7})` and gets
-        # `--form=open`, and gets `--form=verse-chorus` when one is named.
-        # This file only reads the constant those argv builders use, and the
-        # sweep handler's own line: `lyric_sweep` builds its argv inline
-        # rather than through `planArgs`, and no executed test covers its
-        # omitted-form path, so that path stays a source-only check.
+    def _drawn(self, seed):
+        from quality import catalog_draw as CD
+        plan = P.make_plan(seed)
+        drawn = plan["choices"]["drawn_shape"]
+        return plan, drawn, CD
+
+    def test_make_plan_draws_a_catalog_shape_by_the_seed(self):
+        for seed in (1, 2, 3):
+            plan, drawn, CD = self._drawn(seed)
+            first = CD.order(seed)[len(drawn["refused"])]
+            self.assertEqual((drawn["id"], drawn["variant"]),
+                             (first["id"], first.get("variant", 0)), seed)
+            self.assertEqual(plan["request"]["song_form"]["id"], drawn["id"])
+            self.assertEqual(P.make_plan(seed), plan, seed)
+
+    def test_connector_source_sends_no_default_form(self):
+        # SOURCE-ONLY, and labelled so. The argv builders send `--form` only
+        # when the caller names one; ~~`--form=${a.form || DEFAULT_FORM}`~~
+        # sent the built-in `open` for every call that named none.
         mcp = os.path.join(ROOT, "..", "mcp")
-        with open(os.path.join(mcp, "lyric_workflow.js"), encoding="utf-8") as fh:
-            self.assertRegex(fh.read(), r"export const DEFAULT_FORM = 'open';")
         with open(os.path.join(mcp, "lyric_tools.js"), encoding="utf-8") as fh:
             tools = fh.read()
-        self.assertIn("args.push(`--form=${a.form || DEFAULT_FORM}`);", tools)
+        code = "\n".join(line for line in tools.splitlines()
+                         if not line.lstrip().startswith("//"))
+        self.assertNotIn("a.form || DEFAULT_FORM", code)
+        self.assertEqual(
+            tools.count("if (a.catalog_form === undefined && a.form) "
+                        "args.push(`--form=${a.form}`);"), 2)
 
     def _cli(self, *args):
         r = subprocess.run([sys.executable, "-B",
@@ -325,32 +339,28 @@ class FormDefaults(unittest.TestCase):
                            timeout=600)
         return r.stdout + r.stderr
 
-    def test_raw_cli_plan_defaults_to_open(self):
+    def test_raw_cli_plan_draws_the_same_shape(self):
+        _plan, drawn, _CD = self._drawn(1)
         out = self._cli("plan", "--seed=1")
-        self.assertRegex(out, rf"PLAN: form={P.DEFAULT_FORM} seed=1 ")
-        self.assertRegex(self._cli("plan", "--seed=1", "--form=verse-chorus"),
-                         r"PLAN: form=verse-chorus seed=1 ")
+        self.assertIn(f"PLAN: form={drawn['id']} (variant {drawn['variant']}, "
+                      f"drawn by the seed) seed=1 ", out)
 
-    def test_raw_cli_finish_defaults_to_open(self):
+    def test_raw_cli_finish_rederives_the_drawn_plan(self):
         # `finish` re-derives the plan from --seed; on a draft of the wrong
-        # length it refuses and names the plan's total, which is the open
-        # plan's, not the verse-chorus plan's.
-        vc = P.make_plan(1, form="verse-chorus")["total_lines"]
-        op = P.make_plan(1, form="open")["total_lines"]
-        self.assertNotEqual(vc, op)
-        # Two sung lines drawn by seed (the owner's rule): a draft whose
-        # length is wrong for the open plan. Its length is 2, so the open
-        # plan's total must not be 2 for the draft to be "short"; that is
-        # asserted, not assumed.
-        short = CL.lines(2, "test_bias_census/finish_short_draft",
+        # length it refuses and names the plan's total, the drawn shape's.
+        plan, _drawn, _CD = self._drawn(1)
+        total = plan["total_lines"]
+        # Sung lines drawn by seed (the owner's rule), one fewer or one more
+        # than the plan's total, so the draft is the wrong length.
+        n = total - 1 if total > 1 else total + 1
+        short = CL.lines(n, "test_bias_census/finish_short_draft",
                          CL.filter_from(words="3-8", letters=True))
-        self.assertNotEqual(op, len(short), f"seed={CL.seed()}")
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "short.txt")
             with open(draft, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(short) + "\n")
             out = self._cli("finish", draft, "--seed=1")
-        self.assertIn(f"the plan declares {op} line(s)", out,
+        self.assertIn(f"the plan declares {total} line(s)", out,
                       f"draw seed={CL.seed()}")
 
 
