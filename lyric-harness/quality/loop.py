@@ -162,10 +162,10 @@ result from a layer that was asked and came back clean.
   apart furthest. It is called on every run, but its LENGTH-SENSITIVE half
   is gated by doctrine 15: outside a calibrated profile's measured range
   every one of its findings is downgraded to a note, and inside one the two
-  that can still be flags — `LEXICAL_MONOTONY`, `FUNCTION_WORD_HEAVY` — are
-  whole-draft and invisible below. Measured on this suite's own fixture:
-  4 lines is 37 tokens and lands in the `section` profile exactly, so
-  `LEXICAL_MONOTONY` IS a flag there; ~~8 and 10 lines (74 and 93 tokens)
+  that could still be flags — `LEXICAL_MONOTONY`, `FUNCTION_WORD_HEAVY`, gone
+  since 2026-11-22 and 2026-12-07 — were whole-draft and invisible below.
+  ~~4 lines is 37 tokens and lands in the `section` profile exactly~~ (that
+  profile went 2026-12-07; 4 lines grade on `lyric`); ~~8 and 10 lines (74 and 93 tokens)
   fall between two profiles and every floor finding becomes a note~~ —
   REPINNED 2026-09-05 (`MISSING.md` M-239): 74 and 93 tokens land in the
   `lyric` profile EXACTLY (it covers 4-3,245 tokens, thresholds curves in
@@ -246,7 +246,7 @@ DOES NOT MEAN. `brief()` is built out of `inspect()`'s `per_line` half only,
 so a WHOLE-DRAFT finding — one with no single line to hand back — is
 structurally invisible to `flagged` below, flag or not. Three codes are
 whole-draft AND a flag: `LEXICAL_MONOTONY` and `FUNCTION_WORD_HEAVY` (the
-floor, and only where the draft's token count is inside a calibrated
+floor's, removed 2026-11-22 and 2026-12-07; while they stood, only where the draft's token count is inside a calibrated
 profile's MEASURED range — outside it they are downgraded to notes, so the
 loop's blindness to them is invisible at most lengths too), and
 `HOOK_ABSENT` (song-function, so only once a blueprint is declared). Every
@@ -266,7 +266,7 @@ FIXED 2026-08-14. The paragraph above is written from the STOP CONDITION's
 side. From the WRITER's side the same asymmetry is worse, because
 `verify()`'s half of it is not blindness but ENFORCEMENT: its diff covers
 `whole` as well as `per_line`, so a revision that introduces
-`LEXICAL_MONOTONY`, `FUNCTION_WORD_HEAVY` or `HOOK_ABSENT` — or any of the
+`HOOK_ABSENT` (and, until removed, the floor's two) — or any of the
 codes `_function_findings`/`_meter_findings` file with empty `locations` —
 is REJECTED for it, and until now nothing ever told the proposer those
 codes existed. `propose(brief, lines, attempt, reasons=None, whole=())` and
@@ -2961,7 +2961,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
 
         # THE OTHER HALF OF `inspect()`, READ OFF ITS OWN KEY. `brief()` above
         # calls `inspect()` and keeps only `per_line`; the `whole` half —
-        # `LEXICAL_MONOTONY`, `FUNCTION_WORD_HEAVY`, `HOOK_ABSENT` and every
+        # `HOOK_ABSENT` (the floor's two whole-draft flags are gone) and every
         # finding `_function_findings`/`_meter_findings` file with empty
         # `locations` — is what `verify()` will grade every proposal below
         # against, and it was never shown to whoever writes them. It is READ
