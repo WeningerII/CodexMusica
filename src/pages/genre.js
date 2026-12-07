@@ -13,7 +13,7 @@
    shell's sidebar. Everything shown is read from the catalog: names, counts,
    the 13 sound characteristics, rosters, cross-references, exemplars. */
 'use strict';
-/* global uiPhoto */
+/* global uiPhoto, uiSidebar */
 
 // Page-private state. UI.genre (the open genre) and UI.genreNode (the branch)
 // are the shell-visible part; everything else lives here.
@@ -24,6 +24,7 @@ const G = {
   allAxes: false, // Find a sound shows all 13, not just the first three
   allRoots: false, // Browse shows all 25 roots, not just the first ten
   browseOpen: false, // below 900px the Browse column is a disclosure
+  side: null, // uiSidebar: the Browse column, shown or hidden
   instDest: {}, // genre id -> destination for single instruments from its roster
   listScroll: null, // list position before a pinned detail opened
   origin: null, // the list row a chain of details was opened from
@@ -970,6 +971,7 @@ function renderGenreDiscovery() {
   actions.querySelector('.gp-browse-toggle')?.remove();
   actions.prepend($ui('genre-browse').querySelector('.gp-browse-toggle'));
   $ui('genre-body').classList.toggle('gp-browse-open', G.browseOpen);
+  G.side.apply();
   gpRenderMain();
   gpRestoreFocus(focus);
 }
@@ -1256,7 +1258,8 @@ uiRegisterPage({
   id: 'genre',
   recipe: 'sidebar-right',
   mount(surface) {
-    surface.innerHTML = `<div class="gp-head"><div class="gp-title"><h1>Genres &amp; traditions</h1><span id="genre-total" class="gp-total"></span></div><label class="ui-search cm-search gp-search">${icon('search', 20)}<input id="genre-search" type="search" placeholder="Search genres, traditions, or descriptions…" aria-label="Search genres" autocomplete="off"></label><div class="gp-head-actions">${uiButton('surprise', 'Surprise me', 'shuffle', 'class="cm-btn cm-btn-tonal" data-tooltip="Add a random genre\'s whole ensemble to Your recipe (Undo removes it)"')}${uiButton('ai', 'AI recipe', 'sparkles', 'class="cm-btn cm-btn-tonal"')}</div></div><div id="genre-body"><aside id="genre-browse" class="gp-browse" aria-label="Browse and find a sound"></aside><div id="genre-main" class="gp-main"><div id="genre-maintabs" class="gp-maintabs"></div><div id="genre-list"></div></div></div>`;
+    G.side = uiSidebar('genre-sidebar', 'genre-body', 'genre-side');
+    surface.innerHTML = `<div class="gp-head"><button type="button" class="cm-btn cm-btn-icon gp-side-toggle" data-ui="genre-side" aria-controls="genre-browse"></button><div class="gp-title"><h1>Genres &amp; traditions</h1><span id="genre-total" class="gp-total"></span></div><label class="ui-search cm-search gp-search">${icon('search', 20)}<input id="genre-search" type="search" placeholder="Search genres, traditions, or descriptions…" aria-label="Search genres" autocomplete="off"></label><div class="gp-head-actions">${uiButton('surprise', 'Surprise me', 'shuffle', 'class="cm-btn cm-btn-tonal" data-tooltip="Add a random genre\'s whole ensemble to Your recipe (Undo removes it)"')}${uiButton('ai', 'AI recipe', 'sparkles', 'class="cm-btn cm-btn-tonal"')}</div></div><div id="genre-body"><aside id="genre-browse" class="gp-browse" aria-label="Browse and find a sound"></aside><div id="genre-main" class="gp-main"><div id="genre-maintabs" class="gp-maintabs"></div><div id="genre-list"></div></div></div>`;
     $ui('genre-search').addEventListener('input', () => {
       Catalog.needProse();
       gpCloseTree();
@@ -1406,6 +1409,9 @@ uiRegisterPage({
     'genre-layout'(id) {
       G.view.set(id === 'list' ? 'list' : 'rows');
       gpRenderMain();
+    },
+    'genre-side'() {
+      G.side.flip();
     },
     'genre-browse-toggle'() {
       G.browseOpen = !G.browseOpen;

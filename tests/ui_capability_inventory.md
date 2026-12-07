@@ -2014,6 +2014,17 @@ notes: Shipped with this change; its ledger row follows in a prototype-only chan
 ```
 
 ```yaml
+name: genre-sidebar-toggle
+kind: widget
+selector: '#surface-genre .gp-head [data-ui="genre-side"]'
+surface: Genre — wide page: the sidebar control leading the head hides and shows the Browse column (Hide sidebar / Show sidebar, the sidebar glyph); the catalogue takes the width. Not shown on a narrow catalogue, where Filter opens Browse
+implementation: gpApplySide / genre-side action in src/pages/genre.js; uiPanelToggle in src/workbench.js
+status: pending
+precondition: empty
+notes: A codex-layout preference (genre-sidebar) that Reset layout clears. Shipped with this change; its ledger row in prototype/manifest.json lands in a prototype-only follow-up (check_prototype_isolation --base).
+```
+
+```yaml
 name: genre-browse-disclosure
 kind: widget
 selector: '#surface-genre .gp-head-actions [data-ui="genre-browse-toggle"]'

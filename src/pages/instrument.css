@@ -109,11 +109,11 @@
   transition: grid-template-columns var(--cm-motion-duration-medium4)
     var(--cm-motion-easing-emphasized-decelerate);
 }
-#instrument-body.ip-side-hidden {
+#instrument-body.ui-side-hidden {
   grid-template-columns: 0 minmax(0, 1fr);
 }
 /* :where keeps this below the folded panel's own rules, which show it. */
-:where(#instrument-body.ip-side-hidden) .ip-cats {
+:where(#instrument-body.ui-side-hidden) .ip-cats {
   visibility: hidden;
   padding-inline: 0;
   border-right: 0;

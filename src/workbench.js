@@ -325,7 +325,7 @@ function uiRecipeFoldKey() {
 function uiRecipeFold() {
   return uiRecipeCollapsed[uiRecipeFoldKey()];
 }
-/* exported uiPanelToggle, uiPanelToggleHtml */
+/* exported uiPanelToggleHtml, uiSidebar */
 // Every panel that can be hidden is hidden and shown by the same control
 // (Apple HIG, Sidebars: "Consider letting people hide the sidebar", with the
 // commands "Show Sidebar" and "Hide Sidebar"): an icon button with the
@@ -340,6 +340,25 @@ function uiPanelToggle(button, side, name, shown) {
   button.dataset.tooltip = label;
   const html = icon(`panel-${side}-${shown ? 'close' : 'open'}`, 18);
   if (button.innerHTML !== html) button.innerHTML = html;
+}
+// A page's left-hand column with the control leading its head: the column is
+// shown unless the person hid it (a codex-layout preference, cleared by Reset
+// layout); hidden, the host has .ui-side-hidden and the page's CSS gives the
+// width to the rest. apply() after a render, flip() on a press.
+function uiSidebar(key, host, ui) {
+  const pref = UILayout.remember(key, true, () => side.apply());
+  const side = {
+    apply() {
+      const shown = pref.get();
+      $ui(host)?.classList.toggle('ui-side-hidden', !shown);
+      uiPanelToggle(document.querySelector(`[data-ui="${ui}"]`), 'left', 'sidebar', shown);
+    },
+    flip() {
+      pref.set(!pref.get());
+      side.apply();
+    },
+  };
+  return side;
 }
 // The same control as markup, for a page that renders its head as a string.
 function uiPanelToggleHtml(attrs, side, name, shown) {
