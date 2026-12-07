@@ -163,12 +163,14 @@ export function linesOfDivision(node) {
   return node.children.flatMap((child) => (isCountedDescent(child) ? child.children : [child]));
 }
 
-// Browser-side mirror of the native writer's corpus-derived envelope, checked
-// against quality.plan in the catalog-wide tests.
+// Browser-side mirror of the native writer's envelope, checked against
+// quality.plan in the catalog-wide tests. maxSections is maxLines since
+// 2026-12-07: a sung section carries at least one line, and the 37 it was
+// (150 / a four-line stanza read off one writer's poems) is gone.
 export const CREATION_LIMITS = Object.freeze({
   minLines: 2,
   maxLines: 150,
-  maxSections: 37,
+  maxSections: 150,
 });
 
 /**

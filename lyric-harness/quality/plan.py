@@ -195,9 +195,8 @@ PLANNED_LINE_CHARS = 200
 from quality import narrative as _NV
 
 __all__ = ["PLAN_FORMS", "ENVELOPE", "EXACT_ENUM_MAX",
-           "tokens_per_line_band", "word_place_lines", "longest_line_words",
-           "gradeable_line_counts",
-           "line_count_gaps", "song_line_counts", "stanza_line_floor",
+           "word_place_lines", "longest_line_words",
+           "line_count_gaps", "song_line_counts",
            "GENERATOR_ROSTER", "ZERO_LINE_FUNCTIONS", "PlanRefused",
            "SeedRefused", "JointRefused", "REDRAW_BOUND",
            "make_plan", "fill_plan", "writer_brief", "grading_command",
@@ -371,19 +370,21 @@ def form_min_sections(form):
 
 
 def fillable_line_counts(form=DEFAULT_FORM):
-    """-> `song_line_counts()` restricted to the totals whose stanza-sized
-    cell ceiling (`total // stanza_line_floor()`, the bound `make_plan`
-    hands the pattern draw) can hold `form_min_sections(form)` sections.
-    The gradeable set is the FLOOR's answer and this is the FORM's; the
-    draw is uniform over their intersection, so a total the pattern draw
-    would reject on every attempt is never drawn and the disclosed
-    envelope is a range the planner can actually fill."""
-    stanza = stanza_line_floor()
+    """-> `song_line_counts()` restricted to the totals that can hold
+    `form_min_sections(form)` sung sections and one rhyme group, so a total
+    the pattern draw would reject on every attempt is never drawn and the
+    disclosed envelope is a range the planner can actually fill.
+
+    NO STANZA SIZE (owner's ruling, 2026-12-07: "Remove the assumption").
+    ~~The bound was `total // stanza_line_floor()` sections, a four-line
+    stanza read off a profile measured on one writer's poems.~~ A sung
+    section carries at least one line, and every plan carries one group of
+    two lines inside one section (the `any(ks[f] >= 2)` acceptance in
+    `_make_plan_candidate`), so the form's sections need `need + 1` lines
+    when there are any, and a plan needs two lines in any case."""
     need = form_min_sections(form)
-    # Two lines at least: every plan carries one group, and a group is two
-    # lines (the `any(ks[f] >= 2)` acceptance in `_make_plan_candidate`).
     return frozenset(t for t in song_line_counts()
-                     if t >= 2 and max(1, t // stanza) >= need)
+                     if t >= max(2, need + 1))
 
 #: MEASURED, DECLARED, AND DELIBERATELY NOT ENFORCED (doctrine 16/22: an
 #: uncalibrated cut is a rate before it is a rule). Each row is a rate over
@@ -459,90 +460,16 @@ EXACT_ENUM_MAX = 10
 
 #: HOW MANY TOKENS A LINE CARRIES — DERIVED, not chosen (2026-08-23).
 #:
-#: Each of the floor's stanza profiles declares BOTH a measured token band and
-#: the line count of the items it was measured on (`Profile.n_lines`), so the
-#: two together fix a tokens-per-line band that nobody had to pick: the
-#: 4-line section profile says 29-37 tokens (7.25-9.25 per line) and the
-#: 14-line sonnet profile says 108-126 (7.71-9.00). They agree, which is the
-#: check that this is a property of English verse and not of one profile.
-#: `song` declares `n_lines=0` — a lyric sheet has no fixed line count — and
-#: contributes nothing here rather than a zero to divide by.
-def tokens_per_line_band():
-    """-> (lo, hi) tokens per line, read off the floor's own calibration."""
-    per = [(p.lo / p.n_lines, p.hi / p.n_lines)
-           for p in _FL.PROFILES if p.n_lines]
-    if not per:
-        raise PlanRefused(
-            "no floor profile declares a line count, so tokens-per-line "
-            "cannot be derived and the planner has no envelope to volunteer "
-            "inside. This is a REFUSAL and not a fallback: a line count "
-            "chosen without a derivation is the literal this function "
-            "replaced.")
-    return min(a for a, _ in per), max(b for _, b in per)
+def line_count_gaps(ok):
+    """-> [(lo, hi)] runs of line counts INSIDE a set's span that the set
+    leaves out. Disclosed, never silently skipped.
 
-
-@lru_cache(maxsize=None)
-def gradeable_line_counts():
-    """-> frozenset of line counts the FLOOR CAN GRADE WITH TEETH.
-
-    THE ENVELOPE IS WHAT THE ENFORCEMENT CAN ENFORCE. A draft whose token
-    count falls outside every profile's MEASURED range gets every
-    length-sensitive finding downgraded to a note or skipped entirely, so a
-    plan volunteering that length is a plan the graders cannot hold to
-    anything. ~~Measured across 1..699 tokens: 39.9% of lengths can produce a
-    flag, 29.8% are inside a tolerance band where every finding is downgraded,
-    and 30.3% reach no profile at all.~~
-
-    So the line envelope is the set of line counts whose expected token count
-    — at the derived tokens-per-line band — can land inside some profile's
-    measured range. ~~It is NOT CONTIGUOUS, and the gap is a real finding
-    rather than an inconvenience: it is a calibration request, and~~
-    `line_count_gaps()` names it so it is visible in every plan's own
-    disclosure instead of being discovered by a writer.
-
-    REPINNED 2026-09-05 (`MISSING.md` M-239). The measurement above was taken
-    under the two fixed-percentile band rows (`song` 200-400 tokens, `short`
-    50-150), which the `lyric` LENGTH-CURVE profile superseded on 2026-09-04:
-    they keep their place in `PROFILES` for their own drift checks and are
-    never applied. This function reads LIVE profiles only (the loop below
-    skips `superseded_by`), so on the live floor — `section`, `sonnet`,
-    `lyric` — the re-measurement over 1..699 tokens is **99.6% exact (696 of
-    699), 0% inside a tolerance band, 0.4% (3) reaching no profile**, and the
-    returned set is **1..447, 447 values, CONTIGUOUS**: `line_count_gaps()`
-    on it returns `[]`. The non-contiguity was a fact about which KINDS of
-    text were unioned, not about songs, and the one live sheet profile closed
-    every seam. `line_count_gaps()` is KEPT — not as a description of today,
-    but as the disclosure that would name a hole the day a profile is retired
-    or narrowed again.
+    TAKES THE SET SINCE 2026-08-24 (`MISSING.md` M-106). ~~defaulting to the
+    union~~ — REQUIRED since 2026-12-07: the default was
+    `gradeable_line_counts()`, the line counts the floor could grade at a
+    words-per-line band read off one writer's poems, and that function is
+    gone with the band (owner's ruling, "Remove the assumption").
     """
-    tlo, thi = tokens_per_line_band()
-    out = set()
-    # Superseded rows (M-239) can grade nothing — `declaration_for` never
-    # picks them — so their reach is not a length the floor can grade.
-    for prof in _FL.PROFILES:
-        if prof.superseded_by:
-            continue
-        lo = max(1, math.ceil(prof.lo / thi))
-        hi = int(prof.hi // tlo)
-        out.update(range(lo, hi + 1))
-    if not out:
-        raise PlanRefused(
-            "no line count lands inside any calibrated profile — the floor "
-            "can grade nothing this planner could volunteer.")
-    return frozenset(out)
-
-
-def line_count_gaps(ok=None):
-    """-> [(lo, hi)] runs of line counts INSIDE a set's span that no profile
-    grades with teeth. Disclosed, never silently skipped.
-
-    TAKES THE SET SINCE 2026-08-24 (`MISSING.md` M-106), defaulting to the
-    union so every earlier caller reads unchanged. It has to, because the
-    planner no longer draws from the union: asking this of one set and
-    printing the answer beside a draw from another is the shape of defect
-    doctrine 1 is about.
-    """
-    ok = gradeable_line_counts() if ok is None else ok
     gaps, run = [], None
     for n in range(min(ok), max(ok) + 1):
         if n in ok:
@@ -632,8 +559,9 @@ def song_line_counts():
     profile is identified by `n_lines == 0`, which is its own declaration
     that a lyric sheet has no fixed line count, and not by its name: a name
     test would be a second statement of which profile means what (doctrine
-    1), and `tokens_per_line_band()` one screen up already keys on the same
-    field for the opposite reason.
+    1). ~~`tokens_per_line_band()` one screen up already keys on the same
+    field for the opposite reason.~~ (Removed 2026-12-07 with the two
+    stanza profiles it read.)
 
     REPINNED 2026-09-04 (`MISSING.md` M-239, the owner's order *"we need
     something robust enough to work with the entire spectrum of tokens"*):
@@ -691,41 +619,6 @@ def song_line_counts():
     return frozenset(range(1, SONG_LINE_CAP + 1))
 
 
-@lru_cache(maxsize=None)
-def stanza_line_floor():
-    """-> the fewest lines a section can carry and still BE a stanza the
-    floor has calibrated.
-
-    THE SECTION-COUNT CEILING WAS A SOUND BOUND USED AS A UNIFORM DRAW, and
-    that is verbatim the error `MISSING.md` M-81(A) named one layer over.
-    `_sample_pattern` took `max_cells = total` under the argument *"a song of
-    T lines cannot hold more than T sung sections"* — TRUE, and never a claim
-    that all T values are equally musical. MEASURED over 240 seeds: sections
-    per song reached **22**, and since the total was drawn INDEPENDENTLY of
-    the section count, lines-per-section is `total / sections` — a hyperbola.
-    **31.5% of sung sections came out with exactly ONE line.**
-
-    THE DERIVATION IS THE `section` PROFILE'S OWN REACH. That profile grades
-    a stanza at `lo` tokens; at the derived tokens-per-line band that is
-    `ceil(lo / thi)` lines — **4**. So a song of T lines can carry at most
-    `T // 4` sung sections without every section being a fragment the floor
-    has no calibration for. Read from the profile, never respelled.
-
-    NOT A FLOOR ON ANY SECTION. Sections shorter than this are still
-    reachable — the partition puts them there, and a one-line tag or vamp is
-    a real section. What is bounded is the COUNT, which is the quantity that
-    was blowing up.
-    """
-    tlo, thi = tokens_per_line_band()
-    stanza = [p for p in _FL.PROFILES if p.n_lines]
-    if not stanza:
-        raise PlanRefused(
-            "no floor profile declares a line count, so the size of a graded "
-            "stanza cannot be derived and the section-count ceiling would be "
-            "a literal.")
-    return max(1, min(math.ceil(p.lo / thi) for p in stanza))
-
-
 #: The planner's envelope — what it volunteers by default. NOT the system's
 #: bounds: a writer hand-declares anything and the graders grade it.
 #:
@@ -756,7 +649,6 @@ def _envelope():
     # and the argument is unchanged — the floor of 12 is the FORM's, never
     # the floor's.
     ok = fillable_line_counts(PLAN_FORMS[0] if PLAN_FORMS else "verse-chorus")
-    stanza = stanza_line_floor()
     # ~~TWO ENDS, ONE CALIBRATED BAND, TWO UNITS (`MISSING.md` M-81(B))~~ —
     # the `DENSITY` band left the planner 2026-09-28 by owner ruling. The
     # ceiling is the most syllables the planner gives a line:
@@ -794,7 +686,11 @@ def _envelope():
         # calibrated stanza size — `max(ok) // stanza_line_floor()` — so a
         # section count is bounded by what makes a section a stanza rather
         # than by what makes it non-empty. 1 is still a real song.
-        "sections": (1, max(1, max(ok) // stanza)),
+        # **REPINNED 2026-12-07 (owner's ruling, "Remove the assumption"):
+        # that stanza size was four lines read off one writer's poems, and
+        # nothing replaces it.** A sung section carries at least one line,
+        # so a song of at most `max(ok)` lines carries at most that many.
+        "sections": (1, max(ok)),
         # TOTAL LINES: the span of the ~~song~~ lyric-sheet profile's own set
         # (`lyric` since 2026-09-04, M-239; `song` when this was written).
         # The set itself is what the sampler rejects against; it is
@@ -5574,7 +5470,6 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             "the declared line constraints have no feasible total: "
             + ("; ".join(_read) if _read else f"form={form} alone")
             + f" leave(s) no line count the form {form!r} can be planned at")
-    _STANZA = stanza_line_floor()
     _min_section = max([1] + [int(v) for n, op, v in _wants
                              if n == "lines_per_section" and op in (">=", "=")])
     # STATED COUNTS ARE BUILT, NOT FILTERED FOR (stage 4). The proofs run
@@ -5816,7 +5711,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     # false.
     _built = catalog is None and recurrence.stated and bool(_built_dims(
         recurrence, form,
-        min(_max_sections, max(1, total // max(_STANZA, _min_section))),
+        min(_max_sections, max(1, total // _min_section)),
         total // _min_section)[0])
     for _attempt in range(500):
         if catalog is not None:
@@ -5862,15 +5757,18 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         # away. `lines=None` is byte-identical — it consumes the stream
         # exactly as before. A logged plan reproduces at its `harness_commit`,
         # which `song_log.py`'s HEADER stamps on every step.
-        # THE CELL CEILING IS WHAT THIS SONG CAN AFFORD AT THE CALIBRATED
-        # STANZA SIZE, not what it can afford at one line each (M-106).
+        # ~~THE CELL CEILING IS WHAT THIS SONG CAN AFFORD AT THE CALIBRATED
+        # STANZA SIZE, not what it can afford at one line each (M-106).~~
         # `total` alone is a SOUND bound — a song of T lines cannot hold more
-        # than T sung sections — and using it as the ceiling of a uniform
-        # draw made 31.5% of sung sections one line long, because the total
-        # was drawn INDEPENDENTLY of the count it was then divided among.
-        # `stanza_line_floor()` is read from the `section` profile's own
-        # measured range, so this is a derivation and not a tuning.
-        _cells_hi = min(_max_sections, max(1, total // max(_STANZA, _min_section)))
+        # than T sung sections. M-106 measured that, used as the ceiling of a
+        # uniform draw, it made 31.5% of sung sections one line long, and
+        # divided `total` by a four-line stanza read off one writer's poems.
+        # REPINNED 2026-12-07: that stanza size is gone (owner's ruling,
+        # "Remove the assumption") and nothing replaces it, so the ceiling is
+        # `total` again, or `total` over a stated `lines_per_section` floor.
+        # Measured at seeds 1-20 of the `open` form: one-line sung sections
+        # went from 15 of 118 to 48 of 145; catalog forms are unchanged.
+        _cells_hi = min(_max_sections, max(1, total // _min_section))
         # A STATED COUNT RAISES THE CEILING (stage 4, owner's ruling 16 Nov
         # 2026: a section may then have fewer than 4 lines). The ceiling is
         # what the planner volunteers, not what a stated count may ask, so

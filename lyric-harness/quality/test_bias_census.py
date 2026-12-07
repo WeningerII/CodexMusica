@@ -132,10 +132,9 @@ class LengthDomain(unittest.TestCase):
         # A restatement over the LIVE calibration: it catches the helper and
         # its inputs drifting apart, but it shares the helper's predicate, so
         # it is not the independent oracle. That is the next test.
-        stanza = P.stanza_line_floor()
         song = P.song_line_counts()
         for form, need in (("open", 0), ("verse-chorus", 3)):
-            mine = {t for t in song if t >= 2 and max(1, t // stanza) >= need}
+            mine = {t for t in song if t >= max(2, need + 1)}
             self.assertEqual(set(P.fillable_line_counts(form)), mine, form)
 
     def test_controlled_calibration_cases(self):
@@ -143,34 +142,32 @@ class LengthDomain(unittest.TestCase):
         # replaced by small, explicit fixtures and every expected set below
         # is worked by hand, not computed. Real calibration stays free to
         # move; these pin the DERIVATION from inputs to fillable totals.
-        #   gradeable totals G, stanza floor s, form minimum sections m:
-        #   fillable = {t in G : t >= 2 and max(1, t // s) >= m}
+        #   line totals G, form minimum sections m (no stanza size since
+        #   2026-12-07: a sung section holds one line or more, and one group
+        #   of two lines sits inside one section):
+        #   fillable = {t in G : t >= max(2, m + 1)}
         cases = [
-            # G, s, open expected, verse-chorus expected (m = 3)
-            # s=4: 3*4 = 12 is the first verse-chorus total; 11 // 4 = 2.
-            ({1, 2, 3, 5, 8, 11, 12, 13, 20}, 4,
-             {2, 3, 5, 8, 11, 12, 13, 20}, {12, 13, 20}),
-            # s=3: 3*3 = 9 is the first; 8 // 3 = 2 falls short.
-            ({1, 2, 8, 9, 10}, 3, {2, 8, 9, 10}, {9, 10}),
-            # A hole in G stays a hole: 12 is absent, so verse-chorus starts
-            # at 13 even though 12 // 4 = 3.
-            ({2, 11, 13, 14}, 4, {2, 11, 13, 14}, {13, 14}),
-            # s=1: every t >= 3 holds three one-line cells; 2 does not, and
+            # G, open expected, verse-chorus expected (m = 3)
+            # 3 one-line sections are 3 lines, but the group needs two lines
+            # in one of them: 4 is the first verse-chorus total.
+            ({1, 2, 3, 5, 8, 11, 12, 13, 20},
+             {2, 3, 5, 8, 11, 12, 13, 20}, {5, 8, 11, 12, 13, 20}),
+            ({1, 2, 3, 4, 8}, {2, 3, 4, 8}, {4, 8}),
+            # A hole in G stays a hole: 4 is absent, so verse-chorus starts
+            # at 11.
+            ({2, 3, 11, 13, 14}, {2, 3, 11, 13, 14}, {11, 13, 14}),
             # 1 is never fillable (a group is two lines).
-            ({1, 2, 3, 4}, 1, {2, 3, 4}, {3, 4}),
+            ({1}, set(), set()),
         ]
-        for song, stanza, want_open, want_vc in cases:
+        for song, want_open, want_vc in cases:
             with mock.patch.object(P, "song_line_counts",
-                                   return_value=frozenset(song)), \
-                    mock.patch.object(P, "stanza_line_floor",
-                                      return_value=stanza):
+                                   return_value=frozenset(song)):
                 self.assertEqual(set(P.fillable_line_counts("open")),
-                                 want_open, (sorted(song), stanza, "open"))
+                                 want_open, (sorted(song), "open"))
                 self.assertEqual(set(P.fillable_line_counts("verse-chorus")),
-                                 want_vc, (sorted(song), stanza, "vc"))
+                                 want_vc, (sorted(song), "vc"))
 
     def test_hand_checked_edges(self):
-        stanza = P.stanza_line_floor()
         song = P.song_line_counts()
         open_, vc = (P.fillable_line_counts(f) for f in ("open", "verse-chorus"))
         # A group is two lines: one line is never fillable, two is. Both
@@ -180,9 +177,9 @@ class LengthDomain(unittest.TestCase):
         self.assertIn(2, song, "calibration no longer grades 2 lines")
         self.assertNotIn(1, open_)
         self.assertIn(2, open_)
-        # verse-chorus needs three stanza-sized cells: 3 * stanza lines is
-        # the first total that holds them, one line fewer is not.
-        first = 3 * stanza
+        # verse-chorus needs three sung sections and one two-line group in
+        # one of them: 3 + 1 lines is the first total, one line fewer is not.
+        first = P.form_min_sections("verse-chorus") + 1
         self.assertIn(first, song, f"calibration no longer grades {first}")
         self.assertIn(first, vc)
         self.assertNotIn(first - 1, vc)

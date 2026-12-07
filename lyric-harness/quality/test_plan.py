@@ -1940,48 +1940,18 @@ def test_the_measure():
           "never a resolver — `slots` reaches `relations`, which opens a "
           "file, so the narrowing is what the import allow-list stands for",
           slot_names <= ALLOWED_FROM_SLOTS, f"names {sorted(slot_names)}")
-    check("EVERY entry in the planner's envelope is DERIVED or argued, and "
-          "none is a bare literal pair — the owner's standing rule that a "
-          "number in the generator is a defect. The check is that the "
-          "envelope MOVES when its derivation source moves: a floor profile "
-          "whose token band widened must widen the line envelope",
-          _envelope_tracks_the_floor(),
-          "measured by perturbing floor.PROFILES in-process")
+    # ~~EVERY entry in the planner's envelope ... a floor profile whose token
+    # band widened must widen the line envelope~~ — RETIRED 2026-12-07: the
+    # line envelope reads no floor profile (the 150-line cap since
+    # 2026-11-22, and the words-per-line band and stanza size are gone with
+    # the two one-writer profiles), so there is no source to perturb. The
+    # cap's own mutation is in section 12.
     check("...and from `grid` — the one allowed module that opens files at "
           "all — it names ONLY the declared vocabulary and its pure checker, "
           "never a corpus reader. This is the check the import allow-list "
           "was standing in for, and it is stricter than the list",
           grid_names <= ALLOWED_FROM_GRID,
           f"names {sorted(grid_names)}")
-
-
-def _envelope_tracks_the_floor():
-    """Is the line envelope actually a FUNCTION of the floor's calibration?
-
-    A derivation that is written down but not wired reads exactly like a
-    literal (doctrine 48). This perturbs the source — widening the `song`
-    profile's measured token band — and requires the derived set of
-    gradeable line counts to widen with it. Restores the table afterwards,
-    and asserts the restoration, so a later section cannot inherit a
-    perturbed floor.
-    """
-    from quality import floor as FL
-    from quality import plan as _PL
-    before = set(_PL.gradeable_line_counts())
-    # The LIVE lyric-sheet profile (M-239): a superseded row's band is read
-    # by nothing, so perturbing it would prove nothing.
-    song = [p for p in FL.PROFILES if not p.n_lines and not p.superseded_by][0]
-    old_hi = song.hi
-    try:
-        song.hi = old_hi + 200
-        _PL.gradeable_line_counts.cache_clear()
-        after = set(_PL.gradeable_line_counts())
-    finally:
-        song.hi = old_hi
-        _PL.gradeable_line_counts.cache_clear()
-    assert set(_PL.gradeable_line_counts()) == before, \
-        "the perturbation was not restored"
-    return after > before
 
 
 def test_the_disclosure():
@@ -2743,9 +2713,16 @@ def test_a_tied_word_sits_where_real_words_sit():
             even.append(tuple(seq))
         return real_choice(self, seq)
 
-    # The band the cap read before the ruling, from the floor's own
-    # profiles: the premise below shows the cap check can tell the two apart.
-    old_cap = int(PLN.tokens_per_line_band()[0])
+    # A depth the premise below compares against: the median real sung
+    # line's word count, read off the same table. (Until 2026-12-07 it was
+    # the floor's old 7-9 words-a-line band, read off one writer's poems and
+    # removed by the owner's ruling, "Remove the assumption".)
+    _rows = sorted((n, lines) for n, lines in held.items() if lines)
+    _half, _seen_lines, old_cap = sum(l for _, l in _rows) / 2, 0, None
+    for _n, _l in _rows:
+        _seen_lines += _l
+        if old_cap is None and _seen_lines >= _half:
+            old_cap = _n
     cap_wrong, past_old = [], []
     with patch.object(random.Random, "choices", rec_choices), \
             patch.object(random.Random, "choice", rec_choice):
@@ -2762,8 +2739,8 @@ def test_a_tied_word_sits_where_real_words_sit():
                 cap_wrong.append((seed, PLN.plan_max_token(pl), want))
             if want > old_cap:
                 past_old.append(seed)
-    check("PREMISE: some drawn plan may name a word past the old "
-          f"{old_cap}-word band, so the check below can tell the two apart",
+    check("PREMISE: some drawn plan may name a word past the median real "
+          f"line's {old_cap} words, so the check below reads a deep cap",
           bool(past_old), past_old[:5])
     check("the deepest word a plan may name is the longest real line, held "
           "under the plan's shortest line less its end word",
@@ -2773,7 +2750,7 @@ def test_a_tied_word_sits_where_real_words_sit():
     deep = [pop for pop, _ in weighted
             if any(p.startswith("T") and int(p[1:]) > old_cap for p in pop)]
     check("PREMISE: the drawn plans picked places with a choice, some of them "
-          "past the old band, so the weights below were really read",
+          "past the median real line, so the weights below were really read",
           bool(weighted) and bool(deep),
           f"{len(weighted)} weighted picks, {len(deep)} past word {old_cap}")
     check("every place with a choice is picked as often as real sung lines "
@@ -3536,7 +3513,6 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     from quality import floor as FL
     from quality import plan as _PL
 
-    union = set(_PL.gradeable_line_counts())
     song = set(_PL.song_line_counts())
     # 2026-11-22, owner's ruling: the floor's whole-sheet length profiles
     # come out, so the song's length reads the owner's 150-line cap
@@ -3583,8 +3559,7 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     check("the SONG set's top is the owner's line cap (#902), whatever the "
           "floor's length profiles reach",
           max(song) == _PL.SONG_LINE_CAP and min(song) == 1,
-          f"song {min(song)}..{max(song)}, cap {_PL.SONG_LINE_CAP}, "
-          f"union {len(union)}")
+          f"song {min(song)}..{max(song)}, cap {_PL.SONG_LINE_CAP}")
     # REPINNED 2026-09-01 (`MISSING.md` M-193): a SECOND lyric-sheet
     # profile, `short` (50-150 tokens), reaches 6..20 lines, so the SONG
     # set is {6..20} | {22..55} with ONE hole at the seam between the two
@@ -3617,144 +3592,13 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     # the residue reading is expected to leave this at one line.
     check("the measured song span starts at one line and has no interior "
           "hole — the former seams between calibrated bands stay closed",
-          song == set(range(1, max(song) + 1)) and _PL.line_count_gaps(song) == []
-          and _PL.line_count_gaps(union) == [],
-          f"song {min(song)}..{max(song)} gaps {_PL.line_count_gaps(song)}, "
-          f"union gaps {_PL.line_count_gaps(union)}")
-    # ===================================================================
-    # M-133, 2026-08-26. The union's holes were DISCLOSED in the evidence
-    # string above and asserted by nothing stronger than `!= []`, so when
-    # the M-131 band re-adoption manufactured a SECOND one (18-21, once
-    # the song floor rose past the sonnet ceiling) the check went on
-    # passing and said so only in prose a reader had to notice. The
-    # standing rule is that a measurement ends in a gate.
-    #
-    # THE FIRST DRAFT OF THIS CHECK WAS VACUOUS AND IS RECORDED RATHER
-    # THAN QUIETLY REPLACED. It asserted that every hole is a SEAM — the
-    # value under it topping one profile's reach, the value over it
-    # bottoming another's. That is TRUE BY CONSTRUCTION: each profile
-    # contributes one contiguous `range`, so any hole in a union of ranges
-    # is bounded that way on every possible tree, and the check could not
-    # fail. It is the exact defect this repo runs an AST sweep for, met
-    # while writing the check meant to close a disclosure-without-a-gate.
-    # What is asserted instead is the CONTINGENT property, below.
-    #
-    # The per-profile reach is obtained by calling `gradeable_line_counts`
-    # against one profile at a time rather than respelling its arithmetic
-    # here — one definition, exercised per profile (doctrine 1).
-    #
-    # THE TOKENS-PER-LINE BAND IS PINNED TO THE FULL TABLE ON PURPOSE and
-    # this is not a convenience: `tokens_per_line_band()` derives from the
-    # profiles that DECLARE a line count, so asking it under a
-    # one-profile table REFUSES (correctly — a `song` alone declares
-    # `n_lines == 0` and there is nothing to divide). The band is a
-    # property of the calibration as a whole; only the RANGE is per
-    # profile, so the band is read once, from its own proper domain, and
-    # held while the reaches are taken.
-    band = _PL.tokens_per_line_band()
-
-    def reach_of(prof):
-        keep = list(FL.PROFILES)
-        FL.PROFILES[:] = [prof]
-        real = _PL.tokens_per_line_band
-        _PL.tokens_per_line_band = lambda: band
-        try:
-            _PL.gradeable_line_counts.cache_clear()
-            return set(_PL.gradeable_line_counts())
-        except _PL.PlanRefused:
-            return set()
-        finally:
-            _PL.tokens_per_line_band = real
-            FL.PROFILES[:] = keep
-            _PL.gradeable_line_counts.cache_clear()
-
-    reaches = {p.name: r for p in FL.PROFILES for r in [reach_of(p)] if r}
-    holes = _PL.line_count_gaps(union)
-    #: THE CONTINGENT CLAIM, and the one M-133 actually turns on: the
-    #: three reaches are PAIRWISE DISJOINT AND NON-ABUTTING, which forces
-    #: the hole count to len(profiles) - 1.
-    #:
-    #: THAT DISCRIMINATES THE BAND, which is what makes it worth checking:
-    #: under the pre-M-131 band the song reach was 17..55 and the sonnet's
-    #: 12..17 OVERLAPPED it at 17, so the union had ONE hole. The floor
-    #: rising to 22 pulled them apart and MANUFACTURED the second (18-21).
-    #: Move the band back and this check goes red on the count.
-    ordered = sorted(reaches.items(), key=lambda kv: min(kv[1]))
-    touching = [(a, b) for (a, ra), (b, rb) in zip(ordered, ordered[1:])
-                if max(ra) + 1 >= min(rb)]
-    # REPINNED 2026-09-01 (M-193): four reaches now — section 4-5, short
-    # 6-20, sonnet 12-17, song 22-55 — and two of the three seams TOUCH
-    # (section abuts short at 5|6; short overlaps the sonnet outright), so
-    # the general form of the claim is what is pinned: a hole per seam
-    # that is disjoint and non-abutting, i.e. holes == seams - touching.
-    # Under the old three-profile table that read 2 == 2 - 0; it reads
-    # 1 == 3 - 2 now, and the single survivor is the sonnet-song seam
-    # M-131 opened (18-21), narrowed to 21 by the short band from below.
-    #
-    # ~~REPINNED 2026-09-04 (M-239): … every seam touches and the hole
-    # count reads 0 == 2 - 2.~~ — STRUCK 2026-09-05, AND THE STRIKE IS THE
-    # FINDING. That repin kept the seam identity and only moved its
-    # arithmetic, and the identity is what M-239 broke. MEASURED: the live
-    # reaches are lyric 1-447, section 4-5, sonnet 12-17; ordered by their
-    # MINIMA that is lyric, section, sonnet, and the adjacent-pair test
-    # reads (lyric, section) touching at 448 >= 4 but (section, sonnet)
-    # NOT, at 6 >= 12 — so `touching` is 1 and `holes == seams - touching`
-    # asserts 0 == 1, which is why this check went red the hour the row
-    # was adopted. The identity was never general: it models reaches laid
-    # END TO END, and one reach CONTAINING the others is a different
-    # arrangement, in which a min-ordered neighbour is not a seam at all.
-    # A repin that had only moved the numbers would have been a check
-    # tuned to its own answer.
-    #
-    # WHAT IS TRUE OF ANY ARRANGEMENT, and what is pinned instead: the
-    # union's holes are exactly the values inside its span that no reach
-    # covers — that is `line_count_gaps`' own definition, so asserting it
-    # alone would be circular (the defect two comments up). The CONTINGENT
-    # property that discriminates this table is CONTAINMENT: one reach
-    # contains every other, so the union IS that reach and no hole can
-    # exist. It is contingent because it is false of every table this
-    # repo shipped before 2026-09-04, and the mutation below shows it
-    # failing.
-    _by_size = sorted(reaches.items(), key=lambda kv: len(kv[1]), reverse=True)
-    _widest, _wr = _by_size[0]
-    _contained = [n for n, r in _by_size[1:] if r <= _wr]
-    check("...and the union has NO hole because one reach CONTAINS every "
-          "other — the lyric-sheet reach, which is the only live "
-          "`n_lines == 0` row's, so the union IS that reach; the "
-          "end-to-end seam identity the two readings above pinned does "
-          "not describe this arrangement and was struck rather than "
-          "re-fitted",
-          holes == [] and len(_contained) == len(reaches) - 1
-          and union == _wr,
-          f"{len(holes)} hole(s) {holes}; widest {_widest} "
-          f"{min(_wr)}..{max(_wr)} contains {_contained} of "
-          f"{[k for k, _ in _by_size[1:]]}; "
-          f"reaches { {k: (min(v), max(v)) for k, v in ordered} }; "
-          f"min-ordered touching {touching}")
-    # AND THE CONTAINMENT IS NOT FREE: narrow the sheet row until it stops
-    # covering the sonnet's reach and a hole opens, which is what makes
-    # the check above discriminating rather than a restatement of
-    # `line_count_gaps`. The perturbation is restored.
-    _sheet = [p for p in FL.PROFILES if not p.n_lines and not p.superseded_by][0]
-    _old_lo, _old_hi, _old_reach = _sheet.lo, _sheet.hi, _sheet.reach_lo
-    try:
-        # `reach_lo` cleared too (2026-10-16), or the declared 4-token reach
-        # would hold the narrowed band open below 160.
-        _sheet.lo, _sheet.hi, _sheet.reach_lo = 200, 400, 0
-        _PL.gradeable_line_counts.cache_clear()
-        _narrow_union = set(_PL.gradeable_line_counts())
-        _narrow_holes = _PL.line_count_gaps(_narrow_union)
-    finally:
-        _sheet.lo, _sheet.hi, _sheet.reach_lo = _old_lo, _old_hi, _old_reach
-        _PL.gradeable_line_counts.cache_clear()
-    check("MUTATION — narrow the live sheet row back to a 200-400-token "
-          "BAND and the containment breaks: its reach no longer covers "
-          "the stanza reaches, the union re-opens holes, and the "
-          "perturbation is restored",
-          _narrow_holes and not _PL.line_count_gaps(
-              set(_PL.gradeable_line_counts())),
-          f"{len(_narrow_holes)} hole(s) under the narrowed row "
-          f"{_narrow_holes}, {len(holes)} restored")
+          song == set(range(1, max(song) + 1)) and _PL.line_count_gaps(song) == [],
+          f"song {min(song)}..{max(song)} gaps {_PL.line_count_gaps(song)}")
+    # M-133, 2026-08-26, and its containment check (2026-09-05): the union
+    # of every profile's line reach, its holes and a narrowing mutation.
+    # REMOVED 2026-12-07 with `gradeable_line_counts()` and the
+    # words-per-line band it read off one writer's poems (owner's ruling,
+    # "Remove the assumption"): there is no union left to have a hole.
     # THE PROFILE IS IDENTIFIED BY ITS OWN DECLARATION, not by its name. A
     # name test would be a second statement of which profile means what
     # (doctrine 1). Proven by ASKING the table rather than by reading the
@@ -3807,28 +3651,14 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
           f"{len(song)} -> {len(narrowed)} with the cap lowered, "
           f"{len(uncapped)} with the cap raised")
 
-    # MUTATION 2 — the stanza floor must be a FUNCTION of the section
-    # profile, since it is what bounds the section COUNT.
-    stanza = [p for p in FL.PROFILES if p.n_lines]
-    before_floor = _PL.stanza_line_floor()
-    old_lo = stanza[0].lo
-    try:
-        stanza[0].lo = old_lo * 3
-        _PL.stanza_line_floor.cache_clear()
-        moved = _PL.stanza_line_floor()
-    finally:
-        stanza[0].lo = old_lo
-        _PL.stanza_line_floor.cache_clear()
-    check("MUTATION — the stanza floor is READ from the calibrated stanza's "
-          "own token range: triple it and the floor rises, and the "
-          "perturbation is restored",
-          moved > before_floor and _PL.stanza_line_floor() == before_floor,
-          f"{before_floor} -> {moved}")
-    check("the SECTION ceiling is that floor divided into the song, never "
-          "the song's line count itself — a sound bound is not a uniform "
-          "draw (the M-81(A) error one layer over)",
-          ENVELOPE["sections"][1] == max(1, max(song) // before_floor)
-          and ENVELOPE["sections"][1] < max(song),
+    # ~~MUTATION 2 — the stanza floor must be a FUNCTION of the section
+    # profile~~ — REMOVED 2026-12-07 with that profile (one writer's
+    # poems) and the stanza size it gave (owner's ruling, "Remove the
+    # assumption"; nothing replaces it). A sung section holds at least one
+    # line, so the section ceiling is the song's line cap.
+    check("the SECTION ceiling is the song's line cap: no stanza size is "
+          "read from any profile",
+          ENVELOPE["sections"][1] == max(song),
           f"sections {ENVELOPE['sections']} against song max {max(song)}")
 
     # THE MEASUREMENT THE OWNER ASKED FOR, taken the way the bias was
@@ -3877,10 +3707,16 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     # be read as zero: 1 is the modal part of any exact-uniform composition,
     # which is a property of the measure and not a defect to tune away, and
     # a one-line tag or vamp is a real section.
-    check("ONE-LINE sung sections are a minority — well under the 39.4% "
-          "this instrument measured before the band and the section "
-          "ceiling were re-derived",
-          ones < 0.30, f"{100 * ones:.1f}% of {len(sung)} sung sections, "
+    # ~~ONE-LINE sung sections are a minority — well under the 39.4%~~
+    # (`ones < 0.30`): RETIRED 2026-12-07 with the stanza size that held it
+    # (a four-line stanza read off one writer's poems). The owner ruled
+    # "Remove the assumption" with nothing in its place, having been shown
+    # the cost first: at seeds 1-20 of the `open` form one-line sung
+    # sections went from 15 of 118 to 48 of 145. The rate is still
+    # measured and printed here; it gates nothing.
+    check("ONE-LINE sung sections are measured and printed (no stanza size "
+          "bounds them since 2026-12-07)",
+          bool(sung), f"{100 * ones:.1f}% of {len(sung)} sung sections, "
           f"median {statistics.median(sung)} lines")
     # AGAINST THE DERIVATION, NOT AGAINST THE ENVELOPE ENTRY. Comparing
     # `max(nsec)` to `ENVELOPE["sections"][1]` passes under a mutant that
@@ -3889,10 +3725,12 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     # side is recomputed here from the two derivations this section already
     # proved are wired, so the assertion cannot be satisfied by loosening the
     # thing it is asserting about.
-    _derived_ceiling = max(1, max(song) // before_floor)
-    check("and the section COUNT no longer runs to the song's line count: "
-          "its tail sits inside the ceiling the stanza floor derives",
-          max(nsec) <= _derived_ceiling < max(song),
+    # REPINNED 2026-12-07: no stanza size, so the derived ceiling is the
+    # song's line cap itself (a sung section holds at least one line).
+    _derived_ceiling = max(song)
+    check("and the section COUNT stays inside the ceiling the song's line "
+          "cap derives",
+          max(nsec) <= _derived_ceiling == ENVELOPE["sections"][1],
           f"max {max(nsec)} sections against derived ceiling "
           f"{_derived_ceiling} (song max {max(song)}), "
           f"median {statistics.median(nsec)}")
@@ -5171,7 +5009,7 @@ def test_the_delegated_rulings(FAILURES=None):
           "starts at 2 lines (10 tokens at the band's highest tokens-per-line)~~ "
           "the 2026-10-04 profile starts at 1 line (4 tokens, a residue "
           "citation, M-25; the 9-token verse above it gives 1 line too) and "
-          "the fillable floor is 12",
+          "the fillable floor is ~~12~~ 4 (no stanza size since 2026-12-07)",
           # The 2026-09-14 lower endpoint was one line / four tokens; the
           # 2026-09-15 one two lines / ten tokens; 2026-10-04 one line / four
           # tokens again. The four tokens are a residue line; the one line is
@@ -5180,9 +5018,13 @@ def test_the_delegated_rulings(FAILURES=None):
           # sections decide it, not the profile's low end.
           # REPINNED 2026-10-27 (D7): the ENVELOPE is the default form's,
           # and the default is `open` (no required section), whose fillable
-          # floor is 2 lines — one group of two; verse-chorus keeps 12.
-          fill <= grade and min(fill) == 12 and min(grade) == 1
-          and all(max(1, t // _PL.stanza_line_floor()) >= need for t in fill)
+          # floor is 2 lines — one group of two; verse-chorus ~~keeps 12~~
+          # starts at 4 since 2026-12-07.
+          # REPINNED 2026-12-07 (no stanza size, owner's ruling): the
+          # first verse-chorus total is its three sung sections plus the
+          # one line a two-line group needs, 4; it was 3 x 4 = 12.
+          fill <= grade and min(fill) == need + 1 == 4 and min(grade) == 1
+          and all(t >= need + 1 for t in fill)
           and ENVELOPE["total_lines"]
           == (min(_PL.fillable_line_counts(_PL.DEFAULT_FORM)),
               max(_PL.fillable_line_counts(_PL.DEFAULT_FORM)))

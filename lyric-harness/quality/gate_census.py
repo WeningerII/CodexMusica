@@ -69,7 +69,8 @@ UNDECIDABLE makes the tree look worse and this module look more necessary:
                         length-curve adoption made `CLICHE_PAIR`'s severity
                         depend on which rows carry a rate at this length, so
                         `floor.py` now writes `csev = sev("flag") if
-                        (cliche_rows or stanza_exact) else "note"` -- an
+                        cliche_rows else "note"` (`or stanza_exact` until
+                        2026-12-07) -- an
                         `IfExp`, which this resolver did not read, so the
                         census filed a DECIDED code as undecidable and the
                         gated count fell 24 -> 23. That is the census failing

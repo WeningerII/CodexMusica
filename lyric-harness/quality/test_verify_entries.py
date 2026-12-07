@@ -527,16 +527,17 @@ FLOOR_MUTANTS = [
     # 0.2857 | …`~~ are the anchors as they read before. REPINNED 2026-12-07
     # the same way: the `function_word_ratio_max` cells (0.5282, 0.4898) are
     # struck too, with the function-word check removed (owner's ruling).
-    ("| (section, for contrast) | ~~0.7697~~ — | ~~0.5282~~ — | ~~0.5000~~ — | 0.0525 | — |",
-     "| (section, for contrast) | ~~0.7697~~ — | ~~0.5282~~ — | ~~0.5000~~ — | 0.0525 | 0.9 |",
-     "a threshold asserted for a profile that ships none"),
-    ("| (sonnet, for contrast) | ~~0.7615~~ — | ~~0.4898~~ — | ~~0.2857~~ — | 0.0939 | 1.0000 |",
-     "| (sonnet, for contrast) | ~~0.7615~~ — | ~~0.4898~~ — | ~~0.2857~~ — | 0.0939 | — |",
+    # REPINNED 2026-12-07 (owner's ruling, "Remove the assumption"): the
+    # section and sonnet profiles are removed from `floor.py` and their rows
+    # are struck whole in the document, so the three mutants anchored on
+    # those rows have no live row to hold. "A threshold asserted for a
+    # profile that ships none" and "a removed check's cutoff put back" have
+    # no live row of that shape left; "an absence asserted for a threshold
+    # the profile does ship" is re-aimed at the song row's predictability.
+    (_ROW,
+     f"{_MATTR} | {_FWR} | {_SONG['anaphora_max']:.4f} | "
+     f"{_SONG['line_length_cv_min']:.4f} | — |",
      "an absence asserted for a threshold the profile does ship"),
-    ("| (sonnet, for contrast) | ~~0.7615~~ — |",
-     "| (sonnet, for contrast) | 0.7615 |",
-     "a removed check's cutoff put back on a live row that no longer "
-     "ships it (REPINNED 2026-11-22: the word-variety check is removed)"),
     (f"| song profile | {_MATTR} | {_FWR} |",
      f"| song profile | {_FWR} | {_MATTR} |",
      "two cells swapped — every number right, every column wrong"),

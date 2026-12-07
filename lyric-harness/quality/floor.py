@@ -175,7 +175,8 @@ is kept because it is the record of what that row measured (doctrine 17), but
 `song` (200-400 tokens) and `short` (50-150) are SUPERSEDED BAND ROWS: they
 stay in `PROFILES` with `superseded_by="lyric"` for their own `--check` drift
 runs and are NEVER picked by `declaration_for` / `live_profiles()`. The live
-profiles are `section`, `sonnet` and `lyric`. Re-adopted 2026-09-15, `lyric`
+profile is `lyric` (~~`section`, `sonnet` and `lyric`~~: the two stanza profiles,
+measured on one writer's poems, were removed 2026-12-07). Re-adopted 2026-09-15, `lyric`
 covers 10-3,244 tokens. Its five thresholds are curves in ln(N tokens):
 C1 for MATTR and function-word ratio, C2 for anaphora, and 21-knot tables
 for line-length CV and predictability. Predictability retains the documented
@@ -677,59 +678,14 @@ class Profile:
                 + self.held_out_scope.get(key, ""))
 
 
-#: ~~Both profiles~~ THE TWO STANZA PROFILES come from the SAME two classes --
-#: the 152 poems and the 40 generated ones -- measured at two units. The
-#: section profile takes the three quatrains of each sonnet (lines 1-4, 5-8,
-#: 9-12), which is the closest thing to a song section that this corpus
-#: contains. The THIRD profile (`song`, added 2026-08-11) is a different kind
-#: of calibration and says so in its own block below; this comment said
-#: "both" for ten days after the list stopped having two members (L-4,
-#: closed 2026-08-21 on exactly that staleness).
+#: ~~THE TWO STANZA PROFILES~~ (`section`, a 4-line quatrain, and a 14-line
+#: poem) were measured on 152 public-domain poems by one writer against 40
+#: generated ones. REMOVED 2026-12-07 (owner's ruling, "Remove the
+#: assumption"): no grade and no plan rests on one writer's poems. A draft of
+#: 4 or 14 lines is graded on the `lyric` profile below, like every other
+#: length, and the planner no longer reads a words-per-line band or a stanza
+#: size off them.
 PROFILES = [
-    Profile(
-        name="section", unit='4-line quatrain, 28-36 tokens',
-        lo=28, hi=36, n_lines=4, n_human=456, n_generated=120,
-        percentiles={'line_length_cv_min': 0.05248638810814779},
-        measured_auc={'line_length_cv': 0.4244152046783626},
-        note=('Re-adopted 2026-09-14 after Unicode/apostrophe token normalization. Measured on all 152 '
- 'human and 40 generated poems; section units are their first three quatrains. Window '
- 'remains 50; thresholds are full-precision human 5th/95th percentiles. AUC is the '
- 'item-level human-over-generated pair probability, with ties at one half; it is not '
- 'held-out validation. See results/computational_audit_2026-09-14/stanza-adoption.json. All '
- 'section units remain shorter than window 50, so this diversity statistic is plain TTR. '
- 'Historical note (previous tokenizer and calibration): THE `mattr` FIGURES IN THIS PROFILE '
- 'ARE PLAIN TTR, NOT MATTR -- corrected 2026-08-14, values unchanged. At the declared window '
- '(FloorDeclaration.mattr_window = 50) every one of the 456 human quatrains and all 120 '
- 'generated ones satisfies `len(words) <= window`, so `_mattr` returns a single type/token '
- 'ratio and NOT ONE moving window is taken. Measured: plain TTR over the same items gives a '
- '5th percentile of 0.7567567568 and an AUC of 0.7755573830 -- the 0.7568 and 0.776 above, '
- 'exactly. Both are FROZEN for every window >= 40, the longest quatrain here being 40 '
- 'tokens, so no window at or above the shipped one can move them and this profile is blind '
- 'to the coordinate by construction. The threshold and the items it judges degenerate the '
- 'SAME way, so the gate compares like with like at this length -- what may not be done is '
- "quoting 0.7568 beside the sonnet or song profiles' MATTR figures, which are genuine moving "
- 'averages. Quatrains from one sonnet are NOT independent, so the n above overstates the '
- 'evidence: the effective sample is 152 vs 40. AUCs here are quatrain-level; averaged to '
- 'poem level they come to 0.872 / 0.119 / 0.091 / 0.358, i.e. the separation is real at poem '
- 'level and weaker at the unit the gate actually judges. PREDICTABLE_RHYME is absent from '
- 'this profile because its threshold was never measured at this length, so it does not run '
- 'here rather than borrowing the sonnet cut.')),
-    Profile(
-        name="sonnet", unit='14-line poem, 105-123 tokens',
-        lo=105, hi=123, n_lines=14, n_human=152, n_generated=40,
-        percentiles={'line_length_cv_min': 0.09386625364959131,
- 'predictable_pair_fraction_max': 1.0},
-        measured_auc={'line_length_cv': 0.3504111842105263,
- 'predictability': 0.38421052631578945},
-        note=('Re-adopted 2026-09-14 after Unicode/apostrophe token normalization. Measured on all 152 '
- 'human and 40 generated poems; section units are their first three quatrains. Window '
- 'remains 50; thresholds are full-precision human 5th/95th percentiles. AUC is the '
- 'item-level human-over-generated pair probability, with ties at one half; it is not '
- 'held-out validation. See results/computational_audit_2026-09-14/stanza-adoption.json. '
- 'Predictability uses ABABCDCDEFEFGG and cutoff 0.90. Its current human 95th percentile is '
- '1.0, so this coordinate cannot flag; the previous 0.8333 already failed to rederive before '
- 'this fix. Historical note (previous tokenizer and calibration): The domain the ten '
- 'pre-registered features were run on.')),
     Profile(
         name="song", unit='whole lyric sheet, 150-400 tokens',
         lo=150, hi=350, n_lines=0, n_human=3251, n_generated=0,
@@ -1438,8 +1394,8 @@ class UncalibratedLength(ValueError):
     every measurement the floor has.
 
     WHY NOT ALSO ~~THE 29.8%~~ A TOLERANCE BAND (no sheet length sits in one
-    now; this paragraph is live for the two STANZA profiles, `section` and
-    `sonnet`, which keep 2.0). The tolerance band is a DECLARED and MEASURED
+    now; ~~this paragraph is live for the two STANZA profiles, `section` and
+    `sonnet`, which keep 2.0~~ — both removed 2026-12-07). The tolerance band is a DECLARED and MEASURED
     allowance, not an accident — `Profile.tolerance` carries its own
     false-positive measurement (the song profile's 1.25 was adopted at 23.12%
     against 20.79% in-band; that row is superseded, and the live `lyric` row
@@ -1953,9 +1909,7 @@ class SlopFloor:
         #    reproduce (see the cold-repin section of the module docstring).
         #    The severity did not move with the number: a floor may not order
         #    the region it already passed, whatever the separation turns out
-        #    to be. It runs only under a profile that measured it; the section
-        #    profile did not, so it stays silent there rather than borrowing
-        #    the sonnet cut.
+        #    to be. It runs only under a profile that measured it.
         thr = d.resolve("predictable_pair_fraction_max", prof, n_tok)
         pairs = self._pairs(lines, scheme)
         # `_predictability` returns (i, j, value) aligned to its pairs since
@@ -2011,8 +1965,9 @@ class SlopFloor:
         # STRUCK 2026-09-05 (`MISSING.md` M-239). TWO band rows carry a rate
         # (`short` 50-150 at 4.02%, `song` ~~200-400 at 7.64%~~ 150-400 at
         # 6.78% since the 2026-09-24 re-adoption), both of them
-        # SUPERSEDED for their percentiles and kept for their drift checks,
-        # and an EXACT STANZA profile licenses a rejection too. Read the
+        # SUPERSEDED for their percentiles and kept for their drift checks.
+        # ~~An EXACT STANZA profile licenses a rejection too~~ (removed
+        # 2026-12-07 with both stanza profiles). Read the
         # rates from `cliche_rate_rows()`, never from a number typed in a
         # comment -- which is exactly how this sentence went stale.
         out.extend(self._relation_findings(lines, pairs, sev))
@@ -2050,8 +2005,8 @@ class SlopFloor:
         (`MISSING.md` M-239), and both halves were wrong by then. There are
         TWO rated bands, not one (`short` 50-150 at 4.02%, `song` ~~200-400 at
         7.64%~~ 150-400 at 6.78% since 2026-09-24 -- read them with
-        `cliche_rate_rows()`), and an EXACT STANZA
-        profile licenses a rejection as well. The 14.74% belonged to the
+        `cliche_rate_rows()`). ~~An EXACT STANZA profile licenses a
+        rejection as well~~ (removed 2026-12-07). The 14.74% belonged to the
         corpus OUTSIDE the 2026-08-14 band table, a population the live
         table makes EMPTY: no corpus item sits under 4 or over 3,245 tokens,
         so out here there is no measured rate at all, which is a stronger
@@ -2283,16 +2238,15 @@ class SlopFloor:
             n_tok = sum(len(self.qf._tokens(l)) for l in lines)
             prof, exact = declaration_for(n_tok, len(lines))
             cliche_rows = [p for p in cliche_rate_rows() if p.covers(n_tok)]
-            # A STANZA profile (a fixed unit — `section`, `sonnet`) keeps
-            # the flag it always carried: the carry-over to those two
-            # lengths was argued and measured in the branch below (0.00%
-            # of the 86 section items, 5.49% of the 437 sonnet items), and
-            # nothing about M-239 touched it. The new rule is for the SHEET
-            # profile, whose range is the whole corpus.
-            stanza_exact = prof is not None and exact and bool(prof.n_lines)
-            csev = sev("flag") if (cliche_rows or stanza_exact) else "note"
+            # ~~A STANZA profile (a fixed unit) keeps the flag it always
+            # carried~~ — REMOVED 2026-12-07 with the two stanza profiles,
+            # which were measured on one writer's poems (owner's ruling,
+            # "Remove the assumption"). A 4- or 14-line draft is graded on
+            # the sheet profile like every other length, and the flag needs
+            # a rate measured at this length.
+            csev = sev("flag") if cliche_rows else "note"
             cliche_unmeasured = (prof is not None and exact
-                                 and not cliche_rows and not stanza_exact)
+                                 and not cliche_rows)
             if not shipped:
                 why_sev = ("The list has been REPLACED through the "
                            "declaration, so the shipped list's measured "
@@ -2330,23 +2284,10 @@ class SlopFloor:
                            "percentiles, kept for their own drift checks, "
                            "and still the only measured cliche rates the "
                            "floor has. "
-                           + ("This text sits inside "
-                              + ", ".join(f"`{r.name}`" for r in cliche_rows)
-                              + ", so the rate is quoted from a reading taken "
-                                "at this length. "
-                              if cliche_rows else
-                              "This text is at an EXACT STANZA profile "
-                              f"(`{prof.name}`), where the rate is being "
-                              "carried across rather than quoted from a "
-                              "reading taken there. ")
-                           + "What is known about the two stanza lengths: "
-                           "over the 4,930 corpus items bucketed on "
-                           "2026-08-14 the check fired on 0.00% of the 86 "
-                           "that landed in `section` exactly and 5.49% of "
-                           "the 437 that landed in `sonnet` exactly — at or "
-                           "under the band rate, "
-                           "which is why the carry-over is not what `sev()` "
-                           "is guarding against. Measuring the rate per "
+                           + "This text sits inside "
+                           + ", ".join(f"`{r.name}`" for r in cliche_rows)
+                           + ", so the rate is quoted from a reading taken "
+                             "at this length. Measuring the rate per "
                            "length bin over the current lyric range is owed (M-239). ")
             else:
                 why_sev = ("It is a NOTE here and may not reject. The "
