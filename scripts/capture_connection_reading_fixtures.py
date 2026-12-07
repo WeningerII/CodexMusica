@@ -34,14 +34,14 @@ sys.path.insert(0, os.path.join(ROOT, "lyric-harness"))
 os.chdir(os.path.join(ROOT, "lyric-harness"))
 
 from library.analysis import AnalysisSession  # noqa: E402
-from library.test_analysis import _with_words, _sound, SharedSound, complete, source  # noqa: E402
+from library.test_analysis import _with_words, _sound, complete, source  # noqa: E402
 
 OUT = os.path.join(ROOT, "scripts", "fixtures", "connection-backend-reading.json")
 
 CASES = {
     "shared_sound_alternate": dict(
-        words=dict(SharedSound.UNANCHORED,
-                   zanchor=[["Z", "IY0", "T", "AH1"], ["Z", "IY1", "T", "AH0"]]),
+        words={"zanchor": [["Z", "IY0", "T", "AH1"], ["Z", "IY1", "T", "AH0"]],
+               "banchor": [["B", "IY1", "T", "AH0"]], "zeal": [["Z", "IY1", "L"]]},
         text="zanchor is here\nthe banchor zeal", sound=["vowel"], patches={}),
     "repeated_words": dict(
         words={"zea": [["Z", "AH0"], ["Z", "IY1"]]},
