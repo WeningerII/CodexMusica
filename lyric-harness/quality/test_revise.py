@@ -361,6 +361,23 @@ def drawn_mandate():
 #: How many drawn lines `near_supplied()` tries before it fails by name.
 NEAR_SUPPLY_TRIES = 12
 _PLAIN = CL.filter_from(plain=True)
+#: A drawn line for a draft whose words no check reads: plain, read by the
+#: dictionary word for word, and ending on a word with a rhyme key, so the
+#: grade judges its pair rather than refusing it.
+_FILLER = CL.filter_from(plain=True, is_readable=True, keyed=True)
+
+
+def _bare(line):
+    """-> the line's words, lower case, joined by single spaces."""
+    return " ".join(CL.words_of(line))
+
+
+def _judged_end(line):
+    """A `_FILLER` line whose end word the engine reads one way
+    (`_read_one_way`, below), so a pair on it is JUDGED: a word whose
+    readings disagree on what a relation compares leaves the pair undecided,
+    and the grade refuses it rather than judging it."""
+    return _FILLER(line) and _read_one_way(CL.words_of(line)[-1])
 #: Consonants of one manner of articulation (ARPAbet). Two end words on one
 #: stressed vowel whose final codas are single consonants of one class, but
 #: not the same consonant, are a near rhyme by the dictionary alone.
@@ -658,9 +675,13 @@ def test_reject_taking_the_modal_candidate():
 
 def test_reject_rewriting_untargeted_lines():
     print("\n5. REJECT — revising more than was asked")
+    # The two replacements are drawn lines that are not lines of the draft;
+    # no check reads their words, only that L4 changed without a target.
+    draft = {_bare(l) for l in CLICHE}
     after = list(CLICHE)
-    after[0] = "A different opening entirely for the choir"
-    after[3] = "and nobody remembered what they owe"
+    after[0], after[3] = (_bare(l) for l in CL.lines(
+        2, "revise/untargeted/stray",
+        where=lambda l: _FILLER(l) and _bare(l) not in draft))
     res = R.verify(CLICHE, after, "ABAB", targeted={1})
     check("touching an untargeted line is rejected",
           not res["accepted"] and "not targeted" in " ".join(res["reasons"]),
@@ -1879,14 +1900,22 @@ def test_why_a_collision_earns_no_field():
     print("\n24. the decision: a collision earns no candidate field")
     n = len(R.engine.index)
     rows = []
-    for w in ("does", "ear", "will", "floor"):
+    # Four drawn call words (the end words of sung lines, read by the
+    # dictionary, longer than one letter). The claim holds of any word whose
+    # rhyme field is smaller than the lexicon by a hundred offers, so the
+    # words are filler; the check judges all four.
+    calls = [d["word"] for d in CL.draw_words(
+        4, "revise/no-field/calls",
+        where=lambda w: len(w) > 1 and w in CL.cmudict())]
+    for w in calls:
         f = R._field_one(w)
         rows.append((w, len(f), n - len(f)))
     # ~~`worst > 0.95`~~ -- STRUCK 2026-08-26 (`MISSING.md` M-139). 0.95 was
     # a SHARE, and a share of the lexicon is a coordinate of the door: the
     # repaired `_field_one` roughly tripled every rhyme field, so the
-    # complement fell to 91.41% at its worst (`will`) and a threshold nobody
-    # had derived went red on a change that did not touch this argument.
+    # complement fell to 91.41% at its worst (one of the four calls it typed
+    # then) and a threshold nobody had derived went red on a change that did
+    # not touch this argument.
     #
     # THE ARGUMENT IS ABOUT RENDERABILITY, SO THE BOUND IS THE OFFER. This
     # section's claim is that the complement of a rhyme field cannot be
@@ -2737,10 +2766,14 @@ def test_scheme_unreadable_is_not_a_violation():
     print("\n32. `SCHEME_UNREADABLE` — a mandated pair the harness could not "
           "READ is UNKNOWN, not absent, and the three counts stay three "
           "(doctrine 79)")
-    oov = ["the fox went out and found a zzyzxqu",
-           "the hen came home and found a blue"]
-    readable = ["the fox went out and found a shoe",
-                "the hen came home and found a blue"]
+    # Two drawn lines, and the same two with L1's last word replaced by a
+    # word no dictionary reads (`CL.nonword`). The pair need not rhyme: the
+    # readable draft is JUDGED either way, the other is refused.
+    l1, l2 = (CL.words_of(l) for l in CL.lines(
+        2, "revise/unreadable/pair", where=_judged_end))
+    nonce = CL.nonword("revise/unreadable/end")
+    readable = [" ".join(l1), " ".join(l2)]
+    oov = [" ".join(l1[:-1] + [nonce]), readable[1]]
     m = SC.mandate([[1, 2]], n_lines=2)
 
     rep = R.grade(oov, m)
@@ -2766,7 +2799,7 @@ def test_scheme_unreadable_is_not_a_violation():
           and "group(s) A" in unread[0].message)
     check("the evidence names the WORD that could not be read, not just the "
           "line — the refusal is a fact about the lexicon",
-          bool(unread) and "zzyzxqu" in unread[0].evidence,
+          bool(unread) and nonce in unread[0].evidence,
           unread[0].evidence[:90] if unread else "")
 
     briefs = R.brief(oov, m)
@@ -2792,7 +2825,7 @@ def test_scheme_unreadable_is_not_a_violation():
           "declared one — the field is empty, the mandate is not",
           b1 is not None and len(b1.must_answer) == 1
           and b1.must_answer[0][0] == "A"
-          and b1.must_rhyme_with == (2, "blue"),
+          and b1.must_rhyme_with == (2, l2[-1]),
           f"must_answer={b1.must_answer if b1 else '?'} "
           f"must_rhyme_with={b1.must_rhyme_with if b1 else '?'}")
 
@@ -3221,19 +3254,19 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # Two lines in ONE section that share bar-time. An overlap is a relation
     # BETWEEN lines, so `fit_line` cannot see it from inside one and this loop
     # reported nothing about it while `fit` printed it on the same file.
+    # The overlap is read off the places alone (`fit.overlap_findings`
+    # intersects bar, beat and duration), so the four lines are drawn: no
+    # check reads their words.
+    texts = [_bare(l) for l in CL.lines(4, "revise/overlap/lines",
+                                         where=_FILLER)]
+    places = [(1, 1, 16), (1, 2, 8), (3, 1, 4), (4, 1, 4)]
     bp = {"bpm": 120, "meter": "4/4",
           "sections": [{"name": "verse1", "bars": 4, "start_bar": 1,
                         "function": "verse",
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-          "lines": [
-              {"text": "the first line holds the whole bar down",
-               "bar": 1, "beat": 1, "duration": 16, "section": "verse1"},
-              {"text": "the second one comes in over the top",
-               "bar": 1, "beat": 2, "duration": 8, "section": "verse1"},
-              {"text": "a third voice waits until the count is clear",
-               "bar": 3, "beat": 1, "duration": 4, "section": "verse1"},
-              {"text": "and answers on a beat that stays sincere",
-               "bar": 4, "beat": 1, "duration": 4, "section": "verse1"}]}
+          "lines": [{"text": t, "bar": bar, "beat": beat,
+                     "duration": dur, "section": "verse1"}
+                    for t, (bar, beat, dur) in zip(texts, places)]}
     lines = [l["text"] for l in bp["lines"]]
     m = SC.mandate([[3, 4]], n_lines=4)
     sub = FT.Subdivision(slots_per_pulse=2, source="test 35")
@@ -3263,13 +3296,33 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # both call `fit.overlap_findings`, so the evidence strings must be equal
     # character for character -- that is what makes this one check rather than
     # two that happen to agree today.
+    #
+    # `inspect` adds what it adds to every meter finding it files: a
+    # finding's condition, and, when a word of the line has readings that
+    # disagree on what the bar must hold, the whole reading the line was
+    # judged on (THE ANY-READING RULE, "READ AS" in `revise.py`). The fit
+    # surface records that same reading on its own line, so the expected
+    # evidence is the fit surface's with those two clauses, built from the
+    # fit surface's own line. A drawn line often holds such a word.
     song = FT.fit_song(bp, subdivision=sub)
-    from_fit = sorted(f.evidence for l in song.lines for f in l.findings
-                      if f.code == "OVERLAPPING_SPANS")
-    check("the evidence is byte-identical to the `fit` surface's — one "
-          "function, two callers, so the two cannot drift",
+
+    def _as_inspect(line, f):
+        ev = f.evidence
+        if f.conditional_on:
+            ev += f" CONDITIONAL ON: {f.conditional_on}"
+        if line.units.reading:
+            ev += f" READ AS: {line.units.describe_reading()}"
+        return ev
+
+    from_fit = sorted(_as_inspect(l, f) for l in song.lines
+                      for f in l.findings if f.code == "OVERLAPPING_SPANS")
+    check("the evidence is byte-identical to the `fit` surface's, with the "
+          "reading the line was judged on — one function, two callers, so "
+          "the two cannot drift",
           from_fit == sorted(f.evidence for f in ov),
-          f"{len(from_fit)} from `fit_song`, {len(ov)} from `inspect`")
+          f"{len(from_fit)} from `fit_song`, {len(ov)} from `inspect`; "
+          f"{sum(1 for l in song.lines if l.units.reading)} line(s) judged "
+          f"on a chosen reading")
 
     # NON-DISCRIMINATING, and it is what every shipped fixture would give:
     # all four blueprints in `quality/fixtures/` have ZERO overlapping lines,
@@ -3278,7 +3331,7 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # property of the places, so it is read off the drawn song
     # (`DB.song`), which keeps the shipped song's places and draws its words.
     clean = FT.fit_song(DB.song())
-    check("NON-DISCRIMINATING: the shipped blueprint has NO overlapping "
+    check("NON-DISCRIMINATING: the song's places hold NO overlapping "
           "lines, so it reports zero either side of the fix — the wiring is "
           "invisible to every fixture this suite already had",
           not [f for l in clean.lines for f in l.findings
@@ -3391,12 +3444,12 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
     # So "firing on the repo's own fixtures and reporting to nobody" was true
     # of FOUR codes, not two, and the two extra were hidden by the duck this
     # very section is about.
-    check("the shipped fixtures were ALREADY tripping this layer and "
+    check("the fixtures' places were ALREADY tripping this layer and "
           "reporting it nowhere — not an untested check, a silent one",
           tripped == {"DOWNBEAT_LOCKED", "PHRASE_LENGTH_LOCKED",
                       "SECTION_LENGTH_LOCKED", "METER_LOCKED"},
           "; ".join(f"{k}: {sorted(v) or '(none)'}" for k, v in ship.items()))
-    check("and TWO of the six are tripped by no shipped fixture at all, "
+    check("and TWO of the six are tripped by no fixture's places at all, "
           "which is why this test had to construct the cliché rather than "
           "reach for one — it was four before the weighting, and the two that "
           "moved were being silenced by a single one-bar tag",
@@ -4815,18 +4868,31 @@ def test_a_refusal_speaks_for_one_group_not_the_pair():
     print("\n46. a refusal speaks for one group, not for the pair "
           "(M-149b)")
     R46 = Reviser()
+    # Five drawn lines and two drawn nonwords (`CL.nonword`: consonants only,
+    # outside the dictionary). No check here needs a rhyme: a pair is JUDGED
+    # when the engine reads both of its words one way, whatever the verdict,
+    # so every drawn end word is read one way (`_judged_end`).
+    a, b, c, d, e = (_bare(l) for l in CL.lines(
+        5, "revise/refusal/lines", where=_judged_end))
+    first, end = (CL.nonword("revise/refusal/first"),
+                  CL.nonword("revise/refusal/end"))
+    check("CONTROL: the engine anchors neither drawn nonword, so a slot on "
+          "either one has nothing to read and is refused, and it reads every "
+          "drawn end word one way, so a pair of two is judged",
+          not R46._word_anchors(first)[0] and not R46._word_anchors(end)[0]
+          and all(_read_one_way(CL.words_of(x)[-1])
+                  for x in (a, b, c, d, e)))
 
-    # ONE pair, two questions: group A binds L1's FIRST token — `qzzxv`, a
-    # word no dictionary reads, so the slot has no anchor and A's reading is
-    # REFUSED — and group B binds the same two lines at their ends, where
-    # mat~hat answers cleanly. B's question must survive A's refusal.
+    # ONE pair, two questions: group A binds L1's FIRST token, a drawn
+    # nonword, so the slot has no anchor and A's reading is REFUSED; group B
+    # binds the same two lines at their ends, two drawn words the engine
+    # reads, so B is judged. B's question must survive A's refusal.
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
-    # stressed, so the old first token `the` now ANCHORS (DH AH1) and A is
-    # judged, which left no refusal for this section to be about (measured:
-    # refusals [], counts (2, 2, 0)). The fixture's first word is now one
-    # the phonology genuinely cannot anchor. superseded: L1 = "the cat sat
-    # on the mat", with `the` refused as unanchorable.
-    f1 = ["qzzxv cat sat on the mat", "he tipped his fine new hat"]
+    # stressed, so the old typed first token (a small word) began to ANCHOR
+    # and A was judged, which left no refusal for this section to be about
+    # (measured: refusals [], counts (2, 2, 0)). The first token is now a
+    # word the phonology cannot anchor.
+    f1 = [f"{first} {a}", b]
     g1 = R46.grade(f1, SC.mandate([["1.T1", 2], [1, 2]], n_lines=2))
     check("the sibling group IS judged — B has a verdict on the pair whose "
           "other group was refused, where the pair-keyed set skipped it",
@@ -4845,8 +4911,7 @@ def test_a_refusal_speaks_for_one_group_not_the_pair():
     # THE SCALAR HALF: an unreadable END word speaks for every DEFAULT-slot
     # group of its pair — here both A(1,2) and B(1,2) — and for nothing
     # else: B(1,3) reads two clean end words and is judged.
-    f2 = ["she kept the light aglow", "he sang of zyxxian",
-          "the morning came up slow"]
+    f2 = [c, " ".join(CL.words_of(d)[:-1] + [end]), e]
     g2 = R46.grade(f2, SC.mandate([[1, 2], [1, 2, 3]], n_lines=3))
     check("an unreadable end word refuses every default-slot group of its "
           "pair — (1,2) is refused for A AND B, and the record names both",
