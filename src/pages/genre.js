@@ -369,7 +369,7 @@ function gpTilePhoto(id) {
   return img && { src: img.src, credit: img.credit, href: img.href };
 }
 // A card in Rows: the photo (or glyphs), the name and its branch (or `sub`).
-function gpTile(t, lead, sub) {
+function gpTile(t, photoPolicy, sub) {
   return uiTile(
     {
       kind: 'genre',
@@ -382,7 +382,7 @@ function gpTile(t, lead, sub) {
       add: 'genre-add',
       addLabel: 'Add ' + t.name,
     },
-    lead
+    photoPolicy
   );
 }
 // Rows files a genre under its first letter, accents folded (Ōkinawa under O);
@@ -811,7 +811,7 @@ function gpAll(open) {
     html += uiRowsHTML(
       'genre',
       [{ key: 'near', label: 'Closest to your sound', items: results.map((r) => r.t) }],
-      { tile: (t, lead) => gpTile(t, lead, why.get(t.id)), noun: 'genre' }
+      { tile: (t, photoPolicy) => gpTile(t, photoPolicy, why.get(t.id)), noun: 'genre' }
     );
   } else if (rows) {
     // A search leads with its best name matches (a whole name, its start, a

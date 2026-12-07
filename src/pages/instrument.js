@@ -278,7 +278,7 @@ function ipTilePhoto(id) {
   return e && { src: e.src, credit: e.text, href: e.source };
 }
 // A card in Rows: the photo (or the catalog glyph), the name, family · class.
-function ipTile(i, lead) {
+function ipTile(i, photoPolicy) {
   return uiTile(
     {
       kind: 'instrument',
@@ -293,7 +293,7 @@ function ipTile(i, lead) {
       // ✓ and its removal are about the "Add to" group only.
       scope: ipDest(),
     },
-    lead
+    photoPolicy
   );
 }
 // Rows: a row per family, or per class inside the family being browsed,
