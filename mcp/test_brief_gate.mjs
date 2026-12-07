@@ -590,7 +590,12 @@ test('a seeded brief plan is the run plan, catalog form included', async () => {
   assert.ok(contract, JSON.stringify(args));
   assert.equal(JSON.parse(contract.slice('--catalog-contract='.length)).id, id);
   assert.ok(!args.some((x) => x.startsWith('--form=')), JSON.stringify(args));
-  assert.ok((await seededPlanArgs({ seed: 1 })).includes('--form=open'));
+  // ~~With no form named the argv carried the native default `--form=open`.~~
+  // It names no form, so the planner plans the catalog shape the seed draws
+  // (owner's ruling, 2026-12-07: "Yes if one is not named pick with a seed").
+  const plain = await seededPlanArgs({ seed: 1 });
+  assert.ok(!plain.some((x) => x.startsWith('--form=')), JSON.stringify(plain));
+  assert.ok(!plain.some((x) => x.startsWith('--catalog-contract=')), JSON.stringify(plain));
 });
 
 test('G15: no connector argv asks the harness to skip its own brief check', () => {
@@ -962,7 +967,18 @@ test('a real lyric_grade names the lines a live revise run keeps, and drops its 
   await BRIEFS.capture({ runId: 'grade-site', cur: draft, input: draft, flagged: [2] });
   // The draft as that run holds it: lyric_revise on it is the next call.
   const same = await grade(draft);
-  assert.deepEqual(same.next_call, { tool: 'lyric_revise', args: { seed } });
+  // ~~args: { seed }~~: with no shape named the plan is the catalog shape the
+  // seed draws (owner's ruling, 2026-12-07), and the call names that shape.
+  const shape = same.plan_request.song_form;
+  assert.deepEqual(same.next_call, {
+    tool: 'lyric_revise',
+    args: {
+      seed,
+      catalog_form: shape.id,
+      catalog_variant: shape.variant,
+      catalog_counts: Object.entries(shape.counts).map(([p, count]) => ({ path: p, count })),
+    },
+  });
   // Line 2 changed by hand: that revise would be refused before it runs.
   const changed = await grade(edited);
   assert.equal(changed.next_call, undefined);

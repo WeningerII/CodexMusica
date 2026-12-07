@@ -100,6 +100,37 @@ export async function legacySweep(args, task = { domain: 'lyrics', phase: 'creat
   }
 }
 
+// THE FIRST SEED WHOSE PLAN HOLDS A PREMISE. A test that needs a plan of a
+// given shape (a line's function, a redrawn seed) reads its seed off the
+// planner instead of naming a seed the planner once drew: from `from` up, the
+// raw engine plans `args` at each seed, and the first plan that `holds`
+// accepts gives the seed. Running out fails and names the premise.
+// -> the seed (an integer).
+export async function firstPlannedSeed(args, holds, premise, { from = 0, limit = 400 } = {}) {
+  const { buildServer } = await import('./tools.js');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = new Client({ name: 'premise-seed', version: '1' }, { capabilities: {} });
+  await client.connect(b);
+  try {
+    for (let seed = from; seed < from + limit; seed++) {
+      const result = await client.callTool({
+        name: 'lyric_plan',
+        arguments: { ...structuredClone(args), seed },
+      });
+      const verdict = verdictIn(result);
+      if (verdict?.exit_code === 0 && verdict.plan && holds(verdict.plan)) return seed;
+    }
+  } finally {
+    await client.close();
+    await server.close();
+  }
+  throw new Error(`PREMISE: no seed in ${from}..${from + limit - 1} plans ${premise}`);
+}
+
 // -> the SDK client's saved snapshot of that task (connectConnector `session`).
 export async function legacySnapshot(task) {
   const { CONNECTOR_CONTRACT_VERSION } = await import('./contract_version.js');

@@ -666,10 +666,13 @@ const CASES = [
     { seed: 3, form: 'verse-chorus', functions: 'verse' },
     /the `form` given to lyric_plan, lyric_sweep or lyric_grade, verse-chorus, requires/,
   ],
+  // ~~A plan's undeclarable `relation` was refused by name~~: a plan takes no
+  // relation since 2026-12-07 (owner's ruling, "Remove the setting"), so the
+  // field itself is refused, and the refusal still carries no flag.
   [
     'lyric_plan',
     { seed: 3, relation: 'class:NO_SUCH_RELATION' },
-    /the `relation` given to lyric_plan, lyric_sweep or lyric_grade, 'class:NO_SUCH_RELATION', is not declarable/,
+    /Unknown argument\(s\) for lyric_plan: relation\./,
   ],
   // What the planner read is echoed as field=value, beside the wants.
   [

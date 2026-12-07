@@ -362,9 +362,12 @@ export function workflowFor(task) {
 }
 
 // The coordinates a plan must repeat from the sweep that accepted its seed.
-// `relation` joined them with the sweep's own `relation` (stage 3); a sweep
-// saved before that, which states no relation, does not bind the plan's.
-export const SWEEP_COORDINATES = ['form', 'lines', 'functions', 'relation', 'melody'];
+// ~~`relation` joined them with the sweep's own `relation` (stage 3)~~,
+// REMOVED 2026-12-07 (owner's ruling, "Remove the setting"): a new song
+// takes no one rhyme kind for the whole song, so no sweep or plan states
+// one. A session saved before the ruling, whose sweep recorded a relation,
+// still plans: that relation neither binds the plan nor is sent with it.
+export const SWEEP_COORDINATES = ['form', 'lines', 'functions', 'melody'];
 // The `wants` a creation session requires a plan to carry for a sweep: today,
 // that sweep's `want` list. The one place the rule is read, by the gate and
 // by the call it names (nextCreationCall).
@@ -383,10 +386,9 @@ function leftSong(w) {
     return null;
   return Array.isArray(left.draft) ? left : null;
 }
-const coordinatesOf = (s) =>
-  [...SWEEP_COORDINATES, ...CATALOG_FIELDS].filter(
-    (k) => k !== 'relation' || s.args.relation !== undefined || list(s.args.draw).includes(k)
-  );
+// ~~A relation counted only when the sweep stated or drew one~~: relation is
+// no longer a coordinate (above).
+const coordinatesOf = () => [...SWEEP_COORDINATES, ...CATALOG_FIELDS];
 // A relation as the planner reads it: the namespace and the name each
 // matched without case or outer spaces (`rhyme_types.resolve_relation`; no
 // namespace holds two names that differ only in case, checked by
@@ -626,10 +628,7 @@ const PLAN_VALUE = {
     const drawn = p?.choices?.pattern?.functions || [];
     return { functions: onceEach(drawn), sections: drawn.length };
   },
-  relation: (p) => {
-    const groups = p?.choices?.relations?.groups || [];
-    return { types: onceEach(groups.map((g) => g.type)), groups: groups.length };
-  },
+  // ~~relation~~: no row since 2026-12-07 (the rhyme row left STATEABLE).
   melody: (p) => ({
     meter: p?.choices?.meter?.value ?? null,
     beats_per_line: p?.choices?.meter?.beats_per_line ?? null,
@@ -642,19 +641,10 @@ export const STATEMENT_FIELDS = Object.freeze(Object.keys(PLAN_VALUE));
 // carried from its sweep) said each thing, and what the plan holds for it.
 // 'unsaid' is a call that said nothing of it (the raw engine, or a session
 // whose sweep was recorded before this rule); form says 'default' instead.
-// RHYME IS SAID PER GROUP. `group_types` declares some groups' types; the
-// plan records, per group, whether its type was declared (`chosen_from`
-// "declared") or drawn. When the groups do not all agree with what the call
-// said, the row says 'value' (every group declared) or 'mixed', and lists
-// the groups whose type was declared.
-const DECLARED = 'declared';
-function rhymeSaid(said, plan) {
-  const groups = plan?.choices?.relations?.groups || [];
-  const declared = groups.filter((g) => g.chosen_from === DECLARED).map((g) => g.group);
-  if (!groups.length || !declared.length || said === 'value') return { said };
-  if (declared.length === groups.length) return { said: 'value', declared };
-  return { said: 'mixed', declared };
-}
+// ~~RHYME IS SAID PER GROUP (`rhymeSaid`, the rhyme row's `declared_groups`)~~:
+// REMOVED 2026-12-07 with the rhyme row (owner's ruling, "Remove the
+// setting"). A plan still records, per group, whether `group_types` declared
+// its type or the seed drew it (`choices.relations.groups[].chosen_from`).
 export function planStatements(args, plan) {
   return {
     version: 1,
@@ -665,13 +655,11 @@ export function planStatements(args, plan) {
         sections?.length &&
         sections.every((s) => Number.isInteger(s.lines));
       const base = fixedLength ? 'value' : said || (row.draw ? 'unsaid' : 'default');
-      const rhyme = row.field === 'relation' ? rhymeSaid(base, plan) : { said: base };
       return {
         thing: row.thing,
         field: row.field,
-        said: rhyme.said,
+        said: base,
         ...(said === 'want' ? { wants } : {}),
-        ...(rhyme.declared ? { declared_groups: rhyme.declared } : {}),
         value: PLAN_VALUE[row.field](plan),
       };
     }),
@@ -1342,8 +1330,9 @@ export function recordCreation(task, name, args, verdict, isError = false) {
       p.line_slots.length !== p.total_lines ||
       !Array.isArray(p.sections) ||
       !p.sections.length ||
-      // The relation the gate matched to the sweep is the one sent.
-      !sweepFor(w, { ...request, relation: args.relation ?? request.relation })
+      // ~~The relation the gate matched to the sweep is the one sent~~: a
+      // plan states no relation (2026-12-07), so the request alone is matched.
+      !sweepFor(w, request)
     )
       return;
     w.plan = {
@@ -1525,7 +1514,8 @@ export function nextCreationCall(task, carried, name, args = null) {
       if (s.args[key] != null) args[key] = planArgument(key, s.args[key]);
     if (s.args.lines != null) args.lines = planArgument('lines', s.args.lines);
     if (list(s.args.functions).length) args.functions = planArgument('functions', s.args.functions);
-    if (!unset(s.args.relation ?? null)) args.relation = planArgument('relation', s.args.relation);
+    // ~~A recorded sweep's relation went into the plan~~ (2026-12-07): a
+    // plan takes none, so a sweep saved before the ruling sends none either.
     if (sweepWants(s).length) args.wants = sweepWants(s);
     // The sweep's melody goes in the call as the sweep sent it: the gate
     // refuses a plan whose melody differs from its sweep's, and a caller

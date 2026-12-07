@@ -218,14 +218,23 @@ test(
       by: 'writer',
       call: { tool: 'lyric_revise', args: { seed } },
     });
-    const regraded = await run('lyric_grade', { seed, draft: rewritten });
+    // The regraded rewrite changes a line the open run asks about. A live run
+    // keeps the text of a line it flagged without asking about it, or one its
+    // loop replaced, and a draft that changes such a line is sent back to put
+    // it back (BRIEF_REQUIRED) instead. Which lines it asks depends on the
+    // drawn draft and the plan, so the line is read off the run, not fixed:
+    // ~~line 3~~, which the run on this plan keeps.
+    const asked = open.asked?.lines ?? [];
+    assert(asked.length, `PREMISE: the open run asks about a line (${SEED})`);
+    const changed = draft.map((line, i) => (i === asked[0] - 1 ? LINES[12] : line));
+    const regraded = await run('lyric_grade', { seed, draft: changed });
     // A run is open: the grade's next says new_run (#671, C4).
     const reread = verdictOf(regraded.tool_result);
     assert.deepEqual(reread.next_call, { tool: 'lyric_revise', args: { seed, new_run: true } });
     assert.match(reread.next, /seed, new_run: true and no draft: /);
-    const kept = await run('lyric_revise', { seed, draft: rewritten });
+    const kept = await run('lyric_revise', { seed, draft: changed });
     assert.match(text(kept), /CREATION_CONTINUATION: draft differs from the recorded run/);
-    const fresh = await run('lyric_revise', { seed, draft: rewritten, new_run: true });
+    const fresh = await run('lyric_revise', { seed, draft: changed, new_run: true });
     assert(!fresh.tool_error, JSON.stringify(fresh));
   }
 );

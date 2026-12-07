@@ -10,7 +10,13 @@ import { WorkflowSessions } from './workflow_sessions.js';
 import { JobStore } from './job_store.js';
 import { startRecipe, editRecipe, renderRecipe, ENV_FIELDS } from './engine.js';
 import { _verdictInternals } from './lyric_tools.js';
-import { legacySnapshot, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import {
+  firstPlannedSeed,
+  legacySnapshot,
+  legacyStated,
+  legacySweep,
+  stated,
+} from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 const require = createRequire(import.meta.url);
 const W = require('../scripts/_workspace_ops.js');
@@ -94,12 +100,22 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
   // ~~seed 21~~ — RE-MEASURED 2026-11-13: the planner draws from all 22 section functions
   // (refrain and burden are ordinary sections, owner ruling), so every stream re-deals. At 12
   // lines seeds 1 and 89 each need one redraw, and still no seed in 0..2999 needs two.
+  // ~~seeds 1 and 89~~ — 2026-12-07: a plan takes no one rhyme kind for the
+  // whole song (owner's ruling, "Remove the setting"), so the draws re-deal
+  // again. The seeds are read off the planner, not named: the first two from 0
+  // whose 12-line plan in the sweep's own form is redrawn.
   // These draws are the native default form's: each case is a job saved with
   // its legacy-form sweep recorded (#902), planned and graded here for real.
+  const redrawn = (plan) => Boolean(plan.choices?.seed_redraw);
+  const planArgs = { lines: 12, form: legacyStated({ seed_from: 0, count: 1, lines: 12 }).form };
+  const first = await firstPlannedSeed(planArgs, redrawn, 'a redrawn seed');
+  const second = await firstPlannedSeed(planArgs, redrawn, 'a second redrawn seed', {
+    from: first + 1,
+  });
   for (const { seed, want, grade } of [
-    { seed: 1, grade: true },
-    { seed: 89 },
-    { seed: 1, want: 'group<=99' },
+    { seed: first, grade: true },
+    { seed: second },
+    { seed: first, want: 'group<=99' },
   ]) {
     const wants = want ? { want: [want] } : {};
     const job = await legacySweep(legacyStated({ seed_from: seed, count: 1, lines: 12, ...wants }));

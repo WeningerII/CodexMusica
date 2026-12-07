@@ -78,11 +78,13 @@ async function sessionHost(t) {
   };
 }
 
-// These drafts are written for the coarse rhyme class, so the tests state
-// it. A sweep that draws the relation gives each catalog rhyme group a drawn
-// end-rhyme type instead (#902); the two internal-rhyme tests below grade
-// those drawn types.
-const CLASS_RHYME = { relation: 'class:RHYME' };
+// ~~These drafts are written for the coarse rhyme class, so the tests state
+// it (`relation: 'class:RHYME'`)~~. A new song states no one rhyme kind for
+// the whole song (owner's ruling, 2026-12-07, "Remove the setting"): each
+// catalog rhyme group gets a drawn end-rhyme kind (#902), and the sweep,
+// plan, grade and seeded revise below send none. A screen still asks the
+// pair question of a relation, and an edit-phase check still judges a
+// pasted song under one.
 
 // The song words these drafts set beside their number words, drawn by seed
 // from the song collection (the owner's rule, 1 Dec 2026: no typed writing in
@@ -167,12 +169,11 @@ test(
         catalog_variant: 0,
         seed_from: seed,
         count: 1,
-        relation,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     const ending = plan.request.song_form.endingWords;
     assert.deepEqual(ending.groups, [
@@ -191,7 +192,7 @@ test(
     }
     draft[9] = words.join(' ');
     async function catalog(verb, args) {
-      const operation = await host.run(verb, { seed, relation, ...args });
+      const operation = await host.run(verb, { seed, ...args });
       const result = measured(await host.read(operation.operation_id, 'full'));
       assert.ok(result.coverage?.catalog_form, result.report);
       return result.coverage.catalog_form;
@@ -242,18 +243,17 @@ for (const [formId, profile, initial, wrong] of [
           seed_from: seed,
           count: 1,
           lines,
-          relation,
           draw: ['functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const planned = await host.run('lyric_plan', { seed, lines, relation });
+      const planned = await host.run('lyric_plan', { seed, lines });
       const plan = measured(await host.read(planned.operation_id, 'full')).plan;
       assert.equal(plan.request.song_form.lineProfile, profile);
       const screen = measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
       assert.equal(screen.exit_code, 0, JSON.stringify(screen));
       async function form(verb, args) {
-        const result = await host.run(verb, { seed, relation, ...args });
+        const result = await host.run(verb, { seed, ...args });
         return measured(await host.read(result.operation_id, 'full')).coverage.catalog_form;
       }
       const draft = [...initial];
@@ -282,7 +282,7 @@ const selected = {
   catalog_variant: 0,
   catalog_counts: [{ path: '1.2', count: 1 }],
 };
-const nativeChoices = { lines: 12, relation: 'class:RHYME' };
+const nativeChoices = { lines: 12 };
 const songSweep = {
   seed_from: 31,
   count: 1,
@@ -406,7 +406,7 @@ test('a creation sweep refuses deferred forms and unselected alternatives withou
     const op = await host.run('lyric_sweep', {
       seed_from: 31,
       count: 1,
-      draw: ['functions', 'lines', 'melody', 'relation'],
+      draw: ['functions', 'lines', 'melody'],
       ...selection,
     });
     const response = op.tool_result;
@@ -435,7 +435,7 @@ test(
         count: 1,
         ...selector,
         lines: 12,
-        draw: ['functions', 'relation', 'melody'],
+        draw: ['functions', 'melody'],
       };
       let swept;
       if (selector.form) {
@@ -485,14 +485,13 @@ test(
         seed_from: 31,
         count: 1,
         ...choices,
-        relation,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.equal(sweep.exit_code, 0, sweep.report);
     const [seed] = sweep.accepted_shown;
     assert.ok(Number.isInteger(seed), JSON.stringify(sweep));
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan, plan_sha256: digest } = measured(await host.read(planned.operation_id, 'full'));
     assert.equal(plan.request.song_form.id, choices.catalog_form);
     assert.deepEqual(plan.request.song_form.counts, { 1.1: 3 });
@@ -565,13 +564,12 @@ for (const [variant, measure, lengths] of [
           count: 1,
           catalog_form: 'lune',
           catalog_variant: variant,
-          relation,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(swept.accepted_shown, [11], swept.report);
       const [seed] = swept.accepted_shown;
-      const planned = await host.run('lyric_plan', { seed, relation });
+      const planned = await host.run('lyric_plan', { seed });
       const { plan, plan_sha256: digest } = measured(await host.read(planned.operation_id, 'full'));
       const expected = lengths.map((count, i) => ({ line: i + 1, [measure]: count }));
       assert.equal(plan.request.song_form.variant, variant);
@@ -657,7 +655,6 @@ test(
       await host.run('lyric_sweep', {
         seed_from: 11,
         count: 1,
-        relation,
         catalog_form: 'long-metre-lm',
         catalog_variant: 0,
         draw: ['lines', 'functions', 'melody'],
@@ -665,7 +662,7 @@ test(
     );
     assert.deepEqual(swept.accepted_shown, [11], swept.report);
     const [seed] = swept.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan, plan_sha256: digest } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(
       plan.request.song_form.lineRequirements,
@@ -721,7 +718,6 @@ test(
       catalog_form: '16-bar-blues',
       catalog_variant: 1,
       lines: 4,
-      relation,
       draw: ['functions'],
     };
     const phrase = (bars) =>
@@ -744,7 +740,7 @@ test(
     const swept = measured(await host.run('lyric_sweep', { ...selection, melody: phrase(4) }));
     assert.deepEqual(swept.accepted_shown, [31], swept.report);
     const [seed] = swept.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, relation, lines: 4, melody: phrase(4) });
+    const planned = await host.run('lyric_plan', { seed, lines: 4, melody: phrase(4) });
     const { plan, plan_sha256: digest } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.sections, [
       { unit: 'section', role: 'verse', lines: 4, bars: 16 },
@@ -808,13 +804,12 @@ test(
         count: 1,
         ...selection,
         lines: 10,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(swept.accepted_shown, [11], swept.report);
     const [seed] = swept.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, lines: 10, relation });
+    const planned = await host.run('lyric_plan', { seed, lines: 10 });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     const pattern = [
       ['verse', 12],
@@ -857,14 +852,13 @@ test(
       await host.run('lyric_sweep', {
         seed_from: 11,
         count: 1,
-        relation,
         catalog_form: 'short-metre-double-smd',
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
     const [seed] = sweep.accepted_shown;
-    const operation = await host.run('lyric_plan', { seed, relation });
+    const operation = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(operation.operation_id, 'full'));
     const counts = [6, 6, 8, 6, 6, 6, 8, 6];
     assert.deepEqual(
@@ -933,14 +927,13 @@ test(
       await host.run('lyric_sweep', {
         seed_from: 11,
         count: 1,
-        relation,
         ...selection,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(swept.accepted_shown, [11], swept.report);
     const [seed] = swept.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(
       plan.request.song_form.lineRequirements,
@@ -1006,13 +999,12 @@ for (const [form, variant, good] of [
       const sweep = measured(
         await host.run('lyric_sweep', {
           ...selection,
-          ...CLASS_RHYME,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
       const [seed] = sweep.accepted_shown;
-      const planned = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+      const planned = await host.run('lyric_plan', { seed });
       const { plan } = measured(await host.read(planned.operation_id, 'full'));
       const positions = good.map((_, i) => i + 1);
       assert.deepEqual(plan.request.song_form.rhymeGroups, [positions]);
@@ -1059,13 +1051,12 @@ test(
         catalog_variant: 1,
         seed_from: 11,
         count: 1,
-        ...CLASS_RHYME,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11]);
     const [seed] = sweep.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.rhymeGroups, [
       [1, 3],
@@ -1124,13 +1115,12 @@ test(
         catalog_form: 'triolet',
         seed_from: 11,
         count: 1,
-        ...CLASS_RHYME,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11]);
     const [seed] = sweep.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.returnGroups, [
       [1, 4, 7],
@@ -1193,13 +1183,12 @@ test(
         catalog_variant: 0,
         seed_from: 11,
         count: 1,
-        ...CLASS_RHYME,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
     const [seed] = sweep.accepted_shown;
-    const op = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+    const op = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(op.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.lineRequirements, [
       { line: 1, stresses: 4 },
@@ -1508,12 +1497,11 @@ for (const example of [
           catalog_variant: example.variant ?? 0,
           seed_from: 11,
           count: 1,
-          ...CLASS_RHYME,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [11]);
-      const op = await host.run('lyric_plan', { seed: 11, ...CLASS_RHYME });
+      const op = await host.run('lyric_plan', { seed: 11 });
       const { plan } = measured(await host.read(op.operation_id, 'full'));
       assert.equal(plan.groups, example.groups);
       const screen = measured(
@@ -1566,13 +1554,12 @@ test(
         catalog_variant: 1,
         catalog_counts: [{ path: '1.1', count: 2 }],
         lines: 4,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
     const seed = sweep.accepted_shown[0];
-    const op = await host.run('lyric_plan', { seed, lines: 4, relation });
+    const op = await host.run('lyric_plan', { seed, lines: 4 });
     const found = measured(await host.read(op.operation_id, 'full'));
     assert.deepEqual(
       found.plan.sections.map((s) => [s.source_role, s.function]),
@@ -1620,12 +1607,11 @@ test(
         catalog_form: 'quatern',
         seed_from: 11,
         count: 1,
-        relation: 'class:RHYME',
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [11]);
-    const planned = await host.run('lyric_plan', { seed: 11, relation: 'class:RHYME' });
+    const planned = await host.run('lyric_plan', { seed: 11 });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.rhymeGroups, []);
     assert.deepEqual(plan.request.song_form.returnGroups, [[1, 6, 11, 16]]);
@@ -1653,16 +1639,15 @@ test(
         .split(' ')
         .map((number) => 'two ' + number);
     for (const i of [5, 10, 15]) text[i] = text[0];
-    const good = await check('lyric_grade', { seed: 11, relation: 'class:RHYME', draft: text });
+    const good = await check('lyric_grade', { seed: 11, draft: text });
     assert.equal(good.verdict, 'pass');
     text[10] = 'three ten';
-    const drift = await check('lyric_grade', { seed: 11, relation: 'class:RHYME', draft: text });
+    const drift = await check('lyric_grade', { seed: 11, draft: text });
     assert.equal(drift.verdict, 'fail');
     assert.equal(drift.checks.find((c) => c.kind === 'returns').outcome, 'fail');
     await host.reconnect();
     const revised = await check('lyric_revise', {
       seed: 11,
-      relation: 'class:RHYME',
       attempts: 0,
       max_rounds: 1,
       backtrack: 0,
@@ -1710,12 +1695,11 @@ for (const { id, variant, bars, lines, counts } of barVariants) {
           seed_from: seed,
           count: 1,
           lines,
-          relation,
           draw: ['functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const op = await host.run('lyric_plan', { seed, lines, relation });
+      const op = await host.run('lyric_plan', { seed, lines });
       const { plan, plan_sha256: digest } = measured(await host.read(op.operation_id, 'full'));
       assert.deepEqual(
         plan.sections.map((s) => s.bars),
@@ -1821,12 +1805,11 @@ test(
         catalog_variant: 0,
         seed_from: seed,
         count: 1,
-        ...CLASS_RHYME,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const operation = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+    const operation = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(operation.operation_id, 'full'));
     const contract = plan.request.song_form;
     assert.deepEqual(
@@ -1902,12 +1885,11 @@ test(
         catalog_form: 'crown-of-sonnets',
         seed_from: seed,
         count: 1,
-        relation,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.equal(plan.total_lines, 98);
     assert.equal(plan.request.song_form.returnGroups.length, 7);
@@ -1919,7 +1901,7 @@ test(
     );
     for (let i = 0; i < 7; i++) draft[14 * i] = draft[14 * ((i + 6) % 7) + 13] = units[i];
     async function coverage(verb, args) {
-      const receipt = await host.run(verb, { seed, relation, ...args });
+      const receipt = await host.run(verb, { seed, ...args });
       const report = measured(await host.read(receipt.operation_id, 'full'));
       assert.ok(report.coverage?.catalog_form, JSON.stringify([report.refusal, report.stderr]));
       return report.coverage.catalog_form;
@@ -1956,12 +1938,11 @@ for (const [id, variant, partition, scheme] of [
           seed_from: seed,
           count: 1,
           ...(scheme ? {} : { catalog_counts: [{ path: '1.1.1', count: 5 }] }),
-          ...CLASS_RHYME,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const op = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+      const op = await host.run('lyric_plan', { seed });
       const { plan } = measured(await host.read(op.operation_id, 'full'));
       assert.deepEqual(
         plan.request.song_form.sections.map((s) => s.lines),
@@ -1980,7 +1961,6 @@ for (const [id, variant, partition, scheme] of [
       async function measure(name, args) {
         const op = await host.run(name, {
           seed,
-          ...(scheme ? {} : { relation: 'class:RHYME' }),
           ...args,
         });
         const status = measured(op);
@@ -2024,12 +2004,11 @@ test(
         catalog_variant: 0,
         seed_from: seed,
         count: 1,
-        ...CLASS_RHYME,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const op = await host.run('lyric_plan', { seed, ...CLASS_RHYME });
+    const op = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(op.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.lineRequirements, [
       { line: 2, shorterThan: 1 },
@@ -2091,14 +2070,13 @@ for (const { id, variant = 0, duties } of vocalCases) {
         seed_from: 11,
         count: 4,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.ok(sweep.accepted_shown, JSON.stringify(sweep));
     const seed = sweep.accepted_shown[0];
     assert.ok(Number.isInteger(seed), sweep.report);
-    const op = await host.run('lyric_plan', { seed, lines, relation });
+    const op = await host.run('lyric_plan', { seed, lines });
     const { plan } = measured(await host.read(op.operation_id, 'full'));
     assert.deepEqual(
       plan.request.song_form.sections.map((s) => s.vocalDuty),
@@ -2195,12 +2173,11 @@ for (const [id, variant, widths, scheme, partition] of [
           catalog_variant: variant,
           seed_from: seed,
           count: 1,
-          relation,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const op = await host.run('lyric_plan', { seed, relation });
+      const op = await host.run('lyric_plan', { seed });
       const { plan } = measured(await host.read(op.operation_id, 'full'));
       assert.equal(plan.request.song_form.phraseLines, true);
       assert.deepEqual(
@@ -2221,7 +2198,7 @@ for (const [id, variant, widths, scheme, partition] of [
         [...Array(widths[i] - 1).fill('six'), ends[key].shift()].join(' ')
       );
       async function measure(verb, args) {
-        const op = await host.run(verb, { seed, relation, ...args });
+        const op = await host.run(verb, { seed, ...args });
         const raw = measured(op);
         if (verb === 'lyric_grade')
           assert.equal(raw.measurement_status, 'graded', JSON.stringify(raw));
@@ -2271,12 +2248,11 @@ test(
         seed_from: seed,
         count: 1,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines, relation });
+    const planned = await host.run('lyric_plan', { seed, lines });
     const { plan, plan_sha256 } = measured(await host.read(planned.operation_id, 'full'));
     assert.equal(plan.request.song_form.id, selection.catalog_form);
     assert.deepEqual(
@@ -2400,12 +2376,11 @@ test(
         ...choice,
         seed_from: seed,
         count: 1,
-        relation,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const op = await host.run('lyric_plan', { seed, relation });
+    const op = await host.run('lyric_plan', { seed });
     const { plan } = measured(await host.read(op.operation_id, 'full'));
     assert.equal(plan.total_lines, 6);
     assert.deepEqual(plan.request.song_form.printedSteps, [3, 3]);
@@ -2414,7 +2389,7 @@ test(
     measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
     const rows = ['one', ' two', '   three', '  four', '    five', '     six'];
     async function measure(verb, args) {
-      const op = await host.run(verb, { seed, relation, ...args });
+      const op = await host.run(verb, { seed, ...args });
       return measured(await host.read(op.operation_id, 'full')).coverage.catalog_form;
     }
     const good = await measure('lyric_grade', { draft_text: rows.join('\r\n') });
@@ -2478,12 +2453,11 @@ for (const [id, variant, parts, counts] of melodySettings) {
           seed_from: seed,
           count: 1,
           lines,
-          relation,
           draw: ['functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const planned = await host.run('lyric_plan', { seed, lines, relation });
+      const planned = await host.run('lyric_plan', { seed, lines });
       const { plan, plan_sha256 } = measured(await host.read(planned.operation_id, 'full'));
       const contract = plan.request.song_form;
       assert.deepEqual(
@@ -2617,12 +2591,11 @@ test(
         seed_from: seed,
         count: 1,
         lines: 6,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines: 6, relation });
+    const planned = await host.run('lyric_plan', { seed, lines: 6 });
     assert.match(planned.tool_result.content[0].text, /English line-aligned setting/);
     assert.equal(
       measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
@@ -2642,20 +2615,19 @@ test(
       'two three four',
       'one four five',
     ];
-    const good = await assess('lyric_grade', { seed, lines: 6, relation, draft: text });
+    const good = await assess('lyric_grade', { seed, lines: 6, draft: text });
     assert.equal(
       good.verdict,
       'pass',
       JSON.stringify(good.checks.filter((c) => c.outcome !== 'pass'))
     );
     text.splice(4, 2, ...text.slice(0, 2));
-    const bad = await assess('lyric_grade', { seed, lines: 6, relation, draft: text });
+    const bad = await assess('lyric_grade', { seed, lines: 6, draft: text });
     assert.equal(bad.checks.find((c) => c.kind === 'english-epode-contrast').outcome, 'fail');
     await host.reconnect();
     const revised = await assess('lyric_revise', {
       seed,
       lines: 6,
-      relation,
       attempts: 0,
       max_rounds: 1,
       backtrack: 0,
@@ -2678,7 +2650,7 @@ for (const id of ['echo-song', 'lined-out-hymn']) {
           seed_from: seed,
           count: 1,
           lines: 2,
-          draw: ['relation', 'melody'],
+          draw: ['melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
@@ -2735,11 +2707,10 @@ for (const [id, counts, repeats] of [
       seed_from: seed,
       count: 1,
       lines: 2,
-      relation,
       draw: ['functions', 'melody'],
     });
     assert.deepEqual(sweep.accepted_shown, [seed]);
-    const { plan } = await run('lyric_plan', { seed, lines: 2, relation });
+    const { plan } = await run('lyric_plan', { seed, lines: 2 });
     assert.deepEqual(plan.request.song_form.imitationRepeats, repeats);
     const section = structuredClone(plan.sections[0]);
     const score = section.voice_score;
@@ -2801,12 +2772,11 @@ test(
         catalog_form: 'prose-poem',
         catalog_counts: [{ path: '1.1', count: 2 }],
         lines: 2,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const op = await host.run('lyric_plan', { seed, relation, lines: 2 });
+    const op = await host.run('lyric_plan', { seed, lines: 2 });
     assert.match(
       op.tool_result.content[0].text,
       /unbroken paragraph/,
@@ -2818,7 +2788,7 @@ test(
     );
     measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
     async function grade(verb, args) {
-      const op = await host.run(verb, { seed, relation, lines: 2, ...args });
+      const op = await host.run(verb, { seed, lines: 2, ...args });
       const full = measured(await host.read(op.operation_id, 'full'));
       assert.ok(full.coverage?.catalog_form, full.report);
       return full.coverage.catalog_form;
@@ -2858,12 +2828,11 @@ test(
         catalog_counts: counts,
         seed_from: seed,
         count: 1,
-        relation,
         draw: ['lines', 'functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, relation });
+    const planned = await host.run('lyric_plan', { seed });
     assert.match(planned.tool_result.content[0].text, /couplet boundary/);
     assert.equal(
       measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
@@ -2873,7 +2842,7 @@ test(
     const b = 'one two three four five six twelve eight nine';
     const draft = Array.from({ length: 14 }, (_, i) => (i === 0 || i === 13 || i % 2 ? a : b));
     async function assess(name, params) {
-      const operation = await host.run(name, { seed, relation, ...params });
+      const operation = await host.run(name, { seed, ...params });
       const full = measured(await host.read(operation.operation_id, 'full'));
       assert.ok(full.coverage?.catalog_form, full.stderr || full.report);
       return full.coverage.catalog_form;
@@ -2924,11 +2893,10 @@ test(
         seed_from: seed,
         count: 1,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       });
       assert.deepEqual(sweep.accepted_shown, [seed]);
-      const { plan } = await run('lyric_plan', { seed, lines, relation });
+      const { plan } = await run('lyric_plan', { seed, lines });
       const section = plan.sections[0],
         draft = ['one', 'two', 'three', 'four'].slice(0, lines);
       assert.equal(section.closing_chord.length, 4);
@@ -3017,19 +2985,18 @@ for (const [id, variant, words, disclosure] of [
           catalog_variant: variant,
           seed_from: seed,
           count: 1,
-          relation,
           draw: ['lines', 'functions', 'melody'],
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const planned = await host.run('lyric_plan', { seed, relation });
+      const planned = await host.run('lyric_plan', { seed });
       assert.match(planned.tool_result.content[0].text, disclosure);
       assert.equal(
         measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
         0
       );
       async function assess(name, params) {
-        const op = await host.run(name, { seed, relation, ...params });
+        const op = await host.run(name, { seed, ...params });
         assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
         const full = measured(await host.read(op.operation_id, 'full'));
         assert.ok(full.coverage?.catalog_form, full.stderr || full.report);
@@ -3080,11 +3047,10 @@ for (const [variant, draft] of [
         seed_from: seed,
         count: 1,
         lines: draft.length,
-        relation,
         draw: ['functions', 'melody'],
       });
       assert.deepEqual(sweep.accepted_shown, [seed]);
-      const { plan } = await run('lyric_plan', { seed, lines: draft.length, relation });
+      const { plan } = await run('lyric_plan', { seed, lines: draft.length });
       assert.ok(plan.line_slots.at(-1).speech_event);
       await run('lyric_screen', { words: ['one', 'none'], relation });
       expect(await run('lyric_grade', { seed, draft }), 'pass');
@@ -3144,12 +3110,11 @@ test(
         seed_from: seed,
         count: 1,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines, relation });
+    const planned = await host.run('lyric_plan', { seed, lines });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(
       plan.sections.map((s) => s.divisionPath.at(-1).role),
@@ -3228,12 +3193,11 @@ test(
         seed_from: seed,
         count: 1,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines, relation });
+    const planned = await host.run('lyric_plan', { seed, lines });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.returnGroups, [[7, 16, 23]]);
     measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
@@ -3293,12 +3257,11 @@ test(
         seed_from: seed,
         count: 1,
         lines,
-        relation,
         draw: ['functions', 'melody'],
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines, relation });
+    const planned = await host.run('lyric_plan', { seed, lines });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.rhymeGroups, [
       [1, 2, 5],
@@ -3416,12 +3379,11 @@ test(
         seed_from: 11,
         count: 4,
         lines: 2,
-        relation: 'class:RHYME',
       })
     );
     assert.equal(sweep.exit_code, 0, sweep.report);
     const seed = sweep.accepted_shown[0];
-    const planOp = await host.run('lyric_plan', { seed, lines: 2, relation: 'class:RHYME' });
+    const planOp = await host.run('lyric_plan', { seed, lines: 2 });
     const { plan } = measured(await host.read(planOp.operation_id, 'full'));
     assert.equal(plan.total_lines, 2);
     assert.equal(plan.request.song_form.id, sweep.catalog_selection.catalog_form);

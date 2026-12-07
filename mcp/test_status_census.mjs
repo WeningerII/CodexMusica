@@ -1800,14 +1800,15 @@ test(
       // The verdict carries no structured copy, and its size does not follow the plan.
       assert.equal(Object.hasOwn(v, 'plan'), false);
       // `statements` (stage 3) is bounded by its own tables, not by the song:
-      // each relation type once, each section function once.
+      // each section function once. ~~Each relation type once~~: there is no
+      // rhyme row since 2026-12-07 (owner's ruling, "Remove the setting").
       const statementChars = JSON.stringify(v.statements).length;
       assert.ok(
         verdictBlock.text.length - statementChars < 2000,
         `seed ${seed}: ${verdictBlock.text.length}`
       );
       const rows = Object.fromEntries(v.statements.rows.map((r) => [r.field, r.value]));
-      assert.equal(new Set(rows.relation.types).size, rows.relation.types.length, 'each type once');
+      assert.equal(Object.hasOwn(rows, 'relation'), false, 'no rhyme row');
       assert.equal(
         new Set(rows.functions.functions).size,
         rows.functions.functions.length,
