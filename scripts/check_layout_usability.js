@@ -1030,6 +1030,12 @@ async function editorKeyboard(page, where) {
         await page.getByRole('button', { name: 'Genre', exact: true }).first().click();
         await page.locator('.catalog-row, .cm-tile').first().waitFor();
       }
+      // On a phone, Browse tree is inside Filter's panel.
+      const filter = page.locator(
+        '#surface-genre .gp-head-actions [data-ui="genre-browse-toggle"]'
+      );
+      if ((await filter.isVisible()) && (await filter.getAttribute('aria-expanded')) !== 'true')
+        await filter.click();
       await page.getByRole('button', { name: 'Browse tree', exact: true }).click();
       const tree = page.locator('.inline-tree > .modal');
       assert.equal(
