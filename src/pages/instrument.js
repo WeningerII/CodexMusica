@@ -278,20 +278,23 @@ function ipTilePhoto(id) {
   return e && { src: e.src, credit: e.text, href: e.source };
 }
 // A card in Rows: the photo (or the catalog glyph), the name, family · class.
-function ipTile(i) {
-  return uiTile({
-    kind: 'instrument',
-    id: i.id,
-    name: i.name,
-    sub: `${FamName(i.family)} · ${ipHuman(i.class)}`,
-    photo: ipTilePhoto(i.id),
-    glyph: (id) => image(id, 56),
-    open: 'instrument-inspect',
-    add: 'instrument-add',
-    addLabel: `Add ${i.name} with catalog defaults to ${ipDestName()}`,
-    // ✓ and its removal are about the "Add to" group only.
-    scope: ipDest(),
-  });
+function ipTile(i, lead) {
+  return uiTile(
+    {
+      kind: 'instrument',
+      id: i.id,
+      name: i.name,
+      sub: `${FamName(i.family)} · ${ipHuman(i.class)}`,
+      photo: ipTilePhoto(i.id),
+      glyph: (id) => image(id, 56),
+      open: 'instrument-inspect',
+      add: 'instrument-add',
+      addLabel: `Add ${i.name} with catalog defaults to ${ipDestName()}`,
+      // ✓ and its removal are about the "Add to" group only.
+      scope: ipDest(),
+    },
+    lead
+  );
 }
 // Rows: a row per family, or per class inside the family being browsed,
 // largest first by the catalogue's own sizes, so a row keeps its place while a

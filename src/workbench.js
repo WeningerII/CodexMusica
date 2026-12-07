@@ -1874,7 +1874,7 @@ function uiTileAdd(t) {
 // o: { kind: 'genre' | 'instrument', id, name, sub, photo: { src, credit, href } | null,
 //      glyph: (id) → html, open (the page action that opens the details), add, addLabel,
 //      scope (instruments: the genre id their Add goes to, '' for independent) }
-function uiTile(o) {
+function uiTile(o, lead = false) {
   UI_TILE_GLYPH.set(o.kind, o.glyph);
   const src = o.photo?.src && !UI_TILE_FAILED.has(o.photo.src) ? o.photo.src : '';
   const ratio = src ? UI_TILE_RATIO.get(src) || 4 / 3 : 1;
@@ -1883,7 +1883,7 @@ function uiTile(o) {
   return (
     `<div class="cm-tile" role="listitem" data-tile="${o.kind}" data-id="${id}" style="--ar:${ratio.toFixed(3)}"><div class="cm-tile-shot${src ? '' : ' is-glyph'}">` +
     (src
-      ? uiTilePhotoHTML(src, o.photo, o.name)
+      ? uiTilePhotoHTML(src, o.photo, o.name, lead)
       : `<span class="cm-tile-glyph" aria-hidden="true">${o.glyph(o.id)}</span>`) +
     `<a class="cm-tile-play" href="${listenHref(o.name, o.kind === 'instrument')}" target="_blank" rel="noopener noreferrer" aria-label="Listen to ${name} on YouTube">${icon('play', 16)}</a>` +
     uiTileAdd(o) +
@@ -1891,9 +1891,9 @@ function uiTile(o) {
   );
 }
 // A card's photo and, when it has one, the button that shows its credit.
-function uiTilePhotoHTML(src, photo, name) {
+function uiTilePhotoHTML(src, photo, name, lead) {
   return (
-    `<img class="cm-tile-img" src="${esc(src)}" alt="" loading="lazy" decoding="async">` +
+    `<img class="cm-tile-img" src="${esc(src)}" alt="" ${lead ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async">` +
     (photo.credit
       ? `<button type="button" class="cm-tile-credit" data-ui="tile-credit" data-credit="${esc(photo.credit)}" data-href="${esc(photo.href || '')}" aria-label="Photo credit for ${esc(name)}" data-tooltip="${esc(photo.credit)}">${icon('info', 14)}</button>`
       : '')
@@ -1914,16 +1914,23 @@ function uiTilesPhotos(root, kind, photo) {
     if (!p?.src || UI_TILE_FAILED.has(p.src) || !glyph) continue;
     shot.classList.remove('is-glyph');
     tile.style.setProperty('--ar', (UI_TILE_RATIO.get(p.src) || 4 / 3).toFixed(3));
-    glyph.outerHTML = uiTilePhotoHTML(p.src, p, tile.querySelector('.cm-tile-name').textContent);
+    const track = tile.parentElement;
+    const lead = track.hasAttribute('data-leading-row') && tile === track.firstElementChild;
+    glyph.outerHTML = uiTilePhotoHTML(
+      p.src,
+      p,
+      tile.querySelector('.cm-tile-name').textContent,
+      lead
+    );
   }
 }
-// groups: [{ key, label, items }] (items carry .id); tile(item) → uiTile(...).
+// groups: [{ key, label, items }] (items carry .id); tile(item, lead) → uiTile(...).
 // `prefix` names the list, so a row's key is unique on the page. A row with no
 // items is left out; `label: ''` draws the row without a heading.
 function uiRowsHTML(prefix, groups, { tile, noun }) {
   return groups
     .filter((g) => g.items.length)
-    .map((g) => {
+    .map((g, index) => {
       const key = prefix + ':' + g.key,
         label = esc(g.label || '');
       UI_ROWS.set(key, { items: g.items, tile, sig: g.items.map((x) => x.id).join() });
@@ -1938,7 +1945,7 @@ function uiRowsHTML(prefix, groups, { tile, noun }) {
         .join('');
       // A row is a heading and its named list, not a landmark: 13 letter
       // regions per search turned the landmark list into an index (Jony #127).
-      return `<section class="cm-rows-group" data-rows="${esc(key)}"><div class="cm-rows-head">${label ? `<h3 class="cm-rows-label" tabindex="-1">${label}</h3><span class="cm-rows-count">${uiCount(g.items.length, noun)}</span>` : ''}<div class="cm-rows-nav">${arrows}</div></div><div class="cm-rows-track" role="list" data-rows="${esc(key)}"${label ? ` aria-label="${label}"` : ''}></div></section>`;
+      return `<section class="cm-rows-group" data-rows="${esc(key)}"><div class="cm-rows-head">${label ? `<h3 class="cm-rows-label" tabindex="-1">${label}</h3><span class="cm-rows-count">${uiCount(g.items.length, noun)}</span>` : ''}<div class="cm-rows-nav">${arrows}</div></div><div class="cm-rows-track" role="list" data-rows="${esc(key)}"${index === 0 ? ' data-leading-row' : ''}${label ? ` aria-label="${label}"` : ''}></div></section>`;
     })
     .join('');
 }
@@ -1976,7 +1983,7 @@ function uiRowsAppend(t, upTo) {
       'beforeend',
       row.items
         .slice(from, upTo)
-        .map((x) => row.tile(x))
+        .map((x, index) => row.tile(x, from + index === 0 && t.hasAttribute('data-leading-row')))
         .join('')
     );
 }
