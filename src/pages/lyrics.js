@@ -4619,6 +4619,8 @@ function lyRenderHead() {
   const badge =
     lyPill(a.tone, a.label) + (a.certified ? lyPill('success', 'Certified for this version') : '');
   const badgeEl = $ui('ly-badge');
+  // Nothing written yet: "Not reviewed" says nothing a phone has room for.
+  badgeEl.dataset.state = a.state === 'none' && !LY.model?.sung?.length ? 'blank' : a.state;
   if (badgeEl.dataset.said !== badge) {
     badgeEl.innerHTML = badge;
     badgeEl.dataset.said = badge;
