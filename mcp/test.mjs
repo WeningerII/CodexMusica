@@ -8251,11 +8251,7 @@ if (!runs('offline') || PART === null) {
       // or repeats), never the behaviour under test: a candidate passed over
       // still carries every flag its check is about. Any other outcome fails
       // the check, and so does running out of candidates.
-      const PASSABLE = new Set([
-        'MODAL_RHYME',
-        'HOMEOTELEUTON',
-        'LEXICAL_MONOTONY',
-      ]);
+      const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
       const flagCodes = (v) =>
         (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
       const passable = (v, about = []) => {

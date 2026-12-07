@@ -3661,9 +3661,10 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
           ENVELOPE["sections"][1] == max(song),
           f"sections {ENVELOPE['sections']} against song max {max(song)}")
 
-    # THE MEASUREMENT THE OWNER ASKED FOR, taken the way the bias was
-    # found: per SECTION INSTANCE off the emitted plan, not per kind.
-    per, tot, nsec = [], [], []
+    # Seeds 1-120, no form named: each plan's total and section count, read
+    # off the emitted plan. (The per-section one-line share measured here
+    # was deleted 2026-12-07; see below.)
+    tot, nsec = [], []
     len_refused = []
     for seed in range(1, 121):
         # A `NO_FREE_WORD` refusal is the joint gate's, never the band's
@@ -3674,12 +3675,8 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
         if pl is None:
             len_refused.append(seed)
             continue
-        c = collections.Counter(x["section"] for x in pl["line_slots"])
         tot.append(pl["total_lines"])
         nsec.append(len(pl["sections"]))
-        per.extend(c.get(sec["name"], 0) for sec in pl["sections"])
-    sung = [x for x in per if x]
-    ones = sum(1 for x in sung if x == 1) / len(sung)
     # ~~120 of 120 still plan~~ — RESTATED 2026-10-21: under the
     # equal-weight beat draw seed 55 draws a two-beat line the JOINT GATE
     # refuses for `NO_FREE_WORD`, which is not the band. The claim is the
@@ -3700,24 +3697,11 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
           "cap), so the planner volunteers no length past the cap",
           all(t in song for t in tot),
           f"[{min(tot)}, {max(tot)}] against [{min(song)}, {max(song)}]")
-    # THE BIAS, STATED AS A RATE AND NOT AS AN ADJECTIVE (doctrine 22). The
-    # ladder, all three measured on this same instrument: 52% under the
-    # sequential draw `_partition_uniform` replaced, 39.4% under the union
-    # band with `max_cells = total`, and this. It is NOT zero and must not
-    # be read as zero: 1 is the modal part of any exact-uniform composition,
-    # which is a property of the measure and not a defect to tune away, and
-    # a one-line tag or vamp is a real section.
-    # ~~ONE-LINE sung sections are a minority — well under the 39.4%~~
-    # (`ones < 0.30`): RETIRED 2026-12-07 with the stanza size that held it
-    # (a four-line stanza read off one writer's poems). The owner ruled
-    # "Remove the assumption" with nothing in its place, having been shown
-    # the cost first: at seeds 1-20 of the `open` form one-line sung
-    # sections went from 15 of 118 to 48 of 145. The rate is still
-    # measured and printed here; it gates nothing.
-    check("ONE-LINE sung sections are measured and printed (no stanza size "
-          "bounds them since 2026-12-07)",
-          bool(sung), f"{100 * ones:.1f}% of {len(sung)} sung sections, "
-          f"median {statistics.median(sung)} lines")
+    # ~~THE BIAS, STATED AS A RATE~~: the one-line share check (`ones <
+    # 0.30`, "well under the 39.4% measured before the band and the section
+    # ceiling were re-derived") is DELETED 2026-12-07 by the owner's ruling
+    # ("Delete it"): its 30% was chosen by hand, from no real songs, and the
+    # stanza size it was written to show at work is gone.
     # AGAINST THE DERIVATION, NOT AGAINST THE ENVELOPE ENTRY. Comparing
     # `max(nsec)` to `ENVELOPE["sections"][1]` passes under a mutant that
     # moves BOTH — measured: the pre-M-106 ceiling reads 55 and the observed

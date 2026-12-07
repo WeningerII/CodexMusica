@@ -43,11 +43,7 @@ export async function chooseKitchenRepair() {
     },
   });
   const DRAW = `corpus draw seed ${DRAWN.pairs.seed}`;
-  const PASSABLE = new Set([
-    'MODAL_RHYME',
-    'HOMEOTELEUTON',
-    'LEXICAL_MONOTONY',
-  ]);
+  const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
   const flagCodes = (v) =>
     (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
   const passable = (v, about = []) => {

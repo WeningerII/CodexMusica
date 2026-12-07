@@ -30,11 +30,7 @@ import { drawBatch, joinFirstWords as joinFirst } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const PASSABLE = new Set([
-  'MODAL_RHYME',
-  'HOMEOTELEUTON',
-  'LEXICAL_MONOTONY',
-]);
+const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
 const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
 const endWord = (line) => line.match(WORD).at(-1).toLowerCase();
 // The word's first reading in the staged dictionary the drawing tool reads.

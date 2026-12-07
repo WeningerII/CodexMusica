@@ -39,11 +39,7 @@ const call = (client, args) =>
 // Every line and answer below is drawn by seed from the song collection (the
 // owner's rule, 1 Dec 2026: no typed writing in tests); print the seed when a
 // check fails. A pass-over is printed, decided before the run under test.
-const PASSABLE = new Set([
-  'MODAL_RHYME',
-  'HOMEOTELEUTON',
-  'LEXICAL_MONOTONY',
-]);
+const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
 const RACE = { scheme: 'AA', relation: 'type:rime riche' };
 const raceDraw = drawLines({
   n: 18,
