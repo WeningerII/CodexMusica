@@ -4,23 +4,24 @@ this cell found while fixing them.
 
 WHAT IS PINNED HERE, AND WHY EACH ONE IS THE KIND OF THING THAT ROTS
 
-M-3, Malay.  `msa.py`'s syncope apostrophe split `s'ri` into `s` + `ri`, and a
+M-3, Malay.  `msa.py`'s syncope apostrophe split a word whose first vowel the
+  book prints as an apostrophe into its first consonant + the rest, and a
   vowelless fragment cannot be syllabified, so the WHOLE WORD was refused. The
   module already accepted the identical pepet syncope spelled WITHOUT the
-  apostrophe (`prang`, `Brapa`, `'Plam`) — doctrine 65's lesson inside one
-  language, between two spellings of one process. Pinned: the two spellings
-  now AGREE, `anak'nda` still splits (both halves are words), and the loans
-  `indra`/`anggrek`/`chandrawasi` are still REFUSED, because a complex medial
+  apostrophe — doctrine 65's lesson inside one language, between two
+  spellings of one process. Pinned: the two spellings now AGREE, a medial
+  apostrophe between two whole words still splits (both halves are words),
+  and the ndr / nggr loans are still REFUSED, because a complex medial
   cluster is a refusal by design and "fixing" it would corrupt the rime.
 
 M-3's second half.  Doctrine 65 names FOUR positions for the Malay apostrophe.
-  There are FIVE — the fifth is after a HYPHEN (`darah-'kau`, `hati-'ku`), and
+  There are FIVE — the fifth is after a HYPHEN, before a clitic pronoun, and
   `msa.py` has always read them right because `_split_word` cuts the hyphen
   first. The defect was in the DESCRIPTION, so what is pinned is that
   `apostrophe_positions` leaves NOTHING unclassified on the staged corpus.
 
 M-3's arithmetic.  M-3 says 384 of 471 Malay token failures are the apostrophe
-  rule; M-4 says 300 of the same 471 are the `d. s. b.` refrain stub. Both
+  rule; M-4 says 300 of the same 471 are the three-letter refrain stub. Both
   cannot be true of one token. The apostrophe rule owned 76 of 458 (16.6%),
   not 82%, and the difference is that the earlier classifier keyed on "this
   part has no vowel" rather than on "an apostrophe split produced it".
@@ -35,19 +36,27 @@ M-6, Finnish.  `fin.py` had no `rhymes()` at all, and nine of the ten staged
   and vowel harmony does NOT license a variant.
 
 FOUND WHILE BUILDING M-6, and it is the older defect of the two: `syllabify`
-  OVERWROTE a word-final coda instead of appending to it, so `kyll'` recorded
-  coda ('l',) rather than ('l','l'). `Syllable.text` was right and alliteration
+  OVERWROTE a word-final coda instead of appending to it, so a word the book
+  ends in a doubled consonant and an apostrophe recorded a one-letter coda
+  rather than the two letters. `Syllable.text` was right and alliteration
   never reads a coda, so no recorded rate moved and nothing printed looked
   wrong. Finnish consonant length is PHONEMIC, so the truncation deleted
   exactly the contrast a Finnish rime is built on. Pinned hard.
 
 KNOWN ANSWERS THAT MUST NOT MOVE, because two modules were edited under them:
   Kalevala weak alliteration 82.60% (its recorded value), Kanteletar weak
-  81.8342% and strong 60.2134% to the printed digit, and the pantun ABAB at
-  80/82 with editorial_parentheses='drop' and 82/82 with 'keep'.
+  81.8342% and strong 60.2134% to the printed digit, and the pantun ABAB over
+  the 79 staged quatrains, 79 of 79 under both settings of
+  editorial_parentheses. (The recorded 80 of 82 under 'drop' rested on two
+  quatrains the collection does not hold: `test_phon_msa.py`, module text.)
 
-Every Finnish fixture is a real line from the staged corpus, and every Malay
-fixture is a real token from Skeat 1900. Doctrine 37: a test built from
+NOTHING SUNG IS TYPED HERE (the owner's rule of 1 Dec 2026). Every word is
+read from a staged file under `corpus/song/`, named by its file, its row and
+its place in the row (`_w`), the row cited by digest (`corpus_lines.cite`).
+A hand-checked answer is written as the places where the cited word is cut
+(`_cut`), not as the word typed again. A form the book does not print — a
+syncope spelling, a doubled consonant, a modern twin — is built from a cited
+word by the spelling rule the check is about. Doctrine 37: a test built from
 invented words proves self-consistency, not correctness.
 
 Run: python3 quality/test_msa_fin.py
@@ -61,6 +70,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
+from quality.corpus_lines import cite  # noqa: E402
 from quality.phonology import fin, msa  # noqa: E402
 
 M = msa.Malay()
@@ -93,42 +103,180 @@ def _raises(fn):
 
 
 # ---------------------------------------------------------------------------
-# Real Malay tokens from Skeat, *Malay Magic* (Macmillan, 1900), public domain,
-# data/sources.tsv row GITenberg/Malay-Magic_47873. The count after each token
-# is its occurrences in the 330 Malay verse blocks of that file.
+# The staged files, and how a check names a word of one.
+# ---------------------------------------------------------------------------
+SKEAT = "msa_skeat_pantun.txt"          # Skeat, *Malay Magic*, 1900
+KRAMSU = "fin_kaarlo_kramsu.txt"
+LEINO = "fin_eino_leino.txt"
+KIVI = "fin_aleksis_kivi.txt"
+ERKKO = "fin_jh_erkko.txt"
+CAJANDER = "fin_paavo_cajander.txt"
+KASIMIR = "fin_kasimir_leino.txt"
+WAHANEN = "fin_wahanen_laulukirja.txt"
+KANTELETAR = "fin_kanteletar.txt"
 
-SYNCOPE_ONE_WORD = {          # apostrophe stands where a pepet was deleted
-    "s'ri": ["sri"],          # 29  < seri
-    "k'ris": ["kris"],        #  1  < keris   (28 in the whole file)
-    "b'ras": ["bras"],        #  3  < beras
-    "t'ada": ["ta", "da"],    #  8  < tiada
-    "t'rap": ["trap"],        #  2  < terap
-    "k'ladi": ["kla", "di"],  #  2  < keladi
-    "g'lombang": ["glom", "bang"],
-    "b'lakang": ["bla", "kang"],
-    "k'luar": ["klu", "ar"],
-    "p'rut-'kau": ["prut", "kau"],
+#: Every row a check below cites, by its file and number, with the first ten
+#: hex digits of the sha256 of the row as the file holds it.
+ROWS = {
+    (SKEAT, 74): "a7d4f34077", (SKEAT, 76): "413c715d90",
+    (SKEAT, 105): "9ac9bd1b2c", (SKEAT, 114): "e8a4b1bcbd",
+    (SKEAT, 136): "ffed621443", (SKEAT, 137): "a22e048388",
+    (SKEAT, 157): "005c961ff7", (SKEAT, 294): "518e83f90c",
+    (SKEAT, 356): "54c2c6a11b", (SKEAT, 357): "94512a12a3",
+    (SKEAT, 467): "636cb03269", (SKEAT, 517): "2d4dcba72e",
+    (SKEAT, 614): "403e2836c6", (SKEAT, 615): "b112266701",
+    (SKEAT, 626): "15fa3ca8d2", (SKEAT, 695): "642d364dfd",
+    (SKEAT, 737): "eeb0c0c192",
+    (SKEAT, 797): "ff337efa78", (SKEAT, 814): "de5c1bf79c",
+    (SKEAT, 817): "f6a18d6967", (SKEAT, 875): "bcdc9876ad",
+    (SKEAT, 894): "12b4673010", (SKEAT, 974): "443d03af3a",
+    (SKEAT, 987): "ba8a3e48e7", (SKEAT, 1105): "ea7c0e2188",
+    (SKEAT, 1277): "b2f46e685d", (SKEAT, 1314): "07bcdcb316",
+    (KRAMSU, 35): "a8f185638a", (KRAMSU, 36): "2b658ad8b9",
+    (KRAMSU, 37): "a495a8d19b", (KRAMSU, 38): "553bad2b39",
+    (KRAMSU, 59): "28e46e9549", (KRAMSU, 60): "6d4eebb23c",
+    (KRAMSU, 61): "d58d25303c", (KRAMSU, 62): "2c044abe8c",
+    (KRAMSU, 90): "445944ebc9", (KRAMSU, 187): "4218a10619",
+    (KRAMSU, 340): "453460fac1", (KRAMSU, 464): "43732d452a",
+    (KRAMSU, 466): "548e51f96d", (KRAMSU, 506): "3de34b69ae",
+    (KRAMSU, 531): "fdb9747b6d", (KRAMSU, 996): "dd86c61265",
+    (CAJANDER, 83): "011bf44dd7", (CAJANDER, 3262): "3783779b09",
+    (LEINO, 86): "6737c22426", (LEINO, 185): "ee411dbc97",
+    (LEINO, 517): "1f00ac5926", (LEINO, 588): "dde8554829",
+    (LEINO, 729): "303b58053c", (LEINO, 770): "f2e424507c",
+    (LEINO, 1711): "dfc9a312c9", (LEINO, 3106): "8ab197379a",
+    (KIVI, 235): "7b3982b141", (KIVI, 833): "4e3a7df350",
+    (KIVI, 2817): "a7319f7053",
+    (ERKKO, 3455): "3280cb129d", (ERKKO, 3589): "011bcb1c77",
+    (KANTELETAR, 540): "bbe599f523", (KANTELETAR, 1627): "1cfecf5c2f",
+    (KANTELETAR, 2744): "9c878bc9d0", (KANTELETAR, 5179): "143e7b2886",
+    (KANTELETAR, 8617): "a529b98879", (KANTELETAR, 8674): "0c6060bfde",
+    (KANTELETAR, 10433): "b420672218", (KANTELETAR, 10499): "6f451b1559",
+    (KANTELETAR, 18690): "9cae0d3417", (KANTELETAR, 19855): "6949bd1c0c",
+    (KASIMIR, 379): "069ab328ea", (WAHANEN, 115): "cbf6af1482",
 }
 
-SYNCOPE_NO_APOSTROPHE = {     # the SAME process, printed without the mark
-    "prang": ["prang"],       # < perang
-    "brapa": ["bra", "pa"],   # < berapa
-    "'plam": ["plam"],        # < Pelam
-}
+#: The punctuation dropped from a word's two edges. The apostrophe, the
+#: backtick and the hyphen are letters of these spellings and stay.
+_EDGE = ",.;:!?\"()[]_"
 
-TRUE_BOUNDARY = {"anak'nda": ["a", "nak", "nda"]}   # both halves are words
+#: The Finnish vowel letters, for the letters after a word's last vowel, and
+#: the Malay ones. Stated here, not read from the modules under test: a form
+#: a check builds is built by this file's own statement of the spelling rule,
+#: never by a function or a table of the module the check judges.
+_FIN_VOWELS = "aeiouyäöå"
+_MSA_VOWELS = "aeiou"
 
-CORRECT_REFUSALS = {          # ndr / nggr loans — a refusal BY DESIGN
-    "anggrek": "complex_medial",
-    "indra": "complex_medial",
-    "chandrawasi": "complex_medial",
-    "mentri": "complex_medial",
-    "ters'lit": "complex_coda",
-}
 
-REFRAIN_STUB = ("b", "d", "s")      # `d. s. b.` — someone else's layer
+def _w(name, n, k=-1):
+    """-> word k of row n of the staged file `name`, the last word when k is
+    left out: the cited row split at spaces, each piece without the
+    punctuation at its edges. A row that has moved or changed raises
+    `corpus_lines.CitationMoved`."""
+    row = cite("song/" + name, n, ROWS[name, n])
+    return [w for w in (t.strip(_EDGE) for t in row.split()) if w][k]
 
-FIFTH_POSITION = ("darah-'kau", "munchong-'kau", "hati-'ku", "mata-'kau")
+
+def _m(n, k=-1):
+    """-> word k of row n of the staged Malay file."""
+    return _w(SKEAT, n, k)
+
+
+def _plain(word, *swaps, drop=""):
+    """-> `word` in lower case, each (old, new) of `swaps` applied in order,
+    then every character of `drop` removed."""
+    text = word.lower()
+    for old, new in swaps:
+        text = text.replace(old, new)
+    return "".join(c for c in text if c not in drop)
+
+
+def _cut(text, *at):
+    """-> `text` cut before each letter position of `at`, as a list of
+    syllables. The positions were checked by hand for each cited word."""
+    edges = (0,) + at + (len(text),)
+    return [text[a:b] for a, b in zip(edges, edges[1:])]
+
+
+def _texts(phonology, word):
+    return [s.text for s in phonology.syllabify(word)]
+
+
+def _after_last_vowel(word):
+    """-> the letters after the last vowel letter of a Finnish word."""
+    text = _plain(word, drop="'")
+    return text[max(text.rfind(v) for v in _FIN_VOWELS) + 1:]
+
+
+# ---------------------------------------------------------------------------
+# Malay. Real tokens from the staged Skeat file, and the forms built from
+# them.
+
+def _syncope(word):
+    """-> a full word respelled as the book spells a deleted pepet: the
+    vowel after its first consonant gone and an apostrophe in its place."""
+    text = word.lower()
+    return text[0] + "'" + text[2:]
+
+
+def _marked(word):
+    """-> a word the book prints already syncopated and without a mark,
+    respelled with the apostrophe after its first consonant."""
+    text = word.lower().lstrip("'")
+    return text[0] + "'" + text[1:]
+
+
+def _unmarked(word):
+    """-> a syncope spelling with its apostrophe (or backtick) removed."""
+    return _plain(word, drop="'`")
+
+
+def _one_mark(word):
+    """-> the word in lower case with the backtick the book sometimes prints
+    for the apostrophe written as the apostrophe."""
+    return _plain(word, ("`", "'"))
+
+
+def _second_vowel_out(word):
+    """-> a word with its SECOND vowel replaced by an apostrophe."""
+    text = word.lower()
+    at = [i for i, c in enumerate(text) if c in _MSA_VOWELS][1]
+    return text[:at] + "'" + text[at + 1:]
+
+
+def _syncope_forms():
+    """-> [(where it comes from, the apostrophe spelling, the cut places of
+    its letters once the marks are dropped)]. Three are printed in the staged
+    file; five are built from a full word of it by `_syncope`; two are the
+    mark added to a word it prints already syncopated. The word of row 695
+    is there for its two consonants in the middle: its syncope form must
+    still give the first of them to the first syllable."""
+    return [
+        ("printed, row 114", _m(114, 1), ()),
+        ("printed, row 894", _m(894, 1), (2,)),
+        ("printed before a clitic, row 1314", _m(1314, 0), (4,)),
+        ("built from the full word of row 136", _syncope(_m(136, 3)), ()),
+        ("built from the full word of row 1105", _syncope(_m(1105, 2)),
+         (3,)),
+        ("built from the full word of row 467", _syncope(_m(467)), (3,)),
+        ("built from the full word of row 105", _syncope(_m(105, 0)), (2,)),
+        ("built from the full word of row 695", _syncope(_m(695)), (4,)),
+        ("the mark added to the word of row 875", _marked(_m(875, 3)), (3,)),
+        ("the mark added to the word of row 1277", _marked(_m(1277, 2)),
+         (3,)),
+    ]
+
+
+def _no_apostrophe_forms():
+    """-> [(row, the word the book prints syncopated WITHOUT the mark, the
+    cut places of its letters)]."""
+    return [(817, _m(817, 2), ()), (737, _m(737, 0), (3, 5)),
+            (814, _m(814, 0), ())]
+
+
+#: The single letters the book's three-letter refrain stub leaves behind —
+#: someone else's layer. Letters, not words.
+REFRAIN_STUB = ("b", "d", "s")
 
 
 def _msa_corpus_tokens():
@@ -154,50 +302,73 @@ def _msa_corpus_tokens():
 
 def test_msa_the_two_spellings_of_one_process_now_agree():
     print("\n1. Malay: one pepet syncope, two spellings, ONE verdict (M-3)")
-    bad = [w for w in SYNCOPE_ONE_WORD if not M.syllabify(w)]
+    forms = _syncope_forms()
+    check("ten apostrophe-syncope spellings are asked, each with its mark",
+          len(forms) == 10
+          and all("'" in _one_mark(w) for _, w, _ in forms),
+          str([name for name, _, _ in forms]))
+    bad = [name for name, w, _ in forms if not M.syllabify(w)]
     check("every apostrophe-syncope token is now readable", not bad, str(bad))
-    wrong = {w: [s.text for s in M.syllabify(w)]
-             for w, want in SYNCOPE_ONE_WORD.items()
-             if [s.text for s in M.syllabify(w)] != want}
+    wrong = {name: _texts(M, w) for name, w, at in forms
+             if _texts(M, w) != _cut(_plain(w, drop="'`-"), *at)}
     check("and each syllabifies to the syncopated form", not wrong, str(wrong))
-    wrong = {w: [s.text for s in M.syllabify(w)]
-             for w, want in SYNCOPE_NO_APOSTROPHE.items()
-             if [s.text for s in M.syllabify(w)] != want}
-    check("the apostrophe-less spelling is unchanged", not wrong, str(wrong))
+    wrong = {n: _texts(M, w) for n, w, at in _no_apostrophe_forms()
+             if _texts(M, w) != _cut(_plain(w, drop="'-"), *at)}
+    check("the apostrophe-less spelling is unchanged (rows 817, 737, 814)",
+          not wrong, str(wrong))
     # the point of the whole fix, stated as an identity
-    check("`s'ri` and `sri` are now the SAME WORD",
-          [s.text for s in M.syllabify("s'ri")]
-          == [s.text for s in M.syllabify("sri")])
-    check("`b'ras` and `bras` are the same word",
-          [s.text for s in M.syllabify("b'ras")]
-          == [s.text for s in M.syllabify("bras")])
+    for name, w, _ in forms[:1] + forms[3:4]:
+        check(f"with and without its apostrophe it is now the SAME WORD "
+              f"({name})",
+              _unmarked(w) != _one_mark(w)
+              and _texts(M, w) == _texts(M, _unmarked(w)),
+              f"{_texts(M, w)} / {_texts(M, _unmarked(w))}")
     # and the rime, which is the coordinate the module exists to report
-    check("`s'ri` rhymes `hati` on -i (the pantun's commonest rime)",
-          M.rhymes("s'ri", "hati") is True)
-    check("`b'ras` rhymes `atas` on -as", M.rhymes("b'ras", "atas") is True)
-    check("and `b'ras` does NOT rhyme `hati`",
-          M.rhymes("b'ras", "hati") is False)
+    on_i, on_as = forms[0][1], forms[3][1]
+    check("a syncope spelling rhymes on -i with a plain word (rows 114, 76: "
+          "the pantun's commonest rime)", M.rhymes(on_i, _m(76)) is True)
+    check("a built syncope spelling rhymes on -as (rows 136, 517)",
+          M.rhymes(on_as, _m(517, -2)) is True)
+    check("and that one does NOT rhyme the -i word",
+          M.rhymes(on_as, _m(76)) is False)
 
 
 def test_msa_a_true_morpheme_boundary_still_splits():
     print("\n2. Malay: the split survives where it was RIGHT")
-    for w, want in TRUE_BOUNDARY.items():
-        got = [s.text for s in M.syllabify(w)]
-        check(f"`{w}` still splits at the boundary", got == want, str(got))
-    check("because `anak` is a well-formed Malay word on its own",
-          [s.text for s in M.syllabify("anak")] == ["a", "nak"])
-    check("while `s` is not, which is the whole of the rule",
-          msa.unreadable_reason("s")["code"] == "vowelless_token")
+    w = _m(987)
+    check("a medial apostrophe between two whole words still splits there "
+          "(row 987)", _texts(M, w) == _cut(_plain(w, drop="'"), 1, 4),
+          str(_texts(M, w)))
+    left = _m(157, 3)
+    check("because its left half is a well-formed Malay word on its own "
+          "(row 157)",
+          _plain(w).startswith(_plain(left) + "'")
+          and _texts(M, left) == _cut(_plain(left), 1), str(_texts(M, left)))
+    lone = _plain(_m(114, 1))[0]
+    check("while the lone first consonant of a syncope spelling is not, "
+          "which is the whole of the rule (row 114)",
+          msa.unreadable_reason(lone)["code"] == "vowelless_token", lone)
 
 
 def test_msa_correct_refusals_are_untouched():
     print("\n3. Malay: a correct refusal is not a defect and must not be "
           "'fixed'")
-    for w, code in CORRECT_REFUSALS.items():
+    # Four ndr / nggr words of the staged file, and two words built by
+    # printing an apostrophe for the SECOND vowel, which leaves the first
+    # syllable ending in two consonants.
+    refusals = [
+        ("row 974", _m(974, 0), "complex_medial"),
+        ("row 74", _m(74, 0), "complex_medial"),
+        ("row 356", _m(356, 1), "complex_medial"),
+        ("row 357", _m(357, 1), "complex_medial"),
+        ("built from row 137", _second_vowel_out(_m(137)), "complex_coda"),
+        ("built from row 294", _second_vowel_out(_m(294)), "complex_coda"),
+    ]
+    for name, w, code in refusals:
         r = msa.unreadable_reason(w)
-        check(f"`{w}` still refuses, as {code}",
+        check(f"the word of {name} still refuses, as {code}",
               r is not None and r["code"] == code, str(r))
-        check(f"  and `{w}` is classed a REFUSAL, not a defect",
+        check(f"  and the word of {name} is classed a REFUSAL, not a defect",
               r is not None and not r["is_defect"])
     for w in REFRAIN_STUB:
         r = msa.unreadable_reason(w)
@@ -238,13 +409,14 @@ def test_msa_the_apostrophe_has_five_positions_not_four():
           str([n for n, _ in msa.APOSTROPHE_POSITIONS]))
     check("the fifth is `after_hyphen`",
           "after_hyphen" in {n for n, _ in msa.APOSTROPHE_POSITIONS})
-    for w in FIFTH_POSITION:
+    for row, w in ((614, _m(614, 3)), (626, _m(626, 2)), (797, _m(797, 3)),
+                   (615, _m(615, 3))):
         pos = dict(msa.apostrophe_positions(w))
-        check(f"`{w}` classifies its mark as after_hyphen",
-              "after_hyphen" in pos.values(), str(pos))
-        check(f"  and `{w}` reads correctly anyway",
-              bool(M.syllabify(w)),
-              str([s.text for s in M.syllabify(w)]))
+        check(f"the clitic word of row {row} classifies its mark as "
+              f"after_hyphen",
+              "-'" in w and set(pos.values()) == {"after_hyphen"}, str(pos))
+        check(f"  and the clitic word of row {row} reads correctly anyway",
+              bool(M.syllabify(w)), str(_texts(M, w)))
     toks = _msa_corpus_tokens()
     tally = {}
     for w in toks:
@@ -270,45 +442,74 @@ def test_msa_doctrine_70_the_orthography_is_not_modernised():
     check("against 28 distinct -ong types", n["ong"] == 28, str(n))
     check("and 14 distinct -ok types (the recorded 15 counts whole tokens, "
           "not hyphen elements — doctrine 58)", n["ok"] == 14, str(n))
-    check("`burong` is still read natively, not modernised",
-          [s.text for s in M.syllabify("burong")] == ["bu", "rong"])
-    check("and burong~burung inside the rime is still a REFUSAL",
-          M.rhymes("burong", "burung") is None)
+    ong = _plain(_m(74, 1))
+    ung = ong[:-3] + "ung"
+    check("a Straits -ong word is still read natively, not modernised "
+          "(row 74)",
+          ong.endswith("ong") and _texts(M, ong) == _cut(ong, 2),
+          str(_texts(M, ong)))
+    check("and against its modern -ung twin, inside the rime, it is still a "
+          "REFUSAL", M.rhymes(ong, ung) is None)
 
 
 def test_msa_the_pantun_known_answer_has_not_moved():
     print("\n7. Malay: the ABAB known answer, both settings (doctrine 58)")
     sys.path.insert(0, HERE)
-    from test_phon_msa import QUATRAINS  # noqa: E402  (fixtures only)
-    for mode, want in (("drop", 80), ("keep", 82)):
+    from test_phon_msa import QUATRAINS, bracket_quatrain  # noqa: E402
+    for mode, want in (("drop", 79), ("keep", 79)):
         conf = [M.abab(q, editorial_parentheses=mode)["confirmed"]
                 for q in QUATRAINS]
-        check(f"editorial_parentheses={mode!r}: {want}/82 confirm",
-              conf.count(True) == want,
+        check(f"editorial_parentheses={mode!r}: {want}/79 confirm",
+              len(QUATRAINS) == 79 and conf.count(True) == want,
               f"True {conf.count(True)}, False {conf.count(False)}, "
               f"None {conf.count(None)}")
+    # The two quatrains the setting used to decide are not in the collection
+    # (`test_phon_msa.py`, module text). One built the way the book prints
+    # them keeps the setting's effect on a quatrain pinned here too.
+    got = {mode: M.abab(bracket_quatrain(),
+                        editorial_parentheses=mode)["confirmed"]
+           for mode in ("drop", "keep")}
+    check("the setting still decides a quatrain: one built with its rhyme "
+          "word in an editor's parenthesis is refuted under 'drop' and "
+          "confirmed under 'keep'", got == {"drop": False, "keep": True},
+          str(got))
 
 
 # ---------------------------------------------------------------------------
 # Finnish. Every pair below is a real rhyme (or a real non-rhyme) from the
-# staged corpus, named with the stanza it comes from.
+# staged corpus, named by the rows it stands on.
 
-# Kramsu, `Haihtumaton muisto`, refrain — an unambiguous ABCB quatrain:
-#   Muut muistot haihtuu, katoaa, / Yks säilyy yksinään:
-#   Onk' iloinen vai suruinen,    / En tiedä itsekään.
-KRAMSU_REFRAIN = ("katoaa", "yksinään", "suruinen", "itsekään")
-# Kramsu, same poem, verse 4 — `tahdokaan : niitäkään` differ ONLY in harmony
-KRAMSU_V4 = ("tahdokaan", "vanhentuu", "niitäkään", "muu")
+def _kramsu(n, k=-1):
+    return _plain(_w(KRAMSU, n, k))
+
+
+def _refrain():
+    """-> the four end words of rows 35-38 of the staged Kramsu file: a
+    refrain, an unambiguous ABCB quatrain."""
+    return tuple(_kramsu(n) for n in (35, 36, 37, 38))
+
+
+def _verse_4():
+    """-> the four end words of rows 59-62 of the same poem. The first and
+    third differ ONLY in vowel harmony."""
+    return tuple(_kramsu(n) for n in (59, 60, 61, 62))
+
+
+def _open_pair():
+    """-> two one-syllable words on one long vowel (rows 90 and 340 of the
+    Kramsu file), the plainest rhyme the corpus holds."""
+    return _kramsu(90), _kramsu(340)
 
 
 def test_fin_the_relation_exists_at_all():
     print("\n8. Finnish: `rhymes()` exists — M-6")
+    a, b = _open_pair()
     check("fin declares TWO relations",
           "alliteration" in F.relation and "rhyme" in F.relation)
-    check("and rhymes() is not the base class's stub",
-          F.rhymes("maa", "saa") is True)
+    check("and rhymes() is not the base class's stub (Kramsu rows 90, 340)",
+          a != b and F.rhymes(a, b) is True)
     check("the base class stub would have said None",
-          fin.Phonology.rhymes(F, "maa", "saa") is None)
+          fin.Phonology.rhymes(F, a, b) is None)
     check("depth is a DECLARED parameter, not a constant in the body",
           fin.RIME_DEPTH == 1 and fin.RHYME_RULE == "depth"
           and fin.HARMONY == "strict")
@@ -316,93 +517,134 @@ def test_fin_the_relation_exists_at_all():
 
 def test_fin_the_domain_is_counted_from_the_END_not_from_a_stress():
     print("\n9. Finnish: fixed initial stress makes the ENGLISH port wrong")
-    check("`maa : vapaa` rhymes — the depth clamps to the shorter word",
-          F.rhymes("maa", "vapaa") is True)
-    check("and the PORTED predicate calls it False, because `vapaa`'s only "
-          "stress is on `va`",
-          F.rhymes("maa", "vapaa", rule="prominent") is False)
-    a, b = KRAMSU_REFRAIN[1], KRAMSU_REFRAIN[3]
-    check(f"Kramsu's own refrain rhyme `{a} : {b}` is True",
+    short, longer = _open_pair()[0], _plain(_w(CAJANDER, 83))
+    check("a one-syllable word rhymes a two-syllable word on its last "
+          "syllable — the depth clamps to the shorter word (Kramsu row 90, "
+          "Cajander row 83)",
+          len(F.syllabify(short)) == 1 and len(F.syllabify(longer)) == 2
+          and F.rhymes(short, longer) is True)
+    check("and the PORTED predicate calls it False, because the longer "
+          "word's only stress is on its first syllable",
+          F.rhymes(short, longer, rule="prominent") is False)
+    refrain = _refrain()
+    a, b = refrain[1], refrain[3]
+    check("Kramsu's own refrain rhyme (rows 36, 38) is True",
           F.rhymes(a, b) is True)
     check("  the ported predicate calls THAT False too",
           F.rhymes(a, b, rule="prominent") is False)
     check("  and so does the rich grade, which is why depth 1 is the default",
           F.rhymes(a, b, depth=2) is False)
-    check("the unrhymed pair in the same quatrain stays False",
-          F.rhymes(KRAMSU_REFRAIN[0], KRAMSU_REFRAIN[2]) is False)
+    check("the unrhymed pair in the same quatrain stays False (rows 35, 37)",
+          F.rhymes(refrain[0], refrain[2]) is False)
 
 
 def test_fin_quantity_is_phonemic_and_must_be_read():
     print("\n10. Finnish: long/short is a CONTRAST, and the coda bug ate it")
-    s = F.syllabify("kyll'")
-    check("`kyll'` records a GEMINATE coda ('l','l')",
-          s[-1].coda == ("l", "l"), str(s[-1].coda))
-    check("  not the truncated ('l',) the old code recorded",
-          s[-1].coda != ("l",))
-    s = F.syllabify("onk'")
-    check("`onk'` records coda ('n','k')", s[-1].coda == ("n", "k"),
-          str(s[-1].coda))
-    for w in ("kaks", "laps", "maall", "kans", "vaikeammiks"):
-        s = F.syllabify(w)
-        check(f"`{w}` keeps its whole final cluster",
-              "".join(s[-1].coda) == w[len(w) - len("".join(s[-1].coda)):],
-              f"{w} -> {s[-1].coda}")
-    check("so `all` and `al` are NOT one rime",
-          F.rhymes("all", "al") is False)
+    # Kramsu row 187 opens with a word the book ends in a doubled consonant
+    # and an apostrophe.
+    w = _kramsu(187, 0)
+    s = F.syllabify(w)
+    doubled = tuple(w.rstrip("'")[-2:])
+    check("a final doubled consonant is recorded as a GEMINATE coda "
+          "(Kramsu row 187)",
+          w.endswith("'") and doubled[0] == doubled[1]
+          and s[-1].coda == doubled, str(s[-1].coda))
+    check("  not the truncated one-letter coda the old code recorded",
+          s[-1].coda != doubled[:1])
+    w2 = _kramsu(37, 0)
+    s = F.syllabify(w2)
+    check("a final two-consonant cluster before an apostrophe is recorded "
+          "whole (Kramsu row 37)",
+          w2.endswith("'") and s[-1].coda == tuple(w2.rstrip("'")[-2:])
+          and len(s[-1].coda) == 2, str(s[-1].coda))
+    for name, word in (("Leino row 517", _w(LEINO, 517)),
+                       ("Kivi row 2817", _w(KIVI, 2817)),
+                       ("Kivi row 235", _w(KIVI, 235)),
+                       ("Kivi row 833", _w(KIVI, 833)),
+                       ("Leino row 185", _w(LEINO, 185))):
+        s = F.syllabify(word)
+        tail = _after_last_vowel(word)
+        check(f"the last word of {name} keeps its whole final cluster",
+              len(tail) == 2 and "".join(s[-1].coda) == tail,
+              f"{tail} -> {s[-1].coda}")
+    geminate = _plain(_w(KIVI, 235))[-3:]
+    single = geminate[:-1]
+    check("so a rime ending in a doubled consonant and the same rime with "
+          "the single consonant are NOT one rime (built from Kivi row 235)",
+          geminate[-1] == geminate[-2] and F.rhymes(geminate, single) is False)
     check("and text still agrees with the segments",
-          "".join(x.text for x in F.syllabify("kyll'")) == "kyll")
-    # the vowel side of the same contrast
-    check("`tuli : tuuli` is False at the rich grade (long vs short)",
-          F.rhymes("tuli", "tuuli", depth=2) is False)
-    check("`tuli : tulli` is False at the rich grade (geminate vs single)",
-          F.rhymes("tuli", "tulli", depth=2) is False)
+          "".join(x.text for x in F.syllabify(w)) == w.rstrip("'"))
+    # the vowel side of the same contrast: Kramsu row 506 opens with a word
+    # of a short vowel and a single consonant; row 996 ends on the same word
+    # with the vowel long; doubling the consonant instead builds the third.
+    short, long_vowel = _kramsu(506, 0), _kramsu(996)
+    long_consonant = short[:3] + short[2:]
+    check("the three forms differ in length only",
+          long_vowel == short[:2] + short[1:]
+          and len({short, long_vowel, long_consonant}) == 3,
+          f"{short} {long_vowel} {long_consonant}")
+    check("short vowel against long vowel is False at the rich grade",
+          F.rhymes(short, long_vowel, depth=2) is False)
+    check("single consonant against geminate is False at the rich grade",
+          F.rhymes(short, long_consonant, depth=2) is False)
     check("both are True at depth 1, because the contrast sits in the "
           "syllable depth 1 does not reach — a GRADE, not an error",
-          F.rhymes("tuli", "tuuli") is True
-          and F.rhymes("tuli", "tulli") is True)
+          F.rhymes(short, long_vowel) is True
+          and F.rhymes(short, long_consonant) is True)
 
 
 def test_fin_vowel_harmony_forbids_a_variant_it_does_not_license_one():
     print("\n11. Finnish: harmony does NOT make a and ä one sound")
-    a, b = KRAMSU_V4[0], KRAMSU_V4[2]
-    check(f"`{a} : {b}` — one morpheme in two harmonic shapes — is False",
-          F.rhymes(a, b) is False)
+    verse = _verse_4()
+    a, b = verse[0], verse[2]
+    check("one morpheme in two harmonic shapes (Kramsu rows 59, 61) is "
+          "False", a != b and F.rhymes(a, b) is False)
     check("  and `harmony='paired'` is reachable, so the rejected reading is "
           "checkable rather than merely asserted (doctrine 84)",
           F.rhymes(a, b, harmony="paired") is True)
-    check("`metsässä : talossa` stays False under the default",
-          F.rhymes("metsässä", "talossa") is False)
-    check("while the harmonic MATCH `vanhentuu : muu` from the same stanza "
-          "is True", F.rhymes(KRAMSU_V4[1], KRAMSU_V4[3]) is True)
+    check("the same case ending in its front and back shapes stays False "
+          "under the default (Leino row 1711, Erkko row 3455)",
+          F.rhymes(_w(LEINO, 1711), _w(ERKKO, 3455)) is False)
+    check("while the harmonic MATCH from the same stanza (rows 60, 62) "
+          "is True", F.rhymes(verse[1], verse[3]) is True)
+    p, q = _open_pair()
     check("an unknown harmony setting RAISES rather than guessing",
-          _raises(lambda: F.rhymes("maa", "saa", harmony="loose")))
+          _raises(lambda: F.rhymes(p, q, harmony="loose")))
     check("and so does an unknown rule",
-          _raises(lambda: F.rhymes("maa", "saa", rule="stress")))
+          _raises(lambda: F.rhymes(p, q, rule="stress")))
 
 
 def test_fin_the_refusal_is_derived_and_named():
     print("\n12. Finnish: the tri-state, and WHY each None happens")
-    check("`neitosien` refuses — non-initial `ie` is a compound element's "
-          "diphthong or a morpheme-seam hiatus and nothing here can tell",
-          F.rhymes("neitosien", "sydämen") is None)
-    check("  named by code", F.refusal_reason("neitosien")
+    ie, plain = _w(KANTELETAR, 8617), _w(LEINO, 588)
+    check("a word with `ie` in a later syllable refuses — non-initial `ie` "
+          "is a compound element's diphthong or a morpheme-seam hiatus and "
+          "nothing here can tell (Kanteletar row 8617, Leino row 588)",
+          F.rhymes(ie, plain) is None)
+    check("  named by code", F.refusal_reason(ie)
           == "non_initial_opening_diphthong")
-    check("`kotilies : vihamies` refuses for the same reason",
-          F.rhymes("kotilies", "vihamies") is None)
-    check("a bare `j. n. e.` refrain-stub letter is an INGESTION miss",
+    check("two compounds ending in `ies` refuse for the same reason (Leino "
+          "rows 3106, 770)",
+          F.rhymes(_w(LEINO, 3106), _w(LEINO, 770)) is None)
+    check("a bare refrain-stub letter is an INGESTION miss",
           F.refusal_reason("j") == "vowelless_token"
           and fin.UNREADABLE_REASONS["vowelless_token"][:2]
           == ("ingestion", True))
-    check("a foreign proper name is a CORRECT refusal, not a defect",
-          F.refusal_reason("Chénier") == "out_of_inventory"
+    check("a foreign proper name is a CORRECT refusal, not a defect "
+          "(Kasimir Leino row 379)",
+          F.refusal_reason(_w(KASIMIR, 379)) == "out_of_inventory"
           and fin.UNREADABLE_REASONS["out_of_inventory"][1] is False)
+    check("  and rhymes() against it is None, never False",
+          F.rhymes(_w(KASIMIR, 379), _w(LEINO, 86)) is None,
+          str(F.rhymes(_w(KASIMIR, 379), _w(LEINO, 86))))
     check("  and the designed rime refusal is a third code again",
           fin.UNREADABLE_REASONS["non_initial_opening_diphthong"][0]
           == "phonology")
     check("  so the three cannot be pooled into one 'unreadable' number",
           len({fin.UNREADABLE_REASONS[c][0]
                for c in fin.UNREADABLE_REASONS}) == 3)
-    check("a readable word has NO reason", F.refusal_reason("kulta") is None)
+    check("a readable word has NO reason (Leino row 86)",
+          F.refusal_reason(_w(LEINO, 86)) is None)
     toks = []
     for name in sorted(os.listdir(SONG)):
         if not name.startswith("fin_"):
@@ -422,22 +664,29 @@ def test_fin_the_refusal_is_derived_and_named():
           c["read"] + c["refused"] + c["defective"] == c["total"])
     check("the opening diphthongs are declared, not inline",
           fin.OPENING_DIPHTHONGS == {"ie", "uo", "yö"})
+    first, second = _kramsu(464), _kramsu(466)
     check("and they are still read as ONE nucleus in the FIRST syllable, "
-          "where the rule is right",
-          F.syllabify("tie")[0].nucleus == "ie"
-          and F.rhymes("tie", "vie") is True)
+          "where the rule is right (Kramsu rows 464, 466)",
+          first[1:] in fin.OPENING_DIPHTHONGS
+          and F.syllabify(first)[0].nucleus == first[1:]
+          and F.rhymes(first, second) is True)
 
 
 def test_fin_w_and_v_are_one_phoneme_in_the_rime():
     print("\n13. Finnish: <w> and <v> are allographs, MIXED in one book (M-5)")
-    check("`Wäinämöisen` and `Väinämöisen` are the same word for the rime",
-          "REPEAT" in F.relation_type("Wäinämöisen", "Väinämöisen"))
+    hero_w, hero_v = _w(WAHANEN, 115, 0), _w(ERKKO, 3589)
+    town_w, verb_v = _w(KANTELETAR, 1627, 1), _w(LEINO, 729)
+    check("one name printed with W and with V is the same word for the rime "
+          "(Wahanen row 115, Erkko row 3589)",
+          hero_w != hero_v and hero_w[1:] == hero_v[1:]
+          and "REPEAT" in F.relation_type(hero_w, hero_v))
     check("the fold is DECLARED", fin.FOLD_W_TO_V is True)
     check("and it is OFF by default in alliteration, because the recorded "
-          "rates are coordinates of the unfolded reading (doctrine 58)",
-          F.alliterates("Wiipurin", "veti") is False)
+          "rates are coordinates of the unfolded reading (doctrine 58; "
+          "Kanteletar row 1627, Leino row 729)",
+          F.alliterates(town_w, verb_v) is False)
     check("  while the folded reading is one argument away",
-          F.alliterates("Wiipurin", "veti", fold_w=True) is True)
+          F.alliterates(town_w, verb_v, fold_w=True) is True)
 
     # The same-book evidence is retained; the former missing-field assertion
     # now exercises the declaration and the real corpus audit consumer.
@@ -447,8 +696,15 @@ def test_fin_w_and_v_are_one_phoneme_in_the_rime():
     path = os.path.join(SONG, "fin_kanteletar.txt")
     cf = AC.CorpusFile(path)
     toks = cf.tokens(lang="fin")
-    pairs = [("wenehen", "venehen"), ("wiipurista", "viipurista"),
-             ("wirossa", "virossa"), ("wiron", "viron")]
+    # Four words the Kanteletar prints both ways, each form on its own row.
+    pairs = [(_plain(_w(KANTELETAR, a, i)), _plain(_w(KANTELETAR, b, j)))
+             for (a, i), (b, j) in (((18690, 0), (540, -1)),
+                                    ((5179, -1), (10433, -1)),
+                                    ((8674, -1), (19855, -1)),
+                                    ((2744, 2), (10499, 0)))]
+    check("each pair is one word printed with w and with v",
+          all(a[0] == "w" and b[0] == "v" and a[1:] == b[1:]
+              for a, b in pairs), str(pairs))
     check("four attested w/v pairs still co-occur in the printed verse",
           all(a in toks and b in toks for a, b in pairs))
     args = dict(system="Finnish", edition=path, vowel_letters="aeiouyäöå",
@@ -460,8 +716,7 @@ def test_fin_w_and_v_are_one_phoneme_in_the_rime():
               c: sum(w.startswith(c) for w in toks) for c in ("w", "v")},
           str(census))
     check("allograph declaration never rewrites the printed or eye-rhyme form",
-          orth.of("Wäinämöisen") == "Wäinämöisen"
-          and orth.eye_rime("aw") == "aw")
+          orth.of(hero_w) == hero_w and orth.eye_rime("aw") == "aw")
     check("undeclared allographs return no census, not an inferred equivalence",
           DI.Orthography(**args).allograph_census(toks) == ())
     for groups in ("wv", (("w",),), (("w", "w"),), (("W", "v"),),
@@ -485,17 +740,24 @@ def test_fin_w_and_v_are_one_phoneme_in_the_rime():
           str(findings))
     # Positive/negative controls: either majority must be detected, while
     # uniform spelling, headers, stanza labels and unrelated languages cannot
-    # manufacture a hazard. The detector must leave phonology untouched.
+    # manufacture a hazard. The detector must leave phonology untouched. The
+    # control files are written from the first three w/v pairs above.
+    w3 = " ".join(a.capitalize() for a, _ in pairs[:3])
+    v3 = " ".join(b.capitalize() for _, b in pairs[:3])
+    one_w, one_v = pairs[0]
     with tempfile.TemporaryDirectory() as d:
         for name, text, mixed in (
-                ("fin_only_w", "Wenehen Wirossa Wiron", False),
-                ("fin_only_v", "Venehen Virossa Viron", False),
-                ("fin_w_majority", "Wenehen Wirossa Wiron venehen", True),
-                ("fin_v_majority", "Venehen Virossa Viron wenehen", True),
-                ("fin_header", "# venehen\n[VERSE v]\nWenehen", False),
+                ("fin_only_w", w3, False),
+                ("fin_only_v", v3, False),
+                ("fin_w_majority", f"{w3} {one_v}", True),
+                ("fin_v_majority", f"{v3} {one_w}", True),
+                ("fin_header",
+                 f"# {one_v}\n[VERSE v]\n{one_w.capitalize()}", False),
                 ("fin_medial", "aw av", False),
-                ("fin_empty", "# Wenehen Venehen", False),
-                ("eng_control", "Wenehen Venehen", False)):
+                ("fin_empty",
+                 f"# {one_w.capitalize()} {one_v.capitalize()}", False),
+                ("eng_control",
+                 f"{one_w.capitalize()} {one_v.capitalize()}", False)):
             fixture = Path(d) / (name + ".txt")
             fixture.write_text(text, encoding="utf-8")
             control = AC.CorpusFile(str(fixture))
@@ -505,32 +767,44 @@ def test_fin_w_and_v_are_one_phoneme_in_the_rime():
                   bool(mixed_hits) == mixed
                   and not any(f.severity == AC.FAIL for f in hits))
     check("audit leaves the adopted alliteration reading unchanged",
-          F.alliterates("Wiipurin", "veti") is False
-          and F.alliterates("Wiipurin", "veti", fold_w=True) is True)
+          F.alliterates(town_w, verb_v) is False
+          and F.alliterates(town_w, verb_v, fold_w=True) is True)
 
 
 def test_fin_relation_types_separate_grammar_from_choice():
     print("\n14. Finnish: agglutination gets its own type (doctrine 24)")
     # REPINNED 2026-09-22: relation_type returns the SET of relations the
     # pair stands in (each an independent predicate), not the first match.
-    check("`metsässä : kädessä` stands in SUFFIX_RHYME — the whole agreement "
-          "is the inessive ending — and in rhyme and rime riche besides",
-          F.relation_type("metsässä", "kädessä")
+    refrain = _refrain()
+    case_a, case_b = _w(LEINO, 1711), _w(CAJANDER, 3262)
+    check("two words whose whole agreement is the inessive ending stand in "
+          "SUFFIX_RHYME, and in rhyme and rime riche besides (Leino row "
+          "1711, Cajander row 3262)",
+          case_a[-3:] == case_b[-3:] and case_a[-3:] in fin.SUFFIXES
+          and F.relation_type(case_a, case_b)
           == frozenset({"SUFFIX_RHYME", "RIME_RICHE", "RHYME"}),
-          str(F.relation_type("metsässä", "kädessä")))
-    check("`kulta : tulta` is NOT a suffix rhyme, though it shares `ulta`, "
-          "which ENDS with the partitive `ta` — the test is exact membership",
-          F.relation_type("kulta", "tulta")
+          str(F.relation_type(case_a, case_b)))
+    stem_a, stem_b = _w(LEINO, 86), _w(KRAMSU, 531, 0)
+    check("two words that share an ending which merely ENDS with the "
+          "partitive suffix are NOT a suffix rhyme — the test is exact "
+          "membership (Leino row 86, Kramsu row 531)",
+          _plain(stem_a)[1:] == _plain(stem_b)[1:]
+          and _plain(stem_a)[-2:] in fin.SUFFIXES
+          and F.relation_type(stem_a, stem_b)
           == frozenset({"RIME_RICHE", "RHYME"}))
-    check("`yksinään : itsekään` is a plain RHYME and nothing more",
-          F.relation_type("yksinään", "itsekään") == frozenset({"RHYME"}))
+    check("the refrain's rhyme pair is a plain RHYME and nothing more "
+          "(Kramsu rows 36, 38)",
+          F.relation_type(refrain[1], refrain[3]) == frozenset({"RHYME"}))
+    same = _kramsu(62)
     check("identity is REPEAT — and a repeat is also rime riche and rhyme "
-          "on the rime (doctrine 3 keeps REPEAT typed, not hidden)",
-          F.relation_type("muu", "muu") == frozenset({"REPEAT", "RIME_RICHE", "RHYME"}))
+          "on the rime (doctrine 3 keeps REPEAT typed, not hidden; Kramsu "
+          "row 62)",
+          F.relation_type(same, same)
+          == frozenset({"REPEAT", "RIME_RICHE", "RHYME"}))
     check("a non-rhyme stands in no relation (empty set), and a refusal is "
           "None",
-          F.relation_type("katoaa", "suruinen") == frozenset()
-          and F.relation_type("neitosien", "sydämen") is None)
+          F.relation_type(refrain[0], refrain[2]) == frozenset()
+          and F.relation_type(_w(KANTELETAR, 8617), _w(LEINO, 588)) is None)
     check("SUFFIXES is a declared list, part of the phonology (doctrine 46)",
           "ssä" in fin.SUFFIXES and "nen" in fin.SUFFIXES)
 
@@ -700,8 +974,9 @@ def test_fin_alliteration_known_answers_have_not_moved():
         check(f"Kanteletar {label} alliteration is {want}/22113 "
               f"({want/22113:.4%}) — the recorded value, to the digit",
               hit == want, f"{hit}/22113 = {hit/len(lines):.4%}")
-    check("alliteration never reads a coda, which is WHY the fix is safe",
-          F._head("kyll'") == ("k", "y"))
+    doubled = _kramsu(187, 0)
+    check("alliteration never reads a coda, which is WHY the fix is safe "
+          "(Kramsu row 187)", F._head(doubled) == tuple(doubled[:2]))
 
 
 if __name__ == "__main__":
