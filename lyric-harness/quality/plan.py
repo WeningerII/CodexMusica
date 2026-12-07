@@ -5027,6 +5027,39 @@ def group_types_to_relations(group_types, relations=None):
     return out
 
 
+def _plan_drawn_shape(seed, **kw):
+    """-> the plan for `seed` in the first catalog shape, in the seed's own
+    order (`catalog_draw.order`), that plans this request at this seed.
+
+    The order is fixed by the seed alone, so the same seed and request give
+    the same shape every time, at planning and again at grading. A shape
+    that refuses is passed over and named in the plan's
+    `choices.drawn_shape.refused`; when every shape refuses, the request is
+    refused with the first shape's reason."""
+    from quality import catalog_draw
+    refused = []
+    first = None
+    for contract in catalog_draw.order(seed):
+        try:
+            plan = make_plan(seed, song_form=contract, **kw)
+        except PlanRefused as exc:
+            first = first or exc
+            refused.append({"id": contract["id"],
+                            "variant": contract.get("variant", 0),
+                            "reason": str(exc).split("\n", 1)[0]})
+            continue
+        plan["choices"]["drawn_shape"] = {
+            "id": contract["id"], "variant": contract.get("variant", 0),
+            "policy": "no shape named: catalog forms in an order drawn by "
+                      "the seed, one setting each; the first that plans",
+            "refused": refused}
+        return plan
+    raise PlanRefused(
+        f"no catalog shape plans this request at seed {seed}: all "
+        f"{len(refused)} were refused; the first said: "
+        f"{str(first).split(chr(10), 1)[0]}")
+
+
 def make_plan(seed, form=None, lines=None, relation=None,
               functions=None, title=None, narrative=None, wants=(), melody=None,
               relations=None, group_types=None, _recurrence_wants=None, song_form=None):
@@ -5048,6 +5081,16 @@ def make_plan(seed, form=None, lines=None, relation=None,
     if seed is None:
         raise PlanRefused("a plan needs an explicit integer `seed`, given to "
                           "lyric_plan or lyric_grade")
+    if form is None and song_form is None:
+        # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,
+        # 2026-12-07, "Yes if one is not named pick with a seed"). ~~`form =
+        # form or DEFAULT_FORM`, the built-in `open`~~ gave every such plan
+        # one built-in shape.
+        return _plan_drawn_shape(
+            seed, lines=lines, relation=relation, functions=functions,
+            title=title, narrative=narrative, wants=wants, melody=melody,
+            relations=relations, group_types=group_types,
+            _recurrence_wants=_recurrence_wants)
     if isinstance(wants, str):
         wants = [p for p in wants.split(";") if p.strip()]
     parsed = [parse_sweep_want(w) if isinstance(w, str) else

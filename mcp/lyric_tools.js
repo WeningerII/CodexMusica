@@ -1954,7 +1954,10 @@ export async function seededPlanArgs(a) {
 
 function planArgs(a) {
   const args = [`--seed=${a.seed}`];
-  if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+  // No form named: the planner draws a catalog shape by the seed (owner's
+  // ruling, 2026-12-07). ~~`--form=${a.form || DEFAULT_FORM}`~~ sent the
+  // built-in `open` for every such call.
+  if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
   if (a.lines != null) args.push(`--lines=${a.lines}`);
   // THE WRITER'S DECLARATION (MISSING.md M-55). Neither FIELD is sampled
   // here: this flag is a CARRY of what the caller declared.
@@ -4639,7 +4642,7 @@ export function registerLyricTools(server, tool) {
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
       if (!automatic) {
-        if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+        if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
         args.push(...(await creationFormArgs(a)));
       }
       if (a.lines != null) args.push(`--lines=${a.lines}`);

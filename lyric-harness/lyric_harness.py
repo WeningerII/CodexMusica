@@ -13643,11 +13643,12 @@ def main():
         from quality import plan as PLN
         rest = args[1:]
         seed = _flag_value(rest, "--seed")
-        # No --form means the planner's own default (`plan.DEFAULT_FORM`,
-        # `open` since the D7 ruling of 2026-10-27), exactly as `make_plan()`
-        # and the connector apply it. A CLI default of its own drew a
+        # No --form and no catalog form means the planner draws a catalog
+        # shape by the seed (owner's ruling, 2026-12-07, "Yes if one is not
+        # named pick with a seed"); ~~`PLN.DEFAULT_FORM`, the built-in
+        # `open`~~ is no longer applied here. A CLI default of its own drew a
         # returning chorus nobody asked for (#671, Jony's pass 2).
-        form = _flag_value(rest, "--form") or (None if catalog_form else PLN.DEFAULT_FORM)
+        form = _flag_value(rest, "--form") or None
         form_label = catalog_form["id"] if catalog_form else form
         nlines = _flag_value(rest, "--lines")
         fill = _flag_value(rest, "--fill")
@@ -13886,7 +13887,7 @@ def main():
             except PLN.PlanRefused as e:
                 _refuse(str(e), machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             print(f"  SWEEP: seeds {lo}..{hi - 1} ({res['seeds']}), "
-                  f"form={form_label}"
+                  f"form={form_label or 'a catalog shape drawn by each seed'}"
                   + (f", lines={nlines}" if nlines else "")
                   + (f", roster={funcs_raw}" if funcs_raw else ""))
             if wants:
@@ -14023,7 +14024,7 @@ def main():
             print(f"    NEXT: python3 lyric_harness.py plan "
                   f"--seed={res['accepted'][0]}"
                   + (" " + " ".join(_catalog_selection_args(catalog_form)) if catalog_form else
-                     f" --form={form}" if form != PLN.DEFAULT_FORM else "")
+                     f" --form={form}" if form else "")
                   + (f" --lines={nlines}" if nlines else "")
                   + (f" --functions={funcs_raw}" if funcs_raw else "")
                   # Every declaration the sweep planned under, or the
@@ -14068,6 +14069,10 @@ def main():
         except ValueError:
             _refuse("plan --seed and --lines take integers")
         pat = the_plan["choices"]["pattern"]
+        if form_label is None and "drawn_shape" in the_plan["choices"]:
+            # No shape named: the catalog shape the seed drew (2026-12-07).
+            _drawn = the_plan["choices"]["drawn_shape"]
+            form_label = f"{_drawn['id']} (variant {_drawn['variant']}, drawn by the seed)"
         print(f"  PLAN: form={form_label} seed={seed} -> "
               f"{the_plan['total_lines']} line(s), "
               f"{len(the_plan['sections'])} section(s): "
@@ -14241,7 +14246,8 @@ def main():
             # writes the blueprint), then grade against the blueprint.
             import shlex as _shlex
             _refill = [f"python3 lyric_harness.py plan --seed={seed}"]
-            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else [f"--form={form}"])
+            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else
+                           [f"--form={form}"] if form else [])
             if nlines:
                 _refill.append(f"--lines={nlines}")
             if relation:
@@ -14991,7 +14997,7 @@ def main():
                                     "--relation, --group-types, "
                                     "--functions, --title, --narrative"])
             _fseed = _flag_value(args, "--seed")
-            _fform = _flag_value(args, "--form") or (None if catalog_form else PLN2.DEFAULT_FORM)
+            _fform = _flag_value(args, "--form") or None
             _fnlines = _flag_value(args, "--lines")
             # `--relation` here is the PLAN declaration (it silences the
             # per-group draw), consumed before `_mandate_arg` can read the
