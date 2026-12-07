@@ -1,6 +1,7 @@
 """Source-specific boundary/faithfulness checks; no shared-engine changes."""
 import gzip
 import hashlib
+import html
 import importlib.util
 import json
 from pathlib import Path
@@ -13,6 +14,23 @@ adapter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adapter)
 ROWS = json.loads((HERE/'candidates.json').read_text())
 BY = {r['id']:r for r in ROWS}
+
+# The expected song text is CITED, not typed: each line is read at test time
+# from the byte-pinned source.html.gz (its sha256 is checked in
+# test_offline_replay) by line number, tags stripped and entities decoded.
+_SRC = gzip.decompress((HERE/'source.html.gz').read_bytes()).decode('utf-8-sig').split('\n')
+
+
+def src(n):
+    """Text of source.html.gz line n (1-based), as a reader sees it."""
+    return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>','',_SRC[n-1]))).strip()
+
+
+AIR_NOTE = src(351)            # candidate 4's tune note (the 'Air' line)
+LAST_LINE_1 = src(242)         # last verse line of candidate 1
+LAST_LINE_46 = src(2803)       # last verse line of candidate 46
+CHORUS_LEAD_5 = src(435)       # first chorus line of candidate 5
+NOTE_27_OPENING = ' '.join(src(1710).split()[:4])  # opening words of candidate 27's note
 
 
 class SourceBoundaryTests(unittest.TestCase):
@@ -40,18 +58,18 @@ class SourceBoundaryTests(unittest.TestCase):
             self.assertEqual(row['verse_line_count'],sum(bool(l) for l in row['text'].splitlines()))
 
     def test_tune_is_not_translation_and_all_stanzas_retained(self):
-        self.assertIn('Air—Marseilles Hymn.',BY['4']['editorial_notes_excluded'])
+        self.assertIn(AIR_NOTE,BY['4']['editorial_notes_excluded'])
         self.assertEqual(BY['4']['disposition'],'eligible')
         self.assertEqual(BY['1']['verse_line_count'],30)
-        self.assertTrue(BY['1']['text'].endswith('Its folds above a single slave.'))
-        self.assertTrue(BY['46']['text'].endswith('Send up the shout—hurrah! hurrah!'))
+        self.assertTrue(BY['1']['text'].endswith(LAST_LINE_1))
+        self.assertTrue(BY['46']['text'].endswith(LAST_LINE_46))
 
     def test_chorus_and_reported_speech_preserved(self):
         self.assertTrue(any(s['type']=='chorus' for s in BY['5']['sections']))
-        self.assertIn('Shine on, northern star, thou’rt beautiful and bright',BY['5']['text'])
+        self.assertIn(CHORUS_LEAD_5,BY['5']['text'])
         self.assertEqual(BY['13']['author'],'ELIAS SMITH')
-        self.assertNotIn('This song is said',BY['27']['text'])
-        self.assertTrue(any('This song is said' in x for x in BY['27']['editorial_notes_excluded']))
+        self.assertNotIn(NOTE_27_OPENING,BY['27']['text'])
+        self.assertTrue(any(NOTE_27_OPENING in x for x in BY['27']['editorial_notes_excluded']))
 
 
 if __name__ == '__main__':
