@@ -51,7 +51,7 @@
     "REWEIGHTED 2026-12-04: raise the weights of 17 leaves that took at least 45 seconds and 20 percent longer than their estimates on completed verify shards of run 47437304748 (cbb81ed65cb766e7672df7711e478a1240b32c1f). Where observed in both runs, use the larger completed time from that run and run 47428280330.",
     "REWEIGHTED 2026-12-05: mcp/test_statements.mjs ~~120.1~~ seconds. Hosted, the file now takes 173.2 seconds (verify shard of pull_request run 47539000182, on main 31e0116db with one harness test changed) and 150.6 seconds (run 47539744947, the same main with seven connector and page tests changed), both exit 0 under the 300-second limit. Which merged change added the time over the 84.3 seconds above was not traced. Its weight is the larger of the two.",
     "mcp/test_status_census.mjs runs as its own command with a 300-second file limit, as mcp/test_statements.mjs does. REWEIGHTED 2026-12-05: ~~110.6~~ seconds. Under the 120-second limit it was cut at 120.2 seconds, exit 1, on the scheduled run 47517011663 (verify shard 6/8, attempt 1, main 60c4a260f1): its test 20 had passed in 79.0 seconds and its last test had not finished. The push run on the same commit (47435623177) took 87.1 seconds, and the four runs after it took 95.8, 111.2, 118.1 and 104.6 seconds (47538211213, 47538270412, 47539000182, 47539744947), all exit 0. So the hosted wall of one commit spans the limit. Its weight is the wall at the cut, which is the largest seen and less than the file would have taken.",
-    "scripts/test_connection_reading_fixture.js REWEIGHTED 2026-12-07: ~~0.2~~ seconds. It now runs scripts/capture_connection_reading_fixtures.py once (the Library backend on eight small made-up cases) and compares what it returns with the committed fixture. Three cold-process local walls were 9.9, 10.1 and 10.1 seconds; 14.0 is those with room for a hosted machine, not a hosted observation, and the first hosted leaf record should replace it."
+    "scripts/test_connection_reading_fixture.js REWEIGHTED 2026-12-07: ~~0.2~~ seconds. It now runs scripts/capture_connection_reading_fixtures.py once (the Library backend on eight small made-up cases) and compares what it returns with the committed fixture. 16.7 seconds is its hosted wall on verify shard 1/8 of run 47741057034 (attempt 1, head a6bc95dc0b), the first hosted run to hold the test. It replaces ~~14.0~~, which was three cold-process local walls (9.9, 10.1 and 10.1 seconds) with room added, not an observation."
   ],
   "seconds": {
     "PYTHONPATH=lyric-harness${PYTHONPATH:+:$PYTHONPATH} python3 scripts/run_unittest.py --start-directory=lyric-harness/library --pattern=test_*.py --shard=1/24 --expect=aaf2e3f1e4c4108fca113e475c2cdc9ed69bc54103e55fb3bff59fcdd712b008": 21.533,
@@ -165,7 +165,7 @@
     "node --test scripts/test_connection_contracts.js": 3.8,
     "node --test scripts/test_connection_families.js": 0.1,
     "node --test scripts/test_connection_interaction.js": 0.3,
-    "node --test scripts/test_connection_reading_fixture.js": 14.0,
+    "node --test scripts/test_connection_reading_fixture.js": 16.7,
     "node --test scripts/test_connection_reading_ui.js": 1.6,
     "node --test scripts/test_connection_views.js": 6.2,
     "node --test scripts/test_counts_toggle.js": 4.9,
