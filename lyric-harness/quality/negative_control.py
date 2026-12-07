@@ -263,8 +263,13 @@ def whitman_lines():
     number is comparable to the four figures K-3 puts in the dock."""
     path = os.path.join(CORPUS, "whitman.txt")
     lines = [l.strip() for l in open(path, encoding="utf-8")]
-    start = next(i for i, l in enumerate(lines)
-                 if l.startswith("I celebrate myself"))
+    # The slice starts on ONE staged row, named by number and digest and
+    # never by its words: `audit_band_control.WHITMAN_START` is the one
+    # statement of it, and `cite` raises `CitationMoved` when that row is no
+    # longer the row it was.
+    from quality.audit_band_control import WHITMAN_START
+    from quality.corpus_lines import cite
+    start = lines.index(cite(*WHITMAN_START))
     return [l for l in lines[start:start + 220] if l and len(l) > 15][:150]
 
 

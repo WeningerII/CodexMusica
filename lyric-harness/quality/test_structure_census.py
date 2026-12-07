@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
+from quality import audit_band_control as _ABC  # noqa: E402
+from quality import corpus_lines as _CL         # noqa: E402
 from quality import structure_census as CEN  # noqa: E402
 from quality import structures as ST         # noqa: E402
 from quality import phonology as PH          # noqa: E402
@@ -193,7 +195,7 @@ def test_item_readers():
     check("whitman.txt reads through battery.whitman_verse: ONE item of "
           "the 150-line negative-control slice",
           len(whi) == 1 and len(whi[0]) == 150
-          and whi[0][0].startswith("I celebrate myself"))
+          and whi[0][0] == _CL.cite(*_ABC.WHITMAN_START))
 
 
 def test_cell_accounting():

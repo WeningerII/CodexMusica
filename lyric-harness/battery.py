@@ -93,18 +93,28 @@ def sonnet_battery():
 
 
 # --------------------------------------------------------------- limericks
+_LEAR = "library/gutenberg-next-ten/13646/eng_edward_lear_ff81aba9.txt"
+
+
+def _limerick(rows):
+    """-> the five lines of one limerick, READ from four cited rows of the
+    staged Lear file. That printing sets a limerick in four rows: its two
+    short lines (3 and 4) share the third row, parted by the row's one
+    comma-and-space, so that row is cut there and nowhere else. Nothing of
+    the verse is typed here: a row that moves or changes fails by name
+    (`corpus_lines.CitationMoved`) instead of grading other words."""
+    from quality.corpus_lines import cite
+    one, two, three, five = (cite(_LEAR, row, digest) for row, digest in rows)
+    cut = three.index(", ") + 1
+    return [one, two, three[:cut], three[cut + 1:], five]
+
+
+# Lear, Book of Nonsense (1846). Known answer: L5 repeats L1 endword.
 LIMERICKS = [
-    # Lear, Book of Nonsense (1846). Known answer: L5 repeats L1 endword.
-    ["There was an Old Man with a beard,",
-     "Who said, 'It is just as I feared!",
-     "Two Owls and a Hen,",
-     "Four Larks and a Wren,",
-     "Have all built their nests in my beard!'"],
-    ["There was a Young Lady whose chin,",
-     "Resembled the point of a pin;",
-     "So she had it made sharp,",
-     "And purchased a harp,",
-     "And played several tunes with her chin."],
+    _limerick(((1105, "403f026314"), (1106, "a3588f5711"),
+               (1107, "b596a8d7eb"), (1108, "48d10417b7"))),
+    _limerick(((115, "674dcbf4dd"), (116, "96bff4679c"),
+               (117, "b7e5999ec6"), (118, "15d07b3497"))),
 ]
 
 
@@ -128,9 +138,14 @@ def whitman_verse(path=None):
     (doctrine 1); the arithmetic is untouched."""
     text = open(path or corpus_path("whitman.txt"), encoding="utf-8").read()
     lines = [l.strip() for l in text.splitlines()]
-    # grab Song of Myself opening region: contiguous verse lines
-    start = next(i for i, l in enumerate(lines)
-                 if l.startswith("I celebrate myself"))
+    # grab Song of Myself opening region: contiguous verse lines. The slice
+    # starts on ONE staged row, named by number and digest and never by its
+    # words (`audit_band_control.WHITMAN_START`, the one statement of it):
+    # `cite` raises `CitationMoved` when that row is no longer the row it
+    # was, and the slice starts where the file read here carries it.
+    from quality.audit_band_control import WHITMAN_START
+    from quality.corpus_lines import cite
+    start = lines.index(cite(*WHITMAN_START))
     return [l for l in lines[start:start + 220] if l and len(l) > 15][:150]
 
 
