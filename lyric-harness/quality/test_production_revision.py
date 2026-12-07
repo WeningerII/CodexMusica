@@ -126,14 +126,21 @@ def _opens_apart(pair):
 # and carries no finding a rhyme would (a pair on the most expected rhyme
 # partner is flagged as one). Its lines open on different words: the
 # projection test below reads the pair as a broken anaphora, and mends it by
-# opening line 1 on line 2's first word.
+# opening line 1 on line 2's first word. Line 1 does not end on a function
+# word: the built lines below (`_long`, `_low`, `_numbered`) each end on that
+# word, and `_numbered` is that word and one other beside a numeral, so a
+# function word there puts it at the journal test's bound whatever word fills
+# it, and no fill word could be kept (LYRIC_DRAW_SEED=100 drew such a pair
+# and the file did not import).
 CLEAN = list(_first_kept(
     'revision/pair',
     CL.draw_pairs(4 * TRIES, 'revision/pair', relation='assonance',
                   where=_settled),
     lambda pair: (CL.end_key(pair[0], 'rhyme') != CL.end_key(pair[1], 'rhyme')
-                  and _opens_apart(pair)),
-    'the end words rhyme, or both lines open on one word', _alone))
+                  and _opens_apart(pair)
+                  and journal._share([_end(pair[0])]) < journal.SHARE_BOUND),
+    'the end words rhyme, both lines open on one word, or line 1 ends on a '
+    'function word', _alone))
 def _long(fill):
     """`fill` repeated and CLEAN[0]'s end word: a line half again as long as
     the pair's second line, in words as `quality/floor.py` counts a line's

@@ -22,8 +22,10 @@ backend tests patch theirs (`made_up`); no corpus, network or model is touched.
 Re-run from the repository root; the script formats its output with the
 repository's Prettier so `format:check` holds:
     python3 scripts/capture_connection_reading_fixtures.py
-With `--out=PATH` it writes today's captures to PATH and leaves the committed
-fixture alone (`scripts/test_connection_reading_fixture.js` runs it so).
+With `--out=PATH` it writes today's captures to PATH, unformatted, and leaves
+the committed fixture alone (`scripts/test_connection_reading_fixture.js` runs
+it so). A PATH that is the committed fixture itself is formatted like a plain
+re-record.
 """
 import functools
 import json
@@ -158,7 +160,10 @@ def main(argv=None):
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=1, sort_keys=True, ensure_ascii=False)
         fh.write("\n")
-    if out == OUT:
+    # The committed fixture is formatted however `--out` spells its path (a
+    # relative path, or one reached through a link), so `format:check` holds
+    # after any re-record.
+    if os.path.realpath(out) == os.path.realpath(OUT):
         subprocess.run(["npx", "prettier", "--write", OUT], cwd=ROOT, check=True,
                        stdout=subprocess.DEVNULL)
     print(f"wrote {os.path.relpath(out, ROOT)}: " + ", ".join(
