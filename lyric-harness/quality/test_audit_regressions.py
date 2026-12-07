@@ -35,8 +35,12 @@ from quality.schemes import mandate
 #
 # Every lyric line, draft line, end word and rhyme pair in this file is drawn
 # by seed from the public-domain song collection (`quality/corpus_lines.py`),
-# one tag per test (`AuditRegressions._tag`). A failure prints the seed
-# (`_callTestMethod`), so a run replays with LYRIC_DRAW_SEED=<seed>.
+# one tag per test (`AuditRegressions._tag`). The exceptions are the three
+# shared drafts the engine must vet (`_door`, `_hill`, `_gate`): vetting runs
+# the engine on candidate after candidate, so each is drawn once per module
+# under its own tag and every test that needs it gets a copy, the shape the
+# typed fixtures had. A failure prints the seed (`_callTestMethod`), so a run
+# replays with LYRIC_DRAW_SEED=<seed>.
 #
 # What a test needs from its text is a PROPERTY (these two lines rhyme, that
 # one rhymes with neither, this reply fixes the line and that one does not).
@@ -144,7 +148,7 @@ Hill = collections.namedtuple('Hill', 'lines reply3 reply4 fix')
 Gate = collections.namedtuple('Gate', 'lines bad good other1 other3')
 
 
-def _door(tag):
+def _door_drawn(tag):
     m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
 
     def ok(c):
@@ -222,7 +226,7 @@ def _hill_returns_run(h, answer_group):
     return result, groups
 
 
-def _hill(tag, returns=False):
+def _hill_drawn(tag, returns=False):
     """-> Hill. The engine must read it the way the loop tests need: L3's
     reply is rejected as fixing nothing, the group question follows, and its
     answer is the one accepted, touching L3 alone. With `returns`, the same
@@ -306,7 +310,7 @@ def _gate_group_questions(g):
     return [p for k, p in call.calls if k == 'group']
 
 
-def _gate(tag, group=False):
+def _gate_drawn(tag, group=False):
     """-> Gate. L3 rhymes with L1 and L2 and is spelled like L1's ending, so
     a writing grader flags it and the loop asks for L3; the first reply
     rhymes with neither line, the second with both and is spelled like
@@ -592,6 +596,41 @@ def _ban_lines_as_held(kind, text):
     back."""
     text = LH._legacy_ban_ending(kind, text)
     return None if text is None else LH._legacy_ban_partners(kind, text)
+
+
+@functools.lru_cache(maxsize=None)
+def _drawn_once(kind, flag):
+    """-> the one Door, Hill or Gate the tests below share for this seed,
+    drawn under its own tag (`test_audit_regressions/<kind>[/<flag>]`).
+    Finding one runs the engine on candidates until one meets the premise,
+    so it is drawn once per module, not once per test; a seed where none
+    does fails every test that uses it, naming the seed and that tag."""
+    tag = f'test_audit_regressions/{kind}' + ('/' + flag if flag else '')
+    if kind == 'door':
+        return _door_drawn(tag)
+    if kind == 'hill':
+        return _hill_drawn(tag, returns=bool(flag))
+    return _gate_drawn(tag, group=bool(flag))
+
+
+def _door():
+    """-> the shared Door, a copy each test may change freely."""
+    d = _drawn_once('door', '')
+    return Door(list(d.lines), d.fix)
+
+
+def _hill(returns=False):
+    """-> the shared Hill (with `returns`, the one that also passes the
+    returns run), a copy each test may change freely."""
+    h = _drawn_once('hill', 'returns' if returns else '')
+    return Hill(list(h.lines), h.reply3, h.reply4, h.fix)
+
+
+def _gate(group=False):
+    """-> the shared Gate (with `group`, the one the group answer needs), a
+    copy each test may change freely."""
+    g = _drawn_once('gate', 'group' if group else '')
+    return Gate(list(g.lines), g.bad, g.good, g.other1, g.other3)
 
 
 class AuditRegressions(unittest.TestCase):
@@ -1542,7 +1581,7 @@ class AuditRegressions(unittest.TestCase):
         # owner deleted that band 2026-09-28, and a prominence-band one until
         # the owner deleted that band 2026-10-01.) Drawn: `_door` keeps a
         # pair the engine flags on L2 and a line it accepts as L2's repair.
-        door = _door(self._tag())
+        door = _door()
         initial, stove = door.lines, door.fix
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
@@ -1644,7 +1683,7 @@ class AuditRegressions(unittest.TestCase):
         # read, tier 1 read None as "this writer has nothing further to
         # offer" and stopped asking, and the line was reported as declined.
         # With attempts above 1 that one round then ended the run.
-        door = _door(self._tag())
+        door = _door()
         result, call = self._door_loop(
             door, {'L2': ['Here is my line:\n' + door.fix, door.fix]}, attempts=3)
         self.assertEqual([k for k, _p in call.calls], ['L2', 'L2'],
@@ -1669,7 +1708,7 @@ class AuditRegressions(unittest.TestCase):
         # Every reply unreadable: each uses one attempt, and the report says
         # the replies could not be read. A writer that sends nothing back is
         # still a decline, asked once.
-        door = _door(self._tag())
+        door = _door()
         result, call = self._door_loop(
             door, {'L2': [_broken(door.fix), '"' + door.fix + '"']}, attempts=2)
         self.assertEqual(len(call.calls), 2)
@@ -1728,7 +1767,7 @@ class AuditRegressions(unittest.TestCase):
         # words that cite the line question; nothing printed them.
         import dataclasses
         import quality.propose as PRM
-        hill = _hill(self._tag())
+        hill = _hill()
         result, call, groups = self._hill_loop(hill)
         self.assertEqual([k for k, _p in call.calls][:2], ['L3', 'group'])
         self.assertIn('last rejection: nothing was fixed',
@@ -1837,7 +1876,7 @@ class AuditRegressions(unittest.TestCase):
         # for each line.
         import dataclasses
         import quality.propose as PRM
-        hill = _hill(self._tag())
+        hill = _hill()
         result, call, groups = self._hill_loop(
             hill, dict(_hill_spec(hill), L3=[self._unread_reply(hill.reply3)]))
         self.assertEqual([k for k, _p in call.calls][:2], ['L3', 'group'])
@@ -1923,7 +1962,7 @@ class AuditRegressions(unittest.TestCase):
         # on the question that asks for a group together with its copies.
         import dataclasses
         import quality.propose as PRM
-        hill = _hill(self._tag(), returns=True)
+        hill = _hill(returns=True)
         draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     default_relation='class:ASSONANCE')
@@ -1991,8 +2030,8 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         # A line reply the writer's reader could not read.
-        door = _door(self._tag())
-        hill = _hill(self._tag(), returns=True)
+        door = _door()
+        hill = _hill(returns=True)
         result, call = self._door_loop(
             door, {'L2': ['Here is my line:\n' + door.fix, door.fix]}, attempts=3)
         unread_line = call.calls[1][1]
@@ -2151,7 +2190,7 @@ class AuditRegressions(unittest.TestCase):
         # written while the question still said "REJECTED" has to be found
         # by undoing the new words.
         import quality.propose as PRM
-        door = _door(self._tag())
+        door = _door()
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         replies = [PRM.UnreadReply(PRM.UNREAD_LINE), door.fix]
         calls, asked = [], []
@@ -2246,7 +2285,7 @@ class AuditRegressions(unittest.TestCase):
         return _gate_run(gate, checkpointed)
 
     def test_a_rejection_names_its_findings_in_words(self):
-        gate = _gate(self._tag())
+        gate = _gate()
         with contextlib.redirect_stdout(io.StringIO()):
             result, call = self._gate_run(gate)
         self.assertEqual(result.lines[2], gate.good)
@@ -2332,7 +2371,7 @@ class AuditRegressions(unittest.TestCase):
         self.addCleanup(PRM.LEGACY_REASONS.update, keep)
         self.addCleanup(PRM.LEGACY_REASONS.clear)
         m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
-        gate = _gate(self._tag())
+        gate = _gate()
         other2, other3 = gate.other1, gate.other3
         stray = self.rv.verify(
             gate.lines, [gate.lines[0], other2, other3], m, targeted=[3])
@@ -2379,7 +2418,7 @@ class AuditRegressions(unittest.TestCase):
         # text is kept beside each new reason as the grader writes it, and
         # the undo puts it back, byte for byte.
         import quality.propose as PRM
-        gate = _gate(self._tag())
+        gate = _gate()
         undos = [e[1] for e in LH.LEGACY_QUESTION_RENDERINGS]
         self.assertLess(undos.index(LH._legacy_attempt_not_graded),
                         undos.index(LH._legacy_reason_lists))
@@ -2453,7 +2492,7 @@ class AuditRegressions(unittest.TestCase):
         # One try a line, so the loop goes from L3's refused answer straight
         # to L3's whole group, and that question quotes the line's reason.
         import quality.propose as PRM
-        gate = _gate(self._tag(), group=True)
+        gate = _gate(group=True)
 
         def run():
             return _gate_group_questions(gate)
@@ -2623,7 +2662,7 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         from quality.propose import ModelProposer
-        hill = _hill(self._tag(), returns=True)
+        hill = _hill(returns=True)
         draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     default_relation='class:ASSONANCE')
@@ -2938,7 +2977,7 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         from quality.propose import ModelProposer
-        hill = _hill(self._tag(), returns=True)
+        hill = _hill(returns=True)
         draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     relations={'A': 'class:ASSONANCE'})
@@ -3155,7 +3194,7 @@ class AuditRegressions(unittest.TestCase):
         # Finding 28. An accepted group answer changed L3 and sent L1 back
         # byte-identical, and the round was reported as "fixed L1, L3": the
         # attempt recorded every member of the group as changed.
-        hill = _hill(self._tag(), returns=True)
+        hill = _hill(returns=True)
         result, _call, _groups = self._hill_loop(hill)
         self.assertEqual(result.lines[0], hill.lines[0], 'L1 came back as it was')
         self.assertEqual(result.lines[2], hill.fix)
@@ -3195,8 +3234,8 @@ class AuditRegressions(unittest.TestCase):
         # with a line break in it was ACCEPTED as line 2 of a two-line draft
         # that then sang three, and a recorded number, list or empty text
         # ended the run on an error instead of costing the attempt.
-        door = _door(self._tag())
-        hill = _hill(self._tag())
+        door = _door()
+        hill = _hill()
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
 
         def run(first):
@@ -3276,7 +3315,7 @@ class AuditRegressions(unittest.TestCase):
         # 2026-09-28, and a prominence-band one until the owner deleted that
         # band 2026-10-01.) Drawn: `_door` keeps a pair the engine flags and
         # a line it accepts as the repair.
-        door = _door(self._tag())
+        door = _door()
         initial = door.lines
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
