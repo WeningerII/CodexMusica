@@ -22,7 +22,7 @@
 // a host sends depends on its own compressor, so these are a fixed yardstick,
 // not a transfer size.
 //
-//   page         codex.html                                  <=   392,192 (383 KiB)
+//   page         codex.html                                  <=   393,216 (384 KiB)
 //   critical     codex.html + api/browse_boot.json            <=   710,656 (694 KiB)
 //                — the two transfers the first view waits for, each gzipped
 //                on its own, as each is served
@@ -116,7 +116,7 @@
 //                        connection views' visual system, measured 3,670 B
 //                        with #640's factory minifier). A chunk with no row
 //                        here fails: a new chunk cannot ship unbudgeted
-//   library-shelves-path codex.html + core + library/data/catalog.json  <= 406,176
+//   library-shelves-path codex.html + core + library/data/catalog.json  <= 407,200
 //                        — what the Library's first view waits for. Reported
 //                        absent, not failed, while library/data/ is not
 //                        beside the page (PR 2 publishes it)
@@ -169,8 +169,14 @@ const BUDGETS = {
   // row, which add 1,706 B together: main ef6ce91a5a measured 389,522 B, all
   // four merged 391,228 B. John approved the raise without a Lighthouse run
   // on 2026-12-06 ("Approved, raise the budgets and start"). Owner-approved
-  // exception; no performance certification.
-  page: 392192,
+  // exception; no performance certification. ~~392192~~ raised 2026-12-07 to
+  // 393,216 (+1,024 B) for the one sidebar control (Genre, Instrument, Map,
+  // Library, Your recipe), which adds 496 B: main dd56435433 measured
+  // 391,717 B, the change 392,213 B. John approved the raise without a
+  // Lighthouse run on 2026-12-07 ("Raise by 1 KiB", in the session that built
+  // it; recorded in #1037). Owner-approved exception; no performance
+  // certification.
+  page: 393216,
   critical: 710656,
   'inline-data': 86016,
   engine: 778240,
@@ -246,7 +252,11 @@ const LIBRARY_BUDGETS = {
   // ~~404128~~ raised 2026-12-06 to 406,176 (+2,048 B) for the same four
   // changes as the page budget above: all four merged measure 405,488 B.
   // Owner-approved exception (John, 2026-12-06); no performance certification.
-  'library-shelves-path': 406176,
+  // ~~406176~~ raised 2026-12-07 to 407,200 (+1,024 B) for the same sidebar
+  // control as the page budget above: main measured 405,934 B, the change
+  // 406,435 B. Owner-approved exception (John, 2026-12-07, #1037); no
+  // performance certification.
+  'library-shelves-path': 407200,
   'library-growth': 6144,
 };
 

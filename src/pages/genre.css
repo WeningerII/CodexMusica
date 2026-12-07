@@ -17,7 +17,7 @@
 }
 .gp-head {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px 24px;
   padding: 14px 24px;
@@ -64,6 +64,23 @@
   grid-template-columns: clamp(220px, 20vw, 288px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+  transition: grid-template-columns var(--cm-motion-duration-medium4)
+    var(--cm-motion-easing-emphasized-decelerate);
+}
+/* The sidebar control hides the column; the catalogue takes its width. :where
+   keeps the hidden column's rules below the narrow page's Browse panel. */
+#genre-body.ui-side-hidden {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+:where(#genre-body.ui-side-hidden) .gp-browse {
+  visibility: hidden;
+  padding-inline: 0;
+  border-right: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #genre-body {
+    transition: none;
+  }
 }
 .gp-browse {
   display: flex;
@@ -1118,15 +1135,6 @@
 }
 
 /* ── Phone and narrow windows: one column, Browse as a disclosure ─────── */
-@container discovery (max-width: 1040px) {
-  .gp-head {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .gp-search {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
 /* A narrow catalogue — a phone, or a desktop with the editor open beside it —
    is one column; Browse becomes a disclosure under its heading row. */
 @container discovery (max-width: 720px) {
@@ -1143,6 +1151,9 @@
   }
   .gp-head-actions {
     grid-row: 2;
+  }
+  .gp-side-toggle {
+    display: none;
   }
   .gp-head-actions > button {
     flex: 1 1 auto;
@@ -1161,6 +1172,7 @@
      categories, Browse tree and Find a sound, as a panel), Surprise me and
      AI recipe. The Browse column itself shows only while Filter is open. */
   .gp-browse {
+    visibility: visible;
     overflow: visible;
     gap: 12px;
     border-right: 0;
