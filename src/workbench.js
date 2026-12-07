@@ -1536,8 +1536,11 @@ function uiRouteMissed(miss, { boot = false } = {}) {
   note.hidden = false;
 }
 // Runs fn once the visible surface has a control (bounded): a slow page can
-// still be drawing a second after paint.
-function uiWhenActionable(fn, limit = 8000) {
+// still be drawing a second after paint. The bound is for a page that never
+// gets one; a slow phone can take 7-8.5 s to draw the Instrument catalogue's
+// first button (8x CPU throttling, check_layout_usability), so 8 s gave up on
+// pages that were seconds from ready. A fast page is not held by it.
+function uiWhenActionable(fn, limit = 15000) {
   const ready = () => {
     const s = document.querySelector('.ui-surface:not([hidden])');
     return !!s && !!s.querySelector('button, a[href]');
