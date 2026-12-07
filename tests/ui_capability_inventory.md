@@ -2372,7 +2372,7 @@ precondition: instrument picker open
 name: instrument-categories-disclosure
 kind: data-action
 selector: '[data-ui="ip-cats"]'
-surface: Instrument — "Categories and sound properties" button that discloses the left column when the page is narrow (phone, or an editor open beside it)
+surface: Instrument — Filter on the list's row (Sort, Rows/List), shown when the page is too narrow for the left column (phone, or a preview open beside it); opens the categories and sound properties as a panel over the list; Escape, Filter again or a press outside closes it
 implementation: ip-cats action in src/pages/instrument.js; container query in src/pages/instrument.css
 status: reachable
 precondition: instrument picker open
