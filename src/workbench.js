@@ -325,6 +325,46 @@ function uiRecipeFoldKey() {
 function uiRecipeFold() {
   return uiRecipeCollapsed[uiRecipeFoldKey()];
 }
+/* exported uiPanelToggleHtml, uiSidebar */
+// Every panel that can be hidden is hidden and shown by the same control
+// (Apple HIG, Sidebars: "Consider letting people hide the sidebar", with the
+// commands "Show Sidebar" and "Hide Sidebar"): an icon button with the
+// sidebar glyph for the edge the panel sits on, named Hide or Show and the
+// panel. It stays where it is whether the panel is shown or hidden, so the
+// same click brings the panel back. The Map frame draws the same control.
+function uiPanelToggle(button, side, name, shown) {
+  if (!button) return;
+  const label = (shown ? 'Hide ' : 'Show ') + name;
+  button.setAttribute('aria-expanded', String(shown));
+  button.setAttribute('aria-label', label);
+  button.dataset.tooltip = label;
+  const html = icon(`panel-${side}-${shown ? 'close' : 'open'}`, 18);
+  if (button.innerHTML !== html) button.innerHTML = html;
+}
+// A page's left-hand column with the control leading its head: the column is
+// shown unless the person hid it (a codex-layout preference, cleared by Reset
+// layout); hidden, the host has .ui-side-hidden and the page's CSS gives the
+// width to the rest. apply() after a render, flip() on a press.
+function uiSidebar(key, host, ui) {
+  const pref = UILayout.remember(key, true, () => side.apply());
+  const side = {
+    apply() {
+      const shown = pref.get();
+      $ui(host)?.classList.toggle('ui-side-hidden', !shown);
+      uiPanelToggle(document.querySelector(`[data-ui="${ui}"]`), 'left', 'sidebar', shown);
+    },
+    flip() {
+      pref.set(!pref.get());
+      side.apply();
+    },
+  };
+  return side;
+}
+// The same control as markup, for a page that renders its head as a string.
+function uiPanelToggleHtml(attrs, side, name, shown) {
+  const label = (shown ? 'Hide ' : 'Show ') + name;
+  return `<button type="button" ${attrs} aria-expanded="${shown}" aria-label="${label}" data-tooltip="${label}">${icon(`panel-${side}-${shown ? 'close' : 'open'}`, 18)}</button>`;
+}
 function uiRecipeMode() {
   return UI_PAGES[UI.view]?.recipe || 'sidebar-right';
 }
@@ -333,18 +373,12 @@ function uiApplyRecipeMode() {
   const collapsed = !!uiRecipeFold()?.get();
   document.body.dataset.recipe = mode;
   document.body.classList.toggle('recipe-collapsed', collapsed);
-  const toggle = document.querySelector('[data-ui="recipe-collapse"]');
-  if (toggle) {
-    const label = (collapsed ? 'Expand' : 'Collapse') + ' Your recipe';
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.setAttribute('aria-label', label);
-    toggle.dataset.tooltip = label;
-    const glyph = {
-      'sidebar-right': collapsed ? 'panel-right-open' : 'panel-right-close',
-      sidebar: collapsed ? 'panel-left-open' : 'panel-left-close',
-    }[mode];
-    toggle.innerHTML = icon(glyph, 18);
-  }
+  uiPanelToggle(
+    document.querySelector('[data-ui="recipe-collapse"]'),
+    mode === 'sidebar' ? 'left' : 'right',
+    'Your recipe',
+    !collapsed
+  );
   uiPlaceRecipeParts();
   UILayout.refresh();
 }
@@ -2059,12 +2093,10 @@ function uiRowsRestore(host, keep) {
 }
 // A jump bar wider than its box fades at the edge it continues past.
 function uiRowsEdges(nav) {
-  const more = nav.scrollWidth > nav.clientWidth + 1;
-  nav.classList.toggle('is-more-start', more && nav.scrollLeft > 1);
-  nav.classList.toggle(
-    'is-more-end',
-    more && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1
-  );
+  const { clientWidth, scrollWidth, scrollLeft } = nav;
+  const more = scrollWidth > clientWidth + 1;
+  nav.classList.toggle('is-more-start', more && scrollLeft > 1);
+  nav.classList.toggle('is-more-end', more && scrollLeft + clientWidth < scrollWidth - 1);
 }
 // The jump bar marks the last row whose top has passed under it, except a bar
 // whose jump is on its way or whose row still sits where the jump put it (see
@@ -2082,15 +2114,18 @@ function uiRowsSpy() {
       if (sec && (!cur || sec.getBoundingClientRect().top <= line)) cur = b;
     }
     if (!cur || cur.getAttribute('aria-current') === 'true') continue;
-    for (const b of nav.children) b.setAttribute('aria-current', String(b === cur));
-    // A new current row brings its button into the bar's view (and only then,
-    // so a hand scrolling the bar is not pulled back).
-    if (nav.scrollWidth > nav.clientWidth) {
-      const l =
-        cur.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
-      if (l < nav.scrollLeft || l + cur.offsetWidth > nav.scrollLeft + nav.clientWidth)
-        nav.scrollLeft = l - (nav.clientWidth - cur.offsetWidth) / 2;
+    // Calculate scrolling before writing the paint-only current state.
+    // A hand scrolling the bar must not be pulled back to the same row.
+    const { clientWidth, scrollWidth, scrollLeft } = nav;
+    let reveal;
+    if (scrollWidth > clientWidth) {
+      const left = cur.getBoundingClientRect().left - nav.getBoundingClientRect().left + scrollLeft;
+      const width = cur.offsetWidth;
+      if (left < scrollLeft || left + width > scrollLeft + clientWidth)
+        reveal = left - (clientWidth - width) / 2;
     }
+    for (const b of nav.children) b.setAttribute('aria-current', String(b === cur));
+    if (reveal !== undefined) nav.scrollLeft = reveal;
   }
 }
 const uiMotion = () =>
@@ -2159,18 +2194,16 @@ function uiRowsJump(b) {
     (parseFloat(getComputedStyle(sticky).top) || 0) +
     nav.getBoundingClientRect().bottom -
     sticky.getBoundingClientRect().top;
-  for (const x of nav.children) x.setAttribute('aria-current', String(x === b));
   const by = sec.getBoundingClientRect().top - stuck - 8;
-  const to = Math.max(
-    0,
-    Math.min(scroller.scrollTop + by, scroller.scrollHeight - scroller.clientHeight)
-  );
+  const { scrollTop, scrollHeight, clientHeight } = scroller;
+  const to = Math.max(0, Math.min(scrollTop + by, scrollHeight - clientHeight));
+  for (const x of nav.children) x.setAttribute('aria-current', String(x === b));
   clearTimeout(uiRowsAimed.aim?.check);
   uiRowsAimed.aim = {
     key: b.dataset.id,
     scroller,
     top: to,
-    off: Math.abs(scroller.scrollTop - to),
+    off: Math.abs(scrollTop - to),
     arrived: false,
     until: performance.now() + 3000,
     check: setTimeout(uiRowsSpy, 3050),

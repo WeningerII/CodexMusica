@@ -2699,8 +2699,17 @@
   function setCollapsed(collapsed) {
     document.body.classList.toggle('side-collapsed', collapsed);
     var b = $('t-collapse');
+    // The app's sidebar control (uiPanelToggle in src/workbench.js): the
+    // sidebar glyph, its arrow pointing the way the panel will go, named
+    // Hide sidebar or Show sidebar.
+    var label = collapsed ? 'Show sidebar' : 'Hide sidebar';
     b.setAttribute('aria-expanded', String(!collapsed));
-    b.setAttribute('aria-label', collapsed ? 'Expand map panels' : 'Collapse map panels');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.querySelector('path:last-child').setAttribute(
+      'd',
+      collapsed ? 'm14 9 3 3-3 3' : 'm16 15-3-3 3-3'
+    );
     if (S.prefs && S.prefs.collapsed.get() !== collapsed) S.prefs.collapsed.set(collapsed);
   }
 
