@@ -3,7 +3,7 @@
 // router (show(main, sub)), the shared `lib` service every other chunk codes
 // against (docs/library-ui-contract.md), and Explore: language shelves of
 // collection cards, the collections rail, the topline and a collection page.
-/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce, uiPanelToggleHtml */
+/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce, uiPanelToggleHtml, uiPanelToggle */
 'use strict';
 
 // ─── The shared service ──────────────────────────────────────────────────────
@@ -433,7 +433,7 @@ function railHtml(catalog) {
   return `<aside class="lib-rail" id="lib-rail" aria-label="Collections"${state.rail ? '' : ' hidden'}>
 <div class="lib-rail-head">${icon('book-open', 17)}<strong>Collections</strong>
 <select data-lib-act="rail-lang" aria-label="Rail language"><option value="all">All</option>${langs.map((l) => `<option value="${esc(l)}"${state.railLang === l ? ' selected' : ''}>${esc(lib.languageName(l))}</option>`).join('')}</select>
-<button type="button" class="lib-icon-btn" data-lib-act="rail" aria-label="Collapse collections">${icon('panel-left-close', 16)}</button></div>
+${uiPanelToggleHtml('class="lib-icon-btn" data-lib-act="rail" aria-controls="lib-rail"', 'left', 'sidebar', true)}</div>
 <div class="lib-rail-scroll" tabindex="-1"><div class="lib-rail-spacer"></div></div>
 <footer class="lib-rail-foot"><button type="button" class="lib-btn" data-lib-act="go" data-sub="/rights">${icon('download', 16)}<span>Export selection</span><b data-lib="sel-count">${num(selection.size)}</b></button><small data-lib="sel-note">On this device${selection.unsaved ? ' · unsaved' : ''}</small></footer></aside>`;
 }
@@ -535,11 +535,9 @@ function setRail(main, open, { focusToggle = false, quiet = false } = {}) {
   const hadFocus = rail.contains(document.activeElement);
   state.rail = open;
   rail.hidden = !open;
-  main.querySelectorAll('.lib-topline [data-lib-act="rail"]').forEach((b) => {
-    b.setAttribute('aria-expanded', String(open));
-    b.setAttribute('aria-label', `${open ? 'Collapse' : 'Open'} collections rail`);
-    b.innerHTML = icon(open ? 'panel-left-close' : 'panel-left-open', 18);
-  });
+  main
+    .querySelectorAll('.lib-topline [data-lib-act="rail"]')
+    .forEach((b) => uiPanelToggle(b, 'left', 'sidebar', open));
   if (open) {
     drawRail(main, currentCollection());
     if (railOverlays(rail))
