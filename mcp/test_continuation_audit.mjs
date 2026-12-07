@@ -1,7 +1,6 @@
 // Regression witnesses from the September continuation audit. Real MCP/worker/grader.
 import assert from 'node:assert/strict';
 import test, { after, beforeEach } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
@@ -12,7 +11,7 @@ import { decodeState, encodeState } from './state_codec.js';
 import { stated } from './statement_fixture.mjs';
 import { createHash } from 'node:crypto';
 import { automaticFormCandidates } from './lyric_form.js';
-import { drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
 const peers = [];
 async function connect(native = false, session = null) {
@@ -143,53 +142,122 @@ const [SCREEN_PAIR] = drawLines({
   wordPairs: 'assonance',
 }).word_pairs;
 
-test('a verified rewrite retires its old occurrence reading and retains the original declaration', async () => {
-  const fixture = JSON.parse(
-    readFileSync(
-      new URL(
-        '../lyric-harness/quality/results/continuation_audit_2026-09-20/rain_gauge_case.json',
-        import.meta.url
-      ),
-      'utf8'
-    )
-  );
-  // 2026-10-01: the frozen run asked L3 only because its declared stressed
-  // 'our' put eight prominences on the line, outside the prominence band
-  // [2, 7] the owner deleted that day (lyric-harness/CLAUDE.md, "AND THE
-  // PROMINENCE BAND IS DELETED TOO"). The frozen rewrite changes only words 5-9,
-  // which no declared binding reads (L3 binds at word 4 and its end, 'home',
-  // both kept, and it is the FIRST member of each of its groups, so no pair
-  // finding is ever charged to it) — so the 12-line run now finishes at exit 0
-  // with no question, and quality/test_production_revision.py asserts that
-  // rewrite is refused as 'nothing was fixed'. To keep a VERIFIED rewrite of
-  // the declared line, the frozen L4 and L3 — the two lines that carry the
-  // case's declared readings, both declarations live — stand as one mandated
-  // pair under the case's own relation: 'hope' and 'home' do not close on the
-  // same consonant, so the frozen L3 (now L2) is genuinely in violation. The
-  // answer keeps the frozen rewrite's 'beside the walls', drops 'our' (retiring
-  // its occurrence reading) and ends on 'keep', which closes on P like 'hope'.
-  // superseded: draft fixture.before with fixture.plan.groups/returns, L3
-  // asked, answered with fixture.after[2].
-  // 2026-10-27: the case's lines (and this rewrite, under the case's own
-  // mapping) are PHONOLOGICAL TWINS (lyric-harness/quality/fixtures/
-  // phonological_twin.py, seed 20261027): the frozen draft was AI-written and
-  // is deleted (owner-approved). Same syllables, stress and rime per word, so
-  // the rewrite still drops 'our' and still ends on a word closing on P.
-  const draft = [fixture.before[3], fixture.before[2]];
-  const rewrite = 'I wowed each feed beside the hauls we jeep';
+// A drawn two-line case for the declared-reading test below. Each line is a
+// drawn sung line printed as its words alone, and each holds, before its last
+// word, a word the dictionary reads more than one way; that word's first
+// dictionary reading is declared for that one place. The two lines are one
+// group under `class:CONSONANCE`. Line 1 ends on the first word of a drawn
+// rhyme pair and line 2 on a drawn word that closes on other consonants under
+// every reading, so line 2 breaks the pair. The answer is line 2 with its
+// declared word replaced by a drawn word and its end replaced by the rhyme
+// partner, so it closes like line 1 and no longer holds the word its
+// declaration names. The engine has its own bans on some rhymes (see `single`
+// above), so the first drawn rhyme pair whose answer it accepts is used.
+const wordsOf = (line) =>
+  (line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || []).map((w) => w.toLowerCase());
+const closing = (phones) => {
+  const p = phones.split(' ');
+  let i = p.length;
+  while (i > 0 && !/\d$/.test(p[i - 1])) i--;
+  return p.slice(i).join(' ');
+};
+async function chooseDeclared() {
+  const lines = drawLines({
+    n: 40,
+    tag: 'continuation-audit/declared-lines',
+    words: '6-9',
+    plain: true,
+    readable: true,
+  }).lines.map((d) => wordsOf(d.line));
+  const rhymes = drawLines({
+    n: 20,
+    tag: 'continuation-audit/declared-rhymes',
+    wordPairs: 'rhyme',
+    spread: true,
+    unlikeSpelling: true,
+  }).word_pairs;
+  const spare = drawLines({
+    n: 60,
+    tag: 'continuation-audit/declared-words',
+    wordList: true,
+  }).words.map((w) => w.word);
+  const readings = dictionaryReadings([...lines.flat(), ...rhymes.flat(), ...spare]);
+  const many = (word) => readings.get(word).length > 1;
+  // The declared place of a line: a word read more than one way that stands
+  // once in the line and is not its last word.
+  const declaredAt = (row) =>
+    row.findIndex((w, i) => i < row.length - 1 && many(w) && row.indexOf(w) === row.lastIndexOf(w));
+  const [one, two] = lines.filter((row) => declaredAt(row) >= 0);
+  assert.ok(two, `fewer than two drawn lines hold a word read more than one way (${SEED})`);
+  const declaration = (row, text) => ({
+    line: text,
+    token: declaredAt(row) + 1,
+    word: row[declaredAt(row)],
+    phones: readings.get(row[declaredAt(row)])[0].split(' '),
+    basis: 'dictionary',
+    source: 'test: the first dictionary reading',
+  });
   const c = await connect();
-  const first = verdict(
-    await call(c, {
+  // What the engine said of the last answer it did not accept, for the failure
+  // message: a fault in the engine reads there as its own reason, not as a poor draw.
+  let refusal = 'no answer was asked for';
+  let tried = 0;
+  for (const [lead, partner] of rhymes) {
+    BRIEFS.resetForTests();
+    tried++;
+    if (!readings.get(lead).every((r) => closing(r))) continue;
+    const off = spare.find(
+      (w) => !many(w) && w !== lead && !anyReadingShares(readings, lead, w, closing)
+    );
+    const stand = spare.find((w) => !many(w) && ![off, lead, partner, ...two].includes(w));
+    if (!off || !stand) continue;
+    const draft = [[...one.slice(0, -1), lead].join(' '), [...two.slice(0, -1), off].join(' ')];
+    const rewrite = [...two.slice(0, -1), partner]
+      .map((w, i) => (i === declaredAt(two) ? stand : w))
+      .join(' ');
+    const pronunciations = [declaration(one, draft[0]), declaration(two, draft[1])];
+    const request = {
       draft,
       groups: '1,2',
-      relation: fixture.plan.relation,
-      pronunciations: fixture.pronunciations,
+      relation: 'class:CONSONANCE',
+      pronunciations,
       writer: 'interview',
       attempts: 1,
       max_rounds: 1,
       backtrack: 0,
-    })
+    };
+    const first = verdictOrNull(await call(c, request));
+    if (first?.asked?.kind !== 'propose' || first.asked.line !== 2) continue;
+    const next = verdictOrNull(
+      await call(c, {
+        run_id: first.run_id,
+        run_revision: first.run_revision,
+        answers: [{ line: 2, text: rewrite }],
+      })
+    );
+    if (next?.folded?.verdict === 'accepted' && next.final_draft?.[1] === rewrite) {
+      console.log(`declared case: drawn rhyme pair ${tried} of ${rhymes.length} is used (${SEED})`);
+      return { request, rewrite, pronunciations, retired: two[declaredAt(two)] };
+    }
+    refusal = JSON.stringify(next?.folded ?? null).slice(0, 600);
+  }
+  return assert.fail(
+    `no drawn rhyme pair of ${rhymes.length} gave an accepted answer; the last answer's verdict: ${refusal} (${SEED})`
   );
+}
+
+test('a verified rewrite retires its old occurrence reading and retains the original declaration', async () => {
+  // 2026-10-01: a rewrite of a declared line is verified only when it repairs
+  // something, so the declared line stands in a mandated pair it breaks
+  // (`chooseDeclared`). superseded: a saved twelve-line case, its two declared
+  // lines taken as the pair and a typed answer.
+  const { request, rewrite, pronunciations, retired } = await chooseDeclared();
+  BRIEFS.resetForTests();
+  // The answer drops the word line 2's declaration names.
+  assert.ok(request.draft[1].split(' ').includes(retired));
+  assert.ok(!rewrite.split(' ').includes(retired));
+  const c = await connect();
+  const first = verdict(await call(c, request));
   assert.equal(first.asked.kind, 'propose');
   assert.equal(first.asked.line, 2);
   const next = verdict(
@@ -207,14 +275,11 @@ test('a verified rewrite retires its old occurrence reading and retains the orig
     // clean, so the run stops and is released; the original declaration
     // travels in the returned state instead of a live run.
     assert.ok(!RUNS.get(next.run_id));
-    assert.deepEqual(
-      decodeState(next.state).connector_declarations.pronunciations,
-      fixture.pronunciations
-    );
+    assert.deepEqual(decodeState(next.state).connector_declarations.pronunciations, pronunciations);
   } else {
     const again = verdict(await call(c, { run_id: next.run_id, run_revision: next.run_revision }));
     assert.deepEqual(again.final_draft, next.final_draft);
-    assert.deepEqual(RUNS.get(next.run_id).decl.pronunciations, fixture.pronunciations);
+    assert.deepEqual(RUNS.get(next.run_id).decl.pronunciations, pronunciations);
   }
 });
 
