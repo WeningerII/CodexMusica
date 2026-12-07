@@ -397,6 +397,52 @@ def _metered(syllables):
     return keep
 
 
+@functools.lru_cache(maxsize=1)
+def _monosyllables():
+    """-> {word: (stressed vowel, final coda)}: the corpus end words of one
+    syllable the engine reads one way (`_read_one_way`), with their vowel and
+    coda read off the dictionary."""
+    out = {}
+    for w in sorted({w for ws in CL._end_words().values() for w in ws}):
+        if CL.syllables(w) == 1 and _read_one_way(w):
+            vowel = [p[:-1] for p in CL.cmudict()[w] if p[-1].isdigit()][-1]
+            out[w] = (vowel, CL.final_coda(w))
+    return out
+
+
+def _family_split(tag):
+    """-> (call, kept, refused): a drawn call word, two drawn perfect rhymes
+    of it, and two drawn words on its stressed vowel whose final consonant
+    has another manner in the partition family rhyme declares
+    (`quotients.MANNER`). Every word is one syllable, read one way
+    (`_monosyllables`), and ends on exactly one consonant other than R: the
+    engine respells a vowel before a coda R, so the dictionary's vowel would
+    not be the engine's."""
+    from quality.quotients import MANNER
+    words = _monosyllables()
+    single = {w: vc for w, vc in words.items()
+              if len(vc[1]) == 1 and vc[1][0] != "R" and vc[1][0] in MANNER}
+    by_rime, by_vowel = {}, {}
+    for w, (vowel, coda) in single.items():
+        by_rime.setdefault((vowel, coda), set()).add(w)
+        by_vowel.setdefault(vowel, set()).add(w)
+
+    def kept_of(w):
+        return by_rime[single[w]] - {w}
+
+    def refused_of(w):
+        vowel, (c,) = single[w]
+        return {x for x in by_vowel[vowel] if MANNER[single[x][1][0]] != MANNER[c]}
+
+    call = CL.draw_words(1, f"{tag}/call", where=lambda w: w in single and len(
+        kept_of(w)) >= 2 and len(refused_of(w)) >= 2)[0]["word"]
+    kept = [d["word"] for d in CL.draw_words(
+        2, f"{tag}/kept", where=kept_of(call).__contains__, min_files=1)]
+    refused = [d["word"] for d in CL.draw_words(
+        2, f"{tag}/refused", where=refused_of(call).__contains__, min_files=1)]
+    return call, kept, refused
+
+
 #: Consonants of one manner of articulation (ARPAbet). Two end words on one
 #: stressed vowel whose final codas are single consonants of one class, but
 #: not the same consonant, are a near rhyme by the dictionary alone.
@@ -5346,31 +5392,41 @@ def test_the_ban_is_the_same_field_as_the_offer():
     """
     print("\n55. M-209 — the ban and the offer are ONE field, and an "
           "unscreened ban held the trapdoor shut")
-    # `family rhyme` refuses `bone`/`tone` against `cold` and accepts
-    # `told`/`gold` — asked of the judge, not asserted.
+    # `family rhyme` is asked of drawn words (`_family_split`): it accepts
+    # the call word's two perfect rhymes and refuses the two words on its
+    # vowel whose final consonant has another manner — asked of the judge,
+    # not asserted.
     R = RV.Reviser()
     fam = "schema:family rhyme"
-    kept, refused = R.schema_screen(["told", "gold", "bone", "tone"],
-                                    ["cold"], fam)
-    check("the premise: this relation splits the raw pool — it accepts two "
-          "of these four against `cold` and refuses two",
-          sorted(kept) == ["gold", "told"]
-          and sorted(refused) == ["bone", "tone"], (kept, refused))
-    # PHONOLOGICAL TWINS since 2026-10-27 (`fixtures/phonological_twin.py`,
-    # seed 20261027; `cold`, `owe` and `stone`, the bound words, kept): the
-    # lines quoted an AI-written draft deleted with the song bank.
-    lines = ["the cold goad throes",
-             "and I owe no joan",
-             "a stone, a tread own"]
+    call, kept_words, refused_words = _family_split("revise/family")
+    kept, refused = R.schema_screen(kept_words + refused_words, [call], fam)
+    check("the premise: this relation splits the raw pool — it accepts the "
+          "call word's two perfect rhymes and refuses the two words on its "
+          "vowel whose final consonant has another manner",
+          sorted(kept) == sorted(kept_words)
+          and sorted(refused) == sorted(refused_words), (kept, refused))
+    # Three drawn lines of three words or more. The call word is spliced in
+    # at L1's word 2 and the two refused words at L2's word 3 and L3's word
+    # 2, the places the group binds: L2's place holds a word the premise
+    # above refuses against L1's, so the pair is a violation filed on L2.
+    base = [CL.words_of(l) for l in CL.lines(
+        3, "revise/family/lines",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 3)]
+    for i, k, w in ((0, 1, call), (1, 2, refused_words[0]),
+                    (2, 1, refused_words[1])):
+        base[i][k] = w
+    lines = [" ".join(ws) for ws in base]
     m = SC.mandate([["1.T2", "2.T3", "3.T2"]], n_lines=3,
                    relations={"A": fam})
     b = [x for x in R.brief(lines, m) if x.line_no == 2]
+    check("CONTROL: L2 is briefed, so the check below reads a brief",
+          bool(b), "L2 carries no finding")
     # REPOINTED 2026-10-27 (D6 on #519): the brief builds no field, so there
     # is no ban or offer left to keep in step; `schema_screen` above is the
     # judge they shared and still stands.
     check("L2's brief builds no field at its place: no offer, no ban",
-          not b or (not b[0].fields_by_slot and not b[0].candidates
-                    and not b[0].forbidden_modal),
+          bool(b) and not b[0].fields_by_slot and not b[0].candidates
+          and not b[0].forbidden_modal,
           b[0].fields_by_slot if b else "not briefed")
 
 
@@ -5385,11 +5441,25 @@ def test_a_differ_coda_relation_is_offered_from_the_vowel_band():
     print("\n56. an unsupported pair-only figure is refused, not offered as verified")
     R = RV.Reviser()
     relation = "schema:analysed rhyme"
-    words = ["see", "free", "be", "seem", "dream"]
-    kept, refused = R.schema_screen(words, ["sea"], relation)
+    # The four words on the drawn call word's vowel (`_family_split`): the
+    # refusal is structural, so any words would do; these keep the vowel
+    # band the section is named for.
+    call, kept_words, refused_words = _family_split("revise/family")
+    words = kept_words + refused_words
+    kept, refused = R.schema_screen(words, [call], relation)
     check("the incomplete two-token screen certifies none of the words",
           kept == [] and set(refused) == set(words), (kept, refused))
-    lines = ["the boat is on the sea", "I find the truth in what I agree"]
+    # Two drawn lines whose words the dictionary reads, and whose slotted
+    # words (L1's word 6, L2's word 2) the engine reads one way, so the
+    # grade refuses the pair for the figure and not for a reading.
+    lines = [_bare(l) for l in CL.lines(
+        1, "revise/differ-coda/first",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 6
+        and _read_one_way(CL.words_of(l)[5]))]
+    lines += [_bare(l) for l in CL.lines(
+        1, "revise/differ-coda/second",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 2
+        and _read_one_way(CL.words_of(l)[1]) and _bare(l) != lines[0])]
     bp = {"sections": [{"name": "verse1", "bars": 2, "start_bar": 1,
                          "function": "verse",
                          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
@@ -5406,9 +5476,11 @@ def test_a_differ_coda_relation_is_offered_from_the_vowel_band():
     briefs = R.brief(lines, m, blueprint=bp)
     check("the refused figure is never presented as a verified replacement menu",
           all(not brief.candidates for brief in briefs))
-    kept, refused = R.schema_screen(["told", "bone"], ["cold"], "schema:family rhyme")
+    kept, refused = R.schema_screen([kept_words[0], refused_words[0]], [call],
+                                    "schema:family rhyme")
     check("CONTROL: a supported pair relation still discriminates its actual coordinates",
-          kept == ["told"] and refused == ["bone"], (kept, refused))
+          kept == [kept_words[0]] and refused == [refused_words[0]],
+          (kept, refused))
 
 
 def test_a_pair_finding_names_its_own_group():
@@ -5679,22 +5751,49 @@ def test_the_hook_is_read_from_the_slot_not_the_snapshot():
 def test_an_offer_the_ban_emptied_points_at_the_group_backtrack():
     """No offer, empty or full, and no ban pointer reaches the writer (D6 on
     #519, 2026-10-27): `ban_emptied_note` was deleted with the field."""
-    print("\n57. a five-line perfect-rhyme group gets no offer and no ban pointer")
+    print("\n57. a five-line perfect-rhyme group whose L2 breaks it gets no "
+          "offer and no ban pointer")
     from quality.propose import render_line
-    lines = ["the cold went down my throat", "he signed the time on a note",
-             "everything sinks that he wrote", "a light left on in the boat",
-             "under the lid a white float"]
+    # Five drawn lines whose end words are replaced. L1, L3, L4 and L5 end
+    # on four drawn words of one rhyme, one syllable each, read one way
+    # (`_monosyllables`), with four different onsets. L2 ends on a drawn
+    # word on another stressed vowel, so its pairs in the group are
+    # violations and L2 is briefed: the line the old code handed an offer.
+    words = _monosyllables()
+    rimes = {}
+    for w, vc in words.items():
+        rimes.setdefault(vc, {}).setdefault(CL.onset(w), w)
+    first = CL.draw_words(1, "revise/ban-emptied/first",
+                          where=lambda w: w in words
+                          and len(rimes[words[w]]) >= 4)[0]["word"]
+    group = [first]
+    for k in range(3):
+        taken = {CL.onset(w) for w in group}
+        group += [CL.draw_words(
+            1, f"revise/ban-emptied/partner{k}",
+            where=lambda w, taken=taken: w in words
+            and words[w] == words[first] and CL.onset(w) not in taken,
+            min_files=1)[0]["word"]]
+    other = CL.draw_words(1, "revise/ban-emptied/other",
+                          where=lambda w: w in words
+                          and words[w][0] != words[first][0])[0]["word"]
+    ends = [group[0], other] + group[1:]
+    lines = [" ".join(CL.words_of(l)[:-1] + [e]) for l, e in zip(CL.lines(
+        5, "revise/ban-emptied/lines",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 3), ends)]
     r = Reviser()
     m = SC.mandate([[1, 2, 3, 4, 5]], n_lines=5, default_relation="schema:perfect rhyme")
     b = next((b for b in r.brief(lines, m) if b.line_no == 2), None)
+    check("CONTROL: L2 is briefed, so the checks below read a brief",
+          b is not None, "L2 carries no finding")
     check("the brief carries no offer, no ban and no ban pointer",
-          b is None or (not b.candidates and not b.forbidden_modal
-                        and not b.offer_emptied_by_ban),
+          b is not None and not b.candidates and not b.forbidden_modal
+          and not b.offer_emptied_by_ban,
           None if b is None else repr(b.candidates))
     check("...and no renderer prints a menu or the old backtrack pointer",
-          b is None or ("joint backtrack" not in str(b)
-                        and "OFFERED" not in render_line(b, lines)
-                        and "joint backtrack" not in render_line(b, lines)))
+          b is not None and "joint backtrack" not in str(b)
+          and "OFFERED" not in render_line(b, lines)
+          and "joint backtrack" not in render_line(b, lines))
     check("the deleted pointer function is gone",
           not hasattr(RV, "ban_emptied_note"))
 
