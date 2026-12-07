@@ -414,8 +414,9 @@ function cardHtml(c, i) {
 
 function toplineHtml(catalog) {
   const c = catalog.census || {};
-  const snap = catalog.projected_from?.snapshot_id || '';
-  return `<div class="lib-topline"><span>${railToggleHtml()}${icon('library', 16)}${num(c.readable_collections)} readable collections · ${num(c.readable_reading_units)} reading units</span>${snap ? `<span class="lib-snapshot" title="${esc(snap)}">Readings: snapshot ${esc(snap.slice(0, 8))}</span>` : ''}</div>`;
+  // The snapshot id is for provenance, not browsing: Sources & rights and
+  // each reading's source identity name it.
+  return `<div class="lib-topline"><span>${railToggleHtml()}${icon('library', 16)}${num(c.readable_collections)} readable collections · ${num(c.readable_reading_units)} reading units</span></div>`;
 }
 function railToggleHtml() {
   return `<button type="button" class="lib-icon-btn" data-lib-act="rail" aria-expanded="${state.rail}" aria-controls="lib-rail" aria-label="${state.rail ? 'Collapse' : 'Open'} collections rail">${icon(state.rail ? 'panel-left-close' : 'panel-left-open', 18)}</button>`;
