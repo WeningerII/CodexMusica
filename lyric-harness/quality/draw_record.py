@@ -7,13 +7,26 @@ script says which file, which draw and which seed, and it is run on both
 versions of the tool, so the comparison is between two runs and not against
 a number somebody typed.
 
-WHAT IS RECORDED. The test file is run once, in this process, with
-`draw`, `draw_pairs`, `draw_words`, `draw_word_pairs` and `nonword` wrapped
-(`lines` calls `draw`). For each call the record holds the function, the
-tag, the count and the plain arguments, and a hash of what was drawn. Then
-the same call, with the same filter object the test passed, is made again
-at each seed of `--seeds` (1 to 25 unless said), and each of those draws is
-hashed too. No drawn text is written, only hashes.
+WHAT IS RECORDED. The test file is run once, in this process, with every
+draw function wrapped: `draw`, `draw_pairs`, `draw_words`,
+`draw_word_pairs`, `nonword`, `runs` and `draw_keyed_pairs` (`lines` calls
+`draw` and `run` calls `runs`; a tool that has not got one of these is
+wrapped without it). For each call the record holds the function, the tag,
+the count and the plain arguments, and a hash of what was drawn. A CALL
+THAT IS REFUSED IS RECORDED TOO, as the class of the error and a hash of
+its message, and the error is then raised as it was. Then the same call,
+with the same filter object the test passed, is made again at each seed of
+`--seeds` (1 to 25 unless said), and each of those draws or refusals is
+hashed too. Each record also holds the sha256 of the `corpus_lines.py` it
+wrapped, and the compare prints both, so two recordings of one version of
+the tool cannot pass for a before and an after.
+
+NO DRAWN TEXT IS WRITTEN. What is drawn is written as a hash. A tag is a
+name its test gives a draw, and is written as given where the test file
+writes it out. Some tests build a tag when they run, a few of them from a
+drawn word: any part of a tag (between `/`) that is not written in the
+test file or the helper modules, as a string or as a name, and is not a
+number, is written as a hash in angle brackets.
 
 WHAT IT DOES NOT SHOW, AND WHAT COVERS THAT. A draw the test file reaches
 only at another seed (a fall-back taken when a first draw does not fit) is
@@ -47,6 +60,13 @@ USE.
     python3 quality/draw_record.py --compare BEFORE_DIR AFTER_DIR
 `--unreached=DIR` reads the records in DIR to learn which tags were drawn;
 give it the same DIR before and after, so both sides draw the same list.
+
+THE COMPARE ENDS ONE OF THREE WAYS: every draw the same (exit 0); a
+difference, which is also a call made on one side only, a different number
+of calls, or records made at different seeds (exit 1); or NOTHING WAS
+COMPARED, because neither side holds a draw (exit 2 for two records; a
+directory compare counts such records apart and never calls them the
+same).
 """
 
 import ast
@@ -64,11 +84,17 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-WRAPPED = ("draw", "draw_pairs", "draw_words", "draw_word_pairs", "nonword")
+WRAPPED = ("draw", "draw_pairs", "draw_words", "draw_word_pairs", "nonword",
+           "runs", "draw_keyed_pairs")
 #: The pool builders a draw calls with its filter. While one call is
 #: repeated at the other seeds they are remembered, since a pool does not
 #: depend on the seed and building it is most of a draw's time.
 POOLS = ("pool", "_pairable", "_word_pool")
+
+#: Modules the test files draw through; their tags are read as well.
+HELPERS = ("quality/fixtures/drawn_blueprints.py",
+           "quality/schema_witnesses.py", "quality/phrase_commonplace.py",
+           "quality/fold_series.py")
 
 #: The command-line draws compared by `--cli`: one of each kind the
 #: JavaScript tests ask for.
@@ -108,6 +134,53 @@ def _seed_names(fn):
     return code.co_varnames[:code.co_argcount + code.co_kwonlyargcount]
 
 
+def tool_sha256():
+    """-> the sha256 of the `corpus_lines.py` this script wraps."""
+    with open(os.path.join(HERE, "corpus_lines.py"), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def written_text(paths):
+    """-> what the files write out that a tag may be made of: every string
+    and every part of one between `/`, and every name (a function, a class,
+    a variable, an attribute)."""
+    known = set()
+    for path in paths:
+        full = path if os.path.isabs(path) else os.path.join(ROOT, path)
+        try:
+            with open(full, encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                known.add(node.value)
+                known.update(node.value.split("/"))
+            elif isinstance(node, ast.Name):
+                known.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                known.add(node.attr)
+            elif isinstance(node, (ast.FunctionDef, ast.ClassDef,
+                                   ast.AsyncFunctionDef)):
+                known.add(node.name)
+    return known
+
+
+def _tag(tag, known):
+    """A tag as the record holds it (`known` None: as given)."""
+    if known is None or not isinstance(tag, str) or tag in known:
+        return tag
+    return "/".join(part if part in known or part.isdigit()
+                    else "<" + _hash(part)[:8] + ">"
+                    for part in tag.split("/"))
+
+
+def _refusal(error):
+    """A refused draw as the record holds it: the error's class and a hash
+    of its message."""
+    return f"raises {type(error).__name__} {_hash(str(error))}"
+
+
 def _modules():
     """The tool, under both names test files import it by: each name is a
     module of its own with its own caches."""
@@ -117,9 +190,9 @@ def _modules():
     return out
 
 
-def install(seeds, calls):
+def install(seeds, calls, known=None):
     """Wrap the draw functions of both modules; every outermost call is
-    appended to `calls`."""
+    appended to `calls`, a refused one as well."""
     depth = [0]
     for module in _modules():
         memo = [None]
@@ -150,10 +223,18 @@ def install(seeds, calls):
                 depth[0] += 1
                 try:
                     bound = dict(zip(names, args), **kwargs)
-                    result = orig(*args, **kwargs)
+                    result = error = None
+                    try:
+                        result = orig(*args, **kwargs)
+                    except Exception as e:      # recorded, then raised again
+                        error = e
+                    plain = {k: _plain(v) for k, v in bound.items()}
+                    if "tag" in plain:
+                        plain["tag"] = _tag(plain["tag"], known)
                     entry = {"fn": name, "module": module.__name__,
-                             "args": {k: _plain(v) for k, v in bound.items()},
-                             "seed": module.seed(), "drawn": _hash(result)}
+                             "args": plain, "seed": module.seed(),
+                             "drawn": (_hash(result) if error is None
+                                       else _refusal(error))}
                     if bound.get("seed_value") is None:
                         rest = {k: v for k, v in bound.items()
                                 if k != "seed_value"}
@@ -164,12 +245,13 @@ def install(seeds, calls):
                                 try:
                                     again = orig(**rest, seed_value=s)
                                     entry["at_seeds"][str(s)] = _hash(again)
-                                except Exception as e:  # recorded, not hidden
-                                    entry["at_seeds"][str(s)] = (
-                                        "raises " + type(e).__name__)
+                                except Exception as e:
+                                    entry["at_seeds"][str(s)] = _refusal(e)
                         finally:
                             memo[0] = None
                     calls.append(entry)
+                    if error is not None:
+                        raise error
                     return result
                 finally:
                     depth[0] -= 1
@@ -178,7 +260,8 @@ def install(seeds, calls):
             return draw_fn
 
         for name in WRAPPED:
-            setattr(module, name, recorded(name, getattr(module, name)))
+            if hasattr(module, name):   # an older tool has fewer draws
+                setattr(module, name, recorded(name, getattr(module, name)))
 
 
 def run_suite(path):
@@ -227,9 +310,10 @@ def record(path, seeds):
         if entry not in sys.path:
             sys.path.insert(0, entry)
     calls = []
-    install(seeds, calls)
+    install(seeds, calls, written_text([os.path.abspath(path), *HELPERS]))
     ended = run_suite(path)
     return {"suite": os.path.relpath(os.path.abspath(path), ROOT),
+            "tool_sha256": tool_sha256(),
             "ended": ended, "seeds": list(seeds), "calls": calls,
             "digest": _hash(calls)}
 
@@ -244,14 +328,15 @@ def _recorded(name, seeds, body):
     calls = []
     install(seeds, calls)
     extra = body(importlib.import_module("quality.corpus_lines")) or {}
-    return dict({"suite": name, "ended": "ran to its end",
+    return dict({"suite": name, "tool_sha256": tool_sha256(),
+                 "ended": "ran to its end",
                  "seeds": list(seeds), "calls": calls,
                  "digest": _hash(calls)}, **extra)
 
 
 def _refusable(call):
-    """Make one call of the table; a refusal is a result too, and the
-    wrapper does not record a call that raises, so its name is returned."""
+    """Make one call of the table. A refusal is a result too: the wrapper
+    records it, and its class is returned for the table's own list."""
     try:
         call()
         return None
@@ -349,17 +434,15 @@ def record_table(seeds):
 #: How each draw is called in a test: the function's name, and where its
 #: tag stands among the positional arguments.
 TAGGED = {"draw": 1, "lines": 1, "draw_pairs": 1, "draw_words": 1,
-          "draw_word_pairs": 1, "nonword": 0}
-#: Modules the test files draw through; their tags are read as well.
-HELPERS = ("quality/fixtures/drawn_blueprints.py",
-           "quality/schema_witnesses.py", "quality/phrase_commonplace.py",
-           "quality/fold_series.py")
+          "draw_word_pairs": 1, "nonword": 0, "runs": 2, "run": 1,
+          "draw_keyed_pairs": 1}
 
 
 def written_tags(path):
-    """-> ([(row, function, tag)], [(row, function)]): the draws in one
-    file whose tag is written out, and the draws whose tag is built when
-    the file runs (those cannot be listed)."""
+    """-> ([(row, function, tag, language)], [(row, function)]): the draws
+    in one file whose tag is written out (with the language, when that is
+    written out too), and the draws whose tag is built when the file runs
+    (those cannot be listed)."""
     with open(os.path.join(ROOT, path), encoding="utf-8") as f:
         tree = ast.parse(f.read())
     plain, built = [], []
@@ -373,8 +456,11 @@ def written_tags(path):
             (k.value for k in node.keywords if k.arg == "tag"), None))
         if tag is None:
             continue    # another object's method of the same name
+        language = next((k.value.value for k in node.keywords
+                         if k.arg == "language"
+                         and isinstance(k.value, ast.Constant)), None)
         if isinstance(tag, ast.Constant) and isinstance(tag.value, str):
-            plain.append((node.lineno, node.func.attr, tag.value))
+            plain.append((node.lineno, node.func.attr, tag.value, language))
         else:
             built.append((node.lineno, node.func.attr))
     return plain, built
@@ -383,9 +469,11 @@ def written_tags(path):
 def record_unreached(directory, files, seeds):
     """The tags written in `files` (and the helper modules) that no record
     in `directory` drew, each drawn once at every seed: by the function it
-    is written with, for 2 items, with no filter. The test's own filter
-    cannot be rebuilt outside the test; what this shows is that the
-    function draws the same for that tag."""
+    is written with, for 2 items (a run: one run of 2 lines), in the
+    language written with it, with no filter. The test's own filter cannot
+    be rebuilt outside the test; what this shows is that the function
+    draws the same for that tag. A keyed pair needs the test's own key and
+    is listed, not drawn."""
     drawn = set()
     for name in sorted(os.listdir(directory)):
         if name.endswith(".json") and not name.startswith("_"):
@@ -395,21 +483,31 @@ def record_unreached(directory, files, seeds):
     unreached, built = [], []
     for path in list(files) + [h for h in HELPERS if h not in files]:
         plain, made = written_tags(path)
-        unreached += [{"file": path, "row": row, "fn": fn, "tag": tag}
-                      for row, fn, tag in plain if tag not in drawn]
+        unreached += [{"file": path, "row": row, "fn": fn, "tag": tag,
+                       **({"language": language} if language else {})}
+                      for row, fn, tag, language in plain if tag not in drawn]
         built += [{"file": path, "row": row, "fn": fn} for row, fn in made]
 
     def body(CL):
-        refused = {}
+        refused, listed = {}, []
         for item in unreached:
-            fn = "draw" if item["fn"] == "lines" else item["fn"]
+            fn = {"lines": "draw", "run": "runs"}.get(item["fn"], item["fn"])
+            where = f"{item['file']}:{item['row']}"
+            language = ({"language": item["language"]}
+                        if item.get("language") else {})
+            if fn == "draw_keyed_pairs" or not hasattr(CL, fn):
+                listed.append(where)
+                continue
             call = ((lambda: CL.nonword(item["tag"])) if fn == "nonword"
-                    else (lambda: getattr(CL, fn)(2, item["tag"])))
+                    else (lambda: CL.runs(1, 2, item["tag"], **language))
+                    if fn == "runs"
+                    else (lambda: getattr(CL, fn)(2, item["tag"],
+                                                  **language)))
             got = _refusable(call)
             if got:
-                refused[f"{item['file']}:{item['row']}"] = got
+                refused[where] = got
         return {"unreached": unreached, "refused": refused,
-                "built_at_run_time": built}
+                "listed_not_drawn": listed, "built_at_run_time": built}
     return _recorded("tags never drawn", seeds, body)
 
 
@@ -427,8 +525,8 @@ def record_cli(seeds):
                               input=json.dumps(CLI), text=True, env=env,
                               capture_output=True, check=True)
         out[s] = [_hash(one) for one in json.loads(done.stdout)]
-    return {"suite": "command line", "flags": CLI, "at_seeds": out,
-            "digest": _hash(out)}
+    return {"suite": "command line", "tool_sha256": tool_sha256(),
+            "flags": CLI, "at_seeds": out, "digest": _hash(out)}
 
 
 def _counts(record):
@@ -448,10 +546,25 @@ def _keyed(record):
     return out
 
 
+def _tools(a, b):
+    """-> one line saying which `corpus_lines.py` each record was made
+    with."""
+    x, y = a.get("tool_sha256"), b.get("tool_sha256")
+    if not x or not y:
+        return "tool: not recorded on " + (
+            "either side" if not x and not y else
+            "the before side" if not x else "the after side")
+    if x == y:
+        return (f"tool: {x[:12]} ON BOTH SIDES. These are two recordings of "
+                f"one corpus_lines.py, not a before and an after")
+    return f"tool: {x[:12]} before, {y[:12]} after"
+
+
 def compare(before, after):
-    """-> the differences between two records, as lines of text; none when
-    every draw is the same. A call made on one side only, or a different
-    number of calls of a function, is a difference: a draw that stops
+    """-> (the differences between two records, as lines of text; how many
+    draws were compared; one line on the tool each was made with). A call
+    made on one side only, a different number of calls of a function, and
+    records made at different seeds are differences: a draw that stops
     being made must not read as no difference."""
     with open(before, encoding="utf-8") as f:
         a = json.load(f)
@@ -461,16 +574,21 @@ def compare(before, after):
     if a["suite"] != b["suite"]:
         out.append(f"different suites: {a['suite']} and {b['suite']}")
     if "calls" not in a:
-        for s, hashes in a["at_seeds"].items():
-            if hashes != b["at_seeds"].get(s):
-                out.append(f"command line, seed {s}: draws differ")
         if set(a["at_seeds"]) != set(b["at_seeds"]):
-            out.append("command line: different seeds on the two sides")
-        return out
+            out.append("command line: recorded at different seeds: "
+                       f"{sorted(a['at_seeds'])} before, "
+                       f"{sorted(b['at_seeds'])} after")
+        for s, hashes in a["at_seeds"].items():
+            if s in b["at_seeds"] and hashes != b["at_seeds"][s]:
+                out.append(f"command line, seed {s}: draws differ")
+        return out, sum(len(h) for h in a["at_seeds"].values()), _tools(a, b)
     if a["ended"] != b["ended"]:
         out.append(f"ended differently: {a['ended']!r} and {b['ended']!r}")
+    if a["seeds"] != b["seeds"]:
+        out.append(f"recorded at different seeds: {a['seeds']} before, "
+                   f"{b['seeds']} after")
     for extra in ("counts", "refused", "rows", "unreached",
-                  "built_at_run_time"):
+                  "listed_not_drawn", "built_at_run_time"):
         if a.get(extra) != b.get(extra):
             out.append(f"{extra} differ: {a.get(extra)!r} before, "
                        f"{b.get(extra)!r} after")
@@ -489,36 +607,38 @@ def compare(before, after):
             c["args"].get("tag") for c in a["calls"]] != [
             c["args"].get("tag") for c in b["calls"]]:
         out.append("the draws were made in a different order")
-    both = sorted(set(a["seeds"]) & set(b["seeds"]))
-    for key in sorted(set(keyed_a) & set(keyed_b), key=repr):
+    both = sorted(set(keyed_a) & set(keyed_b), key=repr)
+    for key in both:
         x, y = keyed_a[key], keyed_b[key]
         where = f"{key[0]} {key[1]!r}, call {key[2]}"
         if x["args"] != y["args"]:
             out.append(f"{where}: different arguments after")
         elif x["drawn"] != y["drawn"]:
             out.append(f"{where}: differs at the run's seed")
-        else:
-            moved = [str(s) for s in both
-                     if x.get("at_seeds", {}).get(str(s))
-                     != y.get("at_seeds", {}).get(str(s))]
-            if moved:
-                out.append(f"{where}: differs at seed(s) {', '.join(moved)}")
-    return out
+        elif x.get("at_seeds") != y.get("at_seeds"):
+            seeds = sorted(set(x.get("at_seeds", {}))
+                           | set(y.get("at_seeds", {})), key=int)
+            moved = [s for s in seeds if x.get("at_seeds", {}).get(s)
+                     != y.get("at_seeds", {}).get(s)]
+            out.append(f"{where}: differs at seed(s) {', '.join(moved)}")
+    return out, len(both), _tools(a, b)
 
 
 def compare_directories(before, after):
     """Compare every record of two directories. -> (lines of text, the
-    number of records that differ or are on one side only)."""
+    number of records that differ or are on one side only, the number in
+    which a draw was compared)."""
     names = sorted({n for d in (before, after) for n in os.listdir(d)
                     if n.endswith(".json")})
-    out, wrong, calls = [], 0, collections.Counter()
+    out, wrong, empty, calls, tools = [], 0, 0, collections.Counter(), set()
     for name in names:
         x, y = os.path.join(before, name), os.path.join(after, name)
         if not (os.path.isfile(x) and os.path.isfile(y)):
             wrong += 1
             out.append(f"{name}: on one side only")
             continue
-        found = compare(x, y)
+        found, compared, tool = compare(x, y)
+        tools.add(tool)
         with open(x, encoding="utf-8") as f:
             record = json.load(f)
         per, tags = _counts(record)
@@ -526,12 +646,18 @@ def compare_directories(before, after):
         if found:
             wrong += 1
             out += [f"{name}: {line}" for line in found]
+        elif not compared:
+            empty += 1
+            out.append(f"{name}: NOTHING COMPARED (no draw on either side)")
         else:
-            out.append(f"{name}: the same ({sum(per.values())} draws, "
-                       f"{tags} tags)")
-    out.append(f"{len(names)} records, {wrong} differ; draws compared: "
-               + ", ".join(f"{fn} {n}" for fn, n in sorted(calls.items())))
-    return out, wrong
+            out.append(f"{name}: the same ({compared} draws"
+                       + (f", {tags} tags)" if "calls" in record else ")"))
+    out += sorted(tools)
+    out.append(f"{len(names)} records: {len(names) - wrong - empty} the "
+               f"same, {wrong} differ, {empty} hold no draw; draws "
+               f"compared: " + (", ".join(
+                   f"{fn} {n}" for fn, n in sorted(calls.items())) or "none"))
+    return out, wrong, len(names) - wrong - empty
 
 
 def main(argv=None):
@@ -551,12 +677,19 @@ def main(argv=None):
         argv.remove(a)
     if argv[:1] == ["--compare"] and len(argv) == 3:
         if os.path.isdir(argv[1]):
-            found, wrong = compare_directories(argv[1], argv[2])
+            found, wrong, same = compare_directories(argv[1], argv[2])
             print("\n".join(found))
-            return 1 if wrong else 0
-        found = compare(argv[1], argv[2])
-        print("\n".join(found) if found else "every recorded draw is the same")
-        return 1 if found else 0
+            return 1 if wrong else 0 if same else 2
+        found, compared, tool = compare(argv[1], argv[2])
+        print(tool)
+        if found:
+            print("\n".join(found))
+            return 1
+        if not compared:
+            print("NOTHING WAS COMPARED: neither record holds a draw")
+            return 2
+        print(f"every recorded draw is the same ({compared} compared)")
+        return 0
     if argv == ["--cli"]:
         print(json.dumps(record_cli(seeds), indent=1))
         return 0

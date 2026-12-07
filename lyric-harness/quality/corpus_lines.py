@@ -80,10 +80,11 @@ row and digest (`cite`) and keeps its answer. A draw is for a test whose
 expected answer is computed from the line itself.
 
 RUNS. `runs` draws neighbouring sung lines that lie inside ONE song: a file
-holds many songs, each under a title row (`---`), and a run never crosses
-one. Unless `across_stanzas` is set, no stanza mark, note or blank row lies
-among its lines either. A run comes with its file, its first row's number
-as `cite` counts rows, and its song's title row, so it can be cited.
+holds many songs, each under header rows that begin `---`, and a run never
+crosses such a row. Unless `across_stanzas` is set, no stanza mark, note or
+blank row lies among its lines either. No two runs of one call share a
+line. A run comes with its file, its first row's number as `cite` counts
+rows, and its song's `--- TITLE:` row, so it can be cited.
 
 The command line draws English only and is unchanged.
 """
@@ -199,13 +200,19 @@ def _files_of(language):
     return collection() if language == "eng" else _collection_of(language)
 
 
-def said(where=None, *, language="eng"):
+def said(where=None, *, language="eng", seed_value=None):
     """-> what a test prints beside the lines it drew, so a failure can be
     replayed: the seed, the language, and how many of the language's files
-    hold a line `where` keeps."""
-    return (f"{SEED_ENV}={seed()}, language {language}, pool "
-            f"{len(pool(where, language=language))} of "
-            f"{len(_files_of(language))} files")
+    hold a line `where` keeps. Give it the `seed_value` the draw was given,
+    when it was given one: the seed printed is then that one, and
+    otherwise the run's. With a filter this reads the whole pool once, so
+    call it once where the draw is made and keep the words; do not build
+    them inside every check's message."""
+    files = len(_files_of(language))
+    kept = files if where is None else len(pool(where, language=language))
+    used = seed() if seed_value is None else int(seed_value)
+    return (f"{SEED_ENV}={used}, language {language}, pool {kept} of "
+            f"{files} files")
 
 
 def seed():
@@ -306,8 +313,8 @@ def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
           language="eng"):
     """-> [sung line, ...]: `draw` without the file names."""
     if language != "eng":
-        return [d["line"] for d in
-                _draw_of(language, n, tag, where, seed_value, min_files)]
+        return [d["line"] for d in draw(n, tag, where, seed_value, min_files,
+                                        language=language)]
     return [d["line"] for d in draw(n, tag, where, seed_value, min_files)]
 
 
@@ -363,26 +370,53 @@ def _draw_of(language, n, tag, where, seed_value, min_files):
 
 
 @functools.lru_cache(maxsize=None)
-def _runs_of(name, n, across_stanzas):
-    """-> ((first row, title row, (line, ...)), ...): every run of n
-    neighbouring sung lines of one song in the file `name`, in file order.
-    Rows are numbered as `cite` numbers them. A title row (`---`) ends a
-    song, so no run crosses one; the title row is 0 for lines above the
-    file's first. A stanza mark (`[`), a note (`#`) or a blank row among the
-    lines ends a run too, unless `across_stanzas`."""
-    out, title, held = [], 0, []
+def _song_rows(name):
+    """-> ((title row, ((row, line, joined), ...)), ...): the sung lines of
+    the file `name`, song by song, each with its row number as `cite`
+    counts rows. `joined` is True when the line stands on the row right
+    after the sung line before it: no stanza mark (`[`), note (`#`) or
+    blank row lies between.
+
+    A SONG ENDS AT ANY ROW THAT BEGINS `---`. Most are the header rows an
+    item carries (`--- TITLE:`, `--- SOURCE:`, `--- SECTION:` and others);
+    a few are a rule of dashes in the text. None is a sung line, and a run
+    crosses none of them. The title row is the nearest `--- TITLE:` row
+    above, 0 when there is none: a header row of another kind ends a run
+    and is not named as a title. One entry for each sung line is kept, not
+    one for each run, so reading every file costs the collection's size
+    once."""
+    out, title, held, last = [], 0, [], None
     for number, row in enumerate(_file_lines(f"song/{name}"), 1):
         text = row.strip()
         if text.startswith("---"):
-            title, held = number, []
-        elif not text or text.startswith(("#", "[")):
-            if not across_stanzas:
-                held = []
-        else:
-            held.append((number, text))
-            if len(held) >= n:
-                out.append((held[-n][0], title,
-                            tuple(line for _, line in held[-n:])))
+            if held:
+                out.append((title, tuple(held)))
+            held, last = [], None
+            if text.startswith("--- TITLE:"):
+                title = number
+        elif text and not text.startswith(("#", "[")):
+            held.append((number, text, last == number - 1))
+            last = number
+    if held:
+        out.append((title, tuple(held)))
+    return tuple(out)
+
+
+def _runs_of(name, n, across_stanzas):
+    """-> ((first row, title row, (line, ...), last row), ...): every run
+    of n neighbouring sung lines of one song in the file `name`, in file
+    order (`_song_rows`). Unless `across_stanzas`, the n lines stand on n
+    rows running."""
+    out = []
+    for title, rows in _song_rows(name):
+        streak = 0
+        for at, (number, _, joined) in enumerate(rows):
+            streak = streak + 1 if joined and streak else 1
+            if at + 1 >= n and (across_stanzas or streak >= n):
+                first = rows[at + 1 - n]
+                out.append((first[0], title,
+                            tuple(r[1] for r in rows[at + 1 - n:at + 1]),
+                            number))
     return tuple(out)
 
 
@@ -392,39 +426,48 @@ def runs(k, n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
     ..., "language": ...}, ...]: k runs of n neighbouring sung lines, each
     run inside ONE song.
 
-    A collection file holds many songs, each under a title row (`---`); a
-    run never crosses a title row. With `across_stanzas` false (the
-    default) its lines are n rows running: no stanza mark, note or blank
-    row lies among them. `row` is the first line's row number and
-    `title_row` the song's title row (None above the file's first title),
-    both as `cite` counts rows, so a run can be cited.
+    A collection file holds many songs. A run crosses no row that begins
+    `---` (a title or another header row; `_song_rows`). With
+    `across_stanzas` false (the default) its lines are n rows running: no
+    stanza mark, note or blank row lies among them. `row` is the first
+    line's row number and `title_row` the song's `--- TITLE:` row (None
+    when no such row stands above), both as `cite` counts rows, so a run
+    can be cited.
 
     `where` is asked about the whole run, a list of n lines. A file is
-    drawn first (without replacement while files last), then a run in it;
-    no run is drawn twice. Raises `PoolTooSmall` when the runs `where`
-    keeps span fewer files than the floor (`_floor`) or are fewer than
-    k."""
+    drawn first (without replacement while files last), then a run in it.
+    NO TWO RUNS OF ONE CALL SHARE A LINE: a run that overlaps one already
+    drawn from its file is passed over.
+
+    THE FLOOR. English runs must span `min_files` files. For another
+    language the floor is the smaller of `min_files` and the number of its
+    files that hold a run of n lines at all, so a call with no filter is
+    never refused for a file too short to hold one. Raises `PoolTooSmall`
+    when the runs `where` keeps span fewer files than the floor, or when
+    fewer than k runs that share no line can be had."""
     if not tag:
         raise ValueError("a draw needs a tag naming its caller")
     if n < 1 or k < 1:
         raise ValueError("a run has at least one line, and at least one run "
                          "is drawn")
     s = seed() if seed_value is None else int(seed_value)
-    runs_of = {}
+    runs_of, holding = {}, 0
     for name, _ in _files_of(language):
-        kept = [r for r in _runs_of(name, n, bool(across_stanzas))
-                if where is None or where(list(r[2]))]
+        found = _runs_of(name, n, bool(across_stanzas))
+        holding += bool(found)
+        kept = [r for r in found if where is None or where(list(r[2]))]
         if kept:
             runs_of[name] = kept
-    files, floor = sorted(runs_of), _floor(language, min_files)
-    total = len(_files_of(language))
-    if len(files) < floor:
+    files = sorted(runs_of)
+    floor = min_files if language == "eng" else min(min_files, holding)
+    if len(files) < floor or not files:
         raise PoolTooSmall(
-            f"{tag}: language {language}: runs of {n} lines span "
-            f"{len(files)} of {total} files, fewer than {floor}; widen the "
-            f"filter, or pass a lower min_files")
+            f"{tag}: language {language}: the runs of {n} lines the filter "
+            f"keeps span {len(files)} of the {holding} files that hold a "
+            f"run that long, fewer than {max(floor, 1)}; widen the filter, "
+            f"or pass a lower min_files")
     rng = random.Random(f"{s}/{tag}/runs/{n}/{language}")
-    left, out, order = {}, [], []
+    left, taken, out, order = {}, {}, [], []
     while len(out) < k:
         if not order:
             order = [f for f in rng.sample(files, len(files))
@@ -432,15 +475,20 @@ def runs(k, n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
             if not order:
                 raise PoolTooSmall(
                     f"{tag}: language {language}: {len(out)} runs of {n} "
-                    f"lines in {len(files)} of {total} files, fewer than "
-                    f"the {k} asked for")
+                    f"lines that share no line can be had from "
+                    f"{len(files)} files, fewer than the {k} asked for")
         name = order.pop()
         if name not in left:
             left[name] = list(runs_of[name])
             rng.shuffle(left[name])
-        row, title, text = left[name].pop()
-        out.append({"lines": list(text), "file": name, "row": row,
-                    "title_row": title or None, "language": language})
+        while left[name]:
+            row, title, text, last = left[name].pop()
+            if all(last < a or row > b for a, b in taken.get(name, ())):
+                taken.setdefault(name, []).append((row, last))
+                out.append({"lines": list(text), "file": name, "row": row,
+                            "title_row": title or None,
+                            "language": language})
+                break
     return out
 
 
@@ -507,10 +555,10 @@ def draw_keyed_pairs(n, tag, key, where=None, seed_value=None,
     usable = {f: sorted(ls) for f, ls in usable.items()}
     files, floor = sorted(usable), _floor(language, min_files)
     total = len(_files_of(language))
-    if len(files) < floor:
+    if len(files) < floor or not files:
         raise PoolTooSmall(
             f"{tag}: language {language}: lines with a keyed partner span "
-            f"{len(files)} of {total} files, fewer than {floor}")
+            f"{len(files)} of {total} files, fewer than {max(floor, 1)}")
     rng = random.Random(f"{s}/{tag}/keyed/{language}")
     out, order = [], []
     while len(out) < n:
