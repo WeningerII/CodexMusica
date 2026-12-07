@@ -226,16 +226,17 @@ def _trip_pairs(tag, n=9):
 def _predictable_quatrain(tag):
     """-> four lines, two rhyming pairs, each pair one the floor's own
     predictability feature reads above its 0.90 axis, and the four landing in
-    the `section` profile exactly (a quatrain's profile, which measured no
-    `predictable_pair_fraction_max`). The pairs are picked on the FEATURE, not
-    on the finding the callers then ask about."""
-    sec = next(p for p in PROFILES if p.name == "section")
+    the `lyric` profile exactly. ~~the `section` profile exactly~~ — REPINNED
+    2026-12-07: that profile (one writer's poems) is removed by the owner's
+    ruling, and a four-line draft is graded on `lyric` like any other. The
+    pairs are picked on the FEATURE, not on the finding the callers then ask
+    about."""
     drawn = [tuple(p) for p in _pairs(120, tag, words="5-9")]
 
     def fits(two):
         n = sum(len(FLOOR.qf._tokens(x)) for x in two[0] + two[1])
         prof, exact = declaration_for(n, 4)
-        return prof is not None and prof.name == sec.name and exact
+        return prof is not None and prof.name == "lyric" and exact
     # Every ordered pair of distinct predictable pairs, in draw order: the
     # cheap token test runs first, so the costly feature is asked only of
     # the pairs a fitting quatrain would use. The first quatrain accepted is
@@ -244,7 +245,7 @@ def _predictable_quatrain(tag):
               for j, b in enumerate(drawn) if i != j)
     a, b = _first(combos, lambda two: fits(two) and _predictable(two[0])
                   and _predictable(two[1]),
-                  "a predictable quatrain in the section profile", tag)
+                  "a predictable quatrain in the lyric profile", tag)
     return list(a) + list(b)
 
 
@@ -672,21 +673,30 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     def find(lines, code, scheme=None):
         return next((x for x in user.check(lines, scheme) if x.code == code),
                     None)
-    # The `section` profile EXACTLY: two lines closing on a stock pair's two
-    # words, then a drawn rhyme pair; the combination taken is the first that
-    # lands in the profile's measured token range (the profile's, not the
-    # dictionary's, so the engine's `declaration_for` accepts it).
+    # INSIDE A MEASURED CLICHE RATE: two lines closing on a stock pair's two
+    # words, then a drawn rhyme pair, then drawn lines until the draft lands
+    # in a range a `cliche_rate_rows()` row covers. ~~The `section` profile
+    # EXACTLY~~ — that profile (one writer's poems) is removed (2026-12-07,
+    # owner's ruling), and with it the stanza carry-over that let a quatrain
+    # flag; the flag now needs a rate measured at this length.
+    from quality.floor import cliche_rate_rows
+    rows = cliche_rate_rows()
     (wa, wb), la, lb = _stock_pair_lines(8, tag, _where(words="6-9"))
     tails = _pairs(8, tag, words="6-9")
+    pad = list(CL.lines(40, tag + "/pad", where=_where(words="6-9")))[:20]
+
+    def _rated(c):
+        m = sum(len(FLOOR.qf._tokens(x)) for x in c)
+        d = declaration_for(m)
+        return d[0] is not None and d[1] and any(r.covers(m) for r in rows)
     inband = list(_first(
-        ((x, y, *t) for x in la for y in lb for t in tails),
-        lambda c: (lambda d: d[0] is not None and d[0].name == "section"
-                   and d[1])(declaration_for(
-                       sum(len(FLOOR.qf._tokens(x)) for x in c))),
-        "a quatrain inside the section profile's measured range", tag))
+        ((x, y, *t, *pad[:k]) for x in la for y in lb for t in tails[:2]
+         for k in range(len(pad) + 1)),
+        _rated, "a draft inside a measured cliche rate's range", tag))
     n = sum(len(FLOOR.qf._tokens(x)) for x in inband)
     prof, exact = declaration_for(n)
-    f = find(inband, "CLICHE_PAIR", "AABB")
+    f = find(inband, "CLICHE_PAIR",
+             "AABB" + "".join(chr(ord("C") + i) for i in range(len(inband) - 4)))
     check("inside a measured range it is a FLAG",
           exact and f is not None and f.severity == "flag",
           f"{n} tokens, profile {prof.name if prof else None}, exact={exact}, "
@@ -863,22 +873,32 @@ def test_thresholds_are_declared_not_hidden():
 def test_length_is_a_coordinate():
     print("\n9b. a threshold measured at one length is not used at another")
     from quality.floor import PROFILES, declaration_for
-    sec = [p for p in PROFILES if p.name == "section"][0]
-    son = [p for p in PROFILES if p.name == "sonnet"][0]
-    # REPINNED 2026-11-22: ~~anaphora_max~~ is removed with its check, and
-    # 2026-12-07 the grammar-word cut with its; the line-length cut makes
-    # the same point.
-    check("the two profiles disagree about what is normal",
-          sec.percentiles["line_length_cv_min"]
-          != son.percentiles["line_length_cv_min"],
-          f"line_length_cv_min: 4-line {sec.percentiles['line_length_cv_min']}"
-          f" vs 14-line {son.percentiles['line_length_cv_min']}")
-    p, exact = declaration_for(33)
-    check("a 33-token section picks the section profile",
-          p is not None and p.name == "section" and exact)
-    p, exact = declaration_for(118)
-    check("a 118-token sonnet picks the sonnet profile",
-          p is not None and p.name == "sonnet" and exact)
+    # REPINNED 2026-12-07 (owner's ruling): ~~the 4-line and 14-line
+    # profiles disagree about what is normal~~ — both were measured on one
+    # writer's poems and are removed. The point survives inside the one live
+    # profile: `lyric`'s cuts are curves in ln N, so the cut applied at 33
+    # tokens is not the cut applied at 118. (REPINNED 2026-11-22:
+    # ~~anaphora_max~~ is removed with its check, and 2026-12-07 the
+    # grammar-word cut with its; the line-length cut makes the same point.)
+    lyr = [p for p in PROFILES if p.name == "lyric"][0]
+    at33 = lyr.threshold("line_length_cv_min", 33)
+    at118 = lyr.threshold("line_length_cv_min", 118)
+    check("one profile disagrees with itself about what is normal at two "
+          "lengths: its line-length cut is a function of length",
+          at33 != at118,
+          f"line_length_cv_min: {at33:.4f} at 33 tokens vs {at118:.4f} at "
+          f"118")
+    # ~~a 33-token text picks the 4-line profile; a 118-token text picks
+    # the 14-line profile~~ — REPINNED 2026-12-07: no stanza profile is
+    # left, so a four-line draft of 33 tokens and a fourteen-line draft of
+    # 118 are graded on `lyric`, exactly, with or without the line count.
+    for tok, n_lines in ((33, 4), (118, 14)):
+        got = [declaration_for(tok), declaration_for(tok, n_lines)]
+        check(f"a {n_lines}-line draft of {tok} tokens is graded on `lyric`, "
+              f"exactly — no profile of one writer's poems is left to claim "
+              f"it by its line count",
+              all(p is not None and p.name == "lyric" and e for p, e in got),
+              ", ".join(f"{p.name if p else None}/{e}" for p, e in got))
     # 3000 -> 3300 tokens, 2026-09-04 (MISSING.md M-239): the lyric profile
     # covers up to 3,245, the corpus's longest item; past it nothing reaches.
     p, exact = declaration_for(3300)
@@ -906,9 +926,13 @@ def test_length_is_a_coordinate():
     # is worse than a red one, because nothing says it went). The fixture is
     # unchanged, so what it proved is unchanged; what moved is HOW the branch
     # is reached — the same `_narrowed_lyric(200, 400, 1.25)` the rest of
-    # this file uses to reach the tolerance-band branches. At 75 tokens with
+    # this file uses to reach the tolerance-band branches. ~~At 75 tokens with
     # the sheet row narrowed away, `gap()` hands the text to `sonnet` inside
-    # its 2.0x band (54-252) and outside its measured 108-126: extrapolated,
+    # its 2.0x band (54-252) and outside its measured 108-126~~ — REPINNED
+    # 2026-12-07: that row is removed (owner's ruling), and under the old
+    # 200-400 narrowing nothing reaches ~75 tokens at all. The lyric row is
+    # narrowed to 100-400 at 2.0x instead (reach 50-800), so the text sits
+    # inside its tolerance band and below its measured range: extrapolated,
     # which is the state these three checks are about. The premise is now a
     # CHECK of its own, so if the branch stops being reachable this section
     # goes red instead of quietly shrinking.
@@ -919,12 +943,12 @@ def test_length_is_a_coordinate():
                            words="12-12")
     long_bad = [x] * 3 + [y] * 3
     tok = sum(len(FLOOR.qf._tokens(x)) for x in long_bad)
-    with _narrowed_lyric(200, 400, 1.25):
+    with _narrowed_lyric(100, 400, 2.0):
         pr, ex = declaration_for(tok)
         fs = FLOOR.check(long_bad)
     check("the extrapolated branch is REACHED, so the three checks below "
-          "are not silently skipped (under `_narrowed_lyric`; the shipped "
-          "table covers this length exactly)",
+          "are not silently skipped (under `_narrowed_lyric(100, 400, 2.0)`; "
+          "the shipped table covers this length exactly)",
           pr is not None and not ex,
           f"{tok} tokens, profile {pr.name if pr else None}, exact={ex}")
     # The five LENGTH-CALIBRATED checks are downgraded because their
@@ -1042,11 +1066,16 @@ def test_calibration_block_is_honest():
               not unsourced, f"unsourced: {unsourced}" if unsourced else
               "doctrine 22: an FPR is a coordinate of the population it was "
               "measured on")
+        # REPINNED 2026-12-07: ~~`section` stays silent rather than
+        # reusing the 14-line profile's cut~~ — both rows are removed
+        # (owner's ruling). `short` is the row that measured none: M-193's
+        # stage B refused the cut (its 95th percentile was the statistic's
+        # own ceiling), and the row may not fill the gap with `song`'s.
         check("a profile cannot borrow a threshold it never measured",
-              "predictable_pair_fraction_max"
-              not in profs["section"].keys(),
-              "the section profile stays silent on PREDICTABLE_RHYME rather "
-              "than reusing the sonnet cut")
+              "predictable_pair_fraction_max" not in profs["short"].keys()
+              and "predictable_pair_fraction_max" in profs["song"].keys(),
+              "the short profile stays silent on PREDICTABLE_RHYME rather "
+              "than reusing the song cut beside it")
         check("checks that failed their expectation are recorded too",
               "BACKWARDS" in CALIBRATION.get("failed_expectations", ""),
               "a gate that only shows its working results is advertising")
@@ -1082,22 +1111,23 @@ def test_calibration_block_is_honest():
 def test_predictability_is_demoted():
     print("\n11. the note stays a note after the number moved in its favour")
     # Drawn: two rhyming pairs, each one the floor's predictability feature
-    # reads above its 0.90 axis, the four inside the `section` profile.
-    lines = _predictable_quatrain("test_floor/predictability_is_demoted")
+    # reads above its 0.90 axis, the four inside the `lyric` profile
+    # (~~the `section` profile~~, removed 2026-12-07).
 
-    # THIS FIXTURE FIRES NOTHING, and until 2026-08-14 that made every pin in
-    # this section VACUOUS. Four lines land in the `section` profile, which
-    # measured no `predictable_pair_fraction_max` and therefore refuses to run
-    # the check at all (§10 pins that refusal) -- so `fs` was empty, `all()`
+    # ~~THIS FIXTURE FIRES NOTHING~~ under the default, and until 2026-08-14
+    # that made every pin in this section VACUOUS: `fs` was empty, `all()`
     # over it was True, and "its evidence states the failed replication"
     # asserted nothing about any string. Doctrine 76 one layer in: a pin is
-    # only as good as the demonstration that it could have failed.
-    fs = [f for f in FLOOR.check(lines, "AABB")
-          if f.code == "PREDICTABLE_RHYME"]
-    check("the section profile emits no PREDICTABLE_RHYME to pin",
-          not fs,
-          "so the pins below declare the threshold themselves rather than "
-          "asserting over an empty list")
+    # only as good as the demonstration that it could have failed. The
+    # declared threshold below is what makes the finding fire, and the
+    # `len(fs) == 1` premise is what proves it did.
+    # REMOVED 2026-12-07 with the section/sonnet profiles (owner's ruling):
+    # "the section profile emits no PREDICTABLE_RHYME to pin" — it pinned
+    # that the quatrain profile measured no `predictable_pair_fraction_max`
+    # and so did not run the check. That profile is gone; at a quatrain's
+    # length `lyric`'s cut is the statistic's ceiling, which §15 derives
+    # from the row.
+    lines = _predictable_quatrain("test_floor/predictability_is_demoted")
 
     # The same lines under a DECLARED threshold -- both pairs sit above the
     # shipped 0.90 axis, so the finding fires and its real evidence string
@@ -1351,6 +1381,34 @@ class _narrowed_lyric:
     def __exit__(self, *a):
         (self.p.lo, self.p.hi, self.p.tolerance,
          self.p.reach_lo) = self.keep
+
+
+class _live_again:
+    """Make a SUPERSEDED row live IN PROCESS for the length of a block.
+
+    WHY (2026-12-07). With the two profiles of one writer's poems removed
+    (owner's ruling), `lyric` is the ONLY live row, so `declaration_for`'s
+    `covering` and `reach` never hold two rows under the shipped table: the
+    nearest-measured-edge choice, and a fixed-percentile row's evidence
+    strings, are code that still ships and no shipped length reaches. The
+    superseded `short` row is the honest second row — measured on the song
+    collection, fixed percentiles, no curves, and no
+    `predictable_pair_fraction_max` (M-193 stage B refused it) — so the
+    suite reaches those branches by clearing its `superseded_by`, the way
+    `_narrowed_lyric` reaches the tolerance band. Restored on exit."""
+
+    def __init__(self, name="short"):
+        self.name = name
+
+    def __enter__(self):
+        self.p = [x for x in FL.PROFILES if x.name == self.name][0]
+        self.keep = self.p.superseded_by
+        assert self.keep, f"{self.name} is not a superseded row"
+        self.p.superseded_by = ""
+        return self.p
+
+    def __exit__(self, *a):
+        self.p.superseded_by = self.keep
 
 
 def _sheet_that_trips_every_length_check(n_pairs=9):
@@ -1748,35 +1806,41 @@ def test_the_two_mutants_this_suite_could_not_see():
     # mutation stays live.
     # REPINNED 2026-09-04 (MISSING.md M-239): a fifth row, `lyric`, sits
     # last; `song` and `short` are SUPERSEDED (still listed, never picked).
+    # REPINNED 2026-12-07 (owner's ruling): the first two rows, measured on
+    # one writer's poems, are removed; `lyric` is the only live row.
     order = [p.name for p in PROFILES]
-    check("PROFILES is ordered section, sonnet, song, short, lyric — and "
-          "the live set is section, sonnet, lyric",
-          order == ["section", "sonnet", "song", "short", "lyric"]
-          and [p.name for p in FL.live_profiles()]
-          == ["section", "sonnet", "lyric"],
+    check("PROFILES is ordered song, short, lyric — and the live set is "
+          "`lyric` alone",
+          order == ["song", "short", "lyric"]
+          and [p.name for p in FL.live_profiles()] == ["lyric"],
           " -> ".join(order))
     # THE MUTANT IS UNREACHABLE UNDER THE SHIPPED TABLE — every sheet length
-    # 4-3,245 is COVERED, so `reach` is never consulted — and it is reached
-    # here by narrowing the lyric profile in process to the old song band
-    # (200-400 at 1.25x). The worked case is then exactly the one
-    # `declaration_for`'s own comment records, with `lyric` in `song`'s seat.
-    with _narrowed_lyric(200, 400, 1.25):
+    # 4-3,245 is COVERED, so `reach` is never consulted, and since 2026-12-07
+    # there is one live row, so `reach` could never hold two anyway. It is
+    # reached here by narrowing the lyric profile in process to the old song
+    # band (200-400 at 1.25x, reach 160-500) and making the superseded
+    # `short` row (50-150 at 1.25x, reach 40-187) live again for the block
+    # (`_live_again`). ~~the 14-line row was the first reacher~~ (removed
+    # 2026-12-07); `short` comes before `lyric` in PROFILES, so `reach[0]`
+    # is `short` and the nearest measured edge is the narrowed `lyric`'s.
+    with _narrowed_lyric(200, 400, 1.25), _live_again("short") as short:
         lyric_lo = 200
-        for n, want_reach in ((199, ["sonnet", "lyric"]),
-                              (180, ["sonnet", "lyric"])):
+        for n, want_reach in ((180, ["short", "lyric"]),
+                              (187, ["short", "lyric"])):
             reach = [p.name for p in FL.live_profiles() if p.reaches(n)]
             got, exact = declaration_for(n)
             check(f"at {n} tokens {len(want_reach)} live profiles REACH and "
-                  f"none COVERS (under `_narrowed_lyric`) -- the mutated "
-                  f"line is live here",
+                  f"none COVERS (under `_narrowed_lyric` and `_live_again`) "
+                  f"-- the mutated line is live here",
                   reach == want_reach and not exact, f"reaches {reach}")
             check(f"...and the choice is `lyric`, the smallest extrapolation",
-                  got.name == "lyric",
-                  f"got {got.name!r}. `reach[0]` would give {reach[0]!r} -- "
-                  f"{n - 126} tokens past the sonnet's measured 126, against "
+                  got is not None and got.name == "lyric",
+                  f"got {got.name if got else None!r}. `reach[0]` would give "
+                  f"{reach[0] if reach else None!r} -- {n - short.hi} tokens "
+                  f"past short's measured {short.hi}, against "
                   f"{lyric_lo - n} short of the narrowed lyric's {lyric_lo}. "
-                  f"This is the worked case `declaration_for`'s own comment "
-                  f"records")
+                  f"This is the class of case `declaration_for`'s own "
+                  f"comment records")
 
     # AND THE COST OF THE 2026-08-26 REPIN IS PINNED HERE RATHER THAN LEFT TO
     # BE REDISCOVERED (MISSING.md M-132). Narrowing the song band to 200-400
@@ -1804,22 +1868,30 @@ def test_the_two_mutants_this_suite_could_not_see():
     # 3,245 is exact under `lyric` for a text that is not a quatrain or a
     # sonnet by line count. The old seams are named so the record shows
     # what closed them.
+    # REPINNED 2026-12-07 (owner's ruling): ~~for a text that is not a
+    # quatrain or a 14-line poem by line count~~ — those two profiles are
+    # removed, so the claim holds at every line count, and four and fourteen
+    # lines are asked beside twenty.
     lyric_profile = next(p for p in PROFILES if p.name == "lyric")
     seams = (127, 138, 150, 163, 175, 176, 199, 21, lyric_profile.lo, lyric_profile.hi)
-    got_seams = {n: declaration_for(n, 20) for n in seams}
+    got_seams = {(n, k): declaration_for(n, k) for n in seams
+                 for k in (4, 14, 20)}
     check("every former seam — 127, 138, 150, 163, 175, 176, 199, and the "
-          f"measured limits {lyric_profile.lo} and {lyric_profile.hi} — is EXACT under `lyric` for a twenty-line "
-          "text; the handoffs between `short`, `sonnet` and `song` that "
-          "M-132/M-193 pinned are closed by one profile, not by three "
-          "abutting bands",
+          f"measured limits {lyric_profile.lo} and {lyric_profile.hi} — is EXACT under `lyric` for a four-, "
+          "fourteen- and twenty-line text; the handoffs between the band "
+          "rows that M-132/M-193 pinned are closed by one profile, not by "
+          "three abutting bands",
           all(p is not None and p.name == "lyric" and e
               for p, e in got_seams.values()),
-          ", ".join(f"{n} -> {p.name if p else None}/{e}"
-                    for n, (p, e) in got_seams.items()))
+          ", ".join(f"{n}/{k} -> {p.name if p else None}/{e}"
+                    for (n, k), (p, e) in got_seams.items()
+                    if not (p is not None and p.name == "lyric" and e))
+          or f"{len(got_seams)} (length, line count) pairs, all lyric/exact")
 
-    for n, want in ((200, "lyric"), (400, "lyric"),
-                    (next(p.hi for p in PROFILES if p.name == "section"), "section"),
-                    (next(p.hi for p in PROFILES if p.name == "sonnet"), "sonnet")):
+    # REMOVED 2026-12-07 with the section/sonnet profiles (owner's ruling):
+    # the two stanza rows' measured upper edges each picked that row,
+    # exact. The lengths they covered are `lyric`'s now, pinned in §9b.
+    for n, want in ((200, "lyric"), (400, "lyric")):
         got, exact = declaration_for(n)
         check(f"...and at {n} tokens it is `{want}`, EXACT",
               got.name == want and exact, f"got {got.name!r}, exact={exact}")
@@ -2087,33 +2159,65 @@ def test_the_profile_pick_reads_the_line_count():
     # stand-in row appended for its duration; the shipped row makes the
     # stand-in a THIRD coverer and is used directly instead.
     # REPINNED 2026-09-04 (M-239): the LIVE coverers of 118 tokens are
-    # `sonnet` and `lyric`; `short` still covers it in `PROFILES` and is
+    # ~~`sonnet` and `lyric`~~; `short` still covers it in `PROFILES` and is
     # superseded, which is why the premise reads `live_profiles()`.
+    # REPINNED 2026-12-07 (owner's ruling): the two rows that fixed a line
+    # count — 4 and 14 lines, measured on one writer's poems — are removed,
+    # so under the shipped table ONE live row covers 118 tokens and it fixes
+    # no line count: the tie never arises, and every line count is `lyric`.
     names = [p.name for p in FL.live_profiles() if p.covers(118)]
-    check("the premise: two live profiles cover 118 tokens, `sonnet` and "
-          "`lyric`", names == ["sonnet", "lyric"], f"{names}")
-    p0, e0 = FL.declaration_for(118)
+    check("the premise under the shipped table: ONE live profile covers 118 "
+          "tokens, `lyric`, and no live row fixes a line count",
+          names == ["lyric"]
+          and not any(p.n_lines for p in FL.live_profiles()),
+          f"{names}; n_lines {[p.n_lines for p in FL.live_profiles()]}")
+    shipped = {(t, k): FL.declaration_for(t, k)
+               for t, k in ((118, 14), (118, 20), (33, 4), (33, 20))}
+    check("so a fourteen- or twenty-line text of 118 tokens, and a four- or "
+          "twenty-line text of 33, are all graded on `lyric`, exactly",
+          all(p is not None and p.name == "lyric" and e
+              for p, e in shipped.values()),
+          ", ".join(f"{t}/{k} -> {p.name if p else None}/{e}"
+                    for (t, k), (p, e) in shipped.items()))
+    # THE TIE-BREAK STILL SHIPS, so it is reached the way the section was
+    # first written: a STAND-IN row, inserted for the block and removed
+    # after, that fixes a line count (14) over 100-130 tokens and sits FIRST
+    # in `PROFILES`, so list order alone would pick it. It is a copy of
+    # `lyric` with those three fields changed; no grade outside this block
+    # can see it. ~~the 14-line profile was the live second coverer~~.
+    lyr = next(p for p in FL.PROFILES if p.name == "lyric")
+    stand_in = dataclasses.replace(
+        lyr, name="fixed-count stand-in", n_lines=14, lo=100, hi=130,
+        tolerance=1.0, reach_lo=0)
+    FL.PROFILES.insert(0, stand_in)
+    try:
+        names = [p.name for p in FL.live_profiles() if p.covers(118)]
+        p0, e0 = FL.declaration_for(118)
+        p1, e1 = FL.declaration_for(118, 14)
+        p2, e2 = FL.declaration_for(118, 20)
+    finally:
+        FL.PROFILES.remove(stand_in)
+    check("the premise under the stand-in: two live profiles cover 118 "
+          "tokens, the stand-in first and `lyric`",
+          names == [stand_in.name, "lyric"], f"{names}")
     check("with NO line count the pick is list order — the pre-2026-09-01 "
-          "answer, byte for byte", p0.name == "sonnet" and e0)
-    p1, e1 = FL.declaration_for(118, 14)
-    check("a fourteen-line text of 118 tokens is graded as a SONNET — "
-          "the profile whose calibrated unit IS this text's shape",
-          p1.name == "sonnet" and e1, f"{p1.name}")
-    p2, e2 = FL.declaration_for(118, 20)
+          "answer, byte for byte", p0.name == stand_in.name and e0,
+          f"{p0.name}")
+    check("a fourteen-line text of 118 tokens is graded on the row whose "
+          "calibrated unit IS this text's shape",
+          p1.name == stand_in.name and e1, f"{p1.name}")
     check("a twenty-line text of 118 tokens is graded as a LYRIC SHEET — "
-          "the profile whose unit fixes no line count — and not as a "
-          "sonnet it is not",
+          "the profile whose unit fixes no line count — and not on the "
+          "first row in list order, whose shape it does not have",
           p2.name == "lyric" and e2, f"{p2.name}")
-    # 33 tokens is covered by `section` AND by `lyric` since M-239, and a
-    # twenty-line text of 33 tokens is a sheet, not a quatrain: the line
-    # count decides here too, exactly as it does at 118.
-    p3, _ = FL.declaration_for(33, 20)
-    check("a twenty-line text of 33 tokens is a LYRIC SHEET, not a quatrain "
-          "— the same tie-break, at the section's length",
-          p3.name == "lyric", f"{p3.name}")
-    p3b, _ = FL.declaration_for(33, 4)
-    check("...and a four-line text of 33 tokens is the quatrain",
-          p3b.name == "section", f"{p3b.name}")
+    check("...and the stand-in is gone again, so no later check grades on it",
+          [p.name for p in FL.PROFILES] == ["song", "short", "lyric"],
+          f"{[p.name for p in FL.PROFILES]}")
+    # REMOVED 2026-12-07 with the section/sonnet profiles (owner's ruling):
+    # "a four-line text of 33 tokens is the quatrain" — it pinned the
+    # quatrain row winning the tie at its own line count. No such row is
+    # left; a four-line text of 33 tokens is `lyric` (asked above), and the
+    # exact-line-count arm is pinned against the stand-in.
     with _narrowed_lyric(200, 400, 1.25):
         p4, e4 = FL.declaration_for(450, 20)
     check("...and a count NO profile covers still takes the "
@@ -2221,77 +2325,83 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
               f"was measured at the threshold the declaration replaced",
               rests not in got, f"still quoting: {rests[:60]}...")
 
-    # THE HALF THE CURVE-SUPPRESSING HELPER NEVER REACHED. `section` carries
-    # fixed percentiles and no curves, so `at_length` was already "" there
-    # and an override was indistinguishable from a measurement.
-    # Drawn: a rhyme pair of lines of one word count, twice, inside the
-    # `section` profile exactly (so every line is one length).
-    stanza = list(_first(
-        (pr * 2 for pr in _pairs(600, tag, words="7-9")
-         if len(pr[0].split()) == len(pr[1].split())),
-        lambda q: (lambda d: d[0] is not None and d[0].name == "section"
-                   and d[1])(declaration_for(
-                       sum(len(FLOOR.qf._tokens(l)) for l in q), len(q))),
-        "a one-length quatrain in the section profile", tag))
+    # THE HALF THE CURVE-SUPPRESSING HELPER NEVER REACHED. ~~`section`
+    # carries fixed percentiles and no curves~~ — REPINNED 2026-12-07: that
+    # row (one writer's poems) is removed by the owner's ruling, and the
+    # only live row, `lyric`, is all curves. A FIXED-percentile row still
+    # exists, superseded: `short`, measured on the song collection. It is
+    # made live for the block (`_live_again`), where `at_length` is "" and
+    # an override would be indistinguishable from a measurement.
+    # Drawn: the first six lines of the sheet above (its one pair, three
+    # times — every line one length), inside `short`'s measured 50-150.
+    stanza = sheet[:6]
     s_tok = sum(len(FLOOR.qf._tokens(l)) for l in stanza)
-    sp, s_exact = declaration_for(s_tok, len(stanza))
-    check("the stanza fixture lands in `section`, exactly — a profile with "
-          "NO curves, where the struck helper contributed nothing",
-          sp is not None and sp.name == "section" and s_exact
+    with _live_again("short"):
+        sp, s_exact = declaration_for(s_tok, len(stanza))
+        s_all = FLOOR.check(stanza, "AABBCC")
+        s_ov = [f for f in SlopFloor(
+            FloorDeclaration(line_length_cv_min=0.0222))
+            .check(stanza, "AABBCC") if f.code == "UNIFORM_LINE_LENGTH"]
+        f11 = [f for f in SlopFloor(
+            FloorDeclaration(predictable_pair_fraction_max=0.8333))
+            .check(stanza, "AABBCC") if f.code == "PREDICTABLE_RHYME"]
+    s_base = [f for f in s_all if f.code == "UNIFORM_LINE_LENGTH"]
+    check("the stanza fixture lands in `short`, exactly (made live for the "
+          "block) — a profile with NO curves, where the struck helper "
+          "contributed nothing",
+          sp is not None and sp.name == "short" and s_exact
           and not sp.curves,
-          f"{s_tok} tokens -> {sp.name if sp else None}, curves "
-          f"{sorted(sp.curves) if sp else None}")
+          f"{s_tok} tokens -> {sp.name if sp else None}, exact={s_exact}, "
+          f"curves {sorted(sp.curves) if sp else None}")
     # REPINNED 2026-11-22: ~~LEXICAL_MONOTONY under `mattr_min` 0.9111~~,
     # and 2026-12-07 ~~FUNCTION_WORD_HEAVY~~ — both checks are removed
     # (owner's rulings), so the line-length note carries the
     # fixed-percentile half: every line of this stanza is one length.
-    s_base = [f for f in FLOOR.check(stanza, "AABB")
-              if f.code == "UNIFORM_LINE_LENGTH"]
-    s_ov = [f for f in SlopFloor(
-        FloorDeclaration(line_length_cv_min=0.0222))
-        .check(stanza, "AABB") if f.code == "UNIFORM_LINE_LENGTH"]
     check("PREMISE: UNIFORM_LINE_LENGTH fires on it under both declarations",
           len(s_base) == 1 and len(s_ov) == 1,
           f"{len(s_base)} / {len(s_ov)}")
-    if s_base and s_ov:
-        check("CONTROL: the section profile's own cut is still reported as "
+    if s_base and s_ov and sp is not None:
+        check("CONTROL: the short profile's own cut is still reported as "
               "its 5th percentile",
-              "(human 5th percentile, section profile" in s_base[0].evidence)
+              "(human 5th percentile, short profile" in s_base[0].evidence)
         check("...and an override under a FIXED-percentile profile is not — "
               "the defect `at_len` could not reach",
-              "(human 5th percentile, section profile"
+              "(human 5th percentile, short profile"
               not in s_ov[0].evidence)
-        check("...and the section profile's own evidence sentence is "
-              "withdrawn with it: it was measured at the profile's cut and "
-              "prices nothing at 0.0222",
+        check("CONTROL: the short profile's own evidence sentence IS quoted "
+              "under its own cut",
+              sp.evidence_for("line_length_cv") in s_base[0].evidence)
+        check("...and is withdrawn under the override: it was measured at the "
+              "profile's cut and prices nothing at 0.0222",
               sp.evidence_for("line_length_cv") not in s_ov[0].evidence)
 
-    # THE SHARPEST CASE, AND IT IS THIS SUITE'S OWN §11 FIXTURE. `section`
-    # declares NO `predictable_pair_fraction_max`, so the check runs there
-    # ONLY because a declaration supplied the cut — and the finding printed
-    # `> 0.8333 (human 95th percentile, section profile)` for a percentile
-    # that profile never took.
-    s11 = _predictable_quatrain(tag)
-    p11, _ = declaration_for(sum(len(FLOOR.qf._tokens(l)) for l in s11),
-                             len(s11))
-    check("PREMISE: `section` declares no `predictable_pair_fraction_max`, "
-          "so §11's own fixture can only run this check on a declaration",
-          "predictable_pair_fraction_max" not in p11.keys(),
-          f"{p11.name} declares {sorted(p11.keys())}")
-    f11 = [f for f in SlopFloor(
-        FloorDeclaration(predictable_pair_fraction_max=0.8333))
-        .check(s11, "AABB") if f.code == "PREDICTABLE_RHYME"]
-    check("PREMISE: it fires, as §11 requires", len(f11) == 1)
+    # THE SHARPEST CASE. A row that declares NO `predictable_pair_fraction_max`
+    # runs the check ONLY because a declaration supplied the cut — and the
+    # finding printed `> 0.8333 (human 95th percentile, <row> profile)` for
+    # a percentile that row never took. ~~It is this suite's own §11
+    # fixture, under `section`~~ — REPINNED 2026-12-07: that row is removed
+    # (owner's ruling), and §11's quatrain is graded on `lyric`, which
+    # declares the cut. `short` is the row that measured none (§10 pins
+    # that), so the same six lines under it carry the case.
+    check("PREMISE: `short` declares no `predictable_pair_fraction_max`, so "
+          "the fixture can only run this check there on a declaration — and "
+          "under the default it does not run",
+          sp is not None
+          and "predictable_pair_fraction_max" not in sp.keys()
+          and not any(f.code == "PREDICTABLE_RHYME" for f in s_all),
+          f"{sp.name if sp else None} declares "
+          f"{sorted(sp.keys()) if sp else None}")
+    check("PREMISE: it fires under the declaration", len(f11) == 1,
+          f"{len(f11)} finding(s)")
     if f11:
         check("a cut the profile never measured is not reported as that "
               "profile's 95th percentile",
-              "(human 95th percentile, section profile"
+              "(human 95th percentile, short profile"
               not in f11[0].evidence)
         check("...and the finding says the profile measured NONE, rather "
               "than implying a threshold was overridden that never existed",
               "measured no predictable_pair_fraction_max" in f11[0].evidence,
               f11[0].evidence[:120])
-
 
 if __name__ == "__main__":
     for fn in (test_the_length_gate_is_a_gate,

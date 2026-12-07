@@ -34,6 +34,7 @@ own defaults, with no model call and nothing outside the process.
 
 import collections
 import math
+import random
 import os
 import re
 import subprocess
@@ -112,7 +113,39 @@ def max_round_numbers_together(domain_size, n=len(SEEDS), m=len(ROUND_NUMBERS)):
 
 
 def _draws(form):
-    return [P.make_plan(s, form=form)["total_lines"] for s in SEEDS]
+    """-> ({seed: the line total the planner DREW}, {seed: that total} for the
+    seeds the planner then refused).
+
+    The total is drawn once, before the shape (D7), so the draw is what this
+    census measures, refused or not. It is read off the one `rng.choice`
+    over the form's fillable totals. SINCE 2026-12-07 a seed can be refused
+    after its draw: with no stanza size (owner's ruling, "Remove the
+    assumption") the shortest verse-chorus total is 4 lines, and at some
+    seeds the shape draw finds no layout that small (owner: "Open it now",
+    accepting it). `test_refusals_are_the_known_shortest_total` pins that."""
+    fill = sorted(P.fillable_line_counts(form))
+    real = random.Random.choice
+    drawn, refused = {}, {}
+    for s in SEEDS:
+        got = []
+
+        def rec(self, seq, _got=got):
+            r = real(self, seq)
+            if not _got and isinstance(seq, list) and seq == fill:
+                _got.append(r)
+            return r
+        with mock.patch.object(random.Random, "choice", rec):
+            try:
+                total = P.make_plan(s, form=form)["total_lines"]
+            except P.SeedRefused:
+                total = None
+        drawn[s] = got[0] if got else None
+        if total is None:
+            refused[s] = drawn[s]
+        elif total != drawn[s]:
+            raise AssertionError(f"{form} seed {s}: planned {total} lines but "
+                                 f"the recorded draw was {drawn[s]}")
+    return drawn, refused
 
 
 class LengthDomain(unittest.TestCase):
@@ -203,7 +236,21 @@ class LengthDraws(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.draws = {f: _draws(f) for f in ("open", "verse-chorus")}
+        both = {f: _draws(f) for f in ("open", "verse-chorus")}
+        cls.draws = {f: list(d.values()) for f, (d, _r) in both.items()}
+        cls.refused = {f: r for f, (_d, r) in both.items()}
+
+    def test_refusals_are_the_known_shortest_total(self):
+        # The one refusal accepted with the stanza size's removal: a 4-line
+        # verse-chorus draw whose shape draw finds no layout. Anything else
+        # refused is a new defect.
+        self.assertEqual(self.refused["open"], {})
+        shortest = min(P.fillable_line_counts("verse-chorus"))
+        self.assertEqual(
+            {s: t for s, t in self.refused["verse-chorus"].items()
+             if t != shortest}, {})
+        print(f"\n  verse-chorus seeds refused at its shortest total "
+              f"({shortest} lines): {sorted(self.refused['verse-chorus'])}")
 
     def test_every_draw_is_in_its_domain(self):
         for form, ds in self.draws.items():

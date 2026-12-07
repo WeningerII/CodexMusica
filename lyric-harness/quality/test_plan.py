@@ -4643,11 +4643,16 @@ def test_the_delegated_rulings(FAILURES=None):
     # gate refuses), every seed is either compared or named as redrawn,
     # and the redrawn are a small minority, so the comparison below speaks
     # for most of the sweep.
+    # REPINNED 2026-12-07 (measured): with no stanza size the section
+    # ceiling is the line count, plans carry more sections, and more of
+    # them meet the joint gate: 10 of the 40 redraw (seeds 5, 6, 10, 13,
+    # 15, 16, 21, 24, 33 and 40), so ~~fewer than a quarter~~ becomes AT
+    # MOST a quarter. 30 compared still speak for most of the sweep.
     check("...no mutant is refused; every seed is compared or named as "
-          "redrawn, and fewer than a quarter redraw",
+          "redrawn, and at most a quarter redraw",
           m_refused == []
           and sorted(list(mutant) + m_redrawn) == sorted(SEEDS)
-          and len(m_redrawn) * 4 < len(SEEDS),
+          and len(m_redrawn) * 4 <= len(SEEDS),
           f"compared {len(mutant)}, redrawn {m_redrawn}, refused {m_refused}")
     check("...and EXACTLY the seeds whose first admissible pattern lacked a "
           "second chorus moved — rejection sampling leaves every accepted "
@@ -4869,9 +4874,15 @@ def test_the_delegated_rulings(FAILURES=None):
     # draw with the same rows (verse 7½ pulses and 2 strong, chorus 8 and
     # 3, verse 6 bars and chorus 2 as before, in 8/64 where 23 was 8/16)
     # and an 8-pulse chorus at line 7 that the fixture line fits.
-    _pp = _PL.make_plan(1822, form="verse-chorus", lines=16,
+    # REPINNED 2026-12-07: with no stanza size (owner's ruling) seed 1822
+    # draws eight sections and no seed in 1-12,000 draws that shape again
+    # under this request. The shape (verse 6 lines, chorus 2, twice each,
+    # an 8-pulse chorus at line 7) is kept by STATING four sections, and
+    # 2069 is the first seed under that request with it, in 8/32: verse 7
+    # pulses and 2 strong, chorus 8 and 3.
+    _pp = _PL.make_plan(2069, form="verse-chorus", lines=16,
                         functions=["verse", "chorus"],
-                        wants=["beats_per_line<=8"])
+                        wants=["beats_per_line<=8", "sections=4"])
     _places = _FT.from_blueprint(_PL.fill_plan(_pp, ["x"] * 16))[1]
     _bl = _pp["writer_brief"].splitlines()
     # REPINNED 2026-11-30 (Refs #913, measured): ~~one bracket per section~~
@@ -4928,7 +4939,7 @@ def test_the_delegated_rulings(FAILURES=None):
           and [_PL._ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 102, 111)]
           == ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st",
               "102nd", "111th"]
-          and _pp["writer_brief"].count("each line: 7½ beats (pulses)") == 1
+          and _pp["writer_brief"].count("each line: 7 beats (pulses)") == 1
           and _pp["writer_brief"].count("each line: 8 beats (pulses)") == 1
           # REPINNED 2026-11-21 from ~~"syllables a line after the
           # pickup"~~ (bug hunt F4).
@@ -4937,10 +4948,10 @@ def test_the_delegated_rulings(FAILURES=None):
           _pp["writer_brief"][:900])
     check("...and UNDER the bracket, BEFORE the ceiling, the beats (pulses) "
           "and strong beats (group heads) the density and prominence notes "
-          "count against, in a writer's words (seed 1822: 7½ beats and 2 "
+          "count against, in a writer's words (seed 2069: 7 beats and 2 "
           "strong in the verse, 8 and 3 in the chorus), with the ceiling "
           "named room, not a target", _rows_ok and
-          "each line: 7½ beats (pulses), 2 of them strong (group heads)"
+          "each line: 7 beats (pulses), 2 of them strong (group heads)"
           in _pp["writer_brief"] and
           "each line: 8 beats (pulses), 3 of them strong (group heads)"
           in _pp["writer_brief"] and
@@ -4978,7 +4989,7 @@ def test_the_delegated_rulings(FAILURES=None):
             _seen += 1
         _uniform = _uniform and all(len(v) == 1 for v in _per.values())
     check("...and plan.py's pulses and heads equal fit.Placement's own on "
-          "every line of seed 1822 and seed 4, so the brief cannot drift from "
+          "every line of seed 2069 and seed 4, so the brief cannot drift from "
           "the grade", _same and _seen == 32, f"{_seen} lines")
     check("...and every line of a section shares them, since the brief "
           "prints one row per section for all of its lines", _uniform)
@@ -6038,11 +6049,15 @@ def test_satisfied_wants_remain_in_the_request():
     del unchanged["choices"]["brief_selection"]
     check("only the request and selection provenance differ from the control",
           unchanged == base)
-    # Under verse-chorus, where seed 31 draws 18 lines (D7's single length
-    # draw gives its open-form plan 12 or fewer, which conditions nothing).
-    conditioned = make_plan(seed=31, wants=["lines<=12"], form="verse-chorus")
+    # Under verse-chorus, at the first seed whose own draw is over 12 lines,
+    # so the want conditions the draw. ~~seed 31 draws 18 lines~~ — the seed
+    # is FOUND by that property (2026-12-07: with no stanza size the
+    # verse-chorus totals start at 4, and seed 31 now draws 7).
+    _cseed = next(s for s in range(1, 200)
+                  if make_plan(seed=s, form="verse-chorus")["total_lines"] > 12)
+    conditioned = make_plan(seed=_cseed, wants=["lines<=12"], form="verse-chorus")
     check("the conditioned-draw control still records its wants",
-          make_plan(seed=31, form="verse-chorus")["total_lines"] > 12
+          make_plan(seed=_cseed, form="verse-chorus")["total_lines"] > 12
           and conditioned["total_lines"] <= 12
           and conditioned["request"]["wants"] == ["lines<=12"]
           and conditioned["choices"]["brief_selection"]["policy"]
@@ -10981,7 +10996,11 @@ def test_the_stop_rules():
     import lyric_harness as _LH
     from quality import pronunciation as _PR
     reviser = _RV.Reviser()
-    p_u = make_plan(1, lines=4, relation="class:RHYME")
+    # One sung section, STATED (2026-12-07): with no stanza size the
+    # unstated 4-line plan splits into 1- and 2-line sections whose
+    # placeholder lines do not certify, and every check below needs a draft
+    # that does before one word in it is made unreadable.
+    p_u = make_plan(1, lines=4, relation="class:RHYME", wants=["sections=1"])
     m_u = SC.mandate([g.split(",") for g in p_u["groups"].split(";")],
                      n_lines=p_u["total_lines"], returns=None,
                      relations=p_u.get("relations"),
