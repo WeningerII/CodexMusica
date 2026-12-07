@@ -5592,19 +5592,30 @@ def test_the_per_call_menu_is_screened_by_the_grader():
           "measurement")
     from quality import propose as _PRp
     # Twenty drawn lines of five words or more, so every slot the group
-    # below binds has its token. No check reads their words; the grade must
-    # brief L14, which the CONTROL states.
+    # below binds has its token. No check reads their words.
     draft = [_bare(l) for l in CL.lines(
         20, "revise/per-call/draft",
         where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 5)]
     m = SC.mandate([["3.head", "7.T2", "8", "9.T3", "12.T2", "13.T5",
                      "14.T1", "15.T5"]], n_lines=20)
-    b = {x.line_no: x for x in R.brief(draft, m, target_lines={14})}.get(14)
-    check("CONTROL: L14 is briefed, so the checks below read a brief",
+    # Seven members bind a place other than the line end. The grade charges
+    # the group's failure to the members it judges against, so which of them
+    # carries a finding is a property of the draw: the brief read below is
+    # the first of the seven the grade files on, asked for by target. The
+    # CONTROL states that one exists.
+    filed = R.inspect(draft, m)["per_line"]
+    ln = next((x for x in (3, 7, 9, 12, 13, 14, 15) if filed.get(x)), None)
+    print(f"    the brief read below is L{ln}'s" if ln else
+          "    the grade files on no member at a place other than the end")
+    b = (None if ln is None else
+         {x.line_no: x for x in R.brief(draft, m, target_lines={ln})}.get(ln))
+    check("CONTROL: a member at a place other than the line end is briefed, "
+          "so the checks below read a brief",
           b is not None,
-          "the group's slot on L14 was judged with no finding on it")
-    check("L14's brief carries no joint search result, no per-call menu and "
-          "no screened-word disclosure",
+          "the grade filed on none of the seven" if ln is None else
+          "the grade filed on the member and its targeted brief is missing")
+    check("the member's brief carries no joint search result, no per-call "
+          "menu and no screened-word disclosure",
           b is not None and not b.joint_conflict and not b.partial_by_call
           and not b.grader_refused and not b.schema_refused,
           None if b is None else (b.joint_conflict, len(b.partial_by_call or ()),
