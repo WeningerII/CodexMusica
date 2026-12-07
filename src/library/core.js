@@ -3,7 +3,7 @@
 // router (show(main, sub)), the shared `lib` service every other chunk codes
 // against (docs/library-ui-contract.md), and Explore: language shelves of
 // collection cards, the collections rail, the topline and a collection page.
-/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce */
+/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce, uiPanelToggleHtml */
 'use strict';
 
 // ─── The shared service ──────────────────────────────────────────────────────
@@ -419,7 +419,13 @@ function toplineHtml(catalog) {
   return `<div class="lib-topline"><span>${railToggleHtml()}${icon('library', 16)}${num(c.readable_collections)} readable collections · ${num(c.readable_reading_units)} reading units</span></div>`;
 }
 function railToggleHtml() {
-  return `<button type="button" class="lib-icon-btn" data-lib-act="rail" aria-expanded="${state.rail}" aria-controls="lib-rail" aria-label="${state.rail ? 'Collapse' : 'Open'} collections rail">${icon(state.rail ? 'panel-left-close' : 'panel-left-open', 18)}</button>`;
+  // The sidebar control every hideable panel uses (uiPanelToggle).
+  return uiPanelToggleHtml(
+    'class="lib-icon-btn" data-lib-act="rail" aria-controls="lib-rail"',
+    'left',
+    'sidebar',
+    !!state.rail
+  );
 }
 
 function railHtml(catalog) {
