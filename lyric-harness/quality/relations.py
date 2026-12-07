@@ -5817,7 +5817,13 @@ declare(RelationSchema(
     name="epanalepsis",
     spans=(HEAD_LINE, END_WORD), align="flush_left",
     channels=(ChannelRule("token", AGREE, "first"),),
-    placement=(Placement("same_line"),),
+    # ~~placement=(Placement("same_line"),)~~ -- 2026-12-07: a line of ONE
+    # word is its own first and last word, so both spans sat on that one
+    # token and the token trivially agreed with itself: every one-word line
+    # was reported as epanalepsis. The figure is a word said twice, so its
+    # two spans must not share a syllable. `same_line` stays first: the
+    # planner names the first placement it cannot realise.
+    placement=(Placement("same_line"), Placement("spans_disjoint")),
     identity=(IdentityRule("token", AGREE),)))
 
 declare(RelationSchema(
