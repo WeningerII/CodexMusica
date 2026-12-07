@@ -781,11 +781,6 @@ function openMenu(main, btn) {
 // button closes it; one that leaves the button in place (images loading above
 // it, another scroller settling) does not take the menu from under the pointer.
 let menuAt = null;
-function menuMoved() {
-  if (!menuAt?.btn.isConnected) return true;
-  const r = menuAt.btn.getBoundingClientRect();
-  return Math.abs(r.top - menuAt.top) > 2 || Math.abs(r.left - menuAt.left) > 2;
-}
 function menuKeys(main, e) {
   const menu = e.target.closest?.('.lib-menu');
   if (!menu) return false;
@@ -849,10 +844,15 @@ function bind(main) {
     }
   });
   document.addEventListener('click', (e) => !main.contains(e.target) && closeMenu(main));
-  addEventListener('scroll', () => menuAt && menuMoved() && closeMenu(main), {
-    capture: true,
-    passive: true,
-  });
+  addEventListener(
+    'scroll',
+    () => {
+      // A gone button measures 0,0: that is a move too.
+      const r = menuAt?.btn.getBoundingClientRect();
+      if (r && Math.abs(r.top - menuAt.top) + Math.abs(r.left - menuAt.left) > 2) closeMenu(main);
+    },
+    { capture: true, passive: true }
+  );
   addEventListener('resize', () => closeMenu(main));
   main.addEventListener('keydown', (e) => {
     if (menuKeys(main, e)) return;
