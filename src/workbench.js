@@ -325,7 +325,7 @@ function uiRecipeFoldKey() {
 function uiRecipeFold() {
   return uiRecipeCollapsed[uiRecipeFoldKey()];
 }
-/* exported uiPanelToggleHtml, uiSidebar */
+/* exported uiPanelToggle, uiPanelToggleHtml, uiSidebar */
 // Every panel that can be hidden is hidden and shown by the same control
 // (Apple HIG, Sidebars: "Consider letting people hide the sidebar", with the
 // commands "Show Sidebar" and "Hide Sidebar"): an icon button with the
