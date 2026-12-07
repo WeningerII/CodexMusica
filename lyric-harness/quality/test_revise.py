@@ -4208,27 +4208,69 @@ def test_the_whole_draft_half_reaches_the_report():
                   for f in b.findings))
 
 
-#: A 5-line draft with a BLANK at L2 and the mandate a writer would declare
-#: over it: L1 with L3, L4 with L5. The blank is the whole fixture — every
-#: real line is ordinary, and the two halves of `inspect()` still disagree
-#: about which line is which.
-BLANK_DRAFT = ["we walked out into the rain",
-               "",
-               "the fire was burning bright",
-               "the empty road was lost in rain",
-               "and nothing else remained in rain"]
-#: the SAME four lines and the SAME declared grouping, renumbered BY HAND —
-#: which is the only party entitled to renumber it (see `Reviser.mandate`).
-BLANK_DRAFT_CLEAN = [l for l in BLANK_DRAFT if l.strip()]
-#: a LEADING blank, for the `locations` half: every real line opens with the
-#: same word, so `ANAPHORA_OVERLOAD` named all four of them. REPINNED
-#: 2026-11-22: that check is removed (owner's ruling), so no floor finding
-#: names a line here now, and `_blank_cliche()` below carries the seam alone.
-LEADING_BLANK = ["",
-                 "and the river ran on",
-                 "and the river ran cold",
-                 "and the river ran wide",
-                 "and the river ran old"]
+#: THE BLANK-LINE DRAFTS, DRAWN (2026-12-07). Until this date
+#: `BLANK_DRAFT` and `LEADING_BLANK` were typed; `_blank_draft()` and
+#: `_leading_blank()` draw their real lines, and the blank lines are their
+#: own.
+
+
+@functools.lru_cache(maxsize=1)
+def _blank_draft():
+    """-> a 5-line draft with a BLANK at L2, read under the mandate a writer
+    would declare over it: L1 with L3, L4 with L5. The blank is the whole
+    fixture: every real line is ordinary, and the two halves of `inspect()`
+    still disagree about which line is which.
+
+    L1, L4 and L5 are three drawn lines that end on one word, the first
+    drawn among the lines whose end word ends at least three; L3 is a drawn
+    line whose end word has another rhyme key (`CL.end_key`). Every line
+    passes `_judged_end`. §38 states the premise as its CONTROL."""
+    judged = _judged_lines()
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    key = lambda line: CL.end_key(line, "rhyme")  # noqa: E731
+    repeats = collections.Counter(end(line) for line in judged)
+    first = CL.lines(1, "revise/blank/repeat", where=lambda line: (
+        line in judged and repeats[end(line)] >= 3))[0]
+    same = [first]
+    for k in (1, 2):
+        same += CL.lines(1, f"revise/blank/repeat/{k}", min_files=1,
+                         where=lambda line: (line in judged
+                                             and end(line) == end(first)
+                                             and line not in same))
+    other = CL.lines(1, "revise/blank/other", where=lambda line: (
+        line in judged and key(line) != key(first)))[0]
+    return (same[0], "", other, same[1], same[2])
+
+
+@functools.lru_cache(maxsize=1)
+def _leading_blank():
+    """-> a 5-line draft with a LEADING blank, for the `locations` half:
+    four drawn lines that open on one word and end in four different rhyme
+    keys (`CL.end_key`), the first drawn among the lines whose first word
+    opens lines in at least four keys. Every line passes `_judged_end`.
+
+    REPINNED 2026-11-22: every real line opening on one word made
+    `ANAPHORA_OVERLOAD` name all four of them; that check is removed
+    (owner's ruling), so no floor finding names a line here now, and
+    `_blank_cliche()` below carries the seam alone. §38 states the premise
+    as its CONTROL."""
+    judged = _judged_lines()
+    head = lambda line: CL.words_of(line)[0]  # noqa: E731
+    key = lambda line: CL.end_key(line, "rhyme")  # noqa: E731
+    keys_of_head = collections.defaultdict(set)
+    for line in judged:
+        keys_of_head[head(line)].add(key(line))
+    got = CL.lines(1, "revise/blank/leading", where=lambda line: (
+        line in judged and len(keys_of_head[head(line)]) >= 4))
+    for k in (1, 2, 3):
+        keys = {key(line) for line in got}
+        got += CL.lines(1, f"revise/blank/leading/{k}", min_files=1,
+                        where=lambda line: (line in judged
+                                            and head(line) == head(got[0])
+                                            and key(line) not in keys))
+    return ("", *got)
+
+
 def _blank_cliche():
     """-> the cliché draft (`_cliche`) behind a leading blank, mandated
     1,3;2,4 — chosen so the skew puts a FLAG on the blank line rather than
@@ -4264,10 +4306,27 @@ def _refuses(fn):
 
 def test_a_blank_line_is_refused_not_renumbered():
     print("\n38. one draft, TWO line-numberings, and neither half said so")
+    blank = list(_blank_draft())
+    blank_clean = [l for l in blank if l.strip()]
+    lead = list(_leading_blank())
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    head = lambda line: CL.words_of(line)[0]  # noqa: E731
+    key = lambda line: CL.end_key(line, "rhyme")  # noqa: E731
+    check("CONTROL: the blank draft is blank at L2 alone; its L1, L4 and L5 "
+          "end on one word, and its L3 on a word of another rhyme",
+          [i for i, l in enumerate(blank, 1) if not l.strip()] == [2]
+          and end(blank[0]) == end(blank[3]) == end(blank[4])
+          and key(blank[2]) != key(blank[0]))
+    real = lead[1:]
+    check("CONTROL: the leading-blank draft is blank at L1 alone; its four "
+          "real lines open on one word and end in four different rhymes",
+          not lead[0].strip() and all(l.strip() for l in real)
+          and len({head(l) for l in real}) == 1
+          and len({key(l) for l in real}) == 4)
 
     # -- the seam ---------------------------------------------------------
-    m, blank_found = _floor_as_inspect_would(BLANK_DRAFT, "AXABB")
-    kept = [l for l in BLANK_DRAFT if l.strip()]
+    m, blank_found = _floor_as_inspect_would(blank, "AXABB")
+    kept = [l for l in blank if l.strip()]
     check("the mandate is 0-based against the RAW list",
           m.n_lines == 5 and m.pairs0() == [(0, 2), (3, 4)],
           f"groups {m.groups} -> pairs0 {m.pairs0()}; the declared pair "
@@ -4283,13 +4342,13 @@ def test_a_blank_line_is_refused_not_renumbered():
           "`if i >= len(lines) or j >= len(lines): continue` in "
           "`_relation_findings` — no finding, no count, no refusal")
     check("and the pair that IS graded is one the mandate never declared",
-          (kept[0], kept[2]) == (BLANK_DRAFT[0], BLANK_DRAFT[3])
+          (kept[0], kept[2]) == (blank[0], blank[3])
           and (1, 4) not in [(i, j) for i, j, _ in m.pairs()],
           "pairs0's (0, 2) lands on stripped[0]/stripped[2] = raw L1/L4")
 
     # -- the counterfactual: what the drop costs --------------------------
     rep = [f for f in blank_found if f.code == "REPEAT_IN_VERSE"]
-    _mc, clean_found = _floor_as_inspect_would(BLANK_DRAFT_CLEAN, "AABB")
+    _mc, clean_found = _floor_as_inspect_would(blank_clean, "AABB")
     rep_clean = [f for f in clean_found if f.code == "REPEAT_IN_VERSE"]
     # REPINNED 2026-11-20 (owner's ruling: a word may rhyme with itself):
     # ~~the DECLARED pair earns a FLAG~~ -- a self-rhyme is a note at every
@@ -4312,10 +4371,10 @@ def test_a_blank_line_is_refused_not_renumbered():
           f"the writer is told about neither")
 
     # -- the same seam, seen in `locations` -------------------------------
-    _ml, lead_found = _floor_as_inspect_would(LEADING_BLANK, [[2, 4], [3, 5]])
+    _ml, lead_found = _floor_as_inspect_would(lead, [[2, 4], [3, 5]])
     ana = [f for f in lead_found if f.code == "ANAPHORA_OVERLOAD"]
-    truth = [i for i, l in enumerate(LEADING_BLANK, 1)
-             if l.strip().lower().startswith("and")]
+    truth = [i for i, l in enumerate(lead, 1)
+             if l.strip() and head(l) == head(real[0])]
     # REPINNED 2026-11-22: ~~ANAPHORA_OVERLOAD comes back at [1, 2, 3, 4]
     # against true raw lines [2, 3, 4, 5]~~ — the check is removed (owner's
     # ruling), so this draft has no floor finding that names a line, and the
@@ -4344,20 +4403,20 @@ def test_a_blank_line_is_refused_not_renumbered():
           f"for ''")
 
     # -- the refusal ------------------------------------------------------
-    for fn, args in (("mandate", (BLANK_DRAFT, "AXABB")),
-                     ("grade", (BLANK_DRAFT, "AXABB")),
-                     ("group_merges", (BLANK_DRAFT, "AXABB")),
-                     ("inspect", (BLANK_DRAFT, "AXABB")),
-                     ("brief", (BLANK_DRAFT, "AXABB")),
-                     ("mandate_from_graph", (BLANK_DRAFT,)),
-                     ("verify", (BLANK_DRAFT, list(BLANK_DRAFT), "AXABB"))):
+    for fn, args in (("mandate", (blank, "AXABB")),
+                     ("grade", (blank, "AXABB")),
+                     ("group_merges", (blank, "AXABB")),
+                     ("inspect", (blank, "AXABB")),
+                     ("brief", (blank, "AXABB")),
+                     ("mandate_from_graph", (blank,)),
+                     ("verify", (blank, list(blank), "AXABB"))):
         check(f"{fn}() refuses a draft with a blank line",
               _refuses(lambda f=fn, a=args: getattr(R, f)(*a)),
               "NoMandate — the same instrument `SC.mandate` uses for the "
               "sibling defect one coordinate over (a length mismatch), and "
               "every CLI verb already renders it `REFUSED …`, exit 2")
     try:
-        R.mandate(BLANK_DRAFT, "AXABB")
+        R.mandate(blank, "AXABB")
         msg = ""
     except NoMandate as e:
         msg = str(e)
@@ -4369,12 +4428,12 @@ def test_a_blank_line_is_refused_not_renumbered():
     # verify()'s own length gate CANNOT see this one — both drafts are five
     # lines and the blank sits at the same index in each — so the check has
     # to live at the mandate or nowhere.
-    same = list(BLANK_DRAFT)
-    same[4] = "and nothing else remained in pain"
+    same = list(blank)
+    same[4] = blank[2]
     check("a blank at the SAME index in before AND after passes verify's "
           "length gate, so the mandate is where it has to be caught",
-          len(BLANK_DRAFT) == len(same)
-          and _refuses(lambda: R.verify(BLANK_DRAFT, same, "AXABB",
+          len(blank) == len(same)
+          and _refuses(lambda: R.verify(blank, same, "AXABB",
                                         targeted={5})),
           "len(before) == len(after) == 5, and `targeted={5}` is the "
           "CALLER's numbering into the raw list — the second coordinate a "
@@ -4383,7 +4442,7 @@ def test_a_blank_line_is_refused_not_renumbered():
           "n_lines=5, so stripping first would make this method refuse it "
           "for a length mismatch it does not have",
           SC.mandate("AXABB").n_lines == 5
-          and _refuses(lambda: R.inspect(BLANK_DRAFT, SC.mandate("AXABB"))),
+          and _refuses(lambda: R.inspect(blank, SC.mandate("AXABB"))),
           "`schemes.mandate` refuses a Mandate whose n_lines disagrees with "
           "the draft; a strip would manufacture that disagreement")
 
@@ -4392,10 +4451,10 @@ def test_a_blank_line_is_refused_not_renumbered():
     # the findings and opens the brief these checks read.
     cliche_lines, rc = _cliche()
     for name, lines, spec, rev in (
-            ("the clean 4-line draft", BLANK_DRAFT_CLEAN, "AABB", R),
+            ("the clean 4-line draft", blank_clean, "AABB", R),
             ("the cliche fixture", cliche_lines, "ABAB", rc),
             ("the leading-blank draft, blanks removed",
-             [l for l in LEADING_BLANK if l.strip()], [[1, 3], [2, 4]], R)):
+             [l for l in lead if l.strip()], [[1, 3], [2, 4]], R)):
         res = rev.inspect(lines, spec)
         locs = sorted({x for f in res["whole"] for x in f.locations}
                       | {x for fs in res["per_line"].values() for f in fs
