@@ -2182,13 +2182,21 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
 
     def _fin(w):
         return _iy_final(w, "0") or _iy_final(w, "2")
-    # The three that still VIOLATE: the last syllables begin alike (P2, A0
-    # and C0 have one consonant before their final IY).
-    want = {k: not (_fin(k[0]) and _fin(k[0]) == _fin(k[1])) for k in got}
-    check("the screen, measured: the unstressed-IY finals now satisfy with "
-          "the open stressed word as the secondary-IY finals always did; "
-          "18 satisfies, 3 violates, 0 refused (was 6 / 15 / 0)",
-          got == want and (len(want), sum(want.values())) == (21, 18),
+    # The three that VIOLATE because their last syllables begin alike (P2,
+    # A0 and C0 have one consonant before their final IY), and, since the
+    # owner's ruling of 2026-12-07 ("Not perfect rhyme": a match on the last
+    # unstressed syllable alone), the two pairs of unstressed-IY finals
+    # whose consonants differ (A0~B0, B0~C0): neither word's stressed vowel
+    # takes part there.
+    want = {k: not (_fin(k[0]) and _fin(k[0]) == _fin(k[1]))
+            and not (_iy_final(k[0], "0") and _iy_final(k[1], "0"))
+            for k in got}
+    check("the screen, measured: the unstressed-IY finals satisfy with the "
+          "open stressed word as the secondary-IY finals always did, and "
+          "two unstressed-IY finals no longer satisfy each other; 16 "
+          "satisfies, 5 violates, 0 refused (was 18 / 3 / 0 before the "
+          "ruling of 2026-12-07, and 6 / 15 / 0 before M-319)",
+          got == want and (len(want), sum(want.values())) == (21, 16),
           (words, sorted(k for k in got if got[k] != want[k])))
     check("the open stressed word with each unstressed-IY final SATISFIES "
           "(M-319's defect)",
@@ -2228,9 +2236,15 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
     check("grade, declared end TOKENS (the slotted route): it holds there "
           "too — same judge, same coordinate",
           g(rv, pair("SEA", "A0"), ends("SEA", "A0")) == (0, 0))
-    check("grade: two unstressed-IY finals hold on the promoted finals "
-          "alone (the consonants before the IY differ)",
-          g(rv, pair("A0", "B0")) == (0, 0))
+    # ~~"grade: two unstressed-IY finals hold on the promoted finals alone
+    # (the consonants before the IY differ)" == (0, 0)~~ -- reversed by the
+    # owner's ruling of 2026-12-07: a match on the last unstressed syllable
+    # alone is not a perfect rhyme. The promoted final stays an allowance
+    # for ONE side (the checks above).
+    check("grade: two unstressed-IY finals of longer words no longer hold on "
+          "the promoted finals alone, though the consonants before the IY "
+          "differ (owner ruling 2026-12-07)",
+          g(rv, pair("A0", "B0")) == (1, 0))
     check("final_promotion OFF: no promoted anchor — the unstressed-IY "
           "final violates again, at the default slots and at the declared "
           "tokens, while the secondary-IY final (a lexical stress) still "
@@ -2342,6 +2356,140 @@ def test_m319_declared_perfect_rhyme_admits_the_promoted_final():
                              "schema:pararhyme"))
           and gr(rv, "schema:alliteration", pair("SEA", "A0"))
           == gr(rv_off, "schema:alliteration", pair("SEA", "A0")))
+
+def _weak_final(w):
+    """-> (the last vowel without its stress, the consonants after it, the
+    consonant before it) for a word with ONE reading (`_settled`) whose last
+    vowel is unstressed and whose primary stress falls on an earlier vowel
+    with no stress after it; None for any other word. Two such words that
+    share the first two parts agree on their last, unstressed syllable."""
+    ph = _settled(w)
+    if not ph or _nvow(ph) < 2:
+        return None
+    vs = _vs(ph)
+    last = vs[-1]
+    if ph[last][-1] != "0" or _is_v(ph[last - 1]):
+        return None
+    primary = [k for k in vs if ph[k][-1] == "1"]
+    if len(primary) != 1 or any(ph[k][-1] in "12" for k in vs
+                                if k > primary[0]):
+        return None
+    return (_bare(ph[last]), ph[last + 1:], ph[last - 1])
+
+
+def _stressed_vowel(w):
+    ph = _settled(w)
+    return next(_bare(ph[k]) for k in _vs(ph) if ph[k][-1] == "1")
+
+
+def _end_word(line):
+    ws = CL.words_of(line)
+    return ws[-1] if ws else None
+
+
+def test_a_match_on_the_last_unstressed_syllable_alone_is_not_a_rhyme():
+    """The owner's ruling of 2026-12-07, chosen in answer to a question: two
+    words that agree only on their last, unstressed syllable ("Not perfect
+    rhyme"). Before it the screen named such a pair a perfect rhyme on the
+    promoted finals of BOTH words (`relations._both_promoted_finals`), and
+    `qafiya (before the radif)` heard the word before a shared last word on
+    that syllable alone (`stressed_tail`).
+
+    EVERY WORD IS DRAWN: pairs of collection lines from two files whose last
+    words have one reading each and share a last unstressed syllable
+    (`corpus_lines.draw_keyed_pairs`, keyed by the test's own reading of the
+    dictionary, never by the engine), kept when their stressed vowels differ
+    and the consonants before the shared syllable differ, so the pair is not
+    refused for beginning alike. The controls are drawn the same way: two
+    words alike from the stressed vowel to the end. The refrain is a drawn
+    word, and each four-line draft is built from the drawn words alone.
+    """
+    print("\n17. a match on the last unstressed syllable alone is not a "
+          "rhyme (owner ruling 2026-12-07)")
+    from quality import relations as RL
+    from quality import phonology as PH
+    rel = "schema:perfect rhyme"
+
+    def weak_key(line):
+        got = _weak_final(_end_word(line))
+        return got[:2] if got else None
+
+    def rhyme_key(line):
+        w = _end_word(line)
+        ph = _settled(w)
+        if not _weak_final(w):
+            return None
+        k = next(i for i in _vs(ph) if ph[i][-1] == "1")
+        return tuple(_bare(p) for p in ph[k:])
+
+    def kept(pairs, want, n=6):
+        out, passed = [], 0
+        for la, lb in pairs:
+            a, b = _end_word(la), _end_word(lb)
+            if a == b or (a, b) in out or (b, a) in out:
+                passed += 1
+                continue
+            if want(a, b):
+                out.append((a, b))
+            else:
+                passed += 1
+            if len(out) == n:
+                break
+        return out, passed
+
+    weak, p1 = kept(CL.draw_keyed_pairs(80, "mandate/weak_final", weak_key),
+                    lambda a, b: _stressed_vowel(a) != _stressed_vowel(b)
+                    and _weak_final(a)[2] != _weak_final(b)[2])
+    true, p2 = kept(CL.draw_keyed_pairs(80, "mandate/weak_control",
+                                        rhyme_key),
+                    lambda a, b: _before_stress(a) != _before_stress(b)
+                    and _before_stress(a) is not None
+                    and _before_stress(b) is not None)
+    print(f"          {CL.said()}; kept {len(weak)} pairs agreeing on the "
+          f"last unstressed syllable alone ({p1} drawn pairs passed over) "
+          f"and {len(true)} control rhymes ({p2} passed over)")
+    check("the draw found six pairs of each kind",
+          len(weak) == 6 and len(true) == 6, (weak, true))
+
+    def named(pairs):
+        out = {}
+        for a, b in pairs:
+            out[(a, b)] = LH.screen_pairs([a, b], relation=rel)[0]["named"]
+        return out
+
+    nw, nt = named(weak), named(true)
+    check("the screen does not name a pair that agrees on the last "
+          "unstressed syllable alone a perfect rhyme",
+          bool(nw) and not any(nw.values()),
+          sorted(k for k, v in nw.items() if v))
+    check("...and still names two words alike from the stressed vowel on "
+          "(the control)", bool(nt) and all(v is True for v in nt.values()),
+          sorted(k for k, v in nt.items() if v is not True))
+
+    refrain = CL.draw_words(1, "mandate/weak_refrain")[0]["word"]
+    S = RL.REGISTRY["qafiya (before the radif)"]
+
+    def before_refrain(a, b):
+        lines = [f"{a} {refrain}", f"{b} {refrain}",
+                 f"{a} {refrain}", f"{b} {refrain}"]
+
+        def mk(ph):
+            st = RL.build_stream(lines, ph, declaration={"language": "eng"})
+            RL.mark_refrain_tail(st, lines=[0, 1, 2, 3])
+            return st
+        return RL.resolve_line_pair(S, mk(PH.get("eng")), (1, 2),
+                                    RL.cached_builder(mk))[0]
+
+    qw = {k: before_refrain(*k) for k in weak}
+    qt = {k: before_refrain(*k) for k in true}
+    check("`qafiya (before the radif)` does not hear the words before a "
+          "shared last word rhyme on their last unstressed syllable alone",
+          bool(qw) and all(v is False for v in qw.values()),
+          {k: v for k, v in qw.items() if v is not False})
+    check("...and still hears two words alike from the stressed vowel on "
+          "(the control)", bool(qt) and all(v is True for v in qt.values()),
+          {k: v for k, v in qt.items() if v is not True})
+
 
 def test_eod_assigned_type_and_identical_words():
     """End-of-day plan (#519 6448819660), grader workstream: a group is held
@@ -2478,6 +2626,7 @@ if __name__ == "__main__":
                test_e2_default_grade_reaches_the_registry,
                test_the_edge_label_carries_two_relations_over_one_pair,
                test_m319_declared_perfect_rhyme_admits_the_promoted_final,
+               test_a_match_on_the_last_unstressed_syllable_alone_is_not_a_rhyme,
                test_eod_assigned_type_and_identical_words,
                test_holorhyme_reads_every_syllable_of_both_lines):
         fn()

@@ -2109,6 +2109,7 @@ _SCOPE_WORDS = {
     "post_anchor": "after the stressed syllable",
     "first": "at the first syllable",
     "last": "at the last syllable",
+    "stressed_tail": "from the stressed syllable to the word end",
     "sequence": "taken as one sequence",
     "cluster": "taken as the whole cluster after the vowel",
     "class_skeleton": "taken as a sequence of consonant classes",
@@ -9035,6 +9036,7 @@ _SCOPE_GLOSS = {
     "post_anchor": "after the stressed syllable",
     "first": "on the first syllable",
     "last": "on the last syllable",
+    "stressed_tail": "from the stressed syllable to the word end",
     "each": "on every syllable",
     "sequence": "in sequence",
     "cluster": ("as the consonants after the vowel, across the syllable "

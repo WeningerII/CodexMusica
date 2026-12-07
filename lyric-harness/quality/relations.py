@@ -3013,6 +3013,73 @@ def _positions(scope, span, align, side):
     return []
 
 
+def _both_promoted_finals(a, b, stream):
+    """True when BOTH members are promoted finals (`Span.promoted`) of words
+    that have a stressed syllable before the promoted one.
+
+    THE OWNER'S RULING OF 2026-12-07: two words that agree only on their
+    last, unstressed syllable (entry~hungry, heaven~ocean, longer~desire)
+    are not a perfect rhyme. The promoted final (`MISSING.md` M-319, ruling
+    of 2026-10-11) is an allowance for ONE side: an unstressed final heard
+    stressed against a stressed syllable (sea~harmony), and it stays. When
+    both members are promoted finals of longer words, neither stressed
+    vowel takes part, and that is the case ruled out. A one-syllable word
+    in the sung-stressed class (2026-11-23) has no other stress to skip, so
+    it is not counted as "longer" here."""
+    if not (a.promoted and b.promoted):
+        return False
+    for sp in (a, b):
+        u = stream.units[sp.idx[-1]]
+        if len(stream.tokens.get((u.line, u.token), ())) < 2:
+            return False
+    return True
+
+
+def _stressed_tail_positions(span, stream):
+    """-> the positions in `span` from its last stressed syllable to its end,
+    or None when the readings disagree on where that syllable is.
+
+    A stream that carries no prominence at all (a language whose phonology
+    declares none) gives the LAST position alone, which is what a `last`
+    scope reads: the scope changes nothing there. A word with no stressed
+    syllable gives every position."""
+    proms = [stream.units[i].syl.prominence for i in span.idx]
+    if not proms:
+        return []
+    if all(p is None for p in proms):
+        return [len(proms) - 1]
+    if any(uncertain(p) for p in proms):
+        return None
+    for k in range(len(proms) - 1, -1, -1):
+        if proms[k] == 1:
+            return list(range(k, len(proms)))
+    return list(range(len(proms)))
+
+
+def _stressed_tail_reads(cr, pred, a, b, stream, chans):
+    """The `stressed_tail` scope: the two members compared syllable by
+    syllable from each one's last stressed syllable to its end, as a rhyme
+    is heard (owner ruling 2026-12-07: a match on the last unstressed
+    syllable alone is not a rhyme). Stressed syllables standing at different
+    distances from the word end are a False with the reason; a member whose
+    readings disagree on its stressed syllable is undecided."""
+    pa = _stressed_tail_positions(a, stream)
+    pb = _stressed_tail_positions(b, stream)
+    if pa is None or pb is None:
+        return [(cr.channel, -1, Read(
+            None, False, "the readings disagree on the stressed syllable"))]
+    if len(pa) != len(pb):
+        return [(cr.channel, -1, Read(
+            False, True, "the stressed syllables stand at different "
+            "distances from the word end"))]
+    out = []
+    for qa, qb in zip(pa, pb):
+        xa = _span_read(a, qa, cr.channel, stream, chans, cr.surface)
+        xb = _span_read(b, qb, cr.channel, stream, chans, cr.surface)
+        out.append((cr.channel, qa, pred(xa, xb)))
+    return out
+
+
 def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
     """One candidate span pair -> an Instance, or None if placement excludes it.
 
@@ -3084,6 +3151,8 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
             xa = _post_vocalic(a, stream, chans, cr.surface)
             xb = _post_vocalic(b, stream, chans, cr.surface)
             mine.append((cr.channel, a.anchor_pos, pred(xa, xb)))
+        elif cr.scope == "stressed_tail":
+            mine.extend(_stressed_tail_reads(cr, pred, a, b, stream, chans))
         elif cr.scope in ("unmatched_a", "unmatched_b"):
             side = a if cr.scope.endswith("a") else b
             pos = (align.unmatched_a if cr.scope.endswith("a")
@@ -3122,6 +3191,14 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
     if ohang is not None:
         reads.append(ohang)
         enforced.append(ohang)       # a span coordinate, never optional
+
+    if _both_promoted_finals(a, b, stream):
+        both = ("__promoted__", -1, Read(
+            False, True, "both members are promoted unstressed finals of "
+            "longer words: a match on the last unstressed syllable alone is "
+            "not a rhyme (owner ruling 2026-12-07)"))
+        reads.append(both)
+        enforced.append(both)
 
     ireads = []
     for ir in schema.identity:
@@ -5783,8 +5860,16 @@ declare(RelationSchema(
     spans=(SpanRule("line_final_before_refrain", "word_start", 1, "to_word_end"),
            ) * 2,
     align="flush_right",
+    # The two `stressed_tail` rules (owner ruling 2026-12-07: a match on the
+    # last unstressed syllable alone is not a rhyme) compare each word from
+    # its last stressed syllable on, so seasons~vibrations before a shared
+    # `roll` no longer agree on -sons~-tions alone. On a stream that carries
+    # no prominence they read the last syllable only, the same read as the
+    # `last` rules above them, so such a language is judged as before.
     channels=(ChannelRule("coda", AGREE, "last"),
-              ChannelRule("nucleus", AGREE, "last")),
+              ChannelRule("nucleus", AGREE, "last"),
+              ChannelRule("nucleus", AGREE, "stressed_tail"),
+              ChannelRule("coda", AGREE, "stressed_tail")),
     placement=(Placement("different_lines"),), identity=(DISTINCT,),
     requires=("refrain_tail",),
     note="THE MISCOUNTED CASE, fixed by ORDER OF OPERATIONS: the refrain tail "
