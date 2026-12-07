@@ -5063,9 +5063,11 @@ def _plan_drawn_shape(seed, **kw):
     said = "; ".join(f"{reason} ({n} shape{'' if n == 1 else 's'})"
                      for reason, n in sorted(counts.items(),
                                              key=lambda kv: (-kv[1], kv[0])))
+    # The seed is not in the sentence: one request refused alike at several
+    # seeds reads as one reason, which a sweep groups by its text.
     raise (SeedRefused if seed_only else PlanRefused)(
-        f"no catalog shape plans this request at seed {seed}: all "
-        f"{len(refused)} were refused. Their reasons, most first: {said}")
+        f"no catalog shape plans this request: all {len(refused)} were "
+        f"refused. Their reasons, most first: {said}")
 
 
 def make_plan(seed, form=None, lines=None, relation=None,

@@ -137,56 +137,56 @@ def test_planner_derives():
           first == ("intro",) and last == ("coda", "outro"),
           f"first={first} last={last}")
     bad = plans = 0
-    emitted = set()
     refused = []
+    # 2026-12-07, the owner: "Yes if one is not named pick with a seed".
+    # ~~`make_plan(seed, form="verse-chorus")`, the built-in shape's free
+    # draw~~. A plan that names no shape plans the catalog shape its seed
+    # draws; no such plan may break the vocabulary's placement rules, and no
+    # seed may be refused.
     for seed in range(200):
-        # A seed the JOINT GATE refuses for `NO_FREE_WORD` alone has no plan
-        # to read (2026-10-21: under the owner's equal-weight beat draw a
-        # two-beat line can leave a line one slot with a rhyme bound on it —
-        # seeds 55, 130, 143, 146, 190 and 199 here). The functions this
-        # section reads are drawn BEFORE the meter, so they are unchanged on
-        # every seed that plans; it is skipped and named, and any other
-        # refusal still raises.
         try:
-            p = PL.make_plan(seed, form="verse-chorus")
+            p = PL.make_plan(seed)
         except PL.PlanRefused as exc:
-            if set(re.findall(r"^  L\d+ (\w+): ", str(exc), re.M)) \
-                    != {"NO_FREE_WORD"}:
-                raise
-            refused.append(seed)
+            refused.append((seed, str(exc)[:120]))
             continue
         plans += 1
         fns = [s.get("function") for s in p.get("sections", [])
                if s.get("function")]
-        emitted |= set(fns)
         if GR.placement_findings(fns):
             bad += 1
     check("NO plan violates the vocabulary's own definitions. Measured "
           "before this layer: 19 of 300, every one an `interlude` opening or "
           "closing the song — a span whose gloss is \"between sung sections\"",
-          # THE SKIP IS PINNED (3PO 6346083397): ~~exactly 55, 130, 143,
-          # 146, 190 and 199 refuse~~ — since option (b) (2026-10-22) a draw
-          # the joint gate refuses is redrawn, so none does; any refusal
-          # fails here instead of shrinking the sweep.
           bad == 0 and refused == [],
-          f"{plans} plans, {bad} violating (refused "
-          f"NO_FREE_WORD: {refused or 'none'})")
-    check("...and the constraint pruned nothing legitimate: the planner "
-          "still emits every SECTION-kind function the vocabulary "
-          "declares",
-          # ~~14~~ ~~19~~ DERIVED — REPINNED 2026-08-22 because
-          # `plan._CELLS` derives from the vocabulary, and DE-LITERALIZED
-          # 2026-08-28 when `patter` entered as the 22nd function (M-52)
-          # and the pinned 19 went stale the way every vocabulary-count
-          # literal does: the expected value is now the vocabulary's own
-          # size, so a 23rd function moves this check's SUBJECT and not its
-          # spelling. Every function is a section since 2026-11-13 (owner
-          # ruling: `refrain` and `burden` are ordinary sections), so the
-          # planner must reach the whole vocabulary.
-          len(emitted & set(GR.SECTION_FUNCTIONS))
-          == len(GR.SECTION_FUNCTIONS),
-          f"{len(emitted)} functions emitted of "
-          f"{len(GR.SECTION_FUNCTIONS)} in the vocabulary")
+          f"{plans} plans, {bad} violating, refused: {refused or 'none'}")
+    # ~~The planner emits every SECTION-kind function the vocabulary
+    # declares~~ (the built-in free draw's reach). Every section kind a
+    # catalog shape carries is planned: for each, shapes that carry it are
+    # drawn by seed and the first that plans must emit it, so the placement
+    # rules prune nothing a catalog shape asks for.
+    from quality import catalog_draw as CD
+    kinds = sorted({r for c in CD.table() for r in CD.roles(c)}
+                   & set(GR.SECTION_FUNCTIONS))
+    missed = []
+    for kind in kinds:
+        emitted = False
+        for contract in CD.draw(6, f"placement/kind/{kind}",
+                                where=CD.has_role(kind)):
+            for seed in range(3):
+                try:
+                    p = PL.make_plan(seed, song_form=contract)
+                except PL.PlanRefused:
+                    continue
+                emitted = kind in {s.get("function") for s in p["sections"]}
+                break
+            if emitted:
+                break
+        if not emitted:
+            missed.append(kind)
+    check("...and the constraint pruned nothing legitimate: every section "
+          "kind a catalog shape carries is planned",
+          kinds and missed == [],
+          f"{len(kinds)} kinds; not planned: {missed or 'none'}")
     check("the sampler REFUSES rather than hanging if the constraints and "
           "the cell grammar do not intersect — rejection sampling is uniform "
           "over the accepted set, and a bound is what keeps it terminating",

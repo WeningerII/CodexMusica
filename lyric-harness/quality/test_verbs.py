@@ -4416,12 +4416,14 @@ def test_what_the_command_line_prints_is_what_it_means():
           "'the planner refused every seed'",
           rc != 0 and "names no seed" in out
           and "planner refused every seed" not in out, out[-300:])
-    rc, out, _ = run("plan", "--sweep=0-3", "--relation=type:assonance",
+    # ~~`--relation=type:assonance` among the declarations~~ (2026-12-07,
+    # the owner: "Remove the setting"): a plan takes no whole-song kind.
+    rc, out, _ = run("plan", "--sweep=0-3",
                      "--title=Two Rivers", "--narrative=off")
     nxt = next((ln for ln in out.splitlines() if "NEXT:" in ln), "")
     check("the sweep's NEXT line carries every declaration it planned under",
-          "--relation=type:assonance" in nxt and "'--title=Two Rivers'" in nxt
-          and "--narrative=off" in nxt, nxt)
+          "'--title=Two Rivers'" in nxt and "--narrative=off" in nxt
+          and "--relation" not in nxt, nxt)
     # THE WANTS RIDE THE NEXT LINE TOO (#671 C1): without them the printed
     # plan is not the request the sweep judged. Planned under them, the
     # accepted seed keeps the shape the sweep judged and the plan records
@@ -4687,7 +4689,11 @@ def test_the_seed_sweep_is_reachable_from_the_command_line():
           and "acceptance rate above" not in out
           and (rec.get("sweep") or {}).get("outcome") == "no seed kept",
           [l for l in out.splitlines() if "HELD ALONE" in l][:1])
-    rc, out, _ = run("plan", "--sweep=0-3", "--functions=verse,prechorus",
+    # ~~`--functions=verse,prechorus`~~ (2026-12-07): a plan that names no
+    # shape plans a catalog shape drawn by its seed, and a verse-only shape
+    # meets that roster. No catalog shape is a pre-chorus alone, so every
+    # seed is refused for what the request asked.
+    rc, out, _ = run("plan", "--sweep=0-3", "--functions=prechorus",
                      expect_rc=2)
     rec = _machine_result(out) or {}
     check("...a window the planner refused whole NAMES the planner, with "
@@ -5909,18 +5915,16 @@ def test_the_plan_report_discloses_density_and_audibility():
           and all("proposed" in g and "rejected" in g
                   for g in _rels["groups"]),
           str(plan["relations"])[:120])
-    # A declared global relation is carried, and named as declared.
+    # ~~A declared global relation is carried, and named as declared.~~
+    # 2026-12-07, the owner: "Remove the setting". A song plan takes no one
+    # rhyme kind for the whole song: the plan verb refuses one, by name.
     rc_declared, out_declared, _ = run(
-        'plan', '--seed=31', '--relation=class:CONSONANCE', f'--out={bp}', expect_rc=0)
-    with open(bp, encoding='utf-8') as fh:
-        declared = _json.load(fh)
-    check('an explicit global class is carried to every group and printed as '
-          'declared, never as sampled',
-          rc_declared == 0
-          and set(declared['relations'].values()) == {'class:CONSONANCE'}
-          and 'DECLARED, not sampled' in out_declared
-          and 'none declared and none drawn' not in out_declared,
-          str(declared['relations'])[:120])
+        'plan', '--seed=31', '--relation=class:CONSONANCE')
+    check('a whole-song rhyme kind is refused by the plan verb, which names '
+          'the rule and writes no plan',
+          rc_declared == 2
+          and 'takes no single rhyme kind for the whole song' in out_declared,
+          out_declared[-200:])
     # THE WEBSITE'S PER-GROUP TYPE (2026-10-28): `--group-types=JSON` reaches
     # `make_plan(group_types=...)`, the request records it, the report says
     # how many groups were chosen, and the planner's refusals stay refusals.
@@ -5951,26 +5955,20 @@ def test_the_plan_report_discloses_density_and_audibility():
           and "JSON list" in refused_gt[1][1]
           and "registry's indices" in refused_gt[2][1],
           str([o[-200:] for _, o, _ in refused_gt])[:300])
-    # BOTH DECLARED (BB8, #519): a group the request typed keeps its own
-    # type over the song-wide relation (`Mandate.relation_of`), and the
-    # RELATION line names it as the exception instead of saying "every".
+    # ~~BOTH DECLARED (BB8, #519): a group the request typed keeps its own
+    # type over the song-wide relation, and the RELATION line names it as
+    # the exception~~. 2026-12-07 (owner: "Remove the setting"): there is no
+    # song-wide relation to be an exception to. A per-group type beside a
+    # whole-song kind does not let the whole-song kind through.
     _asson = list(_RL.REGISTRY).index("assonance")
     rc_both, out_both, _ = run(
         'plan', '--seed=7', '--relation=schema:pararhyme',
-        f'--group-types=[{{"group":1,"type":{_asson}}}]', f'--out={bp}',
-        expect_rc=0)
-    with open(bp, encoding='utf-8') as fh:
-        both = _json.load(fh)
-    _rel_line = next((ln for ln in out_both.splitlines()
-                      if ln.strip().startswith("RELATION:")), "")
-    check('with --relation and --group-types both given, the RELATION line '
-          'names the typed group as the exception to the song-wide relation',
-          rc_both == 0
-          and both['relations'].get('A') == 'schema:assonance'
-          and "except 1 group(s) the request chose: A under "
-              "'schema:assonance'" in _rel_line
-          and "judged under 'schema:pararhyme'" in _rel_line,
-          _rel_line[:200])
+        f'--group-types=[{{"group":1,"type":{_asson}}}]')
+    check('with --relation and --group-types both given, the whole-song kind '
+          'is still refused, by name',
+          rc_both == 2
+          and 'takes no single rhyme kind for the whole song' in out_both,
+          out_both[-200:])
     rc_far, out_far, _ = run('plan', '--seed=7',
                              f'--group-types=[{{"group":99,"type":{_asson}}}]')
     check('...and a type chosen for a group no draw reaches is refused naming '
