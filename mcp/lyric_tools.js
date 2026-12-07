@@ -57,7 +57,6 @@ import {
 export { draftFromText } from './lyric_text.js';
 import {
   assessmentCoverageValid,
-  DEFAULT_FORM,
   DRAWABLE,
   drawList,
   FORM_ROWS,

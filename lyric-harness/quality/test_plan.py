@@ -4590,7 +4590,7 @@ def test_the_delegated_rulings(FAILURES=None):
     _once = sorted({c["id"] for c in _CD.table()
                     if _CD.roles(c).count("chorus") == 1})
     check("...the catalog shapes that list a chorus only once are exactly "
-          "the four measured on 2026-12-07 (owner: "Leave them as they are")",
+          "the four measured on 2026-12-07 (owner: 'Leave them as they are')",
           _once == ["chorus-first", "duet-dialogue-song", "halyard-shanty",
                     "singing-game"], f"{_once}")
     _returning = {k: p for k, p in _cp.items() if _planned[k] >= 2}
