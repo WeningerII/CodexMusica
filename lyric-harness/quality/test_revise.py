@@ -3490,7 +3490,7 @@ def test_the_readability_report_joins_the_revision_loop():
           "not — cannot flip `final_unreadable`, so recomputing the records "
           "is not a second opinion (doctrine 1)",
           flips == 0,
-          f"0 flips over {len(rd["free"] + rd["piece"] + drawn_mandate()[0])} "
+          f"0 flips over {len(rd['free'] + rd['piece'] + drawn_mandate()[0])} "
           f"lines, at BOTH values of the boolean")
 
 
