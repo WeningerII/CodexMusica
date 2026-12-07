@@ -1170,7 +1170,8 @@
   border-bottom: 1px solid var(--cm-border);
 }
 #surface-lyrics .ly-itab,
-#surface-lyrics .ly-mtab {
+#surface-lyrics .ly-mtab,
+#surface-lyrics .ly-mrecipe {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1668,6 +1669,16 @@
 #surface-lyrics .ly-mnav > div {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+}
+#surface-lyrics .ly-page[data-size='narrow'] .ly-mnav:has(.ly-mrecipe) {
+  display: flex;
+}
+#surface-lyrics .ly-mnav > div:has(+ .ly-mrecipe) {
+  flex: 4 1 0;
+}
+#surface-lyrics .ly-mrecipe {
+  flex: 1 1 0;
+  border-left: 1px solid var(--cm-border-subtle);
 }
 #surface-lyrics .ly-page[data-size='narrow'] .ly-ipanel {
   padding: 16px;
