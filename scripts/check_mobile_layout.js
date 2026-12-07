@@ -398,6 +398,19 @@ let at = null;
     };
     assertViewport(await page.evaluate(VIEWPORT_PROBE), 'on the empty state');
 
+    const genreHeading = page.locator('#genre-list .cm-rows-label').first();
+    checks++;
+    if ((await genreHeading.evaluate((heading) => heading.tagName)) !== 'H2')
+      fail(vp, 'Genre row headings must follow the page heading without skipping a level');
+    const recipeBar = page.locator('#ui-recipe-bar');
+    if (mobile) {
+      checks++;
+      if (
+        !(await recipeBar.getByRole('button', { name: 'Your recipe · empty', exact: true }).count())
+      )
+        fail(vp, 'empty recipe opener does not expose its visible name');
+    }
+
     // No header tab's icon and label may spill outside its own button: below
     // 900px the tabs share the row (flex: 1, min-width: 0), and a label wider
     // than its share draws over the next tab without overflowing anything the
@@ -475,6 +488,13 @@ let at = null;
     }
     await page.waitForFunction(() => document.querySelectorAll('.sb-card').length > 0);
     if (mobile) {
+      checks++;
+      if (
+        !(await recipeBar
+          .getByRole('button', { name: /^Your recipe · [1-9]\d* instruments?$/ })
+          .count())
+      )
+        fail(vp, 'populated recipe opener does not expose its visible count');
       await page.click('[data-ui="session"]');
       await page.evaluate(SETTLE);
     }
