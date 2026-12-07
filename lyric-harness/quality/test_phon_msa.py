@@ -230,10 +230,12 @@ def bracket_quatrain():
     return [q[0], f"{q[0]} ({_w(95)})", q[2], q[3]]
 
 
-# -- THE UNSTAGED BLOCK: typed, kept pending the owner's word ----------------
-#: The three quatrains of the recorded 82 that the collection does not hold,
-#: typed exactly as before the conversion, each under the place (from 1) it
-#: had among the 82. Places 36 and 77 end a line on an editor's parenthesis.
+# -- THE UNSTAGED BLOCK: STILL TYPED, and it waits on the owner's word -------
+#: The three quatrains of the recorded 82 that are still typed, because the
+#: collection does not hold them. They are typed exactly as before the
+#: conversion, each under the place (from 1) it had among the 82. Places 36
+#: and 77 end a line on an editor's parenthesis. The owner rules whether
+#: they are staged or dropped; no new check may lean on them.
 UNSTAGED = {
     6: [
         "Do' Ding, [859] punei Do'ding",
