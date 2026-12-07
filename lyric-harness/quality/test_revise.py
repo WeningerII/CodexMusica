@@ -4425,7 +4425,6 @@ def test_substituted_end_word_reaches_the_loop():
           and bool(_find(R.inspect(rd["piece"], m12),
                          "UNREADABLE_END_WORD_PIECE")))
 
-
 def test_uncovered_bars_reaches_the_loop_not_only_fit():
     print("\n37. `UNCOVERED_BARS` reaches `Reviser._meter_findings` — a "
           "SECTION-level relation, taken off the flat list the same way "

@@ -412,11 +412,11 @@ svg:not(.mark) {
 .side-inview {
   display: none;
 }
+/* The sidebar control leads the panel's top row, shown or hidden, as it
+   leads the head on Instrument and Genre. */
 #t-collapse {
   align-self: center;
-}
-.side-collapsed #t-collapse svg {
-  transform: rotate(180deg);
+  order: -1;
 }
 .side-head > .layout-panel-tools {
   flex-basis: 100%;
@@ -478,7 +478,6 @@ svg:not(.mark) {
   border-radius: var(--cm-radius-md);
 }
 .side-collapsed #t-collapse {
-  order: -1;
   margin-bottom: 6px;
 }
 
