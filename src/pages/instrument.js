@@ -1,5 +1,5 @@
 /* exported renderInstrumentDiscovery, uiInspectInstrument */
-/* global uiMotion, $ui, CODEX_IMAGE_MANIFEST, Catalog, ChainItem, FamName, INSTRUMENT_FILTER_PILLS, Inst, PREFACE_CAT_ORDER, RECIPE_FORMATS, Room, Tradition, Tuning, UI, UILayout, Variant, app, applyPartEdit, buildStackParts, compileStack, copyToClipboard, entryRenderDescs, envCardOf, esc, hasEnvironment, familyImage, findSimilarInstruments, getMatchingInstrumentAxes, icon, image, inverseConfigureForPreface, listenLink, loadPrefaceRecent, makeCard, normalizeSearch, passesInstrumentFilter, prefaceCatGlyphHTML, prefaceGlyphsHTML, prefaceGroups, recordPrefaceRecent, showToast, suggestPrefaceForCard, traditionCardOpts, uiAddInstrument, uiButton, uiCount, uiEmptyState, uiFind, uiFocus, uiNavigate, uiRecipeGenres, uiRegisterPage, uiRowsHTML, uiRowsJumpHTML, uiRowsKeep, uiRowsRestore, uiTabIndex, uiTile, uiTilesPhotos, Engine, InstLite, UI_PAGES, _engineLive, engineReady, searchRank, uiSearchToResults */
+/* global uiMotion, uiAnim, UI_EASE, $ui, CODEX_IMAGE_MANIFEST, Catalog, ChainItem, FamName, INSTRUMENT_FILTER_PILLS, Inst, PREFACE_CAT_ORDER, RECIPE_FORMATS, Room, Tradition, Tuning, UI, UILayout, Variant, app, applyPartEdit, buildStackParts, compileStack, copyToClipboard, entryRenderDescs, envCardOf, esc, hasEnvironment, familyImage, findSimilarInstruments, getMatchingInstrumentAxes, icon, image, inverseConfigureForPreface, listenLink, loadPrefaceRecent, makeCard, normalizeSearch, passesInstrumentFilter, prefaceCatGlyphHTML, prefaceGlyphsHTML, prefaceGroups, recordPrefaceRecent, showToast, suggestPrefaceForCard, traditionCardOpts, uiAddInstrument, uiButton, uiCount, uiEmptyState, uiFind, uiFocus, uiNavigate, uiRecipeGenres, uiRegisterPage, uiRowsHTML, uiRowsJumpHTML, uiRowsKeep, uiRowsRestore, uiTabIndex, uiTile, uiTilesPhotos, Engine, InstLite, UI_PAGES, _engineLive, engineReady, searchRank, uiSearchToResults */
 /* Instrument page. Owned by the Instrument page worker; see docs/ui-foundation.md.
 
    Three columns over the Your recipe dock: the catalogue (families, classes,
@@ -356,6 +356,7 @@ function renderInstrumentDiscovery() {
   $ui('ip-total').textContent = uiCount(INSTRUMENTS.length, 'instrument');
   host.classList.toggle('ip-cats-open', IP.catsOpen);
   host.innerHTML = ipRenderCategories(scope, q, filters) + ipRenderList(filtered, fam, q, filters);
+  ipPlaceCats();
   uiRowsRestore(host, keep);
   // A Retry that loaded the data lands on the heading, which says how many.
   if (IP.retryFocus) {
@@ -403,7 +404,7 @@ function ipRenderCategories(scope, q, filters) {
         .join('')}</div></details>`;
     })
     .join('');
-  return `<button type="button" class="ip-cats-toggle cm-btn cm-btn-outline" data-ui="ip-cats" aria-expanded="${IP.catsOpen}" aria-controls="ip-cats">${icon('funnel', 18)}<span>Categories and sound properties${filters.size ? ' · ' + filters.size + ' on' : ''}</span></button><nav class="ip-cats" id="ip-cats" aria-label="Instrument categories and sound properties"><h2 class="ip-side-title">Categories${narrowed ? ' <span class="ip-side-note">matching</span>' : ''}</h2><div class="ip-cat-list">${families}</div><div class="ip-side-head"><h2 class="ip-side-title">Sound properties</h2>${filters.size ? uiButton('clear-filters', 'Clear', 'x', 'class="ip-link" aria-label="Clear sound properties"') : ''}</div><p class="ip-side-hint">An instrument must have every checked property. Numbers show how many would match.</p>${props}</nav>`;
+  return `<nav class="ip-cats" id="ip-cats" aria-label="Instrument categories and sound properties"><h2 class="ip-side-title">Categories${narrowed ? ' <span class="ip-side-note">matching</span>' : ''}</h2><div class="ip-cat-list">${families}</div><div class="ip-side-head"><h2 class="ip-side-title">Sound properties</h2>${filters.size ? uiButton('clear-filters', 'Clear', 'x', 'class="ip-link" aria-label="Clear sound properties"') : ''}</div><p class="ip-side-hint">An instrument must have every checked property. Numbers show how many would match.</p>${props}</nav>`;
 }
 function ipRenderList(filtered, fam, q, filters) {
   // A family's classes A–Z by the label shown. INSTRUMENTS is ordered by
@@ -423,7 +424,10 @@ function ipRenderList(filtered, fam, q, filters) {
       ? fam.name
       : 'All instruments';
   const view = ipView();
-  const controls = `<div class="ip-controls"><label class="ip-field"><span>Sort</span><select id="ip-sort" class="cm-select" aria-label="Sort instruments"><option value="name"${IP.sort === 'name' ? ' selected' : ''}>Name A–Z</option><option value="name-desc"${IP.sort === 'name-desc' ? ' selected' : ''}>Name Z–A</option><option value="parts"${IP.sort === 'parts' ? ' selected' : ''}>Most customizable</option></select></label><div class="cm-segmented ip-view" role="group" aria-label="Catalogue layout"><button type="button" data-ui="ip-view" data-id="rows" aria-pressed="${view === 'rows'}" aria-label="Rows" data-tooltip="Rows">${icon('rows', 16)}<span>Rows</span></button><button type="button" data-ui="ip-view" data-id="list" aria-pressed="${view === 'list'}" aria-label="List" data-tooltip="List">${icon('list', 16)}<span>List</span></button></div></div>`;
+  // Filter: the categories and sound properties when the page is too
+  // narrow to show them beside the list (shown by instrument.css).
+  const filter = `<button type="button" class="ip-cats-toggle cm-btn cm-btn-outline" data-ui="ip-cats" aria-expanded="${IP.catsOpen}" aria-controls="ip-cats" aria-label="Filter by category and sound properties${filters.size ? ', ' + filters.size + ' on' : ''}">${icon('funnel', 18)}<span>Filter${filters.size ? ' · ' + filters.size : ''}</span></button>`;
+  const controls = `<div class="ip-controls">${filter}<label class="ip-field"><span>Sort</span><select id="ip-sort" class="cm-select" aria-label="Sort instruments"><option value="name"${IP.sort === 'name' ? ' selected' : ''}>Name A–Z</option><option value="name-desc"${IP.sort === 'name-desc' ? ' selected' : ''}>Name Z–A</option><option value="parts"${IP.sort === 'parts' ? ' selected' : ''}>Most customizable</option></select></label><div class="cm-segmented ip-view" role="group" aria-label="Catalogue layout"><button type="button" data-ui="ip-view" data-id="rows" aria-pressed="${view === 'rows'}" aria-label="Rows" data-tooltip="Rows">${icon('rows', 16)}<span>Rows</span></button><button type="button" data-ui="ip-view" data-id="list" aria-pressed="${view === 'list'}" aria-label="List" data-tooltip="List">${icon('list', 16)}<span>List</span></button></div></div>`;
   const classChips = fam
     ? `<div class="ip-classes" role="group" aria-label="${esc(fam.name)} classes"><button type="button" class="cm-chip" data-ui="instrument-class-all" aria-pressed="${!UI.instrumentClass}">All · ${inFamily.length}</button>${classes
         .map(
@@ -453,6 +457,34 @@ function ipRenderList(filtered, fam, q, filters) {
 // Rows: the family (or class) bar when two or more rows have instruments, then the rows.
 // A category press re-renders the catalogue and its sidebar: keep focus on
 // the category pressed, and say how many it now lists (Jony #44).
+// The Filter panel opens just under the list's own row, over the list.
+function ipPlaceCats() {
+  const host = $ui('instrument-body'),
+    t = host?.querySelector('.ip-cats-toggle');
+  if (!t?.offsetParent) return;
+  const top = t.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
+  host.style.setProperty('--ip-cats-top', top + host.scrollTop + 8 + 'px');
+}
+function ipSetCats(open) {
+  IP.catsOpen = open;
+  renderInstrumentDiscovery();
+  const toggle = document.querySelector('[data-ui="ip-cats"]');
+  if (open && toggle?.offsetParent)
+    uiAnim(
+      $ui('ip-cats'),
+      { opacity: [0, 1], transform: ['scaleY(0.9)', 'none'] },
+      { duration: 250, easing: UI_EASE[1] }
+    );
+  uiFocus(open ? $ui('ip-cats')?.querySelector('button, input') : toggle);
+}
+// A press outside the open panel closes it, as a menu does.
+document.addEventListener('pointerdown', (e) => {
+  if (!IP.catsOpen || UI.view !== 'instrument') return;
+  const t = document.querySelector('[data-ui="ip-cats"]');
+  if (!t?.offsetParent || e.target.closest?.('#ip-cats, [data-ui="ip-cats"]')) return;
+  IP.catsOpen = false;
+  renderInstrumentDiscovery();
+});
 function ipAfterCategory(button) {
   if (!button?.classList?.contains('ip-cat')) return;
   const id = button.dataset.id;
@@ -1269,6 +1301,8 @@ uiRegisterPage({
     });
   },
   escape() {
+    if (IP.catsOpen && document.querySelector('[data-ui="ip-cats"]')?.offsetParent)
+      return ipSetCats(false);
     if (UI.instrumentPreview) uiCloseInstrumentPreview();
   },
   actions: {
@@ -1350,9 +1384,7 @@ uiRegisterPage({
       ipAfterCategory(button);
     },
     'ip-cats'() {
-      IP.catsOpen = !IP.catsOpen;
-      renderInstrumentDiscovery();
-      uiFocus(document.querySelector('[data-ui="ip-cats"]'));
+      ipSetCats(!IP.catsOpen);
     },
     'ip-view'(id) {
       IP.view.set(id === 'list' ? 'list' : 'rows');
