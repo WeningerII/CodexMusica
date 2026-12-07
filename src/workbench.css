@@ -2218,8 +2218,14 @@ body.workbench {
 .map-status[hidden] {
   display: none;
 }
+/* Pinned to the corner: left at its static place, under the last of the
+   page, it hung 1px below the window, so every page could scroll by 1px and
+   a layout change that took the pixel back fired a scroll event (which
+   closes the open menus). */
 .ui-live {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
