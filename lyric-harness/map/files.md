@@ -9,7 +9,7 @@ Everything tracked under `lyric-harness/`, sized in tokens (bytes ÷ 3.6, rounde
 | other files | 180 | 11,000k |
 | data tables (read at run time) | 40 | 7,500k |
 | Python: tests | 163 | 2,000k |
-| notes and records (.md) | 131 | 1,600k |
+| notes and records (.md) | 129 | 1,500k |
 | Python: song program (ran) | 55 | 1,400k |
 | Python: research and record tools (never loaded) | 157 | 920k |
 | Python: loadable by the song program, not loaded | 19 | 120k |
