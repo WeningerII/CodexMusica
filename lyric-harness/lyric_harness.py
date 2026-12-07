@@ -8555,7 +8555,7 @@ the quality layer (each says which module answered):
                           --subdivision does, and every failure to meet the
                           contract is a printed refusal, never a traceback
                           and never a silent downgrade to the stub
-  plan --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  plan --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
        [--functions=a,b,c] [--title=TEXT] [--melody=JSON] [--fill=DRAFT]
        [--want=PRED;PRED] [--out=PATH]
        [--catalog-form=ID [--catalog-variant=N] [--catalog-counts=JSON]]
@@ -8624,7 +8624,7 @@ the quality layer (each says which module answered):
                           asked without it once a state on the ledger has
                           moved past the file, this REFUSES and names the
                           state (M-303)
-  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
          [--functions=a,b,c] [--title=TEXT] [--narrative=...]
          [--propose=stub|replay:PATH|defer:PATH|call:MODULE:FACTORY]
          [--pursue=CODE,CODE] [--profile=NAME]
@@ -13708,7 +13708,7 @@ def main():
         if rest:
             _refuse(f"plan does not take {rest[0]!r}",
                     detail=["usage: plan --seed=N [--form=verse-chorus] "
-                            "[--lines=N] [--relation=NAME] "
+                            "[--lines=N] "
                             "[--group-types=JSON] "
                             "[--functions=a,b,c] [--title=TEXT] "
                             "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
@@ -14981,7 +14981,7 @@ def main():
                                      "`revise`; the planner samples its "
                                      "own"),
                     ("--relations", "the plan's per-group draw is carried; "
-                                    "silence it with --relation")):
+                                    "declare a group's kind with --group-types")):
                 if any(a == _banned or a.startswith(_banned + "=")
                        for a in args):
                     _refuse(f"{_banned} on `finish` — {_why}",
@@ -15021,7 +15021,7 @@ def main():
                         "function of its seed",
                         detail=["usage: finish DRAFT --seed=N "
                                 "[--form=verse-chorus] [--lines=N] "
-                                "[--relation=NAME] [--group-types=JSON] "
+                                "[--group-types=JSON] "
                                 "[--functions=a,b,c] [--title=TEXT] "
                                 "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
                                 "[--propose=stub|replay:PATH|defer:PATH|"

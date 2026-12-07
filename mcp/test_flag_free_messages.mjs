@@ -126,7 +126,7 @@ const UNREACHABLE = [
   },
   { phrase: 'finish --seed and --lines take integers', reason: TYPED },
   {
-    phrase: 'silence it with --relation',
+    phrase: "declare a group's kind with --group-types",
     reason: 'refuses a --relations the connector never sends to finish',
   },
   { phrase: 'finish requires --seed=N', reason: 'lyric_revise always sends finish a seed' },
