@@ -9,10 +9,18 @@ Sections:
      its readiness is the census's own (non-lexical items never ranked)
   5  a moved population is refused before any unit id is used
   6  the record's identity moves with its attested file and names its sources
-  7  a blocker no reading reaches (`cat 我`) is never offered to the queue
+  7  a blocker no reading reaches (an end word the tokenizer drops, such as a
+     CJK character) is never offered to the queue
+
+No typed song text (the owner's rule, 1 Dec 2026): the spellings of section 3,
+the draft line and the unreadable end word of section 7 and the headwords of
+section 6 are drawn by seed from the song collection through corpus_lines;
+`LYRIC_DRAW_SEED` replays a draw, and the seed is printed with every check
+that rests on drawn text.
 """
 import collections
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +28,7 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 
 from quality import coverage_queue as Q                          # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 
 FAILURES = []
 
@@ -59,17 +68,63 @@ def test_attested_restriction():
           steps[-1]["items_lookup_ready"] == 2)
 
 
+_TOKEN = re.compile(r"[^\W\d_]+(?:['\u2019-][^\W\d_]+)*")
+_ARCHAIC = re.compile(r"[a-z]+(?:eth|est|st)")
+
+
+def _spellings(n, tag, has, cmu=None):
+    """-> n different tokens with the spelling property `has`, each the first
+    such token of a sung line drawn from the collection (a line per file, so
+    n poets), never typed. Hyphenated, non-ASCII and elided spellings are not
+    among CL.draw_words' end words, so the tokens come from whole lines."""
+    out = []
+    for line in CL.lines(n + 4, tag, where=lambda l: any(
+            has(t) for t in _TOKEN.findall(l))):
+        t = next(t for t in _TOKEN.findall(line) if has(t))
+        if t not in out:
+            out.append(t)
+    return out[:n]
+
+
+def _ascii_lower(t):
+    return t.isascii() and t.islower()
+
+
+def _archaic_stems(t):
+    return {t[:-3], t[:-3] + "e", t[:-2], t[:-2] + "e", t[:-1]}
+
+
 def test_classes():
     print("\n3. the heuristic classes")
     import lyric_harness as LH
     cmu = LH.Lexicon().entries
-    case = {"ellen": {"lower": False, "mid_cap": True},
-            "rose": {"lower": True, "mid_cap": True}}
-    want = {"o'er": "elision", "to-day": "hyphenated", "feäce": "non-ascii",
-            "10": "no-letters", "ellen": "name-like", "rose": "plain",
-            "canst": "archaic-derivable", "loveth": "archaic-derivable"}
+    # Each spelling is drawn for the property its class names (the spelling
+    # rules are the queue's own contract: an apostrophe, a hyphen, a letter
+    # beyond ASCII, a capitalised-only form, a stem the dictionary reads).
+    tag = "test_classes"
+    elision, = _spellings(1, tag + "/elision", lambda t: _ascii_lower(t)
+                          and "'" in t and "-" not in t)
+    hyphen, = _spellings(1, tag + "/hyphenated", lambda t: _ascii_lower(t)
+                         and "-" in t and "'" not in t)
+    nonascii, = _spellings(1, tag + "/non-ascii", lambda t: not t.isascii()
+                           and t.islower() and "-" not in t and "\u2019" not in t
+                           and "'" not in t)
+    plain_word = (lambda t: _ascii_lower(t) and t.isalpha()
+                  and not _ARCHAIC.fullmatch(t))
+    name, plain = _spellings(2, tag + "/name-and-plain", plain_word)
+    # The engine's own judgement of "derivable" is a stem the dictionary
+    # reads, so candidates are drawn and only those with such a stem kept.
+    archaic = _spellings(2, tag + "/archaic-derivable", lambda t: _ascii_lower(t)
+                         and t.isalpha() and _ARCHAIC.fullmatch(t) is not None
+                         and any(s in cmu for s in _archaic_stems(t) if s))
+    case = {name: {"lower": False, "mid_cap": True},
+            plain: {"lower": True, "mid_cap": True}}
+    want = {elision: "elision", hyphen: "hyphenated", nonascii: "non-ascii",
+            "10": "no-letters", name: "name-like", plain: "plain"}
+    want.update({t: "archaic-derivable" for t in archaic})
     got = {t: Q.classify(t, case, cmu) for t in want}
-    check("each spelling lands in its class", got == want, got)
+    check("each spelling lands in its class", got == want,
+          f"seed {CL.seed()}: {got}")
 
 
 def _dev_scan(kind):
@@ -151,7 +206,11 @@ def test_identity():
     d = tempfile.mkdtemp()
     p = os.path.join(d, "attested.txt")
     ids = []
-    for body in ("alpha\nbeta\n", "alpha\ngamma\n"):
+    # Headwords are placeholders for the identity test: unreadable drawn
+    # non-words, so no song text is typed and none is claimed.
+    first, second, third = (CL.nonword(f"test_identity/headword{i}")
+                            for i in range(3))
+    for body in (f"{first}\n{second}\n", f"{first}\n{third}\n"):
         with open(p, "w", encoding="utf-8") as fh:
             fh.write(body)
         ids.append(Q.attested_identity(p)[1])
@@ -166,13 +225,43 @@ def test_identity():
           and all(os.path.exists(os.path.join(ROOT, f)) for f in Q.QUEUE_SOURCES))
 
 
+def _cjk_char(tag):
+    """-> one CJK character from a sung line of a Chinese file of the
+    collection, drawn by seed (never typed)."""
+    import random
+    rng = random.Random(f"{CL.seed()}/{tag}/cjk")
+    names = sorted(n for n in os.listdir(CL.SONG_DIR)
+                   if n.startswith("ltc_") and n.endswith(".txt"))
+    cjk = re.compile("[\u4e00-\u9fff]")
+    while True:
+        with open(os.path.join(CL.SONG_DIR, rng.choice(names)),
+                  encoding="utf-8") as fh:
+            chars = [c for line in CL.sung_lines(fh.read())
+                     for c in cjk.findall(line)]
+        if chars:
+            return rng.choice(chars)
+
+
 def test_unreachable_blocker():
     print("\n7. a blocker no reading reaches is never offered")
     from quality.coverage_census import build_lexicon, item_lookup_blockers
-    found, nonlexical = item_lookup_blockers(build_lexicon("none", "none"),
-                                             ["the night is long", "cat 我"])
-    check("`cat 我` is non-lexical, and `我` is no candidate",
-          nonlexical == 1 and "我" not in found, (found, nonlexical))
+    lex = build_lexicon("none", "none")
+    tag = "test_unreachable_blocker"
+    # The first line must be lookup-ready by the engine's own judgement, not
+    # the dictionary's alone: draw candidates, take the first the census
+    # accepts with no blocker at all.
+    ready = next(l for l in CL.lines(40, tag + "/ready",
+                                     where=CL.filter_from(words="3-8",
+                                                          letters=True,
+                                                          is_readable=True))
+                 if item_lookup_blockers(lex, [l]) == (set(), 0))
+    word = CL.draw_words(1, tag + "/word")[0]["word"]
+    char = _cjk_char(tag)
+    found, nonlexical = item_lookup_blockers(lex, [ready, f"{word} {char}"])
+    check("a line ending on a CJK character is non-lexical, and the "
+          "character is no candidate",
+          nonlexical == 1 and char not in found,
+          f"seed {CL.seed()}: {(found, nonlexical)}")
 
 
 if __name__ == "__main__":
