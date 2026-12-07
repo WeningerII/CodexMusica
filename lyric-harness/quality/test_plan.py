@@ -4955,8 +4955,24 @@ def test_the_delegated_rulings(FAILURES=None):
           in _pp["writer_brief"] and
           "each line: 8 beats (pulses), 3 of them strong (group heads)"
           in _pp["writer_brief"] and
-          "every count is a note about the setting, not a fault"
+          # REPINNED 2026-12-07: seed 1822's verse ran 7½ beats; seed 2069's
+          # lines run whole beats, so the brief prints the whole-beat row.
+          # The fractional row is held below on `_pulse_rows` itself.
+          "7 syllables put one on each beat; fewer leave beats open and "
+          "more divide them, notes about the setting, not faults"
           in _pp["writer_brief"], _pp["writer_brief"][:600])
+    _half = _PL._pulse_rows(
+        {"meter": {"beats": 4, "unit": 4, "groups": [4]}, "name": "x",
+         "start_bar": 1}, {"bar": 1, "beat": 1, "duration": 3.5})
+    check("...and a line of a fractional span (3½ beats) says which counts "
+          "leave part of a beat open and which divide one, and that every "
+          "count is a note about the setting, not a fault",
+          _half[:2] == [
+              "      each line: 3½ beats (pulses), 1 of them strong (a group "
+              "head)",
+              "      3 syllables leave part of a beat open and 4 divide one; "
+              "every count is a note about the setting, not a fault; the "
+              "ceiling below is room, not a target"], f"{_half}")
     # The rows disclose the grid; they never prescribe the stresses.
     _rw = [_PL._pulse_rows(*args) for args in (
         ({"meter": {"beats": 4, "unit": 4, "groups": [4]}, "name": "x",
