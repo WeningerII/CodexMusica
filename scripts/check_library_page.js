@@ -2404,8 +2404,10 @@ SECTIONS.credit = async function ({ page, base, tag }) {
   const menu = '#surface-library .lib-card[data-art] [data-lib-act="menu"]';
   // On a phone the card can start under Your recipe's bar. A person scrolls
   // to it first; the menu closes on a scroll, so the scroll ends before the
-  // tap.
+  // tap. A scroll's event fires with the next frame, so two frames is when
+  // it has ended, however slow the machine.
   await page.$eval(menu, (b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForTimeout(150);
   await page.click(menu);
   await page.click('#surface-library .lib-menu [data-lib-act="credit"]');
