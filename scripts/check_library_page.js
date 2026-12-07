@@ -19,7 +19,7 @@
 //   node scripts/check_library_page.js --built=DIR     # check an existing build
 //   node scripts/check_library_page.js --only=reader,compare --headed
 //   node scripts/check_library_page.js --shots=DIR     # screenshot each section
-/* global innerWidth, document, location, history, getComputedStyle, libraryChunk, indexedDB, window, MutationObserver, requestAnimationFrame */ // inside page.evaluate
+/* global innerWidth, document, location, history, getComputedStyle, libraryChunk, indexedDB, window, MutationObserver, requestAnimationFrame, addEventListener, scrollY, innerHeight */ // inside page.evaluate
 'use strict';
 
 const fs = require('fs');
@@ -2411,8 +2411,39 @@ SECTIONS.credit = async function ({ page, base, tag }) {
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   );
   await page.waitForTimeout(150);
+  // What happens between the tap and the item: a failure names what closed
+  // the menu (a scroll and where, a resize, a click, a re-render) instead of
+  // a bare 30 s timeout.
+  await page.evaluate(() => {
+    const t0 = performance.now();
+    const seen = (window.__menuLog = []);
+    const log = (m) => seen.push(Math.round(performance.now() - t0) + 'ms ' + m);
+    const name = (t) =>
+      (t === document ? 'document' : t.id || t.className || t.nodeName).toString().slice(0, 40);
+    addEventListener(
+      'scroll',
+      (e) => log(`scroll ${name(e.target)} top=${e.target.scrollTop ?? scrollY}`),
+      { capture: true }
+    );
+    addEventListener('resize', () => log(`resize ${innerWidth}x${innerHeight}`));
+    document.addEventListener('click', (e) => log('click ' + name(e.target)), true);
+    new MutationObserver((ms) => {
+      for (const m of ms)
+        for (const n of m.removedNodes)
+          if (n.nodeType === 1 && (n.matches('.lib-menu') || n.querySelector('.lib-menu')))
+            log('menu removed from ' + name(m.target));
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await page.click(menu);
-  await page.click('#surface-library .lib-menu [data-lib-act="credit"]');
+  try {
+    await page.click('#surface-library .lib-menu [data-lib-act="credit"]', { timeout: 10000 });
+  } catch (e) {
+    throw Error(
+      `${e.message.split('\n')[0]}; after the tap: ${await page
+        .evaluate(() => window.__menuLog.join(' | '))
+        .catch(() => '?')}`
+    );
+  }
   const dialog = await page
     .waitForSelector('#surface-library dialog.lib-credit[open] h2', { timeout: 15000 })
     .catch(() => null);

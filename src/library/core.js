@@ -3,7 +3,7 @@
 // router (show(main, sub)), the shared `lib` service every other chunk codes
 // against (docs/library-ui-contract.md), and Explore: language shelves of
 // collection cards, the collections rail, the topline and a collection page.
-/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce */
+/* global LIBRARY, LIBRARY_DATA_BASE, esc, icon, libraryChunk, libraryShow, uiButton, uiEmptyState, uiSubroute, showToast, libraryAnnounce, uiPanelToggleHtml */
 'use strict';
 
 // ─── The shared service ──────────────────────────────────────────────────────
@@ -419,7 +419,13 @@ function toplineHtml(catalog) {
   return `<div class="lib-topline"><span>${railToggleHtml()}${icon('library', 16)}${num(c.readable_collections)} readable collections · ${num(c.readable_reading_units)} reading units</span></div>`;
 }
 function railToggleHtml() {
-  return `<button type="button" class="lib-icon-btn" data-lib-act="rail" aria-expanded="${state.rail}" aria-controls="lib-rail" aria-label="${state.rail ? 'Collapse' : 'Open'} collections rail">${icon(state.rail ? 'panel-left-close' : 'panel-left-open', 18)}</button>`;
+  // The sidebar control every hideable panel uses (uiPanelToggle).
+  return uiPanelToggleHtml(
+    'class="lib-icon-btn" data-lib-act="rail" aria-controls="lib-rail"',
+    'left',
+    'sidebar',
+    !!state.rail
+  );
 }
 
 function railHtml(catalog) {
@@ -739,6 +745,7 @@ const collectionSub = (id, page) =>
 
 // ─── Card menu and artwork credit ───────────────────────────────────────────
 function closeMenu(main, focus) {
+  menuAt = null;
   const menu = main.querySelector('.lib-menu');
   if (!menu) return;
   const owner = main.querySelector('[data-lib-act="menu"][aria-expanded="true"]');
@@ -771,8 +778,15 @@ function openMenu(main, btn) {
   menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
   menu.style.top =
     (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
-  menu.querySelector('[role="menuitem"]')?.focus();
+  menuAt = { btn, top: r.top, left: r.left };
+  // The menu is fixed and placed on screen: focusing it never needs a scroll.
+  menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
 }
+// Where the open menu's button was when it opened. Fixed to the viewport, the
+// menu would float away from a card that scrolled, so a scroll that moves the
+// button closes it; one that leaves the button in place (images loading above
+// it, another scroller settling) does not take the menu from under the pointer.
+let menuAt = null;
 function menuKeys(main, e) {
   const menu = e.target.closest?.('.lib-menu');
   if (!menu) return false;
@@ -836,7 +850,15 @@ function bind(main) {
     }
   });
   document.addEventListener('click', (e) => !main.contains(e.target) && closeMenu(main));
-  addEventListener('scroll', () => closeMenu(main), { capture: true, passive: true });
+  addEventListener(
+    'scroll',
+    () => {
+      // A gone button measures 0,0: that is a move too.
+      const r = menuAt?.btn.getBoundingClientRect();
+      if (r && Math.abs(r.top - menuAt.top) + Math.abs(r.left - menuAt.left) > 2) closeMenu(main);
+    },
+    { capture: true, passive: true }
+  );
   addEventListener('resize', () => closeMenu(main));
   main.addEventListener('keydown', (e) => {
     if (menuKeys(main, e)) return;

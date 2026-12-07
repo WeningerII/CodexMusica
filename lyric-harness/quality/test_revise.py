@@ -3189,21 +3189,156 @@ def test_scope_reaches_the_collision_loop():
           f"tuple makes implicitly")
 
 
-# The four drafts tests 34-35 discriminate on. Every one is four lines, and
-# only L1/L2 are ever mandated -- L3/L4 are FREE, which is the whole point.
-_RD_HEAD = ["the harbour lights came on across the bay",
-            "we watched them till the colour drained away",
-            "a lantern swung and marked the falling dark"]
-#: DISCRIMINATING. `zzzqx` ends a line the mandate leaves FREE, so
-#: `refusals_for_pairs` -- which is scoped to MANDATED pairs -- never sees it.
-_RD_FREE = _RD_HEAD + ["and somewhere out beyond it sang a zzzqx"]
-#: DISCRIMINATING, the OTHER cause: a line-final COMPOUND whose last piece is
-#: unread. `UNREADABLE_END_WORD_PIECE`, not `UNREADABLE_END_WORD`.
-_RD_PIECE = _RD_HEAD + ["the fog rolled slowly up the hill-zide"]
-#: NON-DISCRIMINATING, and it is the input a reader reaches for FIRST.
-_RD_MANDATED = list(_RD_FREE)
-#: NON-DISCRIMINATING for a second, different reason -- see test 34.
-_RD_NOTOKENS = _RD_HEAD + ["(instrumental)"]
+# The drafts tests 34 and 36 discriminate on, drawn (`_readability_drafts`,
+# `_substituted_draft`). Every one is four lines, and only L1/L2 are ever
+# mandated -- L3/L4 are FREE, which is the whole point.
+
+#: The words of the pairs this file declares a cliché: no drawn end word is
+#: one of them, so a drawn pair never trips the declared list.
+_CLICHE_WORDS = frozenset().union(*DECLARED_CLICHES)
+
+
+def _rd_end(line):
+    """A `_judged_end` line whose end word is in no declared cliché pair."""
+    return _judged_end(line) and CL.words_of(line)[-1] not in _CLICHE_WORDS
+
+
+def _swap_last(line, token):
+    """`line` with its last whitespace-separated token replaced by `token`."""
+    head, _, _ = line.rstrip().rpartition(" ")
+    return f"{head} {token}" if head else token
+
+
+#: How many drawn draft sets `_readability_drafts` and `_substituted_draft`
+#: try before they fail by name.
+DRAFT_TRIES = 12
+
+
+def _flags(res):
+    """-> the sorted (code, lines) of every flag an `inspect()` result files,
+    whole-draft and per line."""
+    return sorted({(f.code, tuple(f.locations)) for f in res["whole"]
+                   if f.severity == "flag"}
+                  | {(f.code, (ln,)) for ln, fs in res["per_line"].items()
+                     for f in fs if f.severity == "flag"})
+
+
+def _stray_flags(whole_of, lines_of):
+    """-> the flags that stand anywhere but on L1/L2: every whole-draft flag
+    of the `inspect()` result `whole_of`, and every flag `lines_of` files on
+    a line other than L1/L2."""
+    return sorted({(f.code, "whole") for f in whole_of["whole"]
+                   if f.severity == "flag"}
+                  | {(f.code, ln) for ln, fs in lines_of["per_line"].items()
+                     if ln not in (1, 2) for f in fs if f.severity == "flag"})
+
+
+@functools.lru_cache(maxsize=1)
+def _readability_drafts():
+    """-> {name: draft}, the drafts tests 34 and 36 read, drawn once.
+
+    The head is three drawn lines: a rhyme pair (`CL.draw_pairs`, the
+    partner's word drawn evenly and spelled differently) and a third line,
+    each ending on a word the engine reads one way and that is in no
+    declared cliché pair (`_rd_end`). `nonword` is a drawn string no
+    dictionary reads (`CL.nonword`). The fourth lines:
+
+    - `good`: a drawn line.
+    - `free`: `good` with its last word replaced by the nonword.
+      DISCRIMINATING: the unreadable end word stands on a line the mandate
+      leaves FREE, so `refusals_for_pairs` -- which is scoped to MANDATED
+      pairs -- never sees it. Under a mandate that declares L3/L4 too it
+      is the NON-DISCRIMINATING input a reader reaches for first.
+    - `piece`: a drawn line whose last word is joined by a hyphen to the
+      nonword. DISCRIMINATING, the OTHER cause: a line-final COMPOUND whose
+      last piece is unread is `UNREADABLE_END_WORD_PIECE`, not
+      `UNREADABLE_END_WORD`.
+    - `notokens`: the good line's last word in parentheses, a line with no
+      word tokens once the parenthetical is stripped. NON-DISCRIMINATING for
+      a second, different reason -- see test 34.
+
+    A set is kept only when, with `good` as L4 and L1/L2 mandated, the
+    draft carries no flag and the grade judges the mandated pair and holds
+    it: every finding test 34 reads must come from L4's end word, and a
+    whole-draft flag (the floor's share of grammar words, which a short
+    drawn draft can cross) would stop the loop before any round. A set
+    that fails is passed over and printed; this is the CONTROL test 34
+    states first."""
+    m12 = SC.mandate([[1, 2]], n_lines=4)
+    for at in range(1, DRAFT_TRIES + 1):
+        tag = "revise/readability" + ("" if at == 1 else f"/{at}")
+        (first, second), = CL.draw_pairs(1, f"{tag}/head", "rhyme",
+                                         where=_rd_end, spread=True,
+                                         unlike_spelling=True)
+        third, good, piece = (CL.lines(1, f"{tag}/{part}", where=_rd_end)[0]
+                              for part in ("third", "free", "piece"))
+        head = [first, second, third]
+        flagged = _flags(R.inspect(head + [good], m12))
+        held = R.grade(head + [good], m12)
+        if flagged:
+            print(f"  readability drafts {at} passed over: the draft with a "
+                  f"readable L4 carries the flag(s) {flagged}")
+            continue
+        if (held["pairs_judged"], len(held["violations"])) != (1, 0):
+            print(f"  readability drafts {at} passed over: the grade does "
+                  "not judge and hold the mandated L1/L2")
+            continue
+        nonword = CL.nonword(tag)
+        last = CL.words_of(good)[-1]
+        return {"head": head, "nonword": nonword, "good": head + [good],
+                "free": head + [_swap_last(good, nonword)],
+                "piece": head + [_swap_last(
+                    piece, f"{CL.words_of(piece)[-1]}-{nonword}")],
+                "notokens": head + [f"({last})"]}
+    raise RuntimeError(f"readability drafts: none of {DRAFT_TRIES} drawn "
+                       f"sets carries no flag with its mandated pair held "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
+
+
+@functools.lru_cache(maxsize=1)
+def _substituted_draft():
+    """-> (draft, readable, nonword, substitute): four drawn lines for test
+    36, L4 a drawn line with the drawn nonword (`CL.nonword`) after its last
+    word, so the last word that READS is that line's own last word,
+    `substitute`; and `readable`, the same draft with that drawn line as L4.
+    The nonword reads in no dictionary, so the substitute is a plausible
+    word and nothing about the output looks wrong.
+
+    The loop test 36 runs under `m12` (L1/L2 mandated) has one thing to
+    act on, the mandated pair: the round it takes is the repair of a
+    VIOLATION. A draft is kept only when the grade names a violation on
+    L1/L2, and no flag stands anywhere else: none whole-draft on the draft
+    itself (a whole-draft flag stops the loop before any round, whatever
+    the lines say, and the floor's thresholds read the draft's own token
+    count) and none on L3 or L4 with the readable L4 (each would start a
+    round of its own). The line flags are read with the readable L4
+    because what the nonword makes the engine file on L4 is what test 36
+    checks, so it may not choose the draft. A draft that fails either is
+    passed over and printed; these are the two CONTROLs test 36 states,
+    read off the drawn words, never off the loop's rounds or stop
+    reason."""
+    m12 = SC.mandate([[1, 2]], n_lines=4)
+    for at in range(1, DRAFT_TRIES + 1):
+        first, second, third, last = CL.lines(
+            4, f"revise/substituted/{at}", where=_rd_end)
+        nonword = CL.nonword(f"revise/substituted/{at}")
+        readable = [first, second, third, last]
+        draft = readable[:3] + [f"{last.rstrip()} {nonword}"]
+        held = not any(tuple(v["lines"]) == (1, 2)
+                       for v in R.grade(draft, m12)["violations"])
+        stray = _stray_flags(R.inspect(draft, m12), R.inspect(readable, m12))
+        if held:
+            print(f"  substituted draft {at} passed over: the grade holds "
+                  "its L1/L2, so there is no violation to repair")
+        elif stray:
+            print(f"  substituted draft {at} passed over: it carries the "
+                  f"flag(s) {stray} beside L1/L2's")
+        else:
+            return draft, readable, nonword, CL.words_of(last)[-1]
+    raise RuntimeError(f"substituted draft: none of {DRAFT_TRIES} drawn "
+                       f"drafts has a violation on L1/L2 and no flag but "
+                       f"L1/L2's "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 
 def test_the_readability_report_joins_the_revision_loop():
@@ -3211,9 +3346,19 @@ def test_the_readability_report_joins_the_revision_loop():
           "the records `_matrix` already computes on every run stop being "
           "thrown away (CLAUDE.md known gap 8)")
     m12 = SC.mandate([[1, 2]], n_lines=4)
+    rd = _readability_drafts()
+    flagged = _flags(R.inspect(rd["good"], m12))
+    held = R.grade(rd["good"], m12)
+    check("CONTROL: with a readable L4 the draft carries no flag and its one "
+          "mandated pair is judged and holds, so every finding below comes "
+          "from L4's end word",
+          not flagged and (held["pairs_judged"], len(held["violations"]))
+          == (1, 0),
+          f"flags {flagged}; {held['pairs_judged']} judged, "
+          f"{len(held['violations'])} violated")
 
     # -- THE DISCRIMINATING INPUT ------------------------------------------
-    res = R.inspect(_RD_FREE, m12)
+    res = R.inspect(rd["free"], m12)
     got = _find(res, "UNREADABLE_END_WORD")
     check("an unreadable end word on a line the mandate leaves FREE is "
           "reported at all — before this join it produced NOTHING, while "
@@ -3225,7 +3370,7 @@ def test_the_readability_report_joins_the_revision_loop():
           4 in res["per_line"]
           and any(f.code == "UNREADABLE_END_WORD" for f in res["per_line"][4]))
     check("the evidence names the WORD, not just the line",
-          bool(got) and "zzzqx" in got[0].evidence,
+          bool(got) and rd["nonword"] in got[0].evidence,
           got[0].evidence[:80] if got else "")
 
     # -- THE SEVERITY DECISION ---------------------------------------------
@@ -3234,12 +3379,12 @@ def test_the_readability_report_joins_the_revision_loop():
           "acceptance on `new_flags` alone",
           bool(got) and got[0].severity == "note",
           f"severity {got[0].severity!r}" if got else "")
-    src = {f.code: f.severity for f in RD.report(R.lex, _RD_FREE)["findings"]}
+    src = {f.code: f.severity for f in RD.report(R.lex, rd["free"])["findings"]}
     check("...and the asymmetry is REAL rather than assumed — the source "
           "module really does say flag for this code",
           src.get("UNREADABLE_END_WORD") == "flag", f"readability.py: {src}")
-    unread = _find(R.inspect(_RD_MANDATED, SC.mandate([[1, 2], [3, 4]],
-                                                      n_lines=4)),
+    unread = _find(R.inspect(rd["free"], SC.mandate([[1, 2], [3, 4]],
+                                                    n_lines=4)),
                    "SCHEME_UNREADABLE")
     check("INTERNAL CONSISTENCY is what forces the note: `SCHEME_UNREADABLE` "
           "— the SAME refusal on a pair the mandate DECLARED — is a note, so "
@@ -3252,7 +3397,7 @@ def test_the_readability_report_joins_the_revision_loop():
           and "fallback" in got[0].evidence)
 
     # -- THE SECOND CAUSE, WHICH IS A SEPARATE CODE ------------------------
-    piece = _find(R.inspect(_RD_PIECE, m12), "UNREADABLE_END_WORD_PIECE")
+    piece = _find(R.inspect(rd["piece"], m12), "UNREADABLE_END_WORD_PIECE")
     check("the `piece` cause arrives under its OWN code — the two partition "
           "and must not be summed (doctrine 44's separation)",
           len(piece) == 1 and piece[0].locations == [4]
@@ -3266,7 +3411,7 @@ def test_the_readability_report_joins_the_revision_loop():
     # carries a readability finding" is GREEN against the pre-fix code here --
     # and note that `"UNREAD" in "SCHEME_UNREADABLE"` is True, so even a
     # substring filter is fooled. Only naming the CODE discriminates.
-    res_m = R.inspect(_RD_MANDATED, SC.mandate([[1, 2], [3, 4]], n_lines=4))
+    res_m = R.inspect(rd["free"], SC.mandate([[1, 2], [3, 4]], n_lines=4))
     loose = [f.code for f in res_m["per_line"].get(4, []) if "UNREAD" in f.code]
     check("NON-DISCRIMINATING (a): on a MANDATED line a loose 'L4 carries a "
           "readability finding' assertion is GREEN with or without this "
@@ -3275,33 +3420,36 @@ def test_the_readability_report_joins_the_revision_loop():
           "SCHEME_UNREADABLE" in loose,
           f"L4 carries {sorted(loose)}; the pre-fix code supplies the first "
           f"on its own, so only naming the CODE discriminates")
-    # (b) THE BOUNDARY THAT RETURNS EARLY. `(instrumental)` looks like the
-    # perfect unreadable line -- its record says `readable: False` and its
-    # reason says the harness could not anchor it -- but `readability.
-    # countable` is False for it (no word tokens), so `report()` emits nothing
-    # and the loop is silent BOTH before and after this change.
-    rec = readability_records(R.lex, _RD_NOTOKENS)[3]
-    res_n = R.inspect(_RD_NOTOKENS, m12)
+    # (b) THE BOUNDARY THAT RETURNS EARLY. A line that is one word in
+    # parentheses looks like the perfect unreadable line -- its record says
+    # `readable: False` and its reason says the harness could not anchor it
+    # -- but the parenthetical is stripped, so `readability.countable` is
+    # False for it (no word tokens), `report()` emits nothing and the loop
+    # is silent BOTH before and after this change. The word is the good
+    # line's own end word, which reads: what empties the line is the
+    # stripping, not the word.
+    rec = readability_records(R.lex, rd["notokens"])[3]
+    res_n = R.inspect(rd["notokens"], m12)
     check("NON-DISCRIMINATING (b): a line with NO word tokens records "
           "`readable=False` and still yields no finding — `countable()` "
           "drops it before the changed line runs, so this fixture is green "
           "either side of the fix",
           rec["readable"] is False and rec["final_token"] is None
-          and not RD.countable(_RD_NOTOKENS[3])
+          and not RD.countable(rd["notokens"][3])
           and not [f for f in res_n["per_line"].get(4, [])
                    if "UNREADABLE_END" in f.code],
           f"reason: {rec['reason']}")
 
     # -- THE STOP CONDITIONS ARE UNMOVED -----------------------------------
     from quality.loop import revise_loop
-    lr = revise_loop(R, _RD_FREE, m12)
+    lr = revise_loop(R, rd["free"], m12)
     check("`revise_loop` still returns SUCCESS on this draft: a per-line "
           "NOTE is briefed and disclosed and starts no round, so none of the "
           "three stop conditions moved",
           lr.stop_reason == "success" and not lr.unresolved,
           f"{lr.stop_reason}, {len(lr.rounds)} round(s), "
           f"unresolved {[b.line_no for b in lr.unresolved]}")
-    b4 = next((b for b in R.brief(_RD_FREE, m12) if b.line_no == 4), None)
+    b4 = next((b for b in R.brief(rd["free"], m12) if b.line_no == 4), None)
     check("...and L4 IS briefed, with no candidate field: the code is not in "
           "RHYME_FINDINGS, so the writer is handed the fact and not a list "
           "of rhyme words the finding has no use for",
@@ -3312,14 +3460,14 @@ def test_the_readability_report_joins_the_revision_loop():
     # `verify()` diffs the WHOLE finding set and gates on `new_flags`, so a
     # new CODE moves two things. Both are measured here rather than argued,
     # and both move the right way.
-    good = _RD_HEAD + ["and somewhere out beyond it sang a lark"]
-    fix = R.verify(_RD_FREE, good, m12, targeted=[4])
+    good = rd["good"]
+    fix = R.verify(rd["free"], good, m12, targeted=[4])
     check("a revision that makes an unreadable line READABLE is now ACCEPTED "
           "— pre-fix `fixed` was empty here and the loop rejected it as "
           "'nothing was fixed', calling a real repair a no-op",
           fix["accepted"] and (4, "UNREADABLE_END_WORD") in fix["fixed"],
           f"fixed {fix['fixed']}, accepted {fix['accepted']}")
-    brk = R.verify(good, _RD_FREE, m12, targeted=[4])
+    brk = R.verify(good, rd["free"], m12, targeted=[4])
     check("...and the reverse is DISCLOSED and still cannot reject: a "
           "revision that makes a line unreadable lands in `new_notes`, never "
           "`new_flags`, so doctrine 7 holds — pre-fix it landed nowhere and "
@@ -3334,7 +3482,7 @@ def test_the_readability_report_joins_the_revision_loop():
     # `final_unreadable`, which is `not line_anchors(...)`; `promote` is the
     # one coordinate that differs between the two calls, and it is a bool.
     flips = 0
-    for text in _RD_FREE + _RD_PIECE + drawn_mandate()[0]:
+    for text in rd["free"] + rd["piece"] + drawn_mandate()[0]:
         a_t, _, _ = line_anchors(R.lex, text, promote=True)
         a_f, _, _ = line_anchors(R.lex, text, promote=False)
         flips += (not a_t) != (not a_f)
@@ -3342,7 +3490,7 @@ def test_the_readability_report_joins_the_revision_loop():
           "not — cannot flip `final_unreadable`, so recomputing the records "
           "is not a second opinion (doctrine 1)",
           flips == 0,
-          f"0 flips over {len(_RD_FREE + _RD_PIECE + drawn_mandate()[0])} "
+          f"0 flips over {len(rd['free'] + rd['piece'] + drawn_mandate()[0])} "
           f"lines, at BOTH values of the boolean")
 
 
@@ -3991,29 +4139,34 @@ def test_substituted_end_word_reaches_the_loop():
     print("\n36. `readability.substitution_report` REACHES `inspect()` — the "
           "sharper half of known gap 8, which the gap-8 wiring did not take")
     m12 = SC.mandate([[1, 2]], n_lines=4)
-    # DISCRIMINATING, and constructed so the substitute is the trap the
-    # function's own docstring names: `sheer` is a plausible English word AND
-    # it rhymes with L2's `pier`, so a path that took the last word it could
-    # READ would report L4 as answering its group cleanly. `zong` is Barnes's
-    # Dorset spelling and CMUdict has no entry for it.
-    # L1 ENDS ON `dock` SINCE 2026-10-30 (M-322), ~~`bay`~~: pier's
-    # non-rhotic reading (P IA1) leaves an empty coda, and two empty codas
-    # agree (E-5 keeps empty/empty agreement), so bay~pier holds as
-    # consonance under that one whole reading and the repair round below had
-    # nothing to repair. dock keeps its K in every reading, so L1/L2 share
-    # no sound again and the loop still has a genuine violation to act on.
-    draft = ["the harbour lights came on across the dock",
-             "a bell rang somewhere out beyond the pier",
-             "we counted every boat that slipped away",
-             "and one more went out sailing to the sheer zong"]
+    # DISCRIMINATING: L4 is a drawn line with a drawn nonword after its last
+    # word (`_substituted_draft`), so the last word that READS is a
+    # plausible English word -- the trap the function's own docstring
+    # names: nothing about the substituted output looks wrong. L4 is FREE
+    # under `m12`. The typed draft this replaced (until 2026-12-07) chose
+    # its substitute to rhyme with L2's end word; no check read that rhyme,
+    # since L4 answers no group here.
+    draft, readable, nonword, substitute = _substituted_draft()
+    held = R.grade(draft, m12)
+    check("CONTROL: the grade names a violation on the mandated L1/L2, the "
+          "one thing the repair round below acts on",
+          any(tuple(v["lines"]) == (1, 2) for v in held["violations"]),
+          f"{held['pairs_judged']} judged, {len(held['violations'])} "
+          f"violated")
     res = R.inspect(draft, m12)
+    stray = _stray_flags(res, R.inspect(readable, m12))
+    check("CONTROL: no flag stands but L1/L2's — none whole-draft, which "
+          "would stop the loop below before any round, and, with the drawn "
+          "line readable as L4, none on L3 or L4, which would start a round "
+          "of its own",
+          not stray, str(stray))
     got = _find(res, "SUBSTITUTED_END_WORD")
     check("the loop is told WHICH WORD would have been substituted — before "
           "the wiring `substitution_report`'s only callers were "
           "`readability.main()`, which prints a COUNT and never a word, and "
           "one test",
           len(got) == 1 and got[0].locations == [4]
-          and "'zong'->'sheer'" in got[0].message,
+          and f"{nonword!r}->{substitute!r}" in got[0].message.lower(),
           got[0].message if got else "not emitted")
     check("...and it is filed on the LINE it is about, so a writer reading "
           "L4's brief sees it",
@@ -4032,25 +4185,27 @@ def test_substituted_end_word_reaches_the_loop():
     # HOW MUCH THIS ACTUALLY BUYS, AND IT IS NARROWER THAN A NEW CODE LOOKS.
     # 8,840 of 8,842 English-corpus substitution lines are ALREADY
     # UNREADABLE_END_WORD, so on nearly all of them the LINE was never silent
-    # and only the WORD was. The residue is 2, and this is one of them: a
-    # final token that READS (`mm` -> ['M']) and syllabifies to nothing, so
-    # `line_anchors` returns an anchor built on the PREVIOUS word,
-    # `final_unreadable` is False, and every other code in either module
-    # stays silent. Doctrine 79 in the other direction: do not let one code
-    # take credit for a population another code already covers.
-    byron = _RD_HEAD[:2] + [
-        "And the foam of his gasping lay white on the turf,[mm]"]
+    # and only the WORD was. The residue is 2, and the cited line below is
+    # one of them: its final token READS as one consonant and syllabifies to
+    # nothing, so `line_anchors` returns an anchor built on the PREVIOUS
+    # word, `final_unreadable` is False, and every other code in either
+    # module stays silent. Doctrine 79 in the other direction: do not let
+    # one code take credit for a population another code already covers.
+    # The line is cited, not typed (the owner's ruling of 1 Dec 2026); the
+    # two lines before it are the drawn head of test 34's drafts.
+    byron = _readability_drafts()["head"][:2] + [
+        CL.cite("song/eng_british_lord_byron.txt", 1205, "91287eac8f")]
     solo = R.inspect(byron, SC.mandate([[1, 2]], n_lines=3))
     codes = {f.code for f in solo["per_line"].get(3, [])}
     # RESTATED 2026-08-18, when the calibrated bands joined `inspect()`:
-    # `mm` reads to ['M'] and yields no syllable, which makes this line's
-    # count a LOWER BOUND — and the band layer now SAYS so with a
-    # `BAND_UNJUDGED` note (its own doctrine-79 disclosure, from
-    # `_band_findings`). The claim this check makes is unchanged:
-    # SUBSTITUTED_END_WORD is still the only READABILITY finding here;
-    # BAND_UNJUDGED is a different layer speaking about the same token for
-    # its own reason, and pinning it in the set is what keeps a THIRD
-    # arrival on this line from passing silently.
+    # the final token yields no syllable, which makes this line's count a
+    # LOWER BOUND — and the band layer then SAID so with a `BAND_UNJUDGED`
+    # note (its own doctrine-79 disclosure, from `_band_findings`). The
+    # claim this check makes is unchanged: SUBSTITUTED_END_WORD is still
+    # the only READABILITY finding here; BAND_UNJUDGED was a different
+    # layer speaking about the same token for its own reason, and pinning
+    # the set is what keeps a THIRD arrival on this line from passing
+    # silently.
     # 2026-10-01: the prominence band is DELETED (owner ruling, CLAUDE.md
     # standing rule 5), so its BAND_UNJUDGED note no longer arrives here.
     # superseded: codes == {SUBSTITUTED_END_WORD, BAND_UNJUDGED,
@@ -4061,23 +4216,18 @@ def test_substituted_end_word_reaches_the_loop():
           sorted(codes))
 
     from quality.loop import revise_loop
-    # 2026-10-01, CLAUDE.md standing rule 5: on `m12` the draft no longer
-    # holds a text-dependent unknown. Its two were L1/L2's bay~pier
-    # (SCHEME_UNREADABLE: "unresolved in schema(s)" internal rhyme, head
-    # rhyme and four more, while the lines' readings disagreed -- `beyond`
-    # has three; judged now under one reading) and L3's BAND_UNJUDGED (the
-    # prominence band is deleted). L4,
-    # the only unreadable line, is FREE under `m12`, so nothing the mandate
-    # asks is unanswered and the run certifies. MEASURED: success, 0 rounds,
-    # 1 mandated = 1 judged + 0 refused. superseded: no_progress after 1
-    # round with L1/L2/L3 unjudged and coverage uncertified.
-    # 2026-10-02 (MISSING.md M-317, owner ruling: a group is judged at the
-    # words it binds): bay~pier (dock~pier since 2026-10-30, above) shares
-    # no sound, and it held only through
-    # other words of the two lines. It is a violation now, so the stub
-    # repairs L2's `pier` in one round before the run certifies (the word it
-    # proposed was `yea` against `bay`; against `dock` it is another).
-    # superseded: success in 0 rounds.
+    # On `m12` the draft holds no text-dependent unknown: L4, the only
+    # unreadable line, is FREE, so nothing the mandate asks is unanswered.
+    # The one thing to act on is the violation the first CONTROL names, so
+    # the oracle proposer repairs L1/L2 in one round and the run certifies:
+    # success, 1 round, 1 mandated = 1 judged + 0 refused. MEASURED on the
+    # drawn drafts: where the grade HOLDS L1/L2 instead (a pair can hold as
+    # consonance through other words of its lines, MISSING.md M-317) the
+    # run is success in 0 rounds, which is why the pair is chosen by that
+    # CONTROL and not by the round count. History: 2026-10-01 (standing
+    # rule 5) the run stopped success in 0 rounds; 2026-10-02 (M-317) its
+    # typed pair became a violation and it took 1; superseded before that:
+    # no_progress after 1 round with L1/L2/L3 unjudged.
     lr = revise_loop(R, draft, m12, propose=_oracle_propose(R))
     check("on the free-L4 mandate nothing the mandate asks is unknown any "
           "more, so the run stops SUCCESS and certifies",
@@ -4087,12 +4237,11 @@ def test_substituted_end_word_reaches_the_loop():
                lr.coverage["pairs_refused"]) == (1, 1, 0),
           f"{lr.stop_reason}, {len(lr.rounds)} round(s)")
     # The subject, rebuilt so it still has a genuine unknown to act on: L3
-    # and L4 mandated together, so L4's unreadable `zong` -- a word no
-    # dictionary reads, still a refusal under rule 5 -- holds the pair
-    # unjudged. MEASURED: no_progress after 1 round, L4 unresolved and
-    # unjudged with notes only, rhyme:3:4 refused, coverage uncertified.
-    # 2026-10-02 (M-317): the bay~pier repair above costs this run its
-    # first round too, so it stops after 2. superseded: 1 round.
+    # and L4 mandated together, so L4's nonword -- a word no dictionary
+    # reads, still a refusal under rule 5 -- holds the pair unjudged.
+    # MEASURED: no_progress after 2 rounds (the L1/L2 repair above, then
+    # L4's), L4 unresolved and unjudged with notes only, rhyme:3:4 refused,
+    # coverage uncertified. superseded (before M-317): 1 round.
     m34 = SC.mandate([[1, 2], [3, 4]], n_lines=4)
     lr34 = revise_loop(R, draft, m34, propose=_oracle_propose(R))
     check("text-dependent unknowns receive a repair pass without turning "
@@ -4107,19 +4256,17 @@ def test_substituted_end_word_reaches_the_loop():
           f"{[b.line_no for b in lr34.unresolved]}")
 
     # -- NON-DISCRIMINATING, and it is the input a reader reaches for first -
+    rd = _readability_drafts()
     check("NON-DISCRIMINATING: a fully readable draft emits nothing, so the "
           "code cannot pass for the wrong reason",
-          not _find(R.inspect(_RD_HEAD + ["and somewhere out beyond it sang "
-                                          "a lark"], m12),
-                    "SUBSTITUTED_END_WORD"))
+          not _find(R.inspect(rd["good"], m12), "SUBSTITUTED_END_WORD"))
     check("NON-DISCRIMINATING, second cause: the PIECE half of the same "
-          "defect is NOT a substitution — `hill-zide` keeps its own token in "
-          "the syllable map, so 174 of the 9,252 unreadable-final lines are "
-          "correctly silent here",
-          not _find(R.inspect(_RD_PIECE, m12), "SUBSTITUTED_END_WORD")
-          and bool(_find(R.inspect(_RD_PIECE, m12),
+          "defect is NOT a substitution — a compound whose last piece is "
+          "unread keeps its own token in the syllable map, so 174 of the "
+          "9,252 unreadable-final lines are correctly silent here",
+          not _find(R.inspect(rd["piece"], m12), "SUBSTITUTED_END_WORD")
+          and bool(_find(R.inspect(rd["piece"], m12),
                          "UNREADABLE_END_WORD_PIECE")))
-
 
 def test_uncovered_bars_reaches_the_loop_not_only_fit():
     print("\n37. `UNCOVERED_BARS` reaches `Reviser._meter_findings` — a "
