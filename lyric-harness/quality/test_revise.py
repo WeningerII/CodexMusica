@@ -378,6 +378,25 @@ def _judged_end(line):
     readings disagree on what a relation compares leaves the pair undecided,
     and the grade refuses it rather than judging it."""
     return _FILLER(line) and _read_one_way(CL.words_of(line)[-1])
+
+
+def _metered(syllables):
+    """-> a draw filter: a line of exactly `syllables` syllables, every word
+    read one way by the dictionary (`DB._where`), that the meter reader also
+    counts at `syllables` with no word refused and none read more than one
+    way. The meter reader holds readings the dictionary file does not, so
+    the dictionary alone cannot promise what a bar is asked to hold."""
+    by_dictionary = DB._where(syllables)
+
+    def keep(line):
+        if not by_dictionary(line):
+            return False
+        units = FT.read_line(_bare(line))
+        return (not units.disputed and not units.refused
+                and units.syllables == syllables)
+    return keep
+
+
 #: Consonants of one manner of articulation (ARPAbet). Two end words on one
 #: stressed vowel whose final codas are single consonants of one class, but
 #: not the same consonant, are a near rhyme by the dictionary alone.
@@ -2193,11 +2212,6 @@ def test_meter_folds_into_the_same_finding_set():
     lines, song_bp = drawn_mandate()
     m = R.mandate_from_graph(lines)
 
-    check("with no blueprint, nothing changes",
-          R.inspect(lines, m) == R.inspect(lines, m),
-          "meter is opt-in: omitting `blueprint=` leaves brief/inspect/"
-          "verify exactly as they were before this test existed")
-
     found_no_sub = R.inspect(lines, m, blueprint=song_bp)
     whole_codes = {w.code for w in found_no_sub["whole"]}
     check("a blueprint with NO declared subdivision reports ONCE, not "
@@ -2214,6 +2228,34 @@ def test_meter_folds_into_the_same_finding_set():
                          source="test_revise.py test 25, a declared choice "
                                 "for this fixture only")
     found = R.inspect(lines, m, blueprint=song_bp, subdivision=sub)
+
+    # METER IS OPT-IN. With no blueprint, `inspect` never calls the meter
+    # layer. The codes that layer files on this draft are read from
+    # `_meter_findings` itself, and the CONTROL holds that set non-empty, so
+    # the first check below compares against codes that exist.
+    m_per, m_whole = R._meter_findings(lines, song_bp, sub)
+    meter_codes = ({f.code for fs in m_per.values() for f in fs}
+                   | {w.code for w in m_whole})
+
+    def _filed(res):
+        return ({(ln, f.code, f.severity)
+                 for ln, fs in res["per_line"].items() for f in fs},
+                {(w.code, w.severity) for w in res["whole"]})
+
+    plain_per, plain_whole = _filed(R.inspect(lines, m))
+    bp_per, bp_whole = _filed(found)
+    check("CONTROL: the meter layer files findings on this draft",
+          bool(meter_codes), sorted(meter_codes))
+    check("with no blueprint, inspect files none of the meter layer's codes",
+          not ({c for _ln, c, _s in plain_per} | {c for c, _s in plain_whole})
+          & meter_codes,
+          sorted(meter_codes))
+    check("...and the blueprint takes no finding away: every finding filed "
+          "with no blueprint is filed with one, on the same line at the same "
+          "severity",
+          plain_per <= bp_per and plain_whole <= bp_whole,
+          (sorted(plain_per - bp_per), sorted(plain_whole - bp_whole)))
+
     unsat = sorted(ln for ln, fs in found["per_line"].items()
                    for f in fs if f.code == "SLOTS_EXCEEDED")
     fitted = FT.fit_song(song_bp, subdivision=sub)
@@ -2242,13 +2284,23 @@ def test_meter_folds_into_the_same_finding_set():
     # it -- this is the whole of what "wire meter into the loop" means.
     # (A full-song variant pinned the work-admission limit here until the
     # owner deleted it 2026-09-28; the two-line blueprint below is the check.)
-    small = ["My kettle whistles by the stove", "Your fingers brush my heavy coat"]
+    # Two drawn lines of exactly eight syllables, read so by the dictionary
+    # and by the meter reader (`_metered(8)`), so each fills its bar at two
+    # slots a pulse and no more. The edit splices four drawn words of two
+    # syllables or more, each read one way, before L1's last word: more than
+    # the bar holds.
+    small = [_bare(l) for l in CL.lines(2, "revise/meter/small",
+                                        where=_metered(8))]
     bp = {"sections": [{"name": "V1", "bars": 2, "start_bar": 1,
                          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": text, "bar": i + 1, "beat": 1, "duration": 4,
                      "section": "V1"} for i, text in enumerate(small)]}
+    extra = [d["word"] for d in CL.draw_words(
+        4, "revise/meter/overflow",
+        where=lambda w: DB.one_reading(w) and CL.syllables(w) >= 2)]
+    first = small[0].split()
     after = list(small)
-    after[0] = "My kettle whistles by the elephant elephant elephant elephant stove"
+    after[0] = " ".join(first[:-1] + extra + first[-1:])
     res = R.verify(small, after, SC.mandate("AA", default_relation="ASSONANCE"),
                    targeted={1}, blueprint=bp, subdivision=sub)
     check("an admitted edit that overflows a bar is rejected by the shared finding diff",
@@ -3256,9 +3308,24 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # reported nothing about it while `fit` printed it on the same file.
     # The overlap is read off the places alone (`fit.overlap_findings`
     # intersects bar, beat and duration), so the four lines are drawn: no
-    # check reads their words.
-    texts = [_bare(l) for l in CL.lines(4, "revise/overlap/lines",
-                                         where=_FILLER)]
+    # check reads their words. L1 is the first line of its draw that the
+    # meter reader reads more than one way (`fit.read_line(...).disputed`: a
+    # word in it has readings that disagree on what the bar must hold), so
+    # it is judged on a chosen reading and the evidence check below covers
+    # that reading at every seed. Each line passed over for it is printed,
+    # and the CONTROL below states the premise.
+    chosen = None
+    for k, cand in enumerate(CL.lines(40, "revise/overlap/chosen",
+                                      where=_FILLER), 1):
+        if FT.read_line(_bare(cand)).disputed:
+            chosen = _bare(cand)
+            break
+        print(f"    passed over draw {k} of revise/overlap/chosen: the meter "
+              f"reader reads each of its words one way")
+    rest = [t for t in (_bare(l) for l in CL.lines(4, "revise/overlap/lines",
+                                                    where=_FILLER))
+            if t != chosen][:3]
+    texts = [chosen or rest[0]] + rest
     places = [(1, 1, 16), (1, 2, 8), (3, 1, 4), (4, 1, 4)]
     bp = {"bpm": 120, "meter": "4/4",
           "sections": [{"name": "verse1", "bars": 4, "start_bar": 1,
@@ -3303,8 +3370,15 @@ def test_overlapping_spans_reaches_the_loop_not_only_fit():
     # judged on (THE ANY-READING RULE, "READ AS" in `revise.py`). The fit
     # surface records that same reading on its own line, so the expected
     # evidence is the fit surface's with those two clauses, built from the
-    # fit surface's own line. A drawn line often holds such a word.
+    # fit surface's own line. L1 holds such a word by construction.
     song = FT.fit_song(bp, subdivision=sub)
+    check("CONTROL: L1 is judged on a chosen reading and carries an overlap "
+          "finding, so the comparison below covers the reading `inspect` "
+          "adds to its evidence",
+          bool(song.lines[0].units.reading)
+          and any(f.code == "OVERLAPPING_SPANS" for f in song.lines[0].findings),
+          f"{sum(1 for l in song.lines if l.units.reading)} line(s) judged on "
+          f"a chosen reading")
 
     def _as_inspect(line, f):
         ev = f.evidence
@@ -5517,21 +5591,31 @@ def test_the_per_call_menu_is_screened_by_the_grader():
           "place carries no per-call menu, so no menu can cost a pair its "
           "measurement")
     from quality import propose as _PRp
-    draft = ["Small paws drum a new tune", "You flop down, ears askew",
-             "Your nose finds my one shoe", "You learn my one small rule",
-             "Sun lays gold on you, too", "Sleep hums low; the day's through",
-             "Tug that rope, then let loose", "Dawn drums a bright cool noon",
-             "Grin wide, my small wild youth", "You drag one muddy boot",
-             "Mud dries to soft brown dune", "Your appetite keeps its groove",
-             "Bright eyes, a held-still hush", "Night folds down round your knees",
-             "Mine, my kind grown bright friend", "My good dog, my whole heart",
-             "My good dog, my whole heart", "Years roll on; you hold the road",
-             "Ears still sway; you steer me home", "Grown grey, gold dog, best kin"]
+    # Twenty drawn lines of five words or more, so every slot the group
+    # below binds has its token. No check reads their words.
+    draft = [_bare(l) for l in CL.lines(
+        20, "revise/per-call/draft",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 5)]
     m = SC.mandate([["3.head", "7.T2", "8", "9.T3", "12.T2", "13.T5",
                      "14.T1", "15.T5"]], n_lines=20)
-    b = {x.line_no: x for x in R.brief(draft, m, target_lines={14})}.get(14)
-    check("L14's brief carries no joint search result, no per-call menu and "
-          "no screened-word disclosure",
+    # Seven members bind a place other than the line end. The grade charges
+    # the group's failure to the members it judges against, so which of them
+    # carries a finding is a property of the draw: the brief read below is
+    # the first of the seven the grade files on, asked for by target. The
+    # CONTROL states that one exists.
+    filed = R.inspect(draft, m)["per_line"]
+    ln = next((x for x in (3, 7, 9, 12, 13, 14, 15) if filed.get(x)), None)
+    print(f"    the brief read below is L{ln}'s" if ln else
+          "    the grade files on no member at a place other than the end")
+    b = (None if ln is None else
+         {x.line_no: x for x in R.brief(draft, m, target_lines={ln})}.get(ln))
+    check("CONTROL: a member at a place other than the line end is briefed, "
+          "so the checks below read a brief",
+          b is not None,
+          "the grade filed on none of the seven" if ln is None else
+          "the grade filed on the member and its targeted brief is missing")
+    check("the member's brief carries no joint search result, no per-call "
+          "menu and no screened-word disclosure",
           b is not None and not b.joint_conflict and not b.partial_by_call
           and not b.grader_refused and not b.schema_refused,
           None if b is None else (b.joint_conflict, len(b.partial_by_call or ()),
@@ -5755,14 +5839,15 @@ def test_a_denominator_changes_no_verdict_but_meter_locked():
     # (4, 4), so METER_LOCKED fires on 4/4 and not on the same bars as 4/8 or
     # 2/2. That reading is a grader input and is left as it is here; whether
     # it should test pulses and grouping instead is the owner's call (#519).
-    lines = ["My kettle whistles by the stove",
-             "Your fingers brush my heavy coat",
-             "The window holds a sleeping town",
-             "And every lamp is turning down",
-             "I count the cars that never stop",
-             "Their headlights pooling on the top",
-             "Of hills I walked when I was small",
-             "And now I hardly see at all"]
+    # Eight drawn lines of nine syllables, read so by the dictionary and by
+    # the meter reader (`_metered(9)`). Nine is more than a bar holds at two
+    # slots a pulse in 3/4 (6) and in 4/4 (8), so every line carries
+    # `SLOTS_EXCEEDED` at both, which the CONTROL states. The sets compared
+    # also hold the assonance verdicts the mandate asks for; no unit can move
+    # those, and without the CONTROL they alone would keep the per-line sets
+    # non-empty.
+    lines = [_bare(l) for l in CL.lines(8, "revise/denominator/lines",
+                                        where=_metered(9))]
     sub = FT.Subdivision(slots_per_pulse=2,
                          source="test_revise.py denominator test, a declared choice "
                                 "for this fixture only")
@@ -5783,11 +5868,19 @@ def test_a_denominator_changes_no_verdict_but_meter_locked():
         return per, whole
 
     three = {u: graded(3, [3], u) for u in (4, 8, 16)}
+    four = {u: graded(4, [2, 2], u) for u in (4, 8, 2)}
+
+    def _over(per):
+        return {ln for ln, c, _s in per if c == "SLOTS_EXCEEDED"}
+
+    check("CONTROL: at 3/4 and at 4/4 every line carries SLOTS_EXCEEDED, so "
+          "the sets compared below hold meter findings",
+          _over(three[4][0]) == _over(four[4][0]) == set(range(1, 9)),
+          {"3/4": sorted(_over(three[4][0])), "4/4": sorted(_over(four[4][0]))})
     check("3/4, 3/8 and 3/16 over the same bars grade IDENTICALLY — every "
           "per-line and whole-draft finding, code and severity",
           three[4] == three[8] == three[16] and three[4][0],
           sorted({c for _ln, c, _s in three[4][0]}))
-    four = {u: graded(4, [2, 2], u) for u in (4, 8, 2)}
     check("4/4, 4/8 and 4/2 grade identically line by line",
           four[4][0] == four[8][0] == four[2][0] and four[4][0])
     _d8 = sorted(set(four[4][1]) ^ set(four[8][1]))

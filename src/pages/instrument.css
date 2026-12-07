@@ -40,7 +40,14 @@
   padding: 12px 20px;
   border-bottom: 1px solid var(--cm-border-subtle);
 }
+/* The page names itself only to a screen reader (the Instrument tab says
+   where this is): the search leads, and the list's own heading counts. */
 .ip-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   margin: 0;
   display: flex;
   align-items: baseline;
@@ -1095,12 +1102,20 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
     gap: 8px 12px;
     padding: 10px 12px;
   }
+  /* One row: the search, then where an added instrument goes. */
+  .ip-head {
+    flex-wrap: nowrap;
+  }
   .ip-search {
-    order: 3;
-    flex: 1 0 100%;
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .ip-head .ip-field {
-    margin-left: auto;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .ip-head .ip-field .cm-select {
+    max-width: 140px;
   }
   .ip-inspector {
     position: absolute;
@@ -1117,7 +1132,12 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   }
   .ip-controls {
     margin-left: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .ip-controls .cm-select {
+    min-width: 0;
+    max-width: 132px;
   }
   .ip-insp-scroll {
     padding: 8px 12px 12px;
@@ -1227,5 +1247,13 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   .ip-cats,
   .ip-list {
     overflow: visible;
+  }
+}
+@media (max-width: 340px) {
+  .ip-controls {
+    gap: 6px;
+  }
+  .ip-controls .cm-select {
+    max-width: 100px;
   }
 }
