@@ -45,10 +45,11 @@ FOUND WHILE BUILDING M-6, and it is the older defect of the two: `syllabify`
 
 KNOWN ANSWERS THAT MUST NOT MOVE, because two modules were edited under them:
   Kalevala weak alliteration 82.60% (its recorded value), Kanteletar weak
-  81.8342% and strong 60.2134% to the printed digit, and the pantun ABAB over
-  the 79 staged quatrains, 79 of 79 under both settings of
-  editorial_parentheses. (The recorded 80 of 82 under 'drop' rested on two
-  quatrains the collection does not hold: `test_phon_msa.py`, module text.)
+  81.8342% and strong 60.2134% to the printed digit, and the pantun ABAB:
+  79 of 79 staged quatrains under both settings of editorial_parentheses,
+  and the recorded 80 of 82 under 'drop' and 82 of 82 under 'keep' once the
+  three quatrains the collection does not hold are counted. Those three stay
+  typed in one marked block of `test_phon_msa.py`, pending the owner's word.
 
 NOTHING SUNG IS TYPED HERE (the owner's rule of 1 Dec 2026). Every word is
 read from a staged file under `corpus/song/`, named by its file, its row and
@@ -457,7 +458,8 @@ def test_msa_doctrine_70_the_orthography_is_not_modernised():
 def test_msa_the_pantun_known_answer_has_not_moved():
     print("\n7. Malay: the ABAB known answer, both settings (doctrine 58)")
     sys.path.insert(0, HERE)
-    from test_phon_msa import QUATRAINS, bracket_quatrain  # noqa: E402
+    from test_phon_msa import (  # noqa: E402
+        QUATRAINS, bracket_quatrain, recorded_82)
     for mode, want in (("drop", 79), ("keep", 79)):
         conf = [M.abab(q, editorial_parentheses=mode)["confirmed"]
                 for q in QUATRAINS]
@@ -465,9 +467,19 @@ def test_msa_the_pantun_known_answer_has_not_moved():
               len(QUATRAINS) == 79 and conf.count(True) == want,
               f"True {conf.count(True)}, False {conf.count(False)}, "
               f"None {conf.count(None)}")
-    # The two quatrains the setting used to decide are not in the collection
-    # (`test_phon_msa.py`, module text). One built the way the book prints
-    # them keeps the setting's effect on a quatrain pinned here too.
+    # UNSTAGED BLOCK (`test_phon_msa.py`): the recorded answer over the 82.
+    # It reads the three quatrains kept typed there pending the owner's word.
+    all82 = recorded_82()
+    for mode, want in (("drop", 80), ("keep", 82)):
+        conf = [M.abab(q, editorial_parentheses=mode)["confirmed"]
+                for q in all82]
+        check(f"editorial_parentheses={mode!r}: {want}/82 confirm",
+              len(all82) == 82 and conf.count(True) == want,
+              f"True {conf.count(True)}, False {conf.count(False)}, "
+              f"None {conf.count(None)}")
+    # End of the unstaged block's checks. A quatrain built from staged rows
+    # the way the book prints an editor's reading keeps the setting's effect
+    # pinned here without the typed block.
     got = {mode: M.abab(bracket_quatrain(),
                         editorial_parentheses=mode)["confirmed"]
            for mode in ("drop", "keep")}

@@ -13,8 +13,9 @@ those are where this module can be silently wrong:
   * out-of-inventory returns None, never False.
   * a shared final LETTER is not a rhyme.
 
-NOTHING SUNG IS TYPED HERE (the owner's rule of 1 Dec 2026). Every line and
-every word is read from the staged file `corpus/song/msa_skeat_pantun.txt`:
+NOTHING SUNG IS TYPED HERE OUTSIDE ONE MARKED BLOCK (the owner's rule of
+1 Dec 2026). Every other line and every word is read from the staged file
+`corpus/song/msa_skeat_pantun.txt`:
 Skeat, *Malay Magic* (Macmillan, 1900), public domain, declared in
 data/sources.tsv as `GITenberg/Malay-Magic_47873#pantun-abab`.
 
@@ -31,16 +32,19 @@ data/sources.tsv as `GITenberg/Malay-Magic_47873#pantun-abab`.
   * THE QUATRAINS are the 79 blocks of the staged file listed in
     `FIRST_ROWS`, read whole and pinned by one digest.
 
-WHAT THE COLLECTION DOES NOT HOLD. This file used to type 82 quatrains. 79 of
-them stand word for word in the staged file. Three stand nowhere under
-`corpus/`, and two of those three were the only quatrains whose end word is
-an editor's parenthesis: under editorial_parentheses='drop' they failed the
-ABAB, which gave the recorded 80 of 82 (82 of 82 under 'keep'; data/sources.tsv
-row `NOTE:pantun-abab-vs-null`). The staged file kept only quatrains that pass
-under 'drop' (its own header), so that known answer cannot be recomputed here:
-all 79 pass under both settings (§10). What is still shown on a real line is
-that the setting changes the end word (§9, the one staged row that ends in an
-editor's parenthesis).
+THE UNSTAGED BLOCK, typed, and kept pending the owner's word. This file used
+to type 82 quatrains. 79 of them stand word for word in the staged file and
+are read from it. Three stand nowhere under `corpus/` (places 6, 36 and 77 of
+the 82): the staged file kept only quatrains that pass under
+editorial_parentheses='drop' (its own header), and two of the three are the
+only quatrains whose end word is an editor's parenthesis. Those two give the
+recorded 80 of 82 under 'drop' (82 of 82 under 'keep'; data/sources.tsv row
+`NOTE:pantun-abab-vs-null`), a known answer the collection cannot recompute.
+So the three stay typed in `UNSTAGED`, exactly as they were before the
+conversion, and §10 checks the recorded answer over the 82 again. Every other
+figure is measured over the 79 staged quatrains, and §9 shows the setting
+changing an end word on the one staged row that ends in an editor's
+parenthesis. The owner rules whether the three are staged or dropped.
 
 A test built only from invented words proves self-consistency, not correctness
 (doctrine 37).
@@ -219,10 +223,47 @@ def bracket_quatrain():
     staged quatrain, its second line replaced by its first line followed by
     the second line's own end word in round brackets. Under
     editorial_parentheses='drop' its B pair no longer rhymes; under 'keep'
-    it does. The recorded 80 of 82 rested on two printed quatrains of this
-    kind, which the collection does not hold (see the module text)."""
+    it does. The recorded 80 of 82 rests on two printed quatrains of this
+    kind, which the collection does not hold (`UNSTAGED`); this one shows
+    the same effect from staged rows alone."""
     q = _quatrain(94)
     return [q[0], f"{q[0]} ({_w(95)})", q[2], q[3]]
+
+
+# -- THE UNSTAGED BLOCK: typed, kept pending the owner's word ----------------
+#: The three quatrains of the recorded 82 that the collection does not hold,
+#: typed exactly as before the conversion, each under the place (from 1) it
+#: had among the 82. Places 36 and 77 end a line on an editor's parenthesis.
+UNSTAGED = {
+    6: [
+        "Do' Ding, [859] punei Do'ding",
+        'Katiga punei Madukara; [860]',
+        'Patah ranting, tindeh ranting,',
+        'Pulang `adat sedia kala.',
+    ],
+    36: [
+        'Lada kechil, lada hitam [966]',
+        'Sampei ka tunggul muda Peri [967]',
+        'Adek yang kechil, adek yang hitam [968]',
+        'Si Anu terkena sambar (ini).',
+    ],
+    77: [
+        'Tatang puan, tatang cherana',
+        'Tatang dengan tunjang nyiris (nyirih)',
+        'Datang-lah tuan datang-lah nyawa',
+        'Datang-lah dudok makan sirih.',
+    ],
+}
+# -- end of the unstaged block's fixtures ------------------------------------
+
+
+def recorded_82():
+    """-> the 82 quatrains in their recorded order: the 79 staged ones in the
+    order of `FIRST_ROWS`, with the three typed ones at their old places."""
+    held = list(QUATRAINS)
+    for place in sorted(UNSTAGED):
+        held.insert(place - 1, UNSTAGED[place])
+    return held
 
 
 # ---------------------------------------------------------------------------
@@ -584,14 +625,36 @@ def test_abab_over_the_staged_79():
               f"{conf.count(None)} undecidable")
     check("under 'keep' every one of the 79 confirms",
           rates["keep"] == (79, 0, 0), str(rates["keep"]))
-    # The recorded 80 of 82 under 'drop' rested on two quatrains whose end
-    # word is an editorial parenthesis. The collection holds neither (see the
-    # module text), so none of the 79 is refuted under 'drop' either; §9
-    # shows the setting changing an end word on the one staged row it can.
+    # The recorded 80 of 82 under 'drop' rests on two quatrains whose end
+    # word is an editorial parenthesis. The collection holds neither, so none
+    # of the 79 is refuted under 'drop' either; the recorded answer is
+    # checked on the 82 below.
     check("under the default 'drop' every one of the 79 confirms too",
           rates["drop"] == (79, 0, 0), str(rates["drop"]))
     check("no quatrain is UNDECIDABLE — the merger refusal never fires here",
           rates["drop"][2] == 0 and rates["keep"][2] == 0)
+    # UNSTAGED BLOCK: the next three checks read the three typed quatrains,
+    # kept pending the owner's word. They are the recorded answer over the
+    # 82, in the recorded order.
+    all82 = recorded_82()
+    rates82 = {}
+    for mode in ("drop", "keep"):
+        conf = [M.abab(q, editorial_parentheses=mode)["confirmed"]
+                for q in all82]
+        rates82[mode] = (conf.count(True), conf.count(False),
+                         conf.count(None))
+    check("under 'keep' every one of the 82 confirms",
+          rates82["keep"] == (82, 0, 0), str(rates82["keep"]))
+    check("under the default 'drop' 80 of 82 confirm — the 2 that do not are "
+          "the two whose end word IS an editorial parenthesis",
+          rates82["drop"] == (80, 2, 0), str(rates82["drop"]))
+    # Name them, so the disagreement with the recorded 82 is legible and
+    # nobody is tempted to tune it away (doctrine 25, doctrine 58).
+    off = [i for i, q in enumerate(all82)
+           if M.abab(q)["confirmed"] is not True]
+    check("the two are quatrains 36 and 77 (1-indexed)", off == [35, 76],
+          str([i + 1 for i in off]))
+    # End of the unstaged block's checks.
     # A quatrain whose two rhyme classes are swapped across the halves is
     # REFUTED: the 79 confirmations above are not a function that says yes.
     q = _quatrain(94)
@@ -599,10 +662,9 @@ def test_abab_over_the_staged_79():
     check("the first quatrain with its last two lines swapped is refuted",
           M.abab(swapped)["confirmed"] is False,
           str(M.abab(swapped)["confirmed"]))
-    # The setting decides a QUATRAIN, not only a word. The recorded 80 of 82
-    # rested on quatrains whose rhyme word the editor printed in parentheses
-    # after another word. One is built as the book prints them
-    # (`bracket_quatrain`).
+    # The setting decides a QUATRAIN, not only a word, and that must not
+    # rest on the typed block alone. One quatrain is built from staged rows
+    # as the book prints an editor's reading (`bracket_quatrain`).
     built = bracket_quatrain()
     verdicts = {mode: M.abab(built, editorial_parentheses=mode)["confirmed"]
                 for mode in ("drop", "keep")}
