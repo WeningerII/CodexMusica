@@ -21,6 +21,44 @@ sys.path.insert(0, str(ROOT))
 import lyric_harness as LH  # noqa: E402
 from quality.corpus_lines import cite  # noqa: E402
 
+
+#: A SHAPE THAT DECIDES NOTHING BUT THE LENGTH (2026-12-07; the owner:
+#: "Make every one of those tests draw catalog forms by seed").
+#: ~~`plan --form=open`~~: the plan verb takes a catalog contract drawn by
+#: seed among those that are one verse section with no rhyme, return or line
+#: rule of their own, so the grade below is decided by the groups the test
+#: declares and by nothing the shape adds. ONE SECTION: a shape of two
+#: sections compares their lines across the seam, and that comparison
+#: leaves a split end word unjudged (exit 2, END_WORD_UNREADABLE) on main
+#: 59c0befb1 as on this branch: an older gap, recorded, not this test's
+#: subject.
+_PLAIN_KEYS = {"version", "scope", "id", "variant", "counts", "sections",
+               "rhymeGroups", "returnGroups"}
+
+
+def _plain_shape(contract):
+    return (set(contract) <= _PLAIN_KEYS and not contract["rhymeGroups"]
+            and not contract["returnGroups"]
+            and len(contract["sections"]) == 1
+            and all(s["role"] == "verse"
+                    and set(s) <= {"unit", "role", "lines", "divisionPath"}
+                    for s in contract["sections"]))
+
+
+def plan_plain(plan, tag):
+    """`plan(catalog_arg)` runs the plan verb with that one extra argument;
+    -> the run of the first drawn plain shape that plans. A shape that
+    cannot plan the request is passed over, as the planner itself does."""
+    from quality import catalog_draw as CD
+    tried = []
+    for contract in CD.draw(12, tag, where=_plain_shape):
+        made = plan("--catalog-contract=" + json.dumps(contract))
+        if made.returncode == 0:
+            return made
+        tried.append(contract["id"])
+    raise AssertionError(f"PREMISE: no drawn one-verse shape plans this "
+                         f"request (tried {tried})")
+
 #: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
 #: source text is cited by file and line, never quoted). Each is read from
 #: `corpus/<path>` when this module loads; `cite` fails, naming the file and
@@ -958,9 +996,10 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
             run = lambda *a: subprocess.run(
                 [sys.executable, str(harness), *a], cwd=str(harness.parent),
                 capture_output=True, text=True, timeout=600)
-            made = run("plan", "--seed=7", "--form=open", "--lines=4",
-                       "--input-format=literal", f"--fill={draft}",
-                       f"--out={bp}")
+            made = plan_plain(lambda shape: run(
+                "plan", "--seed=7", shape, "--lines=4",
+                "--input-format=literal", f"--fill={draft}",
+                f"--out={bp}"), "split-word-real-grade")
             self.assertEqual(made.returncode, 0, made.stdout[-2000:])
             got = run("song", bp, draft, "--input-format=literal",
                       "--groups=2,3", "--subdivision", "4")
@@ -1281,9 +1320,10 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                              f"I walk alone and I sing it {short}\n"
                              f"Night holds still with a slow low {full}\n"
                              "Dawn comes up and the morning is late\n")
-                made = run("plan", "--seed=7", "--form=open", "--lines=4",
-                           "--input-format=literal", f"--fill={draft}",
-                           f"--out={bp}")
+                made = plan_plain(lambda shape: run(
+                    "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "owners-pairs-real-grade")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 for extra in ((), ("--relations=A:schema:perfect rhyme",)):
                     with self.subTest(pair=(short, full), relation=extra):
@@ -1537,9 +1577,10 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                 bp = os.path.join(tmp, "bp.json")
                 with open(draft, "w", encoding="utf-8") as fh:
                     fh.write("\n".join(self.lines(w, 3)) + "\n")
-                made = self.run_verb(None, "plan", "--seed=7", "--form=open",
-                                     "--lines=4", "--input-format=literal",
-                                     f"--fill={draft}", f"--out={bp}")
+                made = plan_plain(lambda shape: self.run_verb(
+                    None, "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "song-slots-word-syllable-map")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 verb = ("song", bp, draft, "--input-format=literal",
                         "--groups=2.T8,3.T8", "--subdivision", "4")
@@ -1633,9 +1674,10 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                                 else short) + "\n"
                              f"Night holds still with a slow low {full}\n"
                              "Dawn comes up and the morning is late\n")
-                made = self.run_verb(None, "plan", "--seed=7", "--form=open",
-                                     "--lines=4", "--input-format=literal",
-                                     f"--fill={draft}", f"--out={bp}")
+                made = plan_plain(lambda shape: self.run_verb(
+                    None, "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "sung-stress-real-grade")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 for extra in ((), ("--relations=A:schema:perfect rhyme",)):
                     found = {}

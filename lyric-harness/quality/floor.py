@@ -2235,79 +2235,51 @@ class SlopFloor:
             # carry a `cliche` rate that COVERS this length, superseded or
             # not: inside one, a flag; outside all, a note that says so.
             # Measuring the rate per length bin over 4-3,245 is owed (M-239).
+            # ~~Inside one, a flag; outside all, a note~~: since 2026-12-07
+            # the rows say only which rate the reason may quote (below).
             n_tok = sum(len(self.qf._tokens(l)) for l in lines)
-            prof, exact = declaration_for(n_tok, len(lines))
             cliche_rows = [p for p in cliche_rate_rows() if p.covers(n_tok)]
             # ~~A STANZA profile (a fixed unit) keeps the flag it always
             # carried~~ — REMOVED 2026-12-07 with the two stanza profiles,
             # which were measured on one writer's poems (owner's ruling,
-            # "Remove the assumption"). A 4- or 14-line draft is graded on
-            # the sheet profile like every other length, and the flag needs
-            # a rate measured at this length.
-            csev = sev("flag") if cliche_rows else "note"
-            cliche_unmeasured = (prof is not None and exact
-                                 and not cliche_rows)
+            # "Remove the assumption").
+            # ~~`csev = sev("flag") if cliche_rows else "note"`: a flag only
+            # where a rate was measured at this length~~. A PERSON'S OWN LIST
+            # BLOCKS AT ANY LENGTH (owner's ruling, 2026-12-07: "Always
+            # block"). The list is non-empty only when the person declared
+            # it, and a pair they chose to ban is their rule, not a
+            # measurement, so the song's length does not decide it.
+            csev = "flag"
+            # ~~`cliche_unmeasured` and the two NOTE reasons~~ (removed with
+            # the length rule above, 2026-12-07): a declared list is a FLAG
+            # at every length, so no NOTE is said for it.
+            own = ("It is a FLAG because the person declared this list: a "
+                   "pair they chose to ban blocks at any length (owner's "
+                   "ruling, 2026-12-07). ")
             if not shipped:
-                why_sev = ("The list has been REPLACED through the "
-                           "declaration, so the shipped list's measured "
-                           "in-band false-positive rate ("
-                           + _cliche_rates_text()
-                           + " — the only rates ever taken for this check) "
-                           "does not describe it and this "
-                           "finding has no measured rate behind it at all "
-                           "(doctrine 22). Repinned 2026-09-05, M-239: this "
-                           "sentence quoted ~~6.35%~~, the 2026-08-14 "
-                           "150-400 reading, after the band moved to 200-400 "
-                           "and both band rows were superseded. ")
-            elif cliche_unmeasured:
-                why_sev = ("It is a NOTE here and may not reject. The five "
-                           "percentile checks are calibrated at this length "
-                           f"({prof.name} profile), but CLICHE_PAIR reads no "
-                           "percentile: its only measured false-positive rates "
-                           "are the two SUPERSEDED band rows' — "
-                           + _cliche_rates_text()
-                           + f" — and this text sits at "
-                           f"{n_tok} tokens, where no rate was taken. An "
-                           "unmeasured rate may not carry a rejection "
-                           "(doctrine 22); measuring it per length bin over "
-                           "the current lyric range is owed (M-239). ")
-            elif csev == "flag":
-                why_sev = ("It fires as a FLAG because the shipped list has a "
-                           "measured interruption rate on held-out human "
-                           "song: author-held out, 200 "
-                           "seeds, 50/50 — the same protocol that gives "
-                           "the three whole-draft checks since removed their "
-                           "5.0-5.4%. WHERE THAT RATE WAS TAKEN, REPINNED "
-                           "2026-09-05 (M-239): only in the two band rows, "
-                           + _cliche_rates_text()
-                           + " — rows SUPERSEDED on 2026-09-04 for their "
-                           "percentiles, kept for their own drift checks, "
-                           "and still the only measured cliche rates the "
-                           "floor has. "
-                           + "This text sits inside "
-                           + ", ".join(f"`{r.name}`" for r in cliche_rows)
-                           + ", so the rate is quoted from a reading taken "
-                             "at this length. Measuring the rate per "
-                           "length bin over the current lyric range is owed (M-239). ")
+                why_sev = own + (
+                    "The shipped list's measured in-band false-positive "
+                    "rate (" + _cliche_rates_text() + " — the only rates "
+                    "ever taken for this check) does not describe this "
+                    "list, and no rate is claimed for it. ")
+            elif cliche_rows:
+                why_sev = own + (
+                    "The declared list is the shipped one, which has a "
+                    "measured interruption rate on held-out human song: "
+                    "author-held out, 200 seeds, 50/50, taken only in the "
+                    "two band rows, " + _cliche_rates_text() + " — rows "
+                    "SUPERSEDED on 2026-09-04 for their percentiles and "
+                    "kept for their own drift checks. This text sits inside "
+                    + ", ".join(f"`{r.name}`" for r in cliche_rows)
+                    + ", so the rate is quoted from a reading taken at "
+                      "this length. ")
             else:
-                why_sev = ("It is a NOTE here and may not reject. The "
-                           "membership test is unchanged — it reads no "
-                           "percentile and no length — but the only "
-                           "false-positive rates licensing it were measured "
-                           "in the two SUPERSEDED band rows, "
-                           + _cliche_rates_text()
-                           + ", and this text is outside both. REPINNED "
-                           "2026-09-05 (M-239): this sentence used to name "
-                           "~~the song profile's 150-400 band (6.36% median, "
-                           "118/1859 = 6.35%)~~, which was the 2026-08-14 "
-                           "reading — the band moved to 200-400 "
-                           "on 2026-08-26 "
-                           "and both rows were superseded by `lyric` on "
-                           "2026-09-04. The 2.22-7.20%-under-extrapolation "
-                           "and 14.74%-where-no-profile-reaches buckets came "
-                           "off that same retired selector and are not a "
-                           "reading of this length. An unmeasured rate "
-                           "may not carry a rejection (doctrine 22). ")
+                why_sev = own + (
+                    "The declared list is the shipped one, whose only "
+                    "measured false-positive rates are the two SUPERSEDED "
+                    "band rows' — " + _cliche_rates_text() + f" — and this "
+                    f"text sits at {n_tok} tokens, outside both, so no rate "
+                    "is quoted for it. ")
             out.append(Finding(
                 "CLICHE_PAIR", csev,
                 f"{len(cliche)} rhyme pair(s) on the stock list",
