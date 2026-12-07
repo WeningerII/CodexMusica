@@ -1720,6 +1720,36 @@ class ProductionRevisionTests(unittest.TestCase):
                              for f in stopped.findings))
         self.assertTrue(r.inspect(CLEAN, self.m)['coverage']['certified'])
 
+    def test_a_finding_cleared_by_an_unread_word_is_not_a_repair(self):
+        # Fix pass, 2026-12-07 (Boris's three routes of 5 Dec, R2's r01): a
+        # finding that goes because the new wording holds a word the reader
+        # cannot read (a numeral) was not repaired; the reader stopped
+        # judging the word that carried it. Drawn: a word the share counter
+        # reads as a function word, repeated eleven times before CLEAN[0]'s
+        # end word, so the draft is FUNCTION_WORD_HEAVY. The answer keeps
+        # one of those words and the end word and puts a numeral between
+        # them. The control repairs the same line with CLEAN[0] itself,
+        # every word of which reads.
+        function = next(w['word'] for w in CL.draw_words(
+            TRIES, 'revision/function') if journal._share([w['word']]) == 1)
+        before = [' '.join([function] * 11 + [_end(CLEAN[0])]), CLEAN[1]]
+        r = self.reviser
+        self.assertIn('FUNCTION_WORD_HEAVY', {
+            f.code for f in r.inspect(before, self.m)['whole']},
+            'the drawn line does not carry the finding, so the check below '
+            'would show nothing')
+        repaired = r.verify(before, list(CLEAN), self.m, targeted={1})
+        self.assertTrue(repaired['accepted'], repaired['reasons'])
+        self.assertIn('FUNCTION_WORD_HEAVY',
+                      {code for _, code in repaired['fixed']})
+        self.assertFalse(repaired.get('cleared_by_unread'))
+        numbered = r.verify(before, [f'{function} 123 {_end(CLEAN[0])}',
+                                     CLEAN[1]], self.m, targeted={1})
+        self.assertFalse(numbered['accepted'], numbered['reasons'])
+        self.assertIn('FUNCTION_WORD_HEAVY',
+                      {code for _, code in numbered.get('cleared_by_unread', ())})
+        self.assertIn('cannot read', ' '.join(numbered['reasons']))
+
     def test_named_relation_briefs_offer_no_words(self):
         # No system word list under any named relation (2026-10-27, D6 on
         # #519): the brief states the rule and offers nothing to pick from.
