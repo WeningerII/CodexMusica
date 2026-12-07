@@ -33,7 +33,6 @@ import { fileURLToPath } from 'node:url';
 const PASSABLE = new Set([
   'MODAL_RHYME',
   'HOMEOTELEUTON',
-  'FUNCTION_WORD_HEAVY',
   'LEXICAL_MONOTONY',
 ]);
 const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;

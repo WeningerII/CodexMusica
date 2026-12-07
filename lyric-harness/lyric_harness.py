@@ -7723,13 +7723,15 @@ def door_chance_note(door="any", entry=None):
 
     THE FIGURE IS READ, NEVER RETYPED (standing rule 3, doctrine 1): the
     band is `chance_rate.ADOPTED[door]` over its sampler grid, rendered
-    against the grid's draw size and the canon arm (`CANON_RATE`), so a
-    repin there moves every report here. A disclosure; it moves no verdict.
+    against the grid's draw size, so a repin there moves every report here.
+    A disclosure; it moves no verdict. (Until 7 Dec 2026 it also printed the
+    band as a multiple of one writer's poems' rate; that comparison was
+    removed by the owner's ruling that no engine output rests on one
+    writer.)
     """
     from quality import chance_rate as _CR
     lo, hi = _CR.ADOPTED[door]
     n = _CR.SHIPPED.n
-    canon = _CR.CANON_RATE
     entry = entry or {"admit": "M-138", "rhyme": "M-138",
                       "schema": "M-140", "any": "M-140"}.get(door, "M-138")
     # The coarse families carry priced per-relation cuts (M-138,
@@ -7740,10 +7742,8 @@ def door_chance_note(door="any", entry=None):
               "`Declaration.theta_by_relation`)"
               if door in ("admit", "rhyme") else f"UNPRICED ({entry})")
     return (f"chance rate is PINNED at {lo}..{hi} of {n:,} random CMUdict "
-            f"pairs ({lo / n:.1%}–{hi / n:.1%}, "
-            f"{lo / n / canon:.1f}–{hi / n / canon:.1f}x the sonnet canon "
-            f"arm's {canon:.2%}; quality/chance_rate.py, a band over its "
-            f"sampler grid) and {priced}")
+            f"pairs ({lo / n:.1%}–{hi / n:.1%}; quality/chance_rate.py, a "
+            f"band over its sampler grid) and {priced}")
 
 
 def _record_schemas(r):
@@ -16057,8 +16057,8 @@ def main():
             # and on `song` both -- including the only FLAG the
             # song-function layer has (`HOOK_ABSENT`), the six
             # `grid.stanza_lock` shape codes, and `LEXICAL_MONOTONY`
-            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY` is the floor's
-            # whole-draft flag now).
+            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY`, its successor as
+            # the floor's whole-draft flag, was removed 2026-12-07).
             # Measured on `quality/fixtures/song.txt` with a blueprint
             # declaring an absent hook: `inspect()` put 10 findings in
             # `whole` and this report printed 0 of them, while the banner
@@ -17705,8 +17705,8 @@ def main():
         # the one a gate would most easily have lost. `brief()` is built
         # from `inspect()`'s `per_line` half, so a finding that names no
         # line is in no `Brief` — `HOOK_ABSENT` (the song-function layer's
-        # ONLY flag), `FUNCTION_WORD_HEAVY` (and `LEXICAL_MONOTONY` until
-        # its removal, 2026-11-22). `verify()`
+        # ONLY flag) and the floor's `STACKED_DRAFT` (`FUNCTION_WORD_HEAVY`
+        # until 2026-12-07, `LEXICAL_MONOTONY` until 2026-11-22). `verify()`
         # already reads them and a whole-draft flag can REJECT a revision,
         # so a `song` that exited 0 over one would be certifying a draft the
         # very same run refuses to accept a revision of. THE TWO COUNTS ARE

@@ -8254,7 +8254,6 @@ if (!runs('offline') || PART === null) {
       const PASSABLE = new Set([
         'MODAL_RHYME',
         'HOMEOTELEUTON',
-        'FUNCTION_WORD_HEAVY',
         'LEXICAL_MONOTONY',
       ]);
       const flagCodes = (v) =>

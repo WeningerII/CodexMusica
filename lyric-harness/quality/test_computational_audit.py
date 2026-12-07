@@ -392,8 +392,9 @@ class CalibrationHandoffs(unittest.TestCase):
             counts = []
             for lines in poems:
                 features = qf.extract(lines)
-                rows.append({'function_word_ratio_max': features['function_word_ratio'],
-                             'line_length_cv_min': _line_cv(lines)})
+                # REPINNED 2026-12-07: the function-word cut is removed with
+                # its check (owner's ruling); the line-length cut remains.
+                rows.append({'line_length_cv_min': _line_cv(lines)})
                 counts.append(sum(len(qf._tokens(line)) for line in lines))
             self.assertEqual(profile.n_human, len(rows))
             self.assertEqual((profile.lo, profile.hi),

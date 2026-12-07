@@ -1790,8 +1790,9 @@ built from `inspect()`'s `per_line` half, and a WHOLE-DRAFT finding names no
 line — so it is in no `Brief` and no stop condition can see it. ~~Exactly three
 codes are~~ ~~FOUR codes are~~ ~~FIVE codes are~~ ~~**SIX codes are (2026-08-25: `STACKED_DRAFT` joined — the sentencehood layer's calibrated noun-stack ceiling, `MISSING.md` M-110, same species as the floor's two and priced by the same argument below)**~~ **FIVE codes are (2026-11-22: `LEXICAL_MONOTONY` removed with the word-variety check, owner's ruling; `STACKED_DRAFT` joined 2026-08-25, `MISSING.md` M-110)** whole-draft AND a flag:
 ~~`LEXICAL_MONOTONY` and~~
-`FUNCTION_WORD_HEAVY`
-(the floor, and only inside a calibrated profile's MEASURED range) and
+~~`FUNCTION_WORD_HEAVY`
+(the floor, and only inside a calibrated profile's MEASURED range) and~~
+(removed 2026-12-07 by the owner's ruling)
 `HOOK_ABSENT` — ~~which is the song-function layer's ONLY flag~~ **joined
 2026-08-23 by `HOOK_DOES_NOT_RECUR` (`MISSING.md` M-84, owner's ruling), so the
 song-function layer now has THREE and they are the same kind: all are facts

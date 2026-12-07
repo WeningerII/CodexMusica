@@ -7428,12 +7428,6 @@ STOP_RULES = {
                                            "straight_apostrophe": True,
                                            "curly_apostrophe": True,
                                            "hyphen": True}},
-    "FUNCTION_WORD_HEAVY": {"applies": "always", "stop": "flag",
-                            "limit": "grammar_words",
-                            "words": {"accented": True,
-                                      "straight_apostrophe": True,
-                                      "curly_apostrophe": True,
-                                      "hyphen": True}},
     "STACKED_DRAFT": {"applies": "stacked_min_lines", "stop": "flag",
                       "limit": "stacked",
                       "words": {"accented": False,
@@ -7775,57 +7769,6 @@ def _syllable_capacity(plan):
                for s in plan["line_slots"])
 
 
-def _word_count_band(plan):
-    """-> (lo, hi) words in the whole song at the planner's own
-    `tokens_per_line_band()`, held under
-    the plan's own syllable capacity: a word has at least one syllable, so
-    a draft with more words than `_syllable_capacity(plan)` is flagged
-    SLOTS_EXCEEDED. Where the capacity is below the band's top, the top
-    is the capacity and the bottom keeps the band's own low-to-high
-    share of it."""
-    tlo, thi = tokens_per_line_band()
-    n = plan["total_lines"]
-    lo, hi = int(math.ceil(tlo * n)), int(math.floor(thi * n))
-    cap = _syllable_capacity(plan)
-    if cap is not None and cap < hi:
-        lo, hi = int(math.ceil(tlo * cap / thi)), cap
-    return lo, hi
-
-
-def _covering_profile(n_tokens, n_lines):
-    """-> the floor profile that grades a draft of `n_tokens` words and
-    `n_lines` lines AS A FLAG, or None: `floor.declaration_for`'s choice
-    among the profiles that cover the length (exact), read from
-    `floor.PROFILES`. Outside every covering profile the length limit
-    is a note or does not run, so it stops nothing there."""
-    covering = [p for p in _FL.PROFILES
-                if not p.superseded_by and p.covers(n_tokens)]
-    if not covering:
-        return None
-    exact_unit = [p for p in covering if p.n_lines == n_lines]
-    if exact_unit:
-        return exact_unit[0]
-    sheet = [p for p in covering if not p.n_lines]
-    return (sheet or covering)[0]
-
-
-def _length_limits(plan, key):
-    """-> sorted distinct values of the floor's `key` limit over every word
-    count in `_word_count_band(plan)` where it can flag, read through
-    `floor.FloorDeclaration().resolve`. Empty when none can."""
-    decl = _FL.FloorDeclaration()
-    lo, hi = _word_count_band(plan)
-    vals = set()
-    for n in range(lo, hi + 1):
-        prof = _covering_profile(n, plan["total_lines"])
-        if prof is None:
-            continue
-        v = decl.resolve(key, prof, n)
-        if v is not None:
-            vals.add(v)
-    return sorted(vals)
-
-
 def _span(vals, fmt):
     """-> "A" or "A to B" for the smallest and largest of `vals`."""
     a, b = fmt(min(vals)), fmt(max(vals))
@@ -7886,14 +7829,6 @@ def _limit_length_reach(plan):
     hi = max(p.band()[1] for p in live)
     return (f"fewer than {lo} or more than {hi} words in the whole song "
             f"leave the draft ungraded")
-
-
-def _limit_grammar_words(plan):
-    vals = _length_limits(plan, "function_word_ratio_max")
-    if not vals:
-        return None
-    return (f"more than {_span(vals, _pct)} of the song's words are "
-            f"{GRAMMAR_WORDS}")
 
 
 def _limit_stacked(plan):
@@ -8183,7 +8118,6 @@ _STOP_LIMITS = {
         f"the draft fails a measured requirement of catalog form {plan['request']['song_form']['id']!r}, "
         f"variant {plan['request']['song_form']['variant']}"),
     "length_reach": _limit_length_reach,
-    "grammar_words": _limit_grammar_words,
     "stacked": _limit_stacked,
     "syllables": _limit_syllables,
     "group_rule": _limit_group_rule,
@@ -8203,10 +8137,6 @@ _STOP_LIMITS = {
     "title_longer_than_hook": _limit_title_longer_than_hook,
 }
 
-#: The limit that moves with the finished song's word count. The
-#: same-first-word and word-variety limits were removed with their grader
-#: checks (owner's ruling, 22 Nov 2026).
-LENGTH_LIMIT_CODES = ("FUNCTION_WORD_HEAVY",)
 
 
 def stop_rules_for(plan):
@@ -8237,12 +8167,6 @@ STOP_BLOCK_HEAD = ("What stops this song (flag: the grade stands and the "
                    "judged, and the draft cannot pass until it is):")
 
 
-#: How a word in parentheses counts: the grader's lexicon strips
-#: parenthesized words before it reads syllables (`fit.read_line`,
-#: `strip_parens`) unless `voices` is set, and the floor's tokenizer counts
-#: them as words either way.
-ASIDE_WORDS = ("a word in parentheses uses no syllable " + UNLESS_VOICES
-               + ", and still counts toward the song's words")
 
 
 def _stop_block(plan):
@@ -8251,8 +8175,6 @@ def _stop_block(plan):
     rows = stop_rules_for(plan)
     if not rows:
         return []
-    lo, hi = _word_count_band(plan)
-    tlo, thi = tokens_per_line_band()
     out = [STOP_BLOCK_HEAD]
     # WHAT A WORD IS, PER ROW: each row that counts words is told its own
     # grader's unit, and one sentence names the rows it holds for.
@@ -8264,16 +8186,7 @@ def _stop_block(plan):
     for unit, codes in units.items():
         named = (codes[0] if len(codes) == 1 else
                  ", ".join(codes[:-1]) + " and " + codes[-1])
-        line = f"  In {named}, {unit}."
-        if any(code in LENGTH_LIMIT_CODES for code in codes):
-            line += (f" Limits given as a range depend on the finished "
-                     f"song's word count; they are read at " + (
-                         f"{lo} to {hi} words, {hi} being one word for each "
-                         f"syllable this plan's lines allow; {ASIDE_WORDS}."
-                         if hi == _syllable_capacity(plan) else
-                         f"{tlo:g} to {thi:g} words a line ({lo} to {hi} "
-                         f"words)."))
-        out.append(line)
+        out.append(f"  In {named}, {unit}.")
     for code, kind, text in rows:
         out.append(f"  {code} ({kind}): {text}.")
     return out

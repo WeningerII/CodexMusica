@@ -145,8 +145,17 @@ def _heavy(line, at_least=0.6):
     """True when the share of grammar words in `line`, by the floor's own
     tagger (the extractor's `function_word_ratio`: the feature, not any
     finding), is at least `at_least`."""
-    r = FLOOR.qf.extract([line], features=["function_word_ratio"])
+    r = _GRAMMAR_SHARE().extract([line], features=["function_word_ratio"])
     return r["function_word_ratio"] >= at_least
+
+
+@functools.lru_cache(maxsize=None)
+def _GRAMMAR_SHARE():
+    """The extractor that measures a line's share of grammar words. The floor
+    no longer extracts it (its function-word check was removed, 7 Dec 2026),
+    so the drawing helpers above build their own."""
+    return FL.QualityFeatures(features=("function_word_ratio",),
+                              lex=FLOOR.qf.lex)
 
 
 def _function_heavy(n, tag, at_least=0.6, **kw):
@@ -823,16 +832,14 @@ def test_thresholds_are_declared_not_hidden():
     # Drawn: four lines, 60% or more grammar words each by the floor's own
     # tagger (the extractor's `function_word_ratio`, the feature and not the
     # finding), whose length the profile reaches.
+    # REPINNED 2026-12-07: ~~the grammar-word check carries this claim~~ —
+    # FUNCTION_WORD_HEAVY is removed (owner's ruling, 7 Dec 2026). A draft of
+    # grammar-heavy lines raises nothing for it now.
     tag = "test_floor/thresholds_are_declared_not_hidden"
     heavy = _function_heavy(4, tag, words="6-9")
-    check("the profile supplies the threshold when the field is unset",
-          "FUNCTION_WORD_HEAVY" in codes(heavy), f"seed {CL.seed()}")
-    loose = SlopFloor(decl=FloorDeclaration(function_word_ratio_max=1.0),
-                      qf=FLOOR.qf)
-    check("an override beats the measurement and suppresses its own finding",
-          "FUNCTION_WORD_HEAVY" not in {f.code for f in loose.check(heavy)},
-          "a disagreement lands in a coordinate of the declaration "
-          "(doctrine 1), not in an argument about the gate")
+    check("a grammar-heavy draft raises no function-word finding: the check "
+          "is removed",
+          "FUNCTION_WORD_HEAVY" not in codes(heavy), f"seed {CL.seed()}")
 
     # A DECLARED COORDINATE NOTHING READS IS DECORATION, which is this repo's
     # own recurring failure mode ("BUILT AND NEVER WIRED", CLAUDE.md).
@@ -843,7 +850,8 @@ def test_thresholds_are_declared_not_hidden():
     # gone rather than kept unread.
     import dataclasses
     names = {f.name for f in dataclasses.fields(FloorDeclaration)}
-    gone = {"mattr_window", "mattr_min", "anaphora_max"}
+    gone = {"mattr_window", "mattr_min", "anaphora_max",
+            "function_word_ratio_max"}
     check("the declaration keeps no field for a removed check",
           not (names & gone), f"still declared: {sorted(names & gone)}")
     check("...and CALIBRATION keeps no record of the removed window",
@@ -857,16 +865,14 @@ def test_length_is_a_coordinate():
     from quality.floor import PROFILES, declaration_for
     sec = [p for p in PROFILES if p.name == "section"][0]
     son = [p for p in PROFILES if p.name == "sonnet"][0]
-    # REPINNED 2026-11-22: ~~anaphora_max~~ is removed with its check; the
-    # grammar-word cut makes the same point.
+    # REPINNED 2026-11-22: ~~anaphora_max~~ is removed with its check, and
+    # 2026-12-07 the grammar-word cut with its; the line-length cut makes
+    # the same point.
     check("the two profiles disagree about what is normal",
-          sec.percentiles["function_word_ratio_max"]
-          != son.percentiles["function_word_ratio_max"],
-          f"function_word_ratio_max: section "
-          f"{sec.percentiles['function_word_ratio_max']} vs sonnet "
-          f"{son.percentiles['function_word_ratio_max']} — applying the "
-          f"sonnet cut to a 4-line chorus would flag a chorus the 4-line row "
-          f"passes")
+          sec.percentiles["line_length_cv_min"]
+          != son.percentiles["line_length_cv_min"],
+          f"line_length_cv_min: 4-line {sec.percentiles['line_length_cv_min']}"
+          f" vs 14-line {son.percentiles['line_length_cv_min']}")
     p, exact = declaration_for(33)
     check("a 33-token section picks the section profile",
           p is not None and p.name == "section" and exact)
@@ -930,8 +936,7 @@ def test_length_is_a_coordinate():
     # length, so SHARED_SUFFIX is what is left to carry a flag here.)
     # REPINNED 2026-11-22: ~~LEXICAL_MONOTONY, ANAPHORA_OVERLOAD~~ are
     # removed (owner's ruling); three length-calibrated checks remain.
-    sized = {"FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH",
-             "PREDICTABLE_RHYME", "CLICHE_PAIR"}
+    sized = {"UNIFORM_LINE_LENGTH", "PREDICTABLE_RHYME", "CLICHE_PAIR"}
     bad = [f.code for f in fs
            if f.code in sized and f.severity == "flag"]
     check("no length-calibrated flag survives extrapolation", not bad,
@@ -957,7 +962,7 @@ def test_length_is_a_coordinate():
     huge = ["x " * 40] * 90
     c = {f.code for f in FLOOR.check(huge)}
     check("outside every profile the length-sensitive checks do not run",
-          not ({"FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH"} & c)
+          not ({"UNIFORM_LINE_LENGTH"} & c)
           and "OUT_OF_CALIBRATED_LENGTH" in c,
           f"codes: {sorted(c)}")
 
@@ -1123,26 +1128,18 @@ def test_predictability_is_demoted():
     # figure. floor.py's evidence keeps quoting it as the record of the last
     # measurement (M-314, 2026-09-25), and this check holds the string to
     # that record so it cannot drift silently either.
-    solo = "0.645"
-    check("its evidence carries the last COLD predictability-only AUC the "
-          "deleted Exp 2 measured, rendered",
-          all(solo in f.evidence for f in fs) and bool(fs),
-          "predictability-only joint, Exp 2, absolute feature set, cold "
-          "(test_discriminate.py PINNED abs_exp2.joint_solo = %s until the "
-          "arm was deleted 2026-10-27)" % solo)
+    # REPINNED 2026-12-07: ~~the evidence carries the last cold
+    # predictability-only AUC (0.645) and the ten-feature joint (0.967)~~ —
+    # both were figures of the one-writer comparison, and the owner ruled
+    # that no engine output rests on one writer. The note quotes neither now.
+    check("its evidence quotes no figure of the one-writer comparison",
+          all("0.645" not in f.evidence and "0.967" not in f.evidence
+              for f in fs) and bool(fs),
+          "removed 2026-12-07 with the comparison's other figures")
     check("and does not still carry the superseded warm figure",
           all("0.560" not in f.evidence for f in fs) and bool(fs),
           "REPINNED 2026-08-14: 0.560 was a warm reading and 'which is "
-          "chance' was arithmetic on it. This pin required 0.560 until then, "
-          "so the string and the test moved together or not at all")
-    # REPINNED 2026-09-14 with the ten-feature joint: 0.960 -> 0.967 (the
-    # tokenizer normalization), and 2026-08-22 before that: 0.964 -> 0.960
-    # (`MISSING.md` M-31). The pin and the string move together or not at
-    # all, which is the same discipline the 0.560 check two above records.
-    check("it names what the number is a coordinate of",
-          all("0.967" in f.evidence for f in fs) and bool(fs),
-          "doctrine 58: 0.648 is only readable against the ten-feature "
-          "joint on the SAME human-vs-generated split")
+          "chance' was arithmetic on it")
 
 
 def test_out_of_domain_is_announced():
@@ -1396,13 +1393,15 @@ def test_the_song_profile_makes_no_separation_claim():
     # set is exactly those two, and only on superseded rows.
     declared = {k for p in PROFILES for k in p.keys()}
     mapped = {pk for pk, _ in LENGTH_SENSITIVE.values()}
-    held = {"anaphora_max", "mattr_min"}
+    # REPINNED 2026-12-07: the function-word percentile joins them, by the
+    # same rule (its check removed by the owner's ruling, 7 Dec 2026).
+    held = {"anaphora_max", "mattr_min", "function_word_ratio_max"}
     check("`LENGTH_SENSITIVE` names every percentile any profile declares, "
-          "but the two removed checks' percentiles on superseded rows",
+          "but the removed checks' percentiles on superseded rows",
           declared - mapped == held and not (mapped - declared),
           f"declared-not-mapped {sorted(declared - mapped)}; "
           f"mapped-not-declared {sorted(mapped - declared)}")
-    check("...and those two are held by superseded rows only",
+    check("...and those are held by superseded rows only",
           all(p.superseded_by for p in PROFILES if held & set(p.keys())),
           f"{[p.name for p in PROFILES if held & set(p.keys())]}")
 
@@ -1528,12 +1527,13 @@ def test_the_song_profile_makes_no_separation_claim():
           and len(seen_tokens) == 2
           and all(_lp.threshold(k, seen_tokens[0])
                   != _lp.threshold(k, seen_tokens[1]) for k in _lp.curves),
-          f"{seen_profiles}; function_word_ratio_max at "
+          f"{seen_profiles}; line_length_cv_min at "
           f"{seen_tokens[-1]} tokens "
-          f"{_lp.threshold('function_word_ratio_max', seen_tokens[-1]):.4f} "
+          f"{_lp.threshold('line_length_cv_min', seen_tokens[-1]):.4f} "
           f"vs at {seen_tokens[0]} "
-          f"{_lp.threshold('function_word_ratio_max', seen_tokens[0]):.4f} "
-          f"(REPINNED 2026-11-22 from ~~mattr_min~~, removed)")
+          f"{_lp.threshold('line_length_cv_min', seen_tokens[0]):.4f} "
+          f"(REPINNED 2026-11-22 from ~~mattr_min~~ and 2026-12-07 from "
+          f"~~function_word_ratio_max~~, both removed)")
 
     # The period half below read the ANAPHORA_OVERLOAD finding on the
     # original fixture, which is where the withdrawal was pinned.
@@ -1545,6 +1545,8 @@ def test_the_song_profile_makes_no_separation_claim():
     fs = [f for f in FLOOR.check(ls)
           if f.code in ("ANAPHORA_OVERLOAD", "LEXICAL_MONOTONY",
                         "FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH")]
+    # (FUNCTION_WORD_HEAVY is removed too, 2026-12-07; kept in this set so
+    # the check still holds if any removed code came back.)
     record = FL.__doc__ or ""
     # WHAT THIS PINS CHANGED ON 2026-08-20, AND THE OLD PIN WAS THE DEFECT.
     # Until then these three lines asserted that the finding carries a LIVE
@@ -2154,12 +2156,11 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
     # curves, `at_len` suppressed nothing at all and the overridden string
     # was byte-identical to the measured one apart from the digits.
     # REPINNED 2026-11-22: ~~mattr_min 0.9111, anaphora_max 0.0333~~ are
-    # removed with their checks (owner's ruling); three keys remain.
-    SIDE = {"function_word_ratio_max": "95th",
-            "line_length_cv_min": "5th",
+    # removed with their checks (owner's ruling), and 2026-12-07
+    # ~~function_word_ratio_max 0.1222~~ with its; two keys remain.
+    SIDE = {"line_length_cv_min": "5th",
             "predictable_pair_fraction_max": "95th"}
-    OVR = {"function_word_ratio_max": 0.1222,
-           "line_length_cv_min": 0.4444,
+    OVR = {"line_length_cv_min": 0.4444,
            "predictable_pair_fraction_max": 0.0555}
     by_key = {pk: code for code, (pk, _) in FL.LENGTH_SENSITIVE.items()}
     ev_key = {pk: ek for _, (pk, ek) in FL.LENGTH_SENSITIVE.items()}
@@ -2223,15 +2224,15 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
     # THE HALF THE CURVE-SUPPRESSING HELPER NEVER REACHED. `section` carries
     # fixed percentiles and no curves, so `at_length` was already "" there
     # and an override was indistinguishable from a measurement.
-    # Drawn: a rhyme pair of short grammar-heavy lines, twice, inside the
-    # `section` profile exactly.
+    # Drawn: a rhyme pair of lines of one word count, twice, inside the
+    # `section` profile exactly (so every line is one length).
     stanza = list(_first(
         (pr * 2 for pr in _pairs(600, tag, words="7-9")
-         if all(_heavy(l, 0.6) for l in pr)),
+         if len(pr[0].split()) == len(pr[1].split())),
         lambda q: (lambda d: d[0] is not None and d[0].name == "section"
                    and d[1])(declaration_for(
                        sum(len(FLOOR.qf._tokens(l)) for l in q), len(q))),
-        "a grammar-heavy quatrain in the section profile", tag))
+        "a one-length quatrain in the section profile", tag))
     s_tok = sum(len(FLOOR.qf._tokens(l)) for l in stanza)
     sp, s_exact = declaration_for(s_tok, len(stanza))
     check("the stanza fixture lands in `section`, exactly — a profile with "
@@ -2240,30 +2241,30 @@ def test_a_declared_threshold_is_not_a_corpus_percentile():
           and not sp.curves,
           f"{s_tok} tokens -> {sp.name if sp else None}, curves "
           f"{sorted(sp.curves) if sp else None}")
-    # REPINNED 2026-11-22: ~~LEXICAL_MONOTONY under `mattr_min` 0.9111, and
-    # the section profile's AUC 0.776 measured at 0.7568~~ — the word-variety
-    # check is removed (owner's ruling), so the grammar-word check carries
-    # the fixed-percentile half: this stanza is 5 grammar words in 7.
+    # REPINNED 2026-11-22: ~~LEXICAL_MONOTONY under `mattr_min` 0.9111~~,
+    # and 2026-12-07 ~~FUNCTION_WORD_HEAVY~~ — both checks are removed
+    # (owner's rulings), so the line-length note carries the
+    # fixed-percentile half: every line of this stanza is one length.
     s_base = [f for f in FLOOR.check(stanza, "AABB")
-              if f.code == "FUNCTION_WORD_HEAVY"]
+              if f.code == "UNIFORM_LINE_LENGTH"]
     s_ov = [f for f in SlopFloor(
-        FloorDeclaration(function_word_ratio_max=0.1222))
-        .check(stanza, "AABB") if f.code == "FUNCTION_WORD_HEAVY"]
-    check("PREMISE: FUNCTION_WORD_HEAVY fires on it under both declarations",
+        FloorDeclaration(line_length_cv_min=0.0222))
+        .check(stanza, "AABB") if f.code == "UNIFORM_LINE_LENGTH"]
+    check("PREMISE: UNIFORM_LINE_LENGTH fires on it under both declarations",
           len(s_base) == 1 and len(s_ov) == 1,
           f"{len(s_base)} / {len(s_ov)}")
     if s_base and s_ov:
         check("CONTROL: the section profile's own cut is still reported as "
-              "its 95th percentile",
-              "(human 95th percentile, section profile" in s_base[0].evidence)
+              "its 5th percentile",
+              "(human 5th percentile, section profile" in s_base[0].evidence)
         check("...and an override under a FIXED-percentile profile is not — "
               "the defect `at_len` could not reach",
-              "(human 95th percentile, section profile"
+              "(human 5th percentile, section profile"
               not in s_ov[0].evidence)
         check("...and the section profile's own evidence sentence is "
               "withdrawn with it: it was measured at the profile's cut and "
-              "prices nothing at 0.1222",
-              sp.evidence_for("function_word_ratio") not in s_ov[0].evidence)
+              "prices nothing at 0.0222",
+              sp.evidence_for("line_length_cv") not in s_ov[0].evidence)
 
     # THE SHARPEST CASE, AND IT IS THIS SUITE'S OWN §11 FIXTURE. `section`
     # declares NO `predictable_pair_fraction_max`, so the check runs there

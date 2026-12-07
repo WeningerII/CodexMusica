@@ -858,7 +858,10 @@ def by_disposition(c=None):
 # ANAPHORA_OVERLOAD, MATTR_WINDOW_UNCALIBRATED) and two disclosed ones with
 # their rulings (LEXICAL_REPETITION_DECLARED, ANAPHORA_DECLARED); no other
 # code or disposition moves: ~~80/19/61~~ -> 75/16/59.
-PINNED = {'codes': 75, 'gated': 16, 'disclosed_only': 59, 'undecidable': 0,
+# REPINNED 2026-12-07 (owner's ruling): the function-word check is removed.
+# One gated code leaves (FUNCTION_WORD_HEAVY); no other code or disposition
+# moves: ~~75/16/59~~ -> 74/15/59.
+PINNED = {'codes': 74, 'gated': 15, 'disclosed_only': 59, 'undecidable': 0,
           'computed': 0, 'consumer_assigned': 0}
 
 

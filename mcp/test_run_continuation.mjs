@@ -42,7 +42,6 @@ const call = (client, args) =>
 const PASSABLE = new Set([
   'MODAL_RHYME',
   'HOMEOTELEUTON',
-  'FUNCTION_WORD_HEAVY',
   'LEXICAL_MONOTONY',
 ]);
 const RACE = { scheme: 'AA', relation: 'type:rime riche' };

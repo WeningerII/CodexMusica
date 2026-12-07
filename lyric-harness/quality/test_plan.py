@@ -11565,8 +11565,8 @@ def test_the_stop_rules():
     # A WORD IN PARENTHESES, read off both graders: on the capped plan
     # above, an aside of words drawn by seed from its own draft, added to
     # one line, leaves fit's syllable count for that line where it was and
-    # adds its words to the floor's count, and the band's range sentence
-    # says so.
+    # adds its words to the floor's count. (REPINNED 2026-12-07: the band's
+    # range sentence went with the function-word row, owner's ruling.)
     from quality.features import QualityFeatures as _QFa
     _ra = _rnd.Random(p_u["total_lines"])
     pool = sorted({w for ln in clean for w in ln.split(" ")})
@@ -11580,31 +11580,23 @@ def test_the_stop_rules():
     def _sylls(text, pl, strip=reviser.lex.strip_parens):
         return _FT.fit_line(text, pl, subdivision=sub_u, line_index=a_ln,
                             strip_parens=strip).units.count
-    said_aside = [ln for ln in PLN._stop_block(p_u)
-                  if "one word for each syllable" in ln]
     check("...and a word in parentheses uses no syllable and still counts "
-          "toward the song's words, on both graders, and the capped band's "
-          "range sentence says so",
-          PLN._word_count_band(p_u)[1] == PLN._syllable_capacity(p_u)
-          and _sylls(with_aside[a_ln], pl_a) == _sylls(clean[a_ln], pl_c)
+          "toward the song's words, on both graders",
+          _sylls(with_aside[a_ln], pl_a) == _sylls(clean[a_ln], pl_c)
           and len(_QFa._tokens(with_aside[a_ln]))
-          == len(_QFa._tokens(clean[a_ln])) + len(aside)
-          and said_aside and PLN.ASIDE_WORDS in said_aside[0],
-          (aside, _sylls(with_aside[a_ln], pl_a), _sylls(clean[a_ln], pl_c),
-           said_aside))
+          == len(_QFa._tokens(clean[a_ln])) + len(aside),
+          (aside, _sylls(with_aside[a_ln], pl_a), _sylls(clean[a_ln], pl_c)))
     # With `voices` the grader keeps parentheses (`strip_parens` off): each
     # word of the aside then uses at least one syllable, and the sentence
     # names that exception.
     check("...and with `voices` set on lyric_grade a word in parentheses "
-          "uses a syllable, and the sentence says so",
+          "uses a syllable",
           lex_v.strip_parens is False
           and _sylls(with_aside[a_ln], pl_a, strip=lex_v.strip_parens)
           >= _sylls(clean[a_ln], pl_c, strip=lex_v.strip_parens) + len(aside)
-          and PLN.UNLESS_VOICES in PLN.ASIDE_WORDS
           and "`voices`" in PLN.UNLESS_VOICES,
           (_sylls(with_aside[a_ln], pl_a, strip=lex_v.strip_parens),
-           _sylls(clean[a_ln], pl_c, strip=lex_v.strip_parens),
-           PLN.ASIDE_WORDS))
+           _sylls(clean[a_ln], pl_c, strip=lex_v.strip_parens)))
     bad_kind = [c for c in PLN.STOP_RULES if PLN._stop_kind(c) != kinds.get(c)]
     check("...and each row's kind (flag, ungraded or unjudged) is the "
           "census's gate for that code, or the grader's refused coverage",
@@ -11648,8 +11640,7 @@ def test_the_stop_rules():
     # `sentencehood._tokens`. Each mark is probed between two letters, and
     # an accented letter between two plain ones.
     floor_ = _F.SlopFloor()
-    tokenizer_of = {c: floor_.qf._tokens for c in (
-        "OUT_OF_CALIBRATED_LENGTH",) + PLN.LENGTH_LIMIT_CODES}
+    tokenizer_of = {"OUT_OF_CALIBRATED_LENGTH": floor_.qf._tokens}
     tokenizer_of["STACKED_DRAFT"] = _SH._tokens
     probes = {"straight_apostrophe": "a'b", "curly_apostrophe": "a\u2019b",
               "hyphen": "a-b", "accented": "a\u00e9b"}
@@ -11826,7 +11817,6 @@ def test_the_stop_rules():
           named and not not_given, (sorted(named), not_given))
 
     plans, refused, n_spread = _stop_rule_plans()
-    tlo, thi = PLN.tokens_per_line_band()
     live = _F.live_profiles()
     reach_lo = min(p.band()[0] for p in live)
     reach_hi = max(p.band()[1] for p in live)
@@ -11847,9 +11837,8 @@ def test_the_stop_rules():
 
     mis_rows, mis_nums, not_last, fit_hits, hook_bad, pair_bad = \
         [], [], [], [], [], []
-    clause_bad, units_scoped, band_bad = [], [], []
+    clause_bad, units_scoped = [], []
     compared_bad = []
-    capped_n = under_lo = 0
     seen = Counter()
     pair_counts = Counter()
     # THE SHORT-SONG CLAUSE'S BRANCH. REPINNED 2026-11-22: ~~read off the
@@ -11857,11 +11846,14 @@ def test_the_stop_rules():
     # plain share of distinct words~~ — the variety row is removed with its
     # check (owner's ruling), so no row states a window or a whole-song
     # clause, and the band sentence below covers the grammar-word row alone.
-    check("...no stop row states a word-variety window or its whole-song "
-          "clause any more",
-          PLN.LENGTH_LIMIT_CODES == ("FUNCTION_WORD_HEAVY",)
-          and "LEXICAL_MONOTONY" not in PLN.STOP_RULES,
-          PLN.LENGTH_LIMIT_CODES)
+    # REPINNED 2026-12-07: the grammar-word row is removed too (owner's
+    # ruling), so no row reads a limit that moves with the song's length.
+    check("...no stop row states a word-variety window, a whole-song clause "
+          "or a grammar-word limit any more",
+          not hasattr(PLN, "LENGTH_LIMIT_CODES")
+          and "LEXICAL_MONOTONY" not in PLN.STOP_RULES
+          and "FUNCTION_WORD_HEAVY" not in PLN.STOP_RULES,
+          sorted(PLN.STOP_RULES))
     for kw, seed, p in plans:
         tag = (str(kw), seed)
         n = p["total_lines"]
@@ -11928,22 +11920,6 @@ def test_the_stop_rules():
             slot_caps = [len(_FT._slot_positions(pl, sub)) for pl in places]
         else:
             slot_caps = None
-        b_lo, b_hi = int(math.ceil(tlo * n)), int(math.floor(thi * n))
-        capped = slot_caps is not None and sum(slot_caps) < b_hi
-        if capped:
-            under_lo += sum(slot_caps) < b_lo
-            b_lo = int(math.ceil(tlo * sum(slot_caps) / thi))
-            b_hi = sum(slot_caps)
-        capped_n += capped
-        if PLN._word_count_band(p) != (b_lo, b_hi):
-            band_bad.append((tag, PLN._word_count_band(p), (b_lo, b_hi)))
-        said_band = (f"read at {b_lo} to {b_hi} words, {b_hi} being one word "
-                     f"for each syllable" if capped else
-                     f"read at {tlo:g} to {thi:g} words a line ({b_lo} to "
-                     f"{b_hi} words)")
-        if any(c in rows for c in PLN.LENGTH_LIMIT_CODES) and not any(
-                said_band in ln for ln in block):
-            band_bad.append((tag, "range sentence", said_band))
         # REPINNED 2026-11-22: ~~the LEXICAL_MONOTONY whole-song clause
         # under the window~~ — the row is removed; no row may say it.
         if any("over the whole song at " in text for _k, text in rows.values()):
@@ -11955,25 +11931,10 @@ def test_the_stop_rules():
             # no `why`), and many drawn rules ask for one, so the row may
             # not say a repeated word counts against the pair.
             clause_bad.append((tag, "SCHEME_VIOLATION same word"))
-        band = range(b_lo, b_hi + 1)
-        limits = {}
-        # REPINNED 2026-11-22: ~~anaphora_max, mattr_min~~ removed.
-        for key in ("function_word_ratio_max",):
-            vals = set()
-            for nt in band:
-                prof, exact = _F.declaration_for(nt, n)
-                if exact:
-                    v = decl.resolve(key, prof, nt)
-                    if v is not None:
-                        vals.add(v)
-            limits[key] = sorted(vals)
         want = {"OUT_OF_CALIBRATED_LENGTH", "SCHEME_VIOLATION",
                 "HOMEOTELEUTON", "MODAL_RHYME"} | {
             c for c in live_unjudged
             if PLN.STOP_RULES[c]["layer"] == "rhyme"}
-        for code, key in (("FUNCTION_WORD_HEAVY", "function_word_ratio_max"),):
-            if limits[key]:
-                want.add(code)
         if n >= _SH.ADOPTED["MIN_LINES"]:
             want.add("STACKED_DRAFT")
         if p["line_slots"]:
@@ -12029,10 +11990,6 @@ def test_the_stop_rules():
         # EACH NUMBER, the grader's own, computed here independently.
         exp = {"OUT_OF_CALIBRATED_LENGTH":
                [f"fewer than {reach_lo} or more than {reach_hi} words"]}
-        if "FUNCTION_WORD_HEAVY" in want:
-            exp["FUNCTION_WORD_HEAVY"] = [
-                f"more than {_span(limits['function_word_ratio_max'], _pct)}"
-                f" of the song's words"]
         if "STACKED_DRAFT" in want:
             a = _SH.ADOPTED
             k = min(c for c in range(n + 1)
@@ -12111,12 +12068,6 @@ def test_the_stop_rules():
           "reading under the window: REPINNED 2026-11-22), and the group "
           "row does not say a repeated word counts against a pair",
           not clause_bad, clause_bad[:3])
-    check("...and the word band the length limits are read at is the "
-          "words-a-line band held under the plan's slot count (fit's own), "
-          "and the range sentence states it; the spread draws plans whose "
-          "slots fall below the band's low end and plans they leave whole",
-          not band_bad and under_lo and capped_n < len(plans),
-          (band_bad[:3], under_lo, capped_n))
     check("...and each printed number is the grader's own, read at every "
           "word count in the plan's word band", not mis_nums,
           mis_nums[:3])
