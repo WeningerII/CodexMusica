@@ -30,16 +30,30 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from quality import corpus_lines as CL                      # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality import schema_witnesses as SW                  # noqa: E402
 from quality import rhyme_types as RT                       # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
 import lyric_harness as lh                                  # noqa: E402
 
-DRAFT = ["the silver salmon slipped the stream again",
-         "these old hands never asked for much again",
-         "the river runs and will not turn again",
-         "i felt the cold of your last touch again"]
+
+def _draft():
+    """-> the census stream's four lines, BUILT from the collection (until
+    2026-12-07 they were four typed lines): four drawn lines of five to nine
+    words the dictionary reads, each with its last word replaced by the last
+    word of a fifth drawn line, lower case. All four therefore end on one
+    word, which is the shared ending `_full_stream` marks the refrain tail
+    on. The census counts which schemas a stream can SUPPLY, not what its
+    words are, so its report does not depend on the draw."""
+    drawn = CL.lines(5, "schema_census/draft", where=lambda line: (
+        5 <= len(CL.words_of(line)) <= 9 and CL.readable(line)))
+    end = CL.words_of(drawn[4])[-1]
+    return [" ".join(CL.words_of(line)[:-1] + [end]).lower()
+            for line in drawn[:4]]
+
+
+DRAFT = _draft()
 SECTIONS = ["verse", "verse", "chorus", "chorus"]
 
 #: SCHEMAS WHOSE CAPABILITY IS A LANGUAGE'S, NOT A CALLER'S. A census run on
