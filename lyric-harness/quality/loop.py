@@ -2830,6 +2830,18 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
     # it did: the re-ask has already spent the reasons inside the round,
     # and `--attempts=0` asks nothing and stops honestly on the first.
     _barren, _barren_cap = 0, (2 if rdecl.attempts_per_line == 1 else 1)
+    # A CYCLE IS NO PROGRESS (fix pass, 2026-12-07; R2's r17). Each round
+    # can accept a repair and still hand back a draft an earlier round
+    # already opened on: two group repairs that undo each other, round after
+    # round, count as progress every time, and with `max_rounds` None the
+    # run never returned (1,129 group questions in 110 s on a drawn
+    # three-line draft). A round that OPENS on a draft two earlier rounds
+    # opened on stops the run as `no_progress`: the third visit, so a writer
+    # whose answer can change with the reasons it was shown gets one return
+    # to a draft before the loop calls it a cycle. The record lives in this
+    # call only: a resumed run starts a fresh one, and is still bounded by
+    # the next three visits.
+    _opened = collections.Counter()
     # THE SAVED POSITION (see `CursorMismatch` above). Only a proposer that
     # registers `position` gets it — the deferred writer; nothing changes for
     # any other caller.
@@ -2869,6 +2881,18 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
             _cursor_draft = list(lines)
             lines = list(_here.get("round_draft") or _cursor_draft)
         _round_draft = list(lines)
+        if _here is None:
+            _opened[tuple(lines)] += 1
+            if _opened[tuple(lines)] > 2:
+                return _close(reviser, "no_progress", lines, rounds,
+                              _open_lines(reviser.brief(
+                                  lines, mandate, profile=profile,
+                                  blueprint=blueprint, subdivision=subdivision,
+                                  assume=assume, include_offers=False),
+                                  pursue),
+                              mandate, blueprint, subdivision, assume,
+                              profile, input_n=input_n, input_fp=input_fp,
+                              pursue=pursue)
         if _position is not None and _here is None:
             _live.clear()
             _live.update(phase="round_open", round=round_no, draft=list(lines),

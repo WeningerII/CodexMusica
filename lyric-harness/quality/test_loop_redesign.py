@@ -1351,6 +1351,81 @@ def test_kills_keep_the_run():
           and (_prompts(run), _summary(run[-1]["result"])) == want)
 
 
+class _Runaway(Exception):
+    pass
+
+
+def test_a_cycle_stops_as_no_progress():
+    """Fix pass, 2026-12-07 (R2's r17): a run whose rounds each accept a
+    repair and hand back a draft an earlier round opened on is cycling, and
+    with `max_rounds` None it never returned. A round that opens on a draft
+    two earlier rounds opened on now stops the run as `no_progress`.
+
+    Drawn: a line, and two more lines whose end words rhyme with neither its
+    end word nor each other's (the drawing tool's own end key), so the
+    declared rhyme on lines 1 and 2 stays violated whichever of the two
+    stands on line 2. The writer swaps line 2 between those two lines each
+    time it is asked, and the verifier accepts every swap, so every round
+    counts as progress and the draft goes back and forth. (The loop puts
+    the pair's question to its second line, so that is the line swapped.)
+    The writer stops
+    the test after 60 questions, so a run that cycles fails here rather
+    than running on."""
+    print("\n10. a cycle of accepted repairs stops as no progress")
+    drawn = CL.lines(24, "loop/cycle",
+                     CL.filter_from("5-8", plain=True, is_readable=True))
+    keys = {line: CL.end_key(line, "rhyme") for line in drawn}
+    tail = next(line for line in drawn if keys[line])
+    others = []
+    for line in drawn:
+        if (line != tail and keys[line] and keys[line] != keys[tail]
+                and all(keys[line] != keys[o] for o in others)):
+            others.append(line)
+        if len(others) == 2:
+            break
+    check("the draw found a line and two lines that rhyme with neither it "
+          "nor each other", len(others) == 2, CL.said())
+    if len(others) < 2:
+        return
+    a, b = others
+
+    class Accepting(Reviser):
+        def verify(self, before, after, mandate=None, targeted=None,
+                   **kw):
+            out = super().verify(before, after, mandate=mandate,
+                                 targeted=targeted, **kw)
+            out["accepted"] = True
+            return out
+
+    asked = []
+
+    def writer(brief, lines, attempt, reasons=None, whole=()):
+        asked.append(brief.line_no)
+        if len(asked) > 60:
+            raise _Runaway()
+        if brief.line_no != 2:
+            return None
+        return b if lines[1] == a else a
+
+    m = SC.mandate("AA", n_lines=2, default_relation="class:RHYME")
+    rd = RV.ReviseDeclaration(max_rounds=None, attempts_per_line=1)
+    try:
+        res = LP.revise_loop(Accepting(rdecl=rd), [tail, a], m,
+                             propose=writer)
+    except _Runaway:
+        res = None
+    check("the run returns before the writer has been asked 60 times",
+          res is not None, f"asked {len(asked)} times")
+    if res is None:
+        return
+    check("...and stops as no progress, on a draft it had opened on twice "
+          "before", res.stop_reason == "no_progress"
+          and list(res.lines) in ([tail, a], [tail, b]),
+          f"{res.stop_reason}, {len(res.rounds)} rounds")
+    check("...after four rounds: two visits to each of the two drafts",
+          len(res.rounds) == 4, f"{len(res.rounds)} rounds")
+
+
 if __name__ == "__main__":
     # Dealt and timed through `quality/shard.py`, the one idiom (M-244):
     # TEST_LOOP_REDESIGN_SHARD=k/n runs the sections whose index is k-1 mod n.
@@ -1367,6 +1442,7 @@ if __name__ == "__main__":
                  test_safe_point_stops,
                  test_kills_keep_the_run,
                  test_group_menus_resume_member_by_member,
-                 test_menus_resume_place_by_place)
+                 test_menus_resume_place_by_place,
+                 test_a_cycle_stops_as_no_progress)
     sys.exit(run_sections(_SECTIONS, "TEST_LOOP_REDESIGN_SHARD", FAILS,
                           "ALL PASS"))
