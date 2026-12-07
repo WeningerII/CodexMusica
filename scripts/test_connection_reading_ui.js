@@ -101,9 +101,9 @@ test('captured witness, compared units, locus and partial search have readable r
     const compared = row(pane, 'Compared span / anchors (engine supplied)');
     assert.match(
       compared,
-      /a: anchor position 1 in the supplied span; unit 1: zee; onset: Z; nucleus: IY/
+      /a: anchor position 1 in the supplied span; unit 1: zeey; onset: Z; nucleus: IY/
     );
-    assert.match(compared, /b: anchor position 1 in the supplied span; unit 1: bee; onset: B/);
+    assert.match(compared, /b: anchor position 1 in the supplied span; unit 1: zbee; onset: B/);
     assert.match(compared, /Aligned positions: a unit 1 with b unit 1/);
     assert.equal(row(pane, 'Locus'), 'Line-ending placement rule (both_line_final): satisfied');
     assert.equal(
@@ -251,7 +251,7 @@ test('real first witness keeps its existential hold and discloses only supplied 
     assert.match(pane.textContent, /Witness assignment/);
     assert.match(pane.textContent, /Base · merged reading sets · undecided/);
     assert.match(pane.textContent, /no single pronunciation supplied \(merged reading set\)/);
-    assert.match(pane.textContent, /bee · L2 w2: B IY1 \(only applicable reading\)/);
+    assert.match(pane.textContent, /zbee · L2 w2: B IY1 \(only applicable reading\)/);
     assert.match(pane.textContent, /Applicable readings \(variants\): Z IY1 \/ Z AH0/);
     assert.equal(cell.record.reading_search.state, 'partial');
     assert.equal(cell.record.reading_outcomes.length, 0);
@@ -273,19 +273,19 @@ test('real duplicate words retain distinct occurrence roles and their fixed part
           I.selectionOccurrences(c.selection).includes(id) &&
           I.selectionOccurrences(c.selection).includes('line:1:token:1')
       );
-      assert.ok(cell, 'both captured zea occurrences must have an edge to bee');
+      assert.ok(cell, 'both captured zeah occurrences must have an edge to zbee');
       assert.ok(cell.record.reading_outcomes.length > 0);
       const pane = e.inspect(cell);
       assert.match(pane.textContent, /Judged alternative 1 · does not hold/);
       assert.ok(
         pane.textContent.includes(
-          `${line === 0 ? 'a' : 'b'} · zea · L${line + 1} w1: Z AH0 (varied reading)`
+          `${line === 0 ? 'a' : 'b'} · zeah · L${line + 1} w1: Z AH0 (varied reading)`
         )
       );
-      assert.ok(!pane.textContent.includes(`zea · L${3 - line} w1`));
+      assert.ok(!pane.textContent.includes(`zeah · L${3 - line} w1`));
       assert.ok(
         pane.textContent.includes(
-          `${line === 0 ? 'b' : 'a'} · bee · L2 w2: B IY1 (only applicable reading)`
+          `${line === 0 ? 'b' : 'a'} · zbee · L2 w2: B IY1 (only applicable reading)`
         )
       );
       assert.equal(pane.querySelector('.cv-verdict').textContent, 'holds');

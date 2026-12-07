@@ -17,12 +17,24 @@
 }
 .gp-head {
   display: grid;
-  grid-template-columns: auto minmax(200px, 1fr) auto;
+  grid-template-columns: minmax(200px, 1fr) auto;
   align-items: center;
   gap: 12px 24px;
   padding: 14px 24px;
   border-bottom: 1px solid var(--cm-border-subtle);
   background: var(--cm-surface);
+}
+/* The page names itself only to a screen reader: the Genre tab already
+   says where this is, and the search leads. The unfiltered count line goes
+   the same way; a search or filter that changes the count shows it. */
+.gp-title,
+#genre-list > .gp-count-plain {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .gp-title h1 {
   margin: 0;
@@ -366,6 +378,9 @@
 }
 .gp-match svg {
   color: var(--cm-violet);
+}
+.gp-browse-foot .gp-tree-btn {
+  display: none !important;
 }
 .gp-browse-foot {
   margin-top: auto;
@@ -1123,21 +1138,28 @@
     gap: 10px;
     padding: 12px;
   }
-  .gp-title {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+  .gp-search {
+    grid-row: 1;
   }
-  .gp-title h1 {
-    font-size: var(--cm-text-xl);
+  .gp-head-actions {
+    grid-row: 2;
   }
   .gp-head-actions > button {
-    flex: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .gp-head-actions > .gp-browse-toggle {
+    flex: none;
   }
   #genre-body {
     display: block;
   }
+  /* A phone keeps one row of actions under the search: Filter (the
+     categories, Browse tree and Find a sound, as a panel), Surprise me and
+     AI recipe. The Browse column itself shows only while Filter is open. */
   .gp-browse {
     overflow: visible;
     gap: 12px;
@@ -1145,9 +1167,31 @@
     border-bottom: 1px solid var(--cm-border-subtle);
     padding: 12px;
   }
-  .gp-browse-toggle {
+  #genre-body:not(.gp-browse-open) .gp-browse,
+  .gp-browse > .gp-sec-head .gp-tree-btn {
+    display: none;
+  }
+  .gp-browse > .gp-sec-head {
+    display: contents;
+  }
+  #gp-browse-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .gp-head-actions > .gp-browse-toggle {
     display: flex !important;
-    width: 100%;
+  }
+  .gp-browse-toggle span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gp-browse-foot .gp-tree-btn {
+    display: inline-flex !important;
   }
   .gp-browse-more {
     display: none;
@@ -1306,5 +1350,10 @@ html.gp-transition::view-transition-image-pair(genre-image) {
   .gp-browse,
   .gp-main {
     overflow: visible;
+  }
+}
+@media (max-width: 340px) {
+  .gp-head-actions > button:not(.gp-browse-toggle) svg {
+    display: none;
   }
 }

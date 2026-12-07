@@ -2016,8 +2016,8 @@ notes: Shipped with this change; its ledger row follows in a prototype-only chan
 ```yaml
 name: genre-browse-disclosure
 kind: widget
-selector: '#genre-browse [data-ui="genre-browse-toggle"]'
-surface: Genre — narrow catalogue (phones, or the editor open beside it): Categories & find a sound, naming the branch and targets in force; Browse tree stays in the heading row
+selector: '#surface-genre .gp-head-actions [data-ui="genre-browse-toggle"]'
+surface: Genre — narrow catalogue (phones, or the editor open beside it): Filter, on one row with Surprise me and AI recipe under the search, naming the branch and targets in force; it opens the categories, Browse tree and Find a sound
 implementation: genre-browse-toggle in src/pages/genre.js; shown by the discovery container query in src/pages/genre.css
 status: reachable
 precondition: empty
