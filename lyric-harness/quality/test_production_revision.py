@@ -260,6 +260,204 @@ HOOK, HOOKED = _hooked(journal._first_under(
     'revision/hook', CL.lines(2 * TRIES, 'revision/hook', where=_hook_absent),
     lambda line: _alone(_hooked(line)[1])))
 
+def _passed(tag, n, why):
+    print(f'{tag}: passed over drawn candidate {n}: {why} ({SAID})',
+          file=sys.stderr)
+
+
+@functools.lru_cache(maxsize=1)
+def _disclosed_pair():
+    """-> a drawn pair of lines the two disclosure tests read: the end words
+    share a vowel and do not rhyme by the dictionary, and the default door
+    admits the pair on a near relation alone.
+
+    A PREMISE, BY THE GRADER'S OWN ANSWER. Whether the default door admits a
+    drawn assonance is the engine's to say (some drawn pairs stand in a
+    rhyme relation as well, and the disclosure is then silent), so a
+    candidate is kept only when the grade judges it, finds nothing violated
+    and the disclosure has something to say, with the pair alone and with
+    its second line again as a third under the declared cut. What the tests
+    assert is what the disclosure SAYS about the kept pair: its line
+    numbers, its count and its cuts. Each candidate passed over is printed."""
+    from lyric_harness import Declaration, near_relation_default_disclosure
+    plain = Reviser()
+    cut = Reviser(decl=Declaration(theta_by_relation={'ASSONANCE': 0.9}))
+    two = mandate('AA', n_lines=2)
+    three = mandate([[1, 2], [1, 3]], n_lines=3,
+                    relations={'A': 'class:ASSONANCE'})
+    default = {k for k in range(len(three.groups))
+               if cut.schema_route_open(three, k)}
+    candidates = [pair for pair in CL.draw_pairs(
+        12 * TRIES, 'revision/disclosed', relation='assonance', where=_settled)
+        if CL.end_key(pair[0], 'rhyme') != CL.end_key(pair[1], 'rhyme')]
+    for n, (a, b) in enumerate(candidates):
+        g = plain.grade([a, b], two)
+        if not (len(g['verdicts']) == 1 and g['verdicts'][0]['why'] is None
+                and not g['violations'] and near_relation_default_disclosure(
+                    g['verdicts'], plain.decl.theta_rhyme)):
+            _passed('revision/disclosed', n, 'the default door does not '
+                    'admit the pair on a near relation alone')
+            continue
+        g = cut.grade([a, b, b], three)
+        if not (len(g['verdicts']) == 2 and not g['violations']
+                and near_relation_default_disclosure(
+                    g['verdicts'], cut.decl.theta_rhyme, default_groups=default,
+                    cuts=cut.decl.theta_by_relation)):
+            _passed('revision/disclosed', n, 'the pair does not stand under '
+                    'the declared assonance cut and the default door at once')
+            continue
+        return a, b
+    raise AssertionError(
+        f'revision/disclosed: none of the {len(candidates)} drawn candidates '
+        f'is admitted on a near relation alone ({SAID})')
+
+
+@functools.lru_cache(maxsize=1)
+def _where_sung():
+    """-> {sung line: (its file's rows, its row there)}, the first place a
+    line is sung. The rows are the file's own, every one of them: title
+    rows (`---`), blank rows and notes as well as sung lines, so a run of
+    rows can be seen to stay inside one song."""
+    out = {}
+    for name, _ in CL.collection():
+        rows = Path(CL.SONG_DIR, name).read_text(encoding='utf-8').splitlines()
+        for at, row in enumerate(rows):
+            for line in CL.sung_lines(row):
+                out.setdefault(line, (rows, at))
+    return out
+
+
+def _one_song_run(rows, at):
+    """-> (the sung line before row `at`, the line there and the two sung
+    after it, how many other rows lie among the four), all of one song: no
+    title row (`---`) lies among them, so the run cannot pass from one
+    song into the next. The other rows are stanza marks, notes and blank
+    rows. None when the song has no such four lines around the row."""
+    def step(i, by):
+        i += by
+        while 0 <= i < len(rows) and not rows[i].strip().startswith('---'):
+            if CL.sung_lines(rows[i]):
+                return i
+            i += by
+        return None
+    first, third = step(at, -1), step(at, 1)
+    fourth = step(third, 1) if third is not None else None
+    if None in (first, third, fourth):
+        return None
+    return ([CL.sung_lines(rows[i])[0] for i in (first, at, third, fourth)],
+            fourth - first - 3)
+
+
+def _four_apart(lines, repair):
+    """Four settled lines whose end words are four words that rhyme with
+    one another nowhere by the dictionary, and a repair that ends on none
+    of them. The draft is under the journal test's function-word bound
+    before and after the repair: a repair that tips the whole draft over it
+    is refused for that, which is not what the test is about."""
+    if len(lines) != 4 or not all(_settled(line) for line in lines):
+        return False
+    keys = [CL.end_key(line, 'rhyme') for line in lines]
+    ends = [_end(line).lower() for line in lines]
+    repaired = lines[:2] + [repair] + lines[3:]
+    return (None not in keys and len(set(keys)) == 4
+            and len(set(ends)) == 4 and _end(repair).lower() not in ends
+            and max(journal._share(lines), journal._share(repaired))
+            < journal.SHARE_BOUND)
+
+
+@functools.lru_cache(maxsize=1)
+def _pivot_draft():
+    """-> (four lines, a repair for line 3, where the four came from): no
+    two of the four lines rhyme, and the repair's end word rhymes with
+    line 2's by the dictionary, so it closes one of line 3's three groups
+    and leaves two open. Chosen by the dictionary alone; the verifier is
+    not asked.
+
+    ONE SONG WHERE POSSIBLE (the owner, 6 Dec 2026). A rhyming pair of
+    lines is drawn; its first line, the sung line before it and the two
+    after it are the draft when no title row lies among the four
+    (`_one_song_run`: a file holds many songs, and the run must not pass
+    from one into the next) and they fit, and the pair's second line is
+    the repair. Neighbouring lines of a song mostly rhyme, so few drawn
+    pairs sit in such a run. When none of the drawn pairs does, the draft
+    is the pair's first line among three lines drawn from other songs, and
+    the fall-back is printed."""
+    pairs = CL.draw_pairs(50 * TRIES, 'revision/pivot', relation='rhyme',
+                          where=_settled)
+    for second, repair in pairs:
+        run, among = _one_song_run(*_where_sung()[second]) or (None, 0)
+        if run and _four_apart(run, repair):
+            return run, repair, (
+                'four neighbouring lines of one song'
+                + (', a stanza mark or note among them' if among else ''))
+    print(f'revision/pivot: none of the {len(pairs)} drawn pairs sits in four '
+          f'neighbouring lines of one song that rhyme nowhere; the draft is '
+          f'assembled from four songs ({SAID})', file=sys.stderr)
+    others = CL.lines(6 * TRIES, 'revision/pivot/others', where=_settled)
+    for second, repair in pairs:
+        for n in range(len(others) - 2):
+            draft = [others[n], second, others[n + 1], others[n + 2]]
+            if _four_apart(draft, repair):
+                return draft, repair, 'four lines of four songs'
+    raise AssertionError(
+        f'revision/pivot: no drawn draft of four lines that rhyme nowhere '
+        f'({SAID})')
+
+
+def _rime(phones):
+    """-> a reading's phones from its last primary-stressed vowel on,
+    stress marks dropped, or None when the reading stresses no vowel or
+    stresses another after that one (`corpus_lines.end_key`'s own two
+    exclusions, applied to one reading)."""
+    at = CL._stressed_at(phones)
+    if at is None or any(p[-1] in '12' for p in phones[at + 1:]):
+        return None
+    return tuple(p.rstrip('012') for p in phones[at:])
+
+
+@functools.lru_cache(maxsize=None)
+def _two_rimes(word):
+    """-> the rimes of a word the lexicon reads exactly two ways that end
+    differently, in the lexicon's order (its first reading first), else
+    None."""
+    _, lex = _lexicon()
+    readings = lex.pronunciation_variants(word) or ()
+    rimes = [_rime(tuple(reading)) for reading in readings]
+    return (tuple(rimes)
+            if len(readings) == 2 and len(set(rimes)) == 2 and None not in rimes
+            else None)
+
+
+@functools.lru_cache(maxsize=1)
+def _one_working_reading():
+    """-> (a line that ends on a word read two ways, a line whose end word
+    rhymes with the SECOND of those readings and not the first), by the
+    dictionary: the pair the any-reading test grades. A grader that took
+    only an end word's first reading finds no rhyme in it. (The typed pair
+    could not show that: its first line ended on `wind`, whose FIRST
+    dictionary reading is the one that rhymed with the second line.) The
+    second line's end word reads one way (`_settled`). Chosen by the
+    lexicon's entries; the grader is not asked."""
+    by_rime = {}
+    for line in CL.lines(40 * TRIES, 'revision/one-reading/partner',
+                         where=_settled):
+        by_rime.setdefault(CL.end_key(line, 'rhyme'), line)
+    candidates = CL.lines(
+        4 * TRIES, 'revision/one-reading', where=lambda line: (
+            _plain_two_words(line) and not _marked_end(line)
+            and _two_rimes(CL.words_of(line)[-1]) is not None))
+    for n, line in enumerate(candidates):
+        word = CL.words_of(line)[-1]
+        first, second = _two_rimes(word)
+        if second in by_rime and CL.words_of(by_rime[second])[-1] != word:
+            return line, by_rime[second]
+        _passed('revision/one-reading', n, 'no drawn line rhymes with its '
+                'end word\'s second reading')
+    raise AssertionError(
+        f'revision/one-reading: none of the {len(candidates)} drawn lines '
+        f'has a partner for one reading alone ({SAID})')
+
+
 class ProductionRevisionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -439,15 +637,16 @@ class ProductionRevisionTests(unittest.TestCase):
 
     def test_default_admission_disclosure_uses_production_line_numbers(self):
         from lyric_harness import near_relation_default_disclosure
-        lines = ['I walk the road that leads me home',
-                 'The empty cups are mine alone']
+        # Drawn (`_disclosed_pair`): two lines the default door admits on a
+        # near relation alone.
+        lines = list(_disclosed_pair())
         m = mandate('AA', n_lines=2)
         g = self.reviser.grade(lines, m)
         self.assertEqual(g['verdicts'][0]['lines'], (1, 2))
         self.assertIsNone(g['verdicts'][0]['why'])
         report = near_relation_default_disclosure(g['verdicts'],
                                                   self.reviser.decl.theta_rhyme)
-        self.assertIn('L1~L2 home/alone', report)
+        self.assertIn(f'L1~L2 {_end(lines[0])}/{_end(lines[1])}', report, SAID)
         self.assertNotIn('L2~L3', report)
 
     def test_declared_class_cli_does_not_claim_default_scalar_admission(self):
@@ -486,9 +685,11 @@ class ProductionRevisionTests(unittest.TestCase):
         r = Reviser(decl=Declaration(theta_by_relation={'ASSONANCE': 0.9}))
         m = mandate([[1, 2], [1, 3]], n_lines=3,
                     relations={'A': 'class:ASSONANCE'})
-        g = r.grade(['I walk the road that leads me home',
-                     'The empty cups are mine alone',
-                     'The glass beside the sink is mine alone'], m)
+        # Drawn (`_disclosed_pair`). The third line is the second again, so
+        # lines 2 and 3 end on one word, as the typed draft's did: group A
+        # (1, 2) is declared, group B (1, 3) is left to the default door.
+        first, second = _disclosed_pair()
+        g = r.grade([first, second, second], m)
         self.assertEqual(len(g['verdicts']), 2)
         self.assertFalse(g['violations'])
         default = {k for k in range(len(m.groups)) if r.schema_route_open(m, k)}
@@ -791,17 +992,17 @@ class ProductionRevisionTests(unittest.TestCase):
         # M-256: a bounded conjunction is guidance, not proof that a
         # single-line repair cannot help. Keep the actual grader/verifier.
         from lyric_harness import Declaration
-        lines = ['It gleamed like polished silver',
-                 'We wandered deep into the night',
-                 'The whole thing felt like a dream',
-                 'A memory of the kitchen']
+        # Drawn (`_pivot_draft`): four lines that rhyme nowhere, of one
+        # song when the draw finds such a run, and a repair for line 3
+        # whose end word rhymes with line 2's alone.
+        lines, repair, _ = _pivot_draft()
         m = mandate([[1, 3], [2, 3], [4, 3]], n_lines=4,
                     default_relation='class:RHYME')
         r = Reviser(decl=Declaration(admit=('RHYME', 'RIME_RICHE')),
                     rdecl=ReviseDeclaration(max_rounds=1,
                     attempts_per_line=1, backtrack_width=1, modal_exclusion=0))
         repaired = list(lines)
-        repaired[2] = 'The whole thing felt like twilight'
+        repaired[2] = repair
         self.assertTrue(r.verify(lines, repaired, m, targeted={3})['accepted'])
         # No bounded search runs for a brief since 2026-10-27 (D6 on #519),
         # so nothing marks the pivot as a joint conflict.
@@ -1357,11 +1558,16 @@ class ProductionRevisionTests(unittest.TestCase):
 
     def test_one_working_pronunciation_certifies_the_rhyme(self):
         # OWNER RULING 2026-10-01 (CLAUDE.md standing rule 5): the checker
-        # asks whether a pronunciation works, not which. `wind` read
-        # W AY1 N D rhymes with `find`, so the pair is judged and holds.
+        # asks whether a pronunciation works, not which. The first line
+        # ends on a word read two ways; the second line's end word rhymes
+        # with the SECOND of those readings and not the first, so the pair
+        # is judged and holds on a reading that is not the dictionary's
+        # first. Both lines are drawn (`_one_working_reading`). The typed
+        # pair ended on `wind` and `find`, which rhyme on `wind`'s first
+        # reading, so it held for a grader that read first readings alone.
         # (Was test_unresolved_pronunciation_cannot_certify_scalar_rhyme:
         # refused 1, the readings disagreeing.)
-        lines = ['A mighty wind', 'The things I find']
+        lines = list(_one_working_reading())
         for relation in ['', 'class:RHYME']:
             m = mandate('AA', n_lines=2, default_relation=relation)
             grade = self.reviser.grade(lines, m)

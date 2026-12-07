@@ -370,6 +370,20 @@ def _far():
 FAR = _far()
 
 
+def _word_twice():
+    """-> (a drawn word of one syllable that the reader gives one reading,
+    another drawn word of one syllable): the words of the one built line
+    that holds a word twice. Chosen by the reader's count of readings and
+    syllables, never by the relations under test."""
+    def plain_one(word):
+        readings = LEX.pronunciation_variants(word)
+        return (word.isalpha() and len(readings) == 1
+                and sum(p[-1].isdigit() for p in readings[0]) == 1)
+    words = [d["word"] for d in CL.draw_words(
+        2, "null-shapes/twice", where=plain_one)]
+    return words[0], words[1]
+
+
 def coverage_refusal_sections(cov):
     """An absent implementation, absent declaration, and unknown reading
     require different remedies. Exercise actual judges, not fabricated rows.
@@ -540,7 +554,11 @@ def forced_gap_sections():
     # and it no longer carries this claim. The claim is about the RULE SHAPE
     # -- `both_line_final` with members that differ in extent -- so the shape
     # mosaic was declared with until today carries it, built here.
-    overlap = R.build_stream(["day the day"], phon,
+    # THE LINE IS BUILT FROM DRAWN WORDS (the owner's ruling of 1 Dec 2026:
+    # no typed lines; it was "day the day"): a drawn word of one syllable
+    # and one reading, a second drawn word, and the first again.
+    twice, between = _word_twice()
+    overlap = R.build_stream(["%s %s %s" % (twice, between, twice)], phon,
                              declaration={"language": "eng"})
     mosaic = replace(
         R.REGISTRY["mosaic rhyme"],

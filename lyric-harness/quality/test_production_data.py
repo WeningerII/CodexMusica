@@ -467,11 +467,14 @@ print("WordNet staging contract holds")
     def test_structure_parts_bind_source_and_comparator(self):
         from quality import structure_census as census
         with tempfile.TemporaryDirectory() as directory:
+            # Two drawn lines (two songs): the file's one sung line, then
+            # another in its place.
+            before, after = CL.lines(2, "production-data/structure-parts")
             path = Path(directory) / "eng_fixture.txt"
-            path.write_text("--- TITLE: song\nThe cat sat\n")
+            path.write_text(f"--- TITLE: song\n{before}\n")
             first = census.part_fingerprint(path, "judge-a")
             self.assertNotEqual(first, census.part_fingerprint(path, "judge-b"))
-            path.write_text("--- TITLE: song\nThe dog slept\n")
+            path.write_text(f"--- TITLE: song\n{after}\n")
             self.assertNotEqual(first, census.part_fingerprint(path, "judge-a"))
 
     def test_release_manifest_refuses_ambiguous_decisions_and_file_shapes(self):

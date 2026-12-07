@@ -7,7 +7,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const I = require('../src/connection-interaction');
 const registry = require('../library/data/methods.json');
 const { captures } = require('./fixtures/connection-backend-reading.json');
@@ -59,7 +61,7 @@ test('a first-reading witness holds and keeps its witness and partial search', (
   const { cell } = load('witness_first');
   const held = cell('line:0:token:0', 'line:1:token:1');
   assert.equal(I.cellState(held).state, 'holds');
-  assert.deepEqual(held.record.reading.witness, ['zee = Z IY1']);
+  assert.deepEqual(held.record.reading.witness, ['zeey = Z IY1']);
   assert.equal(held.record.reading_search.state, 'partial');
   assert.equal(held.record.reading_search.termination_reason, 'witness_found');
 });
@@ -145,4 +147,52 @@ test('readings not searched in scope read as such, never as first-listed only', 
   const rec = { verdict: 'undecided', undecided_reason: 'readings_not_searched_in_scope' };
   const result = I.cellState({ inLocus: true, jobComplete: true, record: rec });
   assert.equal(result.reason, 'alternative readings were not searched in this scope');
+});
+
+// The committed captures are only as true as the last re-record. This runs
+// the capture script on every run and compares what the backend returns today
+// with the committed fixture: every record, whole and in order, apart from
+// two stamps that move with any engine change and say nothing about a case
+// (each record's `id`, and an edge's `channel_versions`). The captures'
+// `identity` and `summary` blocks are hashes of the engine and its resources
+// and are not compared. So a change in what the backend SAYS for these cases
+// (a verdict, a reason, a reading, a field added or dropped) asks for a
+// re-record, and an engine edit that says the same does not. It also fails
+// when the script itself no longer runs: a library test once dropped a name
+// the script imported, and nothing noticed until the next re-record.
+const STAMPS = new Set(['id', 'channel_versions']);
+const unstamped = (value) =>
+  Array.isArray(value)
+    ? value.map(unstamped)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => !STAMPS.has(key))
+            .map(([key, inner]) => [key, unstamped(inner)])
+        )
+      : value;
+
+test('the capture script runs, and the backend still says what the fixture holds', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'connection-reading-'));
+  try {
+    const out = path.join(dir, 'captures.json');
+    const run = spawnSync(
+      'python3',
+      [path.join(__dirname, 'capture_connection_reading_fixtures.py'), `--out=${out}`],
+      { encoding: 'utf8', timeout: 90_000 }
+    );
+    assert.equal(run.error, undefined, `the capture script did not finish: ${run.error}`);
+    assert.equal(run.status, 0, `the capture script failed:\n${run.stderr}`);
+    const fresh = JSON.parse(fs.readFileSync(out, 'utf8')).captures;
+    assert.deepEqual(Object.keys(fresh).sort(), Object.keys(captures).sort());
+    for (const name of Object.keys(captures))
+      assert.deepEqual(
+        unstamped(fresh[name].records),
+        unstamped(captures[name].records),
+        `${name}: the backend no longer returns what the fixture holds; ` +
+          're-record it with python3 scripts/capture_connection_reading_fixtures.py'
+      );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
