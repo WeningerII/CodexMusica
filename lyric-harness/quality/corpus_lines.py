@@ -68,7 +68,9 @@ runs the code it always ran. For another language:
     draws and the `letters`, `plain`, `is_readable`, `syllable_span` and
     `keyed` filters read the English pronouncing dictionary or keep ASCII
     letters; given another language they say so, and never hand back an
-    empty pool with no reason. `draw_keyed_pairs` pairs lines by a key the
+    empty pool with no reason. The `words` filter counts space-separated
+    words and refuses a language written without spaces
+    (`UnspacedLanguage`). `draw_keyed_pairs` pairs lines by a key the
     caller gives.
   * ONLY SONG FILES. Text elsewhere under `corpus/` is not drawn; a test
     that needs one of those lines cites it (`cite`).
@@ -144,6 +146,18 @@ def collection():
 class EnglishOnly(ValueError):
     """A draw or filter that reads the English pronouncing dictionary, or
     keeps ASCII letters only, was asked for another language."""
+
+
+class UnspacedLanguage(ValueError):
+    """A filter that counts the words a line's spaces part was asked of a
+    language written without spaces."""
+
+
+@functools.lru_cache(maxsize=None)
+def _unspaced(language):
+    """-> (sung lines that hold no space, all sung lines) of a language."""
+    lines = [line for _, kept in _collection_of(language) for line in kept]
+    return sum(1 for line in lines if len(line.split()) == 1), len(lines)
 
 
 def _english_only(what, language):
@@ -1101,7 +1115,10 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
     `plain` keep ASCII letters alone, and `is_readable`, `syllable_span`
     and `keyed` read the English pronouncing dictionary: each is refused by
     name (`EnglishOnly`), where it would otherwise empty the pool and give
-    no reason."""
+    no reason. `words` is refused too (`UnspacedLanguage`) for a language
+    most of whose lines hold no space at all, such as the Chinese files:
+    every such line counts as one word, so a count would keep next to
+    nothing and say nothing about the line's length."""
     if language != "eng":
         english = [name for name, asked in (
             ("letters", letters), ("plain", plain),
@@ -1113,7 +1130,15 @@ def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
                 f"cannot filter language {language!r}: letters and plain "
                 f"keep ASCII letters alone; is_readable, syllable_span and "
                 f"keyed read the English pronouncing dictionary. words and "
-                f"max_chars work for every language")
+                f"max_chars are the filters for another language")
+        if words:
+            one, total = _unspaced(language)
+            if 2 * one > total:
+                raise UnspacedLanguage(
+                    f"filter_from(words) counts the words a line's spaces "
+                    f"part, and language {language!r} is written without "
+                    f"them: {one} of its {total} sung lines hold no space. "
+                    f"Use max_chars for a line's length")
     lo, hi = _span(words)
     slo, shi = _span(syllable_span)
     if (lo is None and slo is None and max_chars is None and not letters

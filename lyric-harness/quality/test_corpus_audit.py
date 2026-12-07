@@ -2340,12 +2340,45 @@ def test_english_only_draws_and_filters_refuse_another_language_by_name():
           said is not None and "syllable_span" in said, str(said))
     check("EnglishOnly is a ValueError, so a caller that catches bad "
           "arguments catches it", issubclass(CL.EnglishOnly, ValueError))
-    where = CL.filter_from(words="2-6", max_chars=80, language=other)
-    kept = CL.pool(where, language=other)
-    check(f"the word-count and length filters work for language {other}",
-          bool(kept) and all(2 <= len(l.split()) <= 6 and len(l) <= 80
-                             for ls in kept.values() for l in ls),
-          f"{len(kept)} files")
+    # THE WORD COUNT, LANGUAGE BY LANGUAGE. It counts the words a line's
+    # spaces part. A language written without spaces (the Chinese files)
+    # has one "word" to a line, so the filter would keep next to nothing:
+    # it is refused by name there, and works everywhere else. Which
+    # languages those are is counted here from the files, apart from the
+    # tool.
+    spaced, unspaced = [], []
+    for language in (l for l in CL.languages() if l != "eng"):
+        lines = [l for ls in CL.pool(language=language).values() for l in ls]
+        runs = sum(1 for l in lines if len(l.split()) == 1)
+        if 2 * runs > len(lines):
+            unspaced.append(language)
+            said = _refused(lambda: CL.filter_from(words="2-6",
+                                                   language=language),
+                            CL.UnspacedLanguage)
+            check(f"{language}: {runs} of {len(lines)} lines hold no space, "
+                  f"and the word-count filter is refused by name",
+                  said is not None and "words" in said
+                  and repr(language) in said and str(runs) in said, str(said))
+            kept = CL.pool(CL.filter_from(max_chars=8, language=language),
+                           language=language)
+            check(f"{language}: the length filter works there",
+                  bool(kept) and all(len(l) <= 8 for ls in kept.values()
+                                     for l in ls), f"{len(kept)} files")
+        else:
+            spaced.append(language)
+            where = CL.filter_from(words="2-6", max_chars=80,
+                                   language=language)
+            kept = CL.pool(where, language=language)
+            check(f"{language}: the word-count and length filters keep "
+                  f"lines of two to six words and at most 80 characters",
+                  bool(kept) and all(2 <= len(l.split()) <= 6 and len(l) <= 80
+                                     for ls in kept.values() for l in ls),
+                  f"{len(kept)} files")
+    check("the collection holds a language written without spaces and "
+          "languages written with them, so both halves were tested",
+          bool(spaced) and bool(unspaced), f"{spaced} / {unspaced}")
+    check("UnspacedLanguage is a ValueError",
+          issubclass(CL.UnspacedLanguage, ValueError))
     check("the same filters with the language left out are the English "
           "filter they were",
           [l for l in CL.collection()[0][1][:200]
@@ -2375,6 +2408,15 @@ def test_a_run_of_neighbouring_lines_stays_inside_one_song():
         return ("title" if text.startswith("---") else
                 "other" if not text or text.startswith(("#", "[")) else "sung")
 
+    # ONE ROW READING. `collection` splits a file into rows one way and
+    # `cite`, which the runs follow, another. For every song file of every
+    # language the two must give the same sung lines, or a run's rows
+    # would not be the collection's lines.
+    apart = [name for language in CL.languages()
+             for name, lines in CL._files_of(language)
+             if [r[2][0] for r in CL._runs_of(name, 1, False)] != list(lines)]
+    check("in every song file of every language, the runs of one line are "
+          "the collection's sung lines in order", not apart, str(apart[:3]))
     english = [d["file"] for d in CL.draw(40, "runs/files", seed_value=3)]
     foreign = [n for l in CL.languages() if l != "eng"
                for n in sorted(CL.pool(language=l))[:3]]
