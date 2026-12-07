@@ -1297,3 +1297,14 @@ html.gp-transition::view-transition-image-pair(genre-image) {
     animation-duration: 0s;
   }
 }
+/* A landscape phone has too little height for two scrolling columns: the
+   page scrolls as one, so the header and Your recipe's bar tuck away. */
+@media (max-width: 899px) and (max-height: 500px) {
+  #genre-body {
+    flex: none;
+  }
+  .gp-browse,
+  .gp-main {
+    overflow: visible;
+  }
+}

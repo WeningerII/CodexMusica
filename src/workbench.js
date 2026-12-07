@@ -72,6 +72,7 @@ const UI_SHELL_ACTIONS = new Set([
   'save',
   'saved',
   'session',
+  'recipe-copy',
   'close-session',
   'menu',
   'reset-layout',
@@ -202,6 +203,13 @@ function uiSubroute(sub, { push = false, state = null } = {}) {
 function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   const page = UI_PAGES[view];
   if (!page) return;
+  // A change still running ends first, so the page it left is usable again
+  // before this one routes and focuses.
+  uiPagesSettle();
+  const prevSurface = document.querySelector('.ui-surface:not([hidden])');
+  const prevTab = document.querySelector('.ui-header nav button.active');
+  // A new page starts with its header and Your recipe in view.
+  document.body.classList.remove('ui-scrolled');
   // A deferred boot (src/app.js _BOOT_DEFER): any page but one that holds the
   // engine back releases it, and before the workspace is in, a page shows its
   // mounted skeleton and draws once it is.
@@ -238,6 +246,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
   document.querySelectorAll('.ui-surface').forEach((el) => {
     el.hidden = el.id !== 'surface-' + view;
   });
+  uiFadeThrough(prevSurface, $ui('surface-' + view), prevTab);
   if (!waiting) UI_PAGES[view].render?.();
   const dock = $ui('chat-dock');
   if (view === 'lyrics') {
@@ -271,6 +280,7 @@ function uiNavigate(view, { push = false, sub, pop = false } = {}) {
     a === document.body ||
     !a.isConnected ||
     !a.getClientRects().length ||
+    !!a.closest('.ui-surface-leaving') ||
     a.matches('button[data-view]');
   if (pop && lost) {
     const left = UI.leftFrom[view];
@@ -636,7 +646,10 @@ function uiSync() {
     'editor-open',
     UI.editor && !!app.selected && app.cards.length > 0
   );
-  $ui('ui-count').textContent = String(app.cards.length);
+  $ui('ui-recipe-bar-n').textContent = app.cards.length
+    ? '· ' + app.cards.length + (app.cards.length === 1 ? ' instrument' : ' instruments')
+    : '· empty';
+  $ui('ui-recipe-bar').querySelector('[data-ui="recipe-copy"]').disabled = !app.cards.length;
   const n = app.cards.length;
   document.body.classList.toggle('recipe-is-empty', n === 0);
   $ui('recipe-panel-meta').textContent = n ? uiRecipeSummary() : '';
@@ -689,6 +702,80 @@ function uiEditorChrome(wasOpen = document.body.classList.contains('editor-open'
   }
   uiEditorMotion(detail, wasOpen);
 }
+// ── Your recipe on a phone ── Below 900px the recipe is a bar along the
+// bottom of every page: the Recipe button (it opens the sheet) named with
+// what is in it, and Copy recipe, the page's main action, with its words.
+// Scrolling a page down tucks the header and this bar away and gives the page
+// their room; any scroll up brings both back. That is Material's
+// HideViewOnScrollBehavior (material-components-android): out on a downward
+// scroll over motionDurationMedium4 (400ms), in on an upward one over
+// motionDurationLong2 (500ms), both with the emphasized easing
+// (src/workbench.css, .ui-scrolled).
+function uiRecipeBarSetup() {
+  const bar = document.createElement('div');
+  bar.id = 'ui-recipe-bar';
+  bar.className = 'ui-recipe-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Your recipe');
+  const open = document.querySelector('[data-ui="session"]');
+  open.insertAdjacentHTML(
+    'beforeend',
+    '<span id="ui-recipe-bar-n" class="ui-recipe-bar-n"></span>'
+  );
+  bar.append(open);
+  bar.insertAdjacentHTML(
+    'beforeend',
+    uiButton('recipe-copy', 'Copy recipe', 'copy', 'class="cm-btn cm-btn-primary"')
+  );
+  document.body.append(bar);
+  const last = new WeakMap();
+  let still = 0;
+  let user = -1e9;
+  // Distance scrolled since the direction last changed: a finger at reading
+  // speed moves a few pixels a frame, which no single event would cross.
+  let run = 0;
+  const phone = matchMedia('(max-width: 899px)');
+  // Only the person's own scrolling moves the bars, as Material's
+  // HideViewOnScrollBehavior does: a jump the page makes leaves them be.
+  // Typing is not scrolling: while a text field has focus the bars hold
+  // still, so the words under the caret never move with them.
+  const typing = () => document.activeElement?.matches?.('input, textarea, [contenteditable]');
+  const mark = (e) => {
+    if (typing()) user = -1e9;
+    else if (e.type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key))
+      user = performance.now();
+  };
+  for (const t of ['wheel', 'touchmove', 'keydown'])
+    document.addEventListener(t, mark, { capture: true, passive: true });
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      const el = e.target;
+      if (!phone.matches || !(el instanceof Element) || el.closest('#workspace-sidebar')) return;
+      const top = el.scrollTop;
+      const dy = top - (last.get(el) ?? 0);
+      last.set(el, top);
+      // The bars' own slide resizes the page and moves its scroll a little;
+      // that is not the person scrolling, so it is ignored while they move.
+      const now = performance.now();
+      if (document.body.classList.contains('session-open') || now < still || now - user > 800)
+        return;
+      run = Math.sign(dy) === Math.sign(run) ? run + dy : dy;
+      const hide = run > 24 && top > 48 ? true : run < -24 || top < 8 ? false : null;
+      if (hide === null || hide === document.body.classList.contains('ui-scrolled')) return;
+      document.body.classList.toggle('ui-scrolled', hide);
+      run = 0;
+      still = performance.now() + 550;
+    },
+    { capture: true, passive: true }
+  );
+}
+// What opened Your recipe and gets focus back: the bar's button, or on Lyrics
+// (whose own bar replaces it on a phone) Recipe there.
+const uiRecipeOpener = () => {
+  const bar = document.querySelector('[data-ui="session"]');
+  return bar?.getClientRects().length ? bar : $ui('ly-mnav')?.querySelector('.ly-mrecipe') || bar;
+};
 function uiOpenEditor(id) {
   app.selected = id;
   UI.editor = true;
@@ -964,7 +1051,7 @@ function uiStart() {
       `<button class="cm-tab" data-view="${v}">${icon(i, 20)}<span>${l}</span></button>`
   ).join(
     ''
-  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}<span id="ui-count">0</span>${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
+  )}</nav><div class="ui-tools"><button id="ui-undo" data-ui="undo" aria-label="Undo">${icon('undo', 18)}</button><button id="ui-redo" data-ui="redo" aria-label="Redo">${icon('redo', 18)}</button><span id="ui-autosave" class="cm-status" role="status" aria-live="polite"></span>${uiButton('save', 'Save', 'save')}${uiButton('saved', 'Saved sessions', 'folder')}${uiButton('session', 'Your recipe', 'layers', 'aria-expanded="false" aria-controls="workspace-sidebar"')}${uiButton('menu', 'More', 'more-horizontal', 'aria-controls="ui-menu"')}</div>`;
   document.body.prepend(header);
   const more = document.createElement('div');
   more.id = 'ui-menu';
@@ -1090,6 +1177,7 @@ function uiStart() {
   $ui('btn-redo').dataset.tooltip = 'Redo (Ctrl/Cmd+Shift+Z)';
   $ui('btn-save').dataset.tooltip = 'Save a named copy of this session';
   oldHeader.remove();
+  uiRecipeBarSetup();
   UITheme.onChange(uiSyncThemeControl);
   uiSyncThemeControl();
   // Preserve the original browse tree, filters, editor and save controls. Browsing
@@ -1184,7 +1272,11 @@ function uiStart() {
         $ui('btn-saved').click();
         uiSetMenu(false);
         break;
+      case 'recipe-copy':
+        $ui('sb-recipe-copy')?.click();
+        break;
       case 'session':
+        document.body.classList.remove('ui-scrolled');
         document.body.classList.toggle('session-open');
         document
           .querySelector('[data-ui="session"]')
@@ -1194,7 +1286,7 @@ function uiStart() {
         document.body.classList.remove('session-open');
         uiSyncSheetCovered();
         document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-        document.querySelector('[data-ui="session"]').focus({ preventScroll: true });
+        uiRecipeOpener().focus({ preventScroll: true });
         break;
       case 'menu':
         $ui('ui-menu').hidden = !$ui('ui-menu').hidden;
@@ -2269,7 +2361,7 @@ function uiEscape(e) {
     UI.editor = false;
     uiSync();
     document.querySelector('[data-ui="session"]').setAttribute('aria-expanded', 'false');
-    uiFocus(document.querySelector('[data-ui="session"]'));
+    uiFocus(uiRecipeOpener());
   } else if (body.classList.contains('editor-open')) {
     uiCloseEditor();
   } else {
@@ -2309,6 +2401,59 @@ const uiAnim = (el, frames, o) =>
     ? el.animate(frames, o)
     : null;
 const uiFadeIn = (el, o = {}) => uiAnim(el, { opacity: [0, 1] }, { duration: 150, fade: 1, ...o });
+// Changing pages: Material's fade through (material-components-android
+// MaterialFadeThrough and FadeThroughProvider): 450ms (motionDurationLong1),
+// emphasized easing; the page left fades out over the first 35%, the next
+// fades in over the rest while it grows from 92% (on a phone it only
+// fades). The tab indicator slides across as on any Material tab row.
+// Reduce Motion: a short fade only.
+let uiPageAnims = [];
+// Settled at once, not on a later promise turn: a page coming straight back
+// must not still be inert when its own focus call runs.
+const uiPageSettle = (el) => {
+  el.classList.remove('ui-surface-leaving');
+  el.inert = false;
+};
+function uiPagesSettle() {
+  uiPageAnims.forEach((a) => a.finish());
+  document.querySelectorAll('.ui-surface-leaving').forEach(uiPageSettle);
+}
+function uiFadeThrough(prev, next, prevTab) {
+  // Only a change a person makes: the first page at boot just appears.
+  if (!UI.ready || !prev || !next || prev === next) return;
+  const o = { duration: 450, easing: UI_EASE[1] };
+  // Below 900px pages hold bars fixed to the screen (Lyrics' tabs, the
+  // Library rail); a scale would carry them along, so phones fade only.
+  const grow = !matchMedia('(max-width: 899px)').matches;
+  const tab = document.querySelector('.ui-header nav button.active');
+  if (prevTab && tab && prevTab !== tab)
+    uiAnim(
+      tab,
+      {
+        transform: [
+          `translateX(${prevTab.offsetLeft - tab.offsetLeft}px) scaleX(${prevTab.offsetWidth / tab.offsetWidth})`,
+          'none',
+        ],
+      },
+      { duration: 250, easing: UI_EASE[1], pseudoElement: '::after' }
+    );
+  const into = uiAnim(
+    next,
+    [
+      { opacity: 0, transform: grow ? 'scale(0.92)' : 'none' },
+      { opacity: 0, offset: 0.35 },
+      { opacity: 1, transform: 'none' },
+    ],
+    o
+  );
+  if (!into) return uiFadeIn(next);
+  prev.classList.add('ui-surface-leaving');
+  prev.inert = true;
+  const out = prev.animate([{ opacity: 1 }, { opacity: 0, offset: 0.35 }, { opacity: 0 }], o);
+  // Only while it is still the latest change: an older one was settled above.
+  out.onfinish = out.oncancel = () => uiPageAnims[1] === out && uiPageSettle(prev);
+  uiPageAnims = [into, out];
+}
 // The menu opens from its trigger's edge (up or down) and closes back toward it.
 function uiMenuMotion(menu, open) {
   if (open)
