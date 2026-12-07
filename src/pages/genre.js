@@ -971,7 +971,6 @@ function renderGenreDiscovery() {
   actions.querySelector('.gp-browse-toggle')?.remove();
   actions.prepend($ui('genre-browse').querySelector('.gp-browse-toggle'));
   $ui('genre-body').classList.toggle('gp-browse-open', G.browseOpen);
-  G.side.apply();
   gpRenderMain();
   gpRestoreFocus(focus);
 }
@@ -1260,6 +1259,9 @@ uiRegisterPage({
   mount(surface) {
     G.side = uiSidebar('genre-sidebar', 'genre-body', 'genre-side');
     surface.innerHTML = `<div class="gp-head"><button type="button" class="cm-btn cm-btn-icon gp-side-toggle" data-ui="genre-side" aria-controls="genre-browse"></button><div class="gp-title"><h1>Genres &amp; traditions</h1><span id="genre-total" class="gp-total"></span></div><label class="ui-search cm-search gp-search">${icon('search', 20)}<input id="genre-search" type="search" placeholder="Search genres, traditions, or descriptions…" aria-label="Search genres" autocomplete="off"></label><div class="gp-head-actions">${uiButton('surprise', 'Surprise me', 'shuffle', 'class="cm-btn cm-btn-tonal" data-tooltip="Add a random genre\'s whole ensemble to Your recipe (Undo removes it)"')}${uiButton('ai', 'AI recipe', 'sparkles', 'class="cm-btn cm-btn-tonal"')}</div></div><div id="genre-body"><aside id="genre-browse" class="gp-browse" aria-label="Browse and find a sound"></aside><div id="genre-main" class="gp-main"><div id="genre-maintabs" class="gp-maintabs"></div><div id="genre-list"></div></div></div>`;
+    // The column's shown or hidden state is set once, before any render (the
+    // lazy page's first view shows it too); renders keep the same host.
+    G.side.apply();
     $ui('genre-search').addEventListener('input', () => {
       Catalog.needProse();
       gpCloseTree();

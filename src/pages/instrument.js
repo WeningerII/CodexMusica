@@ -356,7 +356,6 @@ function renderInstrumentDiscovery() {
   const scope = INSTRUMENTS.filter((i) => ipMatches(i, { q, family: '', cls: '', filters }));
   $ui('ip-total').textContent = uiCount(INSTRUMENTS.length, 'instrument');
   host.classList.toggle('ip-cats-open', IP.catsOpen);
-  IP.side.apply();
   host.innerHTML = ipRenderCategories(scope, q, filters) + ipRenderList(filtered, fam, q, filters);
   ipPlaceCats();
   uiRowsRestore(host, keep);
@@ -1142,6 +1141,9 @@ uiRegisterPage({
     IP.view = UILayout.remember('instrument-view', 'rows', () => renderInstrumentDiscovery());
     IP.side = uiSidebar('instrument-sidebar', 'instrument-body', 'ip-side');
     surface.innerHTML = `<div class="ip" id="ip-root"><header class="ip-head"><button type="button" class="cm-btn cm-btn-icon ip-side-toggle" data-ui="ip-side" aria-controls="ip-cats"></button><h1 class="ip-title" tabindex="-1">Instruments <span id="ip-total" class="ip-total" aria-hidden="true"></span></h1><label class="cm-search ip-search">${icon('search', 20)}<input id="instrument-search" type="search" placeholder="Search instruments" aria-label="Search instruments"></label><label class="ip-field destination"><span>Add to</span><select id="instrument-destination" class="cm-select" aria-label="Add instrument to"></select></label></header><div id="instrument-body" class="ip-body"></div><aside id="instrument-preview" class="ip-inspector" aria-label="Instrument preview"></aside></div>`;
+    // The column's shown or hidden state is set once, before any render (the
+    // lazy page's first view shows it too); renders keep the same host.
+    IP.side.apply();
     // The overlay is a container-width layout, so follow the root's size.
     if (typeof ResizeObserver === 'function')
       new ResizeObserver(ipSyncCovered).observe($ui('ip-root'));
