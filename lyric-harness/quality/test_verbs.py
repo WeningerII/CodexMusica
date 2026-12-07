@@ -6910,7 +6910,13 @@ def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
               # (intro-verse-chorus-chorus-postchorus-coda, ends tied
               # 3,4;8,11 and heads 9,10,12). The claim is unchanged: the
               # declined run is not certified and names its one refusal.
-              and coverage.get("pairs_mandated") == 5
+              # REPINNED 2026-12-07, MEASURED by this run: ~~5 mandated,
+              # 5/0~~ -> 3 mandated, 3/0. The plan of seed 2003 re-deals
+              # (no whole-song rhyme kind and no four-line stanza size,
+              # owner's rulings). The count is the plan's, not the claim's,
+              # so the check now reads it off the run: some pair is
+              # mandated and every mandated pair is judged.
+              and (coverage.get("pairs_mandated") or 0) > 0
               # REPINNED 2026-09-22 (N-relation model), MEASURED by this
               # run: ~~3/6~~ -> 2/7. The reading-consensus check is
               # membership over the pair's relation SET now, so one more
@@ -6925,7 +6931,7 @@ def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
               # certify: the meter layer's two refusals, present before the
               # ruling too, are what stand. superseded: judged 3, refused 7
               # (rhyme:2:3:0/1, 8:9:4/5/6, 10:11:7/9) plus prominence:L2.
-              and coverage.get("pairs_judged") == 5
+              and coverage.get("pairs_judged") == coverage.get("pairs_mandated")
               and coverage.get("pairs_refused") == 0
               # REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter,
               # MEASURED by this run: L2's `every` is judged on one whole

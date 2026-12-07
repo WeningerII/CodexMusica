@@ -45,6 +45,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 from quality import capacity as C  # noqa: E402
+from quality import catalog_draw as CD  # noqa: E402
 from quality import grid as G  # noqa: E402
 from quality import plan as P  # noqa: E402
 from quality import schemes as SC  # noqa: E402
@@ -217,10 +218,20 @@ def test_data_guards():
     print("\n1. DATA GUARDS: every plan the planner draws keeps the shapes the "
           "grader no longer judges under a plan (no grading)")
     counts = collections.Counter()
-    breaks = []
+    breaks, refused = [], []
     for form in FORMS:
         for seed in GUARD_SEEDS:
-            p = P.make_plan(seed, form=form)
+            # A SEED REFUSAL IS PASSED OVER AND NAMED (2026-12-07). With the
+            # four-line stanza size gone from the planner (owner's ruling,
+            # "Remove the assumption"), `verse-chorus` can draw a four-line
+            # song, and at some seeds no section pattern fills it; the
+            # planner says so as a seed refusal. Every plan it does make
+            # keeps every guard; a refusal of any other kind still fails.
+            try:
+                p = P.make_plan(seed, form=form)
+            except P.SeedRefused:
+                refused.append((form, seed))
+                continue
             m = mandate_of(p)
             counts["plans"] += 1
             counts[form, "reprise before the chorus"] += reprise_before_chorus(p)
@@ -229,8 +240,11 @@ def test_data_guards():
             for why in guard_breaks(p, m):
                 breaks.append((form, seed, why))
     check(f"{counts['plans']} plans of seeds {GUARD_SEEDS.start}-"
-          f"{GUARD_SEEDS.stop - 1} per form keep every guard",
-          counts["plans"] == len(FORMS) * len(GUARD_SEEDS) and not breaks,
+          f"{GUARD_SEEDS.stop - 1} per form keep every guard, and every "
+          f"seed not planned ({len(refused)}: {refused or 'none'}) is a seed "
+          f"refusal",
+          counts["plans"] + len(refused) == len(FORMS) * len(GUARD_SEEDS)
+          and not breaks,
           f"broken: {breaks[:12] or 'none'}"
           + (f" (and {len(breaks) - 12} more)" if len(breaks) > 12 else ""))
     print("          " + "; ".join(
@@ -241,6 +255,8 @@ def test_data_guards():
     # with two return rows must break a guard once its first row is dropped.
     for form in FORMS:
         for seed in GUARD_SEEDS:
+            if (form, seed) in refused:
+                continue
             p = P.make_plan(seed, form=form)
             if p.get("returns") and ";" in p["returns"]:
                 q = dict(p, returns=";".join(p["returns"].split(";")[1:]))
@@ -318,8 +334,23 @@ def witnesses():
 
 
 def draw_plan(seed, form):
-    return P.make_plan(seed, form=form,
-                       relation="class:" + C.ADOPTED_RELATION)
+    """-> the plan of `seed` and `form` with every rhyme group in the
+    capacity table's adopted relation, or None when that seed is passed over.
+
+    REPINNED 2026-12-07: ~~`relation="class:" + C.ADOPTED_RELATION`~~. A
+    plan takes no rhyme kind for the whole song (owner's ruling, "Remove the
+    setting"); the seed draws each group's kind. `build_draft` writes line-end
+    rhymes from the adopted relation's families, so each group is set to that
+    relation through the per-group choice (`CD.plan_every_group`), and a seed
+    is passed over when that lays out another song than the seed's own, or
+    when the planner refuses the seed itself (`SeedRefused`: since the
+    four-line stanza size left the planner, a `verse-chorus` that draws four
+    lines can find no section pattern; another seed plans)."""
+    try:
+        return CD.plan_every_group(seed, "class:" + C.ADOPTED_RELATION,
+                                   form=form)
+    except P.SeedRefused:
+        return None
 
 
 def returns_map(p):
@@ -1330,7 +1361,7 @@ def walk():
             if st["seed"] > SEED_CAP:
                 return False
             p = draw_plan(st["seed"], form)
-            if p["total_lines"] > WALL:
+            if p is None or p["total_lines"] > WALL:
                 continue
             L = build_draft(st["seed"], form, p)
             if L is None:
@@ -1573,7 +1604,7 @@ def _merge_notes_saying_more(k, draws=None):
                  for form in FORMS)
     for seed, form in draws:
         p = draw_plan(seed, form)
-        if p["total_lines"] > WALL:
+        if p is None or p["total_lines"] > WALL:
             continue
         # a pair without the copied line is two groups heard as one, so
         # this draft's families are let collide

@@ -1236,8 +1236,11 @@ def test_group_brief_carries_the_situation():
     # REPINNED 2026-12-07: ~~the `section` row's floor lifted to 29~~. The
     # `section` row is gone (measured on one writer's poems; the owner's
     # "Remove the assumption"), so no row covers 28 tokens but the sheet
-    # row, and narrowing the sheet row alone puts the draft between
-    # profiles again.
+    # row. Narrowing the sheet row alone now puts the draft below every
+    # row's reach, not between two rows: the whole-draft finding that comes
+    # back is ~~EXTRAPOLATED_LENGTH~~ OUT_OF_CALIBRATED_LENGTH. Either one
+    # is a non-empty whole-draft set for tier 2 to carry, which is all this
+    # mutation is for.
     _sheet = [x for x in FL.PROFILES if not x.n_lines and not x.superseded_by][0]
     _keep = (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo)
     narrowed = []
@@ -1254,13 +1257,13 @@ def test_group_brief_carries_the_situation():
     finally:
         (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo) = _keep
     check("MUTATION -- narrow the sheet row to the band it superseded and "
-          "this same draft is extrapolated again: the whole-draft finding "
-          "comes back AND tier 2 carries it, so the check above is an "
-          "agreement between two populated sets and not between two empty "
-          "ones",
+          "this same draft is outside every measured length: the "
+          "whole-draft finding comes back AND tier 2 carries it, so the "
+          "check above is an agreement between two populated sets and not "
+          "between two empty ones",
           bool(narrowed)
           and {f.code for pb in narrowed for f in pb.whole}
-          == {"EXTRAPOLATED_LENGTH"},
+          == {"OUT_OF_CALIBRATED_LENGTH"},
           sorted({f.code for pb in narrowed for f in pb.whole}))
     # ~~(4, 3245)~~ -> (4, 3244), REPINNED 2026-09-14: the longest measured
     # lyric is 3,244 tokens under the corrected tokenizer.
@@ -1280,8 +1283,8 @@ def test_group_brief_carries_the_situation():
     check("...and the perturbation is restored, so no later section "
           "inherits a narrowed floor",
           [x for x in FL.PROFILES if not x.n_lines and not x.superseded_by][0]
-          .band() == (4, 3244) and _sec.lo == 28,
-          (_sheet.band(), _sec.lo))
+          .band() == (4, 3244),
+          _sheet.band())
     check("8 groups proposed = 2 two-line group(s) x width 2 x width 2",
           len(seen) == 8 == 2 * R.rdecl.backtrack_width ** 2, len(seen))
     # Test 16 re-measures this same width-2 run itself and compares it to

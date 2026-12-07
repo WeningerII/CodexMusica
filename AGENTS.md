@@ -104,8 +104,9 @@ pipeline plans and grades songs whose every line you write; no connector call re
   that sends `form` is refused before anything runs (`CREATION_FORM`); `form` remains for raw,
   low-level callers and for songs planned before. A sweep that names `catalog_form` states length
   (`lines`), sections (`functions`) and time (`melody`) with a value or its field in `draw`.
-  A new song takes no one rhyme kind for the whole song (`relation`): the shape's own rhymes keep
-  the shape's kinds and every other rhyme's kind is drawn by the seed. A `want` on `lines`, on `sections`, `sections.F`, `uses` or `before`,
+  A new song takes no one rhyme kind for the whole song (`relation`): the seed draws each rhyme's
+  kind, one that rhymes at both line ends for a rhyme the shape sets at line ends, any eligible
+  kind for every other rhyme. A `want` on `lines`, on `sections`, `sections.F`, `uses` or `before`,
   or on `beats_per_line`, `bars_per_line` or `slots_per_line` also states that thing.
   A length is an exact `lines` count, a `want` on `lines`, or `lines` in `draw`, as the user chose. Lyrics the user pasted: `begin_lyrics {phase:"edit"}` → `lyric_recover` → `lyric_check` → `lyric_revise` without a seed.
 - **Session controls** (on `/mcp`): `begin_lyrics`, `get_operation`, `resume_operation`.

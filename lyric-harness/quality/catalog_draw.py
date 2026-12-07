@@ -28,7 +28,7 @@ import subprocess
 from quality import corpus_lines as CL
 
 __all__ = ["table", "forms", "order", "draw", "one", "roles",
-           "has_role", "role_count"]
+           "has_role", "role_count", "shape_of", "plan_every_group"]
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))
@@ -117,3 +117,50 @@ def one(tag, where=None, seed_value=None):
     if not got:
         raise LookupError(f"no catalog form fits the premise of {tag!r}")
     return got[0]
+
+
+def shape_of(plan):
+    """-> what a plan lays out, without the kinds its rhymes take: the
+    sections (with their meter), the line slots, the returns, and each
+    rhyme group as the set of lines it binds."""
+    groups = sorted(
+        tuple(sorted({int(x.split(".")[0]) for x in g.split(",")}))
+        for g in str(plan.get("groups") or "").split(";") if g)
+    return (plan.get("total_lines"), plan.get("subdivision"),
+            json.dumps(plan.get("sections"), sort_keys=True),
+            json.dumps(plan.get("line_slots"), sort_keys=True),
+            plan.get("returns") or "", groups)
+
+
+def plan_every_group(seed, kind, **request):
+    """-> the plan of `seed` with every rhyme group of kind `kind`, or None
+    when that plan lays out another song than the seed's own.
+
+    WHY (2026-12-07). A plan takes no rhyme kind for the whole song (owner's
+    ruling, "Remove the setting"): the seed draws each group's kind from
+    every eligible kind, so a plan of any size holds several. A test that
+    writes a song keeping every rhyme of its plan (the return-plan test's
+    `build_draft` writes rhyming line ends) can write one kind. So it plans
+    the seed twice: once to learn its groups, and once with each of them
+    set to `kind` through the per-group choice the website offers
+    (`relations`, as `group_types` reaches it). The shape is still the
+    seed's: the second plan must lay out the first plan's song
+    (`shape_of`) with every group of `kind`, else the seed is passed over.
+    The planner can redraw the meter and line layout under the declared
+    kinds (the joint gate), so some seeds are passed over (3 of seeds 1-20
+    when this was written).
+
+    The test of how kinds are drawn is not this: it is the harness's
+    relation test (`test_production_harness`), which walks seeds until
+    each of several kinds has been drawn."""
+    from quality import plan as P
+    first = P.make_plan(seed, **request)
+    labels = list(first.get("relations") or {})
+    if not labels:
+        return first
+    second = P.make_plan(
+        seed, relations={label: kind for label in labels}, **request)
+    if (shape_of(second) != shape_of(first)
+            or set((second.get("relations") or {}).values()) != {kind}):
+        return None
+    return second

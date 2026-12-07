@@ -5099,9 +5099,10 @@ def make_plan(seed, form=None, lines=None, relation=None,
         # graded under a declared relation; a plan is not.
         raise PlanRefused(
             f"a song plan takes no single rhyme kind for the whole song "
-            f"(`relation`, here {relation!r}): the shape's own rhymes keep "
-            f"the shape's kinds and every other rhyme's kind is drawn by "
-            f"the seed. Leave `relation` out of lyric_sweep, lyric_plan, "
+            f"(`relation`, here {relation!r}): the seed draws each rhyme's "
+            f"kind. A rhyme the shape sets at line ends draws a kind that "
+            f"rhymes at both line ends; any other rhyme draws from every "
+            f"eligible kind. Leave `relation` out of lyric_sweep, lyric_plan, "
             f"lyric_screen, lyric_grade and a seeded lyric_revise.")
     if form is None and song_form is None:
         # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,

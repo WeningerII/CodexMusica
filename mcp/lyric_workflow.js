@@ -32,7 +32,8 @@ export const STATEABLE = Object.freeze([
   },
   // ~~{ thing: 'rhyme', field: 'relation' }~~ REMOVED 2026-12-07 (owner's
   // ruling, "Remove the setting"): a new song states no one rhyme kind; the
-  // shape's own rhymes keep the shape's kinds and every other kind is drawn.
+  // seed draws each rhyme's kind (a line-end kind for a rhyme the shape sets
+  // at line ends, any eligible kind for every other rhyme).
   {
     thing: 'time',
     field: 'melody',
