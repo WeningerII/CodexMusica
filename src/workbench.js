@@ -2039,12 +2039,10 @@ function uiRowsRestore(host, keep) {
 }
 // A jump bar wider than its box fades at the edge it continues past.
 function uiRowsEdges(nav) {
-  const more = nav.scrollWidth > nav.clientWidth + 1;
-  nav.classList.toggle('is-more-start', more && nav.scrollLeft > 1);
-  nav.classList.toggle(
-    'is-more-end',
-    more && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1
-  );
+  const { clientWidth, scrollWidth, scrollLeft } = nav;
+  const more = scrollWidth > clientWidth + 1;
+  nav.classList.toggle('is-more-start', more && scrollLeft > 1);
+  nav.classList.toggle('is-more-end', more && scrollLeft + clientWidth < scrollWidth - 1);
 }
 // The jump bar marks the last row whose top has passed under it, except a bar
 // whose jump is on its way or whose row still sits where the jump put it (see
@@ -2062,15 +2060,18 @@ function uiRowsSpy() {
       if (sec && (!cur || sec.getBoundingClientRect().top <= line)) cur = b;
     }
     if (!cur || cur.getAttribute('aria-current') === 'true') continue;
-    for (const b of nav.children) b.setAttribute('aria-current', String(b === cur));
-    // A new current row brings its button into the bar's view (and only then,
-    // so a hand scrolling the bar is not pulled back).
-    if (nav.scrollWidth > nav.clientWidth) {
-      const l =
-        cur.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
-      if (l < nav.scrollLeft || l + cur.offsetWidth > nav.scrollLeft + nav.clientWidth)
-        nav.scrollLeft = l - (nav.clientWidth - cur.offsetWidth) / 2;
+    // Calculate scrolling before writing the paint-only current state.
+    // A hand scrolling the bar must not be pulled back to the same row.
+    const { clientWidth, scrollWidth, scrollLeft } = nav;
+    let reveal;
+    if (scrollWidth > clientWidth) {
+      const left = cur.getBoundingClientRect().left - nav.getBoundingClientRect().left + scrollLeft;
+      const width = cur.offsetWidth;
+      if (left < scrollLeft || left + width > scrollLeft + clientWidth)
+        reveal = left - (clientWidth - width) / 2;
     }
+    for (const b of nav.children) b.setAttribute('aria-current', String(b === cur));
+    if (reveal !== undefined) nav.scrollLeft = reveal;
   }
 }
 const uiMotion = () =>
@@ -2139,18 +2140,16 @@ function uiRowsJump(b) {
     (parseFloat(getComputedStyle(sticky).top) || 0) +
     nav.getBoundingClientRect().bottom -
     sticky.getBoundingClientRect().top;
-  for (const x of nav.children) x.setAttribute('aria-current', String(x === b));
   const by = sec.getBoundingClientRect().top - stuck - 8;
-  const to = Math.max(
-    0,
-    Math.min(scroller.scrollTop + by, scroller.scrollHeight - scroller.clientHeight)
-  );
+  const { scrollTop, scrollHeight, clientHeight } = scroller;
+  const to = Math.max(0, Math.min(scrollTop + by, scrollHeight - clientHeight));
+  for (const x of nav.children) x.setAttribute('aria-current', String(x === b));
   clearTimeout(uiRowsAimed.aim?.check);
   uiRowsAimed.aim = {
     key: b.dataset.id,
     scroller,
     top: to,
-    off: Math.abs(scroller.scrollTop - to),
+    off: Math.abs(scrollTop - to),
     arrived: false,
     until: performance.now() + 3000,
     check: setTimeout(uiRowsSpy, 3050),
