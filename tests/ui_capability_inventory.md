@@ -1177,7 +1177,7 @@ notes: Reports only what the automatic copy of the open session did. Save (named
 name: recipe-panel-collapse
 kind: widget
 selector: '[data-ui="recipe-collapse"]'
-surface: Your recipe header — collapse to a rail at the right edge, and expand (animated)
+surface: Your recipe header — Hide Your recipe to a rail at the right edge, and Show it again (animated); the sidebar control every hideable panel uses (uiPanelToggle)
 implementation: uiApplyRecipeMode / uiRecipeFold (UILayout.remember) in src/workbench.js
 status: reachable
 precondition: empty
@@ -2366,6 +2366,17 @@ surface: Instrument header — Add to (Independent instrument or a genre in Your
 implementation: ipSyncDestination in src/pages/instrument.js; read by uiAddInstrument in src/workbench.js
 status: reachable
 precondition: instrument picker open
+```
+
+```yaml
+name: instrument-sidebar-toggle
+kind: widget
+selector: '#ip-root .ip-head [data-ui="ip-side"]'
+surface: Instrument — wide page: the sidebar control leading the head hides and shows the Categories column (Hide sidebar / Show sidebar, the sidebar glyph); the list takes the width. Not shown where the column folds behind Filter
+implementation: ipApplySide / ip-side action in src/pages/instrument.js; uiPanelToggle in src/workbench.js
+status: pending
+precondition: instrument picker open
+notes: A codex-layout preference (instrument-sidebar) that Reset layout clears. Shipped with this change; its ledger row in prototype/manifest.json lands in a prototype-only follow-up (check_prototype_isolation --base).
 ```
 
 ```yaml

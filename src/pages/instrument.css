@@ -100,6 +100,24 @@
   padding: 12px 12px 24px 16px;
   border-right: 1px solid var(--cm-border-subtle);
 }
+/* The sidebar control hides the column; the list takes its width. Where the
+   column folds behind Filter (below), the control is not shown. */
+.ip-side-toggle {
+  flex: none;
+}
+#instrument-body {
+  transition: grid-template-columns var(--cm-motion-duration-medium4)
+    var(--cm-motion-easing-emphasized-decelerate);
+}
+#instrument-body.ip-side-hidden {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+/* :where keeps this below the folded panel's own rules, which show it. */
+:where(#instrument-body.ip-side-hidden) .ip-cats {
+  visibility: hidden;
+  padding-inline: 0;
+  border-right: 0;
+}
 .ip-side-title {
   margin: 8px 0 6px;
   font-size: var(--cm-text-md);
@@ -986,7 +1004,8 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ip {
+  .ip,
+  #instrument-body {
     transition: none;
   }
 }
@@ -1019,8 +1038,12 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   .ip.is-previewing .ip-cats-toggle {
     display: inline-flex;
   }
+  .ip.is-previewing .ip-side-toggle {
+    display: none;
+  }
   .ip.is-previewing .ip-cats {
     position: absolute;
+    visibility: visible;
     top: var(--ip-cats-top, 64px);
     inset-inline: 16px;
     z-index: 6;
@@ -1062,8 +1085,12 @@ details.ip-changes[open] .ip-changes-sum > span:last-child {
   .ip .ip-cats-toggle {
     display: inline-flex;
   }
+  .ip .ip-side-toggle {
+    display: none;
+  }
   .ip .ip-cats {
     position: absolute;
+    visibility: visible;
     top: var(--ip-cats-top, 64px);
     inset-inline: 12px;
     z-index: 6;

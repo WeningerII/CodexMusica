@@ -325,6 +325,27 @@ function uiRecipeFoldKey() {
 function uiRecipeFold() {
   return uiRecipeCollapsed[uiRecipeFoldKey()];
 }
+/* exported uiPanelToggle, uiPanelToggleHtml */
+// Every panel that can be hidden is hidden and shown by the same control
+// (Apple HIG, Sidebars: "Consider letting people hide the sidebar", with the
+// commands "Show Sidebar" and "Hide Sidebar"): an icon button with the
+// sidebar glyph for the edge the panel sits on, named Hide or Show and the
+// panel. It stays where it is whether the panel is shown or hidden, so the
+// same click brings the panel back. The Map frame draws the same control.
+function uiPanelToggle(button, side, name, shown) {
+  if (!button) return;
+  const label = (shown ? 'Hide ' : 'Show ') + name;
+  button.setAttribute('aria-expanded', String(shown));
+  button.setAttribute('aria-label', label);
+  button.dataset.tooltip = label;
+  const html = icon(`panel-${side}-${shown ? 'close' : 'open'}`, 18);
+  if (button.innerHTML !== html) button.innerHTML = html;
+}
+// The same control as markup, for a page that renders its head as a string.
+function uiPanelToggleHtml(attrs, side, name, shown) {
+  const label = (shown ? 'Hide ' : 'Show ') + name;
+  return `<button type="button" ${attrs} aria-expanded="${shown}" aria-label="${label}" data-tooltip="${label}">${icon(`panel-${side}-${shown ? 'close' : 'open'}`, 18)}</button>`;
+}
 function uiRecipeMode() {
   return UI_PAGES[UI.view]?.recipe || 'sidebar-right';
 }
@@ -333,18 +354,12 @@ function uiApplyRecipeMode() {
   const collapsed = !!uiRecipeFold()?.get();
   document.body.dataset.recipe = mode;
   document.body.classList.toggle('recipe-collapsed', collapsed);
-  const toggle = document.querySelector('[data-ui="recipe-collapse"]');
-  if (toggle) {
-    const label = (collapsed ? 'Expand' : 'Collapse') + ' Your recipe';
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.setAttribute('aria-label', label);
-    toggle.dataset.tooltip = label;
-    const glyph = {
-      'sidebar-right': collapsed ? 'panel-right-open' : 'panel-right-close',
-      sidebar: collapsed ? 'panel-left-open' : 'panel-left-close',
-    }[mode];
-    toggle.innerHTML = icon(glyph, 18);
-  }
+  uiPanelToggle(
+    document.querySelector('[data-ui="recipe-collapse"]'),
+    mode === 'sidebar' ? 'left' : 'right',
+    'Your recipe',
+    !collapsed
+  );
   uiPlaceRecipeParts();
   UILayout.refresh();
 }
