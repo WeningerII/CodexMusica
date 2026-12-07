@@ -194,52 +194,52 @@ GG_ANTYA_PRASA = [(_word(GITA, n, d, i), _word(GITA, n, d, -1))
 
 # Single words, each taken from a cited row by its position.
 #: Kir 1.1, half 1: four words of the first half-verse.
-ADHIPASYA = _word(SLICE, 97, "1fa310199b", 2)
-VRTTIM = _word(SLICE, 97, "1fa310199b", 5)
-YAM = _word(SLICE, 97, "1fa310199b", 6)
-AYUNKTA = _word(SLICE, 97, "1fa310199b", 7)
+CLUSTER_WORD = _word(SLICE, 97, "1fa310199b", 2)
+ANUSVARA_WORD = _word(SLICE, 97, "1fa310199b", 5)
+M_FINAL_WORD = _word(SLICE, 97, "1fa310199b", 6)
+NEXT_VOWEL_WORD = _word(SLICE, 97, "1fa310199b", 7)
 #: Kir 1.1, half 2: a name with two aspirates and a retroflex cluster, a
 #: word closing on visarga, and a word ending on the diphthong au.
-YUDHISTHIRAM = _word(SLICE, 98, "5e2223fadd", 4)
-VANECARAH = _word(SLICE, 98, "5e2223fadd", 6)
-SAMAYAYAU = _word(SLICE, 98, "5e2223fadd", 3)
+TWO_ASPIRATE_NAME = _word(SLICE, 98, "5e2223fadd", 4)
+VISARGA_WORD = _word(SLICE, 98, "5e2223fadd", 6)
+AU_FINAL_WORD = _word(SLICE, 98, "5e2223fadd", 3)
 #: Kir 1.2, half 2: a word with the diphthong ai.
-HITAISINAH = _word(SLICE, 100, "5051475733", 10)
+AI_WORD = _word(SLICE, 100, "5051475733", 10)
 #: Kir 1.41, half 2: a half-verse holding a vowelless sandhi remnant.
 VOWELLESS_ROW = (178, "dfd807a4e7")
 VOWELLESS_TOKEN = _word(SLICE, *VOWELLESS_ROW, 3)
 #: Kir 1.45, half 2: a word ending on a short vowel.
-SAMDHIDUSANANI = _word(SLICE, 186, "dbe055b59f", 6)
+SHORT_FINAL_WORD = _word(SLICE, 186, "dbe055b59f", 6)
 #: Gītagovinda: a syllabic ṛ between consonants, and a long vowel before an
 #: aspirate.
-KRSNA = _word(GITA, 879, "e24fc00a75", 3)
-RADHE = _word(GITA, 52, "8c4c36eeb9", 13)
+R_RETROFLEX_WORD = _word(GITA, 879, "e24fc00a75", 3)
+LONG_ASPIRATE_WORD = _word(GITA, 52, "8c4c36eeb9", 13)
 #: An h after a vowel, which is not aspiration.
-AHNAH = _word(SLICE, 553, "ade2380626", 6)
+H_AFTER_VOWEL_WORD = _word(SLICE, 553, "ade2380626", 6)
 #: A word opening on an aspirate and its vowel; the first three letters are
 #: that syllable.
-BHAVATAH = _word(SLICE, 109, "5a228de630", 1)
+ASPIRATE_INITIAL_WORD = _word(SLICE, 109, "5a228de630", 1)
 #: A word opening on a consonant and ṛ before a two-consonant cluster.
-NRTYAM = _word(SLICE, 554, "cf51d3a4c5", 3)
+R_BEFORE_CLUSTER_WORD = _word(SLICE, 554, "cf51d3a4c5", 3)
 #: A word whose last vowel is the long ṝ.
-PITRN = _word(SLICE, 1413, "33fea26909", 2)
+LONG_R_WORD = _word(SLICE, 1413, "33fea26909", 2)
 #: Three short syllables, the last closed by a stop.
-KATAMAD = _word(SLICE, 672, "07ea891370", 3)
+STOP_CLOSED_WORD = _word(SLICE, 672, "07ea891370", 3)
 #: A word with ś and ā, for the Harvard-Kyoto refusal.
-SANTIM = _word(SLICE, 179, "a4f778f6d7", 1)
+PALATAL_S_WORD = _word(SLICE, 179, "a4f778f6d7", 1)
 #: Two vowel-initial words.
-IDAM = _word(SLICE, 52, "941cf3a4bf", 5)
-AMUM = _word(SLICE, 57, "80a2774d38", 4)
+VOWEL_INITIAL_A = _word(SLICE, 52, "941cf3a4bf", 5)
+VOWEL_INITIAL_B = _word(SLICE, 57, "80a2774d38", 4)
 #: A one-akṣara word.
-KAH = _word(SLICE, 68, "68fefc7a74", 8)
+ONE_AKSARA_WORD = _word(SLICE, 68, "68fefc7a74", 8)
 #: A two-syllable vowel-initial word.
-ITI = _word(SLICE, 66, "413f3ade08", 0)
+VOWEL_INITIAL_TWO = _word(SLICE, 66, "413f3ade08", 0)
 #: Gītagovinda 1.5: the aṣṭapadī's first word; Gītagovinda 1.11: a word that
 #: opens on the same consonant; and a word ending on an aspirate.
-PRALAYA = _word(GITA, 69, "8db585a2eb", 0)
-PAYASI = _word(GITA, 89, "2096c68c79", 4)
-PRABANDHAM = _word(GITA, 58, "7af909afd6", -1)
-VEDAM = GG_ANTYA_PRASA[0][0]
+ASTAPADI_FIRST_WORD = _word(GITA, 69, "8db585a2eb", 0)
+SAME_ONSET_WORD = _word(GITA, 89, "2096c68c79", 4)
+ASPIRATE_FINAL_WORD = _word(GITA, 58, "7af909afd6", -1)
+FIRST_END_WORD = GG_ANTYA_PRASA[0][0]
 #: First pādas whose second akṣara opens on one consonant, HAND-CHECKED:
 #: Gītagovinda (slice row 46) and Kir 1.1 half 2 and 1.2 half 2. And two
 #: whose second akṣara opens on two other consonants, hand-checked the same
@@ -288,90 +288,90 @@ def _devanagari(word):
     return "".join(out)
 
 
-HK_KRSNA = _respell(KRSNA, HARVARD_KYOTO)
+HK_FORM = _respell(R_RETROFLEX_WORD, HARVARD_KYOTO)
 
 
 def test_iast_units_and_the_aspirates():
     print("\n1. Sanskrit — the aspirates are SINGLE consonants")
-    cases = (("an aspirate and its vowel", BHAVATAH[:3], (2,)),
+    cases = (("an aspirate and its vowel", ASPIRATE_INITIAL_WORD[:3], (2,)),
              ("a name with two aspirates and a retroflex cluster",
-              YUDHISTHIRAM, (1, 2, 4, 5, 6, 8, 9, 10, 11)),
-             ("a syllabic ṛ and a retroflex pair", KRSNA, (1, 2, 3, 4)),
-             ("a long vowel before an aspirate", RADHE, (1, 2, 4)),
-             ("the diphthong ai inside a word", HITAISINAH,
+              TWO_ASPIRATE_NAME, (1, 2, 4, 5, 6, 8, 9, 10, 11)),
+             ("a syllabic ṛ and a retroflex pair", R_RETROFLEX_WORD, (1, 2, 3, 4)),
+             ("a long vowel before an aspirate", LONG_ASPIRATE_WORD, (1, 2, 4)),
+             ("the diphthong ai inside a word", AI_WORD,
               (1, 2, 3, 5, 6, 7, 8, 9)),
-             ("an h after a VOWEL, which is not aspiration", AHNAH,
+             ("an h after a VOWEL, which is not aspiration", H_AFTER_VOWEL_WORD,
               (1, 2, 3, 4)))
     for label, w, cuts in cases:
         got, want = san.units(w), _cut(w, *cuts)
         check(f"units: {label}", got == want,
               "" if got == want else f"got {got}, wanted {want}")
     check("an aspirate never splits into stop + h",
-          "h" not in san.units(YUDHISTHIRAM),
+          "h" not in san.units(TWO_ASPIRATE_NAME),
           "count the cluster in characters and the name's first syllable "
           "becomes guru; it is laghu, and the whole line then misses its own "
           "metre while looking sound")
-    tai, yau = HITAISINAH[2:5], SAMAYAYAU[-3:]
+    ai_cut, au_cut = AI_WORD[2:5], AU_FINAL_WORD[-3:]
     check("ai and au are single long nuclei",
-          san.units(tai) == _cut(tai, 1) and san.units(yau) == _cut(yau, 1),
-          f"{san.units(tai)} / {san.units(yau)}")
+          san.units(ai_cut) == _cut(ai_cut, 1) and san.units(au_cut) == _cut(au_cut, 1),
+          f"{san.units(ai_cut)} / {san.units(au_cut)}")
 
 
 def test_syllabic_r_is_a_nucleus():
     print("\n2. Sanskrit — ṛ ṝ ḷ ḹ are NUCLEI, not consonants")
-    got = [(x.text, x.nucleus) for x in S.syllabify(KRSNA)]
+    got = [(x.text, x.nucleus) for x in S.syllabify(R_RETROFLEX_WORD)]
     check("a consonant and ṛ before a cluster are one syllable with nucleus ṛ",
-          got == list(zip(_cut(KRSNA, 2), (KRSNA[1], KRSNA[4]))), str(got))
+          got == list(zip(_cut(R_RETROFLEX_WORD, 2), (R_RETROFLEX_WORD[1], R_RETROFLEX_WORD[4]))), str(got))
     check("a ṛ-word before a two-consonant cluster is two syllables, not one",
-          [x.text for x in S.syllabify(NRTYAM)] == _cut(NRTYAM, 2),
+          [x.text for x in S.syllabify(R_BEFORE_CLUSTER_WORD)] == _cut(R_BEFORE_CLUSTER_WORD, 2),
           "read ṛ as a consonant and the word's first syllable becomes a "
           "three-consonant onset with no vowel at all")
     check("ṝ is a long nucleus",
-          S.syllabify(PITRN)[-1].nucleus == PITRN[3]
-          and S.syllabify(PITRN)[-1].prominence == 1)
+          S.syllabify(LONG_R_WORD)[-1].nucleus == LONG_R_WORD[3]
+          and S.syllabify(LONG_R_WORD)[-1].prominence == 1)
 
 
 def test_guru_and_laghu():
     print("\n3. Sanskrit — the four ways to be guru, and the one to be laghu")
     check("an aspirate and its vowel are LAGHU: the aspirate is one "
           "consonant, so nothing follows the vowel",
-          [x.prominence for x in S.syllabify(BHAVATAH[:3])] == [0],
+          [x.prominence for x in S.syllabify(ASPIRATE_INITIAL_WORD[:3])] == [0],
           "a per-character loop sees a stop and an h, calls it a cluster, and "
           "returns guru")
     check("a short vowel before a GENUINE cluster is guru (by position)",
-          [x.prominence for x in S.syllabify(ADHIPASYA)] == [0, 0, 1, 0],
+          [x.prominence for x in S.syllabify(CLUSTER_WORD)] == [0, 0, 1, 0],
           "the third syllable is heavy because a two-consonant cluster "
           "follows it, and this is the rule most easily got wrong")
     check("a long nucleus is guru",
-          [x.prominence for x in S.syllabify(RADHE)] == [1, 1])
+          [x.prominence for x in S.syllabify(LONG_ASPIRATE_WORD)] == [1, 1])
     check("anusvāra makes a syllable guru",
-          S.syllabify(VRTTIM)[-1].prominence == 1
-          and "ṃ" in S.syllabify(VRTTIM)[-1].coda)
+          S.syllabify(ANUSVARA_WORD)[-1].prominence == 1
+          and "ṃ" in S.syllabify(ANUSVARA_WORD)[-1].coda)
     check("visarga makes a syllable guru",
-          S.syllabify(VANECARAH)[-1].prominence == 1
-          and [x.prominence for x in S.syllabify(VANECARAH)] == [0, 1, 0, 1])
+          S.syllabify(VISARGA_WORD)[-1].prominence == 1
+          and [x.prominence for x in S.syllabify(VISARGA_WORD)] == [0, 1, 0, 1])
     check("a consonant-closed final syllable is guru before a pause",
-          [x.prominence for x in S.syllabify(KATAMAD)] == [0, 0, 1])
+          [x.prominence for x in S.syllabify(STOP_CLOSED_WORD)] == [0, 0, 1])
     check("moras are 2 for guru and 1 for laghu",
-          [x.moras for x in S.syllabify(KATAMAD)] == [1, 1, 2]
+          [x.moras for x in S.syllabify(STOP_CLOSED_WORD)] == [1, 1, 2]
           and all((x.moras == 2) == (x.prominence == 1)
-                  for x in S.syllabify(YUDHISTHIRAM)))
+                  for x in S.syllabify(TWO_ASPIRATE_NAME)))
     check("the name in Kir 1.1 scans ⏑ — ⏑ —, which needs BOTH aspirates and "
           "the retroflex cluster counted right",
-          [x.prominence for x in S.syllabify(YUDHISTHIRAM)] == [0, 1, 0, 1],
+          [x.prominence for x in S.syllabify(TWO_ASPIRATE_NAME)] == [0, 1, 0, 1],
           "the first syllable is laghu (its aspirate is one consonant), the "
           "second guru (a retroflex and an aspirate are two)")
 
 
 def test_position_reaches_across_the_word_boundary():
     print("\n4. Sanskrit — a pāda is not the sum of its words' scansions")
-    phrase = f"{YAM} {AYUNKTA}"
+    phrase = f"{M_FINAL_WORD} {NEXT_VOWEL_WORD}"
     check("a word closed by m is guru alone",
-          [x.prominence for x in S.syllabify(YAM)] == [1])
+          [x.prominence for x in S.syllabify(M_FINAL_WORD)] == [1])
     check("before a vowel-initial word its m opens the next syllable, and "
           "the syllable it closed alone is LAGHU",
           [x.text for x in S.scan_pada(phrase, anceps=False)]
-          == _cut(YAM + AYUNKTA, 2, 4, 6)
+          == _cut(M_FINAL_WORD + NEXT_VOWEL_WORD, 2, 4, 6)
           and S.pattern(phrase, anceps=False) == "llgl",
           "the m is the onset of the following vowel; scanning word by word "
           "and joining the lists gives a metrically wrong line that still "
@@ -381,7 +381,7 @@ def test_position_reaches_across_the_word_boundary():
           "it points the caller at scan_pada instead of quietly getting the "
           "position rule wrong")
     check("maximal onset puts the whole cluster on the following akṣara",
-          [x.text for x in S.syllabify(VRTTIM)] == _cut(VRTTIM, 2),
+          [x.text for x in S.syllabify(ANUSVARA_WORD)] == _cut(ANUSVARA_WORD, 2),
           "which is what Devanāgarī does: a conjunct is written attached to "
           "the vowel that follows it")
     # Found by running the module over the whole corpus rather than over its
@@ -413,40 +413,40 @@ def test_unicode_normalisation_is_explicit():
           S.pattern(nfd) == S.pattern(line) == VAMSASTHA,
           f"NFC {S.pattern(line)} / NFD {S.pattern(nfd)}")
     check("a composed ṣ and a decomposed ṣ are the same phoneme",
-          san.units(unicodedata.normalize("NFD", KRSNA))
-          == _cut(KRSNA, 1, 2, 3, 4),
+          san.units(unicodedata.normalize("NFD", R_RETROFLEX_WORD))
+          == _cut(R_RETROFLEX_WORD, 1, 2, 3, 4),
           "in NFD ṣ is s + U+0323; a membership test on the raw string sees a "
           "bare s and an unknown mark, and every retroflex changes class")
 
 
 def test_other_transliterations_are_refused():
     print("\n6. Sanskrit — every other notation is refused, never converted")
-    cases = ((HK_KRSNA, "Harvard-Kyoto (case is phonemic: R=ṛ, S=ṣ)"),
-             (_respell(SANTIM, HARVARD_KYOTO), "Harvard-Kyoto (z=ś, A=ā)"),
-             (_respell(KRSNA, SLP1), "SLP1 (f=ṛ, z=ṣ, R=ṇ)"),
-             (_respell(RADHE, ITRANS), "ITRANS (aa=ā)"),
-             (_respell(KRSNA, ITRANS), "ITRANS (Ri=ṛ, Sh=ṣ)"),
-             (_devanagari(KRSNA), "Devanāgarī"),
-             (VRTTIM.replace("ṃ", "ṁ"), "ISO 15919 anusvāra"),
-             (RADHE[0].upper() + RADHE[1:], "IAST but CAPITALISED"))
+    cases = ((HK_FORM, "Harvard-Kyoto (case is phonemic: R=ṛ, S=ṣ)"),
+             (_respell(PALATAL_S_WORD, HARVARD_KYOTO), "Harvard-Kyoto (z=ś, A=ā)"),
+             (_respell(R_RETROFLEX_WORD, SLP1), "SLP1 (f=ṛ, z=ṣ, R=ṇ)"),
+             (_respell(LONG_ASPIRATE_WORD, ITRANS), "ITRANS (aa=ā)"),
+             (_respell(R_RETROFLEX_WORD, ITRANS), "ITRANS (Ri=ṛ, Sh=ṣ)"),
+             (_devanagari(R_RETROFLEX_WORD), "Devanāgarī"),
+             (ANUSVARA_WORD.replace("ṃ", "ṁ"), "ISO 15919 anusvāra"),
+             (LONG_ASPIRATE_WORD[0].upper() + LONG_ASPIRATE_WORD[1:], "IAST but CAPITALISED"))
     check("CONTROL: each built form differs from the cited IAST word it was "
           "built from, so a refusal below is a refusal of the notation",
           len({bad for bad, _w in cases}) == len(cases)
-          and not any(bad in (KRSNA, SANTIM, RADHE, VRTTIM)
+          and not any(bad in (R_RETROFLEX_WORD, PALATAL_S_WORD, LONG_ASPIRATE_WORD, ANUSVARA_WORD)
                       for bad, _w in cases))
     for bad, why in cases:
         got = (san.units(bad), S.syllabify(bad),
-               S.rhymes(bad, VEDAM), S.alliterates(bad, VEDAM))
+               S.rhymes(bad, FIRST_END_WORD), S.alliterates(bad, FIRST_END_WORD))
         ok = got == (None, [], None, None)
         check(f"refused — {why}", ok, "" if ok else f"got {got}")
     check("Harvard-Kyoto is the DANGEROUS one and it is closed",
-          S.syllabify(HK_KRSNA) == [] and S.syllabify(HK_KRSNA.lower()) != [],
+          S.syllabify(HK_FORM) == [] and S.syllabify(HK_FORM.lower()) != [],
           "case-folded, the Harvard-Kyoto spelling is a legal IAST string — "
           "so a module that lowercased its input would read the word as one "
           "syllable with a four-consonant onset and never say so")
-    capital = RADHE[0].upper() + RADHE[1:]
+    capital = LONG_ASPIRATE_WORD[0].upper() + LONG_ASPIRATE_WORD[1:]
     check("a caller holding capitalised IAST must lowercase it themselves",
-          S.syllabify(capital) == [] and S.syllabify(RADHE) != [],
+          S.syllabify(capital) == [] and S.syllabify(LONG_ASPIRATE_WORD) != [],
           "which makes the notation THEIR declaration, not this module's guess")
 
 
@@ -546,7 +546,7 @@ def test_the_pada_final_syllable_is_anceps():
           S.pattern(KIR_VAMSASTHA[0]).endswith("g")
           and S.scan_pada(KIR_VAMSASTHA[0])[-1].prominence == 1)
     check("syllabify() never applies anceps — a word is not a pāda",
-          S.syllabify(SAMDHIDUSANANI)[-1].prominence == 0)
+          S.syllabify(SHORT_FINAL_WORD)[-1].prominence == 0)
 
 
 def test_antya_prasa():
@@ -564,19 +564,19 @@ def test_antya_prasa():
           "non-rhyme")
     check("an aspirate is not its plain stop: a word ending on the aspirate "
           "does not rhyme with verse 1.5's first end word",
-          S.rhymes(VEDAM, PRABANDHAM) is False)
+          S.rhymes(FIRST_END_WORD, ASPIRATE_FINAL_WORD) is False)
     check("depth is declared, not assumed — and both answers are right",
           S.rhymes(a, b, depth=1) is True
           and S.rhymes(a, b, depth=2) is False,
           "the shared run is more than one akṣara's rime and less than two")
     check("a word shorter than the declared depth returns None, not False",
-          S.rhymes(KAH, VEDAM, depth=2) is None,
+          S.rhymes(ONE_AKSARA_WORD, FIRST_END_WORD, depth=2) is None,
           "'cannot be compared at this depth' is not 'does not rhyme'")
     depths = [S.prasa_depth(a, b) for a, b in GG_ANTYA_PRASA]
     check("prasa_depth counts the shared run in phonemes",
           depths == [4, 3, 4, 5, 4], str(depths))
     check("and counts an aspirate as ONE",
-          S.prasa_depth(VEDAM, PRABANDHAM) == 2,
+          S.prasa_depth(FIRST_END_WORD, ASPIRATE_FINAL_WORD) == 2,
           "the final vowel and m only: the aspirate against the plain stop "
           "ends the run, where a character count would have read stop + h "
           "and agreed on the stop")
@@ -589,28 +589,37 @@ def test_anuprasa_and_the_prasa_anchor():
     print("\n13. Sanskrit — anuprāsa, and dvitīyākṣara-prāsa's anchor")
     check("the aṣṭapadī's first word and a word opening on its consonant "
           "alliterate",
-          S.alliterates(PRALAYA, PAYASI) is True)
+          S.alliterates(ASTAPADI_FIRST_WORD, SAME_ONSET_WORD) is True)
     check("strict=True wants the whole onset, so a cluster does not answer "
           "its first consonant",
-          S.alliterates(PRALAYA, PAYASI, strict=True) is False)
+          S.alliterates(ASTAPADI_FIRST_WORD, SAME_ONSET_WORD, strict=True) is False)
     check("two vowel-initial words do NOT alliterate",
-          S.alliterates(IDAM, AMUM) is False,
+          S.alliterates(VOWEL_INITIAL_A, VOWEL_INITIAL_B) is False,
           "Finnish and Somali treat vowel-initial words as one class; that is "
           "a fact about those traditions. anuprāsa is a repeated CONSONANT, "
           "and there is none here to repeat")
     check("an unreadable word gives None, distinct from False",
-          S.alliterates(HK_KRSNA, PAYASI) is None)
+          S.alliterates(HK_FORM, SAME_ONSET_WORD) is None)
     pada = _padas(97, "1fa310199b")[0]
     a = S.prasa_anchor(pada)
     check("the anchor is the SECOND akṣara of the pāda",
           a is not None and a.text == pada[3:6] and a.onset == (pada[3],),
           None if a is None else f"{a.text!r} onset {a.onset}")
     check("a one-akṣara pāda returns None, not the first syllable",
-          S.prasa_anchor(KAH) is None and S.prasa_anchor(AMUM[0]) is None,
+          S.prasa_anchor(ONE_AKSARA_WORD) is None and S.prasa_anchor(VOWEL_INITIAL_B[0]) is None,
           "a pāda with one akṣara has no second one, and saying so is the "
           "answer; returning the first would be a quiet wrong number")
     check("an unreadable pāda returns None rather than crashing",
-          S.prasa_anchor(f"{HK_KRSNA} {ITI}") is None)
+          S.prasa_anchor(f"{HK_FORM} {VOWEL_INITIAL_TWO}") is None)
+    # The hand-check, written down: each cited pāda's second akṣara, as the
+    # cut that holds it, and its onset as that cut's first letter.
+    cuts = ((3, 5), (3, 5), (3, 5), (1, 4), (3, 5))
+    got = [S.prasa_anchor(p) for p in PRASA_SAME + PRASA_OTHER]
+    check("CONTROL: every cited prāsa pāda's anchor is the akṣara its "
+          "hand-check names",
+          all(a is not None and a.text == p[i:j] and a.onset == (p[i],)
+              for a, p, (i, j) in zip(got, PRASA_SAME + PRASA_OTHER, cuts)),
+          str([None if a is None else a.text for a in got]))
     cons, share, anchors = S.prasa(list(PRASA_SAME))
     check("prāsa is a per-stanza measure, reported as a share",
           cons == "v" and share == 1.0,
@@ -623,7 +632,7 @@ def test_anuprasa_and_the_prasa_anchor():
     # which passed it: the check could not see the defect it names. Four
     # pādas, three readable with three different anchor consonants (hand-
     # checked), and one with a single akṣara: the share is 1 of 4.
-    _c, share2, _a = S.prasa([PRASA_SAME[1], *PRASA_OTHER, KAH])
+    _c, share2, _a = S.prasa([PRASA_SAME[1], *PRASA_OTHER, ONE_AKSARA_WORD])
     check("a short or unreadable pāda stays in the DENOMINATOR",
           share2 == 1 / 4, f"{share2:.0%} — doctrine 27: a draw that fails "
           f"the filter is a denominator, not a dropped row")
@@ -633,22 +642,22 @@ def test_the_grid_is_the_mora_and_stress_is_refused():
     print("\n14. Sanskrit — prominence is quantity, and stress is refused")
     check("grid_unit is the mora, declared", S.grid_unit == "mora")
     check("prominence carries guru/laghu, not stress",
-          set(x.prominence for x in S.syllabify(YUDHISTHIRAM)) <= {0, 1}
-          and [x.moras for x in S.syllabify(YUDHISTHIRAM)] == [1, 2, 1, 2])
+          set(x.prominence for x in S.syllabify(TWO_ASPIRATE_NAME)) <= {0, 1}
+          and [x.moras for x in S.syllabify(TWO_ASPIRATE_NAME)] == [1, 2, 1, 2])
     check("prominences() returns the quantitative binary",
-          S.prominences(ADHIPASYA) == [0, 0, 1, 0])
+          S.prominences(CLUSTER_WORD) == [0, 0, 1, 0])
     try:
-        S.stresses(ADHIPASYA)
+        S.stresses(CLUSTER_WORD)
         check("asking for STRESS raises", False, "it returned a pattern")
     except Unsupported as e:
         check("asking for STRESS raises", True, str(e)[:74])
     check("moras() totals a pāda",
-          S.moras(f"{YAM} {AYUNKTA}") == 5,
+          S.moras(f"{M_FINAL_WORD} {NEXT_VOWEL_WORD}") == 5,
           "1 + 1 + 2 + 1 — the final syllable is anceps and is counted at its "
           "strict 1; applying the metre's licence is the caller's job")
     check("an unreadable pāda gives None from every measure",
-          S.moras(HK_KRSNA) is None and S.pattern(HK_KRSNA) is None
-          and S.scans_as(HK_KRSNA, "gg") is None,
+          S.moras(HK_FORM) is None and S.pattern(HK_FORM) is None
+          and S.scans_as(HK_FORM, "gg") is None,
           "None means 'could not read'; False means 'read it, and it does not "
           "scan'")
 
