@@ -2525,6 +2525,9 @@ html.cm-lightbox-open body {
   scrollbar-width: thin;
   /* A row is as tall before its cards arrive (uiRowsFill) as after. */
   min-height: calc(var(--cm-tile-h) + 59px);
+  /* Leaving the cards mounted keeps browser Find and keyboard focus intact. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--cm-tile-h) + 43px);
 }
 .cm-tile {
   display: flex;
