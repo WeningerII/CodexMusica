@@ -50,7 +50,7 @@ export const NOT_STATEABLE_YET = Object.freeze([
 // test_high_report; PLAN_FORMS (lyric_tools.js) is read from it.
 export const FORM_ROWS = Object.freeze([
   { form: 'open', requires: [], recurs: [], min_lines: 2 },
-  { form: 'verse-chorus', requires: ['chorus', 'verse'], recurs: ['chorus'], min_lines: 12 },
+  { form: 'verse-chorus', requires: ['chorus', 'verse'], recurs: ['chorus'], min_lines: 4 },
 ]);
 // The planner's length floor is the smallest form's fewest lines.
 export const LINES_FLOOR = Math.min(...FORM_ROWS.map((r) => r.min_lines));

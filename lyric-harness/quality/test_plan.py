@@ -7329,6 +7329,34 @@ class OnceGeneration(unittest.TestCase):
                                  str(inner.exception))
         self.assertGreaterEqual(named, 1)
 
+    @staticmethod
+    def _draw_without_wordless_edges():
+        """-> a patch of the planner's section-pattern draw that refuses
+        every pattern with a wordless section (`ZERO_LINE_FUNCTIONS`) first
+        or last, except in the planner's own tries (`_WORDLESS_PROBE`). A
+        test stand-in, added 2026-12-07 when the 4-line section size was
+        removed. Under that size a song of N lines held at most N // 4
+        sections, so a short song's draw could not add a wordless section at
+        an edge and missed (the misses these tests read). Without it, the
+        real draw plans every such request this file draws, or refuses it
+        before any draw: at floors of 1, 2 and 3 lines per sung section,
+        seeds 1 to 10, no miss. The stand-in brings the miss back, so the
+        text a miss prints is still checked; the tries the miss makes run
+        the real draw, as they do in use. The real draw's own outcome on
+        the same requests is pinned beside each use."""
+        real = PLN._sample_pattern
+        quiet = PLN.ZERO_LINE_FUNCTIONS
+
+        def draw(*a, **k):
+            funcs = real(*a, **k)
+            if (not PLN._WORDLESS_PROBE.get() and funcs
+                    and (funcs[0] in quiet or funcs[-1] in quiet)):
+                raise PLN.PlanRefused(
+                    'no admissible section pattern here: a wordless section '
+                    'at an edge (test stand-in)')
+            return funcs
+        return patch.object(PLN, '_sample_pattern', draw)
+
     def test_a_miss_names_the_wordless_row_an_edge_needs(self):
         """2026-11-18, stage 4 fix round (owner's ruling: no refusal or miss
         text may be untrue). Over every row of the table in every form of
@@ -7368,12 +7396,29 @@ class OnceGeneration(unittest.TestCase):
                 continue
             kept.append((form, fn, k, cap))
         self.assertGreaterEqual(len({fn for _f, fn, _k, _c in kept}), 3)
-        misses = plans = 0
+        misses = plans = real_plans = 0
         for form, fn, k, cap in kept:
             wants = [f'sections.{fn}={k}', f'lines<={cap}']
             seed = rng.randint(1, 9999)
+            # MEASURED 2026-12-07 (the 4-line section size removed): the
+            # real draw no longer misses these requests. Each plans, with the
+            # stated count and inside the bound, or is refused before any
+            # draw. A miss here is new and goes red.
+            with self.subTest(form=form, wants=wants, seed=seed, draw='real'):
+                try:
+                    got = make_plan(seed, form=form, wants=wants)
+                except PLN.PlanRefused as exc:
+                    said = str(exc).split('; outcomes=', 1)[0]
+                    self.assertTrue(getattr(exc, 'before_draw', False), said)
+                    self.assertIn('every way this planner can add', said)
+                else:
+                    self.assertEqual(Counter(
+                        s['function'] for s in got['sections'])[fn], k)
+                    self.assertLessEqual(got['total_lines'], cap)
+                    real_plans += 1
             try:
-                make_plan(seed, form=form, wants=wants)
+                with self._draw_without_wordless_edges():
+                    make_plan(seed, form=form, wants=wants)
                 continue
             except PLN.PlanRefused as exc:
                 said = str(exc).split('; outcomes=', 1)[0]
@@ -7430,6 +7475,7 @@ class OnceGeneration(unittest.TestCase):
                             make_plan(seed, form=form, wants=again)
         self.assertGreaterEqual(misses, 6)
         self.assertGreaterEqual(plans, 5)
+        self.assertGreaterEqual(real_plans, 6)
         # A miss of a request outside that case keeps its text: the pattern
         # draw is made to refuse, on counts whose fits need no wordless edge.
         def refuse(*a, **k):
@@ -7469,7 +7515,10 @@ class OnceGeneration(unittest.TestCase):
         any drawn seed. A request refused at every seed by an older proof,
         whose text never reaches the edge clause, is left out. Every other
         closed request is kept; an open one is kept only when it misses at
-        every drawn seed, since one that plans has no miss to read."""
+        every drawn seed, since one that plans has no miss to read. The miss
+        is read under the stand-in that keeps wordless sections off the edges
+        (`_draw_without_wordless_edges`, 2026-12-07): the real draw plans
+        every open request kept here."""
         if OnceGeneration._EDGE_REQUESTS is not None:
             return OnceGeneration._EDGE_REQUESTS
         rng = random.Random('wordless-edge-proof')
@@ -7529,8 +7578,11 @@ class OnceGeneration(unittest.TestCase):
                 or 'bounded candidate draws' in t for t in said)
 
         def misses(form, wants, seed):
+            # Under the stand-in (`_draw_without_wordless_edges`): the real
+            # draw plans every request kept here (pinned below).
             try:
-                make_plan(seed, form=form, wants=wants)
+                with self._draw_without_wordless_edges():
+                    make_plan(seed, form=form, wants=wants)
             except PLN.PlanRefused as exc:
                 return 'bounded candidate draws' in str(exc).split('\n', 1)[0]
             return False
@@ -7568,8 +7620,23 @@ class OnceGeneration(unittest.TestCase):
         for form, wants, shut, seeds in self._wordless_edge_requests():
             for seed in seeds:
                 with self.subTest(form=form, wants=wants, seed=seed, closed=shut):
+                    if not shut:
+                        # MEASURED 2026-12-07 (the 4-line section size
+                        # removed): the real draw plans an open request, with
+                        # the stated count and inside the bound. Its miss is
+                        # made by the stand-in below.
+                        row, k = wants[0][len('sections.'):].split('=')
+                        got = make_plan(seed, form=form, wants=wants)
+                        self.assertEqual(Counter(
+                            s['function'] for s in got['sections'])[row], int(k))
+                        self.assertLessEqual(got['total_lines'],
+                                             int(wants[1].split('<=')[1]))
                     with self.assertRaises(PLN.PlanRefused) as raised:
-                        make_plan(seed, form=form, wants=wants)
+                        if shut:
+                            make_plan(seed, form=form, wants=wants)
+                        else:
+                            with self._draw_without_wordless_edges():
+                                make_plan(seed, form=form, wants=wants)
                     said = str(raised.exception).split('; outcomes=', 1)[0]
                     if shut:
                         self.assertTrue(said.startswith(
@@ -7668,7 +7735,9 @@ class OnceGeneration(unittest.TestCase):
         not refused up front. Made here by refusing every wordless try at
         the end of its plan (`writer_brief`), on the requests whose tries
         plan; each still misses with the miss text, and none is refused
-        up front."""
+        up front. The miss is made by the stand-in that keeps wordless
+        sections off the edges (`_draw_without_wordless_edges`, 2026-12-07),
+        since the real draw plans these requests."""
         real = PLN.writer_brief
 
         def late(plan):
@@ -7679,7 +7748,8 @@ class OnceGeneration(unittest.TestCase):
         opened = [(f, w, s) for f, w, shut, s in self._wordless_edge_requests()
                   if not shut]
         self.assertTrue(opened)
-        with patch.object(PLN, 'writer_brief', late):
+        with patch.object(PLN, 'writer_brief', late), \
+                self._draw_without_wordless_edges():
             for form, wants, seeds in opened:
                 for seed in seeds:
                     with self.subTest(form=form, wants=wants, seed=seed):
