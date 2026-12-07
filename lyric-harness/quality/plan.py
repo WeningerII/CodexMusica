@@ -5035,15 +5035,20 @@ def _plan_drawn_shape(seed, **kw):
     the same shape every time, at planning and again at grading. A shape
     that refuses is passed over and named in the plan's
     `choices.drawn_shape.refused`; when every shape refuses, the request is
-    refused with the first shape's reason."""
+    refused with every distinct reason the shapes gave and how many gave it,
+    most first. ~~The first shape's reason alone~~ (2026-12-07): the first
+    shape tried is the seed's, not the request's, and its reason could hide
+    the one most shapes gave. When any shape refused only what this seed
+    drew (`SeedRefused`), another seed may plan the request, and the
+    refusal says so by being a `SeedRefused` itself."""
     from quality import catalog_draw
     refused = []
-    first = None
+    seed_only = False
     for contract in catalog_draw.order(seed):
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
-            first = first or exc
+            seed_only = seed_only or isinstance(exc, SeedRefused)
             refused.append({"id": contract["id"],
                             "variant": contract.get("variant", 0),
                             "reason": str(exc).split("\n", 1)[0]})
@@ -5054,10 +5059,13 @@ def _plan_drawn_shape(seed, **kw):
                       "the seed, one setting each; the first that plans",
             "refused": refused}
         return plan
-    raise PlanRefused(
+    counts = Counter(r["reason"] for r in refused)
+    said = "; ".join(f"{reason} ({n} shape{'' if n == 1 else 's'})"
+                     for reason, n in sorted(counts.items(),
+                                             key=lambda kv: (-kv[1], kv[0])))
+    raise (SeedRefused if seed_only else PlanRefused)(
         f"no catalog shape plans this request at seed {seed}: all "
-        f"{len(refused)} were refused; the first said: "
-        f"{str(first).split(chr(10), 1)[0]}")
+        f"{len(refused)} were refused. Their reasons, most first: {said}")
 
 
 def make_plan(seed, form=None, lines=None, relation=None,

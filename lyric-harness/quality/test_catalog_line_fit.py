@@ -115,7 +115,9 @@ class CatalogLineFitTests(unittest.TestCase):
         contract = {"id": "test", "scope": "setting", "version": 1, "variant": 0, "counts": {},
                     "sections": [{"unit": "section", "role": "verse", "lines": 4}],
                     "rhymeGroups": [], "returnGroups": [], "lineRequirements": requirements}
-        actual = plan.make_plan(11, song_form=contract, relation="class:RHYME")
+        # ~~`relation="class:RHYME"` for the whole song~~ (2026-12-07, the
+        # owner: "Remove the setting"): each group's type is the plan's own.
+        actual = plan.make_plan(11, song_form=contract)
         original = copy.deepcopy(actual)
         catalog_shape.line_fit_conflicts(actual, requirements)
         self.assertEqual(actual, original)

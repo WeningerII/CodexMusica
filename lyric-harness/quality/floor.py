@@ -1819,19 +1819,15 @@ class SlopFloor:
                 f"on length. REPEAT_IN_VERSE is a NOTE at every length: a "
                 f"word may rhyme with itself (owner's ruling, 2026-11-20), so "
                 f"it is recorded as identical rhyme and never charged. "
-                f"CLICHE_PAIR is a NOTE "
-                f"at this length: nothing about the membership test changes, "
-                f"but the only false-positive rates it has were measured in "
-                f"the two SUPERSEDED band rows — "
+                f"~~CLICHE_PAIR is a NOTE at this length~~: since "
+                f"2026-12-07 CLICHE_PAIR is a FLAG at every length, because "
+                f"it only runs on a list the person declared and a pair they "
+                f"chose to ban is their rule, not a measurement (owner's "
+                f"ruling). The only false-positive rates the shipped list "
+                f"has were measured in the two SUPERSEDED band rows — "
                 + _cliche_rates_text()
-                + f" — and neither covers {n_tok} tokens. REPINNED "
-                f"2026-09-05 (M-239): this branch used to add that out here "
-                f"the check runs at 14.74% against 6.35% in band (285 corpus "
-                f"items, 42 firing); that 285-item population was the corpus "
-                f"outside the 2026-08-14 BAND table, and under the live "
-                f"table it is empty — no corpus item sits under 4 or over "
-                f"3,245 tokens, so there is no measured rate out here at all "
-                f"(doctrine 22), which is exactly why this is a note. "
+                + f" — and neither covers {n_tok} tokens, so none is quoted "
+                f"here. "
                 f"RADIF_LICENSED and "
                 f"SHARED_SUFFIX are notes at every length"))
             return out + self._relation_findings(
@@ -1850,12 +1846,14 @@ class SlopFloor:
                 f"2026-08-14 and false in the direction that makes a "
                 f"surviving flag look impossible: the length-sensitive "
                 f"checks (UNIFORM_LINE_LENGTH, PREDICTABLE_RHYME) "
-                f"are downgraded, and so is CLICHE_PAIR — not because a "
-                f"percentile was extrapolated for it, it has none, but "
-                f"because its false-positive rate was only ever measured "
-                f"inside the two SUPERSEDED band rows ("
+                f"are downgraded. CLICHE_PAIR is not downgraded (2026-12-07, "
+                f"owner's ruling): it runs only on a list the person "
+                f"declared, rests on no measurement, and a pair they chose "
+                f"to ban blocks at any length. ~~It was downgraded because "
+                f"its false-positive rate was only ever measured inside the "
+                f"two SUPERSEDED band rows ("
                 + _cliche_rates_text()
-                + f"), never here — REPINNED 2026-09-05 (M-239): the "
+                + f"), never here~~ — REPINNED 2026-09-05 (M-239): the "
                 f"3.71-7.20%-against-6.35% reading this clause used to quote "
                 f"was bucketed by the 2026-08-14 selector, and since the "
                 f"length-curve adoption no SHEET length is extrapolated at "
@@ -2260,8 +2258,9 @@ class SlopFloor:
                 why_sev = own + (
                     "The shipped list's measured in-band false-positive "
                     "rate (" + _cliche_rates_text() + " — the only rates "
-                    "ever taken for this check) does not describe this "
-                    "list, and no rate is claimed for it. ")
+                    "ever taken for this check) does not describe it, and "
+                    "this finding has no measured rate behind it at all "
+                    "(doctrine 22). ")
             elif cliche_rows:
                 why_sev = own + (
                     "The declared list is the shipped one, which has a "

@@ -1233,16 +1233,18 @@ def test_group_brief_carries_the_situation():
     # the draft between profiles again, which is the shape this mutation
     # exists to produce; both rows are restored, and the check below reads
     # both.
+    # REPINNED 2026-12-07: ~~the `section` row's floor lifted to 29~~. The
+    # `section` row is gone (measured on one writer's poems; the owner's
+    # "Remove the assumption"), so no row covers 28 tokens but the sheet
+    # row, and narrowing the sheet row alone puts the draft between
+    # profiles again.
     _sheet = [x for x in FL.PROFILES if not x.n_lines and not x.superseded_by][0]
-    _sec = [x for x in FL.PROFILES if x.n_lines == len(SILVER_NIGHT_LOCKED) - 1
-            and not x.superseded_by][0]
-    _keep = (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo, _sec.lo)
+    _keep = (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo)
     narrowed = []
     try:
         # `reach_lo` cleared too (2026-10-16): the band it superseded had none.
         _sheet.lo, _sheet.hi, _sheet.tolerance = 200, 400, 1.25
         _sheet.reach_lo = 0
-        _sec.lo = 29
         R2 = Reviser(lex=R.lex, decl=R.decl, floor=R.floor,
                      rdecl=ReviseDeclaration(backtrack_width=2))
         revise_loop(R2, SILVER_NIGHT_LOCKED, mandate,
@@ -1250,8 +1252,7 @@ def test_group_brief_carries_the_situation():
                     propose_group=lambda gb: (narrowed.append(gb),
                                               _no_op_group(gb))[1])
     finally:
-        (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo,
-         _sec.lo) = _keep
+        (_sheet.lo, _sheet.hi, _sheet.tolerance, _sheet.reach_lo) = _keep
     check("MUTATION -- narrow the sheet row to the band it superseded and "
           "this same draft is extrapolated again: the whole-draft finding "
           "comes back AND tier 2 carries it, so the check above is an "

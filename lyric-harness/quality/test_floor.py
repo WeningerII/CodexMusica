@@ -662,7 +662,7 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
 
 
 def test_cliche_pair_may_only_reject_where_it_was_measured():
-    print("\n6b. a declared CLICHE_PAIR list runs at every length and rejects at one")
+    print("\n6b. a declared CLICHE_PAIR list runs and rejects at every length")
     # The shipped list is silent since 2026-10-27 (D6 on #519), so the length
     # rules are read off a list the user declared: the shipped pairs plus one.
     user = SlopFloor(decl=FloorDeclaration(
@@ -714,19 +714,22 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
           pr is None and g,
           f"{m} tokens, profile None; the membership test is length-blind "
           f"and nothing about it changed")
-    check("...but it may not reject there",
-          g and g[0].severity == "note",
+    # REPINNED 2026-12-07 (owner's ruling, "Always block"): ~~...but it may
+    # not reject there~~. The list is the person's own rule, not a
+    # measurement, so the song's length does not decide it.
+    check("...and it rejects there too: a pair on the person's own list "
+          "blocks at any length",
+          g and g[0].severity == "flag",
           "~~MEASURED 2026-08-14: 14.74% of the 285 corpus items in this "
           "bucket fire it, against 6.35% in band.~~ Repinned 2026-09-05 "
           "(M-239): that 285-item bucket was the corpus outside the "
           "2026-08-14 BAND table; under the live table no corpus item sits "
           "outside 4-3,245 tokens, so the rate out here is not merely "
           "different — it is UNMEASURED, which is the stronger form of the "
-          "same reason. An unmeasured rate may "
-          "not carry a rejection (doctrine 22)")
-    check("...and it was the ONLY flag the gate could emit there",
-          not [x for x in fs if x.severity == "flag"
-               and x.code != "REPEAT_IN_VERSE"],
+          "same reason. ~~An unmeasured rate may not carry a rejection "
+          "(doctrine 22)~~: the person's list rests on no rate")
+    check("...and it is the ONLY flag the gate emits there",
+          {x.code for x in fs if x.severity == "flag"} == {"CLICHE_PAIR"},
           "OUT_OF_CALIBRATED_LENGTH returns before every length-sensitive "
           "check; REPEAT_IN_VERSE stays a flag on purpose, since a word "
           "rhymed with itself needs no calibration")
@@ -762,8 +765,11 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
           "was false — `_relation_findings` is appended AFTER `sev()` and "
           "hardcoded a flag — and false in the direction that makes a "
           "surviving flag look impossible")
+    # REPINNED 2026-12-07 (owner's ruling, "Always block"): ~~the banner
+    # says CLICHE_PAIR is downgraded and it is a note~~.
     check("...and the banner's claim now matches the severity emitted",
-          sf is not None and sf.severity == "note",
+          sf is not None and sf.severity == "flag"
+          and "CLICHE_PAIR is not downgraded" in ext.evidence,
           f"severity={sf.severity if sf else None}")
     oob = find(huge, "OUT_OF_CALIBRATED_LENGTH")
     check("the out-of-range banner does too",
