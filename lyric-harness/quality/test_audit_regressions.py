@@ -4,11 +4,15 @@ Run: python3 lyric-harness/quality/test_audit_regressions.py
 The linguistic cases use the real dictionary, floor, grader and verifier.
 The checkpoint tests replace only the writer, so no model request is made.
 """
+import collections
 import contextlib
+import functools
 import io
+import itertools
 import json
 import os
 from pathlib import Path
+import random
 import re
 import sys
 import subprocess
@@ -18,12 +22,566 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lyric_harness as LH
+from quality import corpus_lines as CL
 from quality import replay_memo as RM
 from quality.floor import Finding
 from quality.loop import revise_loop, _try_tier2
 from quality.propose import ProposerUnavailable
 from quality.revise import Brief, Reviser, ReviseDeclaration
 from quality.schemes import mandate
+
+# ---------------------------------------------------------------------------
+# SONG TEXT IS DRAWN, NEVER TYPED (the owner's rule of 1 Dec 2026).
+#
+# Every lyric line, draft line, end word and rhyme pair in this file is drawn
+# by seed from the public-domain song collection (`quality/corpus_lines.py`),
+# one tag per test (`AuditRegressions._tag`). A failure prints the seed
+# (`_callTestMethod`), so a run replays with LYRIC_DRAW_SEED=<seed>.
+#
+# What a test needs from its text is a PROPERTY (these two lines rhyme, that
+# one rhymes with neither, this reply fixes the line and that one does not).
+# The dictionary supplies the property where it can (`draw_pairs`,
+# `end_key`); where the test needs the ENGINE's own verdict on the draft (a
+# line the grader flags, an answer the verifier accepts) the helper draws
+# several candidates and takes the FIRST the engine accepts, as
+# `mcp/test_session_repairs.mjs`'s uncertified-stop test does. The test's own
+# assertions are about what the engine does with that setup, and are not
+# used to choose it.
+#
+# The few strings left typed are not song text: a writer's chatter around a
+# reply (the words a chat model puts before and after the one line it was
+# asked for; the line inside is drawn), identifiers and memo keys.
+# ---------------------------------------------------------------------------
+_READABLE = CL.filter_from(is_readable=True, letters=True, max_chars=70)
+_SIMPLE_END = re.compile(r'[a-z]{2,}')
+_WORD_AT = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+
+@functools.lru_cache(maxsize=None)
+def _SUNG(line):
+    """Whether a drawn line suits a test that reads or replays it: words the
+    dictionary reads, plain letters, three words or more, a last word of
+    plain lower-case letters, and none of the marks a writer's reply or a
+    group answer is split on."""
+    ws = CL.words_of(line)
+    return (bool(_READABLE(line)) and len(line.split()) >= 3
+            and not any(c in line for c in '":;')
+            and _SIMPLE_END.fullmatch(ws[-1]) is not None)
+
+
+def _lines(n, tag):
+    return [d['line'] for d in CL.draw(n, tag, _SUNG)]
+
+
+def _pairs(n, tag, relation):
+    return CL.draw_pairs(n, tag, relation, _SUNG)
+
+
+def _end(line):
+    """-> a line's last word, as the engine reads it."""
+    return CL.words_of(line)[-1]
+
+
+def _swap_last(line, word):
+    """-> `line` with its last word replaced by `word`."""
+    last = list(_WORD_AT.finditer(line))[-1]
+    return line[:last.start()] + word + line[last.end():]
+
+
+def _vowels(line):
+    """-> the vowel sounds of a line's last word (stress marks dropped)."""
+    return {p.rstrip('012') for p in CL.cmudict()[_end(line)]
+            if p[-1].isdigit()}
+
+
+def _unrelated(*lines):
+    """True when no two lines end on words that rhyme or share a vowel
+    sound: by the dictionary, whatever a judge counts as a relation."""
+    for a, b in itertools.combinations(lines, 2):
+        if (_end(a) == _end(b) or _vowels(a) & _vowels(b)
+                or CL.end_key(a, 'rhyme') == CL.end_key(b, 'rhyme')):
+            return False
+    return True
+
+
+def _first(tag, candidates, ok, what):
+    """-> the first candidate the ENGINE accepts (`ok`), or a failure that
+    names the seed: the draw did not hold what the test needs from it."""
+    for c in candidates:
+        if ok(c):
+            return c
+    raise AssertionError(
+        f'{what}: no drawn candidate met the setup (LYRIC_DRAW_SEED='
+        f'{CL.seed()}, tag {tag}); draw more candidates or widen the filter')
+
+
+def _broken(line):
+    """-> `line` cut into two rows: a reply that is not one line of text."""
+    ws = line.split()
+    return ' '.join(ws[:len(ws) // 2]) + '\n' + ' '.join(ws[len(ws) // 2:])
+
+
+def _flagged(rv, lines, m):
+    """-> {(code, locations)} of the flagged findings of a draft."""
+    found = rv.inspect(list(lines), m)
+    return {(f.code, tuple(f.locations))
+            for fs in found['per_line'].values() for f in fs
+            if f.severity == 'flag'}
+
+
+# --- drafts the tests below share: each is drawn, then kept only if the
+# engine reads it the way the test needs (see the block comment above) ------
+
+#: A two-line draft whose mandated assonance fails on line 2 alone, and a
+#: line that repairs it.
+Door = collections.namedtuple('Door', 'lines fix')
+#: Four lines in two crossed assonance pairs (1,3) and (2,4), both failing;
+#: a reply for L3 and one for L4 that fix nothing, and a line that repairs L3.
+Hill = collections.namedtuple('Hill', 'lines reply3 reply4 fix')
+#: Three lines in one rhyme group where L3's ending is spelled like L1's;
+#: a reply that rhymes with nothing, one that rhymes with both, and two
+#: lines that rhyme with nothing for a whole-group answer.
+Gate = collections.namedtuple('Gate', 'lines bad good other1 other3')
+
+
+def _door(tag):
+    m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
+
+    def ok(c):
+        (a, fix), other = c
+        if not _unrelated(a, other) or _end(fix) == _end(other):
+            return False
+        draft = [a, other]
+        # Asked twice: the in-process loops below build a plain `Reviser()`,
+        # and `lyric_harness.py revise` (the seedless CLI test) builds
+        # `Reviser(writing=True)`, which also refuses a repair that brings in
+        # a writing-ban pair (HOMEOTELEUTON / MODAL_RHYME). At
+        # LYRIC_DRAW_SEED=3 the first draw met the plain premise and not the
+        # writing one, so the CLI run kept the violation.
+        for writing in (False, True):
+            rv = Reviser(writing=writing)
+            if not ({b.line_no for b in rv.brief(draft, m)} == {2}
+                    and rv.verify(draft, [a, fix], m, {2})['accepted']):
+                return False
+            # The loop the tests below run finishes clean on that repair.
+            looped = Reviser(writing=writing, rdecl=ReviseDeclaration(
+                max_rounds=3, attempts_per_line=3, backtrack_width=0))
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = revise_loop(looped, list(draft), m,
+                                     propose=lambda *a, **k: fix)
+            if not (result.stop_reason == 'success' and result.lines[1] == fix):
+                return False
+        return True
+    (a, fix), other = _first(
+        tag, itertools.product(_pairs(10, tag, 'assonance'), _lines(10, tag)),
+        ok, 'a violated assonance pair and a repair of it')
+    return Door([a, other], fix)
+
+
+def _hill_spec(h):
+    return {'L3': [h.reply3], 'L4': [h.reply4],
+            'group': [f'L3: {h.fix}\nL1: {h.lines[0]}']}
+
+
+def _hill_run(h, spec=None):
+    from quality.propose import ModelProposer
+    m = mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE')
+    rv = Reviser(rdecl=ReviseDeclaration(max_rounds=2, attempts_per_line=1,
+                                        backtrack_width=1))
+    call = AuditRegressions._fake_writer(_hill_spec(h) if spec is None else spec)
+    writer, groups = ModelProposer(call), []
+
+    def propose_group(group_brief):
+        groups.append(group_brief)
+        return writer.propose_group(group_brief)
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = revise_loop(rv, list(h.lines), m, propose=writer.propose,
+                             propose_group=propose_group)
+    return result, call, groups
+
+
+def _hill_returns_run(h, answer_group):
+    """The same draft with L3 sung again as L5 (a declared return): -> the
+    loop's result and the groups it asked."""
+    draft = h.lines + [h.lines[2]]
+    m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
+                default_relation='class:ASSONANCE')
+    rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
+                                        backtrack_width=1))
+    groups = []
+
+    def propose_group(group_brief):
+        groups.append(group_brief)
+        return answer_group(group_brief)
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = revise_loop(
+            rv, list(draft), m,
+            propose=lambda brief, *a, **k: (h.reply3 if brief.line_no == 3
+                                            else None),
+            propose_group=propose_group)
+    return result, groups
+
+
+def _hill(tag, returns=False):
+    """-> Hill. The engine must read it the way the loop tests need: L3's
+    reply is rejected as fixing nothing, the group question follows, and its
+    answer is the one accepted, touching L3 alone. With `returns`, the same
+    holds for the draft that sings L3 again as L5."""
+    pairs = _pairs(10, tag, 'assonance')
+    spare = _lines(60, tag)
+    m = mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE')
+    cheap = Reviser()
+
+    def candidates():
+        for a1, fix in pairs:
+            for i in range(len(spare) - 4):
+                a2, b1, b2, r3, r4 = spare[i:i + 5]
+                if (len({a2, b1, b2, r3, r4, a1, fix}) == 7
+                        and _unrelated(a1, a2) and _unrelated(a1, r3)
+                        and _unrelated(b1, b2) and _unrelated(b1, r4)):
+                    yield Hill([a1, b1, a2, b2], r3, r4, fix)
+
+    def ok(h):
+        # Screened by the grader first (a single verify costs a tenth of a
+        # loop): the fix must repair L3 and the first reply must not.
+        a1, b1, a2, b2 = h.lines
+        if not cheap.verify(h.lines, [a1, b1, h.fix, b2], m, {3})['accepted'] \
+                or cheap.verify(h.lines, [a1, b1, h.reply3, b2], m,
+                                {3})['accepted']:
+            return False
+        result, call, _groups = _hill_run(h)
+        first = result.rounds[0]
+        if not ([k for k, _p in call.calls][:2] == ['L3', 'group']
+                and 'last rejection: nothing was fixed'
+                in first.attempts[0].reason
+                and result.lines[2] == h.fix and first.fixed_lines == [3]
+                and [a.touched for a in first.attempts if a.accepted]
+                == [(3,)]):
+            return False
+        if returns:
+            keep = (h.lines[0], h.fix, h.fix)
+            result, groups = _hill_returns_run(
+                h, lambda g: keep if g.members == (1, 3, 5) else None)
+            return (bool(groups) and groups[0].whole_repair
+                    and groups[0].members == (1, 3, 5)
+                    and result.lines == [h.lines[0], h.lines[1], h.fix,
+                                         h.lines[3], h.fix])
+        return True
+    return _first(tag, candidates(), ok, 'two crossed assonance pairs')
+
+
+def _gate_run(g, checkpointed=False):
+    """-> (result, the fake writer). The writer answers L3 twice: first
+    with a line that rhymes with nothing, then with one that does."""
+    from quality.propose import ModelProposer
+    m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
+    rv = Reviser(writing=True, rdecl=ReviseDeclaration(
+        max_rounds=1, attempts_per_line=3, backtrack_width=1))
+    call = AuditRegressions._fake_writer({'L3': [g.bad, g.good]})
+    writer = ModelProposer(call)
+    one, two = writer.propose, writer.propose_group
+    if checkpointed:
+        one, two = LH._checkpoint_proposer(one, two, list(g.lines),
+                                           'config', 'fake')
+    result = revise_loop(rv, list(g.lines), m, propose=one,
+                         propose_group=two)
+    return result, call
+
+
+def _gate_group_questions(g):
+    """-> the group questions asked when L3 is tried once and the whole group
+    is answered with lines that rhyme with nothing."""
+    from quality.propose import ModelProposer
+    spec = {'L3': [g.bad] * 2,
+            'group': [f'L1: {g.other1}\nL2: {g.lines[1]}\n'
+                      f'L3: {g.other3}'] * 2}
+    m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
+    rv = Reviser(writing=True, rdecl=ReviseDeclaration(
+        max_rounds=1, attempts_per_line=1, backtrack_width=1))
+    call = AuditRegressions._fake_writer(spec)
+    writer = ModelProposer(call)
+    with contextlib.redirect_stdout(io.StringIO()):
+        revise_loop(rv, list(g.lines), m, propose=writer.propose,
+                    propose_group=writer.propose_group)
+    return [p for k, p in call.calls if k == 'group']
+
+
+def _gate(tag, group=False):
+    """-> Gate. L3 rhymes with L1 and L2 and is spelled like L1's ending, so
+    a writing grader flags it and the loop asks for L3; the first reply
+    rhymes with neither line, the second with both and is spelled like
+    neither. The draw is a wide batch of lines, grouped by rhyme; a draft is
+    screened by the writing grader (one flag, on L1 and L3, and the good
+    reply clears it) before the loop is run on it."""
+    batch = _lines(1200, tag)
+    rv = Reviser(writing=True)
+    m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
+    by_key = collections.defaultdict(list)
+    for line in batch:
+        if CL.end_key(line, 'rhyme') is not None:
+            by_key[CL.end_key(line, 'rhyme')].append(line)
+    rng = random.Random(f'{CL.seed()}/{tag}/gate')
+    clusters = sorted((sorted({_end(l): l for l in ls}.values())
+                       for ls in by_key.values()
+                       if len({_end(l) for l in ls}) >= 3),
+                      key=lambda ls: ls[0])
+    rng.shuffle(clusters)
+
+    def tail(line):
+        return _end(line)[-2:]
+
+    def candidates():
+        for ls in clusters:
+            for l1, l3 in itertools.permutations(ls, 2):
+                if tail(l1) != tail(l3):
+                    continue
+                for l2 in ls:
+                    if l2 in (l1, l3) or tail(l2) == tail(l1):
+                        continue
+                    if _flagged(rv, [l1, l2, l3], m) != {
+                            ('HOMEOTELEUTON', (1, 3))}:
+                        continue
+                    for good in ls:
+                        if good in (l1, l2, l3) or tail(good) in (
+                                tail(l1), tail(l2)) \
+                                or _flagged(rv, [l1, l2, good], m):
+                            continue
+                        loose = [x for x in batch
+                                 if all(_unrelated(x, y)
+                                        for y in (l1, l2, l3, good))]
+                        if len(loose) >= 3:
+                            yield Gate([l1, l2, l3], loose[0], good,
+                                       loose[1], loose[2])
+                            break
+
+    def ok(g):
+        # Screened by a verify each (a tenth of the cost of a loop): the
+        # first reply is refused for the reason the tests quote, the second
+        # accepted.
+        l1, l2, l3 = g.lines
+        refused = rv.verify(g.lines, [l1, l2, g.bad], m, {3})
+        if refused['accepted'] \
+                or refused['reasons'] != [AuditRegressions.GATE_NEW_ROW.strip()[2:]] \
+                or not rv.verify(g.lines, [l1, l2, g.good], m, {3})['accepted']:
+            return False
+        with contextlib.redirect_stdout(io.StringIO()):
+            result, call = _gate_run(g)
+        asked = [p for k, p in call.calls if k == 'L3']
+        if not (result.lines[2] == g.good and len(asked) == 2
+                and AuditRegressions.GATE_NEW_ROW in asked[1]):
+            return False
+        if group:
+            return len([q for q in _gate_group_questions(g)
+                        if ') while fixing 1;' in q
+                        or '] while fixing 1;' in q]) == 1
+        return True
+    return _first(tag, itertools.islice(candidates(), 40), ok,
+                  'a rhyme group with one line spelled like another')
+
+
+def _street(tag):
+    """-> four lines: L1 and L3 rhyme, so a declared subtractive rhyme
+    rejects them (the consonants after the vowel are the same), and L2 and
+    L4 are related to nothing; the grader flags L3 and L4."""
+    m = mandate([[1, 3], [2, 4]], n_lines=4,
+                relations={'A': 'schema:subtractive rhyme'})
+    rv = Reviser()
+
+    def ok(c):
+        return {b.line_no for b in rv.brief(list(c), m)} == {3, 4}
+
+    def candidates():
+        spare = _lines(12, tag)
+        for a, c in _pairs(16, tag, 'rhyme'):
+            for b, d in itertools.islice(
+                    (q for q in itertools.permutations(spare, 2)
+                     if _unrelated(a, *q) and _unrelated(c, *q)), 6):
+                yield [a, b, c, d]
+    return _first(tag, itertools.islice(candidates(), 120), ok,
+                  'a plain rhyme and an unrelated pair')
+
+
+def _other_groups_run(draft, relations, promote=None):
+    """-> (mandate, the first group question the loop asks, its text) for a
+    draft whose L3 breaks group A and whose L1 must also answer group B."""
+    import quality.propose as PRM
+    from quality.propose import ModelProposer
+    rdecl = dict(max_rounds=1, attempts_per_line=1, backtrack_width=1)
+    if promote is not None:
+        rdecl['promote'] = promote
+    m = mandate([[1, 3], [1, 5]], n_lines=5, relations=relations)
+    rv = Reviser(rdecl=ReviseDeclaration(**rdecl))
+    call = AuditRegressions._fake_writer({'L3': [draft[2]]})
+    writer, groups = ModelProposer(call), []
+
+    def propose_group(group_brief):
+        groups.append(group_brief)
+        return writer.propose_group(group_brief)
+    with contextlib.redirect_stdout(io.StringIO()):
+        revise_loop(rv, list(draft), m, propose=writer.propose,
+                    propose_group=propose_group)
+    asked = [p for k, p in call.calls if k == 'group']
+    return m, (groups[0] if groups else None), (asked[0] if asked else None)
+
+
+def _other_groups(tag, promoted=False):
+    """-> a five-line draft: L3 does not rhyme with L1 (group A, a declared
+    rhyme), and L1 and L5 satisfy group B, a declared subtractive rhyme (L1
+    ends in the sound L5 ends in, and more)."""
+    relations = {'A': 'class:RHYME', 'B': 'schema:subtractive rhyme'}
+    # Each test runs the loop the ways it needs, and the draft must hold in
+    # every one of them: with `promoted`, a promoted and an unpromoted last
+    # syllable; otherwise with group B's rule and without it.
+    runs = (((relations, True), (relations, False)) if promoted
+            else ((relations, None), ({'A': 'class:RHYME'}, None)))
+
+    def ok(c):
+        word = _end(c[4])
+        for rel, promote in runs:
+            _m, first, _asked = _other_groups_run(c, rel, promote)
+            if first is None or (first.label, first.pivot_line_no,
+                                 first.whole_repair) != ('A', 3, False):
+                return False
+            if len(first.anchors) != 1 or first.anchors[0].line_no != 1 \
+                    or first.anchors[0].calls != (word,):
+                return False
+        return True
+
+    def candidates():
+        spare = _lines(12, tag)
+        for pair in _pairs(10, tag, 'assonance'):
+            for l1, l5 in (pair, pair[::-1]):
+                for l2, l3, l4 in itertools.permutations(spare, 3):
+                    if _unrelated(l1, l3) and not (_vowels(l3) & _vowels(l5)):
+                        yield [l1, l2, l3, l4, l5]
+    return _first(tag, itertools.islice(candidates(), 60), ok,
+                  'a subtractive pair beside a broken rhyme')
+
+
+def _harmony(tag):
+    """-> (lines, replacement for L3): a perfect rhyme on L1/L3 that holds
+    only where a last syllable that is sung unstressed counts as stressed
+    (the ending of L1 is an unstressed vowel, L3 ends on the same vowel
+    stressed), and a line for L3 that breaks the rhyme either way."""
+    m = mandate([[1, 3], [2, 4]], n_lines=4,
+                relations={'A': 'schema:perfect rhyme'})
+    graded = Reviser()
+    strict = Reviser(rdecl=ReviseDeclaration(promote=False))
+    batch = _lines(600, tag)
+
+    def last_vowel(line):
+        ph = CL.cmudict()[_end(line)]
+        return ph[-1] if ph[-1][-1].isdigit() else None
+
+    light = [l for l in batch if (last_vowel(l) or '1')[-1] == '0'
+             and len([p for p in CL.cmudict()[_end(l)]
+                      if p[-1].isdigit()]) >= 2]
+    heavy = [l for l in batch if (last_vowel(l) or '0')[-1] == '1'
+             and len([p for p in CL.cmudict()[_end(l)]
+                      if p[-1].isdigit()]) == 1]
+
+    def ok(c):
+        l1, l3, l2, l4, other = c
+        draft = [l1, l2, l3, l4]
+        if 3 in {b.line_no for b in graded.brief(draft, m)}:
+            return False
+        if 3 not in {b.line_no for b in strict.brief(draft, m)}:
+            return False
+        broken = [l1, l2, other, l4]
+        return all(3 in {b.line_no for b in rv.brief(broken, m)}
+                   for rv in (graded, strict))
+
+    def candidates():
+        for l1, l3 in itertools.product(light, heavy):
+            if last_vowel(l1)[:-1] == last_vowel(l3)[:-1] and \
+                    _end(l1) != _end(l3):
+                for l2, l4, other in itertools.permutations(batch[:8], 3):
+                    if _unrelated(l1, other) and len({l1, l3, l2, l4}) == 4:
+                        yield l1, l3, l2, l4, other
+    l1, l3, l2, l4, other = _first(
+        tag, itertools.islice(candidates(), 30), ok,
+        'a rhyme that holds only with a promoted last syllable')
+    return [l1, l2, l3, l4], other
+
+
+@functools.lru_cache(maxsize=1)
+def _letter_pool():
+    """-> {letters word: [partner, ...]}: words the song collection holds
+    (anywhere in a line; no sung line ends on one, so the last word is not
+    where to look) that the dictionary reads as their letters' names
+    (`letter_sound.said_as_letters`), each with the words that end the same
+    two letters and rhyme with it by the dictionary alone. Few files hold
+    such a word, so this pool is far under the 50 files `corpus_lines` asks
+    of a draw; it is what the collection has (see `_letter_pairs`)."""
+    from quality import letter_sound as LS
+    cm = CL.cmudict()
+    seen = {w for _name, ls in CL.collection() for l in ls
+            for w in CL.words_of(l) if w in cm and CL.end_key(w, 'rhyme')}
+    letters = sorted(w for w in seen if LS.said_as_letters(w, cm[w]))
+    return {w: sorted(x for x in seen if x not in letters
+                      and x[-2:] == w[-2:]
+                      and CL.end_key(x, 'rhyme') == CL.end_key(w, 'rhyme'))
+            for w in letters if len(w) >= 2}
+
+
+def _letter_pairs(n, tag):
+    """-> n (letters word, partner) pairs, both drawn from the collection:
+    a word said as its letters' names and a word that ends the same letters
+    and the same sound. The pool is small (a handful of words), so it is
+    drawn by seed here and not through `corpus_lines`, whose draws refuse a
+    pool this narrow; the words are still the collection's, none typed."""
+    pool = {w: ps for w, ps in _letter_pool().items() if ps}
+    rng = random.Random(f'{CL.seed()}/{tag}/letters')
+    return [(w, rng.choice(pool[w]))
+            for w in rng.sample(sorted(pool), min(n, len(pool)))]
+
+
+def _ending_pairs(tag):
+    """-> {kind: [(word, word), ...]}: pairs of drawn end words that rhyme
+    from their last stressed vowel (main stress or lighter) and are spelled
+    alike at the end, sorted by the dictionary alone, never by the engine:
+
+      'lighter'  the shared ending starts at a lighter stress in at least one
+                 word, and the two sound different before it (a pair the ban
+                 stops);
+      'inside'   they sound the same from the start of that vowel's syllable
+                 and one word's sound is the other's last part (a pair the
+                 owner decided is never stopped);
+      'longer'   the same, and neither is inside the other."""
+    cm = CL.cmudict()
+
+    def read(word):
+        ph = cm[word]
+        vowels = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+        stressed = [i for i in vowels if ph[i][-1] in '12'] or vowels
+        at = stressed[-1]
+        before = [i for i in vowels if i < at]
+        start = before[-1] + 1 if before else 0
+        bare = tuple(p.rstrip('012') for p in ph)
+        return (bare[at:], bare[start:], bare, ph[at][-1] == '2')
+    # The words are the last words of 3,000 drawn sung lines, not
+    # `CL.draw_words`: that pool keeps only words with an end key, and a
+    # word whose last stressed vowel is a lighter one after its main stress
+    # (the 'lighter' kind) has none, so it would never be drawn.
+    words = sorted({d['last_word'] for d in CL.draw(3000, f"{tag}/lines")
+                    if d['last_word'] and len(d['last_word']) >= 3
+                    and d['last_word'] in cm})
+    by_ending = collections.defaultdict(list)
+    for w in words:
+        by_ending[read(w)[0]].append(w)
+    out = {'lighter': [], 'inside': [], 'longer': []}
+    for group in by_ending.values():
+        for a, b in itertools.combinations(group, 2):
+            (_, onset_a, bare_a, light_a), (_, onset_b, bare_b, light_b) = (
+                read(a), read(b))
+            if a[-4:] == b[-4:] and (light_a or light_b) \
+                    and onset_a != onset_b:
+                out['lighter'].append((a, b))
+            if a[-3:] == b[-3:] and onset_a == onset_b:
+                inside = bare_a[-len(bare_b):] == bare_b \
+                    or bare_b[-len(bare_a):] == bare_a
+                out['inside' if inside else 'longer'].append((a, b))
+    return out
 
 
 def _ban_lines_as_held(kind, text):
@@ -41,12 +599,60 @@ class AuditRegressions(unittest.TestCase):
     def setUpClass(cls):
         cls.rv = Reviser()
 
+    def _tag(self):
+        """-> the one tag this test draws under: its own name."""
+        return f'test_audit_regressions/{self._testMethodName}'
+
+    def _callTestMethod(self, method):
+        # A failure names the seed the text was drawn with, so a run replays.
+        try:
+            return super()._callTestMethod(method)
+        except unittest.SkipTest:
+            raise
+        except BaseException as e:
+            e.add_note(f'drawn text: LYRIC_DRAW_SEED={CL.seed()}, '
+                       f'tag {self._tag()}')
+            raise
+
     def test_equal_count_pair_swap_is_a_regression(self):
-        before = ['Copper cat', 'Azure dog', 'Silver bat',
-                  'I left the heavy basket underneath the zzzqx']
-        after = [before[0], before[1], 'Silver log',
-                 'I left the heavy basket underneath the oak']
+        tag = self._tag()
         m = mandate([[1, 3], [2, 3]], n_lines=4, default_relation='class:RHYME')
+        # L3 rhymes with L1 and not L2; the swap makes it rhyme with L2 and
+        # not L1. Both drafts are read by the ENGINE: one failing pair each.
+        spare = _lines(6, tag)
+
+        def drafts(c):
+            (l1, l3), (l2, l3b), l4 = c
+            return ([l1, l2, l3, _swap_last(l4, CL.nonword(tag))],
+                    [l1, l2, l3b, l4])
+
+        def failing_pairs(draft):
+            return {loc for code, loc in _flagged(self.rv, draft, m)
+                    if code == 'SCHEME_VIOLATION'}
+
+        def ok(c):
+            (l1, l3), (l2, l3b), _l4 = c
+            if not (_unrelated(l1, l2) and _unrelated(l1, l3b)
+                    and _unrelated(l2, l3)):
+                return False
+            before, after = drafts(c)
+            if not (failing_pairs(before) == {(2, 3)}
+                    and failing_pairs(after) == {(1, 3)}):
+                return False
+            # And the verifier reads the swap and the plain repair as the
+            # asserts below say it must.
+            out = self.rv.verify(before, after, m, targeted={3, 4})
+            good = [*before[:3], after[3]]
+            return (not out['accepted']
+                    and (3, 'SCHEME_VIOLATION') in out['new_flags']
+                    and (4, 'UNREADABLE_END_WORD') in out['fixed']
+                    and self.rv.verify(before, good, m,
+                                       targeted={4})['accepted'])
+        pairs = _pairs(8, tag, 'rhyme')
+        picked = _first(
+            tag, ((p, q, l4) for p, q in itertools.permutations(pairs, 2)
+                  for l4 in spare), ok, 'two crossed rhyme pairs')
+        before, after = drafts(picked)
         out = self.rv.verify(before, after, m, targeted={3, 4})
         self.assertFalse(out['accepted'])
         self.assertIn((3, 'SCHEME_VIOLATION'), out['new_flags'])
@@ -75,7 +681,7 @@ class AuditRegressions(unittest.TestCase):
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found([old, repair]),
                                                                found([new])]):
-                out = self.rv.verify(['one', 'two'], ['one', 'changed'], 'AA', {2})
+                out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
                 self.assertFalse(out['accepted'])
                 self.assertTrue(out['new_flags'])
 
@@ -98,7 +704,7 @@ class AuditRegressions(unittest.TestCase):
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found([repair]),
                                                                found([new], refused)]):
-                out = self.rv.verify(['one', 'two'], ['one', 'changed'], 'AA', {2})
+                out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
                 self.assertEqual(out['accepted'], accepted, out['reasons'])
                 self.assertEqual(bool(out['new_flags']), severity == 'flag')
                 self.assertEqual(bool(out['new_notes']), severity == 'note')
@@ -119,38 +725,98 @@ class AuditRegressions(unittest.TestCase):
             with self.subTest(obligations=obligations), \
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found(before), found(after)]):
-                out = self.rv.verify(['a', 'b', 'c', 'd'], ['changed', 'b', 'c', 'd'],
+                out = self.rv.verify(['a', 'b', 'c', 'd'], ['x', 'b', 'c', 'd'],
                                      'ABAB', {1})
                 self.assertEqual(out['accepted'], accepted)
                 self.assertEqual(bool(out['new_flags']), not accepted)
 
     def test_declared_hook_swap_preserves_hook_identity(self):
-        before = ['copper kettle turns', 'copper kettle falls',
-                  'quiet river moves', 'silent water breaks']
-        after = ['silver basket turns', 'silver basket falls', *before[2:]]
-        bp = {'hooks': ['copper kettle', 'silver basket'],
-              'sections': [{'name': 'verse', 'bars': 4, 'start_bar': 1,
-                            'function': 'verse',
-                            'meter': {'beats': 4, 'unit': 4, 'groups': [2, 2]}}],
-              'lines': [{'text': text, 'bar': i + 1, 'beat': 1, 'duration': 4,
-                         'section': 'verse'} for i, text in enumerate(before)]}
+        tag = self._tag()
         m = mandate([[1, 2]], n_lines=4, default_relation='class:RHYME')
+
+        def scene(c):
+            # Two hooks (the first two words of two drawn lines); lines 1 and
+            # 2 sing the first hook over drawn tails, and the swap sings the
+            # second hook over the same tails.
+            hook0, hook1 = (' '.join(CL.words_of(l)[:2]) for l in c[:2])
+            tails = [' '.join(l.split()[2:]) for l in c[2:6]]
+            before = [f'{hook0} {tails[0]}', f'{hook0} {tails[1]}', c[6], c[7]]
+            after = [f'{hook1} {tails[0]}', f'{hook1} {tails[1]}', *before[2:]]
+            good = [*before[:2], f'{hook1} {tails[2]}', f'{hook1} {tails[3]}']
+            bp = {'hooks': [hook0, hook1],
+                  'sections': [{'name': 'verse', 'bars': 4, 'start_bar': 1,
+                                'function': 'verse',
+                                'meter': {'beats': 4, 'unit': 4,
+                                          'groups': [2, 2]}}],
+                  'lines': [{'text': text, 'bar': i + 1, 'beat': 1,
+                             'duration': 4, 'section': 'verse'}
+                            for i, text in enumerate(before)]}
+            return before, after, good, bp
+
+        def ok(c):
+            words = [set(CL.words_of(l)) for l in c]
+            hooks = [set(CL.words_of(l)[:2]) for l in c[:2]]
+            if hooks[0] & hooks[1] or any(
+                    h & w for h in hooks for w in words[2:]):
+                return False
+            # The repair that sings both hooks must finish clean, and the
+            # swap loses the first hook alone.
+            before, after, good, bp = scene(c)
+            if not self.rv.verify(before, good, m, {3, 4},
+                                  blueprint=bp)['accepted']:
+                return False
+            out = self.rv.verify(before, after, m, {1, 2}, blueprint=bp)
+            return (not out['accepted']
+                    and [f['subject'] for f in out['new_findings']
+                         if f['code'] == 'HOOK_ABSENT'] == [['hook', 0]])
+
+        def long_line(line):
+            return _SUNG(line) and len(line.split()) >= 5
+
+        def hooky(line):
+            # A line whose first two words are content words, so a hook made
+            # of them is not a word the other lines sing too.
+            return long_line(line) and all(
+                len(re.sub(r'\W', '', w)) >= 4 for w in line.split()[:2])
+        openers = [d['line'] for d in CL.draw(10, tag, hooky)]
+        rest = [d['line'] for d in CL.draw(120, tag, long_line)]
+        c = _first(tag, ([a, b, *rest[i:i + 6]]
+                         for a, b in itertools.permutations(openers, 2)
+                         for i in range(0, 114, 6)),
+                   ok, 'two hooks to swap')
+        before, after, good, bp = scene(c)
         out = self.rv.verify(before, after, m, {1, 2}, blueprint=bp)
         self.assertFalse(out['accepted'])
         hooks = [f for f in out['new_findings'] if f['code'] == 'HOOK_ABSENT']
         self.assertEqual([f['subject'] for f in hooks], [['hook', 0]])
         # Both hooks now recur. A caller may actually repair the missing
         # hook; fixing it must not be rejected merely because another remains.
-        good = [*before[:2], 'silver basket moves', 'silver basket breaks']
         fixed = self.rv.verify(before, good, m, {3, 4}, blueprint=bp)
         self.assertTrue(fixed['accepted'], fixed['reasons'])
         self.assertEqual(fixed['new_flags'], [])
 
     def test_judged_to_refused_is_not_a_repair(self):
-        before = ['I left the copper kettle near the cat',
-                  'We watched the silent river while the dog']
-        after = [before[0], 'We watched the silent river while the zzzqx']
+        tag = self._tag()
         m = mandate('AA', n_lines=2, default_relation='class:RHYME')
+
+        def swapped(c):
+            return [c[0], _swap_last(c[1], CL.nonword(tag))]
+
+        def judged(c):
+            # The engine judges the pair before the swap: it rhymes. And the
+            # loop on the swapped draft asks for L2 alone and stops with
+            # nothing more to try, not on some other open requirement.
+            found = self.rv.inspect(list(c), m)
+            if not (found['grade']['pairs_judged'] == 1
+                    and not _flagged(self.rv, c, m)):
+                return False
+            with contextlib.redirect_stdout(io.StringIO()):
+                stopped = revise_loop(self.rv, swapped(c), m,
+                                      propose=lambda *a, **k: None)
+            return stopped.stop_reason == 'no_progress'
+        before = list(_first(tag, _pairs(12, tag, 'rhyme'), judged,
+                             'a rhyme the engine judges'))
+        after = swapped(before)
         out = self.rv.verify(before, after, m, {2})
         self.assertFalse(out['accepted'])
         self.assertEqual(out['coverage_regressions'], [(1, 2, 0)])
@@ -177,11 +843,16 @@ class AuditRegressions(unittest.TestCase):
 
     def test_direct_conflict_zero_width_and_profile(self):
         # Unambiguous declared class: the test is search/budget control,
-        # not the default vocabulary's unresolved pronunciation rescue.
-        lines = ['The kettle whistles near the cat',
-                 'Your fingers brush a heavy dog',
-                 'The copper basket hides a fish']
+        # not the default vocabulary's unresolved pronunciation rescue. L3
+        # ends on a word that rhymes with neither L1 nor L2 (which do not
+        # rhyme with each other), by the dictionary and by the engine.
+        tag = self._tag()
         m = mandate([[1, 3], [2, 3]], n_lines=3, default_relation='class:RHYME')
+        lines = list(_first(
+            tag, itertools.permutations(_lines(8, tag), 3),
+            lambda c: (_unrelated(*c)
+                       and 3 in {b.line_no for b in self.rv.brief(list(c), m)}),
+            'a line that rhymes with neither of two unrelated lines'))
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=0,
                                             backtrack_width=0))
         briefs = rv.brief(lines, m)
@@ -198,7 +869,7 @@ class AuditRegressions(unittest.TestCase):
         # Same real joint conflict, enabled budget: exercise the search seam
         # with a declared nondefault profile; no fake field is ever graded.
         rd = ReviseDeclaration(backtrack_width=1)
-        for field in ([], ['willow']):
+        for field in ([], [CL.draw_words(1, tag)[0]['word']]):
             with patch.object(rv, 'joint_field', return_value=(field, [])) as jf:
                 _try_tier2(rv, b, lines, m, rd, None, None, None,
                            'declared-test-profile', lambda g: seen.append(g))
@@ -208,8 +879,9 @@ class AuditRegressions(unittest.TestCase):
         self.assertTrue(seen)
 
     def test_checkpoint_replays_paid_answers_and_preserves_accepted_draft(self):
-        initial = ['original cat', 'original dog']
-        accepted = ['original cat', 'accepted log']
+        drawn = _lines(4, self._tag())
+        initial = drawn[:2]
+        accepted = [drawn[0], drawn[2]]
         b = Brief(2, initial[1])
         b.round_no = 1
         with tempfile.TemporaryDirectory() as tmp, \
@@ -237,7 +909,7 @@ class AuditRegressions(unittest.TestCase):
             # A replay that DIVERGED (another draft) is still refused by name.
             mismatched, _ = LH._checkpoint_proposer(writer, None, initial, 'config', 'fake')
             with self.assertRaises(ProposerUnavailable) as diverged:
-                mismatched(b, ['different cat', initial[1]], 0)
+                mismatched(b, [drawn[3], initial[1]], 0)
             self.assertNotIsInstance(diverged.exception, LH._QuestionChanged)
             self.assertEqual(len(called), 1)
             # The SAME question in new wording -- what an update that rewords
@@ -283,8 +955,9 @@ class AuditRegressions(unittest.TestCase):
         # newest first. A question held between the two changes is
         # `test_a_question_held_under_the_200_line_limit_replays` below.
         import quality.propose as PRM
-        initial = ['original cat', 'original dog']
-        accepted = ['original cat', 'accepted log']
+        drawn = _lines(4, self._tag())
+        initial = drawn[:2]
+        accepted = [drawn[0], drawn[2]]
         b = Brief(2, initial[1])
         b.round_no = 1
         real_render = PRM.render_line
@@ -345,7 +1018,7 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(cp.read_bytes(), before)
                 diverged_run, _ = LH._checkpoint_proposer(writer, None, initial, 'config', 'fake')
                 with self.assertRaises(ProposerUnavailable) as diverged:
-                    diverged_run(b, ['different cat', initial[1]], 0)
+                    diverged_run(b, [drawn[3], initial[1]], 0)
                 self.assertNotIsInstance(diverged.exception, LH._QuestionChanged,
                                          '3. a diverged replay refuses by name')
                 self.assertEqual(cp.read_bytes(), before)
@@ -357,8 +1030,9 @@ class AuditRegressions(unittest.TestCase):
         # undo restores the earlier wording, so a run held across the change
         # still replays (`LEGACY_QUESTION_RENDERINGS`).
         import quality.propose as PRM
-        b = Brief(2, 'original dog')
-        now_line = PRM.render_line(b, ['original cat', 'original dog'])
+        initial = _lines(2, self._tag())
+        b = Brief(2, initial[1])
+        now_line = PRM.render_line(b, initial)
         # REPINNED 2026-11-21 (bug hunt finding 3): ~~[0]~~ and, below,
         # ~~LEGACY_QUESTION_RENDERINGS[-1]~~. A newer change now sits after
         # this one (the question says what the two writing bans forbid), so
@@ -406,17 +1080,22 @@ class AuditRegressions(unittest.TestCase):
         self.assertEqual('\n'.join(PRM._rejection_rows()), LH._REJECTION_ROWS_671)
         # A QUOTED rejection names the banned pair now (same step). Undone,
         # it is the one fixed sentence a held run was asked under.
-        named = ("introduced a prohibited writing rhyme pair: L1 'chair' / "
-                 "L4 'prayer' (MODAL_RHYME); HOMEOTELEUTON and MODAL_RHYME "
+        # The banned pair is a drawn rhyme pair; its second word must not
+        # already be in the question, or the last check below proves nothing.
+        first_word, second_word = _first(
+            self._tag(), CL.draw_word_pairs(8, self._tag(), 'rhyme'),
+            lambda p: p[1] not in now_line.lower(), 'a rhyme pair to quote')
+        named = (f"introduced a prohibited writing rhyme pair: L1 "
+                 f"'{first_word}' / L4 '{second_word}' (MODAL_RHYME); "
+                 "HOMEOTELEUTON and MODAL_RHYME "
                  "cannot be traded for a repair")
         fixed = ("introduced a prohibited writing rhyme pair; HOMEOTELEUTON "
                  "and MODAL_RHYME cannot be traded for a repair")
-        quoted = PRM.render_line(b, ['original cat', 'original dog'],
-                                 attempt=1, reasons=[named])
+        quoted = PRM.render_line(b, initial, attempt=1, reasons=[named])
         self.assertIn(f"  - {named}", quoted)
         undone = LH.legacy_question_texts('propose', quoted)[3]
         self.assertIn(f"  - {fixed}", undone)
-        self.assertNotIn("prayer", undone)
+        self.assertNotIn(second_word, undone)
         self.assertNotIn("<pairs>", undone)
 
     def test_the_ban_definitions_undo_to_the_old_question(self):
@@ -428,9 +1107,9 @@ class AuditRegressions(unittest.TestCase):
         # `_legacy_ban_definitions`).
         import quality.propose as PRM
         from types import SimpleNamespace as NS
-        lines = ['original cat', 'original dog']
+        lines = _lines(2, self._tag())
         b = Brief(2, lines[1])
-        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word='dog',
+        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word=_end(lines[1]),
                    anchors=(), label='A', members=(1, 2), brief=b,
                    lines=lines, attempt=0, reasons=None, whole=())
         # REPINNED 2026-11-21 (bug hunt finding 5):
@@ -521,9 +1200,9 @@ class AuditRegressions(unittest.TestCase):
             LH._BAN_DEFINITIONS_1121)
         self.assertEqual(LH.LEGACY_QUESTION_RENDERINGS[-2][1],
                          LH._legacy_ban_partners)
-        lines = ['original cat', 'original dog']
+        lines = _lines(2, self._tag())
         b = Brief(2, lines[1])
-        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word='dog',
+        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word=_end(lines[1]),
                    anchors=(), label='A', members=(1, 2), brief=b,
                    lines=lines, attempt=0, reasons=None, whole=())
         for kind, render in (
@@ -572,9 +1251,14 @@ class AuditRegressions(unittest.TestCase):
         # starts at a lighter stress is caught, so the sentence may not say
         # the spelling is compared from "the stressed vowel".
         writer = Reviser(writing=True)
-        for a, b_word, ending in (('moonlight', 'night', 'ight'),
-                                  ('everywhere', 'there', 'ere')):
-            self.assertEqual(writer._same_spelled_ending(a, b_word), ending)
+        tag = self._tag()
+        pairs = _ending_pairs(tag)
+        for kind in ('lighter', 'inside', 'longer'):
+            self.assertGreaterEqual(len(pairs[kind]), 2, kind)
+        for a, b_word in pairs['lighter'][:6]:
+            ending = writer._same_spelled_ending(a, b_word)
+            self.assertTrue(ending and a.endswith(ending)
+                            and b_word.endswith(ending), (a, b_word, ending))
         said = PRM.WRITING_BAN_RULES['HOMEOTELEUTON']
         self.assertIn('spelled the same from the last stressed vowel on, '
                       'main stress or lighter', said)
@@ -589,11 +1273,18 @@ class AuditRegressions(unittest.TestCase):
         # inside the other or two longer words, and the owner decided both
         # stay allowed. The third is a pair with a word said letter by
         # letter, which he decided is never stopped.
-        for a, b_word in (('day', 'today'), ('location', 'vacation'),
-                          ('fbi', 'alibi')):
+        # The third kind is a word the dictionary reads as its letters and a
+        # word that ends the same. No sung line ends on one, so these are
+        # drawn from anywhere in the collection's lines (`_letter_pairs`).
+        # The frames are drawn.
+        frames = _lines(2, tag)
+        letters = _letter_pairs(3, tag)
+        self.assertEqual(len(letters), 3, 'PREMISE: the collection holds '
+                         'enough words said as letters')
+        for a, b_word in (*pairs['inside'][:3], *pairs['longer'][:3],
+                          *letters):
             found = writer.inspect(
-                [f'We walked along and spoke of {a}',
-                 f'And all the while we thought of {b_word}'],
+                [_swap_last(frames[0], a), _swap_last(frames[1], b_word)],
                 mandate([[1, 2]], n_lines=2))
             self.assertFalse(found['grade']['violations'], (a, b_word))
             self.assertNotIn('HOMEOTELEUTON',
@@ -628,9 +1319,9 @@ class AuditRegressions(unittest.TestCase):
         # It is the newest change, so it is undone first.
         self.assertEqual(LH.LEGACY_QUESTION_RENDERINGS[-1][1],
                          LH._legacy_ban_ending)
-        lines = ['original cat', 'original dog']
+        lines = _lines(2, self._tag())
         b = Brief(2, lines[1])
-        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word='dog',
+        group = NS(pivot_line_no=2, pivot_text=lines[1], pivot_word=_end(lines[1]),
                    anchors=(), label='A', members=(1, 2), brief=b,
                    lines=lines, attempt=0, reasons=None, whole=())
         for kind, render in (
@@ -666,8 +1357,9 @@ class AuditRegressions(unittest.TestCase):
         # the same checkpoint parks instead, so the entry is what carries a
         # run held across the change.
         import quality.propose as PRM
-        initial = ['original cat', 'original dog']
-        accepted = ['original cat', 'accepted log']
+        drawn = _lines(4, self._tag())
+        initial = drawn[:2]
+        accepted = [drawn[0], drawn[2]]
         b = Brief(2, initial[1])
         b.round_no = 1
         real_render = PRM.render_line
@@ -716,8 +1408,9 @@ class AuditRegressions(unittest.TestCase):
         # entry taken out the same checkpoint parks instead, so the entry is
         # what carries a run held across the change.
         import quality.propose as PRM
-        initial = ['original cat', 'original dog']
-        accepted = ['original cat', 'accepted log']
+        drawn = _lines(4, self._tag())
+        initial = drawn[:2]
+        accepted = [drawn[0], drawn[2]]
         b = Brief(2, initial[1])
         b.round_no = 1
         then = 'is at most 200 characters; a longer one is not accepted.'
@@ -805,14 +1498,14 @@ class AuditRegressions(unittest.TestCase):
         # parks like a line question does; changed members or a changed
         # draft under the members is a diverged replay and still refuses.
         from types import SimpleNamespace
-        initial = ['first cat', 'second dog', 'third fox']
-        answer = ['first hat', 'second log']
+        drawn = _lines(6, self._tag())
+        initial, answer = drawn[:3], drawn[3:5]
 
         def group(members, texts=None):
             texts = texts or initial
             return SimpleNamespace(members=tuple(members), lines=list(texts),
                                    brief=SimpleNamespace(round_no=1),
-                                   proposal_for=lambda n: (texts[n - 1], 'word'))
+                                   proposal_for=lambda n: (texts[n - 1], _end(texts[n - 1])))
         calls = []
         writer = lambda b: calls.append(True) or answer
         with tempfile.TemporaryDirectory() as tmp, \
@@ -829,7 +1522,7 @@ class AuditRegressions(unittest.TestCase):
                        return_value='group question, reworded'):
                 cases = (('only the wording', group((1, 2)), True),
                          ('changed members', group((1, 3)), False),
-                         ('changed draft', group((1, 2), ['other cat'] + initial[1:]), False))
+                         ('changed draft', group((1, 2), [drawn[5]] + initial[1:]), False))
                 for name, g, parks in cases:
                     with self.subTest(name):
                         _, replay = LH._checkpoint_proposer(None, writer, initial, 'config', 'fake')
@@ -843,13 +1536,14 @@ class AuditRegressions(unittest.TestCase):
             self.assertEqual(len(calls), 1, 'no case made a writer request')
 
     def test_interrupted_real_loop_preserves_accepted_edit_before_next_request(self):
-        # A real mandated-assonance violation (door/coat share no nucleus)
-        # with one deterministic legal repair; neither end word has a second
+        # A real mandated-assonance violation (two end words that share no
+        # nucleus) with one deterministic legal repair; neither end word has a second
         # dictionary reading. (It was a syllable-band violation until the
         # owner deleted that band 2026-09-28, and a prominence-band one until
-        # the owner deleted that band 2026-10-01.)
-        initial = ['Your fingers brush my heavy coat',
-                   'My kettle whistles by the door']
+        # the owner deleted that band 2026-10-01.) Drawn: `_door` keeps a
+        # pair the engine flags on L2 and a line it accepts as L2's repair.
+        door = _door(self._tag())
+        initial, stove = door.lines, door.fix
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                                             backtrack_width=0))
@@ -859,7 +1553,7 @@ class AuditRegressions(unittest.TestCase):
             calls = []
             def writer(*a, **kw):
                 calls.append(True)
-                return 'My kettle whistles by the stove'
+                return stove
             one, _ = LH._checkpoint_proposer(writer, None, initial, 'config', 'fake')
             save = one.checkpoint
             def interrupt(current, round_no, status):
@@ -871,14 +1565,14 @@ class AuditRegressions(unittest.TestCase):
                 revise_loop(rv, initial, m, propose=one)
             cp = json.loads((Path(tmp)/'cp.json').read_text())
             self.assertEqual(cp['status'], 'accepted')
-            self.assertEqual(cp['accepted_lines'][1], 'My kettle whistles by the stove')
+            self.assertEqual(cp['accepted_lines'][1], stove)
             one, _ = LH._checkpoint_proposer(writer, None, initial, 'config', 'fake')
             result = revise_loop(rv, initial, m, propose=one)
             self.assertEqual(result.lines, cp['accepted_lines'])
             self.assertEqual(len(calls), 1)
 
     def test_malformed_completed_proposal_is_replayed_without_spending(self):
-        initial = ['one cat', 'two dog']
+        initial = _lines(2, self._tag())
         b = Brief(2, initial[1])
         b.round_no = 1
         with tempfile.TemporaryDirectory() as tmp, \
@@ -898,10 +1592,6 @@ class AuditRegressions(unittest.TestCase):
     # Findings 5, 25, 28 and 29 are driven by one deterministic writer
     # (`_fake_writer` below): no model, every reply read from a spec, so what
     # the loop makes of a reply is the only thing that varies.
-    DOOR = ['Your fingers brush my heavy coat',
-            'My kettle whistles by the door']
-    STOVE = 'My kettle whistles by the stove'
-
     @staticmethod
     def _fake_writer(spec):
         """-> `call(prompt) -> reply`, a stand-in for the writer a
@@ -936,14 +1626,14 @@ class AuditRegressions(unittest.TestCase):
         call.calls = []
         return call
 
-    def _door_loop(self, spec, attempts):
+    def _door_loop(self, door, spec, attempts):
         from quality.propose import ModelProposer
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=3, attempts_per_line=attempts,
                                             backtrack_width=0))
         call = self._fake_writer(spec)
         with contextlib.redirect_stdout(io.StringIO()):
-            result = revise_loop(rv, list(self.DOOR), m,
+            result = revise_loop(rv, list(door.lines), m,
                                  propose=ModelProposer(call).propose)
         return result, call
 
@@ -954,11 +1644,12 @@ class AuditRegressions(unittest.TestCase):
         # read, tier 1 read None as "this writer has nothing further to
         # offer" and stopped asking, and the line was reported as declined.
         # With attempts above 1 that one round then ended the run.
+        door = _door(self._tag())
         result, call = self._door_loop(
-            {'L2': ['Here is my line:\n' + self.STOVE, self.STOVE]}, attempts=3)
+            door, {'L2': ['Here is my line:\n' + door.fix, door.fix]}, attempts=3)
         self.assertEqual([k for k, _p in call.calls], ['L2', 'L2'],
                          'the second attempt is asked')
-        self.assertEqual(result.lines[1], self.STOVE)
+        self.assertEqual(result.lines[1], door.fix)
         self.assertEqual(result.stop_reason, 'success')
         first = result.rounds[0].attempts[0]
         self.assertTrue(first.accepted)
@@ -978,16 +1669,17 @@ class AuditRegressions(unittest.TestCase):
         # Every reply unreadable: each uses one attempt, and the report says
         # the replies could not be read. A writer that sends nothing back is
         # still a decline, asked once.
+        door = _door(self._tag())
         result, call = self._door_loop(
-            {'L2': ['one line\nand another', '"' + self.STOVE + '"']}, attempts=2)
+            door, {'L2': [_broken(door.fix), '"' + door.fix + '"']}, attempts=2)
         self.assertEqual(len(call.calls), 2)
         attempt = result.rounds[0].attempts[0]
         self.assertFalse(attempt.accepted)
         self.assertEqual(attempt.tried, 2)
         self.assertIn('discarded unread', attempt.reason)
         self.assertNotIn('declined', attempt.reason)
-        self.assertEqual(result.lines, self.DOOR, 'nothing unread reaches the draft')
-        declined, quiet = self._door_loop({'L2': []}, attempts=3)
+        self.assertEqual(result.lines, door.lines, 'nothing unread reaches the draft')
+        declined, quiet = self._door_loop(door, {'L2': []}, attempts=3)
         self.assertEqual(len(quiet.calls), 1)
         self.assertIn('the PROPOSER declined at attempt 0',
                       declined.rounds[0].attempts[0].reason)
@@ -998,7 +1690,7 @@ class AuditRegressions(unittest.TestCase):
         # run did, so the journal now says which it was. A record without
         # the mark is a decline, as it always replayed.
         from quality.propose import UnreadReply
-        initial = ['one cat', 'two dog']
+        initial = _lines(2, self._tag())
         b = Brief(2, initial[1])
         b.round_no = 1
         with tempfile.TemporaryDirectory() as tmp, \
@@ -1023,30 +1715,9 @@ class AuditRegressions(unittest.TestCase):
     # Four lines in two crossed pairs. L3's own answer changes nothing the
     # grader asked for, so the loop goes on to ask for L1 and L3 together;
     # that answer moves L3 and sends L1 back as it was.
-    HILL = ['Your fingers brush my heavy coat',
-            'We climbed together up the hill',
-            'My kettle whistles by the door',
-            'And I am standing in the sun']
-    HILL_SPEC = {'L3': ['My kettle whistles by the door again'],
-                 'L4': ['And I am standing in the sun again'],
-                 'group': ['L3: My kettle whistles by the stove\n'
-                           'L1: Your fingers brush my heavy coat']}
-
-    def _hill_loop(self, spec=None):
-        from quality.propose import ModelProposer
-        m = mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE')
-        rv = Reviser(rdecl=ReviseDeclaration(max_rounds=2, attempts_per_line=1,
-                                            backtrack_width=1))
-        call = self._fake_writer(self.HILL_SPEC if spec is None else spec)
-        writer, groups = ModelProposer(call), []
-
-        def propose_group(group_brief):
-            groups.append(group_brief)
-            return writer.propose_group(group_brief)
-        with contextlib.redirect_stdout(io.StringIO()):
-            result = revise_loop(rv, list(self.HILL), m, propose=writer.propose,
-                                 propose_group=propose_group)
-        return result, call, groups
+    # (`_hill` draws it: see the helpers above.)
+    def _hill_loop(self, hill, spec=None):
+        return _hill_run(hill, spec)
 
     def test_the_group_question_after_a_rejected_line_says_it_was_rejected(self):
         # Finding 5. A line answer is rejected, and the loop then asks for
@@ -1057,7 +1728,8 @@ class AuditRegressions(unittest.TestCase):
         # words that cite the line question; nothing printed them.
         import dataclasses
         import quality.propose as PRM
-        result, call, groups = self._hill_loop()
+        hill = _hill(self._tag())
+        result, call, groups = self._hill_loop(hill)
         self.assertEqual([k for k, _p in call.calls][:2], ['L3', 'group'])
         self.assertIn('last rejection: nothing was fixed',
                       result.rounds[0].attempts[0].reason)
@@ -1136,9 +1808,11 @@ class AuditRegressions(unittest.TestCase):
 
     # A reply with words around the line and no marker: the writer's reader
     # cannot say which row is the line, so it is discarded unread.
-    UNREAD_REPLY = ('Here is my line:\n'
-                    'My kettle whistles by the door again\n'
-                    'Hope that helps')
+    # The writer's chatter is not song text; the line inside it is drawn.
+    @staticmethod
+    def _unread_reply(line):
+        return 'Here is my line:\n' + line + '\nHope that helps'
+
     UNREAD_ROWS = (
         "  L3's line question (attempt 1, round 1) was asked first, and the "
         "reply to it never reached the grader. Why, verbatim:\n"
@@ -1163,8 +1837,9 @@ class AuditRegressions(unittest.TestCase):
         # for each line.
         import dataclasses
         import quality.propose as PRM
+        hill = _hill(self._tag())
         result, call, groups = self._hill_loop(
-            dict(self.HILL_SPEC, L3=[self.UNREAD_REPLY]))
+            hill, dict(_hill_spec(hill), L3=[self._unread_reply(hill.reply3)]))
         self.assertEqual([k for k, _p in call.calls][:2], ['L3', 'group'])
         self.assertIn('last rejection: ' + PRM.UNREAD_LINE,
                       result.rounds[0].attempts[0].reason)
@@ -1215,7 +1890,7 @@ class AuditRegressions(unittest.TestCase):
                       'round.\n', older[older.index(held) + 2])
         # An answer the grader did reject keeps its words and needs no undo,
         # and a line question has no such block.
-        graded = self._hill_loop()
+        graded = self._hill_loop(hill)
         self.assertFalse(graded[2][0].pivot_line_unread)
         self.assertIn(self.REJECTED_ROWS.format(why='nothing was fixed'),
                       graded[1].calls[1][1])
@@ -1227,14 +1902,15 @@ class AuditRegressions(unittest.TestCase):
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=2,
                                             backtrack_width=1))
         call2 = self._fake_writer(dict(
-            self.HILL_SPEC, L3=[self.UNREAD_REPLY, self.HILL_SPEC['L3'][0]]))
+            _hill_spec(hill),
+            L3=[self._unread_reply(hill.reply3), hill.reply3]))
         writer, groups2 = PRM.ModelProposer(call2), []
 
         def propose_group(group_brief):
             groups2.append(group_brief)
             return writer.propose_group(group_brief)
         with contextlib.redirect_stdout(io.StringIO()):
-            revise_loop(rv, list(self.HILL),
+            revise_loop(rv, list(hill.lines),
                         mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE'),
                         propose=writer.propose, propose_group=propose_group)
         self.assertEqual([k for k, _p in call2.calls][:3], ['L3', 'L3', 'group'])
@@ -1247,7 +1923,8 @@ class AuditRegressions(unittest.TestCase):
         # on the question that asks for a group together with its copies.
         import dataclasses
         import quality.propose as PRM
-        draft = self.HILL + [self.HILL[2]]
+        hill = _hill(self._tag(), returns=True)
+        draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
@@ -1255,7 +1932,7 @@ class AuditRegressions(unittest.TestCase):
         groups = []
 
         def propose(brief, lines, attempt, reasons=None, whole=()):
-            return 'My kettle whistles\nby the door again'
+            return _broken(hill.reply3)
 
         def propose_group(group_brief):
             groups.append(group_brief)
@@ -1314,30 +1991,32 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         # A line reply the writer's reader could not read.
+        door = _door(self._tag())
+        hill = _hill(self._tag(), returns=True)
         result, call = self._door_loop(
-            {'L2': ['Here is my line:\n' + self.STOVE, self.STOVE]}, attempts=3)
+            door, {'L2': ['Here is my line:\n' + door.fix, door.fix]}, attempts=3)
         unread_line = call.calls[1][1]
         self.assertEqual(self._attempt_rows(unread_line),
                          self.NEVER_GRADED_ROWS.format(why=PRM.UNREAD_LINE))
-        self.assertEqual(result.lines[1], self.STOVE)
+        self.assertEqual(result.lines[1], door.fix)
         # A line answer from a caller's own proposer that is not one line of
         # text.
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
         held = []
-        for first, why in (('My kettle whistles\nby the stove',
+        for first, why in ((_broken(door.fix),
                             'the answer was more than one line'),
                            (42, 'the answer was not text'),
                            ('   ', 'the answer was empty')):
-            with self.subTest(answer=first):
+            with self.subTest(answer=why):
                 rv = Reviser(rdecl=ReviseDeclaration(
                     max_rounds=1, attempts_per_line=2, backtrack_width=0))
                 asked = []
 
                 def propose(brief, lines, attempt, reasons=None, whole=()):
                     asked.append((brief, list(lines), attempt, reasons, whole))
-                    return (first, self.STOVE)[attempt]
+                    return (first, door.fix)[attempt]
                 with contextlib.redirect_stdout(io.StringIO()):
-                    revise_loop(rv, list(self.DOOR), m, propose=propose)
+                    revise_loop(rv, list(door.lines), m, propose=propose)
                 brief, lines, attempt, reasons, whole = asked[1]
                 now = PRM.render_line(brief, lines, whole=whole,
                                       attempt=attempt, reasons=reasons)
@@ -1351,18 +2030,18 @@ class AuditRegressions(unittest.TestCase):
         # A group answer, on the question that asks for a group together
         # with its copies: unreadable, not one line of text for each line,
         # and the wrong number of lines.
-        draft = self.HILL + [self.HILL[2]]
+        draft = hill.lines + [hill.lines[2]]
         m5 = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                      default_relation='class:ASSONANCE')
         for first, why in (
                 (PRM.UnreadReply(PRM.UNREAD_GROUP), PRM.UNREAD_GROUP),
                 ('L1, L3 and L5', 'the answer was not a list of lines, one '
                                   'for each line asked for'),
-                ((self.HILL[0], 7, self.HILL[2]), 'L3: the answer was not text'),
-                ((self.HILL[0],), 'proposer returned 1 line(s) for atomic '
+                ((hill.lines[0], 7, hill.lines[2]), 'L3: the answer was not text'),
+                ((hill.lines[0],), 'proposer returned 1 line(s) for atomic '
                                   'group {label}, which has {size} member(s) '
                                   '— one line per GroupBrief.members entry')):
-            with self.subTest(group=str(first)[:30]):
+            with self.subTest(group=why[:30]):
                 rv = Reviser(rdecl=ReviseDeclaration(
                     max_rounds=1, attempts_per_line=1, backtrack_width=2))
                 groups = []
@@ -1390,9 +2069,9 @@ class AuditRegressions(unittest.TestCase):
         # needs no undo.
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=2,
                                             backtrack_width=0))
-        call = self._fake_writer({'L3': self.HILL_SPEC['L3'] * 2})
+        call = self._fake_writer({'L3': [hill.reply3] * 2})
         with contextlib.redirect_stdout(io.StringIO()):
-            revise_loop(rv, list(self.HILL),
+            revise_loop(rv, list(hill.lines),
                         mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE'),
                         propose=PRM.ModelProposer(call).propose)
         self.assertEqual([k for k, _p in call.calls][:2], ['L3', 'L3'])
@@ -1457,8 +2136,8 @@ class AuditRegressions(unittest.TestCase):
                                      LH.legacy_question_texts(kind, was))
         # The group question that follows a line reply nobody read has its
         # own rows and its own undo; this one leaves it alone.
-        after_unread = self._hill_loop(
-            dict(self.HILL_SPEC, L3=[self.UNREAD_REPLY]))[1].calls[1][1]
+        after_unread = self._hill_loop(hill, dict(
+            _hill_spec(hill), L3=[self._unread_reply(hill.reply3)]))[1].calls[1][1]
         self.assertIn('the reply to it never reached the grader', after_unread)
         self.assertIsNone(
             LH._legacy_attempt_not_graded('propose_group', after_unread))
@@ -1472,8 +2151,9 @@ class AuditRegressions(unittest.TestCase):
         # written while the question still said "REJECTED" has to be found
         # by undoing the new words.
         import quality.propose as PRM
+        door = _door(self._tag())
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
-        replies = [PRM.UnreadReply(PRM.UNREAD_LINE), self.STOVE]
+        replies = [PRM.UnreadReply(PRM.UNREAD_LINE), door.fix]
         calls, asked = [], []
 
         def writer(brief, lines, attempt, reasons=None, whole=()):
@@ -1507,8 +2187,8 @@ class AuditRegressions(unittest.TestCase):
                 max_rounds=1, attempts_per_line=2, backtrack_width=0))
             with patch.object(PRM, 'render_line', render):
                 one, _ = LH._checkpoint_proposer(
-                    writer, None, list(self.DOOR), 'config', 'fake')
-                return revise_loop(rv, list(self.DOOR), m, propose=one)
+                    writer, None, list(door.lines), 'config', 'fake')
+                return revise_loop(rv, list(door.lines), m, propose=one)
         for held_by, render in (('this build', spy),
                                 ('the build before', before_the_change)):
             with self.subTest(held_by=held_by), \
@@ -1519,11 +2199,11 @@ class AuditRegressions(unittest.TestCase):
                 del calls[:], asked[:]
                 first = run(render)
                 self.assertEqual(calls, [0, 1])
-                self.assertEqual(first.lines, [self.DOOR[0], self.STOVE])
+                self.assertEqual(first.lines, [door.lines[0], door.fix])
                 journal = json.loads((Path(tmp)/'cp.json').read_text())
                 self.assertEqual(
                     [(p.get('unread'), p['answer']) for p in journal['proposals']],
-                    [(PRM.UNREAD_LINE, None), (None, self.STOVE)])
+                    [(PRM.UNREAD_LINE, None), (None, door.fix)])
                 self.assertEqual(
                     self._attempt_rows(asked[1]),
                     (self.NEVER_GRADED_ROWS if render is spy
@@ -1545,22 +2225,13 @@ class AuditRegressions(unittest.TestCase):
     # next question quotes the grader's reason. That reason printed the
     # grader's own records of the new findings as Python wrote them, so a
     # writer read "[(3, 'SCHEME_VIOLATION', 'flag', (1, 3), ('A',), ())]".
-    # Three lines in one rhyme group. L3 ends in a word spelled like L1's
-    # ending ('gate'/'plate'), which is flagged while a song is being
-    # written, so the loop asks for L3.
-    # REPINNED 2026-11-24: ~~GATE = ['The lantern swings above the gate',
-    # 'We count the hours and we wait', 'The river carries off the gate']~~,
-    # with ~~'The river carries off the late'~~ as the answer that is
-    # accepted and a grader that applied no writing ban. The loop asked for
-    # L3 there for one reason only: two of the three lines open with "the",
-    # and that check is removed (the owner's ruling of 2026-11-22). No line
-    # here opens on another's first word, and the rejection these tests read
-    # is the same one, byte for byte.
-    GATE = ['A lantern swings above the gate',
-            'We count the hours with the freight',
-            'The river carries off the plate']
-    GATE_SPEC = {'L3': ['The river carries off the kitchen',
-                        'The river carries off the bait']}
+    # Three lines in one rhyme group (`_gate` draws them). L3 ends in a word
+    # spelled like L1's ending, which is flagged while a song is being
+    # written, so the loop asks for L3. REPINNED 2026-11-24: the loop once
+    # asked for L3 there for a second reason (two of the three lines opened
+    # on the same word), and that check is removed (the owner's ruling of
+    # 2026-11-22). No line here opens on another's first word, and the
+    # rejection these tests read is the same one, byte for byte.
     GATE_OLD_ROW = ("    - introduced 2 new flagged finding(s) [(3, "
                     "'SCHEME_VIOLATION', 'flag', (1, 3), ('A',), ()), (3, "
                     "'SCHEME_VIOLATION', 'flag', (2, 3), ('A',), ())] while "
@@ -1571,27 +2242,14 @@ class AuditRegressions(unittest.TestCase):
                     "SCHEME_VIOLATION on lines 2 and 3, group A) while fixing "
                     "1; a revision may not trade one defect for another\n")
 
-    def _gate_run(self, checkpointed=False):
-        """-> (result, the fake writer). The writer answers L3 twice: first
-        with a word that rhymes with nothing, then with one that does."""
-        from quality.propose import ModelProposer
-        m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
-        rv = Reviser(writing=True, rdecl=ReviseDeclaration(
-            max_rounds=1, attempts_per_line=3, backtrack_width=1))
-        call = self._fake_writer(self.GATE_SPEC)
-        writer = ModelProposer(call)
-        one, two = writer.propose, writer.propose_group
-        if checkpointed:
-            one, two = LH._checkpoint_proposer(one, two, list(self.GATE),
-                                               'config', 'fake')
-        result = revise_loop(rv, list(self.GATE), m, propose=one,
-                             propose_group=two)
-        return result, call
+    def _gate_run(self, gate, checkpointed=False):
+        return _gate_run(gate, checkpointed)
 
     def test_a_rejection_names_its_findings_in_words(self):
+        gate = _gate(self._tag())
         with contextlib.redirect_stdout(io.StringIO()):
-            result, call = self._gate_run()
-        self.assertEqual(result.lines[2], self.GATE_SPEC['L3'][1])
+            result, call = self._gate_run(gate)
+        self.assertEqual(result.lines[2], gate.good)
         asked = [p for k, p in call.calls if k == 'L3']
         self.assertEqual(len(asked), 2)
         self.assertIn("  The PREVIOUS attempt was REJECTED. The grader's "
@@ -1654,10 +2312,13 @@ class AuditRegressions(unittest.TestCase):
         self.assertEqual(both, 'SOME_CODE on line 2, group A (2 findings); '
                                'SOME_CODE on line 5, group A')
         # The real records, every shape `Reviser.inspect` writes today.
+        # The two end words are a drawn rhyme pair (plain letters only).
+        first, second = CL.draw_word_pairs(
+            1, self._tag(), 'rhyme', str.isalpha)[0]
         for subject in (('hook', 0), ('catalog:form-x:ending:A1',),
-                        ('unanchored_member', 3, 'gate', 'end'),
+                        ('unanchored_member', 3, first, 'end'),
                         ('unreadable_anchor', 3, 4),
-                        ('strict', 'gate', 'late', 'A1', 'A2')):
+                        ('strict', first, second, 'A1', 'A2')):
             text = words({(3, 'SOME_CODE', 'flag', (1, 3), ('A',), subject)})
             self.assertFalse(set("()'\"") & set(text.replace('section[', '')),
                              (subject, text))
@@ -1671,9 +2332,10 @@ class AuditRegressions(unittest.TestCase):
         self.addCleanup(PRM.LEGACY_REASONS.update, keep)
         self.addCleanup(PRM.LEGACY_REASONS.clear)
         m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
+        gate = _gate(self._tag())
+        other2, other3 = gate.other1, gate.other3
         stray = self.rv.verify(
-            self.GATE, [self.GATE[0], 'We count the hours and we stay',
-                        'The river carries off the late'], m, targeted=[3])
+            gate.lines, [gate.lines[0], other2, other3], m, targeted=[3])
         self.assertEqual(stray['reasons'],
                          ['lines 2 were changed but not targeted; revise '
                           'flagged lines only'])
@@ -1695,7 +2357,7 @@ class AuditRegressions(unittest.TestCase):
         with patch.object(self.rv, 'brief', return_value=[]), \
              patch.object(self.rv, 'inspect',
                           side_effect=[found([held]), found([])]):
-            out = self.rv.verify(['one', 'two'], ['one', 'changed'], 'AA', {2})
+            out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
         self.assertFalse(out['accepted'])
         self.assertEqual(
             out['reasons'],
@@ -1717,6 +2379,7 @@ class AuditRegressions(unittest.TestCase):
         # text is kept beside each new reason as the grader writes it, and
         # the undo puts it back, byte for byte.
         import quality.propose as PRM
+        gate = _gate(self._tag())
         undos = [e[1] for e in LH.LEGACY_QUESTION_RENDERINGS]
         self.assertLess(undos.index(LH._legacy_attempt_not_graded),
                         undos.index(LH._legacy_reason_lists))
@@ -1752,9 +2415,9 @@ class AuditRegressions(unittest.TestCase):
                     with patch.object(PRM, 'named_findings', as_before), \
                          patch.object(PRM, 'legacy_reason', lambda new, old: None), \
                          patch.object(PRM, 'render_line', line_as_before):
-                        first, call = self._gate_run(checkpointed=True)
+                        first, call = self._gate_run(gate, checkpointed=True)
                 else:
-                    first, call = self._gate_run(checkpointed=True)
+                    first, call = self._gate_run(gate, checkpointed=True)
                 held = [p for k, p in call.calls if k == 'L3'][1]
                 self.assertIn(self.GATE_OLD_ROW if old_build
                               else self.GATE_NEW_ROW, held)
@@ -1771,14 +2434,14 @@ class AuditRegressions(unittest.TestCase):
                 journal = json.loads((Path(tmp)/'cp.json').read_text())
                 self.assertEqual(len(journal['proposals']), len(call.calls))
                 PRM.LEGACY_REASONS.clear()
-                again, second = self._gate_run(checkpointed=True)
+                again, second = self._gate_run(gate, checkpointed=True)
                 self.assertEqual(second.calls, [],
                                  'the second run made no writer request')
                 self.assertEqual(again.lines, first.lines)
         # The undo itself, on the question this build asks: the row goes
         # back to the old bytes and nothing else moves.
         with contextlib.redirect_stdout(io.StringIO()):
-            _result, call = self._gate_run()
+            _result, call = self._gate_run(gate)
         now = [p for k, p in call.calls if k == 'L3'][1]
         self.assertEqual(LH._legacy_reason_lists('propose', now),
                          now.replace(self.GATE_NEW_ROW, self.GATE_OLD_ROW))
@@ -1790,22 +2453,10 @@ class AuditRegressions(unittest.TestCase):
         # One try a line, so the loop goes from L3's refused answer straight
         # to L3's whole group, and that question quotes the line's reason.
         import quality.propose as PRM
-        from quality.propose import ModelProposer
-        spec = {'L3': ['The river carries off the kitchen'] * 2,
-                'group': ['L1: A lantern swings above the kitchen\n'
-                          'L2: We count the hours with the freight\n'
-                          'L3: The river carries off the garden'] * 2}
+        gate = _gate(self._tag(), group=True)
 
         def run():
-            m = mandate([[1, 2, 3]], n_lines=3, default_relation='class:RHYME')
-            rv = Reviser(writing=True, rdecl=ReviseDeclaration(
-                max_rounds=1, attempts_per_line=1, backtrack_width=1))
-            call = self._fake_writer(spec)
-            writer = ModelProposer(call)
-            with contextlib.redirect_stdout(io.StringIO()):
-                revise_loop(rv, list(self.GATE), m, propose=writer.propose,
-                            propose_group=writer.propose_group)
-            return [p for k, p in call.calls if k == 'group']
+            return _gate_group_questions(gate)
 
         # Every group question prints the grader's eight reasons as a list,
         # so the one that QUOTES a refusal is found by "while fixing 1".
@@ -1972,12 +2623,13 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         from quality.propose import ModelProposer
-        draft = self.HILL + [self.HILL[2]]
+        hill = _hill(self._tag(), returns=True)
+        draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                                             backtrack_width=1))
-        call = self._fake_writer({'L3': ['My kettle whistles by the door again']})
+        call = self._fake_writer({'L3': [hill.reply3]})
         writer, groups = ModelProposer(call), []
 
         def propose_group(group_brief):
@@ -2021,14 +2673,21 @@ class AuditRegressions(unittest.TestCase):
         # laziness at these relations is UNCALIBRATED" and "not heard as end
         # rhyme: L1~L2: masculine-rhyme; L3~L4: perfect-rhyme".
         from quality.relations import REGISTRY
-        lines = ['we climbed together up the hill',
-                 'the evening air was very still',
-                 'we walked together into town',
-                 'and watched the sun go slowly down']
+        tag = self._tag()
         m = mandate([[1, 2], [3, 4]], n_lines=4,
                     structures={'A': 'masculine-rhyme', 'B': 'perfect-rhyme'})
+
+        def clean(draft):
+            # Drawn rhyme pairs the engine holds to both structures.
+            with contextlib.redirect_stdout(io.StringIO()):
+                g = self.rv.grade(draft, m)
+            return g['pairs_judged'] == 2 and not g['violations']
+        lines = list(_first(
+            tag, ((a, b, c, d) for (a, b), (c, d)
+                  in itertools.permutations(_pairs(10, tag, 'rhyme'), 2)),
+            clean, 'two rhymes that satisfy the declared structures'))
         with contextlib.redirect_stdout(io.StringIO()):
-            records = Reviser().grade(lines, m)['pairs_schema_satisfied']
+            records = self.rv.grade(lines, m)['pairs_schema_satisfied']
         self.assertEqual([(tuple(r['lines']), r['satisfied_by'])
                           for r in records],
                          [((1, 2), ['masculine-rhyme']),
@@ -2065,8 +2724,13 @@ class AuditRegressions(unittest.TestCase):
         # letter on the last line: RGS (0, 1, 1, 0), letters ABBA, named as
         # the enclosed scheme.
         root = Path(__file__).resolve().parents[1]
-        draft = ['i walked the road alone', 'the leaves were all blown',
-                 'a candle on the sill', 'the house was very still']
+        # Two drawn rhyme pairs that share no ending, no vowel and no word.
+        tag = self._tag()
+        draft = list(_first(
+            tag, ((a, b, c, d) for (a, b), (c, d)
+                  in itertools.permutations(_pairs(10, tag, 'rhyme'), 2)),
+            lambda q: all(_unrelated(x, y) for x in q[:2] for y in q[2:]),
+            'two rhyme pairs with nothing between them'))
         ran = subprocess.run([sys.executable, 'lyric_harness.py', 'partition',
                               *draft], cwd=root, capture_output=True,
                              text=True, timeout=180)
@@ -2086,11 +2750,13 @@ class AuditRegressions(unittest.TestCase):
         # message said "14 of 22" over a list of 15 lines, because the count
         # was rebuilt from the rate (15/22 x 22 is 14.99..., cut to 14).
         from quality.floor import SlopFloor
-        ends = ('river mountain window garden hammer candle ladder blanket '
-                'pocket lantern basket meadow thunder feather harbor copper '
-                'silver marble timber velvet pillow button').split()
-        lines = [('I see the %s' if i < 15 else 'we found a %s') % w
-                 for i, w in enumerate(ends)]
+        # 22 drawn lines; 15 of them are given the first word of the first.
+        tag = self._tag()
+        drawn = _lines(40, tag)
+        opener = drawn[0].split()[0]
+        rest = [l for l in drawn[1:] if l.split()[0].lower() != opener.lower()]
+        lines = ([drawn[0]] + [' '.join([opener, *l.split()[1:]])
+                               for l in rest[:14]] + rest[14:21])
         self.assertEqual(int(15 / 22 * 22), 14)
         # REPINNED 2026-11-23 (merge of main into the removal branch; owner's
         # ruling of 22 Nov 2026, "yes, take it out"): ~~the one
@@ -2100,7 +2766,7 @@ class AuditRegressions(unittest.TestCase):
         # now gets no finding about its openings, and no message counts them.
         # Premise: the draft still opens 15 of its 22 lines on one word, so it
         # is the draft the removed check would have caught.
-        self.assertEqual(sum(l.split()[0] == 'I' for l in lines), 15)
+        self.assertEqual(sum(l.split()[0] == opener for l in lines), 15)
         self.assertEqual(len(lines), 22)
         found = SlopFloor().check(lines)
         self.assertEqual([f.code for f in found if f.code in
@@ -2108,22 +2774,18 @@ class AuditRegressions(unittest.TestCase):
         self.assertFalse([f for f in found
                           if 'open with the same word' in (f.message or '')])
 
-    STREET = ['we walked along the street',
-              'a quiet word was all i had',
-              'the morning brings the meat',
-              'the evening leaves me in the sun']
     ONLY_THIS_RULE = ('the consonant sound(s) after the vowel at the stressed '
                       'syllable is present in P and absent in Q')
 
-    def _street_briefs(self, relations):
+    def _street_briefs(self, street, relations):
         m = mandate([[1, 3], [2, 4]], n_lines=4, relations=relations)
-        return m, {b.line_no: b for b in Reviser().brief(list(self.STREET), m)}
+        return m, {b.line_no: b for b in self.rv.brief(list(street), m)}
 
     def test_the_revise_question_states_the_rule_a_declared_group_is_graded_by(self):
-        # Finding 2. Group A declares a type, so the grader holds street/meat
-        # to that type's rule and rejects it, although the two words rhyme.
-        # The question for L3 said only "this line must stand in at least
-        # one relation with: L1 ('street')". That is the rule of a group
+        # Finding 2. Group A declares a type, so the grader holds L1 and L3
+        # (a plain rhyme) to that type's rule and rejects it, although the
+        # two words rhyme. The question for L3 said only "this line must
+        # stand in at least one relation with: L1 ('<its end word>')". That is the rule of a group
         # that declares nothing, it is weaker than the one graded, and the
         # type's rule appeared nowhere in the question. A writer told that
         # sends another plain rhyme and is rejected again.
@@ -2131,8 +2793,10 @@ class AuditRegressions(unittest.TestCase):
         import quality.propose as PRM
         from quality.plan import type_rule
         from quality.relations import REGISTRY, declared_pair_schema
-        lines = list(self.STREET)
-        m, briefs = self._street_briefs({'A': 'schema:subtractive rhyme'})
+        lines = _street(self._tag())
+        first_word, second_word = _end(lines[0]), _end(lines[1])
+        m, briefs = self._street_briefs(
+            lines, {'A': 'schema:subtractive rhyme'})
         self.assertEqual(sorted(briefs), [3, 4])
         # The clauses of the type as a declared pair is judged (2026-11-22:
         # the row is worded from that, a promoted final included).
@@ -2144,7 +2808,7 @@ class AuditRegressions(unittest.TestCase):
         self.assertNotIn('at least one relation', rows)
         self.assertIn("  group A [1, 3] at its end word — this line must "
                       "satisfy the rule printed under this row with each of: "
-                      "L1 ('street') — VIOLATED, this is the word to change\n"
+                      f"L1 ('{first_word}') — VIOLATED, this is the word to change\n"
                       "    RULE of group A (subtractive rhyme), where N and M "
                       "are any two lines of the group, N first, P is the "
                       "part of line N the rule reads and Q the part of line "
@@ -2157,7 +2821,8 @@ class AuditRegressions(unittest.TestCase):
         # its question is the one it always was.
         plain = PRM.render_line(briefs[4], lines)
         self.assertIn("  group B [2, 4] at its end word — this line must stand "
-                      "in at least one relation with: L2 ('had')", plain)
+                      f"in at least one relation with: L2 ('{second_word}')",
+                      plain)
         self.assertNotIn('RULE of group', plain)
         self.assertEqual(briefs[4].group_rules, {})
         self.assertIsNone(LH._legacy_group_rules('propose', plain))
@@ -2166,7 +2831,7 @@ class AuditRegressions(unittest.TestCase):
         before = PRM.render_line(dataclasses.replace(briefs[3], group_rules={}),
                                  lines)
         self.assertIn("this line must stand in at least one relation with: "
-                      "L1 ('street')", before)
+                      f"L1 ('{first_word}')", before)
         # REPINNED 2026-11-23 (owner's ruling of 22 Nov 2026): ~~[0] ==
         # before~~ and ~~LEGACY_QUESTION_RENDERINGS[-1]~~. The undo for the
         # common-partner ban falling from 6 partners to 3 was added after this
@@ -2199,8 +2864,9 @@ class AuditRegressions(unittest.TestCase):
         from types import SimpleNamespace
         import quality.loop as LP
         import quality.propose as PRM
-        lines = list(self.STREET)
-        m, briefs = self._street_briefs({'A': 'schema:subtractive rhyme'})
+        lines = _street(self._tag())
+        m, briefs = self._street_briefs(
+            lines, {'A': 'schema:subtractive rhyme'})
         other = SimpleNamespace(line_no=1, text=lines[0], word='', offered=(),
                                 calls=(), slot=None)
         group = LP.GroupBrief(3, lines[2], '', (), (other,), 'A', (1, 3),
@@ -2233,7 +2899,7 @@ class AuditRegressions(unittest.TestCase):
         # A group that requires two relations has two rules, and each is
         # printed.
         m2, both = self._street_briefs(
-            {'A': ['schema:subtractive rhyme', 'class:ASSONANCE']})
+            lines, {'A': ['schema:subtractive rhyme', 'class:ASSONANCE']})
         two = PRM.render_line(both[3], lines)
         self.assertIn('this line must satisfy every rule printed under this '
                       'row with each of: ', two)
@@ -2272,12 +2938,13 @@ class AuditRegressions(unittest.TestCase):
         import dataclasses
         import quality.propose as PRM
         from quality.propose import ModelProposer
-        draft = self.HILL + [self.HILL[2]]
+        hill = _hill(self._tag(), returns=True)
+        draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     relations={'A': 'class:ASSONANCE'})
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                                             backtrack_width=1))
-        call = self._fake_writer({'L3': ['My kettle whistles by the door again']})
+        call = self._fake_writer({'L3': [hill.reply3]})
         writer, groups = ModelProposer(call), []
 
         def propose_group(group_brief):
@@ -2322,38 +2989,22 @@ class AuditRegressions(unittest.TestCase):
         import quality.propose as PRM
         from quality.propose import ModelProposer
         from quality.revise import declared_rule_rows
-        draft = ['we walked along the street',
-                 'a quiet word was all i had',
-                 'the morning brings the stone',
-                 'the evening leaves me in the sun',
-                 'i left my jacket by the tree']
+        draft = _other_groups(self._tag())
+        word = _end(draft[4])
 
         def first_group_question(relations):
-            m = mandate([[1, 3], [1, 5]], n_lines=5, relations=relations)
-            rv = Reviser(rdecl=ReviseDeclaration(
-                max_rounds=1, attempts_per_line=1, backtrack_width=1))
-            call = self._fake_writer({'L3': [draft[2]]})
-            writer, groups = ModelProposer(call), []
-
-            def propose_group(group_brief):
-                groups.append(group_brief)
-                return writer.propose_group(group_brief)
-            with contextlib.redirect_stdout(io.StringIO()):
-                revise_loop(rv, list(draft), m, propose=writer.propose,
-                            propose_group=propose_group)
-            asked = [p for k, p in call.calls if k == 'group'][0]
-            return m, groups[0], asked
+            return _other_groups_run(draft, relations)
 
         m, first, asked = first_group_question(
             {'A': 'class:RHYME', 'B': 'schema:subtractive rhyme'})
         self.assertEqual((first.label, first.pivot_line_no, first.whole_repair),
                          ('A', 3, False))
         (member,) = first.anchors
-        self.assertEqual((member.line_no, member.calls), (1, ('tree',)))
+        self.assertEqual((member.line_no, member.calls), (1, (word,)))
         (row,) = declared_rule_rows(m)['B']
         self.assertIn(self.ONLY_THIS_RULE, row)
         self.assertEqual(member.call_rules, (row,))
-        self.assertIn("  Besides group A [1, 3], L1 must also answer: 'tree'.\n"
+        self.assertIn(f"  Besides group A [1, 3], L1 must also answer: '{word}'.\n"
                       f"    {row}\n"
                       "  Those groups are NOT being rewritten", asked)
         # A run held before this change replays: the undo finding 2 added
@@ -2361,28 +3012,24 @@ class AuditRegressions(unittest.TestCase):
         # the block moved.
         before = PRM.render_group(dataclasses.replace(
             first, anchors=(dataclasses.replace(member, call_rules=()),)))
-        self.assertIn("must also answer: 'tree'.\n  Those groups are NOT being "
-                      "rewritten", before)
+        self.assertIn(f"must also answer: '{word}'.\n  Those groups are NOT "
+                      "being rewritten", before)
         self.assertEqual(LH._legacy_group_rules('propose_group', asked),
                          LH._legacy_group_rules('propose_group', before))
         # A member whose other group declares nothing gets its word alone.
         _m, plain_first, plain = first_group_question({'A': 'class:RHYME'})
-        self.assertEqual(plain_first.anchors[0].calls, ('tree',))
+        self.assertEqual(plain_first.anchors[0].calls, (word,))
         self.assertEqual(plain_first.anchors[0].call_rules, ())
-        self.assertIn("must also answer: 'tree'.\n  Those groups are NOT being "
-                      "rewritten", plain)
+        self.assertIn(f"must also answer: '{word}'.\n  Those groups are NOT "
+                      "being rewritten", plain)
         self.assertNotIn('RULE of group B', plain)
-
-    HARMONY = ['we sang in quiet harmony',
-               'a quiet word was all i had',
-               'the river runs down to the sea',
-               'the evening leaves me in the sun']
 
     def test_a_rule_row_does_not_rule_out_what_the_grader_accepts(self):
         # A follow-up to finding 2 (2026-11-22, from the planner owner's
         # read of the rows). A type that reads a line's end is graded with a
-        # last syllable promoted to stress taken as well, so harmony/sea
-        # holds under a declared perfect rhyme. The row was worded from the
+        # last syllable promoted to stress taken as well, so such a pair
+        # holds under a declared perfect rhyme (L1 ends on an unstressed
+        # vowel, L3 on the same vowel stressed). The row was worded from the
         # type as the registry holds it and said each part is read "from its
         # last stressed syllable", which rules that pair out. The question
         # stated a narrower rule than the one graded.
@@ -2395,12 +3042,13 @@ class AuditRegressions(unittest.TestCase):
                     relations={'A': 'schema:perfect rhyme'})
         graded = Reviser()
         strict = Reviser(rdecl=ReviseDeclaration(promote=False))
+        harmony, broken = _harmony(self._tag())
         # The grade. The pair holds where the final is promoted, and only
         # there.
         self.assertNotIn(3, [b.line_no
-                             for b in graded.brief(list(self.HARMONY), m)])
+                             for b in graded.brief(list(harmony), m)])
         self.assertIn(3, [b.line_no
-                          for b in strict.brief(list(self.HARMONY), m)])
+                          for b in strict.brief(list(harmony), m)])
 
         def row_of(promote):
             clauses = type_rule(declared_pair_schema(
@@ -2416,8 +3064,8 @@ class AuditRegressions(unittest.TestCase):
                          (row_of(False),))
         # The question for a line that breaks the rule gives the rule its
         # own reviser grades by, and a held run still replays.
-        lines = list(self.HARMONY)
-        lines[2] = 'the morning brings the stone'
+        lines = list(harmony)
+        lines[2] = broken
         for rv, promote in ((graded, True), (strict, False)):
             (b3,) = [b for b in rv.brief(list(lines), m) if b.line_no == 3]
             self.assertEqual(b3.group_rules, {'A': (row_of(promote),)})
@@ -2442,11 +3090,8 @@ class AuditRegressions(unittest.TestCase):
         import quality.loop as LP
         from quality.propose import ModelProposer
         from quality.revise import declared_rule_rows
-        draft = ['we walked along the street',
-                 'a quiet word was all i had',
-                 'the morning brings the stone',
-                 'the evening leaves me in the sun',
-                 'i left my jacket by the tree']
+        draft = _other_groups(self._tag(), promoted=True)
+        word = _end(draft[4])
         m = mandate([[1, 3], [1, 5]], n_lines=5,
                     relations={'A': 'class:RHYME',
                                'B': 'schema:subtractive rhyme'})
@@ -2469,7 +3114,7 @@ class AuditRegressions(unittest.TestCase):
                 revise_loop(rv, list(draft), m, propose=writer.propose,
                             propose_group=propose_group)
             (member,) = groups[0].anchors
-            self.assertEqual((member.line_no, member.calls), (1, ('tree',)))
+            self.assertEqual((member.line_no, member.calls), (1, (word,)))
             self.assertEqual(member.call_rules, rows[promote]['B'])
 
     def test_a_declared_class_gets_its_rule_in_plain_words(self):
@@ -2510,9 +3155,10 @@ class AuditRegressions(unittest.TestCase):
         # Finding 28. An accepted group answer changed L3 and sent L1 back
         # byte-identical, and the round was reported as "fixed L1, L3": the
         # attempt recorded every member of the group as changed.
-        result, _call, _groups = self._hill_loop()
-        self.assertEqual(result.lines[0], self.HILL[0], 'L1 came back as it was')
-        self.assertEqual(result.lines[2], self.STOVE)
+        hill = _hill(self._tag(), returns=True)
+        result, _call, _groups = self._hill_loop(hill)
+        self.assertEqual(result.lines[0], hill.lines[0], 'L1 came back as it was')
+        self.assertEqual(result.lines[2], hill.fix)
         first = result.rounds[0]
         accepted = [a for a in first.attempts if a.accepted]
         self.assertEqual(len(accepted), 1)
@@ -2523,7 +3169,7 @@ class AuditRegressions(unittest.TestCase):
         # The same on the question that asks for a group together with its
         # word-for-word copies: L3 and its copy L5 change, L1 comes back as
         # it was, and L1 is not reported as fixed.
-        draft = self.HILL + [self.HILL[2]]
+        draft = hill.lines + [hill.lines[2]]
         m = mandate([[1, 3], [2, 4]], n_lines=5, returns=[[3, 5]],
                     default_relation='class:ASSONANCE')
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
@@ -2532,13 +3178,12 @@ class AuditRegressions(unittest.TestCase):
             result = revise_loop(
                 rv, list(draft), m,
                 propose=lambda brief, *a, **k: (
-                    'My kettle whistles by the door again'
-                    if brief.line_no == 3 else None),
+                    hill.reply3 if brief.line_no == 3 else None),
                 propose_group=lambda group_brief: (
-                    (draft[0], self.STOVE, self.STOVE)
+                    (draft[0], hill.fix, hill.fix)
                     if group_brief.members == (1, 3, 5) else None))
-        self.assertEqual(result.lines, [draft[0], draft[1], self.STOVE, draft[3],
-                                        self.STOVE])
+        self.assertEqual(result.lines, [draft[0], draft[1], hill.fix, draft[3],
+                                        hill.fix])
         accepted = [a for a in result.rounds[0].attempts if a.accepted]
         self.assertEqual([(a.tier, a.touched) for a in accepted], [(2, (3, 5))])
         self.assertEqual(result.rounds[0].fixed_lines, [3, 5])
@@ -2550,6 +3195,8 @@ class AuditRegressions(unittest.TestCase):
         # with a line break in it was ACCEPTED as line 2 of a two-line draft
         # that then sang three, and a recorded number, list or empty text
         # ended the run on an error instead of costing the attempt.
+        door = _door(self._tag())
+        hill = _hill(self._tag())
         m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
 
         def run(first):
@@ -2559,7 +3206,7 @@ class AuditRegressions(unittest.TestCase):
                 path = Path(tmp)/'replay.json'
                 path.write_text(json.dumps({'propose': [
                     {'line': 2, 'attempt': 0, 'text': first},
-                    {'line': 2, 'attempt': 1, 'text': self.STOVE}]}))
+                    {'line': 2, 'attempt': 1, 'text': door.fix}]}))
                 with contextlib.redirect_stdout(io.StringIO()):
                     one, _two, _said = LH._replay_proposer(str(path))
                     seen = []
@@ -2567,19 +3214,19 @@ class AuditRegressions(unittest.TestCase):
                     def propose(brief, lines, attempt, reasons=None, whole=()):
                         seen.append(reasons)
                         return one(brief, lines, attempt, reasons, whole)
-                    return revise_loop(rv, list(self.DOOR), m, propose=propose), seen
-        for first, why in (('My kettle whistles\nby the stove', 'more than one line'),
-                           ('My kettle whistles by the stove\n', 'more than one line'),
+                    return revise_loop(rv, list(door.lines), m, propose=propose), seen
+        for first, why in ((_broken(door.fix), 'more than one line'),
+                           (door.fix + '\n', 'more than one line'),
                            (42, 'not text'),
-                           ([self.STOVE], 'not text'),
+                           ([door.fix], 'not text'),
                            ('', 'empty'),
                            ('   ', 'empty')):
-            with self.subTest(answer=first):
+            with self.subTest(answer=why):
                 result, seen = run(first)
                 self.assertEqual(len(seen), 2, 'it cost one attempt and the next was asked')
                 self.assertEqual(len(seen[1]), 1)
                 self.assertIn(why, seen[1][0])
-                self.assertEqual(result.lines, [self.DOOR[0], self.STOVE])
+                self.assertEqual(result.lines, [door.lines[0], door.fix])
                 attempt = result.rounds[0].attempts[0]
                 self.assertTrue(attempt.accepted)
                 self.assertEqual(attempt.tried, 2)
@@ -2588,26 +3235,27 @@ class AuditRegressions(unittest.TestCase):
         import quality.loop as LP
         rv = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                                             backtrack_width=1))
-        hill = mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE')
-        for answer, why in (((self.HILL[0], 'My kettle whistles\nby the stove'),
+        abab = mandate('ABAB', n_lines=4, default_relation='class:ASSONANCE')
+        for answer, why in (((hill.lines[0], _broken(hill.fix)),
                              'L3: the answer was more than one line'),
-                            ((self.HILL[0], 7), 'L3: the answer was not text'),
+                            ((hill.lines[0], 7), 'L3: the answer was not text'),
                             ('L1 and L3', 'the answer was not a list of lines, '
                                           'one for each line asked for')):
-            with self.subTest(group=answer), contextlib.redirect_stdout(io.StringIO()):
+            with self.subTest(group=why), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(LP._group_misshapen(answer, (1, 3)), why)
                 result = revise_loop(
-                    rv, list(self.HILL), hill,
-                    propose=lambda *a, **k: 'My kettle whistles by the door again',
+                    rv, list(hill.lines), abab,
+                    propose=lambda brief, *a, **k: (
+                        hill.reply3 if brief.line_no == 3 else hill.reply4),
                     propose_group=lambda group_brief: (
                         answer if 3 in group_brief.members else None))
-                self.assertEqual(result.lines, self.HILL)
+                self.assertEqual(result.lines, hill.lines)
                 group = [a for a in result.rounds[0].attempts
                          if a.line_no == 3 and a.tier == 2]
                 self.assertEqual(len(group), 1)
                 self.assertFalse(group[0].accepted)
                 self.assertEqual(group[0].tried, 1)
-        self.assertIsNone(LP._group_misshapen((self.HILL[0], self.STOVE), (1, 3)))
+        self.assertIsNone(LP._group_misshapen((hill.lines[0], hill.fix), (1, 3)))
         # A recorded group answer that is a text and not a list is a
         # malformed record: taken apart it is one letter for each line.
         with tempfile.TemporaryDirectory() as tmp, \
@@ -2615,20 +3263,21 @@ class AuditRegressions(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()):
             path = Path(tmp)/'replay.json'
             path.write_text(json.dumps({'propose_group': [
-                {'members': [1, 3], 'texts': [self.HILL[0], self.HILL[2]],
+                {'members': [1, 3], 'texts': [hill.lines[0], hill.lines[2]],
                  'words': ['', ''], 'new': 'ab'}]}))
             with self.assertRaises(SystemExit):
                 LH._replay_proposer(str(path))
 
     def test_seedless_cli_renders_and_resumes_exact_accepted_draft(self):
         root = Path(__file__).resolve().parents[1]
-        # A real mandated-assonance violation (door/coat share no nucleus)
-        # with one deterministic legal repair; neither end word has a second
-        # dictionary reading. (It was a syllable-band violation until the
-        # owner deleted that band 2026-09-28, and a prominence-band one until
-        # the owner deleted that band 2026-10-01.)
-        initial = ['Your fingers brush my heavy coat',
-                   'My kettle whistles by the door']
+        # A real mandated-assonance violation (two end words that share no
+        # nucleus) with one deterministic legal repair. (It was a
+        # syllable-band violation until the owner deleted that band
+        # 2026-09-28, and a prominence-band one until the owner deleted that
+        # band 2026-10-01.) Drawn: `_door` keeps a pair the engine flags and
+        # a line it accepts as the repair.
+        door = _door(self._tag())
+        initial = door.lines
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             (p/'draft.txt').write_text('\n'.join(initial) + '\n')
@@ -2638,7 +3287,7 @@ class AuditRegressions(unittest.TestCase):
                 '    def call(prompt):\n'
                 '        p = Path(__file__).with_suffix(".calls")\n'
                 '        with p.open("a") as f: f.write("called\\n")\n'
-                '        return "My kettle whistles by the stove"\n'
+                f'        return {door.fix!r}\n'
                 '    return call\n')
             env = dict(os.environ, PYTHONPATH=tmp + os.pathsep + str(root),
                        LYRIC_CHECKPOINT_PATH=str(p/'cp.json'))

@@ -555,8 +555,8 @@ def forced_gap_sections():
     # -- `both_line_final` with members that differ in extent -- so the shape
     # mosaic was declared with until today carries it, built here.
     # THE LINE IS BUILT FROM DRAWN WORDS (the owner's ruling of 1 Dec 2026:
-    # no typed lines; it was "day the day"): a drawn word of one syllable
-    # and one reading, a second drawn word, and the first again.
+    # no typed lines; it was a typed line of this shape): a drawn word of
+    # one syllable and one reading, a second drawn word, and the first again.
     twice, between = _word_twice()
     overlap = R.build_stream(["%s %s %s" % (twice, between, twice)], phon,
                              declaration={"language": "eng"})

@@ -24,7 +24,11 @@ development, which is the shortest possible argument for it.
 Run: python3 quality/test_fit.py
 """
 
+import collections
+import functools
+import json
 import os
+import random
 import sys
 from fractions import Fraction as F
 
@@ -39,8 +43,11 @@ from quality.fit import (ANSWERABLE, UNANSWERABLE, FitFinding,  # noqa: E402
                          overlap_findings, read_line, report)
 from quality.meter import Cycle, MeterDeclarationError  # noqa: E402
 from quality import fit as FIT                          # noqa: E402
+from quality import corpus_lines as CL                  # noqa: E402
+from quality import sourced_tables as ST                # noqa: E402
 
-BLUEPRINT = os.path.join(HERE, "fixtures", "song.blueprint.json")
+SONG_DIR = CL.SONG_DIR
+ROOT = os.path.dirname(HERE)
 
 FAILURES = []
 
@@ -50,6 +57,8 @@ def check(name, cond, detail=""):
     if detail:
         print(f"          {detail}")
     if not cond:
+        # Any check may rest on drawn text: say how to draw it again.
+        print(f"          replay: LYRIC_DRAW_SEED={CL.seed()}")
         FAILURES.append(name)
 
 
@@ -69,6 +78,179 @@ def _rcodes(fit):
     return {r.code for r in fit.refusals}
 
 
+# ---------------------------------------------------------------------------
+# THE TEXT THIS FILE READS IS DRAWN, NEVER TYPED (owner's rule, 1 Dec 2026)
+#
+# Every line, word and non-word below comes from `quality/corpus_lines.py`
+# (the public-domain song collection, by seed) and every test draws under ONE
+# tag, named for the test. A check that rests on a drawn line prints the seed
+# when it fails (`check` above), so `LYRIC_DRAW_SEED=<n> python3
+# quality/test_fit.py` replays it. Where a test needs the ENGINE's judgement
+# of a line ("this line reads certain", "this line has more prominent
+# syllables than heads") it draws several candidates and takes the first the
+# engine accepts, as `mcp/test_session_repairs.mjs` does; the shortage of
+# accepted candidates is itself a failure. Lines read in another language are
+# cited from the collection by file, and the one known-answer poem is read
+# from `quality/sourced_tables.py`, which cites it, so no test holds its text.
+# ---------------------------------------------------------------------------
+
+
+@functools.lru_cache(maxsize=None)
+def _syl(line):
+    """The dictionary's first-reading syllable count of a drawn line."""
+    return CL.syllables(line)
+
+
+_PLAIN_READABLE = CL.filter_from(letters=True, is_readable=True)
+
+
+@functools.lru_cache(maxsize=None)
+def _plain(line):
+    """Letters and ordinary punctuation only, every word in the dictionary."""
+    return bool(_PLAIN_READABLE(line))
+
+
+def _where(syl=None, extra=None):
+    lo, hi = (syl, syl) if isinstance(syl, int) else (syl or (None, None))
+
+    def where(line):
+        if not _plain(line):
+            return False
+        if lo is not None and not lo <= _syl(line) <= hi:
+            return False
+        return extra is None or extra(line)
+    return where
+
+
+def _draw(tag, k, syl=None, extra=None):
+    """-> k drawn English lines (plain, readable, `syl` syllables: an int or
+    (lo, hi)), each from another file while the files last."""
+    return CL.lines(k, tag, where=_where(syl, extra))
+
+
+def _firsts(tag, accept, n=1, syl=None, extra=None, k=150):
+    """-> the first n of k drawn lines that `accept` (the ENGINE's judgement)
+    takes; fewer than n when it takes fewer."""
+    out = []
+    for line in _draw(tag, k, syl, extra):
+        if line not in out and accept(line):
+            out.append(line)
+            if len(out) == n:
+                break
+    return out
+
+
+def _need(tag, accept, n=1, **kw):
+    """-> n accepted lines, or an AssertionError naming the seed."""
+    got = _firsts(tag, accept, n, **kw)
+    if len(got) < n:
+        raise AssertionError(
+            f"{tag}: only {len(got)} of the {n} lines asked for were accepted "
+            f"by the engine among the drawn candidates (seed {CL.seed()})")
+    return got
+
+
+def _words(tag, n, where=None):
+    return [d["word"] for d in CL.draw_words(n, tag, where=where)]
+
+
+def _certain(line, phon=None):
+    """The default reader reads every token of the line and its count is the
+    dictionary's own."""
+    u = read_line(line) if phon is None else read_line(line, phon)
+    return u.certain and u.count == _syl(line)
+
+
+@functools.lru_cache(maxsize=1)
+def _lexicon():
+    import lyric_harness as lh
+    return lh, lh.Lexicon()
+
+
+@functools.lru_cache(maxsize=None)
+def _parses(word):
+    """-> [(syllable count, prominence pattern), ...]: the dictionary's own
+    parses of `word`, first-listed first."""
+    lh, lex = _lexicon()
+    return [(len(lh.syllabify(p)),
+             tuple(1 if sy["stress"] in (1, 2) else 0
+                   for sy in lh.syllabify(p)))
+            for p in lex.entries.get(word, ())]
+
+
+@functools.lru_cache(maxsize=None)
+def _open_kind(word):
+    """How the dictionary's parses of a CONTENT word (not on the harness's
+    function-word lists) disagree: "count-open" (syllable counts differ),
+    "stress-open" (prominence patterns differ), "nucleus-only" (parses
+    differ and agree on both) or "plain" (a one-syllable word's stress variants
+    count as plain)."""
+    lh = _lexicon()[0]
+    parses = _parses(word)
+    if (word in lh.WEAK_ALWAYS_V2 or word in lh.WEAK_NONFINAL_V2
+            or len(parses) < 2):
+        return "plain"
+    if len({n for n, _ in parses}) > 1:
+        return "count-open"
+    if len({p for _, p in parses}) > 1:
+        # A one-syllable word's stress variants (will, than) are the
+        # function-word demotion's business, not a noun/verb stress shift.
+        return "stress-open" if parses[0][0] > 1 else "plain"
+    return "nucleus-only"
+
+
+def _kinds(line):
+    return {_open_kind(w) for w in CL.words_of(line)}
+
+
+def _cite(path, lineno):
+    """The line at `path` (relative to lyric-harness) and `lineno`, read now."""
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return f.read().splitlines()[lineno - 1]
+
+
+def _sung_in(lang, prefix, tag):
+    """A sung line of the collection's `prefix`* files that phonology `lang`
+    reads: a file first, then a line in it, by seed."""
+    files = sorted(f for f in os.listdir(SONG_DIR)
+                   if f.startswith(prefix) and f.endswith(".txt")
+                   and not f.endswith("LICENSE.txt"))
+    rng = random.Random(f"{CL.seed()}/{tag}/{lang}")
+    name = rng.choice(files)
+    with open(os.path.join(SONG_DIR, name), encoding="utf-8") as f:
+        lines = CL.sung_lines(f.read())
+    for _ in range(400):
+        line = rng.choice(lines)
+        try:
+            if read_line(line, PH.get(lang)).count > 0:
+                return line
+        except Exception:                               # noqa: BLE001
+            continue
+    raise AssertionError(f"{tag}: no {lang} line of {name} was read "
+                         f"(seed {CL.seed()})")
+
+
+def _somali(tag):
+    """-> (text, syllables, moras): GENERATED, not written. The collection
+    holds no Somali (`data/sources.tsv`: no admissible source), so the line
+    is built from Somali's own syllable shape, (C)V(V): two words of two
+    syllables, two of the four vowels long. Syllables and moras follow from
+    the construction (4 and 6), never from the engine."""
+    rng = random.Random(f"{CL.seed()}/{tag}/som")
+    long_at = set(rng.sample(range(4), 2))
+    syl = [rng.choice("btjxdrsgfqklmnwhyc") + rng.choice("aeiou")
+           * (2 if i in long_at else 1) for i in range(4)]
+    return "".join(syl[:2]) + " " + "".join(syl[2:]), 4, 6
+
+
+def _song_blueprint(tag):
+    """-> the bar-grid fixture song, every word drawn: the shared builder's
+    `song()` (`quality/fixtures/drawn_blueprints.py`), so this file and the
+    other tests that need the song read one drawn fixture."""
+    from quality.fixtures import drawn_blueprints as DB
+    return DB.song()
+
+
 SEVEN = Cycle(pulses=7, unit=8, groups=(3, 2, 2))
 SEVEN_UNDECL = Cycle(pulses=7, unit=8)
 FOUR = Cycle(pulses=4, unit=4, groups=(2, 2))
@@ -86,41 +268,58 @@ def _place(cycle=SEVEN, bar=1, beat=1, duration=7, bars=14):
 
 def test_the_count_is_in_the_phonologys_own_grid_unit():
     print("\n1. what must be accommodated is `Phonology.grid_unit`, declared")
-    eng = read_line("The scanner warms before the room does")
+    tag = "test_fit/count_grid_unit"
+    (eng_line,) = _need(tag, _certain, syl=(6, 12))
+    eng = read_line(eng_line)
     check("English counts SYLLABLES and the count is exact",
-          eng.unit_name == "syllable" and eng.count == 9 == eng.syllables,
+          eng.unit_name == "syllable"
+          and eng.count == eng.syllables == _syl(eng_line),
           f"{eng.pattern()}")
-    som = read_line("hooyo macaan", PH.get("som"))
+    # Somali: no song of it is in the collection, so the line is generated
+    # from its syllable shape and its counts known by construction.
+    som_text, som_syl, som_mora = _somali(tag)
+    som = read_line(som_text, PH.get("som"))
     check("Somali counts MORAS, and they are not the syllable count",
-          som.unit_name == "mora" and som.count == 6 and som.syllables == 4,
+          som.unit_name == "mora" and som.count == som_mora
+          and som.syllables == som_syl,
           "quantitative metre — `som` declares grid_unit='mora', so a fit "
-          "against it is 6 units and not 4")
+          f"against it is {som_mora} units and not {som_syl}")
     check("the mora count is what a density is computed on",
-          fit_line(som, _place(duration=6)).count == 6)
-    ltc = read_line("白日依山盡", PH.get("ltc"))
+          fit_line(som, _place(duration=som_mora)).count == som_mora)
+    # The Tang quatrain 登鸛雀樓, as `sourced_tables` cites it.
+    wang = ST.TONAL_WITNESS[0]
+    ltc = read_line(wang, PH.get("ltc"))
     check("Middle Chinese counts one syllable per character",
-          ltc.unit_name == "syllable" and ltc.count == 5)
-    fin = read_line("Vaka vanha Vainamoinen", PH.get("fin"))
+          ltc.unit_name == "syllable" and ltc.count == len(wang))
+    # The Kalevala's own refrain line, read from the collection's file.
+    kalevala = _cite("corpus/fin_kalevala.txt", 289)
+    fin = read_line(kalevala, PH.get("fin"))
     check("Finnish initial stress comes through as the declared prominence",
           fin.pattern() == "/./././.", fin.pattern())
 
 
 def test_a_refused_token_makes_the_count_a_lower_bound():
     print("\n2. doctrine 79 — a refusal is not a zero and not a failure")
-    lu = read_line("Nine feet of gravel on the whiteboard")
+    tag = "test_fit/refused_token_lower_bound"
+    base, numbered, whole = _need(tag, _certain, 3, syl=(5, 9))
+    # A word no dictionary reads ends a readable line.
+    oov = CL.nonword(tag)
+    lu = read_line(f"{base} {oov}")
     check("an out-of-lexicon word is NAMED, not silently dropped",
-          [r.token for r in lu.refused] == ["whiteboard"]
+          [r.token for r in lu.refused] == [oov]
           and lu.refused[0].cause == "OUT_OF_LEXICON",
           "`word_syllable_map` contributes no syllables for it; without this "
-          "the line reports 7 and the true count is 9")
+          f"the line would report a count that holds only the {_syl(base)} "
+          "syllables of the readable words")
     check("...and the LineUnits says its count is not certain",
-          not lu.certain and lu.count == 7)
+          not lu.certain and lu.count == _syl(base))
     f = fit_line(lu, _place())
     check("the fit refuses the exact-count question and says why",
           "COUNT_IS_A_LOWER_BOUND" in _rcodes(f)
           and "LOWER BOUND" in [r for r in f.refusals
                                 if r.code == "COUNT_IS_A_LOWER_BOUND"][0].detail)
-    num = read_line("Tonight it is County Road 6")
+    digit = random.Random(f"{CL.seed()}/{tag}").randint(2, 9)   # a filler
+    num = read_line(f"{numbered} {digit}")
     check("a NUMERAL is refused too — a defect this cell found",
           [r.cause for r in num.refused] == ["NUMERAL"],
           "with no reading declared for it: under reader scheme v2 `6` is "
@@ -128,12 +327,12 @@ def test_a_refused_token_makes_the_count_a_lower_bound():
           "reader expands no numbers); under v1 `line_tokens` matched "
           "[A-Za-z'-]+, so '6' contributed no syllables AND raised no "
           "refusal, which is the silent half of the same gap")
-    check("a fully readable line is CERTAIN",
-          read_line("I don't get to go").certain)
+    check("a fully readable line is CERTAIN", read_line(whole).certain)
 
 
 def test_beat_and_duration_are_read_or_they_raise():
     print("\n3. `Line.beat` and `Line.duration` stop being inert")
+    (line,) = _need("test_fit/beat_and_duration", _certain, syl=(4, 9))
     p = _place(beat=1)
     check("beat 1 of bar 1 is pulse 0 of the section",
           p.start == 0 and p.end == 7)
@@ -143,15 +342,14 @@ def test_beat_and_duration_are_read_or_they_raise():
           p2.start == F(39, 2) and p2.pickup == F(3, 2) and p2.is_anacrusis,
           "nothing in the repo had ever resolved these two fields into a "
           "position")
-    bad = fit_line("I don't get to go", _place(beat=9))
+    bad = fit_line(line, _place(beat=9))
     check("a beat the bar does not have is UNSATISFIABLE, with a cause",
           "BEAT_OUTSIDE_CYCLE" in _codes(bad) and not bad.satisfiable,
           "7/8 has seven pulses; beat 9 names one it has not got")
-    zero = fit_line("I don't get to go", _place(duration=0))
+    zero = fit_line(line, _place(duration=0))
     check("a non-positive duration is UNSATISFIABLE",
           "ZERO_DURATION" in _codes(zero) and not zero.satisfiable)
-    over = fit_line("I don't get to go", _place(bar=14, beat=5, duration=7,
-                                                bars=14))
+    over = fit_line(line, _place(bar=14, beat=5, duration=7, bars=14))
     check("a span that leaves its section is UNSATISFIABLE",
           "OVERRUNS_SECTION" in _codes(over) and not over.satisfiable,
           "the tail is in the next section, whose pulse may be a different "
@@ -181,8 +379,9 @@ def test_the_declared_start_has_a_note_value_and_never_a_duration():
 
 def test_an_undeclared_grouping_is_refused_and_never_conventionalised():
     print("\n5. doctrine 19 — 64 orderings, and this cycle has not said which")
-    f = fit_line("So say the road. Say it slow",
-                 _place(cycle=SEVEN_UNDECL, duration=7))
+    line, poly_line = _need("test_fit/undeclared_grouping", _certain, 2,
+                            syl=(5, 9))
+    f = fit_line(line, _place(cycle=SEVEN_UNDECL, duration=7))
     check("the head questions REFUSE on an undeclared grouping",
           "UNDECLARED_GROUPING" in _rcodes(f))
     r = [x for x in f.refusals if x.code == "UNDECLARED_GROUPING"][0]
@@ -194,7 +393,7 @@ def test_an_undeclared_grouping_is_refused_and_never_conventionalised():
           "is not consulted here")
     check("the refusal is SCHEDULED and names what ends it",
           r.status == "SCHEDULED" and "declaring the grouping" in r.ends_with)
-    poly = fit_line("So say the road", Placement(
+    poly = fit_line(poly_line, Placement(
         cycle=Cycle(pulses=7, unit=8, groups=(3, 2, 2), origin=None), bar=1,
         duration=F(7), section_bars=4))
     check("a POLYCENTRIC cycle refuses for a DIFFERENT reason and says so",
@@ -205,15 +404,28 @@ def test_an_undeclared_grouping_is_refused_and_never_conventionalised():
 
 def test_pigeonhole_is_unconditional():
     print("\n6. the one claim that needs no setting and no subdivision")
-    f = fit_line("The chair still holds the last one's heat",
-                 _place(bar=3, beat=6.5))
+    tag = "test_fit/pigeonhole"
+    p = _place(bar=3, beat=6.5)
+    heads = p.cycle.heads_between(p.start, p.end)
+    # Drawn lines, judged against the reader's own prominence count: the
+    # finding is there exactly when more units are prominent than the span
+    # holds heads, whatever the line says.
+    drawn = _need(tag, lambda l: _certain(l)
+                  and not read_line(l).prominence_undecided, 8, syl=(8, 12))
+    over = [l for l in drawn if len(read_line(l).prominent) > len(heads)]
+    under = [l for l in drawn if len(read_line(l).prominent) <= len(heads)]
     check("more prominent units than heads -> a COUNT of how many cannot land",
-          "PROMINENCE_EXCEEDS_HEADS" in _codes(f))
+          bool(over) and all("PROMINENCE_EXCEEDS_HEADS" in _codes(
+              fit_line(l, p)) for l in over)
+          and all("PROMINENCE_EXCEEDS_HEADS" not in _codes(fit_line(l, p))
+                  for l in under),
+          f"{len(over)} line(s) over {len(heads)} heads, {len(under)} not")
+    f = fit_line(over[0], p)
     fin = [x for x in f.findings if x.code == "PROMINENCE_EXCEEDS_HEADS"][0]
     check("...stated with no conditional attached at all",
           fin.conditional_on == "" and "ANY setting" in fin.message,
-          "6 prominent syllables, 3 group heads in the span — the shortfall "
-          "holds however the line is sung")
+          "more prominent syllables than group heads in the span — the "
+          "shortfall holds however the line is sung")
     check("...and it does NOT claim the declaration is unsatisfiable",
           fin.satisfiable and fin.kind == "prominence",
           "nobody declared 'every prominent unit sits on a group head'. That "
@@ -223,35 +435,39 @@ def test_pigeonhole_is_unconditional():
           _raises(lambda: FitFinding("X", "m", kind="prominence",
                                      satisfiable=False),
                   "smuggle in a norm nobody declared"))
-    sparse = fit_line("go", _place(cycle=FOUR, duration=4, bars=4))
+    (word,) = _words(tag, 1, where=lambda w: CL.syllables(w) == 1)
+    sparse = fit_line(word, _place(cycle=FOUR, duration=4, bars=4))
     check("fewer units than heads is the other direction — a head with "
           "nothing on it",
           "HEADS_EXCEED_UNITS" in _codes(sparse) and "SPARSE" in _codes(sparse),
-          "1 syllable, 2 heads: the line drags across the grouping")
+          "one syllable, two heads: the line drags across the grouping")
 
 
 def test_prominence_is_not_stress_and_the_module_says_which():
     print("\n7. doctrine 35 — faking prominence is invisible in the numbers")
-    som = read_line("hooyo macaan", PH.get("som"))
+    tag = "test_fit/prominence_is_not_stress"
+    som_text, som_syl, som_mora = _somali(tag)      # generated: see `_somali`
+    som = read_line(som_text, PH.get("som"))
     check("`som` declines a prominence pattern and the reason is ITS OWN",
           som.prominence_refusal is not None
           and "pitch accent" in som.prominence_refusal.detail
           and som.prominence_refusal.status == "PERMANENT")
     check("...so every unit's prominence is None, never 0",
-          som.pattern() == "????" and not som.prominent,
+          som.pattern() == "?" * som_syl and not som.prominent,
           "None is a refusal; 0 would be a claim that the syllable is not "
           "prominent, which `som` has explicitly not made")
-    f = fit_line(som, Placement(cycle=Cycle(pulses=6, unit=8, groups=(3, 3)),
-                                bar=1, duration=F(6), section_bars=4))
+    f = fit_line(som, Placement(
+        cycle=Cycle(pulses=som_mora, unit=8, groups=(3, 3)),
+        bar=1, duration=F(som_mora), section_bars=4))
     check("the head question then refuses instead of counting zero prominents",
           "PROMINENCE_DECLINED" in _rcodes(f)
           and "PROMINENCE_EXCEEDS_HEADS" not in _codes(f))
-    ltc = read_line("白日依山盡", PH.get("ltc"))
+    ltc = read_line(ST.TONAL_WITNESS[0], PH.get("ltc"))
     check("...and its prominence is the 平/仄 binary regulated verse "
           "constrains",
           ltc.pattern() == "..//." and "平" in ltc.prominence_rule,
-          "白 日 are 入, 依 山 are 平, 盡 is 去 — a tone class, and calling it "
-          "stress would be a number nobody could catch")
+          "each character is a 平 or 仄 tone class, and calling it stress "
+          "would be a number nobody could catch")
     g = fit_line(ltc, Placement(cycle=Cycle(pulses=5, unit=4, groups=(5,)),
                                 bar=1, duration=F(5), section_bars=4))
     hit = [x for x in g.findings if x.kind == "prominence"]
@@ -259,19 +475,22 @@ def test_prominence_is_not_stress_and_the_module_says_which():
           bool(hit) and "NOT stress" in hit[0].evidence
           and "平" in hit[0].evidence,
           hit[0].evidence[-60:] if hit else "no prominence finding")
+    evidence = [x.evidence for l in _need(tag, _certain, 6, syl=(8, 12))
+                for x in fit_line(l, _place(bar=3, beat=6.5)).findings
+                if x.kind == "prominence"]
     check("English carries its function-word rule into the evidence too",
-          "WEAK_ALWAYS" in [x for x in fit_line(
-              "The chair still holds the last one's heat",
-              _place(bar=3, beat=6.5)).findings
-              if x.kind == "prominence"][0].evidence,
+          bool(evidence) and all("WEAK_ALWAYS" in e for e in evidence),
           "doctrine 46 — without the demotion every English monosyllable "
-          "reads as prominent and every `the` gets an accent")
+          f"reads as prominent and every `the` gets an accent; "
+          f"{len(evidence)} prominence finding(s)")
 
 
 def test_the_subdivision_is_declared_never_inferred():
     print("\n8. how finely a pulse divides is a property of the SETTING")
-    f = fit_line("The chair still holds the last one's heat",
-                 _place(bar=3, beat=6.5))
+    # More syllables than the seven pulses and at most fourteen: two slots
+    # per pulse hold it, one does not.
+    (line,) = _need("test_fit/subdivision_declared", _certain, syl=(8, 12))
+    f = fit_line(line, _place(bar=3, beat=6.5))
     check("with none declared the slot questions refuse",
           "NO_SUBDIVISION" in _rcodes(f) and f.slots is None)
     r = [x for x in f.refusals if x.code == "NO_SUBDIVISION"][0]
@@ -281,18 +500,16 @@ def test_the_subdivision_is_declared_never_inferred():
     check("a Subdivision with no source is refused at construction",
           _raises(lambda: Subdivision(2), "has no source"))
     one = Subdivision(1, source=SOURCE)
-    g = fit_line("The chair still holds the last one's heat",
-                 _place(bar=3, beat=6.5), subdivision=one)
+    g = fit_line(line, _place(bar=3, beat=6.5), subdivision=one)
     check("at one slot per pulse the declared anacrusis is OFF THE GRID",
           "START_OFF_GRID" in _codes(g) and not g.satisfiable,
           "beat 6.5 is a sixteenth-note position in 7/8 and the pulse grid "
           "has no slot there — this is 'does the anacrusis have room', "
           "answered")
-    check("...and the eight syllables do not fit seven slots",
+    check("...and the syllables do not fit seven slots",
           "SLOTS_EXCEEDED" in _codes(g))
     two = Subdivision(2, source=SOURCE)
-    h = fit_line("The chair still holds the last one's heat",
-                 _place(bar=3, beat=6.5), subdivision=two)
+    h = fit_line(line, _place(bar=3, beat=6.5), subdivision=two)
     check("at two slots per pulse both go away, and the finding said so",
           h.satisfiable and h.slots == 14)
     check("every subdivision-conditional finding CARRIES the condition",
@@ -316,20 +533,30 @@ def test_alignment_under_a_declared_subdivision_is_order_preserving():
           _max_prominent_on_heads(7, [0], slots,
                                   lambda j: slots[j] in heads) is None,
           "0 would say 'none can align'; None says 'they do not fit at all'")
-    f = fit_line("where nobody has said anything yet",
-                 Placement(cycle=Cycle(pulses=5, unit=4, groups=(3, 2)),
-                           bar=1, duration=F(5), section_bars=8),
-                 subdivision=Subdivision(2, source=SOURCE))
+    # Lines that fit the ten slots with more prominent units than the two
+    # heads the span holds: none of them can all land.
+    five = Placement(cycle=Cycle(pulses=5, unit=4, groups=(3, 2)),
+                     bar=1, duration=F(5), section_bars=8)
+    lines = _need("test_fit/alignment_declared_subdivision",
+                  lambda l: _certain(l) and len(read_line(l).prominent) > 2
+                  and not read_line(l).prominence_undecided,
+                  4, syl=(6, 10))
+    fits = [fit_line(l, five, subdivision=Subdivision(2, source=SOURCE))
+            for l in lines]
     check("on a real line it reports the MAXIMUM reachable, not a verdict",
-          f.max_prominent_on_heads is not None
-          and "PROMINENCE_CANNOT_ALIGN" in _codes(f),
-          f"at most {f.max_prominent_on_heads} of "
-          f"{len(f.units.prominent)} prominent syllables can reach a head")
+          all(f.max_prominent_on_heads is not None
+              and "PROMINENCE_CANNOT_ALIGN" in _codes(f) for f in fits),
+          "; ".join(f"at most {f.max_prominent_on_heads} of "
+                    f"{len(f.units.prominent)} prominent syllables can reach "
+                    f"a head" for f in fits))
 
 
 def test_a_setting_is_declared_and_stamps_its_verdicts():
     print("\n10. which unit sits where — R5's input, or an owned assumption")
-    f = fit_line("I don't get to go", _place(cycle=FOUR, duration=4, bars=16))
+    tag = "test_fit/setting_declared"
+    nine, grid_line = _need(tag, _certain, 2, syl=(9, 9))
+    (short,) = _need(tag, _certain, 1, syl=(5, 8))
+    f = fit_line(short, _place(cycle=FOUR, duration=4, bars=16))
     check("with nothing declared the per-unit question refuses, PERMANENTLY",
           "NO_SETTING" in _rcodes(f)
           and [x for x in f.refusals
@@ -340,8 +567,7 @@ def test_a_setting_is_declared_and_stamps_its_verdicts():
     check("Isochrony with no source is refused at construction",
           _raises(lambda: Isochrony(), "has no source"))
     iso = Isochrony(source=SOURCE)
-    g = fit_line("The scanner warms before the room does", _place(),
-                 assume=iso)
+    g = fit_line(nine, _place(), assume=iso)
     check("an even division of 9 over a 7/8 bar is a 9-TUPLET",
           "TUPLET_REQUIRED" in _codes(g)
           and g.even_division == F(7, 72),
@@ -359,8 +585,7 @@ def test_a_setting_is_declared_and_stamps_its_verdicts():
                     derived_from="notation",
                     source="STRUCTURE DEMO — a score, which is a measurement "
                            "of the notation and not of a performance")
-    h = fit_line("So say the road", _place(duration=7), beatgrid=grid,
-                 line_index=0)
+    h = fit_line(grid_line, _place(duration=7), beatgrid=grid, line_index=0)
     check("a partial BeatGrid answers for what it holds and refuses the rest",
           "BEATGRID_INCOMPLETE" in _rcodes(h))
     check("a NOTATION-derived grid carries no isochrony condition",
@@ -431,13 +656,15 @@ def test_the_boundary_is_a_value_in_the_module():
           residue)
 
 
-def _check_overlaps_still_detects():
+def _check_overlaps_still_detects(drawn):
     """The blueprint's overlap count is a ZERO now, and a zero is what a
     silently-broken `overlaps()` also returns. Doctrine 94: a suite made of
     positive cases cannot find a rule that is too generous — so the detector
     gets its own constructed fixture, where the answer is known by
     construction and is not zero."""
     c = Cycle(pulses=F(4), unit=4, name="4/4")
+
+    hold, over_top, first, second = drawn
 
     def line(bar, beat, dur, text):
         p = Placement(cycle=c, bar=bar, beat=F(beat), duration=F(dur),
@@ -449,8 +676,8 @@ def _check_overlaps_still_detects():
     # [0, 6) pulses from the section's downbeat, the response [4, 8). Two
     # pulses of intersection, and the bar in the middle carries both lines.
     sf = SectionFit(name="fixture", cycle=c, bars=4, start_bar=1,
-                    lines=[line(1, 1, 6, "hold the note out"),
-                           line(2, 1, 4, "over the top")])
+                    lines=[line(1, 1, 6, hold),
+                           line(2, 1, 4, over_top)])
     ov = sf.overlaps()
     check("`overlaps()` finds a constructed intersection and MEASURES it",
           ov == [(0, 1, F(2))],
@@ -463,8 +690,8 @@ def _check_overlaps_still_detects():
     # difference between 'the next line starts where this one ends' — which
     # is what an ordinary lyric does 40 times a song — and a real collision.
     ab = SectionFit(name="fixture", cycle=c, bars=4, start_bar=1,
-                    lines=[line(1, 1, 4, "first line"),
-                           line(2, 1, 4, "second line")])
+                    lines=[line(1, 1, 4, first),
+                           line(2, 1, 4, second)])
     check("...and abutting spans are NOT an intersection",
           ab.overlaps() == [],
           "[0,4) and [4,8) share the instant 4 and no duration. A detector "
@@ -474,7 +701,9 @@ def _check_overlaps_still_detects():
 
 def test_the_shipped_song():
     print("\n13. a real bar-grid blueprint — 16 lines, 16 bars, seven sections")
-    secs, places = from_blueprint(BLUEPRINT)
+    tag = "test_fit/shipped_song"
+    song_bp = _song_blueprint(tag)
+    secs, places = from_blueprint(song_bp)
     check("the blueprint resolves without importing quality/grid.py",
           len(secs) == 7 and len(places) == 16
           and "quality.grid" not in sys.modules,
@@ -484,7 +713,7 @@ def test_the_shipped_song():
     # The production all-readings path has separate ambiguity regressions.
     from quality.phonology.eng import English
     phon = English(readings="first")
-    f = fit_song(BLUEPRINT, phon=phon)
+    f = fit_song(song_bp, phon=phon)
     rows = {r["section"]: r for r in f.table()}
     check("16 bars and 16 lines survive the round trip",
           sum(r["bars"] for r in rows.values()) == 16
@@ -492,7 +721,7 @@ def test_the_shipped_song():
     check("158 syllables, of which one line's count is a LOWER BOUND",
           sum(r["units"] for r in rows.values()) == 158
           and sum(0 if r["exact"] else 1 for r in rows.values()) == 1,
-          "bridge 'glissando' (out of lexicon)")
+          "the bridge's first line holds a drawn non-word (out of lexicon)")
     check("every section declares a grouping, so NO line refuses one — "
           "and the declaration BUYS a finding rather than silencing one",
           sum(r["refusals"].get("UNDECLARED_GROUPING", 0)
@@ -514,12 +743,12 @@ def test_the_shipped_song():
           "the arithmetic of bar/beat/duration holds everywhere; what it "
           "demands of the setting is the finding")
     one = Subdivision(1, source=SOURCE)
-    g = fit_song(BLUEPRINT, phon=phon, subdivision=one)
+    g = fit_song(song_bp, phon=phon, subdivision=one)
     check("at ONE slot per pulse, every line becomes unsatisfiable",
           sum(r["unsatisfiable"] for r in g.table()) == 16,
           "a quarter-note grid cannot hold even the sparsest of these lines; "
           "the fixture needs the pulse to divide, and now that is a number")
-    two = fit_song(BLUEPRINT, phon=phon, subdivision=Subdivision(2, source=SOURCE))
+    two = fit_song(song_bp, phon=phon, subdivision=Subdivision(2, source=SOURCE))
     rows2 = {r["section"]: r for r in two.table()}
     check("at TWO the 7/8 verses fit and the 4/4 chorus does not",
           rows2["verse1"]["unsatisfiable"] == 0
@@ -540,7 +769,7 @@ def test_the_shipped_song():
           "one line per bar, each bounded to its own bar. THIS ASSERTION IS "
           "A ZERO, so it cannot tell a correct blueprint from a broken "
           "`overlaps()` — the next check is the one that can (doctrine 94)")
-    _check_overlaps_still_detects()
+    _check_overlaps_still_detects(_draw(tag, 4, syl=(3, 6)))
     txt = report(f)
     check("the report prints refusals by cause and marks the bounded counts",
           "REFUSED, by cause" in txt and "*" in txt)
@@ -548,10 +777,14 @@ def test_the_shipped_song():
 
 def test_all_nine_declared_phonologies_go_through_it():
     print("\n14. nine phonologies, three grid units, three refusals")
-    samples = {"cym": "Cynghanedd groes", "eng": "I have never once been",
-               "fas": "گل", "fin": "Vaka vanha", "ltc": "白日依山",
-               "msa": "Pisang emas", "non": "Hjaldrs", "san": "dharmakshetre",
-               "som": "hooyo macaan"}
+    # One sung line per language, drawn from the collection's files in that
+    # language (a file first, then a line in it); Somali has no file there,
+    # so its line is generated (`_somali`).
+    tag = "test_fit/all_nine_phonologies"
+    samples = {lang: _sung_in(lang, f"{lang}_", tag)
+               for lang in ("cym", "fas", "fin", "ltc", "msa", "non", "san")}
+    samples["eng"] = _need(tag, _certain, syl=(4, 9))[0]
+    samples["som"] = _somali(tag)[0]
     seen = {}
     for lang in PH.declared():
         lu = read_line(samples[lang], PH.get(lang))
@@ -575,7 +808,7 @@ def test_all_nine_declared_phonologies_go_through_it():
     check("...deliberately NOT `line_syllables`, which msa already has and "
           "which returns an int",
           hasattr(PH.get("msa"), "line_syllables")
-          and isinstance(PH.get("msa").line_syllables("Pisang emas"), int),
+          and isinstance(PH.get("msa").line_syllables(samples["msa"]), int),
           "a duck-typed hook keys on a NAME; this one collided with an "
           "existing method of a different return type on its first sweep")
 
@@ -613,7 +846,8 @@ def test_strip_parens_reaches_the_english_syllable_path():
          "Lexicon built with the constructor default, so every call reused "
          "the FIRST `strip_parens` value ever passed regardless of what a "
          "later caller declared")
-    voiced = "(the whole choir answers here)"
+    (spoken,) = _need("test_fit/strip_parens", _certain, syl=(4, 9))
+    voiced = f"({spoken})"
     check("strip_parens=False reads real syllables from a whole-line "
           "parenthetical",
           len(read_line(voiced, strip_parens=False).units) > 0,
@@ -665,19 +899,21 @@ def test_the_placement_codes_no_test_reached():
         fs = res.findings() if callable(res.findings) else res.findings
         return {f.code for f in fs}
 
-    c = codes([{"text": "a line that starts early", "bar": 2, "beat": 1,
+    first, second, third, fourth = _draw("test_fit/placement_codes", 4,
+                                         syl=(3, 8))
+    c = codes([{"text": first, "bar": 2, "beat": 1,
                 "duration": 1, "section": "V"}])
     check("START_BEFORE_SECTION fires when a line precedes its own section",
           "START_BEFORE_SECTION" in c, f"codes: {sorted(c)}")
 
-    c = codes([{"text": "a line entering very late", "bar": 8, "beat": 4,
+    c = codes([{"text": second, "bar": 8, "beat": 4,
                 "duration": 1, "section": "V"}])
     check("LATE_ENTRY fires on a line entering at the section's end",
           "LATE_ENTRY" in c, f"codes: {sorted(c)}")
 
-    c = codes([{"text": "first line here now", "bar": 5, "beat": 1,
+    c = codes([{"text": third, "bar": 5, "beat": 1,
                 "duration": 16, "section": "V"},
-               {"text": "second overlaps it", "bar": 5, "beat": 2,
+               {"text": fourth, "bar": 5, "beat": 2,
                 "duration": 8, "section": "V"}])
     check("OVERLAPPING_SPANS fires when two lines share bar-time",
           "OVERLAPPING_SPANS" in c, f"codes: {sorted(c)}")
@@ -712,9 +948,14 @@ def test_prominence_off_head_can_fire_and_can_stay_silent():
     from quality.declared_inputs import BeatGrid
     p = _place(duration=7)                       # 7/8 as 3+2+2: heads 0, 3, 5
 
-    # "So say the road" reads 4 syllables, prominent at indices 1 and 3.
+    # A four-syllable line read prominent at indices 1 and 3 (weak, strong,
+    # weak, strong): the first drawn line the reader reads that way.
+    (road,) = _need("test_fit/prominence_off_head",
+                    lambda l: _certain(l) and read_line(l).pattern() == "././",
+                    syl=4, k=400)
+
     def at(pos, derived="notation"):
-        return fit_line("So say the road", p, line_index=0, beatgrid=BeatGrid(
+        return fit_line(road, p, line_index=0, beatgrid=BeatGrid(
             cycle=SEVEN, positions=pos, derived_from=derived,
             source="STRUCTURE DEMO — a setting decided in this test"))
 
@@ -760,14 +1001,15 @@ def test_overlap_is_asked_of_a_flat_line_list_not_only_of_a_songfit():
     rather than a second copy of the arithmetic.
     """
     print("\n  overlap: the check takes the object BOTH surfaces hold")
+    held, over = _draw("test_fit/overlap_flat_list", 2, syl=(6, 10))
     # top-level "meter" is read by nothing; declare it where it is consulted
     bp = {"bpm": 120,
           "sections": [{"name": "V", "function": "verse",
                         "start_bar": 1, "bars": 8,
                         "meter": {"beats": 4, "unit": 4}}],
-          "lines": [{"text": "the first line holds the whole bar down",
+          "lines": [{"text": held,
                      "bar": 1, "beat": 1, "duration": 16, "section": "V"},
-                    {"text": "the second one comes in over the top",
+                    {"text": over,
                      "bar": 1, "beat": 2, "duration": 8, "section": "V"}]}
     _secs, places = from_blueprint(bp)
     fits = [fit_line(p.text, p, line_index=i) for i, p in enumerate(places)]
@@ -781,8 +1023,8 @@ def test_overlap_is_asked_of_a_flat_line_list_not_only_of_a_songfit():
           [f.evidence for f in fit_song(bp).lines[0].findings
            if f.code == "OVERLAPPING_SPANS"] == [f.evidence for f in ov[0]])
     check("both members are told, not just the later one",
-          "'the second one comes in over the top'" in ov[0][0].evidence
-          and "'the first line holds the whole bar down'" in ov[1][0].evidence)
+          repr(over) in ov[0][0].evidence
+          and repr(held) in ov[1][0].evidence)
     # `SectionFit.overlaps()` keeps its own copy of the span arithmetic because
     # `table()` wants a COUNT. Pin the two against each other so they cannot
     # drift into disagreeing about what an intersection is.
@@ -849,15 +1091,17 @@ def test_uncovered_bars_asked_of_a_flat_list_not_only_of_a_songfit():
     print("\n  uncovered bars: a SECTION-level relation, taken off the flat "
           "list")
     from quality.fit import _uncovered_bars, uncovered_bar_findings
+    tag = "test_fit/uncovered_bars_flat_list"
+    first_line, second_line = _draw(tag, 2, syl=(6, 10))
     bp = {"bpm": 120, "meter": "4/4",
           "sections": [{"name": "V", "function": "verse",
                         "start_bar": 1, "bars": 8,
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
                        {"name": "SOLO", "start_bar": 9, "bars": 4,
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-          "lines": [{"text": "the harbour lights came on across the bay",
+          "lines": [{"text": first_line,
                      "bar": 1, "beat": 1, "duration": 8, "section": "V"},
-                    {"text": "we counted every boat that slipped away",
+                    {"text": second_line,
                      "bar": 7, "beat": 1, "duration": 8, "section": "V"}]}
     secs, places = from_blueprint(bp)
     fits = [fit_line(p.text, p, line_index=i) for i, p in enumerate(places)]
@@ -915,7 +1159,7 @@ def test_uncovered_bars_asked_of_a_flat_list_not_only_of_a_songfit():
     # blueprint places at least one line in every bar, so no existing fixture
     # could tell the wiring from its absence (doctrine 94 pointed at a
     # fixture set rather than at a rule).
-    clean = fit_song(BLUEPRINT)
+    clean = fit_song(_song_blueprint(tag))
     check("NON-DISCRIMINATING: the shipped blueprint has NO uncovered bar, "
           "so it reports zero either side of the wiring",
           not clean.section_findings
@@ -985,17 +1229,19 @@ def test_fit_song_reads_a_real_grid_song():
     """
     print("\n  fit_song(grid.Song) — the branch nothing had ever taken")
     from quality.grid import Line, Meter, Section, Song, song_from_blueprint
-    song, _hooks = song_from_blueprint(BLUEPRINT)
+    tag = "test_fit/fit_song_grid_song"
+    bp = _song_blueprint(tag)
+    song, _hooks = song_from_blueprint(bp)
     sub = Subdivision(2, source=SOURCE)
     a = fit_song(song, subdivision=sub)
-    b = fit_song(BLUEPRINT, subdivision=sub)
+    b = fit_song(bp, subdivision=sub)
     check("a grid.Song and the blueprint it was read from give the same "
           "sections and the same line counts",
           [(s.name, s.bars, s.start_bar, len(s.lines)) for s in a.sections]
           == [(s.name, s.bars, s.start_bar, len(s.lines)) for s in b.sections])
     check("...and the same placements, exactly — `from_song` is not a second, "
           "looser reader",
-          from_song(song) == from_blueprint(BLUEPRINT))
+          from_song(song) == from_blueprint(bp))
     check("...and therefore the same findings",
           [(f.code, f.evidence) for f in a.findings()]
           == [(f.code, f.evidence) for f in b.findings()],
@@ -1005,10 +1251,9 @@ def test_fit_song_reads_a_real_grid_song():
     # section, so `from_song`'s OWN bar-range fallback has to place them.
     hand = Song(sections=[Section("v", 2, Meter(7, 8, (3, 2, 2))),
                           Section("c", 2, Meter(4, 4, (2, 2)))]).layout()
-    hand.lines = [Line("the wire hums low across the yard", bar=1,
-                       beat=F(1), duration=F(7)),
-                  Line("we counted every reason", bar=3, beat=F(1),
-                       duration=F(4))]
+    wire, reason = _draw(tag, 2, syl=(5, 9))
+    hand.lines = [Line(wire, bar=1, beat=F(1), duration=F(7)),
+                  Line(reason, bar=3, beat=F(1), duration=F(4))]
     secs, places = from_song(hand)
     check("a line naming no section is owned BY BAR, and a Meter becomes a "
           "meter.Cycle with its declared grouping",
@@ -1044,42 +1289,63 @@ def test_remaining_inert_coordinate_is_measured_not_asserted():
         def __init__(self, text, prom):
             self.text, self.prominence, self.moras = text, prom, 1
 
+    tag = "test_fit/remaining_inert"
+    # A drawn line of at least four words, two of which (by position) the
+    # constructed phonology reads with an unresolved, two-valued prominence.
+    (said,) = _need(tag, lambda l: len(CL.words_of(l)) >= 4, syl=(5, 9))
+    said_words = CL.words_of(said)
+    marked = set(random.Random(f"{CL.seed()}/{tag}").sample(
+        range(len(said_words)), 2))
+
     class _Undecided:
         language, grid_unit = "eng", "syllable"
         prominence_rule = "constructed for this check"
         def prominences(self, w):
             return "/"
         def syllabify_line(self, text):
-            return [_Syl(w, Readings({0, 1}) if w == "record" else 0)
-                    for w in text.split()]
+            return [_Syl(w, Readings({0, 1}) if i in marked else 0)
+                    for i, w in enumerate(text.split())]
 
-    live = FIT.read_line("the record was a record", phon=_Undecided())
+    live = FIT.read_line(" ".join(said_words), phon=_Undecided())
     check("the branch is LIVE when fed a multi-valued `Readings` — this is "
           "not dead code, it is code with no producer",
           len(live.prominence_undecided) == 2 and "?" in live.pattern(),
           f"{len(live.prominence_undecided)} undecided, "
           f"pattern {live.pattern()!r}")
 
-    # ...and the shipped English never produces one, on the repo's OWN
-    # homograph list, which is the measurement the entry rests on.
-    import lyric_harness as _LH
-    lex = _LH.Lexicon()
-    pats = {}
-    for w in ("wind", "live", "read", "bow", "tear"):
-        pats[w] = {tuple(1 if sy["stress"] in (1, 2) else 0
-                         for sy in _LH.syllabify(p))
-                   for p in lex.entries[w]}
-    check("every word on this repo's English homograph list has ONE "
-          "prominence pattern across its parses — the ambiguity P11 handles "
-          "is a NUCLEUS ambiguity and never a prominence one",
-          all(len(v) == 1 for v in pats.values()),
-          {w: sorted(v) for w, v in pats.items()})
-    record = FIT.read_line("the record was a record of the year")
-    wound = FIT.read_line("they wound the bandage round the wound")
-    check("the shipped reader preserves RECORD's unresolved noun/verb stress",
-          bool(record.prominence_undecided), f"pattern {record.pattern()!r}")
-    check("nucleus-only WOUND ambiguity leaves its prominence decidable",
-          not wound.prominence_undecided, f"pattern {wound.pattern()!r}")
+    # ...and the shipped English leaves a prominence open only where the
+    # dictionary's own parses disagree on it. The lines come from the
+    # collection, set apart by what the dictionary's parses of their words
+    # disagree on (`_open_kind`): a line whose only open word is STRESS-OPEN
+    # (its parses carry more than one prominence pattern), or whose only open
+    # word is NUCLEUS-ONLY (its parses differ and carry one).
+    def lone(line, k):
+        return k in _kinds(line) and _kinds(line) <= {k, "plain"}
+
+    @functools.lru_cache(maxsize=None)
+    def open_alone(word):
+        """The reader leaves this word's stress open read on its own."""
+        return bool(FIT.read_line(word).prominence_undecided)
+
+    # The reader folds some of the dictionary's stress variants away (an
+    # adverb's secondary stress, say), so which stress-open words it leaves
+    # open is the READER's judgement: the lines drawn are those holding a
+    # word it leaves open alone, and the check is that the open stress
+    # survives the line around it.
+    stress_open = _firsts(
+        tag, lambda l: lone(l, "stress-open") and any(
+            _open_kind(w) == "stress-open" and open_alone(w)
+            for w in CL.words_of(l)), 6, syl=(5, 12), k=8000)
+    nucleus_only = _firsts(tag, lambda l: lone(l, "nucleus-only"), 4,
+                           syl=(5, 12), k=4000)
+    check("the shipped reader preserves an unresolved noun/verb stress",
+          len(stress_open) == 6 and all(
+              FIT.read_line(l).prominence_undecided for l in stress_open),
+          [FIT.read_line(l).pattern() for l in stress_open])
+    check("nucleus-only ambiguity leaves its prominence decidable",
+          len(nucleus_only) == 4 and not any(
+              FIT.read_line(l).prominence_undecided for l in nucleus_only),
+          [FIT.read_line(l).pattern() for l in nucleus_only])
 
 
 def test_the_fit_judges_one_whole_reading_at_a_time():
@@ -1088,44 +1354,79 @@ def test_the_fit_judges_one_whole_reading_at_a_time():
     readings disagree no longer leaves its line unjudged."""
     print("\n  ANY READING — the fit judges a line one whole reading at a time")
     import itertools
-    line = "I didn't learn it every hour of the fire"
+    import math
+    tag = "test_fit/any_reading"
+
+    def totals(line):
+        """-> (first-listed total, shortest total) over the dictionary's
+        parses, or None when a word has none."""
+        ws = CL.words_of(line)
+        if not ws or not all(_parses(w) for w in ws):
+            return None
+        return (sum(_parses(w)[0][0] for w in ws),
+                sum(min(n for n, _ in _parses(w)) for w in ws))
+
+    def disputed_line(l):
+        """The dictionary's parses of one of its words disagree on the
+        syllable count, no content word is open on stress, the first-listed
+        reading fits sixteen slots, and the readings to search stay few."""
+        t = totals(l)
+        if t is None or not t[1] < t[0] <= 16 or t[1] < 5:
+            return False
+        if "stress-open" in _kinds(l) or _kinds(l).isdisjoint({"count-open"}):
+            return False
+        u = read_line(l)
+        return (bool(u.disputed) and
+                math.prod(len(d.readings) for d in u.disputed) <= 24)
+
+    lines = _need(tag, disputed_line, 4, syl=(7, 14), k=400)
+    line = lines[0]
+    first, shortest = totals(line)
     lu = read_line(line)
+    count_open = {w for w in CL.words_of(line)
+                  if _open_kind(w) == "count-open"}
     check("the calibration reader is unchanged: it still leaves the "
           "disputed counts out (meter_bands keeps its population)",
           {r.cause for r in lu.refused} == {"UNRESOLVED_READING"}
-          and {s.word for s in lu.disputed} >= {"didn't", "every", "hour", "fire"},
+          and {s.word.lower() for s in lu.disputed} >= count_open,
           f"{[r.token for r in lu.refused]}")
     sub = Subdivision(1, source=SOURCE)
     roomy = fit_line(line, _place(cycle=FOUR, duration=16, bars=4),
                      subdivision=sub)
+    first_listed = [f"{w} = {_parses(w)[0][0]} syllable" for w in count_open]
     check("the fit refuses neither the count nor the stresses, and says "
           "which reading it judged (the first-listed, which fits)",
           not ({"COUNT_IS_A_LOWER_BOUND", "PROMINENCE_UNDECIDED"} & _rcodes(roomy))
-          and roomy.count == 14 and "every = 3 syllables" in roomy.units.describe_reading(),
+          and roomy.count == first
+          and all(r in roomy.units.describe_reading().lower()
+                  for r in first_listed),
           roomy.units.describe_reading())
-    tight = fit_line(line, _place(cycle=FOUR, duration=10, bars=4),
+    tight = fit_line(line, _place(cycle=FOUR, duration=shortest, bars=4),
                      subdivision=sub)
-    check("ten slots: the first-listed reading needs fourteen, the shortest "
-          "needs ten, so the line FITS and no SLOTS_EXCEEDED stands",
-          tight.satisfiable and tight.count == 10
+    shortest_listed = [f"{w} = {min(n for n, _ in _parses(w))} syllable"
+                       for w in count_open]
+    check("with exactly the shortest reading's slots, the first-listed "
+          "reading does not fit and the shortest does, so the line FITS and "
+          "no SLOTS_EXCEEDED stands",
+          tight.satisfiable and tight.count == shortest < first
           and "SLOTS_EXCEEDED" not in _codes(tight)
-          and "every = 2 syllables" in tight.units.describe_reading(),
+          and all(r in tight.units.describe_reading().lower()
+                  for r in shortest_listed),
           f"{_codes(tight)} {tight.units.describe_reading()}")
-    short = fit_line(line, _place(cycle=FOUR, duration=9, bars=4),
+    short = fit_line(line, _place(cycle=FOUR, duration=shortest - 1, bars=4),
                      subdivision=sub)
-    check("nine slots: no reading fits, and the flag stands",
+    check("one slot fewer: no reading fits, and the flag stands",
           "SLOTS_EXCEEDED" in _codes(short) and not short.satisfiable)
-    oov = fit_line("Every hour the whiteboard waits", _place())
+    nonword = CL.nonword(tag)
+    oov = fit_line(f"{line} {nonword}", _place())
     check("a word no dictionary reads is still refused (the ruling does not "
           "license a guess)", "COUNT_IS_A_LOWER_BOUND" in _rcodes(oov)
-          and "whiteboard" in [r for r in oov.refusals
-                               if r.code == "COUNT_IS_A_LOWER_BOUND"][0].missing)
+          and nonword in [r for r in oov.refusals
+                          if r.code == "COUNT_IS_A_LOWER_BOUND"][0].missing)
 
     # The search tries two readings, not every combination. Checked against
     # every combination: no whole reading fails fewer declarations than the
     # one `fit_line` reports, over lines, spans and subdivisions.
-    lines = (line, "Somebody records because our hour is spring",
-             "Didn't every fire learn us", "Nobody's and everybody's fault")
     worse = []
     for text in lines:
         u = read_line(text)
@@ -1143,7 +1444,7 @@ def test_the_fit_judges_one_whole_reading_at_a_time():
                     for ks in itertools.product(
                         *[range(len(d.readings)) for d in disputed]))
                 if got != best:
-                    worse.append((text, dur, s and s.s, got, best))
+                    worse.append((dur, s and s.s, got, best))
     check("no combination of readings meets more of the declaration than "
           "the one the fit reports", not worse, f"{worse[:3]}")
 
@@ -1165,7 +1466,7 @@ def test_the_density_notes_count_the_line_not_the_bar():
                   if w.isalpha() and w.islower() and len(w) > 1
                   and len(rs) == 1
                   and sum(ph[-1:].isdigit() for ph in rs[0]) == 1)
-    rng = random.Random(20261121)
+    rng = random.Random(f"{CL.seed()}/test_fit/F7")
     words = rng.sample(mono, 64)
     bad, n_crowded, n_sparse, n_off_bar = [], 0, 0, 0
     for _ in range(40):
@@ -1224,7 +1525,7 @@ def test_a_flag_only_the_timing_clears_is_filed_on_the_song():
                   if w.isalpha() and w.islower() and len(w) > 1
                   and len(rs) == 1
                   and sum(ph[-1:].isdigit() for ph in rs[0]) == 1)
-    rng = random.Random(20261122)
+    rng = random.Random(f"{CL.seed()}/test_fit/F8")
     words = rng.sample(mono, 64)
     rv = RV.Reviser(lex, _LH.Declaration())
     s = 2
@@ -1453,13 +1754,14 @@ def test_an_undeclared_signature_says_so():
     from quality import grid as GR
     from quality.fit import AssumedMeter, fit_song
 
+    wire, freight = _draw("test_fit/undeclared_signature", 2, syl=(6, 9))
     bp = {"sections": [
               {"name": "v", "bars": 4, "start_bar": 1,
                "meter": {"beats": 7, "unit": 8, "groups": [3, 2, 2]}},
               {"name": "c", "bars": 4, "start_bar": 5}],
-          "lines": [{"text": "the wire hums low across the yard", "bar": 1,
+          "lines": [{"text": wire, "bar": 1,
                      "beat": 1, "duration": 4, "section": "v"},
-                    {"text": "a freight goes by and shakes the door", "bar": 5,
+                    {"text": freight, "bar": 5,
                      "beat": 1, "duration": 4, "section": "c"}]}
 
     check("an undeclared signature with no assumption REFUSES at the reader "
@@ -1565,13 +1867,15 @@ def test_an_undeclared_signature_says_so():
 #: their OWN downbeat, and 0 == 0.
 
 _M44 = {"beats": 4, "unit": 4, "groups": [2, 2]}
-_CHORUS = ("we kept the ledger open every day",
-           "we checked the sum again into the night",
-           "and every debt was counted once again",
-           "we held the number up against the light")
 
 
-def _repeated_name_blueprint(second="chorus", name_the_section=True):
+def _repeated_name_blueprint(lines_drawn, second="chorus",
+                             name_the_section=True):
+    """`lines_drawn`: eleven drawn lines, four for the verse, four for the
+    chorus (which returns, word for word), two for the bridge and one spare."""
+    verse, chorus, bridge = (lines_drawn[:4], lines_drawn[4:8],
+                             lines_drawn[8:10])
+
     def sec(n, bars, start, fn):
         return {"name": n, "bars": bars, "start_bar": start,
                 "meter": dict(_M44), "function": fn}
@@ -1585,21 +1889,15 @@ def _repeated_name_blueprint(second="chorus", name_the_section=True):
             out.append(l)
         return out
 
-    return {"title": "Ledger",
+    return {"title": "t",
             "sections": [sec("verse1", 8, 1, "verse"),
                          sec("chorus", 8, 9, "chorus"),
                          sec("bridge", 6, 17, "bridge"),
                          sec(second, 8, 23, "chorus")],
-            "lines": (lines(("the door was numbered plainly on the frame",
-                             "the window carried nothing but the cold",
-                             "a stairwell climbed to nowhere anyone could name",
-                             "the hallway kept a story never told"),
-                            1, "verse1")
-                      + lines(_CHORUS, 9, "chorus")
-                      + lines(("a bicycle leaned rusting by the gate",
-                               "a kettle whistled somewhere out of sight"),
-                              17, "bridge")
-                      + lines(_CHORUS, 23, second))}
+            "lines": (lines(verse, 1, "verse1")
+                      + lines(chorus, 9, "chorus")
+                      + lines(bridge, 17, "bridge")
+                      + lines(chorus, 23, second))}
 
 
 def test_two_sections_may_share_a_name():
@@ -1629,7 +1927,9 @@ def test_two_sections_may_share_a_name():
     print("\n. a repeated section name is a SONG FORM, not a defect")
     from quality import grid as GR
 
-    dup, uniq = _repeated_name_blueprint(), _repeated_name_blueprint("chorus 2")
+    drawn = _draw("test_fit/repeated_section_name", 11, syl=(6, 10))
+    dup = _repeated_name_blueprint(drawn)
+    uniq = _repeated_name_blueprint(drawn, "chorus 2")
 
     # 1. THE READER. Every line sits at a non-negative offset in its OWN
     #    section, and the two choruses keep their two different downbeats.
@@ -1679,7 +1979,7 @@ def test_two_sections_may_share_a_name():
     #    in one bag and finds every line intersecting its own repeat. The two
     #    defects mask each other in the shape above and do not here, which is
     #    why both shapes are pinned.
-    unnamed = _repeated_name_blueprint(name_the_section=False)
+    unnamed = _repeated_name_blueprint(drawn, name_the_section=False)
     _s5, bplaces = from_blueprint(unnamed)
     check("naming the section on each line, or leaving the bar to say it, "
           "puts every line in exactly the same place",
@@ -1700,8 +2000,8 @@ def test_two_sections_may_share_a_name():
     #    wrong: bucketing more finely could have closed the leak by deleting
     #    the category (doctrine 24). A REAL overlap inside one instance of a
     #    repeated name must still fire.
-    real = _repeated_name_blueprint()
-    real["lines"].append({"text": "a second voice comes in over the top",
+    real = _repeated_name_blueprint(drawn)
+    real["lines"].append({"text": drawn[10],
                           "bar": 23, "beat": 3, "duration": 4,
                           "section": "chorus"})
     _s3, rplaces = from_blueprint(real)
@@ -1746,19 +2046,22 @@ def test_an_ambiguous_name_cannot_outrank_the_bar():
     """
     print("\n. an unambiguous name still wins; an ambiguous one cannot")
     from quality import grid as GR
+    # Each line says nothing of where it is declared: the four are drawn, and
+    # the comments name the case (declared section, bar it sits in).
+    t_a, t_c1, t_c2, t_none = _draw("test_fit/ambiguous_name", 4, syl=(5, 9))
     bp = {"sections": [{"name": "a", "bars": 4, "start_bar": 1,
                         "meter": dict(_M44)},
                        {"name": "c", "bars": 4, "start_bar": 5,
                         "meter": dict(_M44)},
                        {"name": "c", "bars": 4, "start_bar": 9,
                         "meter": dict(_M44)}],
-          "lines": [{"text": "declared into a, sitting in c", "bar": 6,
+          "lines": [{"text": t_a, "bar": 6,           # declared a, sits in c
                      "beat": 1, "duration": 4, "section": "a"},
-                    {"text": "declared into c, sitting in the first", "bar": 6,
+                    {"text": t_c1, "bar": 6,          # declared c, first c
                      "beat": 1, "duration": 4, "section": "c"},
-                    {"text": "declared into c, sitting in the second",
+                    {"text": t_c2,                    # declared c, second c
                      "bar": 10, "beat": 1, "duration": 4, "section": "c"},
-                    {"text": "declared into c, sitting in neither", "bar": 2,
+                    {"text": t_none, "bar": 2,        # declared c, in neither
                      "beat": 1, "duration": 4, "section": "c"}]}
     bad = dict(bp, lines=[bp["lines"][-1]])
     check("contradictory repeated section ownership refuses in both readers",
