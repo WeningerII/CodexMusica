@@ -397,16 +397,40 @@ def _hook_song():
 VILLANELLE_TRIES = 8
 
 
-def _drifted(lines, index):
-    """-> a copy of `lines` whose line `index` (from 0) has its first word
-    written as the first word of the first other line that opens on a
-    different word: a return that no longer holds word for word, its end
-    word unchanged."""
-    first = lambda line: line.partition(" ")[0]  # noqa: E731
-    donor = next(line for line in lines
-                 if first(line).lower() != first(lines[index]).lower())
+def _drifted_inside(lines, index):
+    """-> a copy of `lines` whose line `index` (from 0) has one INTERIOR
+    word, the middle one of its words that is neither first nor last,
+    written as the first word of the other lines, read in order, that
+    differs from it under `normalise_line`: a return that no longer holds
+    word for word, its first and last words unchanged. The line has at least three words
+    (`_villanelle()` passes over an A1 with fewer)."""
+    from quality.grid import normalise_line
+    words = lines[index].split()
+    if len(words) < 3:
+        raise ValueError("an interior drift needs a line of three words")
+    at = len(words) // 2
+    donor = next(w for k, line in enumerate(lines) if k != index
+                 for w in line.split()
+                 if normalise_line(w) and normalise_line(w)
+                 != normalise_line(words[at]))
     out = list(lines)
-    out[index] = f"{first(donor)} {lines[index].partition(' ')[2]}"
+    out[index] = " ".join(words[:at] + [donor] + words[at + 1:])
+    return out
+
+
+def _drifted_first(lines, index):
+    """-> a copy of `lines` whose line `index` (from 0) has its FIRST word
+    written as the first word of the first other line whose first word
+    differs from it under `normalise_line`: a return that no longer holds
+    word for word, every later word unchanged."""
+    from quality.grid import normalise_line
+    words = lines[index].split()
+    donor = next(line.split()[0] for k, line in enumerate(lines)
+                 if k != index and line.split()
+                 and normalise_line(line.split()[0])
+                 != normalise_line(words[0]))
+    out = list(lines)
+    out[index] = " ".join([donor] + words[1:])
     return out
 
 
@@ -438,7 +462,9 @@ def _villanelle():
     further line among the lines with that key on a word not yet used.
     Every line passes `_judged_end`.
 
-    An attempt is passed over, and printed, when the two sets do not rhyme
+    An attempt is passed over, and printed, when A1 has fewer than three
+    words (§17b and §26 drift one of its interior words), or when the two
+    sets do not rhyme
     within themselves: graded as two groups of thirteen distinct lines, with
     no return declared, all 36 pairs judged and none violated. That reads no
     return, so it does not choose by what §17b and §26 test; §26 states it
@@ -478,6 +504,10 @@ def _villanelle():
                           if ln in at_lines), None)
             lines.append(refrain[label] if label else
                          next(rest_a) if ln in a_group else next(rest_b))
+        if len(a[0].split()) < 3:
+            print(f"  villanelle {at + 1} passed over: A1 has fewer than "
+                  f"three words")
+            continue
         if not _villanelle_sets_hold(a, b):
             print(f"  villanelle {at + 1} passed over: its a-lines and "
                   f"b-lines do not each rhyme within their set")
@@ -1522,14 +1552,24 @@ def test_a_declared_return_is_not_slop():
 
     # THE OTHER HALF, WITHOUT WHICH THIS IS JUST A MUTED CHECK. Removing a
     # false charge is only correct if the true one survives.
-    broken = _drifted(lines, 5)
+    # L6, an A1 return, with one interior word changed, its first and last
+    # words kept.
+    broken = _drifted_inside(lines, 5)
     m2 = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
     kinds = [k for _, _, _, k, _ in m2.returns_check(broken)]
     check("a DRIFTED return is still caught, by the layer that owns it",
           bool(kinds),
-          f"{sorted(set(kinds))} — the return's first word changed and the "
-          f"refrain requirement fails, so the subtraction removed a false charge "
+          f"{sorted(set(kinds))} — one interior word changed and the refrain "
+          f"requirement fails, so the subtraction removed a false charge "
           f"without removing a true one.")
+    # The same return with its FIRST word changed and every later word kept:
+    # a comparison that skips a line's first word passes the drift above
+    # only if it also reads the interior, so the two are separate cases.
+    first = m2.returns_check(_drifted_first(lines, 5))
+    check("...and a return whose first word drifted is caught too, on that "
+          "line",
+          any(6 in (i, j) for _label, i, j, _kind, _msg in first),
+          str([(i, j, kind) for _label, i, j, kind, _msg in first][:3]))
 
 
 def test_the_field_is_the_graders_own_field():
@@ -2663,8 +2703,9 @@ def test_grade_asks_the_mandate_before_the_switch():
                   f.evidence for _, f in refrain_notes),
           [(ln, f.evidence[:50]) for ln, f in refrain_notes[:2]])
 
-    # L18, an A1 return, with its first word changed and its end word kept.
-    drifted = _drifted(vil, 17)
+    # L18, an A1 return, with one interior word changed, its first and last
+    # words kept.
+    drifted = _drifted_inside(vil, 17)
     d_found = R.inspect(drifted, m)
     broken = [(ln, f) for ln, fs in d_found["per_line"].items()
              for f in fs if f.code == "RETURN_NOT_VERBATIM"]
