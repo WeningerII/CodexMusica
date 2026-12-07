@@ -625,8 +625,8 @@ def test_fin_the_refusal_is_derived_and_named():
           F.rhymes(ie, plain) is None)
     check("  named by code", F.refusal_reason(ie)
           == "non_initial_opening_diphthong")
-    check("two compounds ending in `ies` refuse for the same reason (Leino "
-          "rows 3106, 770)",
+    check("two compounds whose last part holds that diphthong refuse for "
+          "the same reason (Leino rows 3106, 770)",
           F.rhymes(_w(LEINO, 3106), _w(LEINO, 770)) is None)
     check("a bare refrain-stub letter is an INGESTION miss",
           F.refusal_reason("j") == "vowelless_token"

@@ -733,6 +733,15 @@ def test_syllable_counts_are_the_grid():
           f"{inband}/{len(counts)}")
     check("an uncountable line returns None rather than a partial count "
           "(row 974)", M.line_syllables(_row(974)) is None)
+    # The bracket setting reaches the count too. The built bracket quatrain's
+    # second line is row 94 followed by a four-syllable word in round
+    # brackets: 8 syllables with the editor's reading dropped, 12 with it
+    # kept (counted by hand).
+    bracketed = bracket_quatrain()[1]
+    got = (M.line_syllables(bracketed, "drop"),
+           M.line_syllables(bracketed, "keep"))
+    check("the bracket setting decides a line's count: 8 syllables under "
+          "'drop', 12 under 'keep'", got == (8, 12), str(got))
 
 
 def test_orthography_is_reported_not_sniffed():
