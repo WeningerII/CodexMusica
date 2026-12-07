@@ -2998,7 +2998,7 @@ def _inner_overlap():
     - L3 and L4 are two drawn lines in no group.
 
     Every line passes `_judged_end`. An attempt is passed over, and printed,
-    when no drawn pair suits L2 or when, read conjunctively, the cover's
+    when no drawn pair suits L1 or when, read conjunctively, the cover's
     violations are not exactly L1/L2 and L5/L6; §31 states that last premise
     as its CONTROL."""
     judged = _judged_lines()
@@ -3195,6 +3195,41 @@ def test_excused_by_overlap_is_a_per_line_condition():
           "disjunctive reading either — the code is named for the overlap "
           "and needs one",
           not dis.grade(draft, part)["excused"])
+
+    # A LINE THAT FAILS ITS OTHER GROUP IS NOT EXCUSED BY IT. Under the
+    # cover A={1,2}, B={2,3}, C={1,3} the drawn draft holds C and fails A and
+    # B: L2 answers neither of its groups, so neither violation it is in may
+    # be excused, though the other line of each pair answers C.
+    chain = _overlap_mandate([[1, 2], [2, 3], [1, 3]], 4, "class:RHYME")
+    check("CONTROL: read conjunctively, the drawn draft fails that cover's "
+          "L1/L2 and L2/L3 and holds L1/L3",
+          _violated(draft, chain) == [(1, 2), (2, 3)],
+          str(_violated(draft, chain)))
+    rep_c = dis.grade(draft, chain)
+    check("disjunctive, a line that fails its other group as well: nothing "
+          "is excused and both violations stand",
+          not rep_c["excused"]
+          and sorted(v["lines"] for v in rep_c["violations"])
+          == [(1, 2), (2, 3)],
+          f"excused {[v['lines'] for v in rep_c['excused']]}, violations "
+          f"{sorted(v['lines'] for v in rep_c['violations'])}")
+
+    # AN UNKNOWN ANSWER BUYS NO EXCUSAL. L4's end word written as a word no
+    # dictionary reads (`CL.nonword`) leaves C={2,4} refused, so whether L2
+    # answers C is unknown, and L1/L2 must stand.
+    unread = list(draft)
+    unread[3] = " ".join(CL.words_of(draft[3])[:-1]
+                         + [CL.nonword("revise/overlap/unknown")])
+    rep_u = dis.grade(unread, m_both)
+    check("disjunctive, an endpoint whose other group cannot be read is not "
+          "excused: two pairs judged, one refused, and L1/L2 stands",
+          (rep_u["pairs_judged"], rep_u["pairs_refused"]) == (2, 1)
+          and not rep_u["excused"]
+          and [v["lines"] for v in rep_u["violations"]] == [(1, 2)],
+          f"judged {rep_u['pairs_judged']}, refused "
+          f"{rep_u['pairs_refused']}, excused "
+          f"{[v['lines'] for v in rep_u['excused']]}, violations "
+          f"{[v['lines'] for v in rep_u['violations']]}")
 
     # PER LINE, NOT PER GROUP. `satisfied[k]` — one boolean for a whole group
     # — was the other half of the same defect: a pivot that answers every
