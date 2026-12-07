@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+import unicodedata
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +21,8 @@ BATCH = ROOT / 'imports' / 'gutenberg-ten'
 SPEC = importlib.util.spec_from_file_location('gutenberg_ten_import', BATCH / 'integrate.py')
 IMPORT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(IMPORT)
+sys.path.insert(0, str(ROOT))
+from quality import corpus_lines as CL  # noqa: E402
 BOOKS = {'46041', '20476', '76498', '22223', '76941', '21300',
          '65524', '30418', '56625', '59263'}
 
@@ -28,86 +31,123 @@ def read_json(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-class DuplicateRegressionTests(unittest.TestCase):
+class Drawn(unittest.TestCase):
+    """Song text for these tests is drawn by seed from the real song
+    collection (quality/corpus_lines.py), one tag per test; a failure message
+    carries the seed so the draw can be replayed."""
+
     def setUp(self):
+        self.tag = 'test_gutenberg_import/' + self._testMethodName
+        self.seed = 'LYRIC_DRAW_SEED=%d' % CL.seed()
+
+    def lines(self, n):
+        """n sung lines of four to nine plain words, distinct after the
+        importer's own normalization (so no two are the same work-line)."""
+        got = CL.lines(n + 8, self.tag,
+                       where=CL.filter_from(words='4-9', max_chars=60, letters=True))
+        out, seen = [], set()
+        for line in got:
+            key = IMPORT.normalized(line)
+            if key and key not in seen:
+                seen.add(key)
+                out.append(line)
+        self.assertGreaterEqual(len(out), n, self.seed)
+        return out[:n]
+
+
+class DuplicateRegressionTests(Drawn):
+    def setUp(self):
+        super().setUp()
         self.index = IMPORT.Duplicates()
 
     def test_punctuation_case_and_spacing_do_not_import_same_words_twice(self):
-        self.index.add("O bright morning, come!\nWake, my heart; rejoice.",
-                       'existing:1', 'Morning')
-        match = self.index.match('o BRIGHT morning come\n\nWake my heart rejoice!')
-        self.assertIsNotNone(match)
-        self.assertEqual(match['reference'], 'existing:1')
-        self.assertIn('identical words', match['basis'])
-        self.assertEqual(IMPORT.normalized('Mercy—JOY; café!'), 'mercy joy cafe')
+        lines = self.lines(4)
+        self.index.add('\n'.join(lines), 'existing:1', 'a')
+        punct = ',.;:!?'
+        # Same words: alternate lines upper/lower case, drop or change their
+        # closing punctuation, widen the spacing, and put blank lines between.
+        again = '\n\n'.join(
+            '  '.join((l.upper() if i % 2 == 0 else l.lower()).rstrip(punct).split())
+            + ('' if i % 2 == 0 else ' ;')
+            for i, l in enumerate(lines))
+        self.assertNotEqual(again, '\n'.join(lines), self.seed)
+        match = self.index.match(again)
+        self.assertIsNotNone(match, self.seed)
+        self.assertEqual(match['reference'], 'existing:1', self.seed)
+        self.assertIn('identical words', match['basis'], self.seed)
+
+    def test_normalization_drops_case_punctuation_and_accents(self):
+        words = [d['word'] for d in CL.draw_words(
+            3, self.tag, where=lambda w: w.isalpha() and any(c in w for c in 'aeiou'))]
+
+        def accented(word):
+            vowel = next(c for c in word if c in 'aeiou')
+            return unicodedata.normalize(
+                'NFC', word.replace(vowel, vowel + '\u0301', 1))
+
+        messy = '\u2014'.join(accented(w).capitalize() + sep
+                              for w, sep in zip(words, ('; ', ' ', '')))
+        self.assertEqual(IMPORT.normalized(messy + '!'), ' '.join(words), self.seed)
 
     def test_changed_opening_with_substantial_shared_verse_is_same_work(self):
-        self.index.add('\n'.join([
-            'Lord, keep our hearts through darkest night',
-            'The stars above proclaim thy light',
-            'Our thankful voices greet the dawn',
-            'And sing until the night is gone',
-            'Let every heart in peace abide',
-            'With mercy ever at our side',
-        ]), 'old-hymnal:17', 'Morning hymn')
-        match = self.index.match('\n'.join([
-            'Our God, defend us through the night',
-            'The stars above proclaim thy light',
-            'Our thankful voices greet the dawn',
-            'And sing until the night is gone',
-            'Let every heart in peace abide',
-            'With mercy ever at our side',
-        ]))
-        self.assertIsNotNone(match)
-        self.assertEqual(match['reference'], 'old-hymnal:17')
-        self.assertEqual(match['shared_distinct_lines'], 5)
+        old = self.lines(7)
+        opening, verse = old[6], old[:6]
+        self.index.add('\n'.join(verse), 'old-hymnal:17', 'a')
+        match = self.index.match('\n'.join([opening, *verse[1:]]))
+        self.assertIsNotNone(match, self.seed)
+        self.assertEqual(match['reference'], 'old-hymnal:17', self.seed)
+        self.assertEqual(match['shared_distinct_lines'], 5, self.seed)
 
     def test_generic_common_first_line_does_not_conflate_different_hymns(self):
-        self.index.add('Glory be to God on high\nLet the morning bells reply\n'
-                       'Every meadow greets the day\nChildren laugh along the way',
-                       'existing:2', 'Praise')
-        other = ('Glory be to God on high\nHear the weary sailor cry\n'
-                 'Through the tempest guide our ship\nKeep thy promise on each lip')
-        self.assertIsNone(self.index.match(other))
+        lines = self.lines(7)
+        first, one, other = lines[0], lines[1:4], lines[4:7]
+        self.index.add('\n'.join([first, *one]), 'existing:2', 'a')
+        self.assertIsNone(self.index.match('\n'.join([first, *other])), self.seed)
 
     def test_one_repeated_line_does_not_supply_false_corroboration(self):
-        self.index.add('Alleluia\nAlleluia\nA little bird is singing',
-                       'existing:3', 'Bird')
-        self.assertIsNone(self.index.match(
-            'Alleluia\nAlleluia\nThe winter wind is blowing'))
+        repeated, own, new = self.lines(3)
+        self.index.add('\n'.join([repeated, repeated, own]), 'existing:3', 'a')
+        self.assertIsNone(self.index.match('\n'.join([repeated, repeated, new])),
+                          self.seed)
 
 
-class SectionRegressionTests(unittest.TestCase):
+class SectionRegressionTests(Drawn):
     def test_supplied_bracketed_words_are_not_mistaken_for_control_marks(self):
-        self.assertEqual(IMPORT.verse_lines('[The] sailors sing.\n[CHORUS]\nHome again!'),
-                         ['[The] sailors sing.', 'Home again!'])
+        first, last = self.lines(2)
+        head, _, rest = first.partition(' ')
+        bracketed = '[' + head + '] ' + rest
+        self.assertEqual(
+            IMPORT.verse_lines(bracketed + '\n[CHORUS]\n' + last),
+            [bracketed, last], self.seed)
 
     def test_stanza_labels_leave_words_and_stanza_boundaries_intact(self):
-        item = {'id': 'stanzas', 'text': 'The moon is bright,\nThe sea is still.\n\n'
-                                       'We sing tonight,\nUpon the hill.'}
+        a, b, c, d = self.lines(4)
+        item = {'id': 'stanzas', 'text': a + '\n' + b + '\n\n' + c + '\n' + d}
         self.assertEqual(IMPORT.marked_text(item),
-                         '[VERSE 1]\nThe moon is bright,\nThe sea is still.\n\n'
-                         '[VERSE 2]\nWe sing tonight,\nUpon the hill.')
+                         '[VERSE 1]\n' + a + '\n' + b + '\n\n'
+                         '[VERSE 2]\n' + c + '\n' + d, self.seed)
 
     def test_printed_chorus_and_refrain_remain_in_order_without_new_words(self):
+        verse1, chorus, verse2, invented = self.lines(4)
         item = {'id': 'chorus',
-                'text': 'The sailor comes home.\n\nSing hey, sing ho!\n\n'
-                        'His wandering is done.\n\nSing hey, sing ho!',
+                'text': verse1 + '\n\n' + chorus + '\n\n' + verse2 + '\n\n' + chorus,
                 'sections': [
-                    {'type': 'verse', 'lines': ['The sailor comes home.']},
-                    {'type': 'chorus', 'lines': ['Sing hey, sing ho!']},
-                    {'type': 'verse', 'lines': ['His wandering is done.']},
-                    {'type': 'refrain', 'lines': ['Sing hey, sing ho!']},
+                    {'type': 'verse', 'lines': [verse1]},
+                    {'type': 'chorus', 'lines': [chorus]},
+                    {'type': 'verse', 'lines': [verse2]},
+                    {'type': 'refrain', 'lines': [chorus]},
                 ]}
         marked = IMPORT.marked_text(item)
         self.assertEqual(marked,
-                         '[VERSE 1]\nThe sailor comes home.\n\n'
-                         '[CHORUS]\nSing hey, sing ho!\n\n'
-                         '[VERSE 2]\nHis wandering is done.\n\n'
-                         '[REFRAIN]\nSing hey, sing ho!')
-        self.assertEqual(IMPORT.verse_lines(marked), IMPORT.verse_lines(item['text']))
-        item['sections'][1]['lines'] = ['Invented chorus words']
-        with self.assertRaisesRegex(ValueError, 'changes verse words'):
+                         '[VERSE 1]\n' + verse1 + '\n\n'
+                         '[CHORUS]\n' + chorus + '\n\n'
+                         '[VERSE 2]\n' + verse2 + '\n\n'
+                         '[REFRAIN]\n' + chorus, self.seed)
+        self.assertEqual(IMPORT.verse_lines(marked), IMPORT.verse_lines(item['text']),
+                         self.seed)
+        # A chorus printed with words the verse text never had is refused.
+        item['sections'][1]['lines'] = [invented]
+        with self.assertRaisesRegex(ValueError, 'changes verse words', msg=self.seed):
             IMPORT.marked_text(item)
 
 

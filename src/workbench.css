@@ -79,6 +79,7 @@ h3 {
   margin: auto;
 }
 .ui-header button,
+.ui-recipe-bar button,
 .session-actions button,
 .ui-detail-tools button,
 .assistant-toolbar button,
@@ -97,14 +98,22 @@ h3 {
   cursor: pointer;
 }
 .ui-header nav button {
+  position: relative;
   border-radius: 0;
   border-bottom: 3px solid transparent;
   padding: 0 14px;
 }
 .ui-header nav button.active {
   color: var(--cm-accent-text);
-  border-bottom-color: var(--cm-accent);
   background: var(--cm-accent-soft);
+}
+/* The indicator is its own layer so it can slide from tab to tab. */
+.ui-header nav button.active::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -3px;
+  height: 3px;
+  background: var(--cm-accent);
 }
 .ui-tools {
   display: flex;
@@ -114,11 +123,6 @@ h3 {
 .ui-tools button:disabled {
   opacity: 0.35;
   cursor: default;
-}
-#ui-count {
-  font-size: 12px;
-  color: var(--cm-text-muted);
-  margin-left: -8px;
 }
 #ui-menu {
   position: absolute;
@@ -233,6 +237,14 @@ h3 {
 }
 .ui-surface[hidden] {
   display: none !important;
+}
+/* The page being left stays drawn over the next while it fades out. */
+#discovery > .ui-surface-leaving {
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 .ui-search {
   display: flex;
@@ -770,7 +782,7 @@ body:has(.modal-bg.open.inline-tree) .toast {
   }
   /* Above the pinned recipe bar, never over its Undo, Redo or Copy. */
   .toast {
-    bottom: 72px !important;
+    bottom: 88px !important;
   }
   .rp-tool {
     display: inline-flex !important;
@@ -1029,13 +1041,6 @@ body.workbench {
   .workbench .ui-header #btn-redo {
     display: none;
   }
-  .workbench .ui-header .ui-tools [data-ui='session'] span {
-    display: none;
-  }
-  .workbench .ui-header #ui-count {
-    margin: 0;
-    font-size: 12px;
-  }
   .workbench .ui-header .ui-tools [data-ui='menu'] span {
     display: none;
   }
@@ -1087,8 +1092,8 @@ body.workbench {
   .session-open .workspace #workspace-sidebar {
     display: block !important;
     overflow-y: auto !important;
-    inset: 108px 0 0 !important;
-    height: calc(100dvh - 108px) !important;
+    inset: 56px 0 0 !important;
+    height: calc(100dvh - 56px) !important;
   }
   .session-open #sidebar-scroll {
     flex: none;
@@ -1117,14 +1122,6 @@ body.workbench {
   .workbench .preface-section .preface-row > input {
     flex: 1 1 160px;
     min-width: 0;
-  }
-}
-/* The Recipe button in the header opens the recipe drawer; at desktop width
-   the recipe is always on screen, so the button did nothing when pressed. */
-@media (min-width: 900px) {
-  .workbench .ui-header .ui-tools [data-ui='session'],
-  .workbench .ui-header #ui-count {
-    display: none;
   }
 }
 /* The AI writer is a fixed panel on the right; with room to spare the
@@ -1653,7 +1650,7 @@ body.workbench {
   min-width: 220px;
   padding: 6px;
 }
-.workbench .sb-menu [role='menuitem'] {
+.workbench .sb-menu [role^='menuitem'] {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -1672,15 +1669,15 @@ body.workbench {
   opacity: 1;
   cursor: pointer;
 }
-.workbench .sb-menu [role='menuitem'] svg {
+.workbench .sb-menu [role^='menuitem'] svg {
   color: var(--cm-text-secondary);
 }
-.workbench .sb-menu [role='menuitem']:disabled {
+.workbench .sb-menu [role^='menuitem']:disabled {
   color: var(--cm-text-disabled);
   cursor: default;
 }
-.workbench .sb-menu [role='menuitem'].is-danger,
-.workbench .sb-menu [role='menuitem'].is-danger svg {
+.workbench .sb-menu [role^='menuitem'].is-danger,
+.workbench .sb-menu [role^='menuitem'].is-danger svg {
   color: var(--cm-danger-text);
 }
 /* Add: to a genre (inside it), another genre, an independent instrument. */
@@ -2160,27 +2157,30 @@ body.workbench {
     min-width: 44px;
     min-height: 44px;
   }
-  .workbench .sb-menu [role='menuitem'] {
+  .workbench .sb-menu [role^='menuitem'] {
     min-height: 44px;
   }
   .workbench #sidebar-recipe-preview {
-    grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
     grid-template-areas:
-      'count undo redo copy more expand'
-      'text text text text text text';
+      'count count count count count'
+      'text text text text text'
+      'copy undo redo more expand';
     gap: 4px 2px;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
     box-shadow: var(--cm-shadow-2);
   }
-  .workbench #sidebar-recipe-preview .rp-count-unit,
-  .workbench #sidebar-recipe-preview .rp-copy-label {
+  .workbench #sidebar-recipe-preview .rp-count-unit {
     display: none;
   }
+  /* Copy recipe keeps its words, at the thumb next to Undo and Redo. */
   .workbench #sidebar-recipe-preview .rp-copy {
-    min-width: 44px;
-    padding: 8px;
-    background: none;
-    color: var(--cm-text-secondary);
+    min-height: 44px;
+    margin-right: 6px;
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: var(--cm-text-md);
+    white-space: nowrap;
   }
   .workbench #sidebar-recipe-preview .rp-expand {
     width: 44px;
@@ -3031,4 +3031,123 @@ html.cm-lightbox-open body {
   flex-basis: 100%;
   color: var(--cm-text-secondary);
   font: 500 var(--cm-text-sm) var(--cm-font);
+}
+
+/* ── Your recipe on a phone ── (src/workbench.js, uiRecipeBarSetup) The page
+   is a column: the header, the page, and the recipe bar along the bottom.
+   Scrolling down tucks the header and the bar away (their margins give their
+   room to the page); scrolling up brings them back: Material's
+   HideViewOnScrollBehavior, out over 400ms and in over 500ms, emphasized. */
+.ui-recipe-bar {
+  display: none;
+}
+@media (max-width: 899px) {
+  .workbench {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  .workbench .ui-header,
+  .ui-recipe-bar {
+    flex: none;
+    transition: margin 500ms cubic-bezier(0.3, 0, 0, 1);
+  }
+  .workspace,
+  .editor-open .workspace {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto !important;
+  }
+  .ui-recipe-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--cm-border);
+    background: var(--cm-surface);
+  }
+  .ui-recipe-bar [data-ui='session'] {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    min-height: 48px;
+    color: var(--cm-text);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ui-recipe-bar .cm-btn-primary {
+    background: var(--cm-accent);
+    color: var(--cm-on-accent);
+  }
+  .ui-recipe-bar-n {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--cm-text-muted);
+    font-weight: 400;
+  }
+  .ui-scrolled .ui-header {
+    margin-top: -108px;
+  }
+  .ui-scrolled .ui-recipe-bar {
+    margin-bottom: -80px;
+  }
+  .ui-scrolled .ui-header,
+  .ui-scrolled .ui-recipe-bar {
+    transition-duration: 400ms;
+  }
+  /* The open sheet has its own footer, and Lyrics has its own bottom bar
+     (with Recipe on it): one bar at the bottom edge, never two. */
+  .session-open .ui-recipe-bar,
+  body[data-view='lyrics'] .ui-recipe-bar {
+    display: none;
+  }
+  /* Genre's layout switch goes with the header; the A–Z bar stays. */
+  .ui-scrolled #genre-maintabs .gp-layout {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .ui-recipe-bar [data-ui='session'] svg,
+  .workbench #sidebar-recipe-preview .rp-copy svg {
+    display: none;
+  }
+}
+/* A landscape phone has width to spare and little height: the header is one
+   row (the brand, the pages, the tools) and Your recipe's bar is slimmer. */
+@media (max-width: 899px) and (max-height: 500px) {
+  .workbench .ui-header {
+    height: 56px;
+    min-height: 56px;
+    max-height: 56px;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: 56px;
+  }
+  .workbench .ui-header nav {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ui-scrolled .ui-header {
+    margin-top: -56px;
+  }
+  .ui-recipe-bar {
+    min-height: 52px;
+    padding-block: 2px;
+  }
+  .ui-recipe-bar [data-ui='session'] {
+    min-height: 44px;
+  }
+  .workbench.session-open:has(#workspace-sidebar #detail-view) .workspace #workspace-sidebar {
+    height: calc(100dvh - 56px) !important;
+  }
+  #assistant-slot {
+    top: 56px;
+  }
+}
+@media (max-width: 799px) and (max-height: 500px) {
+  .workbench .ui-brand-name {
+    display: none;
+  }
 }
