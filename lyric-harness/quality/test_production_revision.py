@@ -577,11 +577,13 @@ _CASE_LINE = CL.filter_from(plain=True, is_readable=True)
 def _plan_mandate(plan, **over):
     """-> the mandate a plan's strings declare. `over` replaces a keyword
     of `mandate()`."""
-    kw = dict(n_lines=plan['total_lines'], default_relation=plan['relation'],
+    kw = dict(n_lines=plan['total_lines'],
               returns=[list(map(int, g.split(',')))
                        for g in plan['returns'].split(';')])
-    if plan.get('relations'):
-        kw['relations'] = plan['relations']
+    for key, name in (('relation', 'default_relation'),
+                      ('relations', 'relations')):
+        if plan.get(key):
+            kw[name] = plan[key]
     kw.update(over)
     return mandate([g.split(',') for g in plan['groups'].split(';')], **kw)
 
@@ -598,22 +600,42 @@ def _word_index(place, count):
     raise AssertionError(f'no word index for the place {place!r}')
 
 
-def _drawn_case(tag, plan, put=None, words=7):
+def _drawn_case(tag, plan, put=None, words=7, light=False):
     """-> the draft of a drawn case under `plan`: a drawn line for each line
     that repeats no other, of `words` words or more that the dictionary all
     reads, printed as its words alone in lower case; a line that returns
     another repeats it word for word. `put` sets a drawn word at a place
     before the returns are copied: {'3.T2': word}. Chosen by the dictionary
     alone; what the grade must say of the draft is each test's own first
-    assertions (`_reads_at`, and a CONTROL on the grade)."""
+    assertions (`_reads_at`, and a CONTROL on the grade).
+
+    `light` is for a test that runs the verifier or the loop: five times
+    the lines are drawn and the first ones whose own function-word share is
+    under the journal test's bound are kept, so the draft carries no
+    whole-draft flag for that share (lines each under the bound make a draft
+    under it). How many were passed over is printed."""
     back = {}
     for group in plan['returns'].split(';'):
         first, *later = map(int, group.split(','))
         back.update((ln, first) for ln in later)
     count = plan['total_lines']
     own = [ln for ln in range(1, count + 1) if ln not in back]
-    drawn = CL.lines(len(own), tag, where=lambda line: (
-        _CASE_LINE(line) and len(CL.words_of(line)) >= words))
+    def fits(line):
+        return _CASE_LINE(line) and len(CL.words_of(line)) >= words
+    if light:
+        drawn = CL.lines(5 * len(own), tag, where=fits)
+        kept = [line for line in drawn
+                if journal._share([line]) < journal.SHARE_BOUND]
+        print(f'{tag}: passed over {len(drawn) - len(kept)} of {len(drawn)} '
+              f'drawn lines: function-word share at or over '
+              f'{journal.SHARE_BOUND} ({SAID})', file=sys.stderr)
+        if len(kept) < len(own):
+            raise AssertionError(
+                f'{tag}: only {len(kept)} of {len(drawn)} drawn lines are '
+                f'under the function-word bound, {len(own)} needed ({SAID})')
+        drawn = kept[:len(own)]
+    else:
+        drawn = CL.lines(len(own), tag, where=fits)
     rows = {ln: CL.words_of(line) for ln, line in zip(own, drawn)}
     for spot, word in (put or {}).items():
         ln, _, place = spot.partition('.')
@@ -638,16 +660,18 @@ def _sounds(word):
             set(CL.initial_onset(word)) | set(CL.final_coda(word)))
 
 
-def _apart_words(tag, count):
+def _apart_words(tag, count, apart_from=()):
     """-> `count` drawn one-syllable words read one way (`_slot_word`), each
     closed by a consonant, no two of which share their vowel or any
     consonant: by the dictionary no two of them sound alike, rhyme, or
-    stand in assonance or consonance."""
+    stand in assonance or consonance. Nor does any of them share a vowel or
+    a consonant with a word in `apart_from`."""
     out = []
     for drawn in CL.draw_words(8 * TRIES, tag, where=lambda word: (
             _slot_word(word) and bool(CL.final_coda(word)))):
         vowel, consonants = _sounds(drawn['word'])
-        if all(vowel != v and not consonants & c for v, c in map(_sounds, out)):
+        if all(vowel != v and not consonants & c
+               for v, c in map(_sounds, [*apart_from, *out])):
             out.append(drawn['word'])
             if len(out) == count:
                 return out
@@ -661,20 +685,33 @@ def _closed_rime(word):
     word that closes on a consonant other than R, else None. Two words that
     share it rhyme, so they stand in assonance and in consonance as well.
     Sharing the closing consonants alone is not enough for the engine's
-    consonance: measured on 32 such drawn pairs, one whose vowels lie far
-    apart scored under the relation's band and was filed as a violation."""
+    consonance: of 32 such drawn pairs, 31 carried the class relation and
+    one, whose vowels lie far apart, scored 0.458 and was filed as a
+    violation. Where the relation is cut was not read."""
     coda = CL.final_coda(word)
     if not coda or coda[0] == 'R':
         return None
     return journal._vowel(word), coda
 
 
+def _plain_vowel(word):
+    """-> the stressed vowel of a one-syllable word, or None for a word that
+    closes on R: the engine respells a vowel before R, so the dictionary's
+    vowel would not be the one it judges."""
+    coda = CL.final_coda(word)
+    return None if coda and coda[0] == 'R' else journal._vowel(word)
+
+
 def _alike_words(tag, count, key):
     """-> the first `count` drawn one-syllable words read one way
     (`_slot_word`) that share `key(word)`, by the dictionary: one stressed
-    vowel (`journal._vowel`: any two stand in assonance) or one vowel and
-    one set of closing consonants (`_closed_rime`: any two rhyme). A word
-    `key` gives None for is passed over."""
+    vowel (`_plain_vowel`) or one vowel and one set of closing consonants
+    (`_closed_rime`: any two rhyme). A word `key` gives None for is passed
+    over. Sharing the vowel alone is not always enough for the engine's
+    assonance class: two such drawn pairs, bound inside lines, scored
+    0.733 and 0.657 and were filed as violations of `class:ASSONANCE`. So
+    a group that must hold gets rhyming words, and a test that uses the
+    vowel key asserts what the grade says of its words."""
     seen = {}
     for drawn in CL.draw_words(16 * TRIES, tag, where=_slot_word):
         shared = key(drawn['word'])
@@ -688,17 +725,108 @@ def _alike_words(tag, count, key):
         f'needs ({SAID})')
 
 
-def _declared_reading(tag):
-    """-> (a drawn one-syllable word the lexicon reads more than one way,
-    its first reading as a list of phones): a word whose reading a draft
-    has to declare."""
-    _, lex = _lexicon()
+def _whole_rime(word):
+    """-> (the stressed vowel, the closing consonants, possibly none) of a
+    one-syllable word, or None for a word that closes on R. Two words that
+    share it rhyme."""
+    coda = CL.final_coda(word)
+    if coda and coda[0] == 'R':
+        return None
+    return journal._vowel(word), tuple(coda or ())
 
-    def many(word):
-        return (word.isalpha() and CL.syllables(word) == 1
-                and len(lex.pronunciation_variants(word) or ()) > 1)
-    word = CL.draw_words(1, tag, where=many)[0]['word']
-    return word, list(lex.pronunciation_variants(word)[0])
+
+def _obvious_ends(tag, sizes, floor):
+    """-> (rhymes, rest), from one draw of one-syllable words (`_slot_word`)
+    the lexicon's frequency list ranks. `rhymes` holds, for each count in
+    `sizes`, that many words that rhyme (`_whole_rime`), for the line ends
+    of one group in line order, each an obvious answer to every one before
+    it: the floor's own measure (`_predictability`) puts it over the
+    floor's cut, which it does for a word commoner than nine tenths of the
+    words that could answer. Each group takes the commonest rhyme left
+    whose words pass, its commonest word last. `rest` is every other drawn
+    word, commonest first. The measure is the premise here; what a test
+    then asserts is what the verifier and the brief do with the note."""
+    rank = floor.qf.lex.freq_rank
+    words = sorted({drawn['word'] for drawn in
+                    CL.draw_words(48 * TRIES, tag, where=_slot_word)
+                    if drawn['word'] in rank
+                    and _whole_rime(drawn['word']) is not None}, key=rank.get)
+    by_rime = {}
+    for word in words:
+        by_rime.setdefault(_whole_rime(word), []).append(word)
+    rhymes, used = [], set()
+    for count in sizes:
+        pairs = [(a, b) for a in range(count) for b in range(a + 1, count)]
+        families = sorted((family for rime, family in by_rime.items()
+                           if rime not in used and len(family) >= count),
+                          key=lambda family: rank[family[count - 1]])
+        for family in families:
+            first = family[:count][::-1]
+            values = floor.qf._predictability(first, pairs)
+            if len(values) == len(pairs) and all(
+                    value > floor.decl.predictability_max
+                    for _, _, value in values):
+                used.add(_whole_rime(first[0]))
+                rhymes.append(first)
+                break
+        else:
+            raise AssertionError(
+                f'{tag}: no drawn rhyme is left with {count} words that are '
+                f'obvious answers to one another ({SAID})')
+    taken = {word for family in rhymes for word in family}
+    return rhymes, [word for word in words if word not in taken]
+
+
+def _closing(phones):
+    """-> the consonants after the last vowel of one reading."""
+    out = []
+    for phone in reversed(list(phones)):
+        if phone[-1].isdigit():
+            break
+        out.append(phone)
+    return tuple(reversed(out))
+
+
+def _later_reading_pair(tag, lex):
+    """-> (word, partner, later): a drawn one-syllable word the lexicon
+    reads more than one way; a drawn one-syllable word read one way
+    (`_slot_word`) that closes on the consonants one of the first word's
+    LATER readings closes on and its first reading does not; and each such
+    later reading, printed as its phones. So under the first reading the
+    two words do not close alike, and under a later one they do. Read off
+    the lexicon's own entries, since the engine lists readings the
+    dictionary file does not."""
+    from quality.fixtures.drawn_blueprints import _many_readings
+    many = _many_readings()
+    partners = {}
+    for drawn in CL.draw_words(16 * TRIES, f'{tag}/partner', where=_slot_word):
+        partners.setdefault(CL.final_coda(drawn['word']), drawn['word'])
+    for drawn in CL.draw_words(16 * TRIES, tag, where=lambda word: (
+            word.isalpha() and word in many and CL.syllables(word) == 1)):
+        word = drawn['word']
+        first, *later = lex.entries.get(word) or [()]
+        for reading in later:
+            close = _closing(reading)
+            partner = partners.get(close)
+            if close and close != _closing(first) and partner not in (None, word):
+                return word, partner, [' '.join(r) for r in later
+                                       if _closing(r) == close]
+    raise AssertionError(
+        f'{tag}: no drawn word has a later reading that closes unlike its '
+        f'first and like a drawn word read one way ({SAID})')
+
+
+def _declared_reading(tag):
+    """-> (a drawn one-syllable word the dictionary lists more than one
+    reading for, its first dictionary reading as a list of phones): a word
+    whose reading a draft has to declare. Both are read off the dictionary
+    file itself (`drawn_blueprints._many_readings`, `CL.cmudict`), so the
+    declaration names a reading the dictionary holds."""
+    from quality.fixtures.drawn_blueprints import _many_readings
+    many = _many_readings()
+    word = CL.draw_words(1, tag, where=lambda w: (
+        w.isalpha() and w in many and CL.syllables(w) == 1))[0]['word']
+    return word, list(CL.cmudict()[word])
 
 
 def _violated_at(grade, m, label, line):
@@ -806,54 +934,130 @@ class ProductionRevisionTests(unittest.TestCase):
         onset = mandate('AA', n_lines=2, default_relation='schema:anaphora')
         self.assertFalse(cliches(onset))
 
+    def _frozen_case(self):
+        """-> the drawn case of the frozen-interview test: the mandate, the
+        draft before the edit and after it, the words set and where, and
+        the pairs the plan binds at both line ends.
+
+        A 28-line planner plan under `class:ASSONANCE`, only its shape
+        kept. Wherever one group binds two or more line ENDS, those ends
+        get drawn rhymes that are obvious answers to one another
+        (`_obvious_ends`), so the floor's note on predictable rhymes stands
+        on every end-bound pair. Every other line that repeats no other
+        ends on one of the commonest drawn words left, as the lines of the
+        saved case did: a projection that also charged the pairs bound
+        INSIDE lines would read those ends, see the note stand, and see
+        this edit clear part of it. Group B binds line 4's end and two
+        words inside lines, line 1's second and line 5's seventh; drawn
+        words that share no sound with line 4's end or each other sit at
+        those two, so B is violated. No line is shorter than eight words,
+        so line 5's seventh word is never its end.
+
+        The edit is the saved one's: it rewrites the close of line 5 (and
+        of line 10, which repeats it). Line 5's seventh word becomes
+        another word that shares no sound with B's others, and line 5's
+        end, which no group binds, goes from a common word to the rarest
+        drawn one. Each word and its replacement count alike as function
+        words or not, so the edit cannot move the draft's function-word
+        share."""
+        plan = {'groups': ('1.headrime,2.headrime,3.endword;1.T2,4,5.T7;'
+                           '2.T3,3.head;11.T7,12.T1;13.endword,16.T5,18.T4;'
+                           '14.T2,15.T2,17.endword;'
+                           '12.T4,13.T2,14.T4,15,16.T7,19.endword,20;'
+                           '13.headrime,14.endword,19.T7,20.T1;19.T4,20.T2;'
+                           '21.T3,22.T7,23.T5;21.head,24.T4;21.T4,24.T5;'
+                           '25.T3,26.head,27.T7;26.T7,27.T3,28.headrime;'
+                           '1,2;11,12;16,18;21,22,23;25,26,27'),
+                'returns': '1,6;2,7;3,8;4,9;5,10', 'total_lines': 28,
+                'relation': 'class:ASSONANCE'}
+        m = _plan_mandate(plan)
+        floor, _ = self.reviser._floor_for(m)
+        bound = [[spot for spot in group.split(',') if '.' not in spot]
+                 for group in plan['groups'].split(';')]
+        bound = [ends for ends in bound if len(ends) > 1]
+        rhymes, rest = _obvious_ends('revision/frozen/ends',
+                                     [len(ends) for ends in bound], floor)
+        put, end_pairs = {}, set()
+        for ends, words in zip(bound, rhymes):
+            put.update(zip(ends, words))
+            end_pairs.update((int(a), int(b)) for k, a in enumerate(ends)
+                             for b in ends[k + 1:])
+        repeats = {int(group.split(',')[1])
+                   for group in plan['returns'].split(';')}
+        plain = [word for word in rest if not journal._share([word])]
+        common, rare = plain[0], plain[-1]
+        others = iter(word for word in rest if word != common)
+        for ln in range(1, 29):
+            if ln not in repeats and str(ln) not in put:
+                put[str(ln)] = common if ln == 5 else next(others)
+        apart = sorted(_apart_words('revision/frozen/apart', 3,
+                                    apart_from=[put['4']]),
+                       key=lambda word: journal._share([word]))
+        if journal._share([apart[0]]) != journal._share([apart[1]]):
+            apart.reverse()
+        first, other, put['1.T2'] = apart
+        put['5.T7'] = first
+        before = _drawn_case('revision/frozen', plan, put, words=8)
+        after = _drawn_case('revision/frozen', plan,
+                            {**put, '5.T7': other, '5': rare}, words=8)
+        return SimpleNamespace(plan=plan, m=m, before=before, after=after,
+                               put=put, other=other, rare=rare,
+                               end_pairs=end_pairs)
+
     def test_frozen_interview_cannot_clear_end_predictability_by_editing_an_internal_only_pair(self):
-        case = json.loads((Path(__file__).parent / 'results' /
-                           'continuation_audit_2026-09-20' /
-                           'dead_letter_case.json').read_text())
-        plan = case['plan']
-        m = mandate([g.split(',') for g in plan['groups'].split(';')],
-                    n_lines=plan['total_lines'], relations=plan['relations'],
-                    default_relation=plan['relation'],
-                    returns=[list(map(int, g.split(',')))
-                             for g in plan['returns'].split(';')])
+        case = self._frozen_case()
+        m, before, after = case.m, case.before, case.after
         floor, scheme = self.reviser._floor_for(m)
+        for spot, word in case.put.items():
+            self.assertEqual(_reads_at(before, spot), word, (spot, SAID))
+        self.assertEqual(_reads_at(after, '5.T7'), case.other, SAID)
+        self.assertEqual(_reads_at(after, '5'), case.rare, SAID)
+        self.assertEqual({n + 1 for n in range(28) if before[n] != after[n]},
+                         {5, 10})
+        # CONTROL, on the grade: B is violated at line 5 against both its
+        # other places, the edit changes no verdict and no refusal, and
+        # the group that binds the ends of lines 1 and 2 carries no
+        # violation.
+        grades = [self.reviser.grade(lines, m) for lines in (before, after)]
+        for key in ('violations', 'refused_obligations'):
+            self.assertEqual(*(sorted(
+                (v['group'], tuple(v['lines'])) if key == 'violations'
+                else tuple(v) for v in grade[key]) for grade in grades), SAID)
+        self.assertEqual(_violated_at(grades[0], m, 'B', 5), [(1, 5), (4, 5)],
+                         SAID)
+        ends_1_2 = m.labels[case.plan['groups'].split(';').index('1,2')]
+        self.assertFalse(_violated_at(grades[0], m, ends_1_2, 1), SAID)
         rows = []
-        for key in ('before_last_answer', 'final_retained'):
-            rows.append([f.obligations for f in floor.check(case[key], scheme)
+        for lines in (before, after):
+            rows.append([f.obligations for f in floor.check(lines, scheme)
                          if f.code == 'PREDICTABLE_RHYME'])
-        # The old projection charged 39 pairs, including internal-only
-        # demands, then called the L5/L10 change "fixed 39". Ten actual
-        # end-bound pairs remain just as predictable after that answer.
-        # REPINNED 10 -> 9 (measured): the predictability field is now the
-        # partners standing in an ADMITTED relation at its cut
-        # (`features.RhymeField`), not every word over the scalar, so one
-        # end-bound pair leaves the charged set.
-        self.assertTrue(rows[0])
-        self.assertEqual(len(rows[0][0]), 9)
+        # CONTROL: the note stands. It charges the pairs the plan binds at
+        # both line ends, every one of them and no pair bound inside a
+        # line; an older projection charged those too, then called an edit
+        # inside a line a repair of the note. (The saved case pinned a
+        # count, 9.)
+        self.assertTrue(rows[0], SAID)
+        self.assertEqual(set(rows[0][0]), case.end_pairs, SAID)
         self.assertEqual(rows[0], rows[1])
         from quality import slots
-        # The first line the charge names (L1 until the field became the
-        # admitted-relation population; measured L11 now).
-        brief = next(b for b in self.reviser.brief(case['before_last_answer'], m,
-                                                  include_offers=False)
+        # The first line the charge names: line 1, where B is violated too.
+        brief = next(b for b in self.reviser.brief(before, m,
+                                                   include_offers=False)
                      if any(f.code == 'PREDICTABLE_RHYME' for f in b.findings))
         ln = brief.line_no
+        self.assertEqual(ln, 1, SAID)
+        self.assertIn('B', brief.violated_groups)
         # A note never makes a group violated (2026-10-27, D6 on #519): the
         # predictability charge is reported in `noted_groups`, apart, and
         # every group it names is end-bound.
         noted = set(brief.noted_groups)
-        self.assertTrue(noted)
+        self.assertEqual(noted, {ends_1_2})
         self.assertFalse(noted & set(brief.violated_groups))
         self.assertTrue(all(slots.is_default(m.slot_of(m.labels.index(label), ln))
                             for label in noted))
-        verdict = self.reviser.verify(case['before_last_answer'], case['final_retained'],
-                                      m, targeted={5, 10})
-        # The internal-only edit clears NO end-bound predictability charge.
-        # Under relation sets it used to resolve the L4~L5 pair the old
-        # reading left unresolved (two SCHEME_UNREADABLE findings); since
-        # the any-reading rule (2026-10-01) that pair is judged in the draft
-        # BEFORE the edit too, so the edit repairs nothing at all -- and it
-        # still never claims a PREDICTABLE_RHYME it did not answer.
+        verdict = self.reviser.verify(before, after, m, targeted={5, 10})
+        # The edit inside lines 5 and 10 clears NO end-bound predictability
+        # charge and repairs nothing at all.
         self.assertFalse([f for f in verdict['fixed_findings']
                           if f['code'] == 'PREDICTABLE_RHYME'])
         self.assertEqual({f['code'] for f in verdict['fixed_findings']},
@@ -876,7 +1080,7 @@ class ProductionRevisionTests(unittest.TestCase):
                            '27.T3,28.head;4,7;12,17,18'),
                 'returns': '1,20;2,21;3,22;4,23;5,24;6,25;7,26',
                 'total_lines': 28, 'relation': 'class:ASSONANCE'}
-        *shared, answer = _alike_words('revision/offer/vowel', 7, journal._vowel)
+        *shared, answer = _alike_words('revision/offer/vowel', 7, _plain_vowel)
         other, stray = [word for word in _apart_words('revision/offer/apart', 4)
                         if journal._vowel(word) != journal._vowel(answer)][:2]
         put = dict(zip(('1', '2.T4', '3.T1', '4.T4', '5.headrime', '7.T2'),
@@ -986,17 +1190,44 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertIn('chance rate is not established', report)
 
     def test_no_menu_line_question_escalates_to_a_verified_joint_repair(self):
-        case = json.loads((Path(__file__).parent / 'results' /
-                           'continuation_audit_2026-09-20' /
-                           'spare_key_case.json').read_text())
-        plan, lines = case['plan'], case['initial']
-        m = mandate([g.split(',') for g in plan['groups'].split(';')],
-                    n_lines=plan['total_lines'], relations=plan['relations'],
-                    default_relation=plan['relation'],
-                    returns=[list(map(int, g.split(',')))
-                             for g in plan['returns'].split(';')])
+        # Drawn (`_drawn_case`): a 12-line planner plan under
+        # `class:CONSONANCE`, only its shape kept. Lines 1 and 2 are bound
+        # twice: group A ties line 1's fifth word to line 2's third, and
+        # group G ties their ends; lines 8 and 9 repeat them word for word.
+        # Drawn words that share no sound sit at those four places, so both
+        # groups fail at line 2. The repair changes BOTH lines: each place
+        # gets one of two drawn words that rhyme, so the pair at A and the
+        # pair at G both hold after it (a rhyme is a consonance too).
+        # Nothing else in either line moves.
+        plan = {'groups': '1.T5,2.T3;4.T7,5.T3;6.head,7.headrime;'
+                          '3.T6,5.endword,7.T2;10.T6,11.head,12.T5;'
+                          '10.T5,12.headrime;1,2;6,7;10,11,12',
+                'returns': '1,8;2,9', 'total_lines': 12,
+                'relation': 'class:CONSONANCE'}
+        spots = ('1.T5', '2.T3', '1', '2')
+
+        broken = (_apart_words('revision/joint/a', 2)
+                  + _apart_words('revision/joint/g', 2))
+        mended = (_alike_words('revision/joint/a-repair', 2, _closed_rime)
+                  + _alike_words('revision/joint/g-repair', 2, _closed_rime))
+        lines = _drawn_case('revision/joint', plan, dict(zip(spots, broken)),
+                            light=True)
+        after = _drawn_case('revision/joint', plan, dict(zip(spots, mended)),
+                            light=True)
+        for draft, words in ((lines, broken), (after, mended)):
+            for spot, word in zip(spots, words):
+                self.assertEqual(_reads_at(draft, spot), word, (spot, SAID))
+        self.assertEqual([n for n in range(12) if lines[n] != after[n]],
+                         [0, 1, 7, 8])
+        m = _plan_mandate(plan)
         r = Reviser(rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=2,
                                             backtrack_width=1))
+        # CONTROL, on the grade: groups A and G are violated at line 2
+        # before the repair and neither is after it.
+        before, mended_grade = r.grade(lines, m), r.grade(after, m)
+        for label in 'AG':
+            self.assertTrue(_violated_at(before, m, label, 2), (label, SAID))
+            self.assertFalse(_violated_at(mended_grade, m, label, 2), (label, SAID))
         # NO MENU AT ALL since 2026-10-27 (D6 on #519): the brief computes
         # no field, so the loop asks the line question first and escalates
         # to the group only when the writer cannot close it alone.
@@ -1005,16 +1236,8 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertTrue(b.violated_groups)
         self.assertFalse(b.candidates)
         self.assertFalse(b.joint_conflict)
-        after = list(lines)
-        # The case's lines and these two repairs are PHONOLOGICAL TWINS since
-        # 2026-10-27 (`fixtures/phonological_twin.py`, seed 20261027, one
-        # mapping per case): the frozen draft was AI-written and is deleted
-        # (owner-approved); every content word is a seeded dictionary word
-        # with the original's syllables, stress and rime.
-        after[0] = after[7] = 'The snare wee ferns jocks behind the chop'
-        after[1] = after[8] = 'Crumb when peaks have shaken all your sheep'
         verdict = r.verify(lines, after, m, targeted={1, 2, 8, 9})
-        self.assertTrue(verdict['accepted'], verdict['reasons'])
+        self.assertTrue(verdict['accepted'], (verdict['reasons'], SAID))
         calls = []
         def single(*args):
             calls.append('single')
@@ -1257,21 +1480,56 @@ class ProductionRevisionTests(unittest.TestCase):
 
     def test_revision_can_retire_an_occurrence_reading_without_transferring_it(self):
         from quality import pronunciation as P, replay_memo as RM
-        case = json.loads((Path(__file__).parent / 'results' /
-                           'continuation_audit_2026-09-20' / 'rain_gauge_case.json').read_text())
-        p, before, after = case['plan'], case['before'], case['after']
+        # Drawn (`_drawn_case`): a 12-line planner plan under
+        # `class:CONSONANCE`, only its shape kept. Every group holds: each
+        # one's places hold drawn words that rhyme (a rhyme is a consonance
+        # too), so no line has anything to repair. Two drawn words the lexicon
+        # reads more than one way sit at places no group binds, line 3's
+        # fifth word and line 4's first, and the first reading of each is
+        # declared for that one place. The rewrite puts another drawn word
+        # where line 3's declared word stood, so that declaration has no
+        # line left to apply to.
+        plan = {'groups': '1.head,2.T2;3.T4,5,6.T2,7.headrime;4,8.T6,9.T2;'
+                          '5.head,9.T6;1,2;3,6,7;8,9',
+                'returns': '1,10;2,11', 'total_lines': 12,
+                'relation': 'class:CONSONANCE'}
+        put = {}
+        for n, group in enumerate(plan['groups'].split(';')):
+            spots = group.split(',')
+            put.update(zip(spots, _alike_words(
+                f'revision/retire/group{n}', len(spots), _closed_rime)))
+        first, first_phones = _declared_reading('revision/retire/first')
+        second, second_phones = _declared_reading('revision/retire/second')
+        other = _apart_words('revision/retire/other', 1)[0]
+
+        def draft(**line_3):
+            return _drawn_case('revision/retire', plan,
+                               {**put, '4.T1': second, **line_3}, light=True)
+        before = draft(**{'3.T5': first})
+        after = draft(**{'3.T5': other})
+        for spot, word in {**put, '3.T5': first, '4.T1': second}.items():
+            self.assertEqual(_reads_at(before, spot), word, (spot, SAID))
+        self.assertEqual([n for n in range(12) if before[n] != after[n]], [2])
+        self.assertNotIn(first, after[2].split())
+        declared = [
+            dict(line=before[2], token=5, word=first, phones=first_phones,
+                 basis='dictionary', source='test: the first dictionary reading'),
+            dict(line=before[3], token=1, word=second, phones=second_phones,
+                 basis='dictionary', source='test: the first dictionary reading')]
         lex = copy.copy(self.reviser.lex)
-        lex.pronunciations = P.validate_choices(case['pronunciations'], lex)
+        lex.pronunciations = P.validate_choices(copy.deepcopy(declared), lex)
         r = Reviser(lex=lex, rdecl=ReviseDeclaration(max_rounds=1, attempts_per_line=1,
                                                     backtrack_width=0))
-        m = mandate([g.split(',') for g in p['groups'].split(';')],
-                    n_lines=p['total_lines'], default_relation=p['relation'],
-                    returns=[list(map(int, g.split(','))) for g in p['returns'].split(';')])
+        m = _plan_mandate(plan)
+        # CONTROL, on the grade: the draft carries no violation and no
+        # refusal, so line 3 has nothing a rewrite could repair.
+        grade = r.grade(before, m)
+        self.assertFalse(grade['violations'], SAID)
+        self.assertFalse(grade['refused_obligations'], SAID)
         v = r.verify(before, after, m, targeted={3})
-        # L3 carried only the deleted prominence band's flag (owner ruling
-        # 2026-10-01), so the rewrite now repairs nothing and is refused as
-        # such; the retirement accounting is what this test is about, and
-        # it is computed on the refused verdict the same way.
+        # Line 3 has nothing to repair, so the rewrite repairs nothing and is
+        # refused as such; the retirement accounting is what this test is
+        # about, and it is computed on the refused verdict the same way.
         self.assertFalse(v['accepted'])
         self.assertEqual(v['reasons'], ['nothing was fixed'])
         self.assertEqual(v['layer_coverage_regressions'], [])
@@ -1286,10 +1544,12 @@ class ProductionRevisionTests(unittest.TestCase):
         unchanged = next(x for x in v['coverage_after']['obligations']
                          if x['id'] == 'pronunciation:2')
         self.assertEqual(unchanged['status'], 'answered')
-        self.assertEqual(lex.pronunciations, case['pronunciations'])
-        # Same word in changed context gains no guessed/transported reading.
-        ambiguous = list(before)
-        ambiguous[2] = 'I plant each seed beside the walls of our home'
+        self.assertEqual(lex.pronunciations, declared)
+        # Same word in changed context gains no guessed/transported reading:
+        # the declared word stands one place later in line 3, and another
+        # drawn word stands where it was.
+        ambiguous = draft(**{'3.T5': other, '3.T6': first})
+        self.assertEqual(ambiguous[2].split()[5], first)
         refused = r.verify(before, ambiguous, m, targeted={3})
         self.assertFalse(refused['accepted'])
         self.assertNotIn('pronunciation:1', refused['layer_coverage_regressions'])
@@ -1360,54 +1620,84 @@ class ProductionRevisionTests(unittest.TestCase):
                 self.assertEqual(returns, [])
 
     def test_round24_l19_verdict_is_independent_of_unrelated_l7_edit(self):
-        bank = Path(__file__).parent / 'results' / 'm256_2026-09-17'
-        plan = json.loads((bank / 'round24-plan.json').read_text())
-        original = json.loads((bank / 'round24.json').read_text())['lines']
-        m = mandate([g.split(',') for g in plan['groups'].split(';')],
-                    n_lines=22, relations=plan['relations'],
-                    returns=[list(map(int, g.split(',')))
-                             for g in plan['returns'].split(';')])
-        # The plan was regenerated at the run's source SHA, not current main.
+        # Drawn (`_drawn_case`): a 22-line planner plan that names a schema
+        # for every group, only its shape kept. Groups G, H and N bind
+        # lines 16 to 19 and are graded alone. N binds three line ends
+        # under cluster consonance: line 16 ends on a drawn word the
+        # lexicon reads more than one way and line 19 on a drawn word that
+        # closes like one of its LATER readings only
+        # (`_later_reading_pair`). G binds line 17's second word, a drawn
+        # string no dictionary reads. Group B binds the seventh words of
+        # lines 6 and 7, far from all three: two drawn words on different
+        # vowels before the edit, two that rhyme after it, so the edit to
+        # line 7 (and to line 10, which repeats it) is a real repair of B.
+        plan = {'groups': ('1.T7,2.T3,3.T7;6.T7,7.T7;5,7.T2;'
+                           '11.T6,12.T2,15.T6;12.T6,14.head;13.T2,15.head;'
+                           '16.T7,17.T2,19.T5;16.T5,18.T2,19.head;'
+                           '21.T7,22.T5;21.T2,22;1,2,3;6,7;11,12,15;16,17,19'),
+                'returns': '5,8;6,9;7,10', 'total_lines': 22,
+                'relations': {
+                    'A': 'schema:internal rhyme', 'B': 'schema:family rhyme',
+                    'C': 'schema:analysed rhyme', 'D': 'schema:perfect rhyme',
+                    'E': 'schema:pantun ABAB', 'F': 'schema:internal rhyme',
+                    'G': 'schema:consonance', 'H': 'schema:anaphora',
+                    'I': 'schema:pararhyme',
+                    'J': 'schema:cluster consonance / skothending span',
+                    'K': 'schema:pantun ABAB', 'L': 'schema:light rhyme',
+                    'M': 'schema:monorhyme / leash',
+                    'N': 'schema:cluster consonance / skothending span'}}
+        m = _plan_mandate(plan)
+        b, g, n = (m.labels.index(label) for label in 'BGN')
         groups = {m.labels.index(label) for label in ('G', 'H', 'N')}
-        readings = []
-        for repair_l7 in (False, True):
-            lines = list(original)
-            # round24.json's lines are PHONOLOGICAL TWINS since 2026-10-27
-            # (`fixtures/phonological_twin.py`, seed 20261027, `palm` kept):
-            # the round's draft was AI-written and is deleted (owner-
-            # approved). The L7 repair below is twinned under the same
-            # mapping; the L19 line, recorded in MISSING.md M-256 as written
-            # by hand, is kept as recorded (its authorship is unresolved).
-            lines[18] = 'Waters lap the shore in calm'
-            if repair_l7:
-                lines[6] = lines[9] = 'I diem to swift on emery'
-            grade = self.reviser.grade(lines, m, _only_groups=groups)
-            readings.append(grade)
+        word, partner, later = _later_reading_pair('revision/round24/many',
+                                                   self.reviser.lex)
+        unread = CL.nonword('revision/round24/unread')
+        call, answer = _alike_words('revision/round24/rhyme', 2, _closed_rime)
+        off = next(w for w in _apart_words('revision/round24/apart', 3)
+                   if journal._vowel(w) != journal._vowel(call))
+        put = {'16': word, '19': partner, '6.T7': call, '7.T7': off}
+        drafts = [_drawn_case('revision/round24', plan,
+                              {**put, '17.T2': unread, **edit}, words=8)
+                  for edit in ({}, {'7.T7': answer})]
+        for spot, placed in put.items():
+            self.assertEqual(_reads_at(drafts[0], spot), placed, (spot, SAID))
+        self.assertEqual(_reads_at(drafts[1], '7.T7'), answer, SAID)
+        self.assertEqual(drafts[0][16].split()[1], unread)
+        self.assertEqual({k + 1 for k in range(22) if drafts[0][k] != drafts[1][k]},
+                         {7, 10})
+        # CONTROL: the edit is a real one. Graded alone, B is violated
+        # before it and holds after it.
+        own = [self.reviser.grade(lines, m, _only_groups={b})
+               for lines in drafts]
+        self.assertEqual(_violated_at(own[0], m, 'B', 7), [(6, 7)], SAID)
+        self.assertFalse(_violated_at(own[1], m, 'B', 7), SAID)
+        readings = [self.reviser.grade(lines, m, _only_groups=groups)
+                    for lines in drafts]
         for key in ('verdicts', 'violations', 'refused_obligations',
                     'pairs_mandated', 'pairs_judged', 'pairs_refused'):
             self.assertEqual(readings[0][key], readings[1][key], key)
-        # The historical claim of clearing every L19 group no longer holds.
-        # REPINNED for relation SETS: the cluster-consonance schema no longer
-        # requires the nucleus to DIFFER, so palm/calm is not a flat failure
-        # of it any more; the named judge finds no coordinates in the pair
-        # and the obligation is REFUSED (unjudged), never satisfied.
-        # REPINNED 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule
-        # 5): palm/calm is judged under each whole reading, holds under
-        # P AA1 M / K AA1 M, and the verdict names those readings.
-        # superseded: (16, 19, N) refused, never satisfied.
-        n = m.labels.index('N')
+        # THE ANY-READING RULE (CLAUDE.md standing rule 5): the pair of
+        # lines 16 and 19 is judged under each whole reading. It holds under
+        # a later reading of line 16's word, and the verdict names that
+        # reading; it is not refused. (The saved case pinned two words and
+        # their readings.)
         held = [v for v in readings[0]['verdicts']
-                if v['lines'] == (16, 19) and v['label'] == 'N']
-        self.assertEqual([(v['why'], v.get('readings')) for v in held],
-                         [(None, {'schema:cluster consonance / skothending span':
-                                  ['palm = P AA1 M', 'calm = K AA1 M']})])
-        self.assertNotIn((16, 19, n), [tuple(r) for r in
-                                       readings[0]['refused_obligations']])
+                if tuple(v['lines']) == (16, 19) and v['label'] == 'N']
+        self.assertEqual(len(held), 1, SAID)
+        self.assertIsNone(held[0]['why'], SAID)
+        self.assertEqual(set(held[0].get('readings') or ()),
+                         {plan['relations']['N']}, SAID)
+        named = held[0]['readings'][plan['relations']['N']]
+        self.assertEqual(len(named), 1, (named, SAID))
+        self.assertIn(named[0], [f'{word} = {reading}' for reading in later],
+                      SAID)
+        refused = [tuple(r) for r in readings[0]['refused_obligations']]
+        self.assertNotIn((16, 19, n), refused)
+        # A pair that cannot be judged is refused, never passed: G's two
+        # pairs with the unread word.
+        self.assertEqual([r for r in refused if r[2] == g],
+                         [(16, 17, g), (17, 19, g)], SAID)
         self.assertGreater(readings[0]['pairs_refused'], 0)
-        print('M-256 round-24 G/H/N replay:',
-              {k: readings[0][k] for k in ('pairs_mandated', 'pairs_judged',
-                                          'pairs_refused')},
-              'L7-independent; historical all-cleared claim not reproduced')
 
     def test_unreadable_numeral_carries_no_band_obligation(self):
         # The prominence band [2, 7] and its BAND_UNJUDGED refusal are
