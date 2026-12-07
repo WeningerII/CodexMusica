@@ -26,7 +26,7 @@ Slowest call per tool in the last traced run (2026-11-30, limit 600s per call): 
 
 | section | what it answers | tokens |
 |---|---|---:|
-| `map/song-path.md` | which functions run for each tool, and where the time goes | 3.8k |
+| `map/song-path.md` | which functions run for each tool, and where the time goes | 3.9k |
 | `map/rules.md` | every finding code, its severity, and whether it can stop a song; the section types and what each gets checked | 2.1k |
 | `map/limits.md` | every numeric cap, budget and time limit, with its file | 2.2k |
 | `map/files.md` | which files the song program uses, which it never loads, sizes | 3.4k |
