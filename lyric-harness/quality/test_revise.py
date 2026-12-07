@@ -390,33 +390,102 @@ def _hook_song():
                  "lines": placed}
     return tuple(lines), json.dumps(blueprint), spare
 
-#: A REAL villanelle -- ABA rhyme throughout, two verbatim refrains (A1 at
-#: lines 1/6/12/18, A2 at 3/9/15/19) -- written for test 26, checked for
-#: correctness the same way: every "a"/"b" line takes a DISTINCT rhyming
-#: word, verified empirically (`grade(..., S.REFRAIN_FORMS["villanelle"])`
-#: reports 0 violations over 93 mandated pairs) rather than assumed from
-#: writing it by hand.
-VILLANELLE = [
-    "The tide comes in and takes the sand away",
-    "I watch the gulls go wheeling toward the shore",
-    "I count the boats that will not choose to stay",
-    "The pier lights flicker at the end of day",
-    "and no one walks here who has walked before",
-    "The tide comes in and takes the sand away",
-    "My father used to say the sea would pay",
-    "for every ruined thing it dragged onto the floor",
-    "I count the boats that will not choose to stay",
-    "The rope goes slack, the anchor starts to sway",
-    "the harbor empties like an open door",
-    "The tide comes in and takes the sand away",
-    "I used to think the tide had come today",
-    "a permanent thing, and owed us nothing more",
-    "I count the boats that will not choose to stay",
-    "There's nothing left to keep, and less to delay",
-    "the water met the rocks and gave a roar",
-    "The tide comes in and takes the sand away",
-    "I count the boats that will not choose to stay",
-]
+#: THE VILLANELLE, DRAWN (2026-12-07). Until this date `VILLANELLE` was
+#: nineteen typed lines written for test 26. `_villanelle()` draws them in
+#: the same form, `SC.REFRAIN_FORMS["villanelle"]`.
+#: How many drawn villanelles `_villanelle()` tries before it fails by name.
+VILLANELLE_TRIES = 8
+
+
+def _drifted(lines, index):
+    """-> a copy of `lines` whose line `index` (from 0) has its first word
+    written as the first word of the first other line that opens on a
+    different word: a return that no longer holds word for word, its end
+    word unchanged."""
+    first = lambda line: line.partition(" ")[0]  # noqa: E731
+    donor = next(line for line in lines
+                 if first(line).lower() != first(lines[index]).lower())
+    out = list(lines)
+    out[index] = f"{first(donor)} {lines[index].partition(' ')[2]}"
+    return out
+
+
+def _villanelle_sets_hold(a, b):
+    """True when the a-lines and the b-lines each rhyme within their set:
+    graded as two groups of distinct lines with no return declared, every
+    pair is judged and none is violated."""
+    n_a, n_b = len(a), len(b)
+    sets = SC.mandate([list(range(1, n_a + 1)),
+                       list(range(n_a + 1, n_a + n_b + 1))],
+                      n_lines=n_a + n_b)
+    g = R.grade(list(a) + list(b), sets)
+    want = n_a * (n_a - 1) // 2 + n_b * (n_b - 1) // 2
+    return (g["pairs_judged"], len(g["violations"])) == (want, 0)
+
+
+@functools.lru_cache(maxsize=1)
+def _villanelle():
+    """-> (lines, a, b): nineteen drawn lines in the villanelle's form
+    ('A1bA2 abA1 abA2 abA1 abA2 abA1A2'), and the seven a-lines and six
+    b-lines they are made of. A1 (a[0]) stands word for word at every place
+    its return names, and A2 (a[1]) the same; the other five a-lines and the
+    six b-lines take one place each.
+
+    The a-lines are seven lines on seven different end words that share
+    one rhyme key (`CL.end_key`); the b-lines are six on six different
+    words that share another key. The first line of each set is drawn among
+    the lines whose key ends lines on enough different words, and each
+    further line among the lines with that key on a word not yet used.
+    Every line passes `_judged_end`.
+
+    An attempt is passed over, and printed, when the two sets do not rhyme
+    within themselves: graded as two groups of thirteen distinct lines, with
+    no return declared, all 36 pairs judged and none violated. That reads no
+    return, so it does not choose by what §17b and §26 test; §26 states it
+    as its CONTROL (`_villanelle_sets_hold`)."""
+    judged = _judged_lines()
+    end = lambda line: CL.words_of(line)[-1]  # noqa: E731
+    key = lambda line: CL.end_key(line, "rhyme")  # noqa: E731
+    words_of_key = collections.defaultdict(set)
+    for line in judged:
+        words_of_key[key(line)].add(end(line))
+    m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
+    a_group = next(g for g in m.groups if 1 in g)
+    returns = {}
+    for _i, _j, r in m.return_pairs():
+        returns.setdefault(r.label, set(r.lines))
+
+    def rhyme_set(tag, size, avoid):
+        got = CL.lines(1, f"{tag}/0", where=lambda line: (
+            line in judged and key(line) != avoid
+            and len(words_of_key[key(line)]) >= size))
+        for k in range(1, size):
+            used = {end(line) for line in got}
+            got += CL.lines(1, f"{tag}/{k}", min_files=1, where=lambda line: (
+                line in judged and key(line) == key(got[0])
+                and end(line) not in used))
+        return got
+
+    for at in range(VILLANELLE_TRIES):
+        tag = f"revise/villanelle/{at}"
+        a = rhyme_set(f"{tag}/a", 7, None)
+        b = rhyme_set(f"{tag}/b", 6, key(a[0]))
+        refrain = dict(zip(sorted(returns), a[:2]))
+        rest_a, rest_b = iter(a[2:]), iter(b)
+        lines = []
+        for ln in range(1, m.n_lines + 1):
+            label = next((lab for lab, at_lines in returns.items()
+                          if ln in at_lines), None)
+            lines.append(refrain[label] if label else
+                         next(rest_a) if ln in a_group else next(rest_b))
+        if not _villanelle_sets_hold(a, b):
+            print(f"  villanelle {at + 1} passed over: its a-lines and "
+                  f"b-lines do not each rhyme within their set")
+            continue
+        return tuple(lines), tuple(a), tuple(b)
+    raise RuntimeError(f"villanelle: none of {VILLANELLE_TRIES} drawn "
+                       f"villanelles meets its premise "
+                       f"(LYRIC_DRAW_SEED={CL.seed()})")
 
 
 @functools.lru_cache(maxsize=1)
@@ -1421,8 +1490,7 @@ def test_a_declared_return_is_not_slop():
     correct refrain as a word rhyming with itself.
     """
     print("\n17b. a declared RETURN is the requirement, not the slop")
-    lines = [l.strip() for l in VILLANELLE.strip().splitlines()
-             if l.strip()] if isinstance(VILLANELLE, str) else list(VILLANELLE)
+    lines = list(_villanelle()[0])
     m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
     fl, pseudo = R._floor_for(m)
 
@@ -1454,14 +1522,13 @@ def test_a_declared_return_is_not_slop():
 
     # THE OTHER HALF, WITHOUT WHICH THIS IS JUST A MUTED CHECK. Removing a
     # false charge is only correct if the true one survives.
-    broken = list(lines)
-    broken[5] = broken[5].replace("takes", "hauls")
+    broken = _drifted(lines, 5)
     m2 = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
     kinds = [k for _, _, _, k, _ in m2.returns_check(broken)]
     check("a DRIFTED return is still caught, by the layer that owns it",
           bool(kinds),
-          f"{sorted(set(kinds))} — one interior word changed and the refrain "
-          f"requirement fails, so the subtraction removed a false charge "
+          f"{sorted(set(kinds))} — the return's first word changed and the "
+          f"refrain requirement fails, so the subtraction removed a false charge "
           f"without removing a true one.")
 
 
@@ -2534,7 +2601,11 @@ def test_grade_asks_the_mandate_before_the_switch():
     print("\n26. BUG FIX — a declared verbatim return is not a REPEAT "
          "violation, and grade() now asks the mandate to find that out")
     m = SC.mandate(SC.REFRAIN_FORMS["villanelle"])
-    rep = R.grade(VILLANELLE, m)
+    vil, a_set, b_set = _villanelle()
+    check("CONTROL: the drawn villanelle's seven a-lines and six b-lines "
+          "each rhyme within their set, graded with no return declared",
+          _villanelle_sets_hold(a_set, b_set))
+    rep = R.grade(vil, m)
     check("the correct villanelle has ZERO violations",
           rep["violations"] == [],
           f"{len(rep['violations'])} violation(s); BEFORE this fix the "
@@ -2554,7 +2625,7 @@ def test_grade_asks_the_mandate_before_the_switch():
     # charges all 12.
     _pm = SC.mandate(m, default_relation="schema:perfect rhyme")
     _ret = {tuple(sorted(p[:2])) for p in _pm.return_pairs()}
-    _prep = R.grade(VILLANELLE, _pm)
+    _prep = R.grade(vil, _pm)
     check("...and under `schema:perfect rhyme`, which the same word fails, "
           "not one declared return pair is charged: the mandate licenses "
           "what it required",
@@ -2574,14 +2645,14 @@ def test_grade_asks_the_mandate_before_the_switch():
                      decl=Declaration(admit=frozenset(
                          (RHYME_RELATIONS | NEAR_RELATIONS) - {"RIME_RICHE"})),
                      rdecl=R.rdecl, floor=R.floor)
-    nrep = narrow.grade(VILLANELLE, m)
+    nrep = narrow.grade(vil, m)
     check("...and under a NARROWED admit set (rime riche refused), where a "
           "type cannot license the refrain REPEATs, the correct villanelle "
           "still has ZERO violations: the mandate licenses all 12",
           nrep["violations"] == [] and len(nrep["repeats"]) == 12,
           (len(nrep["violations"]), len(nrep["repeats"])))
 
-    found = R.inspect(VILLANELLE, m)
+    found = R.inspect(vil, m)
     refrain_notes = [(ln, f) for ln, fs in found["per_line"].items()
                      for f in fs if f.code == "REFRAIN_REPEAT"]
     check("all 12 refrain-pair REPEATs (C(4,2)=6 pairs x 2 returns) are "
@@ -2592,8 +2663,8 @@ def test_grade_asks_the_mandate_before_the_switch():
                   f.evidence for _, f in refrain_notes),
           [(ln, f.evidence[:50]) for ln, f in refrain_notes[:2]])
 
-    drifted = list(VILLANELLE)
-    drifted[17] = "The tide comes in and steals the sand away"   # was L18
+    # L18, an A1 return, with its first word changed and its end word kept.
+    drifted = _drifted(vil, 17)
     d_found = R.inspect(drifted, m)
     broken = [(ln, f) for ln, fs in d_found["per_line"].items()
              for f in fs if f.code == "RETURN_NOT_VERBATIM"]
@@ -2612,7 +2683,7 @@ def test_grade_asks_the_mandate_before_the_switch():
               f"make L18 the same as L{min(broken[0][1].locations)}"),
           [f.message[-110:] for _, f in broken])
 
-    res = R.verify(VILLANELLE, drifted, m, targeted={18})
+    res = R.verify(vil, drifted, m, targeted={18})
     check("verify()'s EXISTING net-negative diff — the same one meter "
           "rides in test 25 — catches the broken return with NO new "
           "veto rule",
@@ -2624,9 +2695,13 @@ def test_grade_asks_the_mandate_before_the_switch():
     # 'unlicensed' setting~~ — identical words that satisfy a type
     # (`repetition`) are not charged; the pairs are still recorded as
     # repeats.
-    _plain = R.grade(["a cat sat on the mat", "a cat sat on the mat",
-                      "a bird flew off the sill", "a bird flew off the sill"],
-                     "AABB")
+    # Two drawn lines on different end words, each set down twice.
+    once = CL.lines(1, "revise/villanelle/plain",
+                    where=lambda line: line in _judged_lines())[0]
+    twice = CL.lines(1, "revise/villanelle/plain/other", where=lambda line: (
+        line in _judged_lines()
+        and CL.words_of(line)[-1] != CL.words_of(once)[-1]))[0]
+    _plain = R.grade([once, once, twice, twice], "AABB")
     check("a PLAIN letter scheme (no Return objects): its two identical-word "
           "pairs satisfy a type and are recorded as repeats, not charged",
           not _plain["violations"] and len(_plain["repeats"]) == 2,
