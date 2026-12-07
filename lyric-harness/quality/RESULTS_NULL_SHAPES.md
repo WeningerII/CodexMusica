@@ -654,6 +654,14 @@ two extra being `chain rhyme (rap)` and `compound / phrasal rhyme`.
 > INSTANCE (null menu 8 -> 6). Its old instances were end rhymes with a word
 > before them, which the ruling removes, and the slice holds no anchored
 > multi-word tail. CANNOT OBTAIN stays 37 / 1.
+>
+> **2026-12-07 (epanalepsis needs the word twice).** EXTENDABLE ~~29~~
+> **28**, NO INSTANCE ~~8~~ **9** (8 since `trite rhyme` came out on
+> 2026-11-22): `epanalepsis` moves EXTENDABLE -> NO INSTANCE, null menu 1
+> unchanged. Its one instance on the slice was the one-word line `fearing,`,
+> whose head span and end span sat on the same word; the row now requires
+> its two spans to share no syllable. `OFF_MENU_MOVERS` loses its two
+> epanalepsis rows. CANNOT OBTAIN stays 37 / 1.
 
 > **REPINNED AGAIN 2026-08-22 (M-39).** ~~31~~ **27** budgeted and ~~33~~
 > **29** unbudgeted. A `figure(frame="stanza")` now asks for the frame it
