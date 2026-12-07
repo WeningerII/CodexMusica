@@ -72,6 +72,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import figures as F                            # noqa: E402
+from quality.corpus_lines import cite                       # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
 from quality import sourced_tables as _ST                   # noqa: E402
@@ -82,6 +83,16 @@ EVIDENCE = ("FIGURE_EXHIBITS through quality/figures.line_figures "
             "(relations.realise + assemble, the intra-line reader)")
 
 _CYWYDD = "corpus/song/cym_cynghanedd_llywelyn_goch_cywydd.txt"
+#: The same file as `corpus_lines.cite` names it, under `corpus/`.
+_CYWYDD_ROWS = _CYWYDD[len("corpus/"):]
+#: The other files a row below is read from, as `cite` names them.
+_SHAKESPEARE = "song/eng_oxford_william_shakespeare.txt"
+_MELVILLE = "song/eng_american_herman_melville.txt"
+_CARROLL = "song/eng_british_lewis_carroll.txt"
+_SOUTHEY = "song/eng_pah_robert_southey.txt"
+_POE = "song/eng_american_edgar_allan_poe.txt"
+_KALEVALA = "fin_kalevala.txt"
+_HOFUDLAUSN = "song/non_egils_saga_hofudlausn.txt"
 _CYWYDD_CITE = ("Llywelyn Goch ap Meurig Hen, 'Marwnad Lleucu Llwyd' "
                 "(14th c.), 1862 Llanidloes printing of Evans's Specimens")
 _WELSH_BASIS = ("classified by this session against the cited index's own "
@@ -90,12 +101,15 @@ _WELSH_BASIS = ("classified by this session against the cited index's own "
 
 #: name -> exhibit. `witness` / `contrast` are (lines, cite). `cite` is either
 #: ("file", (line_no, ...)) — and the test checks the text is VERBATIM those
-#: lines of that repo file — or ("constructed", how). `tradition` is the
+#: lines of that repo file — or ("constructed", how). Since 2026-12-07 a
+#: line with a file cite is not typed here: it is READ from that row by
+#: `corpus_lines.cite(path, row, digest)`, so a corpus edit that moves or
+#: changes the row fails by name. `tradition` is the
 #: registry Tradition row whose language grades it.
 FIGURE_EXHIBITS = {
     "alliteration": {
         "lang": "eng", "tradition": "English alliteration",
-        "witness": (["Full fathom five thy father lies;"],
+        "witness": ([cite(_SHAKESPEARE, 186, "d39c77e012")],
                     ("corpus/song/eng_oxford_william_shakespeare.txt", (186,)),
                     "Shakespeare, The Tempest I.ii (Ariel's song), Oxford Book "
                     "of English Verse printing: f- on four words"),
@@ -105,7 +119,7 @@ FIGURE_EXHIBITS = {
     },
     "epanalepsis": {
         "lang": "eng", "tradition": "English epanalepsis",
-        "witness": (["Dead is the Man whose Cause is dead,"],
+        "witness": ([cite(_MELVILLE, 115, "d8f0e03884")],
                     ("corpus/song/eng_american_herman_melville.txt", (115,)),
                     "Melville, 'Stonewall Jackson': the line opens and closes "
                     "on one word"),
@@ -115,33 +129,33 @@ FIGURE_EXHIBITS = {
     },
     "exact reduplication": {
         "lang": "eng", "tradition": "English exact reduplication",
-        "witness": (["“It’s dull,” she wept, “and so-so!”"],
+        "witness": ([cite(_CARROLL, 2478, "a6cecfc263")],
                     ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
                     "Carroll, 'Melancholetta': so-so, both halves identical"),
         # A REAL reduplication that is not EXACT: the onsets differ. The two
         # reduplication exhibits are each other's contrast on purpose — the
         # pair isolates the one channel (onset) that separates the schemas.
-        "contrast": (["Helter-skelter,"],
+        "contrast": ([cite(_SOUTHEY, 299, "5552cec438")],
                      ("corpus/song/eng_pah_robert_southey.txt", (299,)),
                      "Southey, 'The Cataract of Lodore': onsets differ"),
     },
     "rhyming reduplication": {
         "lang": "eng", "tradition": "English rhyming reduplication",
-        "witness": (["Helter-skelter,"],
+        "witness": ([cite(_SOUTHEY, 299, "5552cec438")],
                     ("corpus/song/eng_pah_robert_southey.txt", (299,)),
                     "Southey, 'The Cataract of Lodore': helter / skelter"),
-        "contrast": (["“It’s dull,” she wept, “and so-so!”"],
+        "contrast": ([cite(_CARROLL, 2478, "a6cecfc263")],
                      ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
                      "Carroll: exact, so the onsets AGREE and it is not "
                      "rhyming reduplication"),
     },
     "ablaut reduplication": {
         "lang": "eng", "tradition": "English ablaut reduplication",
-        "witness": (["            Ding-dong, bell!"],
+        "witness": ([cite(_SHAKESPEARE, 195, "9152d21729")],
                     ("corpus/song/eng_oxford_william_shakespeare.txt", (195,)),
                     "Shakespeare, The Tempest I.ii (Ariel's song): the I-before-"
                     "O order R13 names (ding-dang-dong)"),
-        "contrast": (["“It’s dull,” she wept, “and so-so!”"],
+        "contrast": ([cite(_CARROLL, 2478, "a6cecfc263")],
                      ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
                      "Carroll: a reduplication with NO vowel change (OW ~ "
                      "OW), so no I>A>O step. The forbidden REVERSED order "
@@ -151,7 +165,7 @@ FIGURE_EXHIBITS = {
     },
     "leonine rhyme": {
         "lang": "eng", "tradition": "English leonine rhyme",
-        "witness": (["Once upon a midnight dreary, while I pondered, weak and weary,"],
+        "witness": ([cite(_POE, 16, "0ab06b3d35")],
                     ("corpus/song/eng_american_edgar_allan_poe.txt", (16,)),
                     "Poe, 'The Raven' l.1: dreary at the caesura, weary at "
                     "the line end"),
@@ -161,27 +175,28 @@ FIGURE_EXHIBITS = {
     },
     "Kalevala alliteration (strong)": {
         "lang": "fin", "tradition": "Finnish Kalevala vahva alkusointu",
-        "witness": (["vaka vanha Väinämöinen"],
+        "witness": ([cite(_KALEVALA, 696, "33897c5284")],
                     ("corpus/fin_kalevala.txt", (696,)),
                     "Kalevala (Lönnrot 1849): va-/va- — consonant AND vowel "
                     "agree, the strong grade (R14)"),
-        "contrast": (["lähteäni laulamahan,"],
+        "contrast": ([cite(_KALEVALA, 3, "beda789fcb")],
                      ("corpus/fin_kalevala.txt", (3,)),
                      "Kalevala I: lä-/lau- — consonant agrees, vowel does "
                      "not: weak only"),
     },
     "Kalevala alliteration (weak)": {
         "lang": "fin", "tradition": "Finnish Kalevala heikko alkusointu",
-        "witness": (["lähteäni laulamahan,"],
+        "witness": ([cite(_KALEVALA, 3, "beda789fcb")],
                     ("corpus/fin_kalevala.txt", (3,)),
                     "Kalevala I: l-/l- with differing vowels (R29)"),
-        "contrast": (["lauloaksemme hyviä,"],
+        "contrast": ([cite(_KALEVALA, 23, "eb077ac33a")],
                      ("corpus/fin_kalevala.txt", (23,)),
                      "Kalevala I: l-/h-, no alliteration, no compound"),
     },
     "alliterative long line": {
         "lang": "non", "tradition": "Old Norse stuðlar / höfuðstafr",
-        "witness": (["Vestr fórk of ver, en ek Viðris ber"],
+        "witness": ([" ".join((cite(_HOFUDLAUSN, 38, "24233a0f62"),
+                               cite(_HOFUDLAUSN, 39, "48fc657ccb")))],
                     ("joined", ("corpus/song/non_egils_saga_hofudlausn.txt",
                                 (38, 39))),
                     "Egill, Höfuðlausn st.1 ll.1-2 (sagadb): the two printed "
@@ -194,7 +209,7 @@ FIGURE_EXHIBITS = {
     },
     "cynghanedd groes": {
         "lang": "cym", "tradition": "Welsh cynghanedd groes / cyfatebiaeth gytsain",
-        "witness": (["A llyma fyd llwm i fardd!"],
+        "witness": ([cite(_CYWYDD_ROWS, 43, "3ee84208dd")],
                     (_CYWYDD, (43,)),
                     _CYWYDD_CITE + " l.2: A llyma fyd | llwm i fardd, "
                     "ll-m-f answered by ll-m-f before the accented vowels; "
@@ -205,7 +220,7 @@ FIGURE_EXHIBITS = {
     },
     "cynghanedd sain": {
         "lang": "cym", "tradition": "Welsh cynghanedd sain",
-        "witness": (["Llewelyn Goch, gloch dy glod;"],
+        "witness": ([cite(_CYWYDD_ROWS, 59, "b28f8a73a8")],
                     (_CYWYDD, (59,)),
                     _CYWYDD_CITE + ": Goch ~ gloch odl, gloch ~ glod "
                     "gl- cytseinedd (C8); " + _WELSH_BASIS),
@@ -229,7 +244,7 @@ FIGURE_EXHIBITS = {
                     "a'r gynghanedd' and give 'sain drosgl'. marchog ~ "
                     "dyledog odl; dyledog, stressed on -le-, answered on its "
                     "word-initial d- by daid"),
-        "contrast": (["Llewelyn Goch, gloch dy glod;"],
+        "contrast": ([cite(_CYWYDD_ROWS, 59, "b28f8a73a8")],
                      (_CYWYDD, (59,)),
                      _CYWYDD_CITE + ": plain sain (this file's own sain "
                      "witness) — the middle word `gloch` is a monosyllable, "
@@ -245,19 +260,19 @@ FIGURE_EXHIBITS = {
     },
     "cynghanedd sain gadwynog": {
         "lang": "cym", "tradition": "Welsh cynghanedd sain gadwynog",
-        "witness": (["Uwch dy fedd, hoew annedd haul,"],
+        "witness": ([cite(_CYWYDD_ROWS, 57, "66dafa07da")],
                     (_CYWYDD, (57,)),
                     _CYWYDD_CITE + ": fedd ~ annedd odl (1st,3rd), hoew ~ haul "
                     "h- (2nd,4th) — the interleaved chain of C9; "
                     + _WELSH_BASIS),
         # A REAL sain line that is not chained: the plain-sain witness above.
-        "contrast": (["Llewelyn Goch, gloch dy glod;"],
+        "contrast": ([cite(_CYWYDD_ROWS, 59, "b28f8a73a8")],
                      (_CYWYDD, (59,)),
                      "plain sain, no interleaving"),
     },
     "cynghanedd lusg": {
         "lang": "cym", "tradition": "Welsh cynghanedd lusg",
-        "witness": (["Gwae fi, ferch wen o Bennal,"],
+        "witness": ([cite(_CYWYDD_ROWS, 142, "fd9768d398")],
                     (_CYWYDD, (142,)),
                     _CYWYDD_CITE + ": wen ~ Benn-(al), the accented penult "
                     "of the final word (C13); " + _WELSH_BASIS),
