@@ -781,6 +781,33 @@ print('plain and placed mandates stay lazy; schema declaration still resolves')
           result.returncode == 0, result.stdout + result.stderr)
 
 
+def test_an_unread_edge_word_is_no_anchor():
+    """Fix pass, 2026-12-07 (R2's r08): a placement at a line's first or
+    last word reads THAT word or nothing. A word the dictionary cannot read
+    gives no syllables, and the placement used to move to the nearest word
+    that does, without saying so. Drawn: a line of five to eight plain,
+    readable words, and a drawn non-word put in place of its first word,
+    then of its last."""
+    print("\n14. an unread first or last word is no anchor")
+    line = CL.lines(1, "slots/unread-edge",
+                    CL.filter_from("5-8", plain=True, is_readable=True))[0]
+    words = CL.words_of(line)
+    odd = CL.nonword("slots/unread-edge/nonword")
+    head, final = SL.parse_slot("1.head"), SL.parse_slot("1.endword")
+    _, h, _ = SL.resolve(LEX, " ".join(words), head)
+    check("the control: a readable first word is the head",
+          h.split()[0].lower() == words[0], (line, h))
+    _, h, _ = SL.resolve(LEX, " ".join([odd] + words[1:]), head)
+    check("a line opening on an unread word has no head, not its second "
+          "word", h == "", (odd, h))
+    _, e, _ = SL.resolve(LEX, " ".join(words), final)
+    check("the control: a readable last word is the end word",
+          e.split()[-1].lower() == words[-1], (line, e))
+    _, e, _ = SL.resolve(LEX, " ".join(words[:-1] + [odd]), final)
+    check("a line ending on an unread word has no end word, not the word "
+          "before it", e == "", (odd, e))
+
+
 def main():
     for fn in (test_default_is_line_anchors, test_spelling_round_trips,
                test_anchor_with_no_referent, test_refusals,
@@ -788,7 +815,8 @@ def main():
                test_grade_reads_the_slot, test_untouched_path,
                test_provenance_guard, test_which_word_a_placement_binds,
                test_the_writer_facing_spelling,
-               test_the_span_kind_is_disclosed, test_import_boundary):
+               test_the_span_kind_is_disclosed, test_import_boundary,
+               test_an_unread_edge_word_is_no_anchor):
         fn()
     print(f"\n{'ALL PASS' if not FAILURES else 'FAILURES: ' + str(FAILURES)}")
     return 1 if FAILURES else 0

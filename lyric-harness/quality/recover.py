@@ -400,6 +400,29 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     # IDENTICAL — and the same web with the REPEAT edges split off charges
     # **0**. Over 18 pasted-song drafts a lane measured 984 REPEAT edges of
     # 8,673 on 17 of 18 drafts and 972 violations charged.
+    # EQUAL SPELLING NEEDS NO READING (fix pass, 2026-12-07; R2's r05).
+    # Two lines that end on the same written word repeat it whether or not
+    # the dictionary reads it (a dialect spelling, a made-up word): such a
+    # word has no anchor, so it made no site and no edge, and the repeat was
+    # never reported. It is added here as a REPEAT edge, with no score, for
+    # the line-end pairs no edge above already joins.
+    from lyric_harness import line_tokens as _line_tokens
+    _joined = {(str(e["a"]), str(e["b"])) for e in edges}
+    _read_ends = {s_[0] for s_ in sites if s_[1] == "end"}
+    _spelled = {}
+    for i, line in enumerate(lines):
+        toks = _line_tokens(line)
+        if toks:
+            _spelled[i + 1] = toks[-1].lower()
+    for la in sorted(_spelled):
+        for lb in sorted(_spelled):
+            if (lb <= la or _spelled[la] != _spelled[lb]
+                    or (str(la), str(lb)) in _joined
+                    or (la in _read_ends and lb in _read_ends)):
+                continue
+            edges.append({"a": str(la), "b": str(lb),
+                          "words": (_spelled[la], _spelled[lb]),
+                          "score": None, "relations": ["REPEAT"]})
     repeats = [e for e in edges if "REPEAT" in e["relations"]]
     rhymes = [e for e in edges if "REPEAT" not in e["relations"]]
     placed_repeats = [e for e in repeats

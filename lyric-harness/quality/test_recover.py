@@ -487,6 +487,30 @@ def test_the_placement_set_is_the_CALLERS_and_it_is_reachable():
           "declarable, never volunteered")
 
 
+def test_equal_spelling_needs_no_reading():
+    """Fix pass, 2026-12-07 (R2's r05): two lines that end on the same
+    written word repeat it whether or not the dictionary reads it. Drawn:
+    two lines of four to six plain words from two files, each with its last
+    word replaced in turn by one drawn readable word and by one drawn
+    non-word (`corpus_lines.nonword`), the same word on both lines."""
+    print("\n10. equal spelling needs no reading")
+    a, b = CL.lines(2, "recover/equal-ends",
+                    CL.filter_from("4-6", plain=True, is_readable=True))
+
+    def ending_on(line, word):
+        return " ".join(CL.words_of(line)[:-1] + [word])
+
+    for label, word in (
+            ("a drawn readable word",
+             CL.draw_words(1, "recover/equal-ends/word")[0]["word"]),
+            ("a drawn non-word", CL.nonword("recover/equal-ends/nonword"))):
+        out = RC.recover([ending_on(a, word), ending_on(b, word)])
+        rep = out.get("repeated_end_words") or []
+        check(f"two lines ending on {label} are reported as a repeated end "
+              f"word", any({str(e["a"]), str(e["b"])} == {"1", "2"}
+                           for e in rep), (word, rep))
+
+
 def main():
     print(f"the song drawn at seed {CL.seed()}:")
     for line in MARKED:
@@ -497,7 +521,8 @@ def main():
                test_the_cover_declares_its_dependence,
                test_the_bound_is_declared,
                test_the_doctrine_14_claim_is_GRADED_not_grepped,
-               test_the_placement_set_is_the_CALLERS_and_it_is_reachable):
+               test_the_placement_set_is_the_CALLERS_and_it_is_reachable,
+               test_equal_spelling_needs_no_reading):
         fn()
     print(f"\n{'ALL PASS' if not FAILURES else 'FAILURES: ' + str(FAILURES)}")
     return 1 if FAILURES else 0
