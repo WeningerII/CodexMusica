@@ -66,6 +66,7 @@ Run: python3 quality/figure_exhibits.py        # per-schema verdict table
 """
 
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,6 +94,33 @@ _SOUTHEY = "song/eng_pah_robert_southey.txt"
 _POE = "song/eng_american_edgar_allan_poe.txt"
 _KALEVALA = "fin_kalevala.txt"
 _HOFUDLAUSN = "song/non_egils_saga_hofudlausn.txt"
+_HOBBY = "song/eng_american_a_m_hobby.txt"
+_SONATORREK = "song/non_egils_saga_sonatorrek_arinbjarnarkvida.txt"
+_LAUSAVISUR = "song/non_egils_saga_lausavisur.txt"
+_MYNYDDOG = "song/cym_song_mynyddog.txt"
+
+#: A word as a constructed contrast counts them: a run of letters, with an
+#: inner apostrophe or hyphen kept inside it.
+_TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
+
+
+def _word(path, row, digest, place):
+    """-> word `place` (0-based) of the cited row. The row is read by
+    `cite`, so the word moves with its row or fails by name."""
+    return _TOKEN.findall(cite(path, row, digest))[place]
+
+
+def _swap(line, *swaps):
+    """-> `line` with word `place` replaced by `word`, for each (place,
+    word); everything between the words is the line's own. A CONSTRUCTED
+    CONTRAST IS BUILT, NOT TYPED: the witness is a cited row, each
+    replacement word is a word of another cited row, and the one typed
+    thing is which place gets which."""
+    spans = [m.span() for m in _TOKEN.finditer(line)]
+    for place, word in sorted(swaps, reverse=True):
+        a, b = spans[place]
+        line = line[:a] + word + line[b:]
+    return line
 _CYWYDD_CITE = ("Llywelyn Goch ap Meurig Hen, 'Marwnad Lleucu Llwyd' "
                 "(14th c.), 1862 Llanidloes printing of Evans's Specimens")
 _WELSH_BASIS = ("classified by this session against the cited index's own "
@@ -104,8 +132,13 @@ _WELSH_BASIS = ("classified by this session against the cited index's own "
 #: lines of that repo file — or ("constructed", how). Since 2026-12-07 a
 #: line with a file cite is not typed here: it is READ from that row by
 #: `corpus_lines.cite(path, row, digest)`, so a corpus edit that moves or
-#: changes the row fails by name. `tradition` is the
-#: registry Tradition row whose language grades it.
+#: changes the row fails by name. A `constructed` line is not typed either:
+#: it is BUILT by `_swap` from the witness's cited row and one word of
+#: another cited row per replaced place, so the only typed thing in it is
+#: which place takes which word. Two exhibits still hold typed text and say
+#: so where they stand: the one quoted Welsh line (it waits on the owner's
+#: word), and the 平仄 quatrain, which lives in `sourced_tables.py`.
+#: `tradition` is the registry Tradition row whose language grades it.
 FIGURE_EXHIBITS = {
     "alliteration": {
         "lang": "eng", "tradition": "English alliteration",
@@ -113,9 +146,14 @@ FIGURE_EXHIBITS = {
                     ("corpus/song/eng_oxford_william_shakespeare.txt", (186,)),
                     "Shakespeare, The Tempest I.ii (Ariel's song), Oxford Book "
                     "of English Verse printing: f- on four words"),
-        "contrast": (["Deep in the sea my parent rests"],
-                     ("constructed", "same sense, no two words sharing an "
-                      "onset"), ""),
+        # A REAL line with no alliteration: the next row of the same song.
+        # The rule it was chosen by is this file's, not the grader's: every
+        # word of the row is in the pronouncing dictionary and no two words
+        # begin with one sound, under any listed reading.
+        "contrast": ([cite(_SHAKESPEARE, 187, "ee14d35937")],
+                     ("corpus/song/eng_oxford_william_shakespeare.txt", (187,)),
+                     "Shakespeare, the next row of the same song: no two "
+                     "words begin with one sound"),
     },
     "epanalepsis": {
         "lang": "eng", "tradition": "English epanalepsis",
@@ -123,15 +161,17 @@ FIGURE_EXHIBITS = {
                     ("corpus/song/eng_american_herman_melville.txt", (115,)),
                     "Melville, 'Stonewall Jackson': the line opens and closes "
                     "on one word"),
-        "contrast": (["Dead is the Man whose Cause is lost,"],
+        "contrast": ([_swap(cite(_MELVILLE, 115, "d8f0e03884"),
+                            (7, _word(_MELVILLE, 341, "ed1ac2772d", 4)))],
                      ("constructed", "the witness with its last word "
-                      "replaced"), ""),
+                      "replaced by word 4 of row 341 of the same file"), ""),
     },
     "exact reduplication": {
         "lang": "eng", "tradition": "English exact reduplication",
         "witness": ([cite(_CARROLL, 2478, "a6cecfc263")],
                     ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
-                    "Carroll, 'Melancholetta': so-so, both halves identical"),
+                    "Carroll, 'Melancholetta': the row's last word is a "
+                    "compound whose two halves are identical"),
         # A REAL reduplication that is not EXACT: the onsets differ. The two
         # reduplication exhibits are each other's contrast on purpose — the
         # pair isolates the one channel (onset) that separates the schemas.
@@ -143,7 +183,8 @@ FIGURE_EXHIBITS = {
         "lang": "eng", "tradition": "English rhyming reduplication",
         "witness": ([cite(_SOUTHEY, 299, "5552cec438")],
                     ("corpus/song/eng_pah_robert_southey.txt", (299,)),
-                    "Southey, 'The Cataract of Lodore': helter / skelter"),
+                    "Southey, 'The Cataract of Lodore': the row is one "
+                    "compound, its halves rhyming on differing onsets"),
         "contrast": ([cite(_CARROLL, 2478, "a6cecfc263")],
                      ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
                      "Carroll: exact, so the onsets AGREE and it is not "
@@ -154,24 +195,26 @@ FIGURE_EXHIBITS = {
         "witness": ([cite(_SHAKESPEARE, 195, "9152d21729")],
                     ("corpus/song/eng_oxford_william_shakespeare.txt", (195,)),
                     "Shakespeare, The Tempest I.ii (Ariel's song): the I-before-"
-                    "O order R13 names (ding-dang-dong)"),
+                    "O order R13 names"),
         "contrast": ([cite(_CARROLL, 2478, "a6cecfc263")],
                      ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
                      "Carroll: a reduplication with NO vowel change (OW ~ "
                      "OW), so no I>A>O step. The forbidden REVERSED order "
-                     "cannot be the contrast on this route: `Dong-ding` and "
-                     "`Tock-tick` are unreadable whole tokens to the eng "
-                     "reader, so they grade None, not False"),
+                     "cannot be the contrast on this route: a compound in "
+                     "the reversed order is one unreadable token to the eng "
+                     "reader, so it grades None, not False"),
     },
     "leonine rhyme": {
         "lang": "eng", "tradition": "English leonine rhyme",
         "witness": ([cite(_POE, 16, "0ab06b3d35")],
                     ("corpus/song/eng_american_edgar_allan_poe.txt", (16,)),
-                    "Poe, 'The Raven' l.1: dreary at the caesura, weary at "
-                    "the line end"),
-        "contrast": (["Once upon a midnight dreary, while I pondered, weak and tired,"],
+                    "Poe, 'The Raven' l.1: word 4 (counted from 0) at the "
+                    "caesura rhymes with word 10 at the line end"),
+        "contrast": ([_swap(cite(_POE, 16, "0ab06b3d35"),
+                            (10, _word(_HOBBY, 26, "7c1b825646", 7)))],
                      ("constructed", "the witness with the line-end word "
-                      "replaced"), ""),
+                      "replaced by word 7 of a row of another poet's file"),
+                     ""),
     },
     "Kalevala alliteration (strong)": {
         "lang": "fin", "tradition": "Finnish Kalevala vahva alkusointu",
@@ -203,33 +246,50 @@ FIGURE_EXHIBITS = {
                     "half-lines joined into the long line they form — the "
                     "join is this exhibit's, disclosed; V- stuðlar + "
                     "höfuðstafr"),
-        "contrast": (["Heim fórk of sæ, en ek Þundar ber"],
+        "contrast": ([_swap(" ".join((cite(_HOFUDLAUSN, 38, "24233a0f62"),
+                               cite(_HOFUDLAUSN, 39, "48fc657ccb"))),
+                            (0, _word(_SONATORREK, 363, "1977a2b8dc", 0).capitalize()),
+                            (3, _word(_HOFUDLAUSN, 165, "00589d15a7", 2)),
+                            (6, _word(_LAUSAVISUR, 232, "18a259c303", 2)))],
                      ("constructed", "the witness with the three v- staves "
-                      "replaced (h-, s-, þ-): no two STAVES agree"), ""),
+                      "replaced, each by a word of another staged saga verse "
+                      "(h-, s-, þ-): no two STAVES agree"), ""),
     },
     "cynghanedd groes": {
         "lang": "cym", "tradition": "Welsh cynghanedd groes / cyfatebiaeth gytsain",
         "witness": ([cite(_CYWYDD_ROWS, 43, "3ee84208dd")],
                     (_CYWYDD, (43,)),
-                    _CYWYDD_CITE + " l.2: A llyma fyd | llwm i fardd, "
+                    _CYWYDD_CITE + " l.2: the line divides after word 2 "
+                    "(counted from 0); "
                     "ll-m-f answered by ll-m-f before the accented vowels; "
                     + _WELSH_BASIS),
-        "contrast": (["A llyma fyd trwm i fardd!"],
-                     ("constructed", "llwm -> trwm: the answering ll broken"),
+        "contrast": ([_swap(cite(_CYWYDD_ROWS, 43, "3ee84208dd"),
+                            (3, _word(_MYNYDDOG, 2948, "b3b72f40e2", 4)))],
+                     ("constructed", "word 3 replaced by a word of a staged "
+                      "Welsh song: the answering ll broken"),
                      ""),
     },
     "cynghanedd sain": {
         "lang": "cym", "tradition": "Welsh cynghanedd sain",
         "witness": ([cite(_CYWYDD_ROWS, 59, "b28f8a73a8")],
                     (_CYWYDD, (59,)),
-                    _CYWYDD_CITE + ": Goch ~ gloch odl, gloch ~ glod "
+                    _CYWYDD_CITE + ": words 1 and 2 (counted from 0) "
+                    "odl, words 2 and 4 "
                     "gl- cytseinedd (C8); " + _WELSH_BASIS),
-        "contrast": (["Llewelyn Goch, gloch dy fri;"],
-                     ("constructed", "glod -> fri: the odl kept, the "
+        "contrast": ([_swap(cite(_CYWYDD_ROWS, 59, "b28f8a73a8"),
+                            (4, _word(_MYNYDDOG, 747, "10ed4c906c", 8)))],
+                     ("constructed", "word 4 replaced by a word of a staged "
+                      "Welsh song: the odl kept, the "
                       "alliterating third member removed"), ""),
     },
     "cynghanedd sain drosgl": {
         "lang": "cym", "tradition": "Welsh cynghanedd sain drosgl",
+        # -- STILL TYPED, and it waits on the owner's word. This ONE line of
+        # Guto'r Glyn is not in the collection (the edition's text is
+        # editorial copyright, so it was quoted, never staged), and the note
+        # below quotes its words and one manuscript variant. Nothing sung
+        # may be typed here; the line stays only until the owner says
+        # whether it is staged, replaced or dropped. Nothing new may read it.
         "witness": (["Y marchog dyledog daid"],
                     ("quoted", "Guto'r Glyn, 'Moliant i Syr Rhisiart Gethin' "
                      "l.11, ed. Barry J. Lewis, Gwaith Guto'r Glyn (CAWCS, "
@@ -247,22 +307,23 @@ FIGURE_EXHIBITS = {
         "contrast": ([cite(_CYWYDD_ROWS, 59, "b28f8a73a8")],
                      (_CYWYDD, (59,)),
                      _CYWYDD_CITE + ": plain sain (this file's own sain "
-                     "witness) — the middle word `gloch` is a monosyllable, "
+                     "witness) — the middle word (word 2) is a monosyllable, "
                      "so word start and stress coincide and nothing is "
                      "relocated. The route finds drosgl on 9 of the "
                      "cywydd's 108 lines (CYWYDD_COUNTS); none is claimed, "
                      "because the grader found them, and the 9 is inflated "
                      "by the phonology, not the rule: at least 5 (ll.15, 32, "
                      "56, 64, 68) are cym syllabifying consonantal w as a "
-                     "vowel (hoewdra, loew-dlos, wiwdda, farwnad read as "
+                     "vowel (four words there are read as "
                      "three syllables stressed on the glide) and l.20 is two "
-                     "absent onsets agreeing (amddifad ~ ydd)"),
+                     "absent onsets agreeing"),
     },
     "cynghanedd sain gadwynog": {
         "lang": "cym", "tradition": "Welsh cynghanedd sain gadwynog",
         "witness": ([cite(_CYWYDD_ROWS, 57, "66dafa07da")],
                     (_CYWYDD, (57,)),
-                    _CYWYDD_CITE + ": fedd ~ annedd odl (1st,3rd), hoew ~ haul "
+                    _CYWYDD_CITE + ": words 2 and 4 (counted from 0) odl "
+                    "(1st,3rd members), words 3 and 5 "
                     "h- (2nd,4th) — the interleaved chain of C9; "
                     + _WELSH_BASIS),
         # A REAL sain line that is not chained: the plain-sain witness above.
@@ -274,10 +335,13 @@ FIGURE_EXHIBITS = {
         "lang": "cym", "tradition": "Welsh cynghanedd lusg",
         "witness": ([cite(_CYWYDD_ROWS, 142, "fd9768d398")],
                     (_CYWYDD, (142,)),
-                    _CYWYDD_CITE + ": wen ~ Benn-(al), the accented penult "
+                    _CYWYDD_CITE + ": word 3 (counted from 0) rhymes with "
+                    "the accented penult "
                     "of the final word (C13); " + _WELSH_BASIS),
-        "contrast": (["Gwae fi, ferch deg o Bennal,"],
-                     ("constructed", "wen -> deg: the rhyme on the penult "
+        "contrast": ([_swap(cite(_CYWYDD_ROWS, 142, "fd9768d398"),
+                            (3, _word(_CYWYDD_ROWS, 83, "e11b8bcd91", 4)))],
+                     ("constructed", "word 3 replaced by word 4 of row 83 "
+                      "of the same file: the rhyme on the penult "
                       "removed"), ""),
     },
     # THE ONE EXHIBIT THAT DECLARES A TABLE (2026-09-25, review of #396).
@@ -326,7 +390,7 @@ NO_EXHIBIT = {
     "cynghanedd sain lafarog":
         "no witness this session can classify with confidence: C10's zero-"
         "onset pivot versus a vowel-initial word whose consonants are still "
-        "answered (cywydd l.43 `uthrydd athrist`, th-r | th-r) is exactly "
+        "answered (cywydd l.43, its last two words, th-r | th-r) is exactly "
         "the distinction a handbook example would settle, and none is staged",
 }
 
