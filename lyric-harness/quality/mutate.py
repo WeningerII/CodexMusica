@@ -331,7 +331,7 @@ T_STRUCT = _q("test_mut_oracle.py", "test_english_text.py", "test_grid.py")
 T_VALUE = _q("test_mut_oracle.py", "test_band.py", "test_relations.py")
 T_INGEST = _q("test_mut_oracle.py", "test_english_text.py",
               "test_mut_band.py")
-T_PROJ = _q("test_mut_band.py", "test_meter.py")
+T_PROJ = _q("test_mut_band.py", "test_phonology.py", "test_meter.py")
 
 # THE QUALITY LAYER'S OWN SUBSETS, ADDED 2026-08-13. Rule 1 above still holds
 # and it bites harder here: these are chosen from what the MODULE is about,

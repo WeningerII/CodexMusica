@@ -418,9 +418,10 @@ REGISTRY = {
          "row in data/sources.tsv; nothing derives it, and nothing fails when "
          "a row conflates the two."),
     41: (ASSERTED, None, None,
-         "nothing pins this now: the Finnish, Somali, Middle Chinese and Welsh phonology test, which did, "
-         "was DELETED 2026-12-07 by the owner's ruling that the "
-         "non-English tests go. What it pinned: "
+         "nothing pins this now: the Finnish, Somali, Middle Chinese and "
+         "Welsh sections of the phonology test, which did, were DELETED "
+         "2026-12-07 by the owner's ruling that the non-English tests go; "
+         "only its registry sections stand. What they pinned: "
          "a control that passes for the wrong reason is caught by a second, "
          "same-positions-no-signal arm"),
     42: (NA, None, None,
@@ -596,9 +597,10 @@ REGISTRY = {
          "a vague life is bounded at the END of its window and the row says in "
          "its own pd_route that it was"),
     82: (ASSERTED, None, None,
-         "nothing pins this now: the Finnish, Somali, Middle Chinese and Welsh phonology test, which did, "
-         "was DELETED 2026-12-07 by the owner's ruling that the "
-         "non-English tests go. What it pinned: "
+         "nothing pins this now: the Finnish, Somali, Middle Chinese and "
+         "Welsh sections of the phonology test, which did, were DELETED "
+         "2026-12-07 by the owner's ruling that the non-English tests go; "
+         "only its registry sections stand. What they pinned: "
          "the span is a property of the diweddeb, so `extent` has no default "
          "and an absent argument raises"),
     83: (MECHANICAL, "python3 quality/test_taxonomy.py", CITED,
