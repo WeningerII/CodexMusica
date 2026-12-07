@@ -19,7 +19,7 @@
 //   node scripts/check_library_page.js --built=DIR     # check an existing build
 //   node scripts/check_library_page.js --only=reader,compare --headed
 //   node scripts/check_library_page.js --shots=DIR     # screenshot each section
-/* global innerWidth, document, location, history, getComputedStyle, libraryChunk, indexedDB, window, MutationObserver */ // inside page.evaluate
+/* global innerWidth, document, location, history, getComputedStyle, libraryChunk, indexedDB, window, MutationObserver, requestAnimationFrame */ // inside page.evaluate
 'use strict';
 
 const fs = require('fs');
@@ -2407,7 +2407,9 @@ SECTIONS.credit = async function ({ page, base, tag }) {
   // tap. A scroll's event fires with the next frame, so two frames is when
   // it has ended, however slow the machine.
   await page.$eval(menu, (b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  );
   await page.waitForTimeout(150);
   await page.click(menu);
   await page.click('#surface-library .lib-menu [data-lib-act="credit"]');
