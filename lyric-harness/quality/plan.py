@@ -5029,7 +5029,7 @@ def group_types_to_relations(group_types, relations=None):
 
 def _plan_drawn_shape(seed, **kw):
     """-> the plan for `seed` in the first catalog shape, in the seed's own
-    order (`catalog_draw.order`), that plans this request at this seed.
+    order (`catalog_order.order`), that plans this request at this seed.
 
     The order is fixed by the seed alone, so the same seed and request give
     the same shape every time, at planning and again at grading. A shape
@@ -5041,10 +5041,10 @@ def _plan_drawn_shape(seed, **kw):
     the one most shapes gave. When any shape refused only what this seed
     drew (`SeedRefused`), another seed may plan the request, and the
     refusal says so by being a `SeedRefused` itself."""
-    from quality import catalog_draw
+    from quality import catalog_order
     refused = []
     seed_only = False
-    for contract in catalog_draw.order(seed):
+    for contract in catalog_order.order(seed):
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
@@ -5093,22 +5093,48 @@ def make_plan(seed, form=None, lines=None, relation=None,
                           "lyric_plan or lyric_grade")
     if relation:
         # NO WHOLE-SONG RHYME KIND (owner's ruling, 2026-12-07, "Remove the
-        # setting"): a plan takes no one rhyme kind for every group. A
-        # shape's own rhyme groups keep the shape's kinds, and every other
-        # group's kind is drawn by the seed. Lyrics someone pasted are
-        # graded under a declared relation; a plan is not.
+        # setting"): a plan takes no one rhyme kind for every group. The
+        # seed draws each group's kind: a kind that rhymes at both line ends
+        # for a group the shape sets at line ends, any eligible kind for
+        # every other group. Lyrics someone pasted are graded under a
+        # declared relation; a plan is not. The message names no field: the
+        # tools no longer take one for this (`test_flag_free_messages`).
         raise PlanRefused(
             f"a song plan takes no single rhyme kind for the whole song "
-            f"(`relation`, here {relation!r}): the seed draws each rhyme's "
-            f"kind. A rhyme the shape sets at line ends draws a kind that "
-            f"rhymes at both line ends; any other rhyme draws from every "
-            f"eligible kind. Leave `relation` out of lyric_sweep, lyric_plan, "
-            f"lyric_screen, lyric_grade and a seeded lyric_revise.")
+            f"(here {relation!r}): the seed draws each rhyme's kind. A rhyme "
+            f"the shape sets at line ends draws a kind that rhymes at both "
+            f"line ends; any other rhyme draws from every eligible kind. "
+            f"Plan without a whole-song rhyme kind.")
     if form is None and song_form is None:
         # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,
         # 2026-12-07, "Yes if one is not named pick with a seed"). ~~`form =
         # form or DEFAULT_FORM`, the built-in `open`~~ gave every such plan
         # one built-in shape.
+        # A REQUEST THAT CONTRADICTS ITSELF ON LENGTH is refused before any
+        # shape is tried, naming the declarations, as a named shape refuses
+        # it (`_make_plan_candidate`): no shape can change the line count a
+        # request rules out, and a list of every shape's own reason would
+        # hide which declaration to change.
+        _ws = ([w for w in wants.split(";") if w.strip()]
+               if isinstance(wants, str) else list(wants or ()))
+        _len_wants = [x for x in (parse_sweep_want(w) if isinstance(w, str)
+                                  else parse_sweep_want("".join(w))
+                                  for w in _ws) if x[0] == "lines"]
+        t_lo, t_hi = ENVELOPE["total_lines"]
+        _totals = set(range(t_lo, t_hi + 1))
+        for _n, _op, _v in _len_wants:
+            _v = int(_v)
+            _totals = {k for k in _totals if (k <= _v if _op == "<=" else
+                                              k >= _v if _op == ">=" else
+                                              k == _v)}
+        if _len_wants and (not _totals or (lines is not None
+                                           and lines not in _totals)):
+            _read = ([f"lines={lines}"] if lines is not None else []) + [
+                f"want {n}{op}{v}" for n, op, v in _len_wants]
+            raise PlanRefused(
+                "the declared line constraints have no feasible total: "
+                + "; ".join(_read)
+                + " leave(s) no line count any catalog shape can be planned at")
         return _plan_drawn_shape(
             seed, lines=lines, relation=relation, functions=functions,
             title=title, narrative=narrative, wants=wants, melody=melody,
@@ -5389,24 +5415,12 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             f"VOLUNTEERS, not what the graders accept — declare a "
             f"blueprint and mandate by hand for a shape outside it.")
 
-    # THE DECLARED RELATION, validated HERE rather than at grade time. It is
-    # resolved through the same `rhyme_types.resolve_relation` every mandate
-    # uses, so a typo refuses while the writer is still holding the sentence
-    # they got wrong, and the stored form is the namespaced one that
-    # re-resolves to the same judge (`MISSING.md` M-49).
-    if relation:
-        from quality import schemes as _SC
-        try:
-            relation = _SC.mandate("AA", n_lines=2,
-                                   default_relation=relation).default_relation
-        except _SC.NoMandate as e:
-            raise PlanRefused(f"the `relation` given to lyric_plan, lyric_sweep or lyric_grade, "
-                              f"{relation!r}, is not declarable: {e}")
-        # A TYPE THE GRADER COULD NEVER PASS refuses the request here, saying
-        # why (owner-approved plan, item 4): the reason is read off the type's
-        # formal fields by `type_eligibility`, the same predicate the draw
-        # uses, so a requested type and a drawn one answer one question.
-        refuse_ineligible(relation)
+    # ~~THE DECLARED RELATION, validated HERE rather than at grade time~~
+    # (resolved through `rhyme_types.resolve_relation`, `MISSING.md` M-49,
+    # and refused when no grader could pass it). REMOVED 2026-12-07 with the
+    # setting (owner's ruling, "Remove the setting"): `make_plan` refuses a
+    # whole-song rhyme kind before any candidate is built, and every path
+    # here starts there, so none arrives.
     # EACH PER-GROUP CHOICE, validated the same way, and stored in the
     # spelling that re-resolves to the same judge.
     _checked = {}

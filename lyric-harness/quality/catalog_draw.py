@@ -7,11 +7,8 @@ built-in song shape ("open", "verse-chorus"): one that needs a shape with
 some property draws it here by seed (`draw`, `one`), so no shape is the
 one the program is proven on, as `quality/corpus_lines.py` is for lines.
 
-THE TABLE. Every catalog setting the connector itself can choose from
-(`automaticFormCandidates` in `mcp/lyric_form.js`), read once per process
-by one `node` launch and sorted, so the draw does not depend on the order
-the connector happens to list them in. Each contract is the `song_form`
-`quality.plan.make_plan` takes.
+THE TABLE and the planner's own `order` live in `quality.catalog_order`
+(re-exported here), so the planner imports no test helper.
 
 THE DRAW. A form is drawn first and then one of its settings, so a form
 with many settings has no more weight than a form with one, as in the
@@ -21,59 +18,13 @@ and never the outcome under test. The seed is `corpus_lines.seed()`
 (`LYRIC_DRAW_SEED`, else the default) mixed with the test's own tag.
 """
 import json
-import os
 import random
-import subprocess
 
 from quality import corpus_lines as CL
+from quality.catalog_order import forms, order, table
 
 __all__ = ["table", "forms", "order", "draw", "one", "roles",
            "has_role", "role_count", "shape_of", "plan_every_group"]
-
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(os.path.dirname(_HERE))
-_FORM_MODULE = os.path.join(_ROOT, "mcp", "lyric_form.js")
-_TABLE = None
-
-_DUMP = (
-    "const m = await import(process.argv[1]);"
-    "const all = await m.automaticFormCandidates({ lines: null });"
-    "process.stdout.write(JSON.stringify(all));"
-)
-
-
-def table():
-    """-> every catalog setting, sorted by (form id, variant, contract)."""
-    global _TABLE
-    if _TABLE is None:
-        run = subprocess.run(
-            ["node", "--input-type=module", "-e", _DUMP,
-             "file://" + _FORM_MODULE],
-            capture_output=True, text=True, timeout=300, check=True)
-        rows = json.loads(run.stdout)
-        _TABLE = sorted(rows, key=lambda c: (
-            c["id"], c.get("variant", 0), json.dumps(c, sort_keys=True)))
-    return _TABLE
-
-
-def forms():
-    """-> {form id: [its settings]}, in table order."""
-    out = {}
-    for contract in table():
-        out.setdefault(contract["id"], []).append(contract)
-    return out
-
-
-def order(seed):
-    """-> one setting of every catalog form, in the order a plan with no
-    shape named tries them: forms shuffled by the plan's own `seed`, then one
-    of each form's settings by the same draw. The planner plans the first
-    and moves on only when that shape refuses the request at this seed."""
-    rng = random.Random(f"catalog-shape:{seed}")
-    by_form = forms()
-    ids = sorted(by_form)
-    rng.shuffle(ids)
-    return [rng.choice(by_form[form_id]) for form_id in ids]
 
 
 def roles(contract):
