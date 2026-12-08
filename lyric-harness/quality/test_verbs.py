@@ -5707,12 +5707,34 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
     # all 22 section functions, so seed 176 re-deals; 10067 is the first
     # verse-chorus seed at 12 lines these unchanged lines grade clean on
     # (ends tied 1,2,3;6,7, with 6->8 and 7->9 returned).
-    common = ["--seed=10067", "--form=verse-chorus", "--lines=12", "--relation=RHYME", "--attempts=0",
-              "--backtrack=0", "--max-rounds=1"]
+    # REPINNED 2026-12-07 (owner's ruling, "Remove the setting"): a plan
+    # takes no rhyme kind for the whole song, so ~~`--relation=RHYME`~~ is
+    # gone and each of the plan's groups is set to perfect rhyme through the
+    # per-group choice the website offers (`--group-types`), as section 60
+    # does. Under it the planner lays the groups out afresh, and these
+    # unchanged lines fit seed 10067's plan no longer (it returns line 1 as
+    # 8): ~~10067~~ -> SEED53. Walked from seed 1 under the same declaration
+    # (verse-chorus, 12 lines, every group perfect rhyme), SEED53 is the
+    # first plan that, like 10067's, returns 6 as 8 and 7 as 9 and makes
+    # line 6 (where "wakes the rain" stands) the hook, and it grades these
+    # lines with no flag and no refused pair: it ties only 6,7 (rain/vein).
+    # Of the 53 seeds to 21000 that grade them clean, the three before it
+    # (189, 871, 1690) have their hook on line 7 or return only line 6
+    # (measured 2026-12-08).
+    SEED53 = 3836
+    from quality import plan as _P53
+    from quality import relations as _RL53
+    _perfect53 = list(_RL53.REGISTRY).index("perfect rhyme")
+    _p53 = _P53.make_plan(SEED53, form="verse-chorus", lines=12)
+    REL53 = "--group-types=" + json.dumps(
+        [{"group": g + 1, "type": _perfect53}
+         for g in range(len(_p53.get("relations") or {}))])
+    common = [f"--seed={SEED53}", "--form=verse-chorus", "--lines=12", REL53,
+              "--attempts=0", "--backtrack=0", "--max-rounds=1"]
     rc, out, _ = run("finish", draft, "--title=zebra confetti", *common)
     result = _machine_result(out)
-    st = re.search(r"\[FINISHED — seed 10067 — exit (\d) — (\w+) after (\d+) "
-                   r"round\(s\) — ([^\]]+)\]", out)
+    st = re.search(r"\[FINISHED — seed " + str(SEED53) + r" — exit (\d) — "
+                   r"(\w+) after (\d+) round\(s\) — ([^\]]+)\]", out)
     check("the current seed plan is filled and every requested obligation is judged",
           result.get("status") == "finished" and result.get("final_draft") == lines
           and result.get("coverage", {}).get("certified") is True)

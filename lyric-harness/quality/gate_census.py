@@ -68,9 +68,12 @@ UNDECIDABLE makes the tree look worse and this module look more necessary:
   A TERNARY             ADDED 2026-09-05 (`MISSING.md` M-239). The
                         length-curve adoption made `CLICHE_PAIR`'s severity
                         depend on which rows carry a rate at this length, so
-                        `floor.py` now writes `csev = sev("flag") if
-                        cliche_rows else "note"` (`or stanza_exact` until
-                        2026-12-07) -- an
+                        `floor.py` wrote `csev = sev("flag") if
+                        cliche_rows else "note"` (until 2026-12-07, when a
+                        person's own list became a flag at every length and
+                        the line became `csev = "flag"`; no severity in the
+                        tree is a ternary since, and the suite plants the
+                        shape) -- an
                         `IfExp`, which this resolver did not read, so the
                         census filed a DECIDED code as undecidable and the
                         gated count fell 24 -> 23. That is the census failing

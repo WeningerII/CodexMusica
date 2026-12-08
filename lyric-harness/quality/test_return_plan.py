@@ -91,6 +91,13 @@ SEED_CAP = 1000
 #: drawn from them moved; seed 52's draft no longer has two groups heard as
 #: one around its copy. The walk's first is verse-chorus seed 234 now, about
 #: 110 seconds on one process.
+#: REPINNED 2026-12-08 (the owner's rulings of 7 Dec 2026: no whole-song rhyme
+#: kind, no four-line stanza size): the walk's first was ~~verse-chorus seed
+#: 234~~. Each group is now set to the adopted class one by one
+#: (`draw_plan`), under which a built-in shape lays its groups out afresh, so
+#: a copy inside a rhyme group is rarer (2 of the first 80 seed-and-shape
+#: draws offer one). The walk's first is open seed 4054, about 81 minutes on
+#: one process beside other work; the cap is left where it was.
 MERGE_SEED_CAP = 4200
 #: (seed, form) of the walk's first merge note that says more than the
 #: copy, and what the walk found there: the copied line, the note's groups
@@ -98,8 +105,10 @@ MERGE_SEED_CAP = 4200
 #: ~~(4171, "verse-chorus")~~ and ~~(44, ("I", "N"), (27, 28, 43, 44))~~.
 #: REPINNED 2026-11-28, as above: ~~(52, "open")~~ and
 #: ~~(65, ("K", "S"), (40, 41, 65, 67, 69))~~.
-MERGE_WITNESS = (234, "verse-chorus")
-MERGE_WITNESS_SHAPE = (96, ("J", "Z"), (25, 33, 35, 93, 96))
+#: REPINNED 2026-12-08, as above: ~~(234, "verse-chorus")~~ and
+#: ~~(96, ("J", "Z"), (25, 33, 35, 93, 96))~~.
+MERGE_WITNESS = (4054, "open")
+MERGE_WITNESS_SHAPE = (27, ("H", "J"), (20, 23, 25, 27))
 #: `--slow` walks the merge-note search instead of grading its witness
 SLOW = "--slow" in sys.argv
 
@@ -342,13 +351,17 @@ def draw_plan(seed, form):
     setting"); the seed draws each group's kind. `build_draft` writes line-end
     rhymes from the adopted relation's families, so each group is set to that
     relation through the per-group choice (`CD.plan_every_group`), and a seed
-    is passed over when that lays out another song than the seed's own, or
-    when the planner refuses the seed itself (`SeedRefused`: since the
+    is passed over when a group does not come out of that relation or the
+    planner refuses the declared kinds, or when the planner refuses the
+    seed itself (`SeedRefused`: since the
     four-line stanza size left the planner, a `verse-chorus` that draws four
     lines can find no section pattern; another seed plans)."""
+    # The built-in shapes place a group by its kind, so the layout premise
+    # is dropped here (`keep_shape=False`): the plan is the seed's plan with
+    # every group declared, as it was under the whole-song kind.
     try:
         return CD.plan_every_group(seed, "class:" + C.ADOPTED_RELATION,
-                                   form=form)
+                                   keep_shape=False, form=form)
     except P.SeedRefused:
         return None
 
@@ -1642,8 +1655,9 @@ def test_a_merge_note_that_says_more_stands():
         # first draw (TWO_GROUPS_ONE_WORD), about seven more minutes on one
         # process. The witness is still drawn by seed, not picked: the
         # default run grades the walk's own find, and `--slow` walks again.
-        # (2026-11-23: the walk's find was open seed 52; 2026-11-28: it is
-        # verse-chorus seed 234 now; `MERGE_WITNESS` says why each moved.)
+        # (2026-11-23: the walk's find was open seed 52; 2026-11-28:
+        # verse-chorus seed 234; 2026-12-08: open seed 4054;
+        # `MERGE_WITNESS` says why each moved.)
         case = next(_merge_notes_saying_more(k, [MERGE_WITNESS]), None)
         b, groups, locs = MERGE_WITNESS_SHAPE
         check(f"{MERGE_WITNESS[1]} seed {MERGE_WITNESS[0]}, the walk's first "

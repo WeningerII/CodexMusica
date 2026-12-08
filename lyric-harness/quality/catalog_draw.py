@@ -16,9 +16,15 @@ connector's own draw. `where` states the property a test needs of the
 shape (it has a chorus, a section returns, ...): it chooses the premise
 and never the outcome under test. The seed is `corpus_lines.seed()`
 (`LYRIC_DRAW_SEED`, else the default) mixed with the test's own tag.
+
+Run: python3 quality/catalog_draw.py TAG [N] [--seed S] [--role ROLE]
+prints, as JSON, the shapes a test with that tag draws, so a failure at a
+printed seed can be read back without running the test.
 """
+import argparse
 import json
 import random
+import sys
 
 from quality import corpus_lines as CL
 from quality.catalog_order import forms, order, table
@@ -83,9 +89,11 @@ def shape_of(plan):
             plan.get("returns") or "", groups)
 
 
-def plan_every_group(seed, kind, **request):
+def plan_every_group(seed, kind, keep_shape=True, **request):
     """-> the plan of `seed` with every rhyme group of kind `kind`, or None
-    when that plan lays out another song than the seed's own.
+    when that plan lays out another song than the seed's own (with
+    `keep_shape`), when a group of it is not of `kind`, or when the planner
+    refuses the declared kinds.
 
     WHY (2026-12-07). A plan takes no rhyme kind for the whole song (owner's
     ruling, "Remove the setting"): the seed draws each group's kind from
@@ -101,6 +109,14 @@ def plan_every_group(seed, kind, **request):
     kinds (the joint gate), so some seeds are passed over (3 of seeds 1-20
     when this was written).
 
+    `keep_shape=False` drops the layout premise, for a built-in song shape
+    (`form=`): there the declared kind decides where a group sits, so the
+    second plan almost never lays out the first one's song (3 and 2 of
+    seeds 1-40 for the two built-in shapes), while every group comes out of
+    `kind` at about half the seeds. The plan is then the seed's plan under
+    that declaration, as it was when a kind was declared for the whole
+    song (before 2026-12-07).
+
     The test of how kinds are drawn is not this: it is the harness's
     relation test (`test_production_harness`), which walks seeds until
     each of several kinds has been drawn."""
@@ -109,9 +125,39 @@ def plan_every_group(seed, kind, **request):
     labels = list(first.get("relations") or {})
     if not labels:
         return first
-    second = P.make_plan(
-        seed, relations={label: kind for label in labels}, **request)
-    if (shape_of(second) != shape_of(first)
-            or set((second.get("relations") or {}).values()) != {kind}):
+    try:
+        second = P.make_plan(
+            seed, relations={label: kind for label in labels}, **request)
+    except P.PlanRefused:
+        # Refused under the declared kinds (a label past the groups this
+        # draw makes, or no candidate passes the joint gate): passed over.
+        return None
+    if keep_shape and shape_of(second) != shape_of(first):
+        return None
+    if set((second.get("relations") or {}).values()) != {kind}:
         return None
     return second
+
+
+def main(argv=None):
+    """-> 0, having printed the draw that `TAG [N] [--seed S] [--role ROLE]`
+    asks for: the `N` shapes (default 1) a test tagged `TAG` draws at this
+    run's seed (`--seed` for another), only shapes with a section of `ROLE`
+    when given, each as its form id, setting and section roles."""
+    ap = argparse.ArgumentParser(prog="catalog_draw.py")
+    ap.add_argument("tag")
+    ap.add_argument("n", nargs="?", type=int, default=1)
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--role", default=None)
+    a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    s = CL.seed() if a.seed is None else a.seed
+    got = draw(a.n, a.tag, where=has_role(a.role) if a.role else None,
+               seed_value=s)
+    print(json.dumps({"seed": s, "tag": a.tag, "shapes": [
+        {"id": c.get("id"), "variant": c.get("variant"), "roles": roles(c)}
+        for c in got]}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

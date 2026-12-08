@@ -13,6 +13,7 @@ import { buildWorkflowServer } from './workflow_tools.js';
 import { legacySession, legacySweep } from './statement_fixture.mjs';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { formWords } from './form_words_fixture.mjs';
+import { execFileSync } from 'node:child_process';
 
 // CI runs this file as four processes, one per group named for it in
 // scripts/ci_node_test_groups.json; a plain `node --test` of the file still
@@ -136,6 +137,18 @@ console.log(
     ` ${JSON.stringify({ ALLITERATIVE, UNALLITERATIVE, LIFTS })}; passed over [${WORDS.passedOver.join('; ')}]`
 );
 const half = ([a, b], mark) => `${a.join(' ')} ${mark} ${b.join(' ')}`;
+// A registry relation's index, as a group's `group_types` entry names it.
+const typeIndex = (name) =>
+  Number(
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      [
+        '-c',
+        `from quality import relations as R; print(list(R.REGISTRY).index(${JSON.stringify(name)}))`,
+      ],
+      { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+    ).trim()
+  );
 // The word-role forms' words, read with the staged tagger and WordNet: two
 // nouns that share a noun sense, two that WordNet holds as antonyms, two
 // adjectives and three -ing verbs the tagger reads as such on one line, and
@@ -147,6 +160,32 @@ const [POLE, OPPOSITE] = LEXICAL.antonym;
 const ADJECTIVES = LEXICAL.adjectives.join(' ');
 const ING = LEXICAL.ing.join(' ');
 const PHRASES = LEXICAL.phrases.map((row) => row.join(' '));
+
+// THE PLAN'S GROUPS, EACH DECLARED PERFECT RHYME (2026-12-07). Drafts here
+// that end on plain rhymes were written for the coarse rhyme class the whole
+// song once declared (~~`relation: 'class:RHYME'`~~). A plan takes no rhyme
+// kind for the whole song now (owner's ruling, "Remove the setting"), and
+// each catalog rhyme group draws an end-rhyme kind (#902). So such a test
+// plans its seed once to learn its groups and again with each set to perfect
+// rhyme through the per-group choice the website offers (`group_types`), and
+// carries the same choice into every grade and revision.
+async function planPerfect(host, args) {
+  const read = async (request) => {
+    const op = await host.run('lyric_plan', request);
+    assert.ok(!op.tool_error, JSON.stringify(op.tool_result?.content));
+    return measured(await host.read(op.operation_id, 'full'));
+  };
+  const first = await read(args);
+  const perfect = typeIndex('perfect rhyme');
+  const group_types = Object.keys(first.plan.relations || {}).map((_, i) => ({
+    group: i + 1,
+    type: perfect,
+  }));
+  if (!group_types.length) return { ...first, group_types };
+  return { ...(await read({ ...args, group_types })), group_types };
+}
+// A plan's groups as their line numbers, whatever kind each takes.
+const endLines = (groups) => groups.replace(/\.endword/g, '');
 
 function measured(operation) {
   assert.ok(!operation.tool_error, JSON.stringify(operation.tool_result.content));
@@ -1004,25 +1043,28 @@ for (const [form, variant, good] of [
       );
       assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
       const [seed] = sweep.accepted_shown;
-      const planned = await host.run('lyric_plan', { seed });
-      const { plan } = measured(await host.read(planned.operation_id, 'full'));
+      // The group is declared perfect rhyme (`planPerfect` says why).
+      const { plan, group_types } = await planPerfect(host, { seed });
       const positions = good.map((_, i) => i + 1);
       assert.deepEqual(plan.request.song_form.rhymeGroups, [positions]);
-      assert.equal(plan.groups, positions.join(','));
-      assert.equal(plan.relations.A, 'class:RHYME');
+      assert.equal(endLines(plan.groups), positions.join(','));
+      assert.equal(plan.relations.A, 'schema:perfect rhyme');
       const screen = measured(
         await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
       );
       assert.equal(screen.exit_code, 0, screen.report);
       async function grade(draft) {
-        const op = await host.run('lyric_grade', { seed, draft });
+        const op = await host.run('lyric_grade', { seed, group_types, draft });
         return measured(await host.read(op.operation_id, 'full'));
       }
       function verify(receipt, outcome) {
         const catalog = receipt.coverage.catalog_form;
         assert.equal(catalog.verdict, outcome);
         const row = catalog.checks.find((c) => c.kind === 'rhyme');
-        assert.deepEqual([row.lines, row.basis, row.outcome], [positions, 'class:RHYME', outcome]);
+        assert.deepEqual(
+          [row.lines, row.basis, row.outcome],
+          [positions, 'schema:perfect rhyme', outcome]
+        );
       }
       verify(await grade(good), 'pass');
       verify(await grade([...good.slice(0, -1), 'two xqzxqz']), 'unknown');
@@ -1030,6 +1072,7 @@ for (const [form, variant, good] of [
       await host.reconnect();
       const revise = await host.run('lyric_revise', {
         seed,
+        group_types,
         attempts: 0,
         max_rounds: 1,
         backtrack: 0,
@@ -1056,20 +1099,23 @@ test(
     );
     assert.deepEqual(sweep.accepted_shown, [11]);
     const [seed] = sweep.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed });
-    const { plan } = measured(await host.read(planned.operation_id, 'full'));
+    // Both groups are declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed });
     assert.deepEqual(plan.request.song_form.rhymeGroups, [
       [1, 3],
       [2, 4],
     ]);
-    assert.deepEqual(plan.relations, { A: 'class:RHYME', B: 'class:RHYME' });
+    assert.deepEqual(plan.relations, {
+      A: 'schema:perfect rhyme',
+      B: 'schema:perfect rhyme',
+    });
     const screen = measured(
       await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
     );
     assert.equal(screen.exit_code, 0, screen.report);
     async function grade(ends) {
       const draft = ends.map((end, i) => ['two', 'three', 'four', 'five'][i] + ' ' + end);
-      const operation = await host.run('lyric_grade', { seed, draft });
+      const operation = await host.run('lyric_grade', { seed, group_types, draft });
       return measured(await host.read(operation.operation_id, 'full')).coverage.catalog_form;
     }
     function evidence(catalog) {
@@ -1081,10 +1127,19 @@ test(
     }
     const good = await grade(['one', 'eight', 'none', RHYME.eight[0]]);
     assert.deepEqual(evidence(good), ['pass', 'pass', 'pass', 'pass']);
+    // ~~each rhyme check passes on both its native and its identity reading~~
+    // REPINNED 2026-12-07: those two readings are given for the coarse rhyme
+    // class only. A group given a rhyme kind is judged by that kind alone
+    // (#902, `quality/catalog_grading.py`), and each group here is declared
+    // perfect rhyme; that the two groups stay distinct is the
+    // `rhyme-distinct` check in `evidence`.
     assert.ok(
       good.checks
         .filter((c) => c.kind === 'rhyme')
-        .every((c) => c.nativeOutcome === 'pass' && c.identityOutcome === 'pass')
+        .every(
+          (c) =>
+            c.basis === 'schema:perfect rhyme' && c.outcome === 'pass' && !('identityOutcome' in c)
+        )
     );
     assert.equal((await grade(['one', 'eight', 'six', RHYME.eight[0]])).verdict, 'fail');
     assert.equal((await grade(['one', 'eight', 'xqzxqz', RHYME.eight[0]])).verdict, 'unknown');
@@ -1093,6 +1148,7 @@ test(
     await host.reconnect();
     const revised = await host.run('lyric_revise', {
       seed,
+      group_types,
       attempts: 0,
       max_rounds: 1,
       backtrack: 0,
@@ -1120,14 +1176,14 @@ test(
     );
     assert.deepEqual(sweep.accepted_shown, [11]);
     const [seed] = sweep.accepted_shown;
-    const planned = await host.run('lyric_plan', { seed });
-    const { plan } = measured(await host.read(planned.operation_id, 'full'));
+    // Both groups are declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed });
     assert.deepEqual(plan.request.song_form.returnGroups, [
       [1, 4, 7],
       [2, 8],
     ]);
     assert.equal(plan.returns, '1,4,7;2,8');
-    assert.equal(plan.groups, '1,3,5;2,6');
+    assert.equal(endLines(plan.groups), '1,3,5;2,6');
     const screen = measured(
       await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
     );
@@ -1143,7 +1199,7 @@ test(
       'two ten',
     ];
     async function grade(draft) {
-      const op = await host.run('lyric_grade', { seed, draft });
+      const op = await host.run('lyric_grade', { seed, group_types, draft });
       return measured(await host.read(op.operation_id, 'full')).coverage.catalog_form;
     }
     function checks(catalog, kind) {
@@ -1161,6 +1217,7 @@ test(
     await host.reconnect();
     const revision = await host.run('lyric_revise', {
       seed,
+      group_types,
       attempts: 0,
       max_rounds: 1,
       backtrack: 0,
@@ -1188,8 +1245,8 @@ test(
     );
     assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
     const [seed] = sweep.accepted_shown;
-    const op = await host.run('lyric_plan', { seed });
-    const { plan } = measured(await host.read(op.operation_id, 'full'));
+    // Each group is declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed });
     assert.deepEqual(plan.request.song_form.lineRequirements, [
       { line: 1, stresses: 4 },
       { line: 2, stresses: 4 },
@@ -1202,7 +1259,7 @@ test(
     );
     assert.equal(screen.exit_code, 0);
     async function inspect(tool, args) {
-      const result = await host.run(tool, args);
+      const result = await host.run(tool, { group_types, ...args });
       const catalog = measured(await host.read(result.operation_id, 'full')).coverage.catalog_form;
       assert.equal(
         catalog.checks.some((c) => c.kind === 'syllables' || c.kind === 'stress'),
@@ -1239,10 +1296,17 @@ test(
   async (t) => {
     const host = await sessionHost(t);
     await host.begin();
+    // REPINNED 2026-12-07 (owner's ruling, "Remove the setting"): a song
+    // plan takes no rhyme kind for the whole song, so ~~`relation:
+    // 'schema:internal rhyme'` on the sweep, the plan and every grade~~ is
+    // gone. The couplet's one ending group is declared internal rhyme
+    // through the per-group choice the website offers (`group_types`), which
+    // reaches the same planner rule: a group declared a kind that does not
+    // rhyme at both line endings keeps its ending rhyme, drawn, and adds the
+    // declared kind as a group of its own.
     const selection = {
       catalog_form: 'couplet',
       catalog_variant: 1,
-      relation: 'schema:internal rhyme',
       seed_from: 11,
       count: 1,
       draw: ['lines', 'functions', 'melody'],
@@ -1254,12 +1318,12 @@ test(
       seed,
       catalog_form: 'couplet',
       catalog_variant: 1,
-      relation: selection.relation,
+      group_types: [{ group: 1, type: typeIndex('internal rhyme') }],
     };
     const op = await host.run('lyric_plan', request);
     assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
     const { plan } = measured(await host.read(op.operation_id, 'full'));
-    // The stated relation is internal, so the line endings draw an end-rhyme
+    // The declared kind is internal, so the line endings draw an end-rhyme
     // type (#902): syllabic rhyme at this seed, which the endings below are
     // written for.
     assert.deepEqual(plan.relations, { A: 'schema:syllabic rhyme', B: 'schema:internal rhyme' });
@@ -1312,10 +1376,14 @@ test(
   async (t) => {
     const host = await sessionHost(t);
     await host.begin();
-    const request = { catalog_form: 'triolet', relation: 'schema:internal rhyme' };
+    // REPINNED 2026-12-07 (owner's ruling, "Remove the setting"):
+    // ~~`relation: 'schema:internal rhyme'`~~ on the sweep and the plan; the
+    // two ending groups are declared internal rhyme through `group_types`,
+    // the per-group choice the website offers, which reaches the same
+    // planner rule (the couplet test above says how).
     const sweep = measured(
       await host.run('lyric_sweep', {
-        ...request,
+        catalog_form: 'triolet',
         seed_from: 11,
         count: 1,
         draw: ['functions', 'lines', 'melody'],
@@ -1323,6 +1391,14 @@ test(
     );
     assert.deepEqual(sweep.accepted_shown, [11], sweep.report);
     const seed = 11;
+    const internal = typeIndex('internal rhyme');
+    const request = {
+      catalog_form: 'triolet',
+      group_types: [
+        { group: 1, type: internal },
+        { group: 2, type: internal },
+      ],
+    };
     const planned = await host.run('lyric_plan', { ...request, seed });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.equal(plan.returns, '1,4,7;2,8');
@@ -1338,7 +1414,7 @@ test(
       ]
     );
     const sources = [0, 1, 2, 0, 4, 5, 0, 1];
-    // The stated relation is internal, so the two ending groups draw end-rhyme
+    // The declared kind is internal, so the two ending groups draw end-rhyme
     // types (#902): syllabic rhyme on lines 1, 3 and 5 and light rhyme on 2
     // and 6 at this seed, which these endings are written for.
     assert.deepEqual(plan.relations, {
@@ -1501,15 +1577,15 @@ for (const example of [
         })
       );
       assert.deepEqual(sweep.accepted_shown, [11]);
-      const op = await host.run('lyric_plan', { seed: 11 });
-      const { plan } = measured(await host.read(op.operation_id, 'full'));
-      assert.equal(plan.groups, example.groups);
+      // Each group is declared perfect rhyme (`planPerfect` says why).
+      const { plan, group_types } = await planPerfect(host, { seed: 11 });
+      assert.equal(endLines(plan.groups), example.groups);
       const screen = measured(
         await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
       );
       assert.equal(screen.exit_code, 0, screen.report);
       async function grade(draft) {
-        const run = await host.run('lyric_grade', { seed: 11, draft });
+        const run = await host.run('lyric_grade', { seed: 11, group_types, draft });
         const receipt = measured(run);
         assert.equal(receipt.measurement_status, 'graded', JSON.stringify(receipt));
         return measured(await host.read(run.operation_id, 'full')).coverage.catalog_form;
@@ -1809,8 +1885,8 @@ test(
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const operation = await host.run('lyric_plan', { seed });
-    const { plan } = measured(await host.read(operation.operation_id, 'full'));
+    // Each group is declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed });
     const contract = plan.request.song_form;
     assert.deepEqual(
       contract.sections.map((s) => s.lines),
@@ -1839,7 +1915,7 @@ test(
     ];
     const draft = ends.map((end, i) => [...Array(lengths[i] - 1).fill('ten'), end].join(' '));
     async function coverage(name, args) {
-      const run = await host.run(name, { seed, ...args });
+      const run = await host.run(name, { seed, group_types, ...args });
       return measured(await host.read(run.operation_id, 'full')).coverage.catalog_form;
     }
     const good = await coverage('lyric_grade', { draft });
@@ -1942,8 +2018,8 @@ for (const [id, variant, partition, scheme] of [
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const op = await host.run('lyric_plan', { seed });
-      const { plan } = measured(await host.read(op.operation_id, 'full'));
+      // Each group is declared perfect rhyme (`planPerfect` says why).
+      const { plan, group_types } = await planPerfect(host, { seed });
       assert.deepEqual(
         plan.request.song_form.sections.map((s) => s.lines),
         partition
@@ -1961,6 +2037,7 @@ for (const [id, variant, partition, scheme] of [
       async function measure(name, args) {
         const op = await host.run(name, {
           seed,
+          group_types,
           ...args,
         });
         const status = measured(op);
@@ -2008,8 +2085,8 @@ test(
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const op = await host.run('lyric_plan', { seed });
-    const { plan } = measured(await host.read(op.operation_id, 'full'));
+    // Each group is declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed });
     assert.deepEqual(plan.request.song_form.lineRequirements, [
       { line: 2, shorterThan: 1 },
       { line: 4, shorterThan: 3 },
@@ -2017,7 +2094,7 @@ test(
     assert.deepEqual(plan.request.song_form.rhymeGroups, [[1], [2, 3], [4]]);
     measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
     async function grade(name, args) {
-      const op = await host.run(name, { seed, ...args });
+      const op = await host.run(name, { seed, group_types, ...args });
       return measured(await host.read(op.operation_id, 'full')).coverage.catalog_form;
     }
     const draft = ['ten ten six', 'ten one', 'ten ten none', 'ten two'];
@@ -2177,8 +2254,8 @@ for (const [id, variant, widths, scheme, partition] of [
         })
       );
       assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-      const op = await host.run('lyric_plan', { seed });
-      const { plan } = measured(await host.read(op.operation_id, 'full'));
+      // Each group is declared perfect rhyme (`planPerfect` says why).
+      const { plan, group_types } = await planPerfect(host, { seed });
       assert.equal(plan.request.song_form.phraseLines, true);
       assert.deepEqual(
         plan.request.song_form.sections.map((s) => s.lines),
@@ -2198,7 +2275,7 @@ for (const [id, variant, widths, scheme, partition] of [
         [...Array(widths[i] - 1).fill('six'), ends[key].shift()].join(' ')
       );
       async function measure(verb, args) {
-        const op = await host.run(verb, { seed, ...args });
+        const op = await host.run(verb, { seed, group_types, ...args });
         const raw = measured(op);
         if (verb === 'lyric_grade')
           assert.equal(raw.measurement_status, 'graded', JSON.stringify(raw));
@@ -3050,13 +3127,14 @@ for (const [variant, draft] of [
         draw: ['functions', 'melody'],
       });
       assert.deepEqual(sweep.accepted_shown, [seed]);
-      const { plan } = await run('lyric_plan', { seed, lines: draft.length });
+      // Each group is declared perfect rhyme (`planPerfect` says why).
+      const { plan, group_types } = await planPerfect(host, { seed, lines: draft.length });
       assert.ok(plan.line_slots.at(-1).speech_event);
       await run('lyric_screen', { words: ['one', 'none'], relation });
-      expect(await run('lyric_grade', { seed, draft }), 'pass');
+      expect(await run('lyric_grade', { seed, group_types, draft }), 'pass');
       await host.reconnect();
       const revise = { attempts: 0, max_rounds: 1, backtrack: 0 };
-      expect(await run('lyric_revise', { seed, ...revise }), 'pass');
+      expect(await run('lyric_revise', { seed, group_types, ...revise }), 'pass');
       await host.begin('edit');
       const bp = {
         sections: plan.sections,
@@ -3261,8 +3339,8 @@ test(
       })
     );
     assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    const planned = await host.run('lyric_plan', { seed, lines });
-    const { plan } = measured(await host.read(planned.operation_id, 'full'));
+    // Each group is declared perfect rhyme (`planPerfect` says why).
+    const { plan, group_types } = await planPerfect(host, { seed, lines });
     assert.deepEqual(plan.request.song_form.rhymeGroups, [
       [1, 2, 5],
       [3, 4],
@@ -3275,6 +3353,7 @@ test(
     const get = async (draft, readings) => {
       const op = await host.run('lyric_grade', {
         seed,
+        group_types,
         draft,
         ...(readings && { catalog_function_readings: readings }),
       });

@@ -8,6 +8,7 @@ import { encodeState, decodeState } from './state_codec.js';
 import { TOOL_BUDGET_MS } from './budget.js';
 import { createHash } from 'node:crypto';
 import { drawLines } from './corpus_lines.mjs';
+import { execFileSync } from 'node:child_process';
 
 const peers = [];
 async function connect(name) {
@@ -205,12 +206,39 @@ try {
   // before the run starts; any other flag fails. The premises are asserted
   // on the candidate used, so a moved engine part fails there, not as a
   // mismatched batch.
-  const SPLIT_PLAN = { seed: 1, lines: 24 };
-  const planned = verdict(
-    await a.callTool({ name: 'lyric_plan', arguments: SPLIT_PLAN }, undefined, {
-      timeout: 120000,
-    })
+  // REPINNED 2026-12-07: a plan that names no form draws a catalog shape by
+  // its seed now (owner's ruling, "Yes if one is not named pick with a
+  // seed"), where it got the built-in `open` before. Seed 1's drawn shape at
+  // 24 lines declares no return and no two groups on one line, as the
+  // walk needs, and sets every line in 10 slots (5 pulses x 2), so the
+  // lines are drawn at 10 syllables or fewer (~~`words: '5-8'` alone~~).
+  // Each group draws its own rhyme kind, and some kinds have no place on a
+  // drawn line's words, so every group is declared perfect rhyme through the
+  // per-group choice the website offers (`group_types`): the walk below is
+  // about how a run continues, not about which kind a group takes.
+  const SPLIT_BASE = { seed: 1, lines: 24 };
+  const SPLIT_SYLLABLES = '6-10';
+  const planOf = async (args) =>
+    verdict(
+      await a.callTool({ name: 'lyric_plan', arguments: args }, undefined, {
+        timeout: 120000,
+      })
+    );
+  const PERFECT = Number(
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      ['-c', 'from quality import relations as R; print(list(R.REGISTRY).index("perfect rhyme"))'],
+      { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+    ).trim()
   );
+  const SPLIT_PLAN = {
+    ...SPLIT_BASE,
+    group_types: Object.keys((await planOf(SPLIT_BASE)).plan.relations || {}).map((_, i) => ({
+      group: i + 1,
+      type: PERFECT,
+    })),
+  };
+  const planned = await planOf(SPLIT_PLAN);
   assert.equal(planned.plan.returns, '', 'the split plan declares no return');
   const splitGroups = planned.plan.groups.split(';').map((g) =>
     g
@@ -230,6 +258,7 @@ try {
     n: SPLIT_CANDIDATES * DISTINCT,
     tag: 'run_continuation/split',
     words: '5-8',
+    syllables: SPLIT_SYLLABLES,
     plain: true,
     readable: true,
     keyed: true,
@@ -328,8 +357,7 @@ try {
     );
   let split = verdict(
     await splitCall({
-      seed: 1,
-      lines: 24,
+      ...SPLIT_PLAN,
       draft: splitDraft,
       writer: 'interview',
       attempts: 3,
