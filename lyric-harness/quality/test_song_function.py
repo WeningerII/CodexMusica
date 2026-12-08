@@ -2205,10 +2205,38 @@ def test_a_titled_plan_with_no_hook_can_finish():
     def fn_status(cov):
         return next(c["status"] for c in cov if c["id"] == "function:draft")
 
-    for form in ("open", "verse-chorus"):
+    # 2026-12-07, the owner: "Make every one of those tests draw catalog
+    # forms by seed", and a plan takes no one rhyme kind for the whole song.
+    # ~~`form="open"` and `form="verse-chorus"`, 16 lines, `relation=
+    # "class:RHYME"`~~. Two catalog shapes drawn by seed stand in their
+    # place: one with no section a hook could sit in, whose plan declares no
+    # hook with or without a title, and one with a chorus, whose titled plan
+    # declares one. Each is the first drawn shape that plans at seed 1.
+    from quality import catalog_draw as CD
+    hookish = ("chorus", "refrain", "hook", "postchorus")
+
+    def first_planned(tag, where, ok):
+        for contract in CD.draw(12, tag, where=where):
+            try:
+                plain_plan = P.make_plan(1, song_form=contract)
+                titled_plan = P.make_plan(1, song_form=contract, title=title)
+            except P.PlanRefused:
+                continue
+            if ok(plain_plan, titled_plan):
+                return contract
+        raise AssertionError(f"PREMISE: no drawn shape for {tag}")
+
+    no_hook = first_planned(
+        "song-function/titled/no-hook",
+        lambda c: not any(r in hookish for r in CD.roles(c)),
+        lambda a, b: not a.get("hook_slot") and not b.get("hook_slot"))
+    with_hook = first_planned(
+        "song-function/titled/hook", CD.has_role("chorus"),
+        lambda a, b: bool(b.get("hook_slot")))
+    for form, contract in ((f"no hook ({no_hook['id']})", no_hook),
+                           (f"hook ({with_hook['id']})", with_hook)):
         for t in (None, title):
-            plan = P.make_plan(1, form=form, lines=16, relation="class:RHYME",
-                               title=t)
+            plan = P.make_plan(1, song_form=contract, title=t)
             bp, cov, found = graded(plan)
             has_hook = bool(plan.get("hook_slot"))
             titled = "titled" if t else "untitled"
@@ -2230,8 +2258,7 @@ def test_a_titled_plan_with_no_hook_can_finish():
                   and bp["hook_slot_refused"] == plan["hook_slot_refused"],
                   f"title={t!r} " + repr(bp["hook_slot_refused"])[:120])
 
-    plan = P.make_plan(1, form="open", lines=16, relation="class:RHYME",
-                       title=title)
+    plan = P.make_plan(1, song_form=no_hook, title=title)
     _bp, cov, found = graded(plan)
     note = next(f for f in found if f.code == "HOOK_UNDECLARED")
     check("the refusal note says what became of the title, so a reader of "
@@ -2247,10 +2274,9 @@ def test_a_titled_plan_with_no_hook_can_finish():
     check("...and says nothing of the kind without a title, or when a hook "
           "IS declared (then the title question is live, as before)",
           "names the song" not in P.make_plan(
-              1, form="open", lines=16, relation="class:RHYME")["writer_brief"]
+              1, song_form=no_hook)["writer_brief"]
           and "names the song" not in P.make_plan(
-              1, form="verse-chorus", lines=16, relation="class:RHYME",
-              title=title)["writer_brief"])
+              1, song_form=with_hook, title=title)["writer_brief"])
 
     # THE MUTATION, and the control that keeps the old rule where it belongs.
     # Take the plan's reason off the blueprint and it is the blueprint a
@@ -2265,8 +2291,9 @@ def test_a_titled_plan_with_no_hook_can_finish():
           f"function:draft={fn_status(cov_hand)} "
           f"{row(cov_hand, 'HOOK_UNDECLARED')}")
 
-    # THE SAME SONG THROUGH THE VERB. Four lines for seed 7's open plan
-    # (groups 2,3 under class:RHYME). Before the repair the titled run ended
+    # THE SAME SONG THROUGH THE VERB. ~~Four lines for seed 7's open plan
+    # (groups 2,3 under class:RHYME)~~: four lines of the plan found below.
+    # Before the repair the titled run ended
     # `exit 2 — UNCERTIFIED … function:draft, function:HOOK_UNDECLARED:3`.
     #
     # DRAWN (the owner's rule of 1 Dec 2026). Lines 2 and 3 are a drawn
@@ -2281,14 +2308,46 @@ def test_a_titled_plan_with_no_hook_can_finish():
     # and printed.
     harness = os.path.join(ROOT, "lyric_harness.py")
 
+    # ~~Seed 7's open plan, groups 2,3 under `--relation=RHYME`~~
+    # (2026-12-07): no shape is named, so the plan is the catalog shape its
+    # seed draws. The seed is the first from 7 whose four-line plan, titled
+    # or not, declares no hook and no return and has one rhyme group, of
+    # two line ends, whose drawn type is a perfect rhyme; the drawn pair
+    # goes on that group's two lines.
+    def four_line_seed():
+        for k in range(7, 7 + 120):
+            try:
+                bare = P.make_plan(k, lines=4)
+                named = P.make_plan(k, lines=4, title=title)
+            except P.PlanRefused:
+                continue
+            groups = [g for g in (bare.get("groups") or "").split(";") if g.strip()]
+            if (len(groups) != 1 or bare["relations"].get("A") != "schema:perfect rhyme"
+                    or bare.get("returns") or bare.get("hook_slot")
+                    or named.get("hook_slot")):
+                continue
+            members = groups[0].split(",")
+            if len(members) == 2 and all(
+                    "." not in m or m.split(".", 1)[1] in ("end", "endword")
+                    for m in members):
+                return k, [int(m.split(".")[0]) for m in members]
+        return None, None
+
+    seed, at = four_line_seed()
+    check("PREMISE: a seed from 7 plans four lines with one perfect-rhyme "
+          "pair at two line ends and no hook",
+          seed is not None, f"seed={seed} lines={at}")
+    if seed is None:
+        return
+
     def finish(draft_lines, *extra):
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "open4.txt")
             with open(draft, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(draft_lines) + "\n")
             proc = subprocess.run(
-                [sys.executable, "-B", harness, "finish", draft, "--seed=7",
-                 "--form=open", "--lines=4", "--relation=RHYME",
+                [sys.executable, "-B", harness, "finish", draft, f"--seed={seed}",
+                 "--lines=4",
                  "--attempts=0", "--backtrack=0", "--max-rounds=1", *extra],
                 cwd=ROOT, capture_output=True, text=True, timeout=600)
         rows = [ln for ln in proc.stdout.splitlines()
@@ -2308,9 +2367,12 @@ def test_a_titled_plan_with_no_hook_can_finish():
         first, last = CL.lines(2, f"song-function/titled/outer/{k}",
                                where=_plain_line(
                                    5, 9, (_bare(x), _bare(y))))
-        rc0, _out0, plain = finish([first, x, y, last])
+        drafted = [first, last]
+        drafted[at[0] - 1:at[0] - 1] = [x]
+        drafted[at[1] - 1:at[1] - 1] = [y]
+        rc0, _out0, plain = finish(drafted)
         if clean(rc0, plain):
-            draft_lines = [first, x, y, last]
+            draft_lines = drafted
             break
         stands = sorted({f.get("code") for f in plain.get("findings") or []
                          if f.get("severity") == "flag"})
@@ -2344,7 +2406,7 @@ def test_a_titled_plan_with_no_hook_can_finish():
           [o.get("status") for o in hook_rows] == ["not_requested"],
           str(hook_rows))
     check("...and the stamp is the clean one",
-          "[FINISHED — seed 7 — exit 0 — SUCCESS" in out1,
+          f"[FINISHED — seed {seed} — exit 0 — SUCCESS" in out1,
           out1.strip().splitlines()[-1][:160] if out1.strip() else "")
 
 

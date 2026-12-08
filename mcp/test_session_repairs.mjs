@@ -10,7 +10,13 @@ import { WorkflowSessions } from './workflow_sessions.js';
 import { JobStore } from './job_store.js';
 import { startRecipe, editRecipe, renderRecipe, ENV_FIELDS } from './engine.js';
 import { _verdictInternals } from './lyric_tools.js';
-import { legacySnapshot, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import {
+  firstRedrawnSeeds,
+  legacySnapshot,
+  legacyStated,
+  legacySweep,
+  stated,
+} from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 const require = createRequire(import.meta.url);
 const W = require('../scripts/_workspace_ops.js');
@@ -94,12 +100,22 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
   // ~~seed 21~~ — RE-MEASURED 2026-11-13: the planner draws from all 22 section functions
   // (refrain and burden are ordinary sections, owner ruling), so every stream re-deals. At 12
   // lines seeds 1 and 89 each need one redraw, and still no seed in 0..2999 needs two.
+  // ~~seeds 1 and 89~~ — 2026-12-07: a plan takes no one rhyme kind for the
+  // whole song (owner's ruling, "Remove the setting"), so the draws re-deal
+  // again. The seeds are read off the planner, not named: the first two from 0
+  // whose 12-line plan in the sweep's own form is redrawn.
   // These draws are the native default form's: each case is a job saved with
   // its legacy-form sweep recorded (#902), planned and graded here for real.
+  // ~~`firstPlannedSeed` per seed~~ (2026-12-08): one planner process finds
+  // both seeds (`firstRedrawnSeeds`); asking the connector seed by seed took
+  // this group past its limit on the hosted runners. Each seed is still
+  // planned through the connector below, and its redraw must be disclosed.
+  const planArgs = { lines: 12, form: legacyStated({ seed_from: 0, count: 1, lines: 12 }).form };
+  const [first, second] = firstRedrawnSeeds(planArgs, 2, 'a redrawn seed');
   for (const { seed, want, grade } of [
-    { seed: 1, grade: true },
-    { seed: 89 },
-    { seed: 1, want: 'group<=99' },
+    { seed: first, grade: true },
+    { seed: second },
+    { seed: first, want: 'group<=99' },
   ]) {
     const wants = want ? { want: [want] } : {};
     const job = await legacySweep(legacyStated({ seed_from: seed, count: 1, lines: 12, ...wants }));
@@ -135,6 +151,7 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
         : ['SEED REDRAW', 'seed_redraw'];
       const printed = JSON.parse(planned.content[0].text.match(new RegExp(`${label}: (.*)`))[1]);
       const { plan } = verdict(planned);
+      assert.ok(plan.choices.seed_redraw, `seed ${seed}: the connector's plan is redrawn`);
       const disclosed = plan.choices[field];
       const draws = disclosed[want ? 'attempts' : 'refused'].map((x) => x.seed);
       assert.equal(plan.request.seed, seed);

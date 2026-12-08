@@ -4416,12 +4416,14 @@ def test_what_the_command_line_prints_is_what_it_means():
           "'the planner refused every seed'",
           rc != 0 and "names no seed" in out
           and "planner refused every seed" not in out, out[-300:])
-    rc, out, _ = run("plan", "--sweep=0-3", "--relation=type:assonance",
+    # ~~`--relation=type:assonance` among the declarations~~ (2026-12-07,
+    # the owner: "Remove the setting"): a plan takes no whole-song kind.
+    rc, out, _ = run("plan", "--sweep=0-3",
                      "--title=Two Rivers", "--narrative=off")
     nxt = next((ln for ln in out.splitlines() if "NEXT:" in ln), "")
     check("the sweep's NEXT line carries every declaration it planned under",
-          "--relation=type:assonance" in nxt and "'--title=Two Rivers'" in nxt
-          and "--narrative=off" in nxt, nxt)
+          "'--title=Two Rivers'" in nxt and "--narrative=off" in nxt
+          and "--relation" not in nxt, nxt)
     # THE WANTS RIDE THE NEXT LINE TOO (#671 C1): without them the printed
     # plan is not the request the sweep judged. Planned under them, the
     # accepted seed keeps the shape the sweep judged and the plan records
@@ -4687,7 +4689,11 @@ def test_the_seed_sweep_is_reachable_from_the_command_line():
           and "acceptance rate above" not in out
           and (rec.get("sweep") or {}).get("outcome") == "no seed kept",
           [l for l in out.splitlines() if "HELD ALONE" in l][:1])
-    rc, out, _ = run("plan", "--sweep=0-3", "--functions=verse,prechorus",
+    # ~~`--functions=verse,prechorus`~~ (2026-12-07): a plan that names no
+    # shape plans a catalog shape drawn by its seed, and a verse-only shape
+    # meets that roster. No catalog shape is a pre-chorus alone, so every
+    # seed is refused for what the request asked.
+    rc, out, _ = run("plan", "--sweep=0-3", "--functions=prechorus",
                      expect_rc=2)
     rec = _machine_result(out) or {}
     check("...a window the planner refused whole NAMES the planner, with "
@@ -5185,7 +5191,12 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
     # The draft is built from the PLAN'S OWN declared line count, never a
     # remembered one — the same rule the connector's two-block check
     # follows, and the reason this section survives a planner re-derivation.
-    rc, out, _ = run("plan", "--seed=31", expect_rc=0)
+    # A DECLARED LENGTH (2026-12-07). With no shape named, seed 31 draws a
+    # catalog shape, and the one it draws plans 150 lines, which no seam
+    # check needs and which a deferred run grades for more than the run
+    # limit before its first question. Every call below declares the same
+    # length, so `finish` re-derives the same plan.
+    rc, out, _ = run("plan", "--seed=31", "--lines=12", expect_rc=0)
     m = re.search(r"-> (\d+) line\(s\)", out)
     check("the plan declares its own line count for the fixture to honor",
           rc == 0 and m is not None, f"rc {rc}")
@@ -5200,18 +5211,18 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
     rc, out, _ = run("finish", draft, expect_rc=2)
     check("no --seed REFUSES naming the flag — the plan is the mandate's "
           "one statement", rc == 2 and "--seed" in out, f"rc {rc}")
-    rc, out, _ = run("finish", draft, "--seed=31", "--blueprint=x.json",
+    rc, out, _ = run("finish", draft, "--seed=31", "--lines=12", "--blueprint=x.json",
                      expect_rc=2)
     check("--blueprint on finish REFUSES — a second statement of the meter "
           "layer beside the plan's own",
           rc == 2 and "--blueprint" in out, f"rc {rc}")
-    rc, out, _ = run("finish", draft, "AABB", "--seed=31", expect_rc=2)
+    rc, out, _ = run("finish", draft, "AABB", "--seed=31", "--lines=12", expect_rc=2)
     check("a positional mandate REFUSES — two statements of one cover",
           rc == 2 and "mandate" in out, f"rc {rc}")
     short = os.path.join(d, "short.txt")
     with open(short, "w") as fh:
         fh.write("one line\ntwo line\n")
-    rc, out, _ = run("finish", short, "--seed=31", expect_rc=2)
+    rc, out, _ = run("finish", short, "--seed=31", "--lines=12", expect_rc=2)
     check("a draft of the wrong length REFUSES with the plan's own count",
           rc == 2 and str(n) in out, f"rc {rc}")
 
@@ -5219,7 +5230,7 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
     # loop's first question, and NO render reaches the output — not the
     # frame, not a header, not the stamp. This is the check that the render
     # call sits after the loop's return rather than beside it.
-    rc, out, _ = run("finish", draft, "--seed=31",
+    rc, out, _ = run("finish", draft, "--seed=31", "--lines=12",
                      f"--propose=defer:{state}", expect_rc=4)
     check("a deferred run with no answers SUSPENDS at exit 4",
           rc == 4 and "SUSPENDED" in out, f"rc {rc}")
@@ -5256,7 +5267,7 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
     # 6: PAST A STOP CONDITION THE RENDER EXISTS, stamped with the exit the
     # process actually returns. The zero budget reaches NO_PROGRESS
     # honestly; whatever the stop, the stamp and the process must agree.
-    rc, out, _ = run("finish", draft, "--seed=31", "--attempts=0",
+    rc, out, _ = run("finish", draft, "--seed=31", "--lines=12", "--attempts=0",
                      "--backtrack=0")
     stamp = re.search(r"\[FINISHED — seed 31 — exit (\d) — (\w+) after "
                       r"(\d+) round\(s\) — ([^\]]+)\]", out)
@@ -5696,12 +5707,34 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
     # all 22 section functions, so seed 176 re-deals; 10067 is the first
     # verse-chorus seed at 12 lines these unchanged lines grade clean on
     # (ends tied 1,2,3;6,7, with 6->8 and 7->9 returned).
-    common = ["--seed=10067", "--form=verse-chorus", "--lines=12", "--relation=RHYME", "--attempts=0",
-              "--backtrack=0", "--max-rounds=1"]
+    # REPINNED 2026-12-07 (owner's ruling, "Remove the setting"): a plan
+    # takes no rhyme kind for the whole song, so ~~`--relation=RHYME`~~ is
+    # gone and each of the plan's groups is set to perfect rhyme through the
+    # per-group choice the website offers (`--group-types`), as section 60
+    # does. Under it the planner lays the groups out afresh, and these
+    # unchanged lines fit seed 10067's plan no longer (it returns line 1 as
+    # 8): ~~10067~~ -> SEED53. Walked from seed 1 under the same declaration
+    # (verse-chorus, 12 lines, every group perfect rhyme), SEED53 is the
+    # first plan that, like 10067's, returns 6 as 8 and 7 as 9 and makes
+    # line 6 (where "wakes the rain" stands) the hook, and it grades these
+    # lines with no flag and no refused pair: it ties only 6,7 (rain/vein).
+    # Of the 53 seeds to 21000 that grade them clean, the three before it
+    # (189, 871, 1690) have their hook on line 7 or return only line 6
+    # (measured 2026-12-08).
+    SEED53 = 3836
+    from quality import plan as _P53
+    from quality import relations as _RL53
+    _perfect53 = list(_RL53.REGISTRY).index("perfect rhyme")
+    _p53 = _P53.make_plan(SEED53, form="verse-chorus", lines=12)
+    REL53 = "--group-types=" + json.dumps(
+        [{"group": g + 1, "type": _perfect53}
+         for g in range(len(_p53.get("relations") or {}))])
+    common = [f"--seed={SEED53}", "--form=verse-chorus", "--lines=12", REL53,
+              "--attempts=0", "--backtrack=0", "--max-rounds=1"]
     rc, out, _ = run("finish", draft, "--title=zebra confetti", *common)
     result = _machine_result(out)
-    st = re.search(r"\[FINISHED — seed 10067 — exit (\d) — (\w+) after (\d+) "
-                   r"round\(s\) — ([^\]]+)\]", out)
+    st = re.search(r"\[FINISHED — seed " + str(SEED53) + r" — exit (\d) — "
+                   r"(\w+) after (\d+) round\(s\) — ([^\]]+)\]", out)
     check("the current seed plan is filled and every requested obligation is judged",
           result.get("status") == "finished" and result.get("final_draft") == lines
           and result.get("coverage", {}).get("certified") is True)
@@ -5909,18 +5942,16 @@ def test_the_plan_report_discloses_density_and_audibility():
           and all("proposed" in g and "rejected" in g
                   for g in _rels["groups"]),
           str(plan["relations"])[:120])
-    # A declared global relation is carried, and named as declared.
+    # ~~A declared global relation is carried, and named as declared.~~
+    # 2026-12-07, the owner: "Remove the setting". A song plan takes no one
+    # rhyme kind for the whole song: the plan verb refuses one, by name.
     rc_declared, out_declared, _ = run(
-        'plan', '--seed=31', '--relation=class:CONSONANCE', f'--out={bp}', expect_rc=0)
-    with open(bp, encoding='utf-8') as fh:
-        declared = _json.load(fh)
-    check('an explicit global class is carried to every group and printed as '
-          'declared, never as sampled',
-          rc_declared == 0
-          and set(declared['relations'].values()) == {'class:CONSONANCE'}
-          and 'DECLARED, not sampled' in out_declared
-          and 'none declared and none drawn' not in out_declared,
-          str(declared['relations'])[:120])
+        'plan', '--seed=31', '--relation=class:CONSONANCE')
+    check('a whole-song rhyme kind is refused by the plan verb, which names '
+          'the rule and writes no plan',
+          rc_declared == 2
+          and 'takes no single rhyme kind for the whole song' in out_declared,
+          out_declared[-200:])
     # THE WEBSITE'S PER-GROUP TYPE (2026-10-28): `--group-types=JSON` reaches
     # `make_plan(group_types=...)`, the request records it, the report says
     # how many groups were chosen, and the planner's refusals stay refusals.
@@ -5951,26 +5982,20 @@ def test_the_plan_report_discloses_density_and_audibility():
           and "JSON list" in refused_gt[1][1]
           and "registry's indices" in refused_gt[2][1],
           str([o[-200:] for _, o, _ in refused_gt])[:300])
-    # BOTH DECLARED (BB8, #519): a group the request typed keeps its own
-    # type over the song-wide relation (`Mandate.relation_of`), and the
-    # RELATION line names it as the exception instead of saying "every".
+    # ~~BOTH DECLARED (BB8, #519): a group the request typed keeps its own
+    # type over the song-wide relation, and the RELATION line names it as
+    # the exception~~. 2026-12-07 (owner: "Remove the setting"): there is no
+    # song-wide relation to be an exception to. A per-group type beside a
+    # whole-song kind does not let the whole-song kind through.
     _asson = list(_RL.REGISTRY).index("assonance")
     rc_both, out_both, _ = run(
         'plan', '--seed=7', '--relation=schema:pararhyme',
-        f'--group-types=[{{"group":1,"type":{_asson}}}]', f'--out={bp}',
-        expect_rc=0)
-    with open(bp, encoding='utf-8') as fh:
-        both = _json.load(fh)
-    _rel_line = next((ln for ln in out_both.splitlines()
-                      if ln.strip().startswith("RELATION:")), "")
-    check('with --relation and --group-types both given, the RELATION line '
-          'names the typed group as the exception to the song-wide relation',
-          rc_both == 0
-          and both['relations'].get('A') == 'schema:assonance'
-          and "except 1 group(s) the request chose: A under "
-              "'schema:assonance'" in _rel_line
-          and "judged under 'schema:pararhyme'" in _rel_line,
-          _rel_line[:200])
+        f'--group-types=[{{"group":1,"type":{_asson}}}]')
+    check('with --relation and --group-types both given, the whole-song kind '
+          'is still refused, by name',
+          rc_both == 2
+          and 'takes no single rhyme kind for the whole song' in out_both,
+          out_both[-200:])
     rc_far, out_far, _ = run('plan', '--seed=7',
                              f'--group-types=[{{"group":99,"type":{_asson}}}]')
     check('...and a type chosen for a group no draw reaches is refused naming '
@@ -6525,12 +6550,25 @@ def test_tryline_is_the_loops_own_acceptance_decision():
         "hold the door for rain\nnothing turns about\n"
         "carry the cold stone\nmarry the old bone\n"
         "quiet folds a wing\ngrief is a small thing\n")
+    # RE-MEASURED 2026-12-07: ~~RETURNS 2,3~~. With no whole-song rhyme kind
+    # and no four-line stanza size (owner's rulings) seed 566 re-deals, so
+    # the return class is read off its plan rather than pinned. L3 must be
+    # in one (the premise), and the draft's lines in it must differ.
+    from quality import plan as _PL60
+    _p566 = _PL60.make_plan(566, form="verse-chorus", lines=12)
+    _classes = [[int(x) for x in r.split(",")]
+                for r in (_p566.get("returns") or "").split(";") if r]
+    klass = next((c for c in _classes if 3 in c), [])
+    _dl = _io.open(draft, encoding="utf-8").read().splitlines()
+    check("PREMISE: seed 566's plan returns L3, and the draft's lines in that "
+          "class differ", len(klass) >= 2
+          and len({_dl[i - 1] for i in klass}) > 1, str(_classes))
     rc, out, _ = run("tryline", draft, "3", "nothing here is very still",
                      "--seed=566", "--form=verse-chorus", "--lines=12", expect_rc=0)
     row = _machine_result(out)
     check("the verb ACCEPTS a good candidate at exit 0", rc == 0, out[-400:])
     check("...and reports the return class as what it MOVED",
-          row.get("moves") == [2, 3], str(row.get("moves")))
+          row.get("moves") == sorted(klass), str(row.get("moves")))
     check("...and says so in the report a human reads",
           "a declared verbatim return moves as a class" in out)
     # THE FIX THAT ONLY THE MIRROR EARNS. The fixture's L2 and L3 differ, so
@@ -6538,8 +6576,10 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # and answering L3 alone cannot. This is the measurable difference
     # between the shared definition and a hand-rolled pre-flight.
     fixed = {tuple(x) for x in (row.get("fixed") or ())}
+    # The finding sits on the class's later line, the copy (~~3~~, the copy
+    # of 2, until 2026-12-07).
     check("the mirror is what FIXES the return, which a line-only apply "
-          "leaves standing", (3, "RETURN_NOT_VERBATIM") in fixed,
+          "leaves standing", (max(klass), "RETURN_NOT_VERBATIM") in fixed,
           str(sorted(fixed)))
 
     # A REJECTION IS AN ANSWER, AND IT EXITS 3 — the code `revise`/`song`
@@ -6620,7 +6660,17 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # `propose`, measured). Declaring `--relation=RHYME` on every call
     # restores violated groups on L5 and L7, which is what this parity
     # check needs: the batch below is re-measured under it, not assumed.
-    REL = "--relation=RHYME"
+    # ~~REL = "--relation=RHYME"~~ (2026-12-07): a plan takes no whole-song
+    # rhyme kind (owner's ruling, "Remove the setting"). Each of the plan's
+    # groups is set to perfect rhyme through the per-group choice the
+    # website offers (`--group-types`), which leaves the fixture's groups
+    # violated, as the declared kind did.
+    from quality import relations as _RL60
+    _perfect = list(_RL60.REGISTRY).index("perfect rhyme")
+    REL = "--group-types=" + json.dumps(
+        [{"group": g + 1, "type": _perfect}
+         for g in range(len(_p566.get("relations") or {}))])
+    R = max(klass)
     st = os.path.join(tmpd, "state.json")
     rc, out, _ = run("finish", draft, "--seed=566", "--form=verse-chorus", "--lines=12", REL,
                      f"--propose=defer:{st}", expect_rc=4)
@@ -6648,30 +6698,23 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # RE-MEASURED 2026-11-13 on seed 566 (above): the ends tie 4,5;6,8,11;9,10
     # under the declared relation, and L10 stands independent of the other
     # three, so it joins the batch: ~~[3, 5, 8]~~ [3, 5, 8, 10].
-    check("the loop suspends on the fixture with a batch open",
+    # RE-MEASURED 2026-12-07: ~~[3, 5, 8, 10]~~ [6, 10]. Seed 566 re-deals
+    # (above): one group, 5,6 ('tight' / 'wrote'), set to perfect rhyme,
+    # and the return 3,10. The batch holds the group's later line and the
+    # return's copy R, read off the plan.
+    # THE ANSWER FOR THE GROUP IS FIXED, NOT DRAWN, as before (review of
+    # 2026-11-27): ~~'Stay by the door until the ballet'~~ answered L5 of
+    # the old plan. Measured on this plan for L6: 'write' and 'white' are
+    # each MODAL_RHYME against 'tight'; 'spite' draws neither ban and the
+    # line is ACCEPTED.
+    G, G_LINE = 6, "say what the river wrote in spite"
+    check("the loop suspends on the fixture with a batch open: the group's "
+          "L6 and the return's copy",
           rc == 4 and pend.get("kind") == "propose_batch"
-          and members == [3, 5, 8, 10],
-          f"{rc} {pend.get('kind')} {members}")
+          and sorted(members) == sorted({G, R}),
+          f"{rc} {pend.get('kind')} {members} (copy L{R})")
     # while nothing has moved, the state and the file are the same draft.
-    # ~~'Stay by the door and pray'~~ — 'pray' is in L5's forbidden modal
-    # head for 'way' on this plan; ~~'holiday' is in the offered field.~~
-    # REPINNED 2026-11-23: ~~'Stay by the door until the holiday'~~ — the
-    # same-spelled-ending ban now cuts at the vowel the rhyme starts on (bug
-    # hunt 2026-11-21, finding 17), so 'way' / 'holiday' is one spelled
-    # ending and the candidate is REJECTED (HOMEOTELEUTON, measured).
-    # 'ballet' rhymes with 'way', is spelled differently from that vowel on
-    # and is outside the modal head (measured: ~~'weigh'~~, 'obey' and
-    # 'sleigh' are each MODAL_RHYME here).
-    # RE-MEASURED 2026-11-27 under the 3-partner ban (owner's ruling of 22
-    # Nov 2026): 'obey' and 'sleigh' still draw MODAL_RHYME against 'way',
-    # and 'weigh' no longer does ('way' was the sixth of its partners).
-    # 'ballet' draws neither ban under 3 partners or under 6.
-    # THE WORD IS FIXED, NOT DRAWN (review of this change, 2026-11-27).
-    # The answer is a whole line this plan must accept, and each fact
-    # above was measured for this word on this plan. A word drawn by seed
-    # would have to be passed through the ban's own functions first, and
-    # the test would then show only that they agree with themselves.
-    rc, out, _ = run("tryline", draft, "5", "Stay by the door until the ballet",
+    rc, out, _ = run("tryline", draft, str(G), G_LINE,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}",
                      expect_rc=0)
     row = _machine_result(out)
@@ -6679,11 +6722,12 @@ def test_tryline_is_the_loops_own_acceptance_decision():
           "that nothing has moved yet",
           rc == 0 and row.get("against") == "state"
           and row.get("moved_since_handed_in") == []
-          and row.get("open_question") == [3, 5, 8, 10]
+          and row.get("open_question") == members
           and "AGAINST: the loop's CURRENT draft" in out
-          and "OPEN   : the loop's open question is L3, L5, L8, L10" in out,
+          and ("OPEN   : the loop's open question is "
+               + ", ".join(f"L{m}" for m in members)) in out,
           out[-600:])
-    l5_before = bool(row.get("accepted"))
+    g_before = bool(row.get("accepted"))
     rc, out, _ = run("tryline", draft, "3", "nothing here is very still",
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, "--propose=stub",
                      expect_rc=2)
@@ -6717,13 +6761,15 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # L10 joined the batch 2026-11-13 (seed 566, above); it too is answered
     # with its own line, and the fold is unchanged (measured): L3 and L5
     # accepted, L8 rejected as fixing nothing and asked again.
-    with _io.open(draft, encoding="utf-8") as fh:
-        own = fh.read().splitlines()
-    l8_own, l10_own = own[7], own[9]
-    stj["pending"]["answer"] = ("L3: nothing here is very still\n"
-                                "L5: Stay by the door until the ballet\n"
-                                f"L8: {l8_own}\n"
-                                f"L10: {l10_own}")
+    # 2026-12-07: L6 is answered with the line asked about above, and the
+    # return's copy with (c)'s rejected candidate, a line too long for its
+    # slot, so the fold rejects it and leaves it open: answering both well
+    # finishes the song, and the checks below need an open question. Its
+    # own line would not do: the mirror copies any answer onto the whole
+    # class, which fixes the return (measured). The mirror's fix is folded
+    # last, below.
+    stj["pending"]["answer"] = "\n".join(
+        f"L{m}: " + (G_LINE if m == G else long_line) for m in members)
     with _io.open(st, "w", encoding="utf-8") as fh:
         json.dump(stj, fh)
     rc, out, _ = run("finish", draft, "--seed=566", "--form=verse-chorus", "--lines=12", REL,
@@ -6737,14 +6783,13 @@ def test_tryline_is_the_loops_own_acceptance_decision():
                 for o in stj.get("outcomes") or ()}
     # measured: moved=[2, 3, 5] (L2 rides with L3 as its return class),
     # verdicts {3: True, 5: True}
+    # ~~moved == [2, 3, 5]~~ (2026-12-07): L6 moved; the copy stays open.
     check("the loop folded the answers and moved past the file",
-          rc == 4 and moved == [2, 3, 5],
-          f"{rc} moved={moved}")
+          rc == 4 and moved == [G] and verdicts.get(R) is False,
+          f"{rc} moved={moved} verdicts={verdicts}")
     check("PARITY: the verb's verdict before the fold is the loop's verdict "
-          "at the fold (L5)", verdicts.get(5) is l5_before is True,
-          f"{verdicts} vs tryline {l5_before}")
-    check("...and for L3, whose fix only the return mirror earns",
-          verdicts.get(3) is True, str(verdicts))
+          "at the fold (L6)", verdicts.get(G) is g_before is True,
+          f"{verdicts} vs tryline {g_before}")
     # NOW the file is a draft the loop no longer holds
     rc, out, _ = run("tryline", draft, "9", "carry the cold light",
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, expect_rc=2)
@@ -6755,7 +6800,9 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # member of the group the fold opens now (below), so the line asked
     # about here moves to L10, which the loop does not have open; that is
     # what the second check is about.
-    rc, out, _ = run("tryline", draft, "10", "marry the old light",
+    # ~~L10~~ (2026-12-07): L10 is the open re-ask now, so the line asked
+    # about here is L9, which the loop does not have open.
+    rc, out, _ = run("tryline", draft, "9", "carry the cold light",
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}")
     row = _machine_result(out)
     check("asked through the state, it answers against the CURRENT draft "
@@ -6764,7 +6811,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
           and row.get("moved_since_handed_in") == moved, out[-500:])
     check("...and a line the loop does not have open is answered as a "
           "verdict, not an answer — said in so many words",
-          10 not in (row.get("open_question") or [])
+          9 not in (row.get("open_question") or [])
           and "NOT among them" in out,
           out[-500:])
     # a state whose pending brief and current draft disagree is refused
@@ -6786,10 +6833,11 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # L8's re-ask (attempt 2), not the group; its record names the draft by
     # fingerprint, so the tamper on L6 below still moves it. superseded:
     # "the open question is the GROUP on [6, 8, 9]".
-    check("after the fold the open question is L8's re-ask, keyed on the "
+    # ~~L8's re-ask~~ (2026-12-07): the re-ask is of the copy, rejected.
+    check(f"after the fold the open question is L{R}'s re-ask, keyed on the "
           "draft's fingerprint, which is what the tamper below relies on",
           post.get("kind") == "propose"
-          and (post.get("record") or {}).get("line") == 8
+          and (post.get("record") or {}).get("line") == R
           and (post.get("record") or {}).get("attempt") == 1
           and len((post.get("record") or {}).get("draft") or "") == 12,
           f"{post.get('kind')} {(post.get('record') or {}).get('line')}")
@@ -6802,6 +6850,34 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     check("a state whose open brief was asked on a different draft than "
           "it now holds REFUSES rather than reads a verdict off it",
           rc == 2 and "open question was asked on draft" in out, out[-300:])
+    # THE MIRROR AT THE FOLD (2026-12-07; it was the batch's L3 before).
+    # The open re-ask is the return's copy; the verb asked through the state
+    # and the loop folding the same answer agree, and the fold moves the
+    # whole return class.
+    rc, out, _ = run("tryline", draft, str(R), "nothing here is very still",
+                     "--seed=566", "--form=verse-chorus", "--lines=12", REL,
+                     f"--propose=defer:{st}", expect_rc=0)
+    r_before = bool(_machine_result(out).get("accepted"))
+    with _io.open(st, encoding="utf-8") as fh:
+        stj = json.load(fh)
+    stj["pending"]["answer"] = "nothing here is very still"
+    with _io.open(st, "w", encoding="utf-8") as fh:
+        json.dump(stj, fh)
+    rc, out, _ = run("finish", draft, "--seed=566", "--form=verse-chorus", "--lines=12", REL,
+                     f"--propose=defer:{st}")
+    with _io.open(st, encoding="utf-8") as fh:
+        stj = json.load(fh)
+    moved = [i + 1 for i, (a, b) in enumerate(zip(stj["input_draft"],
+                                                  stj["accepted_lines"]))
+             if a != b]
+    verdicts = {int(o["line"]): bool(o["accepted"])
+                for o in stj.get("outcomes") or ()}
+    check(f"...and for L{R}, whose fix only the return mirror earns: the "
+          "verb's verdict before the fold is the loop's at the fold, and the "
+          "fold moves the whole class",
+          verdicts.get(R) is r_before is True
+          and moved == sorted(set(klass) | {G}),
+          f"rc={rc} moved={moved} {verdicts} vs tryline {r_before}")
 
 
 def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
@@ -6912,7 +6988,13 @@ def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
               # (intro-verse-chorus-chorus-postchorus-coda, ends tied
               # 3,4;8,11 and heads 9,10,12). The claim is unchanged: the
               # declined run is not certified and names its one refusal.
-              and coverage.get("pairs_mandated") == 5
+              # REPINNED 2026-12-07, MEASURED by this run: ~~5 mandated,
+              # 5/0~~ -> 3 mandated, 3/0. The plan of seed 2003 re-deals
+              # (no whole-song rhyme kind and no four-line stanza size,
+              # owner's rulings). The count is the plan's, not the claim's,
+              # so the check now reads it off the run: some pair is
+              # mandated and every mandated pair is judged.
+              and (coverage.get("pairs_mandated") or 0) > 0
               # REPINNED 2026-09-22 (N-relation model), MEASURED by this
               # run: ~~3/6~~ -> 2/7. The reading-consensus check is
               # membership over the pair's relation SET now, so one more
@@ -6927,7 +7009,7 @@ def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
               # certify: the meter layer's two refusals, present before the
               # ruling too, are what stand. superseded: judged 3, refused 7
               # (rhyme:2:3:0/1, 8:9:4/5/6, 10:11:7/9) plus prominence:L2.
-              and coverage.get("pairs_judged") == 5
+              and coverage.get("pairs_judged") == coverage.get("pairs_mandated")
               and coverage.get("pairs_refused") == 0
               # REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter,
               # MEASURED by this run: L2's `every` is judged on one whole

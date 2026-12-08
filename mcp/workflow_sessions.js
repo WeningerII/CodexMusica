@@ -450,7 +450,7 @@ function checkDetail(record, result, detail, lines) {
 // In an edit session a lyric_grade draws a plan from its seed, and a pasted
 // song is rarely that plan's length: the harness refuses "they must be the same
 // song" and names nothing to do. The only lever it implies, a plan `lines`
-// equal to the draft, is out of reach under 12 lines, and the user's lyrics
+// equal to the draft, is out of reach below the form's fewest lines, and the user's lyrics
 // were never planned. The call that works on them is lyric_recover, then
 // lyric_check; the refusal says so.
 const SAME_SONG = /they must be the same song\.$/;

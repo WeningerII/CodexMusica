@@ -371,7 +371,18 @@ test(
     const client = await connection(t);
     // The roster opens on a verse: a bridge needs a section before it (owner's
     // ruling, 2026-11-15), so a roster that is a bridge alone is refused.
-    const args = { seed: 11, lines: 24, functions: 'verse,bridge', wants: ['sections.bridge=4'] };
+    // REPINNED 2026-12-07: a plan that names no form draws a catalog shape
+    // by its seed now (owner's ruling), and no catalog shape has four
+    // bridges, so ~~the request without a form~~ names the built-in grammar
+    // whose stated-count draw this test is about (`open`, which such a call
+    // got before); it moves with the other built-in-shape tests.
+    const args = {
+      seed: 11,
+      lines: 24,
+      form: 'open',
+      functions: 'verse,bridge',
+      wants: ['sections.bridge=4'],
+    };
     const result = await client.callTool({ name: 'lyric_plan', arguments: args });
     assert.notEqual(result.isError, true, JSON.stringify(result));
     const planned = verdictOf(result);

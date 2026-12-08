@@ -7885,13 +7885,15 @@ def door_chance_note(door="any", entry=None):
 
     THE FIGURE IS READ, NEVER RETYPED (standing rule 3, doctrine 1): the
     band is `chance_rate.ADOPTED[door]` over its sampler grid, rendered
-    against the grid's draw size and the canon arm (`CANON_RATE`), so a
-    repin there moves every report here. A disclosure; it moves no verdict.
+    against the grid's draw size, so a repin there moves every report here.
+    A disclosure; it moves no verdict. (Until 7 Dec 2026 it also printed the
+    band as a multiple of one writer's poems' rate; that comparison was
+    removed by the owner's ruling that no engine output rests on one
+    writer.)
     """
     from quality import chance_rate as _CR
     lo, hi = _CR.ADOPTED[door]
     n = _CR.SHIPPED.n
-    canon = _CR.CANON_RATE
     entry = entry or {"admit": "M-138", "rhyme": "M-138",
                       "schema": "M-140", "any": "M-140"}.get(door, "M-138")
     # The coarse families carry priced per-relation cuts (M-138,
@@ -7902,10 +7904,8 @@ def door_chance_note(door="any", entry=None):
               "`Declaration.theta_by_relation`)"
               if door in ("admit", "rhyme") else f"UNPRICED ({entry})")
     return (f"chance rate is PINNED at {lo}..{hi} of {n:,} random CMUdict "
-            f"pairs ({lo / n:.1%}–{hi / n:.1%}, "
-            f"{lo / n / canon:.1f}–{hi / n / canon:.1f}x the sonnet canon "
-            f"arm's {canon:.2%}; quality/chance_rate.py, a band over its "
-            f"sampler grid) and {priced}")
+            f"pairs ({lo / n:.1%}–{hi / n:.1%}; quality/chance_rate.py, a "
+            f"band over its sampler grid) and {priced}")
 
 
 def _record_schemas(r):
@@ -8724,7 +8724,7 @@ the quality layer (each says which module answered):
                           --subdivision does, and every failure to meet the
                           contract is a printed refusal, never a traceback
                           and never a silent downgrade to the stub
-  plan --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  plan --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
        [--functions=a,b,c] [--title=TEXT] [--melody=JSON] [--fill=DRAFT]
        [--want=PRED;PRED] [--out=PATH]
        [--catalog-form=ID [--catalog-variant=N] [--catalog-counts=JSON]]
@@ -8793,7 +8793,7 @@ the quality layer (each says which module answered):
                           asked without it once a state on the ledger has
                           moved past the file, this REFUSES and names the
                           state (M-303)
-  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
          [--functions=a,b,c] [--title=TEXT] [--narrative=...]
          [--propose=stub|replay:PATH|defer:PATH|call:MODULE:FACTORY]
          [--pursue=CODE,CODE] [--profile=NAME]
@@ -13812,11 +13812,12 @@ def main():
         from quality import plan as PLN
         rest = args[1:]
         seed = _flag_value(rest, "--seed")
-        # No --form means the planner's own default (`plan.DEFAULT_FORM`,
-        # `open` since the D7 ruling of 2026-10-27), exactly as `make_plan()`
-        # and the connector apply it. A CLI default of its own drew a
+        # No --form and no catalog form means the planner draws a catalog
+        # shape by the seed (owner's ruling, 2026-12-07, "Yes if one is not
+        # named pick with a seed"); ~~`PLN.DEFAULT_FORM`, the built-in
+        # `open`~~ is no longer applied here. A CLI default of its own drew a
         # returning chorus nobody asked for (#671, Jony's pass 2).
-        form = _flag_value(rest, "--form") or (None if catalog_form else PLN.DEFAULT_FORM)
+        form = _flag_value(rest, "--form") or None
         form_label = catalog_form["id"] if catalog_form else form
         nlines = _flag_value(rest, "--lines")
         fill = _flag_value(rest, "--fill")
@@ -13876,7 +13877,7 @@ def main():
         if rest:
             _refuse(f"plan does not take {rest[0]!r}",
                     detail=["usage: plan --seed=N [--form=verse-chorus] "
-                            "[--lines=N] [--relation=NAME] "
+                            "[--lines=N] "
                             "[--group-types=JSON] "
                             "[--functions=a,b,c] [--title=TEXT] "
                             "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
@@ -14055,7 +14056,7 @@ def main():
             except PLN.PlanRefused as e:
                 _refuse(str(e), machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             print(f"  SWEEP: seeds {lo}..{hi - 1} ({res['seeds']}), "
-                  f"form={form_label}"
+                  f"form={form_label or 'a catalog shape drawn by each seed'}"
                   + (f", lines={nlines}" if nlines else "")
                   + (f", roster={funcs_raw}" if funcs_raw else ""))
             if wants:
@@ -14192,7 +14193,7 @@ def main():
             print(f"    NEXT: python3 lyric_harness.py plan "
                   f"--seed={res['accepted'][0]}"
                   + (" " + " ".join(_catalog_selection_args(catalog_form)) if catalog_form else
-                     f" --form={form}" if form != PLN.DEFAULT_FORM else "")
+                     f" --form={form}" if form else "")
                   + (f" --lines={nlines}" if nlines else "")
                   + (f" --functions={funcs_raw}" if funcs_raw else "")
                   # Every declaration the sweep planned under, or the
@@ -14237,6 +14238,10 @@ def main():
         except ValueError:
             _refuse("plan --seed and --lines take integers")
         pat = the_plan["choices"]["pattern"]
+        if form_label is None and "drawn_shape" in the_plan["choices"]:
+            # No shape named: the catalog shape the seed drew (2026-12-07).
+            _drawn = the_plan["choices"]["drawn_shape"]
+            form_label = f"{_drawn['id']} (variant {_drawn['variant']}, drawn by the seed)"
         print(f"  PLAN: form={form_label} seed={seed} -> "
               f"{the_plan['total_lines']} line(s), "
               f"{len(the_plan['sections'])} section(s): "
@@ -14410,7 +14415,8 @@ def main():
             # writes the blueprint), then grade against the blueprint.
             import shlex as _shlex
             _refill = [f"python3 lyric_harness.py plan --seed={seed}"]
-            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else [f"--form={form}"])
+            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else
+                           [f"--form={form}"] if form else [])
             if nlines:
                 _refill.append(f"--lines={nlines}")
             if relation:
@@ -15144,7 +15150,7 @@ def main():
                                      "`revise`; the planner samples its "
                                      "own"),
                     ("--relations", "the plan's per-group draw is carried; "
-                                    "silence it with --relation")):
+                                    "declare a group's kind with --group-types")):
                 if any(a == _banned or a.startswith(_banned + "=")
                        for a in args):
                     _refuse(f"{_banned} on `finish` — {_why}",
@@ -15160,7 +15166,7 @@ def main():
                                     "--relation, --group-types, "
                                     "--functions, --title, --narrative"])
             _fseed = _flag_value(args, "--seed")
-            _fform = _flag_value(args, "--form") or (None if catalog_form else PLN2.DEFAULT_FORM)
+            _fform = _flag_value(args, "--form") or None
             _fnlines = _flag_value(args, "--lines")
             # `--relation` here is the PLAN declaration (it silences the
             # per-group draw), consumed before `_mandate_arg` can read the
@@ -15184,7 +15190,7 @@ def main():
                         "function of its seed",
                         detail=["usage: finish DRAFT --seed=N "
                                 "[--form=verse-chorus] [--lines=N] "
-                                "[--relation=NAME] [--group-types=JSON] "
+                                "[--group-types=JSON] "
                                 "[--functions=a,b,c] [--title=TEXT] "
                                 "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
                                 "[--propose=stub|replay:PATH|defer:PATH|"
@@ -16226,8 +16232,8 @@ def main():
             # and on `song` both -- including the only FLAG the
             # song-function layer has (`HOOK_ABSENT`), the six
             # `grid.stanza_lock` shape codes, and `LEXICAL_MONOTONY`
-            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY` is the floor's
-            # whole-draft flag now).
+            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY`, its successor as
+            # the floor's whole-draft flag, was removed 2026-12-07).
             # Measured on `quality/fixtures/song.txt` with a blueprint
             # declaring an absent hook: `inspect()` put 10 findings in
             # `whole` and this report printed 0 of them, while the banner
@@ -17879,8 +17885,8 @@ def main():
         # the one a gate would most easily have lost. `brief()` is built
         # from `inspect()`'s `per_line` half, so a finding that names no
         # line is in no `Brief` — `HOOK_ABSENT` (the song-function layer's
-        # ONLY flag), `FUNCTION_WORD_HEAVY` (and `LEXICAL_MONOTONY` until
-        # its removal, 2026-11-22). `verify()`
+        # ONLY flag) and the floor's `STACKED_DRAFT` (`FUNCTION_WORD_HEAVY`
+        # until 2026-12-07, `LEXICAL_MONOTONY` until 2026-11-22). `verify()`
         # already reads them and a whole-draft flag can REJECT a revision,
         # so a `song` that exited 0 over one would be certifying a draft the
         # very same run refuses to accept a revision of. THE TWO COUNTS ARE

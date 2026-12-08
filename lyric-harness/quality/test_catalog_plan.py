@@ -543,13 +543,15 @@ class CatalogPlannerTests(unittest.TestCase):
             self.assertEqual(native["request"]["relations"], {})
             self.assertEqual(plan.fill_plan(native, ["1", "2"])["song_form"], data)
         self.assertGreater(len(drawn), 1)
-        coarse = plan.make_plan(11, song_form=data, relation="class:RHYME")
+        # 2026-12-07 (owner: "Remove the setting"): ~~`relation="class:RHYME"`
+        # for the whole song~~; the group is given the coarse class itself.
+        coarse = plan.make_plan(11, song_form=data, relations={"A": "class:RHYME"})
         self.assertEqual((coarse["groups"], coarse["relations"]), ("1,2", {"A": "class:RHYME"}))
         chosen = plan.make_plan(11, song_form=data, relations={"A": "schema:perfect rhyme"})
         self.assertEqual(chosen["groups"], "1.endword,2.endword")
         self.assertEqual(chosen["relations"], {"A": "schema:perfect rhyme"})
         with self.assertRaisesRegex(plan.PlanRefused, "every selected line ending"):
-            plan.make_plan(11, song_form=data, relation="class:ASSONANCE")
+            plan.make_plan(11, song_form=data, relations={"A": "class:ASSONANCE"})
 
     def test_each_catalog_rhyme_group_is_judged_by_its_own_type(self):
         # A form with two rhyme groups (#902). The catalog reader also compares
@@ -587,7 +589,9 @@ class CatalogPlannerTests(unittest.TestCase):
                 graded = judged(relations={"A": relation, "B": relation})
                 self.assertEqual(graded["verdict"], "pass")
                 self.assertEqual([c["outcome"] for c in graded["checks"]], ["pass"] * 3)
-        coarse = judged(relation="class:RHYME")
+        # ~~`relation="class:RHYME"` for the whole song~~ (2026-12-07): each
+        # group is given the coarse class itself.
+        coarse = judged(relations={"A": "class:RHYME", "B": "class:RHYME"})
         self.assertEqual(coarse["verdict"], "fail")
         self.assertEqual([(c["nativeOutcome"], c["identityOutcome"], c["outcome"])
                           for c in coarse["checks"] if c["kind"] == "rhyme"],
@@ -634,8 +638,11 @@ class CatalogPlannerTests(unittest.TestCase):
             self.assertEqual((a, b), (ends(1, 3, relation=rel["A"]), ends(2, 4, relation=rel["B"])))
             self.assertRegex(extra, r"^2\.(?:T[0-9]+|head),4\.(?:T[0-9]+|head)$")
             self.assertEqual(plan.fill_plan(native, ["1", "2", "3", "4"])["song_form"], data)
-        with self.assertRaises(plan.PlanRefused):
-            plan.make_plan(11, song_form=data, relation="schema:homoioteleuton")
+        # ~~`relation="schema:homoioteleuton"` for the whole song~~
+        # (2026-12-07): a group given a type the grader can never pass is
+        # refused, and the refusal names why.
+        with self.assertRaisesRegex(plan.PlanRefused, "marks it forbidden"):
+            plan.make_plan(11, song_form=data, relations={"B": "schema:homoioteleuton"})
 
     def test_extra_relation_binds_every_verbatim_copy_or_refuses_its_actual_placement(self):
         data = catalog("fixture", [{"unit": "section", "role": "verse", "lines": 8}],
@@ -1082,12 +1089,20 @@ class CatalogPlannerTests(unittest.TestCase):
                 last, before = built["sections"][-1]["name"], built["sections"][-2]["name"]
                 self.assertLessEqual(sizes[last], sizes[before], (setting["counts"], seed))
         self.assertEqual(refused[:4], [], f"{len(refused)} of {len(settings) * len(seeds)} refused")
-        # The setting with the most verses: 36 of them fill at most 144 of
-        # 150 lines with 4 each, which leaves a reprise of 6, longer than
-        # its verse; fewer lines a verse leave more. No seed can fill it.
+        # The setting with the most verses, v of them before its reprise, at
+        # 2v lines: two lines a verse leave none for the reprise, and one line
+        # a verse leaves v for it, longer than its verse (and leaves no
+        # section of two lines for a rhyme pair). No seed can fill it.
+        # REPINNED 2026-12-07: ~~36 verses at 150 lines, 4 lines a verse~~.
+        # The 37-section cap and the four-line section were read off one
+        # writer's poems and are gone (owner's rulings, "Nothing" and "Remove
+        # the assumption"), so the widest setting and its impossible length
+        # are found, not typed.
         widest = max(settings, key=lambda s: sum(s["counts"].values()))
+        verses = widest["sections"][:-1]
+        self.assertEqual({s["role"] for s in verses}, {"verse"}, "PREMISE")
         with self.assertRaises(plan.PlanRefused) as cm:
-            plan.make_plan(1, song_form=widest, lines=150)
+            plan.make_plan(1, song_form=widest, lines=2 * len(verses))
         self.assertNotIsInstance(cm.exception, plan.SeedRefused)
         self.assertIn("closing ensemble reprise", str(cm.exception))
 

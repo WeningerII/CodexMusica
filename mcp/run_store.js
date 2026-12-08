@@ -18,7 +18,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { catalogCountPairs, DEFAULT_FORM, sameDeclaration } from './lyric_workflow.js';
+import { catalogCountPairs, sameDeclaration } from './lyric_workflow.js';
 
 export const RUN_TTL_MS = 6 * 60 * 60 * 1000;
 export const RUN_CAP = 64;
@@ -113,10 +113,17 @@ export function runKeyOf(args) {
   );
 }
 
+// A RUN THAT NAMED NO SHAPE RECORDS NONE (2026-12-08). Its plan draws a
+// catalog shape by its seed (owner's ruling, 2026-12-07), and every
+// continuation re-plans from these declarations, so a recorded form is the
+// shape the rest of the run is judged by. ~~`form: args?.form ?? DEFAULT_FORM`~~
+// recorded the built-in `open` for such a run: its first call was judged on
+// the drawn shape and every continued call on `open`, with other groups
+// (test_run_continuation, seed 5 at 24 lines). A form the caller named, and
+// one a run saved before this records, is still carried as it was sent.
 export function declarationsOf(args) {
   const out = {
     writer: args?.writer ?? 'interview',
-    ...(args?.catalog_form == null ? { form: args?.form ?? DEFAULT_FORM } : {}),
     voices: args?.voices ?? false,
   };
   for (const [k, v] of Object.entries(args || {}))

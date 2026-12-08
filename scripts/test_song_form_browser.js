@@ -166,7 +166,10 @@ async function checkViewport(browser, origin, viewport) {
     await select('chorus-first', 'Chorus-first');
     await view.locator('#patterns').selectOption('1');
     await view.locator('#repeat-panel summary').click();
-    await view.getByRole('spinbutton').fill('24');
+    // REPINNED 2026-12-07: ~~24~~ was past the 37-section cap, which is gone
+    // (owner's ruling, "Nothing"); 75 is the first count of this repeat past
+    // the 150-line and 150-section limits (measured), so it is study only.
+    await view.getByRole('spinbutton').fill('75');
     await view.getByRole('button', { name: 'Apply counts' }).click();
     await view.getByText('This pattern is available for study only.').waitFor();
     assert.equal(await action.isDisabled(), true);

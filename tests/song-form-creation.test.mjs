@@ -828,3 +828,54 @@ test('the draw is a bounded spread over each path, built in bounded time', async
   assert.ok(spreads.some((values) => values.length >= 6 && Math.max(...values) * 2 > widest),
     JSON.stringify(spreads.map((values) => values.length)));
 });
+
+// PARTS OF ONE ROLE AT TWO OR MORE SIZES ARE LABELLED (owner's ruling,
+// 2026-12-08, "Label parts differently"). A shape of an eight-line part and
+// a four-line part both sung as verses read as one verse returning at
+// another length; each part now carries the catalog's own word for it, one
+// word, and the grader compares a part only with parts of its label.
+test('parts of one role at two or more sizes carry the catalog label, one word each', async () => {
+  const all = await automaticFormCandidates({ lines: null });
+  let labelled = 0;
+  for (const c of all) {
+    const sizes = new Map();
+    for (const s of c.sections) {
+      if (s.lines == null) continue;
+      if (!sizes.has(s.role)) sizes.set(s.role, new Set());
+      sizes.get(s.role).add(s.lines);
+    }
+    const where = `${c.id} variant ${c.variant}`;
+    const linesOfLabel = new Map();
+    for (const s of c.sections) {
+      const mixed = s.lines != null && sizes.get(s.role).size > 1;
+      if (!mixed) {
+        assert.equal(s.part, undefined, `${where}: a ${s.role} of one size is not labelled`);
+        continue;
+      }
+      assert.match(s.part ?? '', /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `${where}: one word`);
+      const key = `${s.role}/${s.part}`;
+      if (!linesOfLabel.has(key)) linesOfLabel.set(key, s.lines);
+      assert.equal(linesOfLabel.get(key), s.lines, `${where}: one label, one size`);
+    }
+    if (c.sections.some((s) => s.part)) labelled += 1;
+  }
+  assert.ok(labelled > 0);
+  // A setting of the shape with that many sections (one variant can hold a
+  // part a count leaves out, as the bothy ballad's closing couplet).
+  const parts = (id, n) =>
+    all
+      .find((c) => c.id === id && c.variant === 0 && c.sections.length === n)
+      .sections.map((s) => [s.lines, s.part]);
+  assert.deepEqual(parts('pearl-stanza', 2), [
+    [8, 'octave'],
+    [4, 'quatrain'],
+  ]);
+  assert.deepEqual(parts('bothy-ballad', 2), [
+    [4, 'stanza'],
+    [2, 'couplet'],
+  ]);
+  assert.deepEqual(parts('tenson', 4).slice(0, 2), [
+    [2, 'first-speaker'],
+    [3, 'second-speaker'],
+  ]);
+});

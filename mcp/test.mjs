@@ -1419,27 +1419,26 @@ await check('validation: actionable errors', () => {
       });
       assert.ok(AV.planArgs({ seed: 3, melody }).includes(`--melody=${melody}`));
     });
-    // The form is always sent (2026-10-27, D7). The connector's default is
-    // `open`, and so is the raw CLI's since #724.
+    // ~~The form is always sent (2026-10-27, D7). The connector's default is
+    // `open`, and so is the raw CLI's since #724.~~ REPINNED 2026-12-07: a
+    // call that names no form sends none, and the planner draws a catalog
+    // shape by the seed (owner's ruling, "Yes if one is not named pick with
+    // a seed"); a named form is still sent as named.
     await check('planArgs carries --narrative= exactly as it carries --title=', () => {
-      assert.deepEqual(AV.planArgs({ seed: 7 }), ['--seed=7', '--form=open']);
+      assert.deepEqual(AV.planArgs({ seed: 7 }), ['--seed=7']);
       assert.deepEqual(AV.planArgs({ seed: 7, form: 'verse-chorus' }), [
         '--seed=7',
         '--form=verse-chorus',
       ]);
-      assert.deepEqual(AV.planArgs({ seed: 7, narrative: 'off' }), [
-        '--seed=7',
-        '--form=open',
-        '--narrative=off',
-      ]);
+      assert.deepEqual(AV.planArgs({ seed: 7, narrative: 'off' }), ['--seed=7', '--narrative=off']);
       assert.deepEqual(
         AV.planArgs({ seed: 7, narrative: '' }),
-        ['--seed=7', '--form=open'],
+        ['--seed=7'],
         'an empty string emits no bare flag'
       );
       assert.deepEqual(
         AV.planArgs({ seed: 7, title: TITLES[0], narrative: 'ESTABLISH,TURN/BUT' }),
-        ['--seed=7', '--form=open', `--title=${TITLES[0]}`, '--narrative=ESTABLISH,TURN/BUT']
+        ['--seed=7', `--title=${TITLES[0]}`, '--narrative=ESTABLISH,TURN/BUT']
       );
     });
   }
@@ -1812,7 +1811,10 @@ await check('validation: actionable errors', () => {
             new_run: true,
             lines: 20,
           }),
-          { seed: 1, lines: 20, form: 'open', voices: false, writer: 'interview' }
+          // REPINNED 2026-12-08: a run that names no shape records none
+          // (run_store.js declarationsOf); ~~`form: 'open'`~~ made every
+          // continuation re-plan the built-in shape instead of the drawn one.
+          { seed: 1, lines: 20, voices: false, writer: 'interview' }
         );
       }
     );
@@ -2132,7 +2134,7 @@ await check('validation: actionable errors', () => {
           {
             seed: 7,
             relation: 'type:pararhyme',
-            form: 'open',
+            // REPINNED 2026-12-08: no shape named, none recorded (~~`form: 'open'`~~).
             voices: false,
             writer: 'interview',
           },
@@ -8251,12 +8253,7 @@ if (!runs('offline') || PART === null) {
       // or repeats), never the behaviour under test: a candidate passed over
       // still carries every flag its check is about. Any other outcome fails
       // the check, and so does running out of candidates.
-      const PASSABLE = new Set([
-        'MODAL_RHYME',
-        'HOMEOTELEUTON',
-        'FUNCTION_WORD_HEAVY',
-        'LEXICAL_MONOTONY',
-      ]);
+      const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
       const flagCodes = (v) =>
         (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
       const passable = (v, about = []) => {
@@ -8379,7 +8376,22 @@ if (!runs('offline') || PART === null) {
       // PASSABLE, or for a hook line with no three-word run; any other grade
       // fails, and so does running out of candidates. The search runs once per
       // process and prints what a failure needs to replay it.
-      const QUALIFIED_SHAPE = { lines: 12, form: 'verse-chorus', relation: 'class:RHYME' };
+      // ~~relation: 'class:RHYME'~~ REPINNED 2026-12-07 (owner's ruling,
+      // "Remove the setting"): a plan takes no rhyme kind for the whole song.
+      // Each group of the seed's plan is set to perfect rhyme through the
+      // per-group choice the website offers (`group_types`), and the plan,
+      // the grade and every regrade carry the same choice (`plan.shape`).
+      const QUALIFIED_SHAPE = { lines: 12, form: 'verse-chorus' };
+      const PERFECT_RHYME = Number(
+        execFileSync(
+          process.env.LYRIC_PYTHON || 'python3',
+          [
+            '-c',
+            'from quality import relations as R; print(list(R.REGISTRY).index("perfect rhyme"))',
+          ],
+          { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+        ).trim()
+      );
       const endWord = (line) =>
         (line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || ['']).at(-1).toLowerCase();
       // The first run of three whole words in a line: it starts at the line's
@@ -8423,13 +8435,22 @@ if (!runs('offline') || PART === null) {
       const findQualified = async () => {
         let plan = null;
         for (let seed = 1; seed <= 40 && !plan; seed++) {
-          const text = (
-            await client.callTool(
-              { name: 'lyric_plan', arguments: { seed, ...QUALIFIED_SHAPE } },
-              undefined,
-              LIVE_OPTS
-            )
-          ).content[0].text;
+          const planText = async (shape) =>
+            (
+              await client.callTool(
+                { name: 'lyric_plan', arguments: { seed, ...shape } },
+                undefined,
+                LIVE_OPTS
+              )
+            ).content[0].text;
+          // The seed's own groups, then each of them set to perfect rhyme.
+          const first = (/GROUPS : (.*)/.exec(await planText(QUALIFIED_SHAPE))?.[1] || '').trim();
+          if (!first || first === '(none)') continue;
+          const shape = {
+            ...QUALIFIED_SHAPE,
+            group_types: first.split(';').map((_, i) => ({ group: i + 1, type: PERFECT_RHYME })),
+          };
+          const text = await planText(shape);
           const groupText = (/GROUPS : (.*)/.exec(text)?.[1] || '').trim();
           const returnText = (/RETURNS: (.*)/.exec(text)?.[1] || '').trim();
           const hook = Number(/Line (\d+) is the hook line/.exec(text)?.[1]);
@@ -8441,11 +8462,11 @@ if (!runs('offline') || PART === null) {
               : returnText.split(';').map((c) => c.split(',').map((x) => parseInt(x, 10)));
           const copies = new Set(returns.flatMap((c) => c.slice(1)));
           if (groups.every((g) => g.length === 2 && !g.some((m) => copies.has(m))))
-            plan = { seed, groups, returns, hook };
+            plan = { seed, groups, returns, hook, shape };
         }
         assert.ok(
           plan,
-          'no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group one pair outside the returns'
+          'no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group (each one perfect rhyme) one pair outside the returns'
         );
         // Pairs 0-13 belong to the recover and check cases, 100 on to verify.
         const drawnPairs = DRAWN.livePairs.pairs.slice(14, 100);
@@ -8486,7 +8507,7 @@ if (!runs('offline') || PART === null) {
               await client.callTool(
                 {
                   name: 'lyric_grade',
-                  arguments: { seed: plan.seed, ...QUALIFIED_SHAPE, draft, title },
+                  arguments: { seed: plan.seed, ...plan.shape, draft, title },
                 },
                 undefined,
                 LIVE_OPTS
@@ -9026,7 +9047,7 @@ if (!runs('offline') || PART === null) {
                 await client.callTool(
                   {
                     name: 'lyric_grade',
-                    arguments: { seed: Q.seed, ...QUALIFIED_SHAPE, draft, title: Q.title },
+                    arguments: { seed: Q.seed, ...Q.shape, draft, title: Q.title },
                   },
                   undefined,
                   LIVE_OPTS
@@ -9062,11 +9083,12 @@ if (!runs('offline') || PART === null) {
             `no drawn spare line at L${member} fails its group alone (draw seed ${LIVE_SEED}, ` +
               `passed over [${sparesPassed.join('; ')}])`
           );
+          // ~~`lines: 12, form: 'verse-chorus', relation: 'class:RHYME'`~~
+          // REPINNED 2026-12-07: the qualified plan's own shape, each group
+          // perfect rhyme (`QUALIFIED_SHAPE` says why).
           const withRevision = (extra) => ({
             seed: revisionSeed,
-            lines: 12,
-            form: 'verse-chorus',
-            relation: 'class:RHYME',
+            ...Q.shape,
             title: Q.title,
             ...extra,
           });
@@ -9195,7 +9217,8 @@ if (!runs('offline') || PART === null) {
               name: 'lyric_revise',
               arguments: {
                 seed: revisionSeed + 100000,
-                relation: 'class:RHYME',
+                // ~~relation: 'class:RHYME'~~ (2026-12-07): a seeded revise
+                // takes no whole-song kind, and would refuse for that instead.
                 draft: revisionDraft,
                 answer: revisionDraft[member - 1],
               },
@@ -9434,7 +9457,7 @@ if (!runs('offline') || PART === null) {
                 name: 'lyric_grade',
                 arguments: {
                   seed: Q.seed,
-                  ...QUALIFIED_SHAPE,
+                  ...Q.shape,
                   draft: Q.draft,
                   title,
                 },

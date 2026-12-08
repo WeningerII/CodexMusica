@@ -352,55 +352,9 @@ class RuntimeArithmetic(unittest.TestCase):
         self.assertEqual(LH.infer_chains(None, [], LH.Declaration()), [])
 
 
-def _line_cv(lines):
-    """Moved here unchanged, 2026-11-29, from `song_profile_calibration.line_cv`
-    (deleted with the comparator fingerprint): the stanza rows below are still
-    live, so the test that re-derives them stays, with the two helpers it read.
-    It goes in the next removal, with the profiles."""
-    import statistics
-    n = [len(l.split()) for l in lines]
-    if not n:
-        return 0.0
-    m = statistics.mean(n)
-    return (statistics.pstdev(n) / m) if m else 0.0
-
-
-def _q(v, p):
-    """Moved here unchanged, 2026-11-29, from `song_profile_calibration.q`."""
-    v = sorted(v)
-    if not v:
-        return float("nan")
-    i = (len(v) - 1) * p
-    lo = int(i // 1)
-    return v[lo] + (v[min(lo + 1, len(v) - 1)] - v[lo]) * (i - lo)
-
-
-class CalibrationHandoffs(unittest.TestCase):
-    def test_stanza_thresholds_and_ranges_rederive_after_token_normalization(self):
-        from quality.corpus import load_sonnets
-        from quality.floor import PROFILES
-        # REPINNED 2026-11-22: ~~mattr_min and anaphora_max~~ are removed
-        # from the stanza rows with their checks (owner's ruling).
-        # 2026-11-29: `C.line_cv` and `C.q` became `_line_cv` and `_q` above;
-        # the script they lived in is deleted. Nothing else here changed.
-        qf = QualityFeatures(features={'function_word_ratio'})
-        sonnets = list(load_sonnets().values())
-        for name, poems in (('sonnet', sonnets),
-                            ('section', [s[k:k+4] for s in sonnets for k in (0, 4, 8)])):
-            profile = next(p for p in PROFILES if p.name == name)
-            rows = []
-            counts = []
-            for lines in poems:
-                features = qf.extract(lines)
-                rows.append({'function_word_ratio_max': features['function_word_ratio'],
-                             'line_length_cv_min': _line_cv(lines)})
-                counts.append(sum(len(qf._tokens(line)) for line in lines))
-            self.assertEqual(profile.n_human, len(rows))
-            self.assertEqual((profile.lo, profile.hi),
-                             (int(_q(counts, .05)), int(_q(counts, .95))))
-            for key in rows[0]:
-                tail = .05 if key.endswith('_min') else .95
-                self.assertEqual(profile.percentiles[key], _q([r[key] for r in rows], tail))
+# `CalibrationHandoffs` (with its `_line_cv` and `_q` helpers) re-derived
+# the two stanza profiles from one writer's poems. REMOVED 2026-12-07 with
+# those profiles (owner's ruling, "Remove the assumption").
 
 
 class RecoveryHandoffs(unittest.TestCase):

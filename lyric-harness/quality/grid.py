@@ -1125,6 +1125,12 @@ class Section:
     specialised_as: str = ""
     function_name: FunctionName = field(default=None, init=False)
     metric_complexity: list = field(default_factory=list)
+    #: THE CATALOG'S LABEL FOR THIS PART (2026-12-08, owner's ruling "Label
+    #: parts differently"). A shape built of parts of different sizes that
+    #: are all sung as one function (an octave and a quatrain, both verses)
+    #: labels each part, and `return_findings` compares a part only with
+    #: parts of the same label. `""`: no label, compared by function alone.
+    part: str = ""
 
     def __post_init__(self):
         if self.metric_complexity != []:
@@ -1391,7 +1397,8 @@ def song_from_blueprint(obj, assume_meter=None):
         secs.append(Section(name=s["name"], bars=int(s["bars"]), meter=meter,
                             start_bar=start,
                             function=s.get("function", UNDECLARED),
-                            metric_complexity=s.get("metric_complexity", [])))
+                            metric_complexity=s.get("metric_complexity", []),
+                            part=s.get("part") or ""))
         bar = start + int(s["bars"])
 
     def owner(l):
@@ -2999,8 +3006,29 @@ def single_use_off_edge(song, fn):
             if code == "SECTION_NOT_AT_BOUNDARY" and placed[i] == fn]
 
 
+def part_groups(copies, fn, convention=POPULAR_SONG,
+                part_of=lambda s: s.part):
+    """-> the copies of `fn` that `return_findings` compares with each
+    other, one list per catalog part label in the order the labels first
+    appear, or None when they are compared all together: when they carry
+    one label or none, or when the convention expects `fn` at most once
+    and it occurs more than once (its copies are out of place whatever they
+    are called).
+
+    A PART IS COMPARED WITH PARTS OF ITS OWN LABEL (2026-12-08, owner's
+    ruling "Label parts differently"). `part_of` reads a copy's label:
+    `Section.part` here, a plan section's `"part"` in
+    `plan._compared_sections`, which names the same comparisons in the
+    planner's stop rows, so the two cannot part."""
+    labels = list(dict.fromkeys(part_of(s) for s in copies))
+    if len(labels) <= 1 or (fn in convention.single_use and len(copies) > 1):
+        return None
+    return [[s for s in copies if part_of(s) == label] for label in labels]
+
+
 def return_findings(song, function="chorus", convention=POPULAR_SONG,
-                    rhyme_key=None, decl=None, planned=False, language=None):
+                    rhyme_key=None, decl=None, planned=False, language=None,
+                    _instances=None):
     """Does this function land in the same place, and the same shape, each
     time it returns?  -> (findings, refusals, returns).
 
@@ -3015,7 +3043,38 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
     """
     fn = as_function(function)
     findings, refusals, rets = [], [], []
-    inst = song.instances_of(fn)
+    inst = song.instances_of(fn) if _instances is None else _instances
+    # A PART IS COMPARED WITH PARTS OF ITS OWN LABEL (2026-12-08, owner's
+    # ruling "Label parts differently"). A shape built of parts of
+    # different sizes, all sung as this function (an octave and a quatrain,
+    # both verses), labels each part (`Section.part`), and "does it land in
+    # the same place, and the same shape, each time" is asked of each
+    # label's own copies. Two sections with no label, or with one label,
+    # are asked together exactly as before. A row the convention expects at
+    # most once is still read whole: its copies are out of place whatever
+    # they are called.
+    groups = part_groups(inst, fn, convention) if _instances is None else None
+    if groups is not None:
+        labels = [group[0].part for group in groups]
+        copies = [group for group in groups if len(group) > 1]
+        if not copies:
+            refusals.append(Refusal(
+                "SINGLE_INSTANCE",
+                f"each labelled part of {fn!r} occurs once, so 'does it land "
+                f"in the same place each time' has no second time",
+                f"parts {', '.join(repr(label or 'unlabelled') for label in labels)} "
+                f"at bars {[s.start_bar for s in inst]}. A part is compared "
+                f"only with parts of its own label. This is CANNOT TELL, not "
+                f"clean (doctrine 28)."))
+            return findings, refusals, rets
+        for group in copies:
+            f, r, rr = return_findings(song, fn, convention, rhyme_key, decl,
+                                       planned=planned, language=language,
+                                       _instances=group)
+            findings += f
+            refusals += r
+            rets += rr
+        return findings, refusals, rets
     if not inst:
         refusals.append(Refusal(
             "FUNCTION_UNDECLARED",
@@ -3063,11 +3122,16 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
             f"for {fn} is {SECTION_FUNCTIONS[fn].recurrence!r}.{where}"))
         return findings, refusals, rets
 
+    # A labelled part's copies name the label beside the function; copies
+    # of more than one label (a caller's own `_instances`) name none.
+    named = (f"{fn} ({inst[0].part})"
+             if inst[0].part and all(s.part == inst[0].part for s in inst)
+             else fn)
     lens = {s.bars for s in inst}
     if len(lens) > 1:
         findings.append(GridFinding(
             "RETURN_LENGTH_DRIFT",
-            f"the {fn} is not the same length every time",
+            f"the {named} is not the same length every time",
             f"bar counts {[s.bars for s in inst]} at bars "
             f"{[s.start_bar for s in inst]}. Neither answer is wrong -- a "
             f"final chorus that gains four bars is a decision -- but it was "
@@ -3076,7 +3140,7 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
     if len(meters) > 1:
         findings.append(GridFinding(
             "RETURN_METER_DRIFT",
-            f"the {fn} does not keep one time signature across its returns",
+            f"the {named} does not keep one time signature across its returns",
             f"{[str(s.meter) for s in inst]}"))
 
     slots = [song.slot_profile(s) for s in inst]
@@ -3104,7 +3168,7 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
                 break
         findings.append(GridFinding(
             "RETURN_SLOT_DRIFT",
-            f"the {fn} does not land in the same metric position each time",
+            f"the {named} does not land in the same metric position each time",
             f"line {first_diff[0]} sits at {first_diff[1]} across the "
             f"returns (offset-from-section-start, beat, duration). This is "
             f"the TUNE SLOT: a singer learning the second return has to learn "

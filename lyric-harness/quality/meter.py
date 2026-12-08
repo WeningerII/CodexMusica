@@ -165,6 +165,15 @@ def validate_blueprint(obj):
             if pulses is None or "unit" not in md:
                 raise ValueError("metric_complexity requires a declared section meter")
             read_complexity(section["metric_complexity"], bars, pulses)
+        # A CATALOG PART LABEL (2026-12-08; 3PO's review of #1063). The
+        # grader compares a section only with sections of its own label
+        # (`grid.part_groups`), keyed by the label, so a label is text or
+        # absent: anything else is refused here, before a reader keys on it.
+        part = section.get("part")
+        if part is not None and not isinstance(part, str):
+            raise ValueError(
+                f"section {name!r} part must be text (the catalog's label for "
+                f"the part), not {type(part).__name__}")
         spans.append((name, start, start + bars))
         cursor = start + bars
     has_line_relations = "line_relations" in obj
