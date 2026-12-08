@@ -9188,8 +9188,8 @@ def grading_command(plan, draft_path="DRAFT.txt", bp_path="BP.json", input_forma
     The connector is immune either way (`execFile`, one argv token, no shell),
     which is exactly why the honest carrier is the half that broke.
     """
-    if input_format not in ("literal", "source"):
-        raise ValueError("input format must be literal or source")
+    if input_format not in ("literal", "source", "pasted"):
+        raise ValueError("input format must be literal, source or pasted")
     parts = [f"python3 lyric_harness.py song {bp_path} {draft_path} --input-format={input_format}"]
     if plan["groups"]:
         parts.append(shlex.quote(f"--groups={plan['groups']}"))
