@@ -48,12 +48,14 @@ def role_count(role, at_least):
     return lambda contract: roles(contract).count(role) >= at_least
 
 
-def draw(n, tag, where=None, seed_value=None):
+def draw(n, tag, where=None, seed_value=None, lines=None):
     """-> `n` contracts from `n` different forms, drawn by seed. Fewer when
-    fewer forms have a setting that `where` accepts; the caller checks."""
+    fewer forms have a setting that `where` accepts; the caller checks.
+    With `lines`, from the settings that fit that many lines
+    (`catalog_order.table(lines)`)."""
     seed = CL.seed() if seed_value is None else seed_value
     rng = random.Random(f"catalog-draw:{seed}:{tag}")
-    by_form = forms()
+    by_form = forms(lines)
     ids = sorted(by_form)
     rng.shuffle(ids)
     out = []
@@ -68,9 +70,9 @@ def draw(n, tag, where=None, seed_value=None):
     return out
 
 
-def one(tag, where=None, seed_value=None):
+def one(tag, where=None, seed_value=None, lines=None):
     """-> one contract drawn by seed; raises when no form fits `where`."""
-    got = draw(1, tag, where=where, seed_value=seed_value)
+    got = draw(1, tag, where=where, seed_value=seed_value, lines=lines)
     if not got:
         raise LookupError(f"no catalog form fits the premise of {tag!r}")
     return got[0]

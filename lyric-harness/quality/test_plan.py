@@ -11468,10 +11468,49 @@ def test_the_stop_rules():
     # ruling of 7 Dec 2026, "Remove the setting"), so the coarse rhyme
     # class is given to every group of the seed's own plan (`relations`,
     # the per-group choice), and checked to be what the plan carries.
-    _u_req = dict(lines=4, wants=["sections=1"])
+    # A SHAPE WITH NO RULE OF ITS OWN (2026-12-08). ~~`make_plan(1,
+    # lines=4, wants=["sections=1"])`, the shape the seed draws~~: since a
+    # requested length draws among the settings that fit it (3PO's review of
+    # #1063), seed 1's 4-line draw is a setting with syllable counts of its
+    # own. A catalog shape's own rules (syllable counts, rhyme groups that
+    # must stay distinct) are checked in the catalog layer, which an
+    # unreadable word also leaves unjudged, and no stop row speaks for that
+    # layer (a finding of #1063, not this check's subject). The probe is
+    # about the meter and rhyme rows, so it plans a one-verse catalog shape
+    # with no rule of its own, whose rhyme groups the planner draws, drawn
+    # by seed among those that fit 4 lines, as seed 1 drew before.
+    from quality import catalog_draw as _CDu
+    _PLAIN = {"version", "scope", "id", "variant", "counts", "sections",
+              "rhymeGroups", "returnGroups"}
+
+    def _plain_verse(c):
+        return (set(c) <= _PLAIN and not c["rhymeGroups"]
+                and not c["returnGroups"] and len(c["sections"]) == 1
+                and all(s["role"] == "verse"
+                        and set(s) <= {"unit", "role", "lines", "divisionPath"}
+                        for s in c["sections"]))
+    _u_base = None
+    for _u_shape in _CDu.draw(12, "stop-rules/unjudged-probe",
+                              where=_plain_verse, lines=4):
+        _u_req = dict(lines=4, wants=["sections=1"], song_form=_u_shape)
+        try:
+            _u_try = make_plan(1, **_u_req)
+        except PlanRefused:
+            continue
+        # The probe's premise: the planner drew a group, and a line that
+        # pairs with no other.
+        _u_groups = [g.split(",") for g in _u_try["groups"].split(";") if g]
+        _u_paired = {m for g in _u_groups if len(g) > 1 for m in g}
+        if _u_groups and len(_u_paired) < _u_try["total_lines"]:
+            _u_base = _u_try
+            break
+    if _u_base is None:
+        raise AssertionError("PREMISE: no drawn one-verse 4-line catalog "
+                             "shape with no rule of its own plans at seed 1 "
+                             "with a group and a line outside every pair")
     p_u = make_plan(1, relations={
         label: "class:RHYME"
-        for label in (make_plan(1, **_u_req).get("relations") or {})},
+        for label in (_u_base.get("relations") or {})},
         **_u_req)
     check("the four-line probe plan carries the coarse rhyme class on "
           "every group, as its declaration said",
@@ -11484,9 +11523,23 @@ def test_the_stop_rules():
                      default_relation=p_u.get("relation"))
     i_u, j_u, _k_u = m_u.pairs()[0]
     _ru = _rnd.Random(i_u * p_u["total_lines"] + j_u)
-    nonword = "".join(_ru.choice("bcdfghjklmnpqrstvwxz") for _ in range(7))
-    while nonword in reviser.lex.entries:
-        nonword += _ru.choice("bcdfghjklmnpqrstvwxz")
+    # THE UNLISTED STRING IS DRAWN TO ITS PREMISE (2026-12-08): no
+    # dictionary entry, and read by at least one `fallback` the grader takes
+    # (the "word only a fallback reads" the reader check below needs). ~~One
+    # draw, kept whatever a fallback made of it~~ held that premise by luck
+    # of the probe plan; the plan changed with the shape the probe draws.
+    from quality import g2p as _G2Pu
+    from quality.phonology.eng import English as _EngU
+    _fb_readers = [_EngU(fallback=fb, lexicon=_LH.Lexicon(fallback=fb))
+                   for fb in sorted({c for c in _G2Pu.CONFIDENCE.values()}
+                                    - {"certain"})]
+
+    def _drawn_unlisted():
+        return "".join(_ru.choice("bcdfghjklmnpqrstvwxz") for _ in range(7))
+    nonword = _drawn_unlisted()
+    while (nonword in reviser.lex.entries
+           or not any(any(r.parses(nonword)) for r in _fb_readers)):
+        nonword = _drawn_unlisted()
     digits = "".join(_ru.choice("0123456789") for _ in range(3))
     clean = dummy_draft(p_u)
     paired = {ln for pr in m_u.pairs() for ln in pr[:2]}
