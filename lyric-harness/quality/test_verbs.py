@@ -546,31 +546,36 @@ _SHAPES = {}
 def _shaped_lines():
     """-> {"pivot": [x, y, z], "quatrain": [l1, l2, l3, l4]}, drawn once a
     process from lines of eight syllables whose words have one reading.
-    PIVOT, chosen by the rhyme graph's own edge test (`best_score` admitted
-    at `theta_rhyme`, as `rhyme_graph` builds its edges) and never by what
-    `brief` prints: x and y are joined, y and z are joined, x and z are
-    not, and neither join is a rhyme (`RHYME_RELATIONS`). So y stands in
-    two maximal cliques and a declared rhyme fails in both. QUATRAIN, chosen
+    PIVOT, chosen by the edge test `Reviser.mandate_from_graph` builds the
+    derived cover from (its pair matrix, admitted at the declaration's cuts,
+    or a REPEAT) and never by what `brief` prints: x and y are joined, y and
+    z are joined, x and z are not, and neither join is a rhyme
+    (`RHYME_RELATIONS`). So y stands in two maximal cliques and a declared
+    rhyme fails in both. THIS DRAW READS THE ENGINE'S OWN PAIR SCORES, which
+    the file's other draws do not: the checks it serves are about how
+    `brief` reports an overlapping cover, not about which pairs join. QUATRAIN, chosen
     by the dictionary and the sound tables: l1/l3 and l2/l4 are `_far`."""
     if not _SHAPES:
-        d, lex = lh.Declaration(), lh.Lexicon()
+        from quality import revise as RV
+        reviser = RV.Reviser()
+        d = reviser.decl
         pool = [_DB._bare(l) for l in CL.lines(
             80, "test_verbs/§6 shaped lines", where=_DB._where(8))]
-        scores = {}
-
-        def scored(a, b):
-            if (a, b) not in scores:
-                (ra, _, _), (rb, _, _) = (lh.line_anchors(lex, a),
-                                          lh.line_anchors(lex, b))
-                scores[(a, b)] = lh.best_score(
-                    ra, rb, d, CL.words_of(a)[-1], CL.words_of(b)[-1])
-            return scores[(a, b)]
+        _, _, records, matrix = reviser._matrix(pool)
+        at = {l: i for i, l in enumerate(pool)}
 
         def joined(a, b):
-            return lh.admits(scored(a, b), d.theta_rhyme)
+            i, j = sorted((at[a], at[b]))
+            if records[i]["final_unreadable"] or records[j]["final_unreadable"]:
+                return False
+            sc = matrix[i][j]
+            return (lh.admits(sc, d.theta_rhyme, relations=frozenset(d.admit),
+                              cuts=d.theta_by_relation)
+                    or "REPEAT" in sc["relations"])
 
         def joined_not_rhymed(a, b):
-            return (joined(a, b) and not set(scored(a, b)["relations"])
+            i, j = sorted((at[a], at[b]))
+            return (joined(a, b) and not set(matrix[i][j]["relations"])
                     & lh.RHYME_RELATIONS)
         x, y, z = next(
             (x, y, z) for y in pool
@@ -1123,18 +1128,41 @@ def test_fallback_reaches_every_verb_ahead_of_the_verb_name():
     # was no way to reach it from the command line at all: `lex = Lexicon()`
     # at the top of main() never passed fallback=, for any verb.
     # ~~"viewest", "biggest"~~ (typed; 2026-12-08, "seeds, not typed
-    # lines"): a drawn NON-WORD, which no dictionary lists and the letter
-    # layer reads under `--fallback=low`, against a drawn dictionary word.
+    # lines"): the last word of a drawn sung line that the dictionary does
+    # not list and only the derived layers (`--fallback=high`: morphology,
+    # elision) read, a drawn NON-WORD that only the letter layer
+    # (`--fallback=low`) reads, and a drawn dictionary word to score them
+    # against.
+    _plain, _high = lh.Lexicon(), lh.Lexicon(fallback="high")
+
+    def _derived_only(line):
+        ws = CL.words_of(line)
+        return (bool(ws) and ws[-1].isalpha() and ws[-1] not in CL.cmudict()
+                and _plain.transcribe_word(ws[-1])[1]
+                and not _high.transcribe_word(ws[-1])[1])
+    _derived = CL.words_of(CL.lines(1, "test_verbs/§9 derived word",
+                                    where=_derived_only)[0])[-1]
     _unlisted = CL.nonword("test_verbs/§9 unlisted word", length=7)
     _listed = CL.draw_words(1, "test_verbs/§9 listed word",
                             where=lambda w: w in CL.cmudict())[0]["word"]
-    rc, out, _ = run("score", _unlisted, "--", _listed)
-    check("without --fallback, an unlisted word still refuses",
+    rc, out, _ = run("score", _derived, "--", _listed)
+    check("without --fallback, a dictionary-derivable word still refuses",
+          "WARNING out-of-vocabulary" in out and "NO_ANCHOR" in out,
+          out.strip().splitlines()[0][:80])
+
+    rc, out, _ = run("--fallback=high", "score", _derived, "--", _listed)
+    check("with --fallback=high, ahead of the verb name, it reads",
+          rc == 0 and "WARNING out-of-vocabulary" not in out
+          and "NO_ANCHOR" not in out, out.strip()[:200])
+
+    rc, out, _ = run("--fallback=high", "score", _unlisted, "--", _listed)
+    check("--fallback=high stops short of the letter layer: a non-word "
+          "still refuses",
           "WARNING out-of-vocabulary" in out and "NO_ANCHOR" in out,
           out.strip().splitlines()[0][:80])
 
     rc, out, _ = run("--fallback=low", "score", _unlisted, "--", _listed)
-    check("with --fallback=low, ahead of the verb name, it reads",
+    check("with --fallback=low, the letter layer reads it",
           rc == 0 and "WARNING out-of-vocabulary" not in out
           and "NO_ANCHOR" not in out, out.strip()[:200])
 
@@ -1317,9 +1345,12 @@ def test_candidates_refuses_an_unreadable_query():
     # ...and a readable query is untouched: this is a refusal added, not a
     # capability removed.
     rc, out, _ = run("candidates", _query, "5")
-    check("a readable query still returns its field at exit 0",
+    _rows = re.findall(r"^\s+\d\.\d{3}\s+(\S+)\s+[A-Z_+]+", out, re.M)
+    check("a readable query still returns its field at exit 0, and the field "
+          "holds a dictionary rhyme of it",
           rc == 0 and f"candidates for '{_query}'" in out
-          and re.search(r"^\s+\d\.\d{3}\s+\S+\s+[A-Z_+]+", out, re.M),
+          and any(CL.end_key(w, "rhyme") == CL.end_key(_query, "rhyme")
+                  for w in _rows),
           out.strip().splitlines()[0][:80])
 
     # The engine's return is now ONE shape, so no consumer can KeyError on
@@ -2309,16 +2340,32 @@ def _heard_coda(word):
 
 
 def _far(a, b):
-    """True when two lines' one-syllable end words are `_unrelated`, at
-    least one of them ends on a consonant the engine hears (`_heard_coda`;
-    the consonance schema reads two empty codas as agreeing), their vowels
-    sit below `theta_nucleus` (`vowel_sim`), and the lines begin on
-    different words, so no relation the broad default admits joins them."""
+    """True when two lines' one-syllable end words are `_unrelated`, the
+    lines begin on different words, and the engine's sound tables put the
+    end words apart: vowels below `theta_nucleus` (`vowel_sim`), heard codas
+    (`_heard_coda`) and onsets below `theta_coda` (`cluster_sim`, which
+    scores two empty clusters 1.0). So no relation the broad default admits
+    joins them."""
     wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+    cut = lh.Declaration.theta_coda
     return (_unrelated(a, b) and CL.words_of(a)[0] != CL.words_of(b)[0]
-            and bool(_heard_coda(wa) or _heard_coda(wb))
             and lh.vowel_sim(_vowel(a), _vowel(b))
-            < lh.Declaration.theta_nucleus)
+            < lh.Declaration.theta_nucleus
+            and lh.cluster_sim(_heard_coda(wa), _heard_coda(wb)) < cut
+            and lh.cluster_sim(CL.initial_onset(wa) or (),
+                               CL.initial_onset(wb) or ()) < cut)
+
+
+def _never_paired(a, b):
+    """True when the song collection's rhyme-pair counts
+    (`quality/frequency.py`, eng-song) never pair the two words either way,
+    so neither can sit in the other's evidence-gated head."""
+    from quality import frequency as FREQ
+
+    def seen(x, y):
+        return FREQ.LAYER.conditional("eng-song", x,
+                                      scoring=FREQ.UNSEEN).get(y, 0)
+    return not seen(a, b) and not seen(b, a)
 
 
 _NOISY = []
@@ -2332,27 +2379,22 @@ def _noisy_lines():
     with different spelled endings, on two words the song collection has
     never paired, L4's of one syllable (the common-partner ban takes only partners it has seen,
     `quality/revise.py`'s MODAL_RHYME), so the quatrain's `--groups=2,3;1,4`
-    holds L1~L4; L2 and L3, and L4 and L9, are `_unrelated` (the pairs that
+    holds L1~L4; L2 and L3, and L4 and L9, are `_far` (the pairs that
     pair and MANDATE_THAT_FAILS judge violated)."""
     if not _NOISY:
-        from quality import frequency as FREQ
-        def unseen(a, b):
-            return not FREQ.LAYER.conditional(
-                "eng-song", a, scoring=FREQ.UNSEEN).get(b, 0)
         ten = _DB._where(10, primary=3)
         l1, l4 = next(
             (a, b) for a, b in CL.draw_pairs(
                 60, "test_verbs/noisy song/L1~L4", "rhyme", where=ten,
                 spread=True, unlike_spelling=True)
             if CL.syllables(CL.words_of(b)[-1]) == 1
-            and unseen(CL.words_of(a)[-1], CL.words_of(b)[-1])
-            and unseen(CL.words_of(b)[-1], CL.words_of(a)[-1]))
+            and _never_paired(CL.words_of(a)[-1], CL.words_of(b)[-1]))
         pool = [l for l in CL.lines(40, "test_verbs/noisy song/lines",
                                     where=ten) if l not in (l1, l4)]
         l2, l3 = next((a, b) for i, a in enumerate(pool)
-                      for b in pool[i + 1:] if _unrelated(a, b))
+                      for b in pool[i + 1:] if _far(a, b))
         rest = [l for l in pool if l not in (l2, l3)]
-        l9 = next(l for l in rest if _unrelated(l4, l))
+        l9 = next(l for l in rest if _far(l4, l))
         rest.remove(l9)
         l5, l6, l7, l8, l10, l11, l12, l13, l14 = rest[:9]
         _NOISY.extend(_DB._bare(l) for l in (
@@ -5279,13 +5321,11 @@ def _ban_lines():
     `first`'s last word with the same syllable count and one dictionary
     reading, among the 10,000 commonest spoken words (`lex.freq_rank`,
     which keeps out old spellings and surnames), not a lone letter, spelled
-    differently, and in neither word's evidence-gated head
-    (`Reviser.modal_head_evidenced`), so neither tier bans the pair."""
+    differently, and `_never_paired` with it, so neither ban tier can hold
+    the pair."""
     if _BAN:
         return tuple(_BAN)
-    from quality import revise as RV
-    reviser = RV.Reviser()
-    head, rank = reviser.modal_head_evidenced, reviser.lex.freq_rank
+    rank = lh.Lexicon().freq_rank
     for l1, l2 in CL.draw_pairs(8, "test_verbs/§42 same-spelled pair",
                                 "rhyme", where=_DB._where(8),
                                 like_spelling=True):
@@ -5294,7 +5334,7 @@ def _ban_lines():
         if (CL.initial_onset(a) == CL.initial_onset(b)
                 or CL.syllables(a) != 1 or CL.syllables(b) != 1):
             continue
-        key, banned_by_a = CL.end_key(a, "rhyme"), set(head(a))
+        key = CL.end_key(a, "rhyme")
 
         def unbanned(w):
             return (len(w) > 1 and rank.get(w, 10_000) < 10_000
@@ -5302,7 +5342,7 @@ def _ban_lines():
                     and CL.syllables(w) == 1
                     and CL.spelled_end(w) != CL.spelled_end(a)
                     and CL.end_key(w, "rhyme") == key
-                    and w not in banned_by_a and a not in head(w))
+                    and _never_paired(a, w))
         try:
             c = CL.draw_words(1, "test_verbs/§42 unbanned partner",
                               where=unbanned, min_files=1)[0]["word"]
