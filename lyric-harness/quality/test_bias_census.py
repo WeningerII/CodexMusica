@@ -324,6 +324,40 @@ class FormDefaults(unittest.TestCase):
             self.assertEqual(P.make_plan(seed), plan, seed)
             self.assertEqual(P.make_plan(**plan["request"]), plan, seed)
 
+    def test_a_requested_length_draws_among_the_settings_that_fit_it(self):
+        # 3PO'S REVIEW OF #1063 (2026-12-08). With a line count and no shape,
+        # the draw is among the settings that fit that many lines
+        # (`catalog_order.table(lines)`). That table holds settings fitted to
+        # the length which the null-length table does not, a ballad's three
+        # seven-line verses at 21 lines among them. ~~Drawing from the
+        # null-length table~~ left those unreachable at every seed.
+        import json
+        from quality import catalog_order as CO
+        key = lambda c: json.dumps(c, sort_keys=True)
+        null = {key(c) for c in CO.table()}
+        fits = {key(c) for c in CO.table(21)}
+        self.assertTrue(fits - null,
+                        "PREMISE: some setting fits 21 lines only once fitted")
+        fitted_only = []
+        for seed in range(1, 41):
+            plan = P.make_plan(seed, lines=21)
+            contract = P.catalog_contract(plan)
+            drawn = plan["choices"]["drawn_shape"]
+            self.assertEqual(plan["total_lines"], 21, seed)
+            self.assertIn(key(contract), fits, seed)
+            self.assertEqual(
+                key(CO.order(seed, lines=21)[len(drawn["refused"])]),
+                key(contract), seed)
+            if key(contract) not in null:
+                fitted_only.append(seed)
+        self.assertTrue(fitted_only, "no seed in 1-40 planned 21 lines in a "
+                        "setting fitted to that length")
+        # Every form with a setting that fits is drawn, each once.
+        self.assertEqual(sorted(c["id"] for c in CO.order(3, lines=21)),
+                         sorted(CO.forms(21)))
+        # With no length the draw is what it was.
+        self.assertEqual(CO.order(5), CO.order(5, lines=None))
+
     def test_connector_source_sends_no_default_form(self):
         # SOURCE-ONLY, and labelled so. The argv builders send `--form` only
         # when the caller names one; ~~`--form=${a.form || DEFAULT_FORM}`~~

@@ -5060,7 +5060,10 @@ def _plan_drawn_shape(seed, **kw):
     from quality import catalog_order
     refused = []
     seed_only = False
-    for contract in catalog_order.order(seed):
+    # The settings that fit a requested length (3PO's review of #1063):
+    # with none requested, every setting, as before.
+    lines = kw.get("lines")
+    for contract in catalog_order.order(seed, lines=lines):
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
@@ -5076,7 +5079,10 @@ def _plan_drawn_shape(seed, **kw):
         plan["choices"]["drawn_shape"] = {
             "id": contract["id"], "variant": contract.get("variant", 0),
             "policy": "no shape named: catalog forms in an order drawn by "
-                      "the seed, one setting each; the first that plans",
+                      "the seed, one setting each"
+                      + (f" of those that fit {lines} lines"
+                         if lines is not None else "")
+                      + "; the first that plans",
             "refused": refused, "contract": drawn}
         return plan
     counts = Counter(r["reason"] for r in refused)
@@ -5085,9 +5091,13 @@ def _plan_drawn_shape(seed, **kw):
                                              key=lambda kv: (-kv[1], kv[0])))
     # The seed is not in the sentence: one request refused alike at several
     # seeds reads as one reason, which a sweep groups by its text.
+    # ~~"all N were refused"~~ (3PO's review of #1063): the draw tries one
+    # setting of each form, not every setting, and the refusal says so.
+    fit = f" that fit {lines} lines" if lines is not None else ""
     raise (SeedRefused if seed_only else PlanRefused)(
-        f"no catalog shape plans this request: all {len(refused)} were "
-        f"refused. Their reasons, most first: {said}")
+        f"no catalog shape plans this request: one setting of each of the "
+        f"{len(refused)} catalog forms{fit} was tried, in this seed's order, "
+        f"and all were refused. Their reasons, most first: {said}")
 
 
 def make_plan(seed, form=None, lines=None, relation=None,
