@@ -386,7 +386,11 @@ def test_function_is_not_section_name():
         "function", EXAMPLE_BP,
         "--function=verse1:verse,pre:prechorus,chorus:chorus,verse2:verse,"
         "bridge:bridge,chorus2:chorus,outro:outro",
-        "--title=Ledger",
+        # ~~"--title=Ledger"~~ (typed; 2026-12-08, the owner's rule "seeds,
+        # not typed lines"): a drawn word the hook does not hold, as Ledger.
+        "--title=" + CL.draw_words(1, "test_verbs/§4 title", where=lambda w:
+                                   w not in CL.words_of(EXAMPLE_HOOK)
+                                   )[0]["word"].capitalize(),
         f"--hook={EXAMPLE_HOOK}",
         "--rhyme-key=cmudict")
     check("declared at the CLI, the form is readable",
