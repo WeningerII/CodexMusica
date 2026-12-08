@@ -394,7 +394,11 @@ class Normalisation(unittest.TestCase):
         import quality.revise as RV
         with LH.reader_scheme_scope("v2"):
             judge = RV.relation_phonology_for(LH.Lexicon(reader_scheme="v2"))
-            self.assertIs(judge, PH.get("eng"))          # the production reader
+            # the production relation reader: the grade's own, which reads a
+            # word whose readings differ in length (owner ruling 2026-12-07);
+            # REPINNED 2026-12-07 from ~~PH.get("eng")~~, which still refuses.
+            self.assertIs(judge, RV._relation_phonology())
+            self.assertEqual(judge.syllable_disputes, "first")
             self.assertIsNone(judge.fallback)            # its fallback policy
             self.assertIsNone(judge.read("king-"))       # no bare-word change
             self.assertEqual(judge.split_final_stem("king-"), "king")

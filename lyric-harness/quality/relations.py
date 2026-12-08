@@ -10265,16 +10265,21 @@ def _bound_scope_tokens(schema, stream, pair, bound=None):
     """`_pair_scope_tokens`, except that a pair BOUND at two words
     (`bound`, one token per line in line order, as `line_pairs_for` takes
     it) is judged at those words alone, so only they can carry a reading
-    the stream does not hold."""
+    the stream does not hold. A bound -1 is the word `line_pairs_for` binds
+    there, the line's last readable token (`_line_last_tokens`)."""
     if not bound:
         return _pair_scope_tokens(schema, stream, pair)
+    last = _line_last_tokens(stream)
     out = set()
     for q, ti in zip(sorted(pair), bound):
         li = q - 1
         n = (len(stream.lexical_tokens[li])
              if 0 <= li < len(stream.lexical_tokens or ()) else 0)
-        if n and isinstance(ti, int) and -n <= ti < n:
-            out.add((li, ti % n))
+        if not n or not isinstance(ti, int):
+            continue
+        t = last.get(li) if ti < 0 else ti
+        if t is not None and 0 <= t < n:
+            out.add((li, t))
     return out
 
 
