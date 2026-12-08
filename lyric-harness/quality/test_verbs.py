@@ -5864,7 +5864,20 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     d = tempfile.mkdtemp()
     # The bank song this read is deleted (2026-10-27); its phonological twin
     # keeps the sections, the returns (6,9;6,14) and the shape.
-    song = os.path.join(HERE, "fixtures", "twin_bank_17.txt")
+    # ~~song = fixtures/twin_bank_17.txt~~ (typed; 2026-12-08, "seeds, not
+    # typed lines"): the twin's shape drawn by `drawn_blueprints.build` --
+    # its eleven marked sections and line counts, the one-line chorus at
+    # L6 returning word for word at L9 and L14 -- and written with
+    # `drawn_blueprints.write`, whose `[section]` rows are the marks.
+    _m = {"beats": 4, "unit": 4, "groups": [2, 2]}
+    _bp = _DB.build((("verse1", _m, (8, 8, 8, 8)), ("prechorus1", _m, (8,)),
+                     ("chorus1", _m, (8,)), ("false_ending1", _m, (8,)),
+                     ("prechorus2", _m, (8,)), ("chorus2", _m, ("chorus1",)),
+                     ("tag1", _m, (8, 8, 8)), ("prechorus3", _m, (8,)),
+                     ("chorus3", _m, ("chorus1",)),
+                     ("postchorus1", _m, (8, 8, 8)), ("coda1", _m, (8,))),
+                    "test_verbs/§49 pasted song")
+    song = _DB.write(_bp, d, "pasted")[1]
     rc, out, _ = run("recover", song)
     check("`recover` on a banked song exits 3 — the meter is REFUSED, a "
           "work order and not a failure — and prints the two declarations",
