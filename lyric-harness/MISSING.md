@@ -17547,7 +17547,7 @@ hand back **23% of the line pairs this harness sees as related, under a name
 that promises the song's OWN structure**, where the grader accepts 73%.
 
 **THE ONE-LINE WIDENING IS PRICED AND IT IS NOT A ROUNDING ERROR.** On
-`quality/fixtures/mandate_song.txt` (41 lines) the cover goes **19 -> 41 groups
+`quality/fixtures/mandate_song.txt` (was deleted 2026-12-08) (41 lines) the cover goes **19 -> 41 groups
 and 242 -> 10,626 mandated pair-slots**; on `songs/matinee.txt` (was deleted 2026-10-27) (32 lines)
 **19 -> 206 groups**; on sonnet 1, **9 -> 21 groups and 13 -> 253 pair-slots**.
 `brief()` would then ask nearly every line to answer nearly every other, and
@@ -28808,7 +28808,7 @@ message carries the same overstatement), 24 refused carrying 1,023 banned
 and 349 offered. §22's old `'ear'` disclosure is struck on its own cause: it
 described `examples/never_been_to_a_scene.txt`, which was deleted on
 2026-08-12 by `11aa19bd` — `793afe67` repointed §22 at `quality/fixtures/mandate_song.txt`
-the same day, which has no `ear` (0 occurrences) — not anything the gate did.
+the same day (that file was deleted 2026-12-08), which had no `ear` (0 occurrences) — not anything the gate did.
 
 **THREE THINGS TRUE OF THAT GREEN, SAID IN §22 ITSELF.** (a) Under the gate,
 tier 2 is strict identity BY CONSTRUCTION — every tier-2 word is a realised
