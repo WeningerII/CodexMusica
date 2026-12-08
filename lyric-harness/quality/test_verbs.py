@@ -1105,7 +1105,10 @@ def test_fallback_reaches_every_verb_ahead_of_the_verb_name():
           rc == 0 and "WARNING out-of-vocabulary" not in out
           and "NO_ANCHOR" not in out, out.strip()[:200])
 
-    rc, out, _ = run("--fallback=bogus", "score", "cat", "--", "hat")
+    # ~~"cat", "hat"~~ (typed, 2026-12-08): any two words; the refusal is
+    # about the fallback name.
+    (_w1, _w2), = CL.draw_word_pairs(1, "test_verbs/§9 bogus fallback")
+    rc, out, _ = run("--fallback=bogus", "score", _w1, "--", _w2)
     check("an undeclared value REFUSES with exit 2, not a KeyError traceback",
           rc == 2 and "'high' or 'low'" in out, out.strip()[:120])
 
@@ -1218,7 +1221,11 @@ def test_readability_prints_what_the_fallback_invented():
 
 def test_the_fifteen_original_verbs_are_untouched():
     print("\n8. the additive claim — the spine still answers as it did")
-    rc, out, _ = run("score", "fire", "--", "desire")
+    # ~~"fire", "desire"~~ (typed, 2026-12-08): a drawn pair that rhymes by
+    # the dictionary.
+    (_r1, _r2), = CL.draw_word_pairs(1, "test_verbs/§8 score rhyme",
+                                     relation="rhyme")
+    rc, out, _ = run("score", _r1, "--", _r2)
     check("`score` still reports fire/desire at 1.0",
           "1.0" in out, out.strip().splitlines()[0][:80])
     rc, out, _ = run("cycle", "7/8", "3+2+2")
@@ -2040,14 +2047,17 @@ def test_the_profile_lookup_raises_at_the_library_too():
           and lh.channel_profile("full") is lh.DECLARATION_CHANNELS)
 
     decl, lex = lh.Declaration(), lh.Lexicon()
+    # ~~["dawn", "again"]~~ (typed, 2026-12-08): any two drawn words; the
+    # refusal is about the profile name.
+    _pair = list(CL.draw_word_pairs(1, "test_verbs/profile lookup")[0])
     check("check_scheme raises on it BEFORE reading an anchor",
           _raises_unknown_profile(
-              lambda: lh.check_scheme(lex, ["dawn", "again"], "AA", decl,
+              lambda: lh.check_scheme(lex, _pair, "AA", decl,
                                       profile="bogus")))
     check("rhyme_graph raises on it too — the graph is the primary object, "
           "so which comparator built it is not substitutable (doctrine 2)",
           _raises_unknown_profile(
-              lambda: lh.rhyme_graph(lex, ["dawn", "again"], decl,
+              lambda: lh.rhyme_graph(lex, _pair, decl,
                                      profile="bogus")))
     check("a declared profile still reaches the weights — the fix refuses "
           "the unknown name and changes nothing about the known ones",
