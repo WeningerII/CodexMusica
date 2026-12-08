@@ -3204,9 +3204,13 @@ def test_the_last_two_traceback_shapes_refuse():
     # no way to tell it from "my arguments were wrong" (doctrine 20).
     d = tempfile.mkdtemp()
     good = os.path.join(d, "q.txt")
+    # Four sung lines drawn by seed (2026-12-08, the owner's rule "seeds, not
+    # typed lines"; ~~"the cat sat on the mat / a dog ran through the fog /
+    # he wore a battered hat / it vanished in the bog"~~, typed).
+    from quality import corpus_lines as CL
     with open(good, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§23 a real run", where=(
+            CL.filter_from(words="4-8", plain=True, is_readable=True)))) + "\n")
     gone = os.path.join(d, "not-here.txt")
 
     rc, out, err = run("brief", expect_rc=2)
