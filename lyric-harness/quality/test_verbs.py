@@ -5009,8 +5009,27 @@ def test_a_song_wide_relation_may_not_stand_beside_a_structure():
     print("\n44. a song-wide relation beside a declared structure is JUDGED "
           "with it, never dropped")
     import tempfile
-    lines = ["the night was cold and bright", "we held each other tight",
-             "we walked beneath the sun", "and rivers ran with silver"]
+    # Drawn by seed as in §39 (2026-12-08; ~~"the night was cold and bright"
+    # / "we held each other tight" / "we walked beneath the sun" / "and
+    # rivers ran with silver"~~, typed): L1/L2 rhyme on one vowel, so they
+    # are no pararhyme; L3/L4 alliterate and share no rhyme, stressed vowel
+    # or last consonant sound, so the structure holds them and pararhyme
+    # does not.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    _end = lambda s: CL.words_of(s)[-1]
+    (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§44 rhyme", "rhyme",
+                                where=_plain, like_spelling=True)
+    _v1 = CL.end_key(_l1, "assonance")[:1]
+    _l3, _l4 = next((a, b) for a, b in CL.draw_keyed_pairs(
+        8, "test_verbs/§44 alliteration",
+        lambda s: CL.initial_onset(_end(s)) or None,
+        where=lambda s: (_plain(s) and CL.end_key(s, "rhyme") is not None
+                         and CL.end_key(s, "assonance")[:1] != _v1))
+        if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
+        and CL.end_key(a, "assonance")[:1] != CL.end_key(b, "assonance")[:1]
+        and CL.final_coda(_end(a)) != CL.final_coda(_end(b)))
+    lines = [_l1, _l2, _l3, _l4]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(lines) + "\n")
