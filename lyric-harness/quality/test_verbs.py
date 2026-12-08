@@ -4457,14 +4457,18 @@ def test_the_structures_spelling_reaches_the_verbs():
     (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§39 banned rhyme", "rhyme",
                                 where=_plain, like_spelling=True)
     _v1 = CL.end_key(_l1, "assonance")[:1]
-    _l3, _l4 = next((a, b) for a, b in CL.draw_keyed_pairs(
+    _alliterating = next(((a, b) for a, b in CL.draw_keyed_pairs(
         8, "test_verbs/§39 alliteration",
         lambda s: CL.initial_onset(_end(s)) or None,
         where=lambda s: (_plain(s) and CL.end_key(s, "rhyme") is not None
                          and CL.end_key(s, "assonance")[:1] != _v1))
         if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
         and CL.end_key(a, "assonance")[:1] != CL.end_key(b, "assonance")[:1]
-        and CL.final_coda(_end(a)) != CL.final_coda(_end(b)))
+        and CL.final_coda(_end(a)) != CL.final_coda(_end(b))), None)
+    if _alliterating is None:
+        raise AssertionError("PREMISE: none of 8 drawn pairs alliterates "
+                             "and shares nothing else")
+    _l3, _l4 = _alliterating
     lines = [_l1, _l2, _l3, _l4]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
@@ -5063,14 +5067,18 @@ def test_a_song_wide_relation_may_not_stand_beside_a_structure():
     (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§44 rhyme", "rhyme",
                                 where=_plain, like_spelling=True)
     _v1 = CL.end_key(_l1, "assonance")[:1]
-    _l3, _l4 = next((a, b) for a, b in CL.draw_keyed_pairs(
+    _alliterating = next(((a, b) for a, b in CL.draw_keyed_pairs(
         8, "test_verbs/§44 alliteration",
         lambda s: CL.initial_onset(_end(s)) or None,
         where=lambda s: (_plain(s) and CL.end_key(s, "rhyme") is not None
                          and CL.end_key(s, "assonance")[:1] != _v1))
         if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
         and CL.end_key(a, "assonance")[:1] != CL.end_key(b, "assonance")[:1]
-        and CL.final_coda(_end(a)) != CL.final_coda(_end(b)))
+        and CL.final_coda(_end(a)) != CL.final_coda(_end(b))), None)
+    if _alliterating is None:
+        raise AssertionError("PREMISE: none of 8 drawn pairs alliterates "
+                             "and shares nothing else")
+    _l3, _l4 = _alliterating
     lines = [_l1, _l2, _l3, _l4]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
