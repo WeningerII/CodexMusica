@@ -792,11 +792,19 @@ def test_brief_refuses_instead_of_tracebacking():
     # on this command line could ever reach it, on ANY of `brief`/`verify`/
     # `revise`/`song` -- `Reviser.mandate()` is `SC.mandate(spec,
     # n_lines=...)` and forwards no `returns=` of its own.
-    refrain_body = ("The wire hums low before the dawn\n"
-                    "A second line with nothing shared\n"
-                    "We are the static on the line\n"
-                    "A third and different line entirely\n"
-                    "We are the static on the line\n")
+    # ~~"The wire hums low before the dawn" / "A second line with nothing
+    # shared" / "We are the static on the line" / "A third and different
+    # line entirely" / L3 again~~, and the changed L5 ~~"A flame is
+    # trembling on the line"~~ (typed; 2026-12-08, "seeds, not typed
+    # lines"): drawn. L3 and the changed L5 are two different drawn lines
+    # ending on ONE word (`draw_keyed_pairs` keyed on the end word), so the
+    # control changes the returned words and keeps the end word.
+    _plain = CL.filter_from(words="5-9", plain=True, is_readable=True)
+    (_ret, _changed), = CL.draw_keyed_pairs(
+        1, "test_verbs/§6 returns/same end word",
+        lambda l: CL.words_of(l)[-1], where=_plain)
+    _l1, _l2, _l4 = CL.lines(3, "test_verbs/§6 returns/lines", where=_plain)
+    refrain_body = "\n".join([_l1, _l2, _ret, _l4, _ret]) + "\n"
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write(refrain_body)
@@ -821,7 +829,7 @@ def test_brief_refuses_instead_of_tracebacking():
               and not any(f["code"] in {"SCHEME_VIOLATION", "RETURN_NOT_VERBATIM"}
                           for f in result4.get("findings", [])), out4[:200])
         changed = refrain_body.splitlines()
-        changed[4] = "A flame is trembling on the line"
+        changed[4] = _changed
         with open(refrain_path, "w") as fh:
             fh.write("\n".join(changed) + "\n")
         rc_bad, out_bad, _ = run("brief", refrain_path, "--returns=3,5")
