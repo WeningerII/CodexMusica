@@ -523,6 +523,28 @@ def test_equal_spelling_needs_no_reading():
         check(f"asked about heads only, two lines ending on {label} are not "
               f"a bare end pair in the returned --groups=",
               "1,2" not in groups.split(";"), (word, groups))
+    # 3PO's re-review of #1070: the equal-spelling pairs are charged to the
+    # same pair bound as the sites, and the bound refuses, never truncates.
+    # Three two-word lines (a drawn word, then one drawn non-word) make no
+    # end site, so their three pairs are the whole charge: a bound of 1
+    # refuses them, a bound of 3 admits and reports all three.
+    odd = CL.nonword("recover/equal-ends/bound")
+    heads = [w["word"] for w in CL.draw_words(3, "recover/equal-ends/heads")]
+    three = [f"{h} {odd}" for h in heads]
+    tight = RC.recover(three, placements=("end",), max_pairs=1)
+    web = tight.how.get("web", ("",))[0]
+    check("three lines ending on one unread word, under a pair bound of 1, "
+          "are refused, not truncated",
+          web == "REFUSED" and not (tight.get("repeated_end_words") or []),
+          (web, tight.get("repeated_end_words")))
+    room = RC.recover(three, placements=("end",), max_pairs=3)
+    got = {frozenset((str(e["a"]), str(e["b"])))
+           for e in room.get("repeated_end_words") or []}
+    check("...and under a bound of 3 the three pairs are all reported "
+          "(the control)",
+          room.how.get("web", ("",))[0] != "REFUSED"
+          and got == {frozenset(p) for p in (("1", "2"), ("1", "3"), ("2", "3"))},
+          (room.how.get("web"), sorted(map(sorted, got))))
 
 
 def main():

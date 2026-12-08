@@ -326,10 +326,27 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
         for place, (anc, label) in _slot_words(lex, line, places).items():
             sites.append((i + 1, place, anc, label))
     n = len(sites)
-    if n * (n - 1) // 2 > max_pairs:
+    # The equal-spelling fallback below (r05) adds line pairs that share an
+    # end word; an unread end word makes no site, so those pairs are not
+    # among the site pairs. They are charged to the SAME bound here, before
+    # anything is built (3PO's re-review of #1070), and the bound still
+    # refuses rather than truncates.
+    _ends_by_word = {}
+    if "end" in places:
+        from lyric_harness import line_tokens as _line_tokens
+        for i, line in enumerate(lines):
+            toks = _line_tokens(line)
+            if toks:
+                _ends_by_word.setdefault(toks[-1].lower(), []).append(i + 1)
+    _site_ends = {s_[0] for s_ in sites if s_[1] == "end"}
+    _equal_end_pairs = sum(1 for at in _ends_by_word.values()
+                           for k, la in enumerate(at) for lb in at[k + 1:]
+                           if not (la in _site_ends and lb in _site_ends))
+    if n * (n - 1) // 2 + _equal_end_pairs > max_pairs:
         r.put("web", [], "REFUSED",
               f"{n} binding sites over {len(lines)} lines is "
-              f"{n * (n - 1) // 2} pairs, past the declared bound "
+              f"{n * (n - 1) // 2} pairs, and {_equal_end_pairs} pair(s) of "
+              f"lines end on the same written word, past the declared bound "
               f"{max_pairs}. Recover a section at a time, or raise the "
               f"bound deliberately — a silently truncated web reads as a "
               f"song with fewer relations in it")
@@ -411,18 +428,12 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     # end word would look unread and a readable repeated ending would be
     # spelled into `--groups=` though nobody asked about line ends. The
     # candidates are the line pairs that share an end word, grouped by the
-    # word, so they are bounded by the same line-pair count the site bound
-    # above already admits (`max_pairs`) and are never more than it.
+    # word (`_ends_by_word`), and were charged to `max_pairs` with the site
+    # pairs above.
     if "end" in places:
-        from lyric_harness import line_tokens as _line_tokens
         _joined = {(str(e["a"]), str(e["b"])) for e in edges}
         _read_ends = {s_[0] for s_ in sites if s_[1] == "end"}
-        _by_word = {}
-        for i, line in enumerate(lines):
-            toks = _line_tokens(line)
-            if toks:
-                _by_word.setdefault(toks[-1].lower(), []).append(i + 1)
-        for word, at in sorted(_by_word.items()):
+        for word, at in sorted(_ends_by_word.items()):
             for k, la in enumerate(at):
                 for lb in at[k + 1:]:
                     if ((str(la), str(lb)) in _joined
