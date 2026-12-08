@@ -6980,20 +6980,20 @@ def test_a_proposer_that_cannot_reach_its_writer_refuses_by_name():
     # CLI has no default form of its own since #671, so it is declared.
     rc0, plan, _ = run("plan", "--seed=2003", "--form=verse-chorus", "--lines=12")
     n = int(re.search(r"seed=2003 -> (\d+) line", plan).group(1))
-    pool = ["the lantern swung and lit the stony road",
-            "we counted every mile beneath the rain",
-            "a letter folded twice inside my coat",
-            "the river kept the secret of the plain",
-            "she sang the chorus louder than the wind",
-            "the engine hummed a promise through the night",
-            "the porch light flickered once and then went dim",
-            "we drove until the morning turned to light",
-            "the dust rose up to meet the falling sun",
-            "a stranger's coat still hanging by the door",
-            "the clock ran slow the day the harvest come",
-            "the tide went out and left the empty shore",
-            "the radio was playing something old",
-            "the map was torn along the river bend"]
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"the lantern swung and
+    # lit the stony road" ... "the map was torn along the river bend"~~
+    # (fourteen typed lines) are now sung lines whose every word and end key
+    # the dictionary reads, so every mandated pair is judged. The one word
+    # the typed L6 held that no dictionary read (~~hummed~~) is a drawn
+    # non-word, set inside L6 where no group binds, so the meter alone
+    # refuses it.
+    from quality import corpus_lines as CL
+    pool = [" ".join(CL.words_of(l)) for l in CL.lines(
+        14, "test_verbs/§59 draft", where=CL.filter_from(
+            words="5-9", plain=True, is_readable=True, keyed=True))]
+    _l6 = pool[5].split()
+    _l6[2] = CL.nonword("test_verbs/§59 unread word")
+    pool[5] = " ".join(_l6)
     with open(draft, "w", encoding="utf-8") as f:
         f.write("\n".join(pool[:n]) + "\n")
     env = dict(os.environ, PYTHONPATH=tmpd + os.pathsep + os.environ.get("PYTHONPATH", ""))
