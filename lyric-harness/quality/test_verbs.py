@@ -130,6 +130,7 @@ sys.path.insert(0, ROOT)
 
 import lyric_harness as lh  # noqa: E402
 from quality.fixtures import drawn_blueprints as _DB  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 
 # THE EXAMPLE SONG IS DRAWN (2026-12-08, the owner's rule "seeds, not typed
 # lines"; the planted-word sweep). ~~EXAMPLE_BP = fixtures/song.blueprint.
@@ -2385,11 +2386,21 @@ def test_song_exits_on_a_flag():
               and int(flags.group(1)) > int(decisions.group(1)) > 0 and rc == 2,
               [line for line in out.splitlines() if "REPORT:" in line or "WHAT TO CHANGE" in line][:2])
 
-        lines = ["My kettle whistles by the stove", "Your fingers brush my heavy coat"] * 2
+        # ~~"My kettle whistles by the stove" / "Your fingers brush my heavy
+        # coat"~~, ~~"My kettle"~~ and ~~"zebra confetti"~~ (typed;
+        # 2026-12-08, "seeds, not typed lines"): a drawn assonance couplet,
+        # its first two words as hook and title, and two drawn words the
+        # lyric lacks. PREMISE: the first drawn couplet that shares its
+        # stressed vowel and does not rhyme, as stove/coat.
+        lines = list(next(p for p in CL.draw_pairs(
+            8, "test_verbs/§16 song exits/couplet", "assonance",
+            where=CL.filter_from(words="5-7", plain=True, is_readable=True))
+            if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme"))) * 2
+        hook = " ".join(CL.words_of(lines[0])[:2])
         quat, qbp = os.path.join(d, "q.txt"), os.path.join(d, "q.blueprint.json")
         with open(quat, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
-        bp = {"title": "My kettle", "hooks": ["my kettle"],
+        bp = {"title": hook.capitalize(), "hooks": [hook],
               "sections": [{"name": name, "bars": 2, "start_bar": start,
                             "function": "chorus",
                             "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}
@@ -2406,7 +2417,9 @@ def test_song_exits_on_a_flag():
               and not any(f["severity"] == "flag" for f in clean.get("findings", []))
               and any(f["severity"] == "note" for f in clean.get("findings", [])), f"rc={rc0}")
 
-        bp["title"] = "zebra confetti"
+        bp["title"] = " ".join(w["word"] for w in CL.draw_words(
+            2, "test_verbs/§16 song exits/title", where=lambda w:
+            w not in CL.words_of(" ".join(lines))))
         with open(qbp, "w", encoding="utf-8") as fh:
             json.dump(bp, fh)
         rc3, out3, err3 = run("song", qbp, quat, *declaration, expect_rc=3)
