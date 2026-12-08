@@ -739,13 +739,11 @@ def test_brief_refuses_instead_of_tracebacking():
     try:
         _, default_out, _ = run("brief", mod_path, "ABAB")
         _, unread_out, _ = run("brief", unread_path, "ABAB")
-        _, mod_out, _ = run("brief", mod_path, "ABAB", "--relation=class:RHYME")
     finally:
         os.unlink(mod_path)
         os.unlink(unread_path)
     default_report = _machine_result(default_out)
     unread_report = _machine_result(unread_out)
-    explicit_report = _machine_result(mod_out)
     _dcov = default_report.get("coverage", {})
     # 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner ruling):
     # dawn/silt held only through `internal rhyme` elsewhere in the lines;
@@ -774,15 +772,10 @@ def test_brief_refuses_instead_of_tracebacking():
           and any(f["code"] == "SCHEME_VIOLATION" and f["locations"] == [2, 4]
                   for f in unread_report.get("findings", [])),
           str(unread_report.get("coverage", {}).get("refused_obligations")))
-    # NO WORD LISTS (2026-10-27, D6 on #519): an explicitly judged rhyme
-    # violation is still briefed, and no FORBIDDEN or offered list is printed.
-    check("an explicitly judged rhyme violation is briefed with no FORBIDDEN "
-          "or offered word list",
-          "FORBIDDEN" not in mod_out and "offered:" not in mod_out
-          and any(f["code"] == "SCHEME_VIOLATION" and f["severity"] == "flag"
-                  for f in explicit_report.get("findings", []))
-          and not any(x.startswith("rhyme:") for x in explicit_report.get("coverage", {}).get("refused_obligations", [])),
-          mod_out[:200])
+    # NO WORD LISTS (2026-10-27, D6 on #519): the check that a judged rhyme
+    # violation is briefed with no FORBIDDEN or offered list was REMOVED
+    # 2026-12-08 (owner: delete what drawn input already covers). §55 checks
+    # the same brief output on drawn lines.
 
     # `--returns=` -- FIXED 2026-08-12, found by using the harness on a real
     # draft rather than by reading the code. `--groups=` builds a bare
@@ -2059,12 +2052,10 @@ def test_the_profile_lookup_raises_at_the_library_too():
           _raises_unknown_profile(
               lambda: lh.rhyme_graph(lex, _pair, decl,
                                      profile="bogus")))
-    check("a declared profile still reaches the weights — the fix refuses "
-          "the unknown name and changes nothing about the known ones",
-          lh.check_scheme(lex, ["dawn", "silt"], "AA", decl,
-                          profile="assonance")["pair_scores"][0]["score"]
-          != lh.check_scheme(lex, ["dawn", "silt"], "AA", decl,
-                             profile="full")["pair_scores"][0]["score"])
+    # The check that a declared profile still reaches the weights (typed
+    # dawn/silt) was REMOVED 2026-12-08 (owner: delete what drawn input
+    # already covers): §15's "the profile is a REAL comparator" shows on
+    # drawn words that `assonance` and the default score a pair differently.
 
 
 def _raises_unknown_profile(fn):
@@ -3283,24 +3274,12 @@ def test_the_candidate_field_says_which_ordering_it_is():
           score_top & forb,
           f"{len(score_top & forb)} word(s) in common")
 
-    # ONE DEFINITION, and this is the assertion that keeps it that way: the
-    # verb calls `Reviser.modal_field`, the same method the loop calls, so
-    # what is printed here and what `brief()` forbids cannot drift apart.
-    d = tempfile.mkdtemp()
-    draft = os.path.join(d, "modal.txt")
-    with open(draft, "w") as fh:
-        fh.write("\n".join(MODAL_DRAFT) + "\n")
-    _, bout, _ = run("brief", draft, "--groups=1,3;2,4")
-    bline = [l for l in bout.splitlines() if "FORBIDDEN (modal" in l]
-    bforb = {w.strip() for w in bline[0].split(":", 1)[1].split(",")
-             } if bline else set()
     # NO WORD LIST IN A BRIEF (2026-10-27, D6 on #519): `brief` forbids
     # nothing now, so there is no set for the `candidates --modal` verb to
-    # agree with. superseded: "what the verb forbids is what brief()
-    # forbids, same word".
-    check("`brief` prints no FORBIDDEN or offered word list",
-          not bforb and "FORBIDDEN" not in bout and "offered:" not in bout,
-          f"brief forbids {sorted(bforb)}")
+    # agree with. The two checks that read `brief` on `MODAL_DRAFT` here --
+    # no FORBIDDEN or offered list, and the incumbent rule on its own line --
+    # were REMOVED 2026-12-08 (owner: delete what drawn input already
+    # covers); §55 checks the same brief output on drawn lines.
     # THIS EQUALITY PASSED FOR AN UNSTATED REASON UNTIL 2026-08-16, and the
     # reason was a property of THIS FIXTURE rather than of the code. `brief()`
     # used to APPEND the incumbent to the same list the verb prints, so the
@@ -3310,15 +3289,8 @@ def test_the_candidate_field_says_which_ordering_it_is():
     # the call 'town', 'more' is head[1] for 'four'). Change one end word to a
     # non-modal rhyme and this section went red against code that had not
     # moved. The two rules are two fields now, so the equality holds BY
-    # CONSTRUCTION; the two checks below pin that rather than the luck.
-    _, iline, _ = run("brief", draft, "--groups=1,3;2,4")
-    incumbents = [l for l in iline.splitlines() if "ALREADY THERE" in l]
-    check("the incumbent rule is printed on its OWN line, under its own "
-          "name — so it is neither lost from the report nor scraped into "
-          "`bforb` by the filter above",
-          len(incumbents) == len(bline)
-          and not any("FORBIDDEN (modal" in l for l in incumbents),
-          f"{len(bline)} modal line(s), {len(incumbents)} incumbent line(s)")
+    # CONSTRUCTION; the check below pins that in the source rather than on
+    # a fixture.
     _rv_src = open(os.path.join(HERE, "revise.py")).read()
     check("...and the equality above is now STRUCTURAL rather than a "
           "property of this fixture: the incumbent is on a different field, "
