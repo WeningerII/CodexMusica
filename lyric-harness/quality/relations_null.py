@@ -1618,7 +1618,9 @@ def sweep(lines, phon, language, schemas=None, n=25, seed=SEED, chans=None,
 #     says that verdict does not reproduce — `compound / phrasal rhyme`
 #     crossed the 2 s line between two runs of this exact slice — and pinning
 #     a machine's load is not a claim about a schema.  THAT, AND ONLY THAT,
-#     is why this ledger records 29 EXTENDABLE where the docstring's
+#     is why this ledger records 29 EXTENDABLE (~~29~~ 28 since 2026-12-07:
+#     epanalepsis lost its one false instance; the comparison here is as
+#     measured then) where the docstring's
 #     budget=2.0 census recorded 27 (~~33~~ and ~~31~~ before M-39 moved four
 #     stanza-framed schemas to CANNOT OBTAIN): the two are
 #     `chain rhyme (rap)` and
@@ -1898,7 +1900,7 @@ EXTENSION_LEDGER = (
     ('qafiya (before the radif)',               'cannot_obtain',   3,  0),
     ('symploce',                                'extendable',      6,  0),
     ('anadiplosis',                             'no_instance',     2,  0),
-    ('epanalepsis',                             'extendable',      1,  0),
+    ('epanalepsis',                             'no_instance',     1,  0),  # ~~extendable~~ 2026-12-07: its one instance on the slice was the one-word line `fearing,`, its head and end spans on one word; the row now requires the two spans to share no syllable
     ('analysed rhyme',                          'cannot_obtain',   7,  0),
     ('monorhyme / leash',                       'cannot_obtain', 10,  0),
     ('chain rhyme (rap)',                       'extendable',     12,  0),
@@ -1940,6 +1942,10 @@ EXTENSION_LEDGER = (
     # 2026-11-22 (owner's ruling): the `trite rhyme` row above comes out.
     # Ledger now: 3 controlled, 29 extendable, ~~9~~ 8 no-instance, 38
     # cannot-obtain (37 / 1).
+    # 2026-12-07 (epanalepsis needs the word twice): the epanalepsis row above
+    # moves extendable -> no_instance, menu 1 unchanged. Its one instance on
+    # the slice was a one-word line. Ledger now: 3 controlled, ~~29~~ 28
+    # extendable, ~~8~~ 9 no-instance, 38 cannot-obtain (37 / 1).
     ('internal assonance',                      'extendable',      8,  0),
     ('internal consonance',                     'extendable',      8,  0),
 )
@@ -2089,8 +2095,13 @@ OFF_MENU_MOVERS = (
     ('cynghanedd sain gadwynog', 'count', 'within_line_shuffle'),
     ('cynghanedd sain lafarog', 'count', 'line_final_permutation'),
     ('cynghanedd sain lafarog', 'count', 'within_line_shuffle'),
-    ('epanalepsis', 'count', 'line_final_permutation'),
-    ('epanalepsis', 'count', 'within_line_shuffle'),
+    # ~~('epanalepsis', 'count', 'line_final_permutation'),~~
+    # ~~('epanalepsis', 'count', 'within_line_shuffle'),~~ -- both left
+    # 2026-12-07 (25 rows over 16 schemas -> 23 over 15): the slice's one
+    # epanalepsis was a one-word line, which the row no longer holds, so the
+    # schema has no observation on it for a null to move. Measured with a
+    # sweep of epanalepsis alone at LEDGER_REPLICATES: movers [] (both rows
+    # moved on main).
     ('internal assonance', 'local_fraction@0', 'line_final_permutation'),
     ('internal consonance', 'local_fraction@0', 'line_final_permutation'),
     ('internal rhyme', 'local_fraction@0', 'line_final_permutation'),
