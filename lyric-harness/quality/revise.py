@@ -7887,13 +7887,18 @@ class Reviser:
         # as fixed. A mandate obligation is judged at the end words, which
         # still read (the note fires only when the end word reads), so it
         # counts as before.
-        def _unread_lines(found):
-            every = list(found["whole"]) + [
-                f for fs in found["per_line"].values() for f in fs]
-            return {ln for f in every
-                    if f.code == "UNREADABLE_INTERIOR_WORD"
-                    for ln in f.locations}
-        newly_unread = _unread_lines(f_after) - _unread_lines(f_before)
+        # COMPARED WORD BY WORD, NOT LINE BY LINE (3PO's review of #1066): a
+        # line that already held an unread word and gains another, or has
+        # one replaced by a different one, is a line whose new wording holds
+        # an unread word, though its line number was in both sets.
+        def _unread_words(lines):
+            return {i: collections.Counter(
+                        t.lower() for t in
+                        line_readability(self.lex, line)["interior_unreadable"])
+                    for i, line in enumerate(lines, 1)}
+        _ub, _ua = _unread_words(before), _unread_words(after)
+        newly_unread = {i for i, words in _ua.items()
+                        if words - _ub.get(i, collections.Counter())}
         unjudged = ({k for k in fixed if not k[4]
                      and (k[0] in newly_unread or k[0] == 0)}
                     if newly_unread else set())
