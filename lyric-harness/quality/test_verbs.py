@@ -6599,21 +6599,28 @@ def test_tryline_is_the_loops_own_acceptance_decision():
 
     # (b) THE CONTRACT, on a mandate built here: a verbatim return moves as a
     #     CLASS, and a line in none moves alone.
-    lines = ["one two three four", "five six seven eight",
-             "five six seven eight", "nine ten eleven twelve"]
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"one two three four" /
+    # "five six seven eight" (twice) / "nine ten eleven twelve"~~ and the
+    # candidates ~~"a wholly new line"~~ and ~~"another line"~~ (typed) are
+    # now five different sung lines, L3 a copy of L2.
+    from quality import corpus_lines as CL
+    _five = CL.lines(5, "test_verbs/§60 apply_candidate",
+                     where=CL.filter_from(words="3-8", plain=True))
+    assert len(set(_five)) == 5, f"PREMISE: drawn lines repeat: {_five}"
+    lines = [_five[0], _five[1], _five[1], _five[2]]
     m = SC.mandate([[1, 4]], n_lines=4, returns=[[2, 3]])
     from quality import revise as RV2
     rv = RV2.Reviser()
-    after, targets = LP.apply_candidate(rv, lines, m, 2, "a wholly new line")
+    after, targets = LP.apply_candidate(rv, lines, m, 2, _five[3])
     check("a line in a declared verbatim return moves its WHOLE class",
           targets == {2, 3}, str(sorted(targets)))
     check("...and the draft carries the answer at every member",
-          after[1] == after[2] == "a wholly new line", str(after[1:3]))
+          after[1] == after[2] == _five[3], str(after[1:3]))
     naive = list(lines)
-    naive[1] = "a wholly new line"
+    naive[1] = _five[3]
     check("MUTATION: the naive one-line apply is a DIFFERENT draft, so the "
           "mirror is not a no-op on this fixture", naive != after)
-    after2, targets2 = LP.apply_candidate(rv, lines, m, 1, "another line")
+    after2, targets2 = LP.apply_candidate(rv, lines, m, 1, _five[4])
     check("a line in NO return moves alone", targets2 == {1},
           str(sorted(targets2)))
     check("...and its mates are untouched", after2[1:] == lines[1:])
@@ -6710,11 +6717,13 @@ def test_tryline_is_the_loops_own_acceptance_decision():
 
     # (d) THE REFUSALS — a question about a line that does not exist is not a
     #     rejected candidate (doctrine 20), so it refuses rather than says no.
-    rc, out, _ = run("tryline", draft, "99", "some line",
+    # ~~"some line"~~ (typed, 2026-12-08): a drawn line; each refusal below
+    # comes before any line is read.
+    rc, out, _ = run("tryline", draft, "99", _five[4],
                      "--seed=566", "--form=verse-chorus", "--lines=12", expect_rc=2)
     check("a line number outside the draft REFUSES at 2, never 'rejected'",
           rc == 2 and "REFUSED" in out, out[-200:])
-    rc, out, _ = run("tryline", draft, "notanumber", "some line",
+    rc, out, _ = run("tryline", draft, "notanumber", _five[4],
                      "--seed=566", "--form=verse-chorus", "--lines=12", expect_rc=2)
     check("a non-numeric line number REFUSES by name", rc == 2, out[-200:])
     rc, out, _ = run("tryline", draft, "3", "  ",
@@ -6825,7 +6834,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     other = os.path.join(tmpd, "d12_other.txt")
     with _io.open(draft, encoding="utf-8") as fh:
         ol = fh.read().splitlines()
-    ol[0] = "the water holds the night"
+    ol[0] = _five[0]  # ~~"the water holds the night"~~ (typed, 2026-12-08)
     _io.open(other, "w", encoding="utf-8").write("\n".join(ol) + "\n")
     rc, out, _ = run("tryline", other, "3", "nothing here is very still",
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}",
@@ -6880,7 +6889,11 @@ def test_tryline_is_the_loops_own_acceptance_decision():
           "at the fold (L6)", verdicts.get(G) is g_before is True,
           f"{verdicts} vs tryline {g_before}")
     # NOW the file is a draft the loop no longer holds
-    rc, out, _ = run("tryline", draft, "9", "carry the cold light",
+    # ~~"carry the cold light"~~ (typed, 2026-12-08): a drawn line every word
+    # of which the dictionary reads, asked about L9 below.
+    _l9 = CL.lines(1, "test_verbs/§60 L9 candidate", where=CL.filter_from(
+        words="3-8", plain=True, is_readable=True))[0]
+    rc, out, _ = run("tryline", draft, "9", _l9,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, expect_rc=2)
     check("asked against the FILE once the state has moved past it, the "
           "verb REFUSES and names the state to ask instead",
@@ -6891,7 +6904,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # what the second check is about.
     # ~~L10~~ (2026-12-07): L10 is the open re-ask now, so the line asked
     # about here is L9, which the loop does not have open.
-    rc, out, _ = run("tryline", draft, "9", "carry the cold light",
+    rc, out, _ = run("tryline", draft, "9", _l9,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}")
     row = _machine_result(out)
     check("asked through the state, it answers against the CURRENT draft "
@@ -6930,10 +6943,10 @@ def test_tryline_is_the_loops_own_acceptance_decision():
           and (post.get("record") or {}).get("attempt") == 1
           and len((post.get("record") or {}).get("draft") or "") == 12,
           f"{post.get('kind')} {(post.get('record') or {}).get('line')}")
-    bj["accepted_lines"][5] = "a line nobody accepted"
+    bj["accepted_lines"][5] = _five[3]  # ~~"a line nobody accepted"~~ (typed)
     with _io.open(bad, "w", encoding="utf-8") as fh:
         json.dump(bj, fh)
-    rc, out, _ = run("tryline", draft, "9", "carry the cold light",
+    rc, out, _ = run("tryline", draft, "9", _l9,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{bad}",
                      expect_rc=2)
     check("a state whose open brief was asked on a different draft than "
