@@ -4844,7 +4844,12 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
             n = json.load(fh)["total_lines"]
     finally:
         os.unlink(plan_path)
-    body = [f"line {i} holds its place in the count" for i in range(1, n + 1)]
+    # n drawn sung lines (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~f"line {i} holds its place in the count"~~, typed). A plain
+    # line opens on a letter, so none reads as apparatus.
+    from quality import corpus_lines as CL
+    body = CL.lines(n, "test_verbs/§41 fill body",
+                    where=CL.filter_from(words="4-12", plain=True))
     # ALL THREE APPARATUS SPELLINGS AT ONCE, which is the population the one
     # definition covers and the inline reader covered none of.
     marked = ["--- TITLE: the sixth holdout", "# a stage direction"]
