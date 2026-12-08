@@ -9542,7 +9542,9 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
     loci = {r.locus for r in schema.spans}
     for li, ti, _ in stream.unreadable:
         total = (len(stream.lexical_tokens[li]) if stream.lexical_tokens else 0)
-        if (("line_final_token" in loci and ti == total - 1)
+        # The line's END word: before a closing sung ad-lib (fix-list r16).
+        end = _line_end_token(stream, li)
+        if (("line_final_token" in loci and ti == (total - 1 if end is None else end))
                 or ("line_initial_token" in loci and ti == 0)
                 or loci & {"line", "free_run", "line_head_index", "line_final_before_refrain"}):
             bad_lines.add(li + 1)
@@ -10267,7 +10269,9 @@ def _pair_scope_tokens(schema, stream, pair):
             continue
         for locus in loci:
             if locus == "line_final_token":
-                out.add((li, n - 1))
+                # The END word: before a closing sung ad-lib (fix-list r16).
+                e = _line_end_token(stream, li)
+                out.add((li, n - 1 if e is None else e))
             elif locus == "line_initial_token":
                 out.add((li, 0))
             else:

@@ -1738,6 +1738,38 @@ class ConnectionEvidence(Fixtured, unittest.TestCase):
                                          {True: "true", False: "false", None: "undecided"}[engine], (a, b))
 
 
+class ASungAdLibIsNotTheEndWord(unittest.TestCase):
+    """FIX PASS, 2026-12-08 (R2's r16; the owner's decision 5 of 4 Dec, #665):
+    the analysis reads parentheses as sung, and a parenthetical that closes a
+    line after other words is sung but is not the line's end word. The
+    analysis pairs each line's END word -- the word before the ad-lib, the
+    one the line without it ends on (`_native_candidates`).
+
+    Drawn: rhyming pairs of lines (`corpus_lines.draw_pairs`) and words
+    whose end keys match neither line's, one closing each line in
+    parentheses."""
+
+    def test_the_analysis_pairs_the_word_before_the_ad_lib(self):
+        import lyric_harness as LH
+        pairs = CL.draw_pairs(4, "analysis/sung-adlib",
+                              where=CL.filter_from("4-8", plain=True, is_readable=True,
+                                                   keyed=True))
+        words = [w["word"] for w in CL.draw_words(
+            40, "analysis/sung-adlib/word",
+            where=CL.filter_from(plain=True, is_readable=True, keyed=True))]
+        for a, b in pairs:
+            key = CL.end_key(a, "rhyme")
+            first = next(w for w in words if CL.end_key(w, "rhyme") not in (None, key))
+            second = next(w for w in words if CL.end_key(w, "rhyme") not in (
+                None, key, CL.end_key(first, "rhyme")))
+            text = f"{a} ({first})\n{b} ({second})"
+            session = AnalysisSession(source(text), None, {"layers": ["sound"]}, None,
+                                      load_records=lambda mid: iter(()))
+            (_, wa), (_, wb) = next(iter(session._native_candidates()))
+            self.assertEqual((wa, wb), (LH.raw_final_token(a, False),
+                                        LH.raw_final_token(b, False)), text)
+
+
 if __name__ == "__main__":
     unittest.main()
 

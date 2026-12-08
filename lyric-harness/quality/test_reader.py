@@ -987,9 +987,11 @@ class OneCoordinate(unittest.TestCase):
         # parenthetical keeps its end word only where it is sung.
         for strip in (True, False):
             lex = LH.Lexicon(reader_scheme="v2", strip_parens=strip)
-            got = schemas(["I see day (oh)", "You hear way (cat)"], lex)
+            adlibbed = ["I see day (oh)", "You hear way (cat)"]
+            got = schemas(adlibbed, lex)
             self.assertIn("perfect rhyme", got, strip)
-            got = schemas(["(I see day)", "You hear way"], lex)
+            bare = [t.rsplit(" (", 1)[0] for t in adlibbed]
+            got = schemas([f"({bare[0]})", bare[1]], lex)
             self.assertEqual("perfect rhyme" in got, not strip)
 
         # Fallback remains the REGISTERED relation reader's policy, not a
@@ -2211,7 +2213,8 @@ class LexiconCut(unittest.TestCase):
         # parenthetical: a closing ad-lib after other words is not the end
         # word (fix-list r16, the owner's decision 5 of 4 Dec).
         # ~~["we go (live)", "they all give"]~~
-        for lines in (["(we go live)", "they all give"], ["we go live", "they all give"],
+        plain = ["we go live", "they all give"]
+        for lines in ([f"({plain[0]})", plain[1]], plain,
                       ["(oh) we live", "(ah) they give"]):
             build = RL.cached_builder(lambda p, lines=lines: RL.build_stream(lines, p))
             self.assertEqual(RL.resolve_line_pair(RL.REGISTRY["perfect rhyme"],
@@ -4414,6 +4417,22 @@ class ASungAdLibIsNotTheEndWord(unittest.TestCase):
             sung = self.reviser.grade([f"{a} ({first})", f"{b} ({second})"], m)
             self.assertEqual(len(plain["violations"]), 0, (a, b))
             self.assertEqual(len(sung["violations"]), 0, (a, b, first, second))
+
+    def test_every_end_word_reader_agrees(self):
+        # The slot and catalog-grading paths each name the end word on their
+        # own; each names the word before the ad-lib, the one the line
+        # without it ends on. (The library analysis's is checked in
+        # `library/test_analysis.py`, `ASungAdLibIsNotTheEndWord`, whose
+        # process already holds that module.)
+        from quality import slots as SL
+        from quality.catalog_grading import _reading
+        slot = SL.parse_slot("1.endword")
+        for a, b, first, second in self.cases:
+            for bare, sung in ((a, f"{a} ({first})"), (b, f"{b} ({second})")):
+                self.assertEqual(SL.resolve(self.lex, sung, slot)[1],
+                                 SL.resolve(self.lex, bare, slot)[1], sung)
+                self.assertEqual(_reading(self.lex, sung).get("rhymeOptions"),
+                                 _reading(self.lex, bare).get("rhymeOptions"), sung)
 
     def test_a_line_that_is_only_an_ad_lib_keeps_its_last_word(self):
         for a, _b, _first, _second in self.cases:

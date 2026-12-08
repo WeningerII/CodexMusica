@@ -515,13 +515,15 @@ def _return_key(declarations, phon, language, sung):
     if lex is None:
         return None  # requested reading unavailable; compare_returns refuses
     declared = defaultdict(set)
-    from lyric_harness import line_tokens
+    from lyric_harness import line_tokens, end_word_index
     endings = {}
     for line in sung:
-        ts = line_tokens(line["text"], strip_parens=False,
-                         scheme=getattr(lex, "reader_scheme", None))
+        scheme = getattr(lex, "reader_scheme", None)
+        ts = line_tokens(line["text"], strip_parens=False, scheme=scheme)
         if ts:
-            endings[line["text"]] = (len(ts), ts[-1].lower())
+            # The END word: a closing sung ad-lib is not it (fix-list r16).
+            e = end_word_index(line["text"], False, scheme)
+            endings[line["text"]] = (e + 1, ts[e].lower())
     for choice in declarations["pronunciations"]:
         end = endings.get(choice["line"])
         if end is not None and choice["token"] == end[0] and choice["word"].lower() == end[1]:
@@ -813,7 +815,7 @@ def analyze_language(source, declarations=None):
             result["line_endings"] = endings
             result["tokenizer"] = f"native phonology {language}"
         return result
-    from lyric_harness import (Lexicon, LexicalAssetUnavailable, line_tokens,
+    from lyric_harness import (Lexicon, LexicalAssetUnavailable, line_tokens, end_word_index,
                                resolve_reader_scheme)
     from quality import sentencehood as S, readability as R
     # One scheme for the spelling tokens below and the lexicon built after
@@ -826,7 +828,9 @@ def analyze_language(source, declarations=None):
         tokens = line_tokens(row["text"], strip_parens=False, scheme=scheme)
         for index, word in enumerate(tokens):
             repeats[word.lower()].append({"line_id": row["id"], "token": index + 1, "source_ranges": _ranges(row)})
-        endings.append({"line_id": row["id"], "word": tokens[-1] if tokens else None})
+        # The END word: a closing sung ad-lib is not it (fix-list r16).
+        endings.append({"line_id": row["id"],
+                        "word": tokens[end_word_index(row["text"], False, scheme)] if tokens else None})
     result["spelling_repetitions"] = [{"word": word, "count": len(hits), "occurrences": hits}
                                       for word, hits in sorted(repeats.items()) if len(hits) > 1]
     result["line_endings"] = endings
