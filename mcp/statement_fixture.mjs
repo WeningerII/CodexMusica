@@ -4,6 +4,7 @@
 // and leaving out both form fields is the statement that the sweep chooses
 // one (#902; a legacy `form` is CREATION_FORM). Every other missing row is
 // drawn. Nothing here is a hand-picked value: the rest is `draw`.
+import { execFileSync } from 'node:child_process';
 import {
   FORM_ROWS,
   drawList,
@@ -129,6 +130,45 @@ export async function firstPlannedSeed(args, holds, premise, { from = 0, limit =
     await server.close();
   }
   throw new Error(`PREMISE: no seed in ${from}..${from + limit - 1} plans ${premise}`);
+}
+
+// THE FIRST SEEDS WHOSE PLAN IS REDRAWN, IN ONE PLANNER PROCESS (2026-12-08).
+// `firstPlannedSeed` asks the connector seed by seed, and each `lyric_plan`
+// starts a planner of its own: a scan of some fifty seeds took a session test
+// past its two-minute limit on the hosted runners. This asks the planner the
+// connector's `lyric_plan` runs (`make_plan(seed, form=..., lines=...)`) for
+// every seed in one process. The caller still plans each seed through the
+// connector and must find the redraw disclosed there.
+// -> the first `n` seeds from `from` (integers) whose plan is redrawn.
+export function firstRedrawnSeeds({ form, lines }, n, premise, { from = 0, limit = 400 } = {}) {
+  const harness = new URL('../lyric-harness/', import.meta.url).pathname;
+  const code = [
+    'import json, sys',
+    'from quality.plan import make_plan, PlanRefused',
+    'form, lines, n, lo, hi = json.loads(sys.argv[1])',
+    'found = []',
+    'for seed in range(lo, hi):',
+    '    try:',
+    '        plan = make_plan(seed, form=form, lines=lines)',
+    '    except PlanRefused:',
+    '        continue',
+    '    if plan["choices"].get("seed_redraw"):',
+    '        found.append(seed)',
+    '        if len(found) == n:',
+    '            break',
+    'print(json.dumps(found))',
+  ].join('\n');
+  const found = JSON.parse(
+    execFileSync('python3', ['-c', code, JSON.stringify([form, lines, n, from, from + limit])], {
+      cwd: harness,
+      encoding: 'utf8',
+    })
+  );
+  if (found.length < n)
+    throw new Error(
+      `PREMISE: ${found.length} of ${n} seeds in ${from}..${from + limit - 1} plan ${premise}`
+    );
+  return found;
 }
 
 // -> the SDK client's saved snapshot of that task (connectConnector `session`).

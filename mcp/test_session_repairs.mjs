@@ -11,7 +11,7 @@ import { JobStore } from './job_store.js';
 import { startRecipe, editRecipe, renderRecipe, ENV_FIELDS } from './engine.js';
 import { _verdictInternals } from './lyric_tools.js';
 import {
-  firstPlannedSeed,
+  firstRedrawnSeeds,
   legacySnapshot,
   legacyStated,
   legacySweep,
@@ -106,12 +106,12 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
   // whose 12-line plan in the sweep's own form is redrawn.
   // These draws are the native default form's: each case is a job saved with
   // its legacy-form sweep recorded (#902), planned and graded here for real.
-  const redrawn = (plan) => Boolean(plan.choices?.seed_redraw);
+  // ~~`firstPlannedSeed` per seed~~ (2026-12-08): one planner process finds
+  // both seeds (`firstRedrawnSeeds`); asking the connector seed by seed took
+  // this group past its limit on the hosted runners. Each seed is still
+  // planned through the connector below, and its redraw must be disclosed.
   const planArgs = { lines: 12, form: legacyStated({ seed_from: 0, count: 1, lines: 12 }).form };
-  const first = await firstPlannedSeed(planArgs, redrawn, 'a redrawn seed');
-  const second = await firstPlannedSeed(planArgs, redrawn, 'a second redrawn seed', {
-    from: first + 1,
-  });
+  const [first, second] = firstRedrawnSeeds(planArgs, 2, 'a redrawn seed');
   for (const { seed, want, grade } of [
     { seed: first, grade: true },
     { seed: second },
@@ -151,6 +151,7 @@ test('a redrawn seed keeps its 64-bit candidates exact through sweep, plan and g
         : ['SEED REDRAW', 'seed_redraw'];
       const printed = JSON.parse(planned.content[0].text.match(new RegExp(`${label}: (.*)`))[1]);
       const { plan } = verdict(planned);
+      assert.ok(plan.choices.seed_redraw, `seed ${seed}: the connector's plan is redrawn`);
       const disclosed = plan.choices[field];
       const draws = disclosed[want ? 'attempts' : 'refused'].map((x) => x.seed);
       assert.equal(plan.request.seed, seed);

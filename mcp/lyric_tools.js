@@ -71,6 +71,7 @@ import {
   PLAN_FIELDS,
   CATALOG_FIELDS,
   catalogSelection,
+  planRequest,
   READING_FIELDS,
   gradeNext,
   planNext,
@@ -3244,7 +3245,7 @@ export function registerLyricTools(server, tool) {
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
           verdict.plan_sha256 = planSha256Of(plan);
-          verdict.plan_request = plan.request;
+          verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
           // holds for it (stage 3). `draw` never reaches the planner.
           verdict.statements = planStatements({ ...a, draw: drawList(a.draw) }, plan);
@@ -3260,7 +3261,7 @@ export function registerLyricTools(server, tool) {
           // admit (withSweepNext in lyric_workflow.js).
           verdict.next_call = {
             tool: 'lyric_grade',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = planNext(verdict.next_call, verdict.plan_lines ?? plan.line_slots?.length);
           const { report: _report, ...stamped } = verdict;
@@ -3372,7 +3373,7 @@ export function registerLyricTools(server, tool) {
         const render = extractRender(p2.stdout);
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
-        verdict.plan_request = plan.request;
+        verdict.plan_request = planRequest(plan);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -3384,7 +3385,7 @@ export function registerLyricTools(server, tool) {
         if ([0, 3].includes(verdict.exit_code) && gradeVerdictQualifies(verdict)) {
           verdict.next_call = {
             tool: 'lyric_revise',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = gradeNext(verdict.exit_code);
           briefGradeNext(verdict, a.draft);

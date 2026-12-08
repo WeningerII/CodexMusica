@@ -70,6 +70,19 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // the fields these receipts compare.
 export const CATALOG_FIELDS = ['catalog_form', 'catalog_variant', 'catalog_counts'];
 
+// A PLAN THAT NAMED NO SHAPE (2026-12-08). Its request records what was sent,
+// no shape, and the catalog contract its seed drew sits beside the draw
+// (`choices.drawn_shape.contract`). The connector carries that contract
+// forward as the plan's catalog selection, as it did while the request held
+// it, so the next call names the shape the plan was laid out from rather than
+// drawing again.
+export function planRequest(plan) {
+  const request = plan?.request;
+  const drawn = plan?.choices?.drawn_shape?.contract;
+  if (!request || request.song_form || !drawn) return request;
+  return { ...request, song_form: drawn };
+}
+
 // The native plan stores its complete verified contract. Tool calls take just
 // its public selector, so the same catalog can resolve and verify it again.
 export function catalogSelection(request) {
@@ -1075,7 +1088,7 @@ const cells = (value) =>
     .map((cell) => cell.trim())
     .filter(Boolean);
 function planAsks(p) {
-  const request = toolRequest(p.request);
+  const request = toolRequest(planRequest(p));
   const declared = {};
   for (const key of DECLARED_FIELDS) {
     const value = norm(key, request?.[key]);
@@ -1317,14 +1330,14 @@ export function recordCreation(task, name, args, verdict, isError = false) {
     w.started = null;
     delete w.grade_attempt;
     const p = verdict.plan;
-    const request = toolRequest(p?.request);
+    const request = toolRequest(planRequest(p));
     if (
       verdict.exit_code !== 0 ||
       !p ||
       p.plan_version !== 3 ||
       verdict.plan_sha256 !== hash(p) ||
       !p.request ||
-      !same(p.request, verdict.plan_request) ||
+      !same(planRequest(p), verdict.plan_request) ||
       !PLAN_FIELDS.every((key) => sameDeclared(key, args[key], request[key])) ||
       !Number.isInteger(p.total_lines) ||
       !Array.isArray(p.line_slots) ||
@@ -1338,11 +1351,11 @@ export function recordCreation(task, name, args, verdict, isError = false) {
       return;
     w.plan = {
       sha256: verdict.plan_sha256,
-      request: structuredClone(p.request),
+      request: structuredClone(planRequest(p)),
       lines: p.total_lines,
     };
     task.plan = {
-      args: structuredClone(p.request),
+      args: structuredClone(planRequest(p)),
       result: structuredClone(p),
       sha256: verdict.plan_sha256,
     };

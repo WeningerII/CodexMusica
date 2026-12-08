@@ -332,7 +332,14 @@ test('planning instructions distinguish drawn schema relations from unplanned un
   assert(groups.length > 0, 'exercise actual planned groups');
   assert.equal(relations.length, groups.length, 'every planned group has a relation');
   assert.equal(plan.total_lines, 4, 'preserve the explicit length');
-  assert.equal(plan.request.song_form.id, plan.choices.drawn_shape.id, 'the seed-drawn shape');
+  // The request records what was sent, no shape; the contract the seed drew
+  // sits beside the draw (2026-12-08).
+  assert.equal(plan.request.song_form, undefined, 'no shape was sent');
+  assert.equal(
+    plan.choices.drawn_shape.contract.id,
+    plan.choices.drawn_shape.id,
+    'the seed-drawn shape'
+  );
   assert.equal(plan.relation, '', 'no song-wide relation was declared');
   for (const relation of relations) assert.match(relation, /^schema:/, 'draw schemas, not classes');
   for (const message of out.refused)

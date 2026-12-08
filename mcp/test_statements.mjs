@@ -1828,13 +1828,15 @@ test(
     // ~~A raw seeded plan with neither form field plans the native default.~~
     // It plans a catalog shape its seed draws (owner's ruling, 2026-12-07:
     // "Yes if one is not named pick with a seed").
-    // The request records what was sent, no shape, and the contract the
-    // seed drew sits beside the draw (2026-12-08), so the request plans the
-    // same song again.
+    // The plan's own request records what was sent, no shape, and the
+    // contract the seed drew sits beside the draw (2026-12-08); the verdict's
+    // `plan_request` carries that contract forward as the plan's catalog
+    // selection, so the next call names the drawn shape.
     const plain = await planOf(client, { seed: 31 });
-    assert.equal(plain.plan_request.song_form, undefined);
-    assert.equal(typeof plain.plan.choices.drawn_shape.id, 'string');
-    assert.equal(plain.plan.choices.drawn_shape.contract.id, plain.plan.choices.drawn_shape.id);
+    assert.equal(typeof plain.plan_request.song_form?.id, 'string');
+    assert.equal(plain.plan.choices.drawn_shape.id, plain.plan_request.song_form.id);
+    assert.equal(plain.plan.request.song_form, undefined);
+    assert.deepEqual(plain.plan.choices.drawn_shape.contract, plain.plan_request.song_form);
   }
 );
 
