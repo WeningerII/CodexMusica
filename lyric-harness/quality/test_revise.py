@@ -160,6 +160,7 @@ import collections
 import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1230,17 +1231,29 @@ def test_an_overlapping_cover_is_gradeable():
           f"is why it is not the default")
 
 
+#: How many runs of eight lines §13 compares the two graders over.
+TWO_GRADER_RUNS = 30
+
+
 def test_the_group_grader_reproduces_check_scheme():
     print("\n13. the generalisation did not become a second comparator")
-    from battery import EXPECTED, corpus_path, parse_sonnets
+    # DRAWN SINCE 2026-12-07. This compared the two graders over every poem
+    # of one file of one artist's text and pinned that file's own numbers;
+    # the owner ruled that day that no check reads one artist's or one
+    # work's text. The comparison now runs over runs of eight neighbouring
+    # lines of one song, drawn by seed from the whole English collection
+    # (`CL.runs`), each read as ABABCDCD. The check of that one file's
+    # pinned numbers is deleted with it: its point was the file.
     lex, decl = R.lex, R.decl
-    sonnets = parse_sonnets(corpus_path("sonnets.txt"))
+    runs = CL.runs(TWO_GRADER_RUNS, 8, "test_revise/two-graders",
+                   across_stanzas=True)
     a = [0, 0, 0, 0]
     b = [0, 0, 0, 0]
     differing = 0
-    for sn in sonnets:
-        cs = check_scheme(lex, sn, "ABABCDCDEFEFGG", decl)
-        g = R.grade(sn, "ABABCDCDEFEFGG")
+    for run in runs:
+        lines = list(run["lines"])
+        cs = check_scheme(lex, lines, "ABABCDCD", decl)
+        g = R.grade(lines, "ABABCDCD")
         for k, key in enumerate(("pairs_mandated", "pairs_judged",
                                  "pairs_refused")):
             a[k] += cs[key]
@@ -1250,25 +1263,16 @@ def test_the_group_grader_reproduces_check_scheme():
         if {(i, j) for i, j, _, _ in cs["violations"]} != \
                 {v["lines"] for v in g["violations"]}:
             differing += 1
+    check("CONTROL: the drawn runs were judged, some pair holds and some "
+          "pair is violated, so the comparison below has both answers to "
+          "compare",
+          b[1] > 0 and 0 < b[3] < b[1],
+          f"mandated / judged / refused / violations {b} over "
+          f"{len(runs)} drawn runs")
     check("mandated / judged / refused / violations are identical", a == b,
           f"check_scheme {a}  grade {b}")
-    # THE PIN IS READ FROM `battery.py`, NOT COPIED INTO THIS FILE. It was a
-    # literal `(1064, 1014, 50, 81)` here, which made this the SECOND place
-    # the oracle's state was written down -- and on 2026-08-11 the coda
-    # channel moved, cell BA repinned `battery.EXPECTED` to 82 with the
-    # argument and the price stated, and this file went red on a number it
-    # does not own and cannot argue. Doctrine 48's shape: a roster copied into
-    # two files drifts in both. What this test is FOR is the line below it --
-    # that `grade()` and `check_scheme` do not disagree -- and that claim is
-    # independent of wherever the oracle is currently pinned.
-    want = (EXPECTED["mandated"], EXPECTED["judged"],
-            EXPECTED["refused"], EXPECTED["violations"])
-    check("the sonnet battery's own numbers are unmoved",
-          tuple(b) == want,
-          f"battery.EXPECTED {want}, measured {tuple(b)} — the pin lives in "
-          f"battery.py and is repinned there, with the layer that moved named")
-    check("not one sonnet's violation SET differs", differing == 0,
-          f"{len(sonnets)} sonnets compared pair for pair")
+    check("not one drawn run's violation SET differs", differing == 0,
+          f"{len(runs)} runs compared pair for pair")
 
 
 def test_the_song_the_loop_could_not_grade():
@@ -4636,18 +4640,31 @@ def test_substituted_end_word_reaches_the_loop():
     # HOW MUCH THIS ACTUALLY BUYS, AND IT IS NARROWER THAN A NEW CODE LOOKS.
     # 8,840 of 8,842 English-corpus substitution lines are ALREADY
     # UNREADABLE_END_WORD, so on nearly all of them the LINE was never silent
-    # and only the WORD was. The residue is 2, and the cited line below is
-    # one of them: its final token READS as one consonant and syllabifies to
-    # nothing, so `line_anchors` returns an anchor built on the PREVIOUS
-    # word, `final_unreadable` is False, and every other code in either
-    # module stays silent. Doctrine 79 in the other direction: do not let
-    # one code take credit for a population another code already covers.
-    # The line is cited, not typed (the owner's ruling of 1 Dec 2026); the
-    # two lines before it are the drawn head of test 34's drafts.
-    byron = _readability_drafts()["head"][:2] + [
-        CL.cite("song/eng_british_lord_byron.txt", 1205, "91287eac8f")]
-    solo = R.inspect(byron, SC.mandate([[1, 2]], n_lines=3))
-    codes = {f.code for f in solo["per_line"].get(3, [])}
+    # and only the WORD was. The residue is 2: lines whose final token READS
+    # with no vowel at all and syllabifies to nothing, so `line_anchors`
+    # returns an anchor built on the PREVIOUS word, `final_unreadable` is
+    # False, and every other code in either module stays silent. Doctrine 79
+    # in the other direction: do not let one code take credit for a
+    # population another code already covers. The line is BUILT, not cited
+    # (the owner's ruling of 7 Dec 2026): a drawn line, then, in turn, each
+    # word of consonant letters alone that the dictionary reads as ONE
+    # consonant (three words when this was written). Every such word is
+    # read, so none is chosen. The two lines before it are the drawn head
+    # of test 34's drafts.
+    vowelless = sorted(
+        w for w, ph in CL.cmudict().items()
+        if re.fullmatch(r"[bcdfghjklmnpqrstvwxz]{2,}", w) and len(ph) == 1
+        and not ph[0][-1].isdigit())
+    tail = CL.lines(1, "test_revise/vowelless-line", where=lambda l: (
+        bool(re.fullmatch(r"[A-Za-z][A-Za-z ,;:']*", l)) and CL.readable(l)
+        and 4 <= len(CL.words_of(l)) <= 10))[0]
+    print(f"          every word read as one consonant: {vowelless}")
+    codes_of = {}
+    for token in vowelless:
+        draft3 = _readability_drafts()["head"][:2] + [
+            tail.rstrip(".,;:!?' ") + " " + token]
+        solo = R.inspect(draft3, SC.mandate([[1, 2]], n_lines=3))
+        codes_of[token] = sorted({f.code for f in solo["per_line"].get(3, [])})
     # RESTATED 2026-08-18, when the calibrated bands joined `inspect()`:
     # the final token yields no syllable, which makes this line's count a
     # LOWER BOUND — and the band layer then SAID so with a `BAND_UNJUDGED`
@@ -4663,8 +4680,10 @@ def test_substituted_end_word_reaches_the_loop():
     # UNREADABLE_END_WORD}.
     check("the literal unreadable endpoint is disclosed alongside the "
           "substituted anchor, and no band speaks about the token",
-          codes == {"SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"},
-          sorted(codes))
+          bool(codes_of) and all(
+              codes == ["SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"]
+              for codes in codes_of.values()),
+          str(codes_of))
 
     from quality.loop import revise_loop
     # On `m12` the draft holds no text-dependent unknown: L4, the only

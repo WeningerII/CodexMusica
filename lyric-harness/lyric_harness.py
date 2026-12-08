@@ -3105,8 +3105,12 @@ def _reader_fold(ch):
 #   * a marked vowel letter at the end of the word is sounded, so only a
 #     reading that ends in a vowel is kept (the plain entry of a marked final
 #     e is often a word whose e is silent);
-#   * a marked e in a final -ed is sounded, so only a reading that ends in a
-#     vowel and D is kept;
+#   * a marked e in a final -ed is sounded as a syllable of its own: a
+#     reading that already sounds it (an unstressed vowel, then D) is kept,
+#     and a reading that does not (vowed V AW1 D, blessed B L EH1 S T) gets
+#     that syllable, IH0 D, in place of its final D or T (fix pass,
+#     2026-12-07: the earlier rule kept any reading ending in a vowel and D,
+#     so vowèd read V AW1 D, one syllable, the plain word's sound);
 #   * an n carrying a tilde is sounded n-y, so only a reading with N then Y
 #     is kept (the plain spelling is often an English word with a plain n);
 #   * a grave mark anywhere else marks a letter sounded where the plain
@@ -3142,8 +3146,52 @@ def _sounded_final_vowel(phones):
     return bool(phones) and phones[-1][-1].isdigit()
 
 
-def _sounded_ed(phones):
-    return len(phones) >= 2 and phones[-1] == "D" and phones[-2][-1].isdigit()
+#: The vowels a sounded -ed is written with in the dictionary (wanted
+#: W AO1 N T IH0 D, naked N EY1 K AH0 D): unstressed, and not a vowel of the
+#: stem (married ends IY0 D, followed OW0 D, and neither sounds its -ed).
+_ED_VOWELS = frozenset(("IH0", "AH0", "EH0"))
+
+
+def _sounded_ed(phones, stem=""):
+    """True when `phones` sounds a final -ed as its own syllable.
+
+    After a stem spelled with a final t or d (wanted, needed), or with a
+    CONSONANT + r (sacred, hatred, hundred), English can only sound the -ed
+    as a syllable, so any vowel just before the D is that syllable, an
+    r-coloured one (ER0) or one with secondary stress included (3PO's
+    review of #1071:
+    sacred S EY1 K R AH0 D is already two syllables). After a stem spelled
+    VOWEL + r (numbered, covered), AH0 D is the stem's own -er read without
+    its r, which the lexicon adds as a reading, and ER0 D is that -er with
+    its r; neither sounds the -ed."""
+    if len(phones) < 2 or phones[-1] != "D":
+        return False
+    base = stem[:-2]
+    if len(base) >= 2 and (base[-1] in "td" or (
+            base[-1] == "r" and base[-2] not in _VOWEL_LETTERS)):
+        return phones[-2][-1].isdigit()
+    if phones[-2] not in _ED_VOWELS:
+        return False
+    return not (phones[-2] == "AH0" and base.endswith("r"))
+
+
+def _sound_the_ed(readings, stem):
+    """-> the readings of `stem`, a word whose final -ed carries a mark, each
+    read with that -ed as a syllable of its own. A reading that already
+    sounds it is kept; one that ends in D or T without sounding it ends in
+    IH0 D instead; any other reading is dropped. Duplicates are removed,
+    first kept."""
+    out = []
+    for p in readings:
+        if _sounded_ed(p, stem):
+            got = list(p)
+        elif p and p[-1] in ("D", "T"):
+            got = list(p[:-1]) + ["IH0", "D"]
+        else:
+            continue
+        if got not in out:
+            out.append(got)
+    return out
 
 
 def _sounded_ny(phones):
@@ -3159,8 +3207,16 @@ def _marked_stem_readings(entries, stem, marks):
             continue
         if i == last and stem[i] in _VOWEL_LETTERS:
             keep = _sounded_final_vowel
+        elif (i == last - 1 and stem.endswith("ed")
+                and any(c in _VOWEL_LETTERS for c in stem[:-2])):
+            readings = _sound_the_ed(readings, stem)
+            continue
         elif i == last - 1 and stem.endswith("ed"):
-            keep = _sounded_ed
+            # A word with no vowel letter before its -ed (bed, shed): the e
+            # is the word's own vowel, so a reading that ends in a vowel and
+            # D is kept, as before.
+            keep = lambda p: (len(p) >= 2 and p[-1] == "D"  # noqa: E731
+                              and p[-2][-1].isdigit())
         elif mark == _TILDE_MARK and stem[i] == "n":
             keep = _sounded_ny
         elif mark == _GRAVE_MARK:

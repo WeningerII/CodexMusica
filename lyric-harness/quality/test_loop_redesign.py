@@ -1351,6 +1351,143 @@ def test_kills_keep_the_run():
           and (_prompts(run), _summary(run[-1]["result"])) == want)
 
 
+class _Runaway(Exception):
+    pass
+
+
+def test_a_cycle_stops_as_no_progress():
+    """Fix pass, 2026-12-07 (R2's r17): a run whose rounds each accept a
+    repair and hand back a draft an earlier round opened on is cycling, and
+    with `max_rounds` None it never returned. A round that opens on a draft
+    two earlier rounds opened on now stops the run as `no_progress`.
+
+    Drawn: a line, and two more lines whose end words rhyme with neither its
+    end word nor each other's (the drawing tool's own end key), so the
+    declared rhyme on lines 1 and 2 stays violated whichever of the two
+    stands on line 2. The writer swaps line 2 between those two lines each
+    time it is asked, and the verifier accepts every swap, so every round
+    counts as progress and the draft goes back and forth. (The loop puts
+    the pair's question to its second line, so that is the line swapped.)
+    The writer stops
+    the test after 60 questions, so a run that cycles fails here rather
+    than running on."""
+    print("\n10. a cycle of accepted repairs stops as no progress")
+    drawn = CL.lines(24, "loop/cycle",
+                     CL.filter_from("5-8", plain=True, is_readable=True))
+    keys = {line: CL.end_key(line, "rhyme") for line in drawn}
+    tail = next(line for line in drawn if keys[line])
+    others = []
+    for line in drawn:
+        if (line != tail and keys[line] and keys[line] != keys[tail]
+                and all(keys[line] != keys[o] for o in others)):
+            others.append(line)
+        if len(others) == 2:
+            break
+    check("the draw found a line and two lines that rhyme with neither it "
+          "nor each other", len(others) == 2, CL.said())
+    if len(others) < 2:
+        return
+    a, b = others
+
+    class Accepting(Reviser):
+        def verify(self, before, after, mandate=None, targeted=None,
+                   **kw):
+            out = super().verify(before, after, mandate=mandate,
+                                 targeted=targeted, **kw)
+            out["accepted"] = True
+            return out
+
+    asked = []
+
+    def writer(brief, lines, attempt, reasons=None, whole=()):
+        asked.append(brief.line_no)
+        if len(asked) > 60:
+            raise _Runaway()
+        if brief.line_no != 2:
+            return None
+        return b if lines[1] == a else a
+
+    m = SC.mandate("AA", n_lines=2, default_relation="class:RHYME")
+    rd = RV.ReviseDeclaration(max_rounds=None, attempts_per_line=1)
+    try:
+        res = LP.revise_loop(Accepting(rdecl=rd), [tail, a], m,
+                             propose=writer)
+    except _Runaway:
+        res = None
+    check("the run returns before the writer has been asked 60 times",
+          res is not None, f"asked {len(asked)} times")
+    if res is None:
+        return
+    check("...and stops as no progress, on a draft it had opened on twice "
+          "before", res.stop_reason == "no_progress"
+          and list(res.lines) in ([tail, a], [tail, b]),
+          f"{res.stop_reason}, {len(res.rounds)} rounds")
+    check("...after four rounds: two visits to each of the two drafts",
+          len(res.rounds) == 4, f"{len(res.rounds)} rounds")
+
+    # 3PO's review of #1067: the same conversation with ONE PAUSE EACH
+    # ROUND. An interview writer suspends at every question and the next
+    # call resumes from the saved position, so a cycle record kept in one
+    # call only never saw a third visit. It must stop where the continuous
+    # run stops: the same rounds, the same questions, no_progress.
+    answers, asked_s, cursor, res_s = {}, [], None, None
+    for _call in range(200):
+        live = {}
+
+        def paused(brief, lines, attempt, reasons=None, whole=()):
+            if brief.line_no != 2:
+                return None
+            k = (brief.round_no, tuple(lines))
+            if k in answers:
+                return answers[k]
+            asked_s.append(brief.line_no)
+            if len(asked_s) > 60:
+                raise _Runaway()
+            answers[k] = b if lines[1] == a else a
+            raise _Suspend(k, None)
+        paused.position = lambda d: live.update(ref=d)
+        try:
+            res_s = LP.revise_loop(Accepting(rdecl=rd), [tail, a], m,
+                                   propose=paused, resume=cursor)
+            break
+        except _Suspend:
+            cursor = copy.deepcopy(live["ref"])
+        except _Runaway:
+            break
+    check("paused and resumed every round, the run still stops as no "
+          "progress, after the same rounds and questions as the continuous "
+          "run", res_s is not None and res_s.stop_reason == "no_progress"
+          and len(res_s.rounds) == len(res.rounds)
+          and len(asked_s) == len(asked),
+          f"{getattr(res_s, 'stop_reason', None)}, "
+          f"{len(getattr(res_s, 'rounds', ()) or ())} rounds, asked "
+          f"{len(asked_s)} (continuous: {len(res.rounds)} rounds, asked "
+          f"{len(asked)})")
+
+    # 3PO's re-review of #1067, the capacity check: the saved record holds a
+    # digest per draft, never the draft's text, so it stays small however
+    # long the drafts are. The paused run's last saved position keys every
+    # draft by a 64-hex digest; and the record for 16 distinct drafts of 150
+    # lines of 512 characters (built from drawn lines) is a few kilobytes,
+    # where the drafts' text alone would pass the connector's 1,179,648-byte
+    # continuation limit (`mcp/state_codec.js`).
+    saved = (cursor or {}).get("opened") or []
+    check("the saved cycle record keys every draft by a 64-hex digest, not by "
+          "its text", bool(saved) and all(
+              isinstance(d, str) and len(d) == 64
+              and all(c in "0123456789abcdef" for c in d) for d, _n in saved),
+          saved[:2])
+    long_line = (" ".join(drawn) * 10)[:512]
+    drafts = [[f"{k} {i} {long_line}"[:512] for i in range(150)]
+              for k in range(16)]
+    record = json.dumps([[LP._draft_key(d), 2] for d in drafts])
+    text = json.dumps([[d, 2] for d in drafts])
+    check("16 drafts of 150 lines x 512 characters cost the record a few "
+          "kilobytes, where their text would pass the continuation limit",
+          len(record.encode()) < 4096 and len(text.encode()) > 1179648,
+          f"record {len(record.encode())} bytes, text {len(text.encode())} bytes")
+
+
 if __name__ == "__main__":
     # Dealt and timed through `quality/shard.py`, the one idiom (M-244):
     # TEST_LOOP_REDESIGN_SHARD=k/n runs the sections whose index is k-1 mod n.
@@ -1367,6 +1504,7 @@ if __name__ == "__main__":
                  test_safe_point_stops,
                  test_kills_keep_the_run,
                  test_group_menus_resume_member_by_member,
-                 test_menus_resume_place_by_place)
+                 test_menus_resume_place_by_place,
+                 test_a_cycle_stops_as_no_progress)
     sys.exit(run_sections(_SECTIONS, "TEST_LOOP_REDESIGN_SHARD", FAILS,
                           "ALL PASS"))
