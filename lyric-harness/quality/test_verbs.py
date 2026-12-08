@@ -3204,9 +3204,13 @@ def test_the_last_two_traceback_shapes_refuse():
     # no way to tell it from "my arguments were wrong" (doctrine 20).
     d = tempfile.mkdtemp()
     good = os.path.join(d, "q.txt")
+    # Four sung lines drawn by seed (2026-12-08, the owner's rule "seeds, not
+    # typed lines"; ~~"the cat sat on the mat / a dog ran through the fog /
+    # he wore a battered hat / it vanished in the bog"~~, typed).
+    from quality import corpus_lines as CL
     with open(good, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§23 a real run", where=(
+            CL.filter_from(words="4-8", plain=True, is_readable=True)))) + "\n")
     gone = os.path.join(d, "not-here.txt")
 
     rc, out, err = run("brief", expect_rc=2)
@@ -3403,10 +3407,24 @@ def test_a_near_miss_flag_refuses_on_the_reviser_verbs():
     # printing "BLUEPRINT: none declared".
     d = tempfile.mkdtemp()
     q = os.path.join(d, "q.txt")
+    # ABAB over two drawn like-spelled rhyme pairs (2026-12-08, the owner's
+    # rule "seeds, not typed lines"; ~~"the cat sat on the mat / a dog ran
+    # through the fog / he wore a battered hat / it vanished in the bog"~~,
+    # typed). The stub check below needs mat/hat and fog/bog's profile: each
+    # pair rhymes on one spelled ending (`like_spelling`), the two pairs on
+    # different vowels.
+    from quality import corpus_lines as CL
+    (_a1, _a3), (_b2, _b4) = CL.draw_pairs(
+        2, "test_verbs/§25 like-spelled ABAB", "rhyme", like_spelling=True,
+        where=CL.filter_from(words="4-8", plain=True, is_readable=True))
+    if CL.end_key(_a1, "assonance")[:1] == CL.end_key(_b2, "assonance")[:1]:
+        raise AssertionError(f"PREMISE: the two pairs share a vowel: {_a1!r} / {_b2!r}")
     with open(q, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
+        fh.write("\n".join([_a1, _b2, _a3, _b4]) + "\n")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    bp = EXAMPLE_BP
 
     # THE NEAR MISSES, one per flag these verbs actually declare.
     for typo in ("--nope", "--blueprnt=" + bp, "--isochronus",
@@ -3422,9 +3440,7 @@ def test_a_near_miss_flag_refuses_on_the_reviser_verbs():
 
     for verb, extra in (("verify", [q]), ("revise", []), ("song", [])):
         if verb == "song":
-            rc, out, _ = run("song", bp,
-                             os.path.join(ROOT, "quality", "fixtures",
-                                          "song.txt"),
+            rc, out, _ = run("song", bp, EXAMPLE_TXT,
                              "--cliques", "--isochronus", expect_rc=2)
         else:
             rc, out, _ = run(verb, q, *extra, "ABAB", "--nope", expect_rc=2)
@@ -3477,9 +3493,22 @@ def test_a_file_the_harness_cannot_read_refuses_on_every_verb():
     #   extension scored as the rhyme word -- at exit 0.
     d = tempfile.mkdtemp()
     good = os.path.join(d, "q.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines"):
+    # four sung lines for ~~"the cat sat on the mat / a dog ran through the
+    # fog / he wore a battered hat / it vanished in the bog"~~, one bared
+    # line for ~~"the cattle waded through the silt"~~, and a rhyming word
+    # pair for ~~"silt"~~ and ~~"the silt" / "rebuilt"~~ (typed).
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
     with open(good, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§26 a real lyric",
+                                    where=_plain)) + "\n")
+    _line = " ".join(CL.words_of(CL.lines(1, "test_verbs/§26 a real line",
+                                          where=_plain)[0]))
+    (_w1, _w2), = CL.draw_word_pairs(1, "test_verbs/§26 bare words", "rhyme")
+    # The verb reads a token as a FILE when that path exists, so none may.
+    if any(os.path.exists(os.path.join(ROOT, t)) for t in (_line, _w1, _w2)):
+        raise AssertionError(f"PREMISE: a drawn token names a path: {_line!r} {_w1!r} {_w2!r}")
     binary = os.path.join(d, "bad.bin")
     with open(binary, "wb") as fh:
         fh.write(b"\xff\xfe\x00\x80bad\xc3\x28")
@@ -3555,13 +3584,13 @@ def test_a_file_the_harness_cannot_read_refuses_on_every_verb():
         check(f"and `{verb}`'s refusal states BOTH readings",
               "FILE" in out and "LINE" in out,
               "the caller cannot fix it without being told which it picked")
-    rc, out, _ = run("qafiya", "the cattle waded through the silt")
+    rc, out, _ = run("qafiya", _line)
     check("a real LINE is still read as a line", rc == 0
           and "REFUSED" not in out, f"rc {rc}")
-    rc, out, _ = run("qafiya", "silt")
+    rc, out, _ = run("qafiya", _w1)
     check("and so is a bare word — no separator, no extension, no refusal",
           rc == 0 and "REFUSED" not in out, f"rc {rc}")
-    rc, out, _ = run("partition", "the silt", "rebuilt")
+    rc, out, _ = run("partition", _w1, _w2)
     check("two LINE arguments are untouched", rc == 0
           and "REFUSED" not in out, f"rc {rc}")
 
@@ -3608,7 +3637,12 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # span reaches back past the end word` printed on all four pairs the whole
     # time -- directly beneath the missing banner that says the same fact
     # loudly. One is the invariant on the other.
-    fix = os.path.join(ROOT, "quality", "fixtures")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure, its chorus
+    # (L6-L7) returning word for word as L14-L15; ~~counting~~ is now the
+    # chorus's own drawn end word.
+    _end = EXAMPLE_HOOK.split()[-1]
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660): ~~`--cliques`~~.
     # The disclosure's population is the fixture's identical pair L6~L14
     # (counting/counting), and under a mandate that says nothing about
@@ -3626,8 +3660,7 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # onsets, so an identical pair fails it and L6~L14 is charged again.
     cover = ("--groups=2,4;6,14;7,15;8,9;10,11;3,13;13,16", "--returns=7,15",
              "--relation=schema:perfect rhyme")
-    rc, out, _ = run("song", os.path.join(fix, "song.blueprint.json"),
-                     os.path.join(fix, "song.txt"), *cover, expect_rc=3)
+    rc, out, _ = run("song", EXAMPLE_BP, EXAMPLE_TXT, *cover, expect_rc=3)
     lines = out.splitlines()
     mosaic = [i for i, ln in enumerate(lines) if "MOSAIC (" in ln]
     check("the fixture still carries a mosaic span to disclose", mosaic,
@@ -3652,7 +3685,7 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
 
     # THE SAME PAIR THROUGH `brief`, which reaches `Reviser` by a different
     # route and was equally blind. Two verbs, one boundary.
-    rc, out, _ = run("brief", os.path.join(fix, "song.txt"), *cover)
+    rc, out, _ = run("brief", EXAMPLE_TXT, *cover)
     check("`brief` discloses it too", rc == 0
           and "NAMED PAIR IS NOT THE EVIDENCE" in out, f"rc {rc}")
 
@@ -3664,7 +3697,8 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # model), so REPEAT sits among them rather than alone.
     check("the verdict beside it is unchanged — 1.0, REPEAT among the "
           "named pair's relations",
-          re.search(r"\(counting/counting\): 1\.0  \S*\bREPEAT\b", out)
+          re.search(rf"\({re.escape(_end)}/{re.escape(_end)}\): 1\.0  \S*\bREPEAT\b",
+                    out)
           is not None,
           "the alias fixed a report, and a verdict moving would say otherwise")
 
@@ -3688,9 +3722,22 @@ def test_every_verb_reads_its_own_arguments():
     # 6d204a7. What was live is what is asserted here.
     d = tempfile.mkdtemp()
     small = os.path.join(d, "small.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines"):
+    # four sung lines for ~~"the cat sat on the mat / a dog ran through the
+    # fog / he wore a battered hat / it vanished in the bog"~~; a non-rhyming
+    # and a rhyming word pair for ~~dawn / again~~ and ~~silt / rebuilt~~; a
+    # word for the candidates query ~~lines~~; and two words for the meter
+    # lines ~~the cat~~, ~~the-cat~~, ~~the-dog~~ (typed).
+    from quality import corpus_lines as CL
     with open(small, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§28 a real lyric", where=(
+            CL.filter_from(words="4-8", plain=True, is_readable=True)))) + "\n")
+    (dawn, again), = CL.draw_word_pairs(1, "test_verbs/§28 no rhyme", "none")
+    (silt, rebuilt), = CL.draw_word_pairs(1, "test_verbs/§28 rhyme", "rhyme")
+    (query,) = (d_["word"] for d_ in CL.draw_words(1, "test_verbs/§28 query"))
+    # Two syllables each, as the typed meter lines had, for the template "./".
+    cat, dog = (d_["word"] for d_ in CL.draw_words(
+        2, "test_verbs/§28 meter lines", where=lambda w: CL.syllables(w) == 2))
     notjson = os.path.join(d, "notjson.txt")
     with open(notjson, "w") as fh:
         fh.write("not json at all\n")
@@ -3698,21 +3745,21 @@ def test_every_verb_reads_its_own_arguments():
     # ONE SHAPE, EVERY SITE. A sweep and not a case, because these were fixed
     # one verb at a time before and that is how nine of them accumulated.
     for label, argv in (
-            ("candidates N", ["candidates", "lines", "two"]),
+            ("candidates N", ["candidates", query, "two"]),
             ("chains THETA", ["chains", small, "x"]),
             ("graph THETA", ["graph", small, "x"]),
-            ("prasa K", ["prasa", "x", "dawn again", "silt rebuilt"]),
+            ("prasa K", ["prasa", "x", f"{dawn} {again}", f"{silt} {rebuilt}"]),
             ("cycle N/D", ["cycle", "x"]),
             ("cycle N/D (no slash)", ["cycle", "4"]),
-            ("score, no --", ["score", "dawn", "again"]),
-            ("types, no --", ["types", "dawn", "again"]),
-            ("score, third field", ["score", "dawn", "--", "again", "--no"]),
-            ("scheme arity", ["scheme", "ABAB", "dawn", "again"]),
+            ("score, no --", ["score", dawn, again]),
+            ("types, no --", ["types", dawn, again]),
+            ("score, third field", ["score", dawn, "--", again, "--no"]),
+            ("scheme arity", ["scheme", "ABAB", dawn, again]),
             ("scheme + stray flag",
              ["scheme", "AABB", "a", "b", "c", "d", "--nope"]),
             ("refrain, unknown FORM", ["refrain", "zzznotaform"]),
             ("meter, no lines", ["meter", "./"]),
-            ("meter + stray flag", ["meter", "./", "the cat", "--nope"]),
+            ("meter + stray flag", ["meter", "./", f"{cat} {dog}", "--nope"]),
             ("function, malformed blueprint",
              ["function", notjson, "--function=verse1:verse"]),
     ):
@@ -3724,8 +3771,8 @@ def test_every_verb_reads_its_own_arguments():
     # THE TWO SILENT ONES, which are worse than the tracebacks and need their
     # own assertions: both answered at exit 0, one with the WRONG LIST and
     # one with a partition of the typo itself.
-    plain = run("candidates", "lines", "5")[1]
-    eq = run("candidates", "lines", "5", "--modal=yes", expect_rc=2)
+    plain = run("candidates", query, "5")[1]
+    eq = run("candidates", query, "5", "--modal=yes", expect_rc=2)
     check("`--modal=yes` is no longer BYTE-IDENTICAL to passing no flag",
           eq[0] == 2 and eq[1] != plain,
           "identical output is what handed the RHYME-SCORE list to a caller "
@@ -3754,12 +3801,11 @@ def test_every_verb_reads_its_own_arguments():
         check(f"the shipped form {form!r} still resolves", rc == 0
               and "READ AS: named form" in out, f"rc {rc}")
     for label, argv in (
-            ("meter", ["meter", "./", "the-cat", "the-dog"]),
-            ("scheme", ["scheme", "AABB", "dawn", "again", "silt",
-                        "rebuilt"]),
-            ("score", ["score", "dawn", "--", "again"]),
-            ("types", ["types", "dawn", "--", "again"]),
-            ("candidates --modal", ["candidates", "lines", "5", "--modal"]),
+            ("meter", ["meter", "./", cat, dog]),
+            ("scheme", ["scheme", "AABB", dawn, again, silt, rebuilt]),
+            ("score", ["score", dawn, "--", again]),
+            ("types", ["types", dawn, "--", again]),
+            ("candidates --modal", ["candidates", query, "5", "--modal"]),
             ("chains theta", ["chains", small, "0.8"]),
             ("cycle", ["cycle", "7/8", "3+2+2"]),
             ("refrain, raw notation", ["refrain", "ABaAabAB"]),
@@ -3783,11 +3829,20 @@ def test_the_comparator_and_the_meter_flags_reach_the_graders():
     # the shape `--blueprint` had before 2026-08-11.
     d = tempfile.mkdtemp()
     q = os.path.join(d, "q.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines";
+    # ~~"the cattle waded through the silt / past every fence the county
+    # rebuilt / the dawn came up again / and found us where we had been"~~,
+    # typed): a rhyming pair spelled two ways, as silt/rebuilt, then a pair
+    # that shares its stressed vowel, as again/been. Four lines, so the
+    # 16-line blueprint below still mismatches.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§29 rhyme", "rhyme",
+                                where=_plain, unlike_spelling=True)
+    (_l3, _l4), = CL.draw_pairs(1, "test_verbs/§29 assonance", "assonance",
+                                where=_plain)
     with open(q, "w") as fh:
-        fh.write("the cattle waded through the silt\n"
-                 "past every fence the county rebuilt\n"
-                 "the dawn came up again\n"
-                 "and found us where we had been\n")
+        fh.write("\n".join([_l1, _l2, _l3, _l4]) + "\n")
     bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
     ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
     M = "--groups=1,2;3,4"
@@ -3986,11 +4041,12 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     # THE UNDERLYING FACT FIRST, at the API, because it is what makes the
     # disclosure load-bearing rather than decorative: if `assume` changed
     # nothing, printing it would be noise.
-    lines = [ln for ln in
-             open(os.path.join(ROOT, "quality", "fixtures", "song.txt"),
-                  encoding="utf-8").read().splitlines()
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    lines = [ln for ln in open(EXAMPLE_TXT, encoding="utf-8").read().splitlines()
              if ln.strip() and not ln.startswith("[")]
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
+    bp = EXAMPLE_BP
     sub = FT.Subdivision(2, source="test 32")
     r = RV.Reviser()
     off = r.inspect(lines, "A" * len(lines), blueprint=bp, subdivision=sub)
@@ -4013,7 +4069,7 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     # and a non-refusing `verify` on the only blueprint fixture with a
     # matching line count costs ~90s per invocation. What is asserted is that
     # the two runs are DISTINGUISHABLE, which is exactly what was false.
-    two = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    two = EXAMPLE_TXT
     a = run("verify", two, two, "A" * len(lines), f"--blueprint={bp}",
             "--subdivision", "2")[1]
     b = run("verify", two, two, "A" * len(lines), f"--blueprint={bp}",
@@ -4036,8 +4092,14 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     #     three codes on purpose. A writer does something different about an
     #     unasked rhyme, a pair that is not a rhyme at all, and the same word
     #     twice.
-    refrain = ["we walked into the night", "the lamp was burning light",
-               "we walked into the night", "the lamp was burning light"]
+    # A drawn rhyming pair, sung twice (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~"we walked into the night" / "the lamp was burning
+    # light"~~, typed). `draw_pairs` rhymes the end words on different
+    # onsets, so each cross pair is a rhyme and each return the same word.
+    from quality import corpus_lines as CL
+    (_ra, _rb), = CL.draw_pairs(1, "test_verbs/§32 refrain", "rhyme", where=(
+        CL.filter_from(words="4-8", plain=True, is_readable=True)))
+    refrain = [_ra, _rb, _ra, _rb]
     # `_collisions_line` and NOT `next(... startswith("collisions"))`: against
     # the pre-fix tree the count lived at the END of the `mandated ...` row, so
     # a `next()` over lines STARTING with the word raised `StopIteration` and
@@ -4104,13 +4166,21 @@ def test_every_report_names_the_draft_it_read():
     import io
     RV = importlib.import_module("quality.revise")
     r = RV.Reviser()
-    A = ["we walked into the night", "the lamp was burning light",
-         "we walked into the night", "the lamp was burning light"]
+    # EVERY LINE IN THIS SECTION IS DRAWN (2026-12-08, the owner's rule
+    # "seeds, not typed lines"); each typed original is struck through where
+    # its draw stands. ~~A = night/light, sung twice~~: a drawn rhyming pair,
+    # sung twice.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    (_ra, _rb), = CL.draw_pairs(1, "test_verbs/§33 refrain", "rhyme",
+                                where=_plain)
+    A = [_ra, _rb, _ra, _rb]
     # SAME LINE COUNT, different words — the exact shape that slipped
     # through: every structural check (mandate arity, line count) is
     # satisfied by both, and only content tells them apart.
-    B = ["a shadow crossed the empty wall", "and nothing here can hold",
-         "we sank right through the floor", "the tide came back again"]
+    # ~~"a shadow crossed the empty wall" / "and nothing here can hold" /
+    # "we sank right through the floor" / "the tide came back again"~~
+    B = CL.lines(4, "test_verbs/§33 same length", where=_plain)
 
     def _draft_line(text):
         for ln in text.splitlines():
@@ -4150,10 +4220,17 @@ def test_every_report_names_the_draft_it_read():
     # draft changes on both sides cancels.
     d = tempfile.mkdtemp()
     fb, fa = os.path.join(d, "b.txt"), os.path.join(d, "a.txt")
+    # ~~night/bright~~ before and ~~night/light~~ after: a drawn line and its
+    # drawn rhyming partner before; the same first line and another drawn
+    # line after.
+    (_x, _yb), (_, _ya) = CL.draw_pairs(2, "test_verbs/§33 before and after",
+                                        "rhyme", where=_plain)
+    if _yb == _ya:
+        raise AssertionError(f"PREMISE: the two drafts are the same: {_yb!r}")
     with open(fb, "w") as fh:
-        fh.write("we walked into the night\nthe lamp was burning bright\n")
+        fh.write(f"{_x}\n{_yb}\n")
     with open(fa, "w") as fh:
-        fh.write("we walked into the night\nthe lamp was burning light\n")
+        fh.write(f"{_x}\n{_ya}\n")
     # GROUND TRUTH FOR THE CLI HALF, not just shape. This test WROTE these
     # files, so it can recompute what every surface must print — and it has
     # to, because without this an implementation that fingerprints the wrong
@@ -4163,10 +4240,8 @@ def test_every_report_names_the_draft_it_read():
     # defect this section exists to close. Found by a hostile mutation
     # during review: `draft_fingerprint(after + ['x'])` at the AFTER print
     # went 13/13 green against the first draft of this section.
-    fp_b = hashlib.md5(b"we walked into the night\n"
-                       b"the lamp was burning bright").hexdigest()[:12]
-    fp_a = hashlib.md5(b"we walked into the night\n"
-                       b"the lamp was burning light").hexdigest()[:12]
+    fp_b = hashlib.md5(f"{_x}\n{_yb}".encode("utf-8")).hexdigest()[:12]
+    fp_a = hashlib.md5(f"{_x}\n{_ya}".encode("utf-8")).hexdigest()[:12]
     bout = run("brief", fb, "AA")[1]
     check("`brief` prints the draft line — and the md5 is THIS file's, "
           "recomputed by the test that wrote it",
@@ -4221,8 +4296,10 @@ def test_every_report_names_the_draft_it_read():
     # job is to NOT change. `bone`/`sown` is measured clean under the full
     # regime: a true rhyme, differently spelled ('one'/'own'), below the
     # frequency tier in both directions, both lines inside the meter bands.
-    same = ["your laugh still shakes me to the bone",
-            "the fields behind the house are sown"]
+    # ~~"your laugh still shakes me to the bone" / "the fields behind the
+    # house are sown"~~: a drawn rhyming pair, spelled two ways as bone/sown.
+    same = list(CL.draw_pairs(1, "test_verbs/§33 unchanged", "rhyme",
+                              where=_plain, unlike_spelling=True)[0])
     kept = LP.revise_loop(r, same, "AA")
     kd = next((ln for ln in kept.disclosure() if "DRAFT" in ln), "")
     check("`revise_loop`'s result discloses the draft at BOTH ends — handed "
@@ -4238,9 +4315,16 @@ def test_every_report_names_the_draft_it_read():
           "comparing two hex strings by eye is the step that gets skipped",
           "(UNCHANGED)" in kd, kd or "(no DRAFT line)")
     from quality.schemes import mandate
-    changing = ["My kettle whistles by the stove",
-                "Your fingers brush a little leaf"]
-    answer = "Your fingers brush my heavy coat"
+    # ~~"My kettle whistles by the stove" / "Your fingers brush a little
+    # leaf"~~ and the answer ~~"Your fingers brush my heavy coat"~~: a drawn
+    # assonant pair (line 1 and the answer, as stove/coat) and a drawn line 2.
+    (_c1, answer), (_c2, _) = CL.draw_pairs(
+        2, "test_verbs/§33 changing", "assonance", where=_plain,
+        unlike_spelling=True)
+    # Line 2 must not already answer line 1, or the loop has nothing to change.
+    if CL.end_key(_c2, "assonance") == CL.end_key(_c1, "assonance"):
+        raise AssertionError(f"PREMISE: line 2 already shares line 1's vowels: {_c2!r}")
+    changing = [_c1, _c2]
     asked = []
     def propose_change(brief, current, attempt, reasons=None, whole=()):
         asked.append((brief.line_no, attempt))
@@ -4284,13 +4368,20 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     # blueprint's `"title"` key alone, so a writer who named their song the way
     # the corpus does was graded against a title they never gave.
     d = tempfile.mkdtemp()
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
-    ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    bp, ly = EXAMPLE_BP, EXAMPLE_TXT
     titled = os.path.join(d, "titled.txt")
     with open(ly, encoding="utf-8") as fh:
         body = fh.read()
+    # The title is four drawn words, capitalised (2026-12-08, the owner's
+    # rule "seeds, not typed lines"; ~~The Whole Of My Wattage~~, typed).
+    from quality import corpus_lines as CL
+    title = " ".join(d_["word"].capitalize() for d_ in CL.draw_words(
+        4, "test_verbs/§30 title", where=str.isalpha))
     with open(titled, "w", encoding="utf-8") as fh:
-        fh.write("--- TITLE: The Whole Of My Wattage\n" + body)
+        fh.write(f"--- TITLE: {title}\n" + body)
 
     # THE CONTROL FIRST, and it is what makes the rest mean anything: with no
     # TITLE line the run is untouched.
@@ -4307,7 +4398,7 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
           out.strip().splitlines()[:1])
     check("and it names BOTH spellings, so the caller can see which one the "
           "grader actually reads",
-          "The Whole Of My Wattage" in out and "blueprint" in out
+          title in out and "blueprint" in out
           and "(absent)" in out,
           "a coordinate declared twice and read once is doctrine 1's case")
 
@@ -4317,7 +4408,7 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     import json
     with open(bp, encoding="utf-8") as fh:
         obj = json.load(fh)
-    obj["title"] = "The Whole Of My Wattage"
+    obj["title"] = title
     match = os.path.join(d, "match.blueprint.json")
     with open(match, "w", encoding="utf-8") as fh:
         json.dump(obj, fh)
@@ -4325,10 +4416,12 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     check("and a lyric title that AGREES with the blueprint's grades normally",
           _graded_song((rc2, out2, "")) and "REFUSED" not in out2, f"rc {rc2}")
     # The comparison is case-insensitive on purpose: a title is a NAME, and
-    # `The Whole Of My Wattage` against `The whole of my wattage` is not two
-    # declarations disagreeing.
+    # the drawn title against its lower case (~~`The Whole Of My Wattage` /
+    # `the whole of my wattage`~~, typed) is not two declarations disagreeing.
+    if title.lower() == title:
+        raise AssertionError(f"PREMISE: the title has no capital to drop: {title!r}")
     with open(titled, "w", encoding="utf-8") as fh:
-        fh.write("--- TITLE: the whole of my wattage\n" + body)
+        fh.write(f"--- TITLE: {title.lower()}\n" + body)
     rc3, out3, _ = run("song", match, titled, "--cliques")
     check("case alone is not a disagreement — a title is a name, not a token",
           _graded_song((rc3, out3, "")) and "REFUSED" not in out3
@@ -4351,8 +4444,28 @@ def test_the_structures_spelling_reaches_the_verbs():
     print("\n39. `--structures=` reaches the verbs — the Kalevala "
           "adoption's own spelling")
     import tempfile
-    lines = ["the night was cold and bright", "we held each other tight",
-             "we walked beneath the sun", "and rivers ran with silver"]
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines";
+    # ~~"the night was cold and bright" / "we held each other tight" / "we
+    # walked beneath the sun" / "and rivers ran with silver"~~, typed). L1/L2
+    # rhyme on one spelled ending, as bright/tight. L3/L4 end on words that
+    # alliterate and do nothing else, as sun/silver: one first consonant
+    # sound, no shared rhyme, stressed vowel or last consonant sound (what
+    # `draw_word_pairs` calls "alliteration"), and no vowel of L1's.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    _end = lambda s: CL.words_of(s)[-1]
+    (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§39 banned rhyme", "rhyme",
+                                where=_plain, like_spelling=True)
+    _v1 = CL.end_key(_l1, "assonance")[:1]
+    _l3, _l4 = next((a, b) for a, b in CL.draw_keyed_pairs(
+        8, "test_verbs/§39 alliteration",
+        lambda s: CL.initial_onset(_end(s)) or None,
+        where=lambda s: (_plain(s) and CL.end_key(s, "rhyme") is not None
+                         and CL.end_key(s, "assonance")[:1] != _v1))
+        if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
+        and CL.end_key(a, "assonance")[:1] != CL.end_key(b, "assonance")[:1]
+        and CL.final_coda(_end(a)) != CL.final_coda(_end(b)))
+    lines = [_l1, _l2, _l3, _l4]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(lines) + "\n")
@@ -4433,11 +4546,17 @@ def test_what_the_command_line_prints_is_what_it_means():
           and "planner refused every seed" not in out, out[-300:])
     # ~~`--relation=type:assonance` among the declarations~~ (2026-12-07,
     # the owner: "Remove the setting"): a plan takes no whole-song kind.
+    # The title is two drawn words of letters, capitalised, so it holds a
+    # space and needs quoting (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~Two Rivers~~, typed).
+    from quality import corpus_lines as CL
+    _title = " ".join(d_["word"].capitalize() for d_ in CL.draw_words(
+        2, "test_verbs/NEXT line title", where=str.isalpha))
     rc, out, _ = run("plan", "--sweep=0-3",
-                     "--title=Two Rivers", "--narrative=off")
+                     f"--title={_title}", "--narrative=off")
     nxt = next((ln for ln in out.splitlines() if "NEXT:" in ln), "")
     check("the sweep's NEXT line carries every declaration it planned under",
-          "'--title=Two Rivers'" in nxt and "--narrative=off" in nxt
+          f"'--title={_title}'" in nxt and "--narrative=off" in nxt
           and "--relation" not in nxt, nxt)
     # THE WANTS RIDE THE NEXT LINE TOO (#671 C1): without them the printed
     # plan is not the request the sweep judged. Planned under them, the
@@ -4469,7 +4588,10 @@ def test_what_the_command_line_prints_is_what_it_means():
           _next["request"]["wants"] == ["sections>=3"]
           and _next["choices"]["brief_selection"]["wants"] == ["sections>=3"],
           _next["request"]["wants"])
-    rc, out, _ = run("screen", "love", "dove", "--relation=schema:internal rhyme")
+    # ~~love / dove~~ (typed): a drawn pair rhyming on one spelled ending.
+    (_w1, _w2), = CL.draw_word_pairs(1, "test_verbs/screen pair", "rhyme",
+                                     like_spelling=True)
+    rc, out, _ = run("screen", _w1, _w2, "--relation=schema:internal rhyme")
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660: the screen
     # tests the positions each type uses): ~~REFUSED for a schema two line
     # ends cannot place~~ — it is judged at the positions its placement
@@ -4481,10 +4603,14 @@ def test_what_the_command_line_prints_is_what_it_means():
           and "SATISFIES schema:internal rhyme |" not in out, out[-300:])
     with tempfile.TemporaryDirectory() as d:
         song = os.path.join(d, "my song.txt")
+        # Two drawn rhyming couplets, a blank line between (~~"I walked along
+        # the river side / The water cold and running wide // I never thought
+        # I would be here / But now the end is drawing near"~~, typed).
+        (_a, _b), (_c, _d) = CL.draw_pairs(
+            2, "test_verbs/recover couplets", "rhyme",
+            where=CL.filter_from(words="4-8", plain=True, is_readable=True))
         with open(song, "w") as fh:
-            fh.write("I walked along the river side\nThe water cold and "
-                     "running wide\n\nI never thought I would be here\n"
-                     "But now the end is drawing near\n")
+            fh.write(f"{_a}\n{_b}\n\n{_c}\n{_d}\n")
         rc, out, _ = run("recover", song)
         gi = next((ln for ln in out.splitlines() if "GRADE IT:" in ln), "")
         check("recover's GRADE IT quotes a path with a space, so it pastes",
@@ -4760,7 +4886,12 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
             n = json.load(fh)["total_lines"]
     finally:
         os.unlink(plan_path)
-    body = [f"line {i} holds its place in the count" for i in range(1, n + 1)]
+    # n drawn sung lines (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~f"line {i} holds its place in the count"~~, typed). A plain
+    # line opens on a letter, so none reads as apparatus.
+    from quality import corpus_lines as CL
+    body = CL.lines(n, "test_verbs/§41 fill body",
+                    where=CL.filter_from(words="4-12", plain=True))
     # ALL THREE APPARATUS SPELLINGS AT ONCE, which is the population the one
     # definition covers and the inline reader covered none of.
     marked = ["--- TITLE: the sixth holdout", "# a stage direction"]
@@ -4920,8 +5051,27 @@ def test_a_song_wide_relation_may_not_stand_beside_a_structure():
     print("\n44. a song-wide relation beside a declared structure is JUDGED "
           "with it, never dropped")
     import tempfile
-    lines = ["the night was cold and bright", "we held each other tight",
-             "we walked beneath the sun", "and rivers ran with silver"]
+    # Drawn by seed as in §39 (2026-12-08; ~~"the night was cold and bright"
+    # / "we held each other tight" / "we walked beneath the sun" / "and
+    # rivers ran with silver"~~, typed): L1/L2 rhyme on one vowel, so they
+    # are no pararhyme; L3/L4 alliterate and share no rhyme, stressed vowel
+    # or last consonant sound, so the structure holds them and pararhyme
+    # does not.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    _end = lambda s: CL.words_of(s)[-1]
+    (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§44 rhyme", "rhyme",
+                                where=_plain, like_spelling=True)
+    _v1 = CL.end_key(_l1, "assonance")[:1]
+    _l3, _l4 = next((a, b) for a, b in CL.draw_keyed_pairs(
+        8, "test_verbs/§44 alliteration",
+        lambda s: CL.initial_onset(_end(s)) or None,
+        where=lambda s: (_plain(s) and CL.end_key(s, "rhyme") is not None
+                         and CL.end_key(s, "assonance")[:1] != _v1))
+        if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
+        and CL.end_key(a, "assonance")[:1] != CL.end_key(b, "assonance")[:1]
+        and CL.final_coda(_end(a)) != CL.final_coda(_end(b)))
+    lines = [_l1, _l2, _l3, _l4]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(lines) + "\n")
@@ -5018,8 +5168,13 @@ def test_a_row_name_with_a_comma_is_still_reachable():
     check("...and NO row name contains the pattern the splitter treats as "
           "an entry boundary, so the rule is safe for every row and not "
           "only for today's two", not collide, f"collide: {collide or 'none'}")
-    lines = ["the night was cold and bright", "we held each other tight",
-             "we walked beneath the sun", "and rivers ran with silver"]
+    # Four drawn sung lines (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~"the night was cold and bright" / "we held each other tight"
+    # / "we walked beneath the sun" / "and rivers ran with silver"~~, typed):
+    # these checks read the flag's parsing, not the pairs' verdicts.
+    from quality import corpus_lines as CL
+    lines = CL.lines(4, "test_verbs/§45 a draft", where=CL.filter_from(
+        words="4-8", plain=True, is_readable=True, keyed=True))
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(lines) + "\n")
@@ -5095,8 +5250,14 @@ def test_the_cynghanedd_verb_reaches_caesura_and_marks():
           "the imitation splits on commas and the coordinate would be "
           "consumed and ignored (doctrine 20)",
           rc_c == 2 and "--lang=eng" in out_c and "cym" in out_c)
-    rc_ok, out_ok, _ = run("cynghanedd", "--lang=eng",
-                           "the cattle waded, the kettle boiled")
+    # A drawn English line with one comma inside it, where the imitation
+    # splits (2026-12-08, the owner's rule "seeds, not typed lines"; ~~"the
+    # cattle waded, the kettle boiled"~~, typed).
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-10", plain=True, is_readable=True)
+    (_eng,) = CL.lines(1, "test_verbs/§46 an English line", where=lambda s: (
+        _plain(s) and s.count(",") == 1 and s.rstrip(",.;:!?").count(",") == 1))
+    rc_ok, out_ok, _ = run("cynghanedd", "--lang=eng", _eng)
     check("...and plain `--lang=eng` still runs — the refusal is the "
           "conjunction, never the language",
           rc_ok == 0 and "IMITATION" in out_ok)
