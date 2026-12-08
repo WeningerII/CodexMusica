@@ -2019,16 +2019,33 @@ def _anchor_pos(rule, stream, ids):
     raise NoReferent(f"unknown anchor rule {a!r}")
 
 
-def _loci(rule, stream):
+#: Every locus `_loci` reads, one line at a time.
+_LINE_LOCI = frozenset((
+    "line_final_token", "line_initial_token", "any_token", "line",
+    "line_head_index", "half_line_a", "half_line_b", "lift",
+    "line_final_before_refrain", "line_refrain_tail", "free_run",
+    "token_first_half", "token_second_half"))
+
+
+def _loci(rule, stream, lines=None):
     """-> [(unit indices available at this locus, provenance string)].
 
     This is where PLACEMENT stops being an argument.  'line_final_token' looks
     up the last token OF EACH LINE in the stream; nobody passes position='end'.
+
+    `lines` (0-based), when given, keeps the loci of those lines alone, in
+    the same order: every locus is read off its own line and named after it
+    (`L<line>.…`). An unknown locus is still refused at the first line that
+    has units, whichever lines were asked.
     """
     fr = stream.frames
     out = []
+    if lines is not None and rule.locus not in _LINE_LOCI:
+        lines = None
     for li, ids in enumerate(stream.lines):
         if not ids:
+            continue
+        if lines is not None and li not in lines:
             continue
         if rule.locus == "line_final_token":
             t = stream.units[ids[-1]].line_tokens - 1
@@ -2132,7 +2149,7 @@ def _spans_on_lines(rule, stream, lines):
     a locus whose origin names another line is skipped; one whose origin
     names none is kept for the caller's own line filter."""
     out, seen_any = [], False
-    for ids, origin, k in _loci(rule, stream):
+    for ids, origin, k in _loci(rule, stream, lines):
         if not ids:
             continue
         head = origin.split(".", 1)[0][1:] if origin.startswith("L") else ""
@@ -9571,7 +9588,14 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
     bad_lines = set()
     bad_tokens = {}
     loci = {r.locus for r in schema.spans}
+    # A query names its pairs, and only their lines can hold one open:
+    # `answer` keeps the asked pairs alone, the causes read their lines, and
+    # the pair memo records only them. The rest of the song is not read.
+    asked = ({ln - 1 for pr in requested_pairs for ln in pr}
+             if requested_pairs else None)
     for li, ti, _ in stream.unreadable:
+        if asked is not None and li not in asked:
+            continue
         total = (len(stream.lexical_tokens[li]) if stream.lexical_tokens else 0)
         # The line's END word: before a closing sung ad-lib (fix-list r16).
         end = _line_end_token(stream, li)
@@ -9582,7 +9606,7 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
             bad_tokens.setdefault(li + 1, set()).add((li, ti))
     for rule in schema.spans:
         if rule.anchor in ("last_stressed", "penult_stressed", "final_unstressed"):
-            for ids, origin, _ in _loci(rule, stream):
+            for ids, origin, _ in _loci(rule, stream, asked):
                 if ids and any(uncertain(stream.units[i].syl.prominence) for i in ids):
                     try:
                         list(_spans_at(rule, stream, ids, origin))
@@ -9601,8 +9625,10 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
             return False
         want = last.get(ln - 1) if tok < 0 else tok
         return (ln - 1, want) in bad_tokens.get(ln, ())
-    undecided.update((i, j) for i in range(1, len(stream.lines)+1)
-                     for j in range(i+1, len(stream.lines)+1)
+    undecided.update((i, j) for i, j in (
+                         sorted(requested_pairs) if requested_pairs else
+                         ((i, j) for i in range(1, len(stream.lines)+1)
+                          for j in range(i+1, len(stream.lines)+1)))
                      if ((i in bad_lines or j in bad_lines)
                          if (i, j) not in bound else
                          (blocks(i, bound[(i, j)][0])
