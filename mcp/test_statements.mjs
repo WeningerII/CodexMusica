@@ -155,14 +155,16 @@ const catalogNamed = ({ form, ...args }, seed) =>
   form === undefined ? args : { ...args, catalog_form: catalogForm(seed) };
 const CREATION_FORM_NEXT =
   " NEXT: lyric_sweep with this call's other arguments and no `form`; " +
-  "the plan repeats the sweep's form, lines, functions, relation, melody and `want`.";
+  "the plan repeats the sweep's form, lines, functions, melody and `want`.";
 const rowName = (r) => (r.thing === r.field ? r.field : `${r.thing} (${r.field})`);
 const listed = (xs) =>
   xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 // ── The gate, for every subset of the table ─────────────────────────────────
 test('a new-song sweep names exactly what it leaves out, for every subset of STATEABLE, and its NEXT is admitted', () => {
   const subsets = 2 ** STATEABLE.length;
-  assert.equal(subsets, 32);
+  // Four rows (form, length, sections, time) since 2026-12-07: ~~rhyme~~ is
+  // no longer stated (owner's ruling, "Remove the setting").
+  assert.equal(subsets, 16);
   for (let mask = 0; mask < subsets; mask++)
     for (const seed of [mask, mask + 101, mask + 977]) {
       const given = STATEABLE.filter((_, i) => mask & (1 << i));
@@ -243,7 +245,7 @@ test('a value and a draw for one field are refused on the sweep and the plan, an
     assert.ok(
       text.endsWith(
         `NEXT: lyric_sweep with ${field} as a value or in \`draw\`, not both; ` +
-          "the plan repeats the sweep's form, lines, functions, relation, melody and `want`."
+          "the plan repeats the sweep's form, lines, functions, melody and `want`."
       ),
       text
     );
@@ -327,7 +329,7 @@ test("the plan takes the sweep's form and draw; a sweep saved before this rule k
     assert.equal(creationRefusal(task, 'lyric_plan', plan), null);
     assert.equal(plan.form, FORM_ROWS[FORM_ROWS.length - 1].form);
   }
-  // Saved before the rule: a sweep recorded with no form, relation or draw.
+  // Saved before the rule: a sweep recorded with no form or draw.
   const task = fresh();
   const old = { seed_from: 10, count: 10, want: ['lines<=30'] };
   recordCreation(task, 'lyric_sweep', old, { exit_code: 0, accepted_shown: [16] });
@@ -347,7 +349,6 @@ test("the plan takes the sweep's form and draw; a sweep saved before this rule k
       ['form', 'default'],
       ['lines', 'want'],
       ['functions', 'unsaid'],
-      ['relation', 'unsaid'],
       ['melody', 'unsaid'],
     ]
   );
@@ -406,31 +407,30 @@ test("a plan's own `draw` does not rewrite what its sweep drew", () => {
   assert.equal(plan.draw, undefined);
 });
 
-// ── A sweep saved before `relation` was a coordinate does not bind it ────────
-test('a sweep that states no relation (saved before the rule) admits a plan that declares one', () => {
+// ── A sweep saved with a relation, before the rule that removed it ──────────
+// ~~A sweep that states no relation admits a plan that declares one, and a
+// sweep that drew the relation binds the plan to the draw.~~ Since 2026-12-07
+// no sweep or plan states a relation (owner's ruling, "Remove the setting").
+// A session saved before that, with a relation stated or drawn on its sweep,
+// still continues: its NEXT plan sends no relation, and the gate admits a
+// plan without one.
+test('a sweep saved with a relation, stated or drawn, admits a plan that sends none, and its NEXT sends none', () => {
   for (let seed = 0; seed < 4; seed++) {
     const r = rng(400 + seed);
     const lines = VALUE.lines(r, DEFAULT_FORM_ROW.form);
     const relation = VALUE.relation(r);
-    const task = fresh();
-    recordCreation(
-      task,
-      'lyric_sweep',
-      { seed_from: 10, count: 10, lines },
-      {
-        exit_code: 0,
-        accepted_shown: [16],
-      }
-    );
-    assert.equal(creationRefusal(task, 'lyric_plan', { seed: 16, lines, relation }), null);
-    // A sweep that DREW the relation binds the plan to the draw.
-    const drew = fresh();
-    recordCreation(drew, 'lyric_sweep', stated({ seed_from: 10, count: 10, lines }), {
-      exit_code: 0,
-      accepted_shown: [16],
-    });
-    const refusal = creationRefusal(drew, 'lyric_plan', { seed: 16, lines, relation });
-    assert.match(refusal, /^CREATION_PLAN: .*this call differs in relation/);
+    for (const saved of [
+      { seed_from: 10, count: 10, lines, relation },
+      { seed_from: 10, count: 10, lines, draw: ['relation'] },
+    ]) {
+      const where = JSON.stringify(saved);
+      const task = fresh();
+      recordCreation(task, 'lyric_sweep', saved, { exit_code: 0, accepted_shown: [16] });
+      const next = nextCreationCall(task, null, 'lyric_plan');
+      assert.equal(next.tool, 'lyric_plan', where);
+      assert.equal(Object.hasOwn(next.args, 'relation'), false, where);
+      assert.equal(creationRefusal(task, 'lyric_plan', { seed: 16, lines }), null, where);
+    }
   }
 });
 
@@ -485,7 +485,12 @@ function planVerdict(args, relation) {
   return { exit_code: 0, plan, plan_sha256: sha, plan_request: structuredClone(request) };
 }
 
-test('a plan records when the planner respells the relation the sweep and plan sent', () => {
+// ~~A plan records when the planner respells the relation the sweep and plan
+// sent~~: no plan sends a relation since 2026-12-07. A sweep saved with one,
+// in any spelling the planner once accepted, names a plan with none, and that
+// plan, whose request records no relation (the planner refuses one), is
+// recorded and the screen follows it.
+test('a sweep saved with a relation in any spelling names a plan without one, and that plan is recorded', () => {
   // No namespace holds two names that differ only in case (relationKey's ground).
   for (const [ns, names] of Object.entries(VOCAB.ns))
     assert.equal(new Set(names.map((n) => n.toLowerCase())).size, names.length, ns);
@@ -494,27 +499,29 @@ test('a plan records when the planner respells the relation the sweep and plan s
     const r = rng(500 + seed);
     const ns = pick(r, Object.keys(VOCAB.ns));
     const name = pick(r, VOCAB.ns[ns]);
-    cases.push([respell(r, ` ${ns}:${name} `), `${ns}:${name}`]);
+    cases.push(respell(r, ` ${ns}:${name} `));
   }
-  for (const [n, planned] of Object.entries(VOCAB.bare).slice(0, 4)) cases.push([n, planned]);
-  for (const [sent, planned] of cases) {
+  for (const n of Object.keys(VOCAB.bare).slice(0, 4)) cases.push(n);
+  for (const sent of cases) {
     const task = fresh();
-    const sweep = stated({ seed_from: 0, count: 1, form: DEFAULT_FORM_ROW.form, relation: sent });
-    recordCreation(task, 'lyric_sweep', sweep, { exit_code: 0, accepted_shown: [0] });
+    const sweep = stated({ seed_from: 0, count: 1, form: DEFAULT_FORM_ROW.form });
+    recordCreation(
+      task,
+      'lyric_sweep',
+      { ...sweep, relation: sent },
+      {
+        exit_code: 0,
+        accepted_shown: [0],
+      }
+    );
     const next = nextCreationCall(task, null, 'lyric_plan');
+    assert.equal(Object.hasOwn(next.args, 'relation'), false, sent);
     const plan = { ...next.args };
     assert.equal(creationRefusal(task, 'lyric_plan', plan), null, sent);
-    recordCreation(task, 'lyric_plan', plan, planVerdict(plan, planned));
-    assert.ok(
-      task.workflow.plan,
-      `${JSON.stringify(sent)} -> ${planned}: the plan was not recorded`
-    );
+    recordCreation(task, 'lyric_plan', plan, planVerdict(plan, null));
+    assert.ok(task.workflow.plan, `${JSON.stringify(sent)}: the plan was not recorded`);
     // The screen follows the recorded plan.
     assert.equal(creationRefusal(task, 'lyric_screen', { words: [] }), null);
-    // A plan sent in the planner's own namespaced spelling matches the sweep
-    // when the sweep named the namespace too.
-    if (sent.includes(':'))
-      assert.equal(creationRefusal(task, 'lyric_plan', { ...plan, relation: planned }), null);
   }
 });
 
@@ -693,11 +700,12 @@ test("every STATEABLE field's description says what a new-song session's sweep n
   const [ns, names] = Object.entries(VOCAB.ns)[0];
   const relation = `${ns}:${names[0]}`;
   const task = fresh();
-  const sweep = stated({ seed_from: 0, count: 1, form: DEFAULT_FORM_ROW.form, relation });
+  // A new sweep states no relation (2026-12-07), and the planner records none.
+  const sweep = stated({ seed_from: 0, count: 1, form: DEFAULT_FORM_ROW.form });
   recordCreation(task, 'lyric_sweep', sweep, { exit_code: 0, accepted_shown: [0] });
   const plan = { ...nextCreationCall(task, null, 'lyric_plan').args };
   assert.equal(creationRefusal(task, 'lyric_plan', plan), null);
-  recordCreation(task, 'lyric_plan', plan, planVerdict(plan, relation));
+  recordCreation(task, 'lyric_plan', plan, planVerdict(plan, null));
   assert.ok(task.workflow.plan, 'the plan was recorded');
   const words = DRAWABLE.slice(0, 2);
   recordCreation(task, 'lyric_screen', { words, relation }, { exit_code: 0 });
@@ -768,10 +776,6 @@ const own = (plan) => ({
     functions: [...new Set(plan.choices.pattern.functions)],
     sections: plan.choices.pattern.functions.length,
   },
-  relation: {
-    types: [...new Set(plan.choices.relations.groups.map((g) => g.type))],
-    groups: plan.choices.relations.groups.length,
-  },
   melody: {
     meter: plan.choices.meter.value,
     beats_per_line: plan.choices.meter.beats_per_line,
@@ -801,7 +805,6 @@ test(
             P.fillable[form].filter((n) => n <= 24)
           ),
           functions: rosterFor(r, form),
-          relation: `schema:${pick(r, P.types)}`,
         };
         const res = await client.callTool({ name: 'lyric_plan', arguments: args });
         if (res.content.length === 2) valued = args;
@@ -833,19 +836,24 @@ test(
               ? 'value'
               : said === 'value' && row.field === 'melody'
                 ? 'unsaid'
-                : said === 'want' && row.field === 'relation'
-                  ? 'unsaid'
-                  : said;
+                : said;
           assert.equal(row.said, expected, `${said} ${row.field}`);
         }
       }
-      // A draw is what an omitted field already is: the same plan, byte for byte.
-      const drawn = await planOf(client, { seed: 9, form, draw: [...DRAWABLE] });
+      // A draw is what an omitted field already is: the same plan, byte for
+      // byte. ~~Drawn under the default built-in form~~: with no form named,
+      // both plan the catalog shape seed 9 draws (owner's ruling, 2026-12-07),
+      // whose length is a value when every section has a fixed line count.
+      const drawn = await planOf(client, { seed: 9, draw: [...DRAWABLE] });
       const plain = await planOf(client, { seed: 9 });
       assert.equal(drawn.plan_sha256, plain.plan_sha256);
+      // The drawn contract sits beside the draw (2026-12-08).
+      const fixedLines = plain.plan.choices.drawn_shape.contract.sections.every((x) =>
+        Number.isInteger(x.lines)
+      );
       assert.deepEqual(
         plain.statements.rows.map((x) => x.said),
-        ['default', 'unsaid', 'unsaid', 'unsaid', 'unsaid']
+        ['default', fixedLines ? 'value' : 'unsaid', 'unsaid', 'unsaid']
       );
     } finally {
       await close();
@@ -1022,9 +1030,10 @@ test(
   { timeout: 240_000 },
   async () => {
     // The real SDK client over the real server: the sweep and the plan send
-    // the roster, the wants, the melody and the relation one way, and the
-    // grade and every revise call send the roster and the wants reversed,
-    // the melody's keys reordered and the relation in upper case. The run
+    // the roster, the wants and the melody one way, and the grade and every
+    // revise call send the roster and the wants reversed and the melody's
+    // keys reordered (~~and the relation in upper case~~: a new song states
+    // no relation since 2026-12-07). The run
     // opens on the plan's spelling; each continuing call is carried on that
     // spelling, not refused as a moved declaration.
     // The declarations name a legacy form: a job saved with its sweep
@@ -1056,8 +1065,9 @@ test(
       const functions = P.requires[form];
       const lines = Math.min(...P.fillable[form]);
       // Two count measures that hold on every plan, their names read from
-      // the STATEABLE rows; a melody and a relation drawn by a seed of
-      // their own, so the draws above and below are unchanged.
+      // the STATEABLE rows; a melody drawn by a seed of its own, so the
+      // draws above and below are unchanged. ~~And a relation~~: a new song
+      // states none since 2026-12-07.
       const r2 = rng(9301);
       const names = STATEABLE.flatMap((row) => row.wants).filter(
         (k) => !k.endsWith('.*') && !['uses', 'before'].includes(k)
@@ -1071,8 +1081,7 @@ test(
         ),
       ].map((n) => `${n}>=0`);
       const melody = groupedMelody(r2);
-      const relation = `type:${pick(r2, P.types)}`;
-      const declared = { form, lines, functions: functions.join(','), melody, relation };
+      const declared = { form, lines, functions: functions.join(','), melody };
       const job = await legacySweep(
         stated({ seed_from: Math.floor(r() * 1000), count: 4, ...declared, want: wants })
       );
@@ -1114,11 +1123,9 @@ test(
         lines,
         functions: reversed(functions).join(','),
         melody: JSON.stringify(reorderedKeys(JSON.parse(melody))),
-        relation: relation.toUpperCase(),
         wants: reversed(wants),
       };
-      for (const k of ['functions', 'melody', 'relation'])
-        assert.notEqual(respelled[k], declared[k], k);
+      for (const k of ['functions', 'melody']) assert.notEqual(respelled[k], declared[k], k);
       assert.notDeepEqual(respelled.wants, wants);
       verdict(await c.call('lyric_grade', { ...respelled, draft }), 'grade');
       assert.equal(
@@ -1141,7 +1148,6 @@ test(
       const recorded = {
         functions: plan.request.functions.join(','),
         melody: JSON.stringify(plan.request.melody),
-        relation: plan.request.relation,
         wants: plan.request.wants,
       };
       for (const [k, spelled] of Object.entries(recorded))
@@ -1202,8 +1208,8 @@ async function executableSetting() {
         return !r.isError && JSON.parse(r.content[0].text).accepted_shown?.[0] === 3;
       };
       if (
-        (await accepts({ draw: ['lines', 'relation', 'melody'] })) &&
-        (await accepts({ lines: total, draw: ['relation', 'melody'] }))
+        (await accepts({ draw: ['lines', 'melody'] })) &&
+        (await accepts({ lines: total, draw: ['melody'] }))
       )
         return (executable = { selection, total });
     }
@@ -1259,7 +1265,7 @@ test(
       const fixed = v.plan.request.song_form.sections.every((x) => Number.isInteger(x.lines));
       assert.deepEqual(
         v.statements.rows.map((x) => x.said),
-        ['value', fixed ? 'value' : 'draw', 'value', 'draw', 'draw']
+        ['value', fixed ? 'value' : 'draw', 'value', 'draw']
       );
     } finally {
       Client.prototype.callTool = realCall;
@@ -1269,17 +1275,20 @@ test(
   }
 );
 
-// RHYME IS SAID PER GROUP. A sweep that drew the rhyme, then a plan that
-// declares one group's type: the plan's own record says which groups were
-// declared, and the statements row says the same.
+// RHYME IS SAID PER GROUP. A plan that declares one group's type: the plan's
+// own record says which groups were declared. ~~A sweep that drew the rhyme,
+// and the statements row that says the same~~: no sweep states or draws a
+// rhyme kind for the whole song since 2026-12-07 (owner's ruling, "Remove the
+// setting"), so the statements hold no rhyme row; `group_types` stays.
 test(
-  "after a drawn-rhyme sweep, a plan with group_types records each group's rhyme as the plan chose it",
+  "a plan with group_types records each group's rhyme as the plan chose it, and its statements hold no rhyme row",
   { timeout: 240_000 },
   async () => {
     // The groups here are the native default form's: a job saved with its
     // legacy-form sweep recorded (#902), planned here for real.
     const sweep = legacyStated({ seed_from: 3, count: 1 });
-    assert.ok(statementsOfDraw(sweep).includes('relation'), 'the sweep draws the rhyme');
+    assert.equal(sweep.relation, undefined, 'the sweep states no rhyme kind');
+    assert.ok(!statementsOfDraw(sweep).includes('relation'), 'the sweep draws no rhyme kind');
     const job = await legacySweep(sweep);
     const server = buildServer({ task: { domain: 'lyrics' } });
     const [a, b] = InMemoryTransport.createLinkedPair();
@@ -1309,13 +1318,22 @@ test(
       const own = v.plan.choices.relations.groups;
       const declared = own.filter((g) => g.chosen_from === 'declared').map((g) => g.group);
       assert.ok(declared.length >= 1, 'the plan records a declared group');
-      const row = v.statements.rows.find((x) => x.field === 'relation');
-      assert.equal(row.said, declared.length === own.length ? 'value' : 'mixed');
-      assert.deepEqual(row.declared_groups, declared);
-      // The plan with no group_types said the rhyme the way its sweep did.
-      const plain = first.statements.rows.find((x) => x.field === 'relation');
-      assert.equal(plain.said, 'draw');
-      assert.equal(Object.hasOwn(plain, 'declared_groups'), false);
+      // ~~The statements' rhyme row says 'value' or 'mixed' and lists the
+      // declared groups~~: the row is gone; the plan's own record is the one
+      // place a declared group is said.
+      assert.equal(
+        v.statements.rows.some((x) => x.field === 'relation'),
+        false
+      );
+      // The plan with no group_types declared no group, and has no rhyme row either.
+      assert.equal(
+        groups.some((g) => g.chosen_from === 'declared'),
+        false
+      );
+      assert.equal(
+        first.statements.rows.some((x) => x.field === 'relation'),
+        false
+      );
     } finally {
       await c.close();
       await server.close();
@@ -1324,18 +1342,27 @@ test(
 );
 const statementsOfDraw = (args) => (Array.isArray(args.draw) ? args.draw : []);
 
+// ~~Through the SDK client and the real planner, a relation the planner
+// respells records the plan its NEXT names~~: no plan sends a relation since
+// 2026-12-07 (owner's ruling, "Remove the setting"). A job saved before that,
+// whose recorded sweep holds a relation (in a spelling the planner once
+// respelled), still plans for real: its NEXT names no relation, the planner
+// plans it, and the session records the plan.
 test(
-  'through the SDK client and the real planner, a relation the planner respells records the plan its NEXT names',
+  'through the SDK client and the real planner, a job saved with a relation on its sweep plans without one and records the plan',
   { timeout: 240_000 },
   async () => {
     // A legacy form: a job saved with its sweep recorded (#902), planned here
-    // for real.
+    // for real. The relation is written into the recorded sweep as a session
+    // saved before the rule holds it; no tool takes one now.
     const r = rng(77);
     const name = pick(r, VOCAB.ns.class);
     let relation = respell(r, `class:${name}`);
     if (relation === `class:${name}`) relation = ` ${relation}`;
-    const sweep = stated({ seed_from: 0, count: 2, form: DEFAULT_FORM_ROW.form, relation });
+    const sweep = stated({ seed_from: 0, count: 2, form: DEFAULT_FORM_ROW.form });
     const job = await legacySweep(sweep);
+    const sweeps = job.task.workflow.sweeps;
+    sweeps[sweeps.length - 1].args.relation = relation;
     const server = buildServer({ task: { domain: 'lyrics' } });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
@@ -1348,16 +1375,12 @@ test(
       const accepted = JSON.parse(job.result.content[0].text).accepted_shown;
       assert.ok(accepted.length, 'the sweep accepted a seed');
       const next = nextCreationCall(c.snapshot().task, null, 'lyric_plan');
-      assert.equal(next.args.relation, relation, 'NEXT names the sweep spelling');
+      assert.equal(Object.hasOwn(next.args, 'relation'), false, 'NEXT names no relation');
       const planned = await c.call('lyric_plan', next.args);
       const v = JSON.parse(planned.content[1].text);
       assert.equal(v.exit_code, 0);
-      assert.equal(v.plan_request.relation, `class:${name}`, 'the planner respelled it');
+      assert.equal(v.plan_request.relation ?? null, null, 'the planner records no relation');
       assert.equal(c.snapshot().task.workflow.plan?.sha256, v.plan_sha256, 'the plan is recorded');
-      // The planner's own spelling is admitted too, and records.
-      const again = await c.call('lyric_plan', { ...next.args, relation: `class:${name}` });
-      assert.equal(JSON.parse(again.content[1].text).exit_code, 0);
-      assert.ok(c.snapshot().task.workflow.plan, 'the second plan is recorded');
     } finally {
       await c.close();
       await server.close();
@@ -1477,7 +1500,7 @@ test(
     // by property (EXECUTABLE above, which states the sections too), and its
     // length, and a draw for the rest.
     const { selection, total: lines } = await executableSetting();
-    const choices = { ...selection, lines, draw: ['relation', 'melody'] };
+    const choices = { ...selection, lines, draw: ['melody'] };
     const chosen = [...CATALOG_FIELDS, 'lines'];
     let dispatched = [];
     let seen = [];
@@ -1508,7 +1531,7 @@ test(
       const missing = await missingArgs();
       script = [
         () => [fc('lyric_sweep', missing)],
-        () => [{ text: 'Which form, length, sections, rhyme and time do you want?' }],
+        () => [{ text: 'Which form, length, sections and time do you want?' }],
         () => [{ text: 'unused' }],
       ];
       const asked = await turn(fresh(), 'A new song with the form specified.');
@@ -1675,7 +1698,7 @@ test('the SDK client refuses a new-song sweep that sends `form` before dispatch,
     [
       { lines: DEFAULT_FORM_ROW.min_lines },
       " NEXT: lyric_sweep with this call's other arguments and no `form`, and lines as a value or in `draw`, not both; " +
-        "the plan repeats the sweep's form, lines, functions, relation, melody and `want`.",
+        "the plan repeats the sweep's form, lines, functions, melody and `want`.",
     ],
   ])
     await assert.rejects(c.call('lyric_sweep', { ...args, ...extra }), (e) => {
@@ -1802,10 +1825,18 @@ test(
       });
       assert.equal(plan.plan_request.form, legacyForm(seed));
     }
-    // A raw seeded plan with neither form field plans the native default.
+    // ~~A raw seeded plan with neither form field plans the native default.~~
+    // It plans a catalog shape its seed draws (owner's ruling, 2026-12-07:
+    // "Yes if one is not named pick with a seed").
+    // The plan's own request records what was sent, no shape, and the
+    // contract the seed drew sits beside the draw (2026-12-08); the verdict's
+    // `plan_request` carries that contract forward as the plan's catalog
+    // selection, so the next call names the drawn shape.
     const plain = await planOf(client, { seed: 31 });
-    assert.equal(plain.plan_request.form, DEFAULT_FORM);
-    assert.equal(plain.plan_request.song_form, undefined);
+    assert.equal(typeof plain.plan_request.song_form?.id, 'string');
+    assert.equal(plain.plan.choices.drawn_shape.id, plain.plan_request.song_form.id);
+    assert.equal(plain.plan.request.song_form, undefined);
+    assert.deepEqual(plain.plan.choices.drawn_shape.contract, plain.plan_request.song_form);
   }
 );
 

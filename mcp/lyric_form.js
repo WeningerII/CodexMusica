@@ -1,5 +1,4 @@
 // Connect the declared catalog pattern to the sung-line coordinates of the reader.
-import { randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { checkReaderForm, describeForm, pindaricTriads, realizeForm } from '../src/song-forms.mjs';
 import {
@@ -20,10 +19,28 @@ async function formCatalog() {
   ));
 }
 
-function shuffled(values) {
+// A DRAW BY SEED (owner's ruling, 2026-12-07: "if one is not named pick
+// with a seed"). ~~`randomInt` from node:crypto~~ drew the catalog setting
+// afresh on every sweep, so one seed and one request could plan different
+// shapes on two calls. `seededInts(seed)` returns a generator of integers
+// below a bound, fixed by the seed alone (a 32-bit mix of the seed's text).
+function seededInts(seed) {
+  let h = 2166136261;
+  for (const ch of `catalog-sweep:${seed}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  let state = h >>> 0;
+  return (bound) => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((((t ^ (t >>> 14)) >>> 0) / 4294967296) * bound) | 0;
+  };
+}
+
+function shuffled(values, next) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
+    const j = next(i + 1);
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
@@ -294,19 +311,23 @@ async function automaticTable() {
   return automaticForms;
 }
 
-export async function automaticFormCandidates({ lines }) {
+export async function automaticFormCandidates({ lines, seed_from }) {
   const table = await automaticTable();
+  // The order is drawn from the sweep's first seed, so the same request
+  // over the same window tries the same settings in the same order.
+  const next = seededInts(seed_from ?? 0);
   // Each form gets one place in the draw, however many variants or settings
   // it has.
-  return shuffled(table).flatMap((variants) =>
-    shuffled(variants).flatMap((variant) => {
+  return shuffled(table, next).flatMap((variants) =>
+    shuffled(variants, next).flatMap((variant) => {
       const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
       return shuffled(
         [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter((contract) => {
           if (lines == null) return true;
           const known = knownLines(contract);
           return openLength(contract) ? known <= lines : known === lines;
-        })
+        }),
+        next
       );
     })
   );

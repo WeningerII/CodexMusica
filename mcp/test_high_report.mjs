@@ -302,38 +302,49 @@ const PUBLISHED_MAX_LINES = () => LYRIC_TOOL_SCHEMAS.lyric_plan.lines.unwrap().m
 
 test('planning instructions distinguish drawn schema relations from unplanned undeclared groups', async () => {
   // Independent mechanical contract: a planned group has an obligation even
-  // when the user declares none. An explicit schema or coarse relation wins.
-  // Four lines is this test's declared input, not a proposed default length.
-  const plans = JSON.parse(
+  // when the user declares none. ~~An explicit schema or coarse relation
+  // wins.~~ Since 2026-12-07 no one rhyme kind is stated for a whole song
+  // (owner's ruling, "Remove the setting"): the planner refuses one, and every
+  // planned group's kind is drawn. With no shape named, the plan is the
+  // catalog shape its seed draws. Four lines is this test's declared input,
+  // not a proposed default length.
+  const out = JSON.parse(
     execFileSync(
       'python3',
       [
         '-c',
         'import json\n' +
-          'from quality.plan import make_plan\n' +
-          'print(json.dumps([make_plan(7, lines=4, relation=r) for r in ' +
-          '[None, "schema:perfect rhyme", "class:ASSONANCE"]]))',
+          'from quality.plan import make_plan, PlanRefused\n' +
+          'def refused(r):\n' +
+          '    try:\n' +
+          '        make_plan(7, lines=4, relation=r)\n' +
+          '    except PlanRefused as e:\n' +
+          '        return str(e)\n' +
+          '    return None\n' +
+          'print(json.dumps({"plan": make_plan(7, lines=4), "refused": ' +
+          '[refused(r) for r in ["schema:perfect rhyme", "class:ASSONANCE"]]}))',
       ],
       { cwd: HARNESS, encoding: 'utf8' }
     )
   );
-  for (const [i, plan] of plans.entries()) {
-    const groups = plan.groups.split(';').filter(Boolean);
-    const relations = Object.values(plan.relations);
-    assert(groups.length > 0, 'exercise actual planned groups');
-    assert.equal(relations.length, groups.length, 'every planned group has a relation');
-    assert.equal(plan.total_lines, 4, 'preserve the explicit length');
-    assert.equal(plan.request.form, 'open', 'preserve the connector/planner open form');
-    if (i === 0) {
-      assert.equal(plan.relation, '', 'no song-wide relation was declared');
-      for (const relation of relations)
-        assert.match(relation, /^schema:/, 'draw schemas, not classes');
-    } else {
-      const declared = i === 1 ? 'schema:perfect rhyme' : 'class:ASSONANCE';
-      assert.equal(plan.relation, declared);
-      assert.deepEqual([...new Set(relations)], [declared], 'preserve the declared relation');
-    }
-  }
+  const { plan } = out;
+  const groups = plan.groups.split(';').filter(Boolean);
+  const relations = Object.values(plan.relations);
+  assert(groups.length > 0, 'exercise actual planned groups');
+  assert.equal(relations.length, groups.length, 'every planned group has a relation');
+  assert.equal(plan.total_lines, 4, 'preserve the explicit length');
+  // The request records what was sent, no shape; the contract the seed drew
+  // sits beside the draw (2026-12-08).
+  assert.equal(plan.request.song_form, undefined, 'no shape was sent');
+  assert.equal(
+    plan.choices.drawn_shape.contract.id,
+    plan.choices.drawn_shape.id,
+    'the seed-drawn shape'
+  );
+  assert.equal(plan.relation, '', 'no song-wide relation was declared');
+  for (const relation of relations) assert.match(relation, /^schema:/, 'draw schemas, not classes');
+  for (const message of out.refused)
+    assert.match(message ?? '', /^a song plan takes no single rhyme kind for the whole song/);
   for (const kitchen of [false, true]) {
     const { client, server } = await connect({ kitchen });
     try {
@@ -960,8 +971,10 @@ test('lyric_plan block 0 is the plan and brief, without the server path or CLI c
   try {
     const response = await client.callTool({ name: 'lyric_plan', arguments: { seed: 1 } });
     const block0 = response.content[0].text;
-    // The connector sends the default form, `open` (2026-10-27, D7).
-    assert.match(block0, /PLAN: form=open seed=1/);
+    // ~~The connector sends the default form (2026-10-27, D7).~~ It sends no
+    // form, and the plan is the catalog shape the seed draws (owner's ruling,
+    // 2026-12-07).
+    assert.match(block0, /PLAN: form=[a-z0-9-]+ \(variant \d+, drawn by the seed\) seed=1/);
     assert.doesNotMatch(block0, /\/tmp\/|python3|WROTE plan|GRADE IT/);
     assert.equal(verdictIn(response).exit_code, 0);
   } finally {

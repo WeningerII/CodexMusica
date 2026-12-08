@@ -98,9 +98,12 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
   try {
     // Measured on the verse-chorus form, which requires a verse and a
     // chorus; the default `open` form requires none (2026-10-27, D7).
+    // REPINNED 2026-12-07 (the owner's rulings in #1063: no four-line stanza
+    // size, no whole-song rhyme kind): seed 19 of ~~0..27~~ now holds all four
+    // predicates, so the window that keeps none is 0..18 (measured).
     const empty = await sweep({
       seed_from: 0,
-      count: 28,
+      count: 19,
       form: 'verse-chorus',
       want: ['lines<=24', 'uses=verse,chorus', 'before=verse,chorus', 'group<=4'],
     });
@@ -108,21 +111,23 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
     assert.equal(empty.sweep_outcome, 'no seed kept');
     assert.deepEqual(
       [empty.swept, empty.planned, empty.planner_refused, empty.accepted_count],
-      [28, 28, 0, 0]
+      [19, 19, 0, 0]
     );
     assert.deepEqual(
       empty.held_by.map((h) => h.want),
       ['lines<=24', 'uses=verse,chorus', 'before=verse,chorus', 'group<=4']
     );
-    assert.equal(empty.held_by[1].held, 28);
-    assert.match(empty.meaning, /^REFUSED — the harness answered: 28 of 28/);
+    assert.equal(empty.held_by[1].held, 19);
+    assert.match(empty.meaning, /^REFUSED — the harness answered: 19 of 19/);
     // Each predicate's own count is said, not pointed at. Re-measured
     // 2026-11-19 under the 150-line writing cap (John, #902): the length is
     // drawn from 150 lines down, so 2 of these 28 seeds now draw 24 lines or
-    // fewer (it was 0 of 28). Still no seed holds all four.
+    // fewer (it was 0 of 28). Still no seed holds all four. REPINNED
+    // 2026-12-07 with the window above: 1 of the 19 seeds draws 24 lines or
+    // fewer (~~2 of 28~~).
     assert.match(
       empty.window_meaning,
-      /Each predicate held on its own, of the 28 planned: lines<=24 on 2; uses=verse,chorus on 28; /
+      /Each predicate held on its own, of the 19 planned: lines<=24 on 1; uses=verse,chorus on 19; /
     );
     assert.match(empty.window_meaning, /at most \d+\.\d% of seeds are kept under this request/);
     // `uses=` states the sections, so the roster is not advised. `lines<=24`
@@ -157,9 +162,18 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
       call: { tool: 'lyric_sweep', args: {} },
     });
     // A single plan under the same request records the same kind, as data.
+    // REPINNED 2026-12-07: a plan that names no form draws a catalog shape by
+    // its seed now (owner's ruling), where it used to get the built-in
+    // `open`; the sweeps here name `open`, so ~~the plan's arguments alone~~
+    // the plan names it too and is the same request.
     const plan = async (planArgs) =>
       JSON.parse(
-        (await c.client.callTool({ name: 'lyric_plan', arguments: planArgs })).content[0].text
+        (
+          await c.client.callTool({
+            name: 'lyric_plan',
+            arguments: { form: 'open', ...planArgs },
+          })
+        ).content[0].text
       );
     const refusedPlan = await plan({ seed: 0, functions: 'verse,prechorus' });
     assert.equal(refusedPlan.exit_code, 2);

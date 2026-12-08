@@ -5180,7 +5180,7 @@ class Reviser:
         # here (`STACKED_LINE` a per-line note, `STACKED_DRAFT` a whole-draft
         # flag of the floor's own species — it fails `song` and rejects a
         # regressing revision through `new_flags`, and it cannot stop the
-        # loop, exactly as `FUNCTION_WORD_HEAVY` cannot). An environment
+        # loop, as no whole-draft flag can). An environment
         # with no tagger gets `sentencehood_checked=False` and ZERO findings
         # — a disclosed refusal, never a silent pass, the same shape
         # `blueprint_declared` already has (doctrine 20).

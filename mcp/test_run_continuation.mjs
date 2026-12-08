@@ -8,6 +8,7 @@ import { encodeState, decodeState } from './state_codec.js';
 import { TOOL_BUDGET_MS } from './budget.js';
 import { createHash } from 'node:crypto';
 import { drawLines } from './corpus_lines.mjs';
+import { execFileSync } from 'node:child_process';
 
 const peers = [];
 async function connect(name) {
@@ -39,12 +40,7 @@ const call = (client, args) =>
 // Every line and answer below is drawn by seed from the song collection (the
 // owner's rule, 1 Dec 2026: no typed writing in tests); print the seed when a
 // check fails. A pass-over is printed, decided before the run under test.
-const PASSABLE = new Set([
-  'MODAL_RHYME',
-  'HOMEOTELEUTON',
-  'FUNCTION_WORD_HEAVY',
-  'LEXICAL_MONOTONY',
-]);
+const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
 const RACE = { scheme: 'AA', relation: 'type:rime riche' };
 const raceDraw = drawLines({
   n: 18,
@@ -210,12 +206,86 @@ try {
   // before the run starts; any other flag fails. The premises are asserted
   // on the candidate used, so a moved engine part fails there, not as a
   // mismatched batch.
-  const SPLIT_PLAN = { seed: 1, lines: 24 };
-  const planned = verdict(
-    await a.callTool({ name: 'lyric_plan', arguments: SPLIT_PLAN }, undefined, {
-      timeout: 120000,
-    })
+  // REPINNED 2026-12-07: a plan that names no form draws a catalog shape by
+  // its seed now (owner's ruling, "Yes if one is not named pick with a
+  // seed"), where it got the built-in `open` before. REPINNED 2026-12-08: a
+  // request that names a length draws among the catalog settings that fit
+  // that length (3PO's review of #1063), so ~~seed 1~~ no longer draws the
+  // shape the walk was measured on. The seed is now the first whose 24-line
+  // plan meets the walk's premises: it declares no return, no two of its
+  // groups share a line, and every line has room for the longest drawn line
+  // (the "up to" row of its brief, `line_syllable_ceiling`). The lines are
+  // drawn at 10 syllables or fewer (~~`words: '5-8'` alone~~).
+  // Each group draws its own rhyme kind, and some kinds have no place on a
+  // drawn line's words, so every group is declared perfect rhyme through the
+  // per-group choice the website offers (`group_types`): the walk below is
+  // about how a run continues, not about which kind a group takes.
+  const SPLIT_LINES = 24;
+  const SPLIT_SYLLABLES = '6-10';
+  const PERFECT = Number(
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      ['-c', 'from quality import relations as R; print(list(R.REGISTRY).index("perfect rhyme"))'],
+      { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+    ).trim()
   );
+  // The premises are read off the plan the walk runs under: every group
+  // declared perfect rhyme, which can place a group's lines differently from
+  // the plan with each group's kind drawn.
+  const SPLIT_SEED = Number(
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      [
+        '-c',
+        [
+          'import json, sys',
+          'from quality.plan import make_plan, PlanRefused, line_syllable_ceiling',
+          'lines, longest, perfect = json.loads(sys.argv[1])',
+          'def fits(plan):',
+          '    groups = [g.split(",") for g in plan["groups"].split(";") if g]',
+          '    members = [m for g in groups for m in g]',
+          '    room = min(line_syllable_ceiling(s["duration"] * plan["subdivision"])',
+          '               for s in plan["line_slots"])',
+          '    return (groups and not plan["returns"]',
+          '            and len(members) == len(set(members)) and room >= longest)',
+          'for seed in range(1, 400):',
+          '    try:',
+          '        drawn = make_plan(seed, lines=lines)',
+          '        types = [{"group": i + 1, "type": perfect}',
+          '                 for i in range(len(drawn["relations"] or {}))]',
+          '        plan = make_plan(seed, lines=lines, group_types=types)',
+          '    except PlanRefused:',
+          '        continue',
+          '    if fits(plan):',
+          '        print(seed)',
+          '        break',
+          'else:',
+          '    print(0)',
+        ].join('\n'),
+        JSON.stringify([SPLIT_LINES, Number(SPLIT_SYLLABLES.split('-')[1]), PERFECT]),
+      ],
+      { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+    ).trim()
+  );
+  assert.ok(
+    SPLIT_SEED > 0,
+    `PREMISE: no seed in 1..399 plans ${SPLIT_LINES} lines with no return, no shared line and room for ${SPLIT_SYLLABLES} syllables`
+  );
+  const SPLIT_BASE = { seed: SPLIT_SEED, lines: SPLIT_LINES };
+  const planOf = async (args) =>
+    verdict(
+      await a.callTool({ name: 'lyric_plan', arguments: args }, undefined, {
+        timeout: 120000,
+      })
+    );
+  const SPLIT_PLAN = {
+    ...SPLIT_BASE,
+    group_types: Object.keys((await planOf(SPLIT_BASE)).plan.relations || {}).map((_, i) => ({
+      group: i + 1,
+      type: PERFECT,
+    })),
+  };
+  const planned = await planOf(SPLIT_PLAN);
   assert.equal(planned.plan.returns, '', 'the split plan declares no return');
   const splitGroups = planned.plan.groups.split(';').map((g) =>
     g
@@ -235,6 +305,7 @@ try {
     n: SPLIT_CANDIDATES * DISTINCT,
     tag: 'run_continuation/split',
     words: '5-8',
+    syllables: SPLIT_SYLLABLES,
     plain: true,
     readable: true,
     keyed: true,
@@ -315,6 +386,9 @@ try {
   // ~~2~~ -> 4 (2026-10-01, any-reading rule; measured): the walk is
   // group [1,5,6,7,8,13], then L1 at attempts 0, 1 and 2, and the door
   // opens on continuation 4 (132238 state bytes).
+  // MEASURED 2026-12-08 on the seed the premises pick (5, a drawn shape):
+  // the door opens on continuation 0 and the first pivot is rejected after
+  // 1 further continuation, so both bounds below hold as they were.
   const BATCH_DOOR_BOUND = 4;
   // ~~8~~ ~~32~~ (M-305: measured 30 continuations after the first batch,
   // behind the group questions and three attempts per pivot of L5..L12) —
@@ -333,8 +407,7 @@ try {
     );
   let split = verdict(
     await splitCall({
-      seed: 1,
-      lines: 24,
+      ...SPLIT_PLAN,
       draft: splitDraft,
       writer: 'interview',
       attempts: 3,
@@ -350,6 +423,28 @@ try {
       : pending.kind === 'propose_group'
         ? pending.record.members
         : [pending.record.line];
+  // EVERY QUESTION IS ON THIS PLAN (2026-12-08). Each continued call plans
+  // again from the run's recorded declarations. A run that named no shape
+  // recorded the built-in `open` one (run_store.js declarationsOf), so its
+  // first call asked on the drawn plan and every later call on `open`, whose
+  // groups differ (L4 with L6 at seed 5), while the first call's
+  // plan_sha256 matched. A continued verdict carries no plan digest, so each
+  // question is checked against this plan's own groups and flagged lines.
+  const onPlan = (pending, where) => {
+    const members = membersOf(pending);
+    if (pending.kind === 'propose_group')
+      assert.ok(
+        splitGroups.some((g) => members.every((n) => g.includes(n))),
+        `${where}: the group question [${members}] is inside none of the plan's groups [${planned.plan.groups}]`
+      );
+    else
+      assert.deepEqual(
+        members.filter((n) => !splitDecided.includes(n)),
+        [],
+        `${where}: ${pending.kind} [${members}] asks a line the grade did not flag on this plan`
+      );
+  };
+  onPlan(splitState.pending, 'the first revise call');
   const reached = new Set();
   // Walk to the batch door: answer each group / pivot question with the
   // draft's own line(s) until the first propose_batch appears. A run that
@@ -379,6 +474,7 @@ try {
     );
     assert.equal(split.exit_code, 4, 'the fresh run is not ended before the batch door');
     splitState = decodeState(split.state);
+    onPlan(splitState.pending, `continuation ${doorHops + 1} before the batch`);
     assert.deepEqual(splitState.accepted_lines, splitDraft);
     doorHops++;
   }
@@ -427,6 +523,7 @@ try {
       'the original unanswered tail must be reached before any stop'
     );
     splitState = decodeState(split.state);
+    onPlan(splitState.pending, `continuation ${continuations + 1} after the batch`);
     assert.deepEqual(splitState.accepted_lines, splitDraft);
     if (split.final_draft) assert.deepEqual(split.final_draft, splitDraft);
     if (continuations === 0) {
@@ -527,7 +624,7 @@ try {
     'later first-batch answers remain recorded but unvisited at this stop'
   );
   console.log(
-    `PASS actual seed1/24 split liveness at attempts3: batch door on continuation ${doorHops}, first [${firstSubset}] retained, pivot rejected, omitted [${omittedTail}] reasked and folded after ${continuations} further continuation(s); exact draft preserved; actual batch results keep future unvisited answers unknown.`
+    `PASS actual seed${SPLIT_SEED}/${SPLIT_LINES} split liveness at attempts3: batch door on continuation ${doorHops}, first [${firstSubset}] retained, pivot rejected, omitted [${omittedTail}] reasked and folded after ${continuations} further continuation(s); exact draft preserved; actual batch results keep future unvisited answers unknown.`
   );
 } finally {
   _workerInternals.kill();

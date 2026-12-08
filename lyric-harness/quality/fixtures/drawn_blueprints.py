@@ -461,13 +461,6 @@ class Draft:
         return _reviser(self.cliches, **kw)
 
 
-def _whole_flags(R, lines, mandate):
-    """Codes of the whole-draft `FUNCTION_WORD_HEAVY` flags the engine's own
-    `inspect()` puts on `lines` (premise of a drawn draft: none stands)."""
-    return sorted(f.code for f in R.inspect(lines, mandate).get("whole", [])
-                  if f.severity == "flag" and f.code in ("FUNCTION_WORD_HEAVY",))
-
-
 def cliche_drafts(tag, why=None):
     """-> each four-line ABAB draft over two drawn rhyming pairs that the
     engine's own `brief()` flags on exactly L1 and L2 with `CLICHE_PAIR` and
@@ -475,12 +468,9 @@ def cliche_drafts(tag, why=None):
 
     L1/L3 and L2/L4 end on the two pairs, and the declared stock-pair list
     names exactly those two pairs of end words, the way a user would declare
-    them. A draft outside the section profile's token range is passed over
-    by the same test, because there the pair is only a note and no line
-    opens. A draft the engine's own `inspect()` puts a whole-draft
-    `FUNCTION_WORD_HEAVY` flag on is passed over too: the premise of a drawn
-    draft is that no such flag stands on it as drawn. `why` receives one
-    string for each candidate passed over."""
+    them. A draft outside the floor's calibrated length is passed over by
+    the same test, because there the pair is only a note and no line opens.
+    `why` receives one string for each candidate passed over."""
     pairs = CL.draw_pairs(60, tag, "rhyme", _where_ending_on_a_letter("6-9"))
     if why is not None and len(pairs) < 2:
         why.append(f"only {len(pairs)} drawn rhyming pair(s)")
@@ -502,11 +492,6 @@ def cliche_drafts(tag, why=None):
         if flagged != {1: ["CLICHE_PAIR"], 2: ["CLICHE_PAIR"]}:
             if why is not None:
                 why.append(f"candidate {j // 2}: brief() flagged {flagged}")
-            continue
-        whole = _whole_flags(fx.reviser(), fx.lines, "ABAB")
-        if whole:
-            if why is not None:
-                why.append(f"candidate {j // 2}: whole-draft flags {whole}")
             continue
         yield fx
 
