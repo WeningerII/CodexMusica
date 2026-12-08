@@ -3170,12 +3170,51 @@ def test_the_loop_suspends_instead_of_guessing():
     check("defer without a PATH refuses as an invalid flag", rc5 == 2 and "REFUSED" in out5)
 
 
-#: Both pairs rhyme; town/down is same-spelled and four/more is modal.
-#: Their writing-policy flags keep the draft open without optional pursuit.
-MODAL_DRAFT = ["the bank foreclosed and boarded up the town",
-               "the freight train left the siding after four",
-               "we packed the truck and never once looked down",
-               "and drove until the county line was more"]
+#: Both pairs rhyme; L1/L3 is same-spelled (as town/down was) and L2/L4 is
+#: modal (as four/more was). Their writing-policy flags keep the draft open
+#: without optional pursuit. ~~MODAL_DRAFT, four typed lines~~ (typed;
+#: 2026-12-08, "seeds, not typed lines"): drawn by `_modal_draft`.
+_MODAL = []
+
+
+def _modal_draft():
+    """-> four drawn lines of five to nine words, drawn once a process.
+    PREMISES, chosen by the tables the two bans read and never by their
+    verdicts: L1 and L3 end on two one-syllable words with one spelled
+    ending that begin differently (one sound twice is allowed), the
+    same-spelled class HOMEOTELEUTON bans; L2 ends on a word whose commonest
+    rhyme partner in the song collection (`quality/frequency.py`'s eng-song
+    counts, 20 or more) is spelled differently, and L4 ends on that partner,
+    the head MODAL_RHYME bans."""
+    if not _MODAL:
+        from quality import frequency as FREQ
+        fits = CL.filter_from(words="5-9", plain=True, is_readable=True)
+        l1, l3 = next((a, b) for a, b in CL.draw_pairs(
+            8, "test_verbs/§21 same-spelled pair", "rhyme", where=fits,
+            like_spelling=True)
+            if CL.initial_onset(CL.words_of(a)[-1])
+            != CL.initial_onset(CL.words_of(b)[-1]))
+
+        def top(line):
+            call = CL.words_of(line)[-1]
+            head = FREQ.LAYER.conditional(
+                "eng-song", call, scoring=FREQ.UNSEEN).most_common(1)
+            if not head or head[0][1] < 20:
+                return None
+            partner = head[0][0]
+            if (partner not in CL.cmudict()
+                    or CL.spelled_end(partner) == CL.spelled_end(call)
+                    or CL.end_key(partner, "rhyme")
+                    != CL.end_key(call, "rhyme")):
+                return None
+            return partner
+        l2, partner = next((l, top(l)) for l in CL.lines(
+            60, "test_verbs/§21 modal call", where=fits) if top(l))
+        l4 = CL.lines(1, "test_verbs/§21 modal partner", min_files=1,
+                      where=lambda l: fits(l)
+                      and CL.words_of(l)[-1] == partner)[0]
+        _MODAL.extend(" ".join(CL.words_of(l)) for l in (l1, l2, l3, l4))
+    return list(_MODAL)
 
 
 def test_the_loop_pursues_a_note_it_can_brief():
@@ -3183,7 +3222,7 @@ def test_the_loop_pursues_a_note_it_can_brief():
     d = tempfile.mkdtemp()
     draft = os.path.join(d, "modal.txt")
     with open(draft, "w") as fh:
-        fh.write("\n".join(MODAL_DRAFT) + "\n")
+        fh.write("\n".join(_modal_draft()) + "\n")
     mand = "--groups=1,3;2,4"
     ban_codes = {"HOMEOTELEUTON", "MODAL_RHYME"}
 
@@ -3206,7 +3245,7 @@ def test_the_loop_pursues_a_note_it_can_brief():
           # every open line here carries a mandatory writing-ban flag
           and base_result.get("flagged_lines")
           == base_result.get("unresolved_lines")
-          and base_result.get("final_draft") == MODAL_DRAFT,
+          and base_result.get("final_draft") == _modal_draft(),
           f"rc {rc1}; stop {base_result.get('stop')}; bans {sorted(base_bans)}")
 
     # Asking to pursue these codes cannot remove mandatory writing flags.
@@ -3220,16 +3259,21 @@ def test_the_loop_pursues_a_note_it_can_brief():
           and pursued_result.get("rounds", 0) >= 1
           and pursued_bans == ban_codes
           and {3, 4} <= set(pursued_result.get("unresolved_lines", []))
-          and pursued_result.get("final_draft") == MODAL_DRAFT,
+          and pursued_result.get("final_draft") == _modal_draft(),
           f"rc {rc2}; stop {pursued_result.get('stop')}; bans {sorted(pursued_bans)}")
 
     # Optional note pursuit changes which questions the loop asks, never
     # what verification accepts. Writing policy is the same in both arms.
     import quality.revise as RV
     lex, dec = lh.Lexicon(), lh.Declaration()
-    before = list(MODAL_DRAFT)
-    after = list(MODAL_DRAFT)
-    after[2] = "we packed the truck and never once looked on"
+    before = _modal_draft()
+    after = _modal_draft()
+    # ~~"...never once looked on"~~ (typed; 2026-12-08): L3 with its end
+    # word swapped for a drawn word that does not rhyme with L1's.
+    after[2] = " ".join(after[2].split()[:-1] + [CL.draw_words(
+        1, "test_verbs/§21 unrhymed end word", where=lambda w:
+        w in CL.cmudict() and CL.end_key(w, "rhyme")
+        != CL.end_key(before[0], "rhyme"))[0]["word"]])
     groups = [[1, 3], [2, 4]]
     plain = RV.Reviser(lex=lex, decl=dec, writing=True).verify(before, after, groups)
     pursued = RV.Reviser(lex=lex, decl=dec, writing=True,
@@ -3326,21 +3370,17 @@ def test_the_candidate_field_says_which_ordering_it_is():
 
     # NO WORD LIST IN A BRIEF (2026-10-27, D6 on #519): `brief` forbids
     # nothing now, so there is no set for the `candidates --modal` verb to
-    # agree with. The two checks that read `brief` on `MODAL_DRAFT` here --
-    # no FORBIDDEN or offered list, and the incumbent rule on its own line --
-    # were REMOVED 2026-12-08 (owner: delete what drawn input already
+    # agree with. The two checks that read `brief` on the typed modal draft
+    # here -- no FORBIDDEN or offered list, and the incumbent rule on its own
+    # line -- were REMOVED 2026-12-08 (owner: delete what drawn input already
     # covers); §55 checks the same brief output on drawn lines.
-    # THIS EQUALITY PASSED FOR AN UNSTATED REASON UNTIL 2026-08-16, and the
-    # reason was a property of THIS FIXTURE rather than of the code. `brief()`
-    # used to APPEND the incumbent to the same list the verb prints, so the
-    # two sets could only be equal when nothing was appended — and nothing was
-    # appended here because BOTH briefed lines of MODAL_DRAFT sit on an end
-    # word that is already inside its own modal head ('down' is head[0] for
-    # the call 'town', 'more' is head[1] for 'four'). Change one end word to a
-    # non-modal rhyme and this section went red against code that had not
-    # moved. The two rules are two fields now, so the equality holds BY
-    # CONSTRUCTION; the check below pins that in the source rather than on
-    # a fixture.
+    # THE EQUALITY THOSE CHECKS READ (the brief's list against the verb's)
+    # PASSED FOR AN UNSTATED REASON UNTIL 2026-08-16: `brief()` used to APPEND
+    # the incumbent to the list the verb prints, and nothing was appended only
+    # because both briefed lines of the typed draft ended on a word already
+    # inside its own modal head. The two rules are two fields now, so the
+    # equality held BY CONSTRUCTION; the check below pins that in the source
+    # rather than on a fixture.
     _rv_src = open(os.path.join(HERE, "revise.py")).read()
     check("...and the equality above is now STRUCTURAL rather than a "
           "property of this fixture: the incumbent is on a different field, "

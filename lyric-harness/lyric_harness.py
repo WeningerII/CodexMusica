@@ -16708,11 +16708,11 @@ def main():
                 # sit over a list that also carried the INCUMBENT, so the word
                 # already on the line was announced to a writer as a modal
                 # candidate. The `FORBIDDEN (modal` prefix is deliberately
-                # byte-identical to what it has always been: `quality/
-                # test_verbs.py` §22 scrapes this exact line and compares it
-                # to `candidates W n --modal`, and the second line below must
-                # NOT match that substring or it would be compared as if it
-                # were the modal head.
+                # byte-identical to what it has always been, for a reader
+                # that scrapes this line (`quality/test_verbs.py` §22 did,
+                # until 2026-12-08), and the second line below must NOT
+                # match that substring or it would be read as if it were
+                # the modal head.
                 if b.forbidden_modal:
                     print(f"      FORBIDDEN (modal — doctrine 9): "
                           f"{', '.join(b.forbidden_modal)}")
