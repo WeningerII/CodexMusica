@@ -487,6 +487,83 @@ def test_the_placement_set_is_the_CALLERS_and_it_is_reachable():
           "declarable, never volunteered")
 
 
+def test_equal_spelling_needs_no_reading():
+    """Fix pass, 2026-12-07 (R2's r05): two lines that end on the same
+    written word repeat it whether or not the dictionary reads it. Drawn:
+    two lines of four to six plain words from two files, each with its last
+    word replaced in turn by one drawn readable word and by one drawn
+    non-word (`corpus_lines.nonword`), the same word on both lines."""
+    print("\n10. equal spelling needs no reading")
+    a, b = CL.lines(2, "recover/equal-ends",
+                    CL.filter_from("4-6", plain=True, is_readable=True))
+
+    def ending_on(line, word):
+        return " ".join(CL.words_of(line)[:-1] + [word])
+
+    for label, word in (
+            ("a drawn readable word",
+             CL.draw_words(1, "recover/equal-ends/word")[0]["word"]),
+            ("a drawn non-word", CL.nonword("recover/equal-ends/nonword"))):
+        draft = [ending_on(a, word), ending_on(b, word)]
+        out = RC.recover(draft)
+        rep = out.get("repeated_end_words") or []
+        check(f"two lines ending on {label} are reported as a repeated end "
+              f"word", any({str(e["a"]), str(e["b"])} == {"1", "2"}
+                           for e in rep), (word, rep))
+        # 3PO's review of #1070: a request that names no `end` placement
+        # asks nothing about line ends, so neither ending is spelled into
+        # the mandate, readable or not.
+        head = RC.recover(draft, placements=("head",))
+        rep = head.get("repeated_end_words") or []
+        groups = (head.get("mandate_spelling") or {}).get("--groups=", "")
+        check(f"asked about heads only, two lines ending on {label} are not "
+              f"reported as a repeated end word",
+              not any({str(e["a"]), str(e["b"])} == {"1", "2"} for e in rep),
+              (word, rep))
+        check(f"asked about heads only, two lines ending on {label} are not "
+              f"a bare end pair in the returned --groups=",
+              "1,2" not in groups.split(";"), (word, groups))
+    # 3PO's second re-review of #1070: the end is the PRINTED end the reader
+    # declares. Two lines that end in different non-Latin characters after
+    # the same drawn line's words do not end on one word: neither the report
+    # nor the end mandate may pair them. Two characters of the Greek block,
+    # picked by seed, stand for any letters outside the English repertoire.
+    import random
+    rng = random.Random(f"{CL.seed()}/recover/equal-ends/printed")
+    x, y = rng.sample(range(0x3B1, 0x3CA), 2)
+    base = " ".join(CL.words_of(a))
+    apart = RC.recover([f"{base} {chr(x)}", f"{base} {chr(y)}"])
+    rep = apart.get("repeated_end_words") or []
+    groups = (apart.get("mandate_spelling") or {}).get("--groups=", "")
+    check("two lines ending in different non-Latin characters after the same "
+          "words are not a repeated end word",
+          not any({str(e["a"]), str(e["b"])} == {"1", "2"} for e in rep), rep)
+    check("...and are not a bare end pair in the returned --groups=",
+          "1,2" not in groups.split(";"), groups)
+    # 3PO's re-review of #1070: the equal-spelling pairs are charged to the
+    # same pair bound as the sites, and the bound refuses, never truncates.
+    # Three two-word lines (a drawn word, then one drawn non-word) make no
+    # end site, so their three pairs are the whole charge: a bound of 1
+    # refuses them, a bound of 3 admits and reports all three.
+    odd = CL.nonword("recover/equal-ends/bound")
+    heads = [w["word"] for w in CL.draw_words(3, "recover/equal-ends/heads")]
+    three = [f"{h} {odd}" for h in heads]
+    tight = RC.recover(three, placements=("end",), max_pairs=1)
+    web = tight.how.get("web", ("",))[0]
+    check("three lines ending on one unread word, under a pair bound of 1, "
+          "are refused, not truncated",
+          web == "REFUSED" and not (tight.get("repeated_end_words") or []),
+          (web, tight.get("repeated_end_words")))
+    room = RC.recover(three, placements=("end",), max_pairs=3)
+    got = {frozenset((str(e["a"]), str(e["b"])))
+           for e in room.get("repeated_end_words") or []}
+    check("...and under a bound of 3 the three pairs are all reported "
+          "(the control)",
+          room.how.get("web", ("",))[0] != "REFUSED"
+          and got == {frozenset(p) for p in (("1", "2"), ("1", "3"), ("2", "3"))},
+          (room.how.get("web"), sorted(map(sorted, got))))
+
+
 def main():
     print(f"the song drawn at seed {CL.seed()}:")
     for line in MARKED:
@@ -497,7 +574,8 @@ def main():
                test_the_cover_declares_its_dependence,
                test_the_bound_is_declared,
                test_the_doctrine_14_claim_is_GRADED_not_grepped,
-               test_the_placement_set_is_the_CALLERS_and_it_is_reachable):
+               test_the_placement_set_is_the_CALLERS_and_it_is_reachable,
+               test_equal_spelling_needs_no_reading):
         fn()
     print(f"\n{'ALL PASS' if not FAILURES else 'FAILURES: ' + str(FAILURES)}")
     return 1 if FAILURES else 0
