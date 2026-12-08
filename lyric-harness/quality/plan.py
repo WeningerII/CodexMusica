@@ -195,9 +195,8 @@ PLANNED_LINE_CHARS = 200
 from quality import narrative as _NV
 
 __all__ = ["PLAN_FORMS", "ENVELOPE", "EXACT_ENUM_MAX",
-           "tokens_per_line_band", "word_place_lines", "longest_line_words",
-           "gradeable_line_counts",
-           "line_count_gaps", "song_line_counts", "stanza_line_floor",
+           "word_place_lines", "longest_line_words",
+           "line_count_gaps", "song_line_counts",
            "GENERATOR_ROSTER", "ZERO_LINE_FUNCTIONS", "PlanRefused",
            "SeedRefused", "JointRefused", "REDRAW_BOUND",
            "make_plan", "fill_plan", "writer_brief", "grading_command",
@@ -371,19 +370,21 @@ def form_min_sections(form):
 
 
 def fillable_line_counts(form=DEFAULT_FORM):
-    """-> `song_line_counts()` restricted to the totals whose stanza-sized
-    cell ceiling (`total // stanza_line_floor()`, the bound `make_plan`
-    hands the pattern draw) can hold `form_min_sections(form)` sections.
-    The gradeable set is the FLOOR's answer and this is the FORM's; the
-    draw is uniform over their intersection, so a total the pattern draw
-    would reject on every attempt is never drawn and the disclosed
-    envelope is a range the planner can actually fill."""
-    stanza = stanza_line_floor()
+    """-> `song_line_counts()` restricted to the totals that can hold
+    `form_min_sections(form)` sung sections and one rhyme group, so a total
+    the pattern draw would reject on every attempt is never drawn and the
+    disclosed envelope is a range the planner can actually fill.
+
+    NO STANZA SIZE (owner's ruling, 2026-12-07: "Remove the assumption").
+    ~~The bound was `total // stanza_line_floor()` sections, a four-line
+    stanza read off a profile measured on one writer's poems.~~ A sung
+    section carries at least one line, and every plan carries one group of
+    two lines inside one section (the `any(ks[f] >= 2)` acceptance in
+    `_make_plan_candidate`), so the form's sections need `need + 1` lines
+    when there are any, and a plan needs two lines in any case."""
     need = form_min_sections(form)
-    # Two lines at least: every plan carries one group, and a group is two
-    # lines (the `any(ks[f] >= 2)` acceptance in `_make_plan_candidate`).
     return frozenset(t for t in song_line_counts()
-                     if t >= 2 and max(1, t // stanza) >= need)
+                     if t >= max(2, need + 1))
 
 #: MEASURED, DECLARED, AND DELIBERATELY NOT ENFORCED (doctrine 16/22: an
 #: uncalibrated cut is a rate before it is a rule). Each row is a rate over
@@ -459,90 +460,16 @@ EXACT_ENUM_MAX = 10
 
 #: HOW MANY TOKENS A LINE CARRIES — DERIVED, not chosen (2026-08-23).
 #:
-#: Each of the floor's stanza profiles declares BOTH a measured token band and
-#: the line count of the items it was measured on (`Profile.n_lines`), so the
-#: two together fix a tokens-per-line band that nobody had to pick: the
-#: 4-line section profile says 29-37 tokens (7.25-9.25 per line) and the
-#: 14-line sonnet profile says 108-126 (7.71-9.00). They agree, which is the
-#: check that this is a property of English verse and not of one profile.
-#: `song` declares `n_lines=0` — a lyric sheet has no fixed line count — and
-#: contributes nothing here rather than a zero to divide by.
-def tokens_per_line_band():
-    """-> (lo, hi) tokens per line, read off the floor's own calibration."""
-    per = [(p.lo / p.n_lines, p.hi / p.n_lines)
-           for p in _FL.PROFILES if p.n_lines]
-    if not per:
-        raise PlanRefused(
-            "no floor profile declares a line count, so tokens-per-line "
-            "cannot be derived and the planner has no envelope to volunteer "
-            "inside. This is a REFUSAL and not a fallback: a line count "
-            "chosen without a derivation is the literal this function "
-            "replaced.")
-    return min(a for a, _ in per), max(b for _, b in per)
+def line_count_gaps(ok):
+    """-> [(lo, hi)] runs of line counts INSIDE a set's span that the set
+    leaves out. Disclosed, never silently skipped.
 
-
-@lru_cache(maxsize=None)
-def gradeable_line_counts():
-    """-> frozenset of line counts the FLOOR CAN GRADE WITH TEETH.
-
-    THE ENVELOPE IS WHAT THE ENFORCEMENT CAN ENFORCE. A draft whose token
-    count falls outside every profile's MEASURED range gets every
-    length-sensitive finding downgraded to a note or skipped entirely, so a
-    plan volunteering that length is a plan the graders cannot hold to
-    anything. ~~Measured across 1..699 tokens: 39.9% of lengths can produce a
-    flag, 29.8% are inside a tolerance band where every finding is downgraded,
-    and 30.3% reach no profile at all.~~
-
-    So the line envelope is the set of line counts whose expected token count
-    — at the derived tokens-per-line band — can land inside some profile's
-    measured range. ~~It is NOT CONTIGUOUS, and the gap is a real finding
-    rather than an inconvenience: it is a calibration request, and~~
-    `line_count_gaps()` names it so it is visible in every plan's own
-    disclosure instead of being discovered by a writer.
-
-    REPINNED 2026-09-05 (`MISSING.md` M-239). The measurement above was taken
-    under the two fixed-percentile band rows (`song` 200-400 tokens, `short`
-    50-150), which the `lyric` LENGTH-CURVE profile superseded on 2026-09-04:
-    they keep their place in `PROFILES` for their own drift checks and are
-    never applied. This function reads LIVE profiles only (the loop below
-    skips `superseded_by`), so on the live floor — `section`, `sonnet`,
-    `lyric` — the re-measurement over 1..699 tokens is **99.6% exact (696 of
-    699), 0% inside a tolerance band, 0.4% (3) reaching no profile**, and the
-    returned set is **1..447, 447 values, CONTIGUOUS**: `line_count_gaps()`
-    on it returns `[]`. The non-contiguity was a fact about which KINDS of
-    text were unioned, not about songs, and the one live sheet profile closed
-    every seam. `line_count_gaps()` is KEPT — not as a description of today,
-    but as the disclosure that would name a hole the day a profile is retired
-    or narrowed again.
+    TAKES THE SET SINCE 2026-08-24 (`MISSING.md` M-106). ~~defaulting to the
+    union~~ — REQUIRED since 2026-12-07: the default was
+    `gradeable_line_counts()`, the line counts the floor could grade at a
+    words-per-line band read off one writer's poems, and that function is
+    gone with the band (owner's ruling, "Remove the assumption").
     """
-    tlo, thi = tokens_per_line_band()
-    out = set()
-    # Superseded rows (M-239) can grade nothing — `declaration_for` never
-    # picks them — so their reach is not a length the floor can grade.
-    for prof in _FL.PROFILES:
-        if prof.superseded_by:
-            continue
-        lo = max(1, math.ceil(prof.lo / thi))
-        hi = int(prof.hi // tlo)
-        out.update(range(lo, hi + 1))
-    if not out:
-        raise PlanRefused(
-            "no line count lands inside any calibrated profile — the floor "
-            "can grade nothing this planner could volunteer.")
-    return frozenset(out)
-
-
-def line_count_gaps(ok=None):
-    """-> [(lo, hi)] runs of line counts INSIDE a set's span that no profile
-    grades with teeth. Disclosed, never silently skipped.
-
-    TAKES THE SET SINCE 2026-08-24 (`MISSING.md` M-106), defaulting to the
-    union so every earlier caller reads unchanged. It has to, because the
-    planner no longer draws from the union: asking this of one set and
-    printing the answer beside a draw from another is the shape of defect
-    doctrine 1 is about.
-    """
-    ok = gradeable_line_counts() if ok is None else ok
     gaps, run = [], None
     for n in range(min(ok), max(ok) + 1):
         if n in ok:
@@ -632,8 +559,9 @@ def song_line_counts():
     profile is identified by `n_lines == 0`, which is its own declaration
     that a lyric sheet has no fixed line count, and not by its name: a name
     test would be a second statement of which profile means what (doctrine
-    1), and `tokens_per_line_band()` one screen up already keys on the same
-    field for the opposite reason.
+    1). ~~`tokens_per_line_band()` one screen up already keys on the same
+    field for the opposite reason.~~ (Removed 2026-12-07 with the two
+    stanza profiles it read.)
 
     REPINNED 2026-09-04 (`MISSING.md` M-239, the owner's order *"we need
     something robust enough to work with the entire spectrum of tokens"*):
@@ -691,41 +619,6 @@ def song_line_counts():
     return frozenset(range(1, SONG_LINE_CAP + 1))
 
 
-@lru_cache(maxsize=None)
-def stanza_line_floor():
-    """-> the fewest lines a section can carry and still BE a stanza the
-    floor has calibrated.
-
-    THE SECTION-COUNT CEILING WAS A SOUND BOUND USED AS A UNIFORM DRAW, and
-    that is verbatim the error `MISSING.md` M-81(A) named one layer over.
-    `_sample_pattern` took `max_cells = total` under the argument *"a song of
-    T lines cannot hold more than T sung sections"* — TRUE, and never a claim
-    that all T values are equally musical. MEASURED over 240 seeds: sections
-    per song reached **22**, and since the total was drawn INDEPENDENTLY of
-    the section count, lines-per-section is `total / sections` — a hyperbola.
-    **31.5% of sung sections came out with exactly ONE line.**
-
-    THE DERIVATION IS THE `section` PROFILE'S OWN REACH. That profile grades
-    a stanza at `lo` tokens; at the derived tokens-per-line band that is
-    `ceil(lo / thi)` lines — **4**. So a song of T lines can carry at most
-    `T // 4` sung sections without every section being a fragment the floor
-    has no calibration for. Read from the profile, never respelled.
-
-    NOT A FLOOR ON ANY SECTION. Sections shorter than this are still
-    reachable — the partition puts them there, and a one-line tag or vamp is
-    a real section. What is bounded is the COUNT, which is the quantity that
-    was blowing up.
-    """
-    tlo, thi = tokens_per_line_band()
-    stanza = [p for p in _FL.PROFILES if p.n_lines]
-    if not stanza:
-        raise PlanRefused(
-            "no floor profile declares a line count, so the size of a graded "
-            "stanza cannot be derived and the section-count ceiling would be "
-            "a literal.")
-    return max(1, min(math.ceil(p.lo / thi) for p in stanza))
-
-
 #: The planner's envelope — what it volunteers by default. NOT the system's
 #: bounds: a writer hand-declares anything and the graders grade it.
 #:
@@ -756,7 +649,6 @@ def _envelope():
     # and the argument is unchanged — the floor of 12 is the FORM's, never
     # the floor's.
     ok = fillable_line_counts(PLAN_FORMS[0] if PLAN_FORMS else "verse-chorus")
-    stanza = stanza_line_floor()
     # ~~TWO ENDS, ONE CALIBRATED BAND, TWO UNITS (`MISSING.md` M-81(B))~~ —
     # the `DENSITY` band left the planner 2026-09-28 by owner ruling. The
     # ceiling is the most syllables the planner gives a line:
@@ -794,7 +686,11 @@ def _envelope():
         # calibrated stanza size — `max(ok) // stanza_line_floor()` — so a
         # section count is bounded by what makes a section a stanza rather
         # than by what makes it non-empty. 1 is still a real song.
-        "sections": (1, max(1, max(ok) // stanza)),
+        # **REPINNED 2026-12-07 (owner's ruling, "Remove the assumption"):
+        # that stanza size was four lines read off one writer's poems, and
+        # nothing replaces it.** A sung section carries at least one line,
+        # so a song of at most `max(ok)` lines carries at most that many.
+        "sections": (1, max(ok)),
         # TOTAL LINES: the span of the ~~song~~ lyric-sheet profile's own set
         # (`lyric` since 2026-09-04, M-239; `song` when this was written).
         # The set itself is what the sampler rejects against; it is
@@ -4863,11 +4759,11 @@ def _sweep_coords(plan):
     "an unrhymed line is a SINGLETON BLOCK, not a missing value"), and
     dropping it would shorten the song the coordinates describe.
     """
-    prescribed = (plan.get("request", {}).get("song_form") or {}).get("rhymeGroups")
+    prescribed = (catalog_contract(plan) or {}).get("rhymeGroups")
     if prescribed:
         classes = {line: group for group, members in enumerate(prescribed) for line in members}
         # Each open ending contributes a singleton for partition statistics.
-        for line in plan["request"]["song_form"].get("openRhymeLines", ()):
+        for line in catalog_contract(plan).get("openRhymeLines", ()):
             classes[line] = -line
         return SC.coordinates(tuple(classes[line] for line in sorted(classes)))
     schemes = (plan.get("choices") or {}).get("schemes") or {}
@@ -5131,6 +5027,79 @@ def group_types_to_relations(group_types, relations=None):
     return out
 
 
+def catalog_contract(plan):
+    """-> the catalog contract `plan` was laid out from, or None: the one its
+    request named (`request.song_form`), or, when the request named no shape,
+    the one its seed drew (`choices.drawn_shape.contract`).
+
+    THE REQUEST RECORDS WHAT WAS SENT (2026-12-08). A plan whose request named
+    no shape keeps the contract its seed drew beside the draw, not in the
+    request, so the request it records plans it again, the draw included
+    (`make_plan(**plan["request"]) == plan`). Every reader of a plan's catalog
+    contract reads it here."""
+    named = (plan.get("request") or {}).get("song_form")
+    if named:
+        return named
+    return ((plan.get("choices") or {}).get("drawn_shape") or {}).get("contract")
+
+
+def _plan_drawn_shape(seed, **kw):
+    """-> the plan for `seed` in the first catalog shape, in the seed's own
+    order (`catalog_order.order`), that plans this request at this seed.
+
+    The order is fixed by the seed alone, so the same seed and request give
+    the same shape every time, at planning and again at grading. A shape
+    that refuses is passed over and named in the plan's
+    `choices.drawn_shape.refused`; when every shape refuses, the request is
+    refused with every distinct reason the shapes gave and how many gave it,
+    most first. ~~The first shape's reason alone~~ (2026-12-07): the first
+    shape tried is the seed's, not the request's, and its reason could hide
+    the one most shapes gave. When any shape refused only what this seed
+    drew (`SeedRefused`), another seed may plan the request, and the
+    refusal says so by being a `SeedRefused` itself."""
+    from quality import catalog_order
+    refused = []
+    seed_only = False
+    # The settings that fit a requested length (3PO's review of #1063):
+    # with none requested, every setting, as before.
+    lines = kw.get("lines")
+    for contract in catalog_order.order(seed, lines=lines):
+        try:
+            plan = make_plan(seed, song_form=contract, **kw)
+        except PlanRefused as exc:
+            seed_only = seed_only or isinstance(exc, SeedRefused)
+            refused.append({"id": contract["id"],
+                            "variant": contract.get("variant", 0),
+                            "reason": str(exc).split("\n", 1)[0]})
+            continue
+        # The request is what was sent: no shape and no contract, so it
+        # draws this one again (`catalog_contract` reads it from here).
+        plan["request"]["form"] = None
+        drawn = plan["request"].pop("song_form", contract)
+        plan["choices"]["drawn_shape"] = {
+            "id": contract["id"], "variant": contract.get("variant", 0),
+            "policy": "no shape named: catalog forms in an order drawn by "
+                      "the seed, one setting each"
+                      + (f" of those that fit {lines} lines"
+                         if lines is not None else "")
+                      + "; the first that plans",
+            "refused": refused, "contract": drawn}
+        return plan
+    counts = Counter(r["reason"] for r in refused)
+    said = "; ".join(f"{reason} ({n} shape{'' if n == 1 else 's'})"
+                     for reason, n in sorted(counts.items(),
+                                             key=lambda kv: (-kv[1], kv[0])))
+    # The seed is not in the sentence: one request refused alike at several
+    # seeds reads as one reason, which a sweep groups by its text.
+    # ~~"all N were refused"~~ (3PO's review of #1063): the draw tries one
+    # setting of each form, not every setting, and the refusal says so.
+    fit = f" that fit {lines} lines" if lines is not None else ""
+    raise (SeedRefused if seed_only else PlanRefused)(
+        f"no catalog shape plans this request: one setting of each of the "
+        f"{len(refused)} catalog forms{fit} was tried, in this seed's order, "
+        f"and all were refused. Their reasons, most first: {said}")
+
+
 def make_plan(seed, form=None, lines=None, relation=None,
               functions=None, title=None, narrative=None, wants=(), melody=None,
               relations=None, group_types=None, _recurrence_wants=None, song_form=None):
@@ -5152,6 +5121,55 @@ def make_plan(seed, form=None, lines=None, relation=None,
     if seed is None:
         raise PlanRefused("a plan needs an explicit integer `seed`, given to "
                           "lyric_plan or lyric_grade")
+    if relation:
+        # NO WHOLE-SONG RHYME KIND (owner's ruling, 2026-12-07, "Remove the
+        # setting"): a plan takes no one rhyme kind for every group. The
+        # seed draws each group's kind: a kind that rhymes at both line ends
+        # for a group the shape sets at line ends, any eligible kind for
+        # every other group. Lyrics someone pasted are graded under a
+        # declared relation; a plan is not. The message names no field: the
+        # tools no longer take one for this (`test_flag_free_messages`).
+        raise PlanRefused(
+            f"a song plan takes no single rhyme kind for the whole song "
+            f"(here {relation!r}): the seed draws each rhyme's kind. A rhyme "
+            f"the shape sets at line ends draws a kind that rhymes at both "
+            f"line ends; any other rhyme draws from every eligible kind. "
+            f"Plan without a whole-song rhyme kind.")
+    if form is None and song_form is None:
+        # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,
+        # 2026-12-07, "Yes if one is not named pick with a seed"). ~~`form =
+        # form or DEFAULT_FORM`, the built-in `open`~~ gave every such plan
+        # one built-in shape.
+        # A REQUEST THAT CONTRADICTS ITSELF ON LENGTH is refused before any
+        # shape is tried, naming the declarations, as a named shape refuses
+        # it (`_make_plan_candidate`): no shape can change the line count a
+        # request rules out, and a list of every shape's own reason would
+        # hide which declaration to change.
+        _ws = ([w for w in wants.split(";") if w.strip()]
+               if isinstance(wants, str) else list(wants or ()))
+        _len_wants = [x for x in (parse_sweep_want(w) if isinstance(w, str)
+                                  else parse_sweep_want("".join(w))
+                                  for w in _ws) if x[0] == "lines"]
+        t_lo, t_hi = ENVELOPE["total_lines"]
+        _totals = set(range(t_lo, t_hi + 1))
+        for _n, _op, _v in _len_wants:
+            _v = int(_v)
+            _totals = {k for k in _totals if (k <= _v if _op == "<=" else
+                                              k >= _v if _op == ">=" else
+                                              k == _v)}
+        if _len_wants and (not _totals or (lines is not None
+                                           and lines not in _totals)):
+            _read = ([f"lines={lines}"] if lines is not None else []) + [
+                f"want {n}{op}{v}" for n, op, v in _len_wants]
+            raise PlanRefused(
+                "the declared line constraints have no feasible total: "
+                + "; ".join(_read)
+                + " leave(s) no line count any catalog shape can be planned at")
+        return _plan_drawn_shape(
+            seed, lines=lines, relation=relation, functions=functions,
+            title=title, narrative=narrative, wants=wants, melody=melody,
+            relations=relations, group_types=group_types,
+            _recurrence_wants=_recurrence_wants)
     if isinstance(wants, str):
         wants = [p for p in wants.split(";") if p.strip()]
     parsed = [parse_sweep_want(w) if isinstance(w, str) else
@@ -5427,24 +5445,12 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             f"VOLUNTEERS, not what the graders accept — declare a "
             f"blueprint and mandate by hand for a shape outside it.")
 
-    # THE DECLARED RELATION, validated HERE rather than at grade time. It is
-    # resolved through the same `rhyme_types.resolve_relation` every mandate
-    # uses, so a typo refuses while the writer is still holding the sentence
-    # they got wrong, and the stored form is the namespaced one that
-    # re-resolves to the same judge (`MISSING.md` M-49).
-    if relation:
-        from quality import schemes as _SC
-        try:
-            relation = _SC.mandate("AA", n_lines=2,
-                                   default_relation=relation).default_relation
-        except _SC.NoMandate as e:
-            raise PlanRefused(f"the `relation` given to lyric_plan, lyric_sweep or lyric_grade, "
-                              f"{relation!r}, is not declarable: {e}")
-        # A TYPE THE GRADER COULD NEVER PASS refuses the request here, saying
-        # why (owner-approved plan, item 4): the reason is read off the type's
-        # formal fields by `type_eligibility`, the same predicate the draw
-        # uses, so a requested type and a drawn one answer one question.
-        refuse_ineligible(relation)
+    # ~~THE DECLARED RELATION, validated HERE rather than at grade time~~
+    # (resolved through `rhyme_types.resolve_relation`, `MISSING.md` M-49,
+    # and refused when no grader could pass it). REMOVED 2026-12-07 with the
+    # setting (owner's ruling, "Remove the setting"): `make_plan` refuses a
+    # whole-song rhyme kind before any candidate is built, and every path
+    # here starts there, so none arrives.
     # EACH PER-GROUP CHOICE, validated the same way, and stored in the
     # spelling that re-resolves to the same judge.
     _checked = {}
@@ -5574,7 +5580,6 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             "the declared line constraints have no feasible total: "
             + ("; ".join(_read) if _read else f"form={form} alone")
             + f" leave(s) no line count the form {form!r} can be planned at")
-    _STANZA = stanza_line_floor()
     _min_section = max([1] + [int(v) for n, op, v in _wants
                              if n == "lines_per_section" and op in (">=", "=")])
     # STATED COUNTS ARE BUILT, NOT FILTERED FOR (stage 4). The proofs run
@@ -5816,7 +5821,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     # false.
     _built = catalog is None and recurrence.stated and bool(_built_dims(
         recurrence, form,
-        min(_max_sections, max(1, total // max(_STANZA, _min_section))),
+        min(_max_sections, max(1, total // _min_section)),
         total // _min_section)[0])
     for _attempt in range(500):
         if catalog is not None:
@@ -5862,15 +5867,18 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         # away. `lines=None` is byte-identical — it consumes the stream
         # exactly as before. A logged plan reproduces at its `harness_commit`,
         # which `song_log.py`'s HEADER stamps on every step.
-        # THE CELL CEILING IS WHAT THIS SONG CAN AFFORD AT THE CALIBRATED
-        # STANZA SIZE, not what it can afford at one line each (M-106).
+        # ~~THE CELL CEILING IS WHAT THIS SONG CAN AFFORD AT THE CALIBRATED
+        # STANZA SIZE, not what it can afford at one line each (M-106).~~
         # `total` alone is a SOUND bound — a song of T lines cannot hold more
-        # than T sung sections — and using it as the ceiling of a uniform
-        # draw made 31.5% of sung sections one line long, because the total
-        # was drawn INDEPENDENTLY of the count it was then divided among.
-        # `stanza_line_floor()` is read from the `section` profile's own
-        # measured range, so this is a derivation and not a tuning.
-        _cells_hi = min(_max_sections, max(1, total // max(_STANZA, _min_section)))
+        # than T sung sections. M-106 measured that, used as the ceiling of a
+        # uniform draw, it made 31.5% of sung sections one line long, and
+        # divided `total` by a four-line stanza read off one writer's poems.
+        # REPINNED 2026-12-07: that stanza size is gone (owner's ruling,
+        # "Remove the assumption") and nothing replaces it, so the ceiling is
+        # `total` again, or `total` over a stated `lines_per_section` floor.
+        # Measured at seeds 1-20 of the `open` form: one-line sung sections
+        # went from 15 of 118 to 48 of 145; catalog forms are unchanged.
+        _cells_hi = min(_max_sections, max(1, total // _min_section))
         # A STATED COUNT RAISES THE CEILING (stage 4, owner's ruling 16 Nov
         # 2026: a section may then have fewer than 4 lines). The ceiling is
         # what the planner volunteers, not what a stated count may ask, so
@@ -6377,6 +6385,13 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             written_as = song_form["sections"][len(sections) - 1].get("sourceRole")
             if written_as is not None:
                 sections[-1]["source_role"] = written_as
+            # A PART OF A ROLE WHOSE PARTS DIFFER IN SIZE keeps the
+            # catalog's word for it (owner's ruling, 2026-12-08, "Label
+            # parts differently"): the brief names the section by it, and
+            # the grader compares it only with parts of the same label.
+            labelled = song_form["sections"][len(sections) - 1].get("part")
+            if labelled is not None:
+                sections[-1]["part"] = labelled
         first = line_no
         for i in range(k):
             line_slots.append({
@@ -7057,8 +7072,8 @@ def fill_plan(plan, lines):
         # not declare one.
         **{k: deepcopy(plan[k]) for k in ("vocal_roster", "choir_roster") if k in plan},
         **({"melody": deepcopy(plan["melody"])} if "melody" in plan else {}),
-        **({"song_form": deepcopy(plan["request"]["song_form"])}
-           if "song_form" in plan.get("request", {}) else {}),
+        **({"song_form": deepcopy(catalog_contract(plan))}
+           if catalog_contract(plan) else {}),
         "title": plan.get("title") or "",
         "hooks": hooks,
         # THE HOOK IS A SLOT, AND THE TEXT ABOVE IS WHAT THE SLOT HOLDS NOW
@@ -7196,7 +7211,14 @@ def audible_share(plan):
 
 def section_label(sec):
     """The name a section's bracket prints: its function, or for a few
-    catalog roles the role, in capitals."""
+    catalog roles the role, in capitals. A part the catalog labels (one of
+    a role's parts that differ in size: an octave and a quatrain, both
+    sung as verses) prints its label (2026-12-08, "Label parts
+    differently")."""
+    if isinstance(sec.get("part"), str) and sec["part"]:
+        # One word, as every other bracket name: the label's hyphens print
+        # as underscores, which the brief's prose reads as spaces.
+        return sec["part"].upper().replace("-", "_").replace(" ", "_")
     if (sec.get("source_role"), sec["function"]) in (("chant", "chorus"), ("call", "chorus"), ("sonnet", "verse"), ("master-sonnet", "verse")):
         return sec["source_role"].upper()
     return sec["function"].upper()
@@ -7269,7 +7291,7 @@ def render_song(plan, lines):
     if len(got) != want:
         raise PlanRefused(f"the plan declares {want} line(s) and the draft "
                           f"carries {len(got)} — they must be the same song.")
-    if (plan.get("request", {}).get("song_form") or {}).get("printedParagraphs"):
+    if (catalog_contract(plan) or {}).get("printedParagraphs"):
         return "\n\n".join(got).rstrip() + "\n"
     out = []
     for sec in plan["sections"]:
@@ -7428,12 +7450,6 @@ STOP_RULES = {
                                            "straight_apostrophe": True,
                                            "curly_apostrophe": True,
                                            "hyphen": True}},
-    "FUNCTION_WORD_HEAVY": {"applies": "always", "stop": "flag",
-                            "limit": "grammar_words",
-                            "words": {"accented": True,
-                                      "straight_apostrophe": True,
-                                      "curly_apostrophe": True,
-                                      "hyphen": True}},
     "STACKED_DRAFT": {"applies": "stacked_min_lines", "stop": "flag",
                       "limit": "stacked",
                       "words": {"accented": False,
@@ -7624,6 +7640,9 @@ def _compared_sections(plan):
       convention expects at most once stands at the song's edge and the
       planner deals it once (`test_plan.test_the_planner_reads_no_list_of_
       once_rows`), so it never has a later section here.
+      Where the function's sections carry more than one catalog part label
+      (an octave and a quatrain, both verses), each label's own sections
+      are compared apart, first with each later (`grid.part_groups`).
     - "reprises": [(earlier, later)], for each reprise pair asked: the first
       section of the earlier function and each section of the later one
       that comes after it (`grid.reprise_findings`), where both carry lines.
@@ -7640,9 +7659,14 @@ def _compared_sections(plan):
     of = lambda fn: [i for i, s in enumerate(secs) if s["function"] == fn]
     returns = []
     for fn in asked["returns"]:
-        at = of(fn)
-        if len(at) >= 2:
-            returns += [(secs[at[0]], secs[k]) for k in at[1:]]
+        at = [secs[k] for k in of(fn)]
+        # A part is compared only with parts of its own catalog label
+        # (`grid.part_groups`, 2026-12-08), as the report compares it.
+        for group in (_GR.part_groups(at, fn,
+                                      part_of=lambda s: s.get("part") or "")
+                      or [at]):
+            if len(group) >= 2:
+                returns += [(group[0], later) for later in group[1:]]
     reprises = []
     for later, earlier in asked["reprises"]:
         src = of(earlier)[0]
@@ -7737,7 +7761,7 @@ def _function_named(plan, fn):
 
 
 _STOP_APPLIES = {
-    "catalog_form": lambda plan: bool(plan.get("request", {}).get("song_form")),
+    "catalog_form": lambda plan: bool(catalog_contract(plan)),
     "always": lambda plan: True,
     "never": lambda plan: False,
     "groups": lambda plan: bool(str(plan.get("groups") or "").strip()),
@@ -7773,57 +7797,6 @@ def _syllable_capacity(plan):
     sub = plan["subdivision"]
     return sum(int(line_syllable_ceiling(float(s["duration"]) * sub))
                for s in plan["line_slots"])
-
-
-def _word_count_band(plan):
-    """-> (lo, hi) words in the whole song at the planner's own
-    `tokens_per_line_band()`, held under
-    the plan's own syllable capacity: a word has at least one syllable, so
-    a draft with more words than `_syllable_capacity(plan)` is flagged
-    SLOTS_EXCEEDED. Where the capacity is below the band's top, the top
-    is the capacity and the bottom keeps the band's own low-to-high
-    share of it."""
-    tlo, thi = tokens_per_line_band()
-    n = plan["total_lines"]
-    lo, hi = int(math.ceil(tlo * n)), int(math.floor(thi * n))
-    cap = _syllable_capacity(plan)
-    if cap is not None and cap < hi:
-        lo, hi = int(math.ceil(tlo * cap / thi)), cap
-    return lo, hi
-
-
-def _covering_profile(n_tokens, n_lines):
-    """-> the floor profile that grades a draft of `n_tokens` words and
-    `n_lines` lines AS A FLAG, or None: `floor.declaration_for`'s choice
-    among the profiles that cover the length (exact), read from
-    `floor.PROFILES`. Outside every covering profile the length limit
-    is a note or does not run, so it stops nothing there."""
-    covering = [p for p in _FL.PROFILES
-                if not p.superseded_by and p.covers(n_tokens)]
-    if not covering:
-        return None
-    exact_unit = [p for p in covering if p.n_lines == n_lines]
-    if exact_unit:
-        return exact_unit[0]
-    sheet = [p for p in covering if not p.n_lines]
-    return (sheet or covering)[0]
-
-
-def _length_limits(plan, key):
-    """-> sorted distinct values of the floor's `key` limit over every word
-    count in `_word_count_band(plan)` where it can flag, read through
-    `floor.FloorDeclaration().resolve`. Empty when none can."""
-    decl = _FL.FloorDeclaration()
-    lo, hi = _word_count_band(plan)
-    vals = set()
-    for n in range(lo, hi + 1):
-        prof = _covering_profile(n, plan["total_lines"])
-        if prof is None:
-            continue
-        v = decl.resolve(key, prof, n)
-        if v is not None:
-            vals.add(v)
-    return sorted(vals)
 
 
 def _span(vals, fmt):
@@ -7886,14 +7859,6 @@ def _limit_length_reach(plan):
     hi = max(p.band()[1] for p in live)
     return (f"fewer than {lo} or more than {hi} words in the whole song "
             f"leave the draft ungraded")
-
-
-def _limit_grammar_words(plan):
-    vals = _length_limits(plan, "function_word_ratio_max")
-    if not vals:
-        return None
-    return (f"more than {_span(vals, _pct)} of the song's words are "
-            f"{GRAMMAR_WORDS}")
 
 
 def _limit_stacked(plan):
@@ -8180,10 +8145,9 @@ def _limit_title_longer_than_hook(plan):
 
 _STOP_LIMITS = {
     "catalog_form": lambda plan: (
-        f"the draft fails a measured requirement of catalog form {plan['request']['song_form']['id']!r}, "
-        f"variant {plan['request']['song_form']['variant']}"),
+        f"the draft fails a measured requirement of catalog form {catalog_contract(plan)['id']!r}, "
+        f"variant {catalog_contract(plan)['variant']}"),
     "length_reach": _limit_length_reach,
-    "grammar_words": _limit_grammar_words,
     "stacked": _limit_stacked,
     "syllables": _limit_syllables,
     "group_rule": _limit_group_rule,
@@ -8203,10 +8167,6 @@ _STOP_LIMITS = {
     "title_longer_than_hook": _limit_title_longer_than_hook,
 }
 
-#: The limit that moves with the finished song's word count. The
-#: same-first-word and word-variety limits were removed with their grader
-#: checks (owner's ruling, 22 Nov 2026).
-LENGTH_LIMIT_CODES = ("FUNCTION_WORD_HEAVY",)
 
 
 def stop_rules_for(plan):
@@ -8237,12 +8197,6 @@ STOP_BLOCK_HEAD = ("What stops this song (flag: the grade stands and the "
                    "judged, and the draft cannot pass until it is):")
 
 
-#: How a word in parentheses counts: the grader's lexicon strips
-#: parenthesized words before it reads syllables (`fit.read_line`,
-#: `strip_parens`) unless `voices` is set, and the floor's tokenizer counts
-#: them as words either way.
-ASIDE_WORDS = ("a word in parentheses uses no syllable " + UNLESS_VOICES
-               + ", and still counts toward the song's words")
 
 
 def _stop_block(plan):
@@ -8251,8 +8205,6 @@ def _stop_block(plan):
     rows = stop_rules_for(plan)
     if not rows:
         return []
-    lo, hi = _word_count_band(plan)
-    tlo, thi = tokens_per_line_band()
     out = [STOP_BLOCK_HEAD]
     # WHAT A WORD IS, PER ROW: each row that counts words is told its own
     # grader's unit, and one sentence names the rows it holds for.
@@ -8264,16 +8216,7 @@ def _stop_block(plan):
     for unit, codes in units.items():
         named = (codes[0] if len(codes) == 1 else
                  ", ".join(codes[:-1]) + " and " + codes[-1])
-        line = f"  In {named}, {unit}."
-        if any(code in LENGTH_LIMIT_CODES for code in codes):
-            line += (f" Limits given as a range depend on the finished "
-                     f"song's word count; they are read at " + (
-                         f"{lo} to {hi} words, {hi} being one word for each "
-                         f"syllable this plan's lines allow; {ASIDE_WORDS}."
-                         if hi == _syllable_capacity(plan) else
-                         f"{tlo:g} to {thi:g} words a line ({lo} to {hi} "
-                         f"words)."))
-        out.append(line)
+        out.append(f"  In {named}, {unit}.")
     for code, kind, text in rows:
         out.append(f"  {code} ({kind}): {text}.")
     return out
@@ -8578,7 +8521,7 @@ def writer_brief(plan):
     m = plan["sections"][0]["meter"]
     out = [f"Write a song: {plan['total_lines']} lines, "
            f"{len(plan['sections'])} sections, in this order:"]
-    catalog = plan.get("request", {}).get("song_form")
+    catalog = catalog_contract(plan)
     if catalog is not None:
         out.append(f"Catalog {catalog['scope']}: {catalog['id']} (variant {catalog['variant']}).")
         if catalog["id"] in ("abac-32-bar", "verse-refrain-with-introductory-verse"):
@@ -8609,13 +8552,18 @@ def writer_brief(plan):
             out.append("  These functions need an attributed reading of the submitted draft. "
                        "The first grade supplies the passage identifiers for catalog_function_readings.")
         groups = catalog["rhymeGroups"]
+        # ~~"Rhyme the line endings within each class"~~, ~~"all line
+        # endings rhyme with each other"~~ (2026-12-08): each group's kind is
+        # its own, drawn or declared, and stated once, in its rule below, so
+        # these say what the groups are and not what kind binds them, as the
+        # sentence for several groups already did.
         if catalog.get("openRhymeLines"):
-            out.append("  Rhyme the line endings within each class: " +
+            out.append("  Match the ending sound within each group of lines: " +
                        "; ".join(", ".join(map(str, group)) for group in groups) + ".")
             out.append("  Unconstrained line endings: " +
                        ", ".join(map(str, catalog["openRhymeLines"])) + ".")
         elif len(groups) == 1:
-            out.append(f"  Lines {groups[0][0]}–{groups[0][-1]}: all line endings rhyme with each other.")
+            out.append(f"  Lines {groups[0][0]}–{groups[0][-1]}: match the ending sound across all of these lines.")
         elif groups:
             out.append("  Match the ending sound within each group of lines and keep it distinct across groups: "
                        + "; ".join(", ".join(map(str, group)) for group in groups) + ".")

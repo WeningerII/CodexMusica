@@ -68,8 +68,12 @@ UNDECIDABLE makes the tree look worse and this module look more necessary:
   A TERNARY             ADDED 2026-09-05 (`MISSING.md` M-239). The
                         length-curve adoption made `CLICHE_PAIR`'s severity
                         depend on which rows carry a rate at this length, so
-                        `floor.py` now writes `csev = sev("flag") if
-                        (cliche_rows or stanza_exact) else "note"` -- an
+                        `floor.py` wrote `csev = sev("flag") if
+                        cliche_rows else "note"` (until 2026-12-07, when a
+                        person's own list became a flag at every length and
+                        the line became `csev = "flag"`; no severity in the
+                        tree is a ternary since, and the suite plants the
+                        shape) -- an
                         `IfExp`, which this resolver did not read, so the
                         census filed a DECIDED code as undecidable and the
                         gated count fell 24 -> 23. That is the census failing
@@ -858,7 +862,10 @@ def by_disposition(c=None):
 # ANAPHORA_OVERLOAD, MATTR_WINDOW_UNCALIBRATED) and two disclosed ones with
 # their rulings (LEXICAL_REPETITION_DECLARED, ANAPHORA_DECLARED); no other
 # code or disposition moves: ~~80/19/61~~ -> 75/16/59.
-PINNED = {'codes': 75, 'gated': 16, 'disclosed_only': 59, 'undecidable': 0,
+# REPINNED 2026-12-07 (owner's ruling): the function-word check is removed.
+# One gated code leaves (FUNCTION_WORD_HEAVY); no other code or disposition
+# moves: ~~75/16/59~~ -> 74/15/59.
+PINNED = {'codes': 74, 'gated': 15, 'disclosed_only': 59, 'undecidable': 0,
           'computed': 0, 'consumer_assigned': 0}
 
 

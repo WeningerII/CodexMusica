@@ -50,7 +50,7 @@ function verdict(result) {
 }
 // Two flags read only the share of a draft's own small or repeated words, so
 // a drawn draft that carries them alone may be passed over (F05, F07).
-const WORD_SHARE = new Set(['FUNCTION_WORD_HEAVY', 'LEXICAL_MONOTONY']);
+const WORD_SHARE = new Set(['LEXICAL_MONOTONY']);
 // Every line and word in this file is drawn by seed from the real song
 // collection (the owner's rule, 1 Dec 2026: no typed writing in tests).
 //

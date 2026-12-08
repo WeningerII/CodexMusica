@@ -1657,6 +1657,50 @@ def _returns_with_same_words_is_not_charged_to_a_cut_verse(verse, hold):
           f"{[r.kind for _, _, r in rets2]}")
 
 
+def test_a_part_is_compared_with_parts_of_its_own_label():
+    """A LABELLED PART RETURNS ONLY AS ITSELF (2026-12-08, owner's ruling
+    "Label parts differently"). A catalog shape built of an eight-line part
+    and a four-line part, both sung as verses, labels each (`Section.part`);
+    the section-return check asks "the same length, the same place, each
+    time" of each label's own copies. Unlabelled sections, and two copies of
+    one label, are read exactly as before: those are the two controls."""
+    from quality.grid import Song, Section, return_findings
+
+    def codes(*secs):
+        found, refused, _rets = return_findings(
+            Song(sections=list(secs)).layout(), "verse")
+        return {f.code for f in found}, {r.code for r in refused}, found
+
+    labelled, refused, _ = codes(Section("v1", 8, function="verse", part="octave"),
+                                 Section("v2", 4, function="verse", part="quatrain"))
+    check("an octave and a quatrain, both verses, are not one verse that "
+          "came back at another length: no length or place note, and the "
+          "question is refused as having no second copy of either",
+          not labelled & {"RETURN_LENGTH_DRIFT", "RETURN_SLOT_DRIFT"}
+          and "SINGLE_INSTANCE" in refused, f"{sorted(labelled)} {sorted(refused)}")
+    bare, _, _ = codes(Section("v1", 8, function="verse"),
+                       Section("v2", 4, function="verse"))
+    check("CONTROL: the same two sections with no label are one verse at "
+          "two lengths, as before",
+          "RETURN_LENGTH_DRIFT" in bare, sorted(bare))
+    same, _, found = codes(Section("v1", 8, function="verse", part="stanza"),
+                           Section("v2", 4, function="verse", part="stanza"))
+    check("CONTROL: two copies of ONE label at two sizes still draw the "
+          "length note, and it names the label",
+          "RETURN_LENGTH_DRIFT" in same
+          and any(f.code == "RETURN_LENGTH_DRIFT" and "(stanza)" in f.message
+                  for f in found), sorted(same))
+    paired, _, found = codes(Section("v1", 8, function="verse", part="octave"),
+                             Section("v2", 4, function="verse", part="quatrain"),
+                             Section("v3", 6, function="verse", part="octave"),
+                             Section("v4", 4, function="verse", part="quatrain"))
+    check("each label is asked of its own copies: an octave that comes back "
+          "at six bars is noted, and the quatrains, which agree, are not",
+          [f.message for f in found if f.code == "RETURN_LENGTH_DRIFT"]
+          == ["the verse (octave) is not the same length every time"],
+          [f.message for f in found])
+
+
 def test_a_dash_typed_as_hyphens_does_not_change_a_return():
     """Bug hunt F22 (2026-11-20): a declared verbatim return failed
     (RETURN_NOT_VERBATIM, "change either one") when one copy ended with an
@@ -4687,6 +4731,7 @@ if __name__ == "__main__":
                test_a_row_gets_the_return_notes_its_value_names,
                test_a_draft_that_follows_the_plan_gets_no_same_words_note,
                test_a_return_that_loses_or_gains_a_line_is_not_verbatim,
+               test_a_part_is_compared_with_parts_of_its_own_label,
                test_a_dash_typed_as_hyphens_does_not_change_a_return,
                test_a_dash_between_two_words_with_no_space_is_a_dash_too,
                test_every_variation_kind_is_reportable,

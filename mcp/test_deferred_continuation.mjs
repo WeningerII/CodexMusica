@@ -28,12 +28,7 @@ const verdict = (result) => {
   }
   assert.fail(JSON.stringify(result));
 };
-const PASSABLE = new Set([
-  'MODAL_RHYME',
-  'HOMEOTELEUTON',
-  'FUNCTION_WORD_HEAVY',
-  'LEXICAL_MONOTONY',
-]);
+const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
 const WORD = /[A-Za-z]+(?:'[A-Za-z]+)*/g;
 const endWord = (line) => line.match(WORD).at(-1).toLowerCase();
 const DECL = {

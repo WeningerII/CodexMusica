@@ -1186,7 +1186,11 @@ test('catalog run identity uses the chosen form and every selector alongside the
   }
   assert.equal(runKeyOf({ seed: 10 }), 'seed:10');
   assert.equal(runKeyOf({ groups: '1,2' }), 'mandate:[null,"1,2",null,null,null]');
-  assert.equal(declarationsOf({ seed: 10 }).form, 'open');
+  // REPINNED 2026-12-08: a seeded run that names no shape records none
+  // (run_store.js declarationsOf), so its continuations plan the shape its
+  // seed draws; ~~`.form, 'open'`~~ re-planned them as the built-in `open`.
+  assert.equal(Object.hasOwn(declarationsOf({ seed: 10 }), 'form'), false);
+  assert.equal(declarationsOf({ seed: 10, form: 'open' }).form, 'open');
 });
 
 test('the website binds the selected catalog to a creation sweep and edit review', async () => {

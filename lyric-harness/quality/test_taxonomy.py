@@ -94,10 +94,12 @@ def test_song_length_scheme_round_trips():
           count == 5295 and not bad, f"{count} partitions; failures={bad[:3]}")
 
     # Derive the tested song lengths from the live planner, so a wider
-    # calibration envelope cannot silently outgrow this check. These are
-    # four families per length, NOT an exhaustive Bell(n) census.
+    # envelope cannot silently outgrow this check. These are four families
+    # per length, NOT an exhaustive Bell(n) census. (`gradeable_line_counts`
+    # until 2026-12-07; it read a words-per-line band off one writer's poems
+    # and is gone.)
     from quality import plan as PLN
-    lengths = sorted(PLN.gradeable_line_counts())
+    lengths = sorted(PLN.song_line_counts())
     rng = random.Random(20260915)
     bad, count = [], 0
     for n in lengths:
@@ -115,7 +117,7 @@ def test_song_length_scheme_round_trips():
             count += 1
             if S.parse(S.label(part)) != part:
                 bad.append((n, part))
-    check("four partition families at every gradeable song length round-trip",
+    check("four partition families at every planned song length round-trip",
           bool(lengths) and max(lengths) >= 30 and not bad,
           f"{len(lengths)} lengths, {count} cases, max={max(lengths)}; "
           f"failures={bad[:1]}")

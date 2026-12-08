@@ -57,7 +57,6 @@ import {
 export { draftFromText } from './lyric_text.js';
 import {
   assessmentCoverageValid,
-  DEFAULT_FORM,
   DRAWABLE,
   drawList,
   FORM_ROWS,
@@ -72,6 +71,7 @@ import {
   PLAN_FIELDS,
   CATALOG_FIELDS,
   catalogSelection,
+  planRequest,
   READING_FIELDS,
   gradeNext,
   planNext,
@@ -1954,7 +1954,10 @@ export async function seededPlanArgs(a) {
 
 function planArgs(a) {
   const args = [`--seed=${a.seed}`];
-  if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+  // No form named: the planner draws a catalog shape by the seed (owner's
+  // ruling, 2026-12-07). ~~`--form=${a.form || DEFAULT_FORM}`~~ sent the
+  // built-in `open` for every such call.
+  if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
   if (a.lines != null) args.push(`--lines=${a.lines}`);
   // THE WRITER'S DECLARATION (MISSING.md M-55). Neither FIELD is sampled
   // here: this flag is a CARRY of what the caller declared.
@@ -2219,7 +2222,7 @@ const relationField = z
   .optional()
   .describe(
     "Declare ONE relation every mandated group must stand in, written NAMESPACE:NAME. Namespace it (type: / class: / schema:); overlapping bare names refuse. class: is a coarse relation (a pair stands in every class its sound supports), type: is the named-cell engine, and schema: is a registry schema, which requires the complete declared figure and its placement. An intra-line figure cannot stand in for a pair of lines; missing topology or placement refuses instead of accepting partial edges. When planning a catalog form with prescribed line endings, requesting an eligible nonterminal schema adds a separate group on those lines and preserves the ending rhyme. A plan gives every group one type, declared or drawn with equal odds, and lyric_grade judges each group by its own type alone. A pasted song's group with no declaration (no relation and no group_types entry) is judged against EVERY relation — each coarse relation at its own cut and every registry schema — and is satisfied when, for each pair, the two words the group binds stand in at least one (another word in the line relating does not count); each pair's relations are all reported, and unresolved obligations are disclosed; an unsupported shape never counts as success. Declaring one narrows the requirement to that relation. An unknown name refuses and the refusal lists the declarable names by namespace; for one pair, lyric_types reports its type names, coarse relations and registry schemas. " +
-      sweepNeeds('relation')
+      'A song plan takes no relation: lyric_sweep, lyric_plan and lyric_grade do not accept one, and a seeded lyric_revise refuses one. It declares how lyrics someone pasted are judged.'
   );
 
 // THE LYRICS PAGE'S PER-LINK TYPE MENU (2026-10-28): a type travels as its
@@ -2602,7 +2605,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2623,7 +2625,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2821,7 +2822,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     form: formField,
     lines: linesField,
     functions: functionsField,
-    relation: relationField,
     melody: melodyField,
     draw: drawField('Repeats are read once.'),
   },
@@ -3245,7 +3245,7 @@ export function registerLyricTools(server, tool) {
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
           verdict.plan_sha256 = planSha256Of(plan);
-          verdict.plan_request = plan.request;
+          verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
           // holds for it (stage 3). `draw` never reaches the planner.
           verdict.statements = planStatements({ ...a, draw: drawList(a.draw) }, plan);
@@ -3261,7 +3261,7 @@ export function registerLyricTools(server, tool) {
           // admit (withSweepNext in lyric_workflow.js).
           verdict.next_call = {
             tool: 'lyric_grade',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = planNext(verdict.next_call, verdict.plan_lines ?? plan.line_slots?.length);
           const { report: _report, ...stamped } = verdict;
@@ -3373,7 +3373,7 @@ export function registerLyricTools(server, tool) {
         const render = extractRender(p2.stdout);
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
-        verdict.plan_request = plan.request;
+        verdict.plan_request = planRequest(plan);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -3385,7 +3385,7 @@ export function registerLyricTools(server, tool) {
         if ([0, 3].includes(verdict.exit_code) && gradeVerdictQualifies(verdict)) {
           verdict.next_call = {
             tool: 'lyric_revise',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = gradeNext(verdict.exit_code);
           briefGradeNext(verdict, a.draft);
@@ -4639,7 +4639,7 @@ export function registerLyricTools(server, tool) {
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
       if (!automatic) {
-        if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+        if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
         args.push(...(await creationFormArgs(a)));
       }
       if (a.lines != null) args.push(`--lines=${a.lines}`);

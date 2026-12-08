@@ -97,7 +97,7 @@ const relation = ELIGIBLE[16 % ELIGIBLE.length];
 // A form from the planner's form table, picked by seed.
 const everyForm = FORM_ROWS[17 % FORM_ROWS.length].form;
 // Three sweep shapes: nothing declared, want only, and every coordinate
-// declared. Each sweep states form, length, sections, rhyme and time (stage
+// declared. Each sweep states form, length, sections and time (~~rhyme~~ since 2026-12-07; stage
 // 3): what a shape leaves out is drawn (statement_fixture.mjs). Each is a job
 // saved before #902, its sweep recorded with a legacy `form` (legacyStated):
 // a new-song sweep refuses `form` now (CREATION_FORM), a saved job keeps
@@ -114,7 +114,6 @@ const SHAPES = {
       form: everyForm,
       lines: 2,
       functions: 'verse,chorus',
-      relation,
       melody,
       want: ['lines<=30', 'before=verse,chorus'],
     },
@@ -122,7 +121,6 @@ const SHAPES = {
       form: everyForm,
       lines: 2,
       functions: 'verse,chorus',
-      relation,
       melody,
       wants: ['before=verse,chorus', 'lines<=30'],
     },
@@ -130,7 +128,6 @@ const SHAPES = {
       form: everyForm,
       lines: 2,
       functions: ['verse', 'chorus'],
-      relation,
       melody: { notes: [60, 62] },
       wants: ['before=verse,chorus', 'lines<=30'],
     },
@@ -139,7 +136,7 @@ const SHAPES = {
 
 // The sweep's NEXT before any sweep, and the form a stated shape names.
 const SWEEP_LINE =
-  "NEXT: lyric_sweep stating form, lines, functions, relation and melody, each as a value or in `draw` (form as a catalog_form name, or neither form field for the sweep to choose); the plan repeats the sweep's form, lines, functions, relation, melody and `want`.";
+  "NEXT: lyric_sweep stating form, lines, functions and melody, each as a value or in `draw` (form as a catalog_form name, or neither form field for the sweep to choose); the plan repeats the sweep's form, lines, functions, melody and `want`.";
 const FORM = JSON.stringify(SHAPES.none.sweep.form);
 
 function planReceipt(shape, seed) {
@@ -1185,7 +1182,7 @@ test('the derivation reads the receipts: plan coordinates, later pages, re-plans
   assert.equal(
     formatNextCall(nextCreationCall(clone(at.swept), null, 'lyric_plan')),
     'NEXT: lyric_plan with seed 16, ' +
-      `form ${JSON.stringify(everyForm)}, lines 2, functions "verse,chorus", relation ${JSON.stringify(relation)}, wants ["before=verse,chorus","lines<=30"], ` +
+      `form ${JSON.stringify(everyForm)}, lines 2, functions "verse,chorus", wants ["before=verse,chorus","lines<=30"], ` +
       "melody: the sweep's melody unchanged."
   );
   // A plan with no word-check under it: the screen, then the grade it is for.
@@ -1207,7 +1204,8 @@ test('the derivation reads the receipts: plan coordinates, later pages, re-plans
     formatNextCall(nextCreationCall(clone(at.screened), null, 'lyric_grade')),
     'NEXT: lyric_grade with seed 16 and the complete 2-line draft.'
   );
-  assert.deepEqual(SWEEP_COORDINATES, ['form', 'lines', 'functions', 'relation', 'melody']);
+  // ~~relation~~ is no coordinate since 2026-12-07 (owner's ruling, "Remove the setting").
+  assert.deepEqual(SWEEP_COORDINATES, ['form', 'lines', 'functions', 'melody']);
   // A later sweep page: the plan the caller is reaching for is that page's.
   assert.match(
     formatNextCall(nextCreationCall(clone(at.later_page), null, 'lyric_plan')),
@@ -1626,7 +1624,7 @@ test('/chat: a sweep result shows the derived NEXT to the model', async () => {
   assert.equal(
     seen.report,
     'ACCEPTED\n      16, 17\n    NEXT: lyric_plan ' +
-      `with seed 16, catalog_form ${JSON.stringify(chosen.catalog_form)}, catalog_variant 0, catalog_counts [], lines 2, functions "verse,chorus", relation ${JSON.stringify(relation)}, wants ["before=verse,chorus","lines<=30"], ` +
+      `with seed 16, catalog_form ${JSON.stringify(chosen.catalog_form)}, catalog_variant 0, catalog_counts [], lines 2, functions "verse,chorus", wants ["before=verse,chorus","lines<=30"], ` +
       "melody: the sweep's melody unchanged.\n"
   );
 });
@@ -2118,16 +2116,14 @@ test(
     // day, and seed 31's `open` plan draws its chorus twice, so it plans the
     // same returns the first plan did and has no drop to report. Seed 32's
     // `open` plan draws no section twice.
-    // The plan's relation is the sweep's own (stage 3: relation is a sweep
-    // coordinate); what else the sweep leaves out it draws.
-    const sweep1 = await sweptBefore(
-      legacyStated({ seed_from: 32, count: 1, ...asked, relation: 'class:RHYME' })
-    );
+    // What the sweep leaves out it draws. ~~The plan's relation is the
+    // sweep's own~~: a plan states no relation since 2026-12-07 (owner's
+    // ruling, "Remove the setting").
+    const sweep1 = await sweptBefore(legacyStated({ seed_from: 32, count: 1, ...asked }));
     const seed1 = sweep1.accepted_shown[0];
     const plan1 = await run('lyric_plan', {
       seed: seed1,
       ...asked,
-      relation: 'class:RHYME',
       title: TITLE,
     });
     assert.equal(plan1.exit_code, 0, JSON.stringify(plan1).slice(0, 2000));
@@ -2145,7 +2141,6 @@ test(
     assert.equal(lineage.plans_recorded, 2);
     assert.deepEqual(lineage.declared_changes, [
       { field: 'form', first: 'verse-chorus', now: 'open' },
-      { field: 'relation', first: 'class:RHYME', now: null },
       { field: 'title', first: TITLE, now: null },
     ]);
     // The first plan planned a hook and returning lines; this `open` plan

@@ -4,7 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { connectConnector } from './client.js';
 import { buildServer } from './tools.js';
 import { BRIEFS } from './lyric_tools.js';
-import { legacySnapshot, legacySweep, stated } from './statement_fixture.mjs';
+import { firstPlannedSeed, legacySnapshot, legacySweep, stated } from './statement_fixture.mjs';
 import { drawBatch } from './corpus_lines.mjs';
 
 // The screened words, the draft's one line and its unreadable word are drawn
@@ -126,14 +126,32 @@ test('an end word refused by two or three overlapping checks keeps one id', asyn
   // RE-MEASURED 2026-11-13: the planner draws from the whole section table now (owner's ruling:
   // refrain and burden are ordinary sections), so every seed plans a different song; seeds 22
   // and 82 are the ones that plan these two shapes today. Superseded: seeds 7 and 9.
+  // ~~Seeds 22 and 82~~ — 2026-12-07: a plan takes no one rhyme kind for the whole song
+  // (owner's ruling, "Remove the setting"), so the draws re-deal again. Each seed is read off
+  // the planner, not named: the first from 0 whose 24-line plan holds the row's premise.
   // Each row also names its PREMISE (Don 6348656619): the line's function and the sections
   // whose overlapping checks reach it, so a later plan change that moves them fails here
   // instead of passing without exercising the bug. The findings count cannot serve: the
   // refusals are already merged into one finding per line; only the coverage rows doubled.
-  for (const [seed, line, fn, needs] of [
-    [22, 24, 'outro', ['intro', 'chorus', 'outro']],
-    [82, 8, 'chorus', ['chorus', 'chorus', 'reprise', 'outro']],
+  const holds = (line, fn, needs) => (plan) => {
+    const fns = plan.sections.map((x) => x.function);
+    return (
+      plan.line_slots.find((l) => l.line === line)?.function === fn &&
+      new Set(needs)
+        .values()
+        .every((f) => fns.filter((x) => x === f).length >= needs.filter((x) => x === f).length)
+    );
+  };
+  const rows = [];
+  for (const [line, fn, needs] of [
+    [24, 'outro', ['intro', 'chorus', 'outro']],
+    [8, 'chorus', ['chorus', 'chorus', 'reprise', 'outro']],
   ]) {
+    const premise = `L${line} ${fn} with ${needs.join(', ')}`;
+    const args = { lines: 24, form: VC };
+    rows.push([await firstPlannedSeed(args, holds(line, fn, needs), premise), line, fn, needs]);
+  }
+  for (const [seed, line, fn, needs] of rows) {
     BRIEFS.resetForTests();
     const job = await legacySweep(stated({ seed_from: seed, count: 1, lines: 24, form: VC }));
     const c = await connect(await legacySnapshot(job.task));
