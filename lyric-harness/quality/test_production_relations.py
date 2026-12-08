@@ -814,7 +814,8 @@ class ProductionRelations(unittest.TestCase):
         # declared figure itself would leave no such draft.
         # Then, with the REGISTRY figure back, the default rule flags exactly
         # what it flagged before the swap, and a grade whose mandate names
-        # chain rhyme for the rescued pair neither refuses nor charges it.
+        # chain rhyme for the rescued pair neither refuses nor charges it,
+        # and credits it to chain rhyme.
         import lyric_harness as lh
         from quality.revise import Reviser
         from quality.schemes import mandate
@@ -855,6 +856,13 @@ class ProductionRelations(unittest.TestCase):
         self.assertFalse(got['refusals'], (a, b))
         self.assertFalse(any(tuple(v['lines']) == (a, b)
                              for v in got['violations']), (a, b))
+        # Neither refused nor charged is not yet a pass: the pair must be
+        # judged, and credited to the declared chain rhyme.
+        held = [v for v in got['verdicts'] if tuple(v['lines']) == (a, b)]
+        self.assertTrue(held, (a, b))
+        for v in held:
+            self.assertIn('schema:chain rhyme (rap)', v['satisfied_by'],
+                          (a, b, v['satisfied_by']))
 
     def test_scalar_pronunciation_consensus(self):
         import lyric_harness as lh
