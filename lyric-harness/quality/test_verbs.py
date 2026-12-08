@@ -6331,7 +6331,23 @@ def test_types_can_declare_its_position_and_names_the_missing_axis():
     print("\n57. `types --position=` names a masculine rhyme, and the bare "
           "verb names the MISSING AXIS rather than the space (M-34)")
     from quality import rhyme_types as RT
-    rc0, bare, _ = run("types", "night", "--", "light")
+    from quality import corpus_lines as CL
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~night -- light~~,
+    # ~~mother -- brother~~, ~~cat -- dog~~ and ~~cat -- hat~~ (typed) are now
+    # rhyme pairs of one and of two syllables, the two-syllable pair stressed
+    # on its first syllable, and a pair of one-syllable words sharing no phone.
+    (_m1, _m2), (_c1, _c2) = CL.draw_word_pairs(
+        2, "test_verbs/§57 masculine", "rhyme",
+        where=lambda w: CL.syllables(w) == 1)
+    (_f1, _f2), = CL.draw_word_pairs(
+        1, "test_verbs/§57 feminine", "rhyme",
+        where=lambda w: (CL.syllables(w) == 2
+                         and len(CL.end_key(w, "assonance") or ()) == 2))
+    _ph = lambda w: {re.sub(r"\d", "", p) for p in CL.cmudict()[w]}  # noqa: E731
+    _u1, _u2 = next(p for p in CL.draw_word_pairs(
+        40, "test_verbs/§57 unnamed", "none",
+        where=lambda w: CL.syllables(w) == 1) if not _ph(p[0]) & _ph(p[1]))
+    rc0, bare, _ = run("types", _m1, "--", _m2)
     check("bare `types night -- light` is UNNAMED (the premise still holds)",
           rc0 == 0 and "NAMES: UNNAMED" in bare,
           [l for l in bare.splitlines() if "NAMES" in l][:1])
@@ -6343,24 +6359,24 @@ def test_types_can_declare_its_position_and_names_the_missing_axis():
           and "larger than the vocabulary" not in bare
           and f"{need} of {len(RT.NAMED)}" in bare,
           [l for l in bare.splitlines() if "NAMES" in l][:1])
-    rc1, end, _ = run("types", "night", "--", "light", "--position=end")
+    rc1, end, _ = run("types", _m1, "--", _m2, "--position=end")
     check("`--position=end` NAMES it — masculine rhyme, from the same table "
           "the mandate path reaches",
           rc1 == 0 and "masculine rhyme" in end and "position: end" in end,
           [l for l in end.splitlines() if "NAMES" in l or "position" in l][:2])
-    rc2, fem, _ = run("types", "mother", "--", "brother", "--position=end")
+    rc2, fem, _ = run("types", _f1, "--", _f2, "--position=end")
     check("...and a feminine pair names feminine rhyme under the same flag "
           "(the coordinate is read, not a label)",
           rc2 == 0 and "feminine rhyme" in fem,
           [l for l in fem.splitlines() if "NAMES" in l][:1])
-    rc3, still, _ = run("types", "cat", "--", "dog", "--position=end")
+    rc3, still, _ = run("types", _u1, "--", _u2, "--position=end")
     check("a pair that IS unnamed at a COMPLETE coordinate gets the old "
           "sentence — the space is larger than the vocabulary — because now "
           "that sentence is true of it",
           rc3 == 0 and "NAMES: UNNAMED at this coordinate" in still
           and "INCOMPLETE" not in still,
           [l for l in still.splitlines() if "NAMES" in l][:1])
-    rc5, mono, _ = run("types", "cat", "--", "hat", "--position=end")
+    rc5, mono, _ = run("types", _c1, "--", _c2, "--position=end")
     names = next((l for l in mono.splitlines() if "NAMES:" in l), "")
     check("two single words name no type whose span crosses a word "
           "boundary — mosaic, compound, broken, split and phrasal rhyme need "
