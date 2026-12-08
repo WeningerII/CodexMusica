@@ -1425,6 +1425,45 @@ def test_a_cycle_stops_as_no_progress():
     check("...after four rounds: two visits to each of the two drafts",
           len(res.rounds) == 4, f"{len(res.rounds)} rounds")
 
+    # 3PO's review of #1067: the same conversation with ONE PAUSE EACH
+    # ROUND. An interview writer suspends at every question and the next
+    # call resumes from the saved position, so a cycle record kept in one
+    # call only never saw a third visit. It must stop where the continuous
+    # run stops: the same rounds, the same questions, no_progress.
+    answers, asked_s, cursor, res_s = {}, [], None, None
+    for _call in range(200):
+        live = {}
+
+        def paused(brief, lines, attempt, reasons=None, whole=()):
+            if brief.line_no != 2:
+                return None
+            k = (brief.round_no, tuple(lines))
+            if k in answers:
+                return answers[k]
+            asked_s.append(brief.line_no)
+            if len(asked_s) > 60:
+                raise _Runaway()
+            answers[k] = b if lines[1] == a else a
+            raise _Suspend(k, None)
+        paused.position = lambda d: live.update(ref=d)
+        try:
+            res_s = LP.revise_loop(Accepting(rdecl=rd), [tail, a], m,
+                                   propose=paused, resume=cursor)
+            break
+        except _Suspend:
+            cursor = copy.deepcopy(live["ref"])
+        except _Runaway:
+            break
+    check("paused and resumed every round, the run still stops as no "
+          "progress, after the same rounds and questions as the continuous "
+          "run", res_s is not None and res_s.stop_reason == "no_progress"
+          and len(res_s.rounds) == len(res.rounds)
+          and len(asked_s) == len(asked),
+          f"{getattr(res_s, 'stop_reason', None)}, "
+          f"{len(getattr(res_s, 'rounds', ()) or ())} rounds, asked "
+          f"{len(asked_s)} (continuous: {len(res.rounds)} rounds, asked "
+          f"{len(asked)})")
+
 
 if __name__ == "__main__":
     # Dealt and timed through `quality/shard.py`, the one idiom (M-244):

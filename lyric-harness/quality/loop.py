@@ -2838,9 +2838,14 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
     # three-line draft). A round that OPENS on a draft two earlier rounds
     # opened on stops the run as `no_progress`: the third visit, so a writer
     # whose answer can change with the reasons it was shown gets one return
-    # to a draft before the loop calls it a cycle. The record lives in this
-    # call only: a resumed run starts a fresh one, and is still bounded by
-    # the next three visits.
+    # to a draft before the loop calls it a cycle. ~~The record lives in
+    # this call only~~ (3PO's review of #1067: an interview writer suspends
+    # every round, so a per-call record never reached a third visit): it is
+    # carried in the saved position (`opened`) and restored on resume. A
+    # position saved as a round OPENS holds the count before that round's
+    # visit, because the resumed call opens the round again and counts it;
+    # a position saved inside the PASS holds the count with it, because the
+    # resumed call does not reopen the round.
     _opened = collections.Counter()
     # THE SAVED POSITION (see `CursorMismatch` above). Only a proposer that
     # registers `position` gets it — the deferred writer; nothing changes for
@@ -2862,6 +2867,8 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
         lines = list(_resume["draft"])
         rounds = [_round_from(r) for r in _resume.get("rounds", ())]
         _barren = int(_resume.get("barren", 0))
+        _opened = collections.Counter(
+            {tuple(d): int(n) for d, n in _resume.get("opened", ())})
         _start = int(_resume["round"])
         # THE ENTRY CHECKPOINT (§2.8 B, B8): before any expensive work, so
         # every call that starts leaves a state behind.
@@ -2881,6 +2888,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
             _cursor_draft = list(lines)
             lines = list(_here.get("round_draft") or _cursor_draft)
         _round_draft = list(lines)
+        _opened_before = [[list(d), n] for d, n in _opened.items()]
         if _here is None:
             _opened[tuple(lines)] += 1
             if _opened[tuple(lines)] > 2:
@@ -2897,7 +2905,8 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
             _live.clear()
             _live.update(phase="round_open", round=round_no, draft=list(lines),
                          rounds=[_round_to(r) for r in rounds],
-                         barren=_barren, menus=reviser.menus_on(lines))
+                         barren=_barren, opened=_opened_before,
+                         menus=reviser.menus_on(lines))
             if _unit_started is not None:
                 _unit_started()
         if _checkpoint is not None and _here is None:
@@ -3073,6 +3082,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
                     resolved=list(resolved_elsewhere),
                     attempts=[_attempt_to(a) for a in attempts],
                     rounds=[_round_to(r) for r in rounds], barren=_barren,
+                    opened=[[list(d), n] for d, n in _opened.items()],
                     touched_by={str(k): list(v) for k, v in _touched_by.items()},
                     last_accept=list(_last_accept),
                     unit_verdicts=_carried, menus=reviser.menus_on(lines))
