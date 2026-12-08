@@ -657,22 +657,8 @@ def resolve(lex, line_text, member, promote=False):
     if rule.locus == "line":
         lo, hi = runs[order[0]][0], runs[order[-1]][1]
     elif rule.locus == "line_final_token":
-        # THE LINE'S OWN LAST WORD, or no anchor (fix pass, 2026-12-07): a
-        # word the dictionary cannot read gives no syllables and no run, and
-        # taking the last run instead moved the placement to another word
-        # without saying so. An unread edge word is NO ANCHOR, the answer
-        # an unreadable declared token already gets below.
-        if order[-1] != len(line_tokens(
-                line_text, strip_parens=lex.strip_parens,
-                scheme=_scheme_of(lex))) - 1:
-            return [], "", []
         lo, hi = runs[order[-1]]
     elif rule.locus == "line_initial_token":
-        # The line's own first word, or no anchor (R2's r08: a line whose
-        # first word the dictionary cannot read had its head taken from a
-        # later word).
-        if order[0] != 0:
-            return [], "", []
         lo, hi = runs[order[0]]
     else:                                       # any_token, index declared
         want = _declared_token(rule)
@@ -727,4 +713,3 @@ def _label_for(anchor):
 # modules on some paths and this keeps the cycle one-directional.
 from lyric_harness import line_anchors as _LA          # noqa: E402
 from lyric_harness import word_syllable_map as _WSM    # noqa: E402
-from lyric_harness import line_tokens, _scheme_of     # noqa: E402
