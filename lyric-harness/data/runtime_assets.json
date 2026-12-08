@@ -296,12 +296,12 @@
         {
           "path": "data/word_places_en.tsv",
           "bytes": 730,
-          "sha256": "be5c9e365ac09fe876afd096e9cdb0b877d5fd8c6c220ea046224cc7e629fb9f"
+          "sha256": "f8a471db3bf99be0c6af33fe761756965e8d70fd7cfb845fe832e6e05a3d0e69"
         },
         {
           "path": "data/sources.tsv",
-          "bytes": 1667612,
-          "sha256": "b2ae01e769380afc6e1c054d2cbab3718ea681b23c031a9cf2b22f18de347114"
+          "bytes": 1667929,
+          "sha256": "3c892d358fac13d1db69566c02259cef6eb0b3cf17a4ec8e3795ddf1132c01df"
         },
         {
           "path": "data/LICENSE.perceptron-tagger",

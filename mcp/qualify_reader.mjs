@@ -110,7 +110,14 @@ const catalog = await resolver.probe();
 // (library/catalog.py's sha), and the lyrics-image build of 46257ff6d7 gave
 // the same id. No corpus file and no catalog builder changes, so the cases
 // below stay.
-const pinnedSnapshot = '7f2fdee6828999e69bc7593d6e08375170c3dc05493f6dc558582fda4d8bf2bc';
+// REPINNED 2026-12-07: ~~7f2fdee6~~ -> 16d70d64, with the sounded -èd (fix
+// pass, r11). A marked -ed now reads as a syllable of its own, so some sung
+// lines gain a word: data/word_places_en.tsv is recounted, its
+// data/sources.tsv row records the new md5, and rights_registry_sha256 is
+// again the only input that changed. The id is the 7f2fdee6 manifest with
+// that digest replaced and hashed again (library/catalog.py's sha). No corpus
+// file and no catalog builder changes, so the cases below stay.
+const pinnedSnapshot = '16d70d64a3691df02c197ff69095e1767b7adde8a465993edd423bae38a48378';
 const retainedSnapshot = '5226b4fbe427848759a626560b18b361990ef8c80debece031d770e363febc9e';
 const retainedImage =
   'ghcr.io/weningerii/codexmusica/lyrics@sha256:3a9ad3711a338653cb1dc97e81badae2ab9a330eb624ae154e0c8b33e805e7f7';
