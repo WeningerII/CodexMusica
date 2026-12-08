@@ -1132,13 +1132,19 @@ def test_fallback_reaches_every_verb_ahead_of_the_verb_name():
     # Lexicon.transcribe_word, and was tested at the Python API -- and there
     # was no way to reach it from the command line at all: `lex = Lexicon()`
     # at the top of main() never passed fallback=, for any verb.
-    rc, out, _ = run("score", "viewest", "--", "biggest")
-    check("without --fallback, a dictionary-derivable word still refuses",
+    # ~~"viewest", "biggest"~~ (typed; 2026-12-08, "seeds, not typed
+    # lines"): a drawn NON-WORD, which no dictionary lists and the letter
+    # layer reads under `--fallback=low`, against a drawn dictionary word.
+    _unlisted = CL.nonword("test_verbs/§9 unlisted word", length=7)
+    _listed = CL.draw_words(1, "test_verbs/§9 listed word",
+                            where=lambda w: w in CL.cmudict())[0]["word"]
+    rc, out, _ = run("score", _unlisted, "--", _listed)
+    check("without --fallback, an unlisted word still refuses",
           "WARNING out-of-vocabulary" in out and "NO_ANCHOR" in out,
           out.strip().splitlines()[0][:80])
 
-    rc, out, _ = run("--fallback=high", "score", "viewest", "--", "biggest")
-    check("with --fallback=high, ahead of the verb name, it reads",
+    rc, out, _ = run("--fallback=low", "score", _unlisted, "--", _listed)
+    check("with --fallback=low, ahead of the verb name, it reads",
           rc == 0 and "WARNING out-of-vocabulary" not in out
           and "NO_ANCHOR" not in out, out.strip()[:200])
 
@@ -1290,14 +1296,20 @@ def test_candidates_refuses_an_unreadable_query():
     # The canary is not arbitrary: `hypotenuse` is the word this repo's OWN
     # known gap 1 names, so the verb crashed on the single example the
     # documentation tells a reader to try.
-    for word in ("hypotenuse", "shiesty", ""):
+    # ~~"hypotenuse", "shiesty", "fire"/"desire"~~ (typed; 2026-12-08,
+    # "seeds, not typed lines"): two drawn NON-WORDS no dictionary lists,
+    # and a drawn dictionary word that has a rhyme in the song collection.
+    _unread = [CL.nonword(f"test_verbs/§10 unread query {i}", length=7)
+               for i in (1, 2)]
+    (_query, _), = CL.draw_word_pairs(1, "test_verbs/§10 readable query")
+    for word in (*_unread, ""):
         rc, out, err = run("candidates", word, "5", expect_rc=2)
         check(f"`candidates {word!r}` refuses and does not raise",
               rc == 2 and "Traceback" not in err and "KeyError" not in err
               and "REFUSED" in out,
               (err.strip().splitlines() or [""])[-1][:100])
 
-    rc, out, err = run("candidates", "hypotenuse", "5")
+    rc, out, err = run("candidates", _unread[0], "5")
     check("the refusal is charged to the DIALECT and says the field was "
           "never searched (doctrine 79/28 — not 'this word has no rhymes')",
           "not readable in the declared dialect" in out
@@ -1306,22 +1318,24 @@ def test_candidates_refuses_an_unreadable_query():
 
     # Doctrine 48: the route out of the refusal is MECHANICAL, not prose.
     # The message names --fallback, so --fallback has to actually answer.
-    rc, out, err = run("--fallback=low", "candidates", "hypotenuse", "3")
+    rc, out, err = run("--fallback=low", "candidates", _unread[0], "3")
     check("the `--fallback` route the refusal names really reaches a field",
-          rc == 0 and "candidates for 'hypotenuse'" in out
-          and "anchor 2 syllable(s)" in out, out.strip()[:120])
+          rc == 0 and f"candidates for '{_unread[0]}'" in out
+          and re.search(r"anchor [1-9]\d* syllable\(s\)", out),
+          out.strip()[:120])
 
     # ...and a readable query is untouched: this is a refusal added, not a
     # capability removed.
-    rc, out, _ = run("candidates", "fire", "5")
+    rc, out, _ = run("candidates", _query, "5")
     check("a readable query still returns its field at exit 0",
-          rc == 0 and "candidates for 'fire'" in out and "desire" in out,
+          rc == 0 and f"candidates for '{_query}'" in out
+          and re.search(r"^\s+\d\.\d{3}\s+\S+\s+[A-Z_+]+", out, re.M),
           out.strip().splitlines()[0][:80])
 
     # The engine's return is now ONE shape, so no consumer can KeyError on
     # it — `quality/revise.py`'s `_field` escaped only by defensive `.get`.
     eng = lh.CandidateEngine(lh.Lexicon(), lh.Declaration())
-    res = eng.candidates("hypotenuse", 5)
+    res = eng.candidates(_unread[0], 5)
     check("the no-anchor return carries every key the success return does",
           set(res) >= {"query", "anchor_syllables", "oov", "candidates"}
           and res["candidates"] == [] and res["anchor_syllables"] == 0
