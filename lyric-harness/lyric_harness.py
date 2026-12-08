@@ -3141,13 +3141,26 @@ _ED_VOWELS = frozenset(("IH0", "AH0", "EH0"))
 
 
 def _sounded_ed(phones, stem=""):
-    """True when `phones` sounds a final -ed as its own syllable. AH0 D after
-    a stem spelled with a final r (numbered, covered) is the stem's own -er
-    read without its r, which the lexicon adds as a reading, and does not
-    sound the -ed."""
-    if len(phones) < 2 or phones[-1] != "D" or phones[-2] not in _ED_VOWELS:
+    """True when `phones` sounds a final -ed as its own syllable.
+
+    After a stem spelled with a final t or d (wanted, needed), or with a
+    CONSONANT + r (sacred, hatred, hundred), English can only sound the -ed
+    as a syllable, so any vowel just before the D is that syllable, an
+    r-coloured one (ER0) or one with secondary stress included (3PO's
+    review of #1071:
+    sacred S EY1 K R AH0 D is already two syllables). After a stem spelled
+    VOWEL + r (numbered, covered), AH0 D is the stem's own -er read without
+    its r, which the lexicon adds as a reading, and ER0 D is that -er with
+    its r; neither sounds the -ed."""
+    if len(phones) < 2 or phones[-1] != "D":
         return False
-    return not (phones[-2] == "AH0" and stem[:-2].endswith("r"))
+    base = stem[:-2]
+    if len(base) >= 2 and (base[-1] in "td" or (
+            base[-1] == "r" and base[-2] not in _VOWEL_LETTERS)):
+        return phones[-2][-1].isdigit()
+    if phones[-2] not in _ED_VOWELS:
+        return False
+    return not (phones[-2] == "AH0" and base.endswith("r"))
 
 
 def _sound_the_ed(readings, stem):
