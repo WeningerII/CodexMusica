@@ -855,30 +855,42 @@ def _every_verb_fixture():
     complete -- §47 inherits that completeness by reading the same dict
     rather than carrying a second copy that would go stale on its own.
     """
+    # ~~the river/cattle quatrain, "The river" title and hook, fire/desire,
+    # "the cattle waded (through the silt)", "the battle faded", "a wholly
+    # new line"~~ (typed; 2026-12-08, the owner's rule "seeds, not typed
+    # lines"): drawn. Every row is dispatch-only; the `meter` line keeps 8
+    # syllables, one per mark of its `./` x 4 template.
+    tag = "test_verbs/§7 every verb"
+    plain = CL.filter_from(words="5-9", plain=True, is_readable=True)
+    q = CL.lines(4, f"{tag}/quatrain", where=plain)
+    (one, two), = CL.draw_word_pairs(1, f"{tag}/rhyme", "rhyme")
+    some, short = CL.lines(2, f"{tag}/lines", where=plain), CL.lines(
+        3, f"{tag}/short", where=CL.filter_from(words="3-4", plain=True,
+                                                is_readable=True))
+    meter_line, = CL.lines(1, f"{tag}/meter", where=CL.filter_from(
+        syllable_span="8-8", plain=True))
+    hook = " ".join(CL.words_of(q[0])[:2])
     d = tempfile.mkdtemp()
     quat = os.path.join(d, "q.txt")
     with open(quat, "w") as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "the cattle waded through the silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(q) + "\n")
     bp = os.path.join(d, "bp.json")
     with open(bp, "w") as fh:
         json.dump({
-            "title": "The river", "hooks": ["the river"],
+            "title": hook.capitalize(), "hooks": [hook],
             "sections": [
                 {"name": "a", "bars": 4, "start_bar": 1, "function": "verse",
                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
                 {"name": "b", "bars": 4, "start_bar": 5, "function": "verse",
                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
             "lines": [
-                {"text": "The river took the bridge at dawn", "bar": 1,
+                {"text": q[0], "bar": 1,
                  "beat": 1, "duration": 4, "section": "a"},
-                {"text": "and no one saw the water again", "bar": 2,
+                {"text": q[1], "bar": 2,
                  "beat": 1, "duration": 4, "section": "a"},
-                {"text": "the cattle waded through the silt", "bar": 5,
+                {"text": q[2], "bar": 5,
                  "beat": 1, "duration": 4, "section": "b"},
-                {"text": "past every fence the county rebuilt", "bar": 6,
+                {"text": q[3], "bar": 6,
                  "beat": 1, "duration": 4, "section": "b"}]}, fh)
 
     cases = {
@@ -888,25 +900,25 @@ def _every_verb_fixture():
         "normalize-numbering": ["normalize-numbering", quat,
                                 "--groups=1.T2,2.end", "--returns=3.line,4.line",
                                 "--numbering=v2"],
-        "score": ["score", "fire", "--", "desire"],
-        "candidates": ["candidates", "desire", "5"],
-        "meter": ["meter", "./" * 4, "The river took the bridge at dawn"],
-        "scheme": ["scheme", "ABAB", "dawn", "again", "silt", "rebuilt"],
+        "score": ["score", one, "--", two],
+        "candidates": ["candidates", two, "5"],
+        "meter": ["meter", "./" * 4, meter_line],
+        "scheme": ["scheme", "ABAB", *[CL.words_of(l)[-1] for l in q]],
         "song": ["song", EXAMPLE_BP, EXAMPLE_TXT],
         "chains": ["chains", quat],
         "graph": ["graph", quat],
-        "internal": ["internal", "the cattle waded through the silt"],
+        "internal": ["internal", some[0]],
         "density": ["density", quat],
-        "weight": ["weight", "the cattle waded"],
+        "weight": ["weight", short[0]],
         "qafiya": ["qafiya", quat],
-        "cynghanedd": ["cynghanedd", "--lang=eng", "the cattle waded"],
-        "prasa": ["prasa", "2", "the cattle waded", "the battle faded"],
+        "cynghanedd": ["cynghanedd", "--lang=eng", short[0]],
+        "prasa": ["prasa", "2", short[1], short[2]],
         "wiring": ["wiring"],
-        "types": ["types", "fire", "--", "desire"],
+        "types": ["types", one, "--", two],
         # Pair ban screening (2026-08-18, the no-private-instruments
         # rule). Behavioural coverage lives in quality/test_screen.py —
         # this row is the dispatch-reachability claim only.
-        "screen": ["screen", "fire", "desire"],
+        "screen": ["screen", one, two],
         # Derived rhyme capacity (2026-08-18, density stage 1). Behavioural
         # coverage lives in quality/test_capacity.py — dispatch only here.
         "capacity": ["capacity", "--top=3"],
@@ -936,7 +948,7 @@ def _every_verb_fixture():
         # the verb's behaviour. Joined 2026-09-19, one CI run after the verb
         # itself: run 2266's §7 named it uncovered, which is this roster's
         # own census doing its job.
-        "tryline": ["tryline", quat, "1", "a wholly new line"],
+        "tryline": ["tryline", quat, "1", some[1]],
         # The human door (2026-09-01, M-195). Behavioural coverage is §49 —
         # this row is the dispatch-reachability claim on a bare quatrain,
         # which REFUSES its sectioning (no mark, no blank block: the M-72
