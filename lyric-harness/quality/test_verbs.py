@@ -5160,6 +5160,48 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
         os.unlink(path)
 
 
+def _ban_drafts():
+    """-> (banned, clean): two drawn two-line drafts of eight syllables a
+    line that share line 1 and differ in line 2's last word alone. Banned:
+    line 2 ends on its own drawn rhyme, spelled like line 1's last word and
+    beginning differently (HOMEOTELEUTON, not RIME_RICHE). Clean: that word
+    replaced by a drawn rhyme of line 1's last word with the same syllable
+    count and one dictionary reading, among the 10,000 commonest spoken
+    words (`lex.freq_rank`, which keeps out old spellings and surnames), not
+    a lone letter, spelled differently, and in
+    neither word's evidence-gated head (`Reviser.modal_head_evidenced`), so
+    neither tier bans the pair."""
+    from quality import revise as RV
+    reviser = RV.Reviser()
+    head, rank = reviser.modal_head_evidenced, reviser.lex.freq_rank
+    for l1, l2 in CL.draw_pairs(8, "test_verbs/§42 same-spelled pair",
+                                "rhyme", where=_DB._where(8),
+                                like_spelling=True):
+        w1, w2 = CL.words_of(l1), CL.words_of(l2)
+        a, b = w1[-1], w2[-1]
+        if CL.initial_onset(a) == CL.initial_onset(b):
+            continue
+        key, banned_by_a = CL.end_key(a, "rhyme"), set(head(a))
+
+        def unbanned(w):
+            return (len(w) > 1 and rank.get(w, 10_000) < 10_000
+                    and _DB.one_reading(w)
+                    and CL.syllables(w) == CL.syllables(b)
+                    and CL.spelled_end(w) != CL.spelled_end(a)
+                    and CL.end_key(w, "rhyme") == key
+                    and w not in banned_by_a and a not in head(w))
+        try:
+            c = CL.draw_words(1, "test_verbs/§42 unbanned partner",
+                              where=unbanned, min_files=1)[0]["word"]
+        except CL.PoolTooSmall:
+            continue
+        first = " ".join(w1)
+        return (f"{first}\n{' '.join(w2)}\n",
+                f"{first}\n{' '.join(w2[:-1] + [c])}\n")
+    raise AssertionError("§42: no drawn same-spelled pair had an unbanned "
+                         "rhyme to stand in for its second word")
+
+
 def test_the_ban_is_unskippable_at_the_grading_verb_too():
     print("\n42. Writing bans gate `song` as flags; a clean pair still passes")
     # FOUND BY BEING ASKED WHY A SONG HAD NOT GONE THROUGH `revise`. The
@@ -5169,42 +5211,11 @@ def test_the_ban_is_unskippable_at_the_grading_verb_too():
     # exited 0. CLAUDE.md's own sentence — "the ban is unskippable at any
     # exit code" — was true of the loop and false of the verb.
     #
-    # `hair`/`chair` is the canonical tier-1 pair: CLAUDE.md records it as one
-    # of the three that beat the single top-N cliff and forced the two tiers.
-    # BOTH FIXTURES RE-CUT 2026-09-05 (`MISSING.md` M-239), and the reason
-    # is the section's own premise. ~~"I ran my fingers through her hair /
-    # and set the bottle on the chair"~~ and ~~"She met me halfway up the
-    # stair / and had no second breath to spare"~~ carried the ban and the
-    # clean control at 14 tokens each. Under the band table a 14-token draft
-    # reached no profile, so every length-sensitive check was silent and the
-    # ban was the ONLY thing that could exit 3. Under the length curve 14
-    # tokens grades EXACT: MEASURED, the banned fixture now trips
-    # FUNCTION_WORD_HEAVY as a whole-draft FLAG (ratio over the 0.5490 the
-    # curve puts at N=14) and the control does not. The flag gate sits
-    # BEFORE the ban gate on purpose (`lyric_harness.py`: a flag is a defect
-    # a writer can act on line by line, the ban names a pair to screen), so
-    # the flag preempted the ban sentence and two checks below went red —
-    # while the two fixtures had quietly come to differ in TWO ways, which
-    # is exactly what this section's premise forbids.
-    #
-    # Re-cut so the ban is again the only difference, and MEASURED clean at
-    # the floor on both sides (`SlopFloor().check` returns [] for each): the
-    # two drafts now share line 1 verbatim and differ in line 2 alone, which
-    # is a tighter control than the pair they replace. `hair`/`chair` is
-    # kept — CLAUDE.md records it as one of the three tier-1 pairs that beat
-    # the single top-N cliff and forced the two tiers.
-    banned = ("dust settles on the kitchen chair\n"
-              "cold rain keeps combing through her hair\n")
-    # THE CONTROL PAIR MUST RHYME AND BE CLEAN, which is a real constraint
-    # and not a detail: the first draft of this check used `hair`/`floor`,
-    # which do not rhyme, so it exited 3 on `SCHEME_VIOLATION` and would have
-    # "passed" the section for entirely the wrong reason. ~~`stair`/`spare`~~
-    # `chair`/`spare` is a screened-clean perfect rhyme (`screen chair spare
-    # --relation=RHYME` -> CLEAN — RHYMES: different spelled rime, neither in
-    # the other's modal head), so the only thing separating the two fixtures
-    # is the ban itself.
-    clean = ("dust settles on the kitchen chair\n"
-             "cold rain leaves nothing left to spare\n")
+    # THE TWO DRAFTS DIFFER IN ONE WORD, the last of line 2, so the ban is
+    # the only thing between them (`_ban_drafts`). The control must still
+    # RHYME: a control that did not would exit 3 on SCHEME_VIOLATION and
+    # pass this section for the wrong reason.
+    banned, clean = _ban_drafts()
     # NO `function` on the section, and deliberately: declaring one REQUESTS
     # the song-function questions (report Q20), and a hookless verse then
     # leaves HOOK_UNDECLARED unjudged, which exits 2 before any exit-3 gate
