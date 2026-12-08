@@ -540,6 +540,64 @@ def test_refrain_writes_the_villanelle():
         os.unlink(path)
 
 
+_SHAPES = {}
+
+
+def _shaped_lines():
+    """-> {"pivot": [x, y, z], "quatrain": [l1, l2, l3, l4]}, drawn once a
+    process from lines of eight syllables whose words have one reading.
+    PIVOT, chosen by the rhyme graph's own edge test (`best_score` admitted
+    at `theta_rhyme`, as `rhyme_graph` builds its edges) and never by what
+    `brief` prints: x and y are joined, y and z are joined, x and z are
+    not, and neither join is a rhyme (`RHYME_RELATIONS`). So y stands in
+    two maximal cliques and a declared rhyme fails in both. QUATRAIN, chosen
+    by the dictionary and the sound tables: l1/l3 and l2/l4 are FAR, that
+    is `_unrelated` one-syllable end words whose vowels sit below
+    `theta_nucleus` (`vowel_sim`)."""
+    if not _SHAPES:
+        d, lex = lh.Declaration(), lh.Lexicon()
+        pool = [_DB._bare(l) for l in CL.lines(
+            80, "test_verbs/§6 shaped lines", where=_DB._where(8))]
+        scores = {}
+
+        def scored(a, b):
+            if (a, b) not in scores:
+                (ra, _, _), (rb, _, _) = (lh.line_anchors(lex, a),
+                                          lh.line_anchors(lex, b))
+                scores[(a, b)] = lh.best_score(
+                    ra, rb, d, CL.words_of(a)[-1], CL.words_of(b)[-1])
+            return scores[(a, b)]
+
+        def joined(a, b):
+            return lh.admits(scored(a, b), d.theta_rhyme)
+
+        def joined_not_rhymed(a, b):
+            return (joined(a, b) and not set(scored(a, b)["relations"])
+                    & lh.RHYME_RELATIONS)
+        x, y, z = next(
+            (x, y, z) for y in pool
+            for x in pool if x != y and joined_not_rhymed(x, y)
+            for z in pool if z not in (x, y) and joined_not_rhymed(y, z)
+            and not joined(x, z))
+        one = [l for l in pool if l not in (x, y, z)
+               and CL.syllables(CL.words_of(l)[-1]) == 1]
+
+        def vowel(l):
+            return next(p[:-1] for p in CL.cmudict()[CL.words_of(l)[-1]]
+                        if p[-1].isdigit())
+
+        def far(a, b):
+            return (_unrelated(a, b) and lh.vowel_sim(vowel(a), vowel(b))
+                    < d.theta_nucleus)
+        l1, l3 = next((a, b) for i, a in enumerate(one)
+                      for b in one[i + 1:] if far(a, b))
+        one = [l for l in one if l not in (l1, l3)]
+        l2, l4 = next((a, b) for i, a in enumerate(one)
+                      for b in one[i + 1:] if far(a, b))
+        _SHAPES.update(pivot=[x, y, z], quatrain=[l1, l2, l3, l4])
+    return _SHAPES
+
+
 def test_brief_refuses_instead_of_tracebacking():
     print("\n6. `brief` / `verify` — the refusal, and the two spellings a "
           "letter string cannot express")
@@ -635,25 +693,12 @@ def test_brief_refuses_instead_of_tracebacking():
           "(doctrine 14)",
           "NOT INDEPENDENT" in out)
 
-    # REPOINTED 2026-08-11 after cell BA's coda-identity fix: the real
-    # exemplar that used to witness overlap here went FULLY DISJOINT under
-    # the shipped identity coordinate, and real exemplars are preferred
-    # (house style) but a graph that no longer shows the property is not
-    # one. This is a constructed fixture (doctrine 94) built on a vowel-similarity
-    # CHAIN rather than identity: nucleus AY~EY = 0.62 and EY~IH = 0.775
-    # both clear theta_nucleus 0.60, but AY~IH = 0.44 does not, so a word
-    # with nucleus EY (here, a coda-identical "-s" plural, so the coda
-    # channel plays no part) rhymes with BOTH neighbours and they do not
-    # rhyme with each other -- the exact non-transitive shape that makes a
-    # single letter impossible.
-    # REPOINTED 2026-10-30 (M-322): ~~lights / gates / bits~~. The raising
-    # reading (lights L UI1 T S, PRICE raised before a voiceless consonant)
-    # has UI~IH 0.535, so lights/bits cleared the cut under the any-reading
-    # rule and the graph became one 3-clique. A voiced coda (-nz) takes no
-    # raising and no spelled alternate; the AY~EY~IH chain is unchanged.
-    pivot_body = ("I saw a thousand tiny lines\n"
-                  "I opened up the rusted chains\n"
-                  "I dropped a couple silver pins\n")
+    # THE PIVOT, DRAWN (2026-12-08, "seeds, not typed lines"; it was a
+    # constructed fixture on an AY~EY~IH vowel chain). L2 is joined to L1
+    # and to L3 and they are not joined to each other (`_shaped_lines`), so
+    # the maximal cliques {L1, L2} and {L2, L3} overlap on L2 -- the
+    # non-transitive shape that makes a single letter impossible.
+    pivot_body = "\n".join(_shaped_lines()["pivot"]) + "\n"
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write(pivot_body)
@@ -718,23 +763,22 @@ def test_brief_refuses_instead_of_tracebacking():
     # rhyme:2:4:1 refused, no SCHEME_VIOLATION. The CONTROL's subject needs a
     # genuinely unresolved pair, so it is now asked of a copy whose L1 end
     # word no dictionary reads (`qzzxv`).
+    # ~~dawn/silt, again/rebuilt~~ (a typed quatrain; 2026-12-08): drawn,
+    # with L1/L3 and L2/L4 far pairs (`_shaped_lines`), so both pairs fail
+    # at their end words under every relation the broad default admits.
+    _quatrain = _shaped_lines()["quatrain"]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_quatrain) + "\n")
         mod_path = fh.name
     # ~~qzzxv~~ (a typed non-word; 2026-12-08): a drawn one, no dictionary's.
     _nw = CL.nonword("test_verbs/§6 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
+    _unread = [" ".join(_quatrain[0].split()[:-1] + [_nw])] + _quatrain[1:]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
-        fh.write(f"The river took the bridge at {_nw}\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_unread) + "\n")
         unread_path = fh.name
     try:
         _, default_out, _ = run("brief", mod_path, "ABAB")
@@ -750,7 +794,7 @@ def test_brief_refuses_instead_of_tracebacking():
     # at its end words it shares nothing, so BOTH pairs are judged
     # violations. superseded: dawn/silt held.
     check("the broad default JUDGES both pairs at their end words: "
-          "dawn/silt and again/rebuilt are both judged violations",
+          "L1~L3 and L2~L4 are both judged violations",
           _dcov.get("certified") is True
           and _dcov.get("pairs_judged") == 2 and _dcov.get("pairs_refused") == 0
           and _dcov.get("refused_obligations") == []
