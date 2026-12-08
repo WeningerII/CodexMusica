@@ -1811,7 +1811,10 @@ await check('validation: actionable errors', () => {
             new_run: true,
             lines: 20,
           }),
-          { seed: 1, lines: 20, form: 'open', voices: false, writer: 'interview' }
+          // REPINNED 2026-12-08: a run that names no shape records none
+          // (run_store.js declarationsOf); ~~`form: 'open'`~~ made every
+          // continuation re-plan the built-in shape instead of the drawn one.
+          { seed: 1, lines: 20, voices: false, writer: 'interview' }
         );
       }
     );
@@ -2131,7 +2134,7 @@ await check('validation: actionable errors', () => {
           {
             seed: 7,
             relation: 'type:pararhyme',
-            form: 'open',
+            // REPINNED 2026-12-08: no shape named, none recorded (~~`form: 'open'`~~).
             voices: false,
             writer: 'interview',
           },
