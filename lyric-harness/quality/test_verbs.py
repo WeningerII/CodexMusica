@@ -1249,10 +1249,11 @@ def test_relations_prints_the_search_burden_it_promises():
     d = tempfile.mkdtemp()
     quat = os.path.join(d, "q.txt")
     with open(quat, "w") as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "the cattle waded through the silt\n"
-                 "past every fence the county rebuilt\n")
+        # ~~the river/cattle quatrain~~ (typed; 2026-12-08): four drawn lines.
+        fh.write("\n".join(CL.lines(4, "test_verbs/§11 relations",
+                                    where=CL.filter_from(
+                                        words="5-9", plain=True,
+                                        is_readable=True))) + "\n")
 
     rc, out, err = run("relations", quat)
     check("`relations` runs clean", rc == 0 and "Traceback" not in err,
