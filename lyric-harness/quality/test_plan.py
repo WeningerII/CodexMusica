@@ -1541,10 +1541,18 @@ def test_the_measure():
     # `asked_comparisons` JOINED 2026-11-23 (stop rows): the rows name the
     # sections the grader compares, from the one function the report builds
     # those lists with. It reads the declared tables and opens nothing.
+    # `part_groups` JOINED 2026-12-08 (owner's ruling "Label parts
+    # differently"), on the argument that admitted `asked_comparisons`: the
+    # stop rows name the sections the grader compares, and a part is now
+    # compared only with parts of its own catalog label, so the rows read
+    # the one rule the report groups them by. It sorts the copies it is
+    # handed by their label and reads the convention's declared
+    # `single_use`; it opens nothing and reads no corpus. The guard caught
+    # the new reference the sitting it was added.
     ALLOWED_FROM_GRID = {"SECTION_FUNCTIONS", "FunctionSpec", "as_function",
                          "placement_findings",
                          "specialisation_of", "UnknownFunction",
-                         "severity_of", "asked_comparisons"}
+                         "severity_of", "asked_comparisons", "part_groups"}
     # `floor` JOINED THE ALLOW-LIST 2026-08-23, ON THE SAME ARGUMENT AS
     # `meter_bands` AND WITH THE SAME RE-TIGHTENING AS `grid`. The owner's
     # standing rule is that no hard number may sit in the generator, and the
