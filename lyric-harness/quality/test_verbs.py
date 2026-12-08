@@ -6063,22 +6063,25 @@ def test_the_batch_door_asks_independent_lines_together():
     state = os.path.join(d, "state.json")
     # Four pairs, none of which rhymes under a declared plain RHYME, so every
     # even line is flagged and no two flagged lines share a group.
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"we carried every box
+    # across the yard" ... "and nobody remembered where the soap"~~ (eight
+    # typed lines) are now sung lines whose end words the dictionary keys,
+    # each pair's two ends on different stressed vowels (RHYME needs vowel
+    # identity). (~~bench~~ -> floor, 2026-09-23, was chosen for an L3 whose
+    # perfect field is not all one spelling; drawn ends are not checked for
+    # that.)
+    from quality import corpus_lines as CL
+    _pool = CL.lines(24, "test_verbs/§54 draft", where=CL.filter_from(
+        words="6-10", plain=True, is_readable=True, keyed=True))
+    _vowel = lambda l: CL.end_key(l, "assonance")[0]  # noqa: E731
+    _lines = []
+    for _l in _pool:
+        if len(_lines) % 2 == 0 or _vowel(_l) != _vowel(_lines[-1]):
+            _lines.append(_l)
+    _lines = _lines[:8]
+    assert len(_lines) == 8, f"PREMISE: too few unrhymed pairs: {_pool}"
     with open(draft, "w") as fh:
-        fh.write("\n".join([
-            "we carried every box across the yard",
-            "the morning light was thin and cold as tea",
-            # ~~bench~~ -> floor (2026-09-23, N-relation model): RHYME now
-            # needs vowel IDENTITY, so bench's whole perfect-rhyme field is
-            # the 8 modal -ench words and L4's brief offers nothing (it goes
-            # to the group backtrack, not the batch). Main's field for bench
-            # was lunch/inch/branch… — not rhymes. `floor` keeps a non-modal
-            # perfect field (yore, war, four…) and a modal one (door).
-            "she counted out the coins upon the floor",
-            "the radio was playing to the moon",
-            "a letter came addressed to no one here",
-            "the kettle hummed along beside the drum",
-            "we left the porch light burning through the night",
-            "and nobody remembered where the soap"]) + "\n")
+        fh.write("\n".join(_lines) + "\n")
     mand = ["--groups=1,2;3,4;5,6;7,8", "--relation=RHYME"]
     rc, out, _ = run("revise", draft, *mand, f"--propose=defer:{state}",
                      expect_rc=4)
@@ -6103,10 +6106,12 @@ def test_the_batch_door_asks_independent_lines_together():
           pend["record"]["records"])
 
     # A row set missing a member REFUSES, and nothing is folded.
-    st["pending"]["answer"] = ("L2: the morning light was thin and hit us "
-                               "hard\nL4: she reached inside the drawer "
-                               "and found a door\nL6: the kettle hummed "
-                               "along beside the drum")
+    # ~~"L2: the morning light was thin and hit us hard" ...~~ (typed,
+    # 2026-12-08): three drawn lines.
+    _rows = CL.lines(3, "test_verbs/§54 short answer",
+                     where=CL.filter_from(words="6-10", plain=True))
+    st["pending"]["answer"] = "\n".join(
+        f"L{n}: {line}" for n, line in zip((2, 4, 6), _rows))
     json.dump(st, open(state, "w"))
     rc2, out2, _ = run("revise", draft, *mand, f"--propose=defer:{state}",
                        expect_rc=2)
@@ -6122,11 +6127,8 @@ def test_the_batch_door_asks_independent_lines_together():
     # modal candidates, which the grader no longer rejects for being
     # predictable, so three of four were accepted and the round was not
     # barren.
-    st["pending"]["answer"] = ("L2: the morning light was thin and cold as "
-                               "tea\nL4: the radio was playing to the "
-                               "moon\nL6: the kettle hummed "
-                               "along beside the drum\nL8: and nobody "
-                               "remembered where the soap")
+    st["pending"]["answer"] = "\n".join(
+        f"L{n}: {_lines[n - 1]}" for n in (2, 4, 6, 8))
     json.dump(st, open(state, "w"))
     one = os.path.join(d, "one.json")
     shutil.copy(state, one)
