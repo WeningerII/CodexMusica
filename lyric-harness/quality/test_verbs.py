@@ -4133,13 +4133,21 @@ def test_every_report_names_the_draft_it_read():
     import io
     RV = importlib.import_module("quality.revise")
     r = RV.Reviser()
-    A = ["we walked into the night", "the lamp was burning light",
-         "we walked into the night", "the lamp was burning light"]
+    # EVERY LINE IN THIS SECTION IS DRAWN (2026-12-08, the owner's rule
+    # "seeds, not typed lines"); each typed original is struck through where
+    # its draw stands. ~~A = night/light, sung twice~~: a drawn rhyming pair,
+    # sung twice.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    (_ra, _rb), = CL.draw_pairs(1, "test_verbs/§33 refrain", "rhyme",
+                                where=_plain)
+    A = [_ra, _rb, _ra, _rb]
     # SAME LINE COUNT, different words — the exact shape that slipped
     # through: every structural check (mandate arity, line count) is
     # satisfied by both, and only content tells them apart.
-    B = ["a shadow crossed the empty wall", "and nothing here can hold",
-         "we sank right through the floor", "the tide came back again"]
+    # ~~"a shadow crossed the empty wall" / "and nothing here can hold" /
+    # "we sank right through the floor" / "the tide came back again"~~
+    B = CL.lines(4, "test_verbs/§33 same length", where=_plain)
 
     def _draft_line(text):
         for ln in text.splitlines():
@@ -4179,10 +4187,17 @@ def test_every_report_names_the_draft_it_read():
     # draft changes on both sides cancels.
     d = tempfile.mkdtemp()
     fb, fa = os.path.join(d, "b.txt"), os.path.join(d, "a.txt")
+    # ~~night/bright~~ before and ~~night/light~~ after: a drawn line and its
+    # drawn rhyming partner before; the same first line and another drawn
+    # line after.
+    (_x, _yb), (_, _ya) = CL.draw_pairs(2, "test_verbs/§33 before and after",
+                                        "rhyme", where=_plain)
+    if _yb == _ya:
+        raise AssertionError(f"PREMISE: the two drafts are the same: {_yb!r}")
     with open(fb, "w") as fh:
-        fh.write("we walked into the night\nthe lamp was burning bright\n")
+        fh.write(f"{_x}\n{_yb}\n")
     with open(fa, "w") as fh:
-        fh.write("we walked into the night\nthe lamp was burning light\n")
+        fh.write(f"{_x}\n{_ya}\n")
     # GROUND TRUTH FOR THE CLI HALF, not just shape. This test WROTE these
     # files, so it can recompute what every surface must print — and it has
     # to, because without this an implementation that fingerprints the wrong
@@ -4192,10 +4207,8 @@ def test_every_report_names_the_draft_it_read():
     # defect this section exists to close. Found by a hostile mutation
     # during review: `draft_fingerprint(after + ['x'])` at the AFTER print
     # went 13/13 green against the first draft of this section.
-    fp_b = hashlib.md5(b"we walked into the night\n"
-                       b"the lamp was burning bright").hexdigest()[:12]
-    fp_a = hashlib.md5(b"we walked into the night\n"
-                       b"the lamp was burning light").hexdigest()[:12]
+    fp_b = hashlib.md5(f"{_x}\n{_yb}".encode("utf-8")).hexdigest()[:12]
+    fp_a = hashlib.md5(f"{_x}\n{_ya}".encode("utf-8")).hexdigest()[:12]
     bout = run("brief", fb, "AA")[1]
     check("`brief` prints the draft line — and the md5 is THIS file's, "
           "recomputed by the test that wrote it",
@@ -4250,8 +4263,10 @@ def test_every_report_names_the_draft_it_read():
     # job is to NOT change. `bone`/`sown` is measured clean under the full
     # regime: a true rhyme, differently spelled ('one'/'own'), below the
     # frequency tier in both directions, both lines inside the meter bands.
-    same = ["your laugh still shakes me to the bone",
-            "the fields behind the house are sown"]
+    # ~~"your laugh still shakes me to the bone" / "the fields behind the
+    # house are sown"~~: a drawn rhyming pair, spelled two ways as bone/sown.
+    same = list(CL.draw_pairs(1, "test_verbs/§33 unchanged", "rhyme",
+                              where=_plain, unlike_spelling=True)[0])
     kept = LP.revise_loop(r, same, "AA")
     kd = next((ln for ln in kept.disclosure() if "DRAFT" in ln), "")
     check("`revise_loop`'s result discloses the draft at BOTH ends — handed "
@@ -4267,9 +4282,16 @@ def test_every_report_names_the_draft_it_read():
           "comparing two hex strings by eye is the step that gets skipped",
           "(UNCHANGED)" in kd, kd or "(no DRAFT line)")
     from quality.schemes import mandate
-    changing = ["My kettle whistles by the stove",
-                "Your fingers brush a little leaf"]
-    answer = "Your fingers brush my heavy coat"
+    # ~~"My kettle whistles by the stove" / "Your fingers brush a little
+    # leaf"~~ and the answer ~~"Your fingers brush my heavy coat"~~: a drawn
+    # assonant pair (line 1 and the answer, as stove/coat) and a drawn line 2.
+    (_c1, answer), (_c2, _) = CL.draw_pairs(
+        2, "test_verbs/§33 changing", "assonance", where=_plain,
+        unlike_spelling=True)
+    # Line 2 must not already answer line 1, or the loop has nothing to change.
+    if CL.end_key(_c2, "assonance") == CL.end_key(_c1, "assonance"):
+        raise AssertionError(f"PREMISE: line 2 already shares line 1's vowels: {_c2!r}")
+    changing = [_c1, _c2]
     asked = []
     def propose_change(brief, current, attempt, reasons=None, whole=()):
         asked.append((brief.line_no, attempt))
