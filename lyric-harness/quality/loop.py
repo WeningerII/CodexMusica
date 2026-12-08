@@ -2845,7 +2845,11 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
     # position saved as a round OPENS holds the count before that round's
     # visit, because the resumed call opens the round again and counts it;
     # a position saved inside the PASS holds the count with it, because the
-    # resumed call does not reopen the round.
+    # resumed call does not reopen the round. KEYED BY DIGEST (3PO's
+    # re-review of #1067): a draft is recorded as `_draft_key`, the SHA-256
+    # of its exact lines the saved menus already key on, never as its text,
+    # so the record costs about 70 bytes a draft however long the drafts
+    # are and cannot push a saved continuation past its size limit.
     _opened = collections.Counter()
     # THE SAVED POSITION (see `CursorMismatch` above). Only a proposer that
     # registers `position` gets it — the deferred writer; nothing changes for
@@ -2868,7 +2872,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
         rounds = [_round_from(r) for r in _resume.get("rounds", ())]
         _barren = int(_resume.get("barren", 0))
         _opened = collections.Counter(
-            {tuple(d): int(n) for d, n in _resume.get("opened", ())})
+            {str(d): int(n) for d, n in _resume.get("opened", ())})
         _start = int(_resume["round"])
         # THE ENTRY CHECKPOINT (§2.8 B, B8): before any expensive work, so
         # every call that starts leaves a state behind.
@@ -2888,10 +2892,11 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
             _cursor_draft = list(lines)
             lines = list(_here.get("round_draft") or _cursor_draft)
         _round_draft = list(lines)
-        _opened_before = [[list(d), n] for d, n in _opened.items()]
+        _opened_before = [[d, n] for d, n in _opened.items()]
         if _here is None:
-            _opened[tuple(lines)] += 1
-            if _opened[tuple(lines)] > 2:
+            _visit = _draft_key(lines)
+            _opened[_visit] += 1
+            if _opened[_visit] > 2:
                 return _close(reviser, "no_progress", lines, rounds,
                               _open_lines(reviser.brief(
                                   lines, mandate, profile=profile,
@@ -3082,7 +3087,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
                     resolved=list(resolved_elsewhere),
                     attempts=[_attempt_to(a) for a in attempts],
                     rounds=[_round_to(r) for r in rounds], barren=_barren,
-                    opened=[[list(d), n] for d, n in _opened.items()],
+                    opened=[[d, n] for d, n in _opened.items()],
                     touched_by={str(k): list(v) for k, v in _touched_by.items()},
                     last_accept=list(_last_accept),
                     unit_verdicts=_carried, menus=reviser.menus_on(lines))

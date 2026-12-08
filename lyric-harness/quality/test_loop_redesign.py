@@ -1464,6 +1464,29 @@ def test_a_cycle_stops_as_no_progress():
           f"{len(asked_s)} (continuous: {len(res.rounds)} rounds, asked "
           f"{len(asked)})")
 
+    # 3PO's re-review of #1067, the capacity check: the saved record holds a
+    # digest per draft, never the draft's text, so it stays small however
+    # long the drafts are. The paused run's last saved position keys every
+    # draft by a 64-hex digest; and the record for 16 distinct drafts of 150
+    # lines of 512 characters (built from drawn lines) is a few kilobytes,
+    # where the drafts' text alone would pass the connector's 1,179,648-byte
+    # continuation limit (`mcp/state_codec.js`).
+    saved = (cursor or {}).get("opened") or []
+    check("the saved cycle record keys every draft by a 64-hex digest, not by "
+          "its text", bool(saved) and all(
+              isinstance(d, str) and len(d) == 64
+              and all(c in "0123456789abcdef" for c in d) for d, _n in saved),
+          saved[:2])
+    long_line = (" ".join(drawn) * 10)[:512]
+    drafts = [[f"{k} {i} {long_line}"[:512] for i in range(150)]
+              for k in range(16)]
+    record = json.dumps([[LP._draft_key(d), 2] for d in drafts])
+    text = json.dumps([[d, 2] for d in drafts])
+    check("16 drafts of 150 lines x 512 characters cost the record a few "
+          "kilobytes, where their text would pass the continuation limit",
+          len(record.encode()) < 4096 and len(text.encode()) > 1179648,
+          f"record {len(record.encode())} bytes, text {len(text.encode())} bytes")
+
 
 if __name__ == "__main__":
     # Dealt and timed through `quality/shard.py`, the one idiom (M-244):
