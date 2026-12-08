@@ -622,7 +622,7 @@ export function statementRefusal(args) {
 // holds it, with its count: the short view does not grow with the song.
 const onceEach = (names) => [...new Set(names)];
 const PLAN_VALUE = {
-  form: (p) => p?.request?.song_form?.id ?? p?.request?.form ?? null,
+  form: (p) => p?.request?.song_form?.id ?? p?.choices?.drawn_shape?.id ?? p?.request?.form ?? null,
   lines: (p) => p?.total_lines ?? null,
   functions: (p) => {
     const drawn = p?.choices?.pattern?.functions || [];
@@ -649,7 +649,8 @@ export function planStatements(args, plan) {
   return {
     version: 1,
     rows: statementsOf(args, 'wants').rows.map(({ row, said, wants }) => {
-      const sections = plan?.request?.song_form?.sections;
+      // A drawn shape's contract sits beside the draw, not in the request.
+      const sections = (plan?.request?.song_form ?? plan?.choices?.drawn_shape?.contract)?.sections;
       const fixedLength =
         row.field === 'lines' &&
         sections?.length &&

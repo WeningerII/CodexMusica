@@ -315,8 +315,14 @@ class FormDefaults(unittest.TestCase):
             first = CD.order(seed)[len(drawn["refused"])]
             self.assertEqual((drawn["id"], drawn["variant"]),
                              (first["id"], first.get("variant", 0)), seed)
-            self.assertEqual(plan["request"]["song_form"]["id"], drawn["id"])
+            # The contract sits beside the draw and the request records
+            # what was sent, no shape and no contract, so the request plans
+            # the same song again, the draw included (2026-12-08).
+            self.assertEqual(P.catalog_contract(plan)["id"], drawn["id"])
+            self.assertNotIn("song_form", plan["request"])
+            self.assertIsNone(plan["request"]["form"])
             self.assertEqual(P.make_plan(seed), plan, seed)
+            self.assertEqual(P.make_plan(**plan["request"]), plan, seed)
 
     def test_connector_source_sends_no_default_form(self):
         # SOURCE-ONLY, and labelled so. The argv builders send `--form` only

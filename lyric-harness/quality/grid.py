@@ -3103,8 +3103,11 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
             f"for {fn} is {SECTION_FUNCTIONS[fn].recurrence!r}.{where}"))
         return findings, refusals, rets
 
-    # A labelled part's copies name the label beside the function.
-    named = f"{fn} ({inst[0].part})" if inst[0].part else fn
+    # A labelled part's copies name the label beside the function; copies
+    # of more than one label (a caller's own `_instances`) name none.
+    named = (f"{fn} ({inst[0].part})"
+             if inst[0].part and all(s.part == inst[0].part for s in inst)
+             else fn)
     lens = {s.bars for s in inst}
     if len(lens) > 1:
         findings.append(GridFinding(

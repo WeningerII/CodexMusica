@@ -1203,6 +1203,16 @@ def test_the_measure():
     beats, meters, units = [], set(), set()
     funcs, ks = set(), Counter()
     totals = set()
+    # THE BUILT-IN SHAPE'S OWN GENERATOR, MEASURED APART (2026-12-08). A
+    # plan that names no shape is a catalog shape drawn by its seed (owner's
+    # ruling of 7 Dec 2026, "Yes if one is not named pick with a seed"), so
+    # its sections, roster and length are the catalog's, not this
+    # generator's. The three claims about the generator's own draw (the
+    # section-length measure, the roster it reaches, the totals it covers)
+    # are read off the same seeds planned under the built-in `open` shape
+    # by name; the meter claims stay on the default draw, which still draws
+    # its meter. `open` is named here until the built-in shapes go.
+    n_open = 0
     #: named 2026-09-05 so the coverage expectation below cannot drift from
     #: the loop it is an expectation for (M-239 repin).
     _N_MEASURE = 200
@@ -1233,11 +1243,15 @@ def test_the_measure():
         # denominators alone (BB8 6348211556).
         meters.add((m["beats"], tuple(m["groups"])))
         units.add(m["unit"])
-        totals.add(p["total_lines"])
-        funcs.update(s["function"] for s in p["sections"])
-        for sm in p["choices"]["schemes"].values():
-            ks[sm["lines"]] += 1
         bars_pl.append(p["choices"]["bars_per_line"])
+        po = _plan_unless_no_free_word(seed, form="open")
+        if po is None:
+            continue
+        n_open += 1
+        totals.add(po["total_lines"])
+        funcs.update(s["function"] for s in po["sections"])
+        for sm in po["choices"]["schemes"].values():
+            ks[sm["lines"]] += 1
     _n_planned = len(beats)
     # NONE, since option (b) (2026-10-22): `make_plan` redraws a default
     # draw the joint gate refuses, boundedly and disclosed (§22), so no
@@ -1365,13 +1379,13 @@ def test_the_measure():
     # song it is drawn inside, so EXHAUSTING that range in 200 seeds is
     # arithmetic nobody should assert. The claim that carries the finding is
     # unchanged: 4 is not privileged, and the spread is wide.
-    check("the 4-line bias is dead: k=4 takes under 20% of sections, and the "
-          "draw reaches well past the quatrain",
+    check("the 4-line bias is dead: k=4 takes under 20% of the built-in "
+          "shape's sections, and the draw reaches well past the quatrain",
           ks[4] / k_total < 0.20 and len(ks) >= 12 and max(ks) > 8,
           f"{len(ks)} distinct k in [{min(ks)}, {max(ks)}], "
           f"k=4 at {ks[4] / k_total:.3f}")
-    check("the whole GENERATOR_ROSTER is reached — every section-kind "
-          "function, not v1's five",
+    check("the whole GENERATOR_ROSTER is reached by the built-in shape's "
+          "draw — every section-kind function, not v1's five",
           # ~~14~~ ~~19~~ DERIVED — REPINNED 2026-08-22 when the roster
           # began deriving from the section-kind functions
           # (`FunctionSpec.kind`, M-56), and DE-LITERALIZED 2026-08-28
@@ -1432,15 +1446,18 @@ def test_the_measure():
     # ~~`** _N_MEASURE`~~ and ~~`/ _N_MEASURE`~~ below — the totals observed
     # are the PLANS' (`_n_planned`, 2026-10-21): a refused seed drew a total
     # nobody sees, so both expectations are taken over the draws observed.
-    _expect = len(_env) * (1 - (1 - 1 / len(_env)) ** _n_planned)
+    # The built-in shape's plans (`n_open`, 2026-12-08): the totals are
+    # read off those.
+    _expect = len(_env) * (1 - (1 - 1 / len(_env)) ** n_open)
     # ~~both ends within 5~~ — with the 31-line cap deleted (owner ruling
     # 2026-09-28) the draw spans 12..463 again, and a uniform draw of 200
     # misses an end by more than 5 about one time in fourteen. The end
     # tolerance is now the distance a uniform draw overshoots with
     # probability 1/1000: ceil(|env| * ln(1000) / draws).
-    _end_tol = _m.ceil(len(_env) * _m.log(1000) / _n_planned)
-    check("totals cover the envelope's order, not one shape: the distinct "
-          "totals reached are most of what a UNIFORM draw over the DERIVED "
+    _end_tol = _m.ceil(len(_env) * _m.log(1000) / n_open)
+    check("the built-in shape's totals cover the envelope's order, not one "
+          "shape: the distinct totals reached are most of what a UNIFORM draw "
+          "over the DERIVED "
           "envelope reaches in this many seeds, both ends included",
           len(totals) >= 0.85 * _expect and min(totals) <= _lo + _end_tol
           and max(totals) >= _hi - _end_tol,
@@ -1778,16 +1795,54 @@ def test_the_measure():
     # planner may read. The exception is held narrow by the check after
     # this one: plan.py names that module only to call `read`, and only
     # inside `word_place_lines`, so no other pick can follow the corpus.
+    # REPINNED 2026-12-08 (owner's ruling of 7 Dec 2026, "Yes if one is not
+    # named pick with a seed"): `catalog_order` joins. It is the order a
+    # plan that names no shape tries the catalog's shapes in, shuffled by
+    # the seed; it reads the catalog's shape table (the settings the
+    # connector offers), not a word of text, and the check after this one
+    # holds it to that.
     check("plan.py imports exactly {schemes, structures, grid, "
-          "floor, slots, relations, narrative, melody, rhyme_types, function_disclosure, catalog_shape, word_places} from quality and "
+          "floor, slots, relations, narrative, melody, rhyme_types, function_disclosure, catalog_shape, word_places, catalog_order} from quality and "
           "opens NO file itself — the corpus cannot reach the dice (the owner's "
           "move-37 rule), but for the one written exception",
           subs == {"schemes", "structures", "grid", "floor",
                    "slots", "relations", "narrative", "melody",
                    "rhyme_types", "function_disclosure", "catalog_shape",
-                   "word_places"}
+                   "word_places", "catalog_order"}
           and opens == 0,
           f"imports {sorted(subs)}, open() calls {opens}")
+    # THE CATALOG ORDER IS HELD NARROW (2026-12-08). plan.py reads it in
+    # one place (`_plan_drawn_shape`) and only its `order`; the module
+    # imports nothing from quality, opens no file, and the one process it
+    # runs lists the connector's catalog settings
+    # (`automaticFormCandidates` in `mcp/lyric_form.js`).
+    with open(os.path.join(HERE, "catalog_order.py"), encoding="utf-8") as _src:
+        _co_text = _src.read()
+    _co_tree = ast.parse(_co_text)
+    _co_from_quality = {n.module for n in ast.walk(_co_tree)
+                        if isinstance(n, ast.ImportFrom)
+                        and (n.module or "").startswith("quality")}
+    _co_opens = sum(1 for n in ast.walk(_co_tree)
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and n.func.id == "open")
+    _co_users, _co_attrs = set(), set()
+    for _fn in [n for n in ast.walk(tree)
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        for n in ast.walk(_fn):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) \
+                    and n.value.id == "catalog_order":
+                _co_users.add(_fn.name)
+                _co_attrs.add(n.attr)
+    check("...and the catalog order it reads is the catalog's shape table "
+          "alone: plan.py calls only its `order`, in `_plan_drawn_shape`, and "
+          "the module imports nothing from quality, opens no file, and runs "
+          "only the connector's listing of catalog settings",
+          _co_users == {"_plan_drawn_shape"} and _co_attrs == {"order"}
+          and not _co_from_quality and _co_opens == 0
+          and _co_text.count("subprocess.run(") == 1
+          and "automaticFormCandidates" in _co_text,
+          f"used in {sorted(_co_users)} as {sorted(_co_attrs)}; quality "
+          f"imports {sorted(_co_from_quality)}; open() calls {_co_opens}")
     wp_alias = {a.asname or a.name for n in ast.walk(tree)
                 if isinstance(n, ast.ImportFrom) and n.module == "quality"
                 for a in n.names if a.name == "word_places"}
@@ -1968,13 +2023,31 @@ def test_the_disclosure():
           plan["plan_version"] == 3
           and plan["envelope"]["total_lines"] == list(
               ENVELOPE["total_lines"]))
-    check("the pattern discloses its functions AND the grammar they were "
-          "generated from — a space too large to list is named by its "
-          "generator",
+    # REPINNED 2026-12-08 (owner's ruling of 7 Dec 2026, "Yes if one is not
+    # named pick with a seed"): ~~seed 3's pattern names the generated
+    # grammar~~. A plan that names no shape is a catalog shape drawn by its
+    # seed, and its pattern is that shape's declared sections, so it names
+    # those and the shape; the built-in shape's grammar is asked of the
+    # same seed planned under `open` by name, until the built-in shapes go.
+    check("the pattern discloses its functions AND where they came from: a "
+          "drawn catalog shape names the catalog's declared section "
+          "sequence, and the plan records which shape it drew",
           ch["pattern"]["functions"] == [s["function"]
                                          for s in plan["sections"]]
-          and "generated grammar" in ch["pattern"]["chosen_from"]
-          and str(len(GENERATOR_ROSTER)) in ch["pattern"]["chosen_from"])
+          and ch["pattern"]["chosen_from"]
+          == "declared catalog section sequence"
+          and ch.get("drawn_shape", {}).get("id"),
+          f"{ch['pattern']}; drew {ch.get('drawn_shape', {}).get('id')}")
+    _open3 = make_plan(seed=3, form="open")
+    _och = _open3["choices"]
+    check("...and the built-in shape's pattern discloses its functions AND "
+          "the grammar they were generated from — a space too large to list "
+          "is named by its generator",
+          _och["pattern"]["functions"] == [s["function"]
+                                           for s in _open3["sections"]]
+          and "generated grammar" in _och["pattern"]["chosen_from"]
+          and str(len(GENERATOR_ROSTER)) in _och["pattern"]["chosen_from"],
+          _och["pattern"]["chosen_from"][:120])
     check("the meter disclosure names the space's SIZE and the measure "
           "over it — BY DERIVATION, not by leaf",
           str(meter_space_size()) in ch["meter"]["chosen_from"]
@@ -2121,9 +2194,15 @@ def test_the_disclosure():
                     f"of {im['beats']}/{im['unit']}")
             slots = [ls for ls in p["line_slots"]
                      if ls["section"] == s["name"]]
+            # THE NAME IS THE BRIEF'S OWN (`section_label`, REPINNED
+            # 2026-12-08 from ~~`s['function'].upper()`~~): a part a catalog
+            # shape labels (an octave and a quatrain, both verses, owner's
+            # ruling of 8 Dec 2026 "Label parts differently") prints its
+            # label; what this check holds is the measurements after it.
+            _name = PLN.section_label(s)
             if not slots:
                 n_inst += 1
-                want = (f"[{s['function'].upper()} — instrumental — "
+                want = (f"[{_name} — instrumental — "
                         f"{size}, no words]")
             else:
                 # THE ONE DEFINITION, called rather than copied. This was
@@ -2144,7 +2223,7 @@ def test_the_disclosure():
                          if len({ls["beat"] for ls in slots}) == 1
                          else ", lines start on different beats")
                 k = len(slots)
-                want = (f"[{s['function'].upper()} — {k} "
+                want = (f"[{_name} — {k} "
                         f"line{'s' if k != 1 else ''} — {size}{entry}]")
             if want not in p["writer_brief"]:
                 misses.append((seed, want))
@@ -2571,14 +2650,26 @@ def test_the_planner_plans_the_whole_line():
         # No end-rhyme pass adds groups since 2026-10-27 (D3): every group
         # is the type draw's own.
         added = set()
-        for g in pl["groups"].split(";"):
+        # A PLAN WITH NO RHYME GROUP spells them `""` (2026-12-08: a plan
+        # that names no shape is a catalog shape drawn by its seed, and seed
+        # 26's, a two-line call and echo, has none but its return). Its
+        # grading command then carries no `--groups=` and its `--returns=`,
+        # which is what the declaration layer reads, so the Mandate is built
+        # from both, as the round trip builds it; ~~`"".split(";")`~~ made
+        # one phantom group of one empty member, which the mandate refuses
+        # and the place count read as a line end.
+        _gs = [g for g in pl["groups"].split(";") if g]
+        for g in _gs:
             for m in g.split(","):
                 where = "end" if "." not in m else m.split(".", 1)[1]
                 places[where] += 1
                 if g not in added:
                     drawn[where] += 1
-        m_ = SC.mandate([g.split(",") for g in pl["groups"].split(";")],
-                        n_lines=pl["total_lines"])
+        _rets = ([[int(x) for x in r.split(",")]
+                  for r in pl["returns"].split(";")]
+                 if pl["returns"] else None)
+        m_ = SC.mandate([g.split(",") for g in _gs],
+                        n_lines=pl["total_lines"], returns=_rets)
         sizes.append(len(m_.groups))
         if m_.overlapping_lines():
             overlap += 1
@@ -2809,13 +2900,20 @@ def test_the_joint_gate():
     # `open` form declares no hook, so the hook half of this gate is asked
     # of the same seeds planned as verse-chorus, and the open sweep must
     # declare none and say why.
-    check("the default (open) form declares no hook on any seed of the "
+    # `open` NAMED (2026-12-08): ~~`open_plans = plans`, the default
+    # sweep~~. A plan naming no shape is a catalog shape drawn by the seed
+    # (owner's ruling of 7 Dec 2026), and a catalog shape with a returning
+    # section declares a hook, which the sweep's no-contradiction check
+    # above already holds to the gate. The rule that the built-in `open`
+    # shape declares none is its own, asked of the same seeds under it, and
+    # moves with the built-in shapes.
+    open_plans = [make_plan(seed=k, form="open") for k in range(JOINT_SWEEP)]
+    check("the built-in open form declares no hook on any seed of the "
           "sweep, and each plan says why",
           all(not p.get("hook_slot") and p.get("hook_slot_refused")
-              for p in plans),
-          f"{sum(1 for p in plans if p.get('hook_slot'))} open plans "
+              for p in open_plans),
+          f"{sum(1 for p in open_plans if p.get('hook_slot'))} open plans "
           f"declare a hook")
-    open_plans = plans
     plans = [make_plan(seed=k, form="verse-chorus")
              for k in range(JOINT_SWEEP)]
     hooked = [p for p in plans if p.get("hook_slot")]
@@ -3366,7 +3464,15 @@ def test_the_seed_sweep_is_a_verb():
     # scheme from the seed would answer the mutated plan exactly as it
     # answered the drawn one — and a sweep and a plan would then be able to
     # disagree about the same seed, which is the whole reason these read.
-    _drawn = PLN.make_plan(seed=108)
+    # REPINNED 2026-12-08 (owner's ruling of 7 Dec 2026, "Yes if one is not
+    # named pick with a seed"): ~~`PLN.make_plan(seed=108)`~~ is a catalog
+    # shape now, whose disclosed scheme is the rhyme groups the catalog
+    # prescribes (`catalog_contract(plan)["rhymeGroups"]`, which
+    # `_sweep_coords` reads first), not `choices["schemes"]`. So the
+    # generator's disclosure is edited on seed 108 planned under the
+    # built-in `open` shape by name (until the built-in shapes go), and the
+    # catalog's on the drawn plan.
+    _drawn = PLN.make_plan(seed=108, form="open")
     _before = tuple(PLN.SWEEP_MEASURES[m][1](_drawn)
                     for m in ("n_sounds", "adjacencies", "crossings"))
     _edited = json.loads(json.dumps(_drawn))
@@ -3381,6 +3487,25 @@ def test_the_seed_sweep_is_a_verb():
           and _before != _after,
           f"drawn {_before} -> all-singleton disclosure {_after} over "
           f"{_drawn['total_lines']} lines")
+    _cat = PLN.make_plan(seed=108)
+    _cbefore = tuple(PLN.SWEEP_MEASURES[m][1](_cat)
+                     for m in ("n_sounds", "adjacencies", "crossings"))
+    _cedited = json.loads(json.dumps(_cat))
+    # The drawn contract sits beside the draw (`PLN.catalog_contract`), so
+    # the edit is to the copy's own.
+    PLN.catalog_contract(_cedited)["rhymeGroups"] = [
+        [ln] for g in PLN.catalog_contract(_cat)["rhymeGroups"] for ln in g]
+    _cafter = tuple(PLN.SWEEP_MEASURES[m][1](_cedited)
+                    for m in ("n_sounds", "adjacencies", "crossings"))
+    check("...and on a drawn catalog shape they read ITS disclosure, the "
+          "rhyme groups the catalog prescribes: rewriting only those to "
+          "singletons moves every one of them",
+          _cat["choices"].get("drawn_shape")
+          and _cafter[0] == _cat["total_lines"] and _cafter[1:] == (0, 0)
+          and _cbefore != _cafter,
+          f"{_cat['choices'].get('drawn_shape', {}).get('id')}: drawn "
+          f"{_cbefore} -> all-singleton groups {_cafter} over "
+          f"{_cat['total_lines']} lines")
 
     # AND IT SELECTS, END TO END. A measure nothing can be asked with is not
     # a measure: the entry's residue is closed when a caller can put one of
@@ -4089,15 +4214,24 @@ def test_the_grade_it_line_runs():
     check("...step 1 is the SAME plan invocation plus --fill/--out, so "
           "it re-derives the identical plan (a plan is a pure function "
           "of its seed) and writes the blueprint step 2 grades against",
-          "plan --seed=7 --form=open --input-format=literal "
-          "--fill=DRAFT.txt --out=BP.json" in out)
+          # REPINNED 2026-12-08: ~~`plan --seed=7 --form=open ...`~~. With
+          # no shape named the plan is the catalog shape the seed draws
+          # (owner's ruling of 7 Dec 2026), so the same invocation names no
+          # form either; adding `--form=open` would plan another song.
+          "plan --seed=7 --input-format=literal "
+          "--fill=DRAFT.txt --out=BP.json" in out
+          and "--form=" not in out.split("plan --seed=7 ", 1)[-1]
+          .split("\n", 1)[0])
     check("...and step 2 is the grading command against BP.json, which "
           "step 1 actually writes",
           "song BP.json DRAFT.txt --input-format=literal" in out)
     # #671 (Jony's pass 2): with no --form the CLI drew `verse-chorus`, a
     # returning chorus nobody asked for, while `make_plan()` and the
     # connector drew `open`. The CLI now takes the planner's DEFAULT_FORM.
-    from quality.plan import DEFAULT_FORM
+    # REPINNED 2026-12-08: ~~`form={DEFAULT_FORM}`~~. With no shape named
+    # `make_plan()` draws a catalog shape by the seed (owner's ruling of 7
+    # Dec 2026), and the verb names the one it drew; the line is still the
+    # library's own plan, read off its `drawn_shape`.
     for _seed in (7, 11):
         _cli = subprocess.run(
             [sys.executable, "lyric_harness.py", "plan", f"--seed={_seed}",
@@ -4105,11 +4239,13 @@ def test_the_grade_it_line_runs():
             capture_output=True, text=True,
             cwd=os.path.join(HERE, ".."), timeout=560)
         _lib = make_plan(_seed, lines=16)
-        _want = (f"PLAN: form={DEFAULT_FORM} seed={_seed} -> 16 line(s), "
+        _drawn = _lib["choices"]["drawn_shape"]
+        _form = f"{_drawn['id']} (variant {_drawn['variant']}, drawn by the seed)"
+        _want = (f"PLAN: form={_form} seed={_seed} -> 16 line(s), "
                  f"{len(_lib['choices']['pattern']['functions'])} section(s): "
                  + "-".join(_lib["choices"]["pattern"]["functions"]))
         check(f"plan --seed={_seed} --lines=16 with no --form plans the "
-              f"form and sections make_plan() draws ({DEFAULT_FORM})",
+              f"form and sections make_plan() draws ({_form})",
               _cli.returncode == 0 and _want in _cli.stdout,
               f"rc {_cli.returncode}; want {_want!r}")
     with tempfile.TemporaryDirectory() as td:
@@ -4512,22 +4648,34 @@ def test_the_placement_route(FAILURES=None):
     # DECLARATION, so the filter is exercised on a declared schema whose
     # placement two line ends cannot satisfy. The gate must refuse such a
     # plan by name, never ship it.
+    # ~~`PLN.make_plan(seed=sd, relation="schema:internal rhyme")`~~
+    # (2026-12-08): a plan takes no rhyme kind for the whole song (owner's
+    # ruling of 7 Dec 2026, "Remove the setting"), so the type is declared
+    # for every group of the seed's own plan (`relations`, the per-group
+    # choice), and the plans that ship are checked to carry it.
     seeds = list(range(1, 21))
+    _ir = "schema:internal rhyme"
+    labels = {sd: list(PLN.make_plan(seed=sd).get("relations") or {})
+              for sd in seeds}
     shipped, refused = {}, 0
     for sd in seeds:
         try:
-            shipped[sd] = PLN.make_plan(seed=sd,
-                                        relation="schema:internal rhyme")
+            shipped[sd] = PLN.make_plan(
+                seed=sd, relations={label: _ir for label in labels[sd]})
         except PLN.PlanRefused:
             refused += 1
+    carried = [sd for sd, pl in shipped.items()
+               if _ir in (pl.get("relations") or {}).values()]
     live = [(sd, f) for sd, pl in shipped.items()
             for f in PLN.joint_findings(pl)
             if f[0] == "PLACEMENT_CONTRADICTS_SCHEMA"]
     check("a DECLARED `internal rhyme` never ships on a group of line ENDS: "
           "every plan either refuses or carries no such group, so the gate "
           "is satisfied BY CONSTRUCTION",
-          not live and refused + len(shipped) == len(seeds),
-          f"refused {refused}, shipped {len(shipped)}, live {live[:2]}")
+          not live and refused + len(shipped) == len(seeds)
+          and len(carried) == len(shipped) > 0,
+          f"refused {refused}, shipped {len(shipped)} ({len(carried)} "
+          f"carry the type), live {live[:2]}")
 
     # THE MUTATION: the planner's filter is lifted and the joint gate is
     # stubbed out of `make_plan`; the real gate, re-run on what the mutant
@@ -4542,8 +4690,8 @@ def test_the_placement_route(FAILURES=None):
         mut = {}
         for sd in seeds:
             try:
-                mut[sd] = PLN.make_plan(seed=sd,
-                                        relation="schema:internal rhyme")
+                mut[sd] = PLN.make_plan(
+                    seed=sd, relations={label: _ir for label in labels[sd]})
             except Exception:
                 pass
     finally:
@@ -5573,6 +5721,13 @@ def test_the_seed_redraw():
     # is a real failing seed of the equal-weight draw: §4's measure named it
     # among the six of 200 the gate refused before this change.
     from quality.plan import JointRefused, REDRAW_BOUND, sweep
+    from quality import catalog_order as _CO
+
+    def drawn_contract(plan, seed):
+        """-> the catalog setting a default plan of `seed` drew."""
+        shape = plan["choices"]["drawn_shape"]
+        return next(c for c in _CO.order(seed) if c["id"] == shape["id"]
+                    and c.get("variant", 0) == shape["variant"])
     # ~~55~~ -> 30 (2026-10-27): the default form is `open` and the length
     # is drawn once (D7), so the stream re-deals; seed 30 is the first
     # default seed whose own draw the gate refuses for NO_FREE_WORD alone.
@@ -5593,6 +5748,18 @@ def test_the_seed_redraw():
     # SEARCHES the default seeds in order, under a bound: FAIL_SEED is the
     # first whose own draw the gate refuses for NO_FREE_WORD alone and that
     # one redraw plans, TWO_SEED the first that needs more than one redraw.
+    # REPINNED 2026-12-08: ~~the raw candidate of the built-in default
+    # form, `PLN._make_plan_candidate(k)`~~. A default plan names no shape,
+    # so it is a catalog shape drawn by the seed (owner's ruling of 7 Dec
+    # 2026), and each shape it tries redraws past the joint gate on its
+    # own: the search reads the default plan's own `seed_redraw`, and the
+    # raw draw it was redrawn from is that shape's candidate at the seed.
+    # FAIL_SEED is 62 (lullaby, one NO_FREE_WORD refusal). TWO_SEED is still
+    # the first default seed refused more than once: 213, refused 16 times
+    # (on the built-in shape no seed in 0-11999 was refused more than
+    # twice). The verb's line names every refused candidate, about 600
+    # characters each, so the line-length bound below is per refused
+    # candidate (see there).
     SEARCH = 3000
     FAIL_SEED = TWO_SEED = None
     raw_codes = None
@@ -5600,13 +5767,21 @@ def test_the_seed_redraw():
         if FAIL_SEED is not None and TWO_SEED is not None:
             break
         try:
-            PLN._make_plan_candidate(k)
+            _pk = make_plan(seed=k)
+        except PlanRefused:
             continue
-        except JointRefused as exc:
-            codes = exc.codes
-        n_refused = len(make_plan(seed=k)["choices"]["seed_redraw"]["refused"])
-        if FAIL_SEED is None and codes == ("NO_FREE_WORD",) and n_refused == 1:
-            FAIL_SEED, raw_codes = k, codes
+        _red = _pk["choices"].get("seed_redraw")
+        if not _red:
+            continue
+        n_refused = len(_red["refused"])
+        if FAIL_SEED is None and n_refused == 1:
+            try:
+                PLN._make_plan_candidate(k, song_form=drawn_contract(_pk, k))
+                codes = None
+            except JointRefused as exc:
+                codes = exc.codes
+            if codes == ("NO_FREE_WORD",):
+                FAIL_SEED, raw_codes = k, codes
         if TWO_SEED is None and n_refused >= 2:
             TWO_SEED = k
 
@@ -5619,6 +5794,7 @@ def test_the_seed_redraw():
     if FAIL_SEED is None:
         return
     p = make_plan(seed=FAIL_SEED)
+    contract = drawn_contract(p, FAIL_SEED)
     red = p["choices"].get("seed_redraw") or {}
     cand = red.get("candidate_seed")
     check("...a raw plan for it is the first candidate the gate accepts, "
@@ -5652,19 +5828,23 @@ def test_the_seed_redraw():
           in p["choices"]["meter"]["chosen_from"], "")
     # The candidate keeps the length the refused first draw drew (D7, 3PO's
     # review of #630), so it is planned directly at that length.
-    direct = PLN._make_plan_candidate(int(cand), _total=red.get("length_kept"))
+    direct = PLN._make_plan_candidate(int(cand), song_form=contract,
+                                      _total=red.get("length_kept"))
     strip = lambda d: {k: v for k, v in d.items()
                        if k not in ("request", "writer_brief", "choices")}
     check("...and it IS that candidate's plan: the same sections, meter and "
-          "lines as planning the candidate seed directly at the length the "
-          "first draw kept",
+          "lines as planning the candidate seed directly, in the shape the "
+          "seed drew, at the length the first draw kept (the shape's own "
+          "disclosure, `drawn_shape`, aside)",
           strip(p) == strip(direct)
-          and {k: v for k, v in p["choices"].items() if k != "seed_redraw"}
+          and {k: v for k, v in p["choices"].items()
+               if k not in ("seed_redraw", "drawn_shape")}
           == direct["choices"], "")
     import subprocess
+    # ~~`--form={PLN.DEFAULT_FORM}`~~ (2026-12-08): the default plan names
+    # no shape, and the verb with no --form plans the one the seed draws.
     r = subprocess.run(
-        [sys.executable, "lyric_harness.py", "plan", f"--seed={FAIL_SEED}",
-         f"--form={PLN.DEFAULT_FORM}"],
+        [sys.executable, "lyric_harness.py", "plan", f"--seed={FAIL_SEED}"],
         capture_output=True, text=True,
         cwd=os.path.join(HERE, ".."), timeout=560)
     check("...the plan verb prints it (SEED REDRAW), as it prints a brief "
@@ -5698,8 +5878,7 @@ def test_the_seed_redraw():
     # 119,258 characters for one such plan). The plan keeps every finding;
     # the plan verb prints, per code, the count, the lines and one detail.
     r3 = subprocess.run(
-        [sys.executable, "lyric_harness.py", "plan", f"--seed={TWO_SEED}",
-         f"--form={PLN.DEFAULT_FORM}"],
+        [sys.executable, "lyric_harness.py", "plan", f"--seed={TWO_SEED}"],
         capture_output=True, text=True,
         cwd=os.path.join(HERE, ".."), timeout=560)
     _line = next((ln for ln in r3.stdout.splitlines()
@@ -5719,12 +5898,34 @@ def test_the_seed_redraw():
                   for row, x in zip(_rows, r2))
           and _line.count('"first_detail"') == sum(len(x["codes"])
                                                    for x in r2)
-          and len(_line) < 4000,
-          f"rc {r3.returncode}; {len(_line)} characters")
-    a = json.dumps(make_plan(seed=7), sort_keys=True)
-    b = json.dumps(PLN._make_plan_candidate(7), sort_keys=True)
+          # ~~`len(_line) < 4000`~~ (2026-12-08), set when the seed this
+          # reads was refused twice: the same 2,000 characters per refused
+          # candidate. The line names every refused candidate by design
+          # (the check above), so it grows with them, and not with the lines
+          # their findings cover; the drawn shape's seed 213 is refused 16
+          # times and prints 9,647 characters.
+          and len(_line) < 2000 * len(r2),
+          f"rc {r3.returncode}; {len(_line)} characters, "
+          f"{len(r2)} refused")
+    # Seed 7's default plan against its drawn shape's own candidate
+    # (2026-12-08), the shape's disclosure (`drawn_shape`) aside. The default
+    # plan's request records what was sent, no form and no contract, and the
+    # contract it was laid out from sits in the disclosure instead
+    # (`catalog_contract`), so the candidate's request is read the same way
+    # and its contract must be the disclosed one.
+    _a7 = make_plan(seed=7)
+    _shape7 = _a7["choices"].pop("drawn_shape")
+    a = json.dumps(_a7, sort_keys=True)
+    _b7 = PLN._make_plan_candidate(
+        7, song_form=next(c for c in _CO.order(7)
+                          if c["id"] == _shape7["id"]
+                          and c.get("variant", 0) == _shape7["variant"]))
+    _b7["request"]["form"] = None
+    _b7_contract = _b7["request"].pop("song_form")
+    b = json.dumps(_b7, sort_keys=True)
     check("a seed whose first draw passes is untouched byte for byte: no "
           "`seed_redraw`, only refused seeds re-deal", a == b
+          and _b7_contract == _shape7["contract"]
           and "seed_redraw" not in json.loads(a)["choices"])
 
     # (2) AN ACCEPTED SWEEP, THEN THE CONDITIONED PLAN A CREATE SESSION MAKES
@@ -5746,6 +5947,11 @@ def test_the_seed_redraw():
           f"sweep {sw2}; selection {[(x['seed'], x['status']) for x in sel.get('attempts', [])]}")
 
     # (3) FORCED EXHAUSTION, AND WHAT IS NEVER RETRIED.
+    # THE BOUND IS ASKED OF ONE SHAPE (2026-12-08). A request that names no
+    # shape tries the catalog shapes in its seed's order, and each spends
+    # its own bounded redraw: the exact counts below are a named shape's
+    # (the one FAIL_SEED drew), and the default path's per-shape spend is
+    # checked after them.
     real = PLN._make_plan_candidate
     calls = []
 
@@ -5759,7 +5965,7 @@ def test_the_seed_redraw():
     try:
         PLN._make_plan_candidate = joint_always
         try:
-            make_plan(seed=1)
+            make_plan(seed=1, song_form=contract)
             msg = None
         except PlanRefused as exc:
             msg = str(exc)
@@ -5772,7 +5978,7 @@ def test_the_seed_redraw():
               f"{len(calls)} draws; {str(msg)[:160]}")
         calls.clear()
         try:
-            make_plan(seed=1, wants=[want])
+            make_plan(seed=1, wants=[want], song_form=contract)
         except PlanRefused as exc:
             msg = str(exc)
         # The seed's own plan is tried first (its bounded redraw, the plan a
@@ -5784,7 +5990,7 @@ def test_the_seed_redraw():
         calls.clear()
         raised = None
         try:
-            make_plan(seed=1, melody="planted")
+            make_plan(seed=1, melody="planted", song_form=contract)
         except PlanRefused as exc:
             raised = (type(exc).__name__, str(exc))
         check("...a declared melody is NEVER redrawn: the meter was not "
@@ -5797,7 +6003,7 @@ def test_the_seed_redraw():
         calls.clear()
         raised = None
         try:
-            make_plan(seed=1)
+            make_plan(seed=1, song_form=contract)
         except PlanRefused as exc:
             raised = (type(exc).__name__, str(exc))
         check("...and a refusal of the REQUEST (anything but the joint gate) "
@@ -5815,7 +6021,7 @@ def test_the_seed_redraw():
         _w0 = os.environ.get("SWEEP_WORKERS")
         os.environ["SWEEP_WORKERS"] = "1"
         try:
-            exhausted = sweep(range(2))
+            exhausted = sweep(range(2), song_form=contract)
         finally:
             if _w0 is None:
                 os.environ.pop("SWEEP_WORKERS", None)
@@ -5837,6 +6043,37 @@ def test_the_seed_redraw():
               and all(f"all {REDRAW_BOUND} candidate draws" in g["reason"]
                       for g in _ex),
               f"{exhausted}; {len(calls)} draws")
+        # THE DEFAULT PATH SPENDS EACH SHAPE'S OWN BOUND (2026-12-08): with
+        # no shape named, every shape in the seed's order is tried, a joint
+        # refusal on each is redrawn exactly REDRAW_BOUND times and no more,
+        # a refusal of the request is taken at once on each, and what comes
+        # back is the seed's refusal, quoting the bounded sample.
+        _shapes = len(_CO.order(1))
+        calls.clear()
+        msg = raised = None
+        try:
+            make_plan(seed=1)
+        except PlanRefused as exc:
+            msg = (type(exc).__name__, str(exc))
+        _joint_calls = len(calls)
+        PLN._make_plan_candidate = request_refused
+        calls.clear()
+        try:
+            make_plan(seed=1)
+        except PlanRefused as exc:
+            raised = str(exc)
+        check(f"...and a request naming no shape spends each shape's own "
+              f"bound: {REDRAW_BOUND} draws on each of the {_shapes} shapes "
+              "a joint refusal meets, one on each a request refusal meets, "
+              "and the seed's refusal quotes the bounded sample",
+              _joint_calls == REDRAW_BOUND * _shapes
+              and len(calls) == _shapes
+              and msg is not None and msg[0] == "SeedRefused"
+              and f"all {REDRAW_BOUND} candidate draws" in msg[1]
+              and "not proof" in msg[1]
+              and raised is not None and "planted request refusal" in raised,
+              f"{_joint_calls} and {len(calls)} draws over {_shapes} shapes; "
+              f"{str(msg)[:160]}")
     finally:
         PLN._make_plan_candidate = real
 
@@ -5958,13 +6195,20 @@ def test_a_refusal_names_what_was_sent():
     # and the refusal that follows is about the REQUEST. It quotes each
     # candidate's reason, and must not quote the advice that goes with one.
     requests.append({"wants": [f"lines_per_section>={t_hi + 1}"]})
+    # `open` NAMED (2026-12-08): the rosters, lengths and predicates are
+    # the built-in generator's own tables, and the three refusals counted
+    # are its own; a request naming no shape is now planned in the catalog
+    # shapes its seed draws (owner's ruling of 7 Dec 2026), which reach none
+    # of the three. The same requests with no shape named are held to the
+    # rules every refusal keeps, after this check. Moves with the built-in
+    # shapes.
     seen = {"draws": 0, "lines": 0, "bounds": 0, "candidates": 0, "other": 0,
             "planned": 0}
     wrong = []
     refused = []
     for kw in requests:
         try:
-            make_plan(seed=1, **kw)
+            make_plan(seed=1, form="open", **kw)
             seen["planned"] += 1
             continue
         except PlanRefused as exc:
@@ -6029,7 +6273,7 @@ def test_a_refusal_names_what_was_sent():
     cut = []
     longest = 0
     for kw, msg, of_seed in refused:
-        groups = sweep([1], **kw)["refusals"]
+        groups = sweep([1], form="open", **kw)["refusals"]
         first = msg.split("\n", 1)[0]
         longest = max(longest, len(first))
         if groups != [{"scope": "seed" if of_seed else "request",
@@ -6039,6 +6283,42 @@ def test_a_refusal_names_what_was_sent():
           "the complete text beside it (one of them is over 240 characters)",
           refused and not cut and longest > 240,
           (len(refused), longest, cut[:2]))
+    # THE SAME REQUESTS, NO SHAPE NAMED (2026-12-08): a catalog shape is
+    # drawn by the seed, and its refusals keep the same rules: they name
+    # no declaration that was not sent, send no request refusal to another
+    # seed, and a sweep quotes each first line whole beside its text.
+    d_wrong, d_cut, d_refused, d_planned, d_longest = [], [], 0, 0, 0
+    for kw in requests:
+        try:
+            make_plan(seed=1, **kw)
+            d_planned += 1
+            continue
+        except PlanRefused as exc:
+            msg, of_seed = str(exc), isinstance(exc, SeedRefused)
+        d_refused += 1
+        if kw.get("lines") is None and re.search(r"(?:^|[\s;:(])lines=", msg):
+            d_wrong.append((kw, "names lines, which was not sent"))
+        if kw.get("functions") is None and re.search(
+                r"(?:^|[\s;:(])functions=", msg):
+            d_wrong.append((kw, "names functions, which was not sent"))
+        if not of_seed and ("another seed" in msg.lower()
+                            or "other seeds" in msg.lower()):
+            d_wrong.append((kw, "a request refusal sends the caller to "
+                                "another seed"))
+        if "wants" not in kw:
+            first = msg.split("\n", 1)[0]
+            d_longest = max(d_longest, len(first))
+            if sweep([1], **kw)["refusals"] != [
+                    {"scope": "seed" if of_seed else "request",
+                     "reason": first, "text": msg, "seeds": [1]}]:
+                d_cut.append(kw)
+    check("...and with no shape named, every refusal of the same requests "
+          "names nothing that was not sent, sends no request refusal to "
+          "another seed, and a sweep quotes its first line whole (one over "
+          "240 characters)",
+          d_refused and d_planned and not d_wrong and not d_cut
+          and d_longest > 240,
+          (d_refused, d_planned, d_longest, d_wrong[:3], d_cut[:2]))
 
 
 def test_satisfied_wants_remain_in_the_request():
@@ -6188,7 +6468,9 @@ def test_the_type_draw():
                        else mo.group(0), text).lower()
         leaks += [(seed, w) for w in banned if w in brief]
         leaks += [(seed, n) for n in names if len(n) > 4 and n.lower() in brief]
-        groups = p["groups"].split(";")
+        # A plan with no rhyme group holds none (2026-12-08: seed 26 draws
+        # a two-line catalog call and echo with no group), not one empty one.
+        groups = [g for g in p["groups"].split(";") if g]
         if len(p["relations"]) != len(groups) or not all(
                 v.split(":", 1)[1] in ok for v in p["relations"].values()):
             unlabeled.append(seed)
@@ -6213,21 +6495,27 @@ def test_the_type_draw():
     # the removed schema. The disowned type asked for is drawn by seed from
     # the three left, and the refusal must name that type's own `normative`.
     _asked = random.Random(1).choice(disowned)
+    # ~~`relation=`~~ (2026-12-08): a plan takes no rhyme kind for the whole
+    # song (owner's ruling of 7 Dec 2026, "Remove the setting"), which a
+    # whole-song request is now refused for whatever kind it names; the
+    # three requests below ask for the type for one group, the choice the
+    # writer has, and each is refused for the type's own reason.
     try:
-        make_plan(1, lines=16, relation=f"schema:{_asked}")
+        make_plan(1, lines=16, relations={"A": f"schema:{_asked}"})
         check("a disowned type is refused when requested, naming why", False)
     except PlanRefused as e:
         check("a disowned type is refused when requested, naming why",
               _R.REGISTRY[_asked].normative in str(e),
               f"{_asked}: {str(e)[:100]}")
     try:
-        make_plan(1, lines=16, relation="schema:trite rhyme")
+        make_plan(1, lines=16, relations={"A": "schema:trite rhyme"})
         check("the removed `trite rhyme` is refused when requested", False)
     except PlanRefused as e:
         check("the removed `trite rhyme` is refused when requested",
-              "trite rhyme" in str(e), str(e)[:100])
+              "trite rhyme" in str(e) and "not in the registry" in str(e),
+              str(e)[:100])
     try:
-        make_plan(1, lines=16, relation="schema:alliteration")
+        make_plan(1, lines=16, relations={"A": "schema:alliteration"})
         check("a type the grader can never pass is refused, naming why",
               False)
     except PlanRefused as e:
@@ -6237,16 +6525,34 @@ def test_the_type_draw():
     check("an explicit per-group choice is kept", p["relations"]["A"]
           == "schema:perfect rhyme", p["relations"].get("A"))
     # D7: the default form requires nothing; the length is drawn once.
-    check("the default form is open and requires no section function",
+    # ~~"the default form is open ...", with `make_plan(5)["request"]["form"]
+    # == "open"`~~ (2026-12-08): a plan naming no shape is a catalog shape
+    # drawn by its seed (owner's ruling of 7 Dec 2026, "Yes if one is not
+    # named pick with a seed"), and its request records what was sent, which
+    # is no form; `open` is still what a catalog contract is laid out under.
+    check("the built-in open form requires no section function",
           PLN.DEFAULT_FORM == "open" and not PLN.FORM_REQUIRES.get("open")
-          and not PLN.FORM_RECURS.get("open")
-          and make_plan(5)["request"]["form"] == "open")
+          and not PLN.FORM_RECURS.get("open"))
+    _p5 = make_plan(5)
+    check("a plan naming no form records none in its request and is laid "
+          "out from the catalog shape its seed drew",
+          _p5["request"]["form"] is None
+          and "song_form" not in _p5["request"]
+          and PLN.catalog_contract(_p5)["id"]
+          == _p5["choices"]["drawn_shape"]["id"],
+          json.dumps(_p5["request"])[:120])
     # ~~seed_redraw cases skipped~~ (3PO's review of #630): a joint-gate
     # redraw now keeps the first candidate's length too, so every seed is
     # asked, and the sweep must contain redraws for the claim to be tested.
+    # THE BUILT-IN `open` SHAPE'S OWN LENGTH DRAW, NAMED (2026-12-08): a
+    # plan naming no shape is a catalog shape drawn by the seed (owner's
+    # ruling of 7 Dec 2026), whose length is that shape's, not this stream's
+    # draw over `fillable_line_counts()`. The joint-gate redraw keeping its
+    # length on the default path is §22's ("it IS that candidate's plan ...
+    # at the length the first draw kept"). Moves with the built-in shapes.
     first, redrawn = [], []
     for seed in range(1, 81):
-        p = make_plan(seed)
+        p = make_plan(seed, form="open")
         want = random.Random(seed).choice(sorted(PLN.fillable_line_counts()))
         first.append(p["total_lines"] == want)
         if "seed_redraw" in p["choices"]:
@@ -6264,7 +6570,9 @@ def test_the_type_draw():
           "fewer lines" not in _insp.getsource(PLN))
     # D7: a chorus return and a hook only when the request asks for a
     # returning form.
-    opens = [make_plan(seed, lines=104) for seed in range(1, 9)]
+    # `open` named (2026-12-08): these are the built-in shape's returns,
+    # reprises and hook rule; with no shape named a plan is a catalog shape.
+    opens = [make_plan(seed, lines=104, form="open") for seed in range(1, 9)]
     vcs = [make_plan(seed, lines=104, form="verse-chorus")
            for seed in range(1, 9)]
     # REPINNED 2026-11-14 (#671 A7): a REPRISE's return pair is planned in
@@ -6314,7 +6622,7 @@ def test_the_type_draw():
                 verbatim = True
             first_of.setdefault(fn, ls[0])
         return ";".join(want), verbatim
-    opens_40 = [make_plan(seed) for seed in range(1, 41)]
+    opens_40 = [make_plan(seed, form="open") for seed in range(1, 41)]
     opens_with_reprise = [p for p in opens_40
                           if any(sec["function"] == "reprise"
                                  for sec in p["sections"])]
@@ -6361,7 +6669,9 @@ def test_the_type_draw():
     # says, and the reprise brings back no line; the receipt says so. Every
     # reprise with a sung section before it has its return pair. ~~That
     # order was drawn again, a rule the length proof could not read.~~
-    _lead = [make_plan(seed, functions=["solo", "reprise", "verse"], lines=12)
+    # A roster of the built-in shape's grammar, `open` named (2026-12-08).
+    _lead = [make_plan(seed, functions=["solo", "reprise", "verse"], lines=12,
+                       form="open")
              for seed in range(12)]
     def _reprise_heads(p):
         """-> [(first line of a reprise, whether a sung section came first)]."""
@@ -6395,7 +6705,8 @@ def test_the_type_draw():
     # reprise that brought back no line.
     _after_lineless = None
     for _seed in range(400):
-        _p = make_plan(_seed, functions=["solo", "reprise", "verse"], lines=24)
+        _p = make_plan(_seed, functions=["solo", "reprise", "verse"], lines=24,
+                       form="open")
         _lineless = list((_p["choices"].get("reprise") or {}).get(
             "no_line_before", ()))
         _later = [h for h, _sung in _reprise_heads(_p)
@@ -6739,8 +7050,13 @@ class OnceGeneration(unittest.TestCase):
         wants = [PLN.parse_sweep_want(w) for w in
                  ('sections=4', 'sections.false_ending<=2', 'sections.reprise<=1')]
         with patch.object(PLN, '_sample_pattern', side_effect=AssertionError('must prove before sampling')):
+            # `form='open'` NAMED (2026-12-08): a request naming no shape
+            # draws a catalog shape (owner's ruling of 7 Dec 2026); the
+            # count proof is the built-in `open` shape's grammar, and moves
+            # when the built-in shapes go.
             result = PLN.sweep([11], wants=wants, lines=24,
-                               functions=['false_ending', 'reprise'])
+                               functions=['false_ending', 'reprise'],
+                               form='open')
         self.assertEqual((result['planned'], result['refused']), (0, 1))
         self.assertEqual(result['refusals'][0]['scope'], 'request')
         self.assertIn('upper capacity', result['refusals'][0]['reason'])
@@ -6766,7 +7082,12 @@ class OnceGeneration(unittest.TestCase):
             with self.subTest(roster=roster, wants=wants):
                 with patch.object(PLN, '_sample_pattern', side_effect=AssertionError('proof before sampling')):
                     with self.assertRaises(PLN.PlanRefused) as raised:
-                        make_plan(seed=11, lines=24, functions=roster, wants=wants)
+                        # `form='open'` NAMED (2026-12-08): the proofs are
+                        # the built-in `open` shape's (a request naming no
+                        # shape draws a catalog shape, owner's ruling of 7
+                        # Dec 2026); it moves when the built-in shapes go.
+                        make_plan(seed=11, lines=24, functions=roster,
+                                  wants=wants, form='open')
                 message = str(raised.exception)
                 for text in wants + details:
                     self.assertIn(text, message)
@@ -6776,7 +7097,9 @@ class OnceGeneration(unittest.TestCase):
         atom = 'sections.reprise>=99999999999999999999'
         with patch.object(PLN, '_sample_pattern', side_effect=AssertionError('proof before sampling')):
             with self.assertRaises(PLN.PlanRefused) as raised:
-                make_plan(seed=1, lines=24, wants=[atom])
+                # The envelope named is the built-in `open` shape's
+                # (`form='open'` NAMED 2026-12-08, as above).
+                make_plan(seed=1, lines=24, wants=[atom], form='open')
         self.assertIn(atom, str(raised.exception))
         self.assertIn("can't be met", str(raised.exception))
         self.assertIn("planner's envelope", str(raised.exception))
@@ -7294,7 +7617,11 @@ class OnceGeneration(unittest.TestCase):
                 counted.__name__ = attempt.__name__
                 return real_tried(options, counted)
 
-            kw = dict(lines=2, wants=[f'sections.{row}=1'])
+            # `form='open'` NAMED (2026-12-08): the wordless-edge route is
+            # the built-in `open` shape's (a request naming no shape draws a
+            # catalog shape, owner's ruling of 7 Dec 2026); it moves when
+            # the built-in shapes go.
+            kw = dict(lines=2, wants=[f'sections.{row}=1'], form='open')
             with self.subTest(row=row), \
                     patch.object(PLN, '_wordless_tried', tried), \
                     patch.object(PLN, '_wordless_routes_closed', closed):
@@ -8249,10 +8576,16 @@ class OnceGeneration(unittest.TestCase):
                     with self.assertRaises(PLN.PlanRefused) as again:
                         # ~~80 to 200~~ (#902): the longer half of the
                         # envelope, which the owner's cap holds to 150.
+                        # `form='open'` NAMED (2026-12-08): the search
+                        # for the fewest cells is the built-in `open`
+                        # shape's (a request naming no shape draws a
+                        # catalog shape, owner's ruling of 7 Dec 2026); it
+                        # moves when the built-in shapes go.
                         make_plan(rng.randint(1, 999), wants=wants,
                                   lines=rng.randint(
                                       ENVELOPE['total_lines'][1] // 2,
-                                      ENVELOPE['total_lines'][1]))
+                                      ENVELOPE['total_lines'][1]),
+                                  form='open')
                 self.assertEqual(str(again.exception), message)
         PLN._BUILT_CACHE.clear()
 
@@ -8587,7 +8920,10 @@ class OnceGeneration(unittest.TestCase):
                     self.assertEqual(p['choices']['brief_selection']['policy'], 'first satisfying candidate; no ranking')
         self.assertEqual(paths, {False, True}, 'exercise both proposal and conditioned paths')
         # Public semicolon input and parsed tuples use the same existing grammar.
-        kw = dict(functions=['false_ending', 'reprise'], lines=24)
+        # `form='open'` NAMED (2026-12-08): this roster is the built-in
+        # `open` shape's (a request naming no shape draws a catalog shape,
+        # and the catalog refuses it); it moves when the built-in shapes go.
+        kw = dict(functions=['false_ending', 'reprise'], lines=24, form='open')
         atoms = ['sections=4', 'sections.reprise<=2', 'sections.false_ending<=2']
         a = make_plan(11, wants=';'.join(atoms), **kw)
         b = make_plan(11, wants=[PLN.parse_sweep_want(w) for w in atoms], **kw)
@@ -10727,13 +11063,26 @@ def _stop_rule_plans():
               {"title": "<t>"},
               *(kw for form in PLN.PLAN_FORMS if form != PLN.DEFAULT_FORM
                 for kw in ({"form": form}, {"form": form, "title": "<t>"})),
-              {"relation": "class:RHYME", "lines": 12},
-              {"relation": "class:RHYME", "lines": 4})
+              # ~~{"relation": "class:RHYME", ...}~~ (2026-12-08): a plan
+              # takes no rhyme kind for the whole song (owner's ruling of 7
+              # Dec 2026, "Remove the setting"), so the class is given to
+              # every group of the seed's own plan at that length (the
+              # per-group choice); both entries were refused, unseen, and
+              # with them every plan that had a floor pair.
+              {"every_group": "class:RHYME", "lines": 12},
+              {"every_group": "class:RHYME", "lines": 4})
     out, refused = [], []
     for kw in spread:
         for seed in range(1, 5):
             try:
-                out.append((kw, seed, make_plan(seed, **kw)))
+                if "every_group" in kw:
+                    req = {k: v for k, v in kw.items() if k != "every_group"}
+                    labels = make_plan(seed, **req).get("relations") or {}
+                    out.append((kw, seed, make_plan(
+                        seed, relations={label: kw["every_group"]
+                                         for label in labels}, **req)))
+                else:
+                    out.append((kw, seed, make_plan(seed, **kw)))
             except PlanRefused:
                 refused.append((kw, seed))
     return out, refused, len(spread)
@@ -11036,7 +11385,14 @@ def test_the_stop_rules():
           gate_rows == gated | set(_RV.WRITING_BAN_CODES),
           f"extra {sorted(gate_rows - gated - set(_RV.WRITING_BAN_CODES))}, "
           f"missing {sorted((gated | set(_RV.WRITING_BAN_CODES)) - gate_rows)}")
-    regular = make_plan(seed=11, lines=12)
+    # REPINNED 2026-12-08: ~~`make_plan(seed=11, lines=12)`~~ as the plan
+    # that is not a catalog plan. With no shape named, a plan is a catalog
+    # shape drawn by the seed (owner's ruling of 7 Dec 2026; seed 11 draws
+    # leonine-verse), so the plan with no catalog row names the built-in
+    # `open` shape, until the built-in shapes go; the drawn plan is checked
+    # below to carry the row as every catalog plan does.
+    regular = make_plan(seed=11, lines=12, form="open")
+    drawn = make_plan(seed=11, lines=12)
     declaration = {"version": 1, "id": "chorus-first", "scope": "rule", "variant": 0,
                    "counts": {"1.2": 1}, "rhymeGroups": [], "returnGroups": [],
                    "sections": [{"unit": "section", "role": f, "lines": None}
@@ -11049,6 +11405,15 @@ def test_the_stop_rules():
           and len(catalog_rows) == 1 and catalog_rows[0][0] == "flag"
           and "chorus-first" in catalog_rows[0][1] and "variant 0" in catalog_rows[0][1]
           and "CATALOG_FORM_MISMATCH" in selected["writer_brief"])
+    drawn_rows = [(kind, text) for code, kind, text in PLN.stop_rules_for(drawn)
+                  if code == "CATALOG_FORM_MISMATCH"]
+    drawn_id = drawn["choices"]["drawn_shape"]["id"]
+    check("...and a plan that names no shape is a catalog plan: it discloses "
+          "the same blocking flag, naming the shape its seed drew",
+          len(drawn_rows) == 1 and drawn_rows[0][0] == "flag"
+          and drawn_id in drawn_rows[0][1]
+          and "CATALOG_FORM_MISMATCH" in drawn["writer_brief"],
+          f"{drawn_id}: {drawn_rows}")
     # HOW EACH ROW STOPS THE SONG, from the census's own gates: a length
     # gate leaves the draft ungraded, a flag holds it back, and a writing
     # ban is filed as a flag (`Reviser.inspect`, writing=True).
@@ -11085,7 +11450,21 @@ def test_the_stop_rules():
     # unstated 4-line plan splits into 1- and 2-line sections whose
     # placeholder lines do not certify, and every check below needs a draft
     # that does before one word in it is made unreadable.
-    p_u = make_plan(1, lines=4, relation="class:RHYME", wants=["sections=1"])
+    # ~~`make_plan(1, lines=4, relation="class:RHYME", wants=["sections=1"])`~~
+    # (2026-12-08): a plan takes no rhyme kind for the whole song (owner's
+    # ruling of 7 Dec 2026, "Remove the setting"), so the coarse rhyme
+    # class is given to every group of the seed's own plan (`relations`,
+    # the per-group choice), and checked to be what the plan carries.
+    _u_req = dict(lines=4, wants=["sections=1"])
+    p_u = make_plan(1, relations={
+        label: "class:RHYME"
+        for label in (make_plan(1, **_u_req).get("relations") or {})},
+        **_u_req)
+    check("the four-line probe plan carries the coarse rhyme class on "
+          "every group, as its declaration said",
+          p_u.get("relations")
+          and set(p_u["relations"].values()) == {"class:RHYME"},
+          p_u.get("relations"))
     m_u = SC.mandate([g.split(",") for g in p_u["groups"].split(";")],
                      n_lines=p_u["total_lines"], returns=None,
                      relations=p_u.get("relations"),
@@ -11883,6 +12262,12 @@ def test_the_stop_rules():
             if PLN.STOP_RULES[c]["layer"] == "rhyme"}
         if n >= _SH.ADOPTED["MIN_LINES"]:
             want.add("STACKED_DRAFT")
+        # A catalog plan's measured form mismatch (2026-12-08): every plan
+        # that names no shape is one since 2026-12-07 (a catalog shape drawn
+        # by the seed), and a request that names a catalog shape is one.
+        # The drawn contract sits beside the draw (`catalog_contract`).
+        if PLN.catalog_contract(p):
+            want.add("CATALOG_FORM_MISMATCH")
         if p["line_slots"]:
             want.add("SLOTS_EXCEEDED")
             # The plan is the blueprint a seeded grade carries, so its meter
@@ -12085,8 +12470,13 @@ def test_the_stop_rules():
     for label, later_of, kinds in (
             ("a section sung again", lambda fn, seen: fn in seen,
              [dict(form="verse-chorus", lines=16), dict(form="open", lines=16)]),
+            # A stated roster with a reprise after a chorus is the built-in
+            # `open` shape's grammar, named since 2026-12-08 (a request
+            # naming no shape draws a catalog shape, and the catalog refuses
+            # this roster); it moves when the built-in shapes go.
             ("a reprise", lambda fn, seen: fn == "reprise" and "chorus" in seen,
-             [dict(functions=["verse", "chorus", "verse", "chorus", "reprise"],
+             [dict(form="open",
+                   functions=["verse", "chorus", "verse", "chorus", "reprise"],
                    lines=16)])):
         for kw in kinds:
             for _seed in range(1, 200):
@@ -12353,7 +12743,13 @@ def test_the_writing_bans_stop_only_groups_that_can_differ():
     rows = lambda pl: {c for c, _k, _t in PLN.stop_rules_for(pl)}
     shown, missing, mixed_missing, refused, planned = [], [], [], [], 0
     from quality import catalog_draw as CD
-    for _ in range(10):
+    # ~~`for _ in range(10)`~~ (2026-12-08): the type is now declared for
+    # every group of the seed's own plan, not for the whole song, and fewer
+    # draws hold it on every group, so the walk draws until ten plan (at
+    # most 40 draws); the bar of six planned is unchanged.
+    draws = 0
+    while planned < 10 and draws < 40:
+        draws += 1
         seed = rng.randint(1, 100000)
         name = rng.choice(same)
         # THE PREMISE, AS A SHAPE (2026-12-07): a catalog shape drawn by
@@ -12363,10 +12759,25 @@ def test_the_writing_bans_stop_only_groups_that_can_differ():
         # the owner, not one this check decides.
         shape = CD.one(f"writing-bans:{seed}",
                        where=lambda c: not c.get("rhymeGroups"))
+        # ~~`PLN.make_plan(seed, relation="schema:" + name,
+        # song_form=shape)`~~ (2026-12-08): a plan takes no rhyme kind for
+        # the whole song (owner's ruling of 7 Dec 2026, "Remove the
+        # setting"). The same-word type is given to every group of the
+        # seed's plan through the per-group choice
+        # (`catalog_draw.plan_every_group`). The premise is a plan with a
+        # group, every group of that type: a draw that refuses, binds no
+        # group, or leaves a group of another type is passed over and
+        # counted.
         try:
-            p = PLN.make_plan(seed, relation="schema:" + name,
-                              song_form=shape)
+            p = CD.plan_every_group(seed, "schema:" + name,
+                                    keep_shape=False, song_form=shape)
         except PLN.PlanRefused:
+            p = None
+        if (p is None
+                or not [g for g in str(p.get("groups") or "").split(";")
+                        if g.strip()]
+                or set((p.get("relations") or {}).values())
+                != {"schema:" + name}):
             refused.append(name)
             continue
         planned += 1
@@ -12391,7 +12802,8 @@ def test_the_writing_bans_stop_only_groups_that_can_differ():
           "both, and so does the same-word plan once one drawn group takes "
           "a type that lets its words differ",
           planned >= 6 and not shown and not missing and not mixed_missing,
-          f"{planned} planned, refused {sorted(set(refused))}; listed "
+          f"{planned} planned in {draws} draws, passed over "
+          f"{sorted(set(refused))}; listed "
           f"{shown[:2]}; default without {missing[:2]}; mixed without "
           f"{mixed_missing[:2]}")
 

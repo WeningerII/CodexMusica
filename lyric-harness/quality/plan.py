@@ -4759,11 +4759,11 @@ def _sweep_coords(plan):
     "an unrhymed line is a SINGLETON BLOCK, not a missing value"), and
     dropping it would shorten the song the coordinates describe.
     """
-    prescribed = (plan.get("request", {}).get("song_form") or {}).get("rhymeGroups")
+    prescribed = (catalog_contract(plan) or {}).get("rhymeGroups")
     if prescribed:
         classes = {line: group for group, members in enumerate(prescribed) for line in members}
         # Each open ending contributes a singleton for partition statistics.
-        for line in plan["request"]["song_form"].get("openRhymeLines", ()):
+        for line in catalog_contract(plan).get("openRhymeLines", ()):
             classes[line] = -line
         return SC.coordinates(tuple(classes[line] for line in sorted(classes)))
     schemes = (plan.get("choices") or {}).get("schemes") or {}
@@ -5027,6 +5027,22 @@ def group_types_to_relations(group_types, relations=None):
     return out
 
 
+def catalog_contract(plan):
+    """-> the catalog contract `plan` was laid out from, or None: the one its
+    request named (`request.song_form`), or, when the request named no shape,
+    the one its seed drew (`choices.drawn_shape.contract`).
+
+    THE REQUEST RECORDS WHAT WAS SENT (2026-12-08). A plan whose request named
+    no shape keeps the contract its seed drew beside the draw, not in the
+    request, so the request it records plans it again, the draw included
+    (`make_plan(**plan["request"]) == plan`). Every reader of a plan's catalog
+    contract reads it here."""
+    named = (plan.get("request") or {}).get("song_form")
+    if named:
+        return named
+    return ((plan.get("choices") or {}).get("drawn_shape") or {}).get("contract")
+
+
 def _plan_drawn_shape(seed, **kw):
     """-> the plan for `seed` in the first catalog shape, in the seed's own
     order (`catalog_order.order`), that plans this request at this seed.
@@ -5053,11 +5069,15 @@ def _plan_drawn_shape(seed, **kw):
                             "variant": contract.get("variant", 0),
                             "reason": str(exc).split("\n", 1)[0]})
             continue
+        # The request is what was sent: no shape and no contract, so it
+        # draws this one again (`catalog_contract` reads it from here).
+        plan["request"]["form"] = None
+        drawn = plan["request"].pop("song_form", contract)
         plan["choices"]["drawn_shape"] = {
             "id": contract["id"], "variant": contract.get("variant", 0),
             "policy": "no shape named: catalog forms in an order drawn by "
                       "the seed, one setting each; the first that plans",
-            "refused": refused}
+            "refused": refused, "contract": drawn}
         return plan
     counts = Counter(r["reason"] for r in refused)
     said = "; ".join(f"{reason} ({n} shape{'' if n == 1 else 's'})"
@@ -7042,8 +7062,8 @@ def fill_plan(plan, lines):
         # not declare one.
         **{k: deepcopy(plan[k]) for k in ("vocal_roster", "choir_roster") if k in plan},
         **({"melody": deepcopy(plan["melody"])} if "melody" in plan else {}),
-        **({"song_form": deepcopy(plan["request"]["song_form"])}
-           if "song_form" in plan.get("request", {}) else {}),
+        **({"song_form": deepcopy(catalog_contract(plan))}
+           if catalog_contract(plan) else {}),
         "title": plan.get("title") or "",
         "hooks": hooks,
         # THE HOOK IS A SLOT, AND THE TEXT ABOVE IS WHAT THE SLOT HOLDS NOW
@@ -7261,7 +7281,7 @@ def render_song(plan, lines):
     if len(got) != want:
         raise PlanRefused(f"the plan declares {want} line(s) and the draft "
                           f"carries {len(got)} — they must be the same song.")
-    if (plan.get("request", {}).get("song_form") or {}).get("printedParagraphs"):
+    if (catalog_contract(plan) or {}).get("printedParagraphs"):
         return "\n\n".join(got).rstrip() + "\n"
     out = []
     for sec in plan["sections"]:
@@ -7723,7 +7743,7 @@ def _function_named(plan, fn):
 
 
 _STOP_APPLIES = {
-    "catalog_form": lambda plan: bool(plan.get("request", {}).get("song_form")),
+    "catalog_form": lambda plan: bool(catalog_contract(plan)),
     "always": lambda plan: True,
     "never": lambda plan: False,
     "groups": lambda plan: bool(str(plan.get("groups") or "").strip()),
@@ -8107,8 +8127,8 @@ def _limit_title_longer_than_hook(plan):
 
 _STOP_LIMITS = {
     "catalog_form": lambda plan: (
-        f"the draft fails a measured requirement of catalog form {plan['request']['song_form']['id']!r}, "
-        f"variant {plan['request']['song_form']['variant']}"),
+        f"the draft fails a measured requirement of catalog form {catalog_contract(plan)['id']!r}, "
+        f"variant {catalog_contract(plan)['variant']}"),
     "length_reach": _limit_length_reach,
     "stacked": _limit_stacked,
     "syllables": _limit_syllables,
@@ -8483,7 +8503,7 @@ def writer_brief(plan):
     m = plan["sections"][0]["meter"]
     out = [f"Write a song: {plan['total_lines']} lines, "
            f"{len(plan['sections'])} sections, in this order:"]
-    catalog = plan.get("request", {}).get("song_form")
+    catalog = catalog_contract(plan)
     if catalog is not None:
         out.append(f"Catalog {catalog['scope']}: {catalog['id']} (variant {catalog['variant']}).")
         if catalog["id"] in ("abac-32-bar", "verse-refrain-with-introductory-verse"):
@@ -8514,13 +8534,18 @@ def writer_brief(plan):
             out.append("  These functions need an attributed reading of the submitted draft. "
                        "The first grade supplies the passage identifiers for catalog_function_readings.")
         groups = catalog["rhymeGroups"]
+        # ~~"Rhyme the line endings within each class"~~, ~~"all line
+        # endings rhyme with each other"~~ (2026-12-08): each group's kind is
+        # its own, drawn or declared, and stated once, in its rule below, so
+        # these say what the groups are and not what kind binds them, as the
+        # sentence for several groups already did.
         if catalog.get("openRhymeLines"):
-            out.append("  Rhyme the line endings within each class: " +
+            out.append("  Match the ending sound within each group of lines: " +
                        "; ".join(", ".join(map(str, group)) for group in groups) + ".")
             out.append("  Unconstrained line endings: " +
                        ", ".join(map(str, catalog["openRhymeLines"])) + ".")
         elif len(groups) == 1:
-            out.append(f"  Lines {groups[0][0]}–{groups[0][-1]}: all line endings rhyme with each other.")
+            out.append(f"  Lines {groups[0][0]}–{groups[0][-1]}: match the ending sound across all of these lines.")
         elif groups:
             out.append("  Match the ending sound within each group of lines and keep it distinct across groups: "
                        + "; ".join(", ".join(map(str, group)) for group in groups) + ".")
