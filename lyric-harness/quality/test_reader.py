@@ -2272,8 +2272,16 @@ class LexiconCut(unittest.TestCase):
         from library.form import analyze_language
         import library.test_form as TF
         work = TF.source(["Sail the year 1999", "Sail away home"], "eng")
+        # A SCHEME TEST, NOT A CAPACITY ONE. The Library's guard measures the
+        # whole process's resident memory against the reader's 1 GB
+        # envelope, and this process has run every class before this one
+        # (r16's drawn grading alone loads some 200 MB of shared caches). The
+        # envelope is measured where it means something -- `WarmWorker`, in a
+        # fresh process at the shipped default, which asserts it unmoved --
+        # so here it is lifted for this call only.
         for scheme, end in (("v1", "year"), ("v2", "1999")):
             with LH.reader_scheme_scope(scheme), \
+                    patch.dict(os.environ, {"LIBRARY_READER_MAX_RSS_MIB": "8192"}), \
                     patch("lyric_harness.Lexicon", wraps=LH.Lexicon) as built:
                 result = analyze_language(work)
             self.assertEqual(result["line_endings"][0]["word"], end)

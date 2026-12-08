@@ -763,8 +763,11 @@ class FormReaderTests(Drawn):
                  f"{a} {mark} ({tail})": None, f"{a} {mark}": None}  # not
         result = analyze_language(source(list(cases), "eng"))
         self.assertEqual([e["word"] for e in result["line_endings"]], list(cases.values()))
+        # The base line's own end word: every case keeps the base line's
+        # tokens in front, so its index is the same in each (3PO: not
+        # `.index(last)`, which finds an earlier repeat of the word).
+        k = LH.end_word_index(a, False)
         for text, want in cases.items():
-            k = LH.line_tokens(text, False).index(last)
             decl = {"returns": {"rhyme_key": "cmudict"}, "pronunciations": [{
                 "line": text, "token": k + 1, "word": last, "phones": ["K", "AE1", "T"],
                 "basis": "declared", "source": "test: end-word binding"}]}
