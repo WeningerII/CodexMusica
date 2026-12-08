@@ -1502,6 +1502,12 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
     # and that path was the last reader in lyric_harness.py that scored
     # APPARATUS AS SUNG TEXT -- blank-filtered only, no `is_apparatus_line`,
     # no `encoding="utf-8"`.
+    # ~~silt / rebuilt / wilt / built, "the county’s rebuilt" and the
+    # river/cattle tie quatrain~~ (typed; 2026-12-08, "seeds, not typed
+    # lines"): drawn. The apparatus rows are what the reader must drop, and
+    # stay. Lines are lower-cased so the end word prints as `words_of` reads.
+    plain = CL.filter_from(words="5-9", plain=True, is_readable=True)
+    sung = [l.lower() for l in CL.lines(4, "test_verbs/§14 qafiya", where=plain)]
     with tempfile.TemporaryDirectory() as d:
         appar = os.path.join(d, "appar.txt")
         with open(appar, "w", encoding="utf-8") as fh:
@@ -1511,11 +1517,7 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
                      "# songs: 10\n"
                      "\n"
                      "--- TITLE: The river\n"
-                     "[VERSE 1]\n"
-                     "the cattle waded through the silt\n"
-                     "past every fence the county rebuilt\n"
-                     "the summer left the garden wilt\n"
-                     "and slept beneath the wall he built\n")
+                     "[VERSE 1]\n" + "".join(l + "\n" for l in sung))
         rc, out, err = run("qafiya", appar)
         endwords = re.findall(r"^  L\d+ \(([^)]*)\):", out, re.M)
         check("`qafiya FILE` judges the four SUNG lines, not the apparatus",
@@ -1523,7 +1525,7 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
               f"judged {len(endwords)}: {endwords}")
         check("no provenance header, title or section marker is scored as "
               "a rhyme word",
-              endwords == ["silt", "rebuilt", "wilt", "built"],
+              endwords == [CL.words_of(l)[-1] for l in sung],
               f"got {endwords} -- the bare reader reported 'Nonymous', "
               f"'b' (a fragment of the md5), 'songs', 'river' and 'VERSE', "
               f"and charged an `ita` repeat against the checksum")
@@ -1534,8 +1536,11 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
         # reads lyric text is checked, because `qafiya` was not the only one.
         nonascii = os.path.join(d, "utf8.txt")
         with open(nonascii, "w", encoding="utf-8") as fh:
-            fh.write("the cattle waded through the silt\n"
-                     "past every fence the county’s rebuilt\n")
+            # two drawn lines, each holding a character outside ASCII
+            fh.write("\n".join(CL.lines(2, "test_verbs/§14 qafiya/utf8",
+                                        where=lambda l: any(ord(c) > 127
+                                                            for c in l)))
+                     + "\n")
         cenv = dict(os.environ, LC_ALL="C", LANG="C",
                     PYTHONCOERCECLOCALE="0", PYTHONUTF8="0")
         for verb in ("qafiya", "relations"):
@@ -1550,10 +1555,11 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
         # The guard `partition` uses, for the reason `partition` uses it: the
         # documented usage is `qafiya FILE|L...`, so ONE argument that is not
         # a path is a LINE. It used to be `open()`ed and raise FileNotFound.
-        rc, out, err = run("qafiya", "the cattle waded through the silt")
+        one = CL.lines(1, "test_verbs/§14 qafiya/one", where=plain)[0].lower()
+        rc, out, err = run("qafiya", one)
         check("a single bare LINE is a line, not a missing filename",
               rc == 0 and "FileNotFoundError" not in err
-              and "(silt)" in out,
+              and f"({CL.words_of(one)[-1]})" in out,
               f"rc {rc} -- {err.strip().splitlines()[-1][:80] if err.strip() else out[:80]}")
 
     # Doctrine 66. `max(set(vals), key=vals.count)` broke a tie by SET
@@ -1561,13 +1567,22 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
     # `corpus/song/eng_hymn_newton.txt` returned rawi D, R, R, D, D under
     # seeds 0-4. 23 of the 143 `corpus/song/eng_*.txt` files leave some
     # profile slot tied once the reader above is fixed.
+    #
+    # The tie is two drawn rhyme pairs whose end words close a stressed
+    # final syllable on two different last sounds (~~'N'~~ for dawn/again,
+    # ~~'T'~~ for silt/rebuilt): PREMISE, by the dictionary, two lines offer
+    # each rawi and neither wins.
+    ph = lambda l: CL.cmudict()[CL.words_of(l)[-1]]
+    pairs = [p for p in CL.draw_pairs(8, "test_verbs/§14 qafiya/tie", "rhyme",
+                                      where=plain)
+             if not ph(p[0])[-1][-1].isdigit()
+             and [x for x in ph(p[0]) if x[-1].isdigit()][-1][-1] in "12"]
+    tied = pairs[0] + next(p for p in pairs if ph(p[0])[-1] != ph(pairs[0][0])[-1])
+    rawi = [ph(tied[0])[-1], ph(tied[2])[-1]]
     with tempfile.TemporaryDirectory() as d:
         tie = os.path.join(d, "tie.txt")
         with open(tie, "w", encoding="utf-8") as fh:
-            fh.write("The river took the bridge at dawn\n"
-                     "and no one saw the water again\n"
-                     "the cattle waded through the silt\n"
-                     "past every fence the county rebuilt\n")
+            fh.write("\n".join(tied) + "\n")
         seen = set()
         for seed in ("0", "1", "2", "3", "4"):
             env = dict(os.environ, PYTHONHASHSEED=seed)
@@ -1582,7 +1597,7 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
         out = seen.pop()
         check("and the tie is DISCLOSED, not silently broken",
               "TIED:" in out and "does not establish rawi" in out
-              and "'N'" in out and "'T'" in out,
+              and f"'{rawi[0]}'" in out and f"'{rawi[1]}'" in out,
               "doctrines 20/28: 'the text does not determine a single rawi' "
               "is a real answer and must not be collapsed into a coin flip")
 
