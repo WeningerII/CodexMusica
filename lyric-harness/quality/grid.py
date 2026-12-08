@@ -3006,6 +3006,26 @@ def single_use_off_edge(song, fn):
             if code == "SECTION_NOT_AT_BOUNDARY" and placed[i] == fn]
 
 
+def part_groups(copies, fn, convention=POPULAR_SONG,
+                part_of=lambda s: s.part):
+    """-> the copies of `fn` that `return_findings` compares with each
+    other, one list per catalog part label in the order the labels first
+    appear, or None when they are compared all together: when they carry
+    one label or none, or when the convention expects `fn` at most once
+    and it occurs more than once (its copies are out of place whatever they
+    are called).
+
+    A PART IS COMPARED WITH PARTS OF ITS OWN LABEL (2026-12-08, owner's
+    ruling "Label parts differently"). `part_of` reads a copy's label:
+    `Section.part` here, a plan section's `"part"` in
+    `plan._compared_sections`, which names the same comparisons in the
+    planner's stop rows, so the two cannot part."""
+    labels = list(dict.fromkeys(part_of(s) for s in copies))
+    if len(labels) <= 1 or (fn in convention.single_use and len(copies) > 1):
+        return None
+    return [[s for s in copies if part_of(s) == label] for label in labels]
+
+
 def return_findings(song, function="chorus", convention=POPULAR_SONG,
                     rhyme_key=None, decl=None, planned=False, language=None,
                     _instances=None):
@@ -3033,11 +3053,10 @@ def return_findings(song, function="chorus", convention=POPULAR_SONG,
     # are asked together exactly as before. A row the convention expects at
     # most once is still read whole: its copies are out of place whatever
     # they are called.
-    labels = list(dict.fromkeys(s.part for s in inst))
-    if (_instances is None and len(labels) > 1
-            and not (fn in convention.single_use and len(inst) > 1)):
-        copies = [[s for s in inst if s.part == label] for label in labels]
-        copies = [group for group in copies if len(group) > 1]
+    groups = part_groups(inst, fn, convention) if _instances is None else None
+    if groups is not None:
+        labels = [group[0].part for group in groups]
+        copies = [group for group in groups if len(group) > 1]
         if not copies:
             refusals.append(Refusal(
                 "SINGLE_INSTANCE",

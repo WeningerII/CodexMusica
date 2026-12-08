@@ -7630,6 +7630,9 @@ def _compared_sections(plan):
       convention expects at most once stands at the song's edge and the
       planner deals it once (`test_plan.test_the_planner_reads_no_list_of_
       once_rows`), so it never has a later section here.
+      Where the function's sections carry more than one catalog part label
+      (an octave and a quatrain, both verses), each label's own sections
+      are compared apart, first with each later (`grid.part_groups`).
     - "reprises": [(earlier, later)], for each reprise pair asked: the first
       section of the earlier function and each section of the later one
       that comes after it (`grid.reprise_findings`), where both carry lines.
@@ -7646,9 +7649,14 @@ def _compared_sections(plan):
     of = lambda fn: [i for i, s in enumerate(secs) if s["function"] == fn]
     returns = []
     for fn in asked["returns"]:
-        at = of(fn)
-        if len(at) >= 2:
-            returns += [(secs[at[0]], secs[k]) for k in at[1:]]
+        at = [secs[k] for k in of(fn)]
+        # A part is compared only with parts of its own catalog label
+        # (`grid.part_groups`, 2026-12-08), as the report compares it.
+        for group in (_GR.part_groups(at, fn,
+                                      part_of=lambda s: s.get("part") or "")
+                      or [at]):
+            if len(group) >= 2:
+                returns += [(group[0], later) for later in group[1:]]
     reprises = []
     for later, earlier in asked["reprises"]:
         src = of(earlier)[0]
