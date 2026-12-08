@@ -118,6 +118,27 @@ def cited(row):
     return f"{row['file']}:?"
 
 
+def reader_split():
+    """-> (set aside, kept alike): sung lines of the drawing tool's collection
+    that the reader (`lyric_reader.normalized_rows`) reads as no lyric row
+    in ANY file, and sung lines it reads as a lyric row in the very same
+    words. Counted here from the two readings, not by `sung_lines`."""
+    from quality.lyric_reader import normalized_rows
+    read = {}
+    for name, _ in CL.collection():
+        read[name] = {r.text for r in normalized_rows(
+            os.path.join(CL.SONG_DIR, name)) if r.kind == "lyric"}
+    every = set().union(*read.values())
+    aside, alike = set(), set()
+    for name, lines in CL.collection():
+        for line in lines:
+            if line in read[name]:
+                alike.add(line)
+            elif line not in every:
+                aside.add(line)
+    return aside, alike
+
+
 def ok(name, cond, detail=""):
     print(f"  {'PASS' if cond else 'FAIL'}  {name}"
           + (f"\n        {detail}" if detail and not cond else ""))
@@ -225,6 +246,26 @@ def main():
     ok("the silent fixture yields nothing even when forced: its own "
        "author alone is under the threshold of two",
        check([SILENT], index=idx, force=True) == [])
+
+    print("\n== a sung line is a row the reader reads as lyric (r15) ==")
+    #: The tables once counted with their own raw filter (a non-blank row
+    #: not opening on '#', '---' or '['), the same filter the drawing tool
+    #: uses. Lines that filter keeps and the reader sets aside are drawn by
+    #: seed and must not be counted; lines both read alike must be.
+    aside, alike = reader_split()
+    gone = CL.draw(6, "phrase_commonplace/reader-aside",
+                   where=aside.__contains__, min_files=5)
+    kept = CL.draw(6, "phrase_commonplace/reader-alike",
+                   where=alike.__contains__)
+    def counted(row):
+        return row["line"] in set(PC.sung_lines(
+            os.path.join(CL.SONG_DIR, row["file"])))
+    ok("a row the reader sets aside is not counted as a sung line",
+       not any(counted(r) for r in gone),
+       ", ".join(cited(r) for r in gone if counted(r)))
+    ok("a row the reader reads alike is still counted",
+       all(counted(r) for r in kept),
+       ", ".join(cited(r) for r in kept if not counted(r)))
 
     print("\n== module self-test agrees with this file ==")
     ok("self_test() passes on the drawn lines",

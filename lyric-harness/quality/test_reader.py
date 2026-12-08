@@ -4096,19 +4096,92 @@ class MarkedLetters(unittest.TestCase):
         self.assertGreater(kept, 10)
 
     def test_a_marked_e_in_a_final_ed_is_sounded(self):
-        both = only_silent = 0
+        # FIX PASS, 2026-12-07 (R2's r11). ~~A marked -ed kept the plain
+        # readings that end in a vowel and D~~: that kept vowed V AW1 D,
+        # whose vowel is the stem's, so vowèd read one syllable, the plain
+        # word's. The -ed a poet marks is sung as a syllable of its own: a
+        # reading that already sounds it (an unstressed IH, EH or AH, then
+        # D; AH after a stem spelled with a final r is that stem's -er
+        # without its r) is kept, and one that ends in D or T without
+        # sounding it ends in IH0 D instead. A word with no vowel letter
+        # before its -ed (bed) keeps the old rule.
+        def sounded(p, word):
+            if len(p) < 2 or p[-1] != "D":
+                return False
+            base = word[:-2]
+            if len(base) >= 2 and (base[-1] in "td" or (
+                    base[-1] == "r" and base[-2] not in "aeiouy")):
+                # t, d or consonant + r: the -ed can only be its own
+                # syllable, so any vowel before the D is it
+                return p[-2][-1].isdigit()
+            return (p[-2] in ("IH0", "EH0", "AH0")
+                    and not (p[-2] == "AH0" and base.endswith("r")))
+
+        def vowels(p):
+            return sum(ph[-1].isdigit() for ph in p)
+
+        gained = kept = old_rule = 0
         for word in self.words:
             if not word.endswith("ed"):
                 continue
             prons = self.lex.entries[word]
-            sounded = [list(p) for p in prons
-                       if len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()]
             marked = _marked(word, len(word) - 2, self.rng.choice((_GRAVE, _ACUTE)))
-            self.assertEqual(self.lex.pronunciation_variants(marked), sounded, marked)
-            both += bool(sounded) and len(sounded) < len(prons)
-            only_silent += not sounded
-        self.assertGreater(both, 20)
-        self.assertGreater(only_silent, 1000)
+            got = self.lex.pronunciation_variants(marked)
+            if not any(c in "aeiouy" for c in word[:-2]):
+                want = [list(p) for p in prons
+                        if len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()]
+                self.assertEqual(got, want, marked)
+                old_rule += 1
+                continue
+            want = []
+            for p in prons:
+                if sounded(p, word):
+                    q = list(p)
+                elif p and p[-1] in ("D", "T"):
+                    q = list(p[:-1]) + ["IH0", "D"]
+                else:
+                    continue
+                if q not in want:
+                    want.append(q)
+            self.assertEqual(got, want, marked)
+            self.assertTrue(all(sounded(q, word) for q in got), marked)
+            if prons and not any(sounded(p, word) for p in prons):
+                self.assertTrue(got and min(vowels(q) for q in got)
+                                == min(vowels(p) for p in prons) + 1, marked)
+                gained += 1
+            elif got:
+                kept += 1
+        self.assertGreater(gained, 1000)
+        self.assertGreater(kept, 100)
+        self.assertGreater(old_rule, 0)
+
+    def test_a_marked_ed_the_spelling_already_sounds_keeps_its_readings(self):
+        # 3PO's review of #1071, the independent control: where SPELLING
+        # alone makes English sound the -ed (a stem ending in t or d, as in
+        # wanted; or in a consonant then r, as in sacred), and every plain
+        # dictionary reading ends in a vowel then D, marking the e adds
+        # nothing: the marked word reads exactly as the plain word. This
+        # reads the dictionary and the spelling only, not the rule above.
+        checked = 0
+        for word in self.words:
+            base = word[:-2]
+            if not word.endswith("ed") or len(base) < 2:
+                continue
+            if not (base[-1] in "td"
+                    or (base[-1] == "r" and base[-2] not in "aeiouy")):
+                continue
+            if not any(c in "aeiouy" for c in base):
+                continue
+            prons = [list(p) for p in self.lex.entries[word]]
+            if not all(len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()
+                       for p in prons):
+                continue
+            marked = _marked(word, len(word) - 2, _GRAVE)
+            got = self.lex.pronunciation_variants(marked)
+            self.assertEqual(sorted(map(tuple, got)), sorted(set(map(tuple, prons))),
+                             marked)
+            checked += 1
+        self.assertGreater(checked, 1000)
 
     def test_a_tilde_on_an_inner_letter_but_n_reads_as_the_plain_word(self):
         checked = 0

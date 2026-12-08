@@ -925,6 +925,15 @@ def test_corpus_song_rate_is_pinned():
     #   was elsewhere), total 17706 -> 17193, substitutions 17062 -> 16571
     #   (all flagged), no anchor 644 -> 622, hyphen population 607 -> 623.
     # Silent substitutions stay at zero.
+    # REPINNED 2026-12-07, THE SOUNDED -ED (fix pass, R2's r11): a marked e
+    # in a final -ed is sung as a syllable of its own, so a reading that
+    # ends in D or T without sounding it now ends in IH0 D instead of being
+    # dropped (`lyric_harness._sound_the_ed`). Measured with this test's own
+    # `corpus_rate`; countable lines do not move:
+    #   token 16243 -> 16156 (-87 end words now read), piece 393 -> 391,
+    #   total 17193 -> 17104, substitutions 16571 -> 16484 (all flagged),
+    #   no anchor 622 -> 620, hyphen population 623 -> 621 = 391 + 230.
+    # Silent substitutions stay at zero.
     check("countable lines 280486 — VERSE ONLY, now that apparatus lines "
           "are excluded at the source instead of subtracted by hand, and "
           "under the CENTRE's `---` rather than a second `--- ` of our own",
@@ -935,21 +944,21 @@ def test_corpus_song_rate_is_pinned():
           f"repin; 282731 before the bracket-apparatus "
           f"repin; 282745 before the LATIN_SCRIPT repin; 179193 before the Tier-1 load; 153224 "
           f"before the mass load; 151894 before Pass-1)")
-    check("unreadable end word, cause TOKEN, 16243 — the follow rule took "
+    check("unreadable end word, cause TOKEN, 16156 — the follow rule took "
           "editorial-prose end words out of the population",
-          r["unreadable_final_token"] == 16243,
+          r["unreadable_final_token"] == 16156,
           f"{r['unreadable_final_token']} ({r['rate_token']:.4%})  "
-          f"(16742 before the marked-letter fold; 16745 before the M-25 residue; 16748 before the reader batch; "
+          f"(16243 before the sounded -ed; 16742 before the marked-letter fold; 16745 before the M-25 residue; 16748 before the reader batch; "
           f"17202 before the hymn / M-25 batch; "
           f"17274 before the bracket-apparatus repin; "
           f"15958 before the LATIN_SCRIPT repin; 11658 before the Tier-1 load)")
-    check("rate on that quantity is 5.79% — the LATIN_SCRIPT rise from 5.64% "
+    check("rate on that quantity is 5.76% — the LATIN_SCRIPT rise from 5.64% "
           "was the harness reading the whole word instead of an ASCII "
           "fragment; this batch then took it down from 6.11% (the hymns to "
           "6.08%, the apparatus passes from there to 5.97%, the marked-letter "
-          "fold to 5.79%)",
-          abs(r["rate_token"] - 16243 / 280486) < 1e-12,
-          f"{r['rate_token']:.4%}  (5.9694% before the M-25 residue; 5.9705% before the reader batch; "
+          "fold to 5.79%, the sounded -ed to 5.76%)",
+          abs(r["rate_token"] - 16156 / 280486) < 1e-12,
+          f"{r['rate_token']:.4%}  (5.7909% before the sounded -ed; 5.9694% before the M-25 residue; 5.9705% before the reader batch; "
           f"6.1051% before the hymn / M-25 "
           f"batch; 5.6440% before the LATIN_SCRIPT repin; "
           f"6.5065% before the Tier-1 load)")
@@ -958,22 +967,22 @@ def test_corpus_song_rate_is_pinned():
           r["unreadable_final_numeral"] == 557,
           f"{r['unreadable_final_numeral']}  (558 before the M-25 residue; 0 before the reader batch, "
           f"whose v1 cut dropped the digits)")
-    check("unreadable end word, cause PIECE, 393 — the price of the hyphen "
+    check("unreadable end word, cause PIECE, 391 — the price of the hyphen "
           "refusal on VERSE lines alone",
-          r["unreadable_final_piece"] == 393,
-          f"{r['unreadable_final_piece']}  (407 before the marked-letter fold; 422 before the reader batch; "
+          r["unreadable_final_piece"] == 391,
+          f"{r['unreadable_final_piece']}  (393 before the sounded -ed; 407 before the marked-letter fold; 422 before the reader batch; "
           f"428 before the hymn / M-25 "
           f"batch; 260 before the LATIN_SCRIPT repin)")
-    check("so the end-word refusal rate is 6.13% AFTER the rule and 5.79% "
+    check("so the end-word refusal rate is 6.10% AFTER the rule and 5.76% "
           "before it, and both are printed",
-          r["unreadable_final"] == 17193 and abs(r["rate"] - 17193 / 280486) < 1e-12,
-          f"{r['unreadable_final']} ({r['rate']:.4%})  (17706 / 6.3126% before the marked-letter fold; 17710 / 6.3134% before the M-25 residue; 17170 / 6.1210% before "
+          r["unreadable_final"] == 17104 and abs(r["rate"] - 17104 / 280486) < 1e-12,
+          f"{r['unreadable_final']} ({r['rate']:.4%})  (17193 / 6.1298% before the sounded -ed; 17706 / 6.3126% before the marked-letter fold; 17710 / 6.3134% before the M-25 residue; 17170 / 6.1210% before "
           f"the reader batch; 17630 / 6.2570% "
           f"before the hymn / M-25 batch; 17702 / 6.2611% "
           f"before the bracket-apparatus repin)")
-    check("16571 of those would have had the rhyme word SUBSTITUTED by an "
-          "earlier word", r["substituted_end_word"] == 16571,
-          f"{r['substituted_end_word']}  (17062 before the marked-letter fold; 17066 before the M-25 residue; 16512 before the reader batch; "
+    check("16484 of those would have had the rhyme word SUBSTITUTED by an "
+          "earlier word", r["substituted_end_word"] == 16484,
+          f"{r['substituted_end_word']}  (16571 before the sounded -ed; 17062 before the marked-letter fold; 17066 before the M-25 residue; 16512 before the reader batch; "
           f"16650 before the hymn / M-25 "
           f"batch; 16712 before the "
           f"bracket-apparatus repin; 15405 before the LATIN_SCRIPT repin)")
@@ -999,17 +1008,18 @@ def test_corpus_song_rate_is_pinned():
     # class DROPS it and the line's end word IS `turf` now — the exact
     # exemplar CLAUDE.md known gap 8 filed as a `word_syllable_map` edge
     # case, closed by reading the page's own apparatus correctly instead.
-    check("16571 flagged substitutions and zero silent substitutions after unanchored readings are refused",
-          r["substituted_flagged"] == 16571 and r["substituted_silent"] == 0,
+    check("16484 flagged substitutions and zero silent substitutions after unanchored readings are refused",
+          r["substituted_flagged"] == 16484 and r["substituted_silent"] == 0,
           f"{r['substituted_flagged']} already flagged as a LINE by "
           f"UNREADABLE_END_WORD (the gap there was only the WORD) + "
           f"{r['substituted_silent']} reached by nothing "
           f"(a censored `_Sh----_`; a line ending `turf,[mm]` left the class when "
           f"the anchor rule dropped `[mm]`)")
-    check("622 unreadable-final lines are not substitutions: the end-word gap has no earlier readable anchor",
-          r["unreadable_final"] - r["substituted_flagged"] == 622
-          and r["unreadable_final_piece"] == 393,
-          f"{r['unreadable_final'] - r['substituted_flagged']}  (644 before "
+    check("620 unreadable-final lines are not substitutions: the end-word gap has no earlier readable anchor",
+          r["unreadable_final"] - r["substituted_flagged"] == 620
+          and r["unreadable_final_piece"] == 391,
+          f"{r['unreadable_final'] - r['substituted_flagged']}  (622 before "
+          f"the sounded -ed; 644 before "
           f"the marked-letter fold; 658 before "
           f"the reader batch; 980 before "
           f"the hymn / M-25 batch; 992 before "
@@ -1046,14 +1056,15 @@ def test_corpus_song_rate_is_pinned():
     # 2026-10-04: 638 -> 632 (+1 hymns, -7 M-25(a)); see the table above.
     # 2026-10-13: 632 -> 607 = 407 + 200, the reader batch (table above).
     # 2026-11-27: 607 -> 623 = 393 + 230, the marked-letter fold (table above).
-    check("the hyphen population is 623 end tokens with a read piece and an "
+    # 2026-12-07: 623 -> 621 = 391 + 230, the sounded -ed (table above).
+    check("the hyphen population is 621 end tokens with a read piece and an "
           "unread piece (CLAUDE.md's 323 was this figure at the 143-file "
           "corpus)",
-          r["final_piece_population"] == 623,
-          f"{r['final_piece_population']}")
-    check("split 393 ANCHOR-layer (refused) + 230 REPORT-layer (label "
+          r["final_piece_population"] == 621,
+          f"{r['final_piece_population']}  (623 before the sounded -ed)")
+    check("split 391 ANCHOR-layer (refused) + 230 REPORT-layer (label "
           "overstates, never refused)",
-          r["unreadable_final_piece"] == 393 and r["label_overstates"] == 230,
+          r["unreadable_final_piece"] == 391 and r["label_overstates"] == 230,
           f"{r['unreadable_final_piece']} + {r['label_overstates']}")
     check("0 of 323 have an end-word piece misfiled as interior — the "
           "328-of-328 defect, measured at zero",
