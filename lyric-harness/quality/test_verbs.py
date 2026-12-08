@@ -3829,11 +3829,20 @@ def test_the_comparator_and_the_meter_flags_reach_the_graders():
     # the shape `--blueprint` had before 2026-08-11.
     d = tempfile.mkdtemp()
     q = os.path.join(d, "q.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines";
+    # ~~"the cattle waded through the silt / past every fence the county
+    # rebuilt / the dawn came up again / and found us where we had been"~~,
+    # typed): a rhyming pair spelled two ways, as silt/rebuilt, then a pair
+    # that shares its stressed vowel, as again/been. Four lines, so the
+    # 16-line blueprint below still mismatches.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
+    (_l1, _l2), = CL.draw_pairs(1, "test_verbs/§29 rhyme", "rhyme",
+                                where=_plain, unlike_spelling=True)
+    (_l3, _l4), = CL.draw_pairs(1, "test_verbs/§29 assonance", "assonance",
+                                where=_plain)
     with open(q, "w") as fh:
-        fh.write("the cattle waded through the silt\n"
-                 "past every fence the county rebuilt\n"
-                 "the dawn came up again\n"
-                 "and found us where we had been\n")
+        fh.write("\n".join([_l1, _l2, _l3, _l4]) + "\n")
     bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
     ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
     M = "--groups=1,2;3,4"
