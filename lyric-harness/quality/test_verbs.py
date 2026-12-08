@@ -5632,9 +5632,15 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # The canonical tier-1 pair remains a mandatory writing flag when no
     # attempts are allowed. Optional pursuit does not change its severity.
     banned = os.path.join(d, "banned.txt")
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"I ran my fingers
+    # through her hair" / "and set the bottle on the chair"~~ (typed) are now
+    # two sung lines whose one-syllable end words rhyme on one spelled ending.
+    from quality import corpus_lines as CL
+    (_h1, _h2), = CL.draw_pairs(1, "test_verbs/§48 same-spelled pair",
+                                "rhyme", where=CL.filter_from(plain=True),
+                                like_spelling=True)
     with open(banned, "w", encoding="utf-8") as fh:
-        fh.write("I ran my fingers through her hair\n"
-                 "and set the bottle on the chair\n")
+        fh.write(f"{_h1}\n{_h2}\n")
     rc2, out2, _ = run("revise", banned, "--groups=1,2", "--attempts=0",
                        "--backtrack=0", "--pursue=HOMEOTELEUTON", expect_rc=3)
     result2 = _machine_result(out2)
@@ -5653,10 +5659,20 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # that do not rhyme (a judged violation, flagged on L4).
     import random
     rng = random.Random(875)
-    filler = ["stone", "river", "lamp", "window", "field", "rope", "coat",
-              "bread", "wire", "salt", "ladder", "the", "a", "of"]
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~the filler list "stone
+    # river lamp ... of"~~ and ~~the ends "door", "bread", "qzzxv", "lamp"~~
+    # (typed) are now drawn words; L3 ends on a drawn non-word, and L2/L4 on
+    # a pair sharing no phone, so no rhyme, vowel or consonant relates them.
+    _ph = lambda w: {re.sub(r"\d", "", p) for p in CL.cmudict()[w]}  # noqa: E731
+    filler = [x["word"] for x in CL.draw_words(14, "test_verbs/§48 filler")]
+    _e1 = CL.draw_words(1, "test_verbs/§48 first end",
+                        where=lambda w: w not in filler)[0]["word"]
+    _e2, _e4 = next(p for p in CL.draw_word_pairs(
+        40, "test_verbs/§48 unrelated ends", "none",
+        where=lambda w: w not in filler) if not _ph(p[0]) & _ph(p[1]))
+    _unread = CL.nonword("test_verbs/§48 unread end")
     mixed_lines = [" ".join(rng.sample(filler, 4) + [end])
-                   for end in ("door", "bread", "qzzxv", "lamp")]
+                   for end in (_e1, _e2, _unread, _e4)]
     for attempts, want_rc in (("0", 3), ("1", 4)):
         sub = tempfile.mkdtemp(dir=d)
         mixed = os.path.join(sub, "mixed.txt")
