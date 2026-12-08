@@ -5126,8 +5126,13 @@ def test_a_row_name_with_a_comma_is_still_reachable():
     check("...and NO row name contains the pattern the splitter treats as "
           "an entry boundary, so the rule is safe for every row and not "
           "only for today's two", not collide, f"collide: {collide or 'none'}")
-    lines = ["the night was cold and bright", "we held each other tight",
-             "we walked beneath the sun", "and rivers ran with silver"]
+    # Four drawn sung lines (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~"the night was cold and bright" / "we held each other tight"
+    # / "we walked beneath the sun" / "and rivers ran with silver"~~, typed):
+    # these checks read the flag's parsing, not the pairs' verdicts.
+    from quality import corpus_lines as CL
+    lines = CL.lines(4, "test_verbs/§45 a draft", where=CL.filter_from(
+        words="4-8", plain=True, is_readable=True, keyed=True))
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(lines) + "\n")
