@@ -3644,6 +3644,27 @@ def end_word_index(text, strip_parens=True, scheme=None):
     return end_index(toks) if toks else None
 
 
+def printed_end_word_index(text, strip_parens=True, scheme=None):
+    """-> the index, in `line_tokens(text, strip_parens, scheme)`, of the
+    line's END word only when that word IS its printed end word, else None.
+
+    `end_word_index` names the end word's position; this also asks
+    `end_token_index`'s question -- is the printed end word (before a closing
+    sung ad-lib, fix-list r16) one of the reader's tokens? -- and answers
+    None where it is not (`cat 我`, `cat 我 (oh)`): a printed boundary no word
+    is read at, so a consumer naming or binding an ending names none rather
+    than the token before it. Under `v1`, the pre-batch reading, the last
+    token, as before."""
+    if resolve_reader_scheme(scheme) == "v1":
+        toks = _line_tokens_v1(text, strip_parens)
+        return len(toks) - 1 if toks else None
+    rl = reader_line(text, strip_parens, "v2")
+    if not rl.tokens:
+        return None
+    e = end_token_index(rl)
+    return e if e is not None and e < len(rl.tokens) else None
+
+
 def end_token_index(rl):
     """-> the index, in `rl.tokens` (a v2 `ReaderLine`), of the line's END
     word (`end_index`), or `len(rl.tokens)` when the printed end word is not
