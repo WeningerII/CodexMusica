@@ -4020,11 +4020,12 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     # THE UNDERLYING FACT FIRST, at the API, because it is what makes the
     # disclosure load-bearing rather than decorative: if `assume` changed
     # nothing, printing it would be noise.
-    lines = [ln for ln in
-             open(os.path.join(ROOT, "quality", "fixtures", "song.txt"),
-                  encoding="utf-8").read().splitlines()
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    lines = [ln for ln in open(EXAMPLE_TXT, encoding="utf-8").read().splitlines()
              if ln.strip() and not ln.startswith("[")]
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
+    bp = EXAMPLE_BP
     sub = FT.Subdivision(2, source="test 32")
     r = RV.Reviser()
     off = r.inspect(lines, "A" * len(lines), blueprint=bp, subdivision=sub)
@@ -4047,7 +4048,7 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     # and a non-refusing `verify` on the only blueprint fixture with a
     # matching line count costs ~90s per invocation. What is asserted is that
     # the two runs are DISTINGUISHABLE, which is exactly what was false.
-    two = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    two = EXAMPLE_TXT
     a = run("verify", two, two, "A" * len(lines), f"--blueprint={bp}",
             "--subdivision", "2")[1]
     b = run("verify", two, two, "A" * len(lines), f"--blueprint={bp}",
@@ -4070,8 +4071,14 @@ def test_both_meter_coordinates_are_disclosed_and_collisions_are_typed():
     #     three codes on purpose. A writer does something different about an
     #     unasked rhyme, a pair that is not a rhyme at all, and the same word
     #     twice.
-    refrain = ["we walked into the night", "the lamp was burning light",
-               "we walked into the night", "the lamp was burning light"]
+    # A drawn rhyming pair, sung twice (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~"we walked into the night" / "the lamp was burning
+    # light"~~, typed). `draw_pairs` rhymes the end words on different
+    # onsets, so each cross pair is a rhyme and each return the same word.
+    from quality import corpus_lines as CL
+    (_ra, _rb), = CL.draw_pairs(1, "test_verbs/§32 refrain", "rhyme", where=(
+        CL.filter_from(words="4-8", plain=True, is_readable=True)))
+    refrain = [_ra, _rb, _ra, _rb]
     # `_collisions_line` and NOT `next(... startswith("collisions"))`: against
     # the pre-fix tree the count lived at the END of the `mandated ...` row, so
     # a `next()` over lines STARTING with the word raised `StopIteration` and
