@@ -10315,16 +10315,26 @@ def _bound_scope_tokens(schema, stream, pair, bound=None):
     (`bound`, one token per line in line order, as `line_pairs_for` takes
     it) is judged at those words alone, so only they can carry a reading
     the stream does not hold. A bound -1 is the word `line_pairs_for` binds
-    there, the line's last readable token (`_line_last_tokens`)."""
+    there, the line's last readable token (`_line_last_tokens`). A side
+    bound to None binds no single word (any word answers), so that line
+    keeps the schema's own scope (`_pair_scope_tokens`)."""
     if not bound:
         return _pair_scope_tokens(schema, stream, pair)
     last = _line_last_tokens(stream)
+    scope = None
     out = set()
     for q, ti in zip(sorted(pair), bound):
         li = q - 1
         n = (len(stream.lexical_tokens[li])
              if 0 <= li < len(stream.lexical_tokens or ()) else 0)
-        if not n or not isinstance(ti, int):
+        if not n:
+            continue
+        if ti is None:
+            if scope is None:
+                scope = _pair_scope_tokens(schema, stream, pair)
+            out |= {tok for tok in scope if tok[0] == li}
+            continue
+        if not isinstance(ti, int):
             continue
         t = last.get(li) if ti < 0 else ti
         if t is not None and 0 <= t < n:
