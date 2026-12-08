@@ -3015,8 +3015,18 @@ def test_the_loop_suspends_instead_of_guessing():
           and receipts[-1].get("final_draft") == unread_lines,
           f"rc {rc_unr}")
 
-    original = ["My kettle whistles by the stove", "Your fingers brush a little leaf"]
-    answer = "Your fingers brush my heavy coat"
+    # ~~"My kettle whistles by the stove" / "Your fingers brush a little
+    # leaf"~~ and the answer ~~"Your fingers brush my heavy coat"~~ (typed;
+    # 2026-12-08, "seeds, not typed lines"): drawn. PREMISE: L1 and the
+    # answer are the first drawn pair sharing their stressed vowel without
+    # rhyming (stove/coat); L2 ends on another stressed vowel (stove/leaf).
+    _p = CL.filter_from(words="5-7", plain=True, is_readable=True, keyed=True)
+    _a, answer = next(p for p in CL.draw_pairs(
+        8, "test_verbs/§20 defer/couplet", "assonance", where=_p)
+        if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme"))
+    original = [_a] + CL.lines(1, "test_verbs/§20 defer/other", where=lambda l:
+                               _p(l) and CL.end_key(l, "assonance")[:1]
+                               != CL.end_key(_a, "assonance")[:1])
     draft, state = os.path.join(d, "draft.txt"), os.path.join(d, "state.json")
     with open(draft, "w") as fh:
         fh.write("\n".join(original) + "\n")
