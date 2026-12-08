@@ -4504,11 +4504,17 @@ def test_what_the_command_line_prints_is_what_it_means():
           and "planner refused every seed" not in out, out[-300:])
     # ~~`--relation=type:assonance` among the declarations~~ (2026-12-07,
     # the owner: "Remove the setting"): a plan takes no whole-song kind.
+    # The title is two drawn words of letters, capitalised, so it holds a
+    # space and needs quoting (2026-12-08, the owner's rule "seeds, not typed
+    # lines"; ~~Two Rivers~~, typed).
+    from quality import corpus_lines as CL
+    _title = " ".join(d_["word"].capitalize() for d_ in CL.draw_words(
+        2, "test_verbs/NEXT line title", where=str.isalpha))
     rc, out, _ = run("plan", "--sweep=0-3",
-                     "--title=Two Rivers", "--narrative=off")
+                     f"--title={_title}", "--narrative=off")
     nxt = next((ln for ln in out.splitlines() if "NEXT:" in ln), "")
     check("the sweep's NEXT line carries every declaration it planned under",
-          "'--title=Two Rivers'" in nxt and "--narrative=off" in nxt
+          f"'--title={_title}'" in nxt and "--narrative=off" in nxt
           and "--relation" not in nxt, nxt)
     # THE WANTS RIDE THE NEXT LINE TOO (#671 C1): without them the printed
     # plan is not the request the sweep judged. Planned under them, the
@@ -4540,7 +4546,10 @@ def test_what_the_command_line_prints_is_what_it_means():
           _next["request"]["wants"] == ["sections>=3"]
           and _next["choices"]["brief_selection"]["wants"] == ["sections>=3"],
           _next["request"]["wants"])
-    rc, out, _ = run("screen", "love", "dove", "--relation=schema:internal rhyme")
+    # ~~love / dove~~ (typed): a drawn pair rhyming on one spelled ending.
+    (_w1, _w2), = CL.draw_word_pairs(1, "test_verbs/screen pair", "rhyme",
+                                     like_spelling=True)
+    rc, out, _ = run("screen", _w1, _w2, "--relation=schema:internal rhyme")
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660: the screen
     # tests the positions each type uses): ~~REFUSED for a schema two line
     # ends cannot place~~ — it is judged at the positions its placement
@@ -4552,10 +4561,14 @@ def test_what_the_command_line_prints_is_what_it_means():
           and "SATISFIES schema:internal rhyme |" not in out, out[-300:])
     with tempfile.TemporaryDirectory() as d:
         song = os.path.join(d, "my song.txt")
+        # Two drawn rhyming couplets, a blank line between (~~"I walked along
+        # the river side / The water cold and running wide // I never thought
+        # I would be here / But now the end is drawing near"~~, typed).
+        (_a, _b), (_c, _d) = CL.draw_pairs(
+            2, "test_verbs/recover couplets", "rhyme",
+            where=CL.filter_from(words="4-8", plain=True, is_readable=True))
         with open(song, "w") as fh:
-            fh.write("I walked along the river side\nThe water cold and "
-                     "running wide\n\nI never thought I would be here\n"
-                     "But now the end is drawing near\n")
+            fh.write(f"{_a}\n{_b}\n\n{_c}\n{_d}\n")
         rc, out, _ = run("recover", song)
         gi = next((ln for ln in out.splitlines() if "GRADE IT:" in ln), "")
         check("recover's GRADE IT quotes a path with a space, so it pastes",
