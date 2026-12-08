@@ -111,6 +111,14 @@ def pasted_kind(text):
         # Only a row a label left: the gap it leaves closes up. A row with
         # no label is returned exactly as pasted.
         kept = " ".join(kept.split())
+        # A label that leaves ONE whole bracket (`[Spoken] [words]`) leaves a
+        # sung row, which is returned as its words: as `[words]` it would read
+        # as a section marker to every tool the recovered lines are handed to
+        # (`mcp/lyric_text.js`), which would drop it and shift every later
+        # line's number (3PO on #1072).
+        whole = _bracket_pattern().fullmatch(kept)
+        if whole:
+            kept = " ".join(whole.group(1).split())
     return ("lyric", kept) if kept else ("apparatus", text)
 
 

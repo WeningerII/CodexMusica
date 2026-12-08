@@ -2898,7 +2898,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .max(MAX_LINES)
       .optional()
       .describe(
-        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a row the harness's source reader treats as apparatus (beginning '[', '#' or '---') is set aside and listed in `set_aside`. Every other row is a sung line."
+        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a '---' rule is set aside and listed in `set_aside`. A bracketed label ([Chorus], [Spoken]) is taken out of its row and the rest of the row is sung. Every other row is a sung line, a row beginning '#' or '[' included."
       ),
     lines_text: z
       .string()
@@ -4789,8 +4789,9 @@ export function registerLyricTools(server, tool) {
         'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: a pasted song goes through every step a ' +
         'planned one does, and the first is to STRUCTURE it. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
-        'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a row the ' +
-        "source reader treats as apparatus (beginning '[', '#' or '---') is set aside and listed in `set_aside`. It " +
+        'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
+        "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
+        "row and the rest of the row is sung, and every other row is sung, a row beginning '#' or '[' included. It " +
         'counts the sung lines and the syllables per line and RECOVERS the rhyme web as a cover over places in each ' +
         'line — every coordinate stamped with how it was obtained (counted / declared / derived / REFUSED). The ' +
         'verdict carries `lines`, the sung lines every line number in the cover refers to, and `mandate`, the ' +

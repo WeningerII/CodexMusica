@@ -4334,10 +4334,10 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
         names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
                        if t == "popular_song" and n.isalpha())
         labels = sorted(LR.PASTED_LABELS)
-        drawn = CL.lines(7, "reader/pasted-rows",
+        drawn = CL.lines(8, "reader/pasted-rows",
                          CL.filter_from("4-7", plain=True, is_readable=True))
         who = CL.draw_words(1, "reader/pasted-rows/who")[0]["word"]
-        a, b, c, d, e, f, g = drawn
+        a, b, c, d, e, f, g, h = drawn
         n1, n2, n3, n4 = (rng.choice(names) for _ in range(4))
         label = rng.choice(labels)
         # (row as pasted, what a paste sings of it, or None when set aside)
@@ -4348,8 +4348,13 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
             (f"[{label.title()}] {c}", c),
             (f"[{n2.title()} 2]", None),
             # A row that is one whole bracket stays a marker here; whether
-            # a sung echo in brackets is sung is decision 5 (r16).
+            # a sung echo in brackets is sung is still open (#1073, r16,
+            # covers parentheses only).
             (f"[{d}]", None),
+            # A label that leaves one whole bracket leaves a sung row, read
+            # as its words, never as a marker (3PO on #1072: as `[words]`
+            # the tools the recovered lines go to dropped it).
+            (f"[{label.title()}] [{h}]", h),
             (f"[{n3.title()} x2]", None),
             (f"{e} [{label}]", e),
             (f"[{n4.title()} 1: {who}]", None),

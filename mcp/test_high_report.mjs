@@ -1172,3 +1172,24 @@ test('lyric_check says it counts the rows lyric_recover sets aside, and does', a
   // grades.
   assert.deepEqual(handed.final_draft, recovered.lines);
 });
+
+// A LABEL THAT LEAVES ONE WHOLE BRACKET (3PO on #1072). `[Spoken] [row]`
+// loses its label and is sung; returned as `[row]` it read as a [SECTION]
+// marker to lyric_check, which dropped it, and every later line number of
+// recover's mandate then named the wrong line. Recover returns the row's
+// words, so the lines and the mandate it hands on keep their numbers.
+test('the lines and mandate lyric_recover returns keep their numbers in lyric_check', async (t) => {
+  const call = await door(t);
+  const lines = [`[Spoken] [${DOOR_ROWS[0]}]`, DOOR_ROWS[1], DOOR_ROWS[2]];
+  const recovered = verdictIn(await call('lyric_recover', { lines }));
+  assert.deepEqual(recovered.lines, DOOR_ROWS);
+  const mandate = recovered.mandate || {};
+  const handed = verdictIn(
+    await call('lyric_check', {
+      lines: recovered.lines,
+      groups: mandate.groups && mandate.groups.length ? mandate.groups : '1,2',
+      ...(mandate.returns && mandate.returns.length ? { returns: mandate.returns } : {}),
+    })
+  );
+  assert.deepEqual(handed.final_draft, recovered.lines);
+});
