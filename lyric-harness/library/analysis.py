@@ -58,7 +58,8 @@ def _resource_guard(phase, extra_bytes=0):
 
 #: What `build_stream` asks of a line's phonology about the line's text
 #: alone: one answer per text, whichever line prints it.
-_LINE_QUERIES = ("for_line", "tokens_for_line", "printed_boundary", "split_final")
+_LINE_QUERIES = ("for_line", "tokens_for_line", "printed_boundary", "split_final",
+                 "end_token_for_line")
 
 
 class _GuardedPhonology:
@@ -1309,6 +1310,23 @@ class AnalysisSession:
         self._token_projection_cache[li] = positions
         return positions
 
+    def _end_token(self, li):
+        """-> line `li`'s END word's token index (`English.end_token_for_line`:
+        a closing sung ad-lib is not it, fix-list r16), or its last token
+        where the phonology names none. It is `len(lexical_tokens[li])` --
+        past the list -- when the words before the ad-lib end on a printed
+        word that is no token: an unread boundary, like an appended one."""
+        raw, words = self.stream.text_lines[li], self.stream.lexical_tokens[li]
+        ph = self.phon.for_line(raw) if hasattr(self.phon, "for_line") else self.phon
+        find = getattr(ph, "end_token_for_line", None)
+        e = find(raw) if find is not None else None
+        return e if e is not None and 0 <= e <= len(words) else len(words) - 1
+
+    def _end_is_boundary(self, li):
+        """True when line `li`'s end word is an unread printed boundary."""
+        e = self._end_token(li)
+        return e >= len(self.stream.lexical_tokens[li]) or self._is_printed_boundary(li, e)
+
     def _is_printed_boundary(self, li, ti):
         """True when token `ti` of line `li` is the printed endpoint the
         phonology appended as an unread boundary (`English.printed_boundary`)."""
@@ -2128,7 +2146,20 @@ class AnalysisSession:
 
     def _native_candidates(self):
         # The lexical endpoint remains the endpoint even when unreadable.
-        endings = [(li, words[-1]) for li, words in enumerate(self.stream.lexical_tokens) if words]
+        # The END word (`_end_token`): a closing sung ad-lib is not it.
+        endings = []
+        for li, words in enumerate(self.stream.lexical_tokens):
+            if words:
+                e = self._end_token(li)
+                if e >= len(words):
+                    # The printed end word, which is no token (English only:
+                    # only its phonology names an end word past the list).
+                    import lyric_harness as LH
+                    word = LH.raw_final_token(self.stream.text_lines[li], strip_parens=False,
+                                              scheme="v2") or words[-1]
+                else:
+                    word = words[e]
+                endings.append((li, word))
         yield from itertools.combinations(endings, 2)
 
     def _native_pair(self, binding):
@@ -2137,12 +2168,12 @@ class AnalysisSession:
         mid = method_id("native", self.language + ".relations")
         pa = self.phon.for_line(self.stream.text_lines[la]) if hasattr(self.phon, "for_line") else self.phon
         pb = self.phon.for_line(self.stream.text_lines[lb]) if hasattr(self.phon, "for_line") else self.phon
-        pa = pa.for_token(len(self.stream.lexical_tokens[la]) - 1) if hasattr(pa, "for_token") else pa
-        pb = pb.for_token(len(self.stream.lexical_tokens[lb]) - 1) if hasattr(pb, "for_token") else pb
+        ea, eb = self._end_token(la), self._end_token(lb)
+        pa = pa.for_token(ea) if hasattr(pa, "for_token") else pa
+        pb = pb.for_token(eb) if hasattr(pb, "for_token") else pb
         # Occurrence choices are carried through the two scoped phonologies.
         # Native modules currently have no per-occurrence override adapter.
-        boundary = [li for li in (la, lb)
-                    if self._is_printed_boundary(li, len(self.stream.lexical_tokens[li]) - 1)]
+        boundary = [li for li in (la, lb) if self._end_is_boundary(li)]
         result = self.phon.relations(a, b)
         coord = None
         reason = None
@@ -2180,7 +2211,7 @@ class AnalysisSession:
                     stanzas=self.stream.line_stanzas, stanza_source=self.stream.frames.stanza_source,
                     line_status=self.stream.line_status, exclude_status=tuple(set(self.stream.line_status) - {""}))
             resolved, witness = self.RL.resolve_line_pair(schema, self.stream, (la + 1, lb + 1), rebuild,
-                bound=(len(self.stream.lexical_tokens[la]) - 1, len(self.stream.lexical_tokens[lb]) - 1))
+                bound=(ea, eb))
             out["whole_reading"] = {"verdict": verdict(resolved), "witness": json_safe(witness),
                                     "combination_limit": self.RL.READING_COMBO_CAP}
         return out
@@ -2500,7 +2531,7 @@ class AnalysisSession:
                 new = [self._native_pair(binding)]
                 (la, _), (lb, _) = binding
                 delta["first_reading_only"] += any(
-                    (li, len(self.stream.lexical_tokens[li]) - 1) in self._disputed for li in (la, lb))
+                    (li, self._end_token(li)) in self._disputed for li in (la, lb))
             elif phase == "native_work":
                 new = [self._native_measure(*binding)]
             elif phase == "schema":

@@ -2756,6 +2756,8 @@ def coarse_relation_consensus(lex, line_a, line_b, decl, relation=None,
                                scheme=lh._scheme_of(lex))
         if not words:
             return []
+        # The END word (`end_word_index`): a closing sung ad-lib is not it.
+        words = words[:lh.end_word_index(line, lex.strip_parens, lh._scheme_of(lex)) + 1]
         key = lh.fold_apostrophes(words[-1]).lower().strip("'\".,;:!?()[]")
         end_reader = reader.for_token(len(words) - 1) if hasattr(reader, "for_token") else reader
         # The end word as spelled (`lyric_harness.end_word_readings`).
