@@ -4440,6 +4440,122 @@ class ASungAdLibIsNotTheEndWord(unittest.TestCase):
             self.assertEqual(LH.raw_final_token(line, False),
                              LH.raw_final_token(a, False), line)
 
+
+class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
+    """FIX PASS, 2026-12-07 (R2's r12; the owner's decision of 4 Dec, #665
+    point 3). A pasted lyric keeps and reads a row that opens on `#` or `[`;
+    only a row that is one whole bracket (a section marker) or a `---` rule
+    is set aside, and a label is not sung while the rest of its row is read. Before this, the connector read a paste as
+    the collection's `source` format, which dropped every such row whole.
+
+    Every sung row is a drawn line. Every marker and label is built from the
+    declared vocabulary itself (`grid`'s popular-song section names,
+    `pasted_reader.PASTED_LABELS`), picked by seed."""
+
+    @classmethod
+    def setUpClass(cls):
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality import pasted_reader as LR
+        cls.LR = LR
+        rng = random.Random(f"{CL.seed()}/reader/pasted-rows")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        labels = sorted(LR.PASTED_LABELS)
+        drawn = CL.lines(8, "reader/pasted-rows",
+                         CL.filter_from("4-7", plain=True, is_readable=True))
+        who = CL.draw_words(1, "reader/pasted-rows/who")[0]["word"]
+        a, b, c, d, e, f, g, h = drawn
+        n1, n2, n3, n4 = (rng.choice(names) for _ in range(4))
+        label = rng.choice(labels)
+        # (row as pasted, what a paste sings of it, or None when set aside)
+        cls.rows = [
+            (f"[{n1.title()}]", None),
+            (a, a),
+            (f"#{b}", f"#{b}"),
+            (f"[{label.title()}] {c}", c),
+            (f"[{n2.title()} 2]", None),
+            # A row that is one whole bracket stays a marker here; whether
+            # a sung echo in brackets is sung is still open (#1073, r16,
+            # covers parentheses only).
+            (f"[{d}]", None),
+            # A label that leaves one whole bracket leaves a sung row, read
+            # as its words, never as a marker (3PO on #1072: as `[words]`
+            # the tools the recovered lines go to dropped it).
+            (f"[{label.title()}] [{h}]", h),
+            (f"[{n3.title()} x2]", None),
+            (f"{e} [{label}]", e),
+            (f"[{n4.title()} 1: {who}]", None),
+            (f"[{n1.title()}] {f}", f),
+            ("---", None),
+            (g, g),
+        ]
+        cls.dir = tempfile.mkdtemp()
+        cls.path = os.path.join(cls.dir, "pasted.txt")
+        with open(cls.path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(r for r, _ in cls.rows) + "\n")
+        cls.sung = [want for _, want in cls.rows if want is not None]
+
+    def test_a_paste_sings_its_hash_and_bracket_rows(self):
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="pasted"),
+                         self.sung)
+
+    def test_a_cue_row_is_no_section_boundary(self):
+        # 3PO on #1072: a row holding only performance directions
+        # (`[Spoken] [Repeat]`, or one alone) is set aside but is no section
+        # mark. Between two lines of a verse it leaves one verse: the same
+        # sung lines, numbered alike, and the same two sections as the paste
+        # without it.
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality.recover import recover_file
+        rng = random.Random(f"{CL.seed()}/reader/pasted-cues")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        first, second = rng.sample(names, 2)
+        cue_a, cue_b = rng.sample(sorted(self.LR.PASTED_LABELS), 2)
+        w, x, y, z = CL.lines(4, "reader/pasted-cues",
+                              CL.filter_from("4-7", plain=True, is_readable=True))
+        control = [f"[{first.title()}]", w, x, f"[{second.title()}]", y, z]
+        def read(rows):
+            path = os.path.join(self.dir, "cues.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(rows) + "\n")
+            rec = recover_file(path, input_format="pasted")
+            return (LH.load_draft_lines(path, input_format="pasted"),
+                    [(sec["name"], sec["lines"]) for sec in rec["sections"]],
+                    [(n, rows_) for n, rows_ in self.LR.pasted_sections(path)],
+                    rec.sung_lines,
+                    [r["kind"] for r in rec.set_aside])
+        want = read(control)
+        self.assertEqual(want[1], [(first.title(), 2), (second.title(), 2)])
+        for cue in (f"[{cue_a.title()}] [{cue_b.title()}]", f"[{cue_a.title()}]"):
+            got = read(control[:2] + [cue] + control[2:])
+            self.assertEqual(got[:4], want[:4], cue)
+            self.assertEqual(got[4], ["apparatus", "cue", "apparatus"], cue)
+
+    def test_every_pasted_route_numbers_the_same_sung_rows(self):
+        from quality.recover import recover_file
+        rec = recover_file(self.path, input_format="pasted")
+        self.assertEqual(rec.sung_lines, self.sung)
+        set_aside = [r["row"] for r in rec.set_aside]
+        self.assertEqual(set_aside, [i + 1 for i, (_, want) in enumerate(self.rows)
+                                     if want is None])
+        starts = LH._printed_paragraph_starts(self.path, "pasted")
+        self.assertEqual(len(starts), len(self.sung))
+
+    def test_the_two_old_readings_are_unchanged(self):
+        # literal keeps every nonblank row as written; source is the
+        # collection's reader and drops every # and [ row (controls).
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="literal"),
+                         [r for r, _ in self.rows])
+        source = LH.load_draft_lines(self.path, input_format="source")
+        self.assertFalse(any(r.startswith(("#", "[", "---")) for r in source))
+        self.assertLess(len(source), len(self.sung))
+
+
 if __name__ == "__main__":
     coordinate = os.environ.get("TEST_READER_SHARD", "").strip()
     if coordinate:

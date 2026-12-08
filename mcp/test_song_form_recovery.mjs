@@ -293,7 +293,10 @@ test('stepped printing keeps the sung coordinates and preserves source indentati
   const rows = ['one', '  two', '    three'];
   const rec = await recover({
     ...selection,
-    lines: ['[VERSE]', rows[0], '# note', rows[1], rows[2]],
+    // A set-aside row between sung rows: ~~'# note'~~ is a sung line of a
+    // paste since r12 (the owner's decision of 4 Dec, #665 point 3), so the
+    // row the reader sets aside here is a --- rule.
+    lines: ['[VERSE]', rows[0], '---', rows[1], rows[2]],
   });
   assert.deepEqual(
     rec.lines,

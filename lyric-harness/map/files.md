@@ -12,7 +12,7 @@ Everything tracked under `lyric-harness/`, sized in tokens (bytes ÷ 3.6, rounde
 | notes and records (.md) | 129 | 1,500k |
 | Python: song program (ran) | 55 | 1,400k |
 | Python: research and record tools (never loaded) | 157 | 920k |
-| Python: loadable by the song program, not loaded | 19 | 120k |
+| Python: loadable by the song program, not loaded | 20 | 130k |
 | Python: imported by the song program, unused | 5 | 15k |
 
 ## Data the song program opened (72 files, 0 under corpus/)
@@ -23,15 +23,15 @@ Fetched or staged, not in the repo: `cmudict.dict`, `data/nltk/corpora/` (18 fil
 
 ## Python — ran (55)
 
-`lyric_harness.py` 280k, `quality/relations.py` 150k, `quality/plan.py` 140k, `quality/revise.py` 130k, `quality/grid.py` 77k, `quality/loop.py` 53k, `quality/floor.py` 46k, `quality/schemes.py` 45k, `library/analysis.py` 42k, `quality/rhyme_types.py` 37k, `quality/fit.py` 34k, `quality/canon_sources.py` 24k, `quality/propose.py` 22k, `quality/rhyme_constraints.py` 21k, `quality/phonology/cym.py` 20k, `quality/g2p.py` 16k, `quality/phonology/fin.py` 15k, `quality/phonology/msa.py` 14k, `quality/phonology/non.py` 13k, `quality/features.py` 13k, `quality/phonology/eng.py` 12k, `quality/phonology/fas.py` 12k, `quality/chance_rate.py` 12k, `quality/phonology/ltc.py` 11k, `quality/catalog_shape.py` 11k, `quality/frequency.py` 11k, `quality/field_store.py` 9.8k, `quality/lexicon_supplement.py` 9.8k, `quality/recover.py` 9.5k, `quality/slots.py` 9.4k, `quality/pronunciation.py` 9.4k, `quality/readability.py` 9.2k, `quality/provenance.py` 8.7k, `quality/release_assets.py` 7.8k, `quality/phonology/san.py` 7.8k, `quality/meter.py` 7.7k, `quality/meter_bands.py` 7.2k, `quality/letter_sound.py` 6.4k, `quality/structures.py` 5.9k, `quality/phonology/__init__.py` 5.8k, `quality/morphology.py` 5.6k, `quality/schema_instance_evidence.py` 4.9k, `library/contracts.py` 4.9k, `quality/quotients.py` 4.6k, `quality/narrative.py` 4.4k, `quality/brief_provenance.py` 4.2k, `quality/sentencehood.py` 4k, `quality/replay_memo.py` 3.8k, `quality/phonology/som.py` 2.7k, `quality/lyric_reader.py` 2k, `quality/tempo.py` 1.9k, `quality/word_places.py` 1.4k, `quality/function_disclosure.py` 1.3k, `quality/line_relations.py` 1.1k, `quality/span_rules.py` <1k
+`lyric_harness.py` 270k, `quality/relations.py` 150k, `quality/plan.py` 140k, `quality/revise.py` 130k, `quality/grid.py` 77k, `quality/loop.py` 53k, `quality/floor.py` 46k, `quality/schemes.py` 45k, `library/analysis.py` 42k, `quality/rhyme_types.py` 37k, `quality/fit.py` 34k, `quality/canon_sources.py` 24k, `quality/propose.py` 22k, `quality/rhyme_constraints.py` 21k, `quality/phonology/cym.py` 20k, `quality/g2p.py` 16k, `quality/phonology/fin.py` 15k, `quality/phonology/msa.py` 14k, `quality/phonology/non.py` 13k, `quality/features.py` 13k, `quality/phonology/eng.py` 12k, `quality/phonology/fas.py` 12k, `quality/chance_rate.py` 12k, `quality/phonology/ltc.py` 11k, `quality/catalog_shape.py` 11k, `quality/frequency.py` 11k, `quality/field_store.py` 9.8k, `quality/lexicon_supplement.py` 9.8k, `quality/recover.py` 9.6k, `quality/pronunciation.py` 9.4k, `quality/readability.py` 9.2k, `quality/slots.py` 9.2k, `quality/provenance.py` 8.7k, `quality/release_assets.py` 7.8k, `quality/phonology/san.py` 7.8k, `quality/meter.py` 7.7k, `quality/meter_bands.py` 7.2k, `quality/letter_sound.py` 6.4k, `quality/structures.py` 5.9k, `quality/phonology/__init__.py` 5.8k, `quality/morphology.py` 5.6k, `quality/schema_instance_evidence.py` 4.9k, `library/contracts.py` 4.9k, `quality/quotients.py` 4.6k, `quality/narrative.py` 4.4k, `quality/brief_provenance.py` 4.2k, `quality/sentencehood.py` 4k, `quality/replay_memo.py` 3.8k, `quality/phonology/som.py` 2.7k, `quality/lyric_reader.py` 2k, `quality/tempo.py` 1.9k, `quality/word_places.py` 1.4k, `quality/function_disclosure.py` 1.3k, `quality/line_relations.py` 1.1k, `quality/span_rules.py` <1k
 
 ## Python — imported, no function ran (5)
 
 `quality/redteam_band.py` 9.5k, `library/registry.py` 2.5k, `quality/melody.py` 2.2k, `quality/battery_pin.py` <1k, `quality/__init__.py` <1k
 
-## Python — loadable, not loaded (19)
+## Python — loadable, not loaded (20)
 
-`quality/declared_inputs.py` 17k, `quality/capacity.py` 16k, `library/form.py` 15k, `quality/phrase_commonplace.py` 15k, `quality/cross_song.py` 8.9k, `battery.py` 7.3k, `quality/catalog_grading.py` 6k, `quality/type_canon.py` 5.4k, `quality/build_song_frequency.py` 4.8k, `quality/narrative_bands.py` 4k, `quality/relation_index.py` 3.9k, `quality/metric_complexity.py` 3.8k, `quality/senses.py` 3.4k, `quality/check_data_rows.py` 3.1k, `quality/meter_strict.py` 2.9k, `quality/fixtures/phonological_twin.py` 2.5k, `quality/catalog_word_roles.py` 2.4k, `quality/fixtures/seeded_lines.py` 1.9k, `quality/catalog_rondo.py` <1k
+`quality/declared_inputs.py` 17k, `quality/capacity.py` 16k, `library/form.py` 15k, `quality/phrase_commonplace.py` 15k, `quality/cross_song.py` 8.9k, `battery.py` 7.3k, `quality/catalog_grading.py` 5.9k, `quality/type_canon.py` 5.4k, `quality/build_song_frequency.py` 4.8k, `quality/narrative_bands.py` 4k, `quality/relation_index.py` 3.9k, `quality/metric_complexity.py` 3.8k, `quality/senses.py` 3.4k, `quality/check_data_rows.py` 3.1k, `quality/meter_strict.py` 2.9k, `quality/fixtures/phonological_twin.py` 2.5k, `quality/catalog_word_roles.py` 2.4k, `quality/pasted_reader.py` 2k, `quality/fixtures/seeded_lines.py` 1.9k, `quality/catalog_rondo.py` <1k
 
 ## Python — never loaded by a song (157)
 

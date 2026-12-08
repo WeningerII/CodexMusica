@@ -2889,14 +2889,23 @@ def load_draft_lines(path, with_indent=False, input_format="literal", preserve_i
 
     Source normalization is an explicit opt-in; its line coordinates refer to
     the extracted lyrics. Library corpus readers retain load_lyric_lines.
+    `pasted` reads a person's paste (`quality.pasted_reader.pasted_rows`): its
+    coordinates refer to the sung rows, labels taken out.
     """
+    if input_format == "pasted":
+        from quality.pasted_reader import pasted_rows
+        rows = list(pasted_rows(path))
+        if preserve_indent and not with_indent:
+            return printed_source_lines(path, rows)
+        sung = [(row.indent, row.text) for row in rows if row.kind == "lyric"]
+        return sung if with_indent else [text for _, text in sung]
     if input_format == "source":
         if preserve_indent and not with_indent:
             from quality.lyric_reader import normalized_rows
             return printed_source_lines(path, normalized_rows(path))
         return load_lyric_lines(path, with_indent=with_indent)
     if input_format != "literal":
-        raise ValueError("input format must be literal or source")
+        raise ValueError("input format must be literal, source or pasted")
     rows = [(line_indent(raw), raw.rstrip() if preserve_indent and not with_indent else raw.strip())
             for raw in read_lyric_text(path).splitlines() if raw.strip()]
     return rows if with_indent else [text for _, text in rows]
@@ -2907,6 +2916,9 @@ def _printed_paragraph_starts(path, input_format):
     if input_format == "source":
         from quality.lyric_reader import normalized_rows
         kinds = [row.kind for row in normalized_rows(path)]
+    elif input_format == "pasted":
+        from quality.pasted_reader import pasted_rows
+        kinds = [row.kind for row in pasted_rows(path)]
     else:
         kinds = ["lyric" if row.strip() else "blank" for row in read_lyric_text(path).splitlines()]
     starts = []
@@ -8466,11 +8478,15 @@ def screen_pairs(words, lex=None, decl=None, relation=None):
 # remembered eight times in one round.
 # ---------------------------------------------------------------------------
 
-USAGE = """--input-format=literal|source (default: literal):
+USAGE = """--input-format=literal|source|pasted (default: literal):
   Draft files retain every nonblank line, including #, [ and --- prefixes.
   Use source explicitly for printed apparatus and section headers; mandate
-  coordinates then refer to the extracted sung lines. MCP drafts are literal;
-  the connector's recover reads a paste as source and returns its sung lines.
+  coordinates then refer to the extracted sung lines. Use pasted for lyrics a
+  person pasted: a row that is one whole bracket ([Chorus], [Verse 2]) or a
+  --- rule is set aside, a label ([Spoken], or a section name in front of
+  words) is not sung and the rest of its row is read, and every other row,
+  # and [ rows included, is sung. MCP drafts are literal; the connector's recover
+  reads a paste as pasted and returns its sung lines.
 
 --pronunciations=<JSON> on song, finish, brief, revise, verify and recover:
 explicit occurrence readings: a list of {line, token, word, phones, basis, source}.
@@ -12272,8 +12288,8 @@ def main():
             index += 1
     args = normalized
     input_format = _flag_value(args, "--input-format") or "literal"
-    if input_format not in ("literal", "source"):
-        _refuse("--input-format wants literal or source")
+    if input_format not in ("literal", "source", "pasted"):
+        _refuse("--input-format wants literal, source or pasted")
     args = _strip_flag(args, "--input-format")
     def read_input(path, with_indent=False):
         # The song verb learns its form from the filled blueprint, after
@@ -13438,8 +13454,8 @@ def main():
         import shlex as _shlex
         _gi = ["python3 lyric_harness.py brief", _shlex.quote(rest[0]),
                _shlex.quote(f"--groups={ms.get('--groups=', '')}")]
-        if input_format == "source":
-            _gi.append("--input-format=source")
+        if input_format != "literal":
+            _gi.append(f"--input-format={input_format}")
         if ms.get('--returns='):
             _gi.append(_shlex.quote(f"--returns={ms['--returns=']}"))
         print(f"  GRADE IT: {' '.join(_gi)}")
@@ -16770,7 +16786,12 @@ def main():
                 # because `parse_lyric_sections` is looking for the
                 # `[Section]` markers `is_apparatus_line` would drop.
                 lyric_text = open(args[2], encoding="utf-8").read()
-                marked = parse_lyric_sections(lyric_text) if input_format == "source" else []
+                if input_format == "pasted":
+                    from quality.pasted_reader import pasted_sections
+                    marked = pasted_sections(args[2])
+                else:
+                    marked = (parse_lyric_sections(lyric_text)
+                              if input_format == "source" else [])
                 with open(song_bp_path, encoding="utf-8") as fh:
                     blueprint = json.load(fh)
                 song_obj, _hooks = GR.song_from_blueprint(blueprint)

@@ -147,7 +147,7 @@ class Recovered(dict):
                 if how == "REFUSED"}
 
 
-def _sections_from_marks(raw_lines, lyric_indices=None):
+def _sections_from_marks(raw_lines, lyric_indices=None, cue_indices=()):
     """-> [(name, [0-based line indices])] from `[SECTION]` marks, or None.
 
     Reads the marks with `is_apparatus_line`'s own predicate — the ONE
@@ -160,7 +160,8 @@ def _sections_from_marks(raw_lines, lyric_indices=None):
     for i, raw in enumerate(raw_lines):
         s = raw.strip()
         if (s.startswith("[") and s.endswith("]") and len(s) > 2
-                and (lyric_indices is None or i not in lyric_indices)):
+                and (lyric_indices is None or i not in lyric_indices)
+                and i not in cue_indices):
             if name is not None or cur:
                 out.append((name, cur))
             name, cur = s[1:-1].strip(), []
@@ -221,7 +222,7 @@ def _slot_words(lex, line, placements):
 
 
 def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
-            theta=None, max_pairs=200_000, lyric_indices=None):
+            theta=None, max_pairs=200_000, lyric_indices=None, cue_indices=()):
     """Text in, a recovered plan out. -> `Recovered`.
 
     `lines` is the sung text (apparatus already dropped); `raw_lines` is the
@@ -268,7 +269,10 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     #    blank line, and a text with neither is REFUSED rather than sectioned
     #    by a rule this module invented (doctrine 20).
     raw = raw_lines if raw_lines is not None else list(lines)
-    marked = _sections_from_marks(raw, lyric_indices) if raw_lines is not None else None
+    # A pasted performance cue (`quality.pasted_reader`, kind "cue") is set
+    # aside but is no section mark (3PO on #1072).
+    marked = (_sections_from_marks(raw, lyric_indices, cue_indices)
+              if raw_lines is not None else None)
     if marked:
         missing = [i + 1 for n, ix in marked if n is None for i in ix]
         r.put("sections", [{"name": n, "lines": len(ix),
@@ -561,20 +565,22 @@ def recover_file(path, input_format="source", preserve_printing=False, **kw):
         if preserve_printing:
             rec.printed_lines = [line.rstrip() for line in raw if line.strip()]
         return rec
-    if input_format != "source":
-        raise ValueError("input format must be literal or source")
+    if input_format not in ("source", "pasted"):
+        raise ValueError("input format must be literal, source or pasted")
     from quality.lyric_reader import normalized_rows
-    rows = list(normalized_rows(path))
+    from quality.pasted_reader import pasted_rows
+    rows = list((pasted_rows if input_format == "pasted" else normalized_rows)(path))
     indices = {i for i, row in enumerate(rows) if row.kind == "lyric"}
     lines = [row.text for row in rows if row.kind == "lyric"]
+    cues = {i for i, row in enumerate(rows) if row.kind == "cue"}
     rec = recover(lines, raw_lines=[row.text for row in rows],
-                  lyric_indices=indices, **kw)
+                  lyric_indices=indices, cue_indices=cues, **kw)
     rec.sung_lines = lines
     if preserve_printing:
         from lyric_harness import printed_source_lines
         rec.printed_lines = printed_source_lines(path, rows)
     rec.set_aside = [{"row": row.lineno, "kind": row.kind, "text": row.text}
-                     for row in rows if row.kind in ("apparatus", "title")]
+                     for row in rows if row.kind in ("apparatus", "title", "cue")]
     return rec
 
 
