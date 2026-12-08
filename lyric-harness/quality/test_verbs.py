@@ -5216,11 +5216,16 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
     check("the plan declares its own line count for the fixture to honor",
           rc == 0 and m is not None, f"rc {rc}")
     n = int(m.group(1))
-    bank = ("stone rain door light road name glass train hill salt wire "
-            "bell coat dust song tide map north paper").split()
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~f"we carry the morning
+    # to the {bank[i]}"~~ over a typed word bank, now n sung lines whose every
+    # word the dictionary reads. They differ, so a copy the plan returns is
+    # not verbatim and the loop has a line to ask about.
+    from quality import corpus_lines as CL
+    _sung = CL.lines(n, "test_verbs/§44 draft", where=CL.filter_from(
+        words="4-8", plain=True, is_readable=True, keyed=True))
+    assert len(set(_sung)) == n, f"PREMISE: drawn lines repeat: {_sung}"
     with open(draft, "w") as fh:
-        for i in range(n):
-            fh.write(f"we carry the morning to the {bank[i % len(bank)]}\n")
+        fh.write("\n".join(_sung) + "\n")
 
     # 1-4: THE REFUSALS, each pre-loop and each naming its own cause.
     rc, out, _ = run("finish", draft, expect_rc=2)
@@ -5236,7 +5241,9 @@ def test_finish_is_the_one_door_from_draft_to_rendered_song():
           rc == 2 and "mandate" in out, f"rc {rc}")
     short = os.path.join(d, "short.txt")
     with open(short, "w") as fh:
-        fh.write("one line\ntwo line\n")
+        # ~~"one line\ntwo line\n"~~ (typed, 2026-12-08): two drawn lines.
+        fh.write("\n".join(CL.lines(2, "test_verbs/§44 short draft",
+                                    where=CL.filter_from(plain=True))) + "\n")
     rc, out, _ = run("finish", short, "--seed=31", "--lines=12", expect_rc=2)
     check("a draft of the wrong length REFUSES with the plan's own count",
           rc == 2 and str(n) in out, f"rc {rc}")
