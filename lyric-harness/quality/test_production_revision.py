@@ -1938,8 +1938,13 @@ class ProductionRevisionTests(unittest.TestCase):
         result = self.reviser.grade(sonnets[92], m)
         self.assertNotIn((5, 7, 2), result['refused_obligations'])
         held = [v for v in result['verdicts'] if tuple(v['lines']) == (5, 7)]
-        self.assertEqual([(v['why'], v.get('readings')) for v in held],
-                         [(None, {'consonance': ['history = HH IH1 S T ER0 IY0']})])
+        # REPINNED 2026-12-07 (owner ruling: any pronunciation works): the
+        # grade reads `history` by its first reading, the one that holds,
+        # so no other reading is named.
+        # superseded: [(None, {'consonance': ['history = HH IH1 S T ER0 IY0']})]
+        self.assertEqual([(v['why'], v.get('readings'), v['satisfied_by'])
+                          for v in held],
+                         [(None, None, ['consonance'])])
 
     def test_assessment_retains_findings_without_candidate_search(self):
         from unittest.mock import patch

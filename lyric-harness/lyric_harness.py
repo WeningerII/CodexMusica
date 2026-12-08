@@ -6198,12 +6198,15 @@ def check_scheme(lex, lines, scheme, decl, profile=None):
     _asked = {pr for pr in ((i + 1, j + 1) for i, j in mandated)
               if pr not in refused}
     if _asked:
-        from quality import phonology as _PH
         from quality.relations import whole_vocabulary_pairs as _WVP
+        from quality.revise import _relation_phonology
         # A letter scheme binds each line's LAST word, and a pair stands in
         # a schema only through an instance covering both (owner ruling
         # 2026-10-02) -- the binding `quality.revise.grade` passes.
-        _wvp = _WVP(list(lines), _PH.get("eng"),
+        # Read by the grade's reader (owner ruling 2026-12-07, any
+        # pronunciation works): a word whose readings differ in syllable
+        # count is read, not refused, here as in the grade.
+        _wvp = _WVP(list(lines), _relation_phonology(),
                     bearing={x for pr in mandated for x in pr},
                     requested_pairs=_asked,
                     bound={pr: (-1, -1) for pr in _asked}).listed(_asked)
