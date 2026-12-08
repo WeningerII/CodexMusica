@@ -523,6 +523,23 @@ def test_equal_spelling_needs_no_reading():
         check(f"asked about heads only, two lines ending on {label} are not "
               f"a bare end pair in the returned --groups=",
               "1,2" not in groups.split(";"), (word, groups))
+    # 3PO's second re-review of #1070: the end is the PRINTED end the reader
+    # declares. Two lines that end in different non-Latin characters after
+    # the same drawn line's words do not end on one word: neither the report
+    # nor the end mandate may pair them. Two characters of the Greek block,
+    # picked by seed, stand for any letters outside the English repertoire.
+    import random
+    rng = random.Random(f"{CL.seed()}/recover/equal-ends/printed")
+    x, y = rng.sample(range(0x3B1, 0x3CA), 2)
+    base = " ".join(CL.words_of(a))
+    apart = RC.recover([f"{base} {chr(x)}", f"{base} {chr(y)}"])
+    rep = apart.get("repeated_end_words") or []
+    groups = (apart.get("mandate_spelling") or {}).get("--groups=", "")
+    check("two lines ending in different non-Latin characters after the same "
+          "words are not a repeated end word",
+          not any({str(e["a"]), str(e["b"])} == {"1", "2"} for e in rep), rep)
+    check("...and are not a bare end pair in the returned --groups=",
+          "1,2" not in groups.split(";"), groups)
     # 3PO's re-review of #1070: the equal-spelling pairs are charged to the
     # same pair bound as the sites, and the bound refuses, never truncates.
     # Three two-word lines (a drawn word, then one drawn non-word) make no

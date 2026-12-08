@@ -331,13 +331,21 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     # among the site pairs. They are charged to the SAME bound here, before
     # anything is built (3PO's re-review of #1070), and the bound still
     # refuses rather than truncates.
+    # THE PRINTED END, as the reader declares it per line (3PO's re-review
+    # of #1070): `raw_final_token` under the line's own lexicon, the token
+    # `line_anchors` refuses to substitute an earlier word for. The last
+    # token `line_tokens` keeps is the last LETTER word, so two lines ending
+    # in different non-Latin characters after one English word would have
+    # been read as one repeated end word.
     _ends_by_word = {}
     if "end" in places:
-        from lyric_harness import line_tokens as _line_tokens
+        from lyric_harness import raw_final_token as _raw_final, _scheme_of
         for i, line in enumerate(lines):
-            toks = _line_tokens(line)
-            if toks:
-                _ends_by_word.setdefault(toks[-1].lower(), []).append(i + 1)
+            lx = lex.for_line(line) if hasattr(lex, "for_line") else lex
+            end = _raw_final(line, strip_parens=lx.strip_parens,
+                             scheme=_scheme_of(lx))
+            if end:
+                _ends_by_word.setdefault(end.lower(), []).append(i + 1)
     _site_ends = {s_[0] for s_ in sites if s_[1] == "end"}
     _equal_end_pairs = sum(1 for at in _ends_by_word.values()
                            for k, la in enumerate(at) for lb in at[k + 1:]
