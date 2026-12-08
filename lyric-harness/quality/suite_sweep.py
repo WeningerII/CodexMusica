@@ -88,17 +88,10 @@ SUITE_GLOB = "quality/test_*.py"
 #: discovered and excluded" was true by construction. The dead filter is gone;
 #: the table is printed at the end of every run, and the suite now checks the
 #: claim that makes a filter unnecessary -- no key is a `quality/test_*.py`.
+# ~~"battery.py"~~: deleted 2026-12-08 with the sonnet battery.
 EXCLUDED = {
-    "battery.py":
-        "the sonnet/limerick ORACLE, not a suite. It prints measurements "
-        "(mandated/judged/refused/violations) against the pinned baseline. "
-        "~~It has no pass/fail of its own to read, so a verdict here would "
-        "be this module inventing one.~~ STRUCK 2026-09-26: since 9396946 "
-        "(2026-08-11) `assert_pinned` exits 1 on drift, so it does carry a "
-        "verdict. It stays out because it is not in this glob and "
-        "`quality/counters.py` runs it as the `sonnet battery` counter.",
     "quality/negative_control.py":
-        "the negative control. Same shape as the battery: it reports a rate "
+        "the negative control. It reports a rate "
         "against a null, and a rate is not a verdict.",
     "quality/pin_sweep.py":
         "the OTHER sweep, and it asks a different question -- which committed "

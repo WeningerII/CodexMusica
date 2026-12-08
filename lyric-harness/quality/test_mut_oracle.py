@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Regressions written to KILL surviving mutations — structure, value,
-ingestion, and the sonnet oracle's HEADLINE.
+"""Regressions written to KILL surviving mutations — structure, value and
+ingestion. (~~and the sonnet oracle's HEADLINE~~: deleted 2026-12-08, below.)
 
     python3 quality/test_mut_oracle.py
 
@@ -49,10 +49,8 @@ this repo's CI runs any Python. Live values come from `battery.EXPECTED`, not
 from this docstring, which is why the checks below did not rot with it.
 """
 
-import io
 import os
 import sys
-from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -64,7 +62,6 @@ import random  # noqa: E402
 import re  # noqa: E402
 import types  # noqa: E402
 
-import battery  # noqa: E402
 from lyric_harness import (Declaration, Lexicon, check_scheme,  # noqa: E402
                            line_readability, line_tokens, raw_final_token,
                            refusals_for_pairs, readability_records,
@@ -257,24 +254,10 @@ D = _draw()
 print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
       f"{vars(D)}")
 
-#: The sonnet oracle at the SHIPPED declaration: CMUdict General American,
-#: conjunctive_band=True, theta_rhyme 0.75, theta_coda 0.80, theta_nucleus
-#: 0.60, scheme ABABCDCDEFEFGG over 152 sonnets. Every one of those is a
-#: coordinate of the numbers below (doctrine 58).
-SONNETS = 152
-PAIRS_MANDATED = 1064          # 7 rhyme-mandated pairs x 152 sonnets
-PAIRS_REFUSED = battery.EXPECTED["refused"]
-PAIRS_JUDGED = battery.EXPECTED["judged"]
-# 2026-09-08: refusal now also preserves pronunciation disagreement and an
-# unresolved full-schema answer (production_relation_oracle.json). The old
-# 50/1014 literals counted only the earlier lexical gaps. Keep this rendering
-# check tied to the same causally documented oracle as the actual battery;
-# unresolved evidence is not either a pass or a rhyme violation.
-# Reads battery.EXPECTED rather than a second literal (doctrine 48) -- this
-# file held its own copy once and went stale on it when cell BA's
-# coda-identity fix moved the oracle 81 -> 82. History: 73 at theta_coda 0.60,
-# 81 at scalar coda_agreement, 82 at the shipped identity predicate.
-VIOLATIONS = battery.EXPECTED["violations"]
+# The sonnet oracle's pinned counts (SONNETS, PAIRS_MANDATED, PAIRS_REFUSED,
+# PAIRS_JUDGED, VIOLATIONS, read from `battery.EXPECTED`) were DELETED
+# 2026-12-08 with section 1, by the owner's ruling that no check reads one
+# work's text.
 
 
 def check(name, cond, detail=""):
@@ -292,48 +275,11 @@ def rel(a, b):
 
 
 # ---------------------------------------------------------------------------
-# 1. THE ORACLE, WITH AN ASSERTION ON IT
-# ---------------------------------------------------------------------------
-
-def test_sonnet_oracle_headline():
-    print("\n1. the sonnet oracle reports three counts and they are pinned")
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        res = battery.sonnet_battery()
-    out = buf.getvalue()
-
-    # DICT, not the violation list, since 9396946 -- see the note in
-    # quality/test_homograph.py section 9. `len()` on it is the key count.
-    check(f"{SONNETS} sonnets parse", f"{SONNETS} sonnets parsed" in out,
-          out.splitlines()[0] if out else "no output")
-    check(f"violations == {VIOLATIONS}", res["violations"] == VIOLATIONS,
-          f"got {res['violations']}. This is a coordinate of theta_coda: "
-          f"73 at 0.60, "
-          f"81 at the shipped 0.80 (RESULTS_REDTEAM.md predicted the move). "
-          f"If it changes, say which coordinate moved and price it held out "
-          f"(doctrine 5) -- do not retune this constant to match.")
-
-    # The three counts, read out of the battery's OWN printed headline. This is
-    # what catches a change to the battery's arithmetic rather than to the
-    # harness: nothing else in the repo reads what it prints.
-    for frag, why in [
-        (f"mandated pairs {PAIRS_MANDATED}", "what the FORM requires"),
-        (f"judged {PAIRS_JUDGED}", "the only legitimate denominator"),
-        (f"refused {PAIRS_REFUSED}",
-         "lexical gaps, pronunciation disagreements and unresolved schema evidence"),
-        (f"violations {VIOLATIONS} ", "the numerator"),
-        ("of JUDGED pairs", "the rate must name its denominator"),
-    ]:
-        check(f"the headline prints {frag!r}", frag in out, why)
-
-    # Doctrine 79 in one line: the three are not interchangeable.
-    check("refused + judged == mandated",
-          PAIRS_REFUSED + PAIRS_JUDGED == PAIRS_MANDATED,
-          f"{PAIRS_REFUSED} + {PAIRS_JUDGED} = {PAIRS_MANDATED}. Dividing by "
-          f"the MANDATED pairs charges the comparator for the ingestion "
-          f"layer's misses and reports Shakespeare as failing to rhyme "
-          f"viewest/renewest. It is also not conservative in a predictable "
-          f"direction: it SHRINKS the band's measured effect.")
+# 1. THE ORACLE'S HEADLINE: DELETED 2026-12-08 by the owner's ruling that no
+# check reads one work's text. It ran the 152-sonnet battery and pinned its
+# mandated / judged / refused / violation counts; `battery.py` and its pin
+# went with it, and so did mutation M21, which lived in `battery.py`.
+# Sections 2-6 never read the sonnets: their lines and words are drawn.
 
 
 # ---------------------------------------------------------------------------
@@ -533,27 +479,12 @@ def test_ingestion():
 
 
 if __name__ == "__main__":
-    # THE QUICK SECTIONS FIRST, AND A FAILURE THERE ENDS THE RUN (2026-10-02).
-    # The headline runs the whole 152-sonnet battery, and under M18 (every
-    # UNRELATED pair mandated) that is ~12,800 mandated pairs, each failing
-    # pair searched over its readings: past the mutation sweep's 600 s bound,
-    # so the mutant read as a timeout and escalated to the whole tree.
-    # Section 3 names M18 and answers in a second; the battery's counts
-    # presuppose the mandate those sections pin, so it is not run over a
-    # mandate they have already refused.
     for fn in (test_refusal_is_recorded_not_counted,
                test_scheme_mandate,
                test_transitivity_defect,
                test_value_layer,
                test_ingestion):
         fn()
-    if FAILURES:
-        print("=" * 70)
-        print(f"{len(FAILURES)} FAILING: {', '.join(FAILURES)}")
-        print("section 1 (the sonnet oracle's headline) was NOT run: the "
-              "sections above refuse the structure its counts rest on")
-        sys.exit(1)
-    test_sonnet_oracle_headline()
     print("=" * 70)
     if FAILURES:
         print(f"{len(FAILURES)} FAILING: {', '.join(FAILURES)}")

@@ -185,16 +185,10 @@ def test_item_readers():
                "_Consultation._ As noted in the text, this is from Sallust, _Cat._ i"),
               ("eng_british_robert_herrick.txt",
                "_Upon Cupid._ Taken from Anacreon, 5 [59]")]))
-    son = CEN.items_of(os.path.join(HERE, "..", "corpus", "sonnets.txt"))
-    check("sonnets.txt reads through battery.parse_sonnets: 152 items "
-          "of 14 lines, Gutenberg matter excluded by the oracle's reader",
-          len(son) == 152 and all(len(x) == 14 for x in son))
-    whi = CEN.items_of(os.path.join(HERE, "..", "corpus", "whitman.txt"))
-    check("whitman.txt reads through battery.whitman_verse: ONE item of "
-          "the 150-line negative-control slice",
-          len(whi) == 1 and len(whi[0]) == 150
-          and whi[0][0].startswith("I celebrate myself"))
-
+    # DELETED 2026-12-08 by the owner's ruling that no check reads one work's
+    # text: two checks that `sonnets.txt` read as 152 fourteen-line items and
+    # `whitman.txt` as one 150-line item through `battery.py`'s readers. The
+    # census still reads both files as catalogue items (`items_of`).
 
 def test_cell_accounting():
     print("\n3. cell accounting on a real file")

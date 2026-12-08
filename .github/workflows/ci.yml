@@ -2118,24 +2118,18 @@ jobs:
       # have each number of words. `--check` recounts the corpus (about two
       # minutes) and exits 1 if any number moved, so a corpus change moves
       # the table only through `--write`, in a commit that says so.
-      # ADVERSARY 7 (CLAUDE.md's roster: "the REPORT — do the number, the
-      # label and the evidence agree?"). Added 2026-08-13, and it is the
-      # adversary that had NOTHING running it: an audit found audit_spans.py
-      # had zero automated callers, and that its `main` returned a literal 0
-      # whatever the sweep found -- so it exited clean while reporting that
-      # 382 of 1014 sonnet report lines name a pair that did not produce
-      # their number. Sharpest instrument in the layer, unrun, and unable to
-      # fail if it had been run. `--check` runs sweep 1 only (~1 min) and
-      # exits 1 when RESULTS_SPANS.md's committed headline stops reproducing;
-      # proven red on injected drift before this step was added.
-      - name: Recount mark coverage, word places and span/label agreement
+      # ~~ADVERSARY 7's `audit_spans.py --check`~~: it re-measured one work's
+      # sonnets against RESULTS_SPANS.md's headline, and was deleted
+      # 2026-12-08 with the sonnet battery (no check reads one work's text).
+      # Its record sweep is still run by `quality/test_spans.py` section 13.
+      - name: Recount mark coverage and word places
         if: always()
         working-directory: lyric-harness
         run: |
           set -euo pipefail
-          # These three measurements only read the staged checkout.
+          # These two measurements only read the staged checkout.
           pids=()
-          for check in mark_coverage word_places audit_spans; do
+          for check in mark_coverage word_places; do
             python3 "quality/$check.py" --check > "$RUNNER_TEMP/$check.log" 2>&1 &
             pids+=("$!")
           done
@@ -2143,7 +2137,7 @@ jobs:
           for pid in "${pids[@]}"; do
             wait "$pid" || failed=1
           done
-          cat "$RUNNER_TEMP/mark_coverage.log" "$RUNNER_TEMP/word_places.log" "$RUNNER_TEMP/audit_spans.log"
+          cat "$RUNNER_TEMP/mark_coverage.log" "$RUNNER_TEMP/word_places.log"
           exit "$failed"
 
       # THE SLOP FLOOR'S OWN CALIBRATION, on the only path cheap enough to gate

@@ -167,8 +167,11 @@ CORE = ("M1", "M5", "M9")
 # `Q` 25 -> 26 is QR8 (2026-09-24, `MISSING.md` M-310): the evidence gate on
 # tier 2 of the modal ban deleted, so the head refills from global
 # frequency. Added in the same commit as this line, which is the ritual.
-DECLARED_TOTAL = 59
-DECLARED_BY_SERIES = {"M": 33, "Q": 26}
+#
+# `M` 33 -> 32 is M21's retirement (2026-12-08): it planted in `battery.py`,
+# which was deleted with the sonnet battery. Moved in the same commit.
+DECLARED_TOTAL = 58
+DECLARED_BY_SERIES = {"M": 32, "Q": 26}
 
 #: The layer vocabulary is CLAUDE.md's own triage rule, and a mutation runner
 #: that only mutates the layer its author was thinking about measures that
@@ -707,7 +710,8 @@ def qualification_order(names):
     # the same detectors. Each exchange preserves the partition size.
     # Run 47431911233 also put QT4's 286s grid baseline beside QR5.
     # Shard 3 already runs the grid and finished in 7m32s.
-    for expensive, cheap in (("M21", "M2"), ("M22", "M3"), ("M23", "M5"),
+    # ~~("M21", "M2")~~: M21 retired 2026-12-08 with `battery.py`.
+    for expensive, cheap in (("M22", "M3"), ("M23", "M5"),
                              ("M24", "M13"), ("QG4", "M4"), ("QT1", "M14"),
                              ("QT2", "M1"), ("QT3", "M6"), ("QT4", "QF2")):
         if expensive in names and cheap in names:
@@ -1465,23 +1469,7 @@ def test_the_run(mode, only, jobs, mutation_jobs, confirm_all, timeout=None,
     # The baseline may contain only a shard's declared subsets (M-276).
     # Do not relabel unavailable evidence as red or call that subset the tree.
     mutate.report_baseline(bl, inventory=len(mutate.discover_tests()))
-    bat = sum(1 for r in results if "battery.py" in r["caught_by"])
-    print(f"  NOTE  battery.py caught {bat} of {len(results)} mutations, AND "
-          f"THAT NUMBER MEANS ALMOST NOTHING -- read the next two sentences "
-          f"before quoting it.")
-    print("        It USED to mean something. Until 9396946 battery.py's "
-          "`__main__` printed and returned, so its exit status was 0 whatever "
-          "the sonnet numbers said, and the oracle every result in CLAUDE.md "
-          "is quoted against had never been an assertion. That is fixed: "
-          "battery.py pins the four counts, exits 1 on drift, and `run_test` "
-          "decides on returncode -- so it IS a detector now.")
-    print("        But the count above is an artifact of the PLAN, not a "
-          "measurement of the detector. battery.py is appended last and the "
-          "escalation only runs when the declared subset MISSED, so on a run "
-          "where the subset catches everything battery.py is never executed "
-          "and scores 0. A perfect detector and a useless one produce the "
-          "same number here. To measure it, run a mutant against battery.py "
-          "alone. quality/test_mut_oracle.py is the standing assertion.")
+    # ~~The `battery.py caught N` note~~: deleted 2026-12-08 with the battery.
     return results
 
 
