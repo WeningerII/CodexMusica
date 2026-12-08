@@ -6247,9 +6247,34 @@ def test_a_slotted_pair_is_rendered_on_its_own_spans():
     # L2-L3 (group A at 3.T2); the fix prints the judging spans.
     d = tempfile.mkdtemp()
     draft = os.path.join(d, "probe.txt")
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"she shut the door" /
+    # "and walked into the night" / "i left my keys beside the lamp"~~ (typed)
+    # are now sung lines, as their words. L1 and L3 end on two words after
+    # the same word (the typed pair's "the door" / "the lamp", which the
+    # control's MOSAIC span reaches over); the end words of L1/L3 and L2's
+    # end word with L3's second word (T2) rest on different stressed vowels,
+    # so neither pair rhymes; those two are one syllable each, so the span
+    # label prints each as a whole word.
+    from quality import corpus_lines as CL
+    _vowel = lambda w: CL.end_key(w, "assonance")[0]  # noqa: E731
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True,
+                            keyed=True)
+    _l1, _l3 = next(
+        (" ".join(CL.words_of(a)), " ".join(CL.words_of(b)))
+        for a, b in CL.draw_keyed_pairs(
+            20, "test_verbs/§slotted pair L1 L3",
+            lambda l: CL.words_of(l)[-2], where=_plain)
+        if _vowel(CL.words_of(a)[-1]) != _vowel(CL.words_of(b)[-1])
+        and CL.end_key(CL.words_of(b)[1], "rhyme") is not None
+        and CL.syllables(CL.words_of(b)[1]) == 1)
+    _left = _l3.split()[1]
+    _l2 = " ".join(CL.words_of(CL.lines(
+        1, "test_verbs/§slotted pair L2",
+        where=lambda l: _plain(l) and CL.end_key(l, "assonance")[0]
+        != _vowel(_left) and CL.syllables(CL.words_of(l)[-1]) == 1)[0]))
+    _night = _l2.split()[-1]
     with open(draft, "w") as fh:
-        fh.write("she shut the door\nand walked into the night\n"
-                 "i left my keys beside the lamp\n")
+        fh.write(f"{_l1}\n{_l2}\n{_l3}\n")
     # The broad relation default leaves these obligations unjudged. This
     # rendering test needs actual judged violations, so declare its comparator.
     rc, out, _ = run("brief", draft, "--groups=2,3.T2;1,3",
@@ -6266,7 +6291,7 @@ def test_a_slotted_pair_is_rendered_on_its_own_spans():
     slotted = _block("FAILS L2-L3")
     check("the slotted pair's FAILS block scores `night ~ left` — the T2 "
           "word, which is what the grader judged",
-          rc == 0 and "scored on: night  ~  left" in slotted, slotted)
+          rc == 0 and f"scored on: {_night}  ~  {_left}" in slotted, slotted)
     check("...and carries NO attribution banner: label and evidence agree",
           slotted and "NAMED PAIR IS NOT THE EVIDENCE" not in slotted,
           slotted)
