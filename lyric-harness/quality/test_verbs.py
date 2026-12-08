@@ -4347,13 +4347,20 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     # blueprint's `"title"` key alone, so a writer who named their song the way
     # the corpus does was graded against a title they never gave.
     d = tempfile.mkdtemp()
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
-    ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    bp, ly = EXAMPLE_BP, EXAMPLE_TXT
     titled = os.path.join(d, "titled.txt")
     with open(ly, encoding="utf-8") as fh:
         body = fh.read()
+    # The title is four drawn words, capitalised (2026-12-08, the owner's
+    # rule "seeds, not typed lines"; ~~The Whole Of My Wattage~~, typed).
+    from quality import corpus_lines as CL
+    title = " ".join(d_["word"].capitalize() for d_ in CL.draw_words(
+        4, "test_verbs/§30 title", where=str.isalpha))
     with open(titled, "w", encoding="utf-8") as fh:
-        fh.write("--- TITLE: The Whole Of My Wattage\n" + body)
+        fh.write(f"--- TITLE: {title}\n" + body)
 
     # THE CONTROL FIRST, and it is what makes the rest mean anything: with no
     # TITLE line the run is untouched.
@@ -4370,7 +4377,7 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
           out.strip().splitlines()[:1])
     check("and it names BOTH spellings, so the caller can see which one the "
           "grader actually reads",
-          "The Whole Of My Wattage" in out and "blueprint" in out
+          title in out and "blueprint" in out
           and "(absent)" in out,
           "a coordinate declared twice and read once is doctrine 1's case")
 
@@ -4380,7 +4387,7 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     import json
     with open(bp, encoding="utf-8") as fh:
         obj = json.load(fh)
-    obj["title"] = "The Whole Of My Wattage"
+    obj["title"] = title
     match = os.path.join(d, "match.blueprint.json")
     with open(match, "w", encoding="utf-8") as fh:
         json.dump(obj, fh)
@@ -4388,10 +4395,12 @@ def test_the_title_a_lyric_declares_reaches_the_check_or_refuses():
     check("and a lyric title that AGREES with the blueprint's grades normally",
           _graded_song((rc2, out2, "")) and "REFUSED" not in out2, f"rc {rc2}")
     # The comparison is case-insensitive on purpose: a title is a NAME, and
-    # `The Whole Of My Wattage` against `The whole of my wattage` is not two
-    # declarations disagreeing.
+    # the drawn title against its lower case (~~`The Whole Of My Wattage` /
+    # `the whole of my wattage`~~, typed) is not two declarations disagreeing.
+    if title.lower() == title:
+        raise AssertionError(f"PREMISE: the title has no capital to drop: {title!r}")
     with open(titled, "w", encoding="utf-8") as fh:
-        fh.write("--- TITLE: the whole of my wattage\n" + body)
+        fh.write(f"--- TITLE: {title.lower()}\n" + body)
     rc3, out3, _ = run("song", match, titled, "--cliques")
     check("case alone is not a disagreement — a title is a name, not a token",
           _graded_song((rc3, out3, "")) and "REFUSED" not in out3
