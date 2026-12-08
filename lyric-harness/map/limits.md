@@ -39,6 +39,7 @@ Numeric caps and budgets: module-level constants in the harness files that ran f
 | MAX_CHOICES | 128 | `quality/pronunciation.py` |
 | MAX_LINE_CHARS | 512 | `quality/propose.py` |
 | LEGACY_REASONS_CAP | 4,096 | `quality/propose.py` |
+| LINE_READS_CAP | 4,096 | `quality/relations.py` |
 | _PHONE_MIX_CAP | 4,096 | `quality/relations.py` |
 | _WVP_MEMO_CAP | 32 | `quality/relations.py` |
 | _RESOLVE_MEMO_CAP | 20,000 | `quality/relations.py` |
@@ -46,6 +47,7 @@ Numeric caps and budgets: module-level constants in the harness files that ran f
 | PAIR_MEMO_CAP | 4,096 | `quality/relations.py` |
 | _PAIR_SCHEMA_CONSTANTS_CAP | 4,096 | `quality/relations.py` |
 | READING_COMBO_CAP | 64 | `quality/relations.py` |
+| PINNED_PHONOLOGY_CAP | 256 | `quality/relations.py` |
 | CACHED_BUILDER_CAP | 256 | `quality/relations.py` |
 | FIELD_MEMO_CAP | 512 | `quality/revise.py` |
 | SCORE_MEMO_CAP | 8,192 | `quality/revise.py` |
