@@ -147,7 +147,7 @@ class Recovered(dict):
                 if how == "REFUSED"}
 
 
-def _sections_from_marks(raw_lines, lyric_indices=None):
+def _sections_from_marks(raw_lines, lyric_indices=None, cue_indices=()):
     """-> [(name, [0-based line indices])] from `[SECTION]` marks, or None.
 
     Reads the marks with `is_apparatus_line`'s own predicate — the ONE
@@ -160,7 +160,8 @@ def _sections_from_marks(raw_lines, lyric_indices=None):
     for i, raw in enumerate(raw_lines):
         s = raw.strip()
         if (s.startswith("[") and s.endswith("]") and len(s) > 2
-                and (lyric_indices is None or i not in lyric_indices)):
+                and (lyric_indices is None or i not in lyric_indices)
+                and i not in cue_indices):
             if name is not None or cur:
                 out.append((name, cur))
             name, cur = s[1:-1].strip(), []
@@ -221,7 +222,7 @@ def _slot_words(lex, line, placements):
 
 
 def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
-            theta=None, max_pairs=200_000, lyric_indices=None):
+            theta=None, max_pairs=200_000, lyric_indices=None, cue_indices=()):
     """Text in, a recovered plan out. -> `Recovered`.
 
     `lines` is the sung text (apparatus already dropped); `raw_lines` is the
@@ -268,7 +269,10 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     #    blank line, and a text with neither is REFUSED rather than sectioned
     #    by a rule this module invented (doctrine 20).
     raw = raw_lines if raw_lines is not None else list(lines)
-    marked = _sections_from_marks(raw, lyric_indices) if raw_lines is not None else None
+    # A pasted performance cue (`quality.pasted_reader`, kind "cue") is set
+    # aside but is no section mark (3PO on #1072).
+    marked = (_sections_from_marks(raw, lyric_indices, cue_indices)
+              if raw_lines is not None else None)
     if marked:
         missing = [i + 1 for n, ix in marked if n is None for i in ix]
         r.put("sections", [{"name": n, "lines": len(ix),
@@ -326,10 +330,35 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
         for place, (anc, label) in _slot_words(lex, line, places).items():
             sites.append((i + 1, place, anc, label))
     n = len(sites)
-    if n * (n - 1) // 2 > max_pairs:
+    # The equal-spelling fallback below (r05) adds line pairs that share an
+    # end word; an unread end word makes no site, so those pairs are not
+    # among the site pairs. They are charged to the SAME bound here, before
+    # anything is built (3PO's re-review of #1070), and the bound still
+    # refuses rather than truncates.
+    # THE PRINTED END, as the reader declares it per line (3PO's re-review
+    # of #1070): `raw_final_token` under the line's own lexicon, the token
+    # `line_anchors` refuses to substitute an earlier word for. The last
+    # token `line_tokens` keeps is the last LETTER word, so two lines ending
+    # in different non-Latin characters after one English word would have
+    # been read as one repeated end word.
+    _ends_by_word = {}
+    if "end" in places:
+        from lyric_harness import raw_final_token as _raw_final, _scheme_of
+        for i, line in enumerate(lines):
+            lx = lex.for_line(line) if hasattr(lex, "for_line") else lex
+            end = _raw_final(line, strip_parens=lx.strip_parens,
+                             scheme=_scheme_of(lx))
+            if end:
+                _ends_by_word.setdefault(end.lower(), []).append(i + 1)
+    _site_ends = {s_[0] for s_ in sites if s_[1] == "end"}
+    _equal_end_pairs = sum(1 for at in _ends_by_word.values()
+                           for k, la in enumerate(at) for lb in at[k + 1:]
+                           if not (la in _site_ends and lb in _site_ends))
+    if n * (n - 1) // 2 + _equal_end_pairs > max_pairs:
         r.put("web", [], "REFUSED",
               f"{n} binding sites over {len(lines)} lines is "
-              f"{n * (n - 1) // 2} pairs, past the declared bound "
+              f"{n * (n - 1) // 2} pairs, and {_equal_end_pairs} pair(s) of "
+              f"lines end on the same written word, past the declared bound "
               f"{max_pairs}. Recover a section at a time, or raise the "
               f"bound deliberately — a silently truncated web reads as a "
               f"song with fewer relations in it")
@@ -400,6 +429,31 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     # IDENTICAL — and the same web with the REPEAT edges split off charges
     # **0**. Over 18 pasted-song drafts a lane measured 984 REPEAT edges of
     # 8,673 on 17 of 18 drafts and 972 violations charged.
+    # EQUAL SPELLING NEEDS NO READING (fix pass, 2026-12-07; R2's r05).
+    # Two lines that end on the same written word repeat it whether or not
+    # the dictionary reads it (a dialect spelling, a made-up word): such a
+    # word has no anchor, so it made no site and no edge, and the repeat was
+    # never reported. It is added here as a REPEAT edge, with no score, for
+    # the line-end pairs no edge above already joins.
+    # ONLY WHEN THE LINE END WAS ASKED (3PO's review of #1070): a request
+    # that names no `end` placement builds no end sites by design, so every
+    # end word would look unread and a readable repeated ending would be
+    # spelled into `--groups=` though nobody asked about line ends. The
+    # candidates are the line pairs that share an end word, grouped by the
+    # word (`_ends_by_word`), and were charged to `max_pairs` with the site
+    # pairs above.
+    if "end" in places:
+        _joined = {(str(e["a"]), str(e["b"])) for e in edges}
+        _read_ends = {s_[0] for s_ in sites if s_[1] == "end"}
+        for word, at in sorted(_ends_by_word.items()):
+            for k, la in enumerate(at):
+                for lb in at[k + 1:]:
+                    if ((str(la), str(lb)) in _joined
+                            or (la in _read_ends and lb in _read_ends)):
+                        continue
+                    edges.append({"a": str(la), "b": str(lb),
+                                  "words": (word, word),
+                                  "score": None, "relations": ["REPEAT"]})
     repeats = [e for e in edges if "REPEAT" in e["relations"]]
     rhymes = [e for e in edges if "REPEAT" not in e["relations"]]
     placed_repeats = [e for e in repeats
@@ -511,20 +565,22 @@ def recover_file(path, input_format="source", preserve_printing=False, **kw):
         if preserve_printing:
             rec.printed_lines = [line.rstrip() for line in raw if line.strip()]
         return rec
-    if input_format != "source":
-        raise ValueError("input format must be literal or source")
+    if input_format not in ("source", "pasted"):
+        raise ValueError("input format must be literal, source or pasted")
     from quality.lyric_reader import normalized_rows
-    rows = list(normalized_rows(path))
+    from quality.pasted_reader import pasted_rows
+    rows = list((pasted_rows if input_format == "pasted" else normalized_rows)(path))
     indices = {i for i, row in enumerate(rows) if row.kind == "lyric"}
     lines = [row.text for row in rows if row.kind == "lyric"]
+    cues = {i for i, row in enumerate(rows) if row.kind == "cue"}
     rec = recover(lines, raw_lines=[row.text for row in rows],
-                  lyric_indices=indices, **kw)
+                  lyric_indices=indices, cue_indices=cues, **kw)
     rec.sung_lines = lines
     if preserve_printing:
         from lyric_harness import printed_source_lines
         rec.printed_lines = printed_source_lines(path, rows)
     rec.set_aside = [{"row": row.lineno, "kind": row.kind, "text": row.text}
-                     for row in rows if row.kind in ("apparatus", "title")]
+                     for row in rows if row.kind in ("apparatus", "title", "cue")]
     return rec
 
 

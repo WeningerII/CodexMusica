@@ -94,6 +94,14 @@ def _triggered(text):
             or not unicodedata.is_normalized("NFC", text))
 
 
+def _closes_on_sung_aside(text, strip_parens):
+    """True when, parentheses read as sung, `text` closes on a parenthetical
+    after other words: scheme v2's end word is then the word before it
+    (`lyric_harness.end_index`, fix-list r16), where v1 read the aside."""
+    toks = LH.reader_line(text, strip_parens, "v2").tokens
+    return bool(toks) and LH.end_index(toks) != len(toks) - 1
+
+
 def _texts(rl):
     return [t.text for t in rl.tokens]
 
@@ -198,10 +206,25 @@ class NothingElseMoves(unittest.TestCase):
         plain, corpus = self._lines()
         self.assertGreater(len(plain), 200)
         self.assertGreater(len(corpus), 2000)
-        moved = [(t, sp) for t in plain + corpus for sp in (True, False)
-                 if LH.line_tokens(t, sp, "v2") != LH.line_tokens(t, sp, "v1")
-                 or LH.raw_final_token(t, sp, "v2") != LH.raw_final_token(t, sp, "v1")]
+        # A line that closes on a sung parenthetical is a trigger for its END
+        # WORD only (fix-list r16, the owner's decision 5 of 4 Dec: the
+        # ad-lib is sung but is not the end rhyme): its words still read
+        # alike, and its v2 end word is the one v1 reads with the
+        # parentheses stripped. ~~every untriggered line's end word read
+        # alike under both cuts~~
+        moved, adlib = [], 0
+        for t in plain + corpus:
+            for sp in (True, False):
+                if LH.line_tokens(t, sp, "v2") != LH.line_tokens(t, sp, "v1"):
+                    moved.append((t, sp))
+                elif _closes_on_sung_aside(t, sp):
+                    adlib += 1
+                    if LH.raw_final_token(t, sp, "v2") != LH.raw_final_token(t, True, "v1"):
+                        moved.append((t, sp))
+                elif LH.raw_final_token(t, sp, "v2") != LH.raw_final_token(t, sp, "v1"):
+                    moved.append((t, sp))
         self.assertEqual(moved[:5], [])
+        self.assertGreater(adlib, 0)
 
 
 class Numerals(unittest.TestCase):
@@ -962,10 +985,18 @@ class OneCoordinate(unittest.TestCase):
         # day/way since 2026-10-30 (M-322), ~~night/light~~: both of those
         # gain the raised reading, which recovery reads as an undecided vowel
         # (above); day/way carry no derived reading.
+        # A closing ad-lib is sung but is not the end word (fix-list r16,
+        # the owner's decision 5 of 4 Dec), so both readings rhyme day/way;
+        # ~~only the aside-stripping reading did~~. A line that is ALL
+        # parenthetical keeps its end word only where it is sung.
         for strip in (True, False):
             lex = LH.Lexicon(reader_scheme="v2", strip_parens=strip)
-            got = schemas(["I see day (oh)", "You hear way (cat)"], lex)
-            self.assertEqual("perfect rhyme" in got, strip)
+            adlibbed = ["I see day (oh)", "You hear way (cat)"]
+            got = schemas(adlibbed, lex)
+            self.assertIn("perfect rhyme", got, strip)
+            bare = [t.rsplit(" (", 1)[0] for t in adlibbed]
+            got = schemas([f"({bare[0]})", bare[1]], lex)
+            self.assertEqual("perfect rhyme" in got, not strip)
 
         # Fallback remains the REGISTERED relation reader's policy, not a
         # newly propagated Lexicon fallback setting. Exercise a real derived
@@ -1067,11 +1098,17 @@ class OneCoordinate(unittest.TestCase):
                     for text in lines:
                         st = RL.build_stream([text], phon)
                         words = st.lexical_tokens[0]
-                        end = len(words) - 1
-                        judged = words[end] if words and st.tokens.get((0, end)) else None
+                        # The END word: before a closing sung ad-lib
+                        # (fix-list r16), ~~always the last token~~.
+                        e = phon.end_token_for_line(text)
+                        end = e if e is not None else len(words) - 1
+                        judged = (words[end] if words and end < len(words)
+                                  and st.tokens.get((0, end)) else None)
                         anchors, last, _ = LH.line_anchors(lex, text)
                         toks = LH.line_tokens(text, sp)
-                        by_identity = not toks or toks[-1] != LH.raw_final_token(text, sp)
+                        tend = LH.end_token_index(LH.reader_line(text, sp, "v2"))
+                        by_identity = (not toks or tend is None or tend >= len(toks)
+                                       or toks[tend] != LH.raw_final_token(text, sp))
                         key = (fb, sp, text, judged, last)
                         if judged is not None:
                             judged_ends += 1
@@ -1499,7 +1536,12 @@ class SlotBinding(unittest.TestCase):
     def test_an_aside_line_the_base_refused(self):
         text = '"Abraham, forbear, (the angel cry\'d)'
         self.assertEditsBound(text, "endword", self.st, '"Zqx, forbear, (the angel cry\'d)')
-        self.assertEditsBound(text, "endword", self.su, '"Abraham, forbear, (the zqx cry\'d)')
+        # Sung, the closing aside is an ad-lib, not the end word (fix-list
+        # r16, the owner's decision 5 of 4 Dec): the end word is `forbear`,
+        # unread, and gives way to `Abraham` as it does with the aside
+        # stripped. ~~sung, the end word slid into the aside: "(the zqx
+        # cry'd)"~~
+        self.assertEditsBound(text, "endword", self.su, '"Zqx, forbear, (the angel cry\'d)')
         for lex in (self.st, self.su):
             self.assertIsNone(self.swap(text, "T2", lex))     # `forbear` unread
         for lex in (self.v1, self.v1s):
@@ -2152,9 +2194,13 @@ class LexiconCut(unittest.TestCase):
                         self.assertEqual(
                             LP._anchor_obligations(rv, m, lines, 1, 2, rewriting_label=lab),
                             want[(t, lab)], (process, t, lab))
-                # v2 keeps the lexicon's aside rule: the aside is the end word.
+                # v2 keeps the lexicon's aside rule: the aside is sung, a
+                # word of the line, but a closing ad-lib is not the end word
+                # (fix-list r16, the owner's decision 5 of 4 Dec).
+                # ~~the aside is the end word: "floor"~~
                 rv2 = Reviser(lex=LH.Lexicon(strip_parens=False, reader_scheme="v2"))
-                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), "floor")
+                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), "door")
+                self.assertEqual(LH.line_tokens(text, *LP._lex_cut(rv2))[-1], "floor")
 
     def test_the_any_reading_search_cuts_as_the_stream_does(self):
         # Regression: under a plain `--voices` lexicon the relation stream
@@ -2167,7 +2213,12 @@ class LexiconCut(unittest.TestCase):
         phon = relation_phonology_for(LH.Lexicon(strip_parens=False))
         self.assertFalse(phon._aside_rule())
         self.assertFalse(phon.cut_lexicon().strip_parens)
-        for lines in (["we go (live)", "they all give"], ["we go live", "they all give"],
+        # An end word sung inside `(...)` is now a line that is ALL
+        # parenthetical: a closing ad-lib after other words is not the end
+        # word (fix-list r16, the owner's decision 5 of 4 Dec).
+        # ~~["we go (live)", "they all give"]~~
+        plain = ["we go live", "they all give"]
+        for lines in ([f"({plain[0]})", plain[1]], plain,
                       ["(oh) we live", "(ah) they give"]):
             build = RL.cached_builder(lambda p, lines=lines: RL.build_stream(lines, p))
             self.assertEqual(RL.resolve_line_pair(RL.REGISTRY["perfect rhyme"],
@@ -2225,8 +2276,16 @@ class LexiconCut(unittest.TestCase):
         from library.form import analyze_language
         import library.test_form as TF
         work = TF.source(["Sail the year 1999", "Sail away home"], "eng")
+        # A SCHEME TEST, NOT A CAPACITY ONE. The Library's guard measures the
+        # whole process's resident memory against the reader's 1 GB
+        # envelope, and this process has run every class before this one
+        # (r16's drawn grading alone loads some 200 MB of shared caches). The
+        # envelope is measured where it means something -- `WarmWorker`, in a
+        # fresh process at the shipped default, which asserts it unmoved --
+        # so here it is lifted for this call only.
         for scheme, end in (("v1", "year"), ("v2", "1999")):
             with LH.reader_scheme_scope(scheme), \
+                    patch.dict(os.environ, {"LIBRARY_READER_MAX_RSS_MIB": "8192"}), \
                     patch("lyric_harness.Lexicon", wraps=LH.Lexicon) as built:
                 result = analyze_language(work)
             self.assertEqual(result["line_endings"][0]["word"], end)
@@ -4100,19 +4159,92 @@ class MarkedLetters(unittest.TestCase):
         self.assertGreater(kept, 10)
 
     def test_a_marked_e_in_a_final_ed_is_sounded(self):
-        both = only_silent = 0
+        # FIX PASS, 2026-12-07 (R2's r11). ~~A marked -ed kept the plain
+        # readings that end in a vowel and D~~: that kept vowed V AW1 D,
+        # whose vowel is the stem's, so vowèd read one syllable, the plain
+        # word's. The -ed a poet marks is sung as a syllable of its own: a
+        # reading that already sounds it (an unstressed IH, EH or AH, then
+        # D; AH after a stem spelled with a final r is that stem's -er
+        # without its r) is kept, and one that ends in D or T without
+        # sounding it ends in IH0 D instead. A word with no vowel letter
+        # before its -ed (bed) keeps the old rule.
+        def sounded(p, word):
+            if len(p) < 2 or p[-1] != "D":
+                return False
+            base = word[:-2]
+            if len(base) >= 2 and (base[-1] in "td" or (
+                    base[-1] == "r" and base[-2] not in "aeiouy")):
+                # t, d or consonant + r: the -ed can only be its own
+                # syllable, so any vowel before the D is it
+                return p[-2][-1].isdigit()
+            return (p[-2] in ("IH0", "EH0", "AH0")
+                    and not (p[-2] == "AH0" and base.endswith("r")))
+
+        def vowels(p):
+            return sum(ph[-1].isdigit() for ph in p)
+
+        gained = kept = old_rule = 0
         for word in self.words:
             if not word.endswith("ed"):
                 continue
             prons = self.lex.entries[word]
-            sounded = [list(p) for p in prons
-                       if len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()]
             marked = _marked(word, len(word) - 2, self.rng.choice((_GRAVE, _ACUTE)))
-            self.assertEqual(self.lex.pronunciation_variants(marked), sounded, marked)
-            both += bool(sounded) and len(sounded) < len(prons)
-            only_silent += not sounded
-        self.assertGreater(both, 20)
-        self.assertGreater(only_silent, 1000)
+            got = self.lex.pronunciation_variants(marked)
+            if not any(c in "aeiouy" for c in word[:-2]):
+                want = [list(p) for p in prons
+                        if len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()]
+                self.assertEqual(got, want, marked)
+                old_rule += 1
+                continue
+            want = []
+            for p in prons:
+                if sounded(p, word):
+                    q = list(p)
+                elif p and p[-1] in ("D", "T"):
+                    q = list(p[:-1]) + ["IH0", "D"]
+                else:
+                    continue
+                if q not in want:
+                    want.append(q)
+            self.assertEqual(got, want, marked)
+            self.assertTrue(all(sounded(q, word) for q in got), marked)
+            if prons and not any(sounded(p, word) for p in prons):
+                self.assertTrue(got and min(vowels(q) for q in got)
+                                == min(vowels(p) for p in prons) + 1, marked)
+                gained += 1
+            elif got:
+                kept += 1
+        self.assertGreater(gained, 1000)
+        self.assertGreater(kept, 100)
+        self.assertGreater(old_rule, 0)
+
+    def test_a_marked_ed_the_spelling_already_sounds_keeps_its_readings(self):
+        # 3PO's review of #1071, the independent control: where SPELLING
+        # alone makes English sound the -ed (a stem ending in t or d, as in
+        # wanted; or in a consonant then r, as in sacred), and every plain
+        # dictionary reading ends in a vowel then D, marking the e adds
+        # nothing: the marked word reads exactly as the plain word. This
+        # reads the dictionary and the spelling only, not the rule above.
+        checked = 0
+        for word in self.words:
+            base = word[:-2]
+            if not word.endswith("ed") or len(base) < 2:
+                continue
+            if not (base[-1] in "td"
+                    or (base[-1] == "r" and base[-2] not in "aeiouy")):
+                continue
+            if not any(c in "aeiouy" for c in base):
+                continue
+            prons = [list(p) for p in self.lex.entries[word]]
+            if not all(len(p) >= 2 and p[-1] == "D" and p[-2][-1].isdigit()
+                       for p in prons):
+                continue
+            marked = _marked(word, len(word) - 2, _GRAVE)
+            got = self.lex.pronunciation_variants(marked)
+            self.assertEqual(sorted(map(tuple, got)), sorted(set(map(tuple, prons))),
+                             marked)
+            checked += 1
+        self.assertGreater(checked, 1000)
 
     def test_a_tilde_on_an_inner_letter_but_n_reads_as_the_plain_word(self):
         checked = 0
@@ -4240,6 +4372,200 @@ class MarkedLetters(unittest.TestCase):
             i = self.rng.choice(self._inner(word))
             spelled = word[:i] + self.rng.choice(from_unicode) + word[i + 1:]
             self.assertEqual(self.lex.pronunciation_variants(spelled), [], spelled)
+
+
+
+class ASungAdLibIsNotTheEndWord(unittest.TestCase):
+    """FIX PASS, 2026-12-08 (R2's r16; the owner's decision 5 of 4 Dec, #665,
+    and his words: "ad libs are sung they just don't always count as the end
+    rhyme"). Where parentheses are read as sung (`strip_parens=False`,
+    `--voices`), a parenthetical that closes the line stays in the line's
+    words but is not its end word: the end rhyme is on the word before it.
+    A line that is nothing but a parenthetical keeps its own last word.
+
+    Drawn: rhyming pairs of lines (`corpus_lines.draw_pairs`), and for each
+    pair two drawn words whose end keys match neither the lines' nor each
+    other's, set in parentheses at the end of one line each: an end rhyme
+    read on the ad-libs fails."""
+
+    @classmethod
+    def setUpClass(cls):
+        from quality import corpus_lines as CL
+        from quality.revise import Reviser
+        cls.CL = CL
+        cls.lex = LH.Lexicon(strip_parens=False)
+        cls.reviser = Reviser(cls.lex)
+        pairs = CL.draw_pairs(6, "reader/sung-adlib",
+                              where=CL.filter_from("4-8", plain=True, is_readable=True,
+                                                     keyed=True))
+        words = [w["word"] for w in CL.draw_words(
+            60, "reader/sung-adlib/word",
+            where=CL.filter_from(plain=True, is_readable=True, keyed=True))]
+        cls.cases = []
+        for a, b in pairs:
+            key = CL.end_key(a, "rhyme")
+            first = next(w for w in words
+                         if CL.end_key(w, "rhyme") not in (None, key))
+            second = next(w for w in words if CL.end_key(w, "rhyme") not in (
+                None, key, CL.end_key(first, "rhyme")))
+            cls.cases.append((a, b, first, second))
+
+    def test_the_end_word_is_before_the_ad_lib(self):
+        for a, _b, other, _second in self.cases:
+            line = f"{a} ({other})"
+            self.assertEqual(LH.raw_final_token(line, False),
+                             LH.raw_final_token(a, False), line)
+            _anchors, label, _oov = LH.line_anchors(self.lex, line)
+            self.assertEqual(label, LH.raw_final_token(a, False), line)
+            # sung: the ad-lib's word is still a word of the line
+            self.assertEqual(LH.line_tokens(line, False)[-1].lower(),
+                             other.lower(), line)
+
+    def test_a_rhyme_before_the_ad_lib_holds(self):
+        from quality.schemes import mandate
+        m = mandate("AA", n_lines=2, default_relation="schema:perfect rhyme")
+        for a, b, first, second in self.cases:
+            plain = self.reviser.grade([a, b], m)
+            sung = self.reviser.grade([f"{a} ({first})", f"{b} ({second})"], m)
+            self.assertEqual(len(plain["violations"]), 0, (a, b))
+            self.assertEqual(len(sung["violations"]), 0, (a, b, first, second))
+
+    def test_every_end_word_reader_agrees(self):
+        # The slot and catalog-grading paths each name the end word on their
+        # own; each names the word before the ad-lib, the one the line
+        # without it ends on. (The library analysis's is checked in
+        # `library/test_analysis.py`, `ASungAdLibIsNotTheEndWord`, whose
+        # process already holds that module.)
+        from quality import slots as SL
+        from quality.catalog_grading import _reading
+        slot = SL.parse_slot("1.endword")
+        for a, b, first, second in self.cases:
+            for bare, sung in ((a, f"{a} ({first})"), (b, f"{b} ({second})")):
+                self.assertEqual(SL.resolve(self.lex, sung, slot)[1],
+                                 SL.resolve(self.lex, bare, slot)[1], sung)
+                self.assertEqual(_reading(self.lex, sung).get("rhymeOptions"),
+                                 _reading(self.lex, bare).get("rhymeOptions"), sung)
+
+    def test_a_line_that_is_only_an_ad_lib_keeps_its_last_word(self):
+        for a, _b, _first, _second in self.cases:
+            line = f"({a})"
+            self.assertEqual(LH.raw_final_token(line, False),
+                             LH.raw_final_token(a, False), line)
+
+
+class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
+    """FIX PASS, 2026-12-07 (R2's r12; the owner's decision of 4 Dec, #665
+    point 3). A pasted lyric keeps and reads a row that opens on `#` or `[`;
+    only a row that is one whole bracket (a section marker) or a `---` rule
+    is set aside, and a label is not sung while the rest of its row is read. Before this, the connector read a paste as
+    the collection's `source` format, which dropped every such row whole.
+
+    Every sung row is a drawn line. Every marker and label is built from the
+    declared vocabulary itself (`grid`'s popular-song section names,
+    `pasted_reader.PASTED_LABELS`), picked by seed."""
+
+    @classmethod
+    def setUpClass(cls):
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality import pasted_reader as LR
+        cls.LR = LR
+        rng = random.Random(f"{CL.seed()}/reader/pasted-rows")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        labels = sorted(LR.PASTED_LABELS)
+        drawn = CL.lines(8, "reader/pasted-rows",
+                         CL.filter_from("4-7", plain=True, is_readable=True))
+        who = CL.draw_words(1, "reader/pasted-rows/who")[0]["word"]
+        a, b, c, d, e, f, g, h = drawn
+        n1, n2, n3, n4 = (rng.choice(names) for _ in range(4))
+        label = rng.choice(labels)
+        # (row as pasted, what a paste sings of it, or None when set aside)
+        cls.rows = [
+            (f"[{n1.title()}]", None),
+            (a, a),
+            (f"#{b}", f"#{b}"),
+            (f"[{label.title()}] {c}", c),
+            (f"[{n2.title()} 2]", None),
+            # A row that is one whole bracket stays a marker here; whether
+            # a sung echo in brackets is sung is still open (#1073, r16,
+            # covers parentheses only).
+            (f"[{d}]", None),
+            # A label that leaves one whole bracket leaves a sung row, read
+            # as its words, never as a marker (3PO on #1072: as `[words]`
+            # the tools the recovered lines go to dropped it).
+            (f"[{label.title()}] [{h}]", h),
+            (f"[{n3.title()} x2]", None),
+            (f"{e} [{label}]", e),
+            (f"[{n4.title()} 1: {who}]", None),
+            (f"[{n1.title()}] {f}", f),
+            ("---", None),
+            (g, g),
+        ]
+        cls.dir = tempfile.mkdtemp()
+        cls.path = os.path.join(cls.dir, "pasted.txt")
+        with open(cls.path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(r for r, _ in cls.rows) + "\n")
+        cls.sung = [want for _, want in cls.rows if want is not None]
+
+    def test_a_paste_sings_its_hash_and_bracket_rows(self):
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="pasted"),
+                         self.sung)
+
+    def test_a_cue_row_is_no_section_boundary(self):
+        # 3PO on #1072: a row holding only performance directions
+        # (`[Spoken] [Repeat]`, or one alone) is set aside but is no section
+        # mark. Between two lines of a verse it leaves one verse: the same
+        # sung lines, numbered alike, and the same two sections as the paste
+        # without it.
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality.recover import recover_file
+        rng = random.Random(f"{CL.seed()}/reader/pasted-cues")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        first, second = rng.sample(names, 2)
+        cue_a, cue_b = rng.sample(sorted(self.LR.PASTED_LABELS), 2)
+        w, x, y, z = CL.lines(4, "reader/pasted-cues",
+                              CL.filter_from("4-7", plain=True, is_readable=True))
+        control = [f"[{first.title()}]", w, x, f"[{second.title()}]", y, z]
+        def read(rows):
+            path = os.path.join(self.dir, "cues.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(rows) + "\n")
+            rec = recover_file(path, input_format="pasted")
+            return (LH.load_draft_lines(path, input_format="pasted"),
+                    [(sec["name"], sec["lines"]) for sec in rec["sections"]],
+                    [(n, rows_) for n, rows_ in self.LR.pasted_sections(path)],
+                    rec.sung_lines,
+                    [r["kind"] for r in rec.set_aside])
+        want = read(control)
+        self.assertEqual(want[1], [(first.title(), 2), (second.title(), 2)])
+        for cue in (f"[{cue_a.title()}] [{cue_b.title()}]", f"[{cue_a.title()}]"):
+            got = read(control[:2] + [cue] + control[2:])
+            self.assertEqual(got[:4], want[:4], cue)
+            self.assertEqual(got[4], ["apparatus", "cue", "apparatus"], cue)
+
+    def test_every_pasted_route_numbers_the_same_sung_rows(self):
+        from quality.recover import recover_file
+        rec = recover_file(self.path, input_format="pasted")
+        self.assertEqual(rec.sung_lines, self.sung)
+        set_aside = [r["row"] for r in rec.set_aside]
+        self.assertEqual(set_aside, [i + 1 for i, (_, want) in enumerate(self.rows)
+                                     if want is None])
+        starts = LH._printed_paragraph_starts(self.path, "pasted")
+        self.assertEqual(len(starts), len(self.sung))
+
+    def test_the_two_old_readings_are_unchanged(self):
+        # literal keeps every nonblank row as written; source is the
+        # collection's reader and drops every # and [ row (controls).
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="literal"),
+                         [r for r, _ in self.rows])
+        source = LH.load_draft_lines(self.path, input_format="source")
+        self.assertFalse(any(r.startswith(("#", "[", "---")) for r in source))
+        self.assertLess(len(source), len(self.sung))
 
 
 if __name__ == "__main__":

@@ -2163,19 +2163,28 @@ INTRA_LINE_PLACEMENTS = frozenset((
 #: `figures.line_figures` dropped every instance as cross-line and the mandate
 #: judge refused it as a one-line property. It is a line-pair relation.
 
+#: The placement kinds that say nothing about WHICH LINES the members sit
+#: on. `spans_disjoint` asks only that the two spans share no syllable, and
+#: two members on different lines always share none, so it neither makes a
+#: schema a property of one line nor keeps it from being one. `_all_same_line`
+#: reads past it (2026-12-07: `epanalepsis` declares it beside `same_line`, so
+#: a one-word line no longer holds the figure on its one word).
+LINE_NEUTRAL_PLACEMENTS = frozenset(("spans_disjoint",))
+
 
 def _all_same_line(canon):
     """Is every placement this schema declares an intra-line one?
 
     An UNPLACED schema (~~10 of the 77~~ 8 of the 78) answers False: it declares no
     constraint, so its instances may well be line pairs and an empty result
-    from it means looked-and-none, not cannot-ask.
+    from it means looked-and-none, not cannot-ask. A kind in
+    `LINE_NEUTRAL_PLACEMENTS` is not counted either way.
     """
-    kinds = _placements_of(canon)
+    kinds = set(_placements_of(canon)) - LINE_NEUTRAL_PLACEMENTS
     from quality.relations import REGISTRY
     schema = REGISTRY.get(canon)
     return ((schema is not None and schema.figure.frame in ("line", "token"))
-            or bool(kinds) and set(kinds) <= INTRA_LINE_PLACEMENTS)
+            or bool(kinds) and kinds <= INTRA_LINE_PLACEMENTS)
 
 
 #: M-58 ITEM 2: NAMES WHOSE DEFINITION DOES NOT TURN ON SYLLABLE COUNT.
@@ -2747,6 +2756,8 @@ def coarse_relation_consensus(lex, line_a, line_b, decl, relation=None,
                                scheme=lh._scheme_of(lex))
         if not words:
             return []
+        # The END word (`end_word_index`): a closing sung ad-lib is not it.
+        words = words[:lh.end_word_index(line, lex.strip_parens, lh._scheme_of(lex)) + 1]
         key = lh.fold_apostrophes(words[-1]).lower().strip("'\".,;:!?()[]")
         end_reader = reader.for_token(len(words) - 1) if hasattr(reader, "for_token") else reader
         # The end word as spelled (`lyric_harness.end_word_readings`).

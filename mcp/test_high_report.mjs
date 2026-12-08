@@ -268,18 +268,19 @@ test('real MCP preserves draft coordinates and uses the placed-return judge', as
       relation: 'class:ASSONANCE',
     });
     assert.doesNotMatch(verified.report, /outside 1\.\.3|outside 1\.\.1/);
-    // lyric_recover reads a paste AS PRINTED (its [SECTION] rows are
-    // structure), so the rows the source reader treats as apparatus are not
-    // counted — and none disappears silently: each is listed in set_aside,
-    // and `lines` says exactly which lines the recovered mandate numbers.
-    // This pinned 4 counted lines while recover read literally, which is
-    // the reading that counted [Verse] marks as sung lines.
+    // lyric_recover reads a paste AS PASTED (#665, the owner's decision of
+    // 4 Dec, point 3): a row opening on # is sung, a [Chorus] label in front
+    // of words is not sung and the rest of its row is, and a --- rule is set
+    // aside — listed in set_aside, never silently. `lines` says exactly which
+    // lines the recovered mandate numbers. ~~1 counted line, set aside rows
+    // 1, 3 and 4~~ while recover read a paste as the collection's source
+    // format, which dropped every # and [ row whole (fix-list item r12).
     const recovered = await call('lyric_recover', { lines, placements: 'head' });
-    assert.match(recovered.report, /total_lines\s+\[counted\] 1/);
-    assert.deepEqual(recovered.lines, [A1]);
+    assert.match(recovered.report, /total_lines\s+\[counted\] 3/);
+    assert.deepEqual(recovered.lines, [`#1 ${A0}`, A1, A2]);
     assert.deepEqual(
       recovered.set_aside.map((row) => row.row),
-      [1, 3, 4]
+      [4]
     );
     const placed = await call('lyric_check', {
       lines: [SAME_HEADS[0][0], HR_LINES('rest')[0], SAME_HEADS[0][1]],
@@ -1143,7 +1144,9 @@ test('lyric_check says it counts the rows lyric_recover sets aside, and does', a
   const notes = ['# a note', '--- a source', '[an unclosed note'];
   // A row that is only brackets is set aside by lyric_recover and, as a
   // bracketed marker, dropped by lyric_check: the one set-aside row the
-  // sentence's first clause excepts.
+  // sentence's first clause excepts. Since recover reads a paste as pasted
+  // (r12, the owner's decision of 4 Dec, point 3) it sings the # row and the
+  // unclosed [ row, and sets aside only the --- rule and the marker.
   const marker = '[]';
   const lines_text = [
     DOOR_ROWS[0],
@@ -1155,14 +1158,38 @@ test('lyric_check says it counts the rows lyric_recover sets aside, and does', a
     marker,
   ].join('\n');
   const recovered = verdictIn(await call('lyric_recover', { lines_text }));
-  assert.deepEqual(recovered.lines, DOOR_ROWS);
+  assert.deepEqual(recovered.lines, [DOOR_ROWS[0], notes[0], DOOR_ROWS[1], notes[2], DOOR_ROWS[2]]);
   assert.deepEqual(
     recovered.set_aside.map((row) => row.text),
-    [...notes, marker]
+    [notes[1], marker]
   );
   const checked = verdictIn(await call('lyric_check', { lines_text, groups: '1,2' }));
   assert.equal(checked.final_draft.length, DOOR_ROWS.length + notes.length);
   assert.equal(checked.final_draft.includes(marker), false);
   const handed = verdictIn(await call('lyric_check', { lines: recovered.lines, groups: '1,2' }));
-  assert.deepEqual(handed.final_draft, DOOR_ROWS);
+  // ~~DOOR_ROWS~~: the # row and the unclosed [ row are sung lines of the
+  // paste now (r12), so the lines recover hands on are exactly what check
+  // grades.
+  assert.deepEqual(handed.final_draft, recovered.lines);
+});
+
+// A LABEL THAT LEAVES ONE WHOLE BRACKET (3PO on #1072). `[Spoken] [row]`
+// loses its label and is sung; returned as `[row]` it read as a [SECTION]
+// marker to lyric_check, which dropped it, and every later line number of
+// recover's mandate then named the wrong line. Recover returns the row's
+// words, so the lines and the mandate it hands on keep their numbers.
+test('the lines and mandate lyric_recover returns keep their numbers in lyric_check', async (t) => {
+  const call = await door(t);
+  const lines = [`[Spoken] [${DOOR_ROWS[0]}]`, DOOR_ROWS[1], DOOR_ROWS[2]];
+  const recovered = verdictIn(await call('lyric_recover', { lines }));
+  assert.deepEqual(recovered.lines, DOOR_ROWS);
+  const mandate = recovered.mandate || {};
+  const handed = verdictIn(
+    await call('lyric_check', {
+      lines: recovered.lines,
+      groups: mandate.groups && mandate.groups.length ? mandate.groups : '1,2',
+      ...(mandate.returns && mandate.returns.length ? { returns: mandate.returns } : {}),
+    })
+  );
+  assert.deepEqual(handed.final_draft, recovered.lines);
 });

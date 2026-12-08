@@ -22,8 +22,8 @@ WHAT IS PINNED HERE
 6. the provenance is ABSENT rather than invented when an anchor was built
    outside `line_anchors`
 7. the consumers actually print it: check_scheme, the graph, the chains
-8. attribution preserves the currently adopted oracle and its exact refusals;
-   explicitly re-adopted pronunciation coverage changes retain their history
+8. (deleted 2026-12-07 with the owner's ruling that no check reads one
+   artist's or one work's text: it pinned one work's oracle)
 
 and, added 2026-08-11 when the floor turned out not to be the ceiling:
 
@@ -38,62 +38,118 @@ and, added 2026-08-11 when the floor turned out not to be the ceiling:
    are not the pair that was compared.
 12. the five-way span partition, and the SUBSTITUTED member of it: a
    hyphenated token whose pieces did not all reach the lexicon is a label
-   naming a string the harness never read — `hill-zide` anchored on `hill`.
-   Found by the G2P cell over the song corpus, folded in here because it is
-   `go/receipt` one level down, and pinned on the SONNETS, where it also
-   occurs and where nothing was looking for it.
-13. the sweep itself: `quality/audit_spans.py`, adversary 7's instrument, and
-   the numbers it reports over the oracle.
+   naming a string the harness never read: a compound anchored on its read
+   piece. Found by the G2P cell over the song corpus, folded in here because
+   it is `go/receipt` one level down. Its compounds and lines are BUILT from
+   drawn words and lines (7 Dec 2026).
+13. the sweep itself: `quality/audit_spans.py`, adversary 7's instrument, on
+   this project's own records (its sweep of one work's battery was deleted
+   on 7 Dec 2026 with the owner's ruling).
 
-and, separately (BACKLOG 2.4), that the refrain-pointer stub is not an English
-printing convention and its language is a declared coordinate.
+and, separately (BACKLOG 2.4), that the refrain pointer's language is a
+declared coordinate (its Welsh, Finnish and Malay checks were deleted on
+7 Dec 2026 by the owner's ruling that the non-English tests go).
 """
 
 import re
 import os
 import dataclasses
 import sys
-import json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import lyric_harness as lh  # noqa: E402
-from quality.corpus_lines import cite  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 
-#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
-#: source text is cited by file and line, never quoted). Each is read from
-#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
-#: line, if the corpus line moves or changes.
-SONNETS_37 = cite("sonnets.txt", 37, "e163f91bf4")
-SONNETS_38 = cite("sonnets.txt", 38, "bf9d8df68b")
-MYNYDDOG_672 = cite("song/cym_song_mynyddog.txt", 672, "887cf3c9c2")
-MYNYDDOG_299 = cite("song/cym_song_mynyddog.txt", 299, "15138a746f")
-MYNYDDOG_935 = cite("song/cym_song_mynyddog.txt", 935, "0f1f3284d1")
-HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
-UUDEMPIA_187 = cite("song/fin_kanteletar_uudempia.txt", 187, "e4d4b402bc")
-ADDISON_9 = cite("song/eng_hymn_addison.txt", 9, "a51aadc31e")
-LAULUKIRJA_2639 = cite("song/fin_wahanen_laulukirja.txt", 2639, "3fc6961d22")
-LAULUKIRJA_2832 = cite("song/fin_wahanen_laulukirja.txt", 2832, "35ef38a065")
-LAULUKIRJA_2928 = cite("song/fin_wahanen_laulukirja.txt", 2928, "ffcdbdc3e4")
-LAULUKIRJA_2984 = cite("song/fin_wahanen_laulukirja.txt", 2984, "9b12994f89")
-LAULUKIRJA_3059 = cite("song/fin_wahanen_laulukirja.txt", 3059, "c855bf07da")
-GALL_189 = cite("song/eng_celtic_msm_richard_gall.txt", 189, "257fa26c05")
-KANTELETAR_7328 = cite("song/fin_kanteletar.txt", 7328, "af69d1f5f5")
-KANTELETAR_7956 = cite("song/fin_kanteletar.txt", 7956, "36cb763943")
-KANTELETAR_8114 = cite("song/fin_kanteletar.txt", 8114, "017576bc9e")
-KANTELETAR_8123 = cite("song/fin_kanteletar.txt", 8123, "0c45885da2")
-KANTELETAR_8132 = cite("song/fin_kanteletar.txt", 8132, "b089c2569b")
-KANTELETAR_8141 = cite("song/fin_kanteletar.txt", 8141, "e82a83da41")
-KANTELETAR_26503 = cite("song/fin_kanteletar.txt", 26503, "ca9b4d2258")
-HANBY_54 = cite("song/eng_parlour_benjamin_hanby.txt", 54, "2d0a53ba3b")
+#: DRAWN, NOT CHOSEN (the owner's rulings of 7 Dec 2026). The lines the tie,
+#: pointer, mosaic (§6) and hyphen (§12) checks read are drawn by seed from
+#: the staged English collection (`quality/corpus_lines.py`); a printed
+#: pointer (`&c.`, `etc.`), a mosaic line and a hyphen compound are BUILT
+#: from drawn lines and words by this file's own rules. The checks of the
+#: Welsh, Finnish and Malay pointers were deleted the same day, by the
+#: owner's ruling that the non-English tests go, and so were the checks that
+#: read one artist's text, by his ruling that no check does. Other typed
+#: text in this file is not yet converted. The run prints its seed.
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?']*")
+_POINTER_END = re.compile(r"(?:&c\.?|\betc\.?)\W*$", re.I)
+
+
+def _plain(line):
+    """A drawn line a pointer can be built from: plain letters, no pointer
+    of its own, four to twelve words."""
+    return (bool(_PLAIN.fullmatch(line)) and not _POINTER_END.search(line)
+            and 4 <= len(line.split()) <= 12)
+
+
+def _words(line):
+    return re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)*", line)
+
+
+#: Five plain English lines, drawn.
+PLAIN_LINES = CL.lines(5, "test_spans/plain", where=_plain)
+#: Four plain lines every word of which the dictionary reads: what §6
+#: builds its mosaic lines from (`MOSAIC_PAIR`, below `LEX`, is the pair of
+#: words it builds them on).
+MOSAIC_LINES = CL.lines(4, "test_spans/mosaic-lines",
+                        where=lambda l: _plain(l) and CL.readable(l))
+
+
+#: §12's words: two line-end words the dictionary reads, then two drawn
+#: non-words.
+HYPHEN_WORDS = tuple(d["word"] for d in CL.draw_words(
+    2, "test_spans/hyphen-words",
+    where=lambda w: w.isalpha() and w.islower() and len(w) > 2
+    and w in CL.cmudict())) + (CL.nonword("test_spans/hyphen-piece"),
+                               CL.nonword("test_spans/hyphen-inner"))
+
+
+def _hyphen_lines():
+    """-> §12's two lines, BUILT from two drawn lines every word of which
+    the dictionary reads: the first with its second word written as the
+    inner non-word and its last word as `read-unread`; the second with its
+    last word written as `unread-read`."""
+    read, _read2, unread, inner = HYPHEN_WORDS
+    la, lb = CL.lines(2, "test_spans/hyphen-lines",
+                      where=lambda l: _plain(l) and CL.readable(l))
+    wa, wb = _words(la), _words(lb)
+    wa[1], wa[-1] = inner, f"{read}-{unread}"
+    wb[-1] = f"{unread}-{read}"
+    return " ".join(wa), " ".join(wb)
+
+
+HYPHEN_LINES = _hyphen_lines()
+
+
+def _mosaic_line(line, word):
+    """-> the first four words of `line`, then `word`, then `it`."""
+    return " ".join(_words(line)[:4] + [word, "it"])
+
+
+print(f"seed {CL.seed()} ({CL.SEED_ENV} to draw others)")
 
 LEX = lh.Lexicon()
 DECL = lh.Declaration()
+
+
+def _stressed_last(word):
+    """True when every reading of `word` has two syllables or more and its
+    last syllable carries the primary stress: a word that is never read as
+    an unstressed function word, so the two words before a shared `it` can
+    carry the line's end."""
+    readings = LEX.pronunciation_variants(word) if word.isalpha() else []
+    for phones in readings:
+        vowels = [p for p in phones if p[-1].isdigit()]
+        if len(vowels) < 2 or not vowels[-1].endswith("1"):
+            return False
+    return bool(readings)
+
+
+#: Two line-end words of the collection that rhyme by the dictionary, each
+#: `_stressed_last`.
+MOSAIC_PAIR = CL.draw_word_pairs(1, "test_spans/mosaic-pair",
+                                 relation="rhyme", where=_stressed_last)[0]
 FAILURES = []
-with open(os.path.join(HERE, "report_slang_oracle.json")) as _stream:
-    ORACLE = json.load(_stream)
-ATTRIBUTION = ORACLE["span_attribution"]
 
 
 def check(name, cond, detail=""):
@@ -263,41 +319,61 @@ def test_search_size_is_recorded():
           f"{s_other['total']:.6f} == {s['total']:.6f} under a changed "
           f"`search`; no k bound is declared, because M-135's refusal half "
           f"is withdrawn on the measurement that the two populations invert")
-    # THE MIXTURE IS DISCLOSED, AND THE MODAL BUCKET IS THE ONE THAT FAILS.
-    # This is the finding that replaced the bound: the adopted scalar clears
-    # on an average its own modal bucket does not reach.
-    modal = SN.PER_K_CROSSOVER[("sonnets", (3, 4))]
-    check("the adopted crossover is a MIXTURE: the sonnet bucket carrying "
-          "the mode has a crossover ABOVE theta_rhyme and buys nothing",
-          SN.CROSSOVER < DECL.theta_rhyme
-          and modal["crossover"] > DECL.theta_rhyme
-          and modal["buys_pp"] <= 0.0,
-          f"adopted {SN.CROSSOVER} < theta {DECL.theta_rhyme}, but the "
-          f"k=3-4 bucket's {modal['crossover']} sits above it and buys "
-          f"{modal['buys_pp']:+.2f} pp over {modal['pairs']} pairs")
+    # DELETED 2026-12-07, with the owner's ruling that no check reads one
+    # artist's or one work's text: the check that read the crossover of one
+    # work's bucket in `search_null`, a key that tool no longer keeps.
+
+
+def _recount(aa, bb, wa, wb):
+    """-> (search size, how many span pairs reach the maximum): this file's
+    own count over every pair of the two lines' anchors, scored one pair at
+    a time, so `best_score`'s bookkeeping is checked against a count it did
+    not make."""
+    totals = [lh.score(x, y, DECL, wa, wb)["total"]
+              for x in (aa or [[]]) for y in (bb or [[]])]
+    return len(totals), totals.count(max(totals))
+
+
+def _tie_pairs():
+    """-> (a pair the recount finds tied, a pair it finds won by one span):
+    neighbouring drawn lines, passed over in their drawn order until one of
+    each is found. Chosen by the recount, never by `best_score`."""
+    tied = single = None
+    for run in CL.runs(40, 2, "test_spans/tie", where=lambda r: all(
+            _plain(l) and CL.readable(l) for l in r)):
+        a, b = run["lines"]
+        k, n = _recount(anchors(a), anchors(b), _words(a)[-1].lower(),
+                        _words(b)[-1].lower())
+        if n > 1 and tied is None:
+            tied = (a, b)
+        elif n == 1 and single is None:
+            single = (a, b)
+        if tied and single:
+            return tied, single
+    raise AssertionError("no tied pair among 40 drawn neighbouring pairs")
 
 
 def test_a_tie_at_the_maximum_is_reported():
     print("\n4. a tie means the named span is ONE of several")
-    # A REAL tie from the oracle, not a constructed one: sonnet 1 L1-L2, where
-    # `increase` and `die` each carry two dictionary readings and two of the
-    # eight pairings reach the same maximum. `best_score` keeps the FIRST, and
-    # a report that named it without saying it had a twin would be doctrine
-    # 45's defect one level down.
-    aa = anchors(SONNETS_37)
-    bb = anchors(SONNETS_38)
-    s = lh.best_score(aa, bb, DECL, "increase", "die")
+    # A DRAWN tie, found by this file's own recount over every span pair.
+    # `best_score` keeps the FIRST maximum, and a report that named it
+    # without saying it had a twin would be doctrine 45's defect one level
+    # down.
+    (a, b), (c, d) = _tie_pairs()
+    wa, wb = _words(a)[-1].lower(), _words(b)[-1].lower()
+    aa, bb = anchors(a), anchors(b)
+    k, n = _recount(aa, bb, wa, wb)
+    s = lh.best_score(aa, bb, DECL, wa, wb)
     sp = s["spans"]
-    check("a real oracle pair with two spans at the maximum reports the tie",
-          # REPINNED 2026-10-30: ~~search_k == 8~~ -> 16, `increase` gains
-          # rule-derived meat readings (M-322); the tie is unmoved at 2.
-          sp["search_k"] == 16 and sp["tied_at_max"] == 2,
-          f"{sp['tied_at_max']} tied of k={sp['search_k']}")
+    check("a drawn pair with two or more spans at the maximum reports the "
+          "tie the recount finds",
+          sp["search_k"] == k and sp["tied_at_max"] == n and n > 1,
+          f"{sp['tied_at_max']} tied of k={sp['search_k']}; recount {n} of {k}")
     check("and the printed note says so",
           "tied at the max" in lh.spans_note(s), lh.spans_note(s))
     # a clean win must NOT claim a tie
-    s2 = lh.best_score(anchors("the cat"), anchors("a hat"), DECL,
-                       "cat", "hat")
+    wc, wd = _words(c)[-1].lower(), _words(d)[-1].lower()
+    s2 = lh.best_score(anchors(c), anchors(d), DECL, wc, wd)
     check("a single-winner pair does not claim one",
           s2["spans"]["tied_at_max"] == 1,
           f"{s2['spans']['tied_at_max']} of {s2['spans']['search_k']}")
@@ -327,13 +403,18 @@ def test_provenance_is_absent_rather_than_invented():
 
 def test_the_consumers_print_it():
     print("\n6. every consumer that pairs a number with a word carries it")
-    # Shakespeare 9, L10 / L12: `enjoys it` ~ `destroys it`, reported for the
-    # life of the project as `it/it REPEAT`. A real mosaic rhyme carrying a
-    # verdict about a pronoun.
-    lines = ["Look what an unthrift in the world doth spend",
-             "The wretched enjoys it",
-             "But beauty's waste hath in the world an end",
-             "That which he destroys it"]
+    # BUILT SINCE 2026-12-07 from drawn lines (the owner's rulings that day:
+    # no typed line, and no check built on one artist's text). L2 and L4
+    # each take a drawn line's first four words, then one word of a drawn
+    # rhyming pair (`CL.draw_word_pairs`, each word stressed on its last
+    # syllable in every reading), then `it`. So the two end words
+    # are the same pronoun, a REPEAT, and the span that scores is the two
+    # words before it: a mosaic rhyme carrying a verdict about a pronoun,
+    # the shape that was reported for the life of the project as `it/it
+    # REPEAT`. L1 and L3 are drawn lines as they stand.
+    w1, w2 = MOSAIC_PAIR
+    lines = [MOSAIC_LINES[0], _mosaic_line(MOSAIC_LINES[1], w1),
+             MOSAIC_LINES[2], _mosaic_line(MOSAIC_LINES[3], w2)]
     res = lh.check_scheme(LEX, lines, "ABAB", DECL)
     check("check_scheme.pair_scores carries `spans` on every pair",
           all("spans" in p for p in res["pair_scores"]),
@@ -344,8 +425,8 @@ def test_the_consumers_print_it():
     check("the endwords and the scored spans are SEPARATE fields, and they "
           "DIFFER on the case that named this defect",
           p24["endwords"] == ("it", "it")
-          and p24["spans"]["a"]["words"] == ["enjoys", "it"]
-          and p24["spans"]["b"]["words"] == ["destroys", "it"],
+          and p24["spans"]["a"]["words"] == [w1, "it"]
+          and p24["spans"]["b"]["words"] == [w2, "it"],
           f"endwords {p24['endwords']} score {p24['score']} "
           f"{p24['relations']}  ::  {p24['spans_note']}")
     check("the printed note is non-empty exactly where there is provenance",
@@ -370,107 +451,26 @@ def test_the_consumers_print_it():
           all("mosaic_pairs" in c for c in chains),
           "mean_coherence is a mean over pairs and the endwords beside it "
           "are only the pairs' labels")
-    # REPOINTED 2026-08-11 after `Declaration.coda_agreement="identity"`
-    # shipped (cell BA). Sonnet 17's eyes/lies/age/rage chain was the witness
-    # here — a mean_coherence printed beside four end words, with one pair
-    # scored on `poet lies` against `poet's rage`, a mosaic contribution to a
-    # number labelled with bare monosyllables. Under the shipped coda channel
-    # that chain correctly SPLITS: `lies`~`rage` has codas Z and JH, which the
-    # old scalar coda blurred together and the identity predicate does not.
-    # `python3 -c "...infer_chains..."` over all 152 sonnets finds it now
-    # splits into two length-2 chains (eyes/lies, age/rage) with no mosaic
-    # pair between them. The capability this check exists to pin — that a
-    # chain's mean_coherence can rest on a MULTI-WORD span, not just the bare
-    # end word — still needs a real witness, and sonnet 19 supplies one that
-    # survives the comparator change: L13/14, `thy wrong` ~ `live young`.
-    # REPOINTED 2026-09-22 (the N-relation model): sonnet 19's `thy wrong`
-    # ~ `live young` no longer chains — coarse relations now start on a
-    # lexically stressed syllable and read the consonants between vowels —
-    # so the witness moved, MEASURED over all 152 sonnets, to sonnet 14,
-    # whose chain rests on `minutes tell` ~ `rain and wind`: a multi-word
-    # span on both sides behind a mean labelled with bare end words.
-    # RE-MEASURED 2026-09-24 on the merged tree (#375's N-relation model with
-    # its shipped defaults — `nucleus_agreement="licensed"`, ASSONANCE cut
-    # 0.75 — plus #377): the witness above was never observed on this tree.
-    # The same all-152-sonnets `infer_chains` sweep finds sonnet 14's chain
-    # find/derive/thrive resting on `heaven find` ~ `-together thrive`
-    # (MOSAIC both sides), so sonnet 14 stays the witness and only the words
-    # move. superseded: `minutes tell` ~ `rain and wind` (2026-09-22).
-    import battery
-    s14 = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))[13]
-    got = [m for c in lh.infer_chains(LEX, s14, DECL)
+    # A CHAIN, BUILT THE SAME WAY (2026-12-07). The witness here was a
+    # chain in one artist's poem, re-measured each time the comparator
+    # moved; it went with the owner's ruling. The two built lines now stand
+    # next to each other after a drawn line, so they chain, and the chain's
+    # mean rests on a multi-word span on both sides behind end words that
+    # are one pronoun.
+    chained = [MOSAIC_LINES[0], _mosaic_line(MOSAIC_LINES[1], w1),
+               _mosaic_line(MOSAIC_LINES[3], w2)]
+    got = [m for c in lh.infer_chains(LEX, chained, DECL)
            for m in c["mosaic_pairs"]]
     check("...and on a real chain it names the mosaic pairs behind the mean",
-          any("heaven find" in m["note"] and "together thrive" in m["note"]
+          any(f"{w1} it" in m["note"] and f"{w2} it" in m["note"]
               and "MOSAIC (both sides)" in m["note"]
               for m in got),
           str([m["note"] for m in got][:1]))
 
 
-def test_the_oracle_does_not_move():
-    print("\n7. attribution preserves the adopted pronunciation-aware oracle")
-    import battery
-    sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-    check("152 sonnets parse", len(sonnets) == 152, f"{len(sonnets)}")
-    mandated = judged = refused = viol = 0
-    mosaic_scored = 0
-    refusal_coordinates, violation_coordinates, mosaic_coordinates = [], [], []
-    for number, sn in enumerate(sonnets, 1):
-        res = lh.check_scheme(LEX, sn, "ABABCDCDEFEFGG", DECL)
-        mandated += res["pairs_mandated"]
-        judged += res["pairs_judged"]
-        refused += res["pairs_refused"]
-        viol += len(res["violations"])
-        refusal_coordinates.extend([number, *r["lines"]] for r in res["refusals"])
-        by_pair = {p["lines"]: p for p in res["pair_scores"]}
-        for v in res["violations"]:
-            violation_coordinates.append([number, v[0], v[1]])
-            sp = by_pair[(v[0], v[1])]["spans"]
-            if sp and sp["mosaic"]:
-                mosaic_scored += 1
-                mosaic_coordinates.append([number, v[0], v[1]])
-    for key, got in (("mandated", mandated), ("judged", judged), ("refused", refused)):
-        check(f"{key} agrees with the shared oracle ({ORACLE['current'][key]})",
-              got == ORACLE["current"][key] == battery.EXPECTED[key], str(got))
-    check("the exact refusal and violation coordinates agree, not only their counts",
-          sorted(refusal_coordinates) == ORACLE["current_partition"]["refused"]
-          and sorted(violation_coordinates) == ORACLE["current_partition"]["violations"])
-    # Reads battery.EXPECTED rather than a second literal (doctrine 48) -- this
-    # file held its own copy of the oracle's pin and went stale on it once
-    # already, when cell BA's coda-identity fix moved 81 -> 82.
-    check(f"violations {battery.EXPECTED['violations']} "
-          f"({battery.EXPECTED['violations'] / judged:.1%} of judged)",
-          viol == battery.EXPECTED["violations"],
-          f"{viol} ({viol / judged:.1%})")
-    # This is the measurement the change exists to make. It is asserted as a
-    # RANGE rather than a point so it fails on a structural change and not on
-    # a corpus edit -- but it must never be zero, because zero would mean the
-    # instrument is not looking.
-    # REPINNED 2026-08-23: ~~9 of 81~~ -> ~~8 of 35~~ (doctrine 17), and
-    # AGAIN 2026-08-25 -> 4 of 12: the whole-vocabulary default (M-116)
-    # retired 23 more violations — a DOOR change, not a span change, the
-    # same ladder step M-59 was. The two checks above pin
-    # `battery.EXPECTED["violations"]` and both pass, so the oracle
-    # already carried 12 and only these literals were behind.
-    # AND THE LABEL WENT STALE WITHOUT THE CHECK FAILING, 2026-09-02: the
-    # near-relation pricing (`MISSING.md` M-138) took the oracle 12 -> 14
-    # and `mosaic_scored` did NOT move, so the assertion held while the
-    # sentence a reader trusts said "of the 12" beside a rendering that
-    # said "4 / 14". The COUNT is what this check pins and it is unmoved —
-    # the two new violations are ordinary end-word comparisons, not mosaic
-    # ones — so only the denominator in the label is corrected. Doctrine
-    # 91: a count is a coordinate of the RENDERING, not only of the check.
-    # 2026-09-08: 4/14 -> 3/4. Sonnet33 L2-L4 eye/alchemy is now
-    # honestly refused for unresolved schema evidence. The three surviving
-    # mosaics are identical-word REPEAT violations; no span rule changed.
-    # 2026-09-22: 3/4 -> 4/7 as the missing slang capability stops
-    # refusing three pairs. Sonnet33 is judged again; spans are unchanged.
-    check(f"{ATTRIBUTION['mosaic_violations']} of {viol} violations have a mosaic span",
-          mosaic_scored == ATTRIBUTION["mosaic_violations"]
-          and sorted(mosaic_coordinates) == ATTRIBUTION["mosaic_coordinates"],
-          f"{mosaic_scored} / {viol} "
-          f"= {mosaic_scored / viol:.1%} of the oracle's violations named a "
-          f"pair of words that did not produce their number")
+# §7 (`test_the_oracle_does_not_move`) was DELETED 2026-12-07 by the
+# owner's ruling that no check reads one artist's or one work's text: it
+# pinned the counts, coordinates and mosaic share of one work's battery.
 
 
 def test_the_spans_cannot_be_separated_from_the_number():
@@ -550,9 +550,19 @@ def test_a_hyphen_can_substitute_the_rhyme_word():
     # phones from the ones that do. Found by the G2P cell over the song
     # corpus; this is the same defect as `go/receipt` one level down, and the
     # first instrument that can SEE it is the span record.
-    read, unread = lh.token_pieces(LEX, "hill-zide")
+    #
+    # BUILT SINCE 2026-12-07 (the owner's rulings that day: no typed line,
+    # and no check built on one artist's text). Each compound joins, with a
+    # hyphen, a line-end word of the collection that the dictionary reads
+    # (`CL.draw_words`) and a drawn non-word (`CL.nonword`). Each line is a
+    # drawn line whose every word reads, with its last word replaced by a
+    # compound and, where the check needs an unread word inside the line,
+    # its second word replaced by a second non-word.
+    read, read2, unread, inner = HYPHEN_WORDS
+    line_a, line_b = HYPHEN_LINES
+    got = lh.token_pieces(LEX, f"{read}-{unread}")
     check("token_pieces splits the compound and says which half read",
-          read == ["hill"] and unread == ["zide"], f"{read} / {unread}")
+          got == ([read], [unread]), f"{got}")
     #
     # THE ANCHOR HALF IS A REFUSAL AS OF 2026-08-11 (cell AG), and this test
     # used to end with `line_readability` still saying READABLE. It was
@@ -561,182 +571,73 @@ def test_a_hyphen_can_substitute_the_rhyme_word():
     # here: the honest output when the harness cannot read the rhyme word is a
     # refusal, not a score against a different word (doctrine 79). The price
     # is in `quality/RESULTS_HYPHEN_REFUSAL.md`, measured on both populations.
-    check("`unread_final_piece` is TRUE on `hill-zide`: the last piece is "
-          "unread and an earlier one read",
-          lh.unread_final_piece(LEX, "hill-zide") == (["hill"], ["zide"]),
-          str(lh.unread_final_piece(LEX, "hill-zide")))
-    check("and FALSE on `threshing-floor`, where the last piece IS the rhyme "
+    check("`unread_final_piece` is TRUE on a read piece then an unread one: "
+          "the last piece is unread and an earlier one read",
+          lh.unread_final_piece(LEX, f"{read}-{unread}") == ([read], [unread]),
+          str(lh.unread_final_piece(LEX, f"{read}-{unread}")))
+    check("and FALSE on two read pieces, where the last piece IS the rhyme "
           "word — the report half, which is not refused",
-          lh.unread_final_piece(LEX, "threshing-floor") == (None, None),
-          str(lh.token_pieces(LEX, "threshing-floor")))
-    a = anchors("Upon the zunny hill-zide")
+          lh.unread_final_piece(LEX, f"{read}-{read2}") == (None, None),
+          str(lh.token_pieces(LEX, f"{read}-{read2}")))
+    a = anchors(line_a)
     check("`line_anchors` now returns NO anchor for the line — the refusal is "
           "on the SHIPPED path, not only in the record, so `score` returns "
           "NO_ANCHOR to every caller and the two cannot drift apart",
-          a == [], f"{len(a)} anchors")
-    rec = lh.line_readability(LEX, "Upon the zunny hill-zide")
+          a == [], f"{len(a)} anchors on {line_a!r}")
+    rec = lh.line_readability(LEX, line_a)
     check("`line_readability` says NOT readable, and names the cause `piece`",
           not rec["readable"] and rec["final_unreadable"]
           and rec["final_unreadable_cause"] == "piece",
           f"{rec['readable']} / {rec['final_unreadable_cause']}")
     check("the reason names the pieces both ways round and charges the "
           "LEXICON rather than the poet (doctrine 79)",
-          "zide" in rec["reason"] and "hill" in rec["reason"]
+          unread in rec["reason"] and read in rec["reason"]
           and "not the poet" in rec["reason"], rec["reason"])
-    check("`zide` is NOT filed as an INTERIOR unreadable — it is part of the "
-          "END word, and the two mean opposite things downstream "
+    check("the unread piece is NOT filed as an INTERIOR unreadable — it is "
+          "part of the END word, and the two mean opposite things downstream "
           "(doctrine 28; the misfiling was 328 of 328 cases)",
-          "zide" not in rec["interior_unreadable"]
-          and rec["final_unread_pieces"] == ["zide"]
-          and rec["interior_unreadable"] == ["zunny"],
+          unread not in rec["interior_unreadable"]
+          and rec["final_unread_pieces"] == [unread]
+          and rec["interior_unreadable"] == [inner],
           f"interior {rec['interior_unreadable']}, "
-          f"final pieces {rec['final_unread_pieces']} — and `zunny` IS "
-          f"interior and stays there, which is the separation working "
-          f"rather than the category being emptied")
+          f"final pieces {rec['final_unread_pieces']} — and the inner "
+          f"non-word IS interior and stays there, which is the separation "
+          f"working rather than the category being emptied")
     #
     # AND THE `substituted` SPAN KIND IS STILL REACHABLE, which is the point
     # of checking it here: a doctrine whose demonstration has been optimised
     # away is a sentence nobody can check (doctrine 84). The REPORT half is
     # untouched by the refusal — the last piece IS the rhyme word — so the
-    # label that names what was read still fires, on Shakespeare.
-    check("`wilful-slow` still reads on its LAST piece and is still typed "
-          "SUBSTITUTED — the report defect survives the anchor fix",
-          lh.token_pieces(LEX, "wilful-slow") == (["slow"], ["wilful"])
-          and lh.unread_final_piece(LEX, "wilful-slow") == (None, None),
-          str(lh.token_pieces(LEX, "wilful-slow")))
-    t = lh.line_readability(LEX, "Shall neigh no dull flesh in his wilful-slow")
+    # label that names what was read still fires.
+    check("an unread piece then a read one still reads on its LAST piece and "
+          "is still typed SUBSTITUTED — the report defect survives the "
+          "anchor fix",
+          lh.token_pieces(LEX, f"{unread}-{read}") == ([read], [unread])
+          and lh.unread_final_piece(LEX, f"{unread}-{read}") == (None, None),
+          str(lh.token_pieces(LEX, f"{unread}-{read}")))
+    t = lh.line_readability(LEX, line_b)
     check("and that line stays READABLE, with the overstating label recorded "
           "separately from any refusal",
-          t["readable"] and t["final_unread_pieces"] == ["wilful"]
+          t["readable"] and t["final_unread_pieces"] == [unread]
           and t["final_unreadable_cause"] is None,
           f"{t['readable']} / {t['final_unread_pieces']}")
-    lab = lh.span_label(lh.span_provenance(anchors(
-        "Shall neigh no dull flesh in his wilful-slow")[0]))
+    lab = lh.span_label(lh.span_provenance(anchors(line_b)[0]))
     check("the label names the piece that was read and the piece that was not",
-          "read as slow" in lab and "wilful not in the lexicon" in lab, lab)
-    # AND IT IS IN THE SONNETS. Sonnet 51 L13 and sonnet 81 L10 are mandated,
-    # judged, and both pass CORRECTLY on the last piece -- so the oracle could
-    # never have caught this, which is doctrine 95's shape exactly.
-    import battery
-    sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-    tokens, mand = set(), []
-    scheme = "ABABCDCDEFEFGG"
-    for si, sn in enumerate(sonnets, 1):
-        res = lh.check_scheme(LEX, sn, scheme, DECL)
-        refl = {r["lines"] for r in res["refusals"]}
-        for p in res["pair_scores"]:
-            if lh.SPAN_SUBSTITUTED not in p["spans_kinds"]:
-                continue
-            for sp in (p["spans"]["a"], p["spans"]["b"]):
-                for r in (sp or {"runs": []})["runs"]:
-                    if r["unread"]:
-                        tokens.add((si, r["word"]))
-            i, j = p["lines"]
-            if lh.same_scheme_class(scheme[i - 1], scheme[j - 1]) \
-               and (i, j) not in refl:
-                mand.append((si, p["lines"], p["endwords"], p["score"]))
-    check("three sonnet tokens carry an unread hyphen piece",
-          sorted(tokens) == [(28, "swart-complexion'd"), (51, "wilful-slow"),
-                             (81, "o'er-read")], str(sorted(tokens)))
-    check("2 pairs are MANDATED and JUDGED on one, and both score 1.0 — "
-          "correct answers on a label that overstates, which is exactly why "
-          "152 sonnets could never have caught this (doctrine 95's shape)",
-          len(mand) == 2 and all(h[3] == 1.0 for h in mand), str(mand))
-    check("the third is NOT an end word: sonnet 28 L11 ends on `night` and "
-          "`swart-complexion'd` is reached by a MOSAIC span, so the "
-          "substitution rides inside a span label rather than an end-word "
-          "label — two defects of this cell's compounding",
-          not any("swart" in w for _, _, ew, _ in mand for w in ew),
-          "and it is not mandated with anything, so it costs no verdict")
+          f"read as {read}" in lab and f"{unread} not in the lexicon" in lab,
+          lab)
+    # DELETED 2026-12-07 by the owner's ruling that no check reads one
+    # artist's or one work's text: three checks that counted the tokens of
+    # that one file carrying an unread hyphen piece, and the pairs of them
+    # its letter scheme mandated.
 
 
 def test_the_sweep_runs_and_reports_three_counts():
     print("\n13. adversary 7's instrument: quality/audit_spans.py")
-    import battery
+    # The sweep of one work's battery and its nine checks were DELETED
+    # 2026-12-07 by the owner's ruling that no check reads one artist's or
+    # one work's text. The record sweep stays: it reads this project's own
+    # reports, not a work.
     import audit_spans
-    r = audit_spans.sweep_battery(LEX, DECL, verbose=False)
-    check("three counts, always (doctrine 79)",
-          all(r[key] == ORACLE["current"][key]
-              for key in ("mandated", "judged", "refused")),
-          f"mandated {r['mandated']} judged {r['judged']} "
-          f"refused {r['refused']}")
-    # REPINNED 2026-08-11: 81 -> battery.EXPECTED['violations'] after cell BA's
-    # coda-identity fix. Reading the oracle's own pin rather than a second
-    # literal is the fix, not just the new digit -- this file held a stale
-    # copy once already.
-    check("violations match the oracle's own pin — the sweep reads the same "
-          "oracle the battery does",
-          r["violations"] == battery.EXPECTED["violations"],
-          str(r["violations"]))
-    check(f"{ATTRIBUTION['current']['claimed']} of {r['judged']} judged pairs name their evidence",
-          r["claimed"] == ATTRIBUTION["current"]["claimed"],
-          f"{r['claimed']} / {r['judged']}; the other "
-          f"{r['judged'] - r['claimed']} name a pair that did not")
-    # REPINNED 2026-08-23: ~~36 of 82~~ -> 7 of 35, and the RATE moved in a
-    # direction worth stating (doctrine 17/79). `claimed` over all JUDGED
-    # pairs is 632/1014 and is UNMOVED — the check above still passes — so
-    # nothing about attribution changed. What changed is which pairs are
-    # still violations: of the 47 that left when the door widened, 29 were
-    # well-attributed and 18 were not, so the well-attributed ones left
-    # FASTER than the rest and the surviving violations are more often
-    # mis-attributed than before — 43.9% claimed then, 20.0% now.
-    #
-    # That is the expected direction rather than a surprise: a pair demoted
-    # to CONSONANCE or ASSONANCE is an ordinary end-word comparison, which
-    # is exactly the population that DOES name the words that produced its
-    # number. Widening the door retires those first and leaves the mosaic
-    # and reach cases standing.
-    # REPINNED 2026-08-25 with the M-116 ladder step: ~~7 of 35~~ -> 2 of
-    # 12, the same direction M-59's repin took and for the stated reason —
-    # a pair demoted to an ordinary end-word comparison is the population
-    # that DOES name its own words, so the door retires those first and
-    # leaves the mosaic and reach cases standing.
-    # REPINNED 2026-09-02 with the near-relation pricing (`MISSING.md`
-    # M-138): ~~2 of 12~~ -> **4 of 14**, AND THE DIRECTION INVERTS, which
-    # is the half worth reading. Every earlier repin on this line followed a
-    # door WIDENING, which retires well-attributed pairs first and drives
-    # the claimed share DOWN. This door TIGHTENED — ASSONANCE cut at 0.82 —
-    # so it ADDS pairs, and it adds them from exactly the population the
-    # widenings were retiring: sonnet 49 `pass`/`was` and sonnet 91
-    # `costs`/`boast` are ordinary end-word assonance comparisons, so BOTH
-    # name the words that produced their number. The share goes 16.7% ->
-    # 28.6% and the mechanism is the same one read backwards, which is the
-    # check confirming the argument rather than merely absorbing a number.
-    # 2026-09-08: 632/1014 -> 605/967 and 4/14 -> 1/4. The47
-    # new uncertainty refusals contain exactly27 previously claimed pairs.
-    # The remaining exact violation is sonnet42's her/her; all three others
-    # are reach/reach. Exact rows below prevent equal counts hiding a shift.
-    check(f"{ATTRIBUTION['current']['violations_claimed']} of {r['violations']} violations name their evidence",
-          r["violations_claimed"] == ATTRIBUTION["current"]["violations_claimed"],
-          f"{r['violations_claimed']} / {r['violations']}")
-    severe = sum(v for k, v in r["viol_kinds"].items()
-                 if any(x in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
-                              lh.SPAN_UNATTRIBUTED) for x in k))
-    # REPINNED 2026-08-23: ~~9~~ -> ~~8~~, and 2026-08-25 -> 4 with the
-    # M-116 door: the widened default retired reconstructable violations
-    # faster than unreconstructable ones, so the residue this check keeps
-    # visible is now a THIRD of the total rather than a quarter.
-    check("the exact severe-violation population remains visible",
-          severe == ATTRIBUTION["severe_violations"],
-          f"{severe} / {r['violations']}; the remaining "
-          f"{r['violations'] - r['violations_claimed'] - severe} are the "
-          f"declared anchor cut, visible in the label")
-    check("the partition is exhaustive over the judged pairs",
-          sum(r["pair_kinds"].values()) == r["judged"],
-          f"{sum(r['pair_kinds'].values())} == {r['judged']}")
-    check("the full span-kind partition matches the measured oracle",
-          [{"kinds": list(k), "n": v} for k, v in sorted(r["pair_kinds"].items())]
-          == ATTRIBUTION["pair_kinds"])
-    # Each row carries EVERY relation the violating pair stands in (the
-    # N-relation model), so the oracle pins the relation SET as well.
-    check("the exact violations retain their independent attribution witnesses",
-          [{key: list(v[key]) if isinstance(v[key], tuple) else v[key]
-            for key in ("sonnet", "lines", "endwords", "relations", "claim",
-                        "kinds")}
-           for v in r["violation_rows"]] == ATTRIBUTION["violation_rows"])
-    check("ties match the measured oracle; 7 former ties are now refused",
-          r["ties"] == ATTRIBUTION["current"]["ties"]
-          and r["violation_ties"] == ATTRIBUTION["current"]["violation_ties"], str(r["ties"]))
     rec = audit_spans.sweep_record(LEX, DECL, verbose=False)
     check("the record sweep finds this project's own canonical bad report "
           "line and cannot reproduce it from the words it names",
@@ -778,175 +679,75 @@ def _raises(fn, exc):
     return False
 
 
-#: The three Welsh refrain pointers quoted below are VERBATIM lines of
-#: `corpus/song/cym_song_mynyddog.txt`, and the count beside them is what a
-#: line-final scan of the staged Welsh returns. They are re-derived from the
-#: file rather than trusted, because a witness that stops reproducing turns
-#: every check under it into a pass over an empty population (doctrine 20).
-_CYM_SONG = os.path.join(HERE, "..", "corpus", "song",
-                         "cym_song_mynyddog.txt")
-_CYM_WITNESSES = (MYNYDDOG_672,
-                  MYNYDDOG_299,
-                  MYNYDDOG_935)
-_CYM_EXPECTED = 33
+def _pointer(line, mark):
+    """-> a printed pointer: a drawn line's first three words, then `mark`."""
+    return " ".join(_words(line)[:3]) + mark
 
 
-def _cym_line_final_stubs():
-    """-> every line of the staged Welsh that ends in a declared pointer."""
-    out = []
-    with open(_CYM_SONG, encoding="utf-8", errors="replace") as fh:
-        for ln in fh:
-            t = ln.strip()
-            if not t or t[0] in "#[" or t.startswith("---"):
-                continue
-            if lh.is_chorus_stub(t, language="cym"):
-                out.append(t)
-    return out
-
-
-def test_the_welsh_pointer_is_read_as_welsh():
-    print("\n8b. BACKLOG 2.4 — Welsh prints `&c.`, and it is not English")
-    # 1. THE WITNESS IS REAL. This is the check that refuses if the corpus
-    #    moves out from under everything below it.
-    found = _cym_line_final_stubs()
-    check("the staged Welsh really carries line-final pointers, and the "
-          "quoted witnesses are really in it",
-          len(found) == _CYM_EXPECTED
-          and all(w in found for w in _CYM_WITNESSES),
-          "%d line-final pointers in cym_song_mynyddog.txt; missing "
-          "witnesses: %s" % (len(found),
-                             [w for w in _CYM_WITNESSES if w not in found]
-                             or "none"))
-    # 2. THE ENTRY'S OWN PREMISE, MEASURED AND FALSIFIED. BACKLOG 2.4 expected
-    #    a Welsh WORD for `et cetera`. The corpus has none of the three, so the
-    #    remaining work was never a fourth pattern.
-    txt = open(_CYM_SONG, encoding="utf-8", errors="replace").read()
-    absent = [w for w in ("ac ati", "ac yn y blaen", "a.y.y.b")
-              if re.search(re.escape(w) + r"[\s.,;:\"\']*$",
-                           txt, re.I | re.M)]
-    check("the Welsh WORDS the entry expected occur ZERO times line-final — "
-          "so the fix is a second attestation, not a fourth pattern",
-          not absent, "found line-final: %s" % (absent or "none"))
-    # 3. THE FIX. Named as Welsh, a Welsh pointer answers as Welsh.
-    for w in _CYM_WITNESSES:
-        check("cym: %r -> cym" % w[:34],
-              lh.chorus_stub_match(w, language="cym")
-              == ("cym", "&c. / etc. (et cetera)"),
-              str(lh.chorus_stub_match(w, language="cym")))
-    # 4. AND THE FAILURE IT REPLACES, stated as the thing that must NOT come
-    #    back: a caller who knows the line is Welsh used to be told there is no
-    #    pointer at all, which is how 33 pointers reach rhyme extraction as
-    #    sung text.
-    check("...and a declared Welsh line is never answered `not a stub`",
-          all(lh.is_chorus_stub(w, language="cym") for w in _CYM_WITNESSES))
-    # 5. THE UNDECLARED CALL REFUSES TO PICK. `&c.` is attested in two
-    #    traditions, so the line alone cannot say which printed it.
-    for w in _CYM_WITNESSES[:1] + (HANBY_30,):
-        got = lh.chorus_stub_match(w)
-        check("undeclared, a SHARED form answers `cannot tell` and still "
-              "answers `stub`: %r" % w[:30],
-              got is not None and got[0] is None
-              and got[1] == "&c. / etc. (et cetera)", str(got))
-    check("...while a form attested in ONE tradition still names it "
-          "undeclared, so this is a refusal and not a blanket None",
-          lh.chorus_stub_match(UUDEMPIA_187) == (
-              "fin", "j. n. e. (ja niin edelleen)")
-          and lh.chorus_stub_match("dan lain-lain d. s. b.") == (
-              "msa", "d. s. b. (dan sebagainya)"))
-    check("`chorus_stub_languages` reports the attestation set, and `()` for "
-          "a line that carries no pointer",
-          lh.chorus_stub_languages(MYNYDDOG_672) == ("eng", "cym")
-          and lh.chorus_stub_languages(UUDEMPIA_187) == ("fin",)
-          and lh.chorus_stub_languages(ADDISON_9)
-          == ())
-    # 6. THE OTHER DIRECTION, and it is the one the set was worth building
-    #    for. These five lines end in `etc.` and are NOT refrain pointers —
-    #    they are truncated source citations in editorial Finnish prose.
-    fin_false = (
-        LAULUKIRJA_2639,
-        LAULUKIRJA_2832,
-        LAULUKIRJA_2928,
-        LAULUKIRJA_2984,
-        LAULUKIRJA_3059)
-    for line in fin_false:
-        check("a Finnish citation truncation is NOT a Finnish pointer: %r"
-              % line[:40],
-              not lh.is_chorus_stub(line, language="fin"))
-    check("...and they DO match undeclared, which is why the language has to "
-          "be supplied rather than inferred",
-          all(lh.is_chorus_stub(l) for l in fin_false))
-    # 7. THE DISCRIMINATOR THAT DOES NOT WORK, kept because it was tried and
-    #    refuted (doctrine 17). `... "quoted," &c.` looks like the shape that
-    #    separates citation from pointer. It does not: three Welsh and two
-    #    English lines with exactly that shape are genuine pointers. No
-    #    punctuation rule was shipped, and this check exists so nobody ships
-    #    one without re-refuting it.
-    quoted = re.compile(r'[\"”][^\"”]*[\"”]\s*,?\s*(?:&c\.?|etc\.?)$', re.I)
-    check("the `\"quoted,\" &c.` shape does NOT separate citations from "
-          "pointers — 5 real pointers share it, so no heuristic replaces the "
-          "coordinate",
-          bool(quoted.search(MYNYDDOG_935))
-          and lh.is_chorus_stub(MYNYDDOG_935, language="cym")
-          and bool(quoted.search(GALL_189))
-          and lh.is_chorus_stub(GALL_189, language="eng"),
-          "cym_song_mynyddog.txt:935,947,960 and "
-          "eng_british_richard_lovelace.txt:1273, "
-          "eng_celtic_msm_richard_gall.txt:189")
+GLOSS = "&c. / etc. (et cetera)"
 
 
 def test_the_refrain_stub_is_not_english():
     print("\n8. BACKLOG 2.4 — the refrain pointer's LANGUAGE is a coordinate")
-    eng = (HANBY_30,
-           "Then come, weel speed my pleughman lad, &c",
-           "Farewell to the shore, etc.")
-    for line in eng:
+    # Each pointer is BUILT from a drawn line: its first words, then the
+    # printing's mark, with and without its full stop, and as `etc.`; and
+    # twice with what an editor may print after it, which is still a
+    # pointer: a footnote mark, and a drawn word in brackets.
+    gloss = _words(PLAIN_LINES[3])[-1]
+    eng = (_pointer(PLAIN_LINES[0], ", &c."),
+           _pointer(PLAIN_LINES[1], ", &c"),
+           _pointer(PLAIN_LINES[2], ", etc."),
+           _pointer(PLAIN_LINES[1], ", &c. [41]"),
+           _pointer(PLAIN_LINES[2], f", etc. ({gloss})"))
+    for i, line in enumerate(eng, 1):
         # ASKED WITH THE LANGUAGE. Until 2026-08-21 the undeclared call
         # answered `("eng", ...)` for every `&c.` in the corpus including the
         # 33 Welsh ones, and this assertion passed on the guess.
-        check(f"eng still recognised: {line[:32]!r}",
-              lh.chorus_stub_match(line, language="eng")
-              == ("eng", "&c. / etc. (et cetera)"))
-    # Every `j. n. e.` line in corpus/song/fin_*.txt, verbatim.
-    fin = (KANTELETAR_7328,
-           KANTELETAR_7956,
-           KANTELETAR_8114,
-           KANTELETAR_8123,
-           KANTELETAR_8132,
-           KANTELETAR_8141,
-           KANTELETAR_26503,
-           UUDEMPIA_187)
-    for line in fin:
-        got = lh.chorus_stub_match(line)
-        check(f"fin: {line[:36]!r}",
-              got is not None and got[0] == "fin", str(got))
-    check("msa `d. s. b.` is recognised where it occurs",
-          lh.chorus_stub_match("dan lain-lain d. s. b.") == (
-              "msa", "d. s. b. (dan sebagainya)"),
-          "MEASURED 2026-08-11: corpus/song/msa_skeat_pantun.txt contains "
-          "ZERO instances; M-4 records 108 in the larger SOURCE population")
-    check("Malay compact spelling is the same declared pointer",
-          lh.chorus_stub_match("dan lain-lain d.s.b.", language="msa")
-          == ("msa", "d. s. b. (dan sebagainya)"))
-    for line in (HANBY_54,
-                 "And I'll never see my darling any more,",
-                 ADDISON_9,
-                 "she said j. n. e. and then walked out",
-                 "a fine etcetera of small complaints"):
-        check(f"a real line is NOT a stub: {line[:32]!r}",
-              not lh.is_chorus_stub(line))
+        check(f"eng still recognised: built pointer {i} of {len(eng)}",
+              lh.chorus_stub_match(line, language="eng") == ("eng", GLOSS),
+              line)
+    # THE UNDECLARED CALL REFUSES TO PICK. `&c.` is attested in more than
+    # one printing, so the line alone cannot say which printed it.
+    got = lh.chorus_stub_match(eng[0])
+    check("undeclared, a SHARED form answers `cannot tell` and still answers "
+          "`stub`", got is not None and got[0] is None and got[1] == GLOSS,
+          str(got))
+    check("`chorus_stub_languages` reports the attestation set, and `()` for "
+          "a line that carries no pointer",
+          lh.chorus_stub_languages(eng[0]) == ("eng", "cym")
+          and lh.chorus_stub_languages(PLAIN_LINES[3]) == ())
+    # A drawn line with no pointer of its own; the same line with `&c.`
+    # standing inside it rather than at its end; and the line with a word
+    # that only begins with the letters of `etc` at its end.
+    ws = PLAIN_LINES[4].split()
+    for label, line in (("a drawn line", PLAIN_LINES[3]),
+                        ("a drawn line with &c. inside it",
+                         " ".join(ws[:2] + ["&c."] + ws[2:])),
+                        ("a drawn line ending on a longer etc- word",
+                         PLAIN_LINES[4].rstrip(".,;:!?") + " etcetera")):
+        check(f"not a stub: {label}", not lh.is_chorus_stub(line), line)
     check("the language is a COORDINATE, not a guess (doctrine 45)",
-          lh.chorus_stub_match(UUDEMPIA_187, language="eng")
-          is None
-          and lh.chorus_stub_match(UUDEMPIA_187,
-                                   language="fin") is not None,
-          "asking for English does not silently answer with Finnish")
-    test_the_welsh_pointer_is_read_as_welsh()
+          lh.chorus_stub_match(eng[0], language="fin") is None
+          and lh.chorus_stub_match(eng[0], language="eng") is not None,
+          "asking for another printing does not answer with English")
+    # THE DISCRIMINATOR THAT DOES NOT WORK, kept because it was tried and
+    # refuted (doctrine 17). `... "quoted," &c.` looks like the shape that
+    # separates a citation from a pointer. It does not: real pointers have
+    # it. Built from a drawn line: its first word, then its next two words
+    # in quotes, then the pointer.
+    w = _words(PLAIN_LINES[0])
+    quoted_line = f'{w[0]} "{w[1]} {w[2]}," &c.'
+    quoted = re.compile(r'[\"”][^\"”]*[\"”]\s*,?\s*(?:&c\.?|etc\.?)$', re.I)
+    check("the `\"quoted,\" &c.` shape does NOT separate citations from "
+          "pointers: a pointer has it too, so no heuristic replaces the "
+          "coordinate",
+          bool(quoted.search(quoted_line))
+          and lh.is_chorus_stub(quoted_line, language="eng"), quoted_line)
     check("is_chorus_stub keeps its one-argument boolean contract",
-          lh.is_chorus_stub(HANBY_30) is True
-          and lh.is_chorus_stub(ADDISON_9) is False)
-    check("CHORUS_STUB is still a compiled pattern matching any convention",
-          bool(lh.CHORUS_STUB.search(HANBY_30))
-          and bool(lh.CHORUS_STUB.search("Härkä ei juo vettä j. n. e.")))
+          lh.is_chorus_stub(eng[0]) is True
+          and lh.is_chorus_stub(PLAIN_LINES[3]) is False)
+    check("CHORUS_STUB is still a compiled pattern matching the convention",
+          bool(lh.CHORUS_STUB.search(eng[0])))
 
 
 def test_the_brief_does_not_print_one_finding_six_times():
@@ -997,7 +798,6 @@ _SECTIONS = (
     test_a_tie_at_the_maximum_is_reported,
     test_provenance_is_absent_rather_than_invented,
     test_the_consumers_print_it,
-    test_the_oracle_does_not_move,
     test_the_spans_cannot_be_separated_from_the_number,
     test_the_report_line_checks_its_own_claim,
     test_a_hyphen_can_substitute_the_rhyme_word,
