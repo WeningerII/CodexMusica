@@ -772,6 +772,9 @@ def line_status_from(text_lines, predicate, label):
 #: may change what the lexicon reads between searches (`test_g2p.py` patches
 #: the transcriber), and a stale reading would be served to it.
 _ACTIVE_LINE_READS = None
+#: How many line readings one scope holds before it starts again (a cleared
+#: table reads its lines afresh, so the cap moves no answer).
+LINE_READS_CAP = 4096
 
 
 class _line_read_scope:
@@ -806,6 +809,7 @@ def _line_read_key(phon, line_phon, raw, words):
         return (type(line_phon).__name__,
                 getattr(line_phon, "fallback", None),
                 getattr(line_phon, "readings", None),
+                getattr(line_phon, "syllable_disputes", None),
                 id(getattr(lex, "entries", None)),
                 getattr(lex, "strip_parens", None),
                 raw, tuple(words), pins)
@@ -961,6 +965,8 @@ def build_stream(text_lines, phon, sections=None, tokeniser=tokenise,
                         unreadable.append((li, ti, w))
                         miss.append((ti, w))
                 if lk is not None:
+                    if len(_ACTIVE_LINE_READS) >= LINE_READS_CAP:
+                        _ACTIVE_LINE_READS.clear()
                     _ACTIVE_LINE_READS[lk] = (list(read), miss)
         # A declared boundary is lexical, even when its token cannot be read.
         # Moving the boundary to the nearest readable token certifies a
@@ -8202,24 +8208,29 @@ class VocabularyPairResults(dict):
         out._resolve_ctx, out._resolve_key = self._resolve_ctx, self._resolve_key
         out._resolve_full, out._bound = self._resolve_full, self._bound
         out.readings = {k: dict(v) for k, v in self.readings.items()}
-        for pair, names in self.undecided.items():
-            if want is not None and pair not in want:
-                continue
-            local = [n for n in names
-                     if pair_scope_representable(REGISTRY[n])]
-            if not local:
-                continue
-            sat, still = self.resolve_readings(pair, local)
-            if sat:
-                out[pair] = sorted(set(out.get(pair, ())) | set(sat))
-                out.readings.setdefault(pair, {}).update(sat)
-            rest = [n for n in names if n not in sat]
-            # A name decided False under every reading leaves the list.
-            rest = [n for n in rest if n in still or n not in local]
-            if rest:
-                out.undecided[pair] = rest
-            else:
-                out.undecided.pop(pair, None)
+        # One table of line readings for every pair's search (`_line_read_
+        # scope`): the searches of one listing rebuild the same draft, so a
+        # line read for one pair is not read again for the next. The table
+        # ends with the listing.
+        with _line_read_scope():
+            for pair, names in self.undecided.items():
+                if want is not None and pair not in want:
+                    continue
+                local = [n for n in names
+                         if pair_scope_representable(REGISTRY[n])]
+                if not local:
+                    continue
+                sat, still = self.resolve_readings(pair, local)
+                if sat:
+                    out[pair] = sorted(set(out.get(pair, ())) | set(sat))
+                    out.readings.setdefault(pair, {}).update(sat)
+                rest = [n for n in names if n not in sat]
+                # A name decided False under every reading leaves the list.
+                rest = [n for n in rest if n in still or n not in local]
+                if rest:
+                    out.undecided[pair] = rest
+                else:
+                    out.undecided.pop(pair, None)
         return out
 
     def can_stay_open(self, pair, names):
