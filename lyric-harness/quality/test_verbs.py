@@ -3625,7 +3625,12 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # span reaches back past the end word` printed on all four pairs the whole
     # time -- directly beneath the missing banner that says the same fact
     # loudly. One is the invariant on the other.
-    fix = os.path.join(ROOT, "quality", "fixtures")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure, its chorus
+    # (L6-L7) returning word for word as L14-L15; ~~counting~~ is now the
+    # chorus's own drawn end word.
+    _end = EXAMPLE_HOOK.split()[-1]
     # REPOINTED 2026-10-27 (end-of-day plan, #519 6448819660): ~~`--cliques`~~.
     # The disclosure's population is the fixture's identical pair L6~L14
     # (counting/counting), and under a mandate that says nothing about
@@ -3643,8 +3648,7 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # onsets, so an identical pair fails it and L6~L14 is charged again.
     cover = ("--groups=2,4;6,14;7,15;8,9;10,11;3,13;13,16", "--returns=7,15",
              "--relation=schema:perfect rhyme")
-    rc, out, _ = run("song", os.path.join(fix, "song.blueprint.json"),
-                     os.path.join(fix, "song.txt"), *cover, expect_rc=3)
+    rc, out, _ = run("song", EXAMPLE_BP, EXAMPLE_TXT, *cover, expect_rc=3)
     lines = out.splitlines()
     mosaic = [i for i, ln in enumerate(lines) if "MOSAIC (" in ln]
     check("the fixture still carries a mosaic span to disclose", mosaic,
@@ -3669,7 +3673,7 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
 
     # THE SAME PAIR THROUGH `brief`, which reaches `Reviser` by a different
     # route and was equally blind. Two verbs, one boundary.
-    rc, out, _ = run("brief", os.path.join(fix, "song.txt"), *cover)
+    rc, out, _ = run("brief", EXAMPLE_TXT, *cover)
     check("`brief` discloses it too", rc == 0
           and "NAMED PAIR IS NOT THE EVIDENCE" in out, f"rc {rc}")
 
@@ -3681,7 +3685,8 @@ def test_the_named_pair_disclosure_survives_the_module_boundary():
     # model), so REPEAT sits among them rather than alone.
     check("the verdict beside it is unchanged — 1.0, REPEAT among the "
           "named pair's relations",
-          re.search(r"\(counting/counting\): 1\.0  \S*\bREPEAT\b", out)
+          re.search(rf"\({re.escape(_end)}/{re.escape(_end)}\): 1\.0  \S*\bREPEAT\b",
+                    out)
           is not None,
           "the alias fixed a report, and a verdict moving would say otherwise")
 
