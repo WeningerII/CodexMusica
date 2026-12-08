@@ -2029,16 +2029,14 @@ def _raises_unknown_profile(fn):
 
 
 _M44 = {"beats": 4, "unit": 4, "groups": [2, 2]}
-_VERSE = ("the door was numbered plainly on the frame",
-          "the window carried nothing but the cold",
-          "a stairwell climbed to nowhere anyone could name",
-          "the hallway kept a story never told")
-_CHORUS = ("we kept the ledger open every day",
-           "we checked the sum again into the night",
-           "and every debt was counted once again",
-           "we held the number up against the light")
-_BRIDGE = ("a bicycle leaned rusting by the gate",
-           "a kettle whistled somewhere out of sight")
+# ~~_VERSE = ("the door was numbered plainly on the frame", ...), _CHORUS =
+# ("we kept the ledger open every day", ...), _BRIDGE = ("a bicycle leaned
+# rusting by the gate", ...)~~ (typed; 2026-12-08, the owner's rule "seeds,
+# not typed lines"): ten drawn lines. §18 asks nothing of their words.
+_VCBC = tuple(CL.lines(10, "test_verbs/§18 verse chorus bridge chorus",
+                       where=CL.filter_from(words="5-10", plain=True,
+                                            is_readable=True)))
+_VERSE, _CHORUS, _BRIDGE = _VCBC[:4], _VCBC[4:8], _VCBC[8:]
 
 
 def _vcbc_blueprint(second="chorus", lopsided=False):
@@ -2061,7 +2059,9 @@ def _vcbc_blueprint(second="chorus", lopsided=False):
           + lines(_BRIDGE, 17, "bridge") + lines(_CHORUS, 23, second))
     if lopsided:
         ls[13] = dict(ls[13], bar=16, section="chorus")
-    return {"title": "Ledger", "hooks": [_CHORUS[0]],
+    # ~~"Ledger"~~ (typed), a word of the hook: now the hook's last word.
+    return {"title": CL.words_of(_CHORUS[0])[-1].capitalize(),
+            "hooks": [_CHORUS[0]],
             "sections": [sec("verse1", 8, 1, "verse"),
                          sec("chorus", 8, 9, "chorus"),
                          sec("bridge", 6, 17, "bridge"),
