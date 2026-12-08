@@ -966,6 +966,16 @@ def build_stream(text_lines, phon, sections=None, tokeniser=tokenise,
         # Moving the boundary to the nearest readable token certifies a
         # different line (cat qzxqzx / hat was a false perfect rhyme).
         first_ti, last_ti = 0, len(words) - 1
+        # A closing sung ad-lib is not the end word (fix-list r16): the
+        # phonology that names its own end word moves the line's last
+        # position to it; the ad-lib's units stay in the line.
+        _end_of = getattr(phon, "end_token_for_line", None)
+        if _end_of is not None:
+            _e = _end_of(raw)
+            if _e is not None and 0 <= _e <= len(words):
+                # `_e == len(words)`: the words before the ad-lib end on a
+                # printed word that is no token; no unit is the line's last.
+                last_ti = _e
         idxs = []
         for ti, w, sy in read:
             here = []
@@ -2022,6 +2032,11 @@ def _loci(rule, stream):
             continue
         if rule.locus == "line_final_token":
             t = stream.units[ids[-1]].line_tokens - 1
+            # A closing sung ad-lib is not the end word (`lyric_harness.
+            # end_index`, fix-list r16).
+            e = _line_end_token(stream, li)
+            if e is not None:
+                t = e
             if (li, t) in stream.tokens:
                 out.append((stream.tokens[(li, t)], f"L{li}.final", 1))
         elif rule.locus == "line_initial_token":
@@ -9138,9 +9153,7 @@ def _full_shape(schema, stream):
         slots = []
         for li, ti, rule in ((la, token_a, base.spans[0]),
                              (lb, token_b, base.spans[-1])):
-            count = (len(stream.lexical_tokens[li]) if stream.lexical_tokens
-                     else stream.units[stream.lines[li][-1]].line_tokens)
-            ti = count + ti if ti < 0 else ti
+            ti = _resolve_token(stream, li, ti)
             ids = stream.tokens.get((li, ti), ())
             try:
                 got = list(_spans_at(rule, stream, ids, f"L{li}.T{ti}")) if ids else []
@@ -9232,9 +9245,7 @@ def _full_shape(schema, stream):
                 slots = []
                 for li, ti, rule in ((members[ai], token_a, base.spans[0]),
                                      (members[bi], token_b, base.spans[-1])):
-                    count = (len(stream.lexical_tokens[li]) if stream.lexical_tokens
-                             else stream.units[stream.lines[li][-1]].line_tokens)
-                    ti = count + ti if ti < 0 else ti
+                    ti = _resolve_token(stream, li, ti)
                     ids = stream.tokens.get((li, ti), ())
                     try:
                         got = list(_spans_at(rule, stream, ids, f"L{li}.T{ti}")) if ids else []
@@ -9913,13 +9924,42 @@ def _origin_line(span):
     return int(head) + 1 if head.isdigit() else None
 
 
+def _line_end_token(stream, li):
+    """-> the token ordinal of line `li`'s END word when its phonology names
+    one (`end_token_for_line`: a closing sung ad-lib is not the end word,
+    fix-list r16), else None (the caller keeps its last token)."""
+    end_of = getattr(stream.phon, "end_token_for_line", None)
+    if end_of is None or not (0 <= li < len(stream.text_lines)):
+        return None
+    return end_of(stream.text_lines[li])
+
+
+def _resolve_token(stream, li, t):
+    """-> token ordinal `t` of line `li` made absolute: -1 is the line's END
+    word (`_line_end_token`), any other negative counts back from the last
+    token, as before."""
+    if t >= 0:
+        return t
+    if t == -1:
+        e = _line_end_token(stream, li)
+        if e is not None:
+            return e
+    return ((len(stream.lexical_tokens[li]) if stream.lexical_tokens
+             else stream.units[stream.lines[li][-1]].line_tokens) + t)
+
+
 def _line_last_tokens(stream):
-    """-> {0-based line: the line's last READABLE token} off the units."""
+    """-> {0-based line: the line's last READABLE token} off the units, or
+    its END word where the phonology names one (`_line_end_token`)."""
     out = {}
     for u in stream.units:
         t = u.line_last if getattr(u, "line_last", -1) >= 0 else u.token
         if t > out.get(u.line, -1):
             out[u.line] = t
+    for li in list(out):
+        e = _line_end_token(stream, li)
+        if e is not None:
+            out[li] = min(out[li], e)
     return out
 
 
@@ -10051,8 +10091,7 @@ def pair_satisfies(schema, stream, at_a, at_b, chans=DEFAULT_CHANNELS):
         if li < 0 or li >= len(stream.lines) or not stream.lines[li]:
             return None
         if t < 0:
-            t = ((len(stream.lexical_tokens[li]) if stream.lexical_tokens
-                  else stream.units[stream.lines[li][-1]].line_tokens) + t)
+            t = _resolve_token(stream, li, t)
         ids = stream.tokens.get((li, t))
         if not ids:
             return None            # the declared word reads to nothing
@@ -10574,8 +10613,7 @@ def _declared_members(schema, stream, at_a, at_b):
         if li < 0 or li >= len(stream.lines) or not stream.lines[li]:
             return None
         if t < 0:
-            t = ((len(stream.lexical_tokens[li]) if stream.lexical_tokens
-                  else stream.units[stream.lines[li][-1]].line_tokens) + t)
+            t = _resolve_token(stream, li, t)
         ids = stream.tokens.get((li, t))
         if not ids:
             return None

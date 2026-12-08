@@ -413,6 +413,21 @@ class English(Phonology):
             words.append(endpoint.text)
         return words
 
+    def end_token_for_line(self, text):
+        """-> the index in `tokens_for_line(text)` of the line's END word
+        (`lyric_harness.end_token_index`): the last token, unless the line
+        closes on a sung parenthetical (an ad-lib), whose words stay in the
+        line but are not its end word. Where the printed end word is not a
+        token, the index is the printed boundary's (`printed_boundary`), which
+        may be past the list when only the words before an ad-lib end on such
+        a word: either way a position no word is read at. None under `v1`
+        (the pre-batch reading) and for a line with no word."""
+        import lyric_harness as lh
+        if self.reader_scheme == "v1":
+            return None
+        rl = lh.reader_line(text, strip_parens=self._aside_rule(), scheme="v2")
+        return lh.end_token_index(rl)
+
     def printed_boundary(self, text):
         """-> the index in `tokens_for_line(text)` of the appended printed
         endpoint, or None when nothing was appended (and always under `v1`).
