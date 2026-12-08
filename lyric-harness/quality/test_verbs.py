@@ -1877,15 +1877,20 @@ def test_every_flag_value_refuses_in_one_shape():
     """
     print("\n16. one refusal shape for every flag value — `REFUSED …`, exit "
           "2, vocabulary named")
+    # ~~cat / hat~~, ~~"the cattle waded"~~ and ~~"the lamp is burning on the
+    # window sill" / "the river keeps on moving past the mill"~~ (typed;
+    # 2026-12-08): a drawn rhyme pair (`--voices` reports RHYME on it), a
+    # drawn short line and a drawn rhyming couplet. `y cwch` is Welsh: kept.
+    (cat, hat), = CL.draw_word_pairs(1, "test_verbs/§16 flags/pair", "rhyme")
     cases = [
         ("--fallback (the model the rest copy)",
-         ("--fallback=bogus", "score", "cat", "--", "hat"), "'high' or 'low'"),
+         ("--fallback=bogus", "score", cat, "--", hat), "'high' or 'low'"),
         ("types --lang=",
-         ("types", "cat", "--", "hat", "--lang=bogus"), "no phonology"),
+         ("types", cat, "--", hat, "--lang=bogus"), "no phonology"),
         ("types --preset=",
-         ("types", "cat", "--", "hat", "--preset=bogus"), "wants one of"),
+         ("types", cat, "--", hat, "--preset=bogus"), "wants one of"),
         ("types --position= (M-34)",
-         ("types", "cat", "--", "hat", "--position=bogus"), "wants one of"),
+         ("types", cat, "--", hat, "--position=bogus"), "wants one of"),
         ("relations --lang=",
          ("relations", EXAMPLE_TXT, "--lang=bogus"), "no phonology"),
         ("fit --subdivision (not a number)",
@@ -1908,7 +1913,8 @@ def test_every_flag_value_refuses_in_one_shape():
     # `--lang=eng` was joined into the line being scored. Doctrine 45 — every
     # result declares which phonology produced it — held in the printed
     # header and not in the parse.
-    rc, out, _ = run("cynghanedd", "the cattle waded", "--lang=eng")
+    rc, out, _ = run("cynghanedd", CL.lines(1, "test_verbs/§16 flags/short", where=CL.filter_from(
+        words="3-4", plain=True, is_readable=True))[0], "--lang=eng")
     check("cynghanedd reads `--lang=` after the line too — it used to score "
           "the flag itself as a word, under the default Welsh phonology",
           rc == 0 and "phonology: eng" in out,
@@ -1918,26 +1924,28 @@ def test_every_flag_value_refuses_in_one_shape():
     # out: `--voices=true` was neither the flag nor a verb, so it fell to the
     # `unknown command` branch — which PRINTED AND RETURNED 0. A typo'd verb
     # and a clean run of a real one were the same exit code.
-    rc, out, _ = run("--voices=true", "score", "cat", "--", "hat")
+    rc, out, _ = run("--voices=true", "score", cat, "--", hat)
     check("`--voices=true` REFUSES at exit 2 — the same `=`-on-a-bare-flag "
           "hole `--isochronous` had, on the other global flag",
           rc == 2 and "takes NO value" in out,
           (out.strip().splitlines() or [""])[0][:110])
-    rc, out, _ = run("--voices", "score", "cat", "--", "hat")
+    rc, out, _ = run("--voices", "score", cat, "--", hat)
     check("and the flag itself still works, unchanged",
           rc == 0 and "RHYME" in out)
     # The third bare global flag (2026-11-15). It leaves ONE key out of the
     # record and moves nothing else: the report it names is recomputed after
     # grading, so a run that will not read it does not pay for it.
-    rc, out, _ = run("--no-instance-evidence=1", "score", "cat", "--", "hat")
+    rc, out, _ = run("--no-instance-evidence=1", "score", cat, "--", hat)
     check("`--no-instance-evidence=1` REFUSES at exit 2, as the other bare "
           "global flags do",
           rc == 2 and "takes NO value" in out,
           (out.strip().splitlines() or [""])[0][:110])
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
                                      encoding="utf-8") as fh:
-        fh.write("the lamp is burning on the window sill\n"
-                 "the river keeps on moving past the mill\n")
+        fh.write("\n".join(CL.draw_pairs(1, "test_verbs/§16 flags/couplet",
+                                         "rhyme", where=CL.filter_from(
+                                             words="5-9", plain=True))[0])
+                 + "\n")
     try:
         rc_a, out_a, _ = run("brief", fh.name, "--groups=1,2")
         rc_b, out_b, _ = run("--no-instance-evidence", "brief", fh.name,
