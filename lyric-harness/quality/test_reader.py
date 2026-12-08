@@ -4248,14 +4248,14 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
 
     Every sung row is a drawn line. Every marker and label is built from the
     declared vocabulary itself (`grid`'s popular-song section names,
-    `lyric_reader.PASTED_LABELS`), picked by seed."""
+    `pasted_reader.PASTED_LABELS`), picked by seed."""
 
     @classmethod
     def setUpClass(cls):
         import random
         from quality import corpus_lines as CL
         from quality import grid as GR
-        from quality import lyric_reader as LR
+        from quality import pasted_reader as LR
         cls.LR = LR
         rng = random.Random(f"{CL.seed()}/reader/pasted-rows")
         names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES

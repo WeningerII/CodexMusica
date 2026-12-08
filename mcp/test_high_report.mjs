@@ -1158,13 +1158,7 @@ test('lyric_check says it counts the rows lyric_recover sets aside, and does', a
     marker,
   ].join('\n');
   const recovered = verdictIn(await call('lyric_recover', { lines_text }));
-  assert.deepEqual(recovered.lines, [
-    DOOR_ROWS[0],
-    notes[0],
-    DOOR_ROWS[1],
-    notes[2],
-    DOOR_ROWS[2],
-  ]);
+  assert.deepEqual(recovered.lines, [DOOR_ROWS[0], notes[0], DOOR_ROWS[1], notes[2], DOOR_ROWS[2]]);
   assert.deepEqual(
     recovered.set_aside.map((row) => row.text),
     [notes[1], marker]

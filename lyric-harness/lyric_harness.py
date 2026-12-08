@@ -2889,11 +2889,11 @@ def load_draft_lines(path, with_indent=False, input_format="literal", preserve_i
 
     Source normalization is an explicit opt-in; its line coordinates refer to
     the extracted lyrics. Library corpus readers retain load_lyric_lines.
-    `pasted` reads a person's paste (`quality.lyric_reader.pasted_rows`): its
+    `pasted` reads a person's paste (`quality.pasted_reader.pasted_rows`): its
     coordinates refer to the sung rows, labels taken out.
     """
     if input_format == "pasted":
-        from quality.lyric_reader import pasted_rows
+        from quality.pasted_reader import pasted_rows
         rows = list(pasted_rows(path))
         if preserve_indent and not with_indent:
             return printed_source_lines(path, rows)
@@ -2917,7 +2917,7 @@ def _printed_paragraph_starts(path, input_format):
         from quality.lyric_reader import normalized_rows
         kinds = [row.kind for row in normalized_rows(path)]
     elif input_format == "pasted":
-        from quality.lyric_reader import pasted_rows
+        from quality.pasted_reader import pasted_rows
         kinds = [row.kind for row in pasted_rows(path)]
     else:
         kinds = ["lyric" if row.strip() else "blank" for row in read_lyric_text(path).splitlines()]
@@ -16634,7 +16634,7 @@ def main():
                 # `[Section]` markers `is_apparatus_line` would drop.
                 lyric_text = open(args[2], encoding="utf-8").read()
                 if input_format == "pasted":
-                    from quality.lyric_reader import pasted_sections
+                    from quality.pasted_reader import pasted_sections
                     marked = pasted_sections(args[2])
                 else:
                     marked = (parse_lyric_sections(lyric_text)
