@@ -14,7 +14,6 @@ from quality import relations as R, rhyme_types as RT, figures
 from quality import schema_witnesses as SW
 from quality.phonology import get, MERGED
 from quality.phonology.eng import English
-from quality.phonology.ltc import MiddleChinese
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +238,10 @@ def _draw():
 D = _draw()
 print(f'drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): '
       f'{vars(D)}')
+#: How many drawn drafts the memo and chain-rhyme checks try before they
+#: fail by name: a draft that meets the premise was one in 2.5 (memo) and
+#: one in 12 (chain rhyme) when this was written.
+MEMO_TRIES, CHAIN_TRIES = 40, 150
 # The names the tests use.
 C1, C2, C3 = D.rhyme                    # a three-word rhyme
 X1, X2 = D.other                        # two words unrelated to it
@@ -318,8 +321,8 @@ class ProductionRelations(unittest.TestCase):
                            get('eng'),
                            sections=['a','a','b','b'], stanzas=[0,0,1,1],
                            stanza_source='test declared boundaries'),
-            stream(['東','同','重','鐘'], MiddleChinese(standard='pingshui')),
-            stream(['rāmaḥ','vanaṃ','kaviḥ','phalam'], get('san')),
+            # The Middle Chinese and Sanskrit contexts were DELETED
+            # 2026-12-07 by the owner's ruling that the non-English checks go.
         ]
         with patch.dict(os.environ, {'LYRIC_PAIR_MEMO':'0'}):
             for st in contexts:
@@ -587,52 +590,84 @@ class ProductionRelations(unittest.TestCase):
             self.assertFalse(isinstance(found, R.Refusal))
             self.assertEqual(set(found), expected)
 
-    def test_undecided_survives_cold_and_warm_bridge(self):
-        st = stream(['دل جان', 'گل جان'], get('fas'))
-        R.mark_refrain_tail(st, lines=[0,1])
-        sch = R.REGISTRY['qafiya (before the radif)']
-        for _ in range(2):
-            got = R.line_pairs_for(sch, st)
-            self.assertIs(got.verdict((1,2)), None)
-            self.assertIs(RT.satisfies_relation('schema:'+sch.name, None,
-                          lines=(1,2), instances=got), None)
-        self.assertIs(R.LinePairResults([(1,2)], [(1,2)]).verdict((1,2)), True)
-        self.assertIs(R.LinePairResults().verdict((1,2)), False)
+    # test_undecided_survives_cold_and_warm_bridge (a Persian stream) was
+    # DELETED 2026-12-07 by the owner's ruling that the non-English checks go.
 
     def test_whole_vocabulary_keeps_unknown_through_memo(self):
-        # A real default-band failure whose former consonance rescue depended
-        # on the first pronunciation of its seventh line's last word.
-        import battery
+        # A default-band pair whose consonance is undecided on the merged
+        # channels and holds under one whole reading of its words (standing
+        # rule 5, `MISSING.md` M-323). THE DRAFT IS DRAWN (7 Dec 2026): eight
+        # neighbouring lines of one song of the whole English collection
+        # (`CL.runs`). Until then this read one item of a single work by its
+        # number, which the owner's rule of that day forbids.
+        # CONTROL: a pair of the draft stands undecided in `consonance`, both
+        # of its end words are in the dictionary, the any-reading resolver
+        # finds a reading that holds it, and, read unbound, it stands in an
+        # interior schema (one declared with at least one member NOT
+        # line-final). A draft with no such pair is passed over, and the
+        # number passed over is printed.
         import lyric_harness as lh
-        lines = battery.parse_sonnets(battery.corpus_path('sonnets.txt'))[92]
-        for _ in range(2):
-            got = R.whole_vocabulary_pairs(lines, get('eng'), bearing=set(range(14)))
-            # REPINNED 2026-10-30 (`MISSING.md` M-323) from
-            # `assertNotIn((5,7), got)`: unbound, the pair now stands in
-            # `internal consonance` through two words inside the lines, and
-            # in nothing else definite. The letter scheme binds the END
-            # words, where neither interior schema can stand (at least one
-            # member must not be line-final), so `check_scheme` below is
-            # unchanged.
-            self.assertEqual(sorted(got.get((5,7), ())), ['internal consonance'])
-            self.assertIn('consonance', got.undecided[(5,7)])
-        # The judge itself still answers None on the merged channels; a
-        # grader resolves it over whole readings (standing rule 5): one
-        # reading of line 7's last word (its first dictionary entry) holds
-        # consonance, and the pair is neither refused nor charged.
-        last = CL.words_of(lines[6])[-1]
-        self.assertEqual(got.resolve_readings((5,7), ['consonance'])[0],
-                         {'consonance': [f"{last} = {' '.join(_RAW[last][0])}"]})
-        checked = lh.check_scheme(lh.Lexicon(), lines, 'ABABCDCDEFEFGG', lh.Declaration())
-        self.assertFalse(any(tuple(v[:2]) == (5,7) for v in checked['violations']))
-        self.assertFalse(any(tuple(v['lines']) == (5,7) for v in checked['refusals']))
         from unittest.mock import patch
+        width = 8
+        interior = {name for name, sch in R.REGISTRY.items()
+                    if any(p.kind == 'both_line_final' and p.polarity is False
+                           for p in sch.placement)}
+        passed, pair = 0, None
+        for run in CL.runs(MEMO_TRIES, width, 'production-relations/memo-draft'):
+            lines = run['lines']
+            R._WVP_MEMO.clear()
+            got = R.whole_vocabulary_pairs(lines, get('eng'),
+                                           bearing=set(range(width)))
+            for cand in sorted(p for p, names in got.undecided.items()
+                               if 'consonance' in names):
+                ends = [CL.words_of(lines[k - 1])[-1:] for k in cand]
+                if (all(e and e[0] in _RAW for e in ends)
+                        and set(got.get(cand, ())) & interior
+                        and got.resolve_readings(cand, ['consonance'])[0]):
+                    pair = cand
+                    break
+            if pair:
+                break
+            passed += 1
+        print(f'  memo draft: 1 drawn, {passed} passed over with no pair '
+              f'that resolves an undecided consonance and stands in an '
+              f'interior schema')
+        self.assertIsNotNone(pair, 'CONTROL: no drawn draft has the pair')
+        ends = {CL.words_of(lines[k - 1])[-1] for k in pair}
+        # THROUGH THE MEMO: the second call is answered from `_WVP_MEMO` and
+        # keeps the pair's listing and what stays undecided there.
+        again = R.whole_vocabulary_pairs(lines, get('eng'),
+                                         bearing=set(range(width)))
+        self.assertEqual(sorted(again.get(pair, ())), sorted(got.get(pair, ())))
+        self.assertEqual(sorted(again.undecided.get(pair, ())),
+                         sorted(got.undecided.get(pair, ())))
+        self.assertIn('consonance', again.undecided[pair])
+        # The resolver names each reading that holds consonance as one of
+        # the pair's two end words and the sounds it is read with.
+        held = again.resolve_readings(pair, ['consonance'])[0]
+        self.assertEqual(set(held), {'consonance'})
+        for reading in held['consonance']:
+            word, _, sounds = reading.partition(' = ')
+            self.assertIn(word.lower(), ends, reading)
+            self.assertTrue(sounds.split(), reading)
+        # The letter scheme that groups that pair alone neither refuses nor
+        # charges it; it binds the END words, where no interior schema can
+        # stand, so none is named among the pair's satisfiers; and asking
+        # only the requested pairs answers as the full query does.
+        letters = [chr(ord('A') + k) for k in range(width)]
+        letters[pair[1] - 1] = letters[pair[0] - 1]
+        scheme = ''.join(letters)
+        checked = lh.check_scheme(lh.Lexicon(), lines, scheme, lh.Declaration())
+        self.assertFalse(any(tuple(v[:2]) == pair for v in checked['violations']))
+        self.assertFalse(any(tuple(v['lines']) == pair for v in checked['refusals']))
+        self.assertFalse([d for d in checked['pairs_schema_satisfied']
+                          if set(d['satisfied_by']) & interior])
         original = R.whole_vocabulary_pairs
         def full_query(*args, **kwargs):
             kwargs.pop('requested_pairs', None)
             return original(*args, **kwargs)
         with patch.object(R, 'whole_vocabulary_pairs', side_effect=full_query):
-            baseline = lh.check_scheme(lh.Lexicon(), lines, 'ABABCDCDEFEFGG', lh.Declaration())
+            baseline = lh.check_scheme(lh.Lexicon(), lines, scheme, lh.Declaration())
         self.assertEqual(checked, baseline)
 
     def test_exact_declared_endpoint(self):
@@ -708,15 +743,8 @@ class ProductionRelations(unittest.TestCase):
         self.assertEqual(whole[0]['nucleus'],first)
         self.assertEqual(whole[-1]['nucleus'],second)
 
-    def test_chinese_tone_and_standard_native_parity(self):
-        sch = R.REGISTRY['Middle Chinese end rhyme (同用 group)']
-        for overlap in ('any','all','settled'):
-            phon = MiddleChinese(standard='pingshui', overlap=overlap)
-            for a,b in [('㐭','㓄'), ('流','樓'), ('東','同'), ('重','鐘')]:
-                out = R.realise(sch, stream([a,b],phon), keep='all')
-                self.assertEqual([e.verdict for e in out], [phon.rhymes(a,b)],(overlap,a,b))
-        for standard in ('qieyun','cilin'):
-            self.assertIsInstance(R.realise(sch,stream(['流','樓'],MiddleChinese(standard=standard))), R.Refusal)
+    # test_chinese_tone_and_standard_native_parity was DELETED 2026-12-07 by
+    # the owner's ruling that the non-English checks go.
 
     def test_full_population_and_report_do_not_accept_partial_edges(self):
         sch = R.REGISTRY['monorhyme / leash']
@@ -772,48 +800,69 @@ class ProductionRelations(unittest.TestCase):
     def test_chain_rhyme_rescues_nothing_under_the_default_rule(self):
         # M-316, the owner's scope: the declared-pair figure is read ONLY where
         # a mandate names chain rhyme. An UNDECLARED group (the whole-vocabulary
-        # default, `battery.py`'s route) keeps the REGISTRY figure, so Sonnet
-        # 105's L10/L12 stays flagged. ~~The mutation proves the
-        # check live: with the declared figure in the REGISTRY, chain rhyme
-        # would rescue exactly that pair.~~ Since 2026-10-02 (M-317) the swap
-        # rescues nothing: the bound words keep the pair flagged either way.
+        # default, `battery.py`'s route) keeps the REGISTRY figure, which needs
+        # one component spanning every line, so chain rhyme rescues no pair
+        # there.
+        # THE DRAFT IS DRAWN (7 Dec 2026): eight neighbouring lines of one song
+        # of the whole English collection (`CL.runs`), every pair of them
+        # mandated (`AAAAAAAA`). Until then this read two cited rows of a
+        # single work, which the owner's rule of that day forbids.
+        # CONTROL, the mutation that makes the check live: with the declared
+        # figure swapped into the REGISTRY, the default rule rescues a pair it
+        # flags otherwise. A draft where the swap rescues none is passed over,
+        # and the number passed over is printed. A default rule that read the
+        # declared figure itself would leave no such draft.
+        # Then, with the REGISTRY figure back, the default rule flags exactly
+        # what it flagged before the swap, and a grade whose mandate names
+        # chain rhyme for the rescued pair neither refuses nor charges it,
+        # and credits it to chain rhyme.
         import lyric_harness as lh
-        with open(os.path.join(os.path.dirname(os.path.dirname(
-                os.path.abspath(__file__))), 'corpus', 'sonnets.txt'),
-                encoding='utf-8') as f:
-            text = [ln.strip() for ln in f.read().splitlines()]
-        # Sonnet 105, cited by line and digest, never quoted.
-        start = text.index(CL.cite('sonnets.txt', 1807, '375989020e'))
-        sonnet = text[start:start + 14]
-        self.assertEqual(sonnet[11], CL.cite('sonnets.txt', 1818, 'db7efd10a2'))
+        from quality.revise import Reviser
+        from quality.schemes import mandate
         lex, decl = lh.Lexicon(), lh.Declaration()
-
-        def flagged():
-            R._WVP_MEMO.clear()
-            res = lh.check_scheme(lex, sonnet, 'ABABCDCDEFEFGG', decl)
-            return {(v[0], v[1]) for v in res['violations']}
+        scheme = 'AAAAAAAA'
         sch = R.REGISTRY['chain rhyme (rap)']
-        # REPOINTED 2026-10-30 (M-322): L10/L12 now holds as consonance
-        # (D Z) in one consistent non-rhotic accent, so it is no longer
-        # flagged by either figure. The pair still flagged under both, and so
-        # the one this check can watch, is L9/L11.
-        # superseded: assertIn((10, 12), flagged()) at all three points.
-        self.assertIn((9, 11), flagged())
-        R.REGISTRY['chain rhyme (rap)'] = R.declared_pair_schema(sch)
-        try:
-            # REPINNED 2026-10-02 (`MISSING.md` M-317, the bound words): the
-            # declared figure used to rescue that pair through spans
-            # elsewhere in L10/L12. A pair now has to relate its BOUND words,
-            # and the figure's instance there does not cover both end words,
-            # so the pair stays flagged under either figure -- the bound rule
-            # now stops this rescue on its own. MEASURED over the whole
-            # battery: 40 violations with the swap and without it.
-            # superseded: assertNotIn((10, 12), flagged()).
-            self.assertIn((9, 11), flagged())
-        finally:
-            R.REGISTRY['chain rhyme (rap)'] = sch
+
+        def flagged(lines):
             R._WVP_MEMO.clear()
-        self.assertIn((9, 11), flagged())
+            res = lh.check_scheme(lex, lines, scheme, decl)
+            return {(v[0], v[1]) for v in res['violations']}
+
+        def swapped(lines):
+            R.REGISTRY['chain rhyme (rap)'] = R.declared_pair_schema(sch)
+            try:
+                return flagged(lines)
+            finally:
+                R.REGISTRY['chain rhyme (rap)'] = sch
+                R._WVP_MEMO.clear()
+        passed, rescued = 0, []
+        for run in CL.runs(CHAIN_TRIES, len(scheme),
+                           'production-relations/chain-draft'):
+            lines = run['lines']
+            before = flagged(lines)
+            rescued = sorted(before - swapped(lines)) if before else []
+            if rescued:
+                break
+            passed += 1
+        print(f'  chain-rhyme draft: 1 drawn, {passed} passed over where the '
+              f'swap rescues no pair')
+        self.assertTrue(rescued, 'CONTROL: the swap rescues no pair in any '
+                                 'drawn draft')
+        self.assertEqual(flagged(lines), before)
+        a, b = rescued[0]
+        got = Reviser().grade(list(lines), mandate(
+            [[str(a), str(b)]], n_lines=len(lines),
+            default_relation='schema:chain rhyme (rap)'))
+        self.assertFalse(got['refusals'], (a, b))
+        self.assertFalse(any(tuple(v['lines']) == (a, b)
+                             for v in got['violations']), (a, b))
+        # Neither refused nor charged is not yet a pass: the pair must be
+        # judged, and credited to the declared chain rhyme.
+        held = [v for v in got['verdicts'] if tuple(v['lines']) == (a, b)]
+        self.assertTrue(held, (a, b))
+        for v in held:
+            self.assertIn('schema:chain rhyme (rap)', v['satisfied_by'],
+                          (a, b, v['satisfied_by']))
 
     def test_scalar_pronunciation_consensus(self):
         import lyric_harness as lh
@@ -842,23 +891,8 @@ class ProductionRelations(unittest.TestCase):
             st = stream([f'{C1} ' * 12] * n)
             self.assertIsInstance(R.realise(sch, st, keep='all'), list)
 
-    def test_sanskrit_authoritative_line_and_boundaries(self):
-        from quality import fit
-        import unicodedata
-        phon = get('san')
-        for text in ('yam ayuṅkta', unicodedata.normalize('NFD','yam ayuṅkta')):
-            a = phon.analyse_line(text)
-            self.assertEqual(a.token_indices,(0,1,1,1))
-            self.assertEqual(sum(s.moras for s in a.syllables),5)
-            st = stream([text],phon)
-            self.assertEqual([u.syl for u in st.units],list(a.syllables))
-            self.assertEqual(fit.read_line(text,phon).count,5)
-        paused = phon.analyse_line('yam | ayuṅkta')
-        self.assertEqual(sum(s.moras for s in paused.syllables),6)
-        bad = phon.analyse_line('yam XYZ ayuṅkta')
-        self.assertEqual(bad.syllables,())
-        self.assertEqual(bad.refused,((1,'XYZ'),))
-        self.assertFalse(fit.read_line('yam XYZ ayuṅkta',phon).certain)
+    # test_sanskrit_authoritative_line_and_boundaries was DELETED 2026-12-07
+    # by the owner's ruling that the non-English checks go.
 
 
 class FullShapeSearch(unittest.TestCase):
