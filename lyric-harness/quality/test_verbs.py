@@ -2209,55 +2209,93 @@ def test_song_does_not_invent_a_structure_defect_on_a_repeated_name():
 #: 16 lines, 4/4 throughout, and a grid so tight that EVERY line overflows
 #: it. Constructed (doctrine 94): the point is the saturated case, which no
 #: shipped fixture produces, and a rollup rule can only be tested on a draft
-#: that actually saturates. The words are ordinary enough to also carry three
-#: A FAILING MANDATE is declared over it at the call site (`--groups=1,3;2,4`
-#: — store/own and four/gone), so the draft carries BOTH kinds of flag at
+#: that actually saturates. A FAILING MANDATE is declared over it at the call
+#: site (`MANDATE_THAT_FAILS`), so the draft carries BOTH kinds of flag at
 #: once: a saturated one that rolls up and two that do not. That contrast is
 #: the whole subject of §15, and it has to be built in rather than hoped for.
-#: It used to lean on `REPEAT_IN_VERSE` from a verbatim chorus, which
-#: `d362b9e` correctly recalibrated into a licensed radif NOTE — the fixture
-#: had been resting on a threshold, not on a fact.
-NOISY_LINES = [
-    "The bank foreclosed and boarded up the store",
-    "the freight train left the siding after four",
-    "we packed the truck with everything we own",
-    "and drove until the radio was gone",
-    "the well is running dry and so am I",
-    "the well is running dry and so am I",
-    "The neighbors moved to Houston in the fall",
-    "they left a mattress leaning on the wall",
-    "we watched the county auction off the fire",
-    "and every bidder set the price on fire",
-    "nobody here is waiting for a sign",
-    "nobody here is standing in a line",
-    "the water table dropped below the town",
-    "the water table dropped and let us down",
-    "the well is running dry and so am I",
-    "the well is running dry and so am I",
-]
+#: ~~NOISY_LINES, sixteen typed lines~~ (typed; 2026-12-08, "seeds, not typed
+#: lines"): drawn by `_noisy_lines`, in the same shape -- a verse, a two-line
+#: chorus, a verse, a bridge, and the chorus again word for word (L5 and L6
+#: return at L15 and L16).
 NOISY_SECTIONS = [("verse1", 4), ("chorus", 2), ("verse2", 4),
                   ("bridge", 4), ("chorus2", 2)]
 
-#: four/own and gone/fire — two mandated pairs that stand in NO schema, so
-#: the draft carries two SCHEME_VIOLATION flags on named lines beside the
-#: saturated SLOTS_EXCEEDED. One rolls up, the others must not.
-#: REPINNED 2026-08-25 (M-116) from ~~1,3;2,4~~ (store/own and four/gone):
-#: under the whole-vocabulary default store~own is SATISFIED by 'chain rhyme
-#: (rap)' and four~gone by 'assonance', so the old mandate stopped failing
-#: at all. These two pairs are MEASURED unsatisfied over the full 16-line
-#: fixture (relations.whole_vocabulary_pairs), so the mandate fails for the
-#: same reason it always did — the pairs do not stand in any relation the
-#: vocabulary names — rather than by grace of a narrower door.
+#: Two mandated pairs whose end words share no sound (`_unrelated`, a
+#: PREMISE `_noisy_lines` chooses for), so the draft carries two
+#: SCHEME_VIOLATION flags on named lines beside the saturated SLOTS_EXCEEDED.
+#: One rolls up, the others must not.
+#: REPINNED 2026-08-25 (M-116) from ~~1,3;2,4~~: under the whole-vocabulary
+#: default the old pairs held by a weaker relation, so the mandate stopped
+#: failing at all. Pairs that share nothing fail for the reason it always
+#: did -- they stand in no relation the vocabulary names.
 MANDATE_THAT_FAILS = "--groups=2,3;4,9"
 
 
+def _unrelated(a, b):
+    """True when the last words of lines `a` and `b` are one syllable each
+    and share no sound a relation could pair them on: not the vowel, not
+    one consonant, nor the spelled ending (as four/own did not)."""
+    wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+    if CL.syllables(wa) != 1 or CL.syllables(wb) != 1:
+        return False
+    va, vb = CL.end_key(a, "assonance"), CL.end_key(b, "assonance")
+    ca = set(CL.initial_onset(wa) or ()) | set(CL.final_coda(wa) or ())
+    cb = set(CL.initial_onset(wb) or ()) | set(CL.final_coda(wb) or ())
+    return (va is not None and vb is not None and va != vb
+            and not ca & cb
+            and CL.spelled_end(wa) != CL.spelled_end(wb))
+
+
+_NOISY = []
+
+
+def _noisy_lines():
+    """-> the noisy song's 16 lines, drawn once a process: ten syllables
+    each, every word with ONE dictionary reading (so every line is judged),
+    and three or more primary stresses, more than the two heads of a 4/4 bar
+    grouped (2, 2). PREMISES, chosen rather than hoped for: L1 and L4 rhyme,
+    with different spelled endings, on two words the song collection has
+    never paired, L4's of one syllable (the common-partner ban takes only partners it has seen,
+    `quality/revise.py`'s MODAL_RHYME), so the quatrain's `--groups=2,3;1,4`
+    holds L1~L4; L2 and L3, and L4 and L9, are `_unrelated` (the pairs that
+    pair and MANDATE_THAT_FAILS judge violated)."""
+    if not _NOISY:
+        from quality import frequency as FREQ
+        def unseen(a, b):
+            return not FREQ.LAYER.conditional(
+                "eng-song", a, scoring=FREQ.UNSEEN).get(b, 0)
+        ten = _DB._where(10, primary=3)
+        l1, l4 = next(
+            (a, b) for a, b in CL.draw_pairs(
+                60, "test_verbs/noisy song/L1~L4", "rhyme", where=ten,
+                spread=True, unlike_spelling=True)
+            if CL.syllables(CL.words_of(b)[-1]) == 1
+            and unseen(CL.words_of(a)[-1], CL.words_of(b)[-1])
+            and unseen(CL.words_of(b)[-1], CL.words_of(a)[-1]))
+        pool = [l for l in CL.lines(40, "test_verbs/noisy song/lines",
+                                    where=ten) if l not in (l1, l4)]
+        l2, l3 = next((a, b) for i, a in enumerate(pool)
+                      for b in pool[i + 1:] if _unrelated(a, b))
+        rest = [l for l in pool if l not in (l2, l3)]
+        l9 = next(l for l in rest if _unrelated(l4, l))
+        rest.remove(l9)
+        l5, l6, l7, l8, l10, l11, l12, l13, l14 = rest[:9]
+        _NOISY.extend(_DB._bare(l) for l in (
+            l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14,
+            l5, l6))
+    return list(_NOISY)
+
+
 def _noisy_song(d):
-    """-> (blueprint path, lyric path) for the saturated 16-line case."""
+    """-> (blueprint path, lyric path) for the saturated 16-line case. Its
+    hook is the chorus's first four words, and its title the same words."""
+    lines = _noisy_lines()
+    hook = " ".join(lines[4].split()[:4])
     lyric, i = [], 0
     sections, bar = [], 1
     for name, n in NOISY_SECTIONS:
         lyric.append(f"[{name}]")
-        lyric.extend(NOISY_LINES[i:i + n])
+        lyric.extend(lines[i:i + n])
         lyric.append("")
         sections.append({"name": name, "bars": n, "start_bar": bar,
                          "function": ("chorus" if name.startswith("chorus")
@@ -2265,13 +2303,13 @@ def _noisy_song(d):
                          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}})
         i += n
         bar += n
-    bp = {"title": "The well is running dry",
-          "hooks": ["the well is running dry"], "sections": sections,
+    bp = {"title": hook.capitalize(),
+          "hooks": [hook], "sections": sections,
           "lines": [{"text": t, "bar": n + 1, "beat": 1, "duration": 4,
                      "section": [s["name"] for s in sections
                                  if s["start_bar"] <= n + 1
                                  < s["start_bar"] + s["bars"]][0]}
-                    for n, t in enumerate(NOISY_LINES)]}
+                    for n, t in enumerate(lines)]}
     bpp = os.path.join(d, "noisy.blueprint.json")
     txt = os.path.join(d, "noisy.txt")
     with open(bpp, "w") as fh:
@@ -2466,12 +2504,15 @@ def test_song_exits_on_a_flag():
         _nw = CL.nonword("test_verbs/§16 song exits/unread word")
         if _nw[:-1] in CL.cmudict():
             raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
+        # ~~"The bank foreclosed and boarded"~~ (typed; 2026-12-08): the
+        # drawn L1, its second word replaced by the non-word.
+        _l1 = _noisy_lines()[0].split()
+        _unread_l1 = " ".join(_l1[:1] + [_nw] + _l1[2:])
         for p in (bpp, txt):
             with open(p, encoding="utf-8") as fh:
                 s = fh.read()
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write(s.replace("The bank foreclosed and boarded",
-                                   f"The bank {_nw} and boarded", 1))
+                fh.write(s.replace(" ".join(_l1), _unread_l1, 1))
         rc, out, err = run("song", bpp, txt, MANDATE_THAT_FAILS,
                            "--subdivision", "1", expect_rc=2)
         measured = _machine_result(out)
@@ -2923,9 +2964,14 @@ def test_both_mandate_spellings_are_read():
     # targeted set. Two runs of the same diff, differing only in the
     # trailing list, must reach OPPOSITE verdicts.
     after = os.path.join(d, "after.txt")
+    # ~~"...the radio was gone" -> "...was blown"~~ (typed; 2026-12-08): the
+    # drawn L4 with its last word swapped for a drawn word.
+    _l4 = _noisy_lines()[3]
+    _swap = CL.draw_words(1, "test_verbs/§19 the one-line diff", where=lambda w:
+                          w != _l4.split()[-1] and w in CL.cmudict())[0]["word"]
     with open(txt) as fh:
-        moved = fh.read().replace("and drove until the radio was gone",
-                                  "and drove until the radio was blown")
+        moved = fh.read().replace(
+            _l4, " ".join(_l4.split()[:-1] + [_swap]), 1)
     with open(after, "w") as fh:
         fh.write(moved)
     check("the fixture for it really is a one-line difference",
@@ -2995,8 +3041,12 @@ def test_the_loop_suspends_instead_of_guessing():
     # deferred protocol against one explicit, fully judged assonance obligation.
     d = tempfile.mkdtemp()
     previous = os.path.join(d, "old-premise.txt")
+    # ~~NOISY_LINES[:4]~~ (typed; 2026-12-08): the drawn noisy song's first
+    # four lines. PREMISES (`_noisy_lines`): L1 and L4 rhyme, and L2 and L3
+    # share no sound, as four/own did.
+    quatrain = _noisy_lines()[:4]
     with open(previous, "w") as fh:
-        fh.write("\n".join(NOISY_LINES[:4]) + "\n")
+        fh.write("\n".join(quatrain) + "\n")
     rc_old, old, _ = run("revise", previous, "--groups=2,3;1,4",
                          "--attempts=0", "--backtrack=0")
     receipts = [json.loads(row.split("lyric result: ", 1)[1])
@@ -3013,23 +3063,23 @@ def test_the_loop_suspends_instead_of_guessing():
     # attempts the run stops at NO_PROGRESS with L3 open, exit 3.
     # superseded: rc 0, SUCCESS.
     check("the old premise is JUDGED: every pair answered, nothing refused, "
-          "and four/own is a violation the run leaves open at exit 3",
+          "and L2~L3 is a violation the run leaves open at exit 3",
           rc_old == 3 and receipts
           and receipts[-1]["coverage"]["certified"] is True
           and receipts[-1]["coverage"]["refused_obligations"] == []
           and receipts[-1].get("stop_reason") == "NO_PROGRESS"
           and receipts[-1].get("unresolved_lines") == [3]
-          and receipts[-1].get("final_draft") == NOISY_LINES[:4],
+          and receipts[-1].get("final_draft") == quatrain,
           f"rc {rc_old}")
     # The negative control keeps its subject on a genuinely unresolved pair:
     # L3's end word is one no dictionary reads, so L2~L3 cannot be judged.
     unread = os.path.join(d, "unread-premise.txt")
-    unread_lines = list(NOISY_LINES[:4])
+    unread_lines = list(quatrain)
     # ~~qzzxv~~ (a typed non-word; 2026-12-08): a drawn one.
     _nw = CL.nonword("test_verbs/§20 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
-    unread_lines[2] = unread_lines[2].replace("we own", f"we {_nw}")
+    unread_lines[2] = " ".join(unread_lines[2].split()[:-1] + [_nw])
     with open(unread, "w") as fh:
         fh.write("\n".join(unread_lines) + "\n")
     rc_unr, unr, _ = run("revise", unread, "--groups=2,3;1,4",
@@ -3037,7 +3087,7 @@ def test_the_loop_suspends_instead_of_guessing():
     receipts = [json.loads(row.split("lyric result: ", 1)[1])
                 for row in unr.splitlines() if "lyric result: " in row]
     check("the old unresolved-reading premise refuses certification instead of inventing a repair",
-          unread_lines[2].endswith(f"we {_nw}")
+          unread_lines[2].endswith(f" {_nw}")
           and rc_unr == 2 and receipts and not receipts[-1]["coverage"]["certified"]
           and receipts[-1]["coverage"]["refused_obligations"] == ["rhyme:2:3:0"]
           and receipts[-1].get("unresolved_lines") == [3]
@@ -3952,8 +4002,23 @@ def test_the_comparator_and_the_meter_flags_reach_the_graders():
                                 where=_plain)
     with open(q, "w") as fh:
         fh.write("\n".join([_l1, _l2, _l3, _l4]) + "\n")
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
-    ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    # ~~fixtures/song.blueprint.json, fixtures/song.txt~~ (typed; 2026-12-08,
+    # "seeds, not typed lines"): the drawn example song, with verse2's first
+    # two lines swapped for a drawn pair of eight syllables whose one-syllable
+    # end words rhyme on one spelled ending and begin differently, as the
+    # typed song's stall/hall did. The groups the plain `song --cliques` run
+    # derives hold that pair, and the engine bans it (HOMEOTELEUTON), so the
+    # run carries the flag `graded_outcome` asks for. PREMISE: the two words
+    # begin differently, so they are not one sound twice (which is allowed).
+    _b29 = json.loads(json.dumps(_EXAMPLE))
+    _v2 = [x for x in _b29["lines"] if x["section"] == "verse2"]
+    _v2[0]["text"], _v2[1]["text"] = (" ".join(CL.words_of(x)) for x in next(
+        (a, b) for a, b in CL.draw_pairs(
+            8, "test_verbs/§29 same-spelled pair", "rhyme",
+            where=_DB._where(8), like_spelling=True)
+        if CL.initial_onset(CL.words_of(a)[-1])
+        != CL.initial_onset(CL.words_of(b)[-1])))
+    bp, ly = _DB.write(_b29, d, "song29")
     M = "--groups=1,2;3,4"
 
     rc_base, base, _ = run("brief", q, M)
@@ -6184,19 +6249,20 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     # same [FINISHED — …] shape `finish` prints, with `declared mandate`
     # where a seed would stand, so the connector reads both.
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): on
-    # NOISY_LINES[:4] itself L2~L3 (four/own) now holds under one reading,
+    # the noisy song's first four lines (typed then, drawn by `_noisy_lines`
+    # since 2026-12-08) L2~L3 (four/own) held under one reading,
     # so that run stamps `exit 0 — SUCCESS after 0 round(s) — no line flag
     # stands`, certified. superseded: exit 2, COVERAGE UNCERTIFIED:
     # rhyme:2:3:0. Both checks below are about an UNCERTIFIED stop, so L3's
     # end word is replaced by one no dictionary reads (`qzzxv`): the stamp
     # is `exit 2 — NO_PROGRESS after 1 round(s) — UNRESOLVED: L3 — COVERAGE
     # UNCERTIFIED: rhyme:2:3:0`.
-    pasted = list(NOISY_LINES[:4])
+    pasted = _noisy_lines()[:4]
     # ~~qzzxv~~ (a typed non-word; 2026-12-08): a drawn one.
     _nw = CL.nonword("test_verbs/§49 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
-    pasted[2] = pasted[2].replace("we own", f"we {_nw}")
+    pasted[2] = " ".join(pasted[2].split()[:-1] + [_nw])
     draft = os.path.join(d, "draft.txt")
     with open(draft, "w", encoding="utf-8") as fh:
         fh.write("\n".join(pasted) + "\n")
@@ -6208,7 +6274,7 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     result = _machine_result(out)
     check("`revise --propose=defer:` renders the lines in order under a "
           "[FINISHED — declared mandate — …] stamp at a stop condition",
-          pasted[2].endswith(f"we {_nw}")
+          pasted[2].endswith(f" {_nw}")
           and rc == 2 and result.get("status") == "finished"
           and result.get("coverage", {}).get("certified") is False
           and result.get("final_draft") == pasted
