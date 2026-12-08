@@ -3481,9 +3481,22 @@ def test_a_file_the_harness_cannot_read_refuses_on_every_verb():
     #   extension scored as the rhyme word -- at exit 0.
     d = tempfile.mkdtemp()
     good = os.path.join(d, "q.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines"):
+    # four sung lines for ~~"the cat sat on the mat / a dog ran through the
+    # fog / he wore a battered hat / it vanished in the bog"~~, one bared
+    # line for ~~"the cattle waded through the silt"~~, and a rhyming word
+    # pair for ~~"silt"~~ and ~~"the silt" / "rebuilt"~~ (typed).
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-8", plain=True, is_readable=True)
     with open(good, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§26 a real lyric",
+                                    where=_plain)) + "\n")
+    _line = " ".join(CL.words_of(CL.lines(1, "test_verbs/§26 a real line",
+                                          where=_plain)[0]))
+    (_w1, _w2), = CL.draw_word_pairs(1, "test_verbs/§26 bare words", "rhyme")
+    # The verb reads a token as a FILE when that path exists, so none may.
+    if any(os.path.exists(os.path.join(ROOT, t)) for t in (_line, _w1, _w2)):
+        raise AssertionError(f"PREMISE: a drawn token names a path: {_line!r} {_w1!r} {_w2!r}")
     binary = os.path.join(d, "bad.bin")
     with open(binary, "wb") as fh:
         fh.write(b"\xff\xfe\x00\x80bad\xc3\x28")
@@ -3559,13 +3572,13 @@ def test_a_file_the_harness_cannot_read_refuses_on_every_verb():
         check(f"and `{verb}`'s refusal states BOTH readings",
               "FILE" in out and "LINE" in out,
               "the caller cannot fix it without being told which it picked")
-    rc, out, _ = run("qafiya", "the cattle waded through the silt")
+    rc, out, _ = run("qafiya", _line)
     check("a real LINE is still read as a line", rc == 0
           and "REFUSED" not in out, f"rc {rc}")
-    rc, out, _ = run("qafiya", "silt")
+    rc, out, _ = run("qafiya", _w1)
     check("and so is a bare word — no separator, no extension, no refusal",
           rc == 0 and "REFUSED" not in out, f"rc {rc}")
-    rc, out, _ = run("partition", "the silt", "rebuilt")
+    rc, out, _ = run("partition", _w1, _w2)
     check("two LINE arguments are untouched", rc == 0
           and "REFUSED" not in out, f"rc {rc}")
 
