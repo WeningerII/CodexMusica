@@ -3407,10 +3407,24 @@ def test_a_near_miss_flag_refuses_on_the_reviser_verbs():
     # printing "BLUEPRINT: none declared".
     d = tempfile.mkdtemp()
     q = os.path.join(d, "q.txt")
+    # ABAB over two drawn like-spelled rhyme pairs (2026-12-08, the owner's
+    # rule "seeds, not typed lines"; ~~"the cat sat on the mat / a dog ran
+    # through the fog / he wore a battered hat / it vanished in the bog"~~,
+    # typed). The stub check below needs mat/hat and fog/bog's profile: each
+    # pair rhymes on one spelled ending (`like_spelling`), the two pairs on
+    # different vowels.
+    from quality import corpus_lines as CL
+    (_a1, _a3), (_b2, _b4) = CL.draw_pairs(
+        2, "test_verbs/§25 like-spelled ABAB", "rhyme", like_spelling=True,
+        where=CL.filter_from(words="4-8", plain=True, is_readable=True))
+    if CL.end_key(_a1, "assonance")[:1] == CL.end_key(_b2, "assonance")[:1]:
+        raise AssertionError(f"PREMISE: the two pairs share a vowel: {_a1!r} / {_b2!r}")
     with open(q, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
+        fh.write("\n".join([_a1, _b2, _a3, _b4]) + "\n")
+    # The example song is the drawn one (2026-12-08, the owner's rule "seeds,
+    # not typed lines"; ~~fixtures/song.blueprint.json, fixtures/song.txt~~,
+    # typed): `EXAMPLE_BP`/`EXAMPLE_TXT`, the same structure.
+    bp = EXAMPLE_BP
 
     # THE NEAR MISSES, one per flag these verbs actually declare.
     for typo in ("--nope", "--blueprnt=" + bp, "--isochronus",
@@ -3426,9 +3440,7 @@ def test_a_near_miss_flag_refuses_on_the_reviser_verbs():
 
     for verb, extra in (("verify", [q]), ("revise", []), ("song", [])):
         if verb == "song":
-            rc, out, _ = run("song", bp,
-                             os.path.join(ROOT, "quality", "fixtures",
-                                          "song.txt"),
+            rc, out, _ = run("song", bp, EXAMPLE_TXT,
                              "--cliques", "--isochronus", expect_rc=2)
         else:
             rc, out, _ = run(verb, q, *extra, "ABAB", "--nope", expect_rc=2)
