@@ -2263,25 +2263,26 @@ def test_the_writers_declaration():
           and "--relation=" not in P.grading_command(base)
           and "--relations=" in P.grading_command(base))
 
-    m = P.make_plan(11, relation="type:rime riche")
-    check("a declared relation is STORED NAMESPACED, so the value the plan "
-          "keeps re-resolves to the same judge (M-49)",
-          m["relation"] == "type:rime riche", m["relation"])
-    check("...and it REACHES THE GRADE. Without this the writer declares a "
-          "relation, the plan records it, and the one command that grades "
-          "the draft asks the coarse admit set instead — a declared "
-          "coordinate read by nothing, one layer out from M-54's",
-          "'--relation=type:rime riche'" in P.grading_command(m),
-          P.grading_command(m))
-
-    for bad, why in (("type:not-a-relation", "an unknown relation"),
-                     ("rime riche", "a BARE name in two namespaces (M-37)")):
+    # ~~"a declared relation is STORED NAMESPACED, so the value the plan
+    # keeps re-resolves to the same judge (M-49)", "...and it REACHES THE
+    # GRADE", and an unknown or bare relation name "refuses AT PLAN TIME"~~
+    # RETIRED 2026-12-08 with the setting they read (owner's ruling of 7 Dec
+    # 2026, "Remove the setting"): a plan takes no rhyme kind for the whole
+    # song, so there is no declared kind to store, to grade or to spell
+    # wrong. Every whole-song kind, known or not, is now refused at plan
+    # time for that one reason, which is what is checked here; a kind given
+    # for one group (`relations`, the website's per-group choice) is the
+    # writer's declaration that is carried.
+    for asked in ("type:rime riche", "type:not-a-relation", "rime riche"):
         try:
-            P.make_plan(11, relation=bad)
-            check(f"{why} refuses", False, "it was accepted")
-        except P.PlanRefused:
-            check(f"{why} refuses AT PLAN TIME, while the writer is still "
-                  f"holding the sentence they got wrong", True)
+            P.make_plan(11, relation=asked)
+            check(f"a whole-song rhyme kind ({asked!r}) is refused", False,
+                  "it was accepted")
+        except P.PlanRefused as e:
+            check(f"a whole-song rhyme kind ({asked!r}) is refused AT PLAN "
+                  f"TIME, saying the seed draws each rhyme's kind",
+                  "no single rhyme kind for the whole song" in str(e),
+                  str(e)[:120])
 
     r = P.make_plan(11, functions=["verse", "chorus", "bridge", "intro"])
     check("a declared ROSTER is an ALLOW-LIST: no function outside it "
@@ -3808,12 +3809,20 @@ def test_the_relation_draw():
           "group drew beside it, and has no 'at least one relation' wording",
           brief7.count("must satisfy rule R") == n_groups and named7
           and "must stand in at least one relation" not in brief7)
-    pl2 = PLN.make_plan(7, relation="class:ASSONANCE")
-    check("a writer's own --relation is CARRIED to the grade (M-55), on "
-          "every group, and nothing is drawn over it",
-          pl2["relation"]
+    # ~~`PLN.make_plan(7, relation="class:ASSONANCE")`, "a writer's own
+    # --relation is CARRIED to the grade (M-55), on every group"~~
+    # (2026-12-08): a plan takes no rhyme kind for the whole song (owner's
+    # ruling of 7 Dec 2026, "Remove the setting"). The writer's declaration
+    # is now per group (`relations`, the website's per-group choice), here
+    # given to every group of the seed's own plan.
+    pl2 = PLN.make_plan(7, relations={label: "class:ASSONANCE"
+                                      for label in pl["relations"]})
+    check("a writer's own kind for each group is CARRIED to the grade "
+          "(M-55), on every group it names, and nothing is drawn over it",
+          set(pl2["relations"]) == set(pl["relations"])
           and set(pl2["relations"].values()) == {"class:ASSONANCE"}
-          and "--relation=class:ASSONANCE" in PLN.grading_command(pl2),
+          and all(f"{label}:class:ASSONANCE" in PLN.grading_command(pl2)
+                  for label in pl2["relations"]),
           PLN.grading_command(pl2)[-80:])
     check("declaring a relation moves no draw of the SHAPE: sections, line "
           "slots, returns and the narrative are byte-identical with and "
@@ -3823,8 +3832,9 @@ def test_the_relation_draw():
           and pl["returns"] == pl2["returns"]
           and pl["narrative"] == pl2["narrative"],
           "shape moved with the relation coordinate")
-    check("the declared relation resolves in its namespace",
-          RT.resolve_relation(pl2["relation"]) == ("ASSONANCE", "class"))
+    check("the declared kind resolves in its namespace",
+          all(RT.resolve_relation(v) == ("ASSONANCE", "class")
+              for v in pl2["relations"].values()))
 
     # THE FEASIBILITY TRAITS, over EVERY registry schema (no draw pool).
     from itertools import combinations
@@ -3905,12 +3915,15 @@ def test_the_relation_draw():
 
     n_adj = n_pair = n_trans = n_over = n_parity = 0
     shipped = refused = 0
+    from quality import catalog_draw as _CD
     for rel in ("schema:perfect rhyme", "schema:light rhyme",
                 "schema:interlaced rhyme"):
         for sd in (4, 7, 11):
-            try:
-                p3 = PLN.make_plan(sd, relation=rel)
-            except PLN.PlanRefused:
+            # Every group of the seed's plan given `rel` (2026-12-08: no
+            # whole-song kind, "Remove the setting"); None is a refusal
+            # under that declaration.
+            p3 = _CD.plan_every_group(sd, rel, keep_shape=False)
+            if p3 is None:
                 refused += 1
                 continue
             shipped += 1
@@ -3976,9 +3989,9 @@ def test_the_relation_draw():
           and "perfect rhyme" not in unbindable, f"{unbindable}")
     leaked = []
     for _seed in (1, 2, 7):
-        try:
-            _pl = PLN.make_plan(_seed, relation="schema:multisyllabic rhyme")
-        except PLN.PlanRefused:
+        _pl = _CD.plan_every_group(_seed, "schema:multisyllabic rhyme",
+                                   keep_shape=False)
+        if _pl is None:
             continue
         for _g in (g.split(",") for g in _pl["groups"].split(";")):
             if any("." in m and m.split(".", 1)[1] != "end" for m in _g):
@@ -4288,21 +4301,39 @@ def test_the_overhang_group():
     #: pairs the type can bind, so the plan ships and never carries a 3+
     #: group~~ (REPINNED 2026-11-21, bug hunt F21) a block larger than five
     #: is cut to groups the type can bind, so no plan carries one.
-    shipped_bad, shipped = [], 0
-    for seed in range(1, 9):
-        pl = PLN.make_plan(seed, relation="schema:semirhyme")
+    # ~~`PLN.make_plan(seed, relation="schema:semirhyme")` over seeds
+    # 1-8~~ (2026-12-08): a plan takes no rhyme kind for the whole song
+    # (owner's ruling of 7 Dec 2026, "Remove the setting"), so the type is
+    # declared for every group of the seed's own plan
+    # (`catalog_draw.plan_every_group`), and the walk takes the first eight
+    # seeds that plan under it (seed 5 does not: 7 of seeds 1-8 plan).
+    from quality import catalog_draw as _CD
+    shipped_bad, shipped, walked = [], 0, []
+    for seed in range(1, 41):
+        pl = _CD.plan_every_group(seed, "schema:semirhyme", keep_shape=False)
+        if pl is None:
+            continue
         shipped += 1
+        walked.append(seed)
         for g in str(pl.get("groups") or "").split(";"):
             if len([m for m in g.split(",") if m.strip()]) > 5:
                 shipped_bad.append((seed, g))
+        if shipped == 8:
+            break
     check("a DECLARED overhang schema never ships on a group its own "
-          "ordering contradicts: over seeds 1-8 every plan cuts its groups "
-          "to at most five, and none ships a larger one",
+          "ordering contradicts: over the first eight seeds that plan with "
+          "every group declared it, every plan cuts its groups to at most "
+          "five, and none ships a larger one",
           not shipped_bad and shipped == 8,
-          f"shipped {shipped}, impossible {shipped_bad[:3]}")
+          f"shipped {shipped} (seeds {walked}), impossible {shipped_bad[:3]}")
     #: AND THE GATE IS TWO-SIDED — a PLANTED impossible group must fire it,
     #: or "0 findings" is a check that cannot fail.
-    pl = PLN.make_plan(3)
+    # REPINNED 2026-12-08: ~~`PLN.make_plan(3)`~~. With no shape named, a
+    # plan is a catalog shape drawn by the seed (owner's ruling of 7 Dec
+    # 2026), and seed 3's has no group of three members for the mutation
+    # below. Seed 2 is the first whose plan has one, and a group with two
+    # line ends for the same-token mutation further down.
+    pl = PLN.make_plan(2)
     check("a clean plan earns no joint finding at all", not PLN.joint_findings(pl))
     gs = [g for g in str(pl["groups"]).split(";") if g.strip()]
     idx = next(i for i, g in enumerate(gs)
@@ -4349,9 +4380,11 @@ def test_the_overhang_group():
           <= {n for n in RL.REGISTRY if RL.identity_forced(RL.REGISTRY[n])})
     ends = 0
     for seed in range(1, 9):
-        try:
-            pl2 = PLN.make_plan(seed, relation="schema:anaphora")
-        except PLN.PlanRefused:
+        # Every group of the seed's plan declared anaphora (2026-12-08, no
+        # whole-song kind); a seed that does not plan under it is passed
+        # over, as a refusal was.
+        pl2 = _CD.plan_every_group(seed, "schema:anaphora", keep_shape=False)
+        if pl2 is None:
             continue
         for g in [x for x in str(pl2.get("groups") or "").split(";")
                   if x.strip()]:
@@ -4650,11 +4683,16 @@ def test_the_delegated_rulings(FAILURES=None):
                       for p in plans.values()))
     check("...and no planner function narrows an end pool any more",
           not hasattr(_PL, "_audible_end_pool"))
-    m120_decl = make_plan(seed=7, relation="schema:consonance")
-    check("a DECLARED relation is carried to EVERY group, never sampled over "
-          "(M-55)",
-          m120_decl["relation"] == "schema:consonance"
-          and set(m120_decl["relations"].values()) == {"schema:consonance"}
+    # ~~`make_plan(seed=7, relation="schema:consonance")`~~ (2026-12-08):
+    # a plan takes no rhyme kind for the whole song (owner's ruling of 7 Dec
+    # 2026, "Remove the setting"); the writer declares one per group
+    # (`relations`), here every group of seed 7's own plan.
+    m120_decl = make_plan(seed=7, relations={
+        label: "schema:consonance"
+        for label in (make_plan(seed=7).get("relations") or {})})
+    check("a DECLARED kind is carried to EVERY group it names, never sampled "
+          "over (M-55)",
+          set(m120_decl["relations"].values()) == {"schema:consonance"}
           and len(m120_decl["relations"])
           == len(m120_decl["groups"].split(";"))
           and m120_decl["choices"]["relations"]["groups"][0]["chosen_from"]
@@ -4686,9 +4724,13 @@ def test_the_delegated_rulings(FAILURES=None):
         cited = set(_re.findall(r"must satisfy rule (R\d+) \((.*)\)$",
                                 brief, _re.M))
         stated = set(_re.findall(r"^  (R\d+) \((.+?)\): ", brief, _re.M))
-        legend_ok = (legend_ok and cited and cited == stated
-                     and brief.count("must satisfy rule R")
-                     == len(p["groups"].split(";"))
+        # A plan with no rhyme group cites no rule (2026-12-08: seed 26
+        # draws a two-line catalog call and echo with none); every group
+        # of a plan that has them cites one.
+        _n_groups = len([g for g in p["groups"].split(";") if g])
+        legend_ok = (legend_ok and bool(cited) == bool(_n_groups)
+                     and cited == stated
+                     and brief.count("must satisfy rule R") == _n_groups
                      and {nm for _r, nm in cited} == names)
         lines_b = brief.splitlines()
         # REPINNED 2026-11-30 (the owner's answer of 29 Nov; Refs #913;
@@ -4783,10 +4825,19 @@ def test_the_delegated_rulings(FAILURES=None):
             # strong-beat rows lead and the ceiling follows them (Jony's
             # review of #587), so the ceiling is the row after those, or
             # after the one row naming an earlier section's (#902).
+            # REPINNED 2026-12-08: ~~counted from `lines_b[i + 1]`~~. A
+            # catalog shape's section may print its own rows first (a
+            # closing chord's notes, a whole-section score, the catalog
+            # section's name), at the section's indent; the line rows, and
+            # the ceiling after them, follow those. With no such row this is
+            # the old offset. The sweep names no shape since 2026-12-07, so
+            # it now reaches such sections (seeds 16, 21, 29 and 32 of 1-40).
+            first = next((j for j in range(i + 1, end)
+                          if lines_b[j].startswith("      ")), i + 1)
             rows = _PL._pulse_rows(sec, slots[0])
-            shown = (1 if lines_b[i + 1].startswith("      each line: as in the ")
+            shown = (1 if lines_b[first].startswith("      each line: as in the ")
                      else len(rows))
-            cap_ok = cap_ok and lines_b[i + 1 + shown] == exp
+            cap_ok = cap_ok and lines_b[first + shown] == exp
     check("...the brief states every group's RULE: each group cites one, every "
           "cited rule is stated, generated from the type's fields, and no "
           "type name is printed (2026-10-27, D5; it once printed `T5`, "
@@ -4999,9 +5050,17 @@ def test_the_delegated_rulings(FAILURES=None):
           f"gradeable {min(grade)}..{max(grade)}, fillable {min(fill)}.."
           f"{max(fill)} ({len(fill)} values), envelope "
           f"{ENVELOPE['total_lines']}")
-    check("...and every plan in the sweep drew a fillable total",
-          all(p["total_lines"] in fill for p in plans.values()),
-          f"totals {sorted(set(p['total_lines'] for p in plans.values()))}")
+    # ~~"every plan in the sweep"~~ (2026-12-08): the sweep's plans name no
+    # shape, so each is a catalog shape drawn by its seed (owner's ruling
+    # of 7 Dec 2026) and holds that shape's own length, not the built-in
+    # verse-chorus total this set is. The same seeds planned under the
+    # built-in shape keep the property it states.
+    _vc_totals = {k: make_plan(seed=k, form="verse-chorus")["total_lines"]
+                  for k in SEEDS}
+    check("...and every verse-chorus plan over the sweep's seeds drew a "
+          "fillable total",
+          all(t in fill for t in _vc_totals.values()),
+          f"totals {sorted(set(_vc_totals.values()))}")
 
 
 #: The draw §F2b reads: how many dictionary words, and how many word pairs of
@@ -12508,17 +12567,27 @@ def test_an_overhang_group_runs_on_further_line_by_line():
           "(apocopated)",
           not size_bad and not budget_bad,
           f"sizes {size_bad[:2]}; charges {budget_bad[:2]}")
-    sizes = Counter()
+    # ~~`PLN.make_plan(seed, relation=rel)`~~ (2026-12-08): a plan takes
+    # no rhyme kind for the whole song (owner's ruling of 7 Dec 2026,
+    # "Remove the setting"), so each type is declared for every group of
+    # the seed's own plan (`catalog_draw.plan_every_group`); a seed that
+    # does not plan under it is passed over and counted.
+    from quality import catalog_draw as _CD
+    sizes, passed_over = Counter(), 0
     for _ in range(8):
         seed = rng.randint(1, 100000)
         for rel in ("schema:semirhyme", "schema:apocopated rhyme"):
-            p = PLN.make_plan(seed, relation=rel)
+            p = _CD.plan_every_group(seed, rel, keep_shape=False)
+            if p is None:
+                passed_over += 1
+                continue
             sizes.update(len(g.split(","))
                          for g in str(p.get("groups") or "").split(";")
                          if g.strip())
     check("the draw deals groups of three or more under these types, and "
           "none larger than five",
-          max(sizes) <= 5 and any(k >= 3 for k in sizes), dict(sizes))
+          sizes and max(sizes) <= 5 and any(k >= 3 for k in sizes),
+          f"{dict(sizes)}; {passed_over} of 16 draws passed over")
 
 
 _SECTIONS = (

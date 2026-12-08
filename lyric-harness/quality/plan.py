@@ -7186,7 +7186,9 @@ def section_label(sec):
     sung as verses) prints its label (2026-12-08, "Label parts
     differently")."""
     if isinstance(sec.get("part"), str) and sec["part"]:
-        return sec["part"].upper()
+        # One word, as every other bracket name: the label's hyphens print
+        # as underscores, which the brief's prose reads as spaces.
+        return sec["part"].upper().replace("-", "_").replace(" ", "_")
     if (sec.get("source_role"), sec["function"]) in (("chant", "chorus"), ("call", "chorus"), ("sonnet", "verse"), ("master-sonnet", "verse")):
         return sec["source_role"].upper()
     return sec["function"].upper()

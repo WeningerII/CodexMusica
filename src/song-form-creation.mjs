@@ -152,7 +152,8 @@ export function fewestPlannableLines(sections) {
 // writer could not act on: the shape sets the sizes. Where one role holds
 // parts of two or more fixed sizes, each of its parts carries `part`, the
 // catalog's own word for that division; when one word names parts of two
-// sizes, the size is added ("stanza of 4"). The word is the division's
+// sizes, the size is added ("stanza-of-4": one word, as a section's name is
+// read). The word is the division's
 // own unit, or, for a part the catalog already names (a speaker's stanza, a
 // melodic part), that name. The role is unchanged, so the
 // sections a shape offers, and the requests it plans, are as before; a part
@@ -184,7 +185,7 @@ export function labelUnequalParts(sections, partUnits) {
     if (!mixed.has(part.role) || !words[i]) return;
     const word = words[i];
     part.part =
-      sizesOfWord.get(`${part.role}\u0000${word}`).size > 1 ? `${word} of ${part.lines}` : word;
+      sizesOfWord.get(`${part.role}\u0000${word}`).size > 1 ? `${word}-of-${part.lines}` : word;
   });
   return sections;
 }
