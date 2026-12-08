@@ -5208,8 +5208,14 @@ def test_the_cynghanedd_verb_reaches_caesura_and_marks():
           "the imitation splits on commas and the coordinate would be "
           "consumed and ignored (doctrine 20)",
           rc_c == 2 and "--lang=eng" in out_c and "cym" in out_c)
-    rc_ok, out_ok, _ = run("cynghanedd", "--lang=eng",
-                           "the cattle waded, the kettle boiled")
+    # A drawn English line with one comma inside it, where the imitation
+    # splits (2026-12-08, the owner's rule "seeds, not typed lines"; ~~"the
+    # cattle waded, the kettle boiled"~~, typed).
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(words="4-10", plain=True, is_readable=True)
+    (_eng,) = CL.lines(1, "test_verbs/§46 an English line", where=lambda s: (
+        _plain(s) and s.count(",") == 1 and s.rstrip(",.;:!?").count(",") == 1))
+    rc_ok, out_ok, _ = run("cynghanedd", "--lang=eng", _eng)
     check("...and plain `--lang=eng` still runs — the refusal is the "
           "conjunction, never the language",
           rc_ok == 0 and "IMITATION" in out_ok)
