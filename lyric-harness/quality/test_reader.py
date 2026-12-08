@@ -4372,6 +4372,41 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
         self.assertEqual(LH.load_draft_lines(self.path, input_format="pasted"),
                          self.sung)
 
+    def test_a_cue_row_is_no_section_boundary(self):
+        # 3PO on #1072: a row holding only performance directions
+        # (`[Spoken] [Repeat]`, or one alone) is set aside but is no section
+        # mark. Between two lines of a verse it leaves one verse: the same
+        # sung lines, numbered alike, and the same two sections as the paste
+        # without it.
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality.recover import recover_file
+        rng = random.Random(f"{CL.seed()}/reader/pasted-cues")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        first, second = rng.sample(names, 2)
+        cue_a, cue_b = rng.sample(sorted(self.LR.PASTED_LABELS), 2)
+        w, x, y, z = CL.lines(4, "reader/pasted-cues",
+                              CL.filter_from("4-7", plain=True, is_readable=True))
+        control = [f"[{first.title()}]", w, x, f"[{second.title()}]", y, z]
+        def read(rows):
+            path = os.path.join(self.dir, "cues.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(rows) + "\n")
+            rec = recover_file(path, input_format="pasted")
+            return (LH.load_draft_lines(path, input_format="pasted"),
+                    [(sec["name"], sec["lines"]) for sec in rec["sections"]],
+                    [(n, rows_) for n, rows_ in self.LR.pasted_sections(path)],
+                    rec.sung_lines,
+                    [r["kind"] for r in rec.set_aside])
+        want = read(control)
+        self.assertEqual(want[1], [(first.title(), 2), (second.title(), 2)])
+        for cue in (f"[{cue_a.title()}] [{cue_b.title()}]", f"[{cue_a.title()}]"):
+            got = read(control[:2] + [cue] + control[2:])
+            self.assertEqual(got[:4], want[:4], cue)
+            self.assertEqual(got[4], ["apparatus", "cue", "apparatus"], cue)
+
     def test_every_pasted_route_numbers_the_same_sung_rows(self):
         from quality.recover import recover_file
         rec = recover_file(self.path, input_format="pasted")

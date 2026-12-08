@@ -24,6 +24,8 @@ from quality.lyric_reader import SourceRow
 #:     pre-chorus, ...), with a number, a repeat count or a colon tail
 #:     (`[Chorus x2]`, `[Verse 1: ...]`), or one of the performance
 #:     directions in PASTED_LABELS.
+#:   * a row holding ONLY performance directions (`[Spoken] [Repeat]`) is a
+#:     CUE: set aside like apparatus, but never a section boundary.
 #:
 #: Every other bracketed span INSIDE a row is read as sung. Whether a row
 #: that is one whole bracket and names no section (a sung echo) is sung is
@@ -94,17 +96,32 @@ def _is_label(content):
     return not name or name in PASTED_LABELS or _is_section_name(content)
 
 
+def _is_cue(content):
+    """True when the bracket is a performance direction (PASTED_LABELS), not
+    a section name: it says how a line is delivered, never where a section
+    begins."""
+    return _bare_name(content) in PASTED_LABELS and not _is_section_name(content)
+
+
 def pasted_kind(text):
     """-> (kind, text) for one stripped pasted row: ("blank", ""),
-    ("apparatus", row) for a whole-row bracket or a `---` rule, or
-    ("lyric", the row with its labels taken out), which is "apparatus" when
-    nothing but labels was on it."""
+    ("apparatus", row) for a whole-row bracket or a `---` rule, ("cue", row)
+    for a row holding only performance directions (`[Spoken]`,
+    `[Spoken] [Repeat]`), or ("lyric", the row with its labels taken out),
+    which is "apparatus" when nothing but labels was on it and one of them
+    names a section.
+
+    A CUE IS NOT A SECTION BOUNDARY (3PO on #1072): it is set aside like
+    apparatus, but no reader of sections (`pasted_sections`, recover's
+    marks) splits on it, so a cue between two lines of a verse leaves one
+    verse."""
     if not text:
         return "blank", ""
     if text.startswith("---"):
         return "apparatus", text
-    if _bracket_pattern().fullmatch(text):
-        return "apparatus", text
+    whole = _bracket_pattern().fullmatch(text)
+    if whole:
+        return ("cue" if _is_cue(whole.group(1)) else "apparatus"), text
     kept = _bracket_pattern().sub(
         lambda m: " " if _is_label(m.group(1)) else m.group(0), text)
     if kept != text:
@@ -119,7 +136,10 @@ def pasted_kind(text):
         whole = _bracket_pattern().fullmatch(kept)
         if whole:
             kept = " ".join(whole.group(1).split())
-    return ("lyric", kept) if kept else ("apparatus", text)
+    if kept:
+        return "lyric", kept
+    groups = _bracket_pattern().findall(text)
+    return ("cue" if groups and all(_is_cue(g) for g in groups) else "apparatus"), text
 
 
 def pasted_rows(path):
