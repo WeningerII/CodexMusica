@@ -113,6 +113,7 @@ Run: python3 quality/test_verbs.py
 """
 
 import ast
+import atexit
 import glob
 import json
 import os
@@ -128,9 +129,23 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 
 import lyric_harness as lh  # noqa: E402
+from quality.fixtures import drawn_blueprints as _DB  # noqa: E402
 
-EXAMPLE_BP = os.path.join(HERE, "fixtures", "song.blueprint.json")
-EXAMPLE_TXT = os.path.join(HERE, "fixtures", "song.txt")
+# THE EXAMPLE SONG IS DRAWN (2026-12-08, the owner's rule "seeds, not typed
+# lines"; the planted-word sweep). ~~EXAMPLE_BP = fixtures/song.blueprint.
+# json~~ and ~~EXAMPLE_TXT = fixtures/song.txt~~ were typed.
+# `fixtures/drawn_blueprints.song()` keeps that file's structure -- 7/8 bars
+# that do not overflow at two slots a pulse, 4/4 bars that do, a chorus
+# that returns word for word, one string no dictionary reads in the
+# bridge -- and draws every word from the song collection by the run's seed
+# (`LYRIC_DRAW_SEED`). It is written once per run to a folder of its own.
+_EXAMPLE_DIR = tempfile.mkdtemp(prefix="test_verbs_example_")
+atexit.register(shutil.rmtree, _EXAMPLE_DIR, True)
+_EXAMPLE = _DB.song()
+EXAMPLE_BP, EXAMPLE_TXT = _DB.write(_EXAMPLE, _EXAMPLE_DIR, "song")
+#: The chorus's first line, which the typed song's `--hook` named.
+EXAMPLE_HOOK = next(line["text"] for line in _EXAMPLE["lines"]
+                    if line["section"] == "chorus")
 FAILURES = []
 # Each native call must fit the connector worker wall; section budgets are
 # separate because one section can make several calls.
@@ -371,7 +386,7 @@ def test_function_is_not_section_name():
         "--function=verse1:verse,pre:prechorus,chorus:chorus,verse2:verse,"
         "bridge:bridge,chorus2:chorus,outro:outro",
         "--title=Ledger",
-        "--hook=we counted every reason we were given to keep counting",
+        f"--hook={EXAMPLE_HOOK}",
         "--rhyme-key=cmudict")
     check("declared at the CLI, the form is readable",
           "verse -> prechorus -> chorus -> verse -> bridge -> chorus -> outro"
