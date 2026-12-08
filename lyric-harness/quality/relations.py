@@ -9948,23 +9948,56 @@ def _line_sig(stream, li):
     return hashlib.blake2b(repr(parts).encode("utf-8"), digest_size=12).digest()
 
 
+_ORIGIN_LINES = {}
+
+
 def _origin_line(span):
-    """-> 1-based line number from a `Span.origin`, or None."""
+    """-> 1-based line number from a `Span.origin`, or None. Parsed once per
+    origin string."""
     o = getattr(span, "origin", "") or ""
+    got = _ORIGIN_LINES.get(o, False)
+    if got is not False:
+        return got
     if not o.startswith("L"):
-        return None
-    head = o.split(".", 1)[0][1:]
-    return int(head) + 1 if head.isdigit() else None
+        got = None
+    else:
+        head = o.split(".", 1)[0][1:]
+        got = int(head) + 1 if head.isdigit() else None
+    if len(_ORIGIN_LINES) > 200000:
+        _ORIGIN_LINES.clear()
+    _ORIGIN_LINES[o] = got
+    return got
+
+
+def _stream_memo(stream, name, *deps):
+    """-> the dict a stream keeps under `name` for what it computed from
+    `deps` (the stream's own fields, compared by identity), emptied when any
+    of them is no longer the object it was computed from. Held on the stream,
+    so it lives exactly as long as the stream; a field replaced after the
+    build (stub resolution swaps `units`, a library rebuild sets `phon`)
+    starts it again."""
+    slot = stream.__dict__.get(name)
+    if slot is None or len(slot[0]) != len(deps) or any(
+            a is not b for a, b in zip(slot[0], deps)):
+        slot = (deps, {})
+        stream.__dict__[name] = slot
+    return slot[1]
 
 
 def _line_end_token(stream, li):
     """-> the token ordinal of line `li`'s END word when its phonology names
     one (`end_token_for_line`: a closing sung ad-lib is not the end word,
-    fix-list r16), else None (the caller keeps its last token)."""
+    fix-list r16), else None (the caller keeps its last token). Read once
+    per line of a stream: it reads only the line's text, through the
+    stream's phonology."""
     end_of = getattr(stream.phon, "end_token_for_line", None)
     if end_of is None or not (0 <= li < len(stream.text_lines)):
         return None
-    return end_of(stream.text_lines[li])
+    memo = _stream_memo(stream, "_end_token_memo", stream.phon,
+                        stream.text_lines)
+    if li not in memo:
+        memo[li] = end_of(stream.text_lines[li])
+    return memo[li]
 
 
 def _resolve_token(stream, li, t):
@@ -9983,7 +10016,13 @@ def _resolve_token(stream, li, t):
 
 def _line_last_tokens(stream):
     """-> {0-based line: the line's last READABLE token} off the units, or
-    its END word where the phonology names one (`_line_end_token`)."""
+    its END word where the phonology names one (`_line_end_token`).
+    Computed once per stream (`_stream_memo`); each caller gets its own
+    copy."""
+    memo = _stream_memo(stream, "_last_tokens_memo", stream.units,
+                        stream.phon, stream.text_lines)
+    if "out" in memo and memo["n"] == len(stream.units):
+        return dict(memo["out"])
     out = {}
     for u in stream.units:
         t = u.line_last if getattr(u, "line_last", -1) >= 0 else u.token
@@ -9993,6 +10032,7 @@ def _line_last_tokens(stream):
         e = _line_end_token(stream, li)
         if e is not None:
             out[li] = min(out[li], e)
+    memo["out"], memo["n"] = dict(out), len(stream.units)
     return out
 
 
@@ -10344,10 +10384,24 @@ def _bound_scope_tokens(schema, stream, pair, bound=None):
 
 def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     """-> ([{(line, token): (tok, word, phones)}], complete), or (None, False)
-    when a cause token cannot be varied (unlocatable, or no reading at all)."""
+    when a cause token cannot be varied (unlocatable, or no reading at all).
+
+    Listed once per set of tokens of a stream (`_stream_memo`): every schema
+    asked of a pair varies the same words. Each caller gets its own copies."""
     lex = _stream_lexicon(stream)
     if lex is None or not tokens:
         return None, False
+    memo = _stream_memo(stream, "_combos_memo", lex, stream.text_lines,
+                        stream.lexical_tokens)
+    key = (tuple(sorted(tokens)), cap)
+    if key not in memo:
+        memo[key] = _reading_combos(stream, tokens, cap, lex)
+    combos, complete = memo[key]
+    return (None if combos is None else [dict(c) for c in combos]), complete
+
+
+def _reading_combos(stream, tokens, cap, lex):
+    """`reading_combos`, unremembered."""
     from quality.pronunciation import occurrence_readings
     per, fixed = [], []
     for li, ti in sorted(tokens):
@@ -10375,14 +10429,42 @@ def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     return combos[:cap], len(combos) <= cap
 
 
+#: How many pinned phonologies a stream keeps (`pinned_phonology`), least
+#: recently used out: as many as `cached_builder` keeps streams.
+PINNED_PHONOLOGY_CAP = 256
+
+
 def pinned_phonology(stream, combo):
     """The stream's English phonology with `combo`'s readings declared as
-    occurrence readings, or None when it cannot be built."""
+    occurrence readings, or None when it cannot be built.
+
+    Built once per combination of a stream (`_stream_memo`, bounded, least
+    recently used out): a pair's search asks every schema under the same
+    combinations, and building the pinned lexicon (`pin_readings`, which
+    validates every row) was most of what asking cost once the trial stream
+    itself was remembered (`cached_builder`)."""
     from quality.phonology.eng import English
-    from quality.pronunciation import pin_readings
     ph, lex = stream.phon, _stream_lexicon(stream)
     if lex is None or not isinstance(ph, English):
         return None
+    memo = _stream_memo(stream, "_pinned_memo", ph, lex, stream.text_lines)
+    lru = memo.setdefault("lru", collections.OrderedDict())
+    key = repr(sorted((k, (tok, word, tuple(phones)))
+                      for k, (tok, word, phones) in combo.items()))
+    if key in lru:
+        lru.move_to_end(key)
+        return lru[key]
+    eng = _pinned_phonology(stream, combo, ph, lex)
+    lru[key] = eng
+    if len(lru) > PINNED_PHONOLOGY_CAP:
+        lru.popitem(last=False)
+    return eng
+
+
+def _pinned_phonology(stream, combo, ph, lex):
+    """`pinned_phonology`'s build, unremembered."""
+    from quality.phonology.eng import English
+    from quality.pronunciation import pin_readings
     pinned = pin_readings(lex, [(stream.text_lines[li], tok, word, phones)
                                 for (li, _ti), (tok, word, phones)
                                 in sorted(combo.items())], _READING_SOURCE)
@@ -10417,12 +10499,23 @@ def cached_builder(build, cap=CACHED_BUILDER_CAP):
     741 pairs): 7.8 GB, which killed the CI runner (found and profiled by
     BB8). An evicted combination is rebuilt identically when asked again."""
     memo = collections.OrderedDict()
+    # A phonology's key, spelled once per phonology object (the object is
+    # held beside its key, so its id is never another's while it is here).
+    keys = collections.OrderedDict()
 
     def get(phon):
-        try:
-            key = json.dumps(phon.declaration(), sort_keys=True, default=repr)
-        except (AttributeError, TypeError):
-            return build(phon)
+        hit = keys.get(id(phon))
+        if hit is not None and hit[0] is phon:
+            key = hit[1]
+        else:
+            try:
+                key = json.dumps(phon.declaration(), sort_keys=True,
+                                 default=repr)
+            except (AttributeError, TypeError):
+                return build(phon)
+            keys[id(phon)] = (phon, key)
+            if len(keys) > 4 * cap:
+                keys.popitem(last=False)
         if key in memo:
             memo.move_to_end(key)
             return memo[key]
