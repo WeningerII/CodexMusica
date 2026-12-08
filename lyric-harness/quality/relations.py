@@ -10605,7 +10605,12 @@ def _resolve_over(schema, stream, pair, build, cap, bmap, tokens, fields):
                                       requested_pairs={pair}, causes=causes2,
                                       bound=bmap)
                 if isinstance(got2, Refusal):
-                    saw_none = True
+                    # A reading under which the schema names nothing on the
+                    # pair's lines is a reading that fails, not one that
+                    # cannot be judged (`_pair_has_no_referent`).
+                    if not (getattr(got2, "kind", None) == "span"
+                            and _pair_has_no_referent(schema, s2, pair)):
+                        saw_none = True
                     continue
                 v2 = got2.verdict(pair)
                 if v2 is True:
@@ -10618,6 +10623,36 @@ def _resolve_over(schema, stream, pair, build, cap, bmap, tokens, fields):
         if not complete or not (revealed - tokens):
             return (None if saw_none else False), None
         tokens |= revealed
+
+
+def _pair_has_no_referent(schema, stream, pair):
+    """-> True when some span rule of `schema` names nothing on either line
+    of the 1-based `pair` in `stream`, and every unit that rule reads there
+    is certain on its stress: no instance can place a member on the pair, so
+    the pair does not stand in the schema under this stream's readings.
+
+    A trial stream of a short draft can refuse such a schema outright: when
+    no line anywhere has a referent (`realise`, a `span` refusal), as when
+    a pinned one-syllable reading leaves no penult and no final unstressed
+    syllable at either end word. In a longer draft the same pair under the
+    same reading is judged False, because another line answers the rule. The
+    pair's answer does not depend on the other lines, so the search counts
+    that reading as failing (owner ruling 2026-12-07: any pronunciation
+    works, and a reading under which the schema cannot hold is one that
+    fails). A rule whose units there are uncertain on stress might find a
+    referent under another stress, so it decides nothing here."""
+    lines = {q - 1 for q in pair}
+    for rule in schema.spans:
+        if _spans_on_lines(rule, stream, lines) is not None:
+            continue
+        ids = [i for ids, origin, _k in _loci(rule, stream)
+               if origin.split(".", 1)[0][1:].isdigit()
+               and int(origin.split(".", 1)[0][1:]) in lines
+               for i in ids]
+        if not any(uncertain(getattr(stream.units[i].syl, "prominence", None))
+                   for i in ids):
+            return True
+    return False
 
 
 def _remap_token(stream, other, li, t):
