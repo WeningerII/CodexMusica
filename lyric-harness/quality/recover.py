@@ -406,23 +406,31 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
     # word has no anchor, so it made no site and no edge, and the repeat was
     # never reported. It is added here as a REPEAT edge, with no score, for
     # the line-end pairs no edge above already joins.
-    from lyric_harness import line_tokens as _line_tokens
-    _joined = {(str(e["a"]), str(e["b"])) for e in edges}
-    _read_ends = {s_[0] for s_ in sites if s_[1] == "end"}
-    _spelled = {}
-    for i, line in enumerate(lines):
-        toks = _line_tokens(line)
-        if toks:
-            _spelled[i + 1] = toks[-1].lower()
-    for la in sorted(_spelled):
-        for lb in sorted(_spelled):
-            if (lb <= la or _spelled[la] != _spelled[lb]
-                    or (str(la), str(lb)) in _joined
-                    or (la in _read_ends and lb in _read_ends)):
-                continue
-            edges.append({"a": str(la), "b": str(lb),
-                          "words": (_spelled[la], _spelled[lb]),
-                          "score": None, "relations": ["REPEAT"]})
+    # ONLY WHEN THE LINE END WAS ASKED (3PO's review of #1070): a request
+    # that names no `end` placement builds no end sites by design, so every
+    # end word would look unread and a readable repeated ending would be
+    # spelled into `--groups=` though nobody asked about line ends. The
+    # candidates are the line pairs that share an end word, grouped by the
+    # word, so they are bounded by the same line-pair count the site bound
+    # above already admits (`max_pairs`) and are never more than it.
+    if "end" in places:
+        from lyric_harness import line_tokens as _line_tokens
+        _joined = {(str(e["a"]), str(e["b"])) for e in edges}
+        _read_ends = {s_[0] for s_ in sites if s_[1] == "end"}
+        _by_word = {}
+        for i, line in enumerate(lines):
+            toks = _line_tokens(line)
+            if toks:
+                _by_word.setdefault(toks[-1].lower(), []).append(i + 1)
+        for word, at in sorted(_by_word.items()):
+            for k, la in enumerate(at):
+                for lb in at[k + 1:]:
+                    if ((str(la), str(lb)) in _joined
+                            or (la in _read_ends and lb in _read_ends)):
+                        continue
+                    edges.append({"a": str(la), "b": str(lb),
+                                  "words": (word, word),
+                                  "score": None, "relations": ["REPEAT"]})
     repeats = [e for e in edges if "REPEAT" in e["relations"]]
     rhymes = [e for e in edges if "REPEAT" not in e["relations"]]
     placed_repeats = [e for e in repeats

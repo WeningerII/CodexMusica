@@ -504,11 +504,25 @@ def test_equal_spelling_needs_no_reading():
             ("a drawn readable word",
              CL.draw_words(1, "recover/equal-ends/word")[0]["word"]),
             ("a drawn non-word", CL.nonword("recover/equal-ends/nonword"))):
-        out = RC.recover([ending_on(a, word), ending_on(b, word)])
+        draft = [ending_on(a, word), ending_on(b, word)]
+        out = RC.recover(draft)
         rep = out.get("repeated_end_words") or []
         check(f"two lines ending on {label} are reported as a repeated end "
               f"word", any({str(e["a"]), str(e["b"])} == {"1", "2"}
                            for e in rep), (word, rep))
+        # 3PO's review of #1070: a request that names no `end` placement
+        # asks nothing about line ends, so neither ending is spelled into
+        # the mandate, readable or not.
+        head = RC.recover(draft, placements=("head",))
+        rep = head.get("repeated_end_words") or []
+        groups = (head.get("mandate_spelling") or {}).get("--groups=", "")
+        check(f"asked about heads only, two lines ending on {label} are not "
+              f"reported as a repeated end word",
+              not any({str(e["a"]), str(e["b"])} == {"1", "2"} for e in rep),
+              (word, rep))
+        check(f"asked about heads only, two lines ending on {label} are not "
+              f"a bare end pair in the returned --groups=",
+              "1,2" not in groups.split(";"), (word, groups))
 
 
 def main():
