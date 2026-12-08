@@ -4238,6 +4238,82 @@ class MarkedLetters(unittest.TestCase):
             self.assertEqual(self.lex.pronunciation_variants(spelled), [], spelled)
 
 
+
+class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
+    """FIX PASS, 2026-12-07 (R2's r12; the owner's decision of 4 Dec, #665
+    point 3). A pasted lyric keeps and reads a row that opens on `#` or `[`;
+    only a row that is one whole bracket (a section marker) or a `---` rule
+    is set aside, and a label is not sung while the rest of its row is read. Before this, the connector read a paste as
+    the collection's `source` format, which dropped every such row whole.
+
+    Every sung row is a drawn line. Every marker and label is built from the
+    declared vocabulary itself (`grid`'s popular-song section names,
+    `lyric_reader.PASTED_LABELS`), picked by seed."""
+
+    @classmethod
+    def setUpClass(cls):
+        import random
+        from quality import corpus_lines as CL
+        from quality import grid as GR
+        from quality import lyric_reader as LR
+        cls.LR = LR
+        rng = random.Random(f"{CL.seed()}/reader/pasted-rows")
+        names = sorted(n for t, n in GR.SECTION_FUNCTION_NAMES
+                       if t == "popular_song" and n.isalpha())
+        labels = sorted(LR.PASTED_LABELS)
+        drawn = CL.lines(7, "reader/pasted-rows",
+                         CL.filter_from("4-7", plain=True, is_readable=True))
+        who = CL.draw_words(1, "reader/pasted-rows/who")[0]["word"]
+        a, b, c, d, e, f, g = drawn
+        n1, n2, n3, n4 = (rng.choice(names) for _ in range(4))
+        label = rng.choice(labels)
+        # (row as pasted, what a paste sings of it, or None when set aside)
+        cls.rows = [
+            (f"[{n1.title()}]", None),
+            (a, a),
+            (f"#{b}", f"#{b}"),
+            (f"[{label.title()}] {c}", c),
+            (f"[{n2.title()} 2]", None),
+            # A row that is one whole bracket stays a marker here; whether
+            # a sung echo in brackets is sung is decision 5 (r16).
+            (f"[{d}]", None),
+            (f"[{n3.title()} x2]", None),
+            (f"{e} [{label}]", e),
+            (f"[{n4.title()} 1: {who}]", None),
+            (f"[{n1.title()}] {f}", f),
+            ("---", None),
+            (g, g),
+        ]
+        cls.dir = tempfile.mkdtemp()
+        cls.path = os.path.join(cls.dir, "pasted.txt")
+        with open(cls.path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(r for r, _ in cls.rows) + "\n")
+        cls.sung = [want for _, want in cls.rows if want is not None]
+
+    def test_a_paste_sings_its_hash_and_bracket_rows(self):
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="pasted"),
+                         self.sung)
+
+    def test_every_pasted_route_numbers_the_same_sung_rows(self):
+        from quality.recover import recover_file
+        rec = recover_file(self.path, input_format="pasted")
+        self.assertEqual(rec.sung_lines, self.sung)
+        set_aside = [r["row"] for r in rec.set_aside]
+        self.assertEqual(set_aside, [i + 1 for i, (_, want) in enumerate(self.rows)
+                                     if want is None])
+        starts = LH._printed_paragraph_starts(self.path, "pasted")
+        self.assertEqual(len(starts), len(self.sung))
+
+    def test_the_two_old_readings_are_unchanged(self):
+        # literal keeps every nonblank row as written; source is the
+        # collection's reader and drops every # and [ row (controls).
+        self.assertEqual(LH.load_draft_lines(self.path, input_format="literal"),
+                         [r for r, _ in self.rows])
+        source = LH.load_draft_lines(self.path, input_format="source")
+        self.assertFalse(any(r.startswith(("#", "[", "---")) for r in source))
+        self.assertLess(len(source), len(self.sung))
+
+
 if __name__ == "__main__":
     coordinate = os.environ.get("TEST_READER_SHARD", "").strip()
     if coordinate:

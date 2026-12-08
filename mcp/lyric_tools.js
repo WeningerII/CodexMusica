@@ -4822,12 +4822,17 @@ export function registerLyricTools(server, tool) {
         }
         const draftPath = path.join(dir, 'draft.txt');
         await writeFile(draftPath, a.lines.join('\n') + '\n', 'utf8');
-        // THE PASTE IS READ AS SOURCE: its [SECTION] rows are structure, not
-        // sung lines, and every line number the cover spells counts the sung
-        // lines only. The harness's default reading is literal (every nonblank
-        // row a line), under which the markers were counted as lines and the
-        // mandate handed to check/revise named the wrong lines.
-        const args = [...globalsFor(a), '--input-format=source', 'recover', draftPath];
+        // THE PASTE IS READ AS PASTED: its section-marker rows ([Chorus],
+        // [Verse 2]) are structure, not sung lines, and every line number the
+        // cover spells counts the sung lines only. The harness's default
+        // reading is literal (every nonblank row a line), under which the
+        // markers were counted as lines and the mandate handed to check/revise
+        // named the wrong lines. ~~Read as source~~ until 2026-12-07: the
+        // collection's reader also dropped every row opening on # or [ whole,
+        // so a sung "#1 ..." line or a "[Spoken] ..." line vanished. The owner
+        // ruled (#665, 4 Dec, point 3) that a paste keeps and reads them; only
+        // a known marker is set aside, and a label is not sung.
+        const args = [...globalsFor(a), '--input-format=pasted', 'recover', draftPath];
         const reading = catalogReadingFlag(selection?.plan);
         if (reading) args.push(reading);
         if (a.placements) args.push(`--placements=${a.placements}`);

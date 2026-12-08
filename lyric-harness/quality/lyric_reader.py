@@ -94,6 +94,138 @@ def normalized_rows(path):
                          f"{Path(path).name}:{sorted(set(prefixes) - stripped)}")
 
 
+#: PASTED LYRICS (the owner's decision of 4 Dec 2026, #665 point 3;
+#: fix-list item r12). A pasted lyric is not a collection file: a row that
+#: opens on `#` or `[` is a line the writer typed, not an editor's note, so
+#: it is KEPT and READ, with these exceptions:
+#:
+#:   * a row that is ONE WHOLE BRACKET is a section marker, structure and not
+#:     a sung line, as the connector's catalog reading and `lyric_check`
+#:     already treat it (`[Chorus]`, `[Verse 2]`, this project's own
+#:     `[VERSE1 — 1 line — 4 bars of 4/4]`, a catalog form's `[Strophe 1]`);
+#:     a `---` rule is set aside too;
+#:   * a bracketed LABEL is not sung, wherever it stands, and the rest of its
+#:     row is read. A label is a section name the planner declares
+#:     (`grid.resolve_function_name`, popular-song tradition: verse, chorus,
+#:     pre-chorus, ...), with a number, a repeat count or a colon tail
+#:     (`[Chorus x2]`, `[Verse 1: ...]`), or one of the performance
+#:     directions in PASTED_LABELS.
+#:
+#: Every other bracketed span INSIDE a row is read as sung. Whether a row
+#: that is one whole bracket and names no section (a sung echo) is sung is
+#: the owner's decision 5, fix-list item r16, and is not changed here. The
+#: collection's own reader (`normalized_rows`, `is_apparatus_line`) is not
+#: touched: there `#` and `[` rows are declared apparatus.
+#:
+#: PASTED_LABELS is the one list typed here, because no table in the repo
+#: declares performance directions. It is deliberately short; the owner
+#: amends it. A label may carry a repeat count (`[Repeat x3]`).
+PASTED_LABELS = frozenset((
+    "spoken", "spoken word", "whispered", "whisper", "ad-lib", "ad-libs",
+    "ad lib", "ad libs", "adlib", "adlibs", "repeat",
+))
+
+_BRACKET = None
+
+
+def _bracket_pattern():
+    global _BRACKET
+    if _BRACKET is None:
+        import re
+        _BRACKET = re.compile(r"\[([^\[\]]*)\]")
+    return _BRACKET
+
+
+#: The stamps this project's own verbs print under a rendered song
+#: (`check_render_form.CONTROL_NAMES`): a pasted copy of one is not sung.
+PRINTED_STAMPS = frozenset(("finished", "graded"))
+
+
+def _bare_name(content):
+    """`content` of a bracket, lowercased, with its colon tail (who sings),
+    its em-dash tail (the details this project's own headers print, as in
+    `[VERSE1 — 1 line — 4 bars of 4/4]`, `check_render_form.BRACKET`) and
+    its repeat count taken off, in that order."""
+    import re
+    name = content.split(":", 1)[0]
+    name = re.split(r"\s*\u2014", name, maxsplit=1)[0].strip().lower()
+    name = re.sub(r"\s*[(]?\s*[x\u00d7]\s*\d+\s*[)]?$", "", name)
+    return name
+
+
+def _is_section_name(content):
+    """True when the bracket names a section: a declared section function
+    (popular-song tradition), with or without an instance number (`Verse 2`,
+    this project's own `VERSE1`), its words joined by spaces or underscores
+    (`FALSE_ENDING`), or one of the PRINTED_STAMPS."""
+    from quality import grid as GR
+    import re
+    name = _bare_name(content)
+    if name in PRINTED_STAMPS:
+        return True
+    bare = re.sub(r"\s*\d+$", "", name)
+    for candidate in dict.fromkeys((name, bare, bare.replace("_", " "))):
+        if not candidate:
+            continue
+        try:
+            GR.resolve_function_name(candidate, "popular_song")
+            return True
+        except GR.UnknownFunction:
+            continue
+    return False
+
+
+def _is_label(content):
+    name = _bare_name(content)
+    return not name or name in PASTED_LABELS or _is_section_name(content)
+
+
+def pasted_kind(text):
+    """-> (kind, text) for one stripped pasted row: ("blank", ""),
+    ("apparatus", row) for a whole-row bracket or a `---` rule, or
+    ("lyric", the row with its labels taken out), which is "apparatus" when
+    nothing but labels was on it."""
+    if not text:
+        return "blank", ""
+    if text.startswith("---"):
+        return "apparatus", text
+    if _bracket_pattern().fullmatch(text):
+        return "apparatus", text
+    kept = _bracket_pattern().sub(
+        lambda m: " " if _is_label(m.group(1)) else m.group(0), text)
+    if kept != text:
+        # Only a row a label left: the gap it leaves closes up. A row with
+        # no label is returned exactly as pasted.
+        kept = " ".join(kept.split())
+    return ("lyric", kept) if kept else ("apparatus", text)
+
+
+def pasted_rows(path):
+    """The rows of a PASTED lyric, by the rule above, as `SourceRow`s with
+    their physical line numbers, like `normalized_rows`."""
+    import lyric_harness as lh
+    for i, original in enumerate(lh.read_lyric_text(path).splitlines()):
+        kind, text = pasted_kind(original.strip())
+        yield SourceRow(i + 1, lh.line_indent(original), kind, text)
+
+
+def pasted_sections(path):
+    """[(marker name, [sung row text, ...]), ...] of a pasted lyric, split
+    on its whole-row brackets as `parse_lyric_sections` splits a sheet, with
+    its rows read as `pasted_rows` reads them (labels out)."""
+    sections, name, buf = [], None, []
+    for row in pasted_rows(path):
+        if row.kind == "apparatus" and row.text.startswith("["):
+            if name is not None:
+                sections.append((name, buf))
+            name, buf = row.text[1:-1].strip(), []
+        elif row.kind == "lyric":
+            buf.append(row.text)
+    if name is not None:
+        sections.append((name, buf))
+    return sections
+
+
 def lyric_items(path):
     """(title, physical title line, [SourceRow]) preserving source item bounds."""
     title, title_line, body = None, 0, []

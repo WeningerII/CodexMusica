@@ -511,10 +511,10 @@ def recover_file(path, input_format="source", preserve_printing=False, **kw):
         if preserve_printing:
             rec.printed_lines = [line.rstrip() for line in raw if line.strip()]
         return rec
-    if input_format != "source":
-        raise ValueError("input format must be literal or source")
-    from quality.lyric_reader import normalized_rows
-    rows = list(normalized_rows(path))
+    if input_format not in ("source", "pasted"):
+        raise ValueError("input format must be literal, source or pasted")
+    from quality.lyric_reader import normalized_rows, pasted_rows
+    rows = list((pasted_rows if input_format == "pasted" else normalized_rows)(path))
     indices = {i for i, row in enumerate(rows) if row.kind == "lyric"}
     lines = [row.text for row in rows if row.kind == "lyric"]
     rec = recover(lines, raw_lines=[row.text for row in rows],
