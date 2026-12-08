@@ -7123,10 +7123,25 @@ def test_group_types_land_on_the_group_the_page_meant():
         # A duplicate BEFORE the typed group: group 3 is lines 3 and 4 as
         # sent. The words at 5 and 6 stand in assonance and not in perfect
         # rhyme, so a type that slid onto them would charge them.
-        song = ["we walked along the road all day",
-                "and sang the songs along the way",
-                "a sleeping cat", "beneath a hat",
-                "he wore a cap", "the news was bad"]
+        # DRAWN (2026-12-08, "seeds, not typed lines"): ~~"we walked along
+        # the road all day" / "and sang the songs along the way" / "a
+        # sleeping cat" / "beneath a hat" / "he wore a cap" / "the news was
+        # bad"~~ (typed) are now sung lines, as their words: two rhyme pairs
+        # opening on different words, and an assonance pair whose ends do
+        # not rhyme.
+        from quality import corpus_lines as CL
+        _plain = CL.filter_from(words="3-8", plain=True, is_readable=True)
+        _bare = lambda l: " ".join(CL.words_of(l))  # noqa: E731
+        (_r1, _r2), (_r3, _r4) = [
+            (_bare(a), _bare(b)) for a, b in CL.draw_pairs(
+                2, "test_verbs/§61 rhyme pairs", "rhyme", where=_plain)]
+        _s5, _s6 = next(
+            (_bare(a), _bare(b)) for a, b in CL.draw_pairs(
+                20, "test_verbs/§61 assonance", "assonance", where=_plain)
+            if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme"))
+        assert _r1.split()[0] != _r2.split()[0], \
+            f"PREMISE: the rhyme pair opens on one word: {_r1!r} / {_r2!r}"
+        song = [_r1, _r2, _r3, _r4, _s5, _s6]
         rc, out, res = grade(song, "1,2;1,2;3,4;5,6",
                              [{"group": 3, "type": perfect}])
         check("a type for the group after a duplicate is judged on that "
@@ -7136,12 +7151,13 @@ def test_group_types_land_on_the_group_the_page_meant():
               and "judged under 'schema:perfect rhyme'" in out,
               f"rc {rc} {res.get('refusal') or flags(res)}")
         # Two links with the same members, each with its own type.
-        twin = ["we walked along the road all day",
-                "we sang the songs along the way"]
+        # ~~"we sang the songs along the way"~~ (typed): L2 opening on L1's
+        # first word, as the typed twin did.
+        twin = [_r1, " ".join(_r1.split()[:1] + _r2.split()[1:])]
         rc2, out2, res2 = grade(twin, "1,2;1,2",
                                 [{"group": 1, "type": perfect},
                                  {"group": 2, "type": anaphora}])
-        rc3, _, res3 = grade([twin[0], "and sang the songs along the way"],
+        rc3, _, res3 = grade([twin[0], _r2],
                              "1,2;1,2", [{"group": 1, "type": perfect},
                                          {"group": 2, "type": anaphora}])
         check("...two links with the same members keep a type each: both "
@@ -7158,8 +7174,9 @@ def test_group_types_land_on_the_group_the_page_meant():
               out4[-300:])
         # 3PO's reproduction (#519 6470833052): the type meant for the
         # second `1,2` stays on it and does not move onto `3,4`.
-        heads = ["never say the word aloud", "never leave the room",
-                 "the cat", "the hat"]
+        # ~~"never say the word aloud" / "never leave the room" / "the cat" /
+        # "the hat"~~ (typed): the twin and the second rhyme pair.
+        heads = twin + [_r3, _r4]
         _, _, res5 = grade(heads, "1,2;1,2;3,4",
                            [{"group": 2, "type": anaphora}])
         m5 = (res5.get("schema_instance_evidence", {}).get("identity", {})
