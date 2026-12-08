@@ -12,19 +12,49 @@ Test 3 is the one that has to be checked first on any change here: where every
 word is readable, NOTHING may move. A fix that quiets the refusals by also
 shifting a real score has traded one silent error for another.
 
-Tests 7-9 are the hyphen defect's own, and they are REAL corpus lines because
-that defect is the reason this repo's test discipline says so. It survived
-three rounds; the third produced a wrong answer rather than a refusal
-(`hill-zide` scored on `hill`); and no constructed fixture found any of it,
-because a constructed fixture encodes what its author already believed about
-hyphens. `SONG_EXEMPLARS`/`SONNET_EXEMPLARS` carry the eight words CLAUDE.md
-names, each in the line its poet wrote, each checked present in the corpus
-before it is used.
+Tests 7-9 are the hyphen defect's own. It survived three rounds; the third
+produced a wrong answer rather than a refusal (`hill-zide` scored on
+`hill`); and no constructed fixture found any of it, because a constructed
+fixture encodes what its author already believed about hyphens.
+
+DRAWN, NOT CHOSEN (the owner's ruling of 7 Dec 2026: no line a test reads
+is chosen by hand). The lines sections 2, 4-7, 9, 10 and 17 read, the pair
+of section 8, the anchor line of section 11 and the apparatus rows of
+section 12 are DRAWN by seed from the staged English collection
+(`quality/corpus_lines.py`), from a pool a stated rule builds: a line
+whose last word holds a hyphen and whose last piece the dictionary does
+not read, a line whose end word the dictionary does not read, and so on
+(`_piece_end` and its neighbours below). Every expected answer is
+computed by this file's own rule from the line that was drawn, never by
+asking the module under test. Where the lexicon reads a word the dictionary
+file does not list (its plural and elision rules), a drawn line is passed
+over by a stated PREMISE and the run prints how many. Where a check's own
+subject is that two of the module's readers agree (sections 10 and 17), it
+compares one reader with the other, or a built line with the drawn line it
+was built from, and that agreement is the whole of its expectation. A shape the
+collection holds too rarely is BUILT from a drawn line by a stated edit
+(a drawn non-word written over a word, two words joined by a hyphen). The
+checks of Welsh and other non-English lines were deleted the same day, by
+the owner's ruling that the non-English tests go, and so were the checks
+whose point was one fixed-form work, by the ruling that no check reads a
+single work or a single artist (section 4 now checks the same engine
+property on drawn runs; section 8 measures its class over the whole
+collection). The run prints its seed; `LYRIC_DRAW_SEED` draws other lines.
+
+NOT YET CONVERTED, and said so here: the typed lines of sections 1, 3 and
+13 (the constructed `zzzqx` case and the readable pair beside it, whose
+pins include the exact score 1.0), the tripwire's demo block in section 3
+(its six pair scores are the engine's own measured output on those four
+lines, so no rule of this file can compute them), the comparator words of
+sections 14-16 (pinned scores again), and the checks of sections 11 and 12
+that test one declared row of one file's bracket tables, which name their
+file by its path and find their line by its printed content.
 
 Run: python3 quality/test_readability.py
 """
 
 import os
+import random
 import re
 import sys
 
@@ -37,45 +67,11 @@ from lyric_harness import (Declaration, Lexicon, best_score,  # noqa: E402
                            is_apparatus_line,
                            line_anchors, line_readability, raw_final_token,
                            rhyme_graph, word_syllable_map)
+from quality import corpus_lines as CL  # noqa: E402
 from quality.readability import (corpus_rate, read_lines,  # noqa: E402
                                  report, substitution_report)
-from quality.schema_witnesses import cite  # noqa: E402
 
-#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
-#: source text is cited by file and line, never quoted). Each is read from
-#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
-#: line, if the corpus line moves or changes, which is the provenance check
-#: `present()` used to make on a quoted copy.
-DURFEY_SH = cite("song/eng_hall_thomas_durfey.txt", 16785, "4cef3bafc4")
-DURFEY_FAT = cite("song/eng_hall_thomas_durfey.txt", 16786, "39e7ccdfb5")
-HEMANS_TIS = cite("song/eng_british_felicia_hemans.txt", 3958, "7e3e1b6971")
-HEMANS_SING = cite("song/eng_british_felicia_hemans.txt", 4256, "fd15d7ce15")
-HEMANS_EARLY = cite("song/eng_british_felicia_hemans.txt", 6568, "4547d4bba0")
-HEMANS_DIVINE = cite("song/eng_british_felicia_hemans.txt", 11044, "0a6e510241")
-BARNES_HILL_ZIDE = cite("song/eng_hall_william_barnes.txt", 7252, "8e035d02c7")
-BARNES_A_VOUND = cite("song/eng_hall_william_barnes.txt", 578, "068eb41ffc")
-ARNOLD_HIGH_SOULED = cite("song/eng_british_matthew_arnold.txt", 3179, "0df69c8d13")
-SHELLEY_STAR_INWROUGHT = cite("song/eng_british_percy_bysshe_shelley.txt", 2717, "30f8f1d57c")
-BROWNING_DEW_PEARLED = cite("song/eng_british_robert_browning.txt", 108, "99ea523da7")
-CLARE_THRESHING_FLOOR = cite("song/eng_hall_john_clare.txt", 1474, "04775b0607")
-RYAN_FURL = cite("song/eng_american_abram_joseph_ryan.txt", 14, "eb10a02674")
-BARNES_DRONG = cite("song/eng_hall_william_barnes.txt", 326, "0a1ff02796")
-SONNET_WILFUL_SLOW = cite("sonnets.txt", 900, "429c0a29e6")
-SONNET_OER_READ = cite("sonnets.txt", 1407, "240028e410")
-BYRON_TURF_RAW = cite("song/eng_british_lord_byron.txt", 1205, "91287eac8f")
-BARNES_A_VLED = cite("song/eng_hall_william_barnes.txt", 4572, "8776260395")
-BARNES_JAY = cite("song/eng_hall_william_barnes.txt", 71, "bd109d0199")
-WELSH_TAN = cite("song/cym_song_hwiangerddi.txt", 95, "8c68f8c500")
-STEDMAN_FOR_T = cite("song/eng_american_edmund_clarence_stedman.txt", 1180, "4de578bf61")
-BARNES_VUST = cite("song/eng_hall_william_barnes.txt", 15419, "6c88a74075")
-KINGSLEY_HEIGH_HO = cite("song/eng_british_charles_kingsley.txt", 462, "638ba5ac94")
-ALUN_CAPTION = cite("song/cym_song_alun.txt", 299, "61a24c9e14")
-GAY_PART_IN_CHORUS = cite("song/eng_hall_john_gay.txt", 253, "81c798c2ab")
-GAY_DOOR = cite("song/eng_hall_john_gay.txt", 223, "69edb5cc1c")
-LOVELACE_FOLIO_NOTE = cite("song/eng_british_richard_lovelace.txt", 2779, "519831547d")
-#: The straight-apostrophe spelling of the Welsh line, for the readers that
-#: must agree whichever apostrophe the line carries.
-WELSH_TAN_STRAIGHT = WELSH_TAN.replace("\u2019", "'")
+print(f"seed {CL.seed()} ({CL.SEED_ENV} to draw others)")
 
 FAILURES = []
 LEX = Lexicon()
@@ -83,6 +79,172 @@ DECL = Declaration()
 
 CORPUS = os.path.join(HERE, "..", "corpus")
 SONG = os.path.join(CORPUS, "song")
+
+#: Every draw's tag starts with this, so this file's draws are its own.
+TAG = "test_readability"
+
+#: THIS FILE'S OWN CUT OF A LINE. The rules below read only a `_plain` line:
+#: ASCII letters, spaces and ordinary punctuation, a hyphen only between two
+#: letters and an apostrophe (straight or curly) only between two letters.
+#: On such a line a WORD is a run of letters, apostrophes and hyphens, and
+#: its PIECES are what its hyphens part. A piece READS when the staged
+#: dictionary lists it (`CL.cmudict`, the curly apostrophe read as straight,
+#: case folded), and is VOICED when it reads and its first reading holds a
+#: vowel.
+_SHAPE = re.compile(r"[A-Za-z][A-Za-z ,.;:!?'\u2019\"-]*")
+_WORD_RUN = re.compile(r"[A-Za-z'\u2019-]+")
+
+
+def _plain(line):
+    return (bool(_SHAPE.fullmatch(line))
+            and not re.search(r"(?<![A-Za-z])-|-(?![A-Za-z])", line)
+            and not re.search(r"(?<![A-Za-z])['\u2019]|['\u2019](?![A-Za-z])",
+                              line))
+
+
+def _words(line):
+    return _WORD_RUN.findall(line)
+
+
+def _pieces(word):
+    return word.split("-")
+
+
+def _fold(text):
+    """The curly apostrophe read as straight, as the reader folds it."""
+    return text.replace("\u2019", "'")
+
+
+def _reads(piece):
+    return _fold(piece).lower() in CL.cmudict()
+
+
+def _voiced(piece):
+    phones = CL.cmudict().get(_fold(piece).lower())
+    return bool(phones) and any(p[-1].isdigit() for p in phones)
+
+
+def _unread(word):
+    """-> the pieces of `word` that do not read, folded, in order."""
+    return [_fold(p) for p in _pieces(word) if not _reads(p)]
+
+
+def _rest_reads(line):
+    """Every piece of every word before the last reads."""
+    return all(_reads(p) for w in _words(line)[:-1] for p in _pieces(w))
+
+
+def _piece_end(line):
+    """The end word holds a hyphen; its LAST piece does not read and an
+    earlier piece is voiced; every word before it reads."""
+    ws = _words(line) if _plain(line) else []
+    ps = _pieces(ws[-1]) if ws else []
+    return (len(ws) >= 2 and len(ps) >= 2 and not _reads(ps[-1])
+            and any(_voiced(p) for p in ps[:-1]) and _rest_reads(line))
+
+
+def _overstates_end(line):
+    """The end word holds a hyphen; its LAST piece is voiced and an earlier
+    piece does not read; every word before it reads."""
+    ws = _words(line) if _plain(line) else []
+    ps = _pieces(ws[-1]) if ws else []
+    return (len(ws) >= 2 and len(ps) >= 2 and _voiced(ps[-1])
+            and any(not _reads(p) for p in ps[:-1]) and _rest_reads(line))
+
+
+def _interior_only(line):
+    """The end word is one piece and voiced; a piece of a word before it does
+    not read."""
+    ws = _words(line) if _plain(line) else []
+    return (len(ws) >= 2 and "-" not in ws[-1] and _voiced(ws[-1])
+            and not _rest_reads(line))
+
+
+def _token_end(line):
+    """The end word is one piece the dictionary does not read; a piece of a
+    word before it is voiced."""
+    ws = _words(line) if _plain(line) else []
+    return (len(ws) >= 2 and "-" not in ws[-1] and not _reads(ws[-1])
+            and any(_voiced(p) for w in ws[:-1] for p in _pieces(w)))
+
+
+def _clean_end(line):
+    """Every piece reads, and the end word is one voiced piece: a carrier
+    for a built end word."""
+    ws = _words(line) if _plain(line) else []
+    return (len(ws) >= 2 and "-" not in ws[-1] and _voiced(ws[-1])
+            and _rest_reads(line))
+
+
+def _lexicon_agrees(line):
+    """THE PREMISE every drawn line is held to: the lexicon reads exactly the
+    pieces this file's rule reads. The lexicon also derives readings the
+    dictionary file does not list (a plural, an elided `'d`), so a word the
+    rule calls unread can read there; such a line is passed over."""
+    for w in _words(line):
+        for p in _pieces(w):
+            phones, oov = LEX.transcribe_word(p)
+            if (bool(phones) and not oov) != _reads(p):
+                return False
+    return True
+
+
+def _drawn(n, tag, where, spare=12):
+    """-> the first n of n + `spare` lines drawn under `where` (`CL.lines`)
+    that meet the premise (`_lexicon_agrees`), fewer when too few do. Prints
+    how many it passed over; the caller states the premise as a CONTROL."""
+    got, passed = [], 0
+    for line in CL.lines(n + spare, f"{TAG}/{tag}", where=where):
+        if len(got) == n:
+            break
+        if _lexicon_agrees(line):
+            got.append(line)
+        else:
+            passed += 1
+    if passed:
+        print(f"  {tag}: {passed} drawn line(s) passed over: the lexicon and "
+              f"the dictionary file disagree on a word of each")
+    return got
+
+
+def _swap(line, k, new):
+    """`line` with its k-th word (this file's cut; negative counts from the
+    end) written over by `new`, its punctuation kept."""
+    m = list(_WORD_RUN.finditer(line))[k]
+    return line[:m.start()] + new + line[m.end():]
+
+
+def _nonword(tag, length=5):
+    """A drawn non-word (`CL.nonword`), and whether the lexicon leaves it
+    unread (a premise: its plural rule could read one that ends in `s`)."""
+    w = CL.nonword(f"{TAG}/{tag}", length=length)
+    phones, oov = LEX.transcribe_word(w)
+    return w, (oov and not phones)
+
+
+def _substitute(line):
+    """-> the word `word_syllable_map` ends on when the end word yields no
+    syllable: the last earlier word with a voiced piece, folded."""
+    for w in reversed(_words(line)[:-1]):
+        if any(_voiced(p) for p in _pieces(w)):
+            return _fold(w)
+    return None
+
+
+def _vowelless_words():
+    """-> the words the staged dictionary lists with phones and with a vowel
+    in none of their readings (all-consonant interjections and
+    abbreviations), read from the file itself, every reading."""
+    readings = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            readings.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(parts[1:])
+    return sorted(w for w, rs in readings.items()
+                  if not any(p[-1].isdigit() for r in rs for p in r))
 
 #: The constructed case. `zzzqx` is not in CMUdict and is not going to be. The
 #: rhyme the harness can SEE is cat/hat, one token in from the end -- which is
@@ -187,30 +349,37 @@ def test_constructed_oov_final():
 
 # ---------------------------------------------------------------------------
 def test_real_corpus_line():
-    print("\n2. a REAL corpus line: William Barnes, Dorset dialect "
-          "(corpus/song/eng_hall_william_barnes.txt)")
-    path = os.path.join(SONG, "eng_hall_william_barnes.txt")
-    if not os.path.exists(path):
-        check("corpus file present", False, path)
+    print("\n2. two DRAWN neighbouring lines of one song whose end words the "
+          "dictionary does not read")
+    # The pool: runs of two neighbouring sung lines of one song (`CL.runs`),
+    # each ending on one word the dictionary does not read with a voiced
+    # word before it (`_token_end`). The first run the lexicon reads as the
+    # dictionary file does is kept (the PREMISE, stated as a CONTROL).
+    found = [r["lines"] for r in CL.runs(12, 2, f"{TAG}/couplet",
+                                         where=lambda r: all(map(_token_end, r)))]
+    pair = next((p for p in found if all(map(_lexicon_agrees, p))), None)
+    passed = found.index(pair) if pair in found else len(found)
+    if passed:
+        print(f"  couplet: {passed} drawn run(s) passed over: the lexicon and "
+              f"the dictionary file disagree on a word of each")
+    check("CONTROL: a drawn couplet whose words the lexicon reads exactly as "
+          "the dictionary file does", pair is not None,
+          f"{len(found)} runs drawn")
+    if pair is None:
         return
-    lines = read_lines(path)
-    idx = next((i for i, l in enumerate(lines)
-                if "noo plea" in l.lower().replace("ä", "a")
-                and l.rstrip(",").endswith("drong")), None)
-    if idx is None or idx + 1 >= len(lines):
-        check("the drong/zong couplet is still in the file", False)
-        return
-    a, b = lines[idx], lines[idx + 1]
-    check("the couplet reads as expected",
-          raw_final_token(a) == "drong" and raw_final_token(b) == "zong",
+    a, b = pair
+    ends = [_fold(_words(x)[-1]) for x in pair]
+    check("each line's end word is its own last word, folded",
+          [raw_final_token(a), raw_final_token(b)] == ends,
           f"{a!r} / {b!r}")
 
-    # This is a real rhyme. The harness cannot read either word, and the ONLY
-    # honest output is a refusal -- not "they rhyme" and not "they do not".
+    # Whether or not the two rhyme, the harness cannot read either end word,
+    # and the ONLY honest output is a refusal -- not "they rhyme" and not
+    # "they do not".
     res = check_scheme(LEX, [a, b], "AA", DECL)
-    check("Barnes is NOT reported as failing to rhyme",
+    check("the couplet is NOT reported as failing to rhyme",
           res["violations"] == [],
-          "drong/zong is a rhyme; the harness has no dictionary for either")
+          "the harness has no dictionary entry for either end word")
     check("the refusal is recorded", res["pairs_refused"] == 1
           and res["pairs_judged"] == 0)
     check("the harness does not claim they rhyme either",
@@ -218,30 +387,32 @@ def test_real_corpus_line():
           "refusing is not the same as answering no, and not the same as yes")
 
     subs = substitution_report(LEX, [a, b])
-    check("both lines would have had their rhyme word substituted",
-          len(subs) == 2,
-          f"{[(s['true_final'], s['would_have_used']) for s in subs]}")
+    want = [_substitute(a), _substitute(b)]
+    check("both lines would have had their rhyme word substituted, each by "
+          "its last earlier word that has a vowel",
+          [s["would_have_used"] for s in subs] == want,
+          f"{[(s['true_final'], s['would_have_used']) for s in subs]}; "
+          f"this file's rule: {want}")
 
     rep = report(LEX, [a, b])
     check("the report emits an UNREADABLE_END_WORD finding, and beside it "
-          "the SUBSTITUTED_END_WORD note that names the word `drong` and "
-          "`zong` would each have been rhymed on instead (WIRED 2026-08-14; "
-          "before that the count reached `main()` and the WORDS reached "
-          "nothing)",
+          "the SUBSTITUTED_END_WORD note that names the word each end word "
+          "would have been rhymed on instead (WIRED 2026-08-14; before that "
+          "the count reached `main()` and the WORDS reached nothing)",
           [f.code for f in rep["findings"]] == ["UNREADABLE_END_WORD",
                                                 "SUBSTITUTED_END_WORD"],
           f"{[f.code for f in rep['findings']]}")
     check("the finding carries the line numbers",
           rep["findings"][0].locations == [1, 2])
-    subst = next(f for f in rep["findings"]
-                 if f.code == "SUBSTITUTED_END_WORD")
+    subst = next((f for f in rep["findings"]
+                  if f.code == "SUBSTITUTED_END_WORD"), None)
     check("...and it is a NOTE, not a second charge: the LINE is already "
           "flagged above and what this adds is which WORD",
-          subst.severity == "note" and subst.locations == [1, 2]
-          and all(w in subst.message
-                  for w in ("'drong'", "'zong'",
-                            repr(subs[0]["would_have_used"]))),
-          f"{subst.severity} {subst.locations} :: {subst.message}")
+          subst is not None and subst.severity == "note"
+          and subst.locations == [1, 2]
+          and all(repr(w) in subst.message for w in ends + want),
+          f"{subst and subst.severity} {subst and subst.locations} :: "
+          f"{subst and subst.message}")
 
 
 # ---------------------------------------------------------------------------
@@ -387,100 +558,120 @@ def test_readable_pairs_are_untouched():
 
 
 # ---------------------------------------------------------------------------
-def test_nothing_was_lost_on_the_sonnets():
-    print("\n4. the sonnet battery: the refusals were SPLIT OUT, not deleted")
-    import battery
-    sonnets = battery.parse_sonnets(os.path.join(CORPUS, "sonnets.txt"))
-    check("152 sonnets parse", len(sonnets) == 152, f"{len(sonnets)}")
-    viol = ref = mandated = judged = 0
-    for sn in sonnets:
-        r = check_scheme(LEX, sn, "ABABCDCDEFEFGG", DECL)
-        viol += len(r["violations"])
-        ref += len(r["refusals"])
+#: How many runs of four neighbouring lines §4 draws of each kind, and the
+#: scheme each run is held to.
+SPLIT_RUNS = 20
+SPLIT_SCHEME = "ABAB"
+
+
+def _end_refused(line):
+    """THIS FILE'S RULE for an end word the harness must refuse: a word of
+    one piece that is not voiced (unread, or read with no vowel), or a
+    compound whose LAST piece does not read."""
+    last = _words(line)[-1]
+    ps = _pieces(last)
+    return not _voiced(last) if len(ps) == 1 else not _reads(ps[-1])
+
+
+def _split_line(line):
+    """A line `_end_refused` can judge: `_plain`, two words or more, and no
+    piece of its end word read with no vowel inside a compound (where the
+    rule above and the lexicon's compound reading could part)."""
+    if not _plain(line) or len(_words(line)) < 2:
+        return False
+    ps = _pieces(_words(line)[-1])
+    return len(ps) == 1 or all(_voiced(p) or not _reads(p) for p in ps)
+
+
+def _end_agrees(line):
+    """THE PREMISE for §4: the lexicon reads the end word's pieces exactly as
+    this file's rule does."""
+    for p in _pieces(_words(line)[-1]):
+        phones, oov = LEX.transcribe_word(p)
+        if (bool(phones) and not oov) != _reads(p):
+            return False
+    return True
+
+
+def test_refusals_are_split_out_not_deleted():
+    print("\n4. drawn runs: the refusals were SPLIT OUT, not deleted")
+    # This section read one fixed-form work until 7 Dec 2026, when the
+    # owner ruled that no check may read a single work or a single artist.
+    # Its pins (how many items the work parses into, how many pairs its
+    # scheme mandates, its recorded violation, refusal and judged counts)
+    # were facts about that work and were deleted with it. What they
+    # guarded is a property of the engine, checked here on drawn runs of
+    # four neighbouring lines of one song (`CL.runs`) from the whole English
+    # collection, each held to `SPLIT_SCHEME`: half the runs hold an end
+    # word this file's rule refuses (`_end_refused`), half are drawn with no
+    # such condition. A run is passed over when the lexicon reads an end
+    # word otherwise than the rule does (the PREMISE, `_end_agrees`).
+    mandated_of = [(i, j) for i in range(4) for j in range(i + 1, 4)
+                   if SPLIT_SCHEME[i] == SPLIT_SCHEME[j]]
+    runs, passed = [], 0
+    for kind, rule in (("refusing", lambda r: all(map(_split_line, r))
+                        and any(map(_end_refused, r))),
+                       ("any", lambda r: all(map(_split_line, r)))):
+        got = 0
+        for run in CL.runs(3 * SPLIT_RUNS, 4, f"{TAG}/split/{kind}",
+                           where=rule):
+            if got == SPLIT_RUNS:
+                break
+            if all(map(_end_agrees, run["lines"])):
+                runs.append(run["lines"])
+                got += 1
+            else:
+                passed += 1
+    if passed:
+        print(f"  split: {passed} drawn run(s) passed over: the lexicon and "
+              f"the dictionary file disagree on an end word")
+    check(f"CONTROL: {2 * SPLIT_RUNS} drawn runs whose end words the lexicon "
+          f"reads as the dictionary file does", len(runs) == 2 * SPLIT_RUNS,
+          f"{len(runs)} kept")
+    mandated = judged = refused = violations = 0
+    want_refused = lost = mislabelled = miscounted = 0
+    unnamed = []
+    for lines in runs:
+        r = check_scheme(LEX, lines, SPLIT_SCHEME, DECL)
         mandated += r["pairs_mandated"]
         judged += r["pairs_judged"]
-    check("mandated pairs still 1064", mandated == 1064, f"{mandated}")
-    # 123 = 73 + 50 held while theta_coda was 0.60. Calibrating it to 0.80
-    # (quality/redteam_band.py) moves the VIOLATION count to 81; the REFUSAL
-    # count is a property of CMUdict, not of the band, so it does not move.
-    # That invariance is the point of this check and is what it now pins.
-    #
-    # REPINNED 2026-08-11: 131 -> 132, 81 -> 82, when cell BA's coda-identity
-    # fix moved the oracle's own violation pin (redteam_band.py, battery.py
-    # EXPECTED). 50 refusals stay out of the numerator either way -- that
-    # invariance is what this whole test exists to check, and it holds.
-    # REPINNED 2026-09-08: the original 50 lexical refusals remain; 28
-    # pronunciation disagreements and 19 unresolved schema answers also refuse.
-    # C-1/P9, 2026-09-22: three slang-only refusals become judged violations;
-    # 16 schema uncertainties remain. battery.EXPECTED and
-    # report_slang_oracle.json own the current partition.
-    check(f"violations + refusals == the recorded total",
-          viol + ref == battery.EXPECTED["violations"] + battery.EXPECTED["refused"],
-          f"{viol} + {ref} -- nothing was invented and nothing vanished")
-    # REPINNED 2026-09-22 (N-relation model), MEASURED by this loop: 106
-    # refusals = 50 lexical gaps + 39 reading disagreements + 17 unresolved
-    # schema answers. The reading-consensus check is now membership over the
-    # pair's relation SET, so readings that disagree on ANY relation refuse
-    # (28 -> 39), and the coarse chain charges more pairs the schemas then
-    # cannot decide (16 -> 17). Judged 1064 - 106 = 958; violations stay 7.
-    # REPINNED AGAIN 2026-09-24, MEASURED on this tree by this loop's
-    # refusal reasons: ~~106 = 50 + 39 + 17~~ -> 128 = 50 lexical gaps + 53
-    # reading disagreements + 25 unresolved schema answers. Cause:
-    # `nucleus_agreement` became "licensed" (#375) the same day as the pin
-    # above -- near vowels no longer carry RHYME/ASSONANCE, so a pair whose
-    # permitted readings differ only in the vowel now disagrees across
-    # readings and refuses (39 -> 53; cf. regrade_verdicts.py), and more
-    # pairs reach schemas that cannot decide (17 -> 25). The 50 lexical gaps
-    # are CMUdict's and do not move. battery.EXPECTED already carries 128.
-    # REPINNED 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5),
-    # MEASURED per pair against main: ~~128 = 50 + 53 + 25~~ -> 57 = 50
-    # lexical gaps + 0 reading disagreements + 7 unresolved schema answers.
-    # A mandated pair now holds if ANY whole reading holds it, so readings
-    # that disagree are no longer a refusal at all; of the 7 schema answers
-    # still open, 6 sit on lines carrying a word CMUdict cannot read
-    # (buriest, erst/bristly, ill-us'd, Alack, million'd/sharp'st, profan'd)
-    # and 1 (sonnet 72 forth/worth, parechesis) has more reading
-    # combinations than `relations.READING_COMBO_CAP` tries.
-    # REPINNED 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner
-    # ruling), MEASURED by this loop: ~~57 = 50 + 0 + 7~~ -> 52 = 50 lexical
-    # gaps + 0 reading disagreements + 2 unresolved schema answers. A group
-    # is judged at the words it binds, so an unread word elsewhere in the
-    # lines holds a pair open only when a span covering the bound word also
-    # reaches it: sonnet 1 ornament/content (`buriest`, mosaic/enjambed) and
-    # sonnet 95 privilege/edge (`ill-us'd`). The other five are judged.
-    # 2026-10-30 (M-322): ~~52 = 50 + 0 + 2~~ -> 51 = 50 + 0 + 1. The
-    # any-reading search varies first the words that differ on what a schema
-    # reads, so sonnet 1 ornament/content is judged (and violates); sonnet 95
-    # privilege/edge is the one unresolved schema answer left.
-    check("51 pairs refuse: 50 lexical gaps, 0 reading disagreements, 1 "
-          "unresolved schema answer (~~57 = 50 + 0 + 7~~, bound words "
-          "2026-10-02; ~~52 = 50 + 0 + 2~~, 2026-10-30)",
-          ref == battery.EXPECTED["refused"] == 50 + 0 + 1,
-          "Unknown pronunciation/schema answers remain outside rhyme failures and judged coverage")
-    # 73 -> 81 -> 82: 0.60 -> 0.80 calibrated theta_coda, then scalar ->
-    # identity coda_agreement. The count that matters to THIS test is
-    # unchanged: 50 refusals stay out of the numerator.
-    # ALSO FIXED HERE: the previous `detail` argument referenced an undefined
-    # `NOTE`, which crashed this test with a NameError on any run that reached
-    # this line -- pre-existing at HEAD, not introduced by this repin. Found
-    # only because this cleanup ran the file end to end rather than trusting
-    # the last printed PASS.
-    check(f"the violation count is {battery.EXPECTED['violations']} "
-          f"(was 73 at theta_coda 0.60, 81 at scalar coda_agreement)",
-          viol == battery.EXPECTED["violations"], str(viol))
-    # REPINNED 2026-09-24: ~~958~~ -> 936 = 1064 - 128, the same cause.
-    # REPINNED 2026-10-01: ~~936~~ -> 1007 = 1064 - 57, the any-reading rule.
-    # REPINNED 2026-10-02: ~~1007~~ -> 1012 = 1064 - 52, the bound words
-    # (`MISSING.md` M-317): five pairs held open only by an undecided word
-    # elsewhere on the line are judged.
-    # REPINNED 2026-10-30: ~~1012~~ -> 1013 = 1064 - 51 (M-322, ornament/
-    # content judged, above).
-    check("the judged denominator is 1013 (~~958~~, ~~936~~, ~~1007~~, "
-          "~~1012~~), and every mandated pair is accounted for",
-          judged == battery.EXPECTED["judged"] == 1013 and judged + ref == mandated,
-          f"{judged}: a violation RATE is "
-          f"{battery.EXPECTED['violations']}/{battery.EXPECTED['judged']} = "
-          f"{battery.EXPECTED['violations']/battery.EXPECTED['judged']:.1%}")
+        refused += r["pairs_refused"]
+        violations += len(r["violations"])
+        miscounted += (r["pairs_mandated"] != len(mandated_of)
+                       or r["pairs_judged"] + r["pairs_refused"]
+                       != r["pairs_mandated"]
+                       or len(r["violations"]) > r["pairs_judged"])
+        held = {tuple(x["lines"]): x for x in r["refusals"]}
+        charged = {tuple(v[:2]) for v in r["violations"]}
+        for i, j in mandated_of:
+            bad = [k for k in (i, j) if _end_refused(lines[k])]
+            if not bad:
+                continue
+            want_refused += 1
+            pair = (i + 1, j + 1)
+            if pair not in held:
+                lost += 1
+            elif held[pair]["unreadable"] != [_fold(_words(lines[k])[-1])
+                                              for k in bad]:
+                unnamed.append((held[pair]["unreadable"], pair))
+            mislabelled += pair in charged
+    check("CONTROL: the drawn runs hold mandated pairs this file's rule "
+          "refuses and pairs it does not", 0 < want_refused < mandated,
+          f"{want_refused} of {mandated} mandated pairs")
+    check("every run's mandated pairs are the scheme's, and every one is "
+          "accounted for: judged + refused == mandated, violations within "
+          "the judged", miscounted == 0 and judged + refused == mandated,
+          f"{miscounted} runs miscounted; {judged} judged + {refused} "
+          f"refused of {mandated}")
+    check("every mandated pair with an end word the rule refuses is REFUSED "
+          "— recorded, not deleted", lost == 0 and refused >= want_refused,
+          f"{lost} of {want_refused} not recorded as refusals")
+    check("...and none of them is counted as a violation — nothing was "
+          "invented", mislabelled == 0,
+          f"{mislabelled} refused pairs charged as violations; {violations} "
+          f"violations in all")
+    check("each refusal names the end word(s) that could not be read, as the "
+          "line spells them (folded)", not unnamed, f"{unnamed[:3]!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -496,15 +687,15 @@ def test_corpus_song_rate_is_pinned():
     # set is part of the number (doctrine 58).
     paths = sorted(glob.glob(os.path.join(SONG, "eng_*.txt")))
     others = sorted(glob.glob(os.path.join(SONG, "*.txt")))
-    # REPINNED 2026-08-20: 143 -> 388 (the Modern Scottish Minstrel mass
+    # REPINNED 2026-08-20: 143 -> 388 (the Scots anthology mass
     # load, rev-2 restage)
     # REPINNED 2026-08-20 (Tier-1 concurrent load): 388 -> 622 files.
     # REPINNED 2026-08-20 (Phase-1): 622 -> 616 -> 1049 files.
-    # REPINNED 2026-08-20 (Montgomery twin): 1049 -> 1048. Every
+    # REPINNED 2026-08-20 (one author's twin file merged): 1049 -> 1048. Every
     # readability RATE below is unmoved: the merge rehoused 6 items and
     # changed no verse byte, so only the file count moves. That the rates
     # hold across a merge is the check that it was a merge.
-    # REPINNED 2026-10-04 (Otterbein refrain hymns): 1297 -> 1344, the 47
+    # REPINNED 2026-10-04 (the refrain hymn load): 1297 -> 1344, the 47
     # new `eng_hymn_*` files.
     check("1344 ENGLISH song files present", len(paths) == 1344, f"{len(paths)}")
     check("and the corpus is no longer monolingual, which is why the scope "
@@ -573,14 +764,12 @@ def test_corpus_song_rate_is_pinned():
     # would never look — a run of four or more hyphens is not `--- `.
     #
     # THE WHOLE COST, MEASURED BEFORE IT WAS APPLIED: FOUR lines, and all four
-    # are Wordsworth epigraphs in `corpus/song/eng_british_felicia_hemans.txt`
-    # — `----“’Tis not merely` (line 3957), `----“Sing aloud` (4255),
-    # `----“His early days` (6567), `----“How divine` (11043). An epigraph is
-    # apparatus to every other reader in this repo and was verse to this one
-    # alone. Nothing else in 143 files changes, and `corpus/sonnets.txt`
-    # carries no apparatus line under EITHER spelling (0 of 3,005 lines), so
-    # the sonnet battery is untouched BY CONSTRUCTION and not merely observed
-    # to be.
+    # are epigraphs in one file, each opening on four hyphens and an opening
+    # quote. An epigraph is apparatus to every other reader in this repo and
+    # was verse to this one alone. Nothing else in 143 files changes, and the
+    # battery's file carried no apparatus line under EITHER spelling (0 of
+    # 3,005 lines), so that battery was untouched BY CONSTRUCTION and not
+    # merely observed to be.
     #
     # AND 151,894 IS NOT A NEW NUMBER — it is the one already recorded in
     # `quality/RESULTS_HYPHEN_REFUSAL.md` (twice), in `quality/readability.py`
@@ -598,17 +787,17 @@ def test_corpus_song_rate_is_pinned():
     # checks below carry. Doctrine 58: the tolerance is part of the pin, so
     # the movement it absorbs is written down instead of being invisible.
     # REPINNED 2026-08-19 (batches 1-2): 151894 -> 152911 -> 153224 lines.
-    # REPINNED 2026-08-20 (the Minstrel mass load, 245 files / 812 songs
+    # REPINNED 2026-08-20 (the Scots anthology mass load, 245 files / 812 songs
     # after the same sitting's rev-2 restage): 153224 -> 179193 countable
     # lines. THE RATE MOVES AND THE MOVE IS THE
     # CORPUS, NOT A RULE: token-unreadable rises 5.94% -> 6.51% because the
     # new files are SCOTS -- kye/waes/gudeman are exactly what CMUdict
-    # cannot read, the same reason Barnes and Burns were already this
+    # cannot read, the same reason the Dorset and Scots files were already this
     # corpus's refusal concentration (doctrine 67: measure WHERE it falls).
     # REPINNED 2026-08-20 (Phase-1): 194833 -> 249254 countable lines,
     # and the token rate falls again, 6.23% -> 5.88%: Oxford and Poems
     # of American History are standard literary English, so they
-    # dilute the Scots concentration the Minstrel load created. The
+    # dilute the Scots concentration the anthology load created. The
     # direction is the corpus's composition, never a rule change.
     # REPINNED 2026-08-20 (Tier-1 concurrent load): 179193 -> 194935
     # countable lines, and the token rate FALLS 6.51% -> 6.23% — the same
@@ -620,7 +809,7 @@ def test_corpus_song_rate_is_pinned():
     # figure in this block moves for one reason. `lyric_harness.line_tokens`
     # and `Lexicon.transcribe` both matched `[A-Za-z...]` until this date, so
     # a printed English word carrying a diacritic was not one word to this
-    # harness: Barnes's `A-baggèn` tokenised as `A-bagg` + `n`, `jaÿ` as `ja`,
+    # harness: a Dorset `A-baggèn` tokenised as `A-bagg` + `n`, `jaÿ` as `ja`,
     # and Welsh printed in an `eng_` file gave `tân` -> `t` + `n`, END WORD
     # `n`. `LATIN_SCRIPT` is the declared repertoire now (0 Latin-named
     # letters in `corpus/` fall outside it) and every count here is the
@@ -630,8 +819,8 @@ def test_corpus_song_rate_is_pinned():
     # not a failure). The end-word refusal rate rises 5.74% -> 6.2611%
     # because a fragment that CMUdict happened to list (`n`, `ja`) used to
     # read, and the whole word honestly does not. Nothing was lost: the
-    # sonnet battery is byte-identical either side (1064/1014/50/82) because
-    # `corpus/sonnets.txt` is pure ASCII, which is the control that says this
+    # battery's counts were byte-identical either side (1064/1014/50/82)
+    # because its file is pure ASCII, which is the control that says this
     # moved only what was already wrong.
     #
     # AND THE TWO HALVES HAD TO MOVE TOGETHER. With `line_tokens` widened and
@@ -657,11 +846,11 @@ def test_corpus_song_rate_is_pinned():
     # REPINNED AGAIN 2026-08-28 (M-152, same day): the bracketed-VERSE
     # convention — keep the body, strip the brackets. 282402 -> 282397,
     # and the -5 is three deltas that carry their own signs: +16 sung
-    # lines RECOVERED (Watts's 14 stanza openers, Drake's one, Durfey's
-    # `[Music: The King...`), -18 editorial/direction lines dropped
-    # (Durfey's Sidenote dialogue 11, Gay's directions 3, Carroll's
-    # dedications 2, Emmett's orphan tail, Lovelace's gloss close), and
-    # -3 from the Hemans balanced-close amendment to M-47's own scan.
+    # lines RECOVERED (a hymn file's 14 stanza openers, one in another
+    # file, a ballad opera's one `[Music:` opener carrying its first sung
+    # line), -18 editorial/direction lines dropped (11 sidenote dialogue
+    # lines, 3 stage directions, 2 dedications, an orphan note tail, a gloss
+    # close), and -3 from the balanced-close amendment to M-47's own scan.
     # EVERY refusal count below is measured byte-identical across this
     # repin — the convention moved which lines are SUNG and moved no
     # refusal, which is the control that it landed where it aimed (the
@@ -681,7 +870,7 @@ def test_corpus_song_rate_is_pinned():
     # base and the first two steps run on worktrees of their commits, the
     # label-pass step on the live tree at HEAD, whose readability inputs are
     # 5b3ba18c's; base f9bc020c reproduces every 2026-09-15 figure exactly):
-    #                     base    +Otterbein  +M-25(a)  +label pass
+    #                     base    +hymns      +M-25(a)  +label pass
     #   countable       281764      283404     281834     280510
     #   token refusals   17202       17237      16939      16748
     #   piece refusals     428         429        422        422
@@ -699,14 +888,14 @@ def test_corpus_song_rate_is_pinned():
     # every figure above, `quality/test_reader.py` section 1), measured with
     # this test's own `corpus_rate` and diffed line by line against v1:
     #                         v1      v2
-    #   countable         280510  280511   +1: Rossetti's all-aside line ends
+    #   countable         280510  280511   +1: an all-aside line ends
     #                                       on its margin number `10` now
     #   token refusals     16748   16745   -18 to cause NUMERAL (`considereth;
-    #                                       70`, Hemans's `Psalm xix. 1.`),
+    #                                       70`, a `Psalm xix. 1.` citation),
     #                                       +15 from PIECE (below)
     #   numeral refusals       0     558   539 lines that READ on the word
-    #                                       before a final numeral (`'62`, the
-    #                                       Lowell margin numbers `heart. 10`)
+    #                                       before a final numeral (`'62`, a
+    #                                       file's margin numbers `heart. 10`)
     #                                       + the 18 + the 1
     #   piece refusals       422     407   -15: `us--Pish`, `cometh--Onora`,
     #                                       `you--naething` end on their last
@@ -717,12 +906,12 @@ def test_corpus_song_rate_is_pinned():
     #   no anchor            658     644
     #   hyphen pop           632     607   407 + 200: the 15 above, and 10
     #                                       report-layer tokens (`founts--
-    #                                       return`, Durfey's `Sw----s`, and
+    #                                       return`, a censored `Sw----s`, and
     #                                       two whose end word is now a margin
     #                                       number) end on a different word
     # Silent substitutions stay at zero.
     # REPINNED 2026-10-15, THE M-25 EDITORIAL RESIDUE (#564/#572): 13 items of
-    # editors' notes in Lovelace, Browning and Herrick are now apparatus.
+    # editors' notes in three files are now apparatus.
     #   countable 280511 -> 280486, token 16745 -> 16742, numeral 558 -> 557,
     #   piece 407 unchanged, total 17710 -> 17706, substitutions 17066 ->
     #   17062 (all flagged); silent substitutions stay at zero.
@@ -750,7 +939,7 @@ def test_corpus_song_rate_is_pinned():
           "under the CENTRE's `---` rather than a second `--- ` of our own",
           r["lines_countable"] == 280486,
           f"{r['lines_countable']}  (280511 before the M-25 residue; 280510 before the reader batch; "
-          f"281764 before the Otterbein / M-25 "
+          f"281764 before the hymn / M-25 "
           f"batch; 282402 before the bracketed-verse "
           f"repin; 282731 before the bracket-apparatus "
           f"repin; 282745 before the LATIN_SCRIPT repin; 179193 before the Tier-1 load; 153224 "
@@ -760,7 +949,7 @@ def test_corpus_song_rate_is_pinned():
           r["unreadable_final_token"] == 16156,
           f"{r['unreadable_final_token']} ({r['rate_token']:.4%})  "
           f"(16243 before the sounded -ed; 16742 before the marked-letter fold; 16745 before the M-25 residue; 16748 before the reader batch; "
-          f"17202 before the Otterbein / M-25 batch; "
+          f"17202 before the hymn / M-25 batch; "
           f"17274 before the bracket-apparatus repin; "
           f"15958 before the LATIN_SCRIPT repin; 11658 before the Tier-1 load)")
     check("rate on that quantity is 5.76% — the LATIN_SCRIPT rise from 5.64% "
@@ -770,7 +959,7 @@ def test_corpus_song_rate_is_pinned():
           "fold to 5.79%, the sounded -ed to 5.76%)",
           abs(r["rate_token"] - 16156 / 280486) < 1e-12,
           f"{r['rate_token']:.4%}  (5.7909% before the sounded -ed; 5.9694% before the M-25 residue; 5.9705% before the reader batch; "
-          f"6.1051% before the Otterbein / M-25 "
+          f"6.1051% before the hymn / M-25 "
           f"batch; 5.6440% before the LATIN_SCRIPT repin; "
           f"6.5065% before the Tier-1 load)")
     check("unreadable end word, cause NUMERAL, 557 — a numeral end word with "
@@ -782,19 +971,19 @@ def test_corpus_song_rate_is_pinned():
           "refusal on VERSE lines alone",
           r["unreadable_final_piece"] == 391,
           f"{r['unreadable_final_piece']}  (393 before the sounded -ed; 407 before the marked-letter fold; 422 before the reader batch; "
-          f"428 before the Otterbein / M-25 "
+          f"428 before the hymn / M-25 "
           f"batch; 260 before the LATIN_SCRIPT repin)")
     check("so the end-word refusal rate is 6.10% AFTER the rule and 5.76% "
           "before it, and both are printed",
           r["unreadable_final"] == 17104 and abs(r["rate"] - 17104 / 280486) < 1e-12,
           f"{r['unreadable_final']} ({r['rate']:.4%})  (17193 / 6.1298% before the sounded -ed; 17706 / 6.3126% before the marked-letter fold; 17710 / 6.3134% before the M-25 residue; 17170 / 6.1210% before "
           f"the reader batch; 17630 / 6.2570% "
-          f"before the Otterbein / M-25 batch; 17702 / 6.2611% "
+          f"before the hymn / M-25 batch; 17702 / 6.2611% "
           f"before the bracket-apparatus repin)")
     check("16484 of those would have had the rhyme word SUBSTITUTED by an "
           "earlier word", r["substituted_end_word"] == 16484,
           f"{r['substituted_end_word']}  (16571 before the sounded -ed; 17062 before the marked-letter fold; 17066 before the M-25 residue; 16512 before the reader batch; "
-          f"16650 before the Otterbein / M-25 "
+          f"16650 before the hymn / M-25 "
           f"batch; 16712 before the "
           f"bracket-apparatus repin; 15405 before the LATIN_SCRIPT repin)")
     # THE SUBSET CLAIM, PINNED 2026-08-14 — and it is pinned because it is
@@ -811,8 +1000,8 @@ def test_corpus_song_rate_is_pinned():
     # wiring. If `substituted_silent` ever moves, either the corpus changed
     # or `line_anchors` did, and both are things a reader needs told.
     # ~~16710 + 2~~ -> 16685 + 1, REPINNED 2026-08-28, and the -1 in the
-    # SILENT half is the sharpest single line of the whole repin: Byron's
-    # `...lay white on the turf,[mm]` was one of the TWO lines nothing in
+    # SILENT half is the sharpest single line of the whole repin: a line
+    # ending `turf,[mm]` was one of the TWO lines nothing in
     # this module reached — `mm` transcribes to ['M'], syllabifies to
     # nothing, and the anchor was built on `turf` while the record claimed
     # READABLE. `[mm]` is footnote anchor 47 of 54, so the declared anchor
@@ -824,7 +1013,7 @@ def test_corpus_song_rate_is_pinned():
           f"{r['substituted_flagged']} already flagged as a LINE by "
           f"UNREADABLE_END_WORD (the gap there was only the WORD) + "
           f"{r['substituted_silent']} reached by nothing "
-          f"(D'Urfey's `_Sh----_`; Byron's `turf,[mm]` left the class when "
+          f"(a censored `_Sh----_`; a line ending `turf,[mm]` left the class when "
           f"the anchor rule dropped `[mm]`)")
     check("620 unreadable-final lines are not substitutions: the end-word gap has no earlier readable anchor",
           r["unreadable_final"] - r["substituted_flagged"] == 620
@@ -833,7 +1022,7 @@ def test_corpus_song_rate_is_pinned():
           f"the sounded -ed; 644 before "
           f"the marked-letter fold; 658 before "
           f"the reader batch; 980 before "
-          f"the Otterbein / M-25 batch; 992 before "
+          f"the hymn / M-25 batch; 992 before "
           f"the bracket-apparatus repin)")
     check("the reader's token/piece and substitution partitions conserve their actual populations",
           r["unreadable_final_token"] + r["unreadable_final_piece"]
@@ -844,13 +1033,13 @@ def test_corpus_song_rate_is_pinned():
           "different number",
           max(d["rate"] for d in r["per_file"]) > 0.20
           and min(d["rate"] for d in r["per_file"]) == 0.0,
-          "51.11% (George Macindoe, a mass-loaded file of dense Scots — "
-          "`leeing`/`preeing`/`kebbocks` — displacing Edwin Waugh's "
-          "23.62%) to 0.0% (68 files, all readable); quoting one "
+          "51.11% (a mass-loaded file of dense Scots — "
+          "`leeing`/`preeing`/`kebbocks` — displacing a Lancashire dialect "
+          "file's 23.62%) to 0.0% (68 files, all readable); quoting one "
           "corpus-wide figure without the file set is doctrine 58")
 
-    # THE POSITION INVARIANT, CORPUS-WIDE. Test 9 pins it on four named lines;
-    # this pins the population those lines were drawn from, and it costs
+    # THE POSITION INVARIANT, CORPUS-WIDE. Test 9 pins it on four drawn and
+    # built lines; this pins the population they are drawn from, and it costs
     # nothing because `corpus_rate` computes it in the pass it was already
     # making (a second sweep would derive the population from a second
     # definition, which is how a record and a behaviour drift apart).
@@ -864,7 +1053,7 @@ def test_corpus_song_rate_is_pinned():
     # unexplained by an earlier token. 0 is what "derived by POSITION" means
     # measured rather than asserted, and it is the direct successor to the
     # 328 of 328.
-    # 2026-10-04: 638 -> 632 (+1 Otterbein, -7 M-25(a)); see the table above.
+    # 2026-10-04: 638 -> 632 (+1 hymns, -7 M-25(a)); see the table above.
     # 2026-10-13: 632 -> 607 = 407 + 200, the reader batch (table above).
     # 2026-11-27: 607 -> 623 = 393 + 230, the marked-letter fold (table above).
     # 2026-12-07: 623 -> 621 = 391 + 230, the sounded -ed (table above).
@@ -886,8 +1075,8 @@ def test_corpus_song_rate_is_pinned():
           "misfilings — reported separately rather than summed (doctrine 79)",
           r["interior_misfiled"] == 10,
           f"{r['interior_misfiled']}: all eight are the same refrain shape — "
-          f"Kingsley's `Sing heigh-ho, and heigh-ho!` x4 and the mass-loaded "
-          f"David Macbeth Moir's `Sing heigh-ho! sing heigh-ho!--` x4 — "
+          f"one file's `heigh-ho` refrain x4 and a mass-loaded file's "
+          f"`heigh-ho` refrain x4 — "
           f"where `heigh` is an interior token's unread piece AND the end "
           f"token's; suppressing them would delete a real interior gap "
           f"(doctrine 24)")
@@ -947,151 +1136,171 @@ def test_corpus_song_rate_is_pinned():
           + ("" if not disagree else
              "; first: " + repr(disagree[:3])))
 
-    # THE FOUR LINES THAT MOVED, NAMED AND RE-LOCATED. `present()` is the
-    # provenance half: a corpus edit that removes one of these fails HERE
-    # rather than leaving the repin above standing on text nobody can find.
-    hemans = os.path.join(SONG, "eng_british_felicia_hemans.txt")
-    moved = [HEMANS_TIS, HEMANS_SING,
-             HEMANS_EARLY, HEMANS_DIVINE]
-    check("all four Wordsworth epigraphs are still in Hemans, verbatim",
-          all(present(hemans, t) for t in moved),
-          f"{[t for t in moved if not present(hemans, t)]} missing")
-    kept = set(read_lines(hemans))
-    check("and `read_lines` now excludes all four — 151,898 - 4 = 151,894, "
-          "which is the whole of the repin",
-          not [t for t in moved if t in kept],
-          f"{[t for t in moved if t in kept]} still counted as verse; each "
-          f"opens with four hyphens, so `--- ` did not match it and `---` "
-          f"does")
-    check("they are apparatus by the CENTRE's rule, which is the reason they "
-          "are excluded — not by a rule this file owns",
-          all(is_apparatus_line(t) for t in moved),
-          "is_apparatus_line: " + str([is_apparatus_line(t) for t in moved]))
+    # THE FOUR LINES THAT MOVED were four epigraphs, each opening on FOUR
+    # hyphens. Their rule is checked on built lines, below.
+    _epigraphs_are_apparatus()
+
+
+def _epigraphs_are_apparatus():
+    """THE FOUR-HYPHEN EPIGRAPH, BUILT. The repin above moved four lines,
+    each an epigraph opening on four hyphens and an opening quote, which
+    `--- ` (the second rule this reader once carried) did not match and the
+    centre's `---` does. The collection's sung-line rule leaves out every row
+    that opens `---`, so no such row can be drawn: each is BUILT from a drawn
+    line by writing four hyphens and an opening curly quote before it, the
+    way those four were printed. `read_lines` is then given a text of the
+    drawn lines with the built ones between them, held in memory (its file
+    reader is replaced for the one call), under a file name no declaration
+    names."""
+    from quality import readability as RD
+    drawn = CL.lines(4, f"{TAG}/epigraph", where=_plain)
+    built = ["----“" + line for line in drawn]
+    check("built four-hyphen epigraphs are apparatus by the CENTRE's rule, "
+          "and the drawn lines they were built from are not — the rule is "
+          "the centre's, not one this file owns",
+          all(map(is_apparatus_line, built))
+          and not any(map(is_apparatus_line, drawn)),
+          "is_apparatus_line: " + str([is_apparatus_line(t) for t in built])
+          + " / drawn " + str([is_apparatus_line(t) for t in drawn]))
+    text = "\n".join(t for pair in zip(drawn, built) for t in pair) + "\n"
+    held = RD.read_lyric_text
+    try:
+        RD.read_lyric_text = lambda _path: text
+        kept = read_lines("eng_built_epigraphs.txt")
+    finally:
+        RD.read_lyric_text = held
+    check("and `read_lines` excludes every built epigraph and keeps every "
+          "drawn line, in order — the four that moved were the whole of the "
+          "151,898 - 4 = 151,894 repin",
+          kept == drawn,
+          f"kept {kept!r}; each built line opens with four hyphens, so `--- ` "
+          f"would not match it and `---` does")
 
 
 def test_zero_syllable_word_has_no_anchor():
     print("\n6. a word with PHONES but no VOWEL is unreadable, not a crash "
-          "— found by the full corpus/song/ calibration sweep hitting "
-          "`_Sh----_`, an 18th-century censored name (Thomas D'Urfey) that "
-          "tokenizes to `sh`. CMUdict lists `sh` as the interjection, one "
-          "consonant phone (['SH']), no nucleus for `syllabify` to find. "
-          "`line_anchors` used to fall through to `sylls[-1:]` on the "
-          "empty syllable list and hand back a hollow, zero-syllable "
-          "anchor instead of refusing — the first caller to index into "
-          "it (`quality.features.RhymeField.field`) raised `IndexError`.")
-    ALL_CONSONANT = ["sh", "shh", "hm", "hmm", "mm"]
-    for w in ALL_CONSONANT:
-        phones, oov = LEX.transcribe_word(w)
-        check(f"{w!r} has phones (the dictionary CAN transcribe it)",
-              bool(phones) and not oov, f"phones={phones!r}")
-        ancs, last, oov2 = line_anchors(LEX, w)
-        check(f"{w!r} still yields NO anchor — a phone list with no "
-              "vowel is exactly the unreadable case, not an exception",
-              ancs == [], f"ancs={ancs!r}")
+          "— found by the full corpus/song/ calibration sweep hitting a "
+          "censored name that tokenizes to `sh`. CMUdict lists `sh` as the "
+          "interjection, one consonant phone (['SH']), no nucleus for "
+          "`syllabify` to find. `line_anchors` used to fall through to "
+          "`sylls[-1:]` on the empty syllable list and hand back a hollow, "
+          "zero-syllable anchor instead of refusing — the first caller to "
+          "index into it (`quality.features.RhymeField.field`) raised "
+          "`IndexError`.")
+    # The words are read off the staged dictionary by rule (no reading of
+    # any of them holds a vowel), not listed by hand.
+    vowelless = _vowelless_words()
+    check("CONTROL: the staged dictionary lists words with no vowel in any "
+          "reading", len(vowelless) > 0, f"{vowelless}")
+    transcribed = {w: LEX.transcribe_word(w) for w in vowelless}
+    check("every one has phones (the dictionary CAN transcribe it)",
+          all(bool(ph) and not oov for ph, oov in transcribed.values()),
+          f"{transcribed!r}")
+    anchored = [w for w in vowelless if line_anchors(LEX, w)[0] != []]
+    check("every one still yields NO anchor — a phone list with no vowel is "
+          "exactly the unreadable case, not an exception",
+          not anchored, f"anchored: {anchored!r}")
 
     from quality.features import QualityFeatures, RhymeField  # noqa: E402
     field = RhymeField(LEX, DECL)
-    check("RhymeField.field('sh') returns no candidates rather than "
-          "raising IndexError", field.field("sh") == [])
+    fielded = [w for w in vowelless if field.field(w) != []]
+    check("RhymeField.field returns no candidates for any of them rather "
+          "than raising IndexError", not fielded, f"{fielded!r}")
 
+    # A drawn couplet of two neighbouring lines of one song, every word read,
+    # with each vowelless word in turn written over the first line's last
+    # word: the shape of the line that found this.
+    couplet = CL.run(2, f"{TAG}/vowelless-couplet",
+                     where=lambda r: all(map(_clean_end, r)))["lines"]
     qf = QualityFeatures(lex=LEX, decl=DECL)
-    real_line_a = DURFEY_SH
-    real_line_b = DURFEY_FAT
-    vals = [v for _i, _j, v
-            in qf._predictability([real_line_a, real_line_b], [(0, 1)])]
-    check("the real corpus couplet that found this scores (or "
-          "correctly skips) instead of crashing the whole calibration "
-          "run", vals == [] or all(v == v for v in vals), f"vals={vals!r}")
+    bad = {}
+    for word in vowelless:
+        line_a = _swap(couplet[0], -1, word)
+        try:
+            vals = [v for _i, _j, v
+                    in qf._predictability([line_a, couplet[1]], [(0, 1)])]
+        except Exception as e:  # the defect this guards was a raise
+            vals = [f"raised {type(e).__name__}: {e}"]
+        if not (vals == [] or all(not isinstance(v, str) and v == v
+                                  for v in vals)):
+            bad[word] = vals
+    check("a drawn couplet ending on a vowelless word scores (or correctly "
+          "skips) instead of crashing the whole calibration run, for every "
+          "such word", not bad, f"{couplet!r}: {bad!r}")
 
 
-#: THE REAL EXEMPLARS. Every line below is a line of this repo's own corpus,
-#: read by `cite` from the file and line given above, and `present()` still
-#: re-locates it before the test uses it -- so a corpus edit that removes or
-#: moves one FAILS rather than leaving a green test standing on a line the
-#: corpus no longer contains.
+#: THE CASES, DRAWN. Each code `report()` can emit is exercised on lines
+#: drawn from a pool its own rule builds (`_piece_end` and its neighbours,
+#: above), never on a line picked because its answer was known.
 #:
-#: They replaced constructed fixtures on 2026-08-13, and the reason is this
-#: module's own history. CLAUDE.md, "Real exemplars over constructed tests":
-#: the hyphen bug survived THREE rounds and the third produced a WRONG ANSWER
-#: rather than a refusal -- `hill-zide` scored on `hill`, `hill-zide`/
-#: `wife-zide` reported as `hill` against `wife`, and the line called READABLE.
-#: No invented fixture found it, because an invented fixture encodes what its
-#: author already believed about hyphens. `("the wind came off the hill-zide",
-#: "and left us by the wife-zide")` -- the constructed pair that stood here
-#: before -- is a rhyming couplet nobody wrote, built around one real word;
-#: `wife-zide` is not in the corpus at all. These are the eight words the
-#: record names, in the lines their poets actually wrote.
+#: Real lines replaced constructed fixtures here on 2026-08-13, and the
+#: reason is this module's own history. CLAUDE.md, "Real exemplars over
+#: constructed tests": the hyphen bug survived THREE rounds and the third
+#: produced a WRONG ANSWER rather than a refusal -- `hill-zide` scored on
+#: `hill`, and the line called READABLE. No invented fixture found it,
+#: because an invented fixture encodes what its author already believed
+#: about hyphens. A draw over the whole collection carries the compounds
+#: poets wrote, dialect and literary alike, and a new seed carries others.
 #:
-#: (code, file under corpus/song/, the line as cited above, what it demonstrates)
-SONG_EXEMPLARS = [
-    ("UNREADABLE_END_WORD_PIECE", "eng_hall_william_barnes.txt",
-     BARNES_HILL_ZIDE,
-     "the canonical case. `zide` is Dorset initial fricative voicing and "
-     "CMUdict has no entry, so the anchor would have been `hill`"),
-    ("UNREADABLE_END_WORD_PIECE", "eng_hall_william_barnes.txt",
-     BARNES_A_VOUND,
-     "the SHARPEST case: the only piece that reads is the participial "
-     "prefix, whose one phone is a schwa -- see test 8"),
-    ("UNREADABLE_END_WORD_PIECE", "eng_british_matthew_arnold.txt",
-     ARNOLD_HIGH_SOULED,
-     "not dialect at all: an ordinary literary compound CMUdict does not "
-     "list. 88 of the 174 are this kind"),
-    ("UNREADABLE_END_WORD_PIECE", "eng_british_percy_bysshe_shelley.txt",
-     SHELLEY_STAR_INWROUGHT,
-     "a whole line that is one compound; the read piece `Star` is not the "
-     "rhyme word either"),
-    ("UNREADABLE_END_WORD_PIECE", "eng_british_robert_browning.txt",
-     BROWNING_DEW_PEARLED,
-     "Pippa's song, where the unread piece carries the rhyme with `world`"),
-    ("END_WORD_LABEL_OVERSTATES", "eng_hall_john_clare.txt",
-     CLARE_THRESHING_FLOOR,
-     "the REPORT-layer half: `floor` reads and IS the rhyme word, so the "
-     "anchor is right and only the printed label overstates. Never a "
-     "refusal -- 149 of the 323, and none of them are in `rate`"),
-    ("UNREADABLE_INTERIOR_WORD", "eng_american_abram_joseph_ryan.txt",
-     RYAN_FURL,
-     "the end rhyme `weary` is sound; CMUdict has no `furl`, so a mosaic "
-     "anchor reaching back past it would join phones across a hole"),
-    (("SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"), "eng_hall_william_barnes.txt",
-     BARNES_DRONG,
-     "REPinned 2026-09-08: a genuine sung Dorset line. The unknown final word "
-     "is refused and the earlier word that would have replaced it is also "
-     "disclosed. The former turf,[mm] exemplar was a source footnote; the "
-     "current canonical reader removes it, and an unscoped raw mm no longer "
-     "counts as a readable anchor merely because CMUdict lists one consonant."),
-]
+#: (the exact codes, tag, the rule a drawn line meets, what it demonstrates)
+CODE_CASES = (
+    (("UNREADABLE_END_WORD_PIECE",), "piece", _piece_end,
+     "the end word's LAST piece is unread and an earlier one reads, so an "
+     "anchor would have been built on a string that is not the rhyme word"),
+    (("END_WORD_LABEL_OVERSTATES",), "overstates", _overstates_end,
+     "the REPORT-layer half: the last piece reads and IS the rhyme word, so "
+     "the anchor is right and only the printed label overstates. Never a "
+     "refusal, and never in `rate`"),
+    (("UNREADABLE_INTERIOR_WORD",), "interior", _interior_only,
+     "the end rhyme is sound; a word before it is unread, so a mosaic anchor "
+     "reaching back past it would join phones across a hole"),
+    (("SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"), "token", _token_end,
+     "the unknown final word is refused and the earlier word that would "
+     "have replaced it is also disclosed"),
+)
+#: How many lines each case draws.
+CASE_LINES = 3
 
-#: The same defect on the OTHER population, and the reason its price there is
-#: ZERO: both sonnet compounds read on their LAST piece, so both are
-#: label-overstates and NEITHER is refused. `quality/RESULTS_HYPHEN_REFUSAL.md`
-#: measures the price as zero on the sonnet oracle and +0.099pp on the song
-#: corpus; this is the half of that claim nothing was checking.
-#:
-#: THE TWO APOSTROPHES ARE NOT A TYPO AND THE TEST WOULD HAVE PASSED WITHOUT
-#: NOTICING. `sonnets.txt` sets the line with U+2019 (`o’er-read`) and the
-#: record reports the piece as ASCII `o'er`, because `line_tokens` folds
-#: apostrophes before the token is ever split on its hyphens. So the third
-#: column below is the corpus's spelling and the fifth is the LEXICON's, and
-#: they differ by one codepoint. Writing both out is the point of a code whose
-#: whole subject is a label that does not match what was read: an exemplar
-#: table that quietly used one spelling for both would be committing, in the
-#: fixture, the defect the fixture exists to demonstrate.
-SONNET_EXEMPLARS = [
-    ("END_WORD_LABEL_OVERSTATES", 51, 13,
-     SONNET_WILFUL_SLOW, "wilful", "slow"),
-    ("END_WORD_LABEL_OVERSTATES", 81, 10,
-     SONNET_OER_READ, "o'er", "read"),
-]
+#: A line that ends on a footnote anchor: the line's text, then one
+#: bracketed span of letters (`see,[a]`).
+_ANCHOR_END = re.compile(r"(.*[A-Za-z][,.;:!?]*)\[([A-Za-z]+)\]")
 
 
-def present(path, text):
-    """Is `text` a line of `path`, exactly? The provenance half of an exemplar
-    (doctrine 34's shape one level down: a fixture with no row in the corpus is
-    the defect). Compares stripped, which is how every reader here reads."""
-    if not os.path.exists(path):
-        return False
-    with open(path, encoding="utf-8", errors="replace") as f:
-        return any(line.strip() == text for line in f)
+def _anchor_lines():
+    """-> {line: file}: the sung lines of the files that declare their
+    letter spans footnote anchors (`lyric_harness.BRACKET_ANCHOR_FILES`)
+    that end on one such span, where the span is not one the file declares
+    an editor's supplied letters or a ligature (both are kept, not
+    dropped), and the text before it is `_clean_end`. The convention is
+    declared file by file, so the pool is those files' lines alone."""
+    import lyric_harness as LH
+    out = {}
+    for name in sorted(LH.BRACKET_ANCHOR_FILES):
+        kept = (set(LH.BRACKET_SUPPLIED.get(name, ()))
+                | set(LH.BRACKET_LIGATURES))
+        for line in CL.pool().get(name, []):
+            m = _ANCHOR_END.fullmatch(line)
+            if m and m.group(2) not in kept and _clean_end(m.group(1)):
+                out.setdefault(line, name)
+    return out
+
+
+def _elided_word(tag):
+    """-> (a drawn elided word: one piece holding an apostrophe that the
+    dictionary does not read and the lexicon leaves unread, how many drawn
+    lines were passed over before one held such a word)."""
+    def elided(w):
+        return "-" not in w and ("'" in _fold(w)) and not _reads(w)
+    passed = 0
+    for line in CL.lines(12, f"{TAG}/{tag}",
+                         where=lambda l: _plain(l)
+                         and any(map(elided, _words(l)))):
+        for w in filter(elided, _words(line)):
+            phones, oov = LEX.transcribe_word(w)
+            if oov and not phones:
+                return _fold(w), passed
+        passed += 1
+    return None, passed
 
 
 def test_every_emitted_code_has_a_case():
@@ -1103,7 +1312,7 @@ def test_every_emitted_code_has_a_case():
     case elsewhere in the repo, which was a guard no caller could reach. A code
     with no case cannot tell you which of the two it is.
 
-    Every fixture has an exact expected set. Substitution names the word next
+    Every case has an exact expected set. Substitution names the word next
     to the final-word refusal; neither finding may silently replace the other. And
     the roster is READ OUT OF THE SOURCE rather than listed by hand: a fifth
     code added to `report()` without a case fails this test, which is the only
@@ -1112,7 +1321,7 @@ def test_every_emitted_code_has_a_case():
     someone remembers it).
     """
     print("\n7. every code report() can emit has a case, and every case is a "
-          "REAL corpus line")
+          "DRAWN corpus line")
     import re as _re
     from quality import readability as RD
 
@@ -1121,148 +1330,206 @@ def test_every_emitted_code_has_a_case():
 
     with open(RD.__file__, encoding="utf-8") as f:
         emitted = set(_re.findall(r'code="([A-Z_]+)"', f.read()))
-    expected_codes = lambda code: set(code) if isinstance(code, tuple) else {code}
-    covered = {"UNREADABLE_END_WORD"} | set().union(*(expected_codes(c) for c, *_ in SONG_EXEMPLARS))
+    covered = set().union(*(set(c) for c, *_ in CODE_CASES))
     check("report() emits exactly the five codes this file has cases for",
           emitted == covered,
           f"in source but uncovered: {sorted(emitted - covered)}; "
           f"covered but no longer emitted: {sorted(covered - emitted)}")
-    # UNREADABLE_END_WORD is the fourth, and test 2 already carries its real
-    # case (Barnes's `drong`/`zong`, where NOTHING in the end word reads).
 
-    for code, fname, text, why in SONG_EXEMPLARS:
-        path = os.path.join(SONG, fname)
-        if not present(path, text):
-            check(f"{code}: exemplar still in {fname}", False, repr(text))
-            continue
-        got = codes([text])
-        check(f"the exact {sorted(expected_codes(code))} findings fire on a real line of {fname}",
-              got == expected_codes(code), f"{text!r}\n          {why}\n          "
-                             f"codes: {sorted(got)}")
+    drawn = {}
+    for want, tag, rule, why in CODE_CASES:
+        drawn[tag] = lines = _drawn(CASE_LINES, f"code/{tag}", rule)
+        check(f"CONTROL: {CASE_LINES} drawn {tag} lines whose words the "
+              f"lexicon reads exactly as the dictionary file does",
+              len(lines) == CASE_LINES, f"{len(lines)} drawn")
+        for i, text in enumerate(lines, 1):
+            got = codes([text])
+            check(f"the exact {sorted(want)} findings fire on drawn {tag} "
+                  f"line {i} of {CASE_LINES}",
+                  got == set(want), f"{text!r}\n          {why}\n          "
+                                    f"codes: {sorted(got)}")
 
-    raw_byron = BYRON_TURF_RAW
-    byron = os.path.join(SONG, "eng_british_lord_byron.txt")
-    canonical = [line for line in read_lines(byron) if line.startswith("And the foam of his gasping")]
-    check("the actual Byron verse ends on turf after its declared footnote anchor is removed",
-          present(byron, raw_byron) and canonical == ["And the foam of his gasping lay white on the turf,"]
-          and not codes(canonical))
-    check("without source provenance, the raw unanchored mm is refused rather than silently treated as readable",
-          codes([raw_byron]) == {"SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"})
+    # THE LABEL-OVERSTATES HALF IS NEVER REFUSED, and its record names the
+    # unread pieces: on every drawn line of that case the line reads, and
+    # the record's unread pieces are this file's own (`_unread`), while the
+    # last piece, which is the rhyme word, stands in the final token.
+    for i, text in enumerate(drawn["overstates"], 1):
+        rec = line_readability(LEX, text)
+        last = _words(text)[-1]
+        check(f"drawn overstates line {i} of {CASE_LINES} is NOT refused, "
+              f"reads on its LAST piece, and names its unread pieces — the "
+              f"price of the hyphen rule on this half is zero",
+              not rec["final_unreadable"] and rec["readable"]
+              and rec["final_unread_pieces"] == _unread(last)
+              and _fold(_pieces(last)[-1]) in (rec["final_token"] or ""),
+              f"{text!r} pieces={rec['final_unread_pieces']} "
+              f"final_token={rec['final_token']!r}; this file's rule: "
+              f"{_unread(last)}")
 
-    sonnets_path = os.path.join(CORPUS, "sonnets.txt")
-    for code, sn, ln, text, unread_piece, read_piece in SONNET_EXEMPLARS:
-        if not present(sonnets_path, text):
-            check(f"{code}: sonnet {sn} L{ln} still in sonnets.txt", False,
-                  repr(text))
-            continue
+    # THE TWO APOSTROPHES ARE NOT A TYPO AND THE CHECK WOULD HAVE PASSED
+    # WITHOUT NOTICING. A line printed with U+2019 is reported with the
+    # piece in ASCII, because `line_tokens` folds apostrophes before the
+    # token is ever split on its hyphens: the corpus's spelling and the
+    # LEXICON's differ by one codepoint. The collection prints that shape
+    # (an unread elided piece before a read one, set curly) too rarely to
+    # draw, so it is BUILT: a drawn elided word, set with a curly
+    # apostrophe, joined by a hyphen in front of the last word of a drawn
+    # line every word of which reads.
+    elided, passed = _elided_word("elided")
+    if passed:
+        print(f"  elided: {passed} drawn line(s) passed over: none held an "
+              f"elided word the lexicon leaves unread")
+    carrier = _drawn(1, "elided-carrier", _clean_end)
+    check("CONTROL: a drawn elided word the lexicon leaves unread, and a "
+          "drawn carrier line whose words it reads as the dictionary file "
+          "does", elided is not None and len(carrier) == 1,
+          f"{elided!r} {carrier!r}")
+    if elided is not None and carrier:
+        last = _words(carrier[0])[-1]
+        curly = elided.replace("'", "’")
+        text = _swap(carrier[0], -1, f"{curly}-{last}")
         got = codes([text])
         rec = line_readability(LEX, text)
-        check(f"{code} fires on sonnet {sn} L{ln}, and the line is NOT "
-              f"refused — the price of the hyphen rule on this population "
-              f"is zero", got == {code} and not rec["final_unreadable"]
-              and rec["readable"],
+        check("END_WORD_LABEL_OVERSTATES fires on the built curly-apostrophe "
+              "compound, and the line is NOT refused",
+              got == {"END_WORD_LABEL_OVERSTATES"}
+              and not rec["final_unreadable"] and rec["readable"],
               f"{text!r} codes: {sorted(got)}")
-        check(f"sonnet {sn} L{ln} reads on its LAST piece "
-              f"({read_piece!r}), which is the rhyme word, and the "
-              f"overstatement is {unread_piece!r} — folded, which is the "
-              f"lexicon's spelling and not always the corpus's",
-              rec["final_unread_pieces"] == [unread_piece]
-              and read_piece in (rec["final_token"] or ""),
+        check("it reads on its LAST piece, which is the rhyme word, and the "
+              "overstatement is the elided piece FOLDED — the lexicon's "
+              "spelling, not the line's",
+              rec["final_unread_pieces"] == [elided] and curly != elided
+              and last in (rec["final_token"] or ""),
               f"pieces={rec['final_unread_pieces']} "
-              f"final_token={rec['final_token']!r} "
-              f"(corpus line spells it {text.split()[-1]!r})")
+              f"final_token={rec['final_token']!r} (the line spells it "
+              f"{curly!r})")
+
+    # A FOOTNOTE ANCHOR IS NOT AN END WORD. A line of a file that declares
+    # its letter spans footnote anchors, ending on one, is drawn; the
+    # file's reader drops the span, so the line reads ending on its own
+    # last word and carries no finding.
+    import lyric_harness as LH
+    anchored = _anchor_lines()
+    found = (CL.draw(6, f"{TAG}/anchor", where=lambda l: l in anchored,
+                     min_files=1) if anchored else [])
+    pick = next((d for d in found if _lexicon_agrees(
+        _ANCHOR_END.fullmatch(d["line"]).group(1))), None)
+    passed = found.index(pick) if pick is not None else len(found)
+    if passed:
+        print(f"  anchor: {passed} drawn line(s) passed over: the lexicon and "
+              f"the dictionary file disagree on a word of each")
+    check("CONTROL: the declared anchor files hold a sung line ending on a "
+          "footnote anchor, whose words the lexicon reads as the dictionary "
+          "file does",
+          pick is not None and pick["file"] in LH.BRACKET_ANCHOR_FILES,
+          f"{len(anchored)} lines in the pool, {len(found)} drawn")
+    if pick is None:
+        return
+    line, name = pick["line"], pick["file"]
+    text = _ANCHOR_END.fullmatch(line).group(1).strip()
+    kept = read_lines(os.path.join(SONG, name))
+    check("the drawn verse ends on its own last word after its declared "
+          "footnote anchor is removed, and carries no finding",
+          text in kept and line not in kept and not codes([text]),
+          f"{name}: {line!r} -> {text!r} kept: {text in kept}; "
+          f"codes {sorted(codes([text]))}")
+    # A VOWELLESS WORD IN THE SPAN, READ WITH NO FILE. The span is kept and
+    # its word is the end word; a word with phones and no vowel yields no
+    # anchor, so the line is refused and the earlier word that would have
+    # replaced it is named. Built: the drawn line's text, then each
+    # vowelless dictionary word (`_vowelless_words`) in turn in brackets.
+    wrong = {w: sorted(codes([f"{text}[{w}]"])) for w in _vowelless_words()
+             if codes([f"{text}[{w}]"])
+             != {"SUBSTITUTED_END_WORD", "UNREADABLE_END_WORD"}}
+    check("without source provenance, a span holding a vowelless word is "
+          "refused rather than silently treated as readable, for every such "
+          "word", not wrong, f"{text!r}: {wrong!r}")
 
 
 def test_the_manufactured_rhyme_is_refused():
-    """`a-vound`: the case where the harness INVENTED a relation.
+    """`a-` participles: the case where the harness INVENTED a relation.
 
     CLAUDE.md's record calls this the expensive one and says why it is a
     different KIND from the other two hyphen errors -- they produced a refusal,
     this produced a WRONG ANSWER. The mechanism is stated there in one
-    sentence: "the only piece that reads is the participial prefix whose only
-    phone is a schwa, so ANY TWO of Barnes's participles scored as a rhyme with
-    each other on it: the harness was MANUFACTURING rhymes, not mislabelling
-    them."
+    sentence: the only piece that reads is the participial prefix whose only
+    phone is a schwa, so ANY TWO such participles scored as a rhyme with each
+    other on it: the harness was MANUFACTURING rhymes, not mislabelling them.
 
-    That sentence is a measurement and it had never been made. It is made here,
-    over the file it was found in: every distinct `a-`-prefixed participle at a
-    line end whose last piece is unread yields the IDENTICAL would-be anchor
-    phones, so the count of them is the size of the equivalence class the old
-    path would have rhymed together.
+    That sentence is a measurement. It is made here over the whole English
+    collection: every distinct `a-` participle at a line end whose last piece
+    is unread yields the IDENTICAL would-be anchor phones, so the count of
+    them is the size of the equivalence class the old path would have rhymed
+    together. (Until 7 Dec 2026 it was measured over the one file it was
+    found in, with that file's count pinned; the owner's ruling that no
+    check reads a single artist's file deleted the pin.)
     """
-    print("\n8. `a-vound`: the harness was MANUFACTURING rhymes, and the "
-          "size of the manufactured class is measured, not asserted")
-    from lyric_harness import unread_final_piece
-    path = os.path.join(SONG, "eng_hall_william_barnes.txt")
-    if not os.path.exists(path):
-        check("Barnes corpus file present", False, path)
-        return
-    lines = read_lines(path)
-    klass = {}
-    for text in lines:
-        fin = raw_final_token(text)
-        if not fin or not fin.lower().startswith("a-"):
-            continue
-        if unread_final_piece(LEX, fin)[0] is None:
-            continue
-        klass.setdefault(fin.lower(), []).append(text)
-    # Pinned 2026-08-13 against the shipped cmudict.dict and this file at
-    # HEAD. Doctrine 58: the file set and the lexicon are part of the number,
-    # so both are named. If Barnes is re-ingested this moves, and it should.
-    # REPINNED 2026-08-21, 29 -> 118, AND THE FOURFOLD RISE IS THE FINDING.
-    # Under `[A-Za-z]` an `a-` participle carrying Barnes's grave accent was
-    # not ONE end token at all: `A-baggèn` tokenised as `A-bagg` + `n`, so the
-    # END WORD was `n`, CMUdict listed it, and the line read clean. Only the
-    # 29 participles that happen to be pure ASCII ever reached this class.
-    # With `LATIN_SCRIPT` the whole word is the end token, its last piece is
-    # unread, and the manufactured class this section measures is four times
-    # the size the record claimed. The check below is UNMOVED and still
-    # passes: all 118 still yield the IDENTICAL would-be anchor, because the
-    # only piece that reads is still the participial prefix's schwa.
-    # REPINNED 2026-10-04: 118 -> 116. Both that left were never verse:
-    # `A WIFE A-PRAÏS'D.` (an embedded poem title) and `_Anne an' Joey
-    # a-ta'ken._` (~~the heading under RIDDLES~~ the stage direction under
-    # RIDDLES naming the dialogue's speakers), each a one-line `[VERSE]`
-    # block M-25(a)'s two readers marked as apparatus. One was pure ASCII and
-    # one was not, so the split below moves 29/89 -> 28/88.
-    # REPINNED 2026-10-13 (the reader batch): 116 -> 115. `cast a-zide--`
-    # ends on `a-zide` once the trailing dash run is punctuation, and
-    # `a-zide` is already in the class; no line left it.
-    # REPINNED 2026-11-27 (the marked-letter fold): 115 -> 110. `a-beät`,
-    # `a-heärd`, `a-meäde`, `a-móst` and `a-peärt` end on a marked piece the
-    # fold now reads through its plain spelling, so they have no unread last
-    # piece and leave the class.
-    check("110 distinct `a-` participles end a line in this one file with "
-          "their last piece unread", len(klass) == 110,
-          f"{len(klass)}: {sorted(klass)[:6]} ... (115 before the marked-letter "
-          f"fold; 116 before the reader "
-          f"batch, which read `a-zide--` as its own spelling; 27 of these are "
-          f"the pure-ASCII ones (28 when this text was last written, 29 before "
-          f"the LATIN_SCRIPT repin); the other 83 (88 before the marked-letter "
-          f"fold, measured 2026-11-27) were not even ONE token before it)")
+    print("\n8. `a-` participles: the harness was MANUFACTURING rhymes, and "
+          "the size of the manufactured class is measured, not asserted")
+    # THE CLASS, by this file's own rule: a sung line of the English
+    # collection whose last word (letters of any Latin alphabet, joined by
+    # apostrophes and hyphens) is `a-` and one more piece the dictionary
+    # does not read. A word whose last piece the lexicon reads all the same
+    # (its marked-letter fold reads some) is passed over, and counted.
+    prefix = list(CL.cmudict()["a"])
+    klass, passed = {}, set()
+    for _name, kept in CL.collection():
+        for text in kept:
+            ws = _MARKED_WORD.findall(text)
+            ps = _pieces(_fold(ws[-1])) if ws else []
+            if len(ps) != 2 or ps[0].lower() != "a" or _reads(ps[1]):
+                continue
+            phones, oov = LEX.transcribe_word(ps[1])
+            if phones and not oov:
+                passed.add(ws[-1].lower())
+                continue
+            klass.setdefault(_fold(ws[-1]).lower(), []).append(text)
+    if passed:
+        print(f"  a- class: {len(passed)} distinct word(s) passed over: the "
+              f"lexicon reads their last piece")
+    check("CONTROL: the English collection holds more than one distinct "
+          "`a-` participle at a line end with its last piece unread",
+          len(klass) > 1, f"{len(klass)}: {sorted(klass)[:6]}")
     phones = {w: tuple(LEX.transcribe(w)[0]) for w in klass}
     distinct = set(phones.values())
     check("and ALL of them would have anchored on the IDENTICAL phone list — "
-          "one schwa — so the class was mutually 'rhyming' by construction",
-          distinct == {("AH0",)},
+          "the prefix's one schwa — so the class was mutually 'rhyming' by "
+          "construction",
+          distinct == {tuple(prefix)},
           f"{len(distinct)} distinct would-be anchors: {sorted(distinct)[:4]}")
+    anchored = [t for v in klass.values() for t in v
+                if line_anchors(LEX, t)[0]]
     check("the manufactured class is the SIZE of that phone class, not a "
-          "handful of pairs", sum(len(v) for v in klass.values()) >= 60,
+          "handful of pairs, and `line_anchors` now REFUSES every line end "
+          "in it",
+          not anchored,
           f"{sum(len(v) for v in klass.values())} line ends across "
-          f"{len(klass)} distinct participles")
+          f"{len(klass)} distinct participles; anchored: {anchored[:3]!r}")
 
-    # Two REAL lines, two DIFFERENT participles. Before the refusal these
-    # scored against each other on `a-`; the only honest answer is NO_ANCHOR.
-    a = BARNES_A_VOUND
-    b = BARNES_A_VLED
-    check("both real Barnes lines are still in the file",
-          present(path, a) and present(path, b))
+    # Two lines, two DIFFERENT participles. Before the refusal these scored
+    # against each other on `a-`; the only honest answer is NO_ANCHOR. The
+    # shape is rare (61 plain line ends in 12 English files when this was
+    # written), so the pair is BUILT: two drawn lines, every word of
+    # which reads, each with its last word written over by `a-` and a drawn
+    # non-word of its own. What the participial prefix reads as is this
+    # file's rule too: the dictionary's first reading of `a`.
+    carriers = _drawn(2, "a-participle", _clean_end)
+    made = [_nonword(f"a-participle/{k}", length=5 + k) for k in range(2)]
+    check("CONTROL: two drawn carrier lines whose words the lexicon reads as "
+          "the dictionary file does, and two drawn non-words it leaves "
+          "unread", len(carriers) == 2 and all(ok for _w, ok in made),
+          f"{carriers!r} {made!r}")
+    if len(carriers) < 2:
+        return
+    a, b = (_swap(line, -1, f"a-{w}") for line, (w, _ok) in zip(carriers, made))
+    prefix = list(CL.cmudict()["a"])
     check("the two end words are DIFFERENT words with the SAME would-be "
-          "phones — this is the manufacturing, stated as a fact about the "
-          "lexicon path", raw_final_token(a) != raw_final_token(b)
+          "phones, the prefix's — this is the manufacturing, stated as a "
+          "fact about the lexicon path", raw_final_token(a) != raw_final_token(b)
           and LEX.transcribe(raw_final_token(a))[0]
-          == LEX.transcribe(raw_final_token(b))[0] == ["AH0"],
-          f"{raw_final_token(a)!r} vs {raw_final_token(b)!r}")
+          == LEX.transcribe(raw_final_token(b))[0] == prefix,
+          f"{raw_final_token(a)!r} vs {raw_final_token(b)!r}; the prefix "
+          f"reads {prefix}")
     aa, la, _ = line_anchors(LEX, a)
     bb, lb, _ = line_anchors(LEX, b)
     check("`line_anchors` now REFUSES both rather than anchoring on `a-`",
@@ -1271,12 +1538,54 @@ def test_the_manufactured_rhyme_is_refused():
     check("so the comparator returns NO_ANCHOR, not a rhyme it invented",
           s["relations"] == frozenset({"NO_ANCHOR"}) and s["total"] == 0.0,
           f"{sorted(s['relations'])} {s['total']} — it used to pass the band on a "
-          f"schwa shared by every participle in the file")
+          f"schwa shared by every such participle")
     res = check_scheme(LEX, [a, b], "AA", DECL)
     check("and the pair is REFUSED, not counted as a violation",
           res["violations"] == [] and res["pairs_refused"] == 1
           and res["pairs_judged"] == 0,
           "a manufactured rhyme deleted is not a rhyme failure created")
+
+
+#: A line whose last word carries a marked letter, for §10: letters of any
+#: Latin alphabet, spaces and ordinary punctuation, a hyphen or an
+#: apostrophe only between two letters, every letter's Unicode name LATIN,
+#: and a letter outside ASCII in the last word. A WORD here is a run of
+#: letters, apostrophes and hyphens; the reader folds a curly apostrophe.
+_MARKED_SHAPE = re.compile(r"[^\W\d_](?:[^\W\d_]|[ ,.;:!?'’\"-])*")
+_MARKED_WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
+
+
+def _marked_end(line):
+    import unicodedata
+    if not _MARKED_SHAPE.fullmatch(line) or re.search(
+            r"(?<![^\W\d_])['’-]|['’-](?![^\W\d_])", line):
+        return False
+    ws = _MARKED_WORD.findall(line)
+    return (len(ws) >= 2 and any(c.isalpha() and ord(c) > 127 for c in ws[-1])
+            and all(unicodedata.name(c, "").startswith("LATIN")
+                    for w in ws for c in w if c.isalpha()))
+
+
+#: A pure-ASCII line the old token pattern reads the way the v1 cut does:
+#: letters, no digit, bracket or parenthesis, an apostrophe only between two
+#: letters, and no spaced enclitic (`there 's`, which both cuts join).
+def _ascii_line(line):
+    return (line.isascii() and bool(re.search(r"[A-Za-z]", line))
+            and not re.search(r"[\d()\[\]]", line)
+            and not re.search(r"(?<![A-Za-z])'|'(?![A-Za-z])", line))
+
+
+#: (tag, the rule): a line with no hyphen, one with a hyphen only inside a
+#: word, and one holding a run of two or more hyphens between two letters (a
+#: dash, which the two cuts read differently).
+_ASCII_KINDS = (
+    ("no-hyphen", lambda l: _ascii_line(l) and "-" not in l),
+    ("compound", lambda l: _ascii_line(l) and "--" not in l
+     and re.search(r"[A-Za-z]-[A-Za-z]", l) is not None
+     and not re.search(r"(?<![A-Za-z])-|-(?![A-Za-z])", l)),
+    ("dash", lambda l: _ascii_line(l)
+     and re.search(r"[A-Za-z]-{2,}[A-Za-z]", l) is not None),
+)
 
 
 def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
@@ -1286,36 +1595,34 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
     `line_tokens` and `Lexicon.transcribe` each carried their OWN
     `[A-Za-z...]` class. Widening one and not the other is worse than leaving
     both wrong, because the two then DISAGREE ABOUT WHAT A WORD IS: measured
-    while it was half-fixed, `line_tokens` said `tân` was one word,
-    `transcribe` said `t` + `n`, and `line_anchors` glued transcribe's two
-    LETTER-NAME syllables (T-IY, EH-N) onto the one word and reported the
-    Welsh line READABLE — anchored on a spelling-out of its own rhyme word.
-    `substituted_silent` went 2 -> 1,462 under that state, which is what
-    caught it.
+    while it was half-fixed, `line_tokens` said a marked word was one word,
+    `transcribe` cut it at the mark, and `line_anchors` glued transcribe's
+    LETTER-NAME syllables onto the one word and reported the line READABLE —
+    anchored on a spelling-out of its own rhyme word. `substituted_silent`
+    went 2 -> 1,462 under that state, which is what caught it.
 
     So the binding check here is not that either site is Unicode. It is that
-    they AGREE, on a line only a widened repertoire can read."""
+    they AGREE, on lines only a widened repertoire can read. Every line here
+    is drawn; the checks of Welsh and other non-English text were deleted on
+    7 Dec 2026, by the owner's ruling that the non-English tests go."""
     print("\n10. the letter repertoire is DECLARED, and both readers use it")
     import lyric_harness as LH
-    from quality import readability as RD
+    import unicodedata
 
     check("LATIN_SCRIPT is a compiled pattern on lyric_harness, not a local",
           hasattr(LH, "LATIN_SCRIPT") and hasattr(LH.LATIN_SCRIPT, "search"),
           getattr(LH, "LATIN_SCRIPT", None))
 
-    # 1. THE REPERTOIRE IS MEASURED. Over every letter in `corpus/`, not one
-    #    whose Unicode name begins LATIN falls outside the declared ranges.
-    import unicodedata
-    missed = sorted({c for c in
-                     "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ"
-                     "ĀāăĂĄąĆćČčĎďĐđĒēĔĕĖėĘęĚěŁłŃńŇňŌōŐőŒœŘřŚśŞşŠšŤťŪūŮůŰűŸŹźŻżŽž"
-                     "ȳṁṅṛṣṭĀīūḥṃśḍṇḷ"
-                     if not LH.LATIN_SCRIPT.match(c)})
-    check("every Latin-script letter this corpus prints is inside the class",
-          not missed, missed)
-    for c in "歸ωاΖ":
-        check("%r is NOT in the Latin class" % c,
-              not LH.LATIN_SCRIPT.match(c), c)
+    # 1. THE REPERTOIRE IS MEASURED. Over every letter the English collection
+    #    prints, not one whose Unicode name begins LATIN falls outside the
+    #    declared ranges.
+    letters = {c for _name, kept in CL.collection() for line in kept
+               for c in line if c.isalpha()}
+    latin = {c for c in letters if unicodedata.name(c, "").startswith("LATIN")}
+    missed = sorted(c for c in latin if not LH.LATIN_SCRIPT.match(c))
+    check("every Latin-script letter the English collection prints is inside "
+          "the class", bool(latin) and not missed,
+          f"{len(latin)} letters; outside: {missed}")
 
     # 2. THE INVARIANT. One line, two readers, one answer.
     # THE FIRST DRAFT OF THIS CHECK COULD NOT FAIL, and it is recorded rather
@@ -1327,135 +1634,178 @@ def test_the_letter_repertoire_is_declared_and_the_two_sites_agree():
     # exact disagreement it is named for) for that reason.
     #
     # THE DISCRIMINATING SIGNAL is that a word `line_tokens` returns as ONE
-    # token must reach `transcribe` as one token too. When it does and CMUdict
-    # cannot read it, the WHOLE WORD appears in transcribe's OOV list. Under
-    # an ASCII `transcribe`, `tân` is split into `t` and `n`, CMUdict lists
-    # both as letter names, and the word is absent from OOV entirely — which
-    # is how the harness came to report a Welsh line readable, anchored on a
-    # spelling-out of its own rhyme word.
+    # token must reach `transcribe` as one token too. Under an ASCII
+    # `transcribe` a marked word is split at its mark, CMUdict lists the
+    # fragments as letter names, and the word is absent from transcribe's
+    # word list entirely. SINCE THE MARKED-LETTER FOLD (2026-11-27) a marked
+    # word is read through its plain spelling where the marks allow; read
+    # or not, the whole word is one of the words `transcribe` returns, and
+    # no fragment of it is.
     #
-    # SINCE THE MARKED-LETTER FOLD (2026-11-27) both words READ: each is read
-    # through its plain spelling (`tan`, `jay`), so neither is in OOV any
-    # more. The discriminating signal is then the word list itself: the whole
-    # word is one of the words `transcribe` read, and no fragment of it is.
-    # The Welsh word now reads as the English word its plain spelling is --
-    # the same thing that happens to any unmarked foreign word whose
-    # spelling is an English one; that is the fold's stated limit.
-    LEX = Lexicon()
-    for line, word in ((WELSH_TAN_STRAIGHT, "tân"),
-                       (BARNES_JAY, "jaÿ")):
+    # The lines are drawn: each ends on a word that carries a marked letter
+    # (`_marked_end`). The word is this file's own cut of the line's last
+    # word, a curly apostrophe folded.
+    lex = Lexicon()
+    marked = CL.lines(3, f"{TAG}/marked-end", where=_marked_end)
+    for i, line in enumerate(marked, 1):
+        word = _fold(_MARKED_WORD.findall(line)[-1])
         toks = LH.line_tokens(line)
-        _ph, _all, oov = LEX.transcribe(line)
-        check("line_tokens returns %r as ONE token and transcribe reads "
-              "that same whole word — the two readers agree" % word,
-              word in toks and word in _all and word not in oov
-              and not set(_all) & {word[:i] for i in range(1, len(word))},
-              (toks, _all, oov))
+        _ph, _all, oov = lex.transcribe(line)
+        check("line_tokens returns drawn line %d's marked end word as ONE "
+              "token and transcribe reads that same whole word — the two "
+              "readers agree" % i,
+              word in toks and word in _all
+              and not set(_all) & {word[:k] for k in range(1, len(word))},
+              (line, word, toks, _all, oov))
+        check("drawn line %d's end word is the whole marked word, not a "
+              "fragment" % i,
+              LH.raw_final_token(line) == word,
+              (line, LH.raw_final_token(line), word))
 
-    check("the Welsh end word is `tân`, not `n`",
-          LH.raw_final_token(WELSH_TAN) == "tân",
-          LH.raw_final_token(WELSH_TAN))
-    check("Barnes's end word is `jaÿ`, not `ja`",
-          LH.raw_final_token(BARNES_JAY) == "jaÿ",
-          LH.raw_final_token(BARNES_JAY))
-
-    # 3. AND THE HONEST CONSEQUENCE, which is the point of the whole change:
-    #    the whole word is judged, never a fragment. Until the marked-letter
-    #    fold (2026-11-27) that judgement was a refusal (cause TOKEN); now the
-    #    whole word reads through its plain spelling, and the line's end
-    #    reading is that whole word's.
-    r = RD.readability_records(LEX, [WELSH_TAN])[0]
-    check("`tân` is judged as the whole word — read through its plain "
-          "spelling, not a fragment scored (doctrine 79)",
-          not r["final_unreadable"]
-          and LEX.transcribe_word("tân") == LEX.transcribe_word("tan"),
-          (r["final_unreadable"], r["final_unreadable_cause"],
-           LEX.transcribe_word("tân")))
-
-    # 4. THE ASCII CONTROL. Nothing that was already right may move — this is
-    #    why the sonnet battery is byte-identical (1064/1014/50/82). The
+    # 3. THE ASCII CONTROL. Nothing that was already right may move — this is
+    #    why the battery's counts were byte-identical (1064/1014/50/82). The
     #    repertoire change is a claim about the v1 cut, which keeps the old
     #    joiner discipline; the reader batch's v2 then reads an ASCII dash
     #    run as punctuation, its own measured change (`word--word` is two
-    #    words there), and leaves the other two lines unmoved too.
-    for line in ("Shall I compare thee to a summer's day?",
-                 "Of hill-zide an' the wife-zide",
-                 "word--word and --and"):
-        old = [t for t in re.findall(r"[A-Za-z'\-]+", line)
-               if re.search(r"[A-Za-z]", t)]
-        check("pure-ASCII line unmoved under v1: %r" % line[:34],
-              LH.line_tokens(line, scheme="v1") == old,
-              (LH.line_tokens(line, scheme="v1"), old))
-        want = old if "--" not in line else ["word", "word", "and", "and"]
-        check("...and under v2: %r" % line[:34],
-              LH.line_tokens(line) == want, (LH.line_tokens(line), want))
+    #    words there), and leaves every other ASCII line unmoved too. The
+    #    lines are drawn, one of each kind in `_ASCII_KINDS`; the expected
+    #    cut is the old pattern's, and under v2 the old pattern's over the
+    #    line with each run of two or more hyphens read as a space.
+    def old(text):
+        return [t for t in re.findall(r"[A-Za-z'\-]+", text)
+                if re.search(r"[A-Za-z]", t)]
+    for kind, rule in _ASCII_KINDS:
+        line = CL.lines(1, f"{TAG}/ascii/{kind}", where=rule)[0]
+        check("pure-ASCII line unmoved under v1: a drawn line, %s" % kind,
+              LH.line_tokens(line, scheme="v1") == old(line),
+              (line, LH.line_tokens(line, scheme="v1"), old(line)))
+        want = old(re.sub(r"-{2,}", " ", line))
+        check("...and under v2: a drawn line, %s" % kind,
+              LH.line_tokens(line) == want, (line, LH.line_tokens(line), want))
 
-    # 5. THE SILENCE HAS A NAME NOW (doctrine 20).
-    out = LH.letters_outside_repertoire("歸。 Ζωή است")
-    check("letters_outside_repertoire names the scripts it cannot read",
-          out == {"CJK": 1, "GREEK": 3, "ARABIC": 3}, out)
-    check("and it is empty for a line the repertoire covers",
-          LH.letters_outside_repertoire("jaÿ and tân") == {},
-          LH.letters_outside_repertoire("jaÿ and tân"))
+    # 4. THE SILENCE HAS A NAME NOW (doctrine 20): `letters_outside_repertoire`
+    #    names the scripts it cannot read, and is empty for a line the
+    #    repertoire covers. Its check on a line of other scripts was deleted
+    #    with the non-English tests; a drawn line every letter of which is
+    #    Latin must answer empty.
+    covered = CL.lines(1, f"{TAG}/latin-only", where=lambda l: all(
+        unicodedata.name(c, "").startswith("LATIN")
+        for c in l if c.isalpha()))[0]
+    check("letters_outside_repertoire is empty for a drawn line the "
+          "repertoire covers",
+          LH.letters_outside_repertoire(covered) == {},
+          (covered, LH.letters_outside_repertoire(covered)))
+
+
+#: A word that ends on one of the six clitic forms, read folded.
+_CLITIC_WORD = re.compile(r"[A-Za-z]+(?:'s|'ll|'re|'ve|'d|'m)")
+#: A word that opens on an apostrophe and then `t` (`'tis`, `'twas`).
+_T_ELISION = re.compile(r"(?<![A-Za-z'’])(['’])(t[a-z]+)\b")
+
+
+def _t_elided(line):
+    """A line holding a word that opens on an apostrophe and `t`, and that is
+    `_plain` once that apostrophe is taken out."""
+    m = _T_ELISION.search(line)
+    return bool(m) and _plain(line[:m.start(1)] + line[m.end(1):])
 
 
 def test_a_spaced_enclitic_joins_its_word_and_an_elided_word_does_not():
     """§17 — `MISSING.md` F-5, wired 2026-09-26. `join_spaced_enclitics` was
-    DEFINED AND CALLED NOWHERE: `line_tokens("There 's high and low")` was
-    five tokens and `'s` was read as the letter S (EH1 S), a stressed syllable
-    the poet never wrote. It is wired into all three places the rhyme path cuts
-    a line into words, and the join set is the six clitic FORMS: `'t` and `'n`
-    are elided WORDS (`for 't` is "for it", `now 't is` is a split `'tis`), and
-    gluing them made `for't`. Each half is asked of all three readers, because
-    §10's lesson is that readers which disagree about a word are worse than
-    readers which are wrong together."""
+    DEFINED AND CALLED NOWHERE: a line with a clitic set off by a space was
+    one token too many and `'s` was read as the letter S (EH1 S), a stressed
+    syllable the poet never wrote. It is wired into all three places the
+    rhyme path cuts a line into words, and the join set is the six clitic
+    FORMS: `'t` and `'n` are elided WORDS (`for 't` is "for it", `now 't is`
+    is a split `'tis`), and gluing them made `for't`. Each half is asked of
+    all three readers, because §10's lesson is that readers which disagree
+    about a word are worse than readers which are wrong together.
+
+    Every line and word is drawn. A spaced clitic is BUILT from a drawn line
+    by writing a space before the apostrophe of its first clitic word, and
+    the other shapes from drawn words around the forms under test; the
+    expected cut is this file's own (`_words`)."""
     print("\n17. a spaced enclitic joins its word; an elided word stays a word")
     import lyric_harness as LH
     LEX = Lexicon()
 
-    joined = "There 's high and low"
-    check("`There 's` is ONE token in line_tokens",
-          LH.line_tokens(joined) == ["There's", "high", "and", "low"],
-          LH.line_tokens(joined))
+    line = CL.lines(1, f"{TAG}/clitic", where=lambda l: _plain(l)
+                    and "-" not in l
+                    and any(_CLITIC_WORD.fullmatch(_fold(w))
+                            for w in _words(l)))[0]
+    k = next(i for i, w in enumerate(_words(line))
+             if _CLITIC_WORD.fullmatch(_fold(w)))
+    word = _fold(_words(line)[k])
+    cut = word.index("'")
+    joined = _swap(line, k, word[:cut] + " " + word[cut:])
+    want = [_fold(w) for w in _words(line)]
+    check("a drawn line's clitic set off by a space is ONE token in "
+          "line_tokens", LH.line_tokens(joined) == want,
+          (joined, LH.line_tokens(joined), want))
     _ph, words, _oov = LEX.transcribe(joined)
     check("transcribe cuts it the same way (its token INDEX keys for_token)",
           words == LH.line_tokens(joined), words)
-    # REPINNED 2026-10-30: ~~DH EH1 R Z~~ -> DH EA1 R Z, the SQUARE vowel
-    # before a coda R is respelled in place (M-322); the token cut is unmoved.
-    check("and reads `there's` (DH EA1 R Z), not the letter S after `there`",
-          _ph[:4] == ["DH", "EA1", "R", "Z"] and _ph[4] == "HH", _ph)
-    check("every clitic form joins: 'll 're 've 'd 'm 's",
-          LH.join_spaced_enclitics("Wha 'll ye 're we 've I 'd I 'm she 's")
-          == "Wha'll ye're we've I'd I'm she's",
-          LH.join_spaced_enclitics("Wha 'll ye 're we 've I 'd I 'm she 's"))
-    check("the curly apostrophe is folded first, so the join sees it",
-          LH.line_tokens("There ’s high") == ["There's", "high"],
-          LH.line_tokens("There ’s high"))
+    # REPINNED 2026-10-30 on the typed line this check read then: the SQUARE
+    # vowel before a coda R is respelled in place (M-322); the token cut is
+    # unmoved. The drawn line is read against itself unspaced.
+    check("and reads the joined word, not the letter S after its stem: the "
+          "phones are the unspaced line's",
+          _ph == LEX.transcribe(line)[0], (joined, _ph))
 
-    elided = "Tak' my word for 't, my friend"
-    check("the joiner itself leaves `for 't` alone (the old set made `for't`)",
+    ws = [d["word"] for d in CL.draw_words(
+        10, f"{TAG}/clitic-words", where=lambda w: w.isascii() and w.isalpha())]
+    spaced = " ".join(f"{w} {e}" for w, e in zip(ws, LH.ENCLITICS))
+    check("every clitic form joins: 'll 're 've 'd 'm 's, each after a drawn "
+          "word",
+          LH.join_spaced_enclitics(spaced)
+          == " ".join(f"{w}{e}" for w, e in zip(ws, LH.ENCLITICS)),
+          (spaced, LH.join_spaced_enclitics(spaced)))
+    curly = f"{ws[6]} ’s {ws[7]}"
+    check("the curly apostrophe is folded first, so the join sees it",
+          LH.line_tokens(curly) == [ws[6] + "'s", ws[7]],
+          (curly, LH.line_tokens(curly)))
+
+    elided = f"{ws[0]} {ws[1]} 't, {ws[2]}"
+    check("the joiner itself leaves a word then `'t` alone (the old set made "
+          "one word of them)",
           LH.join_spaced_enclitics(elided) == elided,
-          LH.join_spaced_enclitics(elided))
-    check("`for 't` stays TWO words — `'t` is the elided pronoun, never `for't`",
-          LH.line_tokens(elided)[3:5] == ["for", "'t"], LH.line_tokens(elided))
+          (elided, LH.join_spaced_enclitics(elided)))
+    check("a word then `'t` stays TWO words — `'t` is the elided pronoun, "
+          "never glued",
+          LH.line_tokens(elided) == [ws[0], ws[1], "'t", ws[2]],
+          (elided, LH.line_tokens(elided)))
+    split = f"{ws[3]} 't is {ws[4]}"
     check("the split `'tis` is not glued to the word before it",
-          LH.line_tokens("now 't is done") == ["now", "'t", "is", "done"],
-          LH.line_tokens("now 't is done"))
+          LH.line_tokens(split) == [ws[3], "'t", "is", ws[4]],
+          (split, LH.line_tokens(split)))
+    than = f"{ws[5]} 'n {ws[8]} {ws[9]}"
     check("`'n` (than / and) is a word too",
-          LH.line_tokens("More 'n it would") == ["More", "'n", "it", "would"],
-          LH.line_tokens("More 'n it would"))
+          LH.line_tokens(than) == [ws[5], "'n", ws[8], ws[9]],
+          (than, LH.line_tokens(than)))
     check("ENCLITICS is the closed six, the set Check J and the joiner share",
           LH.ENCLITICS == ("'s", "'ll", "'re", "'ve", "'d", "'m"),
           LH.ENCLITICS)
-    line = STEDMAN_FOR_T
+    # A line ENDING in `'t` is rare in the collection (23 lines in 14
+    # files), so it is BUILT: a drawn line, its closing punctuation taken
+    # off, then the elided pronoun.
+    base = CL.lines(1, f"{TAG}/ends-on-t", where=lambda l: _plain(l)
+                    and len(_words(l)) >= 2)[0]
+    line = base.rstrip(" ,.;:!?\"") + " 't"
     check("raw_final_token agrees with line_tokens on a line ENDING in `'t`",
           LH.raw_final_token(line) == LH.line_tokens(line)[-1] == "'t",
-          (LH.raw_final_token(line), LH.line_tokens(line)[-1:]))
-    line = "Nor do I know how soon `twill come"
-    check("Watts's backtick folds in line_tokens as raw_final_token folds it",
-          LH.line_tokens(line)[-2] == "'twill"
+          (line, LH.raw_final_token(line), LH.line_tokens(line)[-1:]))
+    # A backtick set for the apostrophe is rarer still (2 files), so it is
+    # BUILT: a drawn line holding a word that opens on an apostrophe and
+    # `t`, with a backtick written over that apostrophe.
+    drawn = CL.lines(1, f"{TAG}/backtick", where=_t_elided)[0]
+    m = _T_ELISION.search(drawn)
+    line = drawn[:m.start(1)] + "`" + drawn[m.end(1):]
+    want = [_fold(w) for w in _words(drawn)]
+    check("a backtick set for the apostrophe folds in line_tokens as "
+          "raw_final_token folds it",
+          LH.line_tokens(line) == want and ("'" + m.group(2)) in want
           and LH.raw_final_token(line) == LH.line_tokens(line)[-1],
-          LH.line_tokens(line))
+          (line, LH.line_tokens(line), want))
 
 
 def test_interior_is_derived_by_position():
@@ -1476,84 +1826,114 @@ def test_interior_is_derived_by_position():
     does now. An assertion phrased over `report()`'s codes therefore cannot
     fail on that half of the population, which is doctrine 48's own case (a
     check that cannot fail is decoration). Check 2 below proves the filtering
-    on a real line rather than arguing it.
+    on a built line rather than arguing it.
     """
     print("\n9. `interior_unreadable` is derived by POSITION — pinned at the "
           "RECORD layer, because the report layer cannot see half of it")
     from quality import readability as RD
-    barnes = os.path.join(SONG, "eng_hall_william_barnes.txt")
 
-    # 1. THE CATCHER. Real line, one unread piece, and it is the FINAL piece.
-    # Position-blind logic ("spelled differently from the whole final token")
-    # puts `zide` in `interior_unreadable`; the position rule cannot.
-    hill = BARNES_HILL_ZIDE
-    check("the hill-zide line is still in Barnes", present(barnes, hill))
-    rec = line_readability(LEX, hill)
-    check("the unread piece is filed as an END-WORD piece",
-          rec["final_unread_pieces"] == ["zide"]
-          and rec["final_unreadable_cause"] == "piece",
-          f"{rec['final_unread_pieces']} / {rec['final_unreadable_cause']}")
-    check("and `interior_unreadable` is EMPTY — the whole regression, and it "
-          "is only visible here",
-          rec["interior_unreadable"] == [],
-          f"{rec['interior_unreadable']}: position-blind logic files `zide` "
-          f"here, which is what 328 of 328 cases did")
+    def codes(text):
+        return {f.code for f in RD.report(LEX, [text])["findings"]}
 
-    # 2. WHY IT IS NOT ASSERTED THROUGH `report()`. A real Barnes line with a
-    # refused end word AND genuine interior unreadables: the interior finding
-    # is filtered out by `not final_unreadable`, so this code is structurally
-    # unreachable for every one of the 174. The old assertion in test 7 was
-    # phrased over these codes and could not have failed.
-    vust = BARNES_VUST
-    check("the vu'st line is still in Barnes", present(barnes, vust))
-    rec2 = line_readability(LEX, vust)
-    got = {f.code for f in RD.report(LEX, [vust])["findings"]}
-    check("this line HAS interior unreadables and a refused end word",
-          rec2["interior_unreadable"] == ["vu'st", "thik"]
-          and rec2["final_unreadable"], f"{rec2['interior_unreadable']}")
-    check("yet report() emits only the end-word code — so an interior "
-          "assertion made through report() is decoration on this population "
-          "(doctrine 48)", got == {"UNREADABLE_END_WORD_PIECE"},
-          f"codes: {sorted(got)}")
+    # 1. THE CATCHER. A drawn line whose end word's LAST piece is unread
+    # (`_piece_end`), every word before it read. Position-blind logic
+    # ("spelled differently from the whole final token") puts that piece in
+    # `interior_unreadable`; the position rule cannot.
+    drawn = _drawn(1, "position/end-piece", _piece_end)
+    check("CONTROL: a drawn line ending on an unread last piece, whose words "
+          "the lexicon reads as the dictionary file does", len(drawn) == 1)
+    if drawn:
+        rec = line_readability(LEX, drawn[0])
+        want = _unread(_words(drawn[0])[-1])
+        check("the unread piece is filed as an END-WORD piece",
+              rec["final_unread_pieces"] == want
+              and rec["final_unreadable_cause"] == "piece",
+              f"{drawn[0]!r}: {rec['final_unread_pieces']} / "
+              f"{rec['final_unreadable_cause']}; this file's rule: {want}")
+        check("and `interior_unreadable` is EMPTY — the whole regression, "
+              "and it is only visible here",
+              rec["interior_unreadable"] == [],
+              f"{rec['interior_unreadable']}: position-blind logic files the "
+              f"end word's piece here, which is what 328 of 328 cases did")
 
-    # 3. THE HALF THE REPORT LAYER *CAN* SEE. `threshing-floor` reads on its
-    # last piece, so `final_unreadable` is False and the interior filter does
-    # let a finding through -- position-blind logic files `threshing` as
+    # 2. WHY IT IS NOT ASSERTED THROUGH `report()`. A line with a refused end
+    # word AND genuine interior unreadables: the interior finding is filtered
+    # out by `not final_unreadable`, so this code is structurally unreachable
+    # for every one of that population. The old assertion in test 7 was
+    # phrased over these codes and could not have failed. Few lines in the
+    # collection hold both (66 in 17 files), so the line is BUILT: a drawn
+    # `_piece_end` line of three words or more, with two drawn non-words
+    # written over its first two words.
+    drawn = _drawn(1, "position/end-piece-and-interior",
+                   lambda l: _piece_end(l) and len(_words(l)) >= 3)
+    made = [_nonword("position/interior/1"),
+            _nonword("position/interior/2", length=6)]
+    check("CONTROL: a drawn carrier whose words the lexicon reads as the "
+          "dictionary file does, and two drawn non-words it leaves unread",
+          len(drawn) == 1 and all(ok for _w, ok in made), f"{made!r}")
+    if drawn:
+        (n1, _), (n2, _) = made
+        both = _swap(_swap(drawn[0], 1, n2), 0, n1)
+        rec2 = line_readability(LEX, both)
+        got = codes(both)
+        check("this line HAS interior unreadables and a refused end word",
+              rec2["interior_unreadable"] == [n1, n2]
+              and rec2["final_unreadable"],
+              f"{both!r}: {rec2['interior_unreadable']}")
+        check("yet report() emits only the end-word code — so an interior "
+              "assertion made through report() is decoration on this "
+              "population (doctrine 48)",
+              got == {"UNREADABLE_END_WORD_PIECE"}, f"codes: {sorted(got)}")
+
+    # 3. THE HALF THE REPORT LAYER *CAN* SEE. A drawn line whose end word
+    # reads on its last piece and not on an earlier one (`_overstates_end`),
+    # so `final_unreadable` is False and the interior filter does let a
+    # finding through -- position-blind logic files the earlier piece as
     # interior and this exact-set assertion catches it.
-    clare = os.path.join(SONG, "eng_hall_john_clare.txt")
-    thresh = CLARE_THRESHING_FLOOR
-    check("the threshing-floor line is still in Clare", present(clare, thresh))
-    rec3 = line_readability(LEX, thresh)
-    got3 = {f.code for f in RD.report(LEX, [thresh])["findings"]}
-    check("an EARLIER unread piece is a final piece too, never interior",
-          rec3["final_unread_pieces"] == ["threshing"]
-          and rec3["interior_unreadable"] == [],
-          f"pieces={rec3['final_unread_pieces']} "
-          f"interior={rec3['interior_unreadable']}")
-    check("and here the exact code set does catch it",
-          got3 == {"END_WORD_LABEL_OVERSTATES"}, f"codes: {sorted(got3)}")
+    drawn = _drawn(1, "position/earlier-piece", _overstates_end)
+    check("CONTROL: a drawn line ending on a compound whose earlier piece is "
+          "unread, whose words the lexicon reads as the dictionary file "
+          "does", len(drawn) == 1)
+    if drawn:
+        rec3 = line_readability(LEX, drawn[0])
+        got3 = codes(drawn[0])
+        want = _unread(_words(drawn[0])[-1])
+        check("an EARLIER unread piece is a final piece too, never interior",
+              rec3["final_unread_pieces"] == want
+              and rec3["interior_unreadable"] == [],
+              f"{drawn[0]!r}: pieces={rec3['final_unread_pieces']} "
+              f"interior={rec3['interior_unreadable']}; this file's rule: "
+              f"{want}")
+        check("and here the exact code set does catch it",
+              got3 == {"END_WORD_LABEL_OVERSTATES"}, f"codes: {sorted(got3)}")
 
-    # 4. THE STRING COINCIDENCE, FROM THE CORPUS RATHER THAN INVENTED. In
-    # Kingsley's line `heigh` occurs TWICE -- once as an interior token's
-    # unread piece and once as the end token's -- so the correct answer is
-    # BOTH, and it is the only such line in the 143 files. This catches the
-    # naive over-correction (subtract final pieces from interior), which would
-    # delete a real interior gap: doctrine 24, a rule that would delete a
-    # category must RELABEL instead.
-    kings = os.path.join(SONG, "eng_british_charles_kingsley.txt")
-    heigh = KINGSLEY_HEIGH_HO
-    check("the heigh-ho line is still in Kingsley", present(kings, heigh))
-    rec4 = line_readability(LEX, heigh)
-    got4 = {f.code for f in RD.report(LEX, [heigh])["findings"]}
-    check("the SAME unread string is reported in BOTH places, because it "
-          "genuinely is in both", rec4["final_unread_pieces"] == ["heigh"]
-          and rec4["interior_unreadable"] == ["heigh"],
-          f"pieces={rec4['final_unread_pieces']} "
-          f"interior={rec4['interior_unreadable']}")
-    check("so both findings fire on one line, and neither is suppressed by "
-          "the other", got4 == {"END_WORD_LABEL_OVERSTATES",
-                                "UNREADABLE_INTERIOR_WORD"},
-          f"codes: {sorted(got4)}")
+    # 4. THE STRING COINCIDENCE. When the same unread string is an interior
+    # word AND the end word's unread piece, the correct answer is BOTH. This
+    # catches the naive over-correction (subtract final pieces from
+    # interior), which would delete a real interior gap: doctrine 24, a rule
+    # that would delete a category must RELABEL instead. One line of the
+    # collection held this shape when it was measured, so it is BUILT: a
+    # drawn `_overstates_end` line with its end word's first unread piece
+    # written over its first word.
+    drawn = _drawn(1, "position/both-places", _overstates_end)
+    check("CONTROL: a drawn carrier ending on a compound whose earlier piece "
+          "is unread, whose words the lexicon reads as the dictionary file "
+          "does", len(drawn) == 1)
+    if drawn:
+        piece = _unread(_words(drawn[0])[-1])[0]
+        twice = _swap(drawn[0], 0, piece)
+        rec4 = line_readability(LEX, twice)
+        got4 = codes(twice)
+        check("the SAME unread string is reported in BOTH places, because it "
+              "genuinely is in both",
+              rec4["final_unread_pieces"] == _unread(_words(twice)[-1])
+              and rec4["interior_unreadable"] == [piece],
+              f"{twice!r}: pieces={rec4['final_unread_pieces']} "
+              f"interior={rec4['interior_unreadable']}")
+        check("so both findings fire on one line, and neither is suppressed "
+              "by the other", got4 == {"END_WORD_LABEL_OVERSTATES",
+                                       "UNREADABLE_INTERIOR_WORD"},
+              f"codes: {sorted(got4)}")
 
 
 #: THE RUNNER IS AN EXPLICIT LIST, AND AN EXPLICIT LIST SILENTLY DROPS A NEW
@@ -1584,93 +1964,141 @@ def test_the_bracket_rules_are_declared_and_read():
           "(M-47/M-27, 2026-08-28)")
     import lyric_harness as LH
 
-    byron = os.path.join(SONG, "eng_british_lord_byron.txt")
-    kept = read_lines(byron)
-    hit = [l for l in kept if "your lot to see" in l]
-    check("Byron's footnote anchor is dropped: the line ends on `see`, not "
-          "on the letter `a` (68 of the 93 sized markers were END WORDS)",
-          bool(hit) and hit[0].rstrip(",").endswith("see"),
-          repr(hit[:1]))
+    # A line of a declared footnote-anchor file that ends on an anchor is
+    # drawn (`_anchor_lines`, the pool §7 draws from, under a tag of its
+    # own); its reader drops the span, so the kept line ends on the line's
+    # own last word and not on the span's letters.
+    anchored = _anchor_lines()
+    pick = (CL.draw(1, f"{TAG}/anchor-file", where=lambda l: l in anchored,
+                    min_files=1)[0] if anchored else None)
+    check("CONTROL: the declared anchor files hold a sung line ending on a "
+          "footnote anchor", pick is not None, f"{len(anchored)} lines")
+    if pick is None:
+        return
+    anchor_file = os.path.join(SONG, pick["file"])
+    m = _ANCHOR_END.fullmatch(pick["line"])
+    text, span = m.group(1).strip(), f"[{m.group(2)}]"
+    kept = read_lines(anchor_file)
+    check("a declared file's footnote anchor is dropped: the drawn line ends "
+          "on its own last word, not on the span's letters (68 of the 93 "
+          "sized markers were END WORDS)",
+          text in kept and pick["line"] not in kept,
+          f"{pick['line']!r} -> kept {text in kept}")
 
-    shelley = os.path.join(SONG, "eng_british_percy_bysshe_shelley.txt")
-    check("Shelley's wrapped publication note is followed to its close — "
-          "`1818.]` is no longer the first kept line of a song",
-          not any(l.endswith("1818.]") for l in read_lines(shelley)))
+    note_file = os.path.join(SONG, "eng_british_percy_bysshe_shelley.txt")
+    check("a follow file's wrapped publication note is followed to its close "
+          "— `1818.]` is no longer the first kept line of a song",
+          not any(l.endswith("1818.]") for l in read_lines(note_file)))
 
-    barnes = os.path.join(SONG, "eng_hall_william_barnes.txt")
-    dr = [l for l in read_lines(barnes) if "ve light doust" in l]
-    check("Barnes's PG diacritic markup becomes the REAL letter — "
+    markup_file = os.path.join(SONG, "eng_hall_william_barnes.txt")
+    dr = [l for l in read_lines(markup_file) if "ve light doust" in l]
+    check("a file's PG diacritic markup becomes the REAL letter — "
           "`dr[=e]ve` reads `drēve`, one token, not three fragments",
           bool(dr) and "drēve" in dr[0], repr(dr[:1]))
 
-    durfey = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
-    ph = [l for l in read_lines(durfey) if "bus_ by calling" in l]
+    ligature_file = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
+    ph = [l for l in read_lines(ligature_file) if "bus_ by calling" in l]
     check("the `[oe]` ligature expands corpus-wide by CONTENT — "
           "`Ph[oe]bus` reads `Phoebus`",
           bool(ph) and "Phoebus" in ph[0], repr(ph[:1]))
 
-    lovelace = os.path.join(SONG, "eng_british_richard_lovelace.txt")
-    # 2026-10-04: the printed line this check reads (`OF MY DEAREST COSIN
-    # MRS. BOWES BARNE[S].`) is the second line of an embedded poem title,
-    # and the label and apparatus pass marked it `# APPARATUS:`, so
-    # `read_lines` no longer returns it -- correctly. The RULE under test is
-    # the bracket normalisation, not whether the title is sung, so the check
-    # now applies that rule to the same printed line under the same file.
-    # It still requires the line to exist on disk, and the rule is
-    # file-scoped: the same text with no file stays `BARNE[S].`.
+    supplied_file = os.path.join(SONG, "eng_british_richard_lovelace.txt")
+    # 2026-10-04: the printed line this check reads is the second line of an
+    # embedded poem title, and the label and apparatus pass marked it
+    # `# APPARATUS:`, so `read_lines` no longer returns it -- correctly. The
+    # RULE under test is the bracket normalisation, not whether the title is
+    # sung, so the check applies that rule to the same printed line under
+    # the same file. It still requires the line to exist on disk, and the
+    # rule is file-scoped: the same text with no file keeps its bracket.
     raw = [l.strip().replace("# APPARATUS:", "").strip()
-           for l in open(lovelace, encoding="utf-8") if "BOWES BARNE[S]" in l]
-    bw = [LH.normalise_bracket_spans(l, lovelace) for l in raw]
-    check("an editor-supplied letter is KEPT — `BARNE[S].` reads `BARNES.`",
+           for l in open(supplied_file, encoding="utf-8")
+           if "BOWES BARNE[S]" in l]
+    bw = [LH.normalise_bracket_spans(l, supplied_file) for l in raw]
+    check("an editor-supplied letter is KEPT — the bracketed `[S]` reads as "
+          "its letter, and with no file it keeps its bracket",
           len(raw) == 1 and "BARNES." in bw[0]
           and "BARNE[S]." in LH.normalise_bracket_spans(raw[0], ""),
           repr(bw[:1]))
 
-    check("the orphan caption tail is apparatus by content — the line that "
-          "put `jpg` into the Welsh corpus's end words",
-          is_apparatus_line(
-              ALUN_CAPTION))
+    # The check that the orphan caption tail is apparatus by content read a
+    # line of a Welsh file; it was deleted on 7 Dec 2026, by the owner's
+    # ruling that the non-English tests go.
 
     check("a caller with NO FILE reaches only the corpus-wide content "
-          "classes — a draft's `[something]` is untouched by Byron's "
+          "classes — a draft's `[something]` is untouched by a file's "
           "anchor convention",
-          LH.normalise_bracket_spans("see,[a]", "") == "see,[a]"
-          and LH.normalise_bracket_spans("Ph[oe]bus", "") == "Phoebus")
+          LH.normalise_bracket_spans(pick["line"], "") == pick["line"]
+          and LH.normalise_bracket_spans("Ph[oe]bus", "") == "Phoebus",
+          pick["line"])
 
-    # MUTATION 1: pull Byron's anchor declaration — the leak returns.
+    # MUTATION 1: pull the drawn line's file from the anchor declaration —
+    # the leak returns.
     _old = LH.BRACKET_ANCHOR_FILES
     try:
-        LH.BRACKET_ANCHOR_FILES = _old - {"eng_british_lord_byron.txt"}
-        leaked = LH.normalise_bracket_spans("see,[a]", byron)
-        check("MUTATION: Byron's row pulled from BRACKET_ANCHOR_FILES -> "
-              "the span survives and would tokenise to end word `a` again, "
-              "so the table is the load-bearing declaration",
-              leaked == "see,[a]", repr(leaked))
+        LH.BRACKET_ANCHOR_FILES = _old - {pick["file"]}
+        leaked = LH.normalise_bracket_spans(pick["line"], anchor_file)
+        check("MUTATION: the drawn line's file pulled from "
+              "BRACKET_ANCHOR_FILES -> the span survives and would tokenise "
+              "to an end word again, so the table is the load-bearing "
+              "declaration",
+              leaked == pick["line"] and span in leaked, repr(leaked))
     finally:
         LH.BRACKET_ANCHOR_FILES = _old
 
-    # MUTATION 2: pull Shelley's follow declaration — the note's tail leaks.
-    raw = LH.read_lyric_text(shelley).splitlines()
+    # MUTATION 2: pull the note file's follow declaration — the note's tail
+    # leaks.
+    raw = LH.read_lyric_text(note_file).splitlines()
     _oldf = LH.WRAPPED_APPARATUS_FOLLOW
     try:
         LH.WRAPPED_APPARATUS_FOLLOW = _oldf - {
             "eng_british_percy_bysshe_shelley.txt"}
-        check("MUTATION: Shelley's row pulled from WRAPPED_APPARATUS_FOLLOW "
-              "-> zero continuations drop and `1818.]` would leak again",
-              LH.wrapped_apparatus_drops(raw, shelley) == set())
+        check("MUTATION: the note file's row pulled from "
+              "WRAPPED_APPARATUS_FOLLOW -> zero continuations drop and "
+              "`1818.]` would leak again",
+              LH.wrapped_apparatus_drops(raw, note_file) == set())
     finally:
         LH.WRAPPED_APPARATUS_FOLLOW = _oldf
     check("...and restored, the drops return",
-          len(LH.wrapped_apparatus_drops(raw, shelley)) > 0)
+          len(LH.wrapped_apparatus_drops(raw, note_file)) > 0)
 
-    # THE EXCLUSIONS ARE DECLARATIONS TOO: Durfey and Gay are NOT in the
-    # follow set because the scan measurably ate sung lines there
-    # (thirteen lines of "Let's sing of Stage-Coaches", Gay's air text) —
-    # M-152's class. A row for either is a regression, not a widening.
-    check("Durfey and Gay are OUT of the follow set on purpose — their "
-          "unclosed blocks sit beside bracketed SUNG stanzas",
+    # THE EXCLUSIONS ARE DECLARATIONS TOO: the two ballad-opera files are
+    # NOT in the follow set because the scan measurably ate sung lines there
+    # (thirteen sung lines of one song, and one file's air text) — M-152's
+    # class. A row for either is a regression, not a widening.
+    check("the two ballad-opera files are OUT of the follow set on purpose "
+          "— their unclosed blocks sit beside bracketed SUNG stanzas",
           "eng_hall_thomas_durfey.txt" not in LH.WRAPPED_APPARATUS_FOLLOW
           and "eng_hall_john_gay.txt" not in LH.WRAPPED_APPARATUS_FOLLOW)
+
+
+#: How many marked apparatus rows §12 draws.
+APPARATUS_ROWS = 6
+_APPARATUS_MARK = "# APPARATUS:"
+
+
+def _apparatus_rows(k, tag):
+    """-> k (file name, text) pairs: rows an English song file marks
+    `# APPARATUS:`, the text after the mark, drawn by seed the way `CL.draw`
+    draws (a file first, without replacement, then a row in it). The
+    collection's sung-line rule leaves out every `#` row, so `CL` cannot
+    draw one. A row is in the pool when its text holds a letter and does
+    not also stand unmarked in its file (a sung line the note quotes)."""
+    pool = {}
+    for name, _kept in CL.collection():
+        with open(os.path.join(SONG, name), encoding="utf-8") as f:
+            rows = f.read().splitlines()
+        marked = sorted({r[len(_APPARATUS_MARK):].strip() for r in rows
+                         if r.startswith(_APPARATUS_MARK)})
+        if not marked:
+            continue
+        unmarked = {r.strip() for r in rows if not r.lstrip().startswith("#")}
+        texts = [t for t in marked
+                 if re.search(r"[A-Za-z]", t) and t not in unmarked]
+        if texts:
+            pool[name] = texts
+    rng = random.Random(f"{CL.seed()}/{tag}")
+    return [(name, rng.choice(pool[name]))
+            for name in rng.sample(sorted(pool), min(k, len(pool)))]
 
 
 def test_the_bracketed_verse_convention_keeps_the_body():
@@ -1687,15 +2115,16 @@ def test_the_bracketed_verse_convention_keeps_the_body():
           "the brackets (M-152, 2026-08-28)")
     import lyric_harness as LH
 
-    watts = os.path.join(SONG, "eng_hymn_watts.txt")
-    wl = read_lines(watts)
-    check("Watts's bracketed optional stanza keeps its OPENING line — "
+    hymn_file = os.path.join(SONG, "eng_hymn_watts.txt")
+    wl = read_lines(hymn_file)
+    check("the declared hymn file's bracketed optional stanza keeps its "
+          "OPENING line — "
           "sung verse that was apparatus for as long as the corpus has "
           "been read (14 blocks in the file, every opener a stanza's own "
           "first line)",
           any(l.startswith("Let Papists trust what names") for l in wl))
-    check("...and its close line reads clean: no kept Watts line ends on "
-          "a close bracket",
+    check("...and its close line reads clean: no kept line of that file "
+          "ends on a close bracket",
           not any(l.endswith("]") and l.count("]") > l.count("[")
                   for l in wl)
           and any(l.endswith("or pray to th' heavenly host.")
@@ -1706,29 +2135,15 @@ def test_the_bracketed_verse_convention_keeps_the_body():
           "reading the text refuted the census",
           any(l == "T' allay his agonies." for l in wl))
 
-    skeat = os.path.join(SONG, "msa_skeat_pantun.txt")
-    import quality.grid as GR
-    songs = {s.title: s for s in GR.read_marked_songs(skeat)}
-    q101 = songs.get("quatrain 101")
-    check("Skeat's sung colophon quatrain is FOUR lines again through the "
-          "block reader — the bracketed opener was the quatrain's own "
-          "first line, and its declared `--- SYLLABLES: [10, 11, 10, 11]` "
-          "row always said so",
-          q101 is not None and len(q101.blocks) == 1
-          and len(q101.blocks[0].lines) == 4
-          and q101.blocks[0].lines[0].startswith("Tamat-lah"),
-          repr(q101.blocks[0].lines if q101 and q101.blocks else None))
-    check("...and the colophon's close, THIRTEEN raw lines on in the NEXT "
-          "staged item, reads clean",
-          any(l == "Terkenangkan sakit penghabis-habis"
-              for l in read_lines(skeat)))
+    # The two checks of the Malay file's sung colophon were deleted on
+    # 7 Dec 2026, by the owner's ruling that the non-English tests go.
 
-    durfey = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
-    dl = read_lines(durfey)
-    check("Durfey's one `[Music: <text>` opener that CARRIES the first "
-          "sung line keeps it, prefix stripped",
+    ballad_file = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
+    dl = read_lines(ballad_file)
+    check("the ballad file's one `[Music: <text>` opener that CARRIES the "
+          "first sung line keeps it, prefix stripped",
           any(l == "The King is gone to _Oxon_ Town," for l in dl))
-    check("Durfey's `[Sidenote:` dialogue notes leave the sung stream — "
+    check("its `[Sidenote:` dialogue notes leave the sung stream — "
           "eleven continuation lines across ten notes",
           not any("many a Maiden-head got" in l for l in dl)
           and not any("I have heard a Ballad of him sang" in l
@@ -1737,70 +2152,101 @@ def test_the_bracketed_verse_convention_keeps_the_body():
           "clean on the burden",
           any(l.endswith("with a hey, gee Dobin hey ho.") for l in dl))
 
-    gay = os.path.join(SONG, "eng_hall_john_gay.txt")
-    gl = read_lines(gay)
-    check("Gay's never-closing stage directions drop their continuation "
+    # One file is declared `direction_to_blank`. Every continuation line
+    # of the file's never-closing directions is read off the file by this
+    # file's own reading of that declaration: a row opening `[` with more
+    # `[` than `]`, then the rows after it up to the first blank row or the
+    # first row the register does not sing (`#`, `---`, `[`). The whole
+    # population is checked, so no line of it is chosen.
+    direction_file = os.path.join(SONG, "eng_hall_john_gay.txt")
+    with open(direction_file, encoding="utf-8") as f:
+        graw = f.read().splitlines()
+    openers, continued = 0, []
+    for i, row in enumerate(graw):
+        s = row.strip()
+        if s.startswith("[") and s.count("[") > s.count("]"):
+            openers += 1
+            for nxt in graw[i + 1:]:
+                t = nxt.strip()
+                if not t or t.startswith(("#", "---", "[")):
+                    break
+                continued.append(t)
+    gl = read_lines(direction_file)
+    check("the direction file's never-closing stage directions drop their "
+          "continuation "
           "lines to the first blank — three direction lines across eight "
           "openers, and nothing else",
-          not any(l == GAY_PART_IN_CHORUS for l in gl)
-          and not any(l == GAY_DOOR for l in gl))
+          (openers, len(continued)) == (8, 3)
+          and not any(l in gl for l in continued),
+          f"{openers} openers, {len(continued)} continuation lines; kept: "
+          f"{[l for l in continued if l in gl]!r}")
 
-    em = read_lines(os.path.join(SONG,
-                                 "eng_parlour_daniel_decatur_emmett.txt"))
-    check("Emmett's `Mass.]` — the tail of a wrapped note whose opener "
+    tail_lines = read_lines(os.path.join(
+        SONG, "eng_parlour_daniel_decatur_emmett.txt"))
+    check("the orphan `Mass.]` — the tail of a wrapped note whose opener "
           "the staging lost — is apparatus by declared content",
-          not any("Mass.]" in l for l in em))
+          not any("Mass.]" in l for l in tail_lines))
 
-    lv = read_lines(os.path.join(SONG, "eng_british_richard_lovelace.txt"))
-    check("Lovelace's printer's quoted-song-end mark is stripped and the "
-          "sung line KEPT",
-          any(l == "Or wound it o're againe." for l in lv))
-    check("the reviewed bibliography and its wrapped Stanley gloss both leave the sung population",
-          not any("1656. folio." in l or "are by Stanley" in l for l in lv)
-          and any(l == "Or wound it o're againe." for l in lv)
-          and present(os.path.join(SONG, "eng_british_richard_lovelace.txt"),
-                      LOVELACE_FOLIO_NOTE))
+    mark_lines = read_lines(os.path.join(
+        SONG, "eng_british_richard_lovelace.txt"))
+    check("a printer's quoted-song-end mark is stripped and the sung line "
+          "KEPT",
+          any(l == "Or wound it o're againe." for l in mark_lines))
+    # The reviewed editorial notes (a bibliography and its wrapped gloss
+    # among them) are marked `# APPARATUS:` in the staged files.
+    # Rows so marked are drawn (`_apparatus_rows`), and none may reach the
+    # sung population of its file.
+    rows = _apparatus_rows(APPARATUS_ROWS, f"{TAG}/apparatus-rows")
+    leaked = [(name, text) for name, text in rows
+              if text in read_lines(os.path.join(SONG, name))]
+    check("the reviewed editorial notes leave the sung population: no drawn "
+          "row marked `# APPARATUS:` is a line its file's reader keeps",
+          len(rows) == APPARATUS_ROWS and not leaked,
+          f"{len(rows)} drawn; kept: {leaked!r}")
 
-    fr = read_lines(os.path.join(SONG, "eng_american_philip_freneau.txt"))
-    check("Freneau's authorial parenthetical keeps EVERY word — the "
+    aside_lines = read_lines(os.path.join(
+        SONG, "eng_american_philip_freneau.txt"))
+    check("an authorial parenthetical keeps EVERY word — the "
           "bracket characters alone are stripped, because the gloss is "
           "metrically part of the verse",
-          any(l == '"To you the fat pot-valiant swain' for l in fr)
-          and any(l == "To Digby said, dear friend of mine," for l in fr))
+          any(l == '"To you the fat pot-valiant swain' for l in aside_lines)
+          and any(l == "To Digby said, dear friend of mine,"
+                  for l in aside_lines))
 
-    # THE SWEEP THAT CLOSES THE CLASS: no kept sung line anywhere in
-    # corpus/song/ still ends on an orphan `]`. This sweep is the
-    # instrument that found the Hemans leak below, so it is asserted at
-    # ZERO rather than remembered as small.
-    import glob as _glob
+    # THE SWEEP THAT CLOSES THE CLASS: no kept sung line of an English song
+    # file still ends on an orphan `]`. This sweep is the instrument that
+    # found the leak below, so it is asserted at ZERO rather than
+    # remembered as small. It swept every language's files until 7 Dec
+    # 2026; the owner's ruling that the non-English tests go narrowed it to
+    # the English collection.
     orphans = []
-    for p in sorted(_glob.glob(os.path.join(SONG, "*.txt"))):
-        for l in LH.load_lyric_lines(p):
+    for name, _kept in CL.collection():
+        for l in LH.load_lyric_lines(os.path.join(SONG, name)):
             if l.endswith("]") and l.count("]") > l.count("["):
-                orphans.append((os.path.basename(p), l[:60]))
-    check("ZERO kept sung lines in all of corpus/song/ end on an orphan "
+                orphans.append((name, l[:60]))
+    check("ZERO kept sung lines of the English song files end on an orphan "
           "`]` — the class is closed, and audit_corpus check L guards "
           "new staging", orphans == [], repr(orphans[:3]))
 
-    # AND THE SWEEP'S ONE FINDING OUTSIDE M-152's OWN FILES: Hemans's
-    # Chorley note carries a balanced footnote anchor (`character,[399]`)
-    # three rows before its close, and M-47's scan — whose close test was
-    # `"]" in t` — stopped there, leaking the note's last three lines as
-    # verse. The close row's `]` must OUTNUMBER its `[`s now; measured
-    # over all fifteen follow files, Hemans 260 -> 263 drops is the whole
-    # delta.
-    hemans = os.path.join(SONG, "eng_british_felicia_hemans.txt")
-    hraw = LH.read_lyric_text(hemans).splitlines()
-    hdrops = LH.wrapped_apparatus_drops(hraw, hemans)
+    # AND THE SWEEP'S ONE FINDING OUTSIDE M-152's OWN FILES: a memoir note
+    # in one follow file carries a balanced footnote anchor
+    # (`character,[399]`) three rows before its close, and M-47's scan —
+    # whose close test was `"]" in t` — stopped there, leaking the note's
+    # last three lines as verse. The close row's `]` must OUTNUMBER its `[`s
+    # now; measured over all fifteen follow files, that file's 260 -> 263
+    # drops is the whole delta.
+    balanced_file = os.path.join(SONG, "eng_british_felicia_hemans.txt")
+    hraw = LH.read_lyric_text(balanced_file).splitlines()
+    hdrops = LH.wrapped_apparatus_drops(hraw, balanced_file)
     tail = next(i for i, l in enumerate(hraw)
-                if l.strip() == "of Mrs Hemans_, p. 26-7.]")
+                if l.strip().endswith("_, p. 26-7.]"))
     anchor_row = next(i for i, l in enumerate(hraw)
                       if l.strip().endswith("character,[399]"))
-    check("the Hemans note is followed PAST its balanced footnote anchor "
+    check("the memoir note is followed PAST its balanced footnote anchor "
           "to the real close — all three previously leaking lines drop",
           {anchor_row, tail - 1, tail} <= hdrops
-          and not any(l == "of Mrs Hemans_, p. 26-7.]"
-                      for l in read_lines(hemans)))
+          and not any(l.endswith("_, p. 26-7.]")
+                      for l in read_lines(balanced_file)))
 
     check("a caller with NO FILE is untouched by every table — a draft's "
           "unclosed `[Music:` line is nobody's convention",
@@ -1814,14 +2260,15 @@ def test_the_bracketed_verse_convention_keeps_the_body():
                 | frozenset(LH.BRACKET_BLOCK_ROWS))
                & LH.WRAPPED_APPARATUS_FOLLOW))
 
-    wraw = LH.read_lyric_text(watts).splitlines()
-    # MUTATION 1: pull Watts's file rule — every opener reverts to
+    wraw = LH.read_lyric_text(hymn_file).splitlines()
+    # MUTATION 1: pull the hymn file's rule — every opener reverts to
     # apparatus and every close keeps its bracket.
     _old = dict(LH.BRACKETED_VERSE_FILES)
     try:
         del LH.BRACKETED_VERSE_FILES["eng_hymn_watts.txt"]
-        d, e = LH.bracketed_verse_edits(wraw, watts)
-        check("MUTATION: Watts's row pulled from BRACKETED_VERSE_FILES -> "
+        d, e = LH.bracketed_verse_edits(wraw, hymn_file)
+        check("MUTATION: the hymn file's row pulled from "
+              "BRACKETED_VERSE_FILES -> "
               "zero edits, so the 14 stanza openers would be apparatus "
               "again — the table is the load-bearing declaration",
               (d, e) == (set(), {}))
@@ -1829,18 +2276,17 @@ def test_the_bracketed_verse_convention_keeps_the_body():
         LH.BRACKETED_VERSE_FILES.clear()
         LH.BRACKETED_VERSE_FILES.update(_old)
     check("...and restored, the edits return",
-          len(LH.bracketed_verse_edits(wraw, watts)[1]) == 28)
+          len(LH.bracketed_verse_edits(wraw, hymn_file)[1]) == 28)
 
-    # MUTATION 2: pull Durfey's `[Sidenote:` row — the dialogue notes'
-    # eleven continuation lines would sing again.
-    draw = LH.read_lyric_text(
-        os.path.join(SONG, "eng_hall_thomas_durfey.txt")).splitlines()
+    # MUTATION 2: pull the ballad file's `[Sidenote:` row — the dialogue
+    # notes' eleven continuation lines would sing again.
+    draw = LH.read_lyric_text(ballad_file).splitlines()
     _oldrows = dict(LH.BRACKET_BLOCK_ROWS)
     try:
         LH.BRACKET_BLOCK_ROWS["eng_hall_thomas_durfey.txt"] = tuple(
             r for r in _oldrows["eng_hall_thomas_durfey.txt"]
             if r[1] != "[Sidenote:")
-        d, _e = LH.bracketed_verse_edits(draw, durfey)
+        d, _e = LH.bracketed_verse_edits(draw, ballad_file)
         check("MUTATION: the `[Sidenote:` row pulled from "
               "BRACKET_BLOCK_ROWS -> its eleven note lines leave the "
               "drop set and would leak as verse",
@@ -1849,7 +2295,7 @@ def test_the_bracketed_verse_convention_keeps_the_body():
         LH.BRACKET_BLOCK_ROWS.clear()
         LH.BRACKET_BLOCK_ROWS.update(_oldrows)
 
-    # MUTATION 3: pull Emmett's line row — the orphan tail sings again.
+    # MUTATION 3: pull the orphan tail's line row — it sings again.
     eraw = LH.read_lyric_text(
         os.path.join(SONG,
                      "eng_parlour_daniel_decatur_emmett.txt")).splitlines()
@@ -1858,7 +2304,8 @@ def test_the_bracketed_verse_convention_keeps_the_body():
         del LH.BRACKET_LINE_EDITS["eng_parlour_daniel_decatur_emmett.txt"]
         d, e = LH.bracketed_verse_edits(
             eraw, "eng_parlour_daniel_decatur_emmett.txt")
-        check("MUTATION: Emmett's row pulled from BRACKET_LINE_EDITS -> "
+        check("MUTATION: the orphan tail's row pulled from "
+              "BRACKET_LINE_EDITS -> "
               "nothing drops and `Mass.]` would be sung text again",
               (d, e) == (set(), {}))
     finally:
@@ -2161,7 +2608,7 @@ _SECTIONS = (
     test_readable_pairs_are_untouched,
     test_constructed_oov_final,
     test_real_corpus_line,
-    test_nothing_was_lost_on_the_sonnets,
+    test_refusals_are_split_out_not_deleted,
     test_corpus_song_rate_is_pinned,
     test_zero_syllable_word_has_no_anchor,
     test_every_emitted_code_has_a_case,

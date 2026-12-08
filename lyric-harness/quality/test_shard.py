@@ -1364,13 +1364,18 @@ def test_split_suite_inventories_and_panel_work_are_complete():
             "test_the_original_bad_report_line", "test_every_syllable_knows_its_word",
             "test_search_size_is_recorded", "test_a_tie_at_the_maximum_is_reported",
             "test_provenance_is_absent_rather_than_invented", "test_the_consumers_print_it",
-            "test_the_oracle_does_not_move", "test_the_spans_cannot_be_separated_from_the_number",
+            # DELETED 2026-12-07 by the owner's ruling that no check reads
+            # one work's text: test_the_oracle_does_not_move.
+            "test_the_spans_cannot_be_separated_from_the_number",
             "test_the_report_line_checks_its_own_claim", "test_a_hyphen_can_substitute_the_rhyme_word",
             "test_the_sweep_runs_and_reports_three_counts", "test_the_refrain_stub_is_not_english",
             "test_the_brief_does_not_print_one_finding_six_times"),
+        # RENAMED 2026-12-07: the fourth readability section reads drawn
+        # runs now and no longer one work (the owner's ruling that day), so
+        # its name says what it checks.
         "readability": (
             "test_readable_pairs_are_untouched", "test_constructed_oov_final",
-            "test_real_corpus_line", "test_nothing_was_lost_on_the_sonnets",
+            "test_real_corpus_line", "test_refusals_are_split_out_not_deleted",
             "test_corpus_song_rate_is_pinned", "test_zero_syllable_word_has_no_anchor",
             "test_every_emitted_code_has_a_case", "test_the_manufactured_rhyme_is_refused",
             "test_the_letter_repertoire_is_declared_and_the_two_sites_agree",

@@ -11,21 +11,39 @@ had no ancestor at all: a chorus that came back with one word changed was
 neither the same line nor a different one, and there was no third answer.
 
 THE STANDARD (doctrine 37). The load-bearing tests here are not fixtures. They
-are `corpus/song/`: 259 files, 181,870 marked blocks, and the two parlour songs
-the gap register named as evidence -- Hanby's 'Darling Nelly Gray' and
-Russell's 'Cheer, Boys, Cheer'. A representation that cannot hold what is
-already staged is not finished, so section 6 runs the whole corpus and section
-7 checks the two named songs land on the kinds the register predicted.
+are `corpus/song/`. A representation that cannot hold what is already staged
+is not finished, so section 6 runs the whole corpus, and section 7 builds the
+two return shapes the gap register named as evidence (a chorus rewritten with
+its rhyme partition kept, and one held at its first and last lines) from
+drawn blocks and reads them through the block reader.
+
+NO LINE IS CHOSEN BY HAND (the owner's rule). No line, block or song this file
+reads is named by file and row, cited, or typed. Each one is a seeded draw
+over the staged English collection (`quality/corpus_lines.py`; the seed is
+`LYRIC_DRAW_SEED`, printed once when this module loads), taken from a pool
+that a rule stated in this file builds over the staged rows. A check that
+needs every member of such a pool reads them all; the rule still names no
+row. Every expected answer is computed by this file's own rule from what was
+drawn, never by the module under test, and no draw is passed over for the
+answer the check tests. Where the collection holds too few of a shape, the
+shape is built from drawn lines by a stated edit, and the comment there says
+so. The sweeps of sections 6, 9 and 10 read every line of every staged file
+and pick nothing. Checks decided by the lines of other languages alone were
+deleted, not converted, by the owner's ruling that those tests go; each place
+says so. The whole-collection census pins, which count every language, stay.
 
 Run: python3 quality/test_song_function.py
 """
 
+import functools
 import glob
 import json
 import os
 import random
+import re
 import sys
 import collections
+import tempfile
 from fractions import Fraction as F
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,25 +54,11 @@ from lyric_harness import is_apparatus_line as G_APPARATUS         # noqa: E402
 from quality import grid as G                                      # noqa: E402
 from quality import schemes as S                                   # noqa: E402
 from quality import corpus_lines as CL  # noqa: E402
-from quality.corpus_lines import cite  # noqa: E402
 from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 
-#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
-#: source text is cited by file and line, never quoted). Each is read from
-#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
-#: line, if the corpus line moves or changes.
-HANBY_17 = cite("song/eng_parlour_benjamin_hanby.txt", 17, "6526489a66")
-HANBY_18 = cite("song/eng_parlour_benjamin_hanby.txt", 18, "811fb26c6c")
-HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
-HEMANS_1794 = cite("song/eng_british_felicia_hemans.txt", 1794, "fc67b36828")
-INGELOW_1847 = cite("song/eng_british_jean_ingelow.txt", 1847, "a8ee405a18")
-INGELOW_1893 = cite("song/eng_british_jean_ingelow.txt", 1893, "5a66b4a90e")
-INGELOW_1947 = cite("song/eng_british_jean_ingelow.txt", 1947, "52875024cf")
-HERRICK_5948 = cite("song/eng_british_robert_herrick.txt", 5948, "ac6b5ea346")
-GAY_455 = cite("song/eng_hall_john_gay.txt", 455, "38ddb20b3c")
-GAY_753 = cite("song/eng_hall_john_gay.txt", 753, "3d83f707cc")
-GAY_759 = cite("song/eng_hall_john_gay.txt", 759, "e0ccae4955")
-TENNYSON_370 = cite("song/eng_british_alfred_tennyson.txt", 370, "ada9363ed0")
+#: The seed every draw below is keyed by, printed once so a failure can be
+#: replayed with the same lines.
+print(f"song-function draws: {CL.said()}")
 
 FAILURES = []
 CORPUS = os.path.join(ROOT, "corpus", "song")
@@ -135,7 +139,7 @@ def scene_song(declare=True):
     lines = [G.Line(text=l["text"], bar=l["bar"], beat=F(str(l["beat"])),
                     duration=F(str(l["duration"])), section=l["section"])
              for l in bp["lines"]]
-    return G.Song(sections=secs, lines=lines, title="Fixture Song")
+    return G.Song(sections=secs, lines=lines, title=TITLE)
 
 
 _KEY = [None]
@@ -145,6 +149,80 @@ def key():
     if _KEY[0] is None:
         _KEY[0] = G.rime_cmudict()
     return _KEY[0]
+
+
+# ---------------------------------------------------------------------------
+# THIS FILE'S OWN READING OF THE STAGED ROWS. Every pool below is built by a
+# rule stated here over the raw rows of the English song files
+# (`CL.collection`), never by the block reader under test
+# (`grid.read_marked_songs`), so no pool agrees with the reader by being it.
+# ---------------------------------------------------------------------------
+
+#: A mark row: a row that opens on a bracketed mark (`[VERSE 2]`), the
+#: collection's printed convention for opening a block.
+_MARK_ROW = re.compile(r"^\[([^\]]*)\]")
+_MARK_WORD = re.compile(r"[A-Za-z][A-Za-z-]*")
+_MARK_INDEX = re.compile(r"(\d+)\s*$")
+#: The four printed words whose blocks the sweeps of sections 6 and 10 pair,
+#: each with the function it names.
+_FUNCTION_WORD = {"VERSE": "verse", "CHORUS": "chorus", "BURDEN": "burden",
+                  "REFRAIN": "refrain"}
+#: A printed pointer: a line that ends on `&c.` or `etc.`, italic marks
+#: aside and with nothing after it but closing quotes or punctuation, stands
+#: for a block it does not print. One followed by a closing bracket closes an
+#: editor's note, so it is the editor's abbreviation and points at no block.
+_POINTER = re.compile(r"(?:&c|\betc)\.?[\s\"'”’.,;:!?]*$", re.I)
+
+
+def _pointer(line):
+    """True when the line ends on a printed pointer (`_POINTER`)."""
+    return bool(_POINTER.search(line.replace("_", "")))
+
+
+@functools.lru_cache(maxsize=None)
+def _rows(name):
+    """-> the rows of the English song file `name`, as the file holds them."""
+    with open(os.path.join(CL.SONG_DIR, name), encoding="utf-8") as fh:
+        return tuple(fh.read().split("\n"))
+
+
+@functools.lru_cache(maxsize=None)
+def _raw_songs(name):
+    """-> ({"title_row", "title", "blocks"}, ...): the songs of one English
+    song file, by this file's rule. A row that begins `--- TITLE:` opens a
+    song and is its title. Any other row that begins `---` or `#`, and a
+    blank row, is no line. A mark row opens a block, which keeps its row,
+    its mark, the mark's printed word in capitals and its trailing number (1
+    when it carries none). Every other row is a sung line of the block above
+    it, unless it opens `[` (a stage direction with no closing bracket)."""
+    songs = []
+    for number, row in enumerate(_rows(name), 1):
+        text = row.strip()
+        if row.startswith("--- TITLE:"):
+            songs.append({"title_row": number, "title": row, "blocks": []})
+            continue
+        if not songs or not text or text.startswith(("#", "---")):
+            continue
+        mark = _MARK_ROW.match(text)
+        if mark:
+            word = _MARK_WORD.match(mark.group(1).strip())
+            index = _MARK_INDEX.search(mark.group(1))
+            songs[-1]["blocks"].append({
+                "row": number, "mark": mark.group(1),
+                "word": word.group(0).upper() if word else "",
+                "index": int(index.group(1)) if index else 1, "lines": []})
+        elif songs[-1]["blocks"] and not text.startswith("["):
+            songs[-1]["blocks"][-1]["lines"].append(text)
+    return tuple(songs)
+
+
+def _draw_from(pool, k, tag):
+    """-> k members of `pool` ({file: [member, ...]}): files drawn without
+    replacement, then one member of each, keyed by (seed, tag) over the
+    sorted files, so no file's size weighs on the draw."""
+    rng = random.Random(f"{CL.seed()}/{tag}")
+    return [(name, rng.choice(pool[name]))
+            for name in rng.sample(sorted(pool), k)]
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +397,11 @@ HOOK = next(l["text"] for l in BAR_GRID_SONG["lines"]
 ONCE = _SONG_LINES[1]
 ABSENT = _bare(CL.lines(1, "song-function/absent",
                         where=_plain_line(4, 8, _SONG_LINES))[0])
+#: The song's title: two drawn words, neither of them a word of the hook. By
+#: this file's rule a phrase none of whose words the hook holds does not
+#: stand in the hook, so the title is not in the hook.
+TITLE = " ".join(w.capitalize() for w in _new_words(
+    2, "song-function/title", set(HOOK.split())))
 
 
 def test_the_hook():
@@ -463,7 +546,7 @@ def test_repetition_with_variation():
     check("there is no boolean: the return resolves to a NAMED kind",
           r.kind == "RHYME_PRESERVING_REWRITE"
           and "same" not in r.kind.lower(),
-          f"{r.kind} — {r.gloss}")
+          f"{r.kind}")
     check("it reports WHICH lines are invariant and which move",
           r.invariant_lines == (1, 5, 6, 7)
           and [v[0] for v in r.varied_lines] == [2, 3, 4, 8],
@@ -497,14 +580,20 @@ def test_repetition_with_variation():
           f"delete a category must RELABEL")
     check("a stub return REFUSES a distance rather than reporting a big one",
           _stub_refuses(),
-          "'Oh, my poor Nelly Gray, &c.' points at a block it does not "
-          "print; an edit distance there measures the printer")
+          f"{STUB_POINTER!r} points at a block it does not print; an edit "
+          f"distance there measures the printer (LYRIC_DRAW_SEED={CL.seed()})")
+
+
+#: A return that only points. DRAWN: the first return is two neighbouring
+#: sung lines of one song, and the second is one drawn sung line that ends
+#: on a printed pointer, which by this file's rule (`_POINTER`) stands for a
+#: block it does not print, so its distance from anything is the printer's.
+STUB_FIRST = CL.run(2, "song-function/stub/first")["lines"]
+STUB_POINTER = CL.lines(1, "song-function/stub/pointer", where=_pointer)[0]
 
 
 def _stub_refuses():
-    r = G.compare_returns(
-        [HANBY_17, HANBY_18],
-        [HANBY_30])
+    r = G.compare_returns(STUB_FIRST, [STUB_POINTER])
     return (r.kind == "STUB" and r.line_distance is None
             and r.refusals and r.refusals[0].code == "STUB_RETURN")
 
@@ -768,10 +857,11 @@ def test_the_corpus_holds():
     # REPINNED 2026-09-15 after preserving apparatus-only marks: chorus
     # 290 -> 257 and refrain 709 -> 707, so total 2771 -> 2736. Burden
     # stays 1772. The 33 chorus and two refrain labels remain in the sources.
-    # 2026-09-16: explicit Burns labels recover three VERSE blocks and
-    # reclassify one REFRAIN: chorus +4, refrain -1, repeat total +3.
-    # REPINNED 2026-10-04, one loading batch, measured at each stage: the
-    # Otterbein refrain hymns add 78 REFRAIN blocks (706 -> 784; total 2739
+    # 2026-09-16: one file's explicit printed chorus labels recover three
+    # VERSE blocks and reclassify one REFRAIN: chorus +4, refrain -1, repeat
+    # total +3.
+    # REPINNED 2026-10-04, one loading batch, measured at each stage: one
+    # hymnal's refrain hymns add 78 REFRAIN blocks (706 -> 784; total 2739
     # -> 2817), M-25(a) moves no repeat block, and the label and apparatus
     # pass annotates 60 REFRAIN and 4 BURDEN marks that headed apparatus
     # (refrain 784 -> 724, burden 1772 -> 1768). Total 2817 -> 2753; chorus
@@ -783,17 +873,18 @@ def test_the_corpus_holds():
           f"{rep_total:,} repeat blocks held, and BURDEN is kept SEPARATE "
           f"from REFRAIN because the corpus marks them differently "
           f"(doctrine 24). BURDEN was 1,795 until 2026-08-11, then 1,784: the "
-          f"first 11 that went were marks inside the duplicated Lyrical "
-          f"Ballads poems and the next 12 inside near-duplicate items, so "
+          f"first 11 that went were marks inside poems staged twice from "
+          f"one printed collection and the next 12 inside near-duplicate "
+          f"items, so "
           f"they were being counted twice and no rate over them was right.")
     # REPINNED 2026-08-28 (M-52's close): eng ~~2,467~~ **2,470**, and the
     # +3 is `patter` — a returns-recurrence function since it entered the
-    # vocabulary, so its three Ruddigore blocks join the eng repeat
+    # vocabulary, so its three blocks in one comic opera join the eng repeat
     # census. Chorus/burden/refrain are untouched, and the whole-corpus
     # total above holds because its family list predates patter, which
     # this dict-rendered detail names rather than hides.
     # The same 35 marks leave the English repeat census: 2470 -> 2435.
-    # 2026-10-04: 2438 -> 2452 (refrain 594 -> 672 with the Otterbein hymns,
+    # 2026-10-04: 2438 -> 2452 (refrain 594 -> 672 with that hymnal's hymns,
     # then -> 612 after the label pass; burden 1580 -> 1576), the same
     # movements as the whole-corpus pin above, all of them inside `eng_*`.
     check("the current English repeat-block census is 2,452, with its "
@@ -833,70 +924,192 @@ def test_the_corpus_holds():
           f"refused as stubs, and "
           f"{sum(n for k, n in c['kinds'].items() if k not in ('VERBATIM', 'STUB')):,} "
           f"returns that VARY — every one of which was unrepresentable")
-    check("the corpus forced three kinds that no fixture would have",
-          all(c["kinds"].get(k, 0) > 0 for k in
-              ("ANAPHORIC_RETURN", "HEAD_PRESERVED", "TAIL_PRESERVED")),
-          "ANAPHORIC_RETURN (Bilhana's 46 `adyapi` refrains, a one-token "
-          "line-initial anaphora the English threshold of 2 deleted), "
-          "HEAD_PRESERVED and TAIL_PRESERVED (the Gitagovinda dhruva-tail "
-          "and the radif shape INSIDE a line)")
-    check("the scheme reaches four languages, and says which",
-          len({l for l, _ in c["kind_by_language"]}) == 4,
-          f"{sorted({l for l, _ in c['kind_by_language']})} — and the rhyme "
-          f"flag is refused on all but English, because the only phonology "
-          f"wired here is CMUdict (doctrine 45)")
+    # RESTATED ON ENGLISH. This read the three kinds off every language, and
+    # the witnesses it named were Sanskrit and Persian returns; the owner
+    # ruled that the checks of other languages go. The English returns hold
+    # all three kinds, so the claim stands on them alone.
+    forced = ("ANAPHORIC_RETURN", "HEAD_PRESERVED", "TAIL_PRESERVED")
+    check("the English returns forced three kinds that no fixture would have",
+          all(c["kind_by_language"].get(("eng", k), 0) > 0 for k in forced),
+          f"{ {k: c['kind_by_language'].get(('eng', k), 0) for k in forced} } "
+          f"English return pairs: a shared opening on the first line only, "
+          f"and a shared head or tail run INSIDE every line that moved")
+    # DELETED: "the scheme reaches four languages, and says which". It was
+    # decided by the returns of other languages alone, and the owner ruled
+    # that those checks go.
+
+
+# ---------------------------------------------------------------------------
+# THE TWO SHAPES A-2 CITED. The gap register named two printed returns as its
+# evidence: a chorus that comes back with every line rewritten and its rhyme
+# partition kept, and one that comes back held at its first and last lines
+# with its interior rewritten. A measurement of the staged English
+# collection's marked returns (7 Dec 2026) found one or two of each shape,
+# too few to draw from, so each shape is BUILT: a repeat block drawn from
+# the collection, and a return made from it by a stated edit
+# (`_rewrite`). The block and its return are written as the marked rows of
+# one song and read back through the block reader, as a staged song is.
+# ---------------------------------------------------------------------------
+
+#: The repeat blocks a return can be built from: blocks whose mark's printed
+#: word names a repeat.
+_REPEAT_WORDS = ("CHORUS", "REFRAIN", "BURDEN")
+#: One word of a line: letters, apostrophes inside them, and punctuation at
+#: its edges.
+_PIECE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
+_EDGE = ".,;:!?\"'“”‘’"
+#: The pieces a rewritten line takes new words in: its first two and the one
+#: before its last. Its end word stays, so its rhyme stays; its first word is
+#: new, so it keeps no leading run of words; the word before its end is new,
+#: so it keeps a trailing run of one word only.
+_REWRITTEN = (0, 1, -2)
+
+
+def _carries(line):
+    """True when a line can take the edit `_rewrite` makes and be measured
+    by count: four or more space-separated pieces, each one word
+    (`_PIECE`, edge punctuation aside, so `CL.words_of` reads one word in
+    it), no printed pointer, and a last word the dictionary reads, so the
+    line's rhyme is read on both sides of a return that keeps that word."""
+    pieces = line.split()
+    words = CL.words_of(line)
+    return (len(pieces) >= 4 and len(words) == len(pieces)
+            and all(_PIECE.fullmatch(p.strip(_EDGE)) for p in pieces)
+            and not _pointer(line) and words[-1] in CL.cmudict())
+
+
+@functools.lru_cache(maxsize=1)
+def _repeat_blocks():
+    """-> {file: [{"title", "word", "lines"}, ...]}: every block of an
+    English song file whose mark's printed word is one of `_REPEAT_WORDS`,
+    that stands under a `--- TITLE:` row, holds three to eight sung lines,
+    and whose every line `_carries` (`_raw_songs` reads the rows)."""
+    out = {}
+    for name, _ in CL.collection():
+        for song in _raw_songs(name):
+            for block in song["blocks"]:
+                if (block["word"] in _REPEAT_WORDS
+                        and 3 <= len(block["lines"]) <= 8
+                        and all(_carries(l) for l in block["lines"])):
+                    out.setdefault(name, []).append(
+                        {"title": song["title"], "word": block["word"],
+                         "lines": tuple(block["lines"])})
+    return out
+
+
+def _rewrite(line, fresh):
+    """The line with the pieces `_REWRITTEN` names replaced by the next
+    words of `fresh`, every other piece kept as printed."""
+    pieces = line.split()
+    for at in _REWRITTEN:
+        pieces[at] = next(fresh)
+    return " ".join(pieces)
+
+
+def _measured_return(block, again, note):
+    """-> the `Return` `_find` measures when the block's lines and `again`
+    are written as the first and the second instance of one repeat block of
+    one song: the block's own `--- TITLE:` row, its mark word over the block,
+    and the same word numbered 2 over `again`. The second mark's row carries
+    `note`, a drawn sung line: text on a mark's own row is the editor's and
+    never a line of the block, so the return holds as many lines as the
+    block does."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "eng_drawn_return.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join([block["title"], f"[{block['word']}]",
+                                *block["lines"],
+                                f"[{block['word']} 2] {note}", *again])
+                     + "\n")
+        return _find(path, _FUNCTION_WORD[block["word"]])
+
+
+def _built_return(tag, rewritten):
+    """-> (file, block, line numbers rewritten, `Return`): a block drawn
+    from `_repeat_blocks` (a file first, then a block in it), its return
+    built by `_rewrite` on the lines `rewritten(n, rng)` names, and the pair
+    measured by `_measured_return`. The new words are drawn words of one
+    reading that the block does not hold."""
+    (name, block), = _draw_from(_repeat_blocks(), 1, tag)
+    rng = random.Random(f"{CL.seed()}/{tag}/lines")
+    moved = rewritten(len(block["lines"]), rng)
+    used = {w for l in block["lines"] for w in CL.words_of(l)}
+    fresh = iter(_new_words(len(_REWRITTEN) * len(moved), f"{tag}/words",
+                            used))
+    again = [_rewrite(l, fresh) if k in moved else l
+             for k, l in enumerate(block["lines"], 1)]
+    note = CL.lines(1, f"{tag}/note")[0]
+    return name, block, moved, _measured_return(block, again, note)
 
 
 def test_the_two_songs_the_gap_register_named():
-    print("\n7. THE EVIDENCE A-2 CITED, measured")
-    hanby = _find("eng_parlour_benjamin_hanby.txt", "chorus")
-    russell = _find("eng_parlour_henry_russell.txt", "chorus")
-    check("Hanby's 'Darling Nelly Gray' — the rhyme scheme and the tune slot "
-          "hold and the words are rewritten",
-          hanby.kind == "RHYME_PRESERVING_REWRITE"
-          and hanby.rhyme_scheme_preserved is True
-          and hanby.invariant_lines == (),
-          f"{hanby.kind}: all 4 lines move (26 word edits) and the partition "
-          f"survives — 'they have taken you away / I'll never see my darling "
-          f"any more' returns as 'up in heaven there they say / they'll never "
-          f"take you from me any more'")
-    check("Russell's 'Cheer, Boys, Cheer' — first and last held, interior "
+    print("\n7. THE TWO SHAPES A-2 CITED, built from drawn blocks and "
+          "measured through the block reader")
+    # THE EXPECTED KINDS, BY THIS FILE'S OWN READING OF THE LADDER: a return
+    # takes the first kind in `grid.VARIATION_KINDS`' order that holds of it.
+    # Both returns below hold as many lines as their blocks (no cut, no
+    # extension), and every line that moves takes three new words, more than
+    # the two words a lexical variation allows.
+    #   EVERY LINE REWRITTEN. No line is held, so neither a frame nor a
+    #   partial return; every moved line's first word is new and so is the
+    #   word before its end, so no line keeps two leading or two trailing
+    #   words and neither run is a kind; every end word is kept and read by
+    #   the dictionary, so the rhyme partition is kept. The first kind left
+    #   is the rhyme-preserving rewrite.
+    #   ONE INTERIOR LINE REWRITTEN. The first and last lines are held and
+    #   the block holds three or more, so the frame is the first kind that
+    #   holds.
+    width = len(_REWRITTEN)
+    name, block, moved, rewrite = _built_return(
+        "song-function/register/rewrite",
+        lambda n, rng: tuple(range(1, n + 1)))
+    n = len(block["lines"])
+    check("a return whose every line is rewritten with its end word kept — "
+          "the rhyme scheme holds, no line is held, and the words are "
           "rewritten",
-          russell.kind == "FRAME_PRESERVED"
-          and russell.invariant_lines == (1, 3, 4)
-          and [v[0] for v in russell.varied_lines] == [2],
-          f"{russell.kind}: lines 1, 3, 4 invariant, line 2 moves by 5 words")
+          rewrite.kind == "RHYME_PRESERVING_REWRITE"
+          and rewrite.rhyme_scheme_preserved is True
+          and rewrite.invariant_lines == ()
+          and [(v[0], v[4]) for v in rewrite.varied_lines]
+          == [(k, width) for k in moved],
+          f"{rewrite.kind}: all {n} lines of a drawn {block['word']} block "
+          f"of {name} move by {width} words each and the partition survives "
+          f"(rhyme kept: {rewrite.rhyme_scheme_preserved}; LYRIC_DRAW_SEED="
+          f"{CL.seed()})")
+    name2, block2, moved2, frame = _built_return(
+        "song-function/register/frame",
+        lambda n, rng: (rng.randint(2, n - 1),))
+    n2 = len(block2["lines"])
+    check("a return held at its first and last lines, one interior line "
+          "rewritten — the frame, and only that line moves",
+          frame.kind == "FRAME_PRESERVED"
+          and frame.invariant_lines
+          == tuple(k for k in range(1, n2 + 1) if k not in moved2)
+          and [(v[0], v[4]) for v in frame.varied_lines]
+          == [(k, width) for k in moved2],
+          f"{frame.kind}: of the {n2} lines of a drawn {block2['word']} "
+          f"block of {name2}, line {moved2[0]} moves by {width} words and "
+          f"the rest are held (invariant {list(frame.invariant_lines)})")
     check("and the two are DIFFERENT kinds — which is the whole point",
-          hanby.kind != russell.kind,
+          rewrite.kind != frame.kind,
           "'not identical' resolved to two named kinds rather than to "
           "'different' (doctrine 24)")
-
-    print("\n   7b. the corpus states a rule; the instrument is tested "
-          "against it (doctrine 37, doctrine 62)")
-    git = _find("san_jayadeva_gitagovinda.txt", "burden", base="BURDEN-TAIL")
-    check("the Gitagovinda header declares a dhruva 'whose final run is "
-          "invariant and whose head varies' — and the measurement agrees",
-          git.invariant_runs[1] >= 3 and git.invariant_runs[0] == 1,
-          f"tail run {git.invariant_runs[1]} tokens ('jaya jagadisa hare'), "
-          f"head run {git.invariant_runs[0]} ('kesava'), middle varies. The "
-          f"source called the shape a radif and the measurement finds one.")
+    # DELETED: 7b, which held one Sanskrit work's dhruva-tail burden to the
+    # rule its own header declares. It measured Sanskrit lines alone, and the
+    # owner ruled that the checks of other languages go.
 
 
-def _find(fname, function, base=None):
-    """First measurable return pair of `function` in a corpus file."""
-    for song in G.read_marked_songs(os.path.join(CORPUS, fname)):
+def _find(path, function):
+    """First measurable return pair of `function` in a song file: the first
+    block of its first instance against the first block of its second, read
+    through `grid.read_marked_songs`."""
+    for song in G.read_marked_songs(path):
         inst = song.instances(function)
         idxs = sorted(inst)
-        if base:
-            bl = [b for i in idxs for b in inst[i] if b.base == base]
-            if len(bl) >= 2:
-                return G.compare_returns(bl[0].lines, bl[1].lines,
-                                         rhyme_key=key())
-            continue
         if len(idxs) >= 2:
             return G.compare_returns(inst[idxs[0]][0].lines,
                                      inst[idxs[1]][0].lines, rhyme_key=key())
-    raise AssertionError(f"no return pair for {function} in {fname}")
+    raise AssertionError(f"no return pair for {function} in {path}")
 
 
 def test_the_report_prints_three_counts():
@@ -936,90 +1149,40 @@ def test_the_report_prints_three_counts():
 # THE APPARATUS RULE, PRICED ON THE WHOLE CORPUS
 # ---------------------------------------------------------------------------
 
-#: The 14 blocks the centralized apparatus rule EMPTIES, named with the one
-#: line that used to be their entire "lyric". This is the whole price of the
-#: change, enumerated rather than summarized, and every one of them is the
-#: same shape: a `[` with NO CLOSING `]` on the same line, which `_MARK_RE`
-#: cannot match and which therefore opened no block and fell through to be
-#: scored as sung text. `[Exeunt.`, `[Drinks.`, `[Music:` -- a printer's stage
-#: direction read as a verse of a song.
-#:
-#: WHY THE LIST AND NOT JUST THE COUNT (doctrine 91, and CLAUDE.md's real-
-#: exemplars clause): 14 is a number a future edit can make true again by
-#: accident. These fourteen (file, source line, mark, the dropped line) are
-#: re-located in the corpus before they are used, so a corpus edit that moves
-#: one fails HERE rather than leaving the count standing on text nobody can
-#: find.
-#:
-#: LINE NUMBERS REPINNED 2026-08-19: the taxonomy backfill inserted
-#: `# region:` (all eng files, +1) and `# function:` (gay, +1 more) header
-#: lines at the top of each file, so every source line below shifted by
-#: exactly that insertion — hemans/ingelow/herrick/durfey +1, gay +2. The
-#: text, the marks and the drops are unchanged; this pin firing on a
-#: header edit is the list doing its provenance job (and doctrine 91's
-#: warning about line numbers as addresses collecting its toll).
-#:
-#: LINE NUMBERS REPINNED AGAIN 2026-08-20 (Phase-1 load), and the SECOND
-#: occurrence is why the failure message below was split. The Phase-1
-#: concurrent load wrote a multi-source `# source:`/`# licence:` header
-#: pair at the top of both `eng_hall_*` files (gay topped up from Oxford,
-#: durfey additionally absorbing a spelling-variant twin), so every
-#: address below them shifted: **gay +2, durfey +3**. Hemans, Ingelow
-#: and Herrick were untouched by that load and did not move.
-#:
-#: NOTHING ABOUT THE CORPUS TEXT CHANGED — all nine blocks are still
-#: empty, still under the same mark, still holding the same dropped
-#: stage direction. This is the address moving, not the witness, and it
-#: is the corpus-file instance of the defect `CLAUDE.md` records for
-#: `data/sources.tsv:NNN` citations: **a line number into a file that
-#: grows is not an address, it is an offset from a moving origin.** The
-#: list stays keyed on the line number ON PURPOSE — that is what makes
-#: it a provenance record rather than a text search — but the check now
-#: says WHICH of the two things went wrong, because "the block is no
-#: longer empty" and "the block moved" are different findings and the
-#: first message stated only the first (doctrine 20/79).
-def _window(fname, n, span=4):
-    """The `span` lines under a mark at source line `n`, stripped.
-
-    ONE DEFINITION, read by both halves of section 9 (doctrine 1): the
-    provenance check asks whether the dropped line is still under its
-    mark, and the moved/missing split asks the same question of a
-    candidate address. Written twice these two could disagree about how
-    far "immediately under" reaches, and the answer to "did this witness
-    move or die" would depend on which half was asking.
-    """
-    with open(os.path.join(CORPUS, fname), encoding="utf-8",
-              errors="replace") as fh:
-        lines = fh.read().splitlines()
-    return [l.strip() for l in lines[n:n + span]]
-
-
-EMPTIED_BY_APPARATUS = [
-    # THE ADDRESS IS A LINE NUMBER AND A LINE NUMBER IS AN OFFSET FROM A
-    # MOVING ORIGIN — repinned 2026-08-20 when the HBV safe-subset load
-    # appended items ABOVE ten of these fourteen witnesses. The witnesses
-    # themselves are byte-identical and every one re-located under its own
-    # mark; only the offsets moved. Same defect CLAUDE.md already records
-    # for `data/sources.tsv:NNN` citations, one file over.
-    ("eng_british_felicia_hemans.txt", 1793, "VERSE 12", HEMANS_1794),
-    ("eng_british_jean_ingelow.txt", 1846, "VERSE 6", INGELOW_1847),
-    ("eng_british_jean_ingelow.txt", 1892, "VERSE 6",
-     INGELOW_1893),
-    ("eng_british_jean_ingelow.txt", 1946, "VERSE 14",
-     INGELOW_1947),
-    ("eng_british_robert_herrick.txt", 5947, "VERSE 10",
-     HERRICK_5948),
-    ("eng_hall_john_gay.txt", 454, "VERSE 2",
-     GAY_455),
-    ("eng_hall_john_gay.txt", 467, "VERSE 2", "[Exeunt."),
-    ("eng_hall_john_gay.txt", 692, "VERSE 2", "[Rises."),
-    ("eng_hall_john_gay.txt", 716, "VERSE 2", "[Drinks."),
-    ("eng_hall_john_gay.txt", 752, "VERSE 6", GAY_753),
-    ("eng_hall_john_gay.txt", 758, "VERSE 9", GAY_759),
-    ("eng_hall_thomas_durfey.txt", 597, "VERSE 12", "[Music:"),
-    ("eng_hall_thomas_durfey.txt", 7212, "VERSE 4", "[Music:"),
-    ("eng_hall_thomas_durfey.txt", 7255, "VERSE 10", "[Music:"),
-]
+#: THE BLOCKS THE APPARATUS RULE EMPTIES, FOUND BY A RULE. This was a list of
+#: fourteen blocks named by file, row and mark, each with the stage direction
+#: that used to be its entire "lyric", and its row numbers were repinned
+#: every time a file grew above them. No block is named now. Every block of
+#: the shape the rule has to empty is found by `_emptied_blocks`, and every
+#: one of them is read (a sweep of a stated rule picks nothing by hand, and a
+#: draw of a few could miss the one block a regression stops emptying). The
+#: rule finds 15 today: the fourteen the list held, and one more of the same
+#: shape that it never named.
+@functools.lru_cache(maxsize=1)
+def _emptied_blocks():
+    """-> ((file, mark row, mark, (stage direction, ...)), ...): every mark
+    row of an English song file under which, up to the next mark row or the
+    next row that begins `---`, every row that is neither blank nor a `#`
+    note opens `[` and holds no `]` (a stage direction with no closing
+    bracket, which a reader that asks only for a closing bracket reads as
+    the block's lyric), and at least one such row stands."""
+    out = []
+    for name, _ in CL.collection():
+        rows = _rows(name)
+        for at, row in enumerate(rows):
+            mark = _MARK_ROW.match(row.strip())
+            if not mark:
+                continue
+            held = []
+            for below in rows[at + 1:]:
+                text = below.strip()
+                if text.startswith("---") or _MARK_ROW.match(text):
+                    break
+                if text and not text.startswith("#"):
+                    held.append(text)
+            if held and all(t.startswith("[") and "]" not in t for t in held):
+                out.append((name, at + 1, mark.group(1), tuple(held)))
+    return tuple(out)
 
 
 def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
@@ -1052,6 +1215,9 @@ def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
     corpus at all. `quality/test_grid.py` §23 hands it one anyway, from both
     sides and with and without a phonology, and it answers rather than
     raising.
+
+    THE BLOCKS OF THAT SHAPE ARE FOUND BY A RULE NOW (`_emptied_blocks`), not
+    named by row, and every one of them is read.
     """
     c = corpus_scan()
     print("\n9. THE APPARATUS RULE — `read_marked_songs` calls the one "
@@ -1071,61 +1237,33 @@ def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
           + ("" if not c["apparatus_survivors"] else
              f"; first three: {c['apparatus_survivors'][:3]}"))
 
+    # EVERY BLOCK OF THE SHAPE, FOUND BY A RULE (`_emptied_blocks`). The
+    # list this replaced named fourteen blocks by row; its checks that each
+    # named row still held its direction, and that every direction was the
+    # same unclosed `[`, are the rule's own premise now, so one CONTROL
+    # stands in their place: the rule finds such blocks at all.
+    pool = _emptied_blocks()
+    print(f"     blocks whose whole content is a stage direction with no "
+          f"closing bracket, by this file's rule: {len(pool)} in "
+          f"{len({f for f, _, _, _ in pool})} files")
+    check("CONTROL: the collection holds blocks whose whole content is a "
+          "stage direction with no closing bracket",
+          bool(pool), f"{len(pool)} found")
     empty = {(f, n, m) for (f, n, m) in c["empty_marks"]}
-    # TWO FAILURES, NOT ONE (doctrine 20/79). A pinned address that no
-    # longer names an empty block can mean the block STOPPED BEING EMPTY
-    # -- a real regression in the apparatus rule -- or it can mean the
-    # file grew a header above it and the SAME empty block is three lines
-    # further down, which is bookkeeping. The first message said only the
-    # first, so the 2026-08-19 and 2026-08-20 header shifts both reported
-    # as "not empty" about blocks that were empty the whole time. `moved`
-    # is resolved by the witness's own stable coordinates -- same file,
-    # same mark, same dropped line in the window -- and is reported with
-    # its delta so the repin is mechanical rather than a re-derivation.
-    missing, moved = [], []
-    for f, n, m, dropped in EMPTIED_BY_APPARATUS:
-        if (f, n, m) in empty:
-            continue
-        here = [en for (ef, en, em) in empty if ef == f and em == m
-                and dropped in _window(f, en)]
-        (moved if here else missing).append((f, n, m, here))
-    check("all 14 named blocks are EMPTY — a mark whose only content was a "
-          "stage direction is a block with no words, and the reader now says "
-          "so instead of printing the direction as a verse",
-          not missing and not moved,
-          f"{14 - len(missing) - len(moved)} of 14 empty at their pinned "
-          f"address"
-          + (f"; NO LONGER EMPTY (a real regression): {missing}"
-             if missing else "")
-          + (f"; MOVED (the file grew above them; repin the address, the "
-             f"witness is intact): "
-             f"{[(f, n, m, h, [x - n for x in h]) for f, n, m, h in moved]}"
-             if moved else ""))
-
-    # THE PROVENANCE HALF. The dropped line has to still BE in the corpus at
-    # the line the mark's own `source_line` implies, and it has to be
-    # apparatus by the centre's rule -- otherwise this list is fourteen
-    # assertions about text that has moved, which is the failure mode a bare
-    # count of 14 could never show.
-    relocated, wrong_rule = [], []
-    for fname, n, mark, dropped in EMPTIED_BY_APPARATUS:
-        if dropped not in _window(fname, n):
-            relocated.append((fname, n, dropped))
-        if not G_APPARATUS(dropped):
-            wrong_rule.append(dropped)
-    check("and each one's dropped line is still in the corpus, immediately "
-          "under its mark",
-          not relocated, f"{14 - len(relocated)} of 14 re-located"
-          + ("" if not relocated else f"; moved: {relocated}"))
+    held = [(f, n, m, d) for f, n, m, d in pool if (f, n, m) not in empty]
+    check("every block whose whole content is a stage direction is EMPTY — "
+          "a mark whose only content was a stage direction is a block with "
+          "no words, and the reader says so instead of printing the "
+          "direction as a verse",
+          bool(pool) and not held,
+          f"{len(pool) - len(held)} of {len(pool)} empty"
+          + (f"; NOT EMPTY (a real regression): {held}" if held else ""))
+    wrong_rule = [d for _, _, _, ds in pool for d in ds if not G_APPARATUS(d)]
     check("every one of them is apparatus by the CENTRE's rule — none is "
           "dropped by anything `grid.py` decided for itself",
-          not wrong_rule, "all 14 satisfy is_apparatus_line"
-          if not wrong_rule else str(wrong_rule))
-    check("and all 14 are the SAME defect: a `[` with no closing `]` on the "
-          "line, which `_MARK_RE` cannot match",
-          all(d.startswith("[") and "]" not in d
-              for _, _, _, d in EMPTIED_BY_APPARATUS),
-          f"{sorted({d.split()[0] for _, _, _, d in EMPTIED_BY_APPARATUS})}")
+          bool(pool) and not wrong_rule,
+          f"all {sum(len(ds) for _, _, _, ds in pool)} satisfy "
+          f"is_apparatus_line" if not wrong_rule else str(wrong_rule))
 
     # THE CONSUMER QUESTION, ANSWERED ON THE CORPUS. `compare_returns` is the
     # only reader of `Block.lines` anywhere in this repo, and it is reached
@@ -1134,30 +1272,13 @@ def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
           "ever built from an emptied block — unchanged by this rule, which "
           "empties only VERSE marks",
           c["empty_repeat_blocks"] == 0,
-          f"{c['empty_repeat_blocks']} empty repeat blocks; the 14 are "
-          f"{sorted({m for _, _, m, _ in EMPTIED_BY_APPARATUS})}")
-    check("an empty block was ALREADY the corpus's ordinary state, which is "
-          "why nothing downstream could have been assuming otherwise",
-          c["empty_blocks"] > 6000 and c["empty_by_language"]["fas"] > 5000,
-          f"{c['empty_blocks']:,} empty of {c['blocks']:,} blocks "
-          f"({dict(c['empty_by_language'])}) — 6,187 before this rule and "
-          f"{c['empty_blocks']:,} after, so the rule added 14 to a population "
-          f"of thousands rather than creating the case")
-    # REPINNED 2026-08-28 (M-47/M-27): fin ~~88~~ -> 92. The wrapped-note
-    # follow rule declares three fin files (`fin_eino_leino`,
-    # `fin_paavo_cajander`, `fin_wahanen_laulukirja`), and four of their
-    # blocks held NOTHING but a wrapped editorial note's tail — the block
-    # empties when the note leaves, which is the rule working. fas and san
-    # are still byte-identical, so the original claim survives one language
-    # wider: no arm moved that the follow set does not declare.
-    check("the 14 additions were English and the 4 from the follow rule are "
-          "Finnish — no UNDECLARED arm moved at all",
-          c["empty_by_language"]["fas"] == 5884
-          and c["empty_by_language"]["fin"] == 92
-          and c["empty_by_language"]["san"] == 47,
-          f"{dict(c['empty_by_language'])} — eng 168 -> 182 (apparatus "
-          f"rule), fin 88 -> 92 (M-47 follow rule), everything else "
-          f"byte-identical")
+          f"{c['empty_repeat_blocks']} empty repeat blocks; the {len(pool)} "
+          f"blocks of the shape are under {sorted({m for _, _, m, _ in pool})}")
+    # DELETED: "an empty block was ALREADY the corpus's ordinary state" and
+    # "the 14 additions were English and the 4 from the follow rule are
+    # Finnish". Both were decided by the Persian, Finnish and Sanskrit
+    # blocks alone, and the owner ruled that the checks of other languages
+    # go.
 
 
 # ---------------------------------------------------------------------------
@@ -1174,13 +1295,59 @@ def test_the_apparatus_rule_is_the_centres_and_its_price_is_named():
 # often it would say "reprise" about two sections that are not one.
 # ---------------------------------------------------------------------------
 
-#: One corpus hit, named rather than counted (doctrine 91). Tennyson's
-#: `[BURDEN]` is the line `Rode the six hundred.` and the first verse ENDS on
-#: it -- printed inside the verse, which is what a burden IS. A pairwise
-#: reprise check would report "the burden reprises the verse" about it, and
-#: the sentence is meaningless: they are the same repetend, marked twice.
-NAMED_CROSS_HIT = ("eng_british_alfred_tennyson.txt", "burden", "verse",
-                   TENNYSON_370)
+#: HITS UNDER THE RATE, FOUND BY A RULE AND DRAWN (doctrine 91: a rate with
+#: no instance under it is a bare count). This named one song's burden, the
+#: last line of its first verse printed again. It names none now: the hits
+#: are the pairs `_cross_hits` finds, and the check draws some of them.
+_CROSS_DRAWN = 3
+
+
+def _first_blocks(song):
+    """-> {function: [sung line, ...]}: the first block of each of the four
+    paired functions in one song of `_raw_songs`, as the sweep takes it: of
+    the blocks of the lowest printed number, the first that holds a line."""
+    out = {}
+    for word, function in _FUNCTION_WORD.items():
+        blocks = [b for b in song["blocks"] if b["word"] == word]
+        if not blocks:
+            continue
+        low = min(b["index"] for b in blocks)
+        held = [b for b in blocks if b["index"] == low and b["lines"]]
+        if held:
+            out[function] = list(held[0]["lines"])
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _cross_hits():
+    """-> {file: [(title row, function, function, (the second's lines)),
+    ...]}: every pair of two different functions of one English song whose
+    first blocks (`_first_blocks`) print one line in the same text at a
+    place the declared pairing aligns: the same place when the two blocks
+    hold as many lines, anywhere when they do not (the rule
+    `compare_returns` declares). A pair in which either block holds a
+    printed pointer (`_pointer`) is left out: a pointer makes the whole pair
+    a stub, which measures no line. The functions of a pair are in name
+    order, as the sweep keys them, and a line is a sung line that holds a
+    word."""
+    out = {}
+    for name, _ in CL.collection():
+        for song in _raw_songs(name):
+            firsts = _first_blocks(song)
+            names = sorted(firsts)
+            for i, a in enumerate(names):
+                for b in names[i + 1:]:
+                    if any(_pointer(l) for l in firsts[a] + firsts[b]):
+                        continue
+                    x, y = ([l for l in firsts[f] if CL.words_of(l)]
+                            for f in (a, b))
+                    shared = ([p for p, q in zip(x, y) if p == q]
+                              if len(x) == len(y) else
+                              [p for p in x if p in y])
+                    if shared:
+                        out.setdefault(name, []).append(
+                            (song["title_row"], a, b, tuple(y)))
+    return out
 
 
 def test_which_pairs_may_be_asked_is_the_whole_design():
@@ -1207,9 +1374,9 @@ def test_which_pairs_may_be_asked_is_the_whole_design():
     # exactly the pairs that were never songs.
     # REPINNED 2026-09-15: 896 -> 888 after apparatus-only mark removal.
     # The 61 shared-line pairs remain, so their rate is now 6.9% (was 6.8%).
-    # 2026-09-16: Burns printed-label recovery: 888 -> 896 pairs;
+    # 2026-09-16: one file's printed-label recovery: 888 -> 896 pairs;
     # 61 -> 60 shared lines after the mislabeled first verse becomes chorus.
-    # 2026-10-04: 896 -> 947 pairs. +73 with the Otterbein refrain hymns,
+    # 2026-10-04: 896 -> 947 pairs. +73 with one hymnal's refrain hymns,
     # -1 after M-25(a), -21 after the
     # label and apparatus pass took apparatus-headed blocks out of songs.
     check("the corpus can supply cross-function pairs at all — four "
@@ -1221,19 +1388,18 @@ def test_which_pairs_may_be_asked_is_the_whole_design():
           f"corpus saying the two marks are one printer's choice")
     # REPINNED 2026-08-20 (Tier-1): 51 of 889 (5.7%) -> 61 of 922 (6.6%).
     # The 10 new shared lines are the war-song shape — a chorus that sings
-    # a line the verse also sings (Goober Peas's own refrain line) — and
+    # a line the verse also sings (one such song's own refrain line) — and
     # the check below this one still holds: none lands in the asked set.
     # REPINNED 2026-08-28: 61 of ~~922 (6.6%)~~ 896 (6.8%) — the shared
     # count is UNMOVED and only the denominator fell (M-47's follow rule).
     # REPINNED 2026-10-04: 60 of 896 (6.7%) -> 84 of 947 (8.9%). The 24 new
-    # shared lines are ALL Otterbein refrain hymns (21 new `eng_hymn_*`
-    # items, plus Cooper's and two of Rankin's appended ones), each pair's
+    # shared lines are ALL that hymnal's refrain hymns (21 new `eng_hymn_*`
+    # items, plus three appended to two other hymn files), each pair's
     # shared line listed in the base-vs-HEAD diff of `corpus_scan`'s
     # examples and checked against its hymn on 2026-10-05: the gospel-hymn
-    # shape. In 23 the refrain sings a verse's closing line again (`God be
-    # with you till we meet again.`, `Trusting Jesus, that is all.`); in
-    # Hankey's it sings the verse's opening line (`I love to tell the
-    # story!`) -- ~~all 24 the closing line~~, corrected 2026-10-05. Either
+    # shape. In 23 the refrain sings a verse's closing line again; in one it
+    # sings the verse's opening line -- ~~all 24 the closing line~~,
+    # corrected 2026-10-05. Either
     # way it is a verse line the refrain also sings -- the same class as the
     # war-song chorus line below -- and every one is a refrain/verse pair, so
     # the check after this one still holds.
@@ -1274,16 +1440,27 @@ def test_which_pairs_may_be_asked_is_the_whole_design():
           f"song's opening or its close, so the positive side of this check "
           f"rests on the vocabulary's own glosses and is labelled as doing so")
 
-    # AND ONE HIT, LOCATED. A rate with no instance under it is doctrine 58's
-    # bare count: 51 is a number a later edit can make true again by accident.
-    fname, a, b, line = NAMED_CROSS_HIT
-    hits = [e for e in c["cross_examples"]
-            if e[0] == fname and (e[2], e[3]) == (a, b)]
-    check("the rate has an instance under it, re-located in the corpus",
-          any(e[5].strip() == line for e in hits),
-          f"{fname}: {[(e[1][:34], e[4], e[5][:28]) for e in hits[:3]]} — "
-          f"Tennyson's burden IS the verse's last line, so 'the burden "
-          f"reprises the verse' is a sentence about a mark, not about a song")
+    # HITS, DRAWN AND LOCATED. A rate with no instance under it is doctrine
+    # 58's bare count: a number a later edit can make true again by accident.
+    # Each drawn hit must be among the sweep's shared pairs, keyed by its
+    # file and its two functions, with a recorded line whose words the
+    # second block also sings (the sweep records the first block's line).
+    pool = _cross_hits()
+    drawn = _draw_from(pool, _CROSS_DRAWN, "song-function/cross-hit")
+    lost = [(fname, row, a, b) for fname, (row, a, b, second) in drawn
+            if not any(e[0] == fname and (e[2], e[3]) == (a, b)
+                       and CL.words_of(e[5]) in [CL.words_of(l)
+                                                 for l in second]
+                       for e in c["cross_examples"])]
+    check("the rate has instances under it: drawn songs whose first blocks "
+          "print a shared line are among the sweep's shared pairs",
+          not lost,
+          f"{len(drawn) - len(lost)} of {len(drawn)} drawn hits located, of "
+          f"{sum(len(v) for v in pool.values())} the rule finds in "
+          f"{len(pool)} files: "
+          f"{[(f, a, b) for f, (_, a, b, _) in drawn]}"
+          + (f"; NOT AMONG THE SWEEP'S: {lost}" if lost else "")
+          + f" (LYRIC_DRAW_SEED={CL.seed()})")
 
     # THE PRIMITIVE ITSELF, ON THE CORPUS'S OWN BLOCKS. The claim gap 7 makes
     # is that `compare_returns` was always able to do this and was never
@@ -1297,6 +1474,36 @@ def test_which_pairs_may_be_asked_is_the_whole_design():
           f"runs on same-function returns, on pairs it was never handed")
 
 
+#: A printed label at the head of a line: a capitalised word and a full
+#: stop, in italics or not, before the words. This file reads it as the
+#: line's speaker; the rule reads only that shape, so a title of address
+#: that opens a line (a word like Mr and its full stop) reads as one too.
+_LABEL = re.compile(r"_?([A-Z][A-Za-z]*)\._?\s+\S")
+
+
+@functools.lru_cache(maxsize=1)
+def _dialogues():
+    """-> {file: [(sung lines, ((call, response), ...)), ...]}: every song of
+    an English song file (`_raw_songs`; its sung lines in order, across its
+    blocks) that holds six or more sung lines and prints labels at the
+    heads of its lines (`_LABEL`), where some labelled line comes next
+    after a line with another label. Each pair is (a labelled line, the
+    next labelled line) when their labels differ, both counted from 1 among
+    the song's sung lines: by this file's rule the second label's line
+    answers the first."""
+    out = {}
+    for name, _ in CL.collection():
+        for song in _raw_songs(name):
+            lines = tuple(l for b in song["blocks"] for l in b["lines"])
+            turns = [(k, _LABEL.match(l).group(1))
+                     for k, l in enumerate(lines, 1) if _LABEL.match(l)]
+            answers = tuple((c, r) for (c, x), (r, y) in zip(turns, turns[1:])
+                            if x != y)
+            if len(lines) >= 6 and answers:
+                out.setdefault(name, []).append((lines, answers))
+    return out
+
+
 def test_answer_and_call_response_relations():
     """A-2: real printed answers survive the blueprint/report/CLI path."""
     import copy
@@ -1307,38 +1514,47 @@ def test_answer_and_call_response_relations():
     from quality.fit import from_blueprint
 
     print("\n11. A-2 directed answer and call-and-response declarations")
-    # The exemplar is a text of the corpus, read from its file. It is found
-    # by the title the file prints over it, the one string of it named
-    # here, and checked by the labels it prints on its own lines.
-    path = os.path.join(CORPUS, "eng_british_robert_herrick.txt")
-    with open(path) as fh:
-        block = fh.read().split("--- TITLE: Upon Love, By Way Of Question And Answer\n", 1)[1]
-    texts = [s for s in block.split("--- TITLE:", 1)[0].splitlines()
-             if s and not s.startswith("[")]
-    check("printed question/answer exemplar has eight pairs",
-          len(texts) == 16 and all("Quest." in t for t in texts[::2])
-          and all("Ans." in t for t in texts[1::2]))
-    bp = {"sections": [{"name": "verse", "function": "verse", "bars": 16,
+    # The exemplar is a song with printed line labels DRAWN from the
+    # collection (`_dialogues`: a file first, then a song in it), and the
+    # answers declared on it are the pairs this file's rule reads off those
+    # labels. Nothing here asks the module which lines answer.
+    (fname, (texts, answers)), = _draw_from(_dialogues(), 1,
+                                            "song-function/dialogue")
+    texts, n = list(texts), len(texts)
+
+    def speaker(k):
+        got = _LABEL.match(texts[k - 1])
+        return got.group(1) if got else None
+    check("CONTROL: the drawn song prints labels at the heads of its lines, "
+          "and each declared answer is a line labelled otherwise than its "
+          "call",
+          n >= 6 and bool(answers)
+          and all(c < r and speaker(c) and speaker(r)
+                  and speaker(c) != speaker(r) for c, r in answers),
+          f"{fname}: {n} lines, {len(answers)} answers "
+          f"(LYRIC_DRAW_SEED={CL.seed()})")
+    bp = {"sections": [{"name": "verse", "function": "verse", "bars": n,
                         "meter": {"beats": 4, "unit": 4}}],
           "lines": [{"text": t, "bar": i + 1, "section": "verse"}
                     for i, t in enumerate(texts)],
-          "line_relations": [{"kind": "answer", "call": i + 1, "response": i + 2,
-                              "source": "Herrick: printed Quest./Ans. labels"}
-                             for i in range(0, 16, 2)]}
+          "line_relations": [{"kind": "answer", "call": c, "response": r,
+                              "source": "the song's printed line labels"}
+                             for c, r in answers]}
     snapshot = copy.deepcopy(bp)
     song, _ = G.song_from_blueprint(bp)
     report = G.song_function_report(song)["line_relations"]
     check("reader preserves source, direction, role and all corpus words",
-          bp == snapshot and report["count"] == 8 and report["state"] == "present"
+          bp == snapshot and report["count"] == len(answers)
+          and report["state"] == "present"
           and [(r["call_text"], r["response_text"]) for r in report["rows"]]
-          == list(zip(texts[::2], texts[1::2]))
+          == [(texts[c - 1], texts[r - 1]) for c, r in answers]
           and all(r["response_role"] == "answer" and r["source"]
                   for r in report["rows"]))
     # DRAWN (the owner's rule of 1 Dec 2026): the revised answer is a drawn
-    # line the exemplar does not hold.
+    # line the exemplar does not hold, set on the first declared answer.
     revised = CL.lines(1, "song-function/revised-answer",
                        where=lambda l: _plain_line(3, 8)(l) and l not in texts)[0]
-    song.lines[1].text = revised
+    song.lines[answers[0][1] - 1].text = revised
     check("report reads current draft words rather than a stored snapshot",
           song.line_relation_report()["rows"][0]["response_text"] == revised)
     blind = copy.deepcopy(bp)
@@ -1357,7 +1573,7 @@ def test_answer_and_call_response_relations():
           and rows[0]["response"] == 4)
     malformed = [None, {}, [dict(pair, kind="rhyme")], [dict(pair, kind=[])],
                  [dict(pair, call=True)], [dict(pair, call=1.0)], [dict(pair, call=0)],
-                 [dict(pair, response=17)], [dict(pair, response=1)],
+                 [dict(pair, response=n + 1)], [dict(pair, response=1)],
                  [dict(pair, call=5)], [dict(pair, source=" ")],
                  [dict(pair, response_voice=[])], [dict(pair, typo=True)], [pair, pair]]
     check("shared validator and both blueprint readers refuse malformed links",
@@ -1367,10 +1583,10 @@ def test_answer_and_call_response_relations():
               for reader in (validate_blueprint, G.song_from_blueprint, from_blueprint)))
     repeated = copy.deepcopy(voices)
     repeated["sections"] = [dict(bp["sections"][0], bars=2),
-                             dict(bp["sections"][0], bars=14)]
+                             dict(bp["sections"][0], bars=n - 2)]
     check("repeated section names do not permit links across block instances",
           _raises(lambda: G.song_from_blueprint(repeated), ValueError)
-          and _raises(lambda: read_line_relations([pair], [None] * 16), ValueError))
+          and _raises(lambda: read_line_relations([pair], [None] * n), ValueError))
     # CLI must print the actual link and words, not merely static explanation.
     with tempfile.TemporaryDirectory() as tmp:
         file = os.path.join(tmp, "blueprint.json")

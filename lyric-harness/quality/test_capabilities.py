@@ -1093,8 +1093,8 @@ def test_the_witness_rows_read_their_corpus_lines():
     to match a line of some other file is not a quotation of it. A name is
     any `.txt` file name the module holds, whatever its prefix, and each
     must be exactly one corpus file, so a row read from a file outside the
-    `eng_` songs (`whitman.txt`, or a file of another language) is searched
-    too."""
+    `eng_` songs (a file of another language, or one outside `song/`) is
+    searched too."""
     print("\n12. A WITNESS ROW THAT IS A REAL LINE READS IT FROM ITS FILE AND "
           "LINE (the owner's ruling, 2026-12-01)")
     import ast
@@ -1149,15 +1149,19 @@ def test_the_witness_rows_read_their_corpus_lines():
           + "; ".join(f"{t.split('/', 1)[1]} {w}" for t, (w, _)
                       in sorted(getattr(SW, "DRAWN", {}).items())) + ")")
     cite = getattr(SW, "cite", None)
+    # The file is drawn by seed from the English song files (7 Dec 2026:
+    # the owner's ruling that no check reads one artist's or one work's
+    # text); the digest is one no line has.
+    song = "song/" + CL.draw(1, "test_capabilities/cite-refusal")[0]["file"]
     try:
-        cite("sonnets.txt", 1, "0000000000")
+        cite(song, 1, "0000000000")
         moved = None
     except Exception as e:  # noqa: BLE001 - the type is what is checked
         moved = e
     check("`cite` refuses a line whose digest does not match, naming the "
           "file and line",
           type(moved).__name__ == "CitationMoved"
-          and "corpus/sonnets.txt:1 " in str(moved), repr(moved))
+          and f"corpus/{song}:1 " in str(moved), repr(moved))
 
 
 if __name__ == "__main__":
