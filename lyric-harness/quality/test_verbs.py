@@ -1347,13 +1347,14 @@ def test_blueprint_mismatch_refuses_on_every_verb():
     # and every one of its blueprint cases hands the verb a blueprint whose
     # line count already matches its draft, which is the one input on which
     # this defect cannot fire.
+    # ~~the river/cattle quatrain, and "The river" as the matching
+    # blueprint's title and hook~~ (typed; 2026-12-08): four drawn lines.
+    q4 = CL.lines(4, "test_verbs/§13 blueprint mismatch", where=CL.filter_from(
+        words="5-9", plain=True, is_readable=True))
     d = tempfile.mkdtemp()
     quat = os.path.join(d, "q.txt")
     with open(quat, "w") as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "the cattle waded through the silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(q4) + "\n")
     # EXAMPLE_BP declares 16 lines; the draft above is 4. Nothing about the
     # draft is wrong — it is a perfectly good quatrain — so the refusal has
     # to be about the PAIR, which is what makes naming both sides the whole
@@ -1495,20 +1496,21 @@ def test_blueprint_mismatch_refuses_on_every_verb():
     bp = os.path.join(d, "bp.json")
     with open(bp, "w") as fh:
         json.dump({
-            "title": "The river", "hooks": ["the river"],
+            "title": " ".join(CL.words_of(q4[0])[:2]).capitalize(),
+            "hooks": [" ".join(CL.words_of(q4[0])[:2])],
             "sections": [
                 {"name": "a", "bars": 4, "start_bar": 1, "function": "verse",
                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
                 {"name": "b", "bars": 4, "start_bar": 5, "function": "verse",
                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
             "lines": [
-                {"text": "The river took the bridge at dawn", "bar": 1,
+                {"text": q4[0], "bar": 1,
                  "beat": 1, "duration": 4, "section": "a"},
-                {"text": "and no one saw the water again", "bar": 2,
+                {"text": q4[1], "bar": 2,
                  "beat": 1, "duration": 4, "section": "a"},
-                {"text": "the cattle waded through the silt", "bar": 5,
+                {"text": q4[2], "bar": 5,
                  "beat": 1, "duration": 4, "section": "b"},
-                {"text": "past every fence the county rebuilt", "bar": 6,
+                {"text": q4[3], "bar": 6,
                  "beat": 1, "duration": 4, "section": "b"}]}, fh)
     rc, out, err = run("brief", quat, "ABAB", f"--blueprint={bp}")
     check("a MATCHING blueprint still runs the meter layer at exit 0",
