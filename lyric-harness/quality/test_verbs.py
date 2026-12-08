@@ -6175,12 +6175,25 @@ def test_brief_prints_the_group_backtrack_pointer():
     print("\n55. M-246 — actual ban-empty field prints the group-backtrack pointer")
     d = tempfile.mkdtemp()
     q = os.path.join(d, "empty-and-offered.txt")
+    # DRAWN (2026-12-08, "seeds, not typed lines"): ~~help / kelp / yelp~~ and
+    # ~~throat / float~~ (five typed lines) are now sung lines in two groups
+    # whose one-syllable end words rhyme on one spelled ending, so L2 and L5
+    # stand open (HOMEOTELEUTON) and the brief prints both.
+    from quality import corpus_lines as CL
+    _plain = CL.filter_from(plain=True)
+    (_t1, _t2), (_p1, _p2) = CL.draw_pairs(
+        2, "test_verbs/§55 same-spelled", "rhyme", where=_plain,
+        like_spelling=True)
+    _w1, _w2 = CL.words_of(_t1)[-1], CL.words_of(_t2)[-1]
+    _t3 = CL.lines(1, "test_verbs/§55 third member", min_files=1,
+                   where=lambda l: (_plain(l) and CL.readable(l)
+                                    and CL.words_of(l)[-1] not in (_w1, _w2)
+                                    and CL._like_spelled(_w1,
+                                                         CL.words_of(l)[-1])
+                                    and CL.end_key(l, "rhyme")
+                                    == CL.end_key(_t1, "rhyme")))[0]
     with open(q, "w") as fh:
-        fh.write("The quiet room could use some help\n"
-                 "A ribbon filled the jar with kelp\n"
-                 "A frightened dog let out a yelp\n"
-                 "The cold went down my throat\n"
-                 "A light stayed on beside the float\n")
+        fh.write("\n".join([_t1, _t2, _t3, _p1, _p2]) + "\n")
     rc, out, err = run("brief", q, "--groups=1,2,3;4,5",
                        "--relation=schema:perfect rhyme")
     empty = out.split("  L2:", 1)[1].split("  L3:", 1)[0] if "  L2:" in out else ""
