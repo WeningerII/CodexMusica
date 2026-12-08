@@ -551,9 +551,7 @@ def _shaped_lines():
     `brief` prints: x and y are joined, y and z are joined, x and z are
     not, and neither join is a rhyme (`RHYME_RELATIONS`). So y stands in
     two maximal cliques and a declared rhyme fails in both. QUATRAIN, chosen
-    by the dictionary and the sound tables: l1/l3 and l2/l4 are FAR, that
-    is `_unrelated` one-syllable end words whose vowels sit below
-    `theta_nucleus` (`vowel_sim`)."""
+    by the dictionary and the sound tables: l1/l3 and l2/l4 are `_far`."""
     if not _SHAPES:
         d, lex = lh.Declaration(), lh.Lexicon()
         pool = [_DB._bare(l) for l in CL.lines(
@@ -581,19 +579,11 @@ def _shaped_lines():
             and not joined(x, z))
         one = [l for l in pool if l not in (x, y, z)
                and CL.syllables(CL.words_of(l)[-1]) == 1]
-
-        def vowel(l):
-            return next(p[:-1] for p in CL.cmudict()[CL.words_of(l)[-1]]
-                        if p[-1].isdigit())
-
-        def far(a, b):
-            return (_unrelated(a, b) and lh.vowel_sim(vowel(a), vowel(b))
-                    < d.theta_nucleus)
         l1, l3 = next((a, b) for i, a in enumerate(one)
-                      for b in one[i + 1:] if far(a, b))
+                      for b in one[i + 1:] if _far(a, b))
         one = [l for l in one if l not in (l1, l3)]
         l2, l4 = next((a, b) for i, a in enumerate(one)
-                      for b in one[i + 1:] if far(a, b))
+                      for b in one[i + 1:] if _far(a, b))
         _SHAPES.update(pivot=[x, y, z], quatrain=[l1, l2, l3, l4])
     return _SHAPES
 
@@ -2304,6 +2294,33 @@ def _unrelated(a, b):
             and CL.spelled_end(wa) != CL.spelled_end(wb))
 
 
+def _vowel(line):
+    """-> the stressed vowel of a line's one-syllable end word."""
+    return next(p[:-1] for p in CL.cmudict()[CL.words_of(line)[-1]]
+                if p[-1].isdigit())
+
+
+def _heard_coda(word):
+    """-> the consonants after the word's last vowel as the engine hears
+    them: an R straight after the vowel colours the vowel, so it is left
+    out."""
+    coda = CL.final_coda(word) or ()
+    return coda[1:] if coda[:1] == ("R",) else coda
+
+
+def _far(a, b):
+    """True when two lines' one-syllable end words are `_unrelated`, at
+    least one of them ends on a consonant the engine hears (`_heard_coda`;
+    the consonance schema reads two empty codas as agreeing), their vowels
+    sit below `theta_nucleus` (`vowel_sim`), and the lines begin on
+    different words, so no relation the broad default admits joins them."""
+    wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+    return (_unrelated(a, b) and CL.words_of(a)[0] != CL.words_of(b)[0]
+            and bool(_heard_coda(wa) or _heard_coda(wb))
+            and lh.vowel_sim(_vowel(a), _vowel(b))
+            < lh.Declaration.theta_nucleus)
+
+
 _NOISY = []
 
 
@@ -2665,11 +2682,15 @@ def test_propose_selects_who_writes_the_line():
     # stands in `internal rhyme` under one reading, so the bare default no
     # longer asks L3; the writer cases below declare class:RHYME, which
     # still does.)
+    # ~~"The river took the bridge at dawn" / "and no one saw the water
+    # again" / "our cattle waded knee deep in silt" / "past every fence the
+    # county rebuilt"~~, and the proposals ~~"the cattle waded past the
+    # muddy lawn"~~, ~~"past every fence the county left to rot"~~ and
+    # ~~"the cattle waited while the flood rolled on"~~ (typed; 2026-12-08,
+    # "seeds, not typed lines"): drawn (`_replay_lines`).
+    _rl = _replay_lines()
     with open(quat, "w") as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_rl["quatrain"]) + "\n")
 
     # THE DEFAULT IS THE STUB AND IT MUST STAY THE STUB. A default that
     # reaches out of the process is not a default: THIS FILE runs `revise`
@@ -2744,15 +2765,13 @@ def test_propose_selects_who_writes_the_line():
     rp = os.path.join(d, "replay.json")
     with open(rp, "w") as fh:
         json.dump({"propose": [
-            {"line": 3, "attempt": 0,
-             "text": "the cattle waded past the muddy lawn"},
-            {"line": 4, "attempt": 0,
-             "text": "past every fence the county left to rot"}],
+            {"line": 3, "attempt": 0, "text": _rl["banned"]},
+            {"line": 4, "attempt": 0, "text": _rl["failing"]}],
             "propose_group": []}, fh)
     # Ask an explicit, judged relation for the positive writer cases.
     # (The broad default above was an uncertified negative until the
     # any-reading rule of 2026-10-01; it now converges certified, so the
-    # explicit class:RHYME is what keeps dawn/silt failing and L3 asked.)
+    # explicit class:RHYME is what keeps L1~L3 failing and L3 asked.)
     # Two attempts expose both a supplied answer and a genuine replay miss.
     driver_flags = ("--relation=class:RHYME", "--max-rounds=1", "--attempts=2", "--backtrack=0")
     rc, out, err = run("revise", quat, "ABAB", f"--propose=replay:{rp}",
@@ -2766,18 +2785,19 @@ def test_propose_selects_who_writes_the_line():
           "was asked for and missing — a miss is a give-up, never the stub",
           "consulted and answered" in out and "NOT recorded" in out,
           [l for l in out.splitlines() if "PROPOSER: replay" in l][-1:])
-    check("replay cannot exchange the scheme violation for dawn/lawn: the original silt line stays",
+    check("replay cannot exchange the scheme violation for a same-spelled "
+          "rhyme: the original L3 stays",
           "introduced a prohibited writing rhyme pair" in out
           and "[OK] L3 tier1" not in out
           and replay_result.get("final_draft", [None] * 4)[2]
-          == "our cattle waded knee deep in silt",
+          == _rl["quatrain"][2],
           [l for l in out.splitlines() if "L3" in l][:2])
 
-    # Rejection-sensitive control on the SAME input and declaration. The
-    # dawn/on pair is an existing tested clean field member (test_revise.py,
-    # internal-slot anchor test) and the writing verifier accepts this line.
+    # Rejection-sensitive control on the SAME input and declaration: the
+    # clean proposal ends on a drawn rhyme of L1's last word that neither ban
+    # tier holds (`_ban_lines`).
     clean_rp = os.path.join(d, "clean-replay.json")
-    clean_line = "the cattle waited while the flood rolled on"
+    clean_line = _rl["clean"]
     with open(clean_rp, "w") as fh:
         json.dump({"propose": [{"line": 3, "attempt": 0, "text": clean_line}],
                    "propose_group": []}, fh)
@@ -2785,7 +2805,8 @@ def test_propose_selects_who_writes_the_line():
         "revise", quat, "ABAB", f"--propose=replay:{clean_rp}",
         *driver_flags, expect_rc=3)
     clean_result = _machine_result(clean_out)
-    check("CONTROL: the same replay seam accepts a clean dawn/on repair and retains it",
+    check("CONTROL: the same replay seam accepts a clean rhyme repair and "
+          "retains it",
           clean_rc == 3 and "[OK] L3 tier1" in clean_out
           and "1 consulted and answered" in clean_out
           and clean_result.get("final_draft", [None] * 4)[2] == clean_line
@@ -2851,7 +2872,7 @@ def test_propose_selects_who_writes_the_line():
         fh.write("def make_call():\n"
                  "    def call(prompt):\n"
                  f"        with open({called!r}, 'a') as log: log.write('make_call\\n')\n"
-                 "        return 'the cattle waded past the muddy lawn'\n"
+                 f"        return {_rl['banned']!r}\n"
                  "    return call\n"
                  "not_callable = 3\n"
                  "def needs_an_arg(x):\n"
@@ -2947,6 +2968,33 @@ def test_propose_selects_who_writes_the_line():
                         src.split("def _resolve_proposer")[1]
                         .split("def _grid_song")[0]),
           "the --propose block is clean")
+
+
+_REPLAY = {}
+
+
+def _replay_lines():
+    """-> {"quatrain": [l1, l2, l3, l4], "banned": ..., "clean": ...,
+    "failing": ...}, drawn once a process. l1 and the two L3 proposals are
+    `_ban_lines`: "banned" ends on l1's spelled ending and "clean" on an
+    unbanned rhyme of it. l2, l3, l4 and "failing", the L4 proposal, are
+    drawn lines of eight syllables with one-syllable end words: l3 is
+    `_far` from l1, and l4 and "failing" are `_far` from l2, so under ABAB
+    both pairs fail and the failing proposal leaves L4 failing."""
+    if not _REPLAY:
+        l1, banned, clean = _ban_lines()
+        pool = [_DB._bare(l) for l in CL.lines(
+            60, "test_verbs/§17 lines", where=_DB._where(8))]
+        one = [l for l in pool if l not in (l1, banned, clean)
+               and CL.syllables(CL.words_of(l)[-1]) == 1]
+        l3 = next(l for l in one if _far(l1, l))
+        rest = [l for l in one if l != l3]
+        l2, l4, failing = next(
+            (a, b, c) for a in rest for b in rest if b != a and _far(a, b)
+            for c in rest if c not in (a, b) and _far(a, c))
+        _REPLAY.update(quatrain=[l1, l2, l3, l4], banned=banned,
+                       clean=clean, failing=failing)
+    return _REPLAY
 
 
 def test_both_mandate_spellings_are_read():
@@ -5218,17 +5266,21 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
         os.unlink(path)
 
 
-def _ban_drafts():
-    """-> (banned, clean): two drawn two-line drafts of eight syllables a
-    line that share line 1 and differ in line 2's last word alone. Banned:
-    line 2 ends on its own drawn rhyme, spelled like line 1's last word and
-    beginning differently (HOMEOTELEUTON, not RIME_RICHE). Clean: that word
-    replaced by a drawn rhyme of line 1's last word with the same syllable
-    count and one dictionary reading, among the 10,000 commonest spoken
-    words (`lex.freq_rank`, which keeps out old spellings and surnames), not
-    a lone letter, spelled differently, and in
-    neither word's evidence-gated head (`Reviser.modal_head_evidenced`), so
-    neither tier bans the pair."""
+_BAN = []
+
+
+def _ban_lines():
+    """-> (first, banned, clean): three drawn lines of eight syllables,
+    drawn once a process. `first` and `banned` end on one-syllable rhymes
+    spelled alike that begin differently (HOMEOTELEUTON, not RIME_RICHE).
+    `clean` is `banned` with its last word replaced by a drawn rhyme of
+    `first`'s last word with the same syllable count and one dictionary
+    reading, among the 10,000 commonest spoken words (`lex.freq_rank`,
+    which keeps out old spellings and surnames), not a lone letter, spelled
+    differently, and in neither word's evidence-gated head
+    (`Reviser.modal_head_evidenced`), so neither tier bans the pair."""
+    if _BAN:
+        return tuple(_BAN)
     from quality import revise as RV
     reviser = RV.Reviser()
     head, rank = reviser.modal_head_evidenced, reviser.lex.freq_rank
@@ -5237,14 +5289,15 @@ def _ban_drafts():
                                 like_spelling=True):
         w1, w2 = CL.words_of(l1), CL.words_of(l2)
         a, b = w1[-1], w2[-1]
-        if CL.initial_onset(a) == CL.initial_onset(b):
+        if (CL.initial_onset(a) == CL.initial_onset(b)
+                or CL.syllables(a) != 1 or CL.syllables(b) != 1):
             continue
         key, banned_by_a = CL.end_key(a, "rhyme"), set(head(a))
 
         def unbanned(w):
             return (len(w) > 1 and rank.get(w, 10_000) < 10_000
                     and _DB.one_reading(w)
-                    and CL.syllables(w) == CL.syllables(b)
+                    and CL.syllables(w) == 1
                     and CL.spelled_end(w) != CL.spelled_end(a)
                     and CL.end_key(w, "rhyme") == key
                     and w not in banned_by_a and a not in head(w))
@@ -5253,11 +5306,17 @@ def _ban_drafts():
                               where=unbanned, min_files=1)[0]["word"]
         except CL.PoolTooSmall:
             continue
-        first = " ".join(w1)
-        return (f"{first}\n{' '.join(w2)}\n",
-                f"{first}\n{' '.join(w2[:-1] + [c])}\n")
+        _BAN.extend((" ".join(w1), " ".join(w2), " ".join(w2[:-1] + [c])))
+        return tuple(_BAN)
     raise AssertionError("§42: no drawn same-spelled pair had an unbanned "
                          "rhyme to stand in for its second word")
+
+
+def _ban_drafts():
+    """-> (banned, clean): two two-line drafts that share line 1 and differ
+    in line 2's last word alone (`_ban_lines`)."""
+    first, banned, clean = _ban_lines()
+    return f"{first}\n{banned}\n", f"{first}\n{clean}\n"
 
 
 def test_the_ban_is_unskippable_at_the_grading_verb_too():
