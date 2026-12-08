@@ -6355,6 +6355,13 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             written_as = song_form["sections"][len(sections) - 1].get("sourceRole")
             if written_as is not None:
                 sections[-1]["source_role"] = written_as
+            # A PART OF A ROLE WHOSE PARTS DIFFER IN SIZE keeps the
+            # catalog's word for it (owner's ruling, 2026-12-08, "Label
+            # parts differently"): the brief names the section by it, and
+            # the grader compares it only with parts of the same label.
+            labelled = song_form["sections"][len(sections) - 1].get("part")
+            if labelled is not None:
+                sections[-1]["part"] = labelled
         first = line_no
         for i in range(k):
             line_slots.append({
@@ -7174,7 +7181,12 @@ def audible_share(plan):
 
 def section_label(sec):
     """The name a section's bracket prints: its function, or for a few
-    catalog roles the role, in capitals."""
+    catalog roles the role, in capitals. A part the catalog labels (one of
+    a role's parts that differ in size: an octave and a quatrain, both
+    sung as verses) prints its label (2026-12-08, "Label parts
+    differently")."""
+    if isinstance(sec.get("part"), str) and sec["part"]:
+        return sec["part"].upper()
     if (sec.get("source_role"), sec["function"]) in (("chant", "chorus"), ("call", "chorus"), ("sonnet", "verse"), ("master-sonnet", "verse")):
         return sec["source_role"].upper()
     return sec["function"].upper()

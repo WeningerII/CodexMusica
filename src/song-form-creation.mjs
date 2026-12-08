@@ -143,6 +143,52 @@ export function fewestPlannableLines(sections) {
   return fewest;
 }
 
+// PARTS OF ONE ROLE THAT DIFFER IN SIZE ARE LABELLED (owner's ruling,
+// 2026-12-08, "Label parts differently"). Every counted division -- a
+// stanza, a couplet, an octave, a quatrain -- is written as a verse section,
+// so a shape built of an eight-line part and a four-line part read as one
+// verse coming back at a different length, and the grader said so on every
+// plan of it ("the verse is not the same length every time"), a remark the
+// writer could not act on: the shape sets the sizes. Where one role holds
+// parts of two or more fixed sizes, each of its parts carries `part`, the
+// catalog's own word for that division; when one word names parts of two
+// sizes, the size is added ("stanza of 4"). The word is the division's
+// own unit, or, for a part the catalog already names (a speaker's stanza, a
+// melodic part), that name. The role is unchanged, so the
+// sections a shape offers, and the requests it plans, are as before; a part
+// is compared only with parts of the same label. A role whose parts are one
+// size, and a section that is not a counted division, gets no `part`.
+function catalogWordOf(part, unit) {
+  const last = part.divisionPath?.at(-1);
+  return part.sourceRole ?? last?.role ?? unit ?? last?.unit;
+}
+
+export function labelUnequalParts(sections, partUnits) {
+  const sizes = new Map();
+  for (const part of sections) {
+    if (part.lines == null) continue;
+    if (!sizes.has(part.role)) sizes.set(part.role, new Set());
+    sizes.get(part.role).add(part.lines);
+  }
+  const mixed = new Set([...sizes].filter(([, held]) => held.size > 1).map(([role]) => role));
+  if (!mixed.size) return sections;
+  const words = sections.map((part, i) => catalogWordOf(part, partUnits[i]));
+  const sizesOfWord = new Map();
+  sections.forEach((part, i) => {
+    if (!mixed.has(part.role) || !words[i]) return;
+    const key = `${part.role}\u0000${words[i]}`;
+    if (!sizesOfWord.has(key)) sizesOfWord.set(key, new Set());
+    sizesOfWord.get(key).add(part.lines);
+  });
+  sections.forEach((part, i) => {
+    if (!mixed.has(part.role) || !words[i]) return;
+    const word = words[i];
+    part.part =
+      sizesOfWord.get(`${part.role}\u0000${word}`).size > 1 ? `${word} of ${part.lines}` : word;
+  });
+  return sections;
+}
+
 export function isVerseDivision(unit) {
   return LINE_DIVISIONS.has(unit);
 }
@@ -356,6 +402,9 @@ export function projectSongFormCreation(plan, counts = {}) {
   const melodic = plan.id !== 'verse-chorus-bridge' && sectionMelodyLayout(plan);
   const sections = [];
   const divisions = [];
+  // The catalog's own word for each counted section, by index
+  // (`labelUnequalParts`).
+  const partUnits = [];
   const lineRequirements = [];
   const closingRun = openCoupletEnding(plan);
   const punchline = finalPunchline(plan);
@@ -622,6 +671,7 @@ export function projectSongFormCreation(plan, counts = {}) {
       }),
       ...(node.bars !== undefined && { bars: node.bars }),
     });
+    if (counted) partUnits[sections.length - 1] = node.unit;
   }
   // A line template can be applied to each line of a chosen verse without
   // inventing a fixed stanza length or requiring one rhyme across lines.
@@ -657,7 +707,7 @@ export function projectSongFormCreation(plan, counts = {}) {
     );
     if (layout) {
       sections.splice(0, sections.length, ...layout);
-      reasons.length = divisions.length = lineRequirements.length = 0;
+      reasons.length = divisions.length = lineRequirements.length = partUnits.length = 0;
       nestedDivisions = true;
     }
   }
@@ -787,6 +837,7 @@ export function projectSongFormCreation(plan, counts = {}) {
   }
 
   if (reasons.length) return { ...result, status: 'unsupported' };
+  labelUnequalParts(sections, partUnits);
   return {
     ...result,
     ...(nestedDivisions && { nestedDivisions: true }),

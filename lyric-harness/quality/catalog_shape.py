@@ -172,9 +172,14 @@ def _validate_shape(contract):
                 or contract["rhymeGroups"] or contract["returnGroups"]):
             raise plan.PlanRefused("line profile requires its declared verse boundaries without sound groups")
     for index, part in enumerate(parts):
-        if (not isinstance(part, dict) or set(part) - {"bars", "divisionPath", "sourceRole", "linePaths", "vocalDuty", "melodyGroup", "textualFunction"} != {"unit", "role", "lines"}
+        if (not isinstance(part, dict) or set(part) - {"bars", "divisionPath", "sourceRole", "linePaths", "vocalDuty", "melodyGroup", "textualFunction", "part"} != {"unit", "role", "lines"}
                 or part["unit"] != "section"):
             raise plan.PlanRefused("seeded catalog creation supports named role sequences only")
+        # `part` (2026-12-08): the catalog's own word for a part of a role
+        # whose parts differ in size (`labelUnequalParts` in
+        # `src/song-form-creation.mjs`).
+        if "part" in part and (not isinstance(part["part"], str) or not part["part"].strip()):
+            raise plan.PlanRefused("catalog section part label must be a non-empty string")
         if "bars" in part and (type(part["bars"]) is not int or part["bars"] < 1):
             raise plan.PlanRefused("catalog section bars must be a positive integer")
         if "divisionPath" in part and not _valid_division_path(part["divisionPath"]):
