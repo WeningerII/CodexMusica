@@ -1751,6 +1751,61 @@ class ProductionRevisionTests(unittest.TestCase):
                              for f in stopped.findings))
         self.assertTrue(r.inspect(CLEAN, self.m)['coverage']['certified'])
 
+    def test_a_finding_cleared_by_an_unread_word_is_not_a_repair(self):
+        # Fix pass, 2026-12-07 (Boris's three routes of 5 Dec, R2's r01): a
+        # finding that goes because the new wording holds a word the reader
+        # cannot read (a numeral) was not repaired; the reader stopped
+        # judging the word that carried it.
+        # ~~The draft was FUNCTION_WORD_HEAVY~~ (3PO's review of #1066: #1063
+        # removes that flag): the witness is the sentencehood note
+        # STACKED_LINE. Drawn: a word that, repeated five times and then
+        # comma-spliced to CLEAN[0]'s end word, makes a stacked line (the
+        # first drawn word that does, each one passed over printed). The
+        # sentencehood reader counts letter tokens only, so a numeral is a
+        # hole in the line, never a word. The control repairs the same line
+        # with CLEAN[0] itself, every word of which reads.
+        r = self.reviser
+        end = _end(CLEAN[0])
+
+        def stacked(line):
+            found = r.inspect([line, CLEAN[1]], self.m)
+            return 'STACKED_LINE' in {
+                f.code for f in found['per_line'].get(1, ())}
+        word = None
+        for n, w in enumerate(CL.draw_words(TRIES, 'revision/stack')):
+            if stacked(f"{' '.join([w['word']] * 5)}, {end}"):
+                word = w['word']
+                break
+            print(f'revision/stack: passed over drawn word {n}: its stack is '
+                  f'not a STACKED_LINE ({SAID})', file=sys.stderr)
+        self.assertIsNotNone(word, f'no drawn word makes a stacked line ({SAID})')
+
+        def cleared(before, after):
+            return {code for _, code in r.verify(
+                before, after, self.m, targeted={1}).get('cleared_by_unread', ())}
+
+        # The control: a readable repair counts as fixed.
+        before = [f"{' '.join([word] * 5)}, {end}", CLEAN[1]]
+        repaired = r.verify(before, list(CLEAN), self.m, targeted={1})
+        self.assertTrue(repaired['accepted'], repaired['reasons'])
+        self.assertIn('STACKED_LINE', {code for _, code in repaired['fixed']})
+        self.assertFalse(repaired.get('cleared_by_unread'))
+        # A numeral where the line had none: not a repair.
+        numbered = r.verify(before, [f'{word} 123 {end}', CLEAN[1]], self.m,
+                            targeted={1})
+        self.assertFalse(numbered['accepted'], numbered['reasons'])
+        self.assertIn('STACKED_LINE', {code for _, code in
+                                       numbered.get('cleared_by_unread', ())})
+        self.assertIn('cannot read', ' '.join(numbered['reasons']))
+        # 3PO's paired case: the line ALREADY holds an unread numeral, so its
+        # line number is unread before and after. Replacing that numeral by
+        # another, or adding a second one, is still new wording the reader
+        # cannot read, and the note it clears is not repaired.
+        held = [f"{' '.join([word] * 5)} 456, {end}", CLEAN[1]]
+        self.assertTrue(stacked(held[0]), 'a numeral in the stack keeps it stacked')
+        self.assertIn('STACKED_LINE', cleared(held, [f'{word} 789 {end}', CLEAN[1]]))
+        self.assertIn('STACKED_LINE', cleared(held, [f'{word} 456 789 {end}', CLEAN[1]]))
+
     def test_named_relation_briefs_offer_no_words(self):
         # No system word list under any named relation (2026-10-27, D6 on
         # #519): the brief states the rule and offers nothing to pick from.

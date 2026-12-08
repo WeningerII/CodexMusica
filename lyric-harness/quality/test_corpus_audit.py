@@ -2827,6 +2827,55 @@ def test_the_draw_recorder_sees_every_draw_and_every_refusal():
               both.stdout[-300:])
 
 
+def test_an_empty_pool_is_refused_whatever_the_floor():
+    """An English draw from a pool that holds nothing raises PoolTooSmall,
+    even with min_files=0 (fix pass, 2026-12-07): `draw` and `lines`
+    sampled nothing for ever, `draw_pairs` likewise, and `draw_word_pairs`
+    raised IndexError. Run in a child process with a time limit, so a draw
+    that loops fails here instead of hanging the file."""
+    import json
+    import subprocess
+    code = (
+        "import json, sys\n"
+        "from quality import corpus_lines as CL\n"
+        "none = lambda x: False\n"
+        "calls = {\n"
+        " 'draw_words': lambda: CL.draw_words(1, 'audit/empty', none,"
+        " min_files=0),\n"
+        " 'runs': lambda: CL.runs(1, 2, 'audit/empty', none, min_files=0),\n"
+        " 'draw_word_pairs': lambda: CL.draw_word_pairs(1, 'audit/empty',"
+        " 'rhyme', none, min_files=0),\n"
+        " 'draw_pairs': lambda: CL.draw_pairs(1, 'audit/empty', 'rhyme',"
+        " none, min_files=0),\n"
+        " 'lines': lambda: CL.lines(1, 'audit/empty', none, min_files=0),\n"
+        " 'draw': lambda: CL.draw(1, 'audit/empty', none, min_files=0),\n"
+        "}\n"
+        "for name, call in calls.items():\n"
+        "    try:\n"
+        "        call(); got = 'returned'\n"
+        "    except CL.PoolTooSmall:\n"
+        "        got = 'PoolTooSmall'\n"
+        "    except Exception as e:\n"
+        "        got = type(e).__name__\n"
+        "    print(json.dumps([name, got]), flush=True)\n")
+    try:
+        out = subprocess.run([sys.executable, "-c", code],
+                             cwd=os.path.join(os.path.dirname(
+                                 os.path.abspath(__file__)), ".."),
+                             capture_output=True, text=True,
+                             timeout=300).stdout
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (
+            e.stdout or "")
+    got = dict(json.loads(l) for l in out.splitlines() if l.startswith("["))
+    for name in ("draw", "lines", "draw_words", "draw_pairs",
+                 "draw_word_pairs", "runs"):
+        check("%s from an empty pool with min_files=0 raises PoolTooSmall"
+              % name, got.get(name) == "PoolTooSmall",
+              "got %s" % got.get(name, "nothing: the draw did not return "
+                                         "within the time limit"))
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

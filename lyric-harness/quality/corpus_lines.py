@@ -258,10 +258,13 @@ def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
     s = seed() if seed_value is None else int(seed_value)
     lines_of = pool(where)
     files = sorted(lines_of)
-    if len(files) < min_files:
+    # An EMPTY pool is refused whatever the floor (fix pass, 2026-12-07):
+    # with `min_files=0` it passed the floor and the loop below sampled
+    # nothing for ever. The other-language draw already refuses it.
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: the pool spans {len(files)} files, fewer than "
-            f"{min_files}; widen the filter")
+            f"{max(min_files, 1)}; widen the filter")
     rng = random.Random(f"{s}/{tag}")
     picked = []
     while len(picked) < n:
@@ -924,10 +927,10 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     s = seed() if seed_value is None else int(seed_value)
     by_key, usable = _pairable(relation, where)
     files = sorted(usable)
-    if len(files) < min_files:
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: lines with a {relation} partner span {len(files)} files, "
-            f"fewer than {min_files}")
+            f"fewer than {max(min_files, 1)}")
     rng = random.Random(f"{s}/{tag}/{relation}")
     out, order, tries = [], [], 0
     while len(out) < n:
@@ -1063,10 +1066,10 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     s = seed() if seed_value is None else int(seed_value)
     words_of_file = _word_pool(where)
     files = sorted(words_of_file)
-    if len(files) < min_files:
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: the words span {len(files)} files, fewer than "
-            f"{min_files}; widen the filter")
+            f"{max(min_files, 1)}; widen the filter")
 
     by_key = ({} if relation in ("none", "alliteration")
               else _word_index(relation)
