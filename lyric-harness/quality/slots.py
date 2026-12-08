@@ -657,7 +657,16 @@ def resolve(lex, line_text, member, promote=False):
     if rule.locus == "line":
         lo, hi = runs[order[0]][0], runs[order[-1]][1]
     elif rule.locus == "line_final_token":
-        lo, hi = runs[order[-1]]
+        # The line's END word: a closing sung ad-lib is not it
+        # (`lyric_harness.end_index`, fix-list r16).
+        # As before, an unread last word gives way to the nearest read word
+        # before it -- but never to the ad-lib after the end word: where no
+        # word up to the end word reads, there is no anchor.
+        end = _end_word_index(lex, line_text)
+        before = order if end is None else [w for w in order if w <= end]
+        if not before:
+            return [], "", []
+        lo, hi = runs[before[-1]]
     elif rule.locus == "line_initial_token":
         lo, hi = runs[order[0]]
     else:                                       # any_token, index declared
@@ -711,5 +720,15 @@ def _label_for(anchor):
 # readers the docstring's "TWO READERS" paragraph is about without following
 # a call chain. At the bottom because `lyric_harness` imports `quality`
 # modules on some paths and this keeps the cycle one-directional.
+
+
+def _end_word_index(lex, line_text):
+    """-> the `line_tokens` index of the line's end word under `lex`'s cut,
+    or None (scheme v1, or no word)."""
+    import lyric_harness as _lh
+    if _lh._scheme_of(lex) != "v2":
+        return None
+    toks = _lh.reader_line(line_text, lex.strip_parens, "v2").tokens
+    return _lh.end_index(toks) if toks else None
 from lyric_harness import line_anchors as _LA          # noqa: E402
 from lyric_harness import word_syllable_map as _WSM    # noqa: E402

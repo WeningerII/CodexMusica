@@ -1326,13 +1326,16 @@ class Reviser:
         sung weak) is asked again with every combination required."""
         from lyric_harness import (end_word_readings, fold_apostrophes,
                                    line_tokens, weak_token, _scheme_of,
-                                   sung_stressed_at_line_end)
+                                   sung_stressed_at_line_end, end_word_index)
         ambiguous = False
         for text in (lines[i], lines[j]):
             words = line_tokens(text, strip_parens=self.lex.strip_parens,
                                 scheme=_scheme_of(self.lex))
             if not words:
                 continue
+            # The END word (`end_word_index`): a closing sung ad-lib is not it.
+            words = words[:end_word_index(text, self.lex.strip_parens,
+                                          _scheme_of(self.lex)) + 1]
             key = fold_apostrophes(words[-1]).lower().strip("'\".,;:!?()[]")
             # Counted as spelled (`end_word_readings`): an edge-marked word's
             # own entry is a reading too. A word with no stress in its entry
@@ -5691,11 +5694,16 @@ class Reviser:
             if li >= len(st.lines) or not st.lines[li]:
                 return None
             if sl is None or _SL.is_default(sl):
-                return st.units[st.lines[li][-1]].line_tokens - 1
+                # The END word (fix-list r16): before a closing sung ad-lib.
+                from quality.relations import _line_end_token
+                e = _line_end_token(st, li)
+                return e if e is not None else st.units[st.lines[li][-1]].line_tokens - 1
             t = _SL.token_of(sl)
             if t is not None and t < 0:
-                t = ((len(st.lexical_tokens[li]) if st.lexical_tokens
-                      else st.units[st.lines[li][-1]].line_tokens) + t)
+                # -1 is the END word (fix-list r16), as `pair_satisfies`
+                # resolves it.
+                from quality.relations import _resolve_token
+                t = _resolve_token(st, li, t)
             return t
 
         def unit_sets(li, t):

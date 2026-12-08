@@ -721,10 +721,11 @@ MUTATIONS = [
     ),
     # RE-ANCHORED 2026-10-13 (the reader batch): ~~old="    return runs[-1]
     # if runs else None"~~, now the frozen v1 cutter's line; the default
-    # `raw_final_token` returns the last `reader_line` run.
+    # `raw_final_token` returns the end word's `reader_line` run (the last
+    # run, or the last before a closing sung ad-lib: fix-list r16).
     Mutation(
         name="M24", layer="ingestion", file=LH,
-        old="    return runs[-1].text if runs else None",
+        old="    return runs[end_index(runs)].text if runs else None",
         new="    return runs[0].text if runs else None",
         subset=T_INGEST,
         rationale=(

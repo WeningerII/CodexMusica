@@ -3622,6 +3622,84 @@ def _line_tokens_v1(text, strip_parens=True):
     return [t for t in _TOKEN_RUN.findall(norm) if LATIN_SCRIPT.search(t)]
 
 
+def end_index(seq):
+    """-> the index, in `seq` (a `ReaderLine`'s `tokens` or `runs`), of the
+    line's END word: the word an end rhyme is on.
+
+    A SUNG AD-LIB IS NOT THE END WORD (the owner's decision 5 of 4 Dec 2026,
+    #665, fix-list item r16: "ad libs are sung they just don't always count
+    as the end rhyme"). Where a line's parentheses are read as sung
+    (`strip_parens=False`, `--voices`), its words stay in the line, counted
+    and scored like any other, but a parenthetical that CLOSES the line is a
+    second voice cutting in after the line, so the end is the last word
+    before it. A line that is nothing but a parenthetical keeps its own last
+    word. Under `strip_parens=True` no token is an aside and this is the
+    last index, as before."""
+    if not seq:
+        return None
+    k = len(seq) - 1
+    while k >= 0 and getattr(seq[k], "aside", False):
+        k -= 1
+    return k if k >= 0 else len(seq) - 1
+
+
+def end_word_index(text, strip_parens=True, scheme=None):
+    """-> the index, in `line_tokens(text, strip_parens, scheme)`, of the
+    line's END word (`end_index`: the last token, or the last before a
+    closing sung ad-lib), or None for a line with no token. Under `v1`, the
+    pre-batch reading, the last token, as before. For a consumer that reads
+    `line_tokens` and asked `[-1]` for the end word (fix-list r16)."""
+    if resolve_reader_scheme(scheme) == "v1":
+        toks = _line_tokens_v1(text, strip_parens)
+        return len(toks) - 1 if toks else None
+    toks = reader_line(text, strip_parens, "v2").tokens
+    return end_index(toks) if toks else None
+
+
+def printed_end_word_index(text, strip_parens=True, scheme=None):
+    """-> the index, in `line_tokens(text, strip_parens, scheme)`, of the
+    line's END word only when that word IS its printed end word, else None.
+
+    `end_word_index` names the end word's position; this also asks
+    `end_token_index`'s question -- is the printed end word (before a closing
+    sung ad-lib, fix-list r16) one of the reader's tokens? -- and answers
+    None where it is not (`cat 我`, `cat 我 (oh)`): a printed boundary no word
+    is read at, so a consumer naming or binding an ending names none rather
+    than the token before it. Under `v1`, the pre-batch reading, the last
+    token, as before."""
+    if resolve_reader_scheme(scheme) == "v1":
+        toks = _line_tokens_v1(text, strip_parens)
+        return len(toks) - 1 if toks else None
+    rl = reader_line(text, strip_parens, "v2")
+    if not rl.tokens:
+        return None
+    e = end_token_index(rl)
+    return e if e is not None and e < len(rl.tokens) else None
+
+
+def end_token_index(rl):
+    """-> the index, in `rl.tokens` (a v2 `ReaderLine`), of the line's END
+    word (`end_index`), or `len(rl.tokens)` when the printed end word is not
+    one of its tokens, or None for a line with no word.
+
+    ONE DEFINITION FOR EVERY END-WORD CONSUMER (fix-list r16). The end word
+    is cut before a closing sung ad-lib, and the line is then asked the
+    question `printed_endpoint` asks of a whole line: is the last raw run (the
+    printed end word, `raw_final_token`) the last English token? Where it is
+    not (`… GoжA (oh)`: the run `GoжA`, the tokens `Go` and `A`), the answer
+    is `len(rl.tokens)`, the position `English.tokens_for_line` gives a whole
+    line's appended printed endpoint: a boundary that is never a word read,
+    so nothing judges `A` as the end word where `line_anchors` refuses the
+    line. A line with no closing ad-lib gets exactly what it got before: its
+    last token, or that appended boundary."""
+    if not rl.tokens and not rl.runs:
+        return None
+    kt = end_index(rl.tokens) if rl.tokens else -1
+    kr = end_index(rl.runs) if rl.runs else -1
+    cut = types.SimpleNamespace(tokens=rl.tokens[:kt + 1], runs=rl.runs[:kr + 1])
+    return len(rl.tokens) if printed_endpoint(cut) is not None else kt
+
+
 def raw_final_token(text, strip_parens=True, scheme=None):
     """The line's ACTUAL last word, before any dictionary filtering.
 
@@ -3645,7 +3723,7 @@ def raw_final_token(text, strip_parens=True, scheme=None):
     if resolve_reader_scheme(scheme) == "v1":
         return _raw_final_token_v1(text, strip_parens)
     runs = reader_line(text, strip_parens, "v2").runs
-    return runs[-1].text if runs else None
+    return runs[end_index(runs)].text if runs else None
 
 
 def _raw_final_token_v1(text, strip_parens=True):
@@ -3785,13 +3863,18 @@ def line_readability(lex, text, anchors=None):
         if scheme == "v2" and index is not None and _declared_token(lex, index, token):
             return [token], []
         return token_pieces(lex, token)
+    # The END word's token (`end_word_index`): the last token, or the last
+    # before a closing sung ad-lib (fix-list r16).
+    e = end_word_index(text, lex.strip_parens, scheme) if toks else None
     fin_read, fin_unread = _pieces_of(
-        len(toks) - 1 if toks and toks[-1] == final else None, final)
-    # Interior means BEFORE THE LAST TOKEN, by position -- not "spelled
-    # differently from the last token".
+        e if toks and toks[e] == final else None, final)
+    # Interior means EVERY TOKEN BUT THE END WORD, by position -- not
+    # "spelled differently from the last token". A sung ad-lib after the end
+    # word is interior: it is sung and its unread words are reported.
     interior = []
-    for k, t in enumerate(toks[:-1]):
-        interior.extend(_pieces_of(k, t)[1])
+    for k, t in enumerate(toks):
+        if k != e:
+            interior.extend(_pieces_of(k, t)[1])
     interior = list(dict.fromkeys(interior))
     cause = None
     # A NUMERAL END WORD (scheme v2, M1) is its own cause: the token is read
@@ -3800,10 +3883,10 @@ def line_readability(lex, text, anchors=None):
     # The end word is a numeral either as the line's last English token
     # (declarable) or as a run that is not one whole token at all (`x ×2`,
     # whose last token is `×2` and whose end run is `2`): no G2P reads either.
-    numeral_token_end = bool(toks) and toks[-1] == final
+    numeral_token_end = bool(toks) and toks[e] == final
     numeral_end = (scheme == "v2" and final_unreadable and has_numeral(final)
                    and not (numeral_token_end
-                            and _declared_token(lex, len(toks) - 1, final)))
+                            and _declared_token(lex, e, final)))
     if numeral_end:
         cause = "numeral"
     elif final_unreadable:
@@ -3819,7 +3902,7 @@ def line_readability(lex, text, anchors=None):
     elif cause == "numeral":
         reason = (f"the end word {final!r} carries a numeral and is not one "
                   f"whole English token of this line (its last is "
-                  f"{toks[-1] if toks else None!r}); the reader does not "
+                  f"{toks[e] if toks else None!r}); the reader does not "
                   f"expand numbers into words and a declared reading binds "
                   f"only a whole token, so it has no pronunciation here. This "
                   f"line's end-rhyme is UNKNOWN, not absent.")
@@ -4115,6 +4198,11 @@ def line_anchors(lex, text, promote=False, endpoint_pronunciations=None,
     lex = lex.for_line(text) if hasattr(lex, "for_line") else lex
     scheme = _scheme_of(lex)
     words = line_tokens(text, strip_parens=lex.strip_parens, scheme=scheme)
+    if scheme == "v2" and words:
+        # A closing sung ad-lib is not the end word (`end_index`): the anchor
+        # is read on the words up to the end word, the ad-lib after it is not
+        # part of the end rhyme.
+        words = words[:end_index(reader_line(text, lex.strip_parens, "v2").tokens) + 1]
     actual_last = raw_final_token(text, strip_parens=lex.strip_parens, scheme=scheme)
     if not words or words[-1] != actual_last:
         return [], actual_last or "", [actual_last] if actual_last else []
@@ -7457,15 +7545,21 @@ def _qafiya_parts(lex, line):
         # English token. `I said ×` ends on the token `×`, `love ×night` on a
         # fragment of `×night`: `line_anchors` and the relation stream refuse
         # both, and so does this, rather than judging `said` or `night`.
+        # A closing sung ad-lib is not the end word (fix-list r16): the same
+        # question is asked of the line up to its end word.
         rl = reader_line(line, lex.strip_parens, "v2")
-        if rl.tokens and rl.runs and not (rl.tokens[-1].pieces == rl.runs[-1].pieces
-                                          and rl.tokens[-1].text == rl.runs[-1].text):
-            return {"unreadable": True, "endword": final,
-                    "reason": (f"the line's last run {final!r} is not its last "
-                               f"English token {rl.tokens[-1].text!r}; its "
-                               f"printed end is no whole word. Refused, not "
-                               f"licensed.")}
+        if rl.tokens and rl.runs:
+            _tok, _run = rl.tokens[end_index(rl.tokens)], rl.runs[end_index(rl.runs)]
+            if not (_tok.pieces == _run.pieces and _tok.text == _run.text):
+                return {"unreadable": True, "endword": final,
+                        "reason": (f"the line's last run {final!r} is not its last "
+                                   f"English token {_tok.text!r}; its "
+                                   f"printed end is no whole word. Refused, not "
+                                   f"licensed.")}
     sylls = word_syllable_map(lex, line)
+    if _scheme_of(lex) == "v2" and sylls:
+        _e = end_word_index(line, lex.strip_parens, "v2")
+        sylls = [s for s in sylls if s.get("widx") is None or _e is None or s["widx"] <= _e]
     if not sylls or final is None:
         return {"unreadable": True, "endword": final,
                 "reason": (f"no readable syllable in the line; CMUdict reads "
@@ -8416,7 +8510,10 @@ reaches the letter-to-sound layer, measured net harmful
 `(...)`/`*...*` in the lyric file that follows is voice-attribution
 notation (who's singing -- a second voice, a group) rather than a
 non-sung stage direction, so those words are read and scored like any
-other. Omitted by default -- parenthetical text is stripped before
+other. A parenthetical that closes a line after other words is an ad-lib:
+sung, but not the line's end word -- the end rhyme is on the word before
+it; a line wholly in parentheses keeps its own last word. Omitted by
+default -- parenthetical text is stripped before
 scoring exactly as it always has been, which is the correct reading for
 this repo's own corpus/song/ (traditional literary asides, not vocal
 attribution) and for anyone not writing in this notation.
