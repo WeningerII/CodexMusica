@@ -295,13 +295,13 @@
         },
         {
           "path": "data/word_places_en.tsv",
-          "bytes": 730,
-          "sha256": "f8a471db3bf99be0c6af33fe761756965e8d70fd7cfb845fe832e6e05a3d0e69"
+          "bytes": 793,
+          "sha256": "26b85a749ba16c8cc74212239f0c376b8bc30c5606777180f46a3bb17c5b77a9"
         },
         {
           "path": "data/sources.tsv",
-          "bytes": 1667929,
-          "sha256": "3c892d358fac13d1db69566c02259cef6eb0b3cf17a4ec8e3795ddf1132c01df"
+          "bytes": 1668539,
+          "sha256": "3955802b8ac441c685a6b2afffdf133d8836a7a4fa4eb6f563f65714827bb81d"
         },
         {
           "path": "data/LICENSE.perceptron-tagger",

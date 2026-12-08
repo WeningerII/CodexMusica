@@ -110,14 +110,24 @@ const catalog = await resolver.probe();
 // (library/catalog.py's sha), and the lyrics-image build of 46257ff6d7 gave
 // the same id. No corpus file and no catalog builder changes, so the cases
 // below stay.
-// REPINNED 2026-12-07: ~~7f2fdee6~~ -> 16d70d64, with the sounded -èd (fix
-// pass, r11). A marked -ed now reads as a syllable of its own, so some sung
-// lines gain a word: data/word_places_en.tsv is recounted, its
-// data/sources.tsv row records the new md5, and rights_registry_sha256 is
-// again the only input that changed. The id is the 7f2fdee6 manifest with
-// that digest replaced and hashed again (library/catalog.py's sha). No corpus
-// file and no catalog builder changes, so the cases below stay.
-const pinnedSnapshot = '16d70d64a3691df02c197ff69095e1767b7adde8a465993edd423bae38a48378';
+// REPINNED 2026-12-07: ~~7f2fdee6~~ -> a4b67d6d, with the reader's sung
+// lines (fix pass, r15). data/word_places_en.tsv is recounted over the
+// reader's lyric rows, its data/sources.tsv row records the new md5, and
+// rights_registry_sha256 is again the only input that changed. The id is the
+// 7f2fdee6 manifest with that digest replaced and hashed again
+// (library/catalog.py's sha), and the lyrics-image build of d946b77db2 gave
+// the same id. No corpus file and no catalog builder changes, so the cases
+// below stay.
+// REPINNED 2026-12-08: ~~a4b67d6d~~ -> 35345511, with the sounded -èd (fix
+// pass, r11), merged onto main b0aabc0eeb (#1069). A marked -ed now reads as
+// a syllable of its own, so some sung lines gain a word:
+// data/word_places_en.tsv is recounted, its data/sources.tsv row records the
+// new md5, and rights_registry_sha256 is again the only input that changed.
+// The id is the a4b67d6d manifest with that digest replaced and hashed again
+// (library/catalog.py's sha); the same step with main's sources.tsv gives
+// a4b67d6d exactly. No corpus file and no catalog builder changes, so the
+// cases below stay.
+const pinnedSnapshot = '353455111613b97ef58719d1631642761706c541cbe779eeffb139d896d9443f';
 const retainedSnapshot = '5226b4fbe427848759a626560b18b361990ef8c80debece031d770e363febc9e';
 const retainedImage =
   'ghcr.io/weningerii/codexmusica/lyrics@sha256:3a9ad3711a338653cb1dc97e81badae2ab9a330eb624ae154e0c8b33e805e7f7';
