@@ -6424,7 +6424,27 @@ def test_density_declares_its_line_window():
     # L1 and L3 share two internal families (lamp/damp, out/stout); L2 shares
     # nothing with either, so distance 1 finds no cross-line match and
     # distance 2 does.
-    tmp.write("the lamp is out\nsome quiet road\nthe damp is stout\n")
+    # DRAWN (2026-12-08, "seeds, not typed lines"; ~~"the lamp is out" /
+    # "some quiet road" / "the damp is stout"~~, typed): L1 `a1 b1`, L2
+    # `c d`, L3 `a3 b3`, where a1/a3 and b1/b3 are one-syllable rhyme pairs
+    # ending on a consonant and no two of a1, b1, c, d (nor a3, b3, c, d)
+    # share a phone, so only distance 2 reaches the two families.
+    from quality import corpus_lines as CL
+    _ph = lambda w: {re.sub(r"\d", "", p) for p in CL.cmudict()[w]}  # noqa: E731
+    _apart = lambda *ws: all(not _ph(x) & _ph(y) for i, x in enumerate(ws)  # noqa: E731
+                             for y in ws[i + 1:])
+    _fam = CL.draw_word_pairs(
+        40, "test_verbs/§58 families", "rhyme",
+        where=lambda w: (CL.syllables(w) == 1
+                         and not CL.cmudict()[w][-1][-1].isdigit()))
+    _a1, _a3 = _fam[0]
+    _b1, _b3 = next(p for p in _fam[1:] if _apart(_a1, p[0])
+                    and _apart(_a3, p[1]) and _apart(_a1, p[1])
+                    and _apart(_a3, p[0]))
+    _c, _d = [x["word"] for x in CL.draw_words(
+        2, "test_verbs/§58 middle line",
+        where=lambda w: _apart(w, _a1, _b1) and _apart(w, _a3, _b3))]
+    tmp.write(f"{_a1} {_b1}\n{_c} {_d}\n{_a3} {_b3}\n")
     tmp.close()
     try:
         rc1, w1, _ = run("density", tmp.name)
