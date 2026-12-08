@@ -204,7 +204,7 @@ const UNREACHABLE = [
     reason: "quality/recover.py's own command line, which the connector never runs",
   },
   {
-    phrase: '--input-format=literal|source (default: literal):',
+    phrase: '--input-format=literal|source|pasted (default: literal):',
     flags: 'all',
     reason:
       "the harness's own --help text (USAGE); the connector never asks for it and sends no malformed command",
