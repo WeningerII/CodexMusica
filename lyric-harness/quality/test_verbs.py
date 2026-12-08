@@ -3705,9 +3705,22 @@ def test_every_verb_reads_its_own_arguments():
     # 6d204a7. What was live is what is asserted here.
     d = tempfile.mkdtemp()
     small = os.path.join(d, "small.txt")
+    # Drawn by seed (2026-12-08, the owner's rule "seeds, not typed lines"):
+    # four sung lines for ~~"the cat sat on the mat / a dog ran through the
+    # fog / he wore a battered hat / it vanished in the bog"~~; a non-rhyming
+    # and a rhyming word pair for ~~dawn / again~~ and ~~silt / rebuilt~~; a
+    # word for the candidates query ~~lines~~; and two words for the meter
+    # lines ~~the cat~~, ~~the-cat~~, ~~the-dog~~ (typed).
+    from quality import corpus_lines as CL
     with open(small, "w") as fh:
-        fh.write("the cat sat on the mat\na dog ran through the fog\n"
-                 "he wore a battered hat\nit vanished in the bog\n")
+        fh.write("\n".join(CL.lines(4, "test_verbs/§28 a real lyric", where=(
+            CL.filter_from(words="4-8", plain=True, is_readable=True)))) + "\n")
+    (dawn, again), = CL.draw_word_pairs(1, "test_verbs/§28 no rhyme", "none")
+    (silt, rebuilt), = CL.draw_word_pairs(1, "test_verbs/§28 rhyme", "rhyme")
+    (query,) = (d_["word"] for d_ in CL.draw_words(1, "test_verbs/§28 query"))
+    # Two syllables each, as the typed meter lines had, for the template "./".
+    cat, dog = (d_["word"] for d_ in CL.draw_words(
+        2, "test_verbs/§28 meter lines", where=lambda w: CL.syllables(w) == 2))
     notjson = os.path.join(d, "notjson.txt")
     with open(notjson, "w") as fh:
         fh.write("not json at all\n")
@@ -3715,21 +3728,21 @@ def test_every_verb_reads_its_own_arguments():
     # ONE SHAPE, EVERY SITE. A sweep and not a case, because these were fixed
     # one verb at a time before and that is how nine of them accumulated.
     for label, argv in (
-            ("candidates N", ["candidates", "lines", "two"]),
+            ("candidates N", ["candidates", query, "two"]),
             ("chains THETA", ["chains", small, "x"]),
             ("graph THETA", ["graph", small, "x"]),
-            ("prasa K", ["prasa", "x", "dawn again", "silt rebuilt"]),
+            ("prasa K", ["prasa", "x", f"{dawn} {again}", f"{silt} {rebuilt}"]),
             ("cycle N/D", ["cycle", "x"]),
             ("cycle N/D (no slash)", ["cycle", "4"]),
-            ("score, no --", ["score", "dawn", "again"]),
-            ("types, no --", ["types", "dawn", "again"]),
-            ("score, third field", ["score", "dawn", "--", "again", "--no"]),
-            ("scheme arity", ["scheme", "ABAB", "dawn", "again"]),
+            ("score, no --", ["score", dawn, again]),
+            ("types, no --", ["types", dawn, again]),
+            ("score, third field", ["score", dawn, "--", again, "--no"]),
+            ("scheme arity", ["scheme", "ABAB", dawn, again]),
             ("scheme + stray flag",
              ["scheme", "AABB", "a", "b", "c", "d", "--nope"]),
             ("refrain, unknown FORM", ["refrain", "zzznotaform"]),
             ("meter, no lines", ["meter", "./"]),
-            ("meter + stray flag", ["meter", "./", "the cat", "--nope"]),
+            ("meter + stray flag", ["meter", "./", f"{cat} {dog}", "--nope"]),
             ("function, malformed blueprint",
              ["function", notjson, "--function=verse1:verse"]),
     ):
@@ -3741,8 +3754,8 @@ def test_every_verb_reads_its_own_arguments():
     # THE TWO SILENT ONES, which are worse than the tracebacks and need their
     # own assertions: both answered at exit 0, one with the WRONG LIST and
     # one with a partition of the typo itself.
-    plain = run("candidates", "lines", "5")[1]
-    eq = run("candidates", "lines", "5", "--modal=yes", expect_rc=2)
+    plain = run("candidates", query, "5")[1]
+    eq = run("candidates", query, "5", "--modal=yes", expect_rc=2)
     check("`--modal=yes` is no longer BYTE-IDENTICAL to passing no flag",
           eq[0] == 2 and eq[1] != plain,
           "identical output is what handed the RHYME-SCORE list to a caller "
@@ -3771,12 +3784,11 @@ def test_every_verb_reads_its_own_arguments():
         check(f"the shipped form {form!r} still resolves", rc == 0
               and "READ AS: named form" in out, f"rc {rc}")
     for label, argv in (
-            ("meter", ["meter", "./", "the-cat", "the-dog"]),
-            ("scheme", ["scheme", "AABB", "dawn", "again", "silt",
-                        "rebuilt"]),
-            ("score", ["score", "dawn", "--", "again"]),
-            ("types", ["types", "dawn", "--", "again"]),
-            ("candidates --modal", ["candidates", "lines", "5", "--modal"]),
+            ("meter", ["meter", "./", cat, dog]),
+            ("scheme", ["scheme", "AABB", dawn, again, silt, rebuilt]),
+            ("score", ["score", dawn, "--", again]),
+            ("types", ["types", dawn, "--", again]),
+            ("candidates --modal", ["candidates", query, "5", "--modal"]),
             ("chains theta", ["chains", small, "0.8"]),
             ("cycle", ["cycle", "7/8", "3+2+2"]),
             ("refrain, raw notation", ["refrain", "ABaAabAB"]),
