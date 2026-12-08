@@ -2830,6 +2830,27 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
     # it did: the re-ask has already spent the reasons inside the round,
     # and `--attempts=0` asks nothing and stops honestly on the first.
     _barren, _barren_cap = 0, (2 if rdecl.attempts_per_line == 1 else 1)
+    # A CYCLE IS NO PROGRESS (fix pass, 2026-12-07; R2's r17). Each round
+    # can accept a repair and still hand back a draft an earlier round
+    # already opened on: two group repairs that undo each other, round after
+    # round, count as progress every time, and with `max_rounds` None the
+    # run never returned (1,129 group questions in 110 s on a drawn
+    # three-line draft). A round that OPENS on a draft two earlier rounds
+    # opened on stops the run as `no_progress`: the third visit, so a writer
+    # whose answer can change with the reasons it was shown gets one return
+    # to a draft before the loop calls it a cycle. ~~The record lives in
+    # this call only~~ (3PO's review of #1067: an interview writer suspends
+    # every round, so a per-call record never reached a third visit): it is
+    # carried in the saved position (`opened`) and restored on resume. A
+    # position saved as a round OPENS holds the count before that round's
+    # visit, because the resumed call opens the round again and counts it;
+    # a position saved inside the PASS holds the count with it, because the
+    # resumed call does not reopen the round. KEYED BY DIGEST (3PO's
+    # re-review of #1067): a draft is recorded as `_draft_key`, the SHA-256
+    # of its exact lines the saved menus already key on, never as its text,
+    # so the record costs about 70 bytes a draft however long the drafts
+    # are and cannot push a saved continuation past its size limit.
+    _opened = collections.Counter()
     # THE SAVED POSITION (see `CursorMismatch` above). Only a proposer that
     # registers `position` gets it — the deferred writer; nothing changes for
     # any other caller.
@@ -2850,6 +2871,8 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
         lines = list(_resume["draft"])
         rounds = [_round_from(r) for r in _resume.get("rounds", ())]
         _barren = int(_resume.get("barren", 0))
+        _opened = collections.Counter(
+            {str(d): int(n) for d, n in _resume.get("opened", ())})
         _start = int(_resume["round"])
         # THE ENTRY CHECKPOINT (§2.8 B, B8): before any expensive work, so
         # every call that starts leaves a state behind.
@@ -2869,11 +2892,26 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
             _cursor_draft = list(lines)
             lines = list(_here.get("round_draft") or _cursor_draft)
         _round_draft = list(lines)
+        _opened_before = [[d, n] for d, n in _opened.items()]
+        if _here is None:
+            _visit = _draft_key(lines)
+            _opened[_visit] += 1
+            if _opened[_visit] > 2:
+                return _close(reviser, "no_progress", lines, rounds,
+                              _open_lines(reviser.brief(
+                                  lines, mandate, profile=profile,
+                                  blueprint=blueprint, subdivision=subdivision,
+                                  assume=assume, include_offers=False),
+                                  pursue),
+                              mandate, blueprint, subdivision, assume,
+                              profile, input_n=input_n, input_fp=input_fp,
+                              pursue=pursue)
         if _position is not None and _here is None:
             _live.clear()
             _live.update(phase="round_open", round=round_no, draft=list(lines),
                          rounds=[_round_to(r) for r in rounds],
-                         barren=_barren, menus=reviser.menus_on(lines))
+                         barren=_barren, opened=_opened_before,
+                         menus=reviser.menus_on(lines))
             if _unit_started is not None:
                 _unit_started()
         if _checkpoint is not None and _here is None:
@@ -3049,6 +3087,7 @@ def revise_loop(reviser, lines, mandate, blueprint=None, subdivision=None,
                     resolved=list(resolved_elsewhere),
                     attempts=[_attempt_to(a) for a in attempts],
                     rounds=[_round_to(r) for r in rounds], barren=_barren,
+                    opened=[[d, n] for d, n in _opened.items()],
                     touched_by={str(k): list(v) for k, v in _touched_by.items()},
                     last_accept=list(_last_accept),
                     unit_verdicts=_carried, menus=reviser.menus_on(lines))
