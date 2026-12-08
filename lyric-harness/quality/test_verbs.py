@@ -3230,7 +3230,9 @@ def test_the_loop_suspends_instead_of_guessing():
     rc2, out2, _ = run("revise", draft, *mand, f"--propose=defer:{state}", expect_rc=4)
     check("re-running WITHOUT an answer neither advances nor emits a final draft",
           rc2 == 4 and "SUSPENDED" in out2 and "FINAL DRAFT" not in out2, f"rc {rc2}")
-    st["pending"]["answer"] = "line one\nline two"
+    # ~~"line one\nline two"~~ (typed; 2026-12-08): two drawn lines.
+    st["pending"]["answer"] = "\n".join(CL.lines(
+        2, "test_verbs/§20 malformed two-line answer"))
     json.dump(st, open(state, "w"))
     rc3, out3, _ = run("revise", draft, *mand, f"--propose=defer:{state}", expect_rc=2)
     check("a malformed multi-line answer REFUSES without folding any proposed text",
