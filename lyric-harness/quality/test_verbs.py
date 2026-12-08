@@ -501,14 +501,23 @@ def test_refrain_writes_the_villanelle():
 
     # A refrain that drifted by one word: the commonest way the form fails,
     # and the one a rhyme checker cannot see because the rhyme still holds.
-    A1 = "Do not go gentle into that good night"
-    A2 = "Rage, rage against the dying of the light"
-    body = [f"filler line {i}" for i in range(1, 20)]
+    # ~~A1 = "Do not go gentle into that good night"~~ and ~~A2 = "Rage,
+    # rage against the dying of the light"~~ (a published poem), ~~"Do not
+    # go GENTLY into that good night"~~ and ~~f"filler line {i}"~~ (typed;
+    # 2026-12-08, "seeds, not typed lines"): drawn lines, and the drift is
+    # A1 with its second word swapped for a drawn word, end word kept.
+    A1, A2, *fillers = CL.lines(13, "test_verbs/§5 refrain", where=CL.filter_from(
+        words="5-10", plain=True))
+    drift = A1.split()
+    drift[1] = CL.draw_words(1, "test_verbs/§5 refrain/drift", where=lambda w:
+                             w not in A1.lower())[0]["word"]
+    body = [None] * 19
     for i in (1, 12, 18):                    # A1 returns, verbatim
         body[i - 1] = A1
     for i in (3, 9, 15, 19):                 # A2 returns, verbatim
         body[i - 1] = A2
-    body[6 - 1] = "Do not go GENTLY into that good night"   # L6 drifted
+    body[6 - 1] = " ".join(drift)            # L6 drifted
+    body = [b if b is not None else fillers.pop() for b in body]
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
         fh.write("\n".join(body) + "\n")
         path = fh.name
