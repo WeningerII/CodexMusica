@@ -886,13 +886,15 @@ def test_lexicon_wiring_leaves_existing_heuristics_alone():
     on = lh.Lexicon(fallback="high")
     # Dictionary hits, the plural-s/'d-elision/g-dropping heuristics, and a
     # plain refusal all have to come out identically with the fallback
-    # sitting there unused -- these are not fallback-layer words.
+    # sitting there unused -- these are not fallback-layer words. Ten drawn
+    # dictionary words, not one: this is the word-level stand-in for the
+    # population check deleted on 2026-12-08 (section 9).
     cast = Cast("test_g2p/test_lexicon_wiring_leaves_existing_heuristics_alone")
-    probes = {"dictionary word": cast.plain(),
-              "plural": cast.reduction("plural"),
-              "'d elision": cast.reduction("elided_d"),
-              "g-dropping": cast.reduction("g_dropped"),
-              "coinage": cast.nonword()}
+    probes = {f"dictionary word {i + 1}": cast.plain() for i in range(10)}
+    probes.update({"plural": cast.reduction("plural"),
+                   "'d elision": cast.reduction("elided_d"),
+                   "g-dropping": cast.reduction("g_dropped"),
+                   "coinage": cast.nonword()})
     for kind, w in probes.items():
         a, b = off.transcribe_word(w), on.transcribe_word(w)
         check(f"the {kind} is unchanged with fallback wired in", a == b,

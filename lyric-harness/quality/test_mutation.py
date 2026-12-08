@@ -710,8 +710,18 @@ def qualification_order(names):
     # the same detectors. Each exchange preserves the partition size.
     # Run 47431911233 also put QT4's 286s grid baseline beside QR5.
     # Shard 3 already runs the grid and finished in 7m32s.
-    # ~~("M21", "M2")~~: M21 retired 2026-12-08 with `battery.py`.
-    for expensive, cheap in (("M22", "M3"), ("M23", "M5"),
+    #
+    # M21 retired 2026-12-08 with `battery.py`. A mutation's shard is its
+    # place in this list modulo the shard count, so the place M21 left would
+    # move every mutation declared after it one shard over: QR1-QR8 would
+    # slide off the split shards (7-14) and leave shard 14 with no revise
+    # detector, which `qualification_parts` refuses. QT4, declared last,
+    # takes M21's place and its exchange with M2; after QT4's own exchange
+    # below, QF2 runs in shard 2 where M21 ran and every other mutation keeps
+    # the shard it had.
+    if "M20" in names and "QT4" in names:
+        names.insert(names.index("M20") + 1, names.pop(names.index("QT4")))
+    for expensive, cheap in (("QT4", "M2"), ("M22", "M3"), ("M23", "M5"),
                              ("M24", "M13"), ("QG4", "M4"), ("QT1", "M14"),
                              ("QT2", "M1"), ("QT3", "M6"), ("QT4", "QF2")):
         if expensive in names and cheap in names:
