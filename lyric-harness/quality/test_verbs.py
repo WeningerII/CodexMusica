@@ -1111,11 +1111,20 @@ def test_readability_prints_what_the_fallback_invented():
     # because its LAST PIECE `night` reads, while `transcribe_word` refuses
     # the token whole, which is why the counts below the line-end pair are
     # not subtractable from it.
+    # ~~"the angle of the hypotenuse" / "that thou viewest o'er the hill" /
+    # "we walked the stubble field to-night" / "and every gate was still"~~
+    # (typed; 2026-12-08, "seeds, not typed lines"): four drawn lines, the
+    # first ending on a drawn NON-WORD where `hypotenuse` stood -- the one
+    # line end the checks need refused without --fallback and read by the
+    # letter layer with it. The other layers' words are named by no check.
+    _l = CL.lines(4, "test_verbs/§14 readability", where=CL.filter_from(
+        words="4-9", plain=True, is_readable=True))
+    _w = CL.nonword("test_verbs/§14 readability/end", length=7)
+    if _w in CL.cmudict() or _w[:-1] in CL.cmudict():
+        raise AssertionError(f"PREMISE: the non-word {_w!r} is read")
+    _l[0] = " ".join(_l[0].split()[:-1] + [_w])
     with open(txt, "w") as fh:
-        fh.write("the angle of the hypotenuse\n"
-                 "that thou viewest o'er the hill\n"
-                 "we walked the stubble field to-night\n"
-                 "and every gate was still\n")
+        fh.write("\n".join(_l) + "\n")
 
     def refused_line_ends(out):
         for l in out.splitlines():
