@@ -4862,6 +4862,7 @@ def test_the_delegated_rulings(FAILURES=None):
           f"{len(PLN.JOINT_CODES)} joint codes, "
           f"{len(PLN.SWEEP_MEASURES)} sweep measures, none names audibility")
     legend_ok, cap_ok, headers_ok = True, True, True
+    with_groups = 0
     for k, p in plans.items():
         brief = p["writer_brief"]
         plcs = {m.strip().split(".", 1)[1]
@@ -4884,6 +4885,7 @@ def test_the_delegated_rulings(FAILURES=None):
         # draws a two-line catalog call and echo with none); every group
         # of a plan that has them cites one.
         _n_groups = len([g for g in p["groups"].split(";") if g])
+        with_groups += bool(_n_groups)
         legend_ok = (legend_ok and bool(cited) == bool(_n_groups)
                      and cited == stated
                      and brief.count("must satisfy rule R") == _n_groups
@@ -4998,7 +5000,10 @@ def test_the_delegated_rulings(FAILURES=None):
           "cited rule is stated, generated from the type's fields, and no "
           "type name is printed (2026-10-27, D5; it once printed `T5`, "
           "`headrime` and type names with no gloss a writer could reach)",
-          legend_ok)
+          # A FLOOR, so a sweep of plans with no group cannot pass it
+          # (2026-12-08): measured, 39 of seeds 1-40 plan a group.
+          legend_ok and with_groups >= 3 * len(plans) // 4,
+          f"{with_groups} of {len(plans)} plans have a group")
     check("...and the number SLOTS_EXCEEDED grades against is printed UNDER "
           "every sung section's bracket, or under the earlier bracket a "
           "section with the same rows names (#902) — the ceiling of "
@@ -13006,7 +13011,10 @@ def test_an_overhang_group_runs_on_further_line_by_line():
                          if g.strip())
     check("the draw deals groups of three or more under these types, and "
           "none larger than five",
-          sizes and max(sizes) <= 5 and any(k >= 3 for k in sizes),
+          # A FLOOR on the draws that plan (2026-12-08): measured, 4 of
+          # the 16 are passed over; at most half may be.
+          sizes and max(sizes) <= 5 and any(k >= 3 for k in sizes)
+          and passed_over <= 8,
           f"{dict(sizes)}; {passed_over} of 16 draws passed over")
 
 
