@@ -387,6 +387,14 @@ def main(argv):
     if only not in (None, "corpus", "record"):
         print(f"REFUSED — --only takes corpus or record, not {only}")
         return 2
+    gone = [a for a in argv if a == "--check" or a.startswith("--write-oracle")]
+    if gone:
+        # Deleted 2026-12-08 with the sonnet battery. Refused, not ignored:
+        # records still cite `--check` as a gate, and a deleted gate that
+        # exits 0 would read as a pass.
+        print(f"REFUSED — {gone[0]} was deleted 2026-12-08 with the sonnet "
+              f"battery; this file no longer pins or writes its figures")
+        return 2
     lex = lh.Lexicon()
     decl = lh.Declaration()
     print(__doc__.strip().splitlines()[0])
