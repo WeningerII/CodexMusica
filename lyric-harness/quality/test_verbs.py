@@ -1703,7 +1703,15 @@ def test_no_flag_silently_changes_a_measurement():
           "silent degradations, FIXED 2026-08-14")
 
     # ---- 1. scheme --profile ------------------------------------------
-    quatrain = ["dawn", "again", "silt", "rebuilt"]
+    # ~~["dawn", "again", "silt", "rebuilt"]~~ (typed; 2026-12-08): a drawn
+    # assonance pair and a drawn rhyme pair. PREMISE: L1/L2 share their
+    # stressed vowels and do not rhyme, so the two profiles weigh them apart.
+    (a1, a2), = CL.draw_word_pairs(1, "test_verbs/§15 profile/assonance",
+                                   "assonance")
+    quatrain = [a1, a2, *CL.draw_word_pairs(1, "test_verbs/§15 profile/rhyme",
+                                            "rhyme")[0]]
+    if CL.end_key(a1, "rhyme") == CL.end_key(a2, "rhyme"):
+        raise AssertionError(f"PREMISE: {a1}/{a2} rhyme")
     rc_none, none_out, _ = run("scheme", "ABAB", *quatrain)
     rc_ass, ass_out, _ = run("scheme", "ABAB", "--profile", "assonance",
                              *quatrain)
@@ -1718,8 +1726,8 @@ def test_no_flag_silently_changes_a_measurement():
           and len(default_pairs) == len(assonance_pairs) == 6
           and default_pairs.keys() == assonance_pairs.keys()
           and default_pairs != assonance_pairs
-          and default_pairs.get(("1", "2", "dawn/again"), (None,))[0]
-          != assonance_pairs.get(("1", "2", "dawn/again"), (None,))[0],
+          and default_pairs.get(("1", "2", f"{a1}/{a2}"), (None,))[0]
+          != assonance_pairs.get(("1", "2", f"{a1}/{a2}"), (None,))[0],
           f"actual pair measurements {default_pairs} vs {assonance_pairs}")
 
     rc, out, err = run("scheme", "ABAB", "--profile", "bogus", *quatrain)
