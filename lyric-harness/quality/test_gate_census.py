@@ -186,17 +186,29 @@ def test_the_two_causes_are_apart():
             return None
         return _real_ifexp(expr, scope)
 
+    # REPINNED 2026-12-07 (owner's ruling, "Always block"): the check was
+    # ~~forgetting the ternary puts `CLICHE_PAIR` straight back into
+    # UNDECIDABLE, over the tree's own census~~. `CLICHE_PAIR` is a flag at
+    # every length now (`csev = "flag"` in `floor.py`), and no other
+    # severity in the tree is a ternary, so taking the shape away moves no
+    # code (printed below). The shape is planted instead, in the form the
+    # census met in the wild: read, it is the stronger arm; blind, it is
+    # refused, never guessed.
+    import ast as _ast
+    planted = _ast.parse('sev("flag") if rows else "note"', mode="eval").body
     try:
         GC._ceiling_severity = _blind_to_ternaries
         blind_t = GC.summarize(GC.census())
     finally:
         GC._ceiling_severity = _real_ifexp
-    check("and forgetting that a severity may be written as a TERNARY puts "
-          "`CLICHE_PAIR` straight back into UNDECIDABLE — the shape the "
-          "census actually met on 2026-09-05, so this reading is READ too "
-          "and the 0 is an answer",
-          blind_t["undecidable"] > s["undecidable"]
-          and blind_t["gated"] < s["gated"],
+    read_t = GC._ceiling_severity(planted, [])
+    refused_t = _blind_to_ternaries(planted, [])
+    check("and a severity written as a TERNARY, the shape the census met on "
+          "2026-09-05 (`sev(\"flag\") if rows else \"note\"`), is READ as "
+          "its stronger arm, while a reader blind to that shape refuses it: "
+          "so this reading is READ too and the 0 is an answer",
+          read_t == "flag" and refused_t is None,
+          f"read: {read_t!r}; blind: {refused_t!r}; the tree's own census "
           f"blind to the ternary: {blind_t['undecidable']} undecidable, "
           f"{blind_t['gated']} gated vs {s['undecidable']} and {s['gated']} "
           f"when it is read")

@@ -1326,13 +1326,16 @@ class Reviser:
         sung weak) is asked again with every combination required."""
         from lyric_harness import (end_word_readings, fold_apostrophes,
                                    line_tokens, weak_token, _scheme_of,
-                                   sung_stressed_at_line_end)
+                                   sung_stressed_at_line_end, end_word_index)
         ambiguous = False
         for text in (lines[i], lines[j]):
             words = line_tokens(text, strip_parens=self.lex.strip_parens,
                                 scheme=_scheme_of(self.lex))
             if not words:
                 continue
+            # The END word (`end_word_index`): a closing sung ad-lib is not it.
+            words = words[:end_word_index(text, self.lex.strip_parens,
+                                          _scheme_of(self.lex)) + 1]
             key = fold_apostrophes(words[-1]).lower().strip("'\".,;:!?()[]")
             # Counted as spelled (`end_word_readings`): an edge-marked word's
             # own entry is a reading too. A word with no stress in its entry
@@ -5155,7 +5158,7 @@ class Reviser:
         # here (`STACKED_LINE` a per-line note, `STACKED_DRAFT` a whole-draft
         # flag of the floor's own species — it fails `song` and rejects a
         # regressing revision through `new_flags`, and it cannot stop the
-        # loop, exactly as `FUNCTION_WORD_HEAVY` cannot). An environment
+        # loop, as no whole-draft flag can). An environment
         # with no tagger gets `sentencehood_checked=False` and ZERO findings
         # — a disclosed refusal, never a silent pass, the same shape
         # `blueprint_declared` already has (doctrine 20).
@@ -5691,11 +5694,16 @@ class Reviser:
             if li >= len(st.lines) or not st.lines[li]:
                 return None
             if sl is None or _SL.is_default(sl):
-                return st.units[st.lines[li][-1]].line_tokens - 1
+                # The END word (fix-list r16): before a closing sung ad-lib.
+                from quality.relations import _line_end_token
+                e = _line_end_token(st, li)
+                return e if e is not None else st.units[st.lines[li][-1]].line_tokens - 1
             t = _SL.token_of(sl)
             if t is not None and t < 0:
-                t = ((len(st.lexical_tokens[li]) if st.lexical_tokens
-                      else st.units[st.lines[li][-1]].line_tokens) + t)
+                # -1 is the END word (fix-list r16), as `pair_satisfies`
+                # resolves it.
+                from quality.relations import _resolve_token
+                t = _resolve_token(st, li, t)
             return t
 
         def unit_sets(li, t):
@@ -7877,6 +7885,33 @@ class Reviser:
         fixed = set(gone) - broken
         new_flags = {k for k in new if k[2] == "flag"}
 
+        # CLEARED BY A WORD THE READER CANNOT READ (fix pass, 2026-12-07;
+        # Boris's three routes of 5 Dec, R2's r01). A finding that is not a
+        # mandate obligation (it names no group) and disappears either from
+        # a line which NOW holds an unread interior word, or from the whole
+        # draft (line 0) in the same answer, was not repaired: the reader
+        # stopped judging the word that carried it (a numeral is no
+        # function word, and no verb either). Such a finding is not counted
+        # as fixed. A mandate obligation is judged at the end words, which
+        # still read (the note fires only when the end word reads), so it
+        # counts as before.
+        # COMPARED WORD BY WORD, NOT LINE BY LINE (3PO's review of #1066): a
+        # line that already held an unread word and gains another, or has
+        # one replaced by a different one, is a line whose new wording holds
+        # an unread word, though its line number was in both sets.
+        def _unread_words(lines):
+            return {i: collections.Counter(
+                        t.lower() for t in
+                        line_readability(self.lex, line)["interior_unreadable"])
+                    for i, line in enumerate(lines, 1)}
+        _ub, _ua = _unread_words(before), _unread_words(after)
+        newly_unread = {i for i, words in _ua.items()
+                        if words - _ub.get(i, collections.Counter())}
+        unjudged = ({k for k in fixed if not k[4]
+                     and (k[0] in newly_unread or k[0] == 0)}
+                    if newly_unread else set())
+        fixed -= unjudged
+
         # Keep the legacy (line, code) projection for existing renderers;
         # acceptance itself reads the full identities above. Detailed rows
         # retain both a repair and a regression when their projection agrees.
@@ -7893,6 +7928,7 @@ class Reviser:
         out["new"] = projection(new)
         out["new_flags"] = projection(new_flags)
         out["new_notes"] = projection(set(new) - new_flags)
+        out["cleared_by_unread"] = projection(unjudged)
         out["fixed_findings"] = detail(fixed, gone)
         out["new_findings"] = detail(new, new)
         # A refused obligation is unknown, never artistically wrong. But
@@ -7935,10 +7971,14 @@ class Reviser:
             # ~~{sorted(broken)}~~ REPLACED 2026-11-23, with ~~flags=
             # sorted(new_flags)~~ below: both printed the grader's records
             # as Python wrote them, and the next question quotes the reason.
-            out["reasons"].append(
-                verify_reason("nothing_fixed")
-                + (_reasons.NOTHING_FIXED_BUT_ENDED.format(
-                    broken=_reasons.named_findings(broken)) if broken else ""))
+            why = ((_reasons.NOTHING_FIXED_BUT_ENDED.format(
+                        broken=_reasons.named_findings(broken))
+                    if broken else "")
+                   + (_reasons.NOTHING_FIXED_BUT_UNREAD.format(
+                        lines=", ".join(map(str, sorted(newly_unread))),
+                        cleared=_reasons.named_findings(unjudged))
+                      if unjudged else ""))
+            out["reasons"].append(verify_reason("nothing_fixed") + why)
             if broken:
                 _reasons.legacy_reason(
                     out["reasons"][-1], _reasons.reason_before_1123(

@@ -1,9 +1,35 @@
 """The reader's opening-quote rule (2026-10-16, `lyric_harness._opening_quotes`).
 
 A quoted `‘This` read as the word `'This`, a different word from `This`, so
-four sonnet line pairs counted as internal rhymes of a word with itself. A
+four line pairs of one collection counted as internal rhymes of a word with
+itself. A
 token-initial U+2018/U+201B now leaves the word unless the word is a listed
 leading elision. Every other apostrophe reads as written.
+
+NO LINE HERE IS CHOSEN (the owner's rule of 1 Dec 2026). The first four
+classes once read five cited lines and typed the rest; since 7 Dec 2026:
+  * every song line is drawn by seed from the staged English collection
+    (`quality/corpus_lines.py`), from a pool this file's own rule builds (a
+    line printing a word that one U+2018 opens; a line printing one kind of
+    apostrophe or double quotation mark and no U+2018 or U+201B);
+  * runs of neighbouring lines of one song are drawn by the same seed
+    from every such run of the collection that prints a word one U+2018
+    opens (`corpus_lines.runs`);
+  * a shape the collection does not print, or prints too seldom to draw
+    from (U+201B, a doubled U+2018, a backtick, U+00B4, U+FF07, a curly or
+    low double mark, a soft hyphen after the mark, a closing mark at the
+    line's end), is BUILT from a drawn line by an edit the check states;
+  * the stored declarations are every row of every imported set, and the
+    ones on a quotation mark are found by this file's own rule.
+Every expected answer follows from the rule: a word one printed U+2018
+opens, unless it is a leading elision of the data, reads as the word the
+reader read with the rule off, less its first mark; nothing else changes.
+The run prints its seed, and `LYRIC_DRAW_SEED` draws other lines.
+
+The classes from `AQuoteMarkBesideAWordsOwnApostrophe` on read no cited
+line and are as they were, but for one change of 7 Dec 2026:
+`ASavedSpellingWithTheWholeEdgeRunStillBinds` reads only the English song
+files, no longer the two files of one artist's or one work's text.
 
     python3 quality/test_reader_quotes.py
 """
@@ -11,6 +37,7 @@ import functools
 import json
 import os
 import random
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -19,17 +46,48 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import lyric_harness as LH  # noqa: E402
-from quality.corpus_lines import cite  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 
-#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
-#: source text is cited by file and line, never quoted). Each is read from
-#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
-#: line, if the corpus line moves or changes.
-SONNETS_63 = cite("sonnets.txt", 63, "fc1dee0279")
-SONNETS_66 = cite("sonnets.txt", 66, "4763f17524")
-SONNETS_170 = cite("sonnets.txt", 170, "00923b6810")
-ARNOLD_3217 = cite("song/eng_british_matthew_arnold.txt", 3217, "31de3a7bdf")
-C26FC2EF_537 = cite("library/gutenberg-next-ten/1568/eng_william_ernest_henley_c26fc2ef.txt", 537, "b8da8a02a5")
+
+#: A SHAPE THAT DECIDES NOTHING BUT THE LENGTH (2026-12-07; the owner:
+#: "Make every one of those tests draw catalog forms by seed").
+#: ~~`plan --form=open`~~: the plan verb takes a catalog contract drawn by
+#: seed among those that are one verse section with no rhyme, return or line
+#: rule of their own, so the grade below is decided by the groups the test
+#: declares and by nothing the shape adds. ONE SECTION: a shape of two
+#: sections compares their lines across the seam, and that comparison
+#: leaves a split end word unjudged (exit 2, END_WORD_UNREADABLE) on main
+#: 59c0befb1 as on this branch: an older gap, recorded, not this test's
+#: subject.
+_PLAIN_KEYS = {"version", "scope", "id", "variant", "counts", "sections",
+               "rhymeGroups", "returnGroups"}
+
+
+def _plain_shape(contract):
+    return (set(contract) <= _PLAIN_KEYS and not contract["rhymeGroups"]
+            and not contract["returnGroups"]
+            and len(contract["sections"]) == 1
+            and all(s["role"] == "verse"
+                    and set(s) <= {"unit", "role", "lines", "divisionPath"}
+                    for s in contract["sections"]))
+
+
+def plan_plain(plan, tag):
+    """`plan(catalog_arg)` runs the plan verb with that one extra argument;
+    -> the run of the first drawn plain shape that plans. A shape that
+    cannot plan the request is passed over, as the planner itself does."""
+    from quality import catalog_draw as CD
+    tried = []
+    for contract in CD.draw(12, tag, where=_plain_shape):
+        made = plan("--catalog-contract=" + json.dumps(contract))
+        if made.returncode == 0:
+            return made
+        tried.append(contract["id"])
+    raise AssertionError(f"PREMISE: no drawn one-verse shape plans this "
+                         f"request (tried {tried})")
+
+
+SEED = CL.seed()
 
 
 def texts(line):
@@ -51,96 +109,323 @@ def without_the_rule(fn):
     return run
 
 
-SONNET_2_L10 = SONNETS_63
-SONNET_2_L13 = SONNETS_66
-SONNET_8_L14 = SONNETS_170
+def _data_elisions():
+    """-> every headword of the two data files that opens with an
+    apostrophe, folded and in lower case: the leading elisions the reader's
+    list is held to (`test_the_list_holds_every_apostrophe_headword_of_the_data`)."""
+    heads = set()
+    dic = ROOT / "cmudict.dict"
+    if not dic.exists():
+        dic = ROOT / "data" / "cmudict.dict"
+    for row in dic.read_text(encoding="utf-8", errors="replace").splitlines():
+        w = row.split(" ", 1)[0].split("(", 1)[0]
+        if w.startswith("'") and len(w) > 1:
+            heads.add(LH.fold_apostrophes(w).lower())
+    for row in (ROOT / "data" / "eng_elision.tsv").read_text(encoding="utf-8").splitlines():
+        w = row.split("\t", 1)[0]
+        if w.startswith("'"):
+            heads.add(LH.fold_apostrophes(w).lower())
+    return heads
 
 
-class TheFourSonnetPairs(unittest.TestCase):
+ELISIONS = _data_elisions()
+
+_L = r"[^\W\d_]"
+#: What may stand just before a mark that opens a word: anything but a
+#: letter, a digit or another mark.
+_EDGE = r"(?<![\w'\u2018\u2019`\u00b4\uff07])"
+#: Where a quoting U+2018 may stand: at the line's start or after a space.
+#: A mark after a dash or another sign (`--‘The`) is read as one token with
+#: that sign by the frozen scheme v1, which the declaration checks compare
+#: against, so such lines are not drawn.
+_OPEN_EDGE = r"(?:^|(?<=\s))"
+#: One U+2018 opening a run of at least three letters. Every leading
+#: elision of the data spelled with fewer letters (`'em`, `'m`, `'s`) and
+#: every enclitic the reader lists is left out by the count alone.
+_OPENS = re.compile(_OPEN_EDGE + "\u2018(?=" + _L + "{3})")
+#: The same, with the word whole: letters only, closed by no mark.
+_QUOTED_WORD = re.compile(_OPEN_EDGE + "\u2018(" + _L + "{3,})(?![\\w'\u2018\u2019])")
+
+
+def _no_aside(line):
+    """No U+201B, and no bracket that would set words aside (`strip_parens`)."""
+    return "\u201b" not in line and not set("()[]") & set(line)
+
+
+def _quoted(line):
+    """THE POOL OF QUOTED LINES: every U+2018 of the line opens a word of
+    three letters or more, and at least one such word, letters only, is no
+    leading elision of the data."""
+    return (_no_aside(line)
+            and line.count("\u2018") == len(_OPENS.findall(line))
+            and any(("'" + m.group(1)).lower() not in ELISIONS
+                    for m in _QUOTED_WORD.finditer(line)))
+
+
+def _plain(line):
+    """A line of plain letters, four words or more: what a built line is
+    built from."""
+    return (bool(re.fullmatch(r"[A-Za-z][A-Za-z ,.;:!?]*", line))
+            and len(line.split()) >= 4)
+
+
+@without_the_rule
+def _as_it_was(line, strip_parens=True):
+    """-> [(token text, its raw first character)] with the rule off."""
+    return [(t.text, line[t.pieces[0][0]])
+            for t in LH.reader_line(line, strip_parens=strip_parens).tokens]
+
+
+def _expected(line):
+    """-> the tokens THE RULE gives `line`: each token the reader read with
+    the rule off, less its first mark where that mark was a printed U+2018
+    and the token is no leading elision of the data."""
+    return [text[1:] if raw == "\u2018" and text.lower() not in ELISIONS else text
+            for text, raw in _as_it_was(line)]
+
+
+def _quoted_token(line):
+    """-> (index, word): the first token a printed U+2018 opens that reads,
+    with the rule off, as the mark and then letters only, and is no leading
+    elision of the data; None when the line holds none."""
+    for k, (text, raw) in enumerate(_as_it_was(line)):
+        if (raw == "\u2018" and text[1:].isalpha() and len(text) >= 4
+                and text.lower() not in ELISIONS):
+            return k, text[1:]
+    return None
+
+
+PLAIN = CL.lines(3, "test_reader_quotes/plain", where=_plain)
+#: The floor of files a quoted pool must span. The collection prints a word
+#: one U+2018 opens in 56 files when this was written (53 hold a run of four
+#: lines with one), just above the draw's own floor of 50; a floor of 40
+#: keeps one edit of the collection from failing this whole file at import.
+QUOTED_FLOOR = 40
+DRAWN_QUOTED = CL.lines(5, "test_reader_quotes/quoted", where=_quoted,
+                        min_files=QUOTED_FLOOR)
+#: BUILT as well: each drawn quoted line with the first three words of a
+#: drawn plain line written before it, so a quoted word stands inside a
+#: line and not only at its start (the collection prints too few lines
+#: quoted only inside to draw them from).
+QUOTED = DRAWN_QUOTED + [" ".join(PLAIN[0].split()[:3]) + " " + line
+                         for line in DRAWN_QUOTED]
+#: The quoted lines with their first quoted word, where the reader finds
+#: one (a CONTROL in `TheQuotedWordIsTheWord` counts the rest).
+QUOTED_AT = [(line, _quoted_token(line)) for line in QUOTED]
+FOUND = [(line, k, w) for line, got in QUOTED_AT if got for k, w in [got]]
+print(f"seed {SEED} ({CL.SEED_ENV} to draw others): {len(DRAWN_QUOTED)} "
+      f"quoted lines drawn, {len(FOUND)} of {len(QUOTED)} with a quoted word found")
+
+
+def _unquoted(line, k):
+    """-> `line` with the U+2018 that opens token `k` taken out: the same
+    words, printed without the mark."""
+    at = LH.reader_line(line).tokens[k].pieces[0][0] - 1
+    assert line[at] == "\u2018", (line, k)
+    return line[:at] + line[at + 1:]
+
+
+def _marked(line, k, mark):
+    """-> `line` with `mark` written just before token `k`."""
+    at = LH.reader_line(line).tokens[k].pieces[0][0]
+    return line[:at] + mark + line[at:]
+
+
+#: Two runs of four neighbouring lines of one song, each printing a word one
+#: U+2018 opens (`_quoted`), with no aside.
+QUOTED_RUNS = CL.runs(2, 4, "test_reader_quotes/runs", where=lambda r: (
+    any(_quoted(l) for l in r) and all(_no_aside(l) for l in r)),
+    min_files=QUOTED_FLOOR)
+
+
+class TheQuotedWordIsTheWord(unittest.TestCase):
     """The quoted word is the same word as its unquoted repeat."""
 
+    def test_premise_the_draw_holds_quoted_words(self):
+        # CONTROL: the pool's own rule finds a quoted word the reader reads,
+        # with the rule off, as the mark and then letters, in most of the
+        # drawn lines. The ones it does not are passed over below.
+        self.assertGreaterEqual(len(FOUND), 6, QUOTED_AT)
+
     def test_the_quoted_word_is_the_word(self):
-        self.assertEqual(texts(SONNET_2_L10)[4], "This")
-        self.assertEqual(texts(SONNET_2_L13)[0], "This")
-        self.assertEqual(texts(SONNET_8_L14)[4], "Thou")
+        for line in QUOTED:
+            with self.subTest(line=line):
+                self.assertEqual(texts(line), _expected(line))
+        for line, k, w in FOUND:
+            with self.subTest(line=line):
+                self.assertEqual(texts(line)[k], w)
 
     def test_no_internal_rhyme_of_a_word_with_itself(self):
-        from quality import chance_rate as C
+        # Each drawn run of neighbouring lines: every line pair holds
+        # exactly the relations it holds with the opening marks taken out
+        # of the text, so no relation is found on a word and its own quoted
+        # spelling.
         from quality import relations as RF
         from quality.revise import _relation_phonology
         phon = _relation_phonology()
-        son = C._sonnets()
-        for n, pairs in ((2, [(10, 13)]), (8, [(1, 14), (3, 14), (8, 14)])):
-            got = RF.whole_vocabulary_pairs(list(son[n - 1]), phon)
-            for pr in pairs:
-                with self.subTest(sonnet=n, pair=pr):
-                    self.assertNotIn("internal rhyme", got.get(pr, []))
+        for run in QUOTED_RUNS:
+            lines = list(run["lines"])
+            bare = [_OPENS.sub("", l) for l in lines]
+            with self.subTest(file=run["file"], row=run["row"]):
+                self.assertNotEqual(bare, lines)
+                self.assertEqual(RF.whole_vocabulary_pairs(lines, phon),
+                                 RF.whole_vocabulary_pairs(bare, phon))
+        # BUILT, because a drawn run seldom repeats its quoted word: each
+        # quoted line beside a drawn plain line that opens on the same word
+        # unquoted, the shape of the four pairs that once counted a word as
+        # rhyming with itself. The pair holds exactly the relations it holds
+        # with the line's mark taken out.
+        for line, k, w in FOUND:
+            partner = " ".join([w] + PLAIN[2].split()[1:])
+            pair, bare = [line, partner], [_unquoted(line, k), partner]
+            with self.subTest(line=line, partner=partner):
+                self.assertEqual(RF.whole_vocabulary_pairs(pair, phon),
+                                 RF.whole_vocabulary_pairs(bare, phon))
 
 
-#: Lines whose every token must read exactly as it did before the rule:
-#: listed elisions in each typography, unlisted dialect forms and names,
-#: internal and trailing apostrophes, the straight and the other ambiguous
-#: marks (quoted or not), and the double quotation marks.
-UNCHANGED = [
-    "’Tis late, 'Twas so, 'twere, 'twould, 'twixt, 'gainst, 'neath, 'mong",
-    "'mongst 'em 'bout 'cause 'round 'til 'kay 'course 'cuse 'frisco 'gain",
-    "'lasses an' 'ead, 'Arry's boys' 'ats, ’ould ’spects 'Nudder 'Od",
-    "o'er the ne'er th' sea, e'en so; the world’s end, hours' toil, ca' canny",
-    "goin’ and comin' and ’Tain’t and 'Tain't and 'zamination",
-    "rock 'n' roll, I 'm, ye 're, 've, 'd, 'll, 's, 't",
-    "'Our Father' and `quoted` and ´tick´ and ＇wide＇",
-    "“This” and \"This\" and „Low“",
-]
+#: THE POOLS OF LINES THE RULE LEAVES AS THEY WERE: each prints one kind of
+#: apostrophe or double quotation mark, and none prints U+2018 or U+201B.
+#: One line is drawn from each pool.
+def _leading(mark, elision):
+    """A word of three letters or more that `mark` opens, letters only,
+    that is (or is not) a leading elision of the data. The count leaves out
+    every enclitic (`'d`, `'s`), as `_OPENS` does."""
+    rx = re.compile(_EDGE + mark + "(" + _L + "{3,})(?![\\w'\u2018\u2019])")
+    return lambda l: any((("'" + m.group(1)).lower() in ELISIONS) == elision
+                         for m in rx.finditer(l))
+
+
+_UNCHANGED_POOLS = {
+    "listed elision, U+2019": _leading("\u2019", True),
+    "listed elision, straight": _leading("'", True),
+    "unlisted word, U+2019": _leading("\u2019", False),
+    "unlisted word, straight": _leading("'", False),
+    "apostrophe inside a word": lambda l: bool(
+        re.search(_L + "['\u2019]" + _L, l)),
+    "apostrophe ending a word": lambda l: bool(
+        re.search(_L + "['\u2019](?![\\w'\u2018\u2019])", l)),
+    "spaced enclitic": lambda l: bool(
+        re.search(r"(?<=\s)['\u2019](m|re|ve|d|ll|s|t|n)(?![\w'\u2019])", l)),
+    "straight double mark": lambda l: '"' in l,
+}
+UNCHANGED_DRAWN = {
+    name: CL.lines(1, "test_reader_quotes/unchanged/" + name, where=lambda l, f=f: (
+        _no_aside(l) and "\u2018" not in l and f(l)))[0]
+    for name, f in _UNCHANGED_POOLS.items()}
+
+
+def _wrapped(line, open_mark, close_mark):
+    """-> `line` with its first word set between the two marks."""
+    first, _, rest = line.partition(" ")
+    return f"{open_mark}{first}{close_mark} {rest}"
+
+
+def _elision_set_with_u2018(line):
+    """-> `line` with the U+2019 of its first leading elision of the data
+    printed as U+2018 instead."""
+    rx = re.compile(_EDGE + "\u2019(" + _L + "+)(?![\\w'\u2018\u2019])")
+    m = next(m for m in rx.finditer(line)
+             if ("'" + m.group(1)).lower() in ELISIONS)
+    return line[:m.start()] + "\u2018" + line[m.start() + 1:]
+
+
+#: BUILT, because the collection prints these marks in too few files to draw
+#: from (the curly double marks) or in none (U+201B, U+00B4, U+FF07, U+201E):
+#: a drawn plain line with its first word set between the marks, and a
+#: listed elision of a drawn line printed with U+2018 instead of U+2019.
+UNCHANGED_BUILT = {
+    "curly double marks": _wrapped(PLAIN[0], "\u201c", "\u201d"),
+    "low double mark": _wrapped(PLAIN[0], "\u201e", "\u201c"),
+    "backticks": _wrapped(PLAIN[1], "`", "`"),
+    "acute accents": _wrapped(PLAIN[1], "\u00b4", "\u00b4"),
+    "wide apostrophes": _wrapped(PLAIN[2], "\uff07", "\uff07"),
+    "straight marks": _wrapped(PLAIN[2], "'", "'"),
+    "listed elision, U+2018": _elision_set_with_u2018(
+        UNCHANGED_DRAWN["listed elision, U+2019"]),
+}
+UNCHANGED = {**UNCHANGED_DRAWN, **UNCHANGED_BUILT}
 
 
 class EverythingElseReadsAsWritten(unittest.TestCase):
 
     def test_unchanged_lines(self):
-        before = without_the_rule(lambda: [LH.reader_line(s) for s in UNCHANGED])()
-        for line, old in zip(UNCHANGED, before):
-            with self.subTest(line=line):
-                self.assertEqual(LH.reader_line(line), old)
+        before = without_the_rule(
+            lambda: {k: LH.reader_line(s) for k, s in UNCHANGED.items()})()
+        for kind, line in UNCHANGED.items():
+            with self.subTest(kind=kind, line=line):
+                self.assertEqual(LH.reader_line(line), before[kind])
 
     def test_a_listed_elision_keeps_its_mark_in_either_typography(self):
-        self.assertEqual(texts("‘tis late, ’tis late, 'tis late"),
-                         ["'tis", "late", "'tis", "late", "'tis", "late"])
+        # Every leading elision of the data, set in each of the three marks
+        # before a drawn line, reads with its mark.
+        for e in sorted(ELISIONS):
+            for m in ("\u2018", "\u2019", "'"):
+                line = f"{m}{e[1:]} {PLAIN[0]}"
+                with self.subTest(line=line):
+                    self.assertEqual(texts(line)[0], e)
 
     def test_the_list_holds_every_apostrophe_headword_of_the_data(self):
-        heads = set()
-        dic = ROOT / "cmudict.dict"
-        if not dic.exists():
-            dic = ROOT / "data" / "cmudict.dict"
-        for row in dic.read_text(encoding="utf-8", errors="replace").splitlines():
-            w = row.split(" ", 1)[0].split("(", 1)[0]
-            if w.startswith("'") and len(w) > 1:
-                heads.add(LH.fold_apostrophes(w).lower())
-        for row in (ROOT / "data" / "eng_elision.tsv").read_text(encoding="utf-8").splitlines():
-            w = row.split("\t", 1)[0]
-            if w.startswith("'"):
-                heads.add(LH.fold_apostrophes(w).lower())
-        self.assertTrue(heads)
-        self.assertEqual(heads - LH.LEADING_ELISIONS, set())
+        self.assertTrue(ELISIONS)
+        self.assertEqual(ELISIONS - LH.LEADING_ELISIONS, set())
 
 
 class SourceSpans(unittest.TestCase):
     """The mark leaves the word, never the line: every piece slices the raw
     line to the token's text, and the dropped mark sits just before it."""
 
+    #: BUILT from a drawn plain line: a soft hyphen after an opening mark,
+    #: a reversed opening mark (U+201B), and a word set between U+2018 and
+    #: U+2019, on its first three words.
+    @staticmethod
+    def built():
+        w = PLAIN[1].split(" ")
+        return " ".join(["\u2018\u00ad" + w[0], "\u201b" + w[1],
+                         "\u2018" + w[2] + "\u2019"] + w[3:])
+
     def test_pieces_slice_the_source(self):
-        for line in [SONNET_2_L10, SONNET_8_L14, ARNOLD_3217,
-                     "‘­This and ‛Odd and ‘Margaret’"]:
+        for line in QUOTED + [self.built()]:
             rl = LH.reader_line(line)
             for t in rl.tokens + rl.runs:
                 with self.subTest(line=line, token=t.text):
-                    raw = "".join(line[a:b] for a, b in t.pieces).replace("­", "")
+                    raw = "".join(line[a:b] for a, b in t.pieces).replace("\u00ad", "")
                     self.assertEqual(LH.normalise_word(raw), t.text)
             self.assertEqual(rl.text, line)
-        tok = LH.reader_line(SONNET_2_L10).tokens[4]
-        self.assertEqual(SONNET_2_L10[tok.pieces[0][0] - 1], "‘")
+        for line, k, _w in FOUND:
+            tok = LH.reader_line(line).tokens[k]
+            with self.subTest(line=line):
+                self.assertEqual(line[tok.pieces[0][0] - 1], "\u2018")
 
     def test_the_end_word_and_raw_run_still_agree(self):
-        rl = LH.reader_line(SONNET_8_L14)
-        self.assertIsNone(LH.printed_endpoint(rl))
+        # Each drawn quoted line, and the same line closed by U+2019 after
+        # its last character (BUILT: the collection prints too few lines
+        # that close so to draw from).
+        for line in QUOTED:
+            for printed in (line, line + "\u2019"):
+                with self.subTest(line=printed):
+                    self.assertIsNone(LH.printed_endpoint(LH.reader_line(printed)))
+
+
+def _stored_sets():
+    """-> [(path, key, rows)]: every imported set of stored declarations."""
+    out = []
+    for path in sorted(ROOT.glob("imports/**/pronunciations/*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for key, payload in data.items():
+            if isinstance(payload, dict):
+                out.append((path, key, list(payload.get("pronunciations", ()))))
+    return out
+
+
+def _on_a_mark(row, strip_parens):
+    """True when THE RULE takes the declared word's first mark off: the
+    word is a token the reader reads with the rule off, its raw first
+    character there is U+2018, and it is no leading elision of the data."""
+    old = _as_it_was(row["line"], strip_parens)
+    words = [text for text, _raw in old]
+    if row["word"] not in words:
+        return False
+    text, raw = old[words.index(row["word"])]
+    return raw == "\u2018" and text.lower() not in ELISIONS
 
 
 class DeclaredPronunciations(unittest.TestCase):
@@ -152,13 +437,16 @@ class DeclaredPronunciations(unittest.TestCase):
     def test_a_declaration_naming_the_quoted_spelling_binds_and_is_read(self):
         from quality.pronunciation import validate_choices
         lex = LH.Lexicon(strip_parens=True, pronunciations=None)
-        for word in ("‘This", "'This"):
-            with self.subTest(word=word):
-                bound = validate_choices([self.row(SONNET_2_L10, 5, word)], lex)
-                self.assertEqual([(b["token"], b["word"]) for b in bound], [(5, "This")])
-        lex = LH.Lexicon(strip_parens=True, pronunciations=[self.row(SONNET_2_L10, 5, "‘This")])
-        reader = lex.for_line(SONNET_2_L10).for_token(4)
-        self.assertEqual(reader.entries["this"], [["DH", "IH1", "S"]])
+        for line, k, w in FOUND:
+            for word in ("\u2018" + w, "'" + w):
+                with self.subTest(line=line, word=word):
+                    bound = validate_choices([self.row(line, k + 1, word)], lex)
+                    self.assertEqual([(b["token"], b["word"]) for b in bound], [(k + 1, w)])
+            read = LH.Lexicon(strip_parens=True,
+                              pronunciations=[self.row(line, k + 1, "\u2018" + w)])
+            reader = read.for_line(line).for_token(k)
+            with self.subTest(line=line):
+                self.assertEqual(reader.entries[w.lower()], [["DH", "IH1", "S"]])
 
     def test_the_exception_needs_the_dropped_mark_in_the_source(self):
         # Only the occurrence the reader took a printed opening quote off:
@@ -166,20 +454,21 @@ class DeclaredPronunciations(unittest.TestCase):
         # leading mark, a doubled one, or a mark the source does not print
         # there is an ordinary spelling, refused as one -- under v2 and v1.
         # U+201B is never word material (the reader does not fold it), so no
-        # mark was taken off a word it opens.
+        # mark was taken off a word it opens. BUILT from each drawn quoted
+        # line: the line with the mark taken out, with U+201B in its place,
+        # and with it doubled.
         from quality.pronunciation import validate_choices
-        refused = [
-            ("If thou couldst answer This fair child of mine", 5, w)
-            for w in ("\u2018This", "'This", "\u2019This", "''This", "\u2018\u2018This", "\u201bThis")
-        ] + [
-            (SONNET_2_L10, 5, w) for w in ("\u2019This", "''This", "\u2018'This", "\u201bThis", "`This")
-        ] + [
-            ("Sings this to thee: \u201bThou single wilt prove none.", 5, w)
-            for w in ("\u2018Thou", "\u201bThou", "'Thou")
-        ] + [
-            ("\u2018\u2018This fair child", 1, "'This"),
-            ("\u2018\u2018This fair child", 1, "\u2018This"),
-        ]
+        refused = []
+        for line, k, w in FOUND:
+            bare = _unquoted(line, k)
+            refused += [(bare, k + 1, s) for s in (
+                "\u2018" + w, "'" + w, "\u2019" + w, "''" + w, "\u2018\u2018" + w, "\u201b" + w)]
+            refused += [(line, k + 1, s) for s in (
+                "\u2019" + w, "''" + w, "\u2018'" + w, "\u201b" + w, "`" + w)]
+            refused += [(_marked(bare, k, "\u201b"), k + 1, s) for s in (
+                "\u2018" + w, "\u201b" + w, "'" + w)]
+            refused += [(_marked(bare, k, "\u2018\u2018"), k + 1, s) for s in (
+                "'" + w, "\u2018" + w)]
         for scheme in ("v2", "v1"):
             lex = LH.Lexicon(strip_parens=True, pronunciations=None, reader_scheme=scheme)
             for line, token, word in refused:
@@ -187,60 +476,83 @@ class DeclaredPronunciations(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "exact sung token"):
                         validate_choices([self.row(line, token, word)], lex)
         lex = LH.Lexicon(strip_parens=True, pronunciations=None, reader_scheme="v2")
-        for line, token, word, bound in [
-                (SONNET_8_L14, 5, "\u2018Thou", "Thou"),
-                (C26FC2EF_537, 5, "\u2018sieven", "sieven"),
-                (C26FC2EF_537, 5, "'sieven", "sieven"),
-                (C26FC2EF_537, 5, "sieven", "sieven")]:
-            with self.subTest(line=line, word=word):
-                got = validate_choices([self.row(line, token, word)], lex)
-                self.assertEqual([(b["token"], b["word"]) for b in got], [(token, bound)])
+        for line, k, w in FOUND:
+            for word in ("\u2018" + w, "'" + w, w):
+                with self.subTest(line=line, word=word):
+                    got = validate_choices([self.row(line, k + 1, word)], lex)
+                    self.assertEqual([(b["token"], b["word"]) for b in got], [(k + 1, w)])
 
     def test_v1_validation_is_unchanged(self):
         # Under v1 the mark is part of the word: the quoted spelling binds as
         # written and the bare word is refused, exactly as before the rule.
+        # CONTROL: v1 reads the quoted token where v2 does, as the mark and
+        # the word; a line where it does not is passed over and counted.
         from quality.pronunciation import validate_choices
         lex = LH.Lexicon(strip_parens=True, pronunciations=None, reader_scheme="v1")
-        got = validate_choices([self.row(SONNET_2_L10, 5, "'This")], lex)
-        self.assertEqual([(b["token"], b["word"]) for b in got], [(5, "'This")])
-        with self.assertRaisesRegex(ValueError, "exact sung token"):
-            validate_choices([self.row(SONNET_2_L10, 5, "This")], lex)
+        judged = 0
+        for line, k, w in FOUND:
+            spans = LH.reader_token_spans(line, True, "v1")
+            if len(spans) <= k or spans[k][0] != "'" + w:
+                print(f"  passed over (v1 reads token {k + 1} otherwise): {line!r}")
+                continue
+            judged += 1
+            with self.subTest(line=line):
+                got = validate_choices([self.row(line, k + 1, "'" + w)], lex)
+                self.assertEqual([(b["token"], b["word"]) for b in got], [(k + 1, "'" + w)])
+                with self.assertRaisesRegex(ValueError, "exact sung token"):
+                    validate_choices([self.row(line, k + 1, w)], lex)
+        self.assertGreater(judged, 0, "PREMISE: a quoted line v1 reads alike")
 
     def test_a_rebind_off_an_unquoted_token_is_refused(self):
+        # BUILT from each drawn quoted line: the line with the mark taken
+        # out, then with U+2019 or two straight marks before that word.
+        # CONTROL: v1 reads the bare word at the same token; a line where it
+        # does not is passed over and counted.
         from quality.pronunciation import rebind_occurrences
-        row = dict(self.row("If thou couldst answer This fair child", 5, "This"))
-        self.assertEqual(rebind_occurrences([row], "v1", "v2")[0]["token"], 5)
-        for line in ("If thou couldst answer \u2019This fair child",
-                     "If thou couldst answer ''This fair child"):
-            with self.subTest(line=line):
-                w = LH.reader_token_spans(line, True, "v1")[4][0]
-                bad = dict(self.row(line, 5, w))
-                try:
-                    out = rebind_occurrences([bad], "v1", "v2")
-                except ValueError:
-                    continue
-                self.assertEqual(LH.reader_token_spans(line, True, "v2")[out[0]["token"] - 1][0], w)
+        judged = 0
+        for line, k, w in FOUND:
+            bare = _unquoted(line, k)
+            spans = LH.reader_token_spans(bare, True, "v1")
+            if len(spans) <= k or spans[k][0] != w:
+                print(f"  passed over (v1 reads token {k + 1} otherwise): {bare!r}")
+                continue
+            judged += 1
+            row = dict(self.row(bare, k + 1, w))
+            with self.subTest(line=bare):
+                self.assertEqual(rebind_occurrences([row], "v1", "v2")[0]["token"], k + 1)
+            for marked in (_marked(bare, k, "\u2019"), _marked(bare, k, "''")):
+                with self.subTest(line=marked):
+                    got = LH.reader_token_spans(marked, True, "v1")[k][0]
+                    bad = dict(self.row(marked, k + 1, got))
+                    try:
+                        out = rebind_occurrences([bad], "v1", "v2")
+                    except ValueError:
+                        continue
+                    self.assertEqual(LH.reader_token_spans(marked, True, "v2")[out[0]["token"] - 1][0], got)
+        self.assertGreater(judged, 0, "PREMISE: a bare line v1 reads alike")
 
     def test_a_declaration_on_a_kept_mark_binds_as_before(self):
+        # A drawn line where a straight mark opens a word that is no leading
+        # elision of the data: the reader keeps that mark, and a declaration
+        # naming the word with it binds there.
         from quality.pronunciation import validate_choices
         lex = LH.Lexicon(strip_parens=True, pronunciations=None)
-        line = "'lasses an' 'ead"
-        bound = validate_choices([self.row(line, 1, "'lasses")], lex)
-        self.assertEqual([(b["token"], b["word"]) for b in bound], [(1, "'lasses")])
+        line = UNCHANGED_DRAWN["unlisted word, straight"]
+        words = texts(line)
+        j = next(i for i, t in enumerate(words)
+                 if t.startswith("'") and t[1:].isalpha()
+                 and t.lower() not in ELISIONS)
+        bound = validate_choices([self.row(line, j + 1, words[j])], lex)
+        self.assertEqual([(b["token"], b["word"]) for b in bound], [(j + 1, words[j])])
 
     def test_every_stored_declaration_still_finds_its_word(self):
         # Every row of every imported set: the word it declares sits at the
         # same token as with the rule off, as written or as its quoted
         # spelling (`declared_spelling`), under either paren declaration.
         from quality.pronunciation import declared_spelling
-        rows = []
-        for path in sorted(ROOT.glob("imports/**/pronunciations/*.json")):
-            data = json.loads(path.read_text(encoding="utf-8"))
-            for payload in data.values():
-                if isinstance(payload, dict):
-                    rows.extend(payload.get("pronunciations", ()))
+        rows = [r for _p, _k, rs in _stored_sets() for r in rs]
         self.assertGreater(len(rows), 100)
-        quoted = []
+        quoted, on_mark = [], []
         for sp in (True, False):
             before = without_the_rule(
                 lambda: {r["line"]: [t.text for t in LH.reader_line(r["line"], strip_parens=sp).tokens]
@@ -258,21 +570,34 @@ class DeclaredPronunciations(unittest.TestCase):
                         r["word"], now[j], r["line"], toks[j].pieces))
                 if now[j] != r["word"]:
                     quoted.append((r["line"], r["word"], now[j]))
-        # The one stored declaration on a quotation mark: `\u2018sieven past,\u2019`.
-        self.assertEqual(sorted(set(quoted)),
-                         [(C26FC2EF_537, "'sieven", "sieven")])
+                if _on_a_mark(r, sp):
+                    on_mark.append((r["line"], r["word"], r["word"][1:]))
+        # The stored declarations whose word now reads otherwise are exactly
+        # the ones THE RULE takes a mark off, each read as the word less it.
+        self.assertTrue(on_mark, "PREMISE: a stored declaration on a quotation mark")
+        self.assertEqual(sorted(set(quoted)), sorted(set(on_mark)))
 
     def test_the_pinned_set_on_a_quotation_mark_rebinds_and_binds(self):
+        # Every imported set holding a declaration on a quotation mark (this
+        # file's own rule, with the asides kept): rebound from v1 to v2, it
+        # binds that word less its mark at the same token, with no notice.
         from quality.pronunciation import numbering_of, rebind_occurrences, validate_choices
-        data = json.loads((ROOT / "imports/gutenberg-next-ten/pronunciations/1568.json")
-                          .read_text(encoding="utf-8"))
-        rows = data["line-808"]["pronunciations"]
-        once = rebind_occurrences(rows, "v1", "v2", strip_parens=False)
-        lex = LH.Lexicon(strip_parens=False, pronunciations=None)
-        lex._numbering_guard, lex._numbering_notices = True, []
-        bound = validate_choices([dict(r, numbering=numbering_of(lex)) for r in once], lex)
-        self.assertIn((5, "sieven"), [(b["token"], b["word"]) for b in bound])
-        self.assertEqual(lex._numbering_notices, [])
+        judged = 0
+        for path, key, rows in _stored_sets():
+            marked = [r for r in rows if _on_a_mark(r, False)]
+            if not marked:
+                continue
+            judged += 1
+            once = rebind_occurrences(rows, "v1", "v2", strip_parens=False)
+            lex = LH.Lexicon(strip_parens=False, pronunciations=None)
+            lex._numbering_guard, lex._numbering_notices = True, []
+            bound = validate_choices([dict(r, numbering=numbering_of(lex)) for r in once], lex)
+            for r in marked:
+                with self.subTest(set=f"{path.name}:{key}", word=r["word"]):
+                    self.assertIn((r["token"], r["word"][1:]),
+                                  [(b["token"], b["word"]) for b in bound])
+            self.assertEqual(lex._numbering_notices, [])
+        self.assertGreater(judged, 0, "PREMISE: a stored set on a quotation mark")
 
 
 class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
@@ -778,9 +1103,10 @@ class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
         import glob
         cls.lex = LH.Lexicon(reader_scheme="v2")
         rng = random.Random("a saved spelling with the whole edge run")
-        paths = sorted(glob.glob(str(ROOT / "corpus" / "song" / "*.txt")))
-        paths += [str(ROOT / "corpus" / "sonnets.txt"),
-                  str(ROOT / "corpus" / "whitman.txt")]
+        # The English song files only (7 Dec 2026: the owner's rulings
+        # that the non-English tests go and that no check reads a file of
+        # one artist's or one work's text).
+        paths = sorted(glob.glob(str(ROOT / "corpus" / "song" / "eng_*.txt")))
         cls.cases, cls.controls = [], []
         for p in paths:
             for line in Path(p).read_text(encoding="utf-8").split("\n"):
@@ -958,9 +1284,10 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
             run = lambda *a: subprocess.run(
                 [sys.executable, str(harness), *a], cwd=str(harness.parent),
                 capture_output=True, text=True, timeout=600)
-            made = run("plan", "--seed=7", "--form=open", "--lines=4",
-                       "--input-format=literal", f"--fill={draft}",
-                       f"--out={bp}")
+            made = plan_plain(lambda shape: run(
+                "plan", "--seed=7", shape, "--lines=4",
+                "--input-format=literal", f"--fill={draft}",
+                f"--out={bp}"), "split-word-real-grade")
             self.assertEqual(made.returncode, 0, made.stdout[-2000:])
             got = run("song", bp, draft, "--input-format=literal",
                       "--groups=2,3", "--subdivision", "4")
@@ -1281,9 +1608,10 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                              f"I walk alone and I sing it {short}\n"
                              f"Night holds still with a slow low {full}\n"
                              "Dawn comes up and the morning is late\n")
-                made = run("plan", "--seed=7", "--form=open", "--lines=4",
-                           "--input-format=literal", f"--fill={draft}",
-                           f"--out={bp}")
+                made = plan_plain(lambda shape: run(
+                    "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "owners-pairs-real-grade")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 for extra in ((), ("--relations=A:schema:perfect rhyme",)):
                     with self.subTest(pair=(short, full), relation=extra):
@@ -1537,9 +1865,10 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                 bp = os.path.join(tmp, "bp.json")
                 with open(draft, "w", encoding="utf-8") as fh:
                     fh.write("\n".join(self.lines(w, 3)) + "\n")
-                made = self.run_verb(None, "plan", "--seed=7", "--form=open",
-                                     "--lines=4", "--input-format=literal",
-                                     f"--fill={draft}", f"--out={bp}")
+                made = plan_plain(lambda shape: self.run_verb(
+                    None, "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "song-slots-word-syllable-map")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 verb = ("song", bp, draft, "--input-format=literal",
                         "--groups=2.T8,3.T8", "--subdivision", "4")
@@ -1633,9 +1962,10 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                                 else short) + "\n"
                              f"Night holds still with a slow low {full}\n"
                              "Dawn comes up and the morning is late\n")
-                made = self.run_verb(None, "plan", "--seed=7", "--form=open",
-                                     "--lines=4", "--input-format=literal",
-                                     f"--fill={draft}", f"--out={bp}")
+                made = plan_plain(lambda shape: self.run_verb(
+                    None, "plan", "--seed=7", shape, "--lines=4",
+                    "--input-format=literal", f"--fill={draft}",
+                    f"--out={bp}"), "sung-stress-real-grade")
                 self.assertEqual(made.returncode, 0, made.stdout[-2000:])
                 for extra in ((), ("--relations=A:schema:perfect rhyme",)):
                     found = {}

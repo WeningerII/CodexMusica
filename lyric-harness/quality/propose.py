@@ -184,6 +184,14 @@ NOTHING_FIXED_BUT_ENDED = (
     " — the only finding(s) removed were {broken}, which record a requirement "
     "or licence HOLDING, so ending one is a regression and not a repair")
 
+#: What `Reviser.verify` adds to "nothing was fixed" when the findings that
+#: went were cleared from a line that now holds a word the reader cannot
+#: read (fix pass, 2026-12-07).
+NOTHING_FIXED_BUT_UNREAD = (
+    " — {cleared} went only while the new wording of line(s) {lines} "
+    "holds a word the reader cannot read, and a finding it can no longer "
+    "judge is not repaired")
+
 #: THE REASONS THAT PRINTED PYTHON VALUES, as they were worded until
 #: 2026-11-23. FROZEN: these are what a journal written before that day
 #: hashed, so they do not follow `VERIFY_REJECTIONS` if a row there is

@@ -69,7 +69,7 @@ from lyric_harness import (Declaration, LATIN_SCRIPT, Lexicon,  # noqa: E402
                            is_apparatus_line, line_anchors,
                            line_readability, line_tokens,
                            normalise_bracket_spans,
-                           raw_final_token, read_lyric_text,
+                           raw_final_token, read_lyric_text, end_word_index,
                            readability_records,
                            token_pieces, word_syllable_map,
                            wrapped_apparatus_drops)
@@ -316,6 +316,9 @@ def substitution_report(lex, lines):
         if final is None:
             continue
         smap = word_syllable_map(lex, text)
+        # Up to the END word: a closing sung ad-lib is not it (fix-list r16).
+        e = end_word_index(text, lex.strip_parens, getattr(lex, "reader_scheme", None))
+        smap = [s for s in smap if s.get("widx") is None or e is None or s["widx"] <= e]
         if smap and smap[-1]["word"] != final:
             out.append({"line": i + 1, "true_final": final,
                         "would_have_used": smap[-1]["word"], "text": text})

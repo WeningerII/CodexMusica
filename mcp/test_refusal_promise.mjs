@@ -244,7 +244,8 @@ row({
   phrases: ['lyric_sweep'],
   reach: async (r) => r.call('lyric_plan', { session_id: r.seed('lyrics'), seed: 16 }),
 });
-// Stage 3: a new-song sweep states form, length, sections, rhyme and time.
+// Stage 3: a new-song sweep states form, length, sections and time (~~rhyme~~
+// since 2026-12-07, the owner's ruling "Remove the setting").
 // A named form is a catalog form (#902), which states the sections too.
 row({
   code: 'CREATION_STATEMENT',

@@ -57,7 +57,6 @@ import {
 export { draftFromText } from './lyric_text.js';
 import {
   assessmentCoverageValid,
-  DEFAULT_FORM,
   DRAWABLE,
   drawList,
   FORM_ROWS,
@@ -72,6 +71,7 @@ import {
   PLAN_FIELDS,
   CATALOG_FIELDS,
   catalogSelection,
+  planRequest,
   READING_FIELDS,
   gradeNext,
   planNext,
@@ -1954,7 +1954,10 @@ export async function seededPlanArgs(a) {
 
 function planArgs(a) {
   const args = [`--seed=${a.seed}`];
-  if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+  // No form named: the planner draws a catalog shape by the seed (owner's
+  // ruling, 2026-12-07). ~~`--form=${a.form || DEFAULT_FORM}`~~ sent the
+  // built-in `open` for every such call.
+  if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
   if (a.lines != null) args.push(`--lines=${a.lines}`);
   // THE WRITER'S DECLARATION (MISSING.md M-55). Neither FIELD is sampled
   // here: this flag is a CARRY of what the caller declared.
@@ -2219,7 +2222,7 @@ const relationField = z
   .optional()
   .describe(
     "Declare ONE relation every mandated group must stand in, written NAMESPACE:NAME. Namespace it (type: / class: / schema:); overlapping bare names refuse. class: is a coarse relation (a pair stands in every class its sound supports), type: is the named-cell engine, and schema: is a registry schema, which requires the complete declared figure and its placement. An intra-line figure cannot stand in for a pair of lines; missing topology or placement refuses instead of accepting partial edges. When planning a catalog form with prescribed line endings, requesting an eligible nonterminal schema adds a separate group on those lines and preserves the ending rhyme. A plan gives every group one type, declared or drawn with equal odds, and lyric_grade judges each group by its own type alone. A pasted song's group with no declaration (no relation and no group_types entry) is judged against EVERY relation — each coarse relation at its own cut and every registry schema — and is satisfied when, for each pair, the two words the group binds stand in at least one (another word in the line relating does not count); each pair's relations are all reported, and unresolved obligations are disclosed; an unsupported shape never counts as success. Declaring one narrows the requirement to that relation. An unknown name refuses and the refusal lists the declarable names by namespace; for one pair, lyric_types reports its type names, coarse relations and registry schemas. " +
-      sweepNeeds('relation')
+      'A song plan takes no relation: lyric_sweep, lyric_plan and lyric_grade do not accept one, and a seeded lyric_revise refuses one. It declares how lyrics someone pasted are judged.'
   );
 
 // THE LYRICS PAGE'S PER-LINK TYPE MENU (2026-10-28): a type travels as its
@@ -2602,7 +2605,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2623,7 +2625,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     seed: seedField,
     form: formField,
     lines: linesField,
-    relation: relationField,
     group_types: groupTypesField,
     functions: functionsField,
     title: titleField,
@@ -2821,7 +2822,6 @@ export const LYRIC_TOOL_SCHEMAS = {
     form: formField,
     lines: linesField,
     functions: functionsField,
-    relation: relationField,
     melody: melodyField,
     draw: drawField('Repeats are read once.'),
   },
@@ -2898,7 +2898,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .max(MAX_LINES)
       .optional()
       .describe(
-        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a row the harness's source reader treats as apparatus (beginning '[', '#' or '---') is set aside and listed in `set_aside`. Every other row is a sung line."
+        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a '---' rule is set aside and listed in `set_aside`. A bracketed label ([Chorus], [Spoken]) is taken out of its row and the rest of the row is sung; a row of performance cues alone ([Spoken]) is set aside and never starts a section. Every other row is a sung line, a row beginning '#' or '[' included."
       ),
     lines_text: z
       .string()
@@ -3245,7 +3245,7 @@ export function registerLyricTools(server, tool) {
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
           verdict.plan_sha256 = planSha256Of(plan);
-          verdict.plan_request = plan.request;
+          verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
           // holds for it (stage 3). `draw` never reaches the planner.
           verdict.statements = planStatements({ ...a, draw: drawList(a.draw) }, plan);
@@ -3261,7 +3261,7 @@ export function registerLyricTools(server, tool) {
           // admit (withSweepNext in lyric_workflow.js).
           verdict.next_call = {
             tool: 'lyric_grade',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = planNext(verdict.next_call, verdict.plan_lines ?? plan.line_slots?.length);
           const { report: _report, ...stamped } = verdict;
@@ -3373,7 +3373,7 @@ export function registerLyricTools(server, tool) {
         const render = extractRender(p2.stdout);
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
-        verdict.plan_request = plan.request;
+        verdict.plan_request = planRequest(plan);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -3385,7 +3385,7 @@ export function registerLyricTools(server, tool) {
         if ([0, 3].includes(verdict.exit_code) && gradeVerdictQualifies(verdict)) {
           verdict.next_call = {
             tool: 'lyric_revise',
-            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(plan.request) },
+            args: { seed: plan.request?.seed ?? a.seed, ...catalogSelection(planRequest(plan)) },
           };
           verdict.next = gradeNext(verdict.exit_code);
           briefGradeNext(verdict, a.draft);
@@ -4639,7 +4639,7 @@ export function registerLyricTools(server, tool) {
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
       if (!automatic) {
-        if (a.catalog_form === undefined) args.push(`--form=${a.form || DEFAULT_FORM}`);
+        if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
         args.push(...(await creationFormArgs(a)));
       }
       if (a.lines != null) args.push(`--lines=${a.lines}`);
@@ -4789,8 +4789,10 @@ export function registerLyricTools(server, tool) {
         'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: a pasted song goes through every step a ' +
         'planned one does, and the first is to STRUCTURE it. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
-        'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a row the ' +
-        "source reader treats as apparatus (beginning '[', '#' or '---') is set aside and listed in `set_aside`. It " +
+        'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
+        "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
+        'row and the rest of the row is sung, a row of performance cues alone ([Spoken]) is set aside and never starts ' +
+        "a section, and every other row is sung, a row beginning '#' or '[' included. It " +
         'counts the sung lines and the syllables per line and RECOVERS the rhyme web as a cover over places in each ' +
         'line — every coordinate stamped with how it was obtained (counted / declared / derived / REFUSED). The ' +
         'verdict carries `lines`, the sung lines every line number in the cover refers to, and `mandate`, the ' +
@@ -4822,12 +4824,17 @@ export function registerLyricTools(server, tool) {
         }
         const draftPath = path.join(dir, 'draft.txt');
         await writeFile(draftPath, a.lines.join('\n') + '\n', 'utf8');
-        // THE PASTE IS READ AS SOURCE: its [SECTION] rows are structure, not
-        // sung lines, and every line number the cover spells counts the sung
-        // lines only. The harness's default reading is literal (every nonblank
-        // row a line), under which the markers were counted as lines and the
-        // mandate handed to check/revise named the wrong lines.
-        const args = [...globalsFor(a), '--input-format=source', 'recover', draftPath];
+        // THE PASTE IS READ AS PASTED: its section-marker rows ([Chorus],
+        // [Verse 2]) are structure, not sung lines, and every line number the
+        // cover spells counts the sung lines only. The harness's default
+        // reading is literal (every nonblank row a line), under which the
+        // markers were counted as lines and the mandate handed to check/revise
+        // named the wrong lines. ~~Read as source~~ until 2026-12-07: the
+        // collection's reader also dropped every row opening on # or [ whole,
+        // so a sung "#1 ..." line or a "[Spoken] ..." line vanished. The owner
+        // ruled (#665, 4 Dec, point 3) that a paste keeps and reads them; only
+        // a known marker is set aside, and a label is not sung.
+        const args = [...globalsFor(a), '--input-format=pasted', 'recover', draftPath];
         const reading = catalogReadingFlag(selection?.plan);
         if (reading) args.push(reading);
         if (a.placements) args.push(`--placements=${a.placements}`);

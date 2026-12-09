@@ -706,7 +706,7 @@ PINNED = {
     #: declared one selective, and either alone is one of the two defects
     #: that schema has had. The gate-only version fired on every internal
     #: rhyme and called it off-beat.
-    "placement_slots": 98,  # ~~99~~ REPINNED 2026-11-22 (owner's ruling: `trite rhyme` comes out): its one both_line_final; ~~97~~ (2026-10-31, #657 M-311 F1: mosaic rhyme adds `mosaic_anchor` and `either_multiword`) ~~95~~ (2026-10-30, M-323)
+    "placement_slots": 99,  # ~~98~~ REPINNED 2026-12-07 (`epanalepsis` adds `spans_disjoint`: a one-word line no longer holds the figure on its one word); ~~99~~ REPINNED 2026-11-22 (owner's ruling: `trite rhyme` comes out): its one both_line_final; ~~97~~ (2026-10-31, #657 M-311 F1: mosaic rhyme adds `mosaic_anchor` and `either_multiword`) ~~95~~ (2026-10-30, M-323)
     # -- the survey ---------------------------------------------------------
     #    `survey_rows` is NOT here: `audit_register.PINNED["index_rows"]` owns
     #    it (exclusion 1).
@@ -758,7 +758,10 @@ PINNED_PLACEMENT_PROFILE = (
     ("a_is_split_token", 1), ("a_line_final", 1), ("adjacent_stanzas", 1), ("at_lift", 1),
     ("both_multiword", 1), ("either_multiword", 1),
     ("exactly_one_line_final", 1), ("lift_index", 1), ("mosaic_anchor", 1),
-    ("neither_line_final", 1), ("off_beat", 1), ("spans_overlap", 1),
+    # 2026-12-07: `epanalepsis` adds `spans_disjoint` (a new row, 1): its
+    # head and end spans may no longer share a syllable.
+    ("neither_line_final", 1), ("off_beat", 1), ("spans_disjoint", 1),
+    ("spans_overlap", 1),
 )
 #: `off_beat` ADDED 2026-08-23 (doctrine 17). It is the whole of the
 #: `placement_slots` 91 -> 92 move above, and it is the placement half of

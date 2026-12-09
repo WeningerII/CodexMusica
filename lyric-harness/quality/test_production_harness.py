@@ -154,20 +154,43 @@ class HarnessProduction(unittest.TestCase):
         wants = {"schema:semirhyme": lambda g: 2 <= len(g) <= 5,
                  "schema:internal rhyme": lambda g: any("." in m for m in g),
                  "schema:anaphora": lambda g: all(m.endswith(".head") for m in g)}
+        # 2026-12-07, the owner: "Remove the setting". ~~Each type declared
+        # for the whole song, `make_plan(1, lines=24, relation=relation)`,
+        # every group then of that type~~. A plan takes no one type for the
+        # whole song; each group's type is drawn by the seed, and a drawn
+        # type places its own members exactly as a declared one did. The
+        # seeds are walked until each of the three types has been drawn for
+        # some group, and every such group has its type's shape.
+        seen = {}
+        for seed in range(CL.seed(), CL.seed() + 200):
+            try:
+                p = plan.make_plan(seed)
+            except plan.PlanRefused:
+                continue
+            groups = [g.split(",") for g in (p["groups"] or "").split(";") if g.strip()]
+            for gi, g in enumerate(groups):
+                r = p["relations"].get(schemes.label((gi,)))
+                if r in wants:
+                    seen.setdefault(r, []).append(g)
+            if set(seen) == set(wants):
+                break
+        self.assertEqual(set(seen), set(wants),
+                         "PREMISE: each type drawn for a group within 200 seeds")
         for relation, shaped in wants.items():
             with self.subTest(relation=relation):
-                p = plan.make_plan(1, lines=24, relation=relation)
-                groups = [g.split(",") for g in p["groups"].split(";")]
-                self.assertTrue(groups and all(shaped(g) for g in groups))
-                self.assertEqual(set(p["relations"].values()), {relation})
-        # A type the grader can never pass is refused, naming why.
+                self.assertTrue(all(shaped(g) for g in seen[relation]),
+                                seen[relation])
+        # A type the grader can never pass is refused, naming why, when a
+        # group is given it. ~~`relation="schema:homoioteleuton"`~~
         with self.assertRaisesRegex(plan.PlanRefused, "marks it forbidden"):
-            plan.make_plan(1, lines=24, relation="schema:homoioteleuton")
+            plan.make_plan(1, lines=24, relations={"A": "schema:homoioteleuton"})
         # REPINNED 2026-11-21 (bug hunt F21): ~~groups="1,2,3" contradicts
         # itself~~. Three members can run on further line by line; past the
         # owner's five, two members must share a run-on and their pair fails.
+        # ~~`relation="schema:semirhyme"` for the whole plan~~ (2026-12-07):
+        # the group carries the type itself.
         p = plan.make_plan(0, lines=24)
-        p.update(relations={}, relation="schema:semirhyme", groups="1,2,3")
+        p.update(relations={"A": "schema:semirhyme"}, relation="", groups="1,2,3")
         self.assertNotIn("GROUP_CONTRADICTS_ITSELF", {r[0] for r in plan.joint_findings(p)})
         p.update(groups="1,2,3,4,5,6")
         self.assertIn("GROUP_CONTRADICTS_ITSELF", {r[0] for r in plan.joint_findings(p)})

@@ -2889,14 +2889,23 @@ def load_draft_lines(path, with_indent=False, input_format="literal", preserve_i
 
     Source normalization is an explicit opt-in; its line coordinates refer to
     the extracted lyrics. Library corpus readers retain load_lyric_lines.
+    `pasted` reads a person's paste (`quality.pasted_reader.pasted_rows`): its
+    coordinates refer to the sung rows, labels taken out.
     """
+    if input_format == "pasted":
+        from quality.pasted_reader import pasted_rows
+        rows = list(pasted_rows(path))
+        if preserve_indent and not with_indent:
+            return printed_source_lines(path, rows)
+        sung = [(row.indent, row.text) for row in rows if row.kind == "lyric"]
+        return sung if with_indent else [text for _, text in sung]
     if input_format == "source":
         if preserve_indent and not with_indent:
             from quality.lyric_reader import normalized_rows
             return printed_source_lines(path, normalized_rows(path))
         return load_lyric_lines(path, with_indent=with_indent)
     if input_format != "literal":
-        raise ValueError("input format must be literal or source")
+        raise ValueError("input format must be literal, source or pasted")
     rows = [(line_indent(raw), raw.rstrip() if preserve_indent and not with_indent else raw.strip())
             for raw in read_lyric_text(path).splitlines() if raw.strip()]
     return rows if with_indent else [text for _, text in rows]
@@ -2907,6 +2916,9 @@ def _printed_paragraph_starts(path, input_format):
     if input_format == "source":
         from quality.lyric_reader import normalized_rows
         kinds = [row.kind for row in normalized_rows(path)]
+    elif input_format == "pasted":
+        from quality.pasted_reader import pasted_rows
+        kinds = [row.kind for row in pasted_rows(path)]
     else:
         kinds = ["lyric" if row.strip() else "blank" for row in read_lyric_text(path).splitlines()]
     starts = []
@@ -3093,8 +3105,12 @@ def _reader_fold(ch):
 #   * a marked vowel letter at the end of the word is sounded, so only a
 #     reading that ends in a vowel is kept (the plain entry of a marked final
 #     e is often a word whose e is silent);
-#   * a marked e in a final -ed is sounded, so only a reading that ends in a
-#     vowel and D is kept;
+#   * a marked e in a final -ed is sounded as a syllable of its own: a
+#     reading that already sounds it (an unstressed vowel, then D) is kept,
+#     and a reading that does not (vowed V AW1 D, blessed B L EH1 S T) gets
+#     that syllable, IH0 D, in place of its final D or T (fix pass,
+#     2026-12-07: the earlier rule kept any reading ending in a vowel and D,
+#     so vowèd read V AW1 D, one syllable, the plain word's sound);
 #   * an n carrying a tilde is sounded n-y, so only a reading with N then Y
 #     is kept (the plain spelling is often an English word with a plain n);
 #   * a grave mark anywhere else marks a letter sounded where the plain
@@ -3130,8 +3146,52 @@ def _sounded_final_vowel(phones):
     return bool(phones) and phones[-1][-1].isdigit()
 
 
-def _sounded_ed(phones):
-    return len(phones) >= 2 and phones[-1] == "D" and phones[-2][-1].isdigit()
+#: The vowels a sounded -ed is written with in the dictionary (wanted
+#: W AO1 N T IH0 D, naked N EY1 K AH0 D): unstressed, and not a vowel of the
+#: stem (married ends IY0 D, followed OW0 D, and neither sounds its -ed).
+_ED_VOWELS = frozenset(("IH0", "AH0", "EH0"))
+
+
+def _sounded_ed(phones, stem=""):
+    """True when `phones` sounds a final -ed as its own syllable.
+
+    After a stem spelled with a final t or d (wanted, needed), or with a
+    CONSONANT + r (sacred, hatred, hundred), English can only sound the -ed
+    as a syllable, so any vowel just before the D is that syllable, an
+    r-coloured one (ER0) or one with secondary stress included (3PO's
+    review of #1071:
+    sacred S EY1 K R AH0 D is already two syllables). After a stem spelled
+    VOWEL + r (numbered, covered), AH0 D is the stem's own -er read without
+    its r, which the lexicon adds as a reading, and ER0 D is that -er with
+    its r; neither sounds the -ed."""
+    if len(phones) < 2 or phones[-1] != "D":
+        return False
+    base = stem[:-2]
+    if len(base) >= 2 and (base[-1] in "td" or (
+            base[-1] == "r" and base[-2] not in _VOWEL_LETTERS)):
+        return phones[-2][-1].isdigit()
+    if phones[-2] not in _ED_VOWELS:
+        return False
+    return not (phones[-2] == "AH0" and base.endswith("r"))
+
+
+def _sound_the_ed(readings, stem):
+    """-> the readings of `stem`, a word whose final -ed carries a mark, each
+    read with that -ed as a syllable of its own. A reading that already
+    sounds it is kept; one that ends in D or T without sounding it ends in
+    IH0 D instead; any other reading is dropped. Duplicates are removed,
+    first kept."""
+    out = []
+    for p in readings:
+        if _sounded_ed(p, stem):
+            got = list(p)
+        elif p and p[-1] in ("D", "T"):
+            got = list(p[:-1]) + ["IH0", "D"]
+        else:
+            continue
+        if got not in out:
+            out.append(got)
+    return out
 
 
 def _sounded_ny(phones):
@@ -3147,8 +3207,16 @@ def _marked_stem_readings(entries, stem, marks):
             continue
         if i == last and stem[i] in _VOWEL_LETTERS:
             keep = _sounded_final_vowel
+        elif (i == last - 1 and stem.endswith("ed")
+                and any(c in _VOWEL_LETTERS for c in stem[:-2])):
+            readings = _sound_the_ed(readings, stem)
+            continue
         elif i == last - 1 and stem.endswith("ed"):
-            keep = _sounded_ed
+            # A word with no vowel letter before its -ed (bed, shed): the e
+            # is the word's own vowel, so a reading that ends in a vowel and
+            # D is kept, as before.
+            keep = lambda p: (len(p) >= 2 and p[-1] == "D"  # noqa: E731
+                              and p[-2][-1].isdigit())
         elif mark == _TILDE_MARK and stem[i] == "n":
             keep = _sounded_ny
         elif mark == _GRAVE_MARK:
@@ -3554,6 +3622,84 @@ def _line_tokens_v1(text, strip_parens=True):
     return [t for t in _TOKEN_RUN.findall(norm) if LATIN_SCRIPT.search(t)]
 
 
+def end_index(seq):
+    """-> the index, in `seq` (a `ReaderLine`'s `tokens` or `runs`), of the
+    line's END word: the word an end rhyme is on.
+
+    A SUNG AD-LIB IS NOT THE END WORD (the owner's decision 5 of 4 Dec 2026,
+    #665, fix-list item r16: "ad libs are sung they just don't always count
+    as the end rhyme"). Where a line's parentheses are read as sung
+    (`strip_parens=False`, `--voices`), its words stay in the line, counted
+    and scored like any other, but a parenthetical that CLOSES the line is a
+    second voice cutting in after the line, so the end is the last word
+    before it. A line that is nothing but a parenthetical keeps its own last
+    word. Under `strip_parens=True` no token is an aside and this is the
+    last index, as before."""
+    if not seq:
+        return None
+    k = len(seq) - 1
+    while k >= 0 and getattr(seq[k], "aside", False):
+        k -= 1
+    return k if k >= 0 else len(seq) - 1
+
+
+def end_word_index(text, strip_parens=True, scheme=None):
+    """-> the index, in `line_tokens(text, strip_parens, scheme)`, of the
+    line's END word (`end_index`: the last token, or the last before a
+    closing sung ad-lib), or None for a line with no token. Under `v1`, the
+    pre-batch reading, the last token, as before. For a consumer that reads
+    `line_tokens` and asked `[-1]` for the end word (fix-list r16)."""
+    if resolve_reader_scheme(scheme) == "v1":
+        toks = _line_tokens_v1(text, strip_parens)
+        return len(toks) - 1 if toks else None
+    toks = reader_line(text, strip_parens, "v2").tokens
+    return end_index(toks) if toks else None
+
+
+def printed_end_word_index(text, strip_parens=True, scheme=None):
+    """-> the index, in `line_tokens(text, strip_parens, scheme)`, of the
+    line's END word only when that word IS its printed end word, else None.
+
+    `end_word_index` names the end word's position; this also asks
+    `end_token_index`'s question -- is the printed end word (before a closing
+    sung ad-lib, fix-list r16) one of the reader's tokens? -- and answers
+    None where it is not (`cat 我`, `cat 我 (oh)`): a printed boundary no word
+    is read at, so a consumer naming or binding an ending names none rather
+    than the token before it. Under `v1`, the pre-batch reading, the last
+    token, as before."""
+    if resolve_reader_scheme(scheme) == "v1":
+        toks = _line_tokens_v1(text, strip_parens)
+        return len(toks) - 1 if toks else None
+    rl = reader_line(text, strip_parens, "v2")
+    if not rl.tokens:
+        return None
+    e = end_token_index(rl)
+    return e if e is not None and e < len(rl.tokens) else None
+
+
+def end_token_index(rl):
+    """-> the index, in `rl.tokens` (a v2 `ReaderLine`), of the line's END
+    word (`end_index`), or `len(rl.tokens)` when the printed end word is not
+    one of its tokens, or None for a line with no word.
+
+    ONE DEFINITION FOR EVERY END-WORD CONSUMER (fix-list r16). The end word
+    is cut before a closing sung ad-lib, and the line is then asked the
+    question `printed_endpoint` asks of a whole line: is the last raw run (the
+    printed end word, `raw_final_token`) the last English token? Where it is
+    not (`… GoжA (oh)`: the run `GoжA`, the tokens `Go` and `A`), the answer
+    is `len(rl.tokens)`, the position `English.tokens_for_line` gives a whole
+    line's appended printed endpoint: a boundary that is never a word read,
+    so nothing judges `A` as the end word where `line_anchors` refuses the
+    line. A line with no closing ad-lib gets exactly what it got before: its
+    last token, or that appended boundary."""
+    if not rl.tokens and not rl.runs:
+        return None
+    kt = end_index(rl.tokens) if rl.tokens else -1
+    kr = end_index(rl.runs) if rl.runs else -1
+    cut = types.SimpleNamespace(tokens=rl.tokens[:kt + 1], runs=rl.runs[:kr + 1])
+    return len(rl.tokens) if printed_endpoint(cut) is not None else kt
+
+
 def raw_final_token(text, strip_parens=True, scheme=None):
     """The line's ACTUAL last word, before any dictionary filtering.
 
@@ -3577,7 +3723,7 @@ def raw_final_token(text, strip_parens=True, scheme=None):
     if resolve_reader_scheme(scheme) == "v1":
         return _raw_final_token_v1(text, strip_parens)
     runs = reader_line(text, strip_parens, "v2").runs
-    return runs[-1].text if runs else None
+    return runs[end_index(runs)].text if runs else None
 
 
 def _raw_final_token_v1(text, strip_parens=True):
@@ -3717,13 +3863,18 @@ def line_readability(lex, text, anchors=None):
         if scheme == "v2" and index is not None and _declared_token(lex, index, token):
             return [token], []
         return token_pieces(lex, token)
+    # The END word's token (`end_word_index`): the last token, or the last
+    # before a closing sung ad-lib (fix-list r16).
+    e = end_word_index(text, lex.strip_parens, scheme) if toks else None
     fin_read, fin_unread = _pieces_of(
-        len(toks) - 1 if toks and toks[-1] == final else None, final)
-    # Interior means BEFORE THE LAST TOKEN, by position -- not "spelled
-    # differently from the last token".
+        e if toks and toks[e] == final else None, final)
+    # Interior means EVERY TOKEN BUT THE END WORD, by position -- not
+    # "spelled differently from the last token". A sung ad-lib after the end
+    # word is interior: it is sung and its unread words are reported.
     interior = []
-    for k, t in enumerate(toks[:-1]):
-        interior.extend(_pieces_of(k, t)[1])
+    for k, t in enumerate(toks):
+        if k != e:
+            interior.extend(_pieces_of(k, t)[1])
     interior = list(dict.fromkeys(interior))
     cause = None
     # A NUMERAL END WORD (scheme v2, M1) is its own cause: the token is read
@@ -3732,10 +3883,10 @@ def line_readability(lex, text, anchors=None):
     # The end word is a numeral either as the line's last English token
     # (declarable) or as a run that is not one whole token at all (`x ×2`,
     # whose last token is `×2` and whose end run is `2`): no G2P reads either.
-    numeral_token_end = bool(toks) and toks[-1] == final
+    numeral_token_end = bool(toks) and toks[e] == final
     numeral_end = (scheme == "v2" and final_unreadable and has_numeral(final)
                    and not (numeral_token_end
-                            and _declared_token(lex, len(toks) - 1, final)))
+                            and _declared_token(lex, e, final)))
     if numeral_end:
         cause = "numeral"
     elif final_unreadable:
@@ -3751,7 +3902,7 @@ def line_readability(lex, text, anchors=None):
     elif cause == "numeral":
         reason = (f"the end word {final!r} carries a numeral and is not one "
                   f"whole English token of this line (its last is "
-                  f"{toks[-1] if toks else None!r}); the reader does not "
+                  f"{toks[e] if toks else None!r}); the reader does not "
                   f"expand numbers into words and a declared reading binds "
                   f"only a whole token, so it has no pronunciation here. This "
                   f"line's end-rhyme is UNKNOWN, not absent.")
@@ -4047,6 +4198,11 @@ def line_anchors(lex, text, promote=False, endpoint_pronunciations=None,
     lex = lex.for_line(text) if hasattr(lex, "for_line") else lex
     scheme = _scheme_of(lex)
     words = line_tokens(text, strip_parens=lex.strip_parens, scheme=scheme)
+    if scheme == "v2" and words:
+        # A closing sung ad-lib is not the end word (`end_index`): the anchor
+        # is read on the words up to the end word, the ad-lib after it is not
+        # part of the end rhyme.
+        words = words[:end_index(reader_line(text, lex.strip_parens, "v2").tokens) + 1]
     actual_last = raw_final_token(text, strip_parens=lex.strip_parens, scheme=scheme)
     if not words or words[-1] != actual_last:
         return [], actual_last or "", [actual_last] if actual_last else []
@@ -7389,15 +7545,21 @@ def _qafiya_parts(lex, line):
         # English token. `I said ×` ends on the token `×`, `love ×night` on a
         # fragment of `×night`: `line_anchors` and the relation stream refuse
         # both, and so does this, rather than judging `said` or `night`.
+        # A closing sung ad-lib is not the end word (fix-list r16): the same
+        # question is asked of the line up to its end word.
         rl = reader_line(line, lex.strip_parens, "v2")
-        if rl.tokens and rl.runs and not (rl.tokens[-1].pieces == rl.runs[-1].pieces
-                                          and rl.tokens[-1].text == rl.runs[-1].text):
-            return {"unreadable": True, "endword": final,
-                    "reason": (f"the line's last run {final!r} is not its last "
-                               f"English token {rl.tokens[-1].text!r}; its "
-                               f"printed end is no whole word. Refused, not "
-                               f"licensed.")}
+        if rl.tokens and rl.runs:
+            _tok, _run = rl.tokens[end_index(rl.tokens)], rl.runs[end_index(rl.runs)]
+            if not (_tok.pieces == _run.pieces and _tok.text == _run.text):
+                return {"unreadable": True, "endword": final,
+                        "reason": (f"the line's last run {final!r} is not its last "
+                                   f"English token {_tok.text!r}; its "
+                                   f"printed end is no whole word. Refused, not "
+                                   f"licensed.")}
     sylls = word_syllable_map(lex, line)
+    if _scheme_of(lex) == "v2" and sylls:
+        _e = end_word_index(line, lex.strip_parens, "v2")
+        sylls = [s for s in sylls if s.get("widx") is None or _e is None or s["widx"] <= _e]
     if not sylls or final is None:
         return {"unreadable": True, "endword": final,
                 "reason": (f"no readable syllable in the line; CMUdict reads "
@@ -7723,13 +7885,15 @@ def door_chance_note(door="any", entry=None):
 
     THE FIGURE IS READ, NEVER RETYPED (standing rule 3, doctrine 1): the
     band is `chance_rate.ADOPTED[door]` over its sampler grid, rendered
-    against the grid's draw size and the canon arm (`CANON_RATE`), so a
-    repin there moves every report here. A disclosure; it moves no verdict.
+    against the grid's draw size, so a repin there moves every report here.
+    A disclosure; it moves no verdict. (Until 7 Dec 2026 it also printed the
+    band as a multiple of one writer's poems' rate; that comparison was
+    removed by the owner's ruling that no engine output rests on one
+    writer.)
     """
     from quality import chance_rate as _CR
     lo, hi = _CR.ADOPTED[door]
     n = _CR.SHIPPED.n
-    canon = _CR.CANON_RATE
     entry = entry or {"admit": "M-138", "rhyme": "M-138",
                       "schema": "M-140", "any": "M-140"}.get(door, "M-138")
     # The coarse families carry priced per-relation cuts (M-138,
@@ -7740,10 +7904,8 @@ def door_chance_note(door="any", entry=None):
               "`Declaration.theta_by_relation`)"
               if door in ("admit", "rhyme") else f"UNPRICED ({entry})")
     return (f"chance rate is PINNED at {lo}..{hi} of {n:,} random CMUdict "
-            f"pairs ({lo / n:.1%}–{hi / n:.1%}, "
-            f"{lo / n / canon:.1f}–{hi / n / canon:.1f}x the sonnet canon "
-            f"arm's {canon:.2%}; quality/chance_rate.py, a band over its "
-            f"sampler grid) and {priced}")
+            f"pairs ({lo / n:.1%}–{hi / n:.1%}; quality/chance_rate.py, a "
+            f"band over its sampler grid) and {priced}")
 
 
 def _record_schemas(r):
@@ -8316,11 +8478,15 @@ def screen_pairs(words, lex=None, decl=None, relation=None):
 # remembered eight times in one round.
 # ---------------------------------------------------------------------------
 
-USAGE = """--input-format=literal|source (default: literal):
+USAGE = """--input-format=literal|source|pasted (default: literal):
   Draft files retain every nonblank line, including #, [ and --- prefixes.
   Use source explicitly for printed apparatus and section headers; mandate
-  coordinates then refer to the extracted sung lines. MCP drafts are literal;
-  the connector's recover reads a paste as source and returns its sung lines.
+  coordinates then refer to the extracted sung lines. Use pasted for lyrics a
+  person pasted: a row that is one whole bracket ([Chorus], [Verse 2]) or a
+  --- rule is set aside, a label ([Spoken], or a section name in front of
+  words) is not sung and the rest of its row is read, and every other row,
+  # and [ rows included, is sung. MCP drafts are literal; the connector's recover
+  reads a paste as pasted and returns its sung lines.
 
 --pronunciations=<JSON> on song, finish, brief, revise, verify and recover:
 explicit occurrence readings: a list of {line, token, word, phones, basis, source}.
@@ -8344,7 +8510,10 @@ reaches the letter-to-sound layer, measured net harmful
 `(...)`/`*...*` in the lyric file that follows is voice-attribution
 notation (who's singing -- a second voice, a group) rather than a
 non-sung stage direction, so those words are read and scored like any
-other. Omitted by default -- parenthetical text is stripped before
+other. A parenthetical that closes a line after other words is an ad-lib:
+sung, but not the line's end word -- the end rhyme is on the word before
+it; a line wholly in parentheses keeps its own last word. Omitted by
+default -- parenthetical text is stripped before
 scoring exactly as it always has been, which is the correct reading for
 this repo's own corpus/song/ (traditional literary asides, not vocal
 attribution) and for anyone not writing in this notation.
@@ -8555,7 +8724,7 @@ the quality layer (each says which module answered):
                           --subdivision does, and every failure to meet the
                           contract is a printed refusal, never a traceback
                           and never a silent downgrade to the stub
-  plan --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  plan --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
        [--functions=a,b,c] [--title=TEXT] [--melody=JSON] [--fill=DRAFT]
        [--want=PRED;PRED] [--out=PATH]
        [--catalog-form=ID [--catalog-variant=N] [--catalog-counts=JSON]]
@@ -8624,7 +8793,7 @@ the quality layer (each says which module answered):
                           asked without it once a state on the ledger has
                           moved past the file, this REFUSES and names the
                           state (M-303)
-  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--relation=NAME]
+  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
          [--functions=a,b,c] [--title=TEXT] [--narrative=...]
          [--propose=stub|replay:PATH|defer:PATH|call:MODULE:FACTORY]
          [--pursue=CODE,CODE] [--profile=NAME]
@@ -12119,8 +12288,8 @@ def main():
             index += 1
     args = normalized
     input_format = _flag_value(args, "--input-format") or "literal"
-    if input_format not in ("literal", "source"):
-        _refuse("--input-format wants literal or source")
+    if input_format not in ("literal", "source", "pasted"):
+        _refuse("--input-format wants literal, source or pasted")
     args = _strip_flag(args, "--input-format")
     def read_input(path, with_indent=False):
         # The song verb learns its form from the filled blueprint, after
@@ -13285,8 +13454,8 @@ def main():
         import shlex as _shlex
         _gi = ["python3 lyric_harness.py brief", _shlex.quote(rest[0]),
                _shlex.quote(f"--groups={ms.get('--groups=', '')}")]
-        if input_format == "source":
-            _gi.append("--input-format=source")
+        if input_format != "literal":
+            _gi.append(f"--input-format={input_format}")
         if ms.get('--returns='):
             _gi.append(_shlex.quote(f"--returns={ms['--returns=']}"))
         print(f"  GRADE IT: {' '.join(_gi)}")
@@ -13643,11 +13812,12 @@ def main():
         from quality import plan as PLN
         rest = args[1:]
         seed = _flag_value(rest, "--seed")
-        # No --form means the planner's own default (`plan.DEFAULT_FORM`,
-        # `open` since the D7 ruling of 2026-10-27), exactly as `make_plan()`
-        # and the connector apply it. A CLI default of its own drew a
+        # No --form and no catalog form means the planner draws a catalog
+        # shape by the seed (owner's ruling, 2026-12-07, "Yes if one is not
+        # named pick with a seed"); ~~`PLN.DEFAULT_FORM`, the built-in
+        # `open`~~ is no longer applied here. A CLI default of its own drew a
         # returning chorus nobody asked for (#671, Jony's pass 2).
-        form = _flag_value(rest, "--form") or (None if catalog_form else PLN.DEFAULT_FORM)
+        form = _flag_value(rest, "--form") or None
         form_label = catalog_form["id"] if catalog_form else form
         nlines = _flag_value(rest, "--lines")
         fill = _flag_value(rest, "--fill")
@@ -13707,7 +13877,7 @@ def main():
         if rest:
             _refuse(f"plan does not take {rest[0]!r}",
                     detail=["usage: plan --seed=N [--form=verse-chorus] "
-                            "[--lines=N] [--relation=NAME] "
+                            "[--lines=N] "
                             "[--group-types=JSON] "
                             "[--functions=a,b,c] [--title=TEXT] "
                             "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
@@ -13886,7 +14056,7 @@ def main():
             except PLN.PlanRefused as e:
                 _refuse(str(e), machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             print(f"  SWEEP: seeds {lo}..{hi - 1} ({res['seeds']}), "
-                  f"form={form_label}"
+                  f"form={form_label or 'a catalog shape drawn by each seed'}"
                   + (f", lines={nlines}" if nlines else "")
                   + (f", roster={funcs_raw}" if funcs_raw else ""))
             if wants:
@@ -14023,7 +14193,7 @@ def main():
             print(f"    NEXT: python3 lyric_harness.py plan "
                   f"--seed={res['accepted'][0]}"
                   + (" " + " ".join(_catalog_selection_args(catalog_form)) if catalog_form else
-                     f" --form={form}" if form != PLN.DEFAULT_FORM else "")
+                     f" --form={form}" if form else "")
                   + (f" --lines={nlines}" if nlines else "")
                   + (f" --functions={funcs_raw}" if funcs_raw else "")
                   # Every declaration the sweep planned under, or the
@@ -14068,6 +14238,10 @@ def main():
         except ValueError:
             _refuse("plan --seed and --lines take integers")
         pat = the_plan["choices"]["pattern"]
+        if form_label is None and "drawn_shape" in the_plan["choices"]:
+            # No shape named: the catalog shape the seed drew (2026-12-07).
+            _drawn = the_plan["choices"]["drawn_shape"]
+            form_label = f"{_drawn['id']} (variant {_drawn['variant']}, drawn by the seed)"
         print(f"  PLAN: form={form_label} seed={seed} -> "
               f"{the_plan['total_lines']} line(s), "
               f"{len(the_plan['sections'])} section(s): "
@@ -14241,7 +14415,8 @@ def main():
             # writes the blueprint), then grade against the blueprint.
             import shlex as _shlex
             _refill = [f"python3 lyric_harness.py plan --seed={seed}"]
-            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else [f"--form={form}"])
+            _refill.extend(_catalog_selection_args(catalog_form) if catalog_form else
+                           [f"--form={form}"] if form else [])
             if nlines:
                 _refill.append(f"--lines={nlines}")
             if relation:
@@ -14975,7 +15150,7 @@ def main():
                                      "`revise`; the planner samples its "
                                      "own"),
                     ("--relations", "the plan's per-group draw is carried; "
-                                    "silence it with --relation")):
+                                    "declare a group's kind with --group-types")):
                 if any(a == _banned or a.startswith(_banned + "=")
                        for a in args):
                     _refuse(f"{_banned} on `finish` — {_why}",
@@ -14991,7 +15166,7 @@ def main():
                                     "--relation, --group-types, "
                                     "--functions, --title, --narrative"])
             _fseed = _flag_value(args, "--seed")
-            _fform = _flag_value(args, "--form") or (None if catalog_form else PLN2.DEFAULT_FORM)
+            _fform = _flag_value(args, "--form") or None
             _fnlines = _flag_value(args, "--lines")
             # `--relation` here is the PLAN declaration (it silences the
             # per-group draw), consumed before `_mandate_arg` can read the
@@ -15015,7 +15190,7 @@ def main():
                         "function of its seed",
                         detail=["usage: finish DRAFT --seed=N "
                                 "[--form=verse-chorus] [--lines=N] "
-                                "[--relation=NAME] [--group-types=JSON] "
+                                "[--group-types=JSON] "
                                 "[--functions=a,b,c] [--title=TEXT] "
                                 "[--narrative=off|ATOM,ATOM/JUNCTION,...] "
                                 "[--propose=stub|replay:PATH|defer:PATH|"
@@ -16057,8 +16232,8 @@ def main():
             # and on `song` both -- including the only FLAG the
             # song-function layer has (`HOOK_ABSENT`), the six
             # `grid.stanza_lock` shape codes, and `LEXICAL_MONOTONY`
-            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY` is the floor's
-            # whole-draft flag now).
+            # (removed 2026-11-22; `FUNCTION_WORD_HEAVY`, its successor as
+            # the floor's whole-draft flag, was removed 2026-12-07).
             # Measured on `quality/fixtures/song.txt` with a blueprint
             # declaring an absent hook: `inspect()` put 10 findings in
             # `whole` and this report printed 0 of them, while the banner
@@ -16617,7 +16792,12 @@ def main():
                 # because `parse_lyric_sections` is looking for the
                 # `[Section]` markers `is_apparatus_line` would drop.
                 lyric_text = open(args[2], encoding="utf-8").read()
-                marked = parse_lyric_sections(lyric_text) if input_format == "source" else []
+                if input_format == "pasted":
+                    from quality.pasted_reader import pasted_sections
+                    marked = pasted_sections(args[2])
+                else:
+                    marked = (parse_lyric_sections(lyric_text)
+                              if input_format == "source" else [])
                 with open(song_bp_path, encoding="utf-8") as fh:
                     blueprint = json.load(fh)
                 song_obj, _hooks = GR.song_from_blueprint(blueprint)
@@ -17705,8 +17885,8 @@ def main():
         # the one a gate would most easily have lost. `brief()` is built
         # from `inspect()`'s `per_line` half, so a finding that names no
         # line is in no `Brief` — `HOOK_ABSENT` (the song-function layer's
-        # ONLY flag), `FUNCTION_WORD_HEAVY` (and `LEXICAL_MONOTONY` until
-        # its removal, 2026-11-22). `verify()`
+        # ONLY flag) and the floor's `STACKED_DRAFT` (`FUNCTION_WORD_HEAVY`
+        # until 2026-12-07, `LEXICAL_MONOTONY` until 2026-11-22). `verify()`
         # already reads them and a whole-draft flag can REJECT a revision,
         # so a `song` that exited 0 over one would be certifying a draft the
         # very same run refuses to accept a revision of. THE TWO COUNTS ARE

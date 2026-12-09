@@ -24,22 +24,59 @@ stream and stopped would report those as blockers, which is exactly the
 mistake this file exists to stop repeating.
 """
 
+import functools
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from quality import corpus_lines as CL                      # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality import schema_witnesses as SW                  # noqa: E402
 from quality import rhyme_types as RT                       # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
 import lyric_harness as lh                                  # noqa: E402
 
-DRAFT = ["the silver salmon slipped the stream again",
-         "these old hands never asked for much again",
-         "the river runs and will not turn again",
-         "i felt the cold of your last touch again"]
+
+@functools.lru_cache(maxsize=None)
+def _draft():
+    """-> the census stream's four lines, drawn by seed from the collection
+    and built to share one ending (until 2026-12-07 they were four typed
+    lines). Forty lines of five to nine words are drawn under the tag
+    `schema_census/draft`; the first five the English reader reads whole
+    are kept, in the order drawn; the first four each have their last word
+    replaced by the fifth's last word. All four therefore end on one word,
+    the shared ending `_full_stream` marks the refrain tail on.
+
+    THE READER MUST READ EVERY WORD, and that is a premise, not a nicety.
+    The census counts which schemas a stream can SUPPLY, not what its words
+    are, and a word the reader gives no units to is a hole in the stream:
+    a shared ending of that kind is a tail the search cannot see. Measured
+    with lines that were only in the dictionary, the refrain tail was not
+    found at seeds 8 and 23 (the ending drawn was a word whose syllable
+    count is disputed, which the reader refuses by default), and
+    `epistrophe / radif` and `qafiya (before the radif)` read as blocked.
+    With this premise the report is the same at every seed tried (the
+    change that added this lists them).
+
+    Drawn on first use, never at import: nothing that only imports this
+    module reads the collection."""
+    eng = get_phonology("eng")
+    drawn = [line for line in CL.lines(
+        40, "schema_census/draft",
+        where=lambda line: 5 <= len(CL.words_of(line)) <= 9)
+        if all(eng.syllabify(w) for w in CL.words_of(line))][:5]
+    if len(drawn) < 5:
+        raise RuntimeError(
+            f"schema_census: only {len(drawn)} of 40 drawn lines are read "
+            f"whole by the English reader at seed {CL.seed()}; five are "
+            f"needed for the census stream")
+    end = CL.words_of(drawn[4])[-1]
+    return tuple(" ".join(CL.words_of(line)[:-1] + [end]).lower()
+                 for line in drawn[:4])
+
+
 SECTIONS = ["verse", "verse", "chorus", "chorus"]
 
 #: SCHEMAS WHOSE CAPABILITY IS A LANGUAGE'S, NOT A CALLER'S. A census run on
@@ -163,17 +200,18 @@ def _full_stream():
             k += 1
             prev = sec
         stz.append(k)
-    st = R.build_stream(DRAFT, get_phonology("eng"), sections=SECTIONS,
+    draft = list(_draft())
+    st = R.build_stream(draft, get_phonology("eng"), sections=SECTIONS,
                         stanzas=stz, stanza_source="declared_sections",
                         declaration={"language": "eng"})
     R.search_caesura(st)
-    R.mark_refrain_tail(st, lines=list(range(len(DRAFT))))
+    R.mark_refrain_tail(st, lines=list(range(len(draft))))
     R.declare_orthography(st, lh.spelled_rime)
     R.declare_delivery(st, {}, name="delivered")
     R.declare_delivery(st, {}, name="sung")
     # Constructed capability fixture, disclosed in FIXTURE_ONLY. The page
     # stream cannot supply a slang projection merely by carrying a lexicon.
-    st.alt["slang"] = R.build_stream(DRAFT, get_phonology("eng"),
+    st.alt["slang"] = R.build_stream(draft, get_phonology("eng"),
                                     declaration={"language": "eng"})
     R.search_lifts(st)
     R.declare_senses(st, {})

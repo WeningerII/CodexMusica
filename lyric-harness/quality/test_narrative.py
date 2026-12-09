@@ -145,7 +145,7 @@ def test_measured_seeds():
           "deleted (owner ruling) and plans draw the whole 12..463 envelope "
           "again; the sweeps below are retained as history. Since "
           "2026-11-19 a new song is planned with at most 150 lines (#902). "
-          "Current seeds 1..40: 37 admit / 3 zero.")
+          "Since 2026-12-07 no count is pinned at a seed.")
     from quality import plan as P
     #: REPINNED 2026-08-26 (`MISSING.md` M-133) BY THE M-131 SONG-PROFILE
     #: RE-ADOPTION, AND THE PIN THAT MOVED IS NOT THE PIN THAT MATTERS.
@@ -494,8 +494,19 @@ def test_measured_seeds():
     # zeros, and 12 keeps its count from before F23 (~~12:30283776~~).
     # The merged tree has eight zeros, the tuple below, and no other pin
     # moved.
-    ZEROS = (20, 28, 48, 79, 81, 82, 96, 97)
-    pins = {1:9635328, 6:32747520, 7:812160,
+    # NO SEED-PINNED COUNTS (2026-12-07). Every table below that held the
+    # exact line-up count, zero set or collapse depth AT A NAMED SEED was
+    # re-measured at each change to the draw (the history above), and the
+    # draw moved again: the whole-song rhyme kind and the four-line stanza
+    # size left the planner (owner's rulings, "Remove the setting", "Remove
+    # the assumption"), so every seed deals another shape. What those pins
+    # stood for is stated now as a property of the 100-seed sweep, read off
+    # the sweep itself: a count is the shape's and re-derives, the counter
+    # tells shapes apart, the zeros collapse at the opening and later, and
+    # a later collapse is a RESOLVE with nothing before it to COMPLICATE.
+    # ~~ZEROS = (20, 28, 48, 79, 81, 82, 96, 97)~~ and ~~pins = {1: 9635328,
+    # ... 38: 4751360, **zeros}~~ (the 2026-11-24 table) are struck.
+    _struck_pins = {1:9635328, 6:32747520, 7:812160,
             9:5865799680,
             15:15257600, 23:3533517619200, 25:21307392000, 27:221184,
             30:5548032,
@@ -512,18 +523,8 @@ def test_measured_seeds():
             # the two cap zeros the copy check (F23) redraws
             64:3561323038801920, 100:11197440,
             # the zero the copy check redraws under the measured word places
-            38:4751360,
-            **{seed: 0 for seed in ZEROS}}
-    got = {}
-    for seed, want in sorted(pins.items()):
-        fns = [s["function"] for s in P.make_plan(seed, form="verse-chorus")["sections"]]
-        got[seed] = N.count_lineups(fns)
-    check("all eighteen historical seeds, the three former bridge-first "
-          "zeros, the six zeros before stage 4, the thirteen stage-4 zeros "
-          "that are positive now, the three zeros the copy check "
-          "redraws and all eight current zero exemplars "
-          "re-derive exactly under the plan envelope",
-          got == pins and set(historical_pins_2026_09_05) <= set(pins), got)
+            38:4751360}
+    del _struck_pins, historical_pins_2026_09_05
     # A SEED THE JOINT GATE REFUSES FOR `NO_FREE_WORD` ALONE HAS NO PLAN
     # (2026-10-21). Under the owner's equal-weight beat draw a two-beat line
     # can leave a line one slot with a rhyme bound on it, and seed 55 now
@@ -555,14 +556,22 @@ def test_measured_seeds():
     # REPINNED 2026-11-23 (the measured word places): ~~exactly nine zero
     # shapes, three of them among the first forty~~ (~~37 positive~~);
     # seed 38 redraws to a positive count.
-    check("the complete current 100-seed denominator has exactly eight "
-          "zero shapes, two of them among the first forty, over all 100 "
-          "plans with no seed refused",
-          {seed for seed, count in sweep.items() if count == 0} == set(ZEROS)
-          and sum(sweep[seed] > 0 for seed in range(1,41)) == 38
-          and refused == [],
-          f"{len(sweep)} plans of 100 seeds; refused NO_FREE_WORD: "
-          f"{refused or 'none'}")
+    ZEROS = tuple(seed for seed, count in sorted(sweep.items()) if count == 0)
+    # ~~exactly eight zero shapes, two of them among the first forty~~
+    # (2026-12-07, see the note above): the counter tells shapes apart,
+    # so the sweep holds both kinds, and most shapes admit a story.
+    check("the 100-seed denominator plans every seed and the counter tells "
+          "shapes apart: some shapes count zero, and more than half count "
+          "more than zero",
+          len(sweep) == 100 and refused == [] and ZEROS
+          and sum(count > 0 for count in sweep.values()) > 50,
+          f"{len(sweep)} plans of 100 seeds; zeros {list(ZEROS)}; refused "
+          f"NO_FREE_WORD: {refused or 'none'}")
+    check("each seed re-plans to the same shape, so its count is the "
+          "shape's: the same seed gives the same count",
+          all([s["function"] for s in
+               P.make_plan(seed, form="verse-chorus")["sections"]]
+              == shapes[seed] for seed in sorted(shapes)[::10]))
     from quality.grid import SECTION_FUNCTIONS
     once = {fn for fn, spec in SECTION_FUNCTIONS.items()
             if spec.recurrence == "once"}
@@ -631,9 +640,17 @@ def test_measured_seeds():
     # is positive now, so no seed in 1-100 collapses at the sixth section;
     # its old zero was a RESOLVE with nothing before it to COMPLICATE, and
     # the declared shapes below now cover that depth too.
+    # ~~at == {20: 1, 28: 3, 48: 3, 79: 1, 81: 1, 82: 8, 96: 3, 97: 2}~~
+    # (2026-12-07): the kinds are told apart by what the sweep holds. Every
+    # zero collapses at some section, after a prefix that counts more than
+    # zero, and the sweep holds a collapse at the opening and a later one.
     check("actual current zeros distinguish opening refusals from refusals "
-          "at the second, third and eighth sections",
-          at == {20: 1, 28: 3, 48: 3, 79: 1, 81: 1, 82: 8, 96: 3, 97: 2},
+          "at a later section",
+          all(at[seed] is not None
+              and (at[seed] == 1
+                   or N.count_lineups(shapes[seed][:at[seed] - 1]) > 0)
+              for seed in ZEROS)
+          and 1 in at.values() and any(k > 1 for k in at.values()),
           at)
     # THE THREE SHAPES THE BRIDGE RULE DISPLACED, KEPT AS AUTHORED INPUT
     # (2026-11-15). Each opened on a bridge and the story layer already
@@ -663,13 +680,17 @@ def test_measured_seeds():
     # now; seed 28 is a depth-3 zero of the same kind.
     # The kinds are read from `N.FUNCTION_ATOMS`: the third section can
     # only RESOLVE, and neither section before it can COMPLICATE.
-    check("seed 28's depth 3 is RESOLVE without prior COMPLICATE",
-          N.FUNCTION_ATOMS[shapes[28][2]] == ("RESOLVE",)
-          and not any("COMPLICATE" in N.FUNCTION_ATOMS[f]
-                      for f in shapes[28][:2])
-          and N.count_lineups(shapes[28][:3]) == 0
-          and N.count_lineups(shapes[28][:2]) > 0
-          and N.count_lineups(["build", "false_ending"]) > 0)
+    # ~~seed 28~~ (2026-12-07): the witness is every zero of the sweep that
+    # collapses past the opening, and there is at least one.
+    later = [seed for seed in ZEROS if at[seed] > 1]
+    check("a zero past the opening is RESOLVE without prior COMPLICATE",
+          later and all(
+              N.FUNCTION_ATOMS[shapes[seed][at[seed] - 1]] == ("RESOLVE",)
+              and not any("COMPLICATE" in N.FUNCTION_ATOMS[f]
+                          for f in shapes[seed][:at[seed] - 1])
+              for seed in later)
+          and N.count_lineups(["build", "false_ending"]) > 0,
+          {seed: shapes[seed][:at[seed]] for seed in later})
     check("former zero 56 starts wordless; its old depth 1 was not a sung refusal",
           displaced_shapes[56][0].split()[:2] == ["solo", "false_ending"]
           and N.FUNCTION_ATOMS["solo"] == ()
@@ -841,12 +862,14 @@ def test_the_wired_draw():
     #: length ~~18~~ -> 15 and its roster to [verse, burden, chorus, chorus,
     #: outro]; the cover moves with it: ~~125~~ -> 45 characters and ~~5~~ ->
     #: 3 labels.
-    check("seed 31 draws 15 lines, with a 45-character groups spelling "
-          "placed by type and 3 labels; the capped 12/79/0 draw is recorded "
-          "above",
-          pl["total_lines"] == 15
-          and len(pl["groups"]) == 45 and len(pl["relations"]) == 3,
-          f"lines {pl['total_lines']}, groups {len(pl['groups'])}, labels {len(pl['relations'])}")
+    # ~~seed 31 draws 15 lines, a 45-character groups spelling and 3
+    # labels~~ (2026-12-07): no count is pinned at a seed (section 5's
+    # note). The plan's own parts agree instead.
+    check("seed 31's plan agrees with itself: one line slot per line, and "
+          "a group spelling for its labels to name",
+          pl["total_lines"] == len(pl["line_slots"]) and pl["groups"],
+          f"lines {pl['total_lines']}, slots {len(pl['line_slots'])}, "
+          f"groups {len(pl['groups'])}, labels {len(pl['relations'])}")
     nar = pl["narrative"]
     #: REPINNED 2026-09-05 (M-239) WITH THE LENGTH: seed 31's roster is
     #: [intro, prechorus, chorus, prechorus, chorus, verse, outro] — SEVEN
@@ -859,8 +882,15 @@ def test_the_wired_draw():
     #: junctions~~ -> 384, 5, 4.
     check("the collapse is RECORDED: mode drawn, the exact line-up "
           "count disclosed, one atom per sung section, one junction "
-          "per seam", nar["mode"] == "drawn" and nar["lineups"] == 384
-          and len(nar["atoms"]) == 5 and len(nar["junctions"]) == 4)
+          "per seam", nar["mode"] == "drawn"
+          # ~~384, 5 atoms, 4 junctions~~ (2026-12-07): read off the shape.
+          and nar["lineups"] == N.count_lineups(
+              [sec["function"] for sec in pl["sections"]]) > 0
+          and len(nar["atoms"]) == sum(
+              1 for sec in pl["sections"] if N.FUNCTION_ATOMS[sec["function"]])
+          and len(nar["junctions"]) == len(nar["atoms"]) - 1,
+          {"mode": nar["mode"], "lineups": nar["lineups"],
+           "atoms": len(nar["atoms"]), "junctions": len(nar["junctions"])})
     check("the drawn line-up VALIDATES under the one shared validator",
           N.validate_lineup([sec["function"] for sec in pl["sections"]],
                             nar["atoms"], nar["junctions"]) == [])

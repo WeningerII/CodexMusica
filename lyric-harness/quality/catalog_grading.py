@@ -23,7 +23,17 @@ def _reading(lex, text, *, caesura=False, syllable_rimes=False, alliteration=Fal
         proof = _caesural_endpoints(lex, text, words, tokens)
         if proof:
             observed["caesuralRhyme"] = proof
-    if not words or lh.printed_endpoint(cut) or words[-1]["source"] not in ("dictionary", "declared"):
+    # The rhyme word is the END word: a closing sung ad-lib is sung but is
+    # not it (`lyric_harness.end_token_index`, fix-list r16). A line with no
+    # closing ad-lib reads its last piece, as before.
+    end = lh.end_token_index(cut) if cut.tokens else None
+    if words and end is not None and end != len(cut.tokens) - 1:
+        words = [w for w in words if w["token"] <= end + 1]
+        if not words or words[-1]["token"] != end + 1:
+            return observed
+    elif not words or lh.printed_endpoint(cut):
+        return observed
+    if words[-1]["source"] not in ("dictionary", "declared"):
         return observed
     keys = _rhyme_keys(lex.for_line(text), words[-1])
     if keys:

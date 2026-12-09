@@ -249,7 +249,10 @@ def test_the_signal_was_validated_backwards():
     # cases that motivated it is fitted to nothing. All three are CLOSED now,
     # so what is asserted is that a TEST NAMES THEM — the property that would
     # have put them in CONTESTED while they still read OPEN.
-    for key in ("1.5", "2.4", "M-1"):
+    # `M-1` was the third, named by the Middle Chinese test; that test was
+    # deleted on 7 Dec 2026 by the owner's ruling that the non-English tests
+    # go, so nothing names `M-1` now and it is checked below as such.
+    for key in ("1.5", "2.4"):
         e = BY[key]
         check("%s is named by a regression, so it would have been CONTESTED "
               "while it read OPEN" % key, bool(e.tests),
@@ -259,11 +262,11 @@ def test_the_signal_was_validated_backwards():
     # MISSING half, which IS named — so the pair was covered and the BACKLOG
     # heading alone was not. A cross-register entry is caught by whichever
     # half the code happens to cite (doctrine 20: say which).
-    check("`BACKLOG 2.1` itself is named by nothing, and this instrument "
-          "would have reached it only through M-1",
-          not BY["2.1"].tests and bool(BY["M-1"].tests),
+    check("`BACKLOG 2.1` itself is named by nothing, and since the Middle "
+          "Chinese test was deleted neither is M-1, its MISSING half",
+          not BY["2.1"].tests and not BY["M-1"].tests,
           "2.1 tests=%s | M-1 tests=%s"
-          % (BY["2.1"].tests or "none", ", ".join(BY["M-1"].tests)))
+          % (BY["2.1"].tests or "none", ", ".join(BY["M-1"].tests) or "none"))
     # THE SELF-REFERENCE GUARD, and it earned itself the same day. THIS FILE
     # names 2.1 in the check above — to assert nothing names it — and for one
     # commit the scan counted that as a citation, making the check refute

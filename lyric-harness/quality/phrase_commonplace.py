@@ -281,7 +281,7 @@ def blocker():
 
 
 # ---------------------------------------------------------------------------
-# Corpus reading — K-1's own declared counting rule, reused verbatim
+# Corpus reading — the reader's lyric rows (K-1's raw rule withdrawn, r15)
 # ---------------------------------------------------------------------------
 
 def tokens(line):
@@ -290,17 +290,26 @@ def tokens(line):
 
 
 def sung_lines(path):
-    """A SUNG LINE is a non-blank line not beginning '#', '---' or '['.
+    """A SUNG LINE is a row the reader reads as lyric
+    (`quality/lyric_reader.normalized_rows`, kind "lyric"), in the words the
+    reader gives it.
 
-    Not this cell's rule: it is `MISSING.md` K-1's, reused verbatim so the
-    two cannot drift apart (doctrine 58).
+    ~~A non-blank line not beginning '#', '---' or '['. Not this cell's
+    rule: it is `MISSING.md` K-1's, reused verbatim so the two cannot drift
+    apart (doctrine 58).~~ Withdrawn 2026-12-07 (fix-list item r15): that
+    filter was a second reader, and it drifted from the one every other part
+    uses. It counted rows the reader sets aside as apparatus (wrapped
+    editorial notes, bracketed verse marks), left out bracketed rows the
+    reader sings, and kept label prefixes and bracket spans the reader
+    removes. The figures below that cite 152,313 were measured with it on the
+    143-file corpus of 2026-08-14 and are already drifted against the grown
+    corpus (`.github/workflows/ci.yml` does not gate `--check` for that
+    reason); a re-run of the study counts with the reader.
     """
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            s = raw.strip()
-            if not s or s[0] == "#" or s.startswith("---") or s[0] == "[":
-                continue
-            yield s
+    from quality.lyric_reader import normalized_rows
+    for row in normalized_rows(path):
+        if row.kind == "lyric":
+            yield row.text
 
 
 _AUTHOR = re.compile(r"^#\s*author:\s*(.+?)\s*(?:\((.*?)\))?\s*$")

@@ -1265,31 +1265,62 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertEqual([a for n, a in single_attempts if n == 2], [0, 1])
         self.assertEqual(parked.lines, lines)
 
-    def test_audible_plan_disclosure_resolves_the_declared_global_relation(self):
+    def test_audible_plan_disclosure_resolves_each_groups_own_relation(self):
         from quality.plan import make_plan, audible_share
-        # A return is planned only for a returning form (2026-10-27, D7:
-        # the default `open` form asks none), so the request names one.
-        plan = make_plan(20261001, lines=12, relation='class:CONSONANCE',
-                         form='verse-chorus',
-                         functions=['verse', 'chorus', 'outro'],
-                         wants=['uses=verse,chorus', 'sections>=3', 'returns>=1'])
+        from quality import relations as RL
+        from quality.rhyme_types import resolve_relation
+        from quality import schemes as SC
+        # 2026-12-07, the owner: "Remove the setting". ~~make_plan(20261001,
+        # lines=12, relation='class:CONSONANCE', form='verse-chorus', ...),
+        # every group carrying the one declaration for the whole song~~. A
+        # plan takes no one relation for the whole song and names no shape:
+        # it plans the catalog shape its seed draws, and each of its groups
+        # carries its own type. The disclosure reads each group's own type.
+        # A seed whose shape has no rhyme group is no premise: the next one
+        # is taken, at most forty.
+        base = 20261001 + CL.seed()
+        def ends(plan):
+            return any(all('.' not in m.strip()
+                           or m.strip().split('.', 1)[1] in ('end', 'endword')
+                           for m in g.split(','))
+                       for g in (plan.get('groups') or '').split(';') if g.strip())
+        for seed in range(base, base + 40):
+            plan = make_plan(seed, lines=12)
+            if ends(plan):
+                break
+        else:
+            self.fail('PREMISE: no 12-line plan with a line-end rhyme group in 40 seeds')
+        self.assertFalse(plan.get('relation'))
+        groups = [g for g in plan['groups'].split(';') if g.strip()]
         share = audible_share(plan)
-        # ~~2~~ -> 3 end-bound groups since 2026-10-04 (measured): the planner
-        # ties rhymes only at line ends (owner's ruling), so the scheme group
-        # 1,3,4 is end-bound now instead of placed at headrime/T5.
-        # ~~3~~ -> 2 since 2026-11-17 (stage 4, measured): `sections>=3` is
-        # a stated count, built into the draw now, so this seed draws
-        # verse, chorus, chorus with the groups 1,2;3,4,5,7 where it drew
-        # chorus, chorus, verse with 1,3,4;2,5;11,12. Every group is still
-        # end-bound, none bare, and each carries the global declaration.
-        self.assertEqual(share['end_bound'], len(plan['groups'].split(';')))
-        self.assertEqual(share['end_bound'], 2)
+        # A group binds at the line end when every member is a bare line
+        # number or that line's `end`/`endword` slot. ~~Every group is
+        # end-bound (the built-in planner tied rhymes only at line ends)~~:
+        # a catalog shape may place a group inside its lines. Each group has
+        # its own type, so none is bare.
+        at_end = [gi for gi, g in enumerate(groups)
+                  if all('.' not in m.strip()
+                         or m.strip().split('.', 1)[1] in ('end', 'endword')
+                         for m in g.split(','))]
+        self.assertTrue(at_end, 'PREMISE: a group bound at the line end')
+        self.assertEqual(share['end_bound'], len(at_end))
         self.assertEqual(share['bare'], 0)
-        self.assertFalse(share['inaudible'])
-        self.assertEqual(share['unclassified'],
-                         ['class:CONSONANCE'] * share['end_bound'])
-        # Per-group declarations still override the global declaration;
-        # absence of both remains a real bare default.
+        audible, inaudible, unclassified = [], [], []
+        for gi in at_end:
+            name = plan['relations'][SC.label((gi,))]
+            sname, kind = resolve_relation(name)
+            if kind != 'schema':
+                unclassified.append(name)
+            elif RL.audible_as_end_rhyme(RL.REGISTRY[sname]):
+                audible.append(sname)
+            else:
+                inaudible.append(sname)
+        self.assertEqual((share['audible'], share['audible_names'],
+                          share['inaudible'], share['unclassified']),
+                         (len(audible), audible, inaudible, unclassified))
+        # A plan saved before 2026-12-07 may still carry one relation for the
+        # whole song: per-group declarations override it, and absence of
+        # both remains a real bare default.
         plan = {'groups': '1,2;3,4', 'relation': 'schema:consonance',
                 'relations': {'A': 'schema:perfect rhyme'}}
         share = audible_share(plan)
@@ -1719,6 +1750,61 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertFalse(any(f.code in ('BAND_UNJUDGED', 'PROMINENCE_OUT_OF_BAND')
                              for f in stopped.findings))
         self.assertTrue(r.inspect(CLEAN, self.m)['coverage']['certified'])
+
+    def test_a_finding_cleared_by_an_unread_word_is_not_a_repair(self):
+        # Fix pass, 2026-12-07 (Boris's three routes of 5 Dec, R2's r01): a
+        # finding that goes because the new wording holds a word the reader
+        # cannot read (a numeral) was not repaired; the reader stopped
+        # judging the word that carried it.
+        # ~~The draft was FUNCTION_WORD_HEAVY~~ (3PO's review of #1066: #1063
+        # removes that flag): the witness is the sentencehood note
+        # STACKED_LINE. Drawn: a word that, repeated five times and then
+        # comma-spliced to CLEAN[0]'s end word, makes a stacked line (the
+        # first drawn word that does, each one passed over printed). The
+        # sentencehood reader counts letter tokens only, so a numeral is a
+        # hole in the line, never a word. The control repairs the same line
+        # with CLEAN[0] itself, every word of which reads.
+        r = self.reviser
+        end = _end(CLEAN[0])
+
+        def stacked(line):
+            found = r.inspect([line, CLEAN[1]], self.m)
+            return 'STACKED_LINE' in {
+                f.code for f in found['per_line'].get(1, ())}
+        word = None
+        for n, w in enumerate(CL.draw_words(TRIES, 'revision/stack')):
+            if stacked(f"{' '.join([w['word']] * 5)}, {end}"):
+                word = w['word']
+                break
+            print(f'revision/stack: passed over drawn word {n}: its stack is '
+                  f'not a STACKED_LINE ({SAID})', file=sys.stderr)
+        self.assertIsNotNone(word, f'no drawn word makes a stacked line ({SAID})')
+
+        def cleared(before, after):
+            return {code for _, code in r.verify(
+                before, after, self.m, targeted={1}).get('cleared_by_unread', ())}
+
+        # The control: a readable repair counts as fixed.
+        before = [f"{' '.join([word] * 5)}, {end}", CLEAN[1]]
+        repaired = r.verify(before, list(CLEAN), self.m, targeted={1})
+        self.assertTrue(repaired['accepted'], repaired['reasons'])
+        self.assertIn('STACKED_LINE', {code for _, code in repaired['fixed']})
+        self.assertFalse(repaired.get('cleared_by_unread'))
+        # A numeral where the line had none: not a repair.
+        numbered = r.verify(before, [f'{word} 123 {end}', CLEAN[1]], self.m,
+                            targeted={1})
+        self.assertFalse(numbered['accepted'], numbered['reasons'])
+        self.assertIn('STACKED_LINE', {code for _, code in
+                                       numbered.get('cleared_by_unread', ())})
+        self.assertIn('cannot read', ' '.join(numbered['reasons']))
+        # 3PO's paired case: the line ALREADY holds an unread numeral, so its
+        # line number is unread before and after. Replacing that numeral by
+        # another, or adding a second one, is still new wording the reader
+        # cannot read, and the note it clears is not repaired.
+        held = [f"{' '.join([word] * 5)} 456, {end}", CLEAN[1]]
+        self.assertTrue(stacked(held[0]), 'a numeral in the stack keeps it stacked')
+        self.assertIn('STACKED_LINE', cleared(held, [f'{word} 789 {end}', CLEAN[1]]))
+        self.assertIn('STACKED_LINE', cleared(held, [f'{word} 456 789 {end}', CLEAN[1]]))
 
     def test_named_relation_briefs_offer_no_words(self):
         # No system word list under any named relation (2026-10-27, D6 on

@@ -177,7 +177,14 @@ try {
     if (completeLibraryIds) assert.deepEqual(inventory.ids, completeLibraryIds);
     else completeLibraryIds = inventory.ids;
     assert.ok(command.endsWith(`--expect=${inventory.sha256}`));
-    assert.equal(inventory.selected.length, 9);
+    // Dealt evenly: every group holds the floor or the ceiling of the
+    // inventory over the groups, so a new library test does not break a
+    // pinned per-group count (was ~~exactly 9~~, 216 tests over 24 groups).
+    const per = inventory.ids.length / libraryCommands.length;
+    assert.ok(
+      [Math.floor(per), Math.ceil(per)].includes(inventory.selected.length),
+      `${inventory.selected.length} tests in one group of ${libraryCommands.length}`
+    );
     libraryIds.push(...inventory.selected);
   }
   assert.equal(new Set(libraryIds).size, libraryIds.length);

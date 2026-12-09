@@ -29,17 +29,17 @@ The word-variety check (LEXICAL_MONOTONY, its declared-repeat note
 LEXICAL_REPETITION_DECLARED and its window note MATTR_WINDOW_UNCALIBRATED)
 and the same-first-word check (ANAPHORA_OVERLOAD and its declared-repeat note
 ANAPHORA_DECLARED) are gone from the floor and from the planner's stop rules.
-Their only evidence was the one comparison below, of the 152 sonnets with 40
+Their only evidence was the one comparison below, of the 152 poems with 40
 machine-written ones; it was never repeated, never made for songs, and the
 machine-written file it used was deleted on 27 Oct 2026. The history below
 still names them where it records what was measured then.
 
 THE HONEST LIMITS OF THE CALIBRATION
 
-Thresholds are derived from 152 Shakespeare sonnets against 40 sonnets written
+Thresholds are derived from 152 poems by one writer against 40 poems written
 by one model. That is:
 
-  - one form (14-line rhymed sonnet)
+  - one form (14-line rhymed poem)
   - one language (English)
   - one generator
   - a 400-year register gap between the classes
@@ -52,7 +52,7 @@ respecification that removes level effects takes it to 0.891. Both figures are
 Experiment 2 (human vs generated) read cold, so the only coordinate that moves
 between them is the FEATURE SET — ten absolute features against eight
 within-item ones. So this gate is well evidenced as "does this look like the
-model's sonnets rather than Shakespeare's" and is UNVALIDATED as a general slop
+model's poems rather than the one writer's" and is UNVALIDATED as a general slop
 detector.
 
 WHAT THE CALIBRATION RUN CHANGED
@@ -60,14 +60,14 @@ WHAT THE CALIBRATION RUN CHANGED
 Thresholds are now percentiles of the human class rather than estimates, and
 the estimates were not close. `mattr_min` guessed at 0.80 against a measured
 human 5th percentile of 0.7557; the guess would have flagged about half of
-Shakespeare for lexical monotony. `predictable_pair_fraction_max` guessed at
+the one writer for lexical monotony. `predictable_pair_fraction_max` guessed at
 0.40 against a measured 0.8333, which would have flagged roughly 60% of him
 for predictable rhyme. An uncalibrated floor does not fail safe, it fails
 loud, and the direction of the error was toward confirming the gate's own
 premise.
 
 One check came out backwards. UNIFORM_LINE_LENGTH was built on the assumption
-that metronomic line length is a generated-text tell; measured, Shakespeare is
+that metronomic line length is a generated-text tell; measured, the one writer is
 MORE uniform than the model (AUC 0.350). In a fixed form, uniformity is the
 form. It is retained as a calibrated "outside the human range" note and is
 explicitly not slop evidence.
@@ -161,8 +161,8 @@ candidate field" hands a decision back and never carries a rejection.
 THE SONG PROFILE, ADDED 2026-08-11, IS A DIFFERENT KIND OF CALIBRATION
 
 Everything above describes the `section` and `sonnet` profiles, which are
-human-vs-generated separations on 152 Shakespeare sonnets against 40 model
-sonnets. The `song` profile is not that and must not be read as that. There is
+human-vs-generated separations on 152 poems by one writer against 40 model
+poems. The `song` profile is not that and must not be read as that. There is
 no generated song class in this repo, so the song profile has NO AUC and never
 will until one exists. What it has instead is a false-positive rate measured on
 held-out human song text, which is the doctrine-22 statement of a threshold and
@@ -175,7 +175,8 @@ is kept because it is the record of what that row measured (doctrine 17), but
 `song` (200-400 tokens) and `short` (50-150) are SUPERSEDED BAND ROWS: they
 stay in `PROFILES` with `superseded_by="lyric"` for their own `--check` drift
 runs and are NEVER picked by `declaration_for` / `live_profiles()`. The live
-profiles are `section`, `sonnet` and `lyric`. Re-adopted 2026-09-15, `lyric`
+profile is `lyric` (~~`section`, `sonnet` and `lyric`~~: the two stanza profiles,
+measured on one writer's poems, were removed 2026-12-07). Re-adopted 2026-09-15, `lyric`
 covers 10-3,244 tokens. Its five thresholds are curves in ln(N tokens):
 C1 for MATTR and function-word ratio, C2 for anaphora, and 21-knot tables
 for line-length CV and predictability. Predictability retains the documented
@@ -346,9 +347,9 @@ from quality import field_store as _field_store  # noqa: E402
 #: Provenance of every threshold below. Printed by `report()` on purpose.
 CALIBRATION = {
     "calibrated": True,
-    "positive_class": "152 Shakespeare sonnets (PD)",
-    "negative_class": "40 sonnets written by one model, same form and register",
-    "form": "14-line rhymed sonnet",
+    "positive_class": "152 public-domain poems by one writer (removed 2026-12-07)",
+    "negative_class": "40 poems written by one model (removed 2026-12-07)",
+    "form": "14-line rhymed poem",
     "language": "English",
     "rule": "thresholds set at the 5th/95th percentile of the HUMAN class, so a "
             "finding means 'outside the range human verse occupied here', not "
@@ -430,7 +431,7 @@ CALIBRATION = {
     "failed_expectations": (
         "UNIFORM_LINE_LENGTH was built on the assumption that metronomic "
         "lines are a generated-text tell. Measured, it is BACKWARDS: "
-        "Shakespeare's sonnets are MORE uniform than the model's (AUC 0.350). "
+        "the one writer's poems are MORE uniform than the model's (AUC 0.350). "
         "In a fixed form uniformity is the form. The check is retained as a "
         "calibrated 'outside the human range' note and must NOT be cited as "
         "slop evidence. || "
@@ -493,7 +494,7 @@ class Profile:
     #: HOW MANY LINES the calibration population's items carry, or 0 where the
     #: unit does not fix one. DECLARED 2026-08-23, and it is a fact each
     #: profile's `unit` string has always STATED in prose while no code could
-    #: read it: "4-line quatrain", "14-line sonnet". A whole lyric sheet has
+    #: read it: "4-line quatrain", "14-line poem". A whole lyric sheet has
     #: no fixed line count, so `song` declares 0 — which is a refusal to
     #: claim, not a zero to divide by.
     #:
@@ -677,63 +678,14 @@ class Profile:
                 + self.held_out_scope.get(key, ""))
 
 
-#: ~~Both profiles~~ THE TWO STANZA PROFILES come from the SAME two classes --
-#: the 152 sonnets and the 40 generated ones -- measured at two units. The
-#: section profile takes the three quatrains of each sonnet (lines 1-4, 5-8,
-#: 9-12), which is the closest thing to a song section that this corpus
-#: contains. The THIRD profile (`song`, added 2026-08-11) is a different kind
-#: of calibration and says so in its own block below; this comment said
-#: "both" for ten days after the list stopped having two members (L-4,
-#: closed 2026-08-21 on exactly that staleness).
+#: ~~THE TWO STANZA PROFILES~~ (`section`, a 4-line quatrain, and a 14-line
+#: poem) were measured on 152 public-domain poems by one writer against 40
+#: generated ones. REMOVED 2026-12-07 (owner's ruling, "Remove the
+#: assumption"): no grade and no plan rests on one writer's poems. A draft of
+#: 4 or 14 lines is graded on the `lyric` profile below, like every other
+#: length, and the planner no longer reads a words-per-line band or a stanza
+#: size off them.
 PROFILES = [
-    Profile(
-        name="section", unit='4-line quatrain, 28-36 tokens',
-        lo=28, hi=36, n_lines=4, n_human=456, n_generated=120,
-        percentiles={'function_word_ratio_max': 0.5281862745098039,
- 'line_length_cv_min': 0.05248638810814779},
-        measured_auc={'function_word_ratio': 0.234859283625731,
- 'line_length_cv': 0.4244152046783626},
-        note=('Re-adopted 2026-09-14 after Unicode/apostrophe token normalization. Measured on all 152 '
- 'human and 40 generated sonnets; section units are their first three quatrains. Window '
- 'remains 50; thresholds are full-precision human 5th/95th percentiles. AUC is the '
- 'item-level human-over-generated pair probability, with ties at one half; it is not '
- 'held-out validation. See results/computational_audit_2026-09-14/stanza-adoption.json. All '
- 'section units remain shorter than window 50, so this diversity statistic is plain TTR. '
- 'Historical note (previous tokenizer and calibration): THE `mattr` FIGURES IN THIS PROFILE '
- 'ARE PLAIN TTR, NOT MATTR -- corrected 2026-08-14, values unchanged. At the declared window '
- '(FloorDeclaration.mattr_window = 50) every one of the 456 human quatrains and all 120 '
- 'generated ones satisfies `len(words) <= window`, so `_mattr` returns a single type/token '
- 'ratio and NOT ONE moving window is taken. Measured: plain TTR over the same items gives a '
- '5th percentile of 0.7567567568 and an AUC of 0.7755573830 -- the 0.7568 and 0.776 above, '
- 'exactly. Both are FROZEN for every window >= 40, the longest quatrain here being 40 '
- 'tokens, so no window at or above the shipped one can move them and this profile is blind '
- 'to the coordinate by construction. The threshold and the items it judges degenerate the '
- 'SAME way, so the gate compares like with like at this length -- what may not be done is '
- "quoting 0.7568 beside the sonnet or song profiles' MATTR figures, which are genuine moving "
- 'averages. Quatrains from one sonnet are NOT independent, so the n above overstates the '
- 'evidence: the effective sample is 152 vs 40. AUCs here are quatrain-level; averaged to '
- 'poem level they come to 0.872 / 0.119 / 0.091 / 0.358, i.e. the separation is real at poem '
- 'level and weaker at the unit the gate actually judges. PREDICTABLE_RHYME is absent from '
- 'this profile because its threshold was never measured at this length, so it does not run '
- 'here rather than borrowing the sonnet cut.')),
-    Profile(
-        name="sonnet", unit='14-line sonnet, 105-123 tokens',
-        lo=105, hi=123, n_lines=14, n_human=152, n_generated=40,
-        percentiles={'function_word_ratio_max': 0.48983114446529075,
- 'line_length_cv_min': 0.09386625364959131,
- 'predictable_pair_fraction_max': 1.0},
-        measured_auc={'function_word_ratio': 0.17105263157894737,
- 'line_length_cv': 0.3504111842105263,
- 'predictability': 0.38421052631578945},
-        note=('Re-adopted 2026-09-14 after Unicode/apostrophe token normalization. Measured on all 152 '
- 'human and 40 generated sonnets; section units are their first three quatrains. Window '
- 'remains 50; thresholds are full-precision human 5th/95th percentiles. AUC is the '
- 'item-level human-over-generated pair probability, with ties at one half; it is not '
- 'held-out validation. See results/computational_audit_2026-09-14/stanza-adoption.json. '
- 'Predictability uses ABABCDCDEFEFGG and cutoff 0.90. Its current human 95th percentile is '
- '1.0, so this coordinate cannot flag; the previous 0.8333 already failed to rederive before '
- 'this fix. Historical note (previous tokenizer and calibration): The domain the ten '
- 'pre-registered features were run on.')),
     Profile(
         name="song", unit='whole lyric sheet, 150-400 tokens',
         lo=150, hi=350, n_lines=0, n_human=3251, n_generated=0,
@@ -827,7 +779,7 @@ PROFILES = [
         #: was, from 2026-08-26 to 2026-09-04, EXTRAPOLATED and could only
         #: note (since M-239 the `lyric` row covers it exactly). Worse at the
         #: bottom of that span -- 150-163 ~~now selects~~ then selected the
-        #: SONNET profile, because `gap()` minimises
+        #: 14-line profile, because `gap()` minimises
         #: the extrapolation in TOKENS and knows nothing about form. No SILENT
         #: gap opens (`EXTRAPOLATED_LENGTH` still fires, which is what task
         #: #102 required), but the region where a lyric sheet is judged by a
@@ -919,8 +871,8 @@ PROFILES = [
  'another (doctrine 1), which is exactly why the closing sitting was deferred until the '
  'predictability arm was banked rather than skipped.\n'
  'Historical notes: READ THIS BEFORE QUOTING ANY NUMBER FROM IT.\n'
- '  * It is NOT a separation. The other two profiles separate 152 Shakespeare sonnets from 40 '
- 'model sonnets and can quote an AUC. This one has no generated song class, so it has no AUC and '
+ '  * It is NOT a separation. The other two profiles separate 152 poems by one writer from 40 '
+ 'model poems and can quote an AUC. This one has no generated song class, so it has no AUC and '
  'makes no claim to catch generated text. It only says how often it interrupts a human songwriter: '
  'per check 4.85-5.18% median, and 20.22% for the UNION of the five (5th-95th percentile of seeds '
  '15.33-24.55%). One human song in five trips something. THE FOUR-CHECK UNION IS NOT RESTATED FOR '
@@ -1186,7 +1138,6 @@ PROFILES.append(
         tolerance=1.0,
         percentiles={},
         curves={'line_length_cv_min': (-0.09554810132361943, 0.059242040873681165, -0.003946093229030391),
- 'function_word_ratio_max': (0.5645396935593514, -0.01483956064252975),
  'predictable_pair_fraction_max': {'knots': [(3.5553480614894135, 1.0),
                                              (3.970291913552122, 1.0),
                                              (4.23410650459726, 1.0),
@@ -1210,7 +1161,6 @@ PROFILES.append(
                                              (6.48768401848461, 0.8416842105263157)]}},
         measured_auc={},
         held_out_fpr={'line_length_cv': (5.10604146491997, 4.107251938609697, 6.357106489142334),
- 'function_word_ratio': (5.093638271362783, 3.3001132452702655, 7.6197913767614835),
  'predictability': (3.0086361739954173, 1.509628053497828, 4.676858661314768)},
         held_out_scope={'predictability': '. This rate pools all 9-3244-token works, including lengths through 140 where '
                    'the threshold equals 1.0 and cannot fire. It is not conditional on lengths '
@@ -1266,7 +1216,7 @@ CALIBRATION["profiles"] = {p.name: p for p in PROFILES}
 #: sentence from `measured_auc`/`held_out_fpr`. **PREDICTABLE_RHYME did not.**
 #: Its evidence was a hand-typed paragraph quoting "AUC 0.648 on
 #: human-vs-generated ... the 0.960 the ten-feature joint reaches on the same
-#: split" — figures from the SONNET arm, 152 Shakespeare sonnets against 40
+#: split" — figures from the single-writer arm, 152 poems by one writer against 40
 #: model ones — printed verbatim under the `song` profile, which has no
 #: generated class at all. That is exactly the carry `evidence_for`'s own
 #: docstring exists to prevent, and it is doctrine 1: a claim stated in one
@@ -1288,7 +1238,6 @@ CALIBRATION["profiles"] = {p.name: p for p in PROFILES}
 #: for exactly this one check, which is why both are written out rather than
 #: derived from each other.
 LENGTH_SENSITIVE = {
-    "FUNCTION_WORD_HEAVY": ("function_word_ratio_max", "function_word_ratio"),
     "UNIFORM_LINE_LENGTH": ("line_length_cv_min", "line_length_cv"),
     "PREDICTABLE_RHYME": ("predictable_pair_fraction_max", "predictability"),
 }
@@ -1334,7 +1283,7 @@ def declaration_for(n_tokens, n_lines=None):
     `quality/SHORT_SONG_FLOOR_PREREGISTRATION.md` §4). Two profiles can COVER
     one token count — `sonnet` is 108-126 tokens and a lyric-sheet profile
     reaching under 126 covers them too — and the first in `PROFILES` won,
-    which graded a twenty-line song of 115 tokens on fourteen-line sonnets.
+    which graded a twenty-line song of 115 tokens on fourteen-line poems.
     Among the covering profiles the pick prefers (a) a profile whose
     `n_lines` equals the text's line count exactly — the unit the profile
     was calibrated on IS this text's shape — then (b) a profile whose unit
@@ -1445,8 +1394,8 @@ class UncalibratedLength(ValueError):
     every measurement the floor has.
 
     WHY NOT ALSO ~~THE 29.8%~~ A TOLERANCE BAND (no sheet length sits in one
-    now; this paragraph is live for the two STANZA profiles, `section` and
-    `sonnet`, which keep 2.0). The tolerance band is a DECLARED and MEASURED
+    now; ~~this paragraph is live for the two STANZA profiles, `section` and
+    `sonnet`, which keep 2.0~~ — both removed 2026-12-07). The tolerance band is a DECLARED and MEASURED
     allowance, not an accident — `Profile.tolerance` carries its own
     false-positive measurement (the song profile's 1.25 was adopted at 23.12%
     against 20.79% in-band; that row is superseded, and the live `lyric` row
@@ -1478,7 +1427,7 @@ class FloorDeclaration:
         predictable_pair_fraction_max  0.40 guessed -> 0.8333 measured
         line_length_cv_min             0.12 guessed -> 0.0939 measured
 
-    The guessed values would have flagged roughly half of Shakespeare for
+    The guessed values would have flagged roughly half of the one writer for
     lexical monotony and about 60% of him for predictable rhyme. An
     uncalibrated floor does not fail safe; it fails loud, and it fails in the
     direction that confirms whoever guessed.
@@ -1487,7 +1436,6 @@ class FloorDeclaration:
     defines what counts as "obvious" inside a candidate field — an axis, not a
     cut — so it has a real default.
     """
-    function_word_ratio_max: float = None
     line_length_cv_min: float = None
     predictable_pair_fraction_max: float = None
     predictability_max: float = 0.90
@@ -1637,7 +1585,7 @@ class FloorDeclaration:
 
 # These are the only extracted features used by the floor. The remaining
 # checks use their own declared statistics below; none require concreteness.
-FLOOR_FEATURES = ("function_word_ratio",)
+FLOOR_FEATURES = ()
 
 
 #: One default `Lexicon()` per process for the `QualityFeatures` a floor builds
@@ -1871,19 +1819,15 @@ class SlopFloor:
                 f"on length. REPEAT_IN_VERSE is a NOTE at every length: a "
                 f"word may rhyme with itself (owner's ruling, 2026-11-20), so "
                 f"it is recorded as identical rhyme and never charged. "
-                f"CLICHE_PAIR is a NOTE "
-                f"at this length: nothing about the membership test changes, "
-                f"but the only false-positive rates it has were measured in "
-                f"the two SUPERSEDED band rows — "
+                f"~~CLICHE_PAIR is a NOTE at this length~~: since "
+                f"2026-12-07 CLICHE_PAIR is a FLAG at every length, because "
+                f"it only runs on a list the person declared and a pair they "
+                f"chose to ban is their rule, not a measurement (owner's "
+                f"ruling). The only false-positive rates the shipped list "
+                f"has were measured in the two SUPERSEDED band rows — "
                 + _cliche_rates_text()
-                + f" — and neither covers {n_tok} tokens. REPINNED "
-                f"2026-09-05 (M-239): this branch used to add that out here "
-                f"the check runs at 14.74% against 6.35% in band (285 corpus "
-                f"items, 42 firing); that 285-item population was the corpus "
-                f"outside the 2026-08-14 BAND table, and under the live "
-                f"table it is empty — no corpus item sits under 4 or over "
-                f"3,245 tokens, so there is no measured rate out here at all "
-                f"(doctrine 22), which is exactly why this is a note. "
+                + f" — and neither covers {n_tok} tokens, so none is quoted "
+                f"here. "
                 f"RADIF_LICENSED and "
                 f"SHARED_SUFFIX are notes at every length"))
             return out + self._relation_findings(
@@ -1900,15 +1844,16 @@ class SlopFloor:
                 f"and an extrapolation may not reject. WHICH CHECKS THAT "
                 f"COVERS, because 'every finding below' was FALSE here until "
                 f"2026-08-14 and false in the direction that makes a "
-                f"surviving flag look impossible: the three length-sensitive "
-                f"checks (FUNCTION_WORD_HEAVY, UNIFORM_LINE_LENGTH, "
-                f"PREDICTABLE_RHYME) "
-                f"are downgraded, and so is CLICHE_PAIR — not because a "
-                f"percentile was extrapolated for it, it has none, but "
-                f"because its false-positive rate was only ever measured "
-                f"inside the two SUPERSEDED band rows ("
+                f"surviving flag look impossible: the length-sensitive "
+                f"checks (UNIFORM_LINE_LENGTH, PREDICTABLE_RHYME) "
+                f"are downgraded. CLICHE_PAIR is not downgraded (2026-12-07, "
+                f"owner's ruling): it runs only on a list the person "
+                f"declared, rests on no measurement, and a pair they chose "
+                f"to ban blocks at any length. ~~It was downgraded because "
+                f"its false-positive rate was only ever measured inside the "
+                f"two SUPERSEDED band rows ("
                 + _cliche_rates_text()
-                + f"), never here — REPINNED 2026-09-05 (M-239): the "
+                + f"), never here~~ — REPINNED 2026-09-05 (M-239): the "
                 f"3.71-7.20%-against-6.35% reading this clause used to quote "
                 f"was bucketed by the 2026-08-14 selector, and since the "
                 f"length-curve adoption no SHEET length is extrapolated at "
@@ -1930,25 +1875,14 @@ class SlopFloor:
         # The word-variety and same-first-word checks (LEXICAL_MONOTONY,
         # ANAPHORA_OVERLOAD and their declared-repeat notes) were removed by
         # the owner's ruling, 22 Nov 2026: their only evidence was one
-        # comparison of the 152 sonnets with 40 machine-written sonnets,
+        # comparison of the 152 poems with 40 machine-written poems,
         # never repeated and never made for songs.
-        v = self.qf.extract(lines, scheme, features=FLOOR_FEATURES)
-
-        # 2. function-word load
-        thr = d.resolve("function_word_ratio_max", prof, n_tok)
-        f = v.get("function_word_ratio")
-        if thr is not None and f == f and f is not None and f > thr:
-            out.append(Finding(
-                "FUNCTION_WORD_HEAVY", sev("flag"),
-                "a high share of the text is closed-class filler",
-                f"function-word ratio {f:.3f} > {thr:.4f} "
-                f"({source('function_word_ratio_max', '95th percentile')}); "
-                f"{rests_on('function_word_ratio_max', 'function_word_ratio')}. "
-                f"Null within "
-                f"Shakespeare (0.536), so this "
-                f"is a register signal with no within-tradition support. "
-                f"Presumes a clean function/content split and does not "
-                f"transfer to agglutinative or polysynthetic languages"))
+        # The function-word check (FUNCTION_WORD_HEAVY) was removed by the
+        # owner's ruling, 7 Dec 2026, on the same ground: its only evidence
+        # that it separates machine writing from human writing was that
+        # one comparison, and the whole-collection setting was never
+        # compared with machine writing at all. It named no line, so the
+        # revise loop could not act on it; it could only reject a revision.
 
         # 4. metronomic line length
         thr = d.resolve("line_length_cv_min", prof, n_tok)
@@ -1959,10 +1893,8 @@ class SlopFloor:
                 "every line is close to the same length",
                 f"line-length CV {cv:.3f} < {thr:.4f} "
                 f"({source('line_length_cv_min', '5th percentile')}). "
-                f"NOT slop evidence: this check was "
-                f"built expecting metronomic lines to be a generated-text tell "
-                f"and the measurement came out BACKWARDS — Shakespeare is more "
-                f"uniform than the model. "
+                f"NOT slop evidence: it says only that the draft sits outside "
+                f"the range human verse in the collection occupies. "
                 f"{rests_on('line_length_cv_min', 'line_length_cv')}. "
                 f"In a fixed form "
                 f"uniformity is the form. Retained only as 'outside the human "
@@ -1975,9 +1907,7 @@ class SlopFloor:
         #    reproduce (see the cold-repin section of the module docstring).
         #    The severity did not move with the number: a floor may not order
         #    the region it already passed, whatever the separation turns out
-        #    to be. It runs only under a profile that measured it; the section
-        #    profile did not, so it stays silent there rather than borrowing
-        #    the sonnet cut.
+        #    to be. It runs only under a profile that measured it.
         thr = d.resolve("predictable_pair_fraction_max", prof, n_tok)
         pairs = self._pairs(lines, scheme)
         # `_predictability` returns (i, j, value) aligned to its pairs since
@@ -2015,29 +1945,7 @@ class SlopFloor:
                     f"handed back, not a verdict, because a floor may not "
                     f"order the region it already passed (doctrine 7). Nor is "
                     f"it on its own a generated-text detector. "
-                    # THE THREE FIGURES BELOW ARE THE SONNET ARM'S AND ARE
-                    # NAMED AS SUCH SINCE 2026-09-02 (L-4a). They used to be
-                    # printed bare, on every profile, so a `song`-profile
-                    # reader was handed "AUC 0.648 on human-vs-generated" for
-                    # a length at which no generated class exists — the exact
-                    # carry `Profile.evidence_for` was written to stop, in the
-                    # one length-sensitive finding that did not call it. The
-                    # numbers are unchanged and nothing is withdrawn; what
-                    # moved is that they now say which experiment produced
-                    # them, and the profile's own evidence stands in front of
-                    # them (doctrine 58 — a figure is a coordinate of the run
-                    # that produced it).
-                    f"ON THE SONNET ARM — 152 Shakespeare sonnets against 40 "
-                    f"model ones, a different length and a different "
-                    f"population from this one — held out and cold, "
-                    f"predictability alone reaches AUC 0.645 on "
-                    f"human-vs-generated and 0.732 on anthologized-vs-not "
-                    f"(n=15): above chance in both, and well under the 0.967 "
-                    f"the ten-feature joint reaches on the same "
-                    f"human-vs-generated split, so it is a weak separator "
-                    f"carried by stronger features. Those figures are "
-                    f"EVIDENCE ABOUT THAT ARM and may not be read as this "
-                    f"profile's separation. Computed against an "
+                    f"Computed against an "
                     f"English frequency list; unvalidated outside English. "
                     f"PURSUED since 2026-08-23 (owner ruling): the lines "
                     f"named are the members of the obvious pairs, and the "
@@ -2055,8 +1963,9 @@ class SlopFloor:
         # STRUCK 2026-09-05 (`MISSING.md` M-239). TWO band rows carry a rate
         # (`short` 50-150 at 4.02%, `song` ~~200-400 at 7.64%~~ 150-400 at
         # 6.78% since the 2026-09-24 re-adoption), both of them
-        # SUPERSEDED for their percentiles and kept for their drift checks,
-        # and an EXACT STANZA profile licenses a rejection too. Read the
+        # SUPERSEDED for their percentiles and kept for their drift checks.
+        # ~~An EXACT STANZA profile licenses a rejection too~~ (removed
+        # 2026-12-07 with both stanza profiles). Read the
         # rates from `cliche_rate_rows()`, never from a number typed in a
         # comment -- which is exactly how this sentence went stale.
         out.extend(self._relation_findings(lines, pairs, sev))
@@ -2094,8 +2003,8 @@ class SlopFloor:
         (`MISSING.md` M-239), and both halves were wrong by then. There are
         TWO rated bands, not one (`short` 50-150 at 4.02%, `song` ~~200-400 at
         7.64%~~ 150-400 at 6.78% since 2026-09-24 -- read them with
-        `cliche_rate_rows()`), and an EXACT STANZA
-        profile licenses a rejection as well. The 14.74% belonged to the
+        `cliche_rate_rows()`). ~~An EXACT STANZA profile licenses a
+        rejection as well~~ (removed 2026-12-07). The 14.74% belonged to the
         corpus OUTSIDE the 2026-08-14 band table, a population the live
         table makes EMPTY: no corpus item sits under 4 or over 3,245 tokens,
         so out here there is no measured rate at all, which is a stronger
@@ -2324,93 +2233,52 @@ class SlopFloor:
             # carry a `cliche` rate that COVERS this length, superseded or
             # not: inside one, a flag; outside all, a note that says so.
             # Measuring the rate per length bin over 4-3,245 is owed (M-239).
+            # ~~Inside one, a flag; outside all, a note~~: since 2026-12-07
+            # the rows say only which rate the reason may quote (below).
             n_tok = sum(len(self.qf._tokens(l)) for l in lines)
-            prof, exact = declaration_for(n_tok, len(lines))
             cliche_rows = [p for p in cliche_rate_rows() if p.covers(n_tok)]
-            # A STANZA profile (a fixed unit — `section`, `sonnet`) keeps
-            # the flag it always carried: the carry-over to those two
-            # lengths was argued and measured in the branch below (0.00%
-            # of the 86 section items, 5.49% of the 437 sonnet items), and
-            # nothing about M-239 touched it. The new rule is for the SHEET
-            # profile, whose range is the whole corpus.
-            stanza_exact = prof is not None and exact and bool(prof.n_lines)
-            csev = sev("flag") if (cliche_rows or stanza_exact) else "note"
-            cliche_unmeasured = (prof is not None and exact
-                                 and not cliche_rows and not stanza_exact)
+            # ~~A STANZA profile (a fixed unit) keeps the flag it always
+            # carried~~ — REMOVED 2026-12-07 with the two stanza profiles,
+            # which were measured on one writer's poems (owner's ruling,
+            # "Remove the assumption").
+            # ~~`csev = sev("flag") if cliche_rows else "note"`: a flag only
+            # where a rate was measured at this length~~. A PERSON'S OWN LIST
+            # BLOCKS AT ANY LENGTH (owner's ruling, 2026-12-07: "Always
+            # block"). The list is non-empty only when the person declared
+            # it, and a pair they chose to ban is their rule, not a
+            # measurement, so the song's length does not decide it.
+            csev = "flag"
+            # ~~`cliche_unmeasured` and the two NOTE reasons~~ (removed with
+            # the length rule above, 2026-12-07): a declared list is a FLAG
+            # at every length, so no NOTE is said for it.
+            own = ("It is a FLAG because the person declared this list: a "
+                   "pair they chose to ban blocks at any length (owner's "
+                   "ruling, 2026-12-07). ")
             if not shipped:
-                why_sev = ("The list has been REPLACED through the "
-                           "declaration, so the shipped list's measured "
-                           "in-band false-positive rate ("
-                           + _cliche_rates_text()
-                           + " — the only rates ever taken for this check) "
-                           "does not describe it and this "
-                           "finding has no measured rate behind it at all "
-                           "(doctrine 22). Repinned 2026-09-05, M-239: this "
-                           "sentence quoted ~~6.35%~~, the 2026-08-14 "
-                           "150-400 reading, after the band moved to 200-400 "
-                           "and both band rows were superseded. ")
-            elif cliche_unmeasured:
-                why_sev = ("It is a NOTE here and may not reject. The five "
-                           "percentile checks are calibrated at this length "
-                           f"({prof.name} profile), but CLICHE_PAIR reads no "
-                           "percentile: its only measured false-positive rates "
-                           "are the two SUPERSEDED band rows' — "
-                           + _cliche_rates_text()
-                           + f" — and this text sits at "
-                           f"{n_tok} tokens, where no rate was taken. An "
-                           "unmeasured rate may not carry a rejection "
-                           "(doctrine 22); measuring it per length bin over "
-                           "the current lyric range is owed (M-239). ")
-            elif csev == "flag":
-                why_sev = ("It fires as a FLAG because the shipped list has a "
-                           "measured interruption rate on held-out human "
-                           "song: author-held out, 200 "
-                           "seeds, 50/50 — the same protocol that gives "
-                           "LEXICAL_MONOTONY 5.43% and FUNCTION_WORD_HEAVY "
-                           "5.23%. WHERE THAT RATE WAS TAKEN, REPINNED "
-                           "2026-09-05 (M-239): only in the two band rows, "
-                           + _cliche_rates_text()
-                           + " — rows SUPERSEDED on 2026-09-04 for their "
-                           "percentiles, kept for their own drift checks, "
-                           "and still the only measured cliche rates the "
-                           "floor has. "
-                           + ("This text sits inside "
-                              + ", ".join(f"`{r.name}`" for r in cliche_rows)
-                              + ", so the rate is quoted from a reading taken "
-                                "at this length. "
-                              if cliche_rows else
-                              "This text is at an EXACT STANZA profile "
-                              f"(`{prof.name}`), where the rate is being "
-                              "carried across rather than quoted from a "
-                              "reading taken there. ")
-                           + "What is known about the two stanza lengths: "
-                           "over the 4,930 corpus items bucketed on "
-                           "2026-08-14 the check fired on 0.00% of the 86 "
-                           "that landed in `section` exactly and 5.49% of "
-                           "the 437 that landed in `sonnet` exactly — at or "
-                           "under the band rate, "
-                           "which is why the carry-over is not what `sev()` "
-                           "is guarding against. Measuring the rate per "
-                           "length bin over the current lyric range is owed (M-239). ")
+                why_sev = own + (
+                    "The shipped list's measured in-band false-positive "
+                    "rate (" + _cliche_rates_text() + " — the only rates "
+                    "ever taken for this check) does not describe it, and "
+                    "this finding has no measured rate behind it at all "
+                    "(doctrine 22). ")
+            elif cliche_rows:
+                why_sev = own + (
+                    "The declared list is the shipped one, which has a "
+                    "measured interruption rate on held-out human song: "
+                    "author-held out, 200 seeds, 50/50, taken only in the "
+                    "two band rows, " + _cliche_rates_text() + " — rows "
+                    "SUPERSEDED on 2026-09-04 for their percentiles and "
+                    "kept for their own drift checks. This text sits inside "
+                    + ", ".join(f"`{r.name}`" for r in cliche_rows)
+                    + ", so the rate is quoted from a reading taken at "
+                      "this length. ")
             else:
-                why_sev = ("It is a NOTE here and may not reject. The "
-                           "membership test is unchanged — it reads no "
-                           "percentile and no length — but the only "
-                           "false-positive rates licensing it were measured "
-                           "in the two SUPERSEDED band rows, "
-                           + _cliche_rates_text()
-                           + ", and this text is outside both. REPINNED "
-                           "2026-09-05 (M-239): this sentence used to name "
-                           "~~the song profile's 150-400 band (6.36% median, "
-                           "118/1859 = 6.35%)~~, which was the 2026-08-14 "
-                           "reading — the band moved to 200-400 "
-                           "on 2026-08-26 "
-                           "and both rows were superseded by `lyric` on "
-                           "2026-09-04. The 2.22-7.20%-under-extrapolation "
-                           "and 14.74%-where-no-profile-reaches buckets came "
-                           "off that same retired selector and are not a "
-                           "reading of this length. An unmeasured rate "
-                           "may not carry a rejection (doctrine 22). ")
+                why_sev = own + (
+                    "The declared list is the shipped one, whose only "
+                    "measured false-positive rates are the two SUPERSEDED "
+                    "band rows' — " + _cliche_rates_text() + f" — and this "
+                    f"text sits at {n_tok} tokens, outside both, so no rate "
+                    "is quoted for it. ")
             out.append(Finding(
                 "CLICHE_PAIR", csev,
                 f"{len(cliche)} rhyme pair(s) on the stock list",
@@ -2600,7 +2468,7 @@ if __name__ == "__main__":
         # false accusation by construction. The per-section pass above owns
         # that half.
         if len(secs) > 1:
-            SIZED = {"FUNCTION_WORD_HEAVY", "UNIFORM_LINE_LENGTH",
+            SIZED = {"UNIFORM_LINE_LENGTH",
                      "PREDICTABLE_RHYME", "OUT_OF_CALIBRATED_LENGTH",
                      "EXTRAPOLATED_LENGTH"}
             allls = [l for _, ls in secs for l in ls]

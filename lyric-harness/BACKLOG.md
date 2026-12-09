@@ -167,7 +167,7 @@ structures the doctrine calls lossy.
 only a letter string, and refuses loudly when given neither.
 
 **MET.** `python3 lyric_harness.py brief quality/fixtures/mandate_song.txt`
-with no mandate prints a REFUSAL and **exits 2**; `--cliques` and
+(that fixture was deleted 2026-12-08) with no mandate prints a REFUSAL and **exits 2**; `--cliques` and
 `--groups=1,3;2,4` both take. `Reviser.mandate_from_graph` returns a `Cover`
 marked `source=derived` and NOT INDEPENDENT of the grader (doctrine 14).
 
@@ -1157,7 +1157,7 @@ IT.** While repinning the report header I re-ran `RESULTS_REVISION_LOOP.md`
 collisions 26`, marked **REPRODUCES EXACTLY** — measured **69**, and recorded
 that the total had gone stale and the cause was unknown. **That was wrong. The
 row was right the whole time.** The 69 came from running
-`quality/fixtures/mandate_song.txt` when §6's input is
+`quality/fixtures/mandate_song.txt` (was deleted 2026-12-08) when §6's input is
 `examples/never_been_to_a_scene.txt`, which was deleted at 11aa19b and no
 longer exists in the tree — recoverable only through the
 `git show 11aa19b^:...` line that document prints eight lines above the table
@@ -2205,7 +2205,7 @@ never one (doctrine 79).
 | MISSING entries by status | 43 OPEN / 35 PARTIAL / 1 BLOCKED / 287 CLOSED / 15 RESOLVED = 381 entries | `python3 quality/counters.py` |
 | doctrines | **96**, a contiguous run 1–96 with no number in both files (21 in `HANDBOOK.md`, 75 in `quality/METHOD.md`) | `python3 quality/verify_doctrines.py` |
 | stranded modules | **0** — every production module is imported or has a `__main__`; `rhyme_constraints.py` is 1,741 lines with a `__main__` and 4 non-test callers (`gate_census.py`, `relation_shapes.py`, `relations.py`, `span_rules.py`), so it is KEPT on the argument M-16 records, and that decision is TAKEN rather than owed | `python3 lyric_harness.py wiring` |
-| public symbols by where they are referenced | **1714** DECLARED-public top-level functions/classes under `quality/` and the root — **465** named by another production module, **498** by tests only, **606** only inside their own module, **5** by nothing anywhere, **140** REFUSED (84 ambiguous, 44 dynamic, 12 shadowed). Reference, NOT execution: a symbol whose only caller is itself dead still counts named. DECLARED: the population is `__all__` where the module declares one, so a lot adding a public `def` moves the total only where there is no `__all__` to omit it — **157** public top-level defs are outside this count for that reason and are listed in the evidence. This row is a READING OF THE TREE AT RUN TIME and it moves: the NOWHERE bucket is a queue under active repair, not a settled property — so a FAIL here is that movement, cleared by `--write`, and the figures are quotable only with the run that produced them | `python3 quality/counters.py` |
+| public symbols by where they are referenced | **1747** DECLARED-public top-level functions/classes under `quality/` and the root — **476** named by another production module, **481** by tests only, **638** only inside their own module, **12** by nothing anywhere, **140** REFUSED (84 ambiguous, 44 dynamic, 12 shadowed). Reference, NOT execution: a symbol whose only caller is itself dead still counts named. DECLARED: the population is `__all__` where the module declares one, so a lot adding a public `def` moves the total only where there is no `__all__` to omit it — **160** public top-level defs are outside this count for that reason and are listed in the evidence. This row is a READING OF THE TREE AT RUN TIME and it moves: the NOWHERE bucket is a queue under active repair, not a settled property — so a FAIL here is that movement, cleared by `--write`, and the figures are quotable only with the run that produced them | `python3 quality/counters.py` |
 | mutations declared | **59 declared, 1 allowlisted equivalent** (M4 — and the allowlist entry's PREMISE is itself under test) | `python3 quality/counters.py` |
 | mutations caught | REFUSED (cost) — not measured on the cheap path | `python3 quality/test_mutation.py` |
 | `corpus/song/` files | MEASURED AT RUNTIME — `python3 quality/counters.py` | `python3 quality/counters.py` |

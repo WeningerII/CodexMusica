@@ -4579,6 +4579,104 @@ def test_a_refused_pair_names_its_word_and_its_clause():
           ok, said and (said[0], said[1][:260]))
 
 
+def test_a_word_said_once_is_not_said_twice():
+    """EPANALEPSIS NEEDS THE WORD TWICE (2026-12-07). The figure is a line
+    that opens and closes on one word. Its head span (the line's first
+    syllable) and its end span (the line's last word) were free to overlap,
+    so a line of ONE word of two or more syllables held it: both spans sat
+    on that word, and a word agrees with itself. MEASURED before the fix:
+    11 of 40 drawn one-word lines were reported true, and every one of the
+    11 was a word of two or more syllables. The row now requires its two
+    spans to share no syllable (`Placement("spans_disjoint")`).
+
+    NO LINE HERE IS CHOSEN. Words and lines are drawn by seed from the staged
+    English collection. The pools keep a word only when every reading the
+    dictionary gives it has the same number of syllables, so the merged
+    stream reads it (a word whose readings differ in length is left out of
+    that stream by design, M-324). The one-word lines are drawn words of
+    two or more syllables; the repeated lines are drawn lines with their
+    first word said again at their end. What the figure must answer follows
+    from those two edits, never from the words.
+    """
+    print("\nepanalepsis needs the word twice")
+    import collections
+    from quality import corpus_lines as CL
+    from quality import phonology as PH
+    phon = PH.get("eng")
+    shipped = R.REGISTRY["epanalepsis"]
+    # The row as it stood before the fix: the same row with the new
+    # placement taken off, so the premise below is asked of the defect.
+    before = dataclasses.replace(shipped, placement=tuple(
+        p for p in shipped.placement if p.kind != "spans_disjoint"))
+
+    counts = collections.defaultdict(set)
+    with open(os.path.join(HERE, "..", "cmudict.dict"),
+              encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            counts[re.sub(r"\(\d+\)$", "", parts[0]).lower()].add(
+                sum(1 for p in parts[1:] if p[-1].isdigit()))
+
+    def one_length(word, at_least=1):
+        n = counts.get(word.lower())
+        return bool(n) and len(n) == 1 and min(n) >= at_least
+
+    def instances(schema, texts):
+        st = R.build_stream(list(texts), phon,
+                            declaration={"language": "eng"})
+        got = R.realise(schema, st, keep="all")
+        got = [] if isinstance(got, R.Refusal) else list(got)
+        return st, got
+
+    words = [w["word"] for w in CL.draw_words(
+        12, "test_relations/epanalepsis-one-word",
+        where=lambda w: one_length(w, at_least=2))]
+    st, old = instances(before, words)
+    unread = {li for li, _, _ in st.unreadable}
+    kept = [li for li in range(len(words)) if li not in unread]
+    for li in sorted(unread):
+        print(f"          passed over (draw seed {CL.seed()}): {words[li]!r}: "
+              f"the stream does not read the word")
+    held = {st.units[i.a.idx[0]].line for i in old
+            if i.verdict is True and set(i.a.idx) & set(i.b.idx)}
+    check(f"CONTROL: under the row as it stood, every drawn one-word line of "
+          f"two or more syllables held the figure on one word "
+          f"({len(held)} of {len(kept)})",
+          len(kept) >= 8 and held == set(kept),
+          [words[li] for li in kept if li not in held][:4])
+    _, new = instances(shipped, words)
+    check("no drawn one-word line holds epanalepsis now, true or undecided",
+          not [i for i in new if i.verdict is not False],
+          [(words[st.units[i.a.idx[0]].line], i.verdict)
+           for i in new if i.verdict is not False][:4])
+
+    drawn = CL.lines(12, "test_relations/epanalepsis-repeated",
+                     lambda line: (CL.filter_from(plain=True,
+                                                  is_readable=True)(line)
+                                   and len(CL.words_of(line)) >= 3
+                                   and one_length(CL.words_of(line)[0])))
+    repeated = [line.rstrip(" ,.;:!?") + " " + line.split()[0]
+                for line in drawn]
+    st, got = instances(shipped, repeated)
+    # The figure reads the line's first and last word only, so a line is
+    # passed over when the stream leaves either of THOSE out.
+    unread = {li for li, ti, _ in st.unreadable
+              if ti in (0, len(st.lexical_tokens[li]) - 1)}
+    kept = [li for li in range(len(repeated)) if li not in unread]
+    for li in sorted(unread):
+        print(f"          passed over (draw seed {CL.seed()}): "
+              f"{repeated[li]!r}: the stream does not read its repeated "
+              f"word")
+    held = {st.units[i.a.idx[0]].line for i in got
+            if i.verdict is True and not set(i.a.idx) & set(i.b.idx)}
+    check(f"a drawn line with its first word said again at its end still "
+          f"holds the figure, on two words ({len(held)} of {len(kept)})",
+          len(kept) >= 8 and held == set(kept),
+          [repeated[li] for li in kept if li not in held][:4])
+
+
 if __name__ == "__main__":
     test_inventory()
     test_p0_unreadable_final_token()
@@ -4622,6 +4720,7 @@ if __name__ == "__main__":
     test_every_schema_judges_and_no_differ_only_excludes()
     test_a_token_figure_search_is_the_exhaustive_answer()
     test_a_refused_pair_names_its_word_and_its_clause()
+    test_a_word_said_once_is_not_said_twice()
     print("=" * 66)
     if FAILURES:
         print(f"{len(FAILURES)} FAILING:")

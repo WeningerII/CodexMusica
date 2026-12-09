@@ -30,7 +30,10 @@ export const STATEABLE = Object.freeze([
     draw: true,
     wants: ['sections', 'sections.*', 'uses', 'before'],
   },
-  { thing: 'rhyme', field: 'relation', draw: true, wants: [] },
+  // ~~{ thing: 'rhyme', field: 'relation' }~~ REMOVED 2026-12-07 (owner's
+  // ruling, "Remove the setting"): a new song states no one rhyme kind; the
+  // seed draws each rhyme's kind (a line-end kind for a rhyme the shape sets
+  // at line ends, any eligible kind for every other rhyme).
   {
     thing: 'time',
     field: 'melody',
@@ -50,7 +53,7 @@ export const NOT_STATEABLE_YET = Object.freeze([
 // test_high_report; PLAN_FORMS (lyric_tools.js) is read from it.
 export const FORM_ROWS = Object.freeze([
   { form: 'open', requires: [], recurs: [], min_lines: 2 },
-  { form: 'verse-chorus', requires: ['chorus', 'verse'], recurs: ['chorus'], min_lines: 12 },
+  { form: 'verse-chorus', requires: ['chorus', 'verse'], recurs: ['chorus'], min_lines: 4 },
 ]);
 // The planner's length floor is the smallest form's fewest lines.
 export const LINES_FLOOR = Math.min(...FORM_ROWS.map((r) => r.min_lines));
@@ -66,6 +69,19 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // grade is taken under. Exported so the published tool text names exactly
 // the fields these receipts compare.
 export const CATALOG_FIELDS = ['catalog_form', 'catalog_variant', 'catalog_counts'];
+
+// A PLAN THAT NAMED NO SHAPE (2026-12-08). Its request records what was sent,
+// no shape, and the catalog contract its seed drew sits beside the draw
+// (`choices.drawn_shape.contract`). The connector carries that contract
+// forward as the plan's catalog selection, as it did while the request held
+// it, so the next call names the shape the plan was laid out from rather than
+// drawing again.
+export function planRequest(plan) {
+  const request = plan?.request;
+  const drawn = plan?.choices?.drawn_shape?.contract;
+  if (!request || request.song_form || !drawn) return request;
+  return { ...request, song_form: drawn };
+}
 
 // The native plan stores its complete verified contract. Tool calls take just
 // its public selector, so the same catalog can resolve and verify it again.
@@ -359,9 +375,12 @@ export function workflowFor(task) {
 }
 
 // The coordinates a plan must repeat from the sweep that accepted its seed.
-// `relation` joined them with the sweep's own `relation` (stage 3); a sweep
-// saved before that, which states no relation, does not bind the plan's.
-export const SWEEP_COORDINATES = ['form', 'lines', 'functions', 'relation', 'melody'];
+// ~~`relation` joined them with the sweep's own `relation` (stage 3)~~,
+// REMOVED 2026-12-07 (owner's ruling, "Remove the setting"): a new song
+// takes no one rhyme kind for the whole song, so no sweep or plan states
+// one. A session saved before the ruling, whose sweep recorded a relation,
+// still plans: that relation neither binds the plan nor is sent with it.
+export const SWEEP_COORDINATES = ['form', 'lines', 'functions', 'melody'];
 // The `wants` a creation session requires a plan to carry for a sweep: today,
 // that sweep's `want` list. The one place the rule is read, by the gate and
 // by the call it names (nextCreationCall).
@@ -380,10 +399,9 @@ function leftSong(w) {
     return null;
   return Array.isArray(left.draft) ? left : null;
 }
-const coordinatesOf = (s) =>
-  [...SWEEP_COORDINATES, ...CATALOG_FIELDS].filter(
-    (k) => k !== 'relation' || s.args.relation !== undefined || list(s.args.draw).includes(k)
-  );
+// ~~A relation counted only when the sweep stated or drew one~~: relation is
+// no longer a coordinate (above).
+const coordinatesOf = () => [...SWEEP_COORDINATES, ...CATALOG_FIELDS];
 // A relation as the planner reads it: the namespace and the name each
 // matched without case or outer spaces (`rhyme_types.resolve_relation`; no
 // namespace holds two names that differ only in case, checked by
@@ -617,16 +635,13 @@ export function statementRefusal(args) {
 // holds it, with its count: the short view does not grow with the song.
 const onceEach = (names) => [...new Set(names)];
 const PLAN_VALUE = {
-  form: (p) => p?.request?.song_form?.id ?? p?.request?.form ?? null,
+  form: (p) => p?.request?.song_form?.id ?? p?.choices?.drawn_shape?.id ?? p?.request?.form ?? null,
   lines: (p) => p?.total_lines ?? null,
   functions: (p) => {
     const drawn = p?.choices?.pattern?.functions || [];
     return { functions: onceEach(drawn), sections: drawn.length };
   },
-  relation: (p) => {
-    const groups = p?.choices?.relations?.groups || [];
-    return { types: onceEach(groups.map((g) => g.type)), groups: groups.length };
-  },
+  // ~~relation~~: no row since 2026-12-07 (the rhyme row left STATEABLE).
   melody: (p) => ({
     meter: p?.choices?.meter?.value ?? null,
     beats_per_line: p?.choices?.meter?.beats_per_line ?? null,
@@ -639,36 +654,26 @@ export const STATEMENT_FIELDS = Object.freeze(Object.keys(PLAN_VALUE));
 // carried from its sweep) said each thing, and what the plan holds for it.
 // 'unsaid' is a call that said nothing of it (the raw engine, or a session
 // whose sweep was recorded before this rule); form says 'default' instead.
-// RHYME IS SAID PER GROUP. `group_types` declares some groups' types; the
-// plan records, per group, whether its type was declared (`chosen_from`
-// "declared") or drawn. When the groups do not all agree with what the call
-// said, the row says 'value' (every group declared) or 'mixed', and lists
-// the groups whose type was declared.
-const DECLARED = 'declared';
-function rhymeSaid(said, plan) {
-  const groups = plan?.choices?.relations?.groups || [];
-  const declared = groups.filter((g) => g.chosen_from === DECLARED).map((g) => g.group);
-  if (!groups.length || !declared.length || said === 'value') return { said };
-  if (declared.length === groups.length) return { said: 'value', declared };
-  return { said: 'mixed', declared };
-}
+// ~~RHYME IS SAID PER GROUP (`rhymeSaid`, the rhyme row's `declared_groups`)~~:
+// REMOVED 2026-12-07 with the rhyme row (owner's ruling, "Remove the
+// setting"). A plan still records, per group, whether `group_types` declared
+// its type or the seed drew it (`choices.relations.groups[].chosen_from`).
 export function planStatements(args, plan) {
   return {
     version: 1,
     rows: statementsOf(args, 'wants').rows.map(({ row, said, wants }) => {
-      const sections = plan?.request?.song_form?.sections;
+      // A drawn shape's contract sits beside the draw, not in the request.
+      const sections = (plan?.request?.song_form ?? plan?.choices?.drawn_shape?.contract)?.sections;
       const fixedLength =
         row.field === 'lines' &&
         sections?.length &&
         sections.every((s) => Number.isInteger(s.lines));
       const base = fixedLength ? 'value' : said || (row.draw ? 'unsaid' : 'default');
-      const rhyme = row.field === 'relation' ? rhymeSaid(base, plan) : { said: base };
       return {
         thing: row.thing,
         field: row.field,
-        said: rhyme.said,
+        said: base,
         ...(said === 'want' ? { wants } : {}),
-        ...(rhyme.declared ? { declared_groups: rhyme.declared } : {}),
         value: PLAN_VALUE[row.field](plan),
       };
     }),
@@ -1083,7 +1088,7 @@ const cells = (value) =>
     .map((cell) => cell.trim())
     .filter(Boolean);
 function planAsks(p) {
-  const request = toolRequest(p.request);
+  const request = toolRequest(planRequest(p));
   const declared = {};
   for (const key of DECLARED_FIELDS) {
     const value = norm(key, request?.[key]);
@@ -1325,31 +1330,32 @@ export function recordCreation(task, name, args, verdict, isError = false) {
     w.started = null;
     delete w.grade_attempt;
     const p = verdict.plan;
-    const request = toolRequest(p?.request);
+    const request = toolRequest(planRequest(p));
     if (
       verdict.exit_code !== 0 ||
       !p ||
       p.plan_version !== 3 ||
       verdict.plan_sha256 !== hash(p) ||
       !p.request ||
-      !same(p.request, verdict.plan_request) ||
+      !same(planRequest(p), verdict.plan_request) ||
       !PLAN_FIELDS.every((key) => sameDeclared(key, args[key], request[key])) ||
       !Number.isInteger(p.total_lines) ||
       !Array.isArray(p.line_slots) ||
       p.line_slots.length !== p.total_lines ||
       !Array.isArray(p.sections) ||
       !p.sections.length ||
-      // The relation the gate matched to the sweep is the one sent.
-      !sweepFor(w, { ...request, relation: args.relation ?? request.relation })
+      // ~~The relation the gate matched to the sweep is the one sent~~: a
+      // plan states no relation (2026-12-07), so the request alone is matched.
+      !sweepFor(w, request)
     )
       return;
     w.plan = {
       sha256: verdict.plan_sha256,
-      request: structuredClone(p.request),
+      request: structuredClone(planRequest(p)),
       lines: p.total_lines,
     };
     task.plan = {
-      args: structuredClone(p.request),
+      args: structuredClone(planRequest(p)),
       result: structuredClone(p),
       sha256: verdict.plan_sha256,
     };
@@ -1522,7 +1528,8 @@ export function nextCreationCall(task, carried, name, args = null) {
       if (s.args[key] != null) args[key] = planArgument(key, s.args[key]);
     if (s.args.lines != null) args.lines = planArgument('lines', s.args.lines);
     if (list(s.args.functions).length) args.functions = planArgument('functions', s.args.functions);
-    if (!unset(s.args.relation ?? null)) args.relation = planArgument('relation', s.args.relation);
+    // ~~A recorded sweep's relation went into the plan~~ (2026-12-07): a
+    // plan takes none, so a sweep saved before the ruling sends none either.
     if (sweepWants(s).length) args.wants = sweepWants(s);
     // The sweep's melody goes in the call as the sweep sent it: the gate
     // refuses a plan whose melody differs from its sweep's, and a caller

@@ -741,6 +741,45 @@ class FormReaderTests(Drawn):
         self.assertGreater(len(reads), 0)
         self.assertLess(len(reads), len(work["lines"]))
         self.assertEqual(work, original)
+    def test_a_line_ending_names_only_its_printed_end_word(self):
+        # FIX PASS r16 (the owner's decision 5 of 4 Dec, #665; 3PO on #1073):
+        # sung parentheses that close a line are an ad-lib, not its ending,
+        # and a printed end word that is no token -- here a character drawn
+        # from a Chinese line -- is an ending nobody names or binds, never
+        # the token before it. Every consumer agrees: the language record's
+        # line endings, the return key's declared end-word binding,
+        # `line_anchors` and the relation stream.
+        import lyric_harness as LH
+        import quality.relations as RL
+        from library.form import _return_key
+        from quality.phonology.eng import English
+        a, adlib = self.english(2)
+        last = LH.raw_final_token(a, False)
+        mark = next(c for line in self.chinese(4) for c in line
+                    if not LH.reader_line(c, False, "v2").tokens and c.strip())
+        lex = LH.Lexicon(strip_parens=False)
+        tail = LH.line_tokens(adlib, False)[-1]
+        cases = {f"{a} ({tail})": last, f"({a})": last,             # named
+                 f"{a} {mark} ({tail})": None, f"{a} {mark}": None}  # not
+        result = analyze_language(source(list(cases), "eng"))
+        self.assertEqual([e["word"] for e in result["line_endings"]], list(cases.values()))
+        # The base line's own end word: every case keeps the base line's
+        # tokens in front, so its index is the same in each (3PO: not
+        # `.index(last)`, which finds an earlier repeat of the word).
+        k = LH.end_word_index(a, False)
+        for text, want in cases.items():
+            decl = {"returns": {"rhyme_key": "cmudict"}, "pronunciations": [{
+                "line": text, "token": k + 1, "word": last, "phones": ["K", "AE1", "T"],
+                "basis": "declared", "source": "test: end-word binding"}]}
+            key = _return_key(decl, English(lexicon=lex), "eng", [{"text": text}])
+            self.assertEqual(key(last) is not None, want is not None, text)
+            self.assertEqual(LH.line_anchors(lex, text)[0] != [], want is not None, text)
+            st = RL.build_stream([text], English(lexicon=lex))
+            finals = {u.token_text for u in st.units if u.line_final}
+            if want is None:
+                self.assertNotIn(last, finals, text)
+            else:
+                self.assertEqual(finals, {last}, text)
 
 
 class RepeatedGeometryRegression(unittest.TestCase):

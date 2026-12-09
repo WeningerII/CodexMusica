@@ -93,7 +93,7 @@ MISSING.md C-5). Whether a line is too fast to sing still needs a performance
 model. Groove questions in MISSING.md C-4 (pushes, pulls, laid-back placement,
 syncopation as a measurement rather than as a declared offset) remain refused.
 
-Run: python3 quality/fit.py quality/fixtures/mandate_song.blueprint.json
+Run: python3 quality/fit.py BLUEPRINT.json [--subdivision N] [--isochronous] [-v]
 """
 
 import copy
@@ -2556,8 +2556,13 @@ def report(fit, verbose=False):
 
 
 def main(argv):
-    path = argv[1] if len(argv) > 1 else os.path.join(
-        HERE, "fixtures", "mandate_song.blueprint.json")
+    # A BLUEPRINT IS NAMED, NEVER DEFAULTED (2026-12-08, the owner's rule
+    # "seeds, not typed lines"): the typed default fixture is deleted.
+    if len(argv) < 2 or argv[1].startswith("-"):
+        print("usage: python3 quality/fit.py BLUEPRINT.json [--subdivision N] "
+              "[--isochronous] [-v]", file=sys.stderr)
+        return 2
+    path = argv[1]
     sub = None
     if "--subdivision" in argv:
         n = int(argv[argv.index("--subdivision") + 1])

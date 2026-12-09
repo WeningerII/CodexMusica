@@ -53,6 +53,40 @@ the judge does not choose its lines with the judge. `draw_words` and
 `draw_word_pairs` do the same for single words, taken from the last words
 of sung lines; a "none" pair shares neither rhyme nor stressed vowel.
 `nonword` draws an unreadable word for a test that needs one.
+
+OTHER LANGUAGES (7 Dec 2026). The collection holds songs in other languages
+too (`languages()`), in files named `<language>_*.txt` and read by the same
+rule. `pool`, `draw`, `lines`, `runs`, `run` and `draw_keyed_pairs` take
+`language=`, by keyword only; left out, it is "eng", and an English draw
+runs the code it always ran. For another language:
+  * THE FLOOR is `MIN_FILES` or the number of files the language has,
+    whichever is smaller (Malay has one file, Old Norse seven). A lower floor
+    has to be asked for with `min_files`.
+  * NO LINE TWICE. `draw` takes files in rounds and never returns a line a
+    second time; asked for more lines than the pool holds, it refuses.
+  * ENGLISH-ONLY TOOLS REFUSE BY NAME (`EnglishOnly`). The pair and word
+    draws and the `letters`, `plain`, `is_readable`, `syllable_span` and
+    `keyed` filters read the English pronouncing dictionary or keep ASCII
+    letters; given another language they say so, and never hand back an
+    empty pool with no reason. The `words` filter counts space-separated
+    words and refuses a language written without spaces
+    (`UnspacedLanguage`). `draw_keyed_pairs` pairs lines by a key the
+    caller gives.
+  * ONLY SONG FILES. Text elsewhere under `corpus/` is not drawn; a test
+    that needs one of those lines cites it (`cite`).
+A LINE A PERSON VERIFIED IS CITED, NOT DRAWN: where a test's expected answer
+was checked by hand for one real line, the test names that line by file,
+row and digest (`cite`) and keeps its answer. A draw is for a test whose
+expected answer is computed from the line itself.
+
+RUNS. `runs` draws neighbouring sung lines that lie inside ONE song: a file
+holds many songs, each under header rows that begin `---`, and a run never
+crosses such a row. Unless `across_stanzas` is set, no stanza mark, note or
+blank row lies among its lines either. No two runs of one call share a
+line. A run comes with its file, its first row's number as `cite` counts
+rows, and its song's `--- TITLE:` row, so it can be cited.
+
+The command line draws English only and is unchanged.
 """
 
 import argparse
@@ -110,15 +144,90 @@ def collection():
     return tuple(out)
 
 
+class EnglishOnly(ValueError):
+    """A draw or filter that reads the English pronouncing dictionary, or
+    keeps ASCII letters only, was asked for another language."""
+
+
+class UnspacedLanguage(ValueError):
+    """A filter that counts the words a line's spaces part was asked of a
+    language written without spaces."""
+
+
+@functools.lru_cache(maxsize=None)
+def _unspaced(language):
+    """-> (sung lines that hold no space, all sung lines) of a language."""
+    lines = [line for _, kept in _collection_of(language) for line in kept]
+    return sum(1 for line in lines if len(line.split()) == 1), len(lines)
+
+
+def _english_only(what, language):
+    if language != "eng":
+        raise EnglishOnly(
+            f"{what} reads the English pronouncing dictionary and cannot "
+            f"draw language {language!r}; `draw`, `lines`, `runs` and "
+            f"`draw_keyed_pairs` take a language")
+
+
+def languages():
+    """-> the languages of the song collection, sorted: the letters before
+    the first `_` of each file's name ("eng", "fas", ...)."""
+    return tuple(sorted({name.split("_", 1)[0]
+                         for name in os.listdir(SONG_DIR)
+                         if name.endswith(".txt") and "_" in name}))
+
+
+@functools.lru_cache(maxsize=None)
+def _collection_of(language):
+    """-> what `collection` gives, for the files `<language>_*.txt` of
+    another language. English is read by `collection` alone."""
+    if language not in languages():
+        raise ValueError(
+            f"the song collection holds no language {language!r}; it holds "
+            + ", ".join(languages()))
+    out = []
+    for name in sorted(os.listdir(SONG_DIR)):
+        if name.startswith(language + "_") and name.endswith(".txt"):
+            with open(os.path.join(SONG_DIR, name), encoding="utf-8") as f:
+                lines = tuple(sung_lines(f.read()))
+            if lines:
+                out.append((name, lines))
+    return tuple(out)
+
+
+def _files_of(language):
+    """-> ((file name, (sung line, ...)), ...) for any language."""
+    return collection() if language == "eng" else _collection_of(language)
+
+
+def said(where=None, *, language="eng", seed_value=None):
+    """-> what a test prints beside the lines it drew, so a failure can be
+    replayed: the seed, the language, and how many of the language's files
+    hold a line `where` keeps. Give it the `seed_value` the draw was given,
+    when it was given one: the seed printed is then that one, and
+    otherwise the run's. With a filter this reads the whole pool once, so
+    call it once where the draw is made and keep the words; do not build
+    them inside every check's message."""
+    files = len(_files_of(language))
+    kept = files if where is None else len(pool(where, language=language))
+    used = seed() if seed_value is None else int(seed_value)
+    return (f"{SEED_ENV}={used}, language {language}, pool {kept} of "
+            f"{files} files")
+
+
 def seed():
     """-> the seed every draw in this run uses."""
     raw = os.environ.get(SEED_ENV, "").strip()
     return int(raw) if raw else DEFAULT_SEED
 
 
-def pool(where=None):
+def pool(where=None, *, language="eng"):
     """-> {file name: [sung line, ...]}: the lines `where` keeps (all when
     None), files with none left out."""
+    if language != "eng":
+        return {name: kept for name, kept in (
+            (name, [l for l in lines if where is None or where(l)])
+            for name, lines in _collection_of(language)) if kept}
     out = {}
     for name, lines in collection():
         kept = [l for l in lines if where is None or where(l)]
@@ -127,7 +236,8 @@ def pool(where=None):
     return out
 
 
-def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
+         language="eng"):
     """-> [{"line": ..., "file": ..., "last_word": ..., "last_phones": ...},
     ...]: n sung lines, each with its last word as `words_of` reads it and
     that word's first dictionary reading ("" when it has none).
@@ -135,16 +245,26 @@ def draw(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
     A file is drawn first (without replacement while files last), then a
     line in it, from the pool `where` keeps; raises `PoolTooSmall` when that
     pool spans fewer than `min_files` files. The same (seed, tag) always
-    draws the same lines."""
+    draws the same lines.
+
+    For another `language` each line comes as {"line", "file", "language"}
+    (the English dictionary does not read its last word), no line is drawn
+    twice, and the floor is the smaller of `min_files` and the language's
+    number of files (`_draw_of`)."""
+    if language != "eng":
+        return _draw_of(language, n, tag, where, seed_value, min_files)
     if not tag:
         raise ValueError("a draw needs a tag naming its caller")
     s = seed() if seed_value is None else int(seed_value)
     lines_of = pool(where)
     files = sorted(lines_of)
-    if len(files) < min_files:
+    # An EMPTY pool is refused whatever the floor (fix pass, 2026-12-07):
+    # with `min_files=0` it passed the floor and the loop below sampled
+    # nothing for ever. The other-language draw already refuses it.
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: the pool spans {len(files)} files, fewer than "
-            f"{min_files}; widen the filter")
+            f"{max(min_files, 1)}; widen the filter")
     rng = random.Random(f"{s}/{tag}")
     picked = []
     while len(picked) < n:
@@ -192,9 +312,275 @@ def cite(path, line, digest):
     return text.strip()
 
 
-def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+def lines(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
+          language="eng"):
     """-> [sung line, ...]: `draw` without the file names."""
+    if language != "eng":
+        return [d["line"] for d in draw(n, tag, where, seed_value, min_files,
+                                        language=language)]
     return [d["line"] for d in draw(n, tag, where, seed_value, min_files)]
+
+
+def _floor(language, min_files):
+    """-> the fewest files a pool of `language` may span: `min_files`, and
+    for another language than English no more than the files it has."""
+    return (min_files if language == "eng"
+            else min(min_files, len(_collection_of(language))))
+
+
+def _draw_of(language, n, tag, where, seed_value, min_files):
+    """`draw` for another language than English.
+
+    FILES IN ROUNDS, NO LINE TWICE. Each round takes every file that still
+    has an undrawn line once, in a drawn order, and one undrawn line from
+    it; a language with few files therefore gives several lines of a file,
+    never the same line again. Raises `PoolTooSmall` when the pool spans
+    fewer files than the floor (`_floor`) or holds fewer than n different
+    lines."""
+    if not tag:
+        raise ValueError("a draw needs a tag naming its caller")
+    s = seed() if seed_value is None else int(seed_value)
+    lines_of = pool(where, language=language)
+    files, floor = sorted(lines_of), _floor(language, min_files)
+    total = len(_collection_of(language))
+    if len(files) < floor:
+        raise PoolTooSmall(
+            f"{tag}: language {language}: the pool spans {len(files)} of "
+            f"{total} files, fewer than {floor}; widen the filter, or pass a "
+            f"lower min_files")
+    rng = random.Random(f"{s}/{tag}/{language}")
+    left, seen, out, order = {}, set(), [], []
+    while len(out) < n:
+        if not order:
+            order = [f for f in rng.sample(files, len(files))
+                     if left.get(f) != []]
+            if not order:
+                raise PoolTooSmall(
+                    f"{tag}: language {language}: the pool holds "
+                    f"{len(out)} different lines in {len(files)} of {total} "
+                    f"files, fewer than the {n} asked for")
+        name = order.pop()
+        if name not in left:
+            left[name] = sorted(set(lines_of[name]))
+            rng.shuffle(left[name])
+        while left[name]:
+            line = left[name].pop()
+            if line not in seen:
+                seen.add(line)
+                out.append({"line": line, "file": name, "language": language})
+                break
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _song_rows(name):
+    """-> ((title row, ((row, line, joined), ...)), ...): the sung lines of
+    the file `name`, song by song, each with its row number as `cite`
+    counts rows. `joined` is True when the line stands on the row right
+    after the sung line before it: no stanza mark (`[`), note (`#`) or
+    blank row lies between.
+
+    A SONG ENDS AT ANY ROW THAT BEGINS `---`. Most are the header rows an
+    item carries (`--- TITLE:`, `--- SOURCE:`, `--- SECTION:` and others);
+    a few are a rule of dashes in the text. None is a sung line, and a run
+    crosses none of them. The title row is the nearest `--- TITLE:` row
+    above, 0 when there is none: a header row of another kind ends a run
+    and is not named as a title. One entry for each sung line is kept, not
+    one for each run, so reading every file costs the collection's size
+    once."""
+    out, title, held, last = [], 0, [], None
+    for number, row in enumerate(_file_lines(f"song/{name}"), 1):
+        text = row.strip()
+        if text.startswith("---"):
+            if held:
+                out.append((title, tuple(held)))
+            held, last = [], None
+            if text.startswith("--- TITLE:"):
+                title = number
+        elif text and not text.startswith(("#", "[")):
+            held.append((number, text, last == number - 1))
+            last = number
+    if held:
+        out.append((title, tuple(held)))
+    return tuple(out)
+
+
+def _runs_of(name, n, across_stanzas):
+    """-> ((first row, title row, (line, ...), last row), ...): every run
+    of n neighbouring sung lines of one song in the file `name`, in file
+    order (`_song_rows`). Unless `across_stanzas`, the n lines stand on n
+    rows running."""
+    out = []
+    for title, rows in _song_rows(name):
+        streak = 0
+        for at, (number, _, joined) in enumerate(rows):
+            streak = streak + 1 if joined and streak else 1
+            if at + 1 >= n and (across_stanzas or streak >= n):
+                first = rows[at + 1 - n]
+                out.append((first[0], title,
+                            tuple(r[1] for r in rows[at + 1 - n:at + 1]),
+                            number))
+    return tuple(out)
+
+
+def runs(k, n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
+         language="eng", across_stanzas=False):
+    """-> [{"lines": [n sung lines], "file": ..., "row": ..., "title_row":
+    ..., "language": ...}, ...]: k runs of n neighbouring sung lines, each
+    run inside ONE song.
+
+    A collection file holds many songs. A run crosses no row that begins
+    `---` (a title or another header row; `_song_rows`). With
+    `across_stanzas` false (the default) its lines are n rows running: no
+    stanza mark, note or blank row lies among them. `row` is the first
+    line's row number and `title_row` the song's `--- TITLE:` row (None
+    when no such row stands above), both as `cite` counts rows, so a run
+    can be cited.
+
+    `where` is asked about the whole run, a list of n lines. A file is
+    drawn first (without replacement while files last), then a run in it.
+    NO TWO RUNS OF ONE CALL SHARE A LINE: a run that overlaps one already
+    drawn from its file is passed over.
+
+    THE FLOOR. English runs must span `min_files` files. For another
+    language the floor is the smaller of `min_files` and the number of its
+    files that hold a run of n lines at all, so a call with no filter is
+    never refused for a file too short to hold one. Raises `PoolTooSmall`
+    when the runs `where` keeps span fewer files than the floor, or when
+    fewer than k runs that share no line can be had."""
+    if not tag:
+        raise ValueError("a draw needs a tag naming its caller")
+    if n < 1 or k < 1:
+        raise ValueError("a run has at least one line, and at least one run "
+                         "is drawn")
+    s = seed() if seed_value is None else int(seed_value)
+    runs_of, holding = {}, 0
+    for name, _ in _files_of(language):
+        found = _runs_of(name, n, bool(across_stanzas))
+        holding += bool(found)
+        kept = [r for r in found if where is None or where(list(r[2]))]
+        if kept:
+            runs_of[name] = kept
+    files = sorted(runs_of)
+    if not holding:
+        raise PoolTooSmall(
+            f"{tag}: language {language}: no file holds a run of {n} lines"
+            + ("" if across_stanzas else
+               " on rows running; across_stanzas=True lets stanza marks, "
+               "notes and blank rows lie among a run's lines"))
+    floor = min_files if language == "eng" else min(min_files, holding)
+    if len(files) < floor or not files:
+        raise PoolTooSmall(
+            f"{tag}: language {language}: the runs of {n} lines the filter "
+            f"keeps span {len(files)} of the {holding} files that hold a "
+            f"run that long, fewer than {max(floor, 1)}; widen the filter, "
+            f"or pass a lower min_files")
+    rng = random.Random(f"{s}/{tag}/runs/{n}/{language}")
+    left, taken, out, order = {}, {}, [], []
+    while len(out) < k:
+        if not order:
+            order = [f for f in rng.sample(files, len(files))
+                     if left.get(f) != []]
+            if not order:
+                raise PoolTooSmall(
+                    f"{tag}: language {language}: {len(out)} runs of {n} "
+                    f"lines that share no line can be had from "
+                    f"{len(files)} files, fewer than the {k} asked for")
+        name = order.pop()
+        if name not in left:
+            left[name] = list(runs_of[name])
+            rng.shuffle(left[name])
+        while left[name]:
+            row, title, text, last = left[name].pop()
+            if all(last < a or row > b for a, b in taken.get(name, ())):
+                taken.setdefault(name, []).append((row, last))
+                out.append({"lines": list(text), "file": name, "row": row,
+                            "title_row": title or None,
+                            "language": language})
+                break
+    return out
+
+
+def run(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
+        language="eng", across_stanzas=False):
+    """-> one run of n neighbouring sung lines of one song (`runs`)."""
+    return runs(1, n, tag, where, seed_value, min_files, language=language,
+                across_stanzas=across_stanzas)[0]
+
+
+def draw_keyed_pairs(n, tag, key, where=None, seed_value=None,
+                     min_files=MIN_FILES, *, language="eng"):
+    """-> [(line, line), ...]: n pairs of different sung lines from two
+    different files to which `key` gives the same key (`key(line)`; None
+    for a line it gives no key).
+
+    THE CALLER'S KEY, for what the pronouncing dictionary cannot say: a
+    language it does not read, or a property that is not an ending. The key
+    must be the caller's own reading of the line, never the judge a test
+    is testing.
+
+    A KEY THAT CANNOT MAKE A PAIR MEAN ANYTHING IS REFUSED (ValueError):
+    one that gives no line a key, one that gives every keyed line the same
+    key (any two lines would pair), and one that gives each line a key of
+    its own (no pair exists). A line that several files hold counts once. The first line of a pair is drawn like
+    `draw` (a file first, then a line); its partner from a file drawn among
+    the other files that hold a line with the same key. Raises
+    `PoolTooSmall` when the lines that have a partner span fewer files
+    than the floor (`_floor`)."""
+    if not tag:
+        raise ValueError("a draw needs a tag naming its caller")
+    s = seed() if seed_value is None else int(seed_value)
+    by_key = {}
+    for name, kept in pool(where, language=language).items():
+        for line in sorted(set(kept)):
+            got = key(line)
+            if got is not None:
+                by_key.setdefault(got, {}).setdefault(name, []).append(line)
+    texts = {k: {line for ls in files_of.values() for line in ls}
+             for k, files_of in by_key.items()}
+    keyed = sum(len(t) for t in texts.values())
+    if not keyed:
+        raise ValueError(f"{tag}: the key gives no line of the pool a key")
+    if len(by_key) == 1 and keyed > 1:
+        raise ValueError(
+            f"{tag}: the key gives all {keyed} keyed lines the same key, so "
+            f"any two lines would pair and a pair shows nothing")
+    if len(by_key) == keyed:
+        raise ValueError(
+            f"{tag}: the key gives each of the {keyed} keyed lines a key of "
+            f"its own, so no two lines pair")
+    usable = {}
+    for files_of in by_key.values():
+        # A line is usable when another file holds a different line with
+        # its key: of all (file, line) under the key, those left after
+        # taking out its own file and its own text (the line itself is in
+        # both, so it is added back).
+        held = {(f, line) for f, ls in files_of.items() for line in ls}
+        per_file = collections.Counter(f for f, _ in held)
+        per_line = collections.Counter(line for _, line in held)
+        for f, line in held:
+            if len(held) - per_file[f] - per_line[line] + 1 > 0:
+                usable.setdefault(f, []).append(line)
+    usable = {f: sorted(ls) for f, ls in usable.items()}
+    files, floor = sorted(usable), _floor(language, min_files)
+    total = len(_files_of(language))
+    if len(files) < floor or not files:
+        raise PoolTooSmall(
+            f"{tag}: language {language}: lines with a keyed partner span "
+            f"{len(files)} of {total} files, fewer than {max(floor, 1)}")
+    rng = random.Random(f"{s}/{tag}/keyed/{language}")
+    out, order = [], []
+    while len(out) < n:
+        if not order:
+            order = rng.sample(files, len(files))
+        name = order.pop()
+        line = rng.choice(usable[name])
+        partners = {f: [l for l in ls if l != line]
+                    for f, ls in by_key[key(line)].items() if f != name}
+        partners = {f: ls for f, ls in partners.items() if ls}
+        other = rng.choice(sorted(partners))
+        out.append((line, rng.choice(partners[other])))
+    return out
 
 
 @functools.lru_cache(maxsize=1)
@@ -518,7 +904,7 @@ def _pairable_from(by_key, relation):
 
 def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
                min_files=MIN_FILES, spread=False, unlike_spelling=False,
-               like_spelling=False):
+               like_spelling=False, *, language="eng"):
     """-> [(line, line), ...]: n pairs of readable sung lines from two
     different files whose last words differ and share an end key
     (`end_key`, "rhyme" or "assonance").
@@ -531,7 +917,9 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     in its `spelled_end` too; with `like_spelling` (rhyme only) both last
     words are one syllable and share it (`_like_spelled`), the pair the
     engine bans as a same-spelled ending. Raises `PoolTooSmall` when fewer
-    than `min_files` files hold a line that has a partner."""
+    than `min_files` files hold a line that has a partner. English only
+    (`EnglishOnly`): another language's pairs are `draw_keyed_pairs`."""
+    _english_only("draw_pairs", language)
     if relation not in ("rhyme", "assonance"):
         raise ValueError(f"no relation {relation!r}")
     if like_spelling and (unlike_spelling or relation != "rhyme"):
@@ -539,10 +927,10 @@ def draw_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     s = seed() if seed_value is None else int(seed_value)
     by_key, usable = _pairable(relation, where)
     files = sorted(usable)
-    if len(files) < min_files:
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: lines with a {relation} partner span {len(files)} files, "
-            f"fewer than {min_files}")
+            f"fewer than {max(min_files, 1)}")
     rng = random.Random(f"{s}/{tag}/{relation}")
     out, order, tries = [], [], 0
     while len(out) < n:
@@ -620,11 +1008,14 @@ def _word_pool(where):
     return out
 
 
-def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
+def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES, *,
+               language="eng"):
     """-> [{"word": ..., "file": ...}, ...]: n different words, each the last
     word of a sung line, drawn like `draw` (a file first, then a word in it,
     files without replacement while they last). Raises `PoolTooSmall` when
-    the words `where` keeps span fewer than `min_files` files."""
+    the words `where` keeps span fewer than `min_files` files. English
+    only (`EnglishOnly`)."""
+    _english_only("draw_words", language)
     s = seed() if seed_value is None else int(seed_value)
     words_of_file = _word_pool(where)
     files = sorted(words_of_file)
@@ -655,7 +1046,7 @@ def draw_words(n, tag, where=None, seed_value=None, min_files=MIN_FILES):
 
 def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
                     min_files=MIN_FILES, spread=False, unlike_spelling=False,
-                    like_spelling=False):
+                    like_spelling=False, *, language="eng"):
     """-> [(word, word), ...]: n pairs of different words, each the last word
     of a sung line, from two different files. Under "rhyme" or "assonance"
     the two share that end key (`end_key`); under "none" they share neither
@@ -666,7 +1057,8 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     keeps rhyme pairs that share their spelled rime (`_like_spelled`). The
     first word is drawn file first; its partner from a file drawn among the
     other files that hold one. Judged on the dictionary, never on the
-    engine's judge."""
+    engine's judge. English only (`EnglishOnly`)."""
+    _english_only("draw_word_pairs", language)
     if relation not in ("rhyme", "assonance", "none", "alliteration"):
         raise ValueError(f"no relation {relation!r}")
     if like_spelling and (unlike_spelling or relation != "rhyme"):
@@ -674,10 +1066,10 @@ def draw_word_pairs(n, tag, relation="rhyme", where=None, seed_value=None,
     s = seed() if seed_value is None else int(seed_value)
     words_of_file = _word_pool(where)
     files = sorted(words_of_file)
-    if len(files) < min_files:
+    if not files or len(files) < min_files:
         raise PoolTooSmall(
             f"{tag}: the words span {len(files)} files, fewer than "
-            f"{min_files}; widen the filter")
+            f"{max(min_files, 1)}; widen the filter")
 
     by_key = ({} if relation in ("none", "alliteration")
               else _word_index(relation)
@@ -767,12 +1159,43 @@ def _span(text):
 
 
 def filter_from(words=None, max_chars=None, letters=False, is_readable=False,
-                syllable_span=None, plain=False, keyed=False):
+                syllable_span=None, plain=False, keyed=False, *,
+                language="eng"):
     """-> a `where` built from the command-line filters, or None.
     `syllable_span` ("MIN-MAX") counts syllables by `syllables`, so it also
     keeps only text the dictionary reads. `keyed` keeps a line whose last
     word has an end key and that a pair may use (`end_key`, `_bracketed`):
-    a line a grade can hold to a rhyme without refusing it."""
+    a line a grade can hold to a rhyme without refusing it.
+
+    For another `language` only `words` (a count of the line's
+    space-separated words) and `max_chars` can be asked. `letters` and
+    `plain` keep ASCII letters alone, and `is_readable`, `syllable_span`
+    and `keyed` read the English pronouncing dictionary: each is refused by
+    name (`EnglishOnly`), where it would otherwise empty the pool and give
+    no reason. `words` is refused too (`UnspacedLanguage`) for a language
+    most of whose lines hold no space at all, such as the Chinese files:
+    every such line counts as one word, so a count would keep next to
+    nothing and say nothing about the line's length."""
+    if language != "eng":
+        english = [name for name, asked in (
+            ("letters", letters), ("plain", plain),
+            ("is_readable", is_readable), ("syllable_span", syllable_span),
+            ("keyed", keyed)) if asked]
+        if english:
+            raise EnglishOnly(
+                f"filter_from({', '.join(english)}) is English only and "
+                f"cannot filter language {language!r}: letters and plain "
+                f"keep ASCII letters alone; is_readable, syllable_span and "
+                f"keyed read the English pronouncing dictionary. words and "
+                f"max_chars are the filters for another language")
+        if words:
+            one, total = _unspaced(language)
+            if 2 * one > total:
+                raise UnspacedLanguage(
+                    f"filter_from(words) counts the words a line's spaces "
+                    f"part, and language {language!r} is written without "
+                    f"them: {one} of its {total} sung lines hold no space. "
+                    f"Use max_chars for a line's length")
     lo, hi = _span(words)
     slo, shi = _span(syllable_span)
     if (lo is None and slo is None and max_chars is None and not letters

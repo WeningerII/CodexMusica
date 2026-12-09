@@ -416,6 +416,63 @@ class RolePresenceGuardTests(unittest.TestCase):
         self.assertEqual(blueprint, before)
 
 
+class PartLabelGuardTests(unittest.TestCase):
+    """A section's catalog part label is text or absent (2026-12-08; 3PO's
+    review of #1063). The grader groups sections by it, so a label of any
+    other type is refused at the shared blueprint ingress with a clean
+    refusal, on every reader, and never reaches the grader as a key."""
+
+    @staticmethod
+    def _bp(part_a, part_b, bars_b=2):
+        def sec(name, start, part, bars=2):
+            s = {'name': name, 'bars': bars, 'start_bar': start,
+                 'meter': {'beats': 4, 'unit': 4}, 'function': 'verse'}
+            if part is not ...:
+                s['part'] = part
+            return s
+        return {'sections': [sec('v1', 1, part_a), sec('v2', 3, part_b, bars_b)],
+                'lines': [{'bar': 1}, {'bar': 3}]}
+
+    def test_every_reader_refuses_a_label_that_is_not_text(self):
+        from quality import fit, grid
+        from quality.meter import validate_blueprint
+        for raw in (17, 1.5, True, [], ['octave'], {}, {'octave': 1}):
+            bp = self._bp(raw, 'octave')
+            before = copy.deepcopy(bp)
+            for reader in (validate_blueprint, fit.from_blueprint,
+                           grid.song_from_blueprint):
+                with self.subTest(raw=raw, reader=reader.__name__), \
+                        self.assertRaisesRegex(
+                            ValueError, r"^section 'v1' part must be text"):
+                    reader(bp)
+            self.assertEqual(bp, before)
+
+    def test_text_and_absent_labels_are_accepted(self):
+        from quality import fit, grid
+        from quality.meter import validate_blueprint
+        for a, b in (('octave', 'quatrain'), ('stanza-of-6', 'stanza-of-6'),
+                     ('', ''), (None, None), (..., ...)):
+            bp = self._bp(a, b)
+            for reader in (validate_blueprint, fit.from_blueprint,
+                           grid.song_from_blueprint):
+                with self.subTest(a=a, b=b, reader=reader.__name__):
+                    reader(bp)
+
+    def test_a_pasted_grade_compares_parts_by_their_label(self):
+        # The pasted path's own reader and report: two verses labelled apart
+        # are not compared (no second copy of either label), and the same
+        # two unlabelled are.
+        from quality import grid
+        drift = lambda rep: [f.code for f in rep['findings']
+                             if f.code.startswith('RETURN_')]
+        report = lambda bp: grid.song_function_report(
+            *grid.song_from_blueprint(bp)[:1],
+            hooks=grid.song_from_blueprint(bp)[1])
+        self.assertEqual(drift(report(self._bp('octave', 'quatrain', 3))), [])
+        self.assertIn('RETURN_LENGTH_DRIFT',
+                      drift(report(self._bp(..., ..., 3))))
+
+
 if __name__ == "__main__":
     for fn in (test_duration_is_an_exact_rational,
                test_the_grouping_space_is_compositions,
@@ -432,6 +489,7 @@ if __name__ == "__main__":
         sys.exit(1)
     print("all metric-cycle regressions pass")
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                               for case in (MetricComplexityTests, RolePresenceGuardTests))
+                               for case in (MetricComplexityTests, RolePresenceGuardTests,
+                                            PartLabelGuardTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)

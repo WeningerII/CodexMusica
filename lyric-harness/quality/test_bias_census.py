@@ -34,6 +34,7 @@ own defaults, with no model call and nothing outside the process.
 
 import collections
 import math
+import random
 import os
 import re
 import subprocess
@@ -112,7 +113,39 @@ def max_round_numbers_together(domain_size, n=len(SEEDS), m=len(ROUND_NUMBERS)):
 
 
 def _draws(form):
-    return [P.make_plan(s, form=form)["total_lines"] for s in SEEDS]
+    """-> ({seed: the line total the planner DREW}, {seed: that total} for the
+    seeds the planner then refused).
+
+    The total is drawn once, before the shape (D7), so the draw is what this
+    census measures, refused or not. It is read off the one `rng.choice`
+    over the form's fillable totals. SINCE 2026-12-07 a seed can be refused
+    after its draw: with no stanza size (owner's ruling, "Remove the
+    assumption") the shortest verse-chorus total is 4 lines, and at some
+    seeds the shape draw finds no layout that small (owner: "Open it now",
+    accepting it). `test_refusals_are_the_known_shortest_total` pins that."""
+    fill = sorted(P.fillable_line_counts(form))
+    real = random.Random.choice
+    drawn, refused = {}, {}
+    for s in SEEDS:
+        got = []
+
+        def rec(self, seq, _got=got):
+            r = real(self, seq)
+            if not _got and isinstance(seq, list) and seq == fill:
+                _got.append(r)
+            return r
+        with mock.patch.object(random.Random, "choice", rec):
+            try:
+                total = P.make_plan(s, form=form)["total_lines"]
+            except P.SeedRefused:
+                total = None
+        drawn[s] = got[0] if got else None
+        if total is None:
+            refused[s] = drawn[s]
+        elif total != drawn[s]:
+            raise AssertionError(f"{form} seed {s}: planned {total} lines but "
+                                 f"the recorded draw was {drawn[s]}")
+    return drawn, refused
 
 
 class LengthDomain(unittest.TestCase):
@@ -132,10 +165,9 @@ class LengthDomain(unittest.TestCase):
         # A restatement over the LIVE calibration: it catches the helper and
         # its inputs drifting apart, but it shares the helper's predicate, so
         # it is not the independent oracle. That is the next test.
-        stanza = P.stanza_line_floor()
         song = P.song_line_counts()
         for form, need in (("open", 0), ("verse-chorus", 3)):
-            mine = {t for t in song if t >= 2 and max(1, t // stanza) >= need}
+            mine = {t for t in song if t >= max(2, need + 1)}
             self.assertEqual(set(P.fillable_line_counts(form)), mine, form)
 
     def test_controlled_calibration_cases(self):
@@ -143,34 +175,32 @@ class LengthDomain(unittest.TestCase):
         # replaced by small, explicit fixtures and every expected set below
         # is worked by hand, not computed. Real calibration stays free to
         # move; these pin the DERIVATION from inputs to fillable totals.
-        #   gradeable totals G, stanza floor s, form minimum sections m:
-        #   fillable = {t in G : t >= 2 and max(1, t // s) >= m}
+        #   line totals G, form minimum sections m (no stanza size since
+        #   2026-12-07: a sung section holds one line or more, and one group
+        #   of two lines sits inside one section):
+        #   fillable = {t in G : t >= max(2, m + 1)}
         cases = [
-            # G, s, open expected, verse-chorus expected (m = 3)
-            # s=4: 3*4 = 12 is the first verse-chorus total; 11 // 4 = 2.
-            ({1, 2, 3, 5, 8, 11, 12, 13, 20}, 4,
-             {2, 3, 5, 8, 11, 12, 13, 20}, {12, 13, 20}),
-            # s=3: 3*3 = 9 is the first; 8 // 3 = 2 falls short.
-            ({1, 2, 8, 9, 10}, 3, {2, 8, 9, 10}, {9, 10}),
-            # A hole in G stays a hole: 12 is absent, so verse-chorus starts
-            # at 13 even though 12 // 4 = 3.
-            ({2, 11, 13, 14}, 4, {2, 11, 13, 14}, {13, 14}),
-            # s=1: every t >= 3 holds three one-line cells; 2 does not, and
+            # G, open expected, verse-chorus expected (m = 3)
+            # 3 one-line sections are 3 lines, but the group needs two lines
+            # in one of them: 4 is the first verse-chorus total.
+            ({1, 2, 3, 5, 8, 11, 12, 13, 20},
+             {2, 3, 5, 8, 11, 12, 13, 20}, {5, 8, 11, 12, 13, 20}),
+            ({1, 2, 3, 4, 8}, {2, 3, 4, 8}, {4, 8}),
+            # A hole in G stays a hole: 4 is absent, so verse-chorus starts
+            # at 11.
+            ({2, 3, 11, 13, 14}, {2, 3, 11, 13, 14}, {11, 13, 14}),
             # 1 is never fillable (a group is two lines).
-            ({1, 2, 3, 4}, 1, {2, 3, 4}, {3, 4}),
+            ({1}, set(), set()),
         ]
-        for song, stanza, want_open, want_vc in cases:
+        for song, want_open, want_vc in cases:
             with mock.patch.object(P, "song_line_counts",
-                                   return_value=frozenset(song)), \
-                    mock.patch.object(P, "stanza_line_floor",
-                                      return_value=stanza):
+                                   return_value=frozenset(song)):
                 self.assertEqual(set(P.fillable_line_counts("open")),
-                                 want_open, (sorted(song), stanza, "open"))
+                                 want_open, (sorted(song), "open"))
                 self.assertEqual(set(P.fillable_line_counts("verse-chorus")),
-                                 want_vc, (sorted(song), stanza, "vc"))
+                                 want_vc, (sorted(song), "vc"))
 
     def test_hand_checked_edges(self):
-        stanza = P.stanza_line_floor()
         song = P.song_line_counts()
         open_, vc = (P.fillable_line_counts(f) for f in ("open", "verse-chorus"))
         # A group is two lines: one line is never fillable, two is. Both
@@ -180,9 +210,9 @@ class LengthDomain(unittest.TestCase):
         self.assertIn(2, song, "calibration no longer grades 2 lines")
         self.assertNotIn(1, open_)
         self.assertIn(2, open_)
-        # verse-chorus needs three stanza-sized cells: 3 * stanza lines is
-        # the first total that holds them, one line fewer is not.
-        first = 3 * stanza
+        # verse-chorus needs three sung sections and one two-line group in
+        # one of them: 3 + 1 lines is the first total, one line fewer is not.
+        first = P.form_min_sections("verse-chorus") + 1
         self.assertIn(first, song, f"calibration no longer grades {first}")
         self.assertIn(first, vc)
         self.assertNotIn(first - 1, vc)
@@ -206,7 +236,21 @@ class LengthDraws(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.draws = {f: _draws(f) for f in ("open", "verse-chorus")}
+        both = {f: _draws(f) for f in ("open", "verse-chorus")}
+        cls.draws = {f: list(d.values()) for f, (d, _r) in both.items()}
+        cls.refused = {f: r for f, (_d, r) in both.items()}
+
+    def test_refusals_are_the_known_shortest_total(self):
+        # The one refusal accepted with the stanza size's removal: a 4-line
+        # verse-chorus draw whose shape draw finds no layout. Anything else
+        # refused is a new defect.
+        self.assertEqual(self.refused["open"], {})
+        shortest = min(P.fillable_line_counts("verse-chorus"))
+        self.assertEqual(
+            {s: t for s, t in self.refused["verse-chorus"].items()
+             if t != shortest}, {})
+        print(f"\n  verse-chorus seeds refused at its shortest total "
+              f"({shortest} lines): {sorted(self.refused['verse-chorus'])}")
 
     def test_every_draw_is_in_its_domain(self):
         for form, ds in self.draws.items():
@@ -252,27 +296,81 @@ class LengthDraws(unittest.TestCase):
 
 
 class FormDefaults(unittest.TestCase):
-    """Each surface's documented default, asserted per entrypoint."""
+    """Each surface with no shape named, asserted per entrypoint.
 
-    def test_make_plan_defaults_to_open(self):
-        self.assertEqual(P.DEFAULT_FORM, "open")
-        self.assertEqual(P.make_plan(1)["request"]["form"], "open")
+    REWRITTEN 2026-12-07 (owner's ruling, "Yes if one is not named pick with
+    a seed"): ~~each surface's default was the built-in `open`~~. A plan that
+    names no shape draws a catalog shape by its own seed, the same one on
+    every surface and every call."""
 
-    def test_connector_source_sends_open(self):
-        # SOURCE-ONLY, and labelled so. What the connector EXECUTES is pinned
-        # in JavaScript, not here: `mcp/test.mjs` (the `planArgs` check, at
-        # about lines 1211-1217) runs `planArgs({seed: 7})` and gets
-        # `--form=open`, and gets `--form=verse-chorus` when one is named.
-        # This file only reads the constant those argv builders use, and the
-        # sweep handler's own line: `lyric_sweep` builds its argv inline
-        # rather than through `planArgs`, and no executed test covers its
-        # omitted-form path, so that path stays a source-only check.
+    def _drawn(self, seed):
+        from quality import catalog_draw as CD
+        plan = P.make_plan(seed)
+        drawn = plan["choices"]["drawn_shape"]
+        return plan, drawn, CD
+
+    def test_make_plan_draws_a_catalog_shape_by_the_seed(self):
+        for seed in (1, 2, 3):
+            plan, drawn, CD = self._drawn(seed)
+            first = CD.order(seed)[len(drawn["refused"])]
+            self.assertEqual((drawn["id"], drawn["variant"]),
+                             (first["id"], first.get("variant", 0)), seed)
+            # The contract sits beside the draw and the request records
+            # what was sent, no shape and no contract, so the request plans
+            # the same song again, the draw included (2026-12-08).
+            self.assertEqual(P.catalog_contract(plan)["id"], drawn["id"])
+            self.assertNotIn("song_form", plan["request"])
+            self.assertIsNone(plan["request"]["form"])
+            self.assertEqual(P.make_plan(seed), plan, seed)
+            self.assertEqual(P.make_plan(**plan["request"]), plan, seed)
+
+    def test_a_requested_length_draws_among_the_settings_that_fit_it(self):
+        # 3PO'S REVIEW OF #1063 (2026-12-08). With a line count and no shape,
+        # the draw is among the settings that fit that many lines
+        # (`catalog_order.table(lines)`). That table holds settings fitted to
+        # the length which the null-length table does not, a ballad's three
+        # seven-line verses at 21 lines among them. ~~Drawing from the
+        # null-length table~~ left those unreachable at every seed.
+        import json
+        from quality import catalog_order as CO
+        key = lambda c: json.dumps(c, sort_keys=True)
+        null = {key(c) for c in CO.table()}
+        fits = {key(c) for c in CO.table(21)}
+        self.assertTrue(fits - null,
+                        "PREMISE: some setting fits 21 lines only once fitted")
+        fitted_only = []
+        for seed in range(1, 41):
+            plan = P.make_plan(seed, lines=21)
+            contract = P.catalog_contract(plan)
+            drawn = plan["choices"]["drawn_shape"]
+            self.assertEqual(plan["total_lines"], 21, seed)
+            self.assertIn(key(contract), fits, seed)
+            self.assertEqual(
+                key(CO.order(seed, lines=21)[len(drawn["refused"])]),
+                key(contract), seed)
+            if key(contract) not in null:
+                fitted_only.append(seed)
+        self.assertTrue(fitted_only, "no seed in 1-40 planned 21 lines in a "
+                        "setting fitted to that length")
+        # Every form with a setting that fits is drawn, each once.
+        self.assertEqual(sorted(c["id"] for c in CO.order(3, lines=21)),
+                         sorted(CO.forms(21)))
+        # With no length the draw is what it was.
+        self.assertEqual(CO.order(5), CO.order(5, lines=None))
+
+    def test_connector_source_sends_no_default_form(self):
+        # SOURCE-ONLY, and labelled so. The argv builders send `--form` only
+        # when the caller names one; ~~`--form=${a.form || DEFAULT_FORM}`~~
+        # sent the built-in `open` for every call that named none.
         mcp = os.path.join(ROOT, "..", "mcp")
-        with open(os.path.join(mcp, "lyric_workflow.js"), encoding="utf-8") as fh:
-            self.assertRegex(fh.read(), r"export const DEFAULT_FORM = 'open';")
         with open(os.path.join(mcp, "lyric_tools.js"), encoding="utf-8") as fh:
             tools = fh.read()
-        self.assertIn("args.push(`--form=${a.form || DEFAULT_FORM}`);", tools)
+        code = "\n".join(line for line in tools.splitlines()
+                         if not line.lstrip().startswith("//"))
+        self.assertNotIn("a.form || DEFAULT_FORM", code)
+        self.assertEqual(
+            tools.count("if (a.catalog_form === undefined && a.form) "
+                        "args.push(`--form=${a.form}`);"), 2)
 
     def _cli(self, *args):
         r = subprocess.run([sys.executable, "-B",
@@ -281,32 +379,28 @@ class FormDefaults(unittest.TestCase):
                            timeout=600)
         return r.stdout + r.stderr
 
-    def test_raw_cli_plan_defaults_to_open(self):
+    def test_raw_cli_plan_draws_the_same_shape(self):
+        _plan, drawn, _CD = self._drawn(1)
         out = self._cli("plan", "--seed=1")
-        self.assertRegex(out, rf"PLAN: form={P.DEFAULT_FORM} seed=1 ")
-        self.assertRegex(self._cli("plan", "--seed=1", "--form=verse-chorus"),
-                         r"PLAN: form=verse-chorus seed=1 ")
+        self.assertIn(f"PLAN: form={drawn['id']} (variant {drawn['variant']}, "
+                      f"drawn by the seed) seed=1 ", out)
 
-    def test_raw_cli_finish_defaults_to_open(self):
+    def test_raw_cli_finish_rederives_the_drawn_plan(self):
         # `finish` re-derives the plan from --seed; on a draft of the wrong
-        # length it refuses and names the plan's total, which is the open
-        # plan's, not the verse-chorus plan's.
-        vc = P.make_plan(1, form="verse-chorus")["total_lines"]
-        op = P.make_plan(1, form="open")["total_lines"]
-        self.assertNotEqual(vc, op)
-        # Two sung lines drawn by seed (the owner's rule): a draft whose
-        # length is wrong for the open plan. Its length is 2, so the open
-        # plan's total must not be 2 for the draft to be "short"; that is
-        # asserted, not assumed.
-        short = CL.lines(2, "test_bias_census/finish_short_draft",
+        # length it refuses and names the plan's total, the drawn shape's.
+        plan, _drawn, _CD = self._drawn(1)
+        total = plan["total_lines"]
+        # Sung lines drawn by seed (the owner's rule), one fewer or one more
+        # than the plan's total, so the draft is the wrong length.
+        n = total - 1 if total > 1 else total + 1
+        short = CL.lines(n, "test_bias_census/finish_short_draft",
                          CL.filter_from(words="3-8", letters=True))
-        self.assertNotEqual(op, len(short), f"seed={CL.seed()}")
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "short.txt")
             with open(draft, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(short) + "\n")
             out = self._cli("finish", draft, "--seed=1")
-        self.assertIn(f"the plan declares {op} line(s)", out,
+        self.assertIn(f"the plan declares {total} line(s)", out,
                       f"draw seed={CL.seed()}")
 
 

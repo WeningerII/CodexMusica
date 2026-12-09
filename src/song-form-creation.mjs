@@ -101,6 +101,95 @@ export function isWordlessWriterRole(role) {
   return role === 'solo' || role === 'interlude';
 }
 
+// THE FEWEST LINES THE PLANNER CAN FILL A SHAPE WITH (2026-12-07). With
+// the section cap gone (owner's ruling, "Nothing"), the list offered a
+// shape of 130 open one-line verses closing on an ensemble reprise, which no
+// seed can plan. This mirrors the planner's own rules, not a new limit
+// (`quality/catalog_shape.py` `_partition_options`, `_reprise_fits`): every
+// section of one role has one length; a sung section holds at least one
+// line; some section holds two, so a rhyme pair can be inspected, unless a
+// fixed one already does; and a closing ensemble reprise is no longer than
+// the section before it. A wordless section holds no pair. Judged only for a
+// shape whose every section is open-length and has no bar count: a fixed or
+// barred section is planned on other paths, which this does not mirror, so
+// such a shape answers 0 (nothing refused here).
+export function fewestPlannableLines(sections) {
+  if (!sections.every((part) => part.lines == null && part.bars == null)) return 0;
+  const counts = new Map();
+  const fixed = new Map();
+  for (const part of sections) {
+    counts.set(part.role, (counts.get(part.role) ?? 0) + 1);
+    if (part.lines != null) fixed.set(part.role, part.lines);
+  }
+  // A wordless section holds no line on the planner's side.
+  const base = sections.reduce(
+    (n, part) => n + (part.lines ?? (isWordlessWriterRole(part.role) ? 0 : 1)),
+    0
+  );
+  if ([...fixed.values()].some((n) => n >= 2)) return base;
+  const last = sections.at(-1);
+  const before = sections.at(-2);
+  const reprise = last?.vocalDuty === 'reprise' && before ? last.role : null;
+  let fewest = Infinity;
+  for (const [role, count] of counts) {
+    if (fixed.has(role) || isWordlessWriterRole(role)) continue;
+    let extra = count;
+    if (role === reprise && before.role !== role) {
+      if (fixed.has(before.role) || isWordlessWriterRole(before.role)) continue;
+      extra += counts.get(before.role);
+    }
+    fewest = Math.min(fewest, base + extra);
+  }
+  return fewest;
+}
+
+// PARTS OF ONE ROLE THAT DIFFER IN SIZE ARE LABELLED (owner's ruling,
+// 2026-12-08, "Label parts differently"). Every counted division -- a
+// stanza, a couplet, an octave, a quatrain -- is written as a verse section,
+// so a shape built of an eight-line part and a four-line part read as one
+// verse coming back at a different length, and the grader said so on every
+// plan of it ("the verse is not the same length every time"), a remark the
+// writer could not act on: the shape sets the sizes. Where one role holds
+// parts of two or more fixed sizes, each of its parts carries `part`, the
+// catalog's own word for that division; when one word names parts of two
+// sizes, the size is added ("stanza-of-4": one word, as a section's name is
+// read). The word is the division's
+// own unit, or, for a part the catalog already names (a speaker's stanza, a
+// melodic part), that name. The role is unchanged, so the
+// sections a shape offers, and the requests it plans, are as before; a part
+// is compared only with parts of the same label. A role whose parts are one
+// size, and a section that is not a counted division, gets no `part`.
+function catalogWordOf(part, unit) {
+  const last = part.divisionPath?.at(-1);
+  return part.sourceRole ?? last?.role ?? unit ?? last?.unit;
+}
+
+export function labelUnequalParts(sections, partUnits) {
+  const sizes = new Map();
+  for (const part of sections) {
+    if (part.lines == null) continue;
+    if (!sizes.has(part.role)) sizes.set(part.role, new Set());
+    sizes.get(part.role).add(part.lines);
+  }
+  const mixed = new Set([...sizes].filter(([, held]) => held.size > 1).map(([role]) => role));
+  if (!mixed.size) return sections;
+  const words = sections.map((part, i) => catalogWordOf(part, partUnits[i]));
+  const sizesOfWord = new Map();
+  sections.forEach((part, i) => {
+    if (!mixed.has(part.role) || !words[i]) return;
+    const key = `${part.role}\u0000${words[i]}`;
+    if (!sizesOfWord.has(key)) sizesOfWord.set(key, new Set());
+    sizesOfWord.get(key).add(part.lines);
+  });
+  sections.forEach((part, i) => {
+    if (!mixed.has(part.role) || !words[i]) return;
+    const word = words[i];
+    part.part =
+      sizesOfWord.get(`${part.role}\u0000${word}`).size > 1 ? `${word}-of-${part.lines}` : word;
+  });
+  return sections;
+}
+
 export function isVerseDivision(unit) {
   return LINE_DIVISIONS.has(unit);
 }
@@ -163,12 +252,14 @@ export function linesOfDivision(node) {
   return node.children.flatMap((child) => (isCountedDescent(child) ? child.children : [child]));
 }
 
-// Browser-side mirror of the native writer's corpus-derived envelope, checked
-// against quality.plan in the catalog-wide tests.
+// Browser-side mirror of the native writer's envelope, checked against
+// quality.plan in the catalog-wide tests. maxSections is maxLines since
+// 2026-12-07: a sung section carries at least one line, and the 37 it was
+// (150 / a four-line stanza read off one writer's poems) is gone.
 export const CREATION_LIMITS = Object.freeze({
   minLines: 2,
   maxLines: 150,
-  maxSections: 37,
+  maxSections: 150,
 });
 
 /**
@@ -312,6 +403,9 @@ export function projectSongFormCreation(plan, counts = {}) {
   const melodic = plan.id !== 'verse-chorus-bridge' && sectionMelodyLayout(plan);
   const sections = [];
   const divisions = [];
+  // The catalog's own word for each counted section, by index
+  // (`labelUnequalParts`).
+  const partUnits = [];
   const lineRequirements = [];
   const closingRun = openCoupletEnding(plan);
   const punchline = finalPunchline(plan);
@@ -578,6 +672,7 @@ export function projectSongFormCreation(plan, counts = {}) {
       }),
       ...(node.bars !== undefined && { bars: node.bars }),
     });
+    if (counted) partUnits[sections.length - 1] = node.unit;
   }
   // A line template can be applied to each line of a chosen verse without
   // inventing a fixed stanza length or requiring one rhyme across lines.
@@ -613,7 +708,7 @@ export function projectSongFormCreation(plan, counts = {}) {
     );
     if (layout) {
       sections.splice(0, sections.length, ...layout);
-      reasons.length = divisions.length = lineRequirements.length = 0;
+      reasons.length = divisions.length = lineRequirements.length = partUnits.length = 0;
       nestedDivisions = true;
     }
   }
@@ -667,6 +762,10 @@ export function projectSongFormCreation(plan, counts = {}) {
   // ~~Checked only for nested divisions~~: a form of fixed named sections
   // past the cap was advertised as ready and the planner refused it.
   if (sections.reduce((n, part) => n + (part.lines ?? 1), 0) > CREATION_LIMITS.maxLines) {
+    refuse('native-line-limit');
+  }
+  // A shape whose fewest plannable lines pass the cap is not offered either.
+  if (fewestPlannableLines(sections) > CREATION_LIMITS.maxLines) {
     refuse('native-line-limit');
   }
   if (lineRequirements.length && sections.some((part) => part.lines === null)) {
@@ -739,6 +838,7 @@ export function projectSongFormCreation(plan, counts = {}) {
   }
 
   if (reasons.length) return { ...result, status: 'unsupported' };
+  labelUnequalParts(sections, partUnits);
   return {
     ...result,
     ...(nestedDivisions && { nestedDivisions: true }),

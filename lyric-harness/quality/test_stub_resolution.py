@@ -1,5 +1,32 @@
 #!/usr/bin/env python3
-"""MISSING.md A-1: full-block reference resolution on production paths."""
+"""MISSING.md A-1: full-block reference resolution on production paths.
+
+NO LINE HERE IS CHOSEN. Every sung line is drawn by seed from the staged
+English collection (`quality/corpus_lines.py`), and every printed pointer
+(`&c.`) is BUILT from a drawn line by this file's own rule:
+the line's first words, then the pointer. The run prints its seed. The
+expected answers follow from how a pointer is built: its incipit is the
+words it was built from, and it resolves to the block whose first line
+those words open.
+
+The checks of the Welsh, Finnish and Malay pointers were deleted on
+7 Dec 2026 by the owner's ruling that the non-English tests go.
+
+The engine reads printed chorus labels in one song file only, by its file
+name (`grid._printed_chorus_labels`); the file and its name stand here
+because that is the engine's gate. The owner ruled on 7 Dec 2026 that the
+engine read printed chorus labels in every file; that engine change
+rewrites the two checks on it, and until it lands they read the one file.
+The labels check draws songs from every song of that file that prints a
+chorus label at a marked block opening (this file's own reading of the
+labels), and asks what holds of every such song: the label is never sung,
+and each printed pointer is counted. It does not ask that every pointer resolves: that held
+of four hand-picked songs, and of 46 of the 51 labelled songs with a
+pointer when this was written, so asking it of a drawn song would be
+choosing songs by the verdict.
+"""
+import random
+import re
 import sys
 import tempfile
 import unittest
@@ -8,23 +35,53 @@ from fractions import Fraction
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lyric_harness as LH
+from quality import corpus_lines as CL
 from quality import grid as G
 from quality import mark_coverage
-from quality.corpus_lines import cite  # noqa: E402
 
-#: REAL LINES, CITED, NOT QUOTED (the owner's ruling of 1 Dec 2026: real
-#: source text is cited by file and line, never quoted). Each is read from
-#: `corpus/<path>` when this module loads; `cite` fails, naming the file and
-#: line, if the corpus line moves or changes.
-HANBY_30 = cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
-MYNYDDOG_672 = cite("song/cym_song_mynyddog.txt", 672, "887cf3c9c2")
-DURFEY_14620 = cite("song/eng_hall_thomas_durfey.txt", 14620, "0f3d78da6c")
+#: A word, as this file builds pointers from it: letters joined by
+#: apostrophes.
+_WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
+#: A line a pointer can be built from: ASCII letters, spaces and plain
+#: punctuation, no hyphen or quote that would part words differently.
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z ,.;:!?']*")
+#: This file's own statement of the English pointer, at a line's end.
+_POINTER = re.compile(r"(?:&c\.?|\betc\.?)\W*$", re.I)
+
+
+def _words(line):
+    return _WORD.findall(line)
+
+
+def _plain(line):
+    return (bool(_PLAIN.fullmatch(line)) and not _POINTER.search(line)
+            and 4 <= len(_words(line)) <= 12)
+
+
+def _pointer(words, mark=", &c."):
+    """-> a printed pointer: the words, then the mark."""
+    return " ".join(words) + mark
+
+
+SEED = CL.seed()
+_RUN = CL.run(2, "test_stub_resolution/chorus", where=lambda r: (
+    all(_plain(l) for l in r)
+    and [w.lower() for w in _words(r[0])[:3]]
+    != [w.lower() for w in _words(r[1])[:3]]))
+CHORUS = list(_RUN["lines"])
+#: The chorus's own pointer: its first line's first three words.
+STUB = _pointer(_words(CHORUS[0])[:3])
+#: Four other lines, none opening on the chorus's first word.
+OTHER = CL.lines(4, "test_stub_resolution/other", where=lambda l: (
+    _plain(l) and l not in CHORUS
+    and _words(l)[0].lower() != _words(CHORUS[0])[0].lower()))
+print(f"seed {SEED} ({CL.SEED_ENV} to draw others): chorus from "
+      f"{_RUN['file']} row {_RUN['row']}")
 
 
 class StubResolutionTest(unittest.TestCase):
-    chorus = ['Oh my poor Nelly Gray, they have taken you away',
-              'And I will never see my darling any more']
-    stub = [HANBY_30]
+    chorus = CHORUS
+    stub = [STUB]
 
     def compare(self, first, again, blocks):
         return G.compare_returns(first, again, reference_blocks=blocks,
@@ -46,38 +103,48 @@ class StubResolutionTest(unittest.TestCase):
     def test_repeated_printings_and_different_endings(self):
         self.assertEqual(self.compare(self.stub, self.chorus,
                                       [self.chorus, self.chorus]).kind, 'VERBATIM')
-        changed = [self.chorus[0], 'A different ending on the shore']
+        changed = [self.chorus[0], OTHER[0]]
+        self.assertNotEqual(changed, self.chorus)
         r = self.compare(self.stub, self.chorus, [self.chorus, changed])
         self.assertEqual(r.kind, 'STUB')
         self.assertIsNone(r.line_distance)
 
     def test_no_guessing_or_chaining(self):
+        elsewhere = _pointer(_words(OTHER[1])[:3])
         for stub, blocks in ((['&c.'], [self.chorus]),
-                             (['No such opening, &c.'], [self.chorus]),
+                             ([elsewhere], [self.chorus]),
                              (self.stub, [self.stub]),
                              (self.stub, [[self.chorus[0], '&c.']]),
                              (self.stub, [])):
             self.assertEqual(self.compare(stub, self.chorus, blocks).kind, 'STUB')
         # All printed words are evidence: never fall back to a shorter prefix.
-        self.assertEqual(self.compare(['Oh my poor Nelly Gray not this, &c.'],
-                                      self.chorus, [self.chorus]).kind, 'STUB')
+        # The chorus's opening words, then a word that is not its next one.
+        head = _words(self.chorus[0])[:3]
+        nxt = _words(self.chorus[0])[3].lower()
+        extra = next(w for l in OTHER for w in _words(l) if w.lower() != nxt)
+        longer = _pointer(head + [extra])
+        self.assertEqual(self.compare([longer], self.chorus,
+                                      [self.chorus]).kind, 'STUB')
 
     def test_embedded_pointer_and_partial_failure(self):
-        r = self.compare(['Opening line'] + self.stub,
-                         ['Opening line'] + self.chorus, [self.chorus])
+        r = self.compare([OTHER[2]] + self.stub,
+                         [OTHER[2]] + self.chorus, [self.chorus])
         self.assertEqual(r.kind, 'VERBATIM')
-        r = self.compare(self.stub + ['Not found, &c.'], self.chorus, [self.chorus])
+        elsewhere = _pointer(_words(OTHER[1])[:3])
+        r = self.compare(self.stub + [elsewhere], self.chorus, [self.chorus])
         self.assertEqual(r.kind, 'STUB')
         self.assertEqual(len(r.stub_resolutions), 1)
 
     def test_shared_detector_and_language(self):
-        for line, lang, prefix in [('Oh Gray, &c. [41]', 'eng', 'Oh Gray,'),
-                                   (MYNYDDOG_672, 'cym', 'Rhowch,'),
-                                   ('Aita mulle j. n. e. [41]', 'fin', 'Aita mulle'),
-                                   ('dan lain d. s. b.', 'msa', 'dan lain')]:
-            self.assertTrue(LH.is_chorus_stub(line, lang))
-            self.assertEqual(LH.chorus_stub_incipit(line, lang), prefix)
-        self.assertIsNone(LH.chorus_stub_incipit('Aita mulle j. n. e.', 'eng'))
+        # A drawn line's first two words, then the English pointer and an
+        # editor's footnote mark; the incipit is the words it was built from.
+        line = CL.lines(1, "test_stub_resolution/detector/eng",
+                        where=lambda l: _plain(l))[0]
+        words = _words(line)[:2]
+        built = _pointer(words, ", &c. [41]")
+        self.assertTrue(LH.is_chorus_stub(built, 'eng'), built)
+        self.assertEqual(LH.chorus_stub_incipit(built, 'eng'),
+                         " ".join(words) + ",")
 
     def test_production_corpus_later_chorus_and_song_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -103,38 +170,63 @@ class StubResolutionTest(unittest.TestCase):
             self.assertTrue(all(row['printed'] == self.stub[0] for row in remaining))
 
     def test_italic_pointer_is_not_a_complete_target(self):
-        for text in (DURFEY_14620, '_The Muses now, &c._',
-                     '_The Muses now_, &c.', 'The Muses now, _&c._ [41]'):
-            self.assertTrue(LH.is_chorus_stub(text, 'eng'))
-            self.assertEqual(LH.chorus_stub_incipit(text, 'eng'), 'The Muses now,')
+        words = _words(OTHER[3])[:3]
+        head = " ".join(words)
+        for text in (f"  {head}, _&c._", f"_{head}, &c._",
+                     f"_{head}_, &c.", f"{head}, _&c._ [41]"):
+            self.assertTrue(LH.is_chorus_stub(text, 'eng'), text)
+            self.assertEqual(LH.chorus_stub_incipit(text, 'eng'), head + ',')
             self.assertEqual(LH.chorus_stub_languages(text), ('eng', 'cym'))
             self.assertFalse(LH.is_chorus_stub(text, 'fin'))
-        full = ['With a Fa la la la la']
-        incomplete = full + [DURFEY_14620]
-        self.assertEqual(self.compare(['With a Fa la, &c.'], full,
+        full = [OTHER[2]]
+        incomplete = full + [f"{head}, _&c._"]
+        pointer = _pointer(_words(OTHER[2])[:3])
+        self.assertEqual(self.compare([pointer], full,
                                       [incomplete, full]).kind, 'VERBATIM')
-        self.assertEqual(self.compare(['With a Fa la, &c.'], full,
+        self.assertEqual(self.compare([pointer], full,
                                       [incomplete]).kind, 'STUB')
-        self.assertFalse(LH.is_chorus_stub('_Sing_ the song', 'eng'))
+        first, *rest = _words(OTHER[0])
+        self.assertFalse(LH.is_chorus_stub(f"_{first}_ " + " ".join(rest), 'eng'))
 
-    def test_burns_printed_labels_resolve_without_singing_the_label(self):
+    def test_printed_labels_resolve_without_singing_the_label(self):
         path = Path(__file__).resolve().parents[1] / 'corpus/song/eng_celtic_robert_burns.txt'
         original = path.read_bytes()
         songs = G.read_marked_songs(str(path))
         self.assertEqual(path.read_bytes(), original)
-        for title in ('Song--O Tibbie, I Hae Seen The Day',
-                      'Song--Bonie Peggy Alison', 'Song--For A\' That',
-                      'O Can Ye Labour Lea?'):
+        # This file's own reading of a printed label: Choir.--, Chor.--,
+        # Chorus.-- or Chorus-- opening a marked block, or a bare Chorus
+        # under a [CHORUS] mark.
+        raw = original.decode('utf-8').split('\n')
+        labelled, title = set(), None
+        for i, line in enumerate(raw):
+            if line.startswith('--- TITLE:'):
+                title = line[len('--- TITLE:'):].strip()
+            elif i and ((re.fullmatch(r"(?:(?:Choir|Chor|Chorus)\.--|Chorus--).+", line)
+                         and re.fullmatch(r"\[(?:VERSE \d+|CHORUS|REFRAIN)\]",
+                                          raw[i - 1].strip()))
+                        or (line in ('Chorus', '# APPARATUS: Chorus')
+                            and raw[i - 1].strip() == '[CHORUS]')):
+                labelled.add(title)
+        pool = sorted(s.title for s in songs if s.title in labelled
+                      and any(_POINTER.search(re.sub(r"_", "", l))
+                              for b in s.blocks for l in b.lines))
+        drawn = random.Random(f"{SEED}/test_stub_resolution/labelled").sample(pool, 4)
+        print(f"          drawn 4 of {len(pool)} labelled songs "
+              f"with a pointer")
+        for title in drawn:
             song = next(s for s in songs if s.title == title)
+            pointers = sum(bool(_POINTER.search(re.sub(r"_", "", l)))
+                           for b in song.blocks for l in b.lines)
             report = G.resolve_marked_references(song)
-            self.assertGreater(report['stubs'], 0)
-            self.assertEqual(report['stubs'], report['found'], title)
+            self.assertEqual(report['stubs'], pointers, title)
+            self.assertLessEqual(report['found'], report['stubs'], title)
             self.assertFalse(any(line.startswith(('Chorus', 'Choir.', 'Chor.'))
-                                 for line in report['expanded_lines']))
+                                 for line in report['expanded_lines']), title)
 
     def test_printed_label_scope_and_source_coordinates(self):
-        raw = ['--- TITLE: example', '[VERSE 1]', 'Chor.--Sing with me',
-               'Home again', '[REFRAIN]', 'Sing, &c.']
+        opening = OTHER[0]
+        raw = ['--- TITLE: example', '[VERSE 1]', 'Chor.--' + opening,
+               OTHER[1], '[REFRAIN]', _pointer(_words(opening)[:1])]
         with tempfile.TemporaryDirectory() as tmp:
             for filename, found in [('eng_celtic_robert_burns.txt', 1),
                                     ('eng_other.txt', 0)]:
@@ -147,7 +239,7 @@ class StubResolutionTest(unittest.TestCase):
                 self.assertEqual(song.blocks[1].source_line, 5)
                 self.assertEqual(path.read_bytes(), before)
             # A literal label inside a stanza is not a new section.
-            raw.insert(2, 'Opening lyric')
+            raw.insert(2, OTHER[2])
             edits, drops = G._printed_chorus_labels(raw, 'eng_celtic_robert_burns.txt')
             self.assertEqual((edits, drops), ({}, set()))
 
