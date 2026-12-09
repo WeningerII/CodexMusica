@@ -548,6 +548,18 @@ def test_refrain_writes_the_villanelle():
 _SHAPES = {}
 
 
+def _interior_rhyme(a, b):
+    """Dictionary-only witness strictly inside both lines, not a grader answer."""
+    for x in CL.words_of(a)[1:-1]:
+        if (key := CL.end_key(x, "rhyme")) is None:
+            continue
+        for y in CL.words_of(b)[1:-1]:
+            if (x != y and CL.onset(x) != CL.onset(y)
+                    and key == CL.end_key(y, "rhyme")):
+                return True
+    return False
+
+
 def _shaped_lines():
     """-> {"pivot": [x, y, z], "quatrain": [l1, l2, l3, l4]}, drawn once a
     process from lines of eight syllables whose words have one reading.
@@ -559,7 +571,8 @@ def _shaped_lines():
     rhyme fails in both. THIS DRAW READS THE ENGINE'S OWN PAIR SCORES, which
     the file's other draws do not: the checks it serves are about how
     `brief` reports an overlapping cover, not about which pairs join. QUATRAIN, chosen
-    by the dictionary and the sound tables: l1/l3 and l2/l4 are `_far`."""
+    by the dictionary and the sound tables: l1/l3 and l2/l4 are `_far`
+    at the ends; l1/l3 nevertheless rhyme at a pair of interior words."""
     if not _SHAPES:
         from quality import revise as RV
         reviser = RV.Reviser()
@@ -594,10 +607,10 @@ def _shaped_lines():
         one = [l for l in pool if l not in (x, y, z)
                and CL.syllables(CL.words_of(l)[-1]) == 1]
         l1, l3 = _first_draw(
-            "no far pair for the first and third lines",
+            "no far end pair with a dictionary rhyme strictly inside both lines",
             (
                 (a, b) for i, a in enumerate(one)
-                for b in one[i + 1:] if _far(a, b)
+                for b in one[i + 1:] if _far(a, b) and _interior_rhyme(a, b)
             ),
         )
         one = [l for l in one if l not in (l1, l3)]
@@ -771,10 +784,12 @@ def test_brief_refuses_instead_of_tracebacking():
     # control. This tests modal exclusion without inventing a judged pair.
     # The old fixture mixed a satisfied pair and a judged failure. Use a
     # truly unreadable end token for the negative coverage control instead.
-    # A drawn quatrain (2026-12-08, not typed), with L1/L3 and L2/L4 far
-    # pairs (`_shaped_lines`), so both pairs fail
-    # at their end words under every relation the broad default admits.
+    # The drawn ends are far, but the first pair still has an internal
+    # rhyme that must not satisfy its bound endpoints.
     _quatrain = _shaped_lines()["quatrain"]
+    check("CONTROL: L1~L3 rhyme only away from the bound ends",
+          _interior_rhyme(_quatrain[0], _quatrain[2])
+          and _far(_quatrain[0], _quatrain[2]))
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write("\n".join(_quatrain) + "\n")
@@ -1308,11 +1323,33 @@ def test_candidates_refuses_an_unreadable_query():
     # The canary is not arbitrary: `hypotenuse` is the word this repo's OWN
     # known gap 1 names, so the verb crashed on the single example the
     # documentation tells a reader to try.
-    # Drawn (2026-12-08, "seeds, not typed lines"): two drawn NON-WORDS no
-    # dictionary lists,
-    # and a drawn dictionary word that has a rhyme in the song collection.
-    _unread = [CL.nonword(f"test_verbs/§10 unread query {i}", length=7)
-               for i in (1, 2)]
+    # Keep the real-word boundary: draw sung end words outside CMUdict
+    # and the default reader, but with a two-syllable fallback anchor.
+    _plain, _low = lh.Lexicon(), lh.Lexicon(fallback="low")
+    _attested = {}
+
+    def _fallback_anchor(line):
+        ws = CL.words_of(line)
+        if not ws or not re.fullmatch(r"[a-z]+", ws[-1]):
+            return False
+        w = ws[-1]
+        if w not in _attested:
+            if w in CL.cmudict() or not _plain.transcribe_word(w)[1]:
+                _attested[w] = False
+            else:
+                phones, oov = _low.transcribe_word(w)
+                _attested[w] = not oov and len(lh.anchor(lh.syllabify(phones))) == 2
+        return _attested[w]
+
+    _unread = list(dict.fromkeys(
+        row["last_word"] for row in CL.draw(
+            12, "test_verbs/§10 attested two-syllable OOV",
+            where=_fallback_anchor)))[:2]
+    check("CONTROL: two distinct corpus queries are default-unreadable "
+          "and have two-syllable fallback anchors",
+          len(_unread) == 2 and all(_attested[w] for w in _unread))
+    if len(_unread) != 2:
+        raise AssertionError("not enough distinct attested fallback queries")
     (_query, _), = CL.draw_word_pairs(1, "test_verbs/§10 readable query")
     for word in (*_unread, ""):
         rc, out, err = run("candidates", word, "5", expect_rc=2)
@@ -1333,7 +1370,7 @@ def test_candidates_refuses_an_unreadable_query():
     rc, out, err = run("--fallback=low", "candidates", _unread[0], "3")
     check("the `--fallback` route the refusal names really reaches a field",
           rc == 0 and f"candidates for '{_unread[0]}'" in out
-          and re.search(r"anchor [1-9]\d* syllable\(s\)", out),
+          and "anchor 2 syllable(s)" in out,
           out.strip()[:120])
 
     # ...and a readable query is untouched: this is a refusal added, not a
