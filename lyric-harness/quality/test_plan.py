@@ -329,9 +329,8 @@ def test_refusals():
 #: (parses, judged counts, no drift), never quality verdicts.
 #:
 #: DRAWN, NOT TYPED (2026-12-08, the owner's rule "seeds, not typed lines";
-#: the planted-word sweep). ~~BANK = ("stone rain door light road name fire
-#: glass ... basket corner").split()~~ and ~~DUMMY_PREFIX = "birds lantern
-#: bright morning bells strike "~~ were typed word lists. Both are now drawn
+#: the planted-word sweep). `BANK` and `DUMMY_PREFIX` were typed word
+#: lists. Both are now drawn
 #: by seed (`corpus_lines.seed()`, so `LYRIC_DRAW_SEED` draws others) from
 #: the dictionary's common nouns (`_fixture_nouns`). The typed lists'
 #: reading profile is what the fixture relied on, so the draw keeps it
@@ -633,8 +632,8 @@ def _round_trip_grade_errors(grade, mandate):
 
 def _round_trip_fixture_checks(R):
     """Exercise every filler position, independently of which seeds draw it."""
-    # ~~legacy_prefix = "we carry the morning to the "~~ (typed; 2026-12-08):
-    # the line each filler line is held against is now a second drawn six
+    # DRAWN, NOT TYPED (2026-12-08): the line each filler line is held
+    # against is now a second drawn six
     # (`control`) with the same per-word syllable counts, 1 2 1 2 1 1.
     bank, _prefix, control = _drawn_bank_and_prefix()
     legacy_prefix = " ".join(control) + " "
@@ -686,9 +685,8 @@ def _round_trip_fixture_checks(R):
     # so `we` now anchors; a word the dictionary cannot read still cannot.)
     mandate = SC.mandate([["1.T1", "2.T1"]], n_lines=2,
                          default_relation="class:RHYME")
-    # ~~"qzzxv "~~ (a typed non-word, 2026-12-08): drawn by seed, letters
-    # with no vowel that neither the dictionary nor the grader's lexicon
-    # reads.
+    # A non-word drawn by seed (2026-12-08, not typed): letters with no
+    # vowel that neither the dictionary nor the grader's lexicon reads.
     from quality import corpus_lines as CL
     unread = CL.nonword("test_plan/M-146 adversary")
     if unread in R.lex.entries:
@@ -3710,8 +3708,8 @@ def test_the_section_header_keeps_its_apparatus_inside_the_bracket():
     # song, read it back through the ONE definition of sung text, and require
     # the lines to come back exactly. Anything the renderer emits that is not
     # a lyric — header, blank, apparatus of any kind — must vanish.
-    # THE LINES ARE DRAWN (2026-12-08; ~~f"line {i} holds its own place"~~,
-    # typed): sung lines from the collection by the run's seed, one per
+    # THE LINES ARE DRAWN (2026-12-08, not typed): sung lines from the
+    # collection by the run's seed, one per
     # line of the longest swept song. The PREMISE is that each is sung text
     # as the loader reads it, so a line lost on the way back is the
     # renderer's doing: `plain` keeps a line that opens on a letter and
@@ -6551,9 +6549,8 @@ def test_the_type_draw():
     # The capability table is the grade stream's own answer.
     from quality.phonology import get as _get
     secs = ["verse", "verse", "chorus", "chorus"]
-    # Four sung lines drawn by seed (2026-12-08; ~~"cold rain came down",
-    # "the night was long", "we walked the road", "the light was gone"~~,
-    # typed). The stream's capabilities are the stream's, not its words',
+    # Four sung lines drawn by seed (2026-12-08, not typed). The stream's
+    # capabilities are the stream's, not its words',
     # so any four readable lines answer this.
     from quality import corpus_lines as CL
     _four = [d["line"] for d in CL.draw(
@@ -6954,8 +6951,8 @@ def test_a_chosen_type_reaches_the_grader():
                                   relations=rels))
         return [v for v in g["verdicts"] if v["group"] == 0], g
 
-    # THE WORDS ARE DRAWN (2026-12-08; ~~["cat", "hat", "bat", "mat", "sat",
-    # "rat"]~~ and ~~"cap"~~, typed). PREMISE, read off the grader's lexicon
+    # THE WORDS ARE DRAWN (2026-12-08, not typed). PREMISE, read off the
+    # grader's lexicon
     # and never off its judge: the rhymes are one-reading, one-syllable
     # nouns (`_fixture_nouns`) alike from the stressed vowel to the end,
     # each with its own onset (one onset twice would be an identical rhyme);
@@ -7009,9 +7006,7 @@ def test_a_chosen_type_reaches_the_grader():
         g = R.grade([a, b], SC.mandate([["1", "2"]], n_lines=2,
                                        relations={"A": rel}))
         return [v["satisfied_by"] for v in g["verdicts"]], g["refusals"]
-    # THE LINES ARE DRAWN (2026-12-08; ~~"never say the word aloud" / "never
-    # leave the room" / "always leave the room"~~ and ~~"the cat sat on the
-    # old wooden chair" / "a hat lay by the door"~~, typed): sung lines from
+    # THE LINES ARE DRAWN (2026-12-08, not typed): sung lines from
     # the collection, every word in the dictionary. PREMISES, by the
     # dictionary: the anaphora pair opens on one word and the control's
     # first words differ; the internal-rhyme pair has a word inside the
