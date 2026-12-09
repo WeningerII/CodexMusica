@@ -385,8 +385,7 @@ def files_md(ran_files, imported, reach, opened):
             key = {"corpus": "corpus (raw verse, measured offline)",
                    "data": "data tables (read at run time)"}.get(top, None)
             if key is None:
-                key = ("saved measurement results" if f.startswith("quality/results/")
-                       else "notes and records (.md)" if f.endswith(".md") else "other files")
+                key = "notes and records (.md)" if f.endswith(".md") else "other files"
         c = cats.setdefault(key, [0, 0])
         c[0] += 1
         c[1] += size
@@ -527,7 +526,7 @@ def index_md(sections, ran, trace):
         "defect register, entries `M-<n>`. Grep for the entry number.",
         f"- `BACKLOG.md` ({ktok(os.path.getsize(os.path.join(HARNESS, 'BACKLOG.md')))}): "
         "open work, by tier.",
-        "- `corpus/`, `data/`, `quality/results/`: measurement inputs and outputs, millions "
+        "- `corpus/`, `data/`: measurement inputs, millions "
         f"of tokens. In the traced run the song program opened {len(ran['opened'])} data files "
         f"and {sum(f.startswith('corpus/') for f in ran['opened'])} under `corpus/` "
         "(`map/files.md` lists them).",

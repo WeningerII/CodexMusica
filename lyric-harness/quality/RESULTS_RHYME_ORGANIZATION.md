@@ -1,5 +1,7 @@
 # L-1–L-2: rhyme organization redesign
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 The replacement demonstrates **item-level rhyme organization with controlled
 false stratum discoveries under explicit exchangeability nulls**. It does not
 certify individual rhyme events. L-1's original per-position capability and

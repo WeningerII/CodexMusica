@@ -29,7 +29,7 @@ Slowest call per tool in the last traced run (2026-11-30, limit 600s per call): 
 | `map/song-path.md` | which functions run for each tool, and where the time goes | 3.9k |
 | `map/rules.md` | every finding code, its severity, and whether it can stop a song; the section types and what each gets checked | 2.1k |
 | `map/limits.md` | every numeric cap, budget and time limit, with its file | 2.2k |
-| `map/files.md` | which files the song program uses, which it never loads, sizes | 3.4k |
+| `map/files.md` | which files the song program uses, which it never loads, sizes | 3.1k |
 | `map/timings.md` | seconds per tool call in the last traced run | <1k |
 
 ## Reading code without filling the context
@@ -51,7 +51,7 @@ Slowest call per tool in the last traced run (2026-11-30, limit 600s per call): 
   - The doctrine index — every number, and where it lives (3k)
 - `MISSING.md` (660k): the defect register, entries `M-<n>`. Grep for the entry number.
 - `BACKLOG.md` (52k): open work, by tier.
-- `corpus/`, `data/`, `quality/results/`: measurement inputs and outputs, millions of tokens. In the traced run the song program opened 74 data files and 0 under `corpus/` (`map/files.md` lists them).
+- `corpus/`, `data/`: measurement inputs, millions of tokens. In the traced run the song program opened 74 data files and 0 under `corpus/` (`map/files.md` lists them).
 
 ## Keeping this map true
 

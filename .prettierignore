@@ -83,30 +83,16 @@ data
 
 # Measured audit evidence: preserve generator bytes and archived SHA256 identities.
 lyric-harness/quality/RESULTS_CAPACITY_PRODUCTION_2026-09-08.json
-lyric-harness/quality/results/production_data_2026-09-08
-# Same class: the computational audit's artifact-index.json names every file in
-# the directory by its SHA256, so a reflow would falsify the index it ships with.
-lyric-harness/quality/results/computational_audit_2026-09-14
 # Same class: the Moby pilot's frozen frame is written by
-# quality/pilot_frame.py --freeze, announced on #527 by its digest and bound
-# into every draw; its bytes are the tool's, never a formatter's.
-lyric-harness/quality/results/pilot_frame_2026-10-11.json
-# Same class: the validation census receipt's JSON is written by
-# quality/coverage_census.py --out and the directory's compare.py, and its
-# README promises compare_output.json reproduces byte for byte.
-lyric-harness/quality/results/census_validation_2026-10-12
-# Same class: the scope receipt JSON is written by coverage_census.py --out and
-# the directory's own scripts; its bytes are the tools'.
-lyric-harness/quality/results/scope_2026-10-12
+# quality/pilot_frame.py --freeze and bound into every draw; its bytes are the
+# tool's, never a formatter's.
+lyric-harness/quality/pilot_frame_2026-10-11.json
 
 # Raw audit regression receipts/logs: SHA-indexed evidence, not authored inputs.
 docs/production-audit-evidence
 # Same class: evidence/sha256.json names hook_probe.json, hook_probe311.json and
 # result.json by their SHA256, so a reflow would falsify the index it ships with.
 docs/pr-479-integration/evidence
-
-# Exact public creation I/O and SHA-indexed calibration evidence.
-lyric-harness/quality/results/capacity_followup_2026-09-21
 
 # Generated image pyramid: compact manifests and hashed build receipts.
 assets/earth-tiles
