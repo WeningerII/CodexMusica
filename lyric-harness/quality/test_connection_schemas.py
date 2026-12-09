@@ -1289,6 +1289,21 @@ def test_initial_span_refusal_rechecks_other_lengths():
     check("a whole alternate reading supplies both bound spans", yes is True and bool(witness), witness)
     check("an exhausted cap stays undecided without a witness",
           R.resolve_line_pair(schema, st, pair, build, cap=1, bound=ends) == (None, None))
+    check("the trial shortcut defers a recoverable span to the native search",
+          not R._reading_search_open(schema, st, pair, bound=ends))
+    control = CL.draw_words(1, tag("span-negative"),
+                            where=lambda w: bool(readings(w)) and
+                            all(nsyl_of(r) == 1 for r in readings(w)))[0]["word"]
+    negative = [lines[0], control]
+    def negative_build(ph):
+        return R.build_stream(negative, ph, declaration={"language": "eng"})
+    negative_stream = negative_build(printer)
+    refusal = R.line_pairs_for(schema, negative_stream, requested_pairs=req, bound=bound)
+    check("a recoverable span can fail under every compatible reading",
+          isinstance(refusal, R.Refusal) and refusal.kind == "span"
+          and not R._reading_search_open(schema, negative_stream, pair, bound=ends)
+          and R.resolve_line_pair(schema, negative_stream, pair, negative_build,
+                                  bound=ends) == (False, None))
     raw = R.whole_vocabulary_pairs(lines, printer, requested_pairs=req,
                                   schemas={name}, bound=bound)
     listed = raw.listed(req)
@@ -1301,6 +1316,7 @@ def test_initial_span_refusal_rechecks_other_lengths():
     refusal = R.line_pairs_for(missing, st, requested_pairs=req, bound=bound)
     check("an independently missing capability remains refused",
           isinstance(refusal, R.Refusal) and "refrain_tail" in refusal.missing
+          and R._reading_search_open(missing, st, pair, bound=ends)
           and R.resolve_line_pair(missing, st, pair, build, bound=ends) == (None, None))
     bad = [lines[0], CL.nonword(tag("span-unreadable"))]
 
@@ -1322,6 +1338,67 @@ def test_initial_span_refusal_rechecks_other_lengths():
           and grade["verdicts"][0]["satisfied_by"] == [want]
           and grade["verdicts"][0].get("readings", {}).get(want) == witness,
           grade["refusals"])
+
+
+def test_alternate_length_does_not_keep_a_failed_pair_open():
+    from unittest.mock import patch
+    from quality.revise import Reviser, _relation_phonology
+    from quality.schemes import mandate
+
+    name = "Kalevala alliteration (strong)"
+    pair = (1, 2)
+    bound = {pair: (-1, -1)}
+    words = CL.draw_words(12, tag("alternate-failure"), where=two_lengths)
+    controls = CL.draw_words(12, tag("alternate-control"),
+                             where=lambda w: w.isalpha() and len(readings(w)) == 1)
+    grader = Reviser()
+    groups = mandate("AA", n_lines=2)
+    for word, control in zip(words, controls):
+        lines = [word["word"], control["word"]]
+        listing = R.whole_vocabulary_pairs(lines, _relation_phonology(),
+                                            requested_pairs={pair}, bound=bound)
+        if listing.get(pair) or name not in listing.undecided.get(pair, ()):
+            continue
+        stream0, build = listing._resolve_ctx()
+        native = R.resolve_line_pair(R.REGISTRY[name], stream0, pair, build,
+                                     bound=bound[pair])
+        if native != (False, None):
+            continue
+        expected = grader.grade(lines, groups, _verdicts_only=True)
+        if not expected["violations"] or expected["pairs_refused"]:
+            continue
+        drawn(lines=lines)
+        # The ordinary grade has already memoised the native answer. Exercise
+        # the trial-grade shortcut on a cold pair, as for a newly edited draft.
+        with patch.dict(R._RESOLVE_MEMO, clear=True):
+            check("a failed bound Kalevala pair needs the native search",
+                  not listing.can_stay_open(pair, [name]))
+            actual = grader.grade(lines, groups, _verdicts_only=True,
+                                  _moot={(1, 2, 0)})
+        check("the moot trial grades the failed obligation as a violation",
+              actual["violations"] == expected["violations"]
+              and actual["pairs_judged"] == 1 and actual["pairs_refused"] == 0)
+        return
+    check("draw found a bound alternate-length pair that fails its obligation", False)
+
+
+def test_cached_builder_reads_the_current_declaration():
+    from quality.phonology.eng import English
+
+    word = CL.draw_words(1, tag("mutable-reader"), where=two_lengths)[0]["word"]
+    drawn(word=word)
+    reader = English(syllable_disputes="refuse")
+    def build(phon):
+        return R.build_stream([word], phon, declaration={"language": "eng"})
+    cached = R.cached_builder(build)
+    initial = cached(reader)
+    reader.syllable_disputes = "first"
+    actual = cached(reader)
+    fresh = build(reader)
+    check("the changed native declaration reads the previously refused word",
+          bool(initial.unreadable) and not fresh.unreadable and bool(fresh.units)
+          and actual.units == fresh.units and actual.unreadable == fresh.unreadable)
+    check("the same current declaration reuses its stream", cached(reader) is actual)
 
 
 def test_cached_builder_is_bounded():
@@ -1372,6 +1449,8 @@ if __name__ == "__main__":
                test_writer_route_reads_every_shape,
                test_the_grade_reads_a_word_of_two_lengths,
                test_initial_span_refusal_rechecks_other_lengths,
+               test_alternate_length_does_not_keep_a_failed_pair_open,
+               test_cached_builder_reads_the_current_declaration,
                test_cached_builder_is_bounded):
         fn()
     print("=" * 70)

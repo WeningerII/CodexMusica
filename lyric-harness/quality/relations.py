@@ -8251,8 +8251,9 @@ class VocabularyPairResults(dict):
         to whom those two answers are the same (`revise.Reviser.declared_offer`
         on an obligation the draft already left undecided) need not search.
         An answer already remembered is read; otherwise only the default
-        reading is judged, and a search with more combinations than its cap
-        (`resolve_line_pair`'s None) or no combination at all is open.
+        reading is judged. A definite hit or an irrecoverable refusal is
+        enough to stop. Every unresolved reading search goes to the native
+        resolver, which owns the token scope, search cap and verdict.
         """
         pair = tuple(sorted(pair))
         if self._resolve_ctx is None:
@@ -10573,23 +10574,12 @@ def cached_builder(build, cap=CACHED_BUILDER_CAP):
     741 pairs): 7.8 GB, which killed the CI runner (found and profiled by
     BB8). An evicted combination is rebuilt identically when asked again."""
     memo = collections.OrderedDict()
-    # A phonology's key, spelled once per phonology object (the object is
-    # held beside its key, so its id is never another's while it is here).
-    keys = collections.OrderedDict()
 
     def get(phon):
-        hit = keys.get(id(phon))
-        if hit is not None and hit[0] is phon:
-            key = hit[1]
-        else:
-            try:
-                key = json.dumps(phon.declaration(), sort_keys=True,
-                                 default=repr)
-            except (AttributeError, TypeError):
-                return build(phon)
-            keys[id(phon)] = (phon, key)
-            if len(keys) > 4 * cap:
-                keys.popitem(last=False)
+        try:
+            key = json.dumps(phon.declaration(), sort_keys=True, default=repr)
+        except (AttributeError, TypeError):
+            return build(phon)
         if key in memo:
             memo.move_to_end(key)
             return memo[key]
@@ -10602,30 +10592,16 @@ def cached_builder(build, cap=CACHED_BUILDER_CAP):
     return get
 
 
-def _reading_search_open(schema, stream, pair, cap=READING_COMBO_CAP,
-                        bound=None):
-    """-> True when `resolve_line_pair` on these arguments cannot answer
-    False: the default reading is refused or undecided for a reason that is
-    not a reading, or there are no combinations to try, or more than `cap`.
-    Read off the same first judgement `resolve_line_pair` makes, without
-    trying a combination."""
+def _reading_search_open(schema, stream, pair, bound=None):
+    """Can we prove the native verdict is True or None without searching?"""
     pair = tuple(sorted(pair))
     bmap = {pair: bound} if bound is not None else None
-    causes = {}
     got = line_pairs_for(schema, stream, keep_refusal=True,
-                         requested_pairs={pair}, causes=causes, bound=bmap)
+                         requested_pairs={pair}, bound=bmap)
     if isinstance(got, Refusal):
-        return True
-    verdict = got.verdict(pair)
-    if verdict is False:
-        # A word with a reading of another length than the stream holds
-        # (M-324): `resolve_line_pair` asks the pair again under it.
-        return bool(_unrepresented_tokens(
-            stream, _bound_scope_tokens(schema, stream, pair, bound)))
-    if verdict is not None:
-        return verdict is True
-    combos, complete = reading_combos(stream, causes.get(pair, ()), cap)
-    return not combos or not complete
+        # The native resolver retries a recoverable span under other lengths.
+        return not _recoverable_span_tokens(schema, stream, pair, got, bound)
+    return got.verdict(pair) is True
 
 
 def resolve_line_pair(schema, stream, pair, build, cap=READING_COMBO_CAP,
