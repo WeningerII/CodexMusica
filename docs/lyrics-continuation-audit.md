@@ -1,5 +1,7 @@
 # Lyric continuation audit — 2026-09-20
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 This repair batch starts at main `30bef2a` (PR #361). All nine findings from the
 audit of `740cd69f9b848ad137ea399bd18f671293dd7c61` still reproduced. The intervening
 main change concerned alphabetical catalog lists, not lyrics. The open-PR search

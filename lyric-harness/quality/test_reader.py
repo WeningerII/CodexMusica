@@ -3269,7 +3269,8 @@ class WarmWorker(unittest.TestCase):
     peak is below that same unchanged 1 GiB envelope (no new threshold) and
     prints it. A pass here says these scenarios fit the envelope in a fresh
     process; it is not a bound on a long-lived worker's memory (measured
-    separately: `quality/results/warm_worker_rss_2026-10-13/`). What
+    separately on 2026-10-13; that saved measurement was deleted with
+    quality/results/ on 2026-12-09). What
     `_caches_hold_their_schemes` checks is SCHEME OWNERSHIP, not a count:
     every lexicon cache entry that exists holds lexicons of the scheme it is
     keyed by, and no cache is keyed by a scheme outside the two. A cache's
@@ -3689,32 +3690,35 @@ class WarmWorkerBody(unittest.TestCase):
 
 
 class NamedPlaceLookup(unittest.TestCase):
-    """11. Identical cut, different END binding (BB8 #519 6161601064, A.2).
+    """11. Identical cut, different lookup words (BB8 #519 6161601064, A.2).
 
     The cause, with the harness's own functions: under v1 `line_anchors`
     re-cuts the words before the last from their space-joined text, which
-    joins an enclitic the printed line sets apart (`knap, 's` -> `knap's`,
-    `M.P.'s` -> `P's`); v2 reads each token at its own position. The page's
-    named-place notice fires on exactly that condition
-    (`lyLineCutChanged`, `CMLyricTokens.v1GraderLookup`); the population
-    receipt is `quality/results/named_place_lookup_2026-10-14/`."""
+    joins an enclitic the printed line sets apart by punctuation to the word
+    before it; v2 reads each token at its own position. The page's
+    named-place notice fires on exactly that condition (`lyLineCutChanged`,
+    `CMLyricTokens.v1GraderLookup`).
 
-    RECEIPT = HERE / "results" / "named_place_lookup_2026-10-14" / "result.json"
+    Every line here is read from the English song collection when the test
+    runs (`quality/named_place_lookup.py`) or built from words drawn by seed
+    (`quality/corpus_lines.py`); none is copied into this file. The page
+    check (`scripts/check_lyrics_page.js`, section 7) holds the page to the
+    same lines over the whole collection."""
 
     @classmethod
     def setUpClass(cls):
+        from quality import corpus_lines as CL
+        from quality import named_place_lookup as NPL
         from quality.phonology import eng
-        cls.r = json.loads(cls.RECEIPT.read_text(encoding="utf-8"))
+        cls.NPL = NPL
         cls.lex = {}
         for scheme in LH.READER_SCHEMES:
             with LH.reader_scheme_scope(scheme):
                 cls.lex[scheme] = eng._lexicon()
-
-    def end(self, scheme, line, lexicon=None):
-        with LH.reader_scheme_scope(scheme):
-            anchors, label, _ = LH.line_anchors(self.lex[lexicon or scheme], line)
-        return ([[(s["nucleus"], tuple(s["coda"]), tuple(s["onset"]), s["stress"]) for s in a]
-                 for a in anchors], label)
+        cls.found = [line for _, line in NPL.lookup_differs_lines()]
+        print(f"draw seed {CL.seed()}", file=sys.stderr)
+        cls.drawn = [w["word"] for w in CL.draw_words(
+            4, "reader/named-place", where=lambda w: w.isalpha() and w.islower())]
 
     def cut(self, line):
         old = LH._v1_token_spans(line, True)
@@ -3722,48 +3726,54 @@ class NamedPlaceLookup(unittest.TestCase):
                for t in LH.reader_line(line, True, scheme="v2").tokens]
         return old, cur
 
-    def lookup_differs(self, line):
-        words = LH._line_tokens_v1(line, True)
-        return (LH._line_tokens_v1(" ".join(words[:-1]), True) + words[-1:]) != words
+    def identical(self, line):
+        old, cur = self.cut(line)
+        return old is not None and [(t, tuple(map(tuple, p))) for t, p in old] == cur
 
-    def test_the_six_and_their_cause(self):
-        named = ["Below the knap, 's a runnèn still;", "When in that house M.P.'s divide,",
-                 "\u201cAlso, some few I. O. U.\u2019s and bets,\u201d"]
-        changed = [x for x in self.r["end_changed"] if x["latin"]]
-        self.assertTrue(set(named) <= {x["line"] for x in changed})
-        for x in changed:
-            line = x["line"]
-            old, cur = self.cut(line)
-            self.assertEqual([(t, tuple(map(tuple, p))) for t, p in old], cur, line)
-            self.assertTrue(self.lookup_differs(line), line)
-            self.assertNotEqual(self.end("v1", line), self.end("v2", line), line)
-        # The cause, named: v1 looked the enclitic up joined to the word before.
+    def recut_reads_differently(self, line):
+        """Under the v1 dictionary: the words before the last, re-cut from
+        their space-joined text, against the same words read in place."""
+        prefix = LH._line_tokens_v1(line, True)[:-1]
         with LH.reader_scheme_scope("v1"):
-            _, words, oov = self.lex["v1"].transcribe("Below the knap 's a runnèn",
-                                                      phrase_final=False)
-        self.assertIn("knap's", words)
+            joined = self.lex["v1"].transcribe(" ".join(prefix), phrase_final=False)
+            in_place = self.lex["v1"].transcribe_tokens(prefix, phrase_final=False)
+        return joined[0] != in_place[0]
 
-    def test_the_condition_is_broader_than_the_end_and_says_so(self):
-        """The receipt's lookup lines whose end did not move keep their end:
-        the condition is about the lines read, not a list of six."""
-        quiet = [x["line"] for x in self.r["lookup_differs"] if not x["end_changed"]]
-        self.assertEqual(len(quiet), len(self.r["lookup_differs"]) - len(
-            [x for x in self.r["end_changed"] if x["lookup_differs"]]))
-        # 2026-10-30 (M-322): the two cuts are compared over ONE lexicon. The
-        # v2 lexicon now also carries the accent readings v1 replays without,
-        # so comparing each cut over its own lexicon measured the lexicon,
-        # not the cut (`answer` gains its non-rhotic reading under v2 only).
-        for line in quiet:
-            self.assertTrue(self.lookup_differs(line), line)
-            self.assertEqual(self.end("v1", line, lexicon="v2"),
-                             self.end("v2", line), line)
+    def test_the_collection_lines_and_their_cause(self):
+        """Every line of the collection the condition names cuts identically,
+        and each word its lookup adds is an enclitic the cut kept apart,
+        joined to the word before it."""
+        self.assertTrue(self.found, "the collection holds no line the condition names")
+        for line in self.found:
+            self.assertTrue(self.identical(line), line)
+            words = LH._line_tokens_v1(line, True)
+            joins = {words[i] + words[i + 1] for i in range(len(words) - 1)
+                     if words[i + 1].startswith("'")}
+            added = [w for w in self.NPL.lookup_words(words) if w not in words]
+            self.assertTrue(added, line)
+            self.assertTrue(set(added) <= joins, (line, added))
+
+    def test_an_enclitic_set_apart_changes_the_lookup_and_its_sounds(self):
+        """Drawn words, an enclitic set apart from its host by punctuation:
+        the cut is identical, the lookup joins the enclitic, and the v1
+        dictionary reads the re-cut words differently from the same words in
+        place, which is how the end binding can move."""
+        a, b, c, d = self.drawn
+        line = f"{a} {b}, 's {c} {d}"
+        self.assertTrue(self.identical(line), line)
+        self.assertTrue(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
+        self.assertIn(f"{b}'s", self.NPL.lookup_words(LH._line_tokens_v1(line, True)))
+        self.assertTrue(self.recut_reads_differently(line), line)
 
     def test_identical_cut_controls_do_not_fire(self):
-        for line in ["we sing it plain tonight", "You are the one I dream of",
-                     "It's the cat's own hat", "the bird 's song"]:
-            old, cur = self.cut(line)
-            self.assertEqual([(t, tuple(map(tuple, p))) for t, p in old], cur, line)
-            self.assertFalse(self.lookup_differs(line), line)
+        """The same drawn words, plain, with a possessive, and with a spaced
+        enclitic (which the cut itself joins): nothing for the lookup to
+        join, so the condition does not fire and the sounds do not move."""
+        a, b, c, d = self.drawn
+        for line in (f"{a} {b} {c} {d}", f"{a} {b}'s {c} {d}", f"{a} {b} 's {c} {d}"):
+            self.assertTrue(self.identical(line), line)
+            self.assertFalse(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
+            self.assertFalse(self.recut_reads_differently(line), line)
 
 
 class HyphenatedWordsInANamedType(unittest.TestCase):

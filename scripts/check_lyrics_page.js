@@ -3408,28 +3408,30 @@ async function unitBoundaries() {
     'a rewritten row respelled a member that did not change'
   );
 
-  // 7. A.2: lines whose cut is identical under both readings and whose end
-  // binding still moved, because the earlier end anchor re-cut its own
-  // space-joined tokens and joined an enclitic set apart by punctuation.
-  const receipt = JSON.parse(
-    fs.readFileSync(
-      path.join(ROOT, 'lyric-harness/quality/results/named_place_lookup_2026-10-14/result.json'),
-      'utf8'
-    )
+  // 7. A.2: lines whose cut is identical under both readings and whose v1
+  // lookup words still differ, because the earlier end anchor re-cut its own
+  // space-joined tokens and joined an enclitic set apart by punctuation. The
+  // harness reads the English song collection now
+  // (lyric-harness/quality/named_place_lookup.py); nothing is saved, and no
+  // line of the collection is copied here.
+  const named = JSON.parse(
+    execFileSync('python3', [path.join(ROOT, 'lyric-harness/quality/named_place_lookup.py')], {
+      maxBuffer: 1 << 26,
+    }).toString()
   );
-  // The receipt's own lines whose end binding moved, as it recorded them.
-  const endMoved = receipt.end_changed.filter((x) => x.latin).map((x) => x.line);
-  check(endMoved.length > 0, 'the receipt names no line whose end binding moved');
-  for (const line of endMoved) {
-    const cuts = run('lyLineCuts(__l, false)', { __l: line });
+  const sameCut = (cuts) =>
+    !!cuts.old &&
+    cuts.old.length === cuts.cur.length &&
+    cuts.old.every(
+      (o, k) =>
+        o.text === cuts.cur[k].text &&
+        JSON.stringify(o.pieces) === JSON.stringify(cuts.cur[k].pieces)
+    );
+  check(named.lookup_differs.length > 0, 'the harness names no line of the collection');
+  for (const [, line] of named.lookup_differs) {
     check(
-      cuts.old.length === cuts.cur.length &&
-        cuts.old.every(
-          (o, k) =>
-            o.text === cuts.cur[k].text &&
-            JSON.stringify(o.pieces) === JSON.stringify(cuts.cur[k].pieces)
-        ),
-      `fixture: the cut of “${line}” is no longer identical`
+      sameCut(run('lyLineCuts(__l, false)', { __l: line })),
+      `the page does not cut “${line}” identically, as the harness does`
     );
     check(run('lyLineCutChanged(__l, false)', { __l: line }), `no notice trigger for “${line}”`);
     const got = run('lyMigrateSavedReadings(__t)', {
@@ -3437,15 +3439,10 @@ async function unitBoundaries() {
     });
     check(got.carried.length === 1, `“${line}”: the named place was not carried`);
   }
-  check(
-    receipt.end_changed.filter((x) => x.latin).every((x) => x.lookup_differs),
-    'the receipt holds an end-binding change the lookup condition does not explain'
-  );
-  for (const x of receipt.end_changed.filter((y) => y.latin))
-    check(run('lyLineCutChanged(__l, false)', { __l: x.line }), `no trigger for “${x.line}”`);
   // The negative control: every identical-cut line of the English song
-  // corpus that the condition does not name stays quiet; the page fires on
-  // exactly the receipt's lines and no other.
+  // collection that the condition does not name stays quiet; the page cuts
+  // as many lines identically as the harness does and fires on exactly the
+  // harness's lines and no other.
   const dir = path.join(ROOT, 'lyric-harness/corpus/song');
   const fired = [];
   let identical = 0;
@@ -3456,25 +3453,19 @@ async function unitBoundaries() {
     for (const raw of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) {
       const l = raw.trim();
       if (!l || l.startsWith('#') || l.startsWith('---') || l.startsWith('[')) continue;
-      const cuts = run('lyLineCuts(__l, false)', { __l: l });
-      if (
-        !cuts.old ||
-        cuts.old.length !== cuts.cur.length ||
-        cuts.old.some(
-          (o, k) =>
-            o.text !== cuts.cur[k].text ||
-            JSON.stringify(o.pieces) !== JSON.stringify(cuts.cur[k].pieces)
-        )
-      )
-        continue;
+      if (!sameCut(run('lyLineCuts(__l, false)', { __l: l }))) continue;
       identical++;
       if (run('lyLineCutChanged(__l, false)', { __l: l })) fired.push(`${f}\t${l}`);
     }
-  const want = receipt.lookup_differs.map((x) => `${x.file}\t${x.line}`);
+  const want = named.lookup_differs.map(([f, l]) => `${f}\t${l}`);
   check(
-    identical === receipt.population.identical_cut &&
-      JSON.stringify(fired) === JSON.stringify(want),
-    `identical-cut population ${identical} (receipt ${receipt.population.identical_cut}); fired ${fired.length} (receipt ${want.length}): ${JSON.stringify(fired.filter((x) => !want.includes(x)).slice(0, 5))}`
+    identical === named.identical_cut && JSON.stringify(fired) === JSON.stringify(want),
+    `identical-cut lines ${identical} (harness ${named.identical_cut}); fired ${fired.length} (harness ${want.length}): ${JSON.stringify(
+      fired
+        .filter((x) => !want.includes(x))
+        .concat(want.filter((x) => !fired.includes(x)))
+        .slice(0, 5)
+    )}`
   );
 }
 

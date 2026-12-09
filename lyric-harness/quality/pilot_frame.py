@@ -47,8 +47,11 @@ if ROOT not in sys.path:
 
 SEED = "20261011"
 SAMPLE = 59
-FRAME_PATH = os.path.join(HERE, "results", "pilot_frame_2026-10-11.json")
-SAMPLE_PATH = os.path.join(HERE, "results", "pilot_sample_2026-10-11.tsv")
+#: The 2026-10-11 frame and draw were deleted with quality/results/ on
+#: 2026-12-09 (the pilot is finished); --freeze writes a new frame here,
+#: beside this file, and --draw refuses until it has.
+FRAME_PATH = os.path.join(HERE, "pilot_frame_2026-10-11.json")
+SAMPLE_PATH = os.path.join(HERE, "pilot_sample_2026-10-11.tsv")
 SOURCES = ("quality/pilot_frame.py", "quality/moby_convert.py",
            "quality/coverage_queue.py", "quality/coverage_census.py",
            "quality/coverage_split.py")

@@ -1,5 +1,7 @@
 # RESULTS — the slop floor gets a song-length profile
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 > **Current state (2026-11-19).** The stored `song` row is the 2026-10-04
 > re-record: **150–350 tokens, 3,251 items**, held-out `cliche` rate 7.33%
 > (section 2). Both banners below are historical.

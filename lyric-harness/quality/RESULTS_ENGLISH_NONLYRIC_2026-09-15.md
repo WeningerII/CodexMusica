@@ -1,5 +1,7 @@
 # English nonlyric apparatus annotations — 2026-09-15
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 The owner's selected batch is the 253 nonlyric rows from the recovered English
 corpus review. All original material is preserved at its original physical line
 number using the existing `# APPARATUS:` convention. No source text is deleted,

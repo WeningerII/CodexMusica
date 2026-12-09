@@ -1,5 +1,7 @@
 # M-40 follow-up — 2026-09-16
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 The interlocking chain-rhyme **link** is implemented as
 `chain rhyme (interlocking scheme)`: matching line-end nucleus/coda across
 consecutive, grounded stanzas. It does not certify the whole `aba bcb cdc`
@@ -21,8 +23,11 @@ R105 citation does not manufacture one.
 Reproduce from `lyric-harness`:
 
 ```
-python3 -m quality.m40_poet_cells --output=quality/results/m40_poet_cells.json
+python3 -m quality.m40_poet_cells --output=/tmp/m40_poet_cells.json
 ```
+
+The JSON this wrote was kept at `quality/results/m40_poet_cells.json` until
+2026-12-09, when saved results were deleted; run the command to read it.
 
 `M40_PANEL` fixes eight available author cells (seven existing files and one new excerpt) and `TARGETS` fixes their
 questions before measurement. Each cell is the first work, capped at 40 lyric
