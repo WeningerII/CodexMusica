@@ -1,1 +1,0 @@
-regenerated src/app.js TRADITION_SIGNATURES from JSON (4759 traditions).

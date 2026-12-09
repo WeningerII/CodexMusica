@@ -128,8 +128,9 @@ The draft replay (`npm run qualify:session:workflow`) was removed on purpose in
 #902, with its `moonshots-pronunciation-replay` evidence. It replayed a
 checked-in draft written to a native-form plan. A new song's form is now a
 catalog form, so the replay cannot run on the new-song path, and it was retired
-as a qualification. The checked-in draft and an uncertified replay of it remain
-in `docs/session-repair-evidence/` as records.
+as a qualification. The checked-in draft and an uncertified replay of it were
+kept in `docs/session-repair-evidence/` as records; that folder was deleted
+2026-12-09 and remains in git history.
 
 See [pronunciation-choices.md](pronunciation-choices.md) for the occurrence-reading
 implementation, regression evidence, and certification limits.
