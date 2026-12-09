@@ -327,19 +327,111 @@ def test_refusals():
 #: the planner's: the dummy draft only has to be READABLE and honor the
 #: plan's verbatim returns; the round trip asserts machinery outcomes
 #: (parses, judged counts, no drift), never quality verdicts.
-BANK = ("stone rain door light road name fire glass train hill salt wire "
-        "bell coat dust song tide map north paper engine harbor winter "
-        "copper cedar lantern gravel timber shoulder window ladder hammer "
-        "anchor barrel candle collar dollar feather garden hollow iron "
-        "jacket kitchen letter marble meadow motor needle orchard pepper "
-        "pocket river saddle shovel silver summer thunder valley wagon "
-        "willow yellow amber basket corner").split()
+#:
+#: DRAWN, NOT TYPED (2026-12-08, the owner's rule "seeds, not typed lines";
+#: the planted-word sweep). `BANK` and `DUMMY_PREFIX` were typed word
+#: lists. Both are now drawn
+#: by seed (`corpus_lines.seed()`, so `LYRIC_DRAW_SEED` draws others) from
+#: the dictionary's common nouns (`_fixture_nouns`). The typed lists'
+#: reading profile is what the fixture relied on, so the draw keeps it
+#: exactly (`_drawn_bank_and_prefix`):
+#:   * 64 different end words, every reading of each one or two syllables;
+#:     41 of them with more than one reading in the grader's lexicon and 23
+#:     with one, of which 11 end on an unstressed syllable (a final-
+#:     unstressed type binds those, `_final_unstressed_lines`). The round
+#:     trip grades the 23 (`unambiguous`), and the 11 are its soft ends;
+#:   * a prefix of six different nouns whose every reading has 1, 2, 1, 2, 1
+#:     and 1 syllables, the old filler's counts (M-146), the fifth with one
+#:     reading and the others with more than one. The round trip declares a
+#:     reading for every prefix word with more than one, line by line, and
+#:     the grader takes at most 128 declarations: five such words on the 23
+#:     one-reading ends is the 115 the typed prefix made.
+BANK_ONE_READING = 23
+BANK_MANY_READINGS = 41
+BANK_SOFT = 11
+PREFIX_SYLLABLES = (1, 2, 1, 2, 1, 1)
+PREFIX_ONE_READING_AT = 4
 
-# M-146: seven token positions, with the same per-token syllable counts
-# as the old filler (1, 2, 1, 2, 1, 1, plus the bank word). Every position
-# now carries a content word. These are readable placeholders, not lyrics
-# required to satisfy the drawn relations or the quality floor.
-DUMMY_PREFIX = "birds lantern bright morning bells strike "
+
+def _syllables_of(reading):
+    return sum(p[-1].isdigit() for p in reading)
+
+
+def _fixture_nouns():
+    """-> sorted nouns the fixture may draw: the dictionary's frame-tagged
+    nouns (`fixtures/seeded_lines._pool("noun")`) that the grader's lexicon
+    reads and that WordNet holds as a lower-case noun, so no person's or
+    place's name is drawn. Built once per process."""
+    global _FIXTURE_NOUNS
+    if _FIXTURE_NOUNS is None:
+        from nltk.corpus import wordnet as wn
+        from quality.fixtures import seeded_lines as SLN
+        entries = _round_trip_reviser().lex.entries
+        _FIXTURE_NOUNS = sorted(
+            w for w in SLN._pool("noun")
+            if w in entries and any(lemma.name() == w
+                                    for s in wn.synsets(w, pos=wn.NOUN)
+                                    for lemma in s.lemmas()))
+    return _FIXTURE_NOUNS
+
+
+_FIXTURE_NOUNS = None
+_BANK_AND_PREFIX = None
+
+
+def _drawn_bank_and_prefix():
+    """-> (bank, prefix, control): the 64 end words, the six prefix words and
+    a second six with the prefix's syllable counts, all different, drawn by
+    the run's seed. The premise is asserted here, so a draw that cannot meet
+    it fails by name rather than inside a plan."""
+    global _BANK_AND_PREFIX
+    if _BANK_AND_PREFIX is not None:
+        return _BANK_AND_PREFIX
+    from quality import corpus_lines as CL
+    entries = _round_trip_reviser().lex.entries
+    nouns = _fixture_nouns()
+    rng = random.Random(f"{CL.seed()}/test_plan/dummy_draft")
+    counts = {w: {_syllables_of(r) for r in entries[w]} for w in nouns}
+
+    def soft_one(w):
+        (r,) = entries[w]
+        stresses = [p[-1] for p in r if p[-1].isdigit()]
+        return len(stresses) == 2 and stresses[-1] == "0"
+
+    short = [w for w in nouns if counts[w] <= {1, 2}]
+    one = [w for w in short if len(entries[w]) == 1]
+    soft = rng.sample([w for w in one if soft_one(w)], BANK_SOFT)
+    hard = rng.sample([w for w in one if w not in soft],
+                      BANK_ONE_READING - BANK_SOFT)
+    many = rng.sample([w for w in short if len(entries[w]) > 1],
+                      BANK_MANY_READINGS)
+    bank = soft + hard + many
+    rng.shuffle(bank)
+    taken = set(bank)
+
+    def six():
+        out = []
+        for at, k in enumerate(PREFIX_SYLLABLES):
+            fits = [w for w in nouns if counts[w] == {k} and w not in taken
+                    and (len(entries[w]) == 1) == (at == PREFIX_ONE_READING_AT)]
+            out.append(rng.choice(fits))
+            taken.add(out[-1])
+        return out
+
+    prefix, control = six(), six()
+    one_bank = [w for w in bank if len(entries[w]) == 1]
+    premise = (len(set(bank)) == len(bank) == 64
+               and len(one_bank) == BANK_ONE_READING
+               and sum(soft_one(w) for w in one_bank) >= BANK_SOFT
+               and all(counts[w] <= {1, 2} for w in bank)
+               and [len(entries[w]) == 1 for w in prefix].count(True) == 1
+               and all(counts[w] == {k} for ws in (prefix, control)
+                       for w, k in zip(ws, PREFIX_SYLLABLES)))
+    if not premise:
+        raise AssertionError(f"PREMISE: the drawn fixture words miss their "
+                             f"reading profile: bank {bank}, prefix {prefix}")
+    _BANK_AND_PREFIX = (bank, prefix, control)
+    return _BANK_AND_PREFIX
 
 
 def dummy_draft(plan, unambiguous=False):
@@ -347,6 +439,7 @@ def dummy_draft(plan, unambiguous=False):
     line per slot, each line b of a returns row copied verbatim from its
     source line a — BY the row, so a planner that emitted rows a draft
     cannot honor would fail here first."""
+    BANK, prefix_words, _control = _drawn_bank_and_prefix()
     bank = BANK
     if unambiguous:
         # This probe isolates plan shape from dictionary choice. The ordinary
@@ -402,7 +495,6 @@ def dummy_draft(plan, unambiguous=False):
         while r in rets:
             r = rets[r]
         need[r] = max(need.get(r, 0), need[i])
-    prefix_words = DUMMY_PREFIX.split()
     filler = prefix_words
     if unambiguous:
         entries = _round_trip_reviser().lex.entries
@@ -540,8 +632,12 @@ def _round_trip_grade_errors(grade, mandate):
 
 def _round_trip_fixture_checks(R):
     """Exercise every filler position, independently of which seeds draw it."""
-    legacy_prefix = "we carry the morning to the "
-    fixture = {"total_lines": len(BANK) + 1, "returns": f"1,{len(BANK) + 1}"}
+    # DRAWN, NOT TYPED (2026-12-08): the line each filler line is held
+    # against is now a second drawn six
+    # (`control`) with the same per-word syllable counts, 1 2 1 2 1 1.
+    bank, _prefix, control = _drawn_bank_and_prefix()
+    legacy_prefix = " ".join(control) + " "
+    fixture = {"total_lines": len(bank) + 1, "returns": f"1,{len(bank) + 1}"}
     drafts = [dummy_draft(fixture, unambiguous=mode) for mode in (False, True)]
     bad_shape, unanchored = [], []
     for draft in drafts:
@@ -589,7 +685,13 @@ def _round_trip_fixture_checks(R):
     # so `we` now anchors; a word the dictionary cannot read still cannot.)
     mandate = SC.mandate([["1.T1", "2.T1"]], n_lines=2,
                          default_relation="class:RHYME")
-    legacy = ["qzzxv " + LH.line_tokens(line)[-1] for line in draft]
+    # A non-word drawn by seed (2026-12-08, not typed): letters with no
+    # vowel that neither the dictionary nor the grader's lexicon reads.
+    from quality import corpus_lines as CL
+    unread = CL.nonword("test_plan/M-146 adversary")
+    if unread in R.lex.entries:
+        raise AssertionError(f"PREMISE: the drawn non-word {unread!r} is read")
+    legacy = [unread + " " + LH.line_tokens(line)[-1] for line in draft]
     refused = R.grade(legacy, mandate)
     check("M-146: restoring the old filler is rejected by the sweep's own guard",
           bool(_round_trip_grade_errors(refused, mandate))
@@ -3606,10 +3708,24 @@ def test_the_section_header_keeps_its_apparatus_inside_the_bracket():
     # song, read it back through the ONE definition of sung text, and require
     # the lines to come back exactly. Anything the renderer emits that is not
     # a lyric — header, blank, apparatus of any kind — must vanish.
+    # THE LINES ARE DRAWN (2026-12-08, not typed): sung lines from the
+    # collection by the run's seed, one per
+    # line of the longest swept song. The PREMISE is that each is sung text
+    # as the loader reads it, so a line lost on the way back is the
+    # renderer's doing: `plain` keeps a line that opens on a letter and
+    # holds only letters, spaces and , . ; : ! ? ' -- no `[`, `#` or `-`,
+    # which is all `is_apparatus_line` drops -- and the loader strips a
+    # line, so each is drawn already stripped.
+    from quality import corpus_lines as CL
+    _longest = max(p["total_lines"] for p in swept.values())
+    _sung = [d["line"] for d in CL.draw(
+        _longest, "test_plan/render round trip",
+        where=CL.filter_from(words="4-12", plain=True))]
+    if any(s != s.strip() or not s for s in _sung):
+        raise AssertionError(f"PREMISE: a drawn line is not stripped: {_sung}")
     breaks = 0
     for seed, p in swept.items():
-        body = [f"line {i} holds its own place" for i in
-                range(1, p["total_lines"] + 1)]
+        body = _sung[:p["total_lines"]]
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
                                          encoding="utf-8") as fh:
             fh.write(PLN.render_song(p, body) + "\n")
@@ -6433,8 +6549,14 @@ def test_the_type_draw():
     # The capability table is the grade stream's own answer.
     from quality.phonology import get as _get
     secs = ["verse", "verse", "chorus", "chorus"]
-    st = _R.build_stream(["cold rain came down", "the night was long",
-                          "we walked the road", "the light was gone"],
+    # Four sung lines drawn by seed (2026-12-08, not typed). The stream's
+    # capabilities are the stream's, not its words',
+    # so any four readable lines answer this.
+    from quality import corpus_lines as CL
+    _four = [d["line"] for d in CL.draw(
+        4, "test_plan/grade stream capabilities",
+        where=CL.filter_from(words="3-8", plain=True, is_readable=True))]
+    st = _R.build_stream(_four,
                          _get("eng"), sections=secs,
                          stanzas=_R.stanzas_from_sections(secs),
                          stanza_source="declared_sections",
@@ -6829,11 +6951,38 @@ def test_a_chosen_type_reaches_the_grader():
                                   relations=rels))
         return [v for v in g["verdicts"] if v["group"] == 0], g
 
-    rhymes = ["cat", "hat", "bat", "mat", "sat", "rat"][:len(lines_a)]
+    # THE WORDS ARE DRAWN (2026-12-08, not typed). PREMISE, read off the
+    # grader's lexicon
+    # and never off its judge: the rhymes are one-reading, one-syllable
+    # nouns (`_fixture_nouns`) alike from the stressed vowel to the end,
+    # each with its own onset (one onset twice would be an identical rhyme);
+    # the breaker has the same vowel and another ending.
+    from quality import corpus_lines as CL
+    _ent = R.lex.entries
+
+    def _rime(w):
+        (ph,) = _ent[w]
+        at = max(i for i, x in enumerate(ph) if x[-1] == "1")
+        return (tuple(re.sub(r"\d", "", x) for x in ph[at:]),
+                ph[at - 1] if at else "")
+
+    _mono = [w for w in _fixture_nouns() if len(_ent[w]) == 1
+             and sum(x[-1].isdigit() for x in _ent[w][0]) == 1
+             and any(x[-1] == "1" for x in _ent[w][0])]
+    _families = {}
+    for w in _mono:
+        rime, ons = _rime(w)
+        _families.setdefault(rime, {}).setdefault(ons, w)
+    _rng = random.Random(f"{CL.seed()}/test_plan/chosen type reaches grader")
+    _rime_of = _rng.choice(sorted(r for r, by in _families.items()
+                                  if len(by) >= len(lines_a)))
+    rhymes = _rng.sample(sorted(_families[_rime_of].values()), len(lines_a))
+    _breakers = sorted(w for w in _mono if _rime(w)[0][0] == _rime_of[0]
+                       and _rime(w)[0] != _rime_of)
+    broken = list(rhymes)
+    broken[1] = _rng.choice(_breakers)
     held, _ = judged(ends(rhymes), "schema:perfect rhyme")
     other, _ = judged(ends(rhymes), "schema:pararhyme")
-    broken = list(rhymes)
-    broken[1] = "cap"
     failed, _ = judged(ends(broken), "schema:perfect rhyme")
     check("a pair that holds under the chosen type passes, and only that "
           "type is named as satisfying it",
@@ -6857,13 +7006,44 @@ def test_a_chosen_type_reaches_the_grader():
         g = R.grade([a, b], SC.mandate([["1", "2"]], n_lines=2,
                                        relations={"A": rel}))
         return [v["satisfied_by"] for v in g["verdicts"]], g["refusals"]
-    on_heads = bare("schema:anaphora", "never say the word aloud",
-                    "never leave the room")
-    off_heads = bare("schema:anaphora", "never say the word aloud",
-                     "always leave the room")
-    inside = bare("schema:internal rhyme",
-                  "the cat sat on the old wooden chair",
-                  "a hat lay by the door")
+    # THE LINES ARE DRAWN (2026-12-08, not typed): sung lines from
+    # the collection, every word in the dictionary. PREMISES, by the
+    # dictionary: the anaphora pair opens on one word and the control's
+    # first words differ; the internal-rhyme pair has a word inside the
+    # first line that rhymes with the last word of the second (a different
+    # word), while the two line ends do not rhyme -- so a grader that judged
+    # the line ends would fail the pair.
+    _plain = CL.filter_from(words="4-9", plain=True, is_readable=True)
+    _first = lambda line: CL.words_of(line)[0]
+    (_a, _b), = CL.draw_keyed_pairs(
+        1, "test_plan/placed by the type: anaphora", _first, where=_plain)
+    (_c,) = [d["line"] for d in CL.draw(
+        1, "test_plan/placed by the type: anaphora control",
+        where=lambda s: _plain(s) and _first(s) != _first(_a))]
+    _inner, _i = {}, None
+    for d in CL.draw(8, "test_plan/placed by the type: internal",
+                     where=_plain):
+        _end_i = CL.end_key(d["line"], "rhyme")
+        _inner = {CL.end_key(w, "rhyme"): w
+                  for w in CL.words_of(d["line"])[:-1]
+                  if CL.end_key(w, "rhyme") not in (None, _end_i)}
+        if _inner:
+            _i = d["line"]
+            break
+    if _i is None:
+        raise AssertionError("PREMISE: none of eight drawn lines has an "
+                             "inner word with a rhyme key of its own")
+
+    def _partner(s):
+        k = CL.end_key(s, "rhyme")
+        return (k in _inner and k != _end_i and _plain(s)
+                and CL.words_of(s)[-1] != _inner[k])
+
+    (_j,) = [d["line"] for d in CL.draw(
+        1, "test_plan/placed by the type: internal partner", where=_partner)]
+    on_heads = bare("schema:anaphora", _a, _b)
+    off_heads = bare("schema:anaphora", _a, _c)
+    inside = bare("schema:internal rhyme", _i, _j)
     check("a bare member is placed by its group's type: line-start words "
           "for a line-start type, words inside the line for an in-line "
           "type, never defaulted to the line end",

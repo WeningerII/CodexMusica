@@ -1770,10 +1770,6 @@ class ASungAdLibIsNotTheEndWord(unittest.TestCase):
                                         LH.raw_final_token(b, False)), text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _sound(reading, keys, batch=256, restart=False):
     """A whole traversal of the named shared-sound methods, committed as a
     worker would; restarted from each checkpoint when `restart`."""
@@ -2578,3 +2574,7 @@ class DomainOutcomes(Fixtured, unittest.TestCase):
         mids = [method_id("shared_sound", shared_sound_name(k)) for k in keys]
         whole, restored = self._terminal_restart({"layers": ["sound"]}, {"requested_methods": mids})
         self._assert_terminal_restart_is_exact(whole, restored, len(keys))
+
+
+if __name__ == "__main__":
+    unittest.main()

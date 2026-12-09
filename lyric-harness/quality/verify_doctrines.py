@@ -579,10 +579,11 @@ REGISTRY = {
          "the same round-level rule as doctrine 77: one shared channel-map "
          "file, updated as the round runs. Nothing in this repository is that "
          "file, and nothing can detect six cells re-probing one blocked host."),
-    79: (MECHANICAL, "python3 quality/audit_spans.py --check", CITED,
-         "refused, judged and mandated stay three counts: the sweep REFUSES "
-         "the rows whose number is a different quantity rather than charging "
-         "them to the comparator"),
+    79: (MECHANICAL, "python3 quality/test_spans.py", CITED,
+         "refused, judged and mandated stay three counts: the record sweep "
+         "REFUSES the rows whose number is a different quantity rather than "
+         "charging them to the comparator (test_spans section 13; the sonnet "
+         "sweep's `quality/audit_spans.py --check` was deleted 2026-12-08)"),
     80: (MECHANICAL, "python3 quality/audit_register.py",
          "audit_register's `_d_noneng_table` derivation re-counts the "
          "non-English lyricist rows and MOVES when any is SOURCED rather than "

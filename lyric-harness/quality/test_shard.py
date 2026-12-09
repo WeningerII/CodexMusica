@@ -1423,7 +1423,10 @@ def test_split_suite_inventories_and_panel_work_are_complete():
                    and any(isinstance(t, ast.Name) and t.id in
                            {"_SECTIONS", "_COST_FIRST", "_SHARDED_SECTIONS"} for t in node.targets)]
     exec(compile(ast.Module(body=assignments, type_ignores=[]), "g2p runner inventory", "exec"), scope)
-    full, sharded = scope["_SECTIONS"], scope["_SHARDED_SECTIONS"]
+    # ~~`_COST_FIRST` / `_SHARDED_SECTIONS`~~: deleted 2026-12-08 with the
+    # sonnet battery's sections they ordered; g2p deals `_SECTIONS` itself.
+    full = scope["_SECTIONS"]
+    sharded = scope.get("_SHARDED_SECTIONS", full)
     check("g2p: default and cost-first sharded tuples each retain every defined test once",
           collections.Counter(full) == collections.Counter(defined)
           == collections.Counter(sharded))

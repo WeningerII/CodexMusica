@@ -98,11 +98,6 @@ from lyric_harness import (Declaration, Lexicon, anchor,  # noqa: E402
                            vowel_sim)
 from quality import corpus_lines as CL  # noqa: E402
 
-#: How many sonnets the corpus arm reads. The whole corpus takes ~0.9 s and
-#: this file runs inside the mutation runner's baseline, so it is a slice with
-#: the full-corpus numbers recorded beside it.
-N_SONNETS = 60
-
 FAILURES = []
 LEX = Lexicon()
 #: The pre-batch dictionary, byte for byte. Since M-322 the default reader
@@ -471,82 +466,9 @@ def test_the_licence_is_a_fact_about_the_dictionary():
 
 
 # ---------------------------------------------------------------------------
-# 5. THE METRIC, NOT THE THRESHOLD — the finding this round produced
-# ---------------------------------------------------------------------------
-
-def test_the_sonnets_cannot_price_this_channel():
-    print(f"\n5. what a 0.60 -> 0.70 tightening would refuse, over "
-          f"{N_SONNETS} sonnets, partitioned with no remainder")
-    try:
-        sys.path.insert(0, os.path.join(HERE, ".."))
-        import battery
-        sonnets = battery.parse_sonnets(
-            battery.corpus_path("sonnets.txt"))[:N_SONNETS]
-    except Exception as exc:                                  # pragma: no cover
-        check("corpus/sonnets.txt is readable", False, str(exc))
-        return
-
-    schwa, stressed, promoted, other = [], [], [], []
-    for sn in sonnets:
-        ends = [line_anchors(LEX, ln, promote=DECL.final_promotion)[1]
-                for ln in sn]
-        for i, j in ((0, 2), (1, 3), (4, 6), (5, 7), (8, 10), (9, 11),
-                     (12, 13)):
-            aa = anchor_of(ends[i]) if ends[i] else None
-            bb = anchor_of(ends[j]) if ends[j] else None
-            if not aa or not bb:
-                continue
-            z = aligned(aa, bb)
-            m = min(vowel_sim(x["nucleus"], y["nucleus"]) for x, y in z)
-            if not (DECL.theta_nucleus <= m < 0.70):
-                continue
-            for x, y in z:
-                if vowel_sim(x["nucleus"], y["nucleus"]) >= 0.70:
-                    continue
-                nm = f"{ends[i].lower()}/{ends[j].lower()}"
-                if (x["stress"] == 0 and y["stress"] == 0
-                        and x["nucleus"] in REDUCED and y["nucleus"] in REDUCED):
-                    schwa.append(nm)
-                elif x["stress"] > 0 and y["stress"] > 0:
-                    stressed.append(nm)
-                elif (x["stress"] > 0) != (y["stress"] > 0):
-                    promoted.append(nm)
-                else:
-                    other.append((nm, x["nucleus"], y["nucleus"]))
-
-    tot = len(schwa) + len(stressed) + len(promoted) + len(other)
-    check("the tightening does cost something on this slice, or the check is "
-          "vacuous",
-          tot >= 10, f"{tot} offending syllable pairs")
-    check("EVERY one is a stressed vowel difference, a reduced-vowel "
-          "artifact, or a promotion — there is no fourth category",
-          not other,
-          f"stressed {len(stressed)}, reduced {len(schwa)}, promoted "
-          f"{len(promoted)}, OTHER {len(other)}: {other[:5]}. Over all 152 "
-          f"sonnets it is 28 / 6 / 1 / 0. A category that is entirely "
-          f"dialect, dictionary and metre is not a true-positive cost: it "
-          f"prices the `dialect` coordinate, not `theta_nucleus`.")
-    check("the reduced-vowel cases are the ones the licence exists for",
-          all("RHYME" not in rel(*nm.split("/"),
-                  Declaration(theta_nucleus=0.70,
-                              nucleus_agreement="scalar"))
-              for nm in sorted(set(schwa))[:3]),
-          f"{sorted(set(schwa))[:6]} — refused by a bare tightening. In each "
-          f"the offending SYLLABLE is AH0 against IH0 in an unstressed "
-          f"position, where the dictionary disagrees with itself; "
-          f"the drawn pair {AH_IH} differs in nothing else at all. That is "
-          f"what makes "
-          f"a tightening priced on this corpus look more expensive than it "
-          f"is, on top of it pricing the wrong coordinate.")
-    check("and the stressed cases are the ones the DECLARED dialect is "
-          "supposed to refuse",
-          len(stressed) > len(schwa),
-          f"{sorted(set(stressed))[:8]} — gone/alone, tongue/song, "
-          f"have/grave, blood/good. This project already accepts exactly this "
-          f"sentence for love/prove, which it types CONSONANCE and calls "
-          f"correct. A threshold cannot be calibrated on a corpus whose "
-          f"dialect differs from the declared one, on the channel the "
-          f"difference lives in.")
+# 5. THE METRIC, NOT THE THRESHOLD: DELETED 2026-12-08 by the owner's ruling
+# that no check reads one work's text. It read the first 60 sonnets and
+# partitioned what a 0.60 -> 0.70 nucleus tightening would refuse there.
 
 
 # ---------------------------------------------------------------------------
@@ -631,7 +553,6 @@ if __name__ == "__main__":
                test_the_priced_cost_of_leaving_it_at_060,
                test_the_shape_is_declared,
                test_the_licence_is_a_fact_about_the_dictionary,
-               test_the_sonnets_cannot_price_this_channel,
                test_the_near_licence_before_a_coda_r):
         fn()
     print("=" * 70)

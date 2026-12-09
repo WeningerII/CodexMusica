@@ -12,13 +12,12 @@ against the last syllable of `receipt`.
 Attaching the spans to the score (`lyric_harness.Scored`, `Attribution`) is the
 fix. THIS FILE IS THE MEASUREMENT: it runs the fixed instrument backwards over
 the work already recorded and asks how much of it named a pair that did not
-produce its number. Three sweeps, three different records:
+produce its number. Two sweeps, two different records:
 
-  `battery` — the 152-sonnet oracle, the only calibrated corpus in the project
-      and the source of the headline `violations 82 (8.1%)` (was 81/8.0% at
-      scalar coda_agreement; repinned 2026-08-11 when cell BA's
-      coda-identity fix shipped). Every mandated pair is classified by what
-      its winning spans actually were.
+  ~~`battery` — the 152-sonnet oracle~~: DELETED 2026-12-08 with the sonnet
+      battery, its pin, its `--check` and `--write-oracle` (the owner's ruling
+      that no check reads one work's text). `RESULTS_SPANS.md` keeps its
+      figures as a record.
   `corpus`  — the 143 English song files, for the one span defect that is
       invisible to the sonnets because no sonnet end word is hyphenated: a
       compound whose pieces did not all reach the lexicon, where the label
@@ -35,8 +34,7 @@ separate counts and a refusal never enters a numerator. This file refuses in
 two places — a pair whose end word is not in the lexicon, and a recorded number
 that is not a pair total on any channel this instrument computes.
 
-    python3 quality/audit_spans.py                 # all three sweeps
-    python3 quality/audit_spans.py --only battery
+    python3 quality/audit_spans.py                 # both sweeps
     python3 quality/audit_spans.py --only corpus
     python3 quality/audit_spans.py --only record
 """
@@ -51,224 +49,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 import lyric_harness as lh   # noqa: E402
-import battery               # noqa: E402
 
-SONNET_SCHEME = "ABABCDCDEFEFGG"
-
-
-def _bar(n, total, width=40):
-    if not total:
-        return ""
-    k = int(round(width * n / total))
-    return "#" * k + "." * (width - k)
-
-
-# ---------------------------------------------------------------------------
-# Sweep 1 — the sonnet oracle
-# ---------------------------------------------------------------------------
-
-def sweep_battery(lex, decl, verbose=True):
-    """Every mandated sonnet pair, classified by what its spans actually were.
-
-    The denominator is the JUDGED count, never the mandated one. The current
-    94 refusals contain 50 lexical failures, 28 endpoint-pronunciation
-    disagreements and 16 unresolved default-schema answers. A provisional
-    span on an unresolved pair is not certified evidence. Doctrine 79.
-    """
-    sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-    mandated = judged = refused = 0
-    pair_kinds, viol_kinds = {}, {}
-    ties = viol_ties = 0
-    claimed = viol_claimed = 0
-    viol_rows = []
-    refused_at = []
-    uncertain_at = []
-    endword_table = {}
-    for si, sn in enumerate(sonnets, 1):
-        res = lh.check_scheme(lex, sn, SONNET_SCHEME, decl)
-        mandated += res["pairs_mandated"]
-        judged += res["pairs_judged"]
-        refused += res["pairs_refused"]
-        by = {p["lines"]: p for p in res["pair_scores"]}
-        refl = {tuple(r["lines"]) for r in res["refusals"]}
-        refused_at.extend([si, a, b] for a, b in sorted(refl))
-        # a refusal with no unreadable end word is UNCERTAINTY: permitted
-        # readings disagree, or a schema stays undecided at the pair
-        uncertain_at.extend(
-            [si, *r["lines"]] for r in sorted(res["refusals"],
-                                              key=lambda r: tuple(r["lines"]))
-            if not r.get("unreadable"))
-        viol_at = {(v[0], v[1]): v for v in res["violations"]}
-        for i in range(len(sn)):
-            for j in range(i + 1, len(sn)):
-                if not lh.same_scheme_class(SONNET_SCHEME[i],
-                                            SONNET_SCHEME[j]):
-                    continue
-                key = (i + 1, j + 1)
-                if key in refl:
-                    continue
-                p = by[key]
-                k = tuple(sorted(p["spans_kinds"]))
-                pair_kinds[k] = pair_kinds.get(k, 0) + 1
-                if p["spans"].tied:
-                    ties += 1
-                if p["spans_claim"]:
-                    claimed += 1
-                if key in viol_at:
-                    viol_kinds[k] = viol_kinds.get(k, 0) + 1
-                    if p["spans"].tied:
-                        viol_ties += 1
-                    if p["spans_claim"]:
-                        viol_claimed += 1
-                    ew = tuple(w.lower() for w in p["endwords"])
-                    cell = endword_table.setdefault(
-                        ew, {"n": 0, "claimed": 0})
-                    cell["n"] += 1
-                    cell["claimed"] += 1 if p["spans_claim"] else 0
-                    viol_rows.append({
-                        "sonnet": si, "lines": key,
-                        "endwords": p["endwords"], "score": p["score"],
-                        # every relation the pair stands in, never one
-                        "relations": list(p["relations"]),
-                        "claim": p["spans_claim"],
-                        "kinds": p["spans_kinds"],
-                        "note": p["spans_note"]})
-    viol = len(viol_rows)
-    if verbose:
-        print("=" * 74)
-        print("SWEEP 1 — the sonnet oracle, 152 sonnets, ABABCDCDEFEFGG")
-        print("=" * 74)
-        print(f"  mandated {mandated}   judged {judged}   refused {refused}"
-              f"   (three counts, doctrine 79)")
-        print(f"  violations {viol} ({viol / judged:.1%} of JUDGED)")
-        print()
-        print("  THE MEASUREMENT — of the pairs the harness JUDGED, how many "
-              "named\n  the two words that produced their number?")
-        print(f"    report line true as printed : {claimed:5d} / {judged}"
-              f"   {_bar(claimed, judged)}")
-        print(f"    named a pair that did NOT   : {judged - claimed:5d} / "
-              f"{judged}")
-        print("\n  by (kind of left span, kind of right span), sorted:")
-        for k, v in sorted(pair_kinds.items(), key=lambda x: -x[1]):
-            print(f"    {str(k):40s} {v:5d}")
-        print(f"\n  and separately, the OTHER way a named span is not the "
-              f"only one:\n    tied at the maximum        : {ties:5d} / "
-              f"{judged}   the named span is one of several")
-        print()
-        print(f"  THE SAME MEASUREMENT OVER THE {viol} VIOLATIONS — this is "
-              f"the number\n  that decides whether a triage lands on the "
-              f"right layer:")
-        print(f"    violation line true as printed : {viol_claimed:5d} / "
-              f"{viol}")
-        print(f"    named a pair that did NOT      : "
-              f"{viol - viol_claimed:5d} / {viol}")
-        for k, v in sorted(viol_kinds.items(), key=lambda x: -x[1]):
-            print(f"    {str(k):40s} {v:5d}")
-        print(f"    tied at the maximum            : {viol_ties:5d} / {viol}")
-        # The severe half, called out on its own: `part` is the declared
-        # anchor cut and a reader can reconstruct it; `reach` and
-        # `substituted` cannot be reconstructed from the printed words at all.
-        severe = [r for r in viol_rows
-                  if any(k in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
-                               lh.SPAN_UNATTRIBUTED) for k in r["kinds"])]
-        print(f"\n  OF THOSE, the ones a reader could not reconstruct from "
-              f"the printed\n  words even in principle "
-              f"(reach / substituted / unattributed): "
-              f"{len(severe)} / {viol}")
-        for r in severe:
-            print(f"    sonnet {r['sonnet']:3d} L{r['lines'][0]}-"
-                  f"L{r['lines'][1]}  "
-                  f"{r['endwords'][0]}/{r['endwords'][1]}  {r['score']}  "
-                  f"{lh.relation_label(r['relations'])}")
-            print(f"        {r['note']}")
-        print("\n  the battery's own `most frequent failing pairs` table, "
-              "re-asked:")
-        rows = sorted(endword_table.items(), key=lambda x: -x[1]["n"])[:12]
-        for ew, cell in rows:
-            bad = cell["n"] - cell["claimed"]
-            mark = "" if not bad else f"   <- {bad} of {cell['n']} misnamed"
-            print(f"    {cell['n']:3d}x  {ew[0]} / {ew[1]}{mark}")
-    return {"mandated": mandated, "judged": judged, "refused": refused,
-            "violations": viol, "claimed": claimed,
-            "violations_claimed": viol_claimed,
-            "pair_kinds": pair_kinds, "viol_kinds": viol_kinds,
-            "ties": ties, "violation_ties": viol_ties,
-            "violation_rows": viol_rows, "refused_at": refused_at,
-            "uncertain_at": uncertain_at}
-
-
-#: The two committed oracle records whose CURRENT half this sweep measures.
-ORACLE_FILES = ("production_relation_oracle.json", "report_slang_oracle.json")
-
-
-def write_oracles(fresh, date, meaning):
-    """Rewrite the CURRENT half (counts, exact partition, span attribution)
-    of each committed oracle record from THIS sweep, keeping every historical
-    field as it was. The record is a measurement's output, so it is written
-    by the instrument that measures it and never by hand (standing rule 3).
-    """
-    import json
-    def kinds(d):
-        return [{"kinds": list(k), "n": n} for k, n in sorted(d.items())]
-    viol = [r for r in fresh["violation_rows"]]
-    part = {"refused": sorted(fresh["refused_at"]),
-            "violations": sorted([r["sonnet"], *r["lines"]] for r in viol)}
-    mosaic = sorted([r["sonnet"], *r["lines"]] for r in viol
-                    if any(k in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
-                                 lh.SPAN_UNATTRIBUTED) for k in r["kinds"]))
-    attribution = {
-        "date": date,
-        "current": {k: fresh[k] for k in ("claimed", "ties",
-                                          "violations_claimed",
-                                          "violation_ties")},
-        "mosaic_violations": len(mosaic), "mosaic_coordinates": mosaic,
-        "severe_violations": len(mosaic),
-        "pair_kinds": kinds(fresh["pair_kinds"]),
-        "viol_kinds": kinds(fresh["viol_kinds"]),
-        "violation_rows": [{"sonnet": r["sonnet"], "lines": list(r["lines"]),
-                            "endwords": list(r["endwords"]),
-                            "relations": list(r["relations"]),
-                            "claim": bool(r["claim"]),
-                            "kinds": list(r["kinds"])} for r in viol]}
-    for name in ORACLE_FILES:
-        path = os.path.join(HERE, name)
-        with open(path, encoding="utf-8") as fh:
-            rec = json.load(fh)
-        cur = {k: fresh[k] for k in ("mandated", "judged", "refused",
-                                     "violations")}
-        if rec.get("current") != cur:
-            rec.setdefault("superseded", []).append(
-                {"date": rec.get("date"), "current": rec.get("current")})
-        rec["date"] = date
-        rec["current"] = cur
-        # uncertainty refusals (no unreadable end word), measured
-        rec["uncertainty_refusals"] = sorted(fresh["uncertain_at"])
-        rec["meaning"] = meaning
-        rec["current_partition"] = part
-        rec["span_attribution"] = attribution
-        if "remaining_violations" in rec:
-            rec["remaining_violations"] = [
-                [r["sonnet"], r["endwords"][0], r["endwords"][1], r["score"]]
-                for r in viol]
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(rec, fh, indent=2, ensure_ascii=False)
-            fh.write("\n")
-        _prettier(path)
-        print(f"  wrote {name}: current {rec['current']}")
-
-
-def _prettier(path):
-    """Format a written record with the repository's own Prettier, so the
-    CI `prettier --check .` gate never sees a layout this writer invented.
-    Refuses loudly rather than leaving an unformatted file behind."""
-    import subprocess
-    repo = os.path.dirname(ROOT)
-    r = subprocess.run(["npx", "--no-install", "prettier", "--write", path],
-                       cwd=repo, capture_output=True, text=True)
-    if r.returncode != 0:
-        raise SystemExit(f"REFUSED — prettier could not format {path}: "
-                         f"{(r.stderr or r.stdout).strip()[:300]} "
-                         f"(run `npm ci` at the repository root)")
+# ~~Sweep 1 — the sonnet oracle~~ (`sweep_battery`, `write_oracles` and the
+# two oracle records it wrote): DELETED 2026-12-08 with the sonnet battery.
 
 
 # ---------------------------------------------------------------------------
@@ -590,162 +373,9 @@ def sweep_record(lex, decl, verbose=True):
             "disagrees": disagrees}
 
 
-# ---------------------------------------------------------------------------
-
-#: REPINNED 2026-08-23 — THE DOOR MOVED, AND ONLY THE DOOR (`MISSING.md`
-#: M-59, owner ruling 2026-08-22). `Declaration.admit`'s default widened from
-#: ("RHYME", "RIME_RICHE") to all four relations, so a pair the conjunctive
-#: band had DEMOTED to ASSONANCE or CONSONANCE stopped being charged as a
-#: violation. ~~violations 82~~ -> 35 and ~~violations_claimed 36~~ -> 7
-#: (doctrine 17 — the superseded values stay visible).
-#:
-#: THE MOVE IS ONE-DIRECTIONAL AND ALREADY ACCOUNTED FOR ELSEWHERE: HANDBOOK.md's
-#: Test discipline records the same 82 -> 35 as **47 pairs stopped violating, 0
-#: newly violated, being 38 CONSONANCE and 9 ASSONANCE**, and 82 - 47 = 35
-#: exactly. So this is a SECOND instrument reproducing the battery's own
-#: figure, not this file being tuned to meet it — which is what the note below
-#: forbids.
-#:
-#: `mandated`, `judged`, `refused` and `claimed` are UNMOVED, and that is the
-#: control: 1064 / 1014 / 50 are ingestion verdicts reached before any
-#: comparison, and 632 is the claim rate over ALL judged pairs. Only the two
-#: figures scoped to the violations move, which is what "the door and only the
-#: door" means when it is measured rather than asserted.
-#:
-#: THE RATE MOVED TOO AND IT IS WORTH SAYING: 36 of 82 was 43.9%, 7 of 35 is
-#: 20.0%. The 47 pairs that left were disproportionately ones whose report line
-#: named the pair correctly, so what remains is a HARDER residue for this
-#: instrument's own subject — the number, the label and the evidence agreeing.
-#: Not a regression: nothing about the rendering changed, the population did.
-#:
-#: THE COMMITTED FIGURES, pinned so `--check` can go red. These are
-#: `RESULTS_SPANS.md`'s headline, and until 2026-08-13 nothing could fail on
-#: them: `main` returned a literal 0 whatever the sweep found, so the process
-#: exited 0 while printing that 382 of 1014 report lines name a pair that did
-#: not produce their number. A check that cannot fail is decoration
-#: (doctrine 48) -- the same defect found in `verify_doctrines.py`'s
-#: contiguity check the same day, and this instrument is the one HANDBOOK.md
-#: calls adversary 7, so it is the worst place in the layer to have it.
-#: Doctrine 58: these are thresholds nobody wrote down until now. Argue them
-#: and repin; do not tune anything to meet them.
-#: REPINNED 2026-09-08 after the explicit pronunciation/schema refusals.
-#: Prior 1064/1014/50 -> 1064/967/97; 632 claims -> 605; 121 ties -> 114.
-#: The exact 47 newly refused coordinates contain 27 former claims and
-#: seven former ties. The lower violation count 14 -> 4 is lost certified
-#: coverage, not improved rhyme quality. Current violation attribution is
-#: one exact/exact (sonnet42) and three reach/reach (9,26,150).
-#: All counts and the full pair partition were independently measured;
-#: production_relation_oracle.json retains the exact causal coordinates.
-#: REPINNED 2026-09-22: missing slang capability no longer refuses three
-#: pairs. 1064/967/97/4 -> 1064/970/94/7; claimed and tie counts stay
-#: fixed. audit_spans.sweep_battery independently measured the full partition
-#: retained in report_slang_oracle.json. No span or threshold rule changed.
-#: REPINNED 2026-09-22, THE N-RELATION MODEL: every mandated pair judged
-#: against every relation it stands in and every schema. 1064/970/94/7 ->
-#: 1064/958/106/7; claimed 605 -> 600, ties 114 -> 109 (the five fewer claims
-#: and ties are among the twelve newly refused pairs, which leave the judged
-#: denominator); violations and their attribution unchanged. Measured by
-#: `python3 quality/audit_spans.py --check`; the exact partition is written by
-#: `--write-oracle` into both oracle records.
-#: RE-MEASURED the same day after `nucleus_agreement` became "licensed":
-#: 958/106/7 -> 936/128/9, claimed 600 -> 586, ties 109 -> 108.
-#: REPINNED 2026-10-01, THE ANY-READING RULE (HANDBOOK.md standing rule 5):
-#: the 71 pairs that refused only because their readings disagreed are
-#: judged. 936/128/9 -> 1007/57/15; claimed 586 -> 631, ties 108 -> 121
-#: (the judged denominator grew by 71); violations_claimed 1 -> 4 and
-#: violation_ties 3 -> 4 over the six new violations (glass/was,
-#: deserts/parts, temperate/date, pass/was, costs/boast, perpetual/thrall).
-#: No former violation and no remaining refusal moved. Measured by
-#: `--check`; the partition is rewritten by `--write-oracle`.
-#: REPINNED 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner ruling):
-#: a mandated pair stands in a schema only through an instance covering the
-#: two words its group binds -- each line's last word here. 1007/57/15 ->
-#: 1012/52/40; claimed 631 -> 633, ties 121 unchanged; violations_claimed
-#: 4 -> 9, violation_ties 4 -> 5. The 25 new violations held only through
-#: other words of their lines (20) or refused only because an undecided
-#: word elsewhere held them open (5); no former violation left the set.
-#: `battery.py` names them. Measured by `--check`; partition rewritten by
-#: `--write-oracle`.
-#: REPINNED 2026-10-27, END-OF-DAY PLAN (#519 6448819660): identical words
-#: that satisfy a registry type are not charged as REPEAT. 1012/52/40 ->
-#: 1012/52/36; violations_claimed 9 -> 8, violation_ties 5 -> 2; claimed and
-#: ties unchanged. The four pairs that left are identical end words (sonnet
-#: 9 and 26 it/it, 42 her/her, 150 thee/thee). Measured by `--check`;
-#: partition rewritten by `--write-oracle`.
-#: REPINNED 2026-10-30, THE ENGLISH SOUND INVENTORY (`MISSING.md` M-322):
-#: every word carries its rule-derived accent readings. 1012/52/36 ->
-#: 1012/52/24; mandated, judged, refused and claimed unmoved. The twelve
-#: pairs that left: ten hold as consonance in one consistent non-rhotic
-#: reading (herd/beard, deserts/parts, worth/forth x3, desert/part,
-#: desert/impart, word/afford, words/affords x2) and two pass the registry
-#: consonance on two empty codas (were/bear, were/near: E-5 keeps empty/empty
-#: agreement).
-#: violations_claimed 8 -> 3 (the claimed pairs were among the twelve);
-#: ties 121 -> 357 and violation_ties 2 -> 5: the accent alternates give
-#: parallel spans that score equal, so more maxima are shared. No span or
-#: threshold rule changed. Measured by `--check`; partition rewritten by
-#: `--write-oracle=2026-10-30:...`.
-#: 2026-10-30, the same day, second step (M-322): the any-reading search
-#: first varies only the words that differ on what a schema reads, then every
-#: word. Sonnet 1 ornament/content (9/11), refused while every word was
-#: varied and the combinations passed the cap, is judged and violates:
-#: ~~judged 1012, refused 52, violations 24~~ -> 1013 / 51 / 25.
-PINNED = {
-    "mandated": 1064, "judged": 1013, "refused": 51,
-    #: ~~82~~ under the two-name door; ~~35~~ when it widened to all four
-    #: relations (M-59); ~~12~~ when the whole schema vocabulary joined the
-    #: default (M-116, owner ruling 2026-08-25 — 23 pairs stopped
-    #: violating, 0 newly violate; HANDBOOK.md's Test discipline carries the
-    #: same ladder, so this stays a second instrument reproducing the
-    #: battery's figure rather than a file tuned to it); 14 since the
-    #: near-relation pricing cut ASSONANCE at 0.82 (M-138, 2026-09-02 —
-    #: sonnet 49 `pass`/`was` 0.772 and 91 `costs`/`boast` 0.765 joined,
-    #: 0 stopped, inside a preregistered ceiling of 20). THE FIRST THREE
-    #: STEPS WIDENED THE DOOR AND THIS ONE TIGHTENED IT, which is why the
-    #: count rose where it had fallen three times.
-    #: ~~40~~ ~~36~~ ~~24~~ -> 25 on 2026-10-30 (M-322: the twelve pairs
-    #: above leave; ornament/content, sonnet 1, is judged and joins).
-    "violations": 25,
-    #: report lines that name the two words that actually produced the number
-    "claimed": 633,
-    #: the same question asked of the violations alone.
-    #: ~~36~~ of ~~82~~; ~~7~~ of ~~35~~; ~~2~~ of ~~12~~ under M-116;
-    #: 4 of 14 under M-138's pricing — and the SHARE rose, 16.7% -> 28.6%,
-    #: where every widening had driven it down. Same mechanism read
-    #: backwards: a widening retires ordinary end-word comparisons first
-    #: (the population that DOES name its own words), and a tightening adds
-    #: them back. Both new pairs are ordinary end-word assonance.
-    #: ~~9~~ ~~8~~ -> 3 on 2026-10-30 (M-322).
-    "violations_claimed": 3,
-    #: ~~121~~ -> 357 on 2026-10-30 (M-322: equal-scoring accent spans).
-    "ties": 357,
-    #: ~~5~~ ~~2~~ -> 5 on 2026-10-30 (M-322).
-    "violation_ties": 5,
-}
-
-
-def check(fresh):
-    """-> exit code. FAILS LOUDLY; it does not report and continue."""
-    print()
-    print("=" * 74)
-    print("CHECK -- RESULTS_SPANS.md's committed headline against this run")
-    print("=" * 74)
-    bad = 0
-    for key, want in sorted(PINNED.items()):
-        got = fresh.get(key)
-        ok = got == want
-        bad += not ok
-        print(f"  [{'ok  ' if ok else 'FAIL'}] {key:20s} "
-              f"committed {want}" + ("" if ok else f", measured {got}"))
-    if bad:
-        print()
-        print(f"  {bad} figure(s) moved. RESULTS_SPANS.md's headline no "
-              f"longer reproduces.")
-        print("  Repin it with the date and keep the superseded value "
-              "visible (doctrine 17); do not adjust the sweep to match.")
-    print()
-    print("RESULT:", "PASS" if not bad else "FAIL")
-    return 0 if not bad else 1
+# ~~`PINNED` and `check`~~ (`RESULTS_SPANS.md`'s sonnet headline, pinned so
+# `--check` could go red): DELETED 2026-12-08 with the sonnet battery. The
+# record keeps the figures; no check reproduces one work's numbers.
 
 
 def main(argv):
@@ -754,36 +384,26 @@ def main(argv):
         if a.startswith("--only"):
             only = (a.split("=", 1)[1] if "=" in a
                     else argv[argv.index(a) + 1])
-    want_check = "--check" in argv
-    if want_check and only is None:
-        # The pinned figures all come from sweep 1, and sweeps 2 and 3 add
-        # about two minutes for nothing this mode reads.
-        only = "battery"
+    if only not in (None, "corpus", "record"):
+        print(f"REFUSED — --only takes corpus or record, not {only}")
+        return 2
+    gone = [a for a in argv if a == "--check" or a.startswith("--write-oracle")]
+    if gone:
+        # Deleted 2026-12-08 with the sonnet battery. Refused, not ignored:
+        # records still cite `--check` as a gate, and a deleted gate that
+        # exits 0 would read as a pass.
+        print(f"REFUSED — {gone[0]} was deleted 2026-12-08 with the sonnet "
+              f"battery; this file no longer pins or writes its figures")
+        return 2
     lex = lh.Lexicon()
     decl = lh.Declaration()
     print(__doc__.strip().splitlines()[0])
     print(f"declaration: dialect {decl.dialect}, theta_rhyme "
           f"{decl.theta_rhyme}, band on, fitted {decl.fitted}")
-    battery = None
-    if only in (None, "battery"):
-        battery = sweep_battery(lex, decl)
     if only in (None, "corpus"):
         sweep_corpus(lex)
     if only in (None, "record"):
         sweep_record(lex, decl)
-    for a in argv:
-        if a.startswith("--write-oracle="):
-            if battery is None:
-                print("REFUSED — --write-oracle needs sweep 1")
-                return 2
-            date, _, meaning = a.split("=", 1)[1].partition(":")
-            write_oracles(battery, date, meaning)
-    if want_check:
-        if battery is None:
-            print("REFUSED — --check needs sweep 1; do not pass "
-                  "--only=corpus/record with it")
-            return 2
-        return check(battery)
     return 0
 
 

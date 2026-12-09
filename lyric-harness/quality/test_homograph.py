@@ -839,55 +839,11 @@ def test_the_seam():
 
 
 # ---------------------------------------------------------------------------
-# 9. THE SONNET ORACLE DID NOT MOVE
+# 9. THE SONNET ORACLE DID NOT MOVE: DELETED 2026-12-08 by the owner's ruling
+# that no check reads one work's text. It re-ran the 152-sonnet battery and
+# pinned its four counts against `battery.EXPECTED`; `battery.py` and
+# `quality/battery_pin.py` were deleted with it.
 # ---------------------------------------------------------------------------
-
-def test_the_oracle_did_not_move():
-    import battery as _b
-    print(f"\n9. the sonnet oracle is unmoved: {_b.EXPECTED['mandated']} / "
-          f"{_b.EXPECTED['judged']} / {_b.EXPECTED['refused']} / "
-          f"{_b.EXPECTED['violations']}")
-    # The banner above derives from `battery.EXPECTED` rather than repeating
-    # it. CORRECTED 2026-08-13: it read a literal `81`, two commits after the
-    # assertion below was repinned to 82, so this test PASSED while announcing
-    # a number the repo no longer holds — the check was right and its own
-    # headline was wrong.
-    #
-    # `battery.py` GAINED an assert at `9396946` and exits 1 on drift; the
-    # comment here previously said it had none and that its exit status was
-    # worthless, which the comment twelve lines down already contradicted.
-    # Its NUMBERS are still what this test reads, for the reason below.
-    # It prints them and returns the counts, so they are read off stdout
-    # here rather than recomputed — recomputing would be a second
-    # implementation agreeing with itself.
-    import io
-    import re
-    import contextlib
-    import battery
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        res = battery.sonnet_battery()
-    # `sonnet_battery()` returns the four counts as a DICT since 9396946, when
-    # battery.py stopped printing-and-returning and started asserting. It used
-    # to return the violation LIST, so this read `len(viol)` -- which on the
-    # dict is the KEY count, 6. Both callers failed loudly rather than
-    # silently, because both assert against 81; that is the only reason this
-    # was a broken test and not a wrong number in the record.
-    m = re.search(r"mandated pairs (\d+), judged (\d+), refused (\d+)",
-                  buf.getvalue())
-    got = (int(m.group(1)), int(m.group(2)), int(m.group(3)),
-           res["violations"]) if m else None
-    # REPINNED 2026-08-11: reads battery.EXPECTED rather than a literal tuple
-    # (doctrine 48), after cell BA's coda-identity fix moved violations 81->82.
-    check(f"mandated {battery.EXPECTED['mandated']}, "
-          f"judged {battery.EXPECTED['judged']}, "
-          f"refused {battery.EXPECTED['refused']}, "
-          f"violations {battery.EXPECTED['violations']}",
-          got == (battery.EXPECTED["mandated"], battery.EXPECTED["judged"],
-                  battery.EXPECTED["refused"], battery.EXPECTED["violations"]),
-          f"{got}. Doctrine 79: three counts, and the fourth is the one people "
-          f"quote. The production policy preserves pronunciation uncertainty; "
-          f"battery.py records each causal oracle revision.")
 
 
 if __name__ == "__main__":
@@ -898,8 +854,7 @@ if __name__ == "__main__":
                test_ltc_polyphones,
                test_three_counts,
                test_merge_refusals,
-               test_the_seam,
-               test_the_oracle_did_not_move):
+               test_the_seam):
         fn()
     print("=" * 70)
     if FAILURES:

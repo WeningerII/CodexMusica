@@ -7,11 +7,13 @@ WHAT THIS FILE IS FOR
 kind of change this repo can make: a refusal is visible and a wrong answer is
 not. So the tests here are not "does it read this one word". They are:
 
-  1. the tripwire — the fallback OFF reproduces the battery exactly;
+  1. the tripwire — the fallback is OFF unless asked for (~~and OFF
+     reproduces the battery exactly~~: the battery was deleted 2026-12-08);
   2. the three counts, kept as three (doctrine 79);
   3. held-out CMUdict accuracy, on a split this file states (doctrine 13);
-  4. accuracy on the REAL refusal population, measured against ground truth
-     that no resource of ours supplied — Shakespeare's form (doctrine 37);
+  4. ~~accuracy on the REAL refusal population, measured against ground truth
+     that no resource of ours supplied — Shakespeare's form (doctrine 37)~~:
+     deleted 2026-12-08 by the owner's ruling that no check reads one work;
   5. the canary, which is still a REFUSAL, and the measurement showing that
      every route which answers it answers it WRONG;
   6. that no reading is ever produced without its provenance;
@@ -29,7 +31,6 @@ Run: python3 quality/test_g2p.py
                                              # and the full 65s rule rebuild
 """
 import os
-import json
 import random
 import re
 import sys
@@ -297,24 +298,12 @@ def _raises(fn):
         return True
 
 
-def test_battery_is_unmoved():
-    import battery
-    print("\n2. fallback off reproduces the current battery, including "
-          "unresolved readings and relations")
-    total, judged, refused, violations = _patched_battery(None)
-    got = dict(mandated=total, judged=judged, refused=len(refused),
-               violations=len(violations))
-    check("the three counts and violations match the maintained battery",
-          got == battery.EXPECTED, str(got))
-    oracle = _production_oracle()
-    check("the same exact pairs remain refused and violated",
-          refused == {tuple(p) for p in oracle['current_partition']['refused']}
-          and violations == {tuple(p) for p in oracle['current_partition']['violations']})
-
-
-def _production_oracle():
-    with open(os.path.join(HERE, 'report_slang_oracle.json')) as stream:
-        return json.load(stream)
+# 2. THE BATTERY, UNMOVED: DELETED 2026-12-08 by the owner's ruling that no
+# check reads one work's text. It re-ran the 152-sonnet battery with the
+# fallback off and pinned its counts (`battery.EXPECTED`) and exact pairs
+# (`report_slang_oracle.json`); all three were deleted with it. Section 1
+# above still holds the property it stood for: the fallback is off unless
+# asked for.
 
 
 # ---------------------------------------------------------------------------
@@ -627,367 +616,13 @@ def test_heldout_split_is_declared_and_reproducible():
 
 
 # ---------------------------------------------------------------------------
-# 9. THE REAL POPULATION — ground truth nobody here supplied
+# 9. THE REAL POPULATION and 10. THE LETTER LAYER'S COST: DELETED 2026-12-08
+# by the owner's ruling that no check reads one work's text. Both ran the
+# 152-sonnet battery under the fallback's modes and pinned which sonnet pairs
+# each layer answered wrong; the battery runner (`_patched_battery` and its
+# workers) went with them. The letter layer stays off by default
+# (`lh.Lexicon`'s wiring, §14-20 below).
 # ---------------------------------------------------------------------------
-
-def _battery_piece(args):
-    """A disjoint set of complete sonnets, with the original reader patch.
-
-    Install the patch inside the child rather than relying on fork to carry
-    a parent's monkeypatch. The worker returns coordinates, not verdict
-    counts, so the existing aggregate assertions still compare the full sets.
-    """
-    sonnets, mode, extra, decl = args
-    orig = lh.Lexicon.transcribe_word
-    cache = {}
-    if mode is not None:
-        def patched(self, word):
-            key = (id(self), word)
-            if key not in cache:
-                f = cache.setdefault(
-                    id(self),
-                    G.Fallback(Raw(self), min_confidence=mode,
-                               extra_g2p=extra))
-                r = f.read(word)
-                cache[key] = ([], True) if r is None else (list(r.phones),
-                                                           False)
-            return cache[key]
-        lh.Lexicon.transcribe_word = patched
-    try:
-        total = 0
-        viol, refused, refusal_details = set(), set(), {}
-        for idx, sn in sonnets:
-            res = lh.check_scheme(LEX, sn, "ABABCDCDEFEFGG",
-                                  decl or lh.Declaration())
-            for v in res["violations"]:
-                viol.add((idx, v[0], v[1]))
-            for r in res.get("refusals", []):
-                coordinate = (idx, r["lines"][0], r["lines"][1])
-                refused.add(coordinate)
-                refusal_details[coordinate] = r
-            total += 7
-    finally:
-        lh.Lexicon.transcribe_word = orig
-    return [idx for idx, _ in sonnets], total, refused, viol, refusal_details
-
-
-def _merge_battery_pieces(pieces, expected):
-    owned, total, refused, viol, details = [], 0, set(), set(), {}
-    for indices, count, ref, bad, rows in pieces:
-        owned.extend(indices)
-        total += count
-        refused.update(ref)
-        viol.update(bad)
-        details.update(rows)
-    if sorted(owned) != list(expected):
-        raise AssertionError("the battery workers did not run every sonnet exactly once")
-    return total, total - len(refused), refused, viol, details
-
-
-def _run_battery(sonnets, mode, extra, decl, workers):
-    numbered = list(enumerate(sonnets, 1))
-    pieces = [(numbered[k::workers], mode, extra, decl)
-              for k in range(min(workers, len(numbered)))]
-    if workers == 1:
-        results = map(_battery_piece, pieces)
-        return _merge_battery_pieces(results, range(1, len(numbered) + 1))
-    from concurrent.futures import ProcessPoolExecutor
-    import multiprocessing
-    with ProcessPoolExecutor(max_workers=workers,
-                             mp_context=multiprocessing.get_context("spawn")) as pool:
-        return _merge_battery_pieces(pool.map(_battery_piece, pieces),
-                                     range(1, len(numbered) + 1))
-
-
-def _patched_battery(mode, extra=None, decl=None, *, with_refusal_details=False):
-    """Run every sonnet under the declared reader and aggregate before judging.
-
-    TEST_G2P_WORKERS changes execution shape only. Unset keeps the original
-    serial run; CI can allocate a dedicated lane multiple workers without
-    splitting an aggregate assertion or reducing the battery population.
-    """
-    import battery
-    raw = os.environ.get("TEST_G2P_WORKERS", "1")
-    try:
-        workers = int(raw)
-    except ValueError:
-        raise ValueError("TEST_G2P_WORKERS must be a positive integer") from None
-    if workers < 1:
-        raise ValueError("TEST_G2P_WORKERS must be a positive integer")
-    sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-    result = _run_battery(sonnets, mode, extra, decl, workers)
-    return result if with_refusal_details else result[:4]
-
-
-# These are the original eleven lexical gaps left by the derived layers,
-# now identified separately from known-word pronunciation/schema uncertainty.
-# The letter layer guesses all but the final coordinate.
-# REPINNED 2026-09-24, measured by §10's own three battery runs on this tree
-# (doctrine 17 — the superseded sets are kept here):
-#   _DERIVED_WRONG ~~{(45,9,11), (46,9,11)}~~ -> adds (49,9,11), (96,1,3)
-#   _LETTER_WRONG  ~~{(10,5,7), (41,9,11), (52,6,8), (66,1,3), (66,6,8)}~~
-#                  -> adds (26,1,3), (32,10,12)
-# THE CAUSE IS THE N-RELATION MODEL (#375, M-309), not the fallback: the
-# readings the layers supply are unchanged; what judges them moved. Measured
-# for sonnet 49 L9~L11, here/`uprear` (high layer: AH1 P R IH1 R): under
-# nucleus_agreement="scalar" the pair is {ASSONANCE, CONSONANCE, RHYME}; under
-# #375's default "licensed" (identity plus the AH~IH licence) IY~IH is no
-# longer agreement and the pair is CONSONANCE only, so the rhyme-family door
-# charges it. The other three are pairs on guessed or derived readings whose
-# rhyme now starts on the lexically stressed syllable (`wantonness`/less,
-# `vassalage`/`embassage`, age/`equipage`), none of which the rhyme family
-# admits. The comparison §10 exists for still holds and is still asserted
-# below as a ratio: letter 7/10 against derived ~~4/39~~ 3/39.
-# AMENDED 2026-10-11 (M-320): here/`uprear` RHYMES again -- IY~IH is the
-# one NEAR vowel before a coda R and `nucleus_licence_before_r` licenses
-# it -- so it left the pinned set; the other three stand.
-_HIGH_LEXICAL_REFUSALS = {
-    (10, 5, 7), (26, 1, 3), (32, 10, 12), (38, 10, 12),
-    (41, 9, 11), (52, 6, 8), (57, 9, 11), (66, 1, 3),
-    (66, 6, 8), (88, 5, 7), (113, 9, 11),
-}
-_LOW_LEXICAL_REFUSALS = {(113, 9, 11)}
-# REPINNED 2026-09-23 by measurement under nucleus_agreement="licensed" (a
-# near vowel no longer stands in RHYME): ~~{(45,9,11), (46,9,11)}~~ gains
-# (49,9,11) and (96,1,3); ~~five~~ letter guesses gain (26,1,3) and
-# (32,10,12). MEASURED as the nucleus alone: the same arms with
-# nucleus_agreement="scalar" declared reproduce the old two and five exactly,
-# so the added pairs are near-vowel rhymes the licensed nucleus refuses; the
-# derived layers' readings did not change.
-#: REPINNED 2026-10-11 (M-320, the NEAR licence): ~~(49, 9, 11)~~ left the
-#: set. Sonnet 49 rhymes `here` (HH IY1 R) with `uprear`, whose derived
-#: reading takes `rear`'s R IH1 R; the two spellings of one NEAR vowel now
-#: agree before a coda R, so the true rhyme is no longer a violation.
-_DERIVED_WRONG = {(45, 9, 11), (46, 9, 11), (96, 1, 3)}
-_LETTER_WRONG = {(10, 5, 7), (26, 1, 3), (32, 10, 12), (41, 9, 11),
-                 (52, 6, 8), (66, 1, 3), (66, 6, 8)}
-
-
-def test_real_population_against_shakespeares_own_form():
-    print("\n9. the REAL refusal population, judged by the form itself")
-    import battery
-    m0, j0, r0, v0, details0 = _patched_battery(None, with_refusal_details=True)
-    m1, j1, r1, v1, details1 = _patched_battery("high", with_refusal_details=True)
-    newly = r0 - r1
-    new_viol = [p for p in newly if p in v1]
-    # REPINNED 2026-08-23 from ~~82~~ violations to 35 (doctrine 17), and
-    # `CLAUDE.md`'s own known-gap 1 predicted the number in as many words:
-    # "ALL THREE VIOLATION COUNTS WERE MEASURED UNDER THE TWO-NAME DOOR ...
-    # the door widened 2026-08-22 (M-59) and the `off` arm is 35 today."
-    # The prose was repinned that day and this literal was not, so the file
-    # and the test disagreed for a day about one number.
-    #
-    # THE OTHER THREE DO NOT MOVE, and that is the check that this is the
-    # door and not the ingestion: mandated/judged/refused are 1064/1014/50
-    # before and after, because a refusal is an INGESTION verdict reached
-    # before any comparison and no admit set touches it (doctrine 79).
-    # REPINNED AGAIN 2026-08-25 from ~~35~~ to 12: the whole-vocabulary
-    # default (M-116) retired 23 more, the same ladder step M-59's 82->35
-    # was. Same shape both times — a DOOR movement this literal was behind.
-    # REPINNED A THIRD TIME 2026-09-02 from ~~12~~ to 14, and it is the same
-    # shape a THIRD time: the near-relation pricing (`MISSING.md` M-138) cut
-    # ASSONANCE at 0.82 under a preregistration whose own falsifier put the
-    # ceiling at 20, and two sonnet pairs stopped being admitted — 49 L5~L7
-    # `pass`/`was` 0.772 and 91 L10~L12 `costs`/`boast` 0.765. The door
-    # moved TIGHTER this time where the two before moved it wider, which is
-    # why the count rose instead of falling. The other three do not move,
-    # for the reason the paragraph above gives.
-    # 2026-09-08: the historical measurements above predate truthful
-    # pronunciation and full-schema uncertainty. The G2P rescue population
-    # remains39 lexical pairs;47 additional unresolved pairs remain unknown.
-    check("off reproduces the current battery under the same declaration",
-          dict(mandated=m0, judged=j0, refused=len(r0), violations=len(v0)) == battery.EXPECTED,
-          f"{(m0, j0, len(r0), len(v0))}")
-    # 2026-09-23 (N-relation batch): a refusal can also be UNCERTAINTY that
-    # an unread INTERIOR word causes — a line-level schema cannot decide
-    # while a token inside the line has no reading. The derived layers give
-    # that token a reading and the schema then decides, so the pair is
-    # judged. MEASURED: exactly one such pair, sonnet 140 L6~L8
-    # ornaments/rents, whose line 6 carries `profan'd` (OOV in CMUdict, read
-    # P R OW0 F EY1 N D by the high layer); judged, it violates (no coarse
-    # relation, no schema).
-    sonnets_all = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-
-    def _interior_oov(p):
-        sn = sonnets_all[p[0] - 1]
-        return any(LEX.transcribe_word(w.lower())[1]
-                   for ln in (sn[p[1] - 1], sn[p[2] - 1])
-                   for w in lh.line_tokens(ln))
-    lexical_newly = {p for p in newly if details0[p]['unreadable']}
-    interior_newly = newly - lexical_newly
-    check("the derived layers turn 39 of the 50 refusals into judgements",
-          len(lexical_newly) == 39,
-          f"{len(lexical_newly)} lexical rescues; total refused {len(r0)} -> {len(r1)}")
-    # REPINNED 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5):
-    # once the unread interior word has a reading, the pair's other words'
-    # several readings no longer keep it undecided, so FIVE such pairs
-    # resolve, each carrying an interior word CMUdict cannot read: sonnet 1
-    # `buriest`, 95 `ill-us'd`, 102 `Alack`, 114 `million'd`/`sharp'st`,
-    # 140 `profan'd`. superseded: exactly {(140, 6, 8)}.
-    # REPINNED 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317): an unread
-    # word elsewhere on the line no longer holds an END-WORD pair open, so
-    # 102 (forth/worth), 114 (accidents/intents) and 140 (ornaments/rents)
-    # are judged with the fallback OFF and leave this set (each violates in
-    # General American). superseded: the five pairs below plus those three.
-    # REPINNED 2026-10-30 (M-322): the any-reading search varies first the
-    # words that differ on what a schema reads, so sonnet 1 ornament/content
-    # is judged (and violates) with the fallback OFF and leaves this set.
-    # superseded: ~~{(1, 9, 11), (95, 13, 14)}~~.
-    check("...and resolve exactly the uncertainty an unread INTERIOR word "
-          "caused — one pair, with an interior word CMUdict cannot "
-          "read — and no other",
-          interior_newly == {(95, 13, 14)}
-          and all(_interior_oov(p) for p in interior_newly),
-          f"{sorted(interior_newly)}")
-    # REPINNED 2026-08-11: 38/39 -> 37/39, one PAIR added, after cell BA's
-    # coda-identity fix. Sonnet 46 L9/L11, `impannelled`/`determined`, reads
-    # ...N AH0 L D / ...M AH0 N D under the "high" fallback -- codas L-D and
-    # N-D, an L-vs-N first consonant, cons_sim('L','N')=0.730. Under the old
-    # scalar coda this blurred through; under the shipped identity predicate
-    # it correctly does not agree, same class as the will/gun case cell BA
-    # found (RESULTS_CODA_SHAPE.md). Both new failures are the SAME residue:
-    # a real Elizabethan pairing that does not hold in the declared General
-    # American dialect, not a bad guess by the fallback.
-    # REPINNED 2026-08-23 from ~~2~~ to 1 (doctrine 17). The comment above
-    # is the 2026-08-11 record and stays as written; what it describes has
-    # since been overtaken at the DOOR rather than at the comparator.
-    # `impannelled`/`determined` is an L-vs-N coda, which the identity
-    # predicate correctly types CONSONANCE — and CONSONANCE entered the
-    # default admit set on 2026-08-22, so the pair now SATISFIES and leaves
-    # this count. `recur'd`/`assur'd` remains, and remains for the reason
-    # given: it is the declared-dialect residue, not a bad guess.
-    #
-    # SO THE ACCURACY WENT UP AND THE FALLBACK DID NOT CHANGE. That is the
-    # thing worth saying out loud: this number measures the fallback against
-    # the form as ground truth, and it moved because the door moved, so it
-    # is not a clean fallback-accuracy figure across the two dates. The
-    # 38/39 is against the CURRENT door.
-    # REPINNED 2026-08-25 from ~~1~~ to 0 (doctrine 17): the last
-    # standing residue, `recur'd`/`assur'd`, stands in a schema under the
-    # whole-vocabulary default (M-116) and leaves the count the same way
-    # `impannelled`/`determined` left it at M-59. Both remain what they
-    # always were — declared-dialect residue, not bad guesses — and both
-    # come BACK, measured, under the declared two-name door §10 now runs
-    # its cost comparison on: new_viol there ~~is exactly [(45,9,11),
-    # (46,9,11)]~~ contains both, beside (49,9,11) and (96,1,3) since the
-    # N-relation model (2026-09-24; see `_DERIVED_WRONG`).
-    # REPINNED 2026-10-02 from ~~0~~ (doctrine 17), THE BOUND WORDS
-    # (`MISSING.md` M-317): three of the 39 held only through other words of
-    # their lines, and at their END WORDS they are the declared-dialect
-    # residue this comment has named since 2026-08-11 -- recur'd/assur'd
-    # (45), impannelled/determined (46), and wantonness/less (96). They come
-    # back as violations exactly as they did under the two-name door.
-    new_viol = [p for p in lexical_newly if p in v1]
-    check("and 36 of the 39 SATISFY the current door; the three that do not "
-          "are the declared-dialect residue",
-          sorted(new_viol) == [(45, 9, 11), (46, 9, 11), (96, 1, 3)],
-          f"{len(lexical_newly) - len(new_viol)}/{len(lexical_newly)} = "
-          f"{1 - len(new_viol)/len(lexical_newly):.1%} {sorted(new_viol)}. "
-          f"This is the only clean "
-          f"accuracy number available on the real population: the form is "
-          f"ground truth about the sound and no resource of ours supplied it "
-          f"(doctrine 37)")
-    check("no pair that was JUDGED before changed its verdict",
-          r1 <= r0 and v1 - newly == v0,
-          "the fallback fires only on words the dictionary refused, so a "
-          "previously judged pair must be untouched; if this fails the "
-          "fallback is overriding CMUdict somewhere")
-    lexical1 = {p for p, row in details1.items() if row['unreadable']}
-    check("the same11 lexical gaps remain refused by the derived layers",
-          lexical1 == _HIGH_LEXICAL_REFUSALS,
-          "ruinate, vassalage/embassage, equipage, invocate, forbear, "
-          "carcanet, nought, jollity, strumpeted, attainted, 'greeing — "
-          "words no morphology reaches, because they are not derived")
-    oracle = _production_oracle()
-    uncertainty = {tuple(row) for row in oracle['uncertainty_refusals']}
-    check("G2P preserves every exact known-reading/schema uncertainty refusal "
-          "that no unread interior word caused",
-          {p for p, row in details0.items() if not row['unreadable']} == uncertainty
-          and r1 == (uncertainty - interior_newly) | _HIGH_LEXICAL_REFUSALS)
-
-
-def test_letter_layer_costs_more_than_it_buys():
-    print("\n10. letter guesses on lexical gaps; known-reading uncertainty remains unknown")
-    # UNDER THE DECLARED TWO-NAME DOOR SINCE 2026-08-25 (M-116). This
-    # comparison decides a shipped default by measuring how often each
-    # fallback layer answers Shakespeare's real refusals WRONG — and under
-    # the whole-vocabulary default both rates are 0/39 and 0/10, because
-    # the door rescues the wrong answers along with the right ones, so the
-    # ratio the check asserts is 0/0. A demonstration of a cost has to run
-    # where the cost is visible (the same argument §18 of test_revise.py
-    # makes): the two-name door is a DECLARED narrowing, the rescue defers
-    # to it (`lyric_harness.admit_is_default`), and it is the door the
-    # original 50.0%-vs-5.1% measurement was made under — re-measured
-    # here, it reproduced to the decimal (~~5/10 against 2/39, 9.8x~~; 7/10
-    # against 4/39, 6.8x since 2026-09-24 under the rhyme family below).
-    # THE RHYME FAMILY, 2026-09-22 (the N-relation model): the historical
-    # two-name door's equivalent is `RHYME_RELATIONS`, because a rhyme on a
-    # PROMOTED final syllable — which the two names covered when it was
-    # labelled RHYME — is its own relation, PROMOTED_RHYME, now. MEASURED:
-    # under ("RHYME", "RIME_RICHE") alone the derived layers go 2/39 -> 11/39
-    # wrong, every added pair a promoted-final rhyme the narrower door no
-    # longer names; under the rhyme family the pinned sets reproduce exactly.
-    # SUPERSEDED 2026-09-24: under the rhyme family the pinned sets no longer
-    # reproduce exactly once nucleus_agreement="licensed" is the default;
-    # each grew by two, repinned with the cause at `_DERIVED_WRONG`.
-    _door = lh.Declaration(admit=tuple(sorted(lh.RHYME_RELATIONS)))
-    m0, j0, r0, v0, details0 = _patched_battery(None, decl=_door, with_refusal_details=True)
-    m1, j1, r1, v1 = _patched_battery("high", decl=_door)
-    m2, j2, r2, v2 = _patched_battery("low", decl=_door)
-    only_letter = r1 - r2                       # judged by the letter layer
-    lv = [p for p in only_letter if p in v2]
-    # BOTH RATES ARE COMPUTED, NEITHER IS QUOTED. This message used to carry
-    # the derived layers' rate as the literal "1/39 = 3%", which went stale on
-    # 2026-08-11 the moment §9's own repin moved 38/39 to 37/39 and did not
-    # come here -- so the comparison that decides a shipped default was being
-    # read off a number one section above had already corrected. Doctrine 48:
-    # a figure that lives in a string gets updated exactly as often as someone
-    # remembers it. It is derived from the same three battery runs now.
-    derived_new = r0 - r1
-    derived_wrong = [p for p in derived_new if p in v1]
-    d_rate = len(derived_wrong) / len(derived_new) if derived_new else 0.0
-    l_rate = len(lv) / len(only_letter) if only_letter else 0.0
-    uncertainty = {p for p, row in details0.items() if not row['unreadable']}
-    check("the letter layer guesses the same ten lexical gaps and retains all uncertainty",
-          r1 == uncertainty | _HIGH_LEXICAL_REFUSALS
-          and r2 == uncertainty | _LOW_LEXICAL_REFUSALS
-          and only_letter == _HIGH_LEXICAL_REFUSALS - _LOW_LEXICAL_REFUSALS,
-          f"{len(uncertainty)} unresolved known readings; total refused {len(r1)} -> {len(r2)}")
-    # Renamed 2026-09-24 with the repin: ~~two~~ four, ~~five~~ seven;
-    # 2026-10-11 ~~four~~ three (M-320: here/uprear now rhymes).
-    check("the exact three derived-layer residues and seven wrong letter guesses remain",
-          set(derived_wrong) == _DERIVED_WRONG and set(lv) == _LETTER_WRONG,
-          f"derived {sorted(derived_wrong)}; letter {sorted(lv)}")
-    check("and about half of what it alone judges does NOT rhyme",
-          only_letter and l_rate >= 0.4,
-          f"{len(lv)}/{len(only_letter)} = {l_rate:.0%} violations among the "
-          f"pairs only the letter layer could judge, against "
-          f"{len(derived_wrong)}/{len(derived_new)} = {d_rate:.1%} for the "
-          f"derived layers. Violations {len(v0)} -> {len(v1)} (high) -> "
-          f"{len(v2)} (low). A refusal replaced by a coin flip is doctrine "
-          f"79's defect arriving through a new door: the harness reporting "
-          f"Shakespeare as failing to rhyme, on a pronunciation nothing "
-          f"attested")
-    # THE COMPARISON, not either number alone. `>= 0.4` above pins the letter
-    # layer's own rate and would still pass if the derived layers had rotted
-    # to 39% beside it; what decides the default is that one is far worse than
-    # the other, so that is asserted directly. 5x is a wide bound on purpose:
-    # the measured gap is about 10x and the claim being defended is a KIND
-    # difference, not a decimal.
-    check("the letter layer is wrong at MANY TIMES the derived layers' rate — "
-          "the comparison that decides the default, asserted rather than "
-          "read off two independently-drifting literals",
-          d_rate > 0 and l_rate >= 5 * d_rate,
-          f"letter {l_rate:.1%} against derived {d_rate:.1%} = "
-          f"{l_rate / d_rate:.1f}x. It buys {len(only_letter)} more judged "
-          f"pairs and pays {len(v2) - len(v1)} more violations for them; the "
-          f"derived layers bought {len(derived_new)} for "
-          f"{len(v1) - len(v0)}")
-    check("which is why `high` is the default and `low` is reachable",
-          English().fallback is None
-          and English(fallback="low").fallback == "low",
-          "doctrine 48's shape: the cost is a number and the switch is a "
-          "coordinate, not a paragraph")
 
 
 # ---------------------------------------------------------------------------
@@ -1251,13 +886,15 @@ def test_lexicon_wiring_leaves_existing_heuristics_alone():
     on = lh.Lexicon(fallback="high")
     # Dictionary hits, the plural-s/'d-elision/g-dropping heuristics, and a
     # plain refusal all have to come out identically with the fallback
-    # sitting there unused -- these are not fallback-layer words.
+    # sitting there unused -- these are not fallback-layer words. Ten drawn
+    # dictionary words, not one: this is the word-level stand-in for the
+    # population check deleted on 2026-12-08 (section 9).
     cast = Cast("test_g2p/test_lexicon_wiring_leaves_existing_heuristics_alone")
-    probes = {"dictionary word": cast.plain(),
-              "plural": cast.reduction("plural"),
-              "'d elision": cast.reduction("elided_d"),
-              "g-dropping": cast.reduction("g_dropped"),
-              "coinage": cast.nonword()}
+    probes = {f"dictionary word {i + 1}": cast.plain() for i in range(10)}
+    probes.update({"plural": cast.reduction("plural"),
+                   "'d elision": cast.reduction("elided_d"),
+                   "g-dropping": cast.reduction("g_dropped"),
+                   "coinage": cast.nonword()})
     for kind, w in probes.items():
         a, b = off.transcribe_word(w), on.transcribe_word(w)
         check(f"the {kind} is unchanged with fallback wired in", a == b,
@@ -1606,32 +1243,12 @@ def test_the_counts_are_reachable_from_a_command_line():
           err.getvalue().strip() or f"rc={rc2}")
 
 
-def test_battery_worker_inventory():
-    """A missing/duplicated worker result must not weaken aggregate tests."""
-    print("\n24. parallel battery ownership is complete and disjoint")
-    first = ([1], 7, {(1, 1, 3)}, {(1, 2, 4)},
-             {(1, 1, 3): {"unreadable": ["unknown"]}})
-    second = ([2], 7, set(), {(2, 3, 5)}, {})
-    result = _merge_battery_pieces([first, second], range(1, 3))
-    check("all coordinate sets and refusal details survive aggregation",
-          result == (14, 13, {(1, 1, 3)}, {(1, 2, 4), (2, 3, 5)},
-                     {(1, 1, 3): {"unreadable": ["unknown"]}}))
-    for name, pieces in (("missing", [first]),
-                         ("duplicate", [first, first, second]),
-                         ("unexpected", [first, second, ([3], 7, set(), set(), {})])):
-        try:
-            _merge_battery_pieces(pieces, range(1, 3))
-        except AssertionError:
-            refused = True
-        else:
-            refused = False
-        check(f"{name} sonnet ownership fails before any aggregate assertion",
-              refused)
+# 24. THE BATTERY WORKERS' INVENTORY: DELETED 2026-12-08 with the battery
+# runner it checked (§9 and §10 above).
 
 
 _SECTIONS = (
     test_default_is_off,
-    test_battery_is_unmoved,
     test_every_reading_carries_its_layer,
     test_refusal_survives,
     test_known_answers,
@@ -1639,8 +1256,6 @@ _SECTIONS = (
     test_elision_rows_all_apply,
     test_dialect_is_refused_on_purpose,
     test_heldout_split_is_declared_and_reproducible,
-    test_real_population_against_shakespeares_own_form,
-    test_letter_layer_costs_more_than_it_buys,
     test_the_canary_is_still_refused_and_that_is_correct,
     test_three_counts_are_three,
     test_corpus_scale_counts,
@@ -1654,21 +1269,9 @@ _SECTIONS = (
     test_letter_rules_have_a_live_producer,
     test_three_counts_have_a_reporting_path,
     test_the_counts_are_reachable_from_a_command_line,
-    test_battery_worker_inventory,
 )
-
-# Only CI's explicit shard coordinate changes section order. These three
-# complete battery arms dominate; dealing them first gives each its own lane.
-_COST_FIRST = (test_letter_layer_costs_more_than_it_buys,
-               test_real_population_against_shakespeares_own_form,
-               test_battery_is_unmoved)
-_SHARDED_SECTIONS = _COST_FIRST + tuple(fn for fn in _SECTIONS
-                                     if fn not in _COST_FIRST)
-
 
 if __name__ == "__main__":
     from quality.shard import run_sections
-    sections = (_SHARDED_SECTIONS if os.environ.get("TEST_G2P_SHARD")
-                else _SECTIONS)
-    sys.exit(run_sections(sections, "TEST_G2P_SHARD", FAILURES,
+    sys.exit(run_sections(_SECTIONS, "TEST_G2P_SHARD", FAILURES,
                           footer="all g2p / fallback regressions pass"))

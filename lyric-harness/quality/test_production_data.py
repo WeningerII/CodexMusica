@@ -940,7 +940,9 @@ print("WordNet staging contract holds")
         from quality import release_assets as r
         shipped = r.runtime_modules(ROOT)
         self.assertIn(ROOT / "quality" / "chance_rate.py", shipped)
-        self.assertNotIn(ROOT / "battery.py", shipped)
+        # ~~`battery.py`~~ was the unshipped example until it was deleted
+        # (2026-12-08); a test module is never shipped.
+        self.assertNotIn(ROOT / "quality" / "test_production_data.py", shipped)
 
         def resolve(name):
             parts = name.split(".")
@@ -1012,12 +1014,15 @@ print("WordNet staging contract holds")
                              f"the shipped tree (ship what they need through quality/release_assets.py, "
                              f"or stop the runtime importing it):\n{result.stdout}{result.stderr}")
             # THE MUTATION: the defect as it shipped, one module-level import
-            # of the unshipped battery, planted in the entry point itself.
+            # of an unshipped module, planted in the entry point itself. (It
+            # shipped as `import battery`; `battery.py` was deleted 2026-12-08,
+            # so the planted module is this test file, which the source tree
+            # has and the image does not.)
             with open(tree / "lyric_harness.py", "a", encoding="utf-8") as entry:
-                entry.write("\nimport battery  # planted by test_production_data\n")
+                entry.write("\nfrom quality import test_production_data  # planted by test_production_data\n")
             planted = import_all(tree)
             self.assertNotEqual(planted.returncode, 0, "a planted unshipped import went unnoticed")
-            self.assertIn("No module named 'battery'", planted.stdout)
+            self.assertIn("test_production_data", planted.stdout)
 
     def test_missing_item_source_cannot_bypass_terms_by_date(self):
         gate = p.ProvenanceGate(sources={}, authority={

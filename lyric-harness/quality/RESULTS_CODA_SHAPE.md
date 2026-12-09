@@ -260,6 +260,7 @@ right layer removed the only apparent evidence for the wrong fix.
 
 ## 6. The battery, four counts, before and after
 
+    # CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
     python3 battery.py
 
 | | mandated | judged | refused | violations |

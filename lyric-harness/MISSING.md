@@ -17547,7 +17547,7 @@ hand back **23% of the line pairs this harness sees as related, under a name
 that promises the song's OWN structure**, where the grader accepts 73%.
 
 **THE ONE-LINE WIDENING IS PRICED AND IT IS NOT A ROUNDING ERROR.** On
-`quality/fixtures/mandate_song.txt` (41 lines) the cover goes **19 -> 41 groups
+`quality/fixtures/mandate_song.txt` (was deleted 2026-12-08) (41 lines) the cover goes **19 -> 41 groups
 and 242 -> 10,626 mandated pair-slots**; on `songs/matinee.txt` (was deleted 2026-10-27) (32 lines)
 **19 -> 206 groups**; on sonnet 1, **9 -> 21 groups and 13 -> 253 pair-slots**.
 `brief()` would then ask nearly every line to answer nearly every other, and
@@ -28808,7 +28808,7 @@ message carries the same overstatement), 24 refused carrying 1,023 banned
 and 349 offered. §22's old `'ear'` disclosure is struck on its own cause: it
 described `examples/never_been_to_a_scene.txt`, which was deleted on
 2026-08-12 by `11aa19bd` — `793afe67` repointed §22 at `quality/fixtures/mandate_song.txt`
-the same day, which has no `ear` (0 occurrences) — not anything the gate did.
+the same day (that file was deleted 2026-12-08), which had no `ear` (0 occurrences) — not anything the gate did.
 
 **THREE THINGS TRUE OF THAT GREEN, SAID IN §22 ITSELF.** (a) Under the gate,
 tier 2 is strict identity BY CONSTRUCTION — every tier-2 word is a realised
@@ -29377,7 +29377,7 @@ its own M-311 and #398 takes M-312.
 
 **SIX SCHEMAS CAN NO LONGER SATISFY A BOUND GROUP**, because every span they declare is the whole line: `parechesis / general consonance`, `holorhyme`, `平仄 tonal template`, `blues AAB stanza`, `refrain by reference`, `incremental repetition`. They still realise, and a writer may still declare them; what they cannot do is stand in for the relation of two bound words.
 
-**MEASURED ON THIS TREE.** The sonnet battery (`battery.py`, `quality/battery_pin.py`): ~~1064 / 1007 / 57 / 15~~ -> **mandated 1064, judged 1012, refused 52, violations 40**. 25 pairs newly violate: 20 held only through other words, and 5 were refusals now judged at their end words (sonnet 12 herd/beard, 72 and 102 forth/worth, 114 accidents/intents, 140 ornaments/rents) — an unread word elsewhere in the lines no longer holds a pair open. The 52 refusals are 50 lexical gaps and 2 unresolved schema answers (sonnet 1 ornament/content, 95 privilege/edge), each a multi-word span covering the end word and reaching an unread word. `quality/audit_spans.py` PINNED judged 1012, claimed 633, ties 121, violations_claimed 9, violation_ties 5; `quality/schema_end_reading.py` ~~its earlier pin~~ -> **(949, 2, 21)**; both oracle files rewritten by `audit_spans.py --only=battery --check --write-oracle`. Targeted verdicts, each re-run: `tonight`/`stone` and `When`/`And` (head) fail; `on`/`gone`, `read`/`bed`, `bright`/`night`, `May`/`away`, `night`/`boat` (consonance), `night`/`light` at T2, `Summer`/`Somebody's` at the head (alliteration) and `sea`/`reach` endword~T3 (assonance) hold.
+**MEASURED ON THIS TREE.** The sonnet battery (`battery.py`, `quality/battery_pin.py` -- which was deleted 2026-12-08 with the battery): ~~1064 / 1007 / 57 / 15~~ -> **mandated 1064, judged 1012, refused 52, violations 40**. 25 pairs newly violate: 20 held only through other words, and 5 were refusals now judged at their end words (sonnet 12 herd/beard, 72 and 102 forth/worth, 114 accidents/intents, 140 ornaments/rents) — an unread word elsewhere in the lines no longer holds a pair open. The 52 refusals are 50 lexical gaps and 2 unresolved schema answers (sonnet 1 ornament/content, 95 privilege/edge), each a multi-word span covering the end word and reaching an unread word. `quality/audit_spans.py` PINNED judged 1012, claimed 633, ties 121, violations_claimed 9, violation_ties 5; `quality/schema_end_reading.py` ~~its earlier pin~~ -> **(949, 2, 21)**; both oracle files rewritten by `audit_spans.py --only=battery --check --write-oracle`. Targeted verdicts, each re-run: `tonight`/`stone` and `When`/`And` (head) fail; `on`/`gone`, `read`/`bed`, `bright`/`night`, `May`/`away`, `night`/`boat` (consonance), `night`/`light` at T2, `Summer`/`Somebody's` at the head (alliteration) and `sea`/`reach` endword~T3 (assonance) hold.
 
 **TESTS REPINNED, each with a dated note keeping the old figure visible (doctrine 17):** `test_loop.py` §18 and §25 (scripted answers moved to words the field offers: `theirs`, `hour`), `test_verbs.py` §20 (four/own judged and violated, exit 3), `test_propose.py`, `test_slots.py` §8, `test_mandate_relation.py` E-2 (the witness moves from cat/hat rescuing spoon/orange to tip/top in pararhyme, and cat/hat is now pinned as the rule's counterexample), `test_production_relations.py` (M-316's chain-rhyme swap rescues nothing now — 40 violations with and without it, so the bound words stop that rescue on their own), `test_production_revision.py` (the real-unknown case moves to sonnet 10 hate/ruinate), `test_readability.py`, `test_revise.py`, `test_g2p.py`, `test_homograph.py`, `test_replay_memo.py` (the four/own fixture now suspends on a real repair of L3 against `four`, inventing nothing), and `test_relations.py` (a stub's signature).
 

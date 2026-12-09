@@ -480,6 +480,7 @@ Full detail and commands in `scratchpad/cellBE/PATCHES-not-mine.md`.
 Recorded, not chased and not repinned, per the brief.
 
 ```
+# CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
 python3 battery.py
 ```
 
