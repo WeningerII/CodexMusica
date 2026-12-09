@@ -1614,7 +1614,7 @@ def _resources_of(stream):
     return out
 
 
-def _bind_quotient(pred, stream):
+def _bind_quotient(pred, stream, *, _census_reads=None):
     """A ClassEqual whose quotient is DECLARED elsewhere, resolved against this
     stream.  Any other predicate, and any partition the schema states in full,
     is returned untouched."""
@@ -1623,7 +1623,13 @@ def _bind_quotient(pred, stream):
     if getattr(pred, "resource", "") and pred.partition is None:
         q = _quotient_of(stream, pred.resource)
         if q is not None:
+            if _census_reads is not None:
+                cached = _census_reads.get((id(pred), id(q)))
+                if cached is not None:
+                    return cached
             return replace(pred, partition=q)
+    if _census_reads is not None and pred is AGREE:
+        return _census_reads.get(id(pred), pred)
     return pred
 
 
@@ -3051,7 +3057,7 @@ def _positions(scope, span, align, side):
     return []
 
 
-def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
+def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS, *, _census_reads=None):
     """One candidate span pair -> an Instance, or None if placement excludes it.
 
     Ternary all the way: a placement rule that cannot decide keeps the pair and
@@ -3080,7 +3086,7 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
         # from the stream.  `realise()` has already refused the schema if the
         # declaration supplies none; a caller reaching `evaluate()` directly
         # gets the predicate's own refusal instead of a verdict at the identity.
-        pred = _bind_quotient(cr.predicate, stream)
+        pred = _bind_quotient(cr.predicate, stream, _census_reads=_census_reads)
         if cr.scope == "class_skeleton":
             mine.append((cr.channel, -1,
                          _class_skeleton_read(pred, a, b, stream, chans, cr,
@@ -3609,7 +3615,8 @@ def _candidate_pairs(schema, layout, stream, a_keys, b_keys,
 
 def realise(schema, stream, chans=DEFAULT_CHANNELS, max_pairs=None,
             keep=("true", "none"), tally=None, skip_line_pairs=None,
-            requested_line_pairs=None, bind=None, bind_side=None, sink=None):
+            requested_line_pairs=None, bind=None, bind_side=None, sink=None,
+            _census_reads=None):
     """Find every instance of `schema` in the song.  -> [Instance] or Refusal.
 
     THE ALGORITHM
@@ -3852,7 +3859,7 @@ def realise(schema, stream, chans=DEFAULT_CHANNELS, max_pairs=None,
             prune=True):
         if bind is not None and not bind(a, b):
             continue
-        inst = evaluate(schema, a, b, stream, chans)
+        inst = evaluate(schema, a, b, stream, chans, _census_reads=_census_reads)
         if inst is None:
             continue
         if reversed_pair and tally is not None:          # INSTANCE level
