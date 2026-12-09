@@ -167,7 +167,7 @@ structures the doctrine calls lossy.
 only a letter string, and refuses loudly when given neither.
 
 **MET.** `python3 lyric_harness.py brief quality/fixtures/mandate_song.txt`
-with no mandate prints a REFUSAL and **exits 2**; `--cliques` and
+(that fixture was deleted 2026-12-08) with no mandate prints a REFUSAL and **exits 2**; `--cliques` and
 `--groups=1,3;2,4` both take. `Reviser.mandate_from_graph` returns a `Cover`
 marked `source=derived` and NOT INDEPENDENT of the grader (doctrine 14).
 
@@ -1157,7 +1157,7 @@ IT.** While repinning the report header I re-ran `RESULTS_REVISION_LOOP.md`
 collisions 26`, marked **REPRODUCES EXACTLY** — measured **69**, and recorded
 that the total had gone stale and the cause was unknown. **That was wrong. The
 row was right the whole time.** The 69 came from running
-`quality/fixtures/mandate_song.txt` when §6's input is
+`quality/fixtures/mandate_song.txt` (was deleted 2026-12-08) when §6's input is
 `examples/never_been_to_a_scene.txt`, which was deleted at 11aa19b and no
 longer exists in the tree — recoverable only through the
 `git show 11aa19b^:...` line that document prints eight lines above the table
