@@ -403,11 +403,17 @@ def rate(m, key):
 # Re-measured 2026-11-26 on the final reader of #913, with the standalone
 # `&` reading taken back out: ANY 1124, ADMIT 88, RHYME 7, SCHEMA 1122, every
 # band held, so nothing below changes.
+# REPINNED 2026-12-09 UTC for the different-length pronunciation reader
+# (#1075, owner's approval). ~~any (1124, 1146), schema (1122, 1145)~~.
+# Hosted CI 48216831861 measured the same grid and draws: one additional
+# held pair in the redteam population and two in all entries. Exact-head
+# native checks confirmed the added holds at the bound words. ADMIT and
+# RHYME did not move; no cut, population, or draw changed.
 ADOPTED = {
-    "any": (1124, 1146),
+    "any": (1126, 1147),
     "admit": (64, 89),
     "rhyme": (1, 7),
-    "schema": (1122, 1145),
+    "schema": (1124, 1146),
 }
 
 
