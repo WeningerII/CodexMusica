@@ -12,16 +12,36 @@ at once rather than ignored.
 """
 from dataclasses import asdict
 from pathlib import Path
+import re
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quality import corpus_lines as CL
 from quality.floor import FLOOR_GATE_CODES, FloorDeclaration, SlopFloor
 from quality.loop import revise_loop
 from quality.revise import Reviser, ReviseDeclaration
 from quality.schemes import mandate
 
-LINES = ['My kettle whistles by the stove', 'Your fingers brush my heavy coat']
+def _six_plain_words(line):
+    words = line.lower().split()
+    return (len(set(words)) == 6 and len(words) == 6
+            and all(re.fullmatch(r"[a-z]+", word) for word in words)
+            and CL.readable(line))
+
+
+def _couplet():
+    # Keep the original six-word shape and a dictionary assonance, not a
+    # full rhyme. Do not choose a pair by asking the floor or the grader.
+    tag = "floor_window/repeated_couplet"
+    for left, right in CL.draw_pairs(8, tag, relation="assonance",
+                                     where=_six_plain_words, unlike_spelling=True):
+        if CL.end_key(left, "rhyme") != CL.end_key(right, "rhyme"):
+            return [left, right]
+    raise CL.PoolTooSmall(f"{tag}: no assonance without rhyme (LYRIC_DRAW_SEED={CL.seed()})")
+
+
+LINES = _couplet()
 
 #: The five codes the two removed checks emitted.
 REMOVED = {'LEXICAL_MONOTONY', 'LEXICAL_REPETITION_DECLARED',
@@ -35,7 +55,7 @@ class FloorWindowTests(unittest.TestCase):
     def test_a_repeated_couplet_is_not_flagged_for_repeating(self):
         # REPINNED 2026-11-22: ~~the default and an explicit calibrated
         # window are identical, and both flag LEXICAL_MONOTONY~~. The same
-        # couplet five times over is ten lines of five distinct word pairs;
+        # couplet five times over is ten lines of six words each;
         # the floor no longer judges its word variety at all.
         lines = LINES * 5
         findings = SlopFloor().check(lines, '?' * len(lines))
