@@ -193,7 +193,7 @@ FAILURES = []
 #: 2026-10-27 (D6 on #519); a list the user declares still is, so the pair is
 #: declared the way a user would declare it. The cliché draft the first
 #: sections read declares its own pair, on its own reviser (`_cliche`).
-DECLARED_CLICHES = frozenset({frozenset(("light", "night"))})
+DECLARED_CLICHES = DB.DECLARED_CLICHES
 R = Reviser(floor=FL.SlopFloor(decl=FL.FloorDeclaration(
     cliche_pairs=DECLARED_CLICHES)))
 
@@ -1439,7 +1439,33 @@ def test_findings_are_not_printed_six_times():
     #    going green over an empty set.
     m_p = SC.mandate(SUFFIX_PILEUP_SCHEME)
     fl_p, pseudo_p = R._floor_for(m_p)
-    fan = {f.code: list(f.locations) for f in fl_p.check(SUFFIX_PILEUP, pseudo_p)}
+    fits = DB._where_ending_on_a_letter()
+    candidates = CL.lines(120, "revise/suffix-pileup",
+                          lambda line: line.lower().endswith("ing") and fits(line)
+                          and CL.spelled_end(CL.words_of(line)[-1]) == "ing")
+    rejected = []
+    for start in range(0, len(candidates) - 4, 5):
+        five = candidates[start:start + 5]
+        end = CL.words_of(five[1])[-1]
+        for other in candidates:
+            if other not in five and CL.words_of(other)[-1] == end:
+                break
+        else:
+            continue
+        SUFFIX_PILEUP = five + [other]
+        raw = fl_p.check(SUFFIX_PILEUP, pseudo_p)
+        fan = {f.code: list(f.locations) for f in raw}
+        locations = fan.get("SHARED_SUFFIX", [])
+        multiplicity = max(map(locations.count, locations), default=0)
+        codes_at = {}
+        for finding in raw:
+            for n in finding.locations:
+                codes_at.setdefault(n, set()).add(finding.code)
+        if multiplicity >= 4 and any(len(cs) >= 2 for cs in codes_at.values()):
+            break
+        rejected.append((multiplicity, codes_at))
+    else:
+        raise AssertionError(f"PREMISE: suffix fan-out and two codes: {rejected}")
     ss = fan.get("SHARED_SUFFIX", [])
     worst = max((ss.count(x) for x in set(ss)), default=0)
     check("the witness still reproduces the fan-out: one SHARED_SUFFIX "
@@ -2947,17 +2973,6 @@ def test_modal_rhyme_fires_on_a_passing_pair():
           None if on_l2 is None else on_l2.violated_groups)
 
 
-# STILL TYPED (drawn-seven work, item 1; the plan is in the pull request text):
-# six lines in one group whose end words share a suffix, so the floor's
-# SHARED_SUFFIX finding names one line four or more times.
-SUFFIX_PILEUP = [
-    "the kettle on the windowsill is singing",
-    "a neighbour up the stairwell keeps on running",
-    "the bell above the chapel door is ringing",
-    "the letter in my coat pocket is burning",
-    "the shutter in the alleyway is swinging",
-    "the engine of the last express is turning",
-]
 SUFFIX_PILEUP_SCHEME = "AAAAAA"
 
 #: THE OVERLAP DRAFTS, DRAWN (2026-12-07). Until this date `OVERLAP` was
@@ -5006,21 +5021,20 @@ def test_a_holding_requirement_is_not_fixed_by_breaking_it():
     def _sec(n, fn, s):
         return {"name": n, "function": fn, "bars": 4, "start_bar": s,
                 "meter": dict(M)}
-    # STILL TYPED (drawn-seven work, item 2; the plan is in the pull request
-    # text): the verse-chorus draft, its broken-chorus copy, the repair line and
-    # the four-line declared-return draft below.
-    CH = ["count me out slow",
-          "the river counts the stones it drags all night"]
-    base = (["the dock lights stutter on the bay",
-             "the kettle on the stove had caught the light"] + CH +
-            ["the winter came and took the day",
-             "he never taught the knot that night"] + CH)
+    dec, drift, repair = DB.declared_return()
+    (a, c), = CL.draw_pairs(1, "revise/holding-pair", where=DB._where(8),
+                            unlike_spelling=True)
+    CH = [dec[0], CL.lines(1, "revise/holding-repeat", DB._where(8))[0]]
+    base = [a, dec[1], *CH, c, dec[3], *CH]
     bp = {"sections": [_sec("v1", "verse", 1), _sec("c1", "chorus", 5),
                        _sec("v2", "verse", 9), _sec("c2", "chorus", 13)],
           "lines": [{"text": t, "bar": b, "beat": 1, "duration": 4}
                     for t, b in zip(base, [1, 2, 5, 6, 9, 10, 13, 14])]}
     m = _SC.mandate("ABXXABXX")
 
+    if not any(b.line_no == 2 and any(f.severity == "flag" for f in b.findings)
+               for b in R.brief(base, m, blueprint=bp)):
+        raise AssertionError("PREMISE: the base draft must flag L2")
     found = R.inspect(list(base), m, blueprint=bp)
     check("the two chorus instances are verbatim, so RETURN_LOCKED holds",
           any(f.code == "RETURN_LOCKED" for f in found["whole"]),
@@ -5028,7 +5042,7 @@ def test_a_holding_requirement_is_not_fixed_by_breaking_it():
 
     # BREAK-ONLY: the revision's entire accomplishment is ending the return.
     only = list(base)
-    only[6] = "count me down slow"
+    only[6] = drift
     r1 = R.verify(base, only, m, targeted={7}, blueprint=bp)
     check("a revision whose ONLY effect is ending the return is REJECTED -- "
           "it was accepted before, on the strength of the record it destroyed",
@@ -5048,8 +5062,8 @@ def test_a_holding_requirement_is_not_fixed_by_breaking_it():
     # repair itself became a rejected modal move. `ignite` is measured
     # clean against 'night' both ways ('ite' vs 'ight').
     both = list(base)
-    both[1] = "the kettle on the stove began to ignite"
-    both[6] = "count me down slow"
+    both[1] = repair
+    both[6] = drift
     r2 = R.verify(base, both, m, targeted={2, 7}, blueprint=bp)
     check("a genuine repair that incidentally ends it is ACCEPTED and says "
           "so -- doctrine 96, the return is convention-measured and a writer "
@@ -5060,13 +5074,9 @@ def test_a_holding_requirement_is_not_fixed_by_breaking_it():
           f"{r2['reasons'][0][:110]}")
 
     # THE DECLARED HALF, which never needed this fix and must not lose its flag.
-    dec = ["we counted every reason we were given",
-           "the kettle on the stove had caught the light",
-           "we counted every reason we were given",
-           "the morning came and did not care that night"]
     dm = _SC.mandate([[1, 3], [2, 4]], n_lines=4, returns=[[1, 3]])
     broke = list(dec)
-    broke[0] = "we counted every reason we were driven"
+    broke[0] = drift
     r3 = R.verify(dec, broke, dm, targeted={1})
     check("a DECLARED verbatim return still rejects on its own FLAG, so this "
           "split changed nothing there",
@@ -5429,13 +5439,9 @@ def test_a_return_is_not_rendered_as_a_rhyme():
     from quality.schemes import Return
     from quality.loop import AnchorSlot, GroupBrief
 
-    # STILL TYPED (drawn-seven work, item 3; the plan is in the pull request
-    # text): the four-line declared-return draft, the swapped end word of the
-    # control and the GroupBrief words.
-    DEC = ["we counted every reason we were given",
-           "the kettle on the stove had caught the light",
-           "we counted every reason we were given",
-           "the morning came and did not care that night"]
+    DEC, drift, clean = DB.declared_return()
+    end = CL.words_of(DEC[0])[-1]
+    partner = CL.words_of(DEC[1])[-1]
     dm = _SC.mandate([[1, 3], [2, 4]], n_lines=4, returns=[[1, 3]])
     bs = {b.line_no: b for b in R.brief(DEC, dm)}
     b3 = bs[3]
@@ -5443,8 +5449,17 @@ def test_a_return_is_not_rendered_as_a_rhyme():
     # is no longer filed (D6 on #519, 2026-10-27). The ordinary-group
     # control is taken from the same fixture with L4's end word swapped so
     # group B fails and L4 is briefed for a flag.
-    DEC4 = DEC[:3] + [DEC[3].rsplit(" ", 1)[0] + " day"]
-    b4 = {b.line_no: b for b in R.brief(DEC4, dm)}[4]
+    missed = []
+    for row in CL.draw_words(24, "revise/ordinary-group",
+                             where=lambda w: DB.different_vowel(w, partner)):
+        DEC4 = DEC[:3] + [DEC[3].rsplit(" ", 1)[0] + " " + row["word"]]
+        briefs = {b.line_no: b for b in R.brief(DEC4, dm)}
+        if 4 in briefs and "B" in briefs[4].violated_groups:
+            b4 = briefs[4]
+            break
+        missed.append((row["word"], sorted(briefs)))
+    else:
+        raise AssertionError(f"PREMISE: ordinary group B must fail on L4: {missed}")
 
     check("the brief for a line in a declared verbatim return CARRIES the "
           "requirement kind, which `must_answer` alone cannot say",
@@ -5473,7 +5488,7 @@ def test_a_return_is_not_rendered_as_a_rhyme():
     s = str(b3)
     check("`Brief.__str__` says the line must BE the other one, word for "
           "word, and no longer states a relation obligation",
-          "group A [1, 3] is a RETURN" in s and "must BE L1 ('given')" in s
+          "group A [1, 3] is a RETURN" in s and f"must BE L1 ('{end}')" in s
           and "not merely a rhyme" in s
           and "group A [1, 3] — this line must stand in at least one relation with" not in s,
           [l.strip() for l in s.splitlines() if "group A" in l])
@@ -5494,11 +5509,11 @@ def test_a_return_is_not_rendered_as_a_rhyme():
           and "applies your one answer to L1, L3" in flat,
           flat[:300])
 
-    pb = GroupBrief(pivot_line_no=3, pivot_text=DEC[2], pivot_word="given",
-                    pivot_offered=["risen"],
+    pb = GroupBrief(pivot_line_no=3, pivot_text=DEC[2], pivot_word=end,
+                    pivot_offered=[CL.words_of(clean)[-1]],
                     anchors=(AnchorSlot(line_no=1, text=DEC[0],
-                                        word="given",
-                                        offered=("driven",)),),
+                                        word=end,
+                                        offered=(partner,)),),
                     label="A", members=[1, 3],
                     brief=b3, lines=DEC, attempt=0)
     p2 = _PR.render_group(pb)
@@ -5518,7 +5533,7 @@ def test_a_return_is_not_rendered_as_a_rhyme():
           "obligation, and "
           "is not relabelled a return",
           "group B [2, 4] at its end word — this line must stand in at least one relation with: "
-          "L2 ('light')" in p4
+          f"L2 ('{partner}')" in p4
           and "RETURN" not in p4.split("THE RHYME MANDATE")[-1].split(
               "LINES THAT MUST NOT CHANGE")[0],
           [l.strip() for l in p4.splitlines() if "group B" in l])

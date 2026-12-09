@@ -435,13 +435,6 @@ CLICHE_BLUEPRINT = {
 # finding, this section went red, and the assertion turned out to have been
 # pinning the defect. The invariant is real, so it keeps its test; the fixture
 # is what changed, and the repaired line is L2 now.
-# STILL TYPED (drawn-seven work, item 4; the plan is in the pull request text):
-# L1/L3 a declared return that has drifted (first and last words kept), L2/L4 a
-# pair the stock proposer repairs in one round.
-RETURN_DRIFT = ["we counted every reason we were given",
-               "the kettle on the stove had caught the light",
-               "we counted all the reasons we were given",
-               "the morning came and did not care that night"]
 RETURN_DRIFT_MANDATE = SC.mandate([[1, 3], [2, 4]], n_lines=4,
                                   returns=[[1, 3]])
 
@@ -1021,6 +1014,13 @@ def test_declared_returns_are_asked_and_have_no_move():
     print("\n12. the DECLARED-RETURNS layer is asked with no opt-in at all, "
          "and the loop reports having no move for it rather than passing")
     R = Reviser(rdecl=ReviseDeclaration(max_rounds=1))
+    from quality.fixtures import drawn_blueprints as DB
+    RETURN_DRIFT, drift, _repair = DB.declared_return()
+    RETURN_DRIFT[2] = drift
+    flagged = any(b.line_no == 2 and any(f.severity == "flag" for f in b.findings)
+                  for b in R.brief(RETURN_DRIFT, RETURN_DRIFT_MANDATE))
+    if not flagged or not _oracle_field(R, RETURN_DRIFT_MANDATE, RETURN_DRIFT, 2):
+        raise AssertionError("PREMISE: default reviser flags L2 and proposer offers a word")
     res = revise_loop(R, RETURN_DRIFT, RETURN_DRIFT_MANDATE)
     flagged_codes = {f.code for b in res.unresolved for f in b.findings}
     check("L3's broken return reaches the loop as a FLAG -- `returns_check` "
@@ -1542,11 +1542,15 @@ def test_a_dead_end_and_an_open_line_each_name_their_own_rule():
     from quality.loop import _open_by_rule, _open_lines
     from quality import fit as _FT
 
-    # STILL TYPED (drawn-seven work, item 5; the plan is in the pull request
-    # text): the two-line violated pair, the free third line and the two holding
-    # pairs of part (b).
-    D = ["the kitchen light is burning at half past four",
-         "and nobody came back to climb the stairs"]
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    pool = CL.lines(60, "loop/refusals", DB._where(10))
+    for first, second, third in zip(pool[::3], pool[1::3], pool[2::3]):
+        if DB.different_vowel(first, second, third):
+            D = [first, second]
+            break
+    else:
+        raise AssertionError("PREMISE: AA and XAA each need a violated pair")
     bp = {"sections": [{"name": "V1", "bars": 2, "start_bar": 1,
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
@@ -1582,7 +1586,7 @@ def test_a_dead_end_and_an_open_line_each_name_their_own_rule():
     # (measured: 23 candidates on the two-line draft) and its dead end is the
     # PROPOSER's. The free line is the case the wording is about, and the
     # violated pair beside it keeps the second rule on the same run.
-    D3 = D + ["the kettle on the ring is cold and still"]
+    D3 = D + [third]
     bp3 = {"sections": [{"name": "V1", "bars": 3, "start_bar": 1,
                          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
            "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
@@ -1611,10 +1615,9 @@ def test_a_dead_end_and_an_open_line_each_name_their_own_rule():
           and "doctrine 20" in d3, d3[:100])
 
     # (b) A PURSUED NOTE HOLDS LINES OPEN THAT CARRY NO FLAG AT ALL.
-    MODAL = ["the bank foreclosed and boarded up the town",
-             "the freight train left the siding after four",
-             "we packed the truck and never once looked down",
-             "and drove until the county line was more"]
+    (a, c), (b, d) = CL.draw_pairs(2, "loop/holding-pairs",
+                                      where=DB._where(8), unlike_spelling=True)
+    MODAL = [a, b, c, d]
     rp = revise_loop(
         Reviser(rdecl=ReviseDeclaration(pursue=frozenset({"MODAL_RHYME"}),
                                         attempts_per_line=1)),

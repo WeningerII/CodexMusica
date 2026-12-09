@@ -601,5 +601,156 @@ def main(argv=None):
     return 0
 
 
+def _never_paired(a, b):
+    """True when the song collection's rhyme-pair counts
+    (`quality/frequency.py`, eng-song) never pair the two words either way,
+    so neither can sit in the other's evidence-gated head."""
+    from quality import frequency as FREQ
+
+    def seen(x, y):
+        return FREQ.LAYER.conditional("eng-song", x,
+                                      scoring=FREQ.UNSEEN).get(y, 0)
+    return not seen(a, b) and not seen(b, a)
+
+
+@functools.lru_cache(maxsize=None)
+def _ban_lines(declared=None):
+    """-> (first, banned, clean): three drawn lines of eight syllables,
+    drawn once a process. `first` and `banned` end on one-syllable rhymes
+    spelled alike that begin differently (HOMEOTELEUTON, not RIME_RICHE).
+    `clean` is `banned` with its last word replaced by a drawn rhyme of
+    `first`'s last word with the same syllable count and one dictionary
+    reading, among the 10,000 commonest spoken words (`lex.freq_rank`,
+    which keeps out old spellings and surnames), not a lone letter, spelled
+    differently, and `_never_paired` with it, so neither ban tier can hold
+    the pair."""
+    from lyric_harness import Lexicon
+    rank = Lexicon().freq_rank
+    fits = _where(8)
+    if declared is None:
+        pairs = CL.draw_pairs(8, "test_verbs/§42 same-spelled pair",
+                              "rhyme", where=fits, like_spelling=True)
+    else:
+        left, right = sorted(declared)
+        pairs = [tuple(CL.lines(1, "declared-return/" + end,
+                                where=lambda l: fits(l) and CL.words_of(l)[-1] == end,
+                                min_files=1)[0] for end in (left, right))]
+    for l1, l2 in pairs:
+        w1, w2 = CL.words_of(l1), CL.words_of(l2)
+        a, b = w1[-1], w2[-1]
+        if (CL.initial_onset(a) == CL.initial_onset(b)
+                or CL.syllables(a) != 1 or CL.syllables(b) != 1):
+            continue
+        key = CL.end_key(a, "rhyme")
+
+        def unbanned(w):
+            return (len(w) > 1 and rank.get(w, 10_000) < 10_000
+                    and one_reading(w)
+                    and CL.syllables(w) == 1
+                    and CL.spelled_end(w) != CL.spelled_end(a)
+                    and CL.end_key(w, "rhyme") == key
+                    and _never_paired(a, w))
+        try:
+            c = CL.draw_words(1, "test_verbs/§42 unbanned partner",
+                              where=unbanned, min_files=1)[0]["word"]
+        except CL.PoolTooSmall:
+            continue
+        return " ".join(w1), " ".join(w2), " ".join(w2[:-1] + [c])
+    raise AssertionError("§42: no drawn same-spelled pair had an unbanned "
+                         "rhyme to stand in for its second word")
+
+
+DECLARED_CLICHES = frozenset({frozenset(("light", "night"))})
+
+
+def declared_return():
+    """A verbatim pair, a one-word drift, and the clean partner for L2."""
+    tag = "declared-return"
+    (pair,) = DECLARED_CLICHES
+    first, banned, clean = _ban_lines(pair)
+    line, = CL.lines(1, tag, _where_ending_on_a_letter())
+    words = CL.words_of(line)
+    line = " ".join(words)
+    mid = len(words) // 2
+    replacement, = CL.draw_words(1, tag, where=lambda w: w != words[mid])
+    words[mid] = replacement["word"]
+    return [line, banned, line, first], " ".join(words), clean
+
+
+def finish_draft(plan):
+    """Fill the plan from independent draws. Report every rejected grade."""
+    from quality import fit, schemes
+    from quality.plan import fill_plan
+    from quality.revise import Reviser
+    groups = [g.split(",") for g in plan["groups"].split(";") if g]
+    repeats = [list(map(int, g.split(","))) for g in plan["returns"].split(";") if g]
+    size = plan["total_lines"]
+    mandate = schemes.mandate(groups, n_lines=size, returns=repeats,
+                              relations=plan["relations"])
+    sub = fit.Subdivision(plan["subdivision"], source="plan")
+    reviser = Reviser(writing=True)
+    rejected = []
+
+    def grade(lines, title):
+        bp = fill_plan(dict(plan, title=title), lines)
+        found = reviser.inspect(lines, mandate, blueprint=bp, subdivision=sub)
+        flags = {f.code for fs in [found["whole"], *found["per_line"].values()]
+                 for f in fs if f.severity == "flag"}
+        return sorted(flags), found["coverage"]["refused_obligations"]
+
+    stands = _where(8)
+    free = CL.lines(24 * size, "finish/free", stands)
+    pairs = CL.draw_pairs(24 * len(groups), "finish/groups", where=stands,
+                          unlike_spelling=True)
+    for attempt in range(24):
+        lines = [_bare(l) for l in free[attempt * size:(attempt + 1) * size]]
+        for i, group in enumerate(groups):
+            if len(group) != 2:
+                raise AssertionError("PREMISE: this plan declares two-member groups")
+            for place, line in zip(group, pairs[attempt * len(groups) + i]):
+                lines[int(place.split(".")[0]) - 1] = _bare(line)
+        for source, *copies in repeats:
+            for copy in copies:
+                lines[copy - 1] = lines[source - 1]
+        title = " ".join(lines[plan["hook_slot"] - 1].split()[-3:])
+        flags, refusals = grade(lines, title)
+        if flags or refusals:
+            rejected.append((attempt, flags, refusals))
+            continue
+        words = set(" ".join(lines).split())
+        absent = CL.draw_words(2, "finish/absent", where=lambda w: w not in words)
+        fixed = {plan["hook_slot"], *(n for group in repeats for n in group)}
+        editable = [n for n in range(1, size + 1) if n not in fixed]
+        ambiguous = lines.copy()
+        edits = []
+        drawn = CL.draw_words(256, "finish/readings",
+                              where=lambda w: w in _many_readings())
+        for row in drawn:
+            word = row["word"]
+            if word in words or word in (e[2] for e in edits):
+                continue
+            n = editable[len(edits)]
+            tokens = lines[n - 1].split()
+            pos = len(tokens) // 2
+            tokens[pos] = word
+            changed = " ".join(tokens)
+            readings = reviser.lex.cmu_raw_entries.get(word, ())
+            counts = [sum(p[-1].isdigit() for p in phones) for phones in readings]
+            if len(counts) != 2 or counts[0] <= counts[1]:
+                continue
+            trial = ambiguous.copy()
+            trial[n - 1] = changed
+            flags, refusals = grade(trial, title)
+            if flags or refusals:
+                rejected.append((attempt, n, word, flags, refusals))
+                continue
+            ambiguous = trial
+            edits.append((n, pos, word))
+            if len(edits) == 2:
+                return lines, title, " ".join(w["word"] for w in absent), ambiguous, edits
+        rejected.append((attempt, "missing two shorter alternate readings", len(edits)))
+    raise AssertionError(f"PREMISE: no clean plan fill: {rejected}")
+
+
 if __name__ == "__main__":
     sys.exit(main())
