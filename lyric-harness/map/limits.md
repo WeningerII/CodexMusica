@@ -48,6 +48,7 @@ Numeric caps and budgets: module-level constants in the harness files that ran f
 | PAIR_MEMO_CAP | 4,096 | `quality/relations.py` |
 | _PAIR_SCHEMA_CONSTANTS_CAP | 4,096 | `quality/relations.py` |
 | READING_COMBO_CAP | 64 | `quality/relations.py` |
+| READING_COMBO_CACHE_MAX_KEYS | 64 | `quality/relations.py` |
 | PINNED_PHONOLOGY_CAP | 256 | `quality/relations.py` |
 | CACHED_BUILDER_CAP | 256 | `quality/relations.py` |
 | FIELD_MEMO_CAP | 512 | `quality/revise.py` |

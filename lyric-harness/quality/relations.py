@@ -10428,22 +10428,41 @@ def _bound_scope_tokens(schema, stream, pair, bound=None):
     return out
 
 
+#: Distinct reading-combination questions retained per stream. Eviction
+#: only recomputes a question; READING_COMBO_CAP still bounds its search.
+READING_COMBO_CACHE_MAX_KEYS = 64
+
+
 def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     """-> ([{(line, token): (tok, word, phones)}], complete), or (None, False)
     when a cause token cannot be varied (unlocatable, or no reading at all).
 
-    Listed once per set of tokens of a stream (`_stream_memo`): every schema
-    asked of a pair varies the same words. Each caller gets its own copies."""
+    Memoized by token set and search cap, least recently used out. Stored
+    combinations are immutable; each caller gets its own dicts and phones."""
     lex = _stream_lexicon(stream)
     if lex is None or not tokens:
         return None, False
     memo = _stream_memo(stream, "_combos_memo", lex, stream.text_lines,
                         stream.lexical_tokens)
+    lru = memo.get("lru")
+    if lru is None:
+        lru = memo["lru"] = collections.OrderedDict()
     key = (tuple(sorted(tokens)), cap)
-    if key not in memo:
-        memo[key] = _reading_combos(stream, tokens, cap, lex)
-    combos, complete = memo[key]
-    return (None if combos is None else [dict(c) for c in combos]), complete
+    if key in lru:
+        lru.move_to_end(key)
+    else:
+        combos, complete = _reading_combos(stream, tokens, cap, lex)
+        frozen = (None if combos is None else tuple(
+            tuple((at, tok, word, tuple(phones))
+                  for at, (tok, word, phones) in combo.items())
+            for combo in combos))
+        lru[key] = frozen, complete
+        if len(lru) > READING_COMBO_CACHE_MAX_KEYS:
+            lru.popitem(last=False)
+    frozen, complete = lru[key]
+    return (None if frozen is None else [
+        {at: (tok, word, list(phones)) for at, tok, word, phones in combo}
+        for combo in frozen]), complete
 
 
 def _reading_combos(stream, tokens, cap, lex):
@@ -10494,7 +10513,9 @@ def pinned_phonology(stream, combo):
     if lex is None or not isinstance(ph, English):
         return None
     memo = _stream_memo(stream, "_pinned_memo", ph, lex, stream.text_lines)
-    lru = memo.setdefault("lru", collections.OrderedDict())
+    lru = memo.get("lru")
+    if lru is None:
+        lru = memo["lru"] = collections.OrderedDict()
     key = repr(sorted((k, (tok, word, tuple(phones)))
                       for k, (tok, word, phones) in combo.items()))
     if key in lru:
