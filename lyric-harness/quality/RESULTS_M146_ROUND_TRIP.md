@@ -1,5 +1,7 @@
 # M-146: round-trip fixture coverage
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 The old round trip accepted a draft whose function words prevented many
 mandated positions from being graded. The replacement keeps seven token
 positions and the same syllable count at each position. It replaces only

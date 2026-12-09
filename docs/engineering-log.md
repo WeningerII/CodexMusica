@@ -1,5 +1,7 @@
 # Engineering log
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 This log keeps engineering history that was moved out of documents describing
 current behaviour: what changed and when, causes, corpus counts and
 measurements, witness lines, commit and issue trails, and who found what. It is

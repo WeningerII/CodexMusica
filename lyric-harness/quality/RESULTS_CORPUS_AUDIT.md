@@ -1,5 +1,7 @@
 # RESULTS — the corpus audit (adversary 5)
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 Current result, 2026-11-24 (the hyphen lift, fd1d20d75a):
 **2,327 files, 0 FAIL, 36 WARN, 1,860 NOTE**; supersedes WARN ~~37~~. The one
 lost finding is check D's WARN on `corpus/song/eng_hbv_charles_henry_luders.txt`

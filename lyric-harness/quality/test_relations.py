@@ -166,7 +166,7 @@ _STALE_COUNT_KEY = re.compile(r"\bschemas?\b[`'\"]?\s*:\s*`?77\b(?!\d)")
 _REGISTRY_77_UNTIL = "2026-09-15"
 _STRUCK = re.compile(r"~~(?:(?!\n\s*\n).)*?~~", re.S)
 #: DATED FILES: a record of the day it names, true of that day's registry.
-#: A path carrying a date (`quality/results/*_2026-..`), a RESULTS or
+#: A path carrying a date (`*_2026-..`), a RESULTS or
 #: PREREGISTRATION document, the 2026-08-10 coverage report, and the two
 #: registers, whose every entry is dated and whose live claims
 #: `verify_entries.py` re-derives.

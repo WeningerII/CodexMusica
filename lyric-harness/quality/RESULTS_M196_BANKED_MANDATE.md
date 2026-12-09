@@ -1,5 +1,7 @@
 # M-196 — banked mandate reader, 2026-09-17
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 The reader now uses the newest recorded grading invocation whose input md5
 matches the lyric being analyzed. It carries groups, token slots, returns,
 letter schemes, relations and structures into `schemes.mandate`, and exposes

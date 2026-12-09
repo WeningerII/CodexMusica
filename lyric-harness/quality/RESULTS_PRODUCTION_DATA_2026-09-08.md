@@ -1,5 +1,7 @@
 # Production data re-adoption, 2026-09-08
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 Status: data correction and re-adoption are complete. All five selected curves pass every measured bin; final current-source row parity and curve drift checks passed. All 81 certified capacity witnesses were reconstructed and reverified at the retained proof epoch, their reviewed table is published, and the six-adopter corpus snapshot passed its real CLI check. The minimal release assembly passed its byte/decision gate and actual offline CLI checks for all nine language ports. These local data proofs are not an image or hosted-service release approval.
 
 The current calibration population uses `lyric_reader.calibration_items()`. Runtime reading preserves every staged edition. The separate, explicit work policy in `data/calibration_work_editions.json` gives one representative a weight of one and the other reviewed editions zero: 106 work groups, 215 editions. Six original Latin poems remain verse in their sources but are excluded from English calibration. Generic shared titles are not automatically duplicates. The final broader opening/lexical review retained ten candidate pairs as distinct works or separately headed sections; those decisions are recorded in the registry.

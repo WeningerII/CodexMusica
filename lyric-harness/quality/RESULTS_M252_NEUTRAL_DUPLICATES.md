@@ -1,5 +1,7 @@
 # M-252 — duplicate push runs observed skipping
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 Inspected 2026-09-17 against main
 `269752040aa3c9890876bc2f6a535607876d74f6`. M-252 closes on existing
 executed evidence. This correction changes no workflow or runtime behavior.
