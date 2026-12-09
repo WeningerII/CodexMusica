@@ -747,7 +747,8 @@ def finish_draft(plan):
             ambiguous = trial
             edits.append((n, pos, word))
             if len(edits) == 2:
-                return lines, title, " ".join(w["word"] for w in absent), ambiguous, edits
+                absent_title = " ".join(w["word"] for w in absent)
+                return lines, title, absent_title, ambiguous, edits, mandate
         rejected.append((attempt, "missing two shorter alternate readings", len(edits)))
     raise AssertionError(f"PREMISE: no clean plan fill: {rejected}")
 

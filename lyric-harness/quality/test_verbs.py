@@ -6234,12 +6234,11 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
     from quality import relations as _RL53
     _perfect53 = list(_RL53.REGISTRY).index("perfect rhyme")
     _p53 = _P53.make_plan(SEED53, form="verse-chorus", lines=12)
-    REL53 = "--group-types=" + json.dumps(
-        [{"group": g + 1, "type": _perfect53}
-         for g in range(len(_p53.get("relations") or {}))])
-    declared = _P53.make_plan(**dict(_p53["request"], group_types=json.loads(
-        REL53.split("=", 1)[1])))
-    lines, title, absent, uncertain, edits = _DB.finish_draft(declared)
+    types = [{"group": g + 1, "type": _perfect53}
+             for g in range(len(_p53.get("relations") or {}))]
+    REL53 = "--group-types=" + json.dumps(types)
+    declared = _P53.make_plan(**dict(_p53["request"], group_types=types))
+    lines, title, absent, uncertain, edits, mandate = _DB.finish_draft(declared)
     with open(draft, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     common = [f"--seed={SEED53}", "--form=verse-chorus", "--lines=12", REL53,
@@ -6304,6 +6303,33 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
           and not [f for f in judged.get("findings", []) if f.get("severity") == "flag"],
           str((rca, judged.get("stop_reason"),
                judged.get("coverage", {}).get("refused_obligations"))))
+    # The original plan has room for either reading. Grade the same frozen
+    # edits twice with identical, tighter durations in the two edited bars.
+    # One slot less than the first reading makes the reading choice observable.
+    from unittest.mock import patch
+    from quality import fit
+    from quality.revise import Reviser
+    bp = _P53.fill_plan(dict(declared, title=title), uncertain)
+    sub = fit.Subdivision(declared["subdivision"], source="plan")
+    for n, _, _ in edits:
+        first_count = fit.read_line(uncertain[n - 1]).whole().count
+        bp["lines"][n - 1]["duration"] = (first_count - 1) / sub.s
+
+    def standing():
+        found = Reviser(writing=True).inspect(
+            uncertain, mandate, blueprint=bp, subdivision=sub)
+        flags = {(n, f.code) for n, fs in found["per_line"].items()
+                 for f in fs if f.severity == "flag"}
+        flags.update((0, f.code) for f in found["whole"] if f.severity == "flag")
+        return flags, found["coverage"]["refused_obligations"]
+
+    normal = standing()
+    with patch.object(fit.LineUnits, "candidates", lambda units: (units.whole(),)):
+        first_only = standing()
+    check("the same edited draft fits both bounded bars only with alternate readings",
+          normal == (set(), []) and first_only == (
+              {(n, "SLOTS_EXCEEDED") for n, _, _ in edits}, []),
+          f"all readings={normal}, first reading only={first_only}")
     n, pos, _ = edits[1]
     tokens = uncertain[n - 1].split()
     tokens[pos] = CL.nonword("finish/unreadable")
