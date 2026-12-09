@@ -151,8 +151,10 @@ PINNED = {
 
 
 def sonnet_units(path=None):
-    from battery import parse_sonnets, corpus_path
-    return parse_sonnets(path or corpus_path("sonnets.txt"))
+    # The catalogue's own reader (the battery's reader was deleted
+    # 2026-12-08; the two return the same 152 sonnets, line for line).
+    from quality.corpus import load_sonnets
+    return [lines for _n, lines in sorted(load_sonnets(path).items())]
 
 
 def audible_names():

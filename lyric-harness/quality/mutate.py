@@ -352,7 +352,7 @@ T_SONG = _q("test_grid.py", "test_song_function.py")
 T_METER = _q("test_fit.py", "test_grid.py")
 
 LH = "lyric_harness.py"
-BAT = "battery.py"
+# ~~BAT = "battery.py"~~: deleted 2026-12-08 with the sonnet battery.
 FLOOR = os.path.join("quality", "floor.py")
 REVISE = os.path.join("quality", "revise.py")
 SCHEMES = os.path.join("quality", "schemes.py")
@@ -668,18 +668,10 @@ MUTATIONS = [
             "Shakespeare failing to rhyme `viewest`/`renewest`. An ingestion "
             "miss billed to the comparator, in the headline number."),
     ),
-    Mutation(
-        name="M21", layer="structure", file=BAT,
-        old="    judged = total_pairs - len(refused)",
-        new="    judged = total_pairs",
-        subset=T_STRUCT + T_INGEST,
-        rationale=(
-            "Doctrine 79 again, at the other end: the battery's DENOMINATOR "
-            "goes back to the mandated pairs. 73/1014 = 7.2% becomes 73/1064 = "
-            "6.9%. A rate whose denominator silently includes the cases the "
-            "instrument refused is not a rate -- and this one moves the "
-            "headline in the direction that flatters the harness."),
-    ),
+    # ~~M21~~ (the battery's denominator back to the mandated pairs): RETIRED
+    # 2026-12-08 with `battery.py`, the file it planted in. The sonnet
+    # battery was deleted by the owner's ruling that no check reads one
+    # work's text; `test_mutation.py`'s DECLARED pins moved in this commit.
     # ------------------------------------------------------------- ingestion
     # RE-ANCHORED 2026-09-26 (`MISSING.md` M-315): ~~old='    norm =
     # text.replace("\u2019", "\'").replace("\u2018", "\'")'~~. `line_tokens`
@@ -1534,12 +1526,8 @@ def survey_anchors(muts, root=ROOT):
 def discover_tests(only=None):
     """Every runnable check in the repo, as repo-relative paths.
 
-    `battery.py` is here on purpose, and since `9396946` (2026-08-11) it IS an
-    assertion: `assert_pinned` diffs the sonnet oracle against `EXPECTED` and
-    `__main__` exits 1 on drift, so its returncode is a real verdict on the
-    four counts it pins. CORRECTED 2026-08-13 -- this docstring previously
-    said the opposite ("exit status is 0 whatever the numbers say"), which was
-    the stated reason for including it.
+    ~~`battery.py` is here on purpose~~: it was deleted 2026-12-08 with the
+    sonnet battery, and the inventory is the test files alone.
 
     `only` BOUNDS THE INVENTORY, and bounding it changes what SURVIVED means.
     The full inventory is what makes "nothing caught it" a statement about the
@@ -1557,7 +1545,6 @@ def discover_tests(only=None):
             rel = os.path.join("quality", name)
             if rel not in EXCLUDE_TESTS:
                 tests.append(rel)
-    tests.append("battery.py")
     if only:
         want = {os.path.normpath(t) for t in only}
         missing = sorted(want - set(tests))

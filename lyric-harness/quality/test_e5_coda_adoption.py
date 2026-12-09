@@ -207,7 +207,6 @@ class Fragments(unittest.TestCase):
         return population, records
 
     def test_parallel_collection_uses_spawn_full_settings_and_policy_order(self):
-        import battery
         population, records = self._complete_records()
         old = E.L.Declaration(coda_empty_evidence='gift', theta_rhyme=0.83)
         new = E.L.Declaration(coda_empty_evidence='cannot_tell', theta_rhyme=0.91)
@@ -216,7 +215,8 @@ class Fragments(unittest.TestCase):
         pool.submit.side_effect = [mock.Mock(result=mock.Mock(return_value=copy.deepcopy(records)))
                                    for _ in range(2)]
         with mock.patch('concurrent.futures.ProcessPoolExecutor') as executor, \
-                mock.patch.object(battery, 'parse_sonnets', return_value=population):
+                mock.patch('quality.corpus.load_sonnets',
+                           return_value=dict(enumerate(population, 1))):
             executor.return_value.__enter__.return_value = pool
             a, b = E._parallel_canon_records(lex, old, new)
         self.assertEqual((a, b), (records, records))
@@ -259,13 +259,13 @@ class Fragments(unittest.TestCase):
             E._validate_canon_records([], [])
 
     def test_worker_failure_propagates_after_both_policies_are_submitted(self):
-        import battery
         population, records = self._complete_records()
         pool = mock.MagicMock()
         pool.submit.side_effect = [mock.Mock(result=mock.Mock(side_effect=RuntimeError('worker failed'))),
                                    mock.Mock(result=mock.Mock(return_value=records))]
         with mock.patch('concurrent.futures.ProcessPoolExecutor') as executor, \
-                mock.patch.object(battery, 'parse_sonnets', return_value=population):
+                mock.patch('quality.corpus.load_sonnets',
+                           return_value=dict(enumerate(population, 1))):
             executor.return_value.__enter__.return_value = pool
             with self.assertRaisesRegex(RuntimeError, 'worker failed'):
                 E._parallel_canon_records(mock.Mock(reader_scheme='v2'),

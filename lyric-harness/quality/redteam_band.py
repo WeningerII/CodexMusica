@@ -308,8 +308,8 @@ def mandated_pairs(lex, decl):
     try:
         sys.path.insert(0, os.path.join(os.path.dirname(
             os.path.abspath(__file__)), ".."))
-        import battery
-        sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
+        from quality.corpus import load_sonnets
+        sonnets = [lines for _n, lines in sorted(load_sonnets().items())]
     except Exception:
         return []
     out = []

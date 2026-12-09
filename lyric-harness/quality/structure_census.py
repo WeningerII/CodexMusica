@@ -608,18 +608,21 @@ def items_of(path):
       `quality/build_song_frequency.py`'s convention (its 4,930-item
       count is the check); other `--- `/apparatus lines are dropped but
       do NOT open a new item.
-    - `sonnets.txt`: `battery.parse_sonnets` — the oracle's own reader,
-      152 fourteen-line items, Gutenberg matter excluded by it.
-    - `whitman.txt`: `battery.whitman_verse` — the 150-line negative-
-      control slice every recorded Whitman figure is measured on, one
-      item.
+    - `sonnets.txt`: `quality.corpus.load_sonnets` — 152 fourteen-line
+      items, Gutenberg matter excluded by it. (~~`battery.parse_sonnets`~~
+      until `battery.py` was deleted, 2026-12-08; the two readers returned
+      the identical 152 items, checked that day.)
+    - `whitman.txt`: `quality.negative_control.whitman_lines` — the 150-line
+      negative-control slice every recorded Whitman figure is measured on,
+      one item. (~~`battery.whitman_verse`~~, the identical slice.)
     """
     base = os.path.basename(path)
-    if base == "sonnets.txt" or base == "whitman.txt":
-        import battery
-        if base == "sonnets.txt":
-            return battery.parse_sonnets(path)
-        return [battery.whitman_verse(path)]
+    if base == "sonnets.txt":
+        from quality.corpus import load_sonnets
+        return [lines for _n, lines in sorted(load_sonnets(path).items())]
+    if base == "whitman.txt":
+        from quality.negative_control import whitman_lines
+        return [whitman_lines(path)]
     from quality.lyric_reader import calibration_items
     return [[row.text for row in body] for _title, _at, body in calibration_items(path) if body]
 
