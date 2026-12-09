@@ -8224,6 +8224,10 @@ class VocabularyPairResults(dict):
                 if sat:
                     out[pair] = sorted(set(out.get(pair, ())) | set(sat))
                     out.readings.setdefault(pair, {}).update(sat)
+                # A whole reading supplied a span the initial stream lacked.
+                for name in sat:
+                    if getattr(out.refused.get(name), "kind", None) == "span":
+                        out.refused.pop(name)
                 rest = [n for n in names if n not in sat]
                 # A name decided False under every reading leaves the list.
                 rest = [n for n in rest if n in still or n not in local]
@@ -8433,6 +8437,11 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
                                 bound=bound or None)
             if isinstance(ps, Refusal):
                 refused[name] = ps
+                if ps.kind == "span":
+                    for pair in _alt_pairs(REGISTRY[name], ()):
+                        if _recoverable_span_tokens(REGISTRY[name], stream, pair,
+                                                    ps, bound.get(pair)):
+                            undecided.setdefault(pair, []).append(name)
                 continue
             for pair in ps:
                 out.setdefault(pair, []).append(name)
@@ -10608,6 +10617,10 @@ def resolve_line_pair(schema, stream, pair, build, cap=READING_COMBO_CAP,
     got = line_pairs_for(schema, stream, keep_refusal=True,
                          requested_pairs={pair}, causes=causes, bound=bmap)
     if isinstance(got, Refusal):
+        alt = _recoverable_span_tokens(schema, stream, pair, got, bound)
+        if alt:
+            return _resolve_over(schema, stream, pair, build, cap, bmap, alt,
+                                 _SYL_FIELDS)
         return None, None
     verdict = got.verdict(pair)
     if verdict is True:
@@ -10753,6 +10766,29 @@ def _resolve_over(schema, stream, pair, build, cap, bmap, tokens, fields):
         if not complete or not (revealed - tokens):
             return (None if saw_none else False), None
         tokens |= revealed
+
+
+def _recoverable_span_tokens(schema, stream, pair, refusal, bound=None):
+    """Readable members whose unrepresented lengths could supply a missing span."""
+    if (refusal.kind != "span" or not pair_scope_representable(schema)
+            or not _pair_has_no_referent(schema, stream, pair)):
+        return set()
+    scope = _bound_scope_tokens(schema, stream, pair, bound)
+    if {li + 1 for li, _ in scope} != set(pair):
+        return set()
+    unreadable = {(li, ti) for li, ti, _ in stream.unreadable}
+    guarded = set(scope)
+    # A bound endpoint with no units can be absent from the bound scope.
+    for ln, ti in zip(sorted(pair), bound or ()):
+        if isinstance(ti, int) and ti < 0:
+            li = ln - 1
+            e = _line_end_token(stream, li)
+            if e is None:
+                e = len(stream.lexical_tokens[li]) - 1
+            guarded.add((li, e))
+    if unreadable & guarded:
+        return set()
+    return _unrepresented_tokens(stream, scope & stream.tokens.keys())
 
 
 def _pair_has_no_referent(schema, stream, pair):

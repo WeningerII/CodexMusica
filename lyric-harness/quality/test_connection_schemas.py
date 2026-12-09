@@ -1254,6 +1254,76 @@ def test_the_grade_reads_a_word_of_two_lengths():
           [w for w, ok in held if not ok])
 
 
+def test_initial_span_refusal_rechecks_other_lengths():
+    """A whole alternate reading can supply a missing final unstressed span."""
+    from quality.revise import Reviser, _relation_phonology
+    from quality.schemes import mandate
+    name = "syllabic rhyme"
+    schema = R.REGISTRY[name]
+    printer = _relation_phonology()
+    families = collections.defaultdict(set)
+    for word, entry in LEX.entries.items():
+        if not word.isalpha() or len(entry) < 2:
+            continue
+        prons = LEX.pronunciation_variants(word)
+        first = lyric_harness.syllabify(prons[0])
+        if len(first) != 1 or not first[0]["stress"]:
+            continue
+        for raw in prons[1:]:
+            ss = lyric_harness.syllabify(raw)
+            if len(ss) > 1 and ss[-1]["stress"] == 0:
+                families[(ss[-1]["nucleus"], tuple(ss[-1]["coda"]))].add(word)
+    eligible = sorted(tuple(sorted(ws)) for ws in families.values() if len(ws) >= 2)
+    rng = random.Random(f"{CL.seed()}/{tag('span-alternate')}")
+    lines = rng.sample(rng.choice(eligible), 2)
+    drawn(lines=lines)
+    pair, ends = (1, 2), (-1, -1)
+    req, bound = {pair}, {pair: ends}
+    build = lambda ph: R.build_stream(lines, ph, declaration={"language": "eng"})
+    st = build(printer)
+    initial = R.line_pairs_for(schema, st, requested_pairs=req, bound=bound)
+    check("the readable first stream genuinely lacks the schema's spans",
+          not st.unreadable and isinstance(initial, R.Refusal)
+          and initial.kind == "span", initial)
+    yes, witness = R.resolve_line_pair(schema, st, pair, build, bound=ends)
+    check("a whole alternate reading supplies both bound spans", yes is True and bool(witness), witness)
+    check("an exhausted cap stays undecided without a witness",
+          R.resolve_line_pair(schema, st, pair, build, cap=1, bound=ends) == (None, None))
+    raw = R.whole_vocabulary_pairs(lines, printer, requested_pairs=req,
+                                  schemas={name}, bound=bound)
+    listed = raw.listed(req)
+    check("whole-vocabulary listing retains the pair and its reading witness",
+          name in raw.undecided.get(pair, ())
+          and listed.get(pair) == [name]
+          and listed.readings[pair][name] == witness
+          and name not in listed.refused)
+    missing = R.REGISTRY["epistrophe / radif"]
+    refusal = R.line_pairs_for(missing, st, requested_pairs=req, bound=bound)
+    check("an independently missing capability remains refused",
+          isinstance(refusal, R.Refusal) and "refrain_tail" in refusal.missing
+          and R.resolve_line_pair(missing, st, pair, build, bound=ends) == (None, None))
+    bad = [lines[0], CL.nonword(tag("span-unreadable"))]
+
+    def unread_build(ph):
+        return R.build_stream(bad, ph, declaration={"language": "eng"})
+
+    unread = unread_build(printer)
+    check("an unreadable bound endpoint is not supplied by the other line",
+          bool(unread.unreadable)
+          and R.resolve_line_pair(schema, unread, pair, unread_build,
+                                  bound=ends) == (None, None)
+          and not R.whole_vocabulary_pairs(bad, printer, requested_pairs=req,
+                                           schemas={name}, bound=bound).listed(req))
+    want = "schema:" + name
+    grade = Reviser().grade(lines, mandate("AA", n_lines=2, default_relation=want))
+    check("named native grade judges, credits and discloses the alternate",
+          grade["pairs_judged"] == 1 and grade["pairs_refused"] == 0
+          and not grade["violations"]
+          and grade["verdicts"][0]["satisfied_by"] == [want]
+          and grade["verdicts"][0].get("readings", {}).get(want) == witness,
+          grade["refusals"])
+
+
 def test_cached_builder_is_bounded():
     """The memo keeps at most `cap` streams, least recently used out, and an
     evicted combination rebuilds identically (the EA-R capacity witness kept
@@ -1301,6 +1371,7 @@ if __name__ == "__main__":
                test_planner, test_pair_channel_reads,
                test_writer_route_reads_every_shape,
                test_the_grade_reads_a_word_of_two_lengths,
+               test_initial_span_refusal_rechecks_other_lengths,
                test_cached_builder_is_bounded):
         fn()
     print("=" * 70)

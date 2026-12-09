@@ -2445,14 +2445,23 @@ class Reviser:
                         ok = _out
                     else:
                         try:
+                            instances = _sch_pairs.get(want)
+                            if (_sch_name and _stream is not None
+                                    and isinstance(instances, _R_ref.Refusal)
+                                    and _R_ref._recoverable_span_tokens(
+                                        _R_ref.declared_pair_schema(
+                                            _R_ref.REGISTRY[_sch_name],
+                                            promote=self._promote()),
+                                        _stream, (i, j), instances)):
+                                instances = _R_ref.LinePairResults((), {(i, j)})
                             ok = _RT.satisfies_relation(
                                 want, rels, ew_i, ew_j,
                                 self._relation_phonology(),
                                 position=_SL.position_of(slot_i or i),
-                                lines=(i, j), instances=_sch_pairs.get(want),
+                                lines=(i, j), instances=instances,
                                 member_phons=member_phons)
                             if (ok is None and _sch_name and _stream is not None
-                                    and hasattr(_sch_pairs.get(want), "verdict")):
+                                    and hasattr(instances, "verdict")):
                                 ok, _rwit = _R_ref.resolve_line_pair(
                                     _R_ref.declared_pair_schema(
                                         _R_ref.REGISTRY[_sch_name],
