@@ -144,9 +144,11 @@ def _parallel_canon_records(lex, old, new):
     from concurrent.futures import ProcessPoolExecutor
     from dataclasses import asdict
     import multiprocessing
-    import battery
+    # The catalogue's own reader (the battery's reader was deleted
+    # 2026-12-08; the two return the same 152 sonnets, line for line).
+    from quality.corpus import load_sonnets
 
-    population = battery.parse_sonnets(battery.corpus_path('sonnets.txt'))
+    population = [lines for _n, lines in sorted(load_sonnets().items())]
     tasks = [(asdict(decl), lex.reader_scheme) for decl in (old, new)]
     with ProcessPoolExecutor(max_workers=2,
                              mp_context=multiprocessing.get_context('spawn')) as pool:

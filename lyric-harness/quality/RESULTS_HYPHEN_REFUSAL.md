@@ -15,6 +15,7 @@ commit that carries this file; the next de-duplication will move them and the
 `RESULTS_SPANS.md` figures beside them.) The commands are given so it can be
 re-run rather than believed.
 
+    # CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
     python3 battery.py
     python3 quality/audit_spans.py --only corpus
     python3 quality/readability.py corpus/song/eng_*.txt

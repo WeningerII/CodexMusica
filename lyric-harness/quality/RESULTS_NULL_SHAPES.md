@@ -135,6 +135,7 @@ statistic verbatim: share of lines inside a chain >= 2"*, and
 three call sites, and 17.3% is what all three return today.
 
 ```
+# CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
 $ python3 battery.py
   lines captured in chains: 26 (17.3%) across 12 chains
 $ python3 quality/negative_control.py          # P3-LEGACY arm
@@ -772,6 +773,7 @@ membership.
 ## 7. Reproduce
 
 ```
+# CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
 python3 battery.py                                  # the invariant
 python3 quality/negative_control.py                 # English arm + P3 + P3-LEGACY
 python3 quality/negative_control.py --spans         # §3, the owed null

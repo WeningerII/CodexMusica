@@ -481,8 +481,10 @@ class CapacitySourceClosure(unittest.TestCase):
         shipped = set(runtime_modules(root / 'lyric-harness'))
         full = matrix.source_closure()
         projected = matrix.source_closure(harness_modules=shipped)
-        self.assertIn('lyric-harness/battery.py', full)
-        self.assertNotIn('lyric-harness/battery.py', projected)
+        # A module the checkout reaches and the image does not ship. It was
+        # `lyric-harness/battery.py` until that file was deleted (2026-12-08).
+        self.assertIn('lyric-harness/quality/test_phrase_commonplace.py', full)
+        self.assertNotIn('lyric-harness/quality/test_phrase_commonplace.py', projected)
         expected = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
                     for name in projected}
         with tempfile.TemporaryDirectory() as tmp:

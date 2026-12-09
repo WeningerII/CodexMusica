@@ -26,9 +26,9 @@ preregistered one. The preregistration exists now and this is its instrument.
 `theta_coda` recalibrated. The whole admit door reads 6.1–7.2x today.
 
 **E0 IS READ BEFORE ANYTHING ELSE AND IT IS NOT A FORMALITY.** The canon arm's
-re-derivation must reproduce `battery.py` exactly, at BOTH settings — the
-adopted cuts against today's `battery.EXPECTED` (1064/1014/50/**14**) and the
-empty cuts against the pre-pricing **12** this pricing was derived at. M-138's
+re-derivation must reproduce `check_scheme`'s own violation set, pair for pair.
+(~~and `battery.EXPECTED`'s counts~~: the sonnet battery and its pin were
+deleted 2026-12-08; no check may pin one work's numbers.) M-138's
 own founding defect was a figure from an instrument nobody could re-run; a
 repricing that cannot reproduce the pin it reprices is that defect with a
 longer document.
@@ -227,8 +227,10 @@ def canon_records(lex, decl, log=None):
     threshold WITHOUT re-reading the corpus, and so E0 can compare the two
     readings pair for pair rather than count against count.
     """
-    import battery
-    sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
+    # The catalogue's own reader (the battery's reader was deleted
+    # 2026-12-08; the two return the same 152 sonnets, line for line).
+    from quality.corpus import load_sonnets
+    sonnets = [lines for _n, lines in sorted(load_sonnets().items())]
     recs = []
     for idx, sn in enumerate(sonnets, 1):
         r = L.check_scheme(lex, sn, SONNET_SCHEME, decl)
@@ -312,7 +314,7 @@ def reprice(recs, thetas, decl, schemas_too=True):
 
 
 def e0(recs, decl):
-    """-> (ok, detail). Does the re-derivation reproduce `battery.py`?
+    """-> (ok, detail). Does the re-derivation reproduce `check_scheme`?
 
     READ BEFORE ANY FALSIFIER, AND ON FAILURE NOTHING BELOW IT IS READ. The
     comparison is PAIR FOR PAIR against `check_scheme`'s own violation set,
@@ -320,16 +322,13 @@ def e0(recs, decl):
     which twelve, and reproducing a number checks the arithmetic and never
     the construction (doctrine 79's closing sentence).
     """
-    import battery
     got = reprice(recs, {}, decl)
     mine = {(r["idx"], pr) for r in recs for pr in ()} | \
         {(v[0], v[1]) for v in got["violations"]}
     theirs = {(r["idx"], pr) for r in recs for pr in r["base_violations"]}
     bad = []
-    for key, want in battery.EXPECTED.items():
-        have = len(got["violations"]) if key == "violations" else got[key]
-        if have != want:
-            bad.append(f"{key}: battery.EXPECTED {want}, re-derived {have}")
+    # ~~the counts against `battery.EXPECTED`~~: deleted 2026-12-08 with the
+    # battery. The pair-for-pair comparison below never needed it.
     if mine != theirs:
         bad.append(f"the violating PAIRS differ: "
                    f"{len(mine - theirs)} only in the re-derivation, "
@@ -345,9 +344,7 @@ def _print_random(arms, decl):
     print("  RANDOM ARM — by relation, over the declared 2x2 sampler grid")
     print(f"    canon arm {PRICING_CANON[0]}/{PRICING_CANON[1]} = "
           f"{100 * PRICING_RATE:.2f}% (the rate this pricing was DERIVED "
-          f"at; chance_rate now pins {CR.CANON_VIOLATIONS}/"
-          f"{CR.CANON_JUDGED} = {100 * CR.CANON_RATE:.2f}% because adopting "
-          f"the cut moved it)   target ratio < {TARGET_RATIO}x")
+          f"at)   target ratio < {TARGET_RATIO}x")
     for a in arms:
         print(f"    {a['sampler'].label()}")
         print(f"      drawn {a['drawn']}  refused {a['refused']}  "
@@ -384,8 +381,8 @@ def check(lex, decl):
     The CANON arm costs eleven minutes, nearly all of it in
     `whole_vocabulary_pairs`, so this gate covers the random arm, the sweep
     and the ceiling — the half that drifts when the comparator moves — and
-    NOT the sonnet cost. `python3 battery.py` is the canon arm's own gate and
-    pins the 14 this pricing produced; running the full falsifier set is
+    NOT the sonnet cost. (~~The battery was the canon arm's own gate~~:
+    deleted 2026-12-08.) Running the full falsifier set is
     `python3 quality/near_relation_pricing.py` with no flag.
 
     THE SWEEP IS RE-DERIVED AGAINST `PRICING_CANON`, never the live canon
@@ -457,7 +454,7 @@ def check(lex, decl):
 def main(argv):
     if "--interval" in argv:
         iv = interval()
-        print("THE CEILING, DERIVED FROM battery.EXPECTED AND NOT TYPED")
+        print("THE CEILING, DERIVED FROM PRICING_CANON AND NOT TYPED")
         print(f"  {iv['k']}/{iv['n']} = {iv['k'] / iv['n']:.6f}")
         print(f"  Clopper-Pearson 95%: [{iv['lo']:.6f}, {iv['hi']:.6f}]")
         print(f"  as counts over {iv['n']}: "
@@ -531,7 +528,7 @@ def main(argv):
     recs = canon_records(lex, decl, log=lg)
     ok, det = e0(recs, decl)
     print()
-    print("  E0 — does the re-derivation reproduce battery.py?")
+    print("  E0 — does the re-derivation reproduce check_scheme, pair for pair?")
     g = det["got"]
     print(f"    mandated {g['mandated']}  judged {g['judged']}  "
           f"refused {g['refused']}  violations {len(g['violations'])}  "
@@ -562,7 +559,7 @@ def main(argv):
     print("  E1 — does that cut cost more than the canon arm can carry?")
     print("    TWO READINGS, REPORTED APART (doctrine 79): the COARSE")
     print("    relations alone, and every relation (coarse and schema) —")
-    print("    what battery.py prints. A pair is judged against all of them.")
+    print("    what check_scheme reports. A pair is judged against all of them.")
     base_s = reprice(recs, {}, decl, schemas_too=False)
     if any(v is None for v in cuts.values()):
         print("    no cut on the declared grid reaches the target for "

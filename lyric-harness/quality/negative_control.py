@@ -258,11 +258,11 @@ def load_quatrains(cap_per_file=8, min_chars=12):
     return out
 
 
-def whitman_lines():
-    """Exactly `quality/audit_band_control.py`'s slice, so the legacy arm's
-    number is comparable to the four figures K-3 puts in the dock."""
-    path = os.path.join(CORPUS, "whitman.txt")
-    lines = [l.strip() for l in open(path, encoding="utf-8")]
+def whitman_lines(path=None):
+    """The legacy control slice, from its packaged or explicitly named file."""
+    path = os.path.join(CORPUS, "whitman.txt") if path is None else path
+    with open(path, encoding="utf-8") as stream:
+        lines = [line.strip() for line in stream.read().splitlines()]
     start = next(i for i, l in enumerate(lines)
                  if l.startswith("I celebrate myself"))
     return [l for l in lines[start:start + 220] if l and len(l) > 15][:150]

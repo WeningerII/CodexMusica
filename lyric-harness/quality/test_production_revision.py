@@ -2002,30 +2002,24 @@ class ProductionRevisionTests(unittest.TestCase):
                                                      [0], limit=limit), expected)
 
     def test_default_fan_keeps_real_unknown_out_of_verdicts(self):
-        import battery
-        sonnets = battery.parse_sonnets(battery.corpus_path('sonnets.txt'))
-        m = mandate('ABABCDCDEFEFGG', n_lines=14)
-        # A REAL unknown: sonnet 10's hate/ruinate ends on `ruinate`, which
-        # the dictionary cannot read, so the pair is refused, never judged.
-        # (Sonnet 93's history/eye was this test's case until the
-        # any-reading rule of 2026-10-01 resolved it, below.)
-        # REPINNED 2026-10-02 (`MISSING.md` M-317, the bound words): this was
-        # sonnet 12's herd/beard, held open by `erst` and `bristly` elsewhere
-        # in the lines. A group now binds its end words, an unread word that
-        # is not one of them holds nothing open, and herd/beard is judged.
-        # superseded: assertIn((6, 8, 3), sonnet 12's refused_obligations).
-        result = self.reviser.grade(sonnets[9], m)
-        self.assertIn((5, 7, 2), result['refused_obligations'])
+        # A REAL unknown: FLAGGED ends on a drawn word no dictionary reads
+        # (`CL.nonword`), so its mandated pair is refused, never judged.
+        # ~~sonnet 10's hate/ruinate~~ was this case, with sonnet 12's
+        # herd/beard for the second half and sonnet 93's history/eye for a
+        # resolved reading, until 2026-12-08: the owner's ruling that no
+        # check reads one work's text deleted the battery's reader. The
+        # history/eye half is not carried over; the any-reading rule is held
+        # where the reader is tested.
+        m = mandate('AA', n_lines=2)
+        result = self.reviser.grade([FLAGGED, CLEAN[1]], m)
+        self.assertIn((1, 2, 0), [tuple(x) for x in result['refused_obligations']])
         for key in ['verdicts', 'violations']:
-            self.assertFalse(any(tuple(v['lines']) == (5, 7)
+            self.assertFalse(any(tuple(v['lines']) == (1, 2)
                                  for v in result[key]), key)
-        result = self.reviser.grade(sonnets[11], m)
-        self.assertNotIn((6, 8, 3), result['refused_obligations'])
-        result = self.reviser.grade(sonnets[92], m)
-        self.assertNotIn((5, 7, 2), result['refused_obligations'])
-        held = [v for v in result['verdicts'] if tuple(v['lines']) == (5, 7)]
-        self.assertEqual([(v['why'], v.get('readings')) for v in held],
-                         [(None, {'consonance': ['history = HH IH1 S T ER0 IY0']})])
+        # A group binds its end words (`MISSING.md` M-317): the same unread
+        # word inside the line, not at its end, holds nothing open.
+        result = self.reviser.grade([f'{UNREAD} {CLEAN[0]}', CLEAN[1]], m)
+        self.assertNotIn((1, 2, 0), [tuple(x) for x in result['refused_obligations']])
 
     def test_assessment_retains_findings_without_candidate_search(self):
         from unittest.mock import patch
