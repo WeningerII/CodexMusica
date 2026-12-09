@@ -1,3 +1,0 @@
-  [ok  ] 25 round(s), every layer declared, every entry a heading, rounds contiguous
-
-RESULT: PASS

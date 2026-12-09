@@ -1,5 +1,7 @@
 # Comparator repin — the lyric row's fifth curve, 2026-09-16
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 `comparator_fingerprint()` moved. That discards the predictability memo by
 construction, so `quality/length_curve_calibration.py check` re-derived the
 fifth check from scratch and REFUSED:

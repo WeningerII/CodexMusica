@@ -1,5 +1,7 @@
 # Otterbein refrain hymns and the M-25(a) apparatus pass — 2026-10-04
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 Status: CLOSED. ~~with one suite's verdict outstanding.~~ Every lane of the closing
 sitting (`quality/CORPUS_LOADING_PROTOCOL.md`) ran in §4 ~~over the finished
 tree~~; five of them first ran one corpus edit early and were re-run over the

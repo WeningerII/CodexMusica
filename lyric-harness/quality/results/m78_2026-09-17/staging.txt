@@ -1,2 +1,0 @@
-  fetching concreteness.txt ... 1,646,191 bytes
-staged into /workspace/scratch/133496b668f2/CodexMusica-M78/lyric-harness/data

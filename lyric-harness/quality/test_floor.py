@@ -1304,7 +1304,8 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # (the 150-200 predictability sub-bin now clears), so the set was
     # re-adopted: ~~(200, 400, 2231)~~, mattr ~~0.717809720727355~~, fwr
     # ~~0.47871873227323464~~, cv ~~0.11080070804250827~~; anaphora and
-    # predictability unmoved. quality/results/n_relation_2026-09-22/.
+    # predictability unmoved (the run's saved files were deleted with
+    # quality/results/ on 2026-12-09).
     # RE-RECORDED 2026-10-04 (the Otterbein / M-25 closing sitting): the
     # superseded `song` profile's ~~is never applied~~ five percentiles are
     # never applied (M-239), but its BAND still sets CLICHE_PAIR's flag range
@@ -1315,8 +1316,8 @@ def test_the_song_profile_was_not_tuned_to_the_examples():
     # what that sitting wrote: ~~(150, 400,
     # 3533)~~ -> (150, 350, 3251), mattr ~~0.7127694818441452~~, fwr
     # ~~0.4776852961798566~~, anaphora ~~0.3000~~, cv ~~0.10939281388850974~~,
-    # predictability ~~0.9285714285714286~~.
-    # quality/results/otterbein_m25_2026-10-04/final/.
+    # predictability ~~0.9285714285714286~~. (The sitting's saved files were
+    # deleted with quality/results/ on 2026-12-09.)
     check("the five song thresholds are the recorded corpus percentiles",
           song.percentiles == {"mattr_min": 0.7058043299534118,
                                "function_word_ratio_max": 0.4806227538486295,

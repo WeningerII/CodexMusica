@@ -1,5 +1,7 @@
 # Approved reader calibration record adoption — 2026-10-14
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 John approved this bounded record adoption at 20:43 UTC after review of the following immutable receipts, measured at repair head `55e89f28eb98a2e133a427ab0d53f7823da584d0`:
 
 - [Full comparator calibration, raw rows, provenance, parts source hashes and validation](https://github.com/WeningerII/CodexMusica/tree/0c31fdbc76a4077a3cdbd3d6adc93a82ff34ca4d/lyric-harness/quality/results/comparator_remeasurement_2026-10-14).

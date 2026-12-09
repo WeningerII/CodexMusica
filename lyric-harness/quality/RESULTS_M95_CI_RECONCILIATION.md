@@ -1,5 +1,7 @@
 # M-95 — historical nightly and tandem failures reconciled
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 Inspected 2026-09-17 against main `50e4de4459f2055ce01d45cfc6ee67dcdb2e1640`.
 M-95 closes as a status correction backed by existing repairs and executed
 checks. No runtime, corpus, calibration, workflow or comparator input changes.
