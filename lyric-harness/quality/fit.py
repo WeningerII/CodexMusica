@@ -2557,8 +2557,7 @@ def report(fit, verbose=False):
 
 def main(argv):
     # A BLUEPRINT IS NAMED, NEVER DEFAULTED (2026-12-08, the owner's rule
-    # "seeds, not typed lines"): ~~with no path this fitted the typed
-    # fixture `fixtures/mandate_song.blueprint.json`~~, which is deleted.
+    # "seeds, not typed lines"): the typed default fixture is deleted.
     if len(argv) < 2 or argv[1].startswith("-"):
         print("usage: python3 quality/fit.py BLUEPRINT.json [--subdivision N] "
               "[--isochronous] [-v]", file=sys.stderr)
