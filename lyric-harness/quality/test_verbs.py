@@ -152,6 +152,14 @@ FAILURES = []
 CLI_TIMEOUT_SECONDS = 600
 
 
+def _first_draw(premise, choices):
+    """Return the first drawn candidate, or say which premise could not be met."""
+    try:
+        return next(choices)
+    except StopIteration:
+        raise AssertionError(f"PREMISE: {premise}") from None
+
+
 def check(name, cond, detail=""):
     print(f"  {'PASS' if cond else 'FAIL'}  {name}")
     if detail:
@@ -537,6 +545,86 @@ def test_refrain_writes_the_villanelle():
         os.unlink(path)
 
 
+_SHAPES = {}
+
+
+def _interior_rhyme(a, b):
+    """Dictionary-only witness strictly inside both lines, not a grader answer."""
+    for x in CL.words_of(a)[1:-1]:
+        if (key := CL.end_key(x, "rhyme")) is None:
+            continue
+        for y in CL.words_of(b)[1:-1]:
+            if (x != y and CL.onset(x) != CL.onset(y)
+                    and key == CL.end_key(y, "rhyme")):
+                return True
+    return False
+
+
+def _shaped_lines():
+    """-> {"pivot": [x, y, z], "quatrain": [l1, l2, l3, l4]}, drawn once a
+    process from lines of eight syllables whose words have one reading.
+    PIVOT, chosen by the edge test `Reviser.mandate_from_graph` builds the
+    derived cover from (its pair matrix, admitted at the declaration's cuts,
+    or a REPEAT) and never by what `brief` prints: x and y are joined, y and
+    z are joined, x and z are not, and neither join is a rhyme
+    (`RHYME_RELATIONS`). So y stands in two maximal cliques and a declared
+    rhyme fails in both. THIS DRAW READS THE ENGINE'S OWN PAIR SCORES, which
+    the file's other draws do not: the checks it serves are about how
+    `brief` reports an overlapping cover, not about which pairs join. QUATRAIN, chosen
+    by the dictionary and the sound tables: l1/l3 and l2/l4 are `_far`
+    at the ends; l1/l3 nevertheless rhyme at a pair of interior words."""
+    if not _SHAPES:
+        from quality import revise as RV
+        reviser = RV.Reviser()
+        d = reviser.decl
+        pool = [_DB._bare(l) for l in CL.lines(
+            80, "test_verbs/§6 shaped lines", where=_DB._where(8))]
+        _, _, records, matrix = reviser._matrix(pool)
+        at = {l: i for i, l in enumerate(pool)}
+
+        def joined(a, b):
+            i, j = sorted((at[a], at[b]))
+            if records[i]["final_unreadable"] or records[j]["final_unreadable"]:
+                return False
+            sc = matrix[i][j]
+            return (lh.admits(sc, d.theta_rhyme, relations=frozenset(d.admit),
+                              cuts=d.theta_by_relation)
+                    or "REPEAT" in sc["relations"])
+
+        def joined_not_rhymed(a, b):
+            i, j = sorted((at[a], at[b]))
+            return (joined(a, b) and not set(matrix[i][j]["relations"])
+                    & lh.RHYME_RELATIONS)
+        x, y, z = _first_draw(
+            "no three-line pivot has the required two joins and one non-join",
+            (
+                (x, y, z) for y in pool
+                for x in pool if x != y and joined_not_rhymed(x, y)
+                for z in pool if z not in (x, y) and joined_not_rhymed(y, z)
+                and not joined(x, z)
+            ),
+        )
+        one = [l for l in pool if l not in (x, y, z)
+               and CL.syllables(CL.words_of(l)[-1]) == 1]
+        l1, l3 = _first_draw(
+            "no far end pair with a dictionary rhyme strictly inside both lines",
+            (
+                (a, b) for i, a in enumerate(one)
+                for b in one[i + 1:] if _far(a, b) and _interior_rhyme(a, b)
+            ),
+        )
+        one = [l for l in one if l not in (l1, l3)]
+        l2, l4 = _first_draw(
+            "no far pair for the second and fourth lines",
+            (
+                (a, b) for i, a in enumerate(one)
+                for b in one[i + 1:] if _far(a, b)
+            ),
+        )
+        _SHAPES.update(pivot=[x, y, z], quatrain=[l1, l2, l3, l4])
+    return _SHAPES
+
+
 def test_brief_refuses_instead_of_tracebacking():
     print("\n6. `brief` / `verify` — the refusal, and the two spellings a "
           "letter string cannot express")
@@ -632,25 +720,12 @@ def test_brief_refuses_instead_of_tracebacking():
           "(doctrine 14)",
           "NOT INDEPENDENT" in out)
 
-    # REPOINTED 2026-08-11 after cell BA's coda-identity fix: the real
-    # exemplar that used to witness overlap here went FULLY DISJOINT under
-    # the shipped identity coordinate, and real exemplars are preferred
-    # (house style) but a graph that no longer shows the property is not
-    # one. This is a constructed fixture (doctrine 94) built on a vowel-similarity
-    # CHAIN rather than identity: nucleus AY~EY = 0.62 and EY~IH = 0.775
-    # both clear theta_nucleus 0.60, but AY~IH = 0.44 does not, so a word
-    # with nucleus EY (here, a coda-identical "-s" plural, so the coda
-    # channel plays no part) rhymes with BOTH neighbours and they do not
-    # rhyme with each other -- the exact non-transitive shape that makes a
-    # single letter impossible.
-    # REPOINTED 2026-10-30 (M-322): ~~lights / gates / bits~~. The raising
-    # reading (lights L UI1 T S, PRICE raised before a voiceless consonant)
-    # has UI~IH 0.535, so lights/bits cleared the cut under the any-reading
-    # rule and the graph became one 3-clique. A voiced coda (-nz) takes no
-    # raising and no spelled alternate; the AY~EY~IH chain is unchanged.
-    pivot_body = ("I saw a thousand tiny lines\n"
-                  "I opened up the rusted chains\n"
-                  "I dropped a couple silver pins\n")
+    # THE PIVOT, DRAWN (2026-12-08, "seeds, not typed lines"). L2 is
+    # joined to L1
+    # and to L3 and they are not joined to each other (`_shaped_lines`), so
+    # the maximal cliques {L1, L2} and {L2, L3} overlap on L2 -- the
+    # non-transitive shape that makes a single letter impossible.
+    pivot_body = "\n".join(_shaped_lines()["pivot"]) + "\n"
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
         fh.write(pivot_body)
@@ -707,31 +782,26 @@ def test_brief_refuses_instead_of_tracebacking():
     # broad default unresolved for these lines, so the fixture explicitly
     # asks class:RHYME and retains that unresolved default as a negative
     # control. This tests modal exclusion without inventing a judged pair.
-    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): the broad
-    # default no longer leaves these lines unresolved. Both pairs are judged
-    # (2 of 2, certified): dawn/silt HOLDS under one reading (the `internal
-    # rhyme` schema), and again/rebuilt FAILS under every reading, so it is a
-    # judged SCHEME_VIOLATION. superseded: certified False, rhyme:1:3:0 and
-    # rhyme:2:4:1 refused, no SCHEME_VIOLATION. The CONTROL's subject needs a
-    # genuinely unresolved pair, so it is now asked of a copy whose L1 end
-    # word no dictionary reads (`qzzxv`).
+    # The old fixture mixed a satisfied pair and a judged failure. Use a
+    # truly unreadable end token for the negative coverage control instead.
+    # The drawn ends are far, but the first pair still has an internal
+    # rhyme that must not satisfy its bound endpoints.
+    _quatrain = _shaped_lines()["quatrain"]
+    check("CONTROL: L1~L3 rhyme only away from the bound ends",
+          _interior_rhyme(_quatrain[0], _quatrain[2])
+          and _far(_quatrain[0], _quatrain[2]))
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_quatrain) + "\n")
         mod_path = fh.name
     # A drawn non-word, no dictionary's (2026-12-08, not typed).
     _nw = CL.nonword("test_verbs/§6 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
+    _unread = [" ".join(_quatrain[0].split()[:-1] + [_nw])] + _quatrain[1:]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
                                      delete=False) as fh:
-        fh.write(f"The river took the bridge at {_nw}\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_unread) + "\n")
         unread_path = fh.name
     try:
         _, default_out, _ = run("brief", mod_path, "ABAB")
@@ -742,12 +812,10 @@ def test_brief_refuses_instead_of_tracebacking():
     default_report = _machine_result(default_out)
     unread_report = _machine_result(unread_out)
     _dcov = default_report.get("coverage", {})
-    # 2026-10-02, THE BOUND WORDS (`MISSING.md` M-317, owner ruling):
-    # dawn/silt held only through `internal rhyme` elsewhere in the lines;
-    # at its end words it shares nothing, so BOTH pairs are judged
-    # violations. superseded: dawn/silt held.
+    # Both violations must be judged at the bound end words, rather than
+    # satisfied by a relation elsewhere in the lines.
     check("the broad default JUDGES both pairs at their end words: "
-          "dawn/silt and again/rebuilt are both judged violations",
+          "L1~L3 and L2~L4 are both judged violations",
           _dcov.get("certified") is True
           and _dcov.get("pairs_judged") == 2 and _dcov.get("pairs_refused") == 0
           and _dcov.get("refused_obligations") == []
@@ -1079,13 +1147,42 @@ def test_fallback_reaches_every_verb_ahead_of_the_verb_name():
     # Lexicon.transcribe_word, and was tested at the Python API -- and there
     # was no way to reach it from the command line at all: `lex = Lexicon()`
     # at the top of main() never passed fallback=, for any verb.
-    rc, out, _ = run("score", "viewest", "--", "biggest")
+    # Drawn (2026-12-08, "seeds, not typed lines"): the last word of a
+    # drawn sung line that the dictionary does
+    # not list and only the derived layers (`--fallback=high`: morphology,
+    # elision) read, a drawn NON-WORD that only the letter layer
+    # (`--fallback=low`) reads, and a drawn dictionary word to score them
+    # against.
+    _plain, _high = lh.Lexicon(), lh.Lexicon(fallback="high")
+
+    def _derived_only(line):
+        ws = CL.words_of(line)
+        return (bool(ws) and ws[-1].isalpha() and ws[-1] not in CL.cmudict()
+                and _plain.transcribe_word(ws[-1])[1]
+                and not _high.transcribe_word(ws[-1])[1])
+    _derived = CL.words_of(CL.lines(1, "test_verbs/§9 derived word",
+                                    where=_derived_only)[0])[-1]
+    _unlisted = CL.nonword("test_verbs/§9 unlisted word", length=7)
+    _listed = CL.draw_words(1, "test_verbs/§9 listed word",
+                            where=lambda w: w in CL.cmudict())[0]["word"]
+    rc, out, _ = run("score", _derived, "--", _listed)
     check("without --fallback, a dictionary-derivable word still refuses",
           "WARNING out-of-vocabulary" in out and "NO_ANCHOR" in out,
           out.strip().splitlines()[0][:80])
 
-    rc, out, _ = run("--fallback=high", "score", "viewest", "--", "biggest")
+    rc, out, _ = run("--fallback=high", "score", _derived, "--", _listed)
     check("with --fallback=high, ahead of the verb name, it reads",
+          rc == 0 and "WARNING out-of-vocabulary" not in out
+          and "NO_ANCHOR" not in out, out.strip()[:200])
+
+    rc, out, _ = run("--fallback=high", "score", _unlisted, "--", _listed)
+    check("--fallback=high stops short of the letter layer: a non-word "
+          "still refuses",
+          "WARNING out-of-vocabulary" in out and "NO_ANCHOR" in out,
+          out.strip().splitlines()[0][:80])
+
+    rc, out, _ = run("--fallback=low", "score", _unlisted, "--", _listed)
+    check("with --fallback=low, the letter layer reads it",
           rc == 0 and "WARNING out-of-vocabulary" not in out
           and "NO_ANCHOR" not in out, out.strip()[:200])
 
@@ -1226,14 +1323,42 @@ def test_candidates_refuses_an_unreadable_query():
     # The canary is not arbitrary: `hypotenuse` is the word this repo's OWN
     # known gap 1 names, so the verb crashed on the single example the
     # documentation tells a reader to try.
-    for word in ("hypotenuse", "shiesty", ""):
+    # Keep the real-word boundary: draw sung end words outside CMUdict
+    # and the default reader, but with a two-syllable fallback anchor.
+    _plain, _low = lh.Lexicon(), lh.Lexicon(fallback="low")
+    _attested = {}
+
+    def _fallback_anchor(line):
+        ws = CL.words_of(line)
+        if not ws or not re.fullmatch(r"[a-z]+", ws[-1]):
+            return False
+        w = ws[-1]
+        if w not in _attested:
+            if w in CL.cmudict() or not _plain.transcribe_word(w)[1]:
+                _attested[w] = False
+            else:
+                phones, oov = _low.transcribe_word(w)
+                _attested[w] = not oov and len(lh.anchor(lh.syllabify(phones))) == 2
+        return _attested[w]
+
+    _unread = list(dict.fromkeys(
+        row["last_word"] for row in CL.draw(
+            12, "test_verbs/§10 attested two-syllable OOV",
+            where=_fallback_anchor)))[:2]
+    check("CONTROL: two distinct corpus queries are default-unreadable "
+          "and have two-syllable fallback anchors",
+          len(_unread) == 2 and all(_attested[w] for w in _unread))
+    if len(_unread) != 2:
+        raise AssertionError("not enough distinct attested fallback queries")
+    (_query, _), = CL.draw_word_pairs(1, "test_verbs/§10 readable query")
+    for word in (*_unread, ""):
         rc, out, err = run("candidates", word, "5", expect_rc=2)
         check(f"`candidates {word!r}` refuses and does not raise",
               rc == 2 and "Traceback" not in err and "KeyError" not in err
               and "REFUSED" in out,
               (err.strip().splitlines() or [""])[-1][:100])
 
-    rc, out, err = run("candidates", "hypotenuse", "5")
+    rc, out, err = run("candidates", _unread[0], "5")
     check("the refusal is charged to the DIALECT and says the field was "
           "never searched (doctrine 79/28 — not 'this word has no rhymes')",
           "not readable in the declared dialect" in out
@@ -1242,22 +1367,27 @@ def test_candidates_refuses_an_unreadable_query():
 
     # Doctrine 48: the route out of the refusal is MECHANICAL, not prose.
     # The message names --fallback, so --fallback has to actually answer.
-    rc, out, err = run("--fallback=low", "candidates", "hypotenuse", "3")
+    rc, out, err = run("--fallback=low", "candidates", _unread[0], "3")
     check("the `--fallback` route the refusal names really reaches a field",
-          rc == 0 and "candidates for 'hypotenuse'" in out
-          and "anchor 2 syllable(s)" in out, out.strip()[:120])
+          rc == 0 and f"candidates for '{_unread[0]}'" in out
+          and "anchor 2 syllable(s)" in out,
+          out.strip()[:120])
 
     # ...and a readable query is untouched: this is a refusal added, not a
     # capability removed.
-    rc, out, _ = run("candidates", "fire", "5")
-    check("a readable query still returns its field at exit 0",
-          rc == 0 and "candidates for 'fire'" in out and "desire" in out,
+    rc, out, _ = run("candidates", _query, "5")
+    _rows = re.findall(r"^\s+\d\.\d{3}\s+(\S+)\s+[A-Z_+]+", out, re.M)
+    check("a readable query still returns its field at exit 0, and the field "
+          "holds a dictionary rhyme of it",
+          rc == 0 and f"candidates for '{_query}'" in out
+          and any(CL.end_key(w, "rhyme") == CL.end_key(_query, "rhyme")
+                  for w in _rows),
           out.strip().splitlines()[0][:80])
 
     # The engine's return is now ONE shape, so no consumer can KeyError on
     # it — `quality/revise.py`'s `_field` escaped only by defensive `.get`.
     eng = lh.CandidateEngine(lh.Lexicon(), lh.Declaration())
-    res = eng.candidates("hypotenuse", 5)
+    res = eng.candidates(_unread[0], 5)
     check("the no-anchor return carries every key the success return does",
           set(res) >= {"query", "anchor_syllables", "oov", "candidates"}
           and res["candidates"] == [] and res["anchor_syllables"] == 0
@@ -1607,7 +1737,12 @@ def test_qafiya_reads_a_file_the_way_every_other_verb_does():
                                       where=plain)
              if not ph(p[0])[-1][-1].isdigit()
              and [x for x in ph(p[0]) if x[-1].isdigit()][-1][-1] in "12"]
-    tied = pairs[0] + next(p for p in pairs if ph(p[0])[-1] != ph(pairs[0][0])[-1])
+    tied = pairs[0] + _first_draw(
+        "no second pair differs from the first pair's final phone",
+        (
+            p for p in pairs if ph(p[0])[-1] != ph(pairs[0][0])[-1]
+        ),
+    )
     rawi = [ph(tied[0])[-1], ph(tied[2])[-1]]
     with tempfile.TemporaryDirectory() as d:
         tie = os.path.join(d, "tie.txt")
@@ -1713,9 +1848,14 @@ def test_no_flag_silently_changes_a_measurement():
     # A drawn assonance pair and a drawn rhyme pair (2026-12-08, not typed).
     # PREMISE: L1/L2 are the first drawn pair sharing their stressed vowels
     # without rhyming, so the two profiles weigh them apart.
-    a1, a2 = next(p for p in CL.draw_word_pairs(
-        8, "test_verbs/§15 profile/assonance", "assonance")
-        if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme"))
+    a1, a2 = _first_draw(
+        "no drawn word pair has assonance without end rhyme",
+        (
+            p for p in CL.draw_word_pairs(
+            8, "test_verbs/§15 profile/assonance", "assonance")
+            if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme")
+        ),
+    )
     quatrain = [a1, a2, *CL.draw_word_pairs(1, "test_verbs/§15 profile/rhyme",
                                             "rhyme")[0]]
 
@@ -2172,55 +2312,150 @@ def test_song_does_not_invent_a_structure_defect_on_a_repeated_name():
 #: 16 lines, 4/4 throughout, and a grid so tight that EVERY line overflows
 #: it. Constructed (doctrine 94): the point is the saturated case, which no
 #: shipped fixture produces, and a rollup rule can only be tested on a draft
-#: that actually saturates. The words are ordinary enough to also carry three
-#: A FAILING MANDATE is declared over it at the call site (`--groups=1,3;2,4`
-#: — store/own and four/gone), so the draft carries BOTH kinds of flag at
+#: that actually saturates. A FAILING MANDATE is declared over it at the call
+#: site (`MANDATE_THAT_FAILS`), so the draft carries BOTH kinds of flag at
 #: once: a saturated one that rolls up and two that do not. That contrast is
 #: the whole subject of §15, and it has to be built in rather than hoped for.
-#: It used to lean on `REPEAT_IN_VERSE` from a verbatim chorus, which
-#: `d362b9e` correctly recalibrated into a licensed radif NOTE — the fixture
-#: had been resting on a threshold, not on a fact.
-NOISY_LINES = [
-    "The bank foreclosed and boarded up the store",
-    "the freight train left the siding after four",
-    "we packed the truck with everything we own",
-    "and drove until the radio was gone",
-    "the well is running dry and so am I",
-    "the well is running dry and so am I",
-    "The neighbors moved to Houston in the fall",
-    "they left a mattress leaning on the wall",
-    "we watched the county auction off the fire",
-    "and every bidder set the price on fire",
-    "nobody here is waiting for a sign",
-    "nobody here is standing in a line",
-    "the water table dropped below the town",
-    "the water table dropped and let us down",
-    "the well is running dry and so am I",
-    "the well is running dry and so am I",
-]
+#: The noisy song (2026-12-08, "seeds, not typed lines"): sixteen lines
+#: drawn by `_noisy_lines`, in the old shape -- a verse, a two-line
+#: chorus, a verse, a bridge, and the chorus again word for word (L5 and L6
+#: return at L15 and L16).
 NOISY_SECTIONS = [("verse1", 4), ("chorus", 2), ("verse2", 4),
                   ("bridge", 4), ("chorus2", 2)]
 
-#: four/own and gone/fire — two mandated pairs that stand in NO schema, so
-#: the draft carries two SCHEME_VIOLATION flags on named lines beside the
-#: saturated SLOTS_EXCEEDED. One rolls up, the others must not.
-#: REPINNED 2026-08-25 (M-116) from ~~1,3;2,4~~ (store/own and four/gone):
-#: under the whole-vocabulary default store~own is SATISFIED by 'chain rhyme
-#: (rap)' and four~gone by 'assonance', so the old mandate stopped failing
-#: at all. These two pairs are MEASURED unsatisfied over the full 16-line
-#: fixture (relations.whole_vocabulary_pairs), so the mandate fails for the
-#: same reason it always did — the pairs do not stand in any relation the
-#: vocabulary names — rather than by grace of a narrower door.
+#: Two mandated pairs whose end words share no sound (`_unrelated`, a
+#: PREMISE `_noisy_lines` chooses for), so the draft carries two
+#: SCHEME_VIOLATION flags on named lines beside the saturated SLOTS_EXCEEDED.
+#: One rolls up, the others must not.
+#: REPINNED 2026-08-25 (M-116) from the pairs 1,3 and 2,4: under the whole-vocabulary
+#: default the old pairs held by a weaker relation, so the mandate stopped
+#: failing at all. Pairs that share nothing fail for the reason it always
+#: did -- they stand in no relation the vocabulary names.
 MANDATE_THAT_FAILS = "--groups=2,3;4,9"
 
 
+def _unrelated(a, b):
+    """True when the last words of lines `a` and `b` are one syllable each
+    and share no sound a relation could pair them on: not the vowel, not
+    one consonant, nor the spelled ending."""
+    wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+    if CL.syllables(wa) != 1 or CL.syllables(wb) != 1:
+        return False
+    va, vb = CL.end_key(a, "assonance"), CL.end_key(b, "assonance")
+    ca = set(CL.initial_onset(wa) or ()) | set(CL.final_coda(wa) or ())
+    cb = set(CL.initial_onset(wb) or ()) | set(CL.final_coda(wb) or ())
+    return (va is not None and vb is not None and va != vb
+            and not ca & cb
+            and CL.spelled_end(wa) != CL.spelled_end(wb))
+
+
+def _vowel(line):
+    """-> the stressed vowel of a line's one-syllable end word."""
+    return _first_draw(
+        "no vowel-final reading for the drawn end word",
+        (
+            p[:-1] for p in CL.cmudict()[CL.words_of(line)[-1]]
+            if p[-1].isdigit()
+        ),
+    )
+
+
+def _heard_coda(word):
+    """-> the consonants after the word's last vowel as the engine hears
+    them: an R straight after the vowel colours the vowel, so it is left
+    out."""
+    coda = CL.final_coda(word) or ()
+    return coda[1:] if coda[:1] == ("R",) else coda
+
+
+def _far(a, b):
+    """True when two lines' one-syllable end words are `_unrelated`, the
+    lines begin on different words, and the engine's sound tables put the
+    end words apart: vowels below `theta_nucleus` (`vowel_sim`), heard codas
+    (`_heard_coda`) and onsets below `theta_coda` (`cluster_sim`, which
+    scores two empty clusters 1.0). So no relation the broad default admits
+    joins them."""
+    wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
+    cut = lh.Declaration.theta_coda
+    return (_unrelated(a, b) and CL.words_of(a)[0] != CL.words_of(b)[0]
+            and lh.vowel_sim(_vowel(a), _vowel(b))
+            < lh.Declaration.theta_nucleus
+            and lh.cluster_sim(_heard_coda(wa), _heard_coda(wb)) < cut
+            and lh.cluster_sim(CL.initial_onset(wa) or (),
+                               CL.initial_onset(wb) or ()) < cut)
+
+
+def _never_paired(a, b):
+    """True when the song collection's rhyme-pair counts
+    (`quality/frequency.py`, eng-song) never pair the two words either way,
+    so neither can sit in the other's evidence-gated head."""
+    from quality import frequency as FREQ
+
+    def seen(x, y):
+        return FREQ.LAYER.conditional("eng-song", x,
+                                      scoring=FREQ.UNSEEN).get(y, 0)
+    return not seen(a, b) and not seen(b, a)
+
+
+_NOISY = []
+
+
+def _noisy_lines():
+    """-> the noisy song's 16 lines, drawn once a process: ten syllables
+    each, every word with ONE dictionary reading (so every line is judged),
+    and three or more primary stresses, more than the two heads of a 4/4 bar
+    grouped (2, 2). PREMISES, chosen rather than hoped for: L1 and L4 rhyme,
+    with different spelled endings, on two words the song collection has
+    never paired, L4's of one syllable (the common-partner ban takes only partners it has seen,
+    `quality/revise.py`'s MODAL_RHYME), so the quatrain's `--groups=2,3;1,4`
+    holds L1~L4; L2 and L3, and L4 and L9, are `_far` (the pairs that
+    pair and MANDATE_THAT_FAILS judge violated)."""
+    if not _NOISY:
+        ten = _DB._where(10, primary=3)
+        l1, l4 = _first_draw(
+            "no drawn end-rhyme pair satisfies the spacing and pair-count controls",
+            (
+                (a, b) for a, b in CL.draw_pairs(
+                    60, "test_verbs/noisy song/L1~L4", "rhyme", where=ten,
+                    spread=True, unlike_spelling=True)
+                if CL.syllables(CL.words_of(b)[-1]) == 1
+                and _never_paired(CL.words_of(a)[-1], CL.words_of(b)[-1])
+            ),
+        )
+        pool = [l for l in CL.lines(40, "test_verbs/noisy song/lines",
+                                    where=ten) if l not in (l1, l4)]
+        l2, l3 = _first_draw(
+            "no far pair for the noisy draft's second and third lines",
+            (
+                (a, b) for i, a in enumerate(pool)
+                for b in pool[i + 1:] if _far(a, b)
+            ),
+        )
+        rest = [l for l in pool if l not in (l2, l3)]
+        l9 = _first_draw(
+            "no ninth line is far from the noisy draft's fourth line",
+            (
+                l for l in rest if _far(l4, l)
+            ),
+        )
+        rest.remove(l9)
+        l5, l6, l7, l8, l10, l11, l12, l13, l14 = rest[:9]
+        _NOISY.extend(_DB._bare(l) for l in (
+            l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14,
+            l5, l6))
+    return list(_NOISY)
+
+
 def _noisy_song(d):
-    """-> (blueprint path, lyric path) for the saturated 16-line case."""
+    """-> (blueprint path, lyric path) for the saturated 16-line case. Its
+    hook is the chorus's first four words, and its title the same words."""
+    lines = _noisy_lines()
+    hook = " ".join(lines[4].split()[:4])
     lyric, i = [], 0
     sections, bar = [], 1
     for name, n in NOISY_SECTIONS:
         lyric.append(f"[{name}]")
-        lyric.extend(NOISY_LINES[i:i + n])
+        lyric.extend(lines[i:i + n])
         lyric.append("")
         sections.append({"name": name, "bars": n, "start_bar": bar,
                          "function": ("chorus" if name.startswith("chorus")
@@ -2228,13 +2463,13 @@ def _noisy_song(d):
                          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}})
         i += n
         bar += n
-    bp = {"title": "The well is running dry",
-          "hooks": ["the well is running dry"], "sections": sections,
+    bp = {"title": hook.capitalize(),
+          "hooks": [hook], "sections": sections,
           "lines": [{"text": t, "bar": n + 1, "beat": 1, "duration": 4,
                      "section": [s["name"] for s in sections
                                  if s["start_bar"] <= n + 1
                                  < s["start_bar"] + s["bars"]][0]}
-                    for n, t in enumerate(NOISY_LINES)]}
+                    for n, t in enumerate(lines)]}
     bpp = os.path.join(d, "noisy.blueprint.json")
     txt = os.path.join(d, "noisy.txt")
     with open(bpp, "w") as fh:
@@ -2429,12 +2664,15 @@ def test_song_exits_on_a_flag():
         _nw = CL.nonword("test_verbs/§16 song exits/unread word")
         if _nw[:-1] in CL.cmudict():
             raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
+        # The drawn L1, its second word replaced by the non-word (2026-12-08,
+        # not typed).
+        _l1 = _noisy_lines()[0].split()
+        _unread_l1 = " ".join(_l1[:1] + [_nw] + _l1[2:])
         for p in (bpp, txt):
             with open(p, encoding="utf-8") as fh:
                 s = fh.read()
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write(s.replace("The bank foreclosed and boarded",
-                                   f"The bank {_nw} and boarded", 1))
+                fh.write(s.replace(" ".join(_l1), _unread_l1, 1))
         rc, out, err = run("song", bpp, txt, MANDATE_THAT_FAILS,
                            "--subdivision", "1", expect_rc=2)
         measured = _machine_result(out)
@@ -2454,10 +2692,15 @@ def test_song_exits_on_a_flag():
         # and two drawn words the lyric lacks (2026-12-08, "seeds, not typed lines").
         # PREMISE: the first drawn couplet that shares its stressed vowel and
         # does not rhyme.
-        lines = list(next(p for p in CL.draw_pairs(
-            8, "test_verbs/§16 song exits/couplet", "assonance",
-            where=CL.filter_from(words="5-7", plain=True, is_readable=True))
-            if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme"))) * 2
+        lines = list(_first_draw(
+            "no drawn couplet has assonance without end rhyme for the song-exit check",
+            (
+                p for p in CL.draw_pairs(
+                8, "test_verbs/§16 song exits/couplet", "assonance",
+                where=CL.filter_from(words="5-7", plain=True, is_readable=True))
+                if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme")
+            ),
+        )) * 2
         hook = " ".join(CL.words_of(lines[0])[:2])
         quat, qbp = os.path.join(d, "q.txt"), os.path.join(d, "q.blueprint.json")
         with open(quat, "w", encoding="utf-8") as fh:
@@ -2502,9 +2745,9 @@ def test_propose_selects_who_writes_the_line():
           "who writes the line, declared (BUILT 2026-08-14)")
     # `revise_loop` has taken `propose=`/`propose_group=` since it was
     # written and nothing on this command line could hand it one, so the only
-    # reachable proposer was `default_propose` -- a single-word splice that
-    # produces "waded through the on". Same built-and-tested-was-not-the-
-    # reachable shape as `--blueprint` and `--fallback`, one layer further in.
+    # reachable proposer was `default_propose`, a single-word splice.
+    # This was the same unreachable-option problem as the blueprint and
+    # fallback flags, one layer further in.
     #
     # AND THE THIRD SPELLING NAMES NOTHING. `call:MODULE:FACTORY` is a
     # CALLER-DECLARED coordinate with no default and no fallback module, the
@@ -2515,23 +2758,13 @@ def test_propose_selects_who_writes_the_line():
     # declared seam can fail to be met, each one printed and exit 2.
     d = tempfile.mkdtemp()
     quat = os.path.join(d, "q.txt")
-    # L3 REPINNED 2026-08-25 (M-116): it read "the cattle waded through the
-    # silt", and under the whole-vocabulary default that pair with L1 is
-    # SATISFIED — 'anaphora' (both heads are "the") and 'chain rhyme (rap)'
-    # ("the bridge" ~ "the silt", a shared AH-IH nucleus run) — so the loop
-    # never asked about L3 and every proposer check below went vacuous. This
-    # spelling is MEASURED to stand in no schema against L1
-    # (relations.whole_vocabulary_pairs), so the pair is refused on the
-    # scalar and L3 is asked, which is the premise of the whole section.
-    # (2026-10-01, standing rule 5: under the any-reading rule that pair now
-    # stands in `internal rhyme` under one reading, so the bare default no
-    # longer asks L3; the writer cases below declare class:RHYME, which
-    # still does.)
+    # A group already satisfied by an incidental relation would leave the
+    # proposer untested. The writer controls need an actual failed rhyme.
+    # The quatrain and the proposals are drawn (2026-12-08, "seeds, not typed lines";
+    # `_replay_lines`).
+    _rl = _replay_lines()
     with open(quat, "w") as fh:
-        fh.write("The river took the bridge at dawn\n"
-                 "and no one saw the water again\n"
-                 "our cattle waded knee deep in silt\n"
-                 "past every fence the county rebuilt\n")
+        fh.write("\n".join(_rl["quatrain"]) + "\n")
 
     # THE DEFAULT IS THE STUB AND IT MUST STAY THE STUB. A default that
     # reaches out of the process is not a default: THIS FILE runs `revise`
@@ -2546,13 +2779,8 @@ def test_propose_selects_who_writes_the_line():
     # MODAL_RHYME back at the call, and the loop converges — `SUCCESS after
     # 1 round(s), fixed L3, L4` (repinned 2026-09-02). The subject is still
     # the disclosure; the exit is pinned so the next move is seen.
-    # rc 0 SINCE 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule
-    # 5): under the broad default L1~L3 (dawn/silt) now HOLDS under one
-    # reading instead of staying unresolved, and L2~L4 (again/rebuilt) is
-    # judged violated, so the stub fixes L4 (`... the county plane`) and the
-    # loop converges certified: `SUCCESS after 1 round(s)`. superseded: rc 2,
-    # coverage uncertified with rhyme:1:3:0 refused. The subject is still the
-    # disclosure.
+    # The older fixture allowed an alternate reading to hold one pair.
+    # The current control instead checks the stub with both pairs open.
     # rc 3 SINCE 2026-10-27 (D6 on #519): a brief carries no candidate field,
     # so the stub (a splice from that field) has nothing to splice and
     # declines; L3 and L4 stay open and the loop stops NO_PROGRESS.
@@ -2606,15 +2834,13 @@ def test_propose_selects_who_writes_the_line():
     rp = os.path.join(d, "replay.json")
     with open(rp, "w") as fh:
         json.dump({"propose": [
-            {"line": 3, "attempt": 0,
-             "text": "the cattle waded past the muddy lawn"},
-            {"line": 4, "attempt": 0,
-             "text": "past every fence the county left to rot"}],
+            {"line": 3, "attempt": 0, "text": _rl["banned"]},
+            {"line": 4, "attempt": 0, "text": _rl["failing"]}],
             "propose_group": []}, fh)
     # Ask an explicit, judged relation for the positive writer cases.
     # (The broad default above was an uncertified negative until the
     # any-reading rule of 2026-10-01; it now converges certified, so the
-    # explicit class:RHYME is what keeps dawn/silt failing and L3 asked.)
+    # explicit class:RHYME is what keeps L1~L3 failing and L3 asked.)
     # Two attempts expose both a supplied answer and a genuine replay miss.
     driver_flags = ("--relation=class:RHYME", "--max-rounds=1", "--attempts=2", "--backtrack=0")
     rc, out, err = run("revise", quat, "ABAB", f"--propose=replay:{rp}",
@@ -2628,18 +2854,19 @@ def test_propose_selects_who_writes_the_line():
           "was asked for and missing — a miss is a give-up, never the stub",
           "consulted and answered" in out and "NOT recorded" in out,
           [l for l in out.splitlines() if "PROPOSER: replay" in l][-1:])
-    check("replay cannot exchange the scheme violation for dawn/lawn: the original silt line stays",
+    check("replay cannot exchange the scheme violation for a same-spelled "
+          "rhyme: the original L3 stays",
           "introduced a prohibited writing rhyme pair" in out
           and "[OK] L3 tier1" not in out
           and replay_result.get("final_draft", [None] * 4)[2]
-          == "our cattle waded knee deep in silt",
+          == _rl["quatrain"][2],
           [l for l in out.splitlines() if "L3" in l][:2])
 
-    # Rejection-sensitive control on the SAME input and declaration. The
-    # dawn/on pair is an existing tested clean field member (test_revise.py,
-    # internal-slot anchor test) and the writing verifier accepts this line.
+    # Rejection-sensitive control on the SAME input and declaration: the
+    # clean proposal ends on a drawn rhyme of L1's last word that neither ban
+    # tier holds (`_ban_lines`).
     clean_rp = os.path.join(d, "clean-replay.json")
-    clean_line = "the cattle waited while the flood rolled on"
+    clean_line = _rl["clean"]
     with open(clean_rp, "w") as fh:
         json.dump({"propose": [{"line": 3, "attempt": 0, "text": clean_line}],
                    "propose_group": []}, fh)
@@ -2647,7 +2874,8 @@ def test_propose_selects_who_writes_the_line():
         "revise", quat, "ABAB", f"--propose=replay:{clean_rp}",
         *driver_flags, expect_rc=3)
     clean_result = _machine_result(clean_out)
-    check("CONTROL: the same replay seam accepts a clean dawn/on repair and retains it",
+    check("CONTROL: the same replay seam accepts a clean rhyme repair and "
+          "retains it",
           clean_rc == 3 and "[OK] L3 tier1" in clean_out
           and "1 consulted and answered" in clean_out
           and clean_result.get("final_draft", [None] * 4)[2] == clean_line
@@ -2713,7 +2941,7 @@ def test_propose_selects_who_writes_the_line():
         fh.write("def make_call():\n"
                  "    def call(prompt):\n"
                  f"        with open({called!r}, 'a') as log: log.write('make_call\\n')\n"
-                 "        return 'the cattle waded past the muddy lawn'\n"
+                 f"        return {_rl['banned']!r}\n"
                  "    return call\n"
                  "not_callable = 3\n"
                  "def needs_an_arg(x):\n"
@@ -2811,6 +3039,42 @@ def test_propose_selects_who_writes_the_line():
           "the --propose block is clean")
 
 
+_REPLAY = {}
+
+
+def _replay_lines():
+    """-> {"quatrain": [l1, l2, l3, l4], "banned": ..., "clean": ...,
+    "failing": ...}, drawn once a process. l1 and the two L3 proposals are
+    `_ban_lines`: "banned" ends on l1's spelled ending and "clean" on an
+    unbanned rhyme of it. l2, l3, l4 and "failing", the L4 proposal, are
+    drawn lines of eight syllables with one-syllable end words: l3 is
+    `_far` from l1, and l4 and "failing" are `_far` from l2, so under ABAB
+    both pairs fail and the failing proposal leaves L4 failing."""
+    if not _REPLAY:
+        l1, banned, clean = _ban_lines()
+        pool = [_DB._bare(l) for l in CL.lines(
+            60, "test_verbs/§17 lines", where=_DB._where(8))]
+        one = [l for l in pool if l not in (l1, banned, clean)
+               and CL.syllables(CL.words_of(l)[-1]) == 1]
+        l3 = _first_draw(
+            "no drawn third line is far from the first",
+            (
+                l for l in one if _far(l1, l)
+            ),
+        )
+        rest = [l for l in one if l != l3]
+        l2, l4, failing = _first_draw(
+            "no three replay replies supply the required two far pairs",
+            (
+                (a, b, c) for a in rest for b in rest if b != a and _far(a, b)
+                for c in rest if c not in (a, b) and _far(a, c)
+            ),
+        )
+        _REPLAY.update(quatrain=[l1, l2, l3, l4], banned=banned,
+                       clean=clean, failing=failing)
+    return _REPLAY
+
+
 def test_both_mandate_spellings_are_read():
     print("\n19. a SECOND mandate spelling is READ, not dropped in silence "
           "(FIXED 2026-08-15)")
@@ -2884,9 +3148,14 @@ def test_both_mandate_spellings_are_read():
     # targeted set. Two runs of the same diff, differing only in the
     # trailing list, must reach OPPOSITE verdicts.
     after = os.path.join(d, "after.txt")
+    # The drawn L4 with its last word swapped for a drawn word (2026-12-08,
+    # not typed).
+    _l4 = _noisy_lines()[3]
+    _swap = CL.draw_words(1, "test_verbs/§19 the one-line diff", where=lambda w:
+                          w != _l4.split()[-1] and w in CL.cmudict())[0]["word"]
     with open(txt) as fh:
-        moved = fh.read().replace("and drove until the radio was gone",
-                                  "and drove until the radio was blown")
+        moved = fh.read().replace(
+            _l4, " ".join(_l4.split()[:-1] + [_swap]), 1)
     with open(after, "w") as fh:
         fh.write(moved)
     check("the fixture for it really is a one-line difference",
@@ -2956,41 +3225,37 @@ def test_the_loop_suspends_instead_of_guessing():
     # deferred protocol against one explicit, fully judged assonance obligation.
     d = tempfile.mkdtemp()
     previous = os.path.join(d, "old-premise.txt")
+    # The drawn noisy song's first four lines (2026-12-08, not typed).
+    # PREMISES (`_noisy_lines`): L1 and L4 rhyme, and L2 and L3 share no
+    # sound.
+    quatrain = _noisy_lines()[:4]
     with open(previous, "w") as fh:
-        fh.write("\n".join(NOISY_LINES[:4]) + "\n")
+        fh.write("\n".join(quatrain) + "\n")
     rc_old, old, _ = run("revise", previous, "--groups=2,3;1,4",
                          "--attempts=0", "--backtrack=0")
     receipts = [json.loads(row.split("lyric result: ", 1)[1])
                 for row in old.splitlines() if "lyric result: " in row]
-    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): the old
-    # premise's L2~L3 (four/own) is no longer unresolved -- it holds under
-    # one reading, so both pairs are judged and the run certifies at exit 0
-    # with nothing to repair. superseded: rc 2, uncertified, rhyme:2:3:0
-    # refused, NO_PROGRESS.
-    # 2026-10-02, THE BOUND-WORD RULE (M-317): four/own held only through
-    # OTHER words of the two lines. A group now holds when its bound words
-    # relate, and four/own share neither vowel nor coda, so the pair is
-    # JUDGED AND VIOLATED: still certified (nothing refused), but with no
-    # attempts the run stops at NO_PROGRESS with L3 open, exit 3.
-    # superseded: rc 0, SUCCESS.
+    # The control must have a judged end-rhyme violation, not an unresolved
+    # reading or incidental relation elsewhere in the lines. With repairs
+    # disabled it stays open at exit 3 despite full coverage.
     check("the old premise is JUDGED: every pair answered, nothing refused, "
-          "and four/own is a violation the run leaves open at exit 3",
+          "and L2~L3 is a violation the run leaves open at exit 3",
           rc_old == 3 and receipts
           and receipts[-1]["coverage"]["certified"] is True
           and receipts[-1]["coverage"]["refused_obligations"] == []
           and receipts[-1].get("stop_reason") == "NO_PROGRESS"
           and receipts[-1].get("unresolved_lines") == [3]
-          and receipts[-1].get("final_draft") == NOISY_LINES[:4],
+          and receipts[-1].get("final_draft") == quatrain,
           f"rc {rc_old}")
     # The negative control keeps its subject on a genuinely unresolved pair:
     # L3's end word is one no dictionary reads, so L2~L3 cannot be judged.
     unread = os.path.join(d, "unread-premise.txt")
-    unread_lines = list(NOISY_LINES[:4])
+    unread_lines = list(quatrain)
     # A drawn non-word (2026-12-08, not typed).
     _nw = CL.nonword("test_verbs/§20 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
-    unread_lines[2] = unread_lines[2].replace("we own", f"we {_nw}")
+    unread_lines[2] = " ".join(unread_lines[2].split()[:-1] + [_nw])
     with open(unread, "w") as fh:
         fh.write("\n".join(unread_lines) + "\n")
     rc_unr, unr, _ = run("revise", unread, "--groups=2,3;1,4",
@@ -2998,7 +3263,7 @@ def test_the_loop_suspends_instead_of_guessing():
     receipts = [json.loads(row.split("lyric result: ", 1)[1])
                 for row in unr.splitlines() if "lyric result: " in row]
     check("the old unresolved-reading premise refuses certification instead of inventing a repair",
-          unread_lines[2].endswith(f"we {_nw}")
+          unread_lines[2].endswith(f" {_nw}")
           and rc_unr == 2 and receipts and not receipts[-1]["coverage"]["certified"]
           and receipts[-1]["coverage"]["refused_obligations"] == ["rhyme:2:3:0"]
           and receipts[-1].get("unresolved_lines") == [3]
@@ -3009,9 +3274,14 @@ def test_the_loop_suspends_instead_of_guessing():
     # the first drawn pair sharing their stressed vowel without rhyming; L2
     # ends on another stressed vowel.
     _p = CL.filter_from(words="5-7", plain=True, is_readable=True, keyed=True)
-    _a, answer = next(p for p in CL.draw_pairs(
-        8, "test_verbs/§20 defer/couplet", "assonance", where=_p)
-        if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme"))
+    _a, answer = _first_draw(
+        "no drawn pair has assonance without end rhyme for the deferred answer",
+        (
+            p for p in CL.draw_pairs(
+            8, "test_verbs/§20 defer/couplet", "assonance", where=_p)
+            if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme")
+        ),
+    )
     original = [_a] + CL.lines(1, "test_verbs/§20 defer/other", where=lambda l:
                                _p(l) and CL.end_key(l, "assonance")[:1]
                                != CL.end_key(_a, "assonance")[:1])
@@ -3033,7 +3303,9 @@ def test_the_loop_suspends_instead_of_guessing():
     rc2, out2, _ = run("revise", draft, *mand, f"--propose=defer:{state}", expect_rc=4)
     check("re-running WITHOUT an answer neither advances nor emits a final draft",
           rc2 == 4 and "SUSPENDED" in out2 and "FINAL DRAFT" not in out2, f"rc {rc2}")
-    st["pending"]["answer"] = "line one\nline two"
+    # Two drawn lines (2026-12-08, not typed).
+    st["pending"]["answer"] = "\n".join(CL.lines(
+        2, "test_verbs/§20 malformed two-line answer"))
     json.dump(st, open(state, "w"))
     rc3, out3, _ = run("revise", draft, *mand, f"--propose=defer:{state}", expect_rc=2)
     check("a malformed multi-line answer REFUSES without folding any proposed text",
@@ -3079,12 +3351,60 @@ def test_the_loop_suspends_instead_of_guessing():
     check("defer without a PATH refuses as an invalid flag", rc5 == 2 and "REFUSED" in out5)
 
 
-#: Both pairs rhyme; town/down is same-spelled and four/more is modal.
-#: Their writing-policy flags keep the draft open without optional pursuit.
-MODAL_DRAFT = ["the bank foreclosed and boarded up the town",
-               "the freight train left the siding after four",
-               "we packed the truck and never once looked down",
-               "and drove until the county line was more"]
+#: Both pairs rhyme; L1/L3 is same-spelled and L2/L4 is modal. Their
+#: writing-policy flags keep the draft open without optional pursuit.
+#: Drawn by `_modal_draft` (2026-12-08, "seeds, not typed lines").
+_MODAL = []
+
+
+def _modal_draft():
+    """-> four drawn lines of five to nine words, drawn once a process.
+    PREMISES, chosen by the tables the two bans read and never by their
+    verdicts: L1 and L3 end on two one-syllable words with one spelled
+    ending that begin differently (one sound twice is allowed), the
+    same-spelled class HOMEOTELEUTON bans; L2 ends on a word whose commonest
+    rhyme partner in the song collection (`quality/frequency.py`'s eng-song
+    counts, 20 or more) is spelled differently, and L4 ends on that partner,
+    the head MODAL_RHYME bans."""
+    if not _MODAL:
+        from quality import frequency as FREQ
+        fits = CL.filter_from(words="5-9", plain=True, is_readable=True)
+        l1, l3 = _first_draw(
+            "no similarly spelled rhyme pair has distinct onsets",
+            (
+                (a, b) for a, b in CL.draw_pairs(
+                8, "test_verbs/§21 same-spelled pair", "rhyme", where=fits,
+                like_spelling=True)
+                if CL.initial_onset(CL.words_of(a)[-1])
+                != CL.initial_onset(CL.words_of(b)[-1])
+            ),
+        )
+
+        def top(line):
+            call = CL.words_of(line)[-1]
+            head = FREQ.LAYER.conditional(
+                "eng-song", call, scoring=FREQ.UNSEEN).most_common(1)
+            if not head or head[0][1] < 20:
+                return None
+            partner = head[0][0]
+            if (partner not in CL.cmudict()
+                    or CL.spelled_end(partner) == CL.spelled_end(call)
+                    or CL.end_key(partner, "rhyme")
+                    != CL.end_key(call, "rhyme")):
+                return None
+            return partner
+        l2, partner = _first_draw(
+            "no drawn call has a ranked modal-rhyme partner",
+            (
+                (l, top(l)) for l in CL.lines(
+                60, "test_verbs/§21 modal call", where=fits) if top(l)
+            ),
+        )
+        l4 = CL.lines(1, "test_verbs/§21 modal partner", min_files=1,
+                      where=lambda l: fits(l)
+                      and CL.words_of(l)[-1] == partner)[0]
+        _MODAL.extend(" ".join(CL.words_of(l)) for l in (l1, l2, l3, l4))
+    return list(_MODAL)
 
 
 def test_the_loop_pursues_a_note_it_can_brief():
@@ -3092,7 +3412,7 @@ def test_the_loop_pursues_a_note_it_can_brief():
     d = tempfile.mkdtemp()
     draft = os.path.join(d, "modal.txt")
     with open(draft, "w") as fh:
-        fh.write("\n".join(MODAL_DRAFT) + "\n")
+        fh.write("\n".join(_modal_draft()) + "\n")
     mand = "--groups=1,3;2,4"
     ban_codes = {"HOMEOTELEUTON", "MODAL_RHYME"}
 
@@ -3115,7 +3435,7 @@ def test_the_loop_pursues_a_note_it_can_brief():
           # every open line here carries a mandatory writing-ban flag
           and base_result.get("flagged_lines")
           == base_result.get("unresolved_lines")
-          and base_result.get("final_draft") == MODAL_DRAFT,
+          and base_result.get("final_draft") == _modal_draft(),
           f"rc {rc1}; stop {base_result.get('stop')}; bans {sorted(base_bans)}")
 
     # Asking to pursue these codes cannot remove mandatory writing flags.
@@ -3129,16 +3449,21 @@ def test_the_loop_pursues_a_note_it_can_brief():
           and pursued_result.get("rounds", 0) >= 1
           and pursued_bans == ban_codes
           and {3, 4} <= set(pursued_result.get("unresolved_lines", []))
-          and pursued_result.get("final_draft") == MODAL_DRAFT,
+          and pursued_result.get("final_draft") == _modal_draft(),
           f"rc {rc2}; stop {pursued_result.get('stop')}; bans {sorted(pursued_bans)}")
 
     # Optional note pursuit changes which questions the loop asks, never
     # what verification accepts. Writing policy is the same in both arms.
     import quality.revise as RV
     lex, dec = lh.Lexicon(), lh.Declaration()
-    before = list(MODAL_DRAFT)
-    after = list(MODAL_DRAFT)
-    after[2] = "we packed the truck and never once looked on"
+    before = _modal_draft()
+    after = _modal_draft()
+    # L3 with its end word swapped for a drawn word that does not rhyme
+    # with L1's (2026-12-08, not typed).
+    after[2] = " ".join(after[2].split()[:-1] + [CL.draw_words(
+        1, "test_verbs/§21 unrhymed end word", where=lambda w:
+        w in CL.cmudict() and CL.end_key(w, "rhyme")
+        != CL.end_key(before[0], "rhyme"))[0]["word"]])
     groups = [[1, 3], [2, 4]]
     plain = RV.Reviser(lex=lex, decl=dec, writing=True).verify(before, after, groups)
     pursued = RV.Reviser(lex=lex, decl=dec, writing=True,
@@ -3235,21 +3560,17 @@ def test_the_candidate_field_says_which_ordering_it_is():
 
     # NO WORD LIST IN A BRIEF (2026-10-27, D6 on #519): `brief` forbids
     # nothing now, so there is no set for the `candidates --modal` verb to
-    # agree with. The two checks that read `brief` on `MODAL_DRAFT` here --
-    # no FORBIDDEN or offered list, and the incumbent rule on its own line --
-    # were REMOVED 2026-12-08 (owner: delete what drawn input already
+    # agree with. The two checks that read `brief` on the typed modal draft
+    # here -- no FORBIDDEN or offered list, and the incumbent rule on its own
+    # line -- were REMOVED 2026-12-08 (owner: delete what drawn input already
     # covers); §55 checks the same brief output on drawn lines.
-    # THIS EQUALITY PASSED FOR AN UNSTATED REASON UNTIL 2026-08-16, and the
-    # reason was a property of THIS FIXTURE rather than of the code. `brief()`
-    # used to APPEND the incumbent to the same list the verb prints, so the
-    # two sets could only be equal when nothing was appended — and nothing was
-    # appended here because BOTH briefed lines of MODAL_DRAFT sit on an end
-    # word that is already inside its own modal head ('down' is head[0] for
-    # the call 'town', 'more' is head[1] for 'four'). Change one end word to a
-    # non-modal rhyme and this section went red against code that had not
-    # moved. The two rules are two fields now, so the equality holds BY
-    # CONSTRUCTION; the check below pins that in the source rather than on
-    # a fixture.
+    # THE EQUALITY THOSE CHECKS READ (the brief's list against the verb's)
+    # PASSED FOR AN UNSTATED REASON UNTIL 2026-08-16: `brief()` used to APPEND
+    # the incumbent to the list the verb prints, and nothing was appended only
+    # because both briefed lines of the typed draft ended on a word already
+    # inside its own modal head. The two rules are two fields now, so the
+    # equality held BY CONSTRUCTION; the check below pins that in the source
+    # rather than on a fixture.
     _rv_src = open(os.path.join(HERE, "revise.py")).read()
     check("...and the equality above is now STRUCTURAL rather than a "
           "property of this fixture: the incumbent is on a different field, "
@@ -3897,8 +4218,26 @@ def test_the_comparator_and_the_meter_flags_reach_the_graders():
                                 where=_plain)
     with open(q, "w") as fh:
         fh.write("\n".join([_l1, _l2, _l3, _l4]) + "\n")
-    bp = os.path.join(ROOT, "quality", "fixtures", "song.blueprint.json")
-    ly = os.path.join(ROOT, "quality", "fixtures", "song.txt")
+    # Drawn (2026-12-08, "seeds, not typed lines"): the drawn example song, with verse2's first
+    # two lines swapped for a drawn pair of eight syllables whose one-syllable
+    # end words rhyme on one spelled ending and begin differently. The
+    # groups the plain `song --cliques` run
+    # derives hold that pair, and the engine bans it (HOMEOTELEUTON), so the
+    # run carries the flag `graded_outcome` asks for. PREMISE: the two words
+    # begin differently, so they are not one sound twice (which is allowed).
+    _b29 = json.loads(json.dumps(_EXAMPLE))
+    _v2 = [x for x in _b29["lines"] if x["section"] == "verse2"]
+    _v2[0]["text"], _v2[1]["text"] = (" ".join(CL.words_of(x)) for x in _first_draw(
+        "no similarly spelled example-song rhyme pair has distinct onsets",
+        (
+            (a, b) for a, b in CL.draw_pairs(
+                8, "test_verbs/§29 same-spelled pair", "rhyme",
+                where=_DB._where(8), like_spelling=True)
+            if CL.initial_onset(CL.words_of(a)[-1])
+            != CL.initial_onset(CL.words_of(b)[-1])
+        ),
+    ))
+    bp, ly = _DB.write(_b29, d, "song29")
     M = "--groups=1,2;3,4"
 
     rc_base, base, _ = run("brief", q, M)
@@ -4338,12 +4677,7 @@ def test_every_report_names_the_draft_it_read():
     # runs, one per direction of the (UNCHANGED) marker, because a marker
     # that always prints is a marker (doctrine 48).
     LP = importlib.import_module("quality.loop")
-    # `night`/`bright` STOOD HERE UNTIL 2026-08-18 as the untouched draft —
-    # then the two-tier ban made 'ight'/'ight' HOMEOTELEUTON, mandatorily
-    # pursued, and the loop rightly started revising the very fixture whose
-    # job is to NOT change. `bone`/`sown` is measured clean under the full
-    # regime: a true rhyme, differently spelled ('one'/'own'), below the
-    # frequency tier in both directions, both lines inside the meter bands.
+    # The unchanged draft must rhyme without tripping the spelling ban.
     # A drawn rhyming pair, spelled two ways.
     same = list(CL.draw_pairs(1, "test_verbs/§33 unchanged", "rhyme",
                               where=_plain, unlike_spelling=True)[0])
@@ -4984,6 +5318,57 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
         os.unlink(path)
 
 
+_BAN = []
+
+
+def _ban_lines():
+    """-> (first, banned, clean): three drawn lines of eight syllables,
+    drawn once a process. `first` and `banned` end on one-syllable rhymes
+    spelled alike that begin differently (HOMEOTELEUTON, not RIME_RICHE).
+    `clean` is `banned` with its last word replaced by a drawn rhyme of
+    `first`'s last word with the same syllable count and one dictionary
+    reading, among the 10,000 commonest spoken words (`lex.freq_rank`,
+    which keeps out old spellings and surnames), not a lone letter, spelled
+    differently, and `_never_paired` with it, so neither ban tier can hold
+    the pair."""
+    if _BAN:
+        return tuple(_BAN)
+    rank = lh.Lexicon().freq_rank
+    for l1, l2 in CL.draw_pairs(8, "test_verbs/§42 same-spelled pair",
+                                "rhyme", where=_DB._where(8),
+                                like_spelling=True):
+        w1, w2 = CL.words_of(l1), CL.words_of(l2)
+        a, b = w1[-1], w2[-1]
+        if (CL.initial_onset(a) == CL.initial_onset(b)
+                or CL.syllables(a) != 1 or CL.syllables(b) != 1):
+            continue
+        key = CL.end_key(a, "rhyme")
+
+        def unbanned(w):
+            return (len(w) > 1 and rank.get(w, 10_000) < 10_000
+                    and _DB.one_reading(w)
+                    and CL.syllables(w) == 1
+                    and CL.spelled_end(w) != CL.spelled_end(a)
+                    and CL.end_key(w, "rhyme") == key
+                    and _never_paired(a, w))
+        try:
+            c = CL.draw_words(1, "test_verbs/§42 unbanned partner",
+                              where=unbanned, min_files=1)[0]["word"]
+        except CL.PoolTooSmall:
+            continue
+        _BAN.extend((" ".join(w1), " ".join(w2), " ".join(w2[:-1] + [c])))
+        return tuple(_BAN)
+    raise AssertionError("§42: no drawn same-spelled pair had an unbanned "
+                         "rhyme to stand in for its second word")
+
+
+def _ban_drafts():
+    """-> (banned, clean): two two-line drafts that share line 1 and differ
+    in line 2's last word alone (`_ban_lines`)."""
+    first, banned, clean = _ban_lines()
+    return f"{first}\n{banned}\n", f"{first}\n{clean}\n"
+
+
 def test_the_ban_is_unskippable_at_the_grading_verb_too():
     print("\n42. Writing bans gate `song` as flags; a clean pair still passes")
     # FOUND BY BEING ASKED WHY A SONG HAD NOT GONE THROUGH `revise`. The
@@ -4993,42 +5378,11 @@ def test_the_ban_is_unskippable_at_the_grading_verb_too():
     # exited 0. CLAUDE.md's own sentence — "the ban is unskippable at any
     # exit code" — was true of the loop and false of the verb.
     #
-    # `hair`/`chair` is the canonical tier-1 pair: CLAUDE.md records it as one
-    # of the three that beat the single top-N cliff and forced the two tiers.
-    # BOTH FIXTURES RE-CUT 2026-09-05 (`MISSING.md` M-239), and the reason
-    # is the section's own premise. ~~"I ran my fingers through her hair /
-    # and set the bottle on the chair"~~ and ~~"She met me halfway up the
-    # stair / and had no second breath to spare"~~ carried the ban and the
-    # clean control at 14 tokens each. Under the band table a 14-token draft
-    # reached no profile, so every length-sensitive check was silent and the
-    # ban was the ONLY thing that could exit 3. Under the length curve 14
-    # tokens grades EXACT: MEASURED, the banned fixture now trips
-    # FUNCTION_WORD_HEAVY as a whole-draft FLAG (ratio over the 0.5490 the
-    # curve puts at N=14) and the control does not. The flag gate sits
-    # BEFORE the ban gate on purpose (`lyric_harness.py`: a flag is a defect
-    # a writer can act on line by line, the ban names a pair to screen), so
-    # the flag preempted the ban sentence and two checks below went red —
-    # while the two fixtures had quietly come to differ in TWO ways, which
-    # is exactly what this section's premise forbids.
-    #
-    # Re-cut so the ban is again the only difference, and MEASURED clean at
-    # the floor on both sides (`SlopFloor().check` returns [] for each): the
-    # two drafts now share line 1 verbatim and differ in line 2 alone, which
-    # is a tighter control than the pair they replace. `hair`/`chair` is
-    # kept — CLAUDE.md records it as one of the three tier-1 pairs that beat
-    # the single top-N cliff and forced the two tiers.
-    banned = ("dust settles on the kitchen chair\n"
-              "cold rain keeps combing through her hair\n")
-    # THE CONTROL PAIR MUST RHYME AND BE CLEAN, which is a real constraint
-    # and not a detail: the first draft of this check used `hair`/`floor`,
-    # which do not rhyme, so it exited 3 on `SCHEME_VIOLATION` and would have
-    # "passed" the section for entirely the wrong reason. ~~`stair`/`spare`~~
-    # `chair`/`spare` is a screened-clean perfect rhyme (`screen chair spare
-    # --relation=RHYME` -> CLEAN — RHYMES: different spelled rime, neither in
-    # the other's modal head), so the only thing separating the two fixtures
-    # is the ban itself.
-    clean = ("dust settles on the kitchen chair\n"
-             "cold rain leaves nothing left to spare\n")
+    # THE TWO DRAFTS DIFFER IN ONE WORD, the last of line 2, so the ban is
+    # the only thing between them (`_ban_drafts`). The control must still
+    # RHYME: a control that did not would exit 3 on SCHEME_VIOLATION and
+    # pass this section for the wrong reason.
+    banned, clean = _ban_drafts()
     # NO `function` on the section, and deliberately: declaring one REQUESTS
     # the song-function questions (report Q20), and a hookless verse then
     # leaves HOOK_UNDECLARED unjudged, which exits 2 before any exit-3 gate
@@ -6106,19 +6460,20 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     # same [FINISHED — …] shape `finish` prints, with `declared mandate`
     # where a seed would stand, so the connector reads both.
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): on
-    # NOISY_LINES[:4] itself L2~L3 (four/own) now holds under one reading,
+    # the noisy song's first four lines (typed then, drawn by `_noisy_lines`
+    # since 2026-12-08) L2~L3 held under one reading,
     # so that run stamps `exit 0 — SUCCESS after 0 round(s) — no line flag
     # stands`, certified. superseded: exit 2, COVERAGE UNCERTIFIED:
     # rhyme:2:3:0. Both checks below are about an UNCERTIFIED stop, so L3's
     # end word is replaced by a drawn one no dictionary reads: the stamp
     # is `exit 2 — NO_PROGRESS after 1 round(s) — UNRESOLVED: L3 — COVERAGE
     # UNCERTIFIED: rhyme:2:3:0`.
-    pasted = list(NOISY_LINES[:4])
+    pasted = _noisy_lines()[:4]
     # A drawn non-word (2026-12-08, not typed).
     _nw = CL.nonword("test_verbs/§49 unread end word")
     if _nw[:-1] in CL.cmudict():
         raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
-    pasted[2] = pasted[2].replace("we own", f"we {_nw}")
+    pasted[2] = " ".join(pasted[2].split()[:-1] + [_nw])
     draft = os.path.join(d, "draft.txt")
     with open(draft, "w", encoding="utf-8") as fh:
         fh.write("\n".join(pasted) + "\n")
@@ -6130,7 +6485,7 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     result = _machine_result(out)
     check("`revise --propose=defer:` renders the lines in order under a "
           "[FINISHED — declared mandate — …] stamp at a stop condition",
-          pasted[2].endswith(f"we {_nw}")
+          pasted[2].endswith(f" {_nw}")
           and rc == 2 and result.get("status") == "finished"
           and result.get("coverage", {}).get("certified") is False
           and result.get("final_draft") == pasted
@@ -6470,14 +6825,18 @@ def test_a_slotted_pair_is_rendered_on_its_own_spans():
     _vowel = lambda w: CL.end_key(w, "assonance")[0]  # noqa: E731
     _plain = CL.filter_from(words="4-8", plain=True, is_readable=True,
                             keyed=True)
-    _l1, _l3 = next(
-        (" ".join(CL.words_of(a)), " ".join(CL.words_of(b)))
-        for a, b in CL.draw_keyed_pairs(
-            20, "test_verbs/§slotted pair L1 L3",
-            lambda l: CL.words_of(l)[-2], where=_plain)
-        if _vowel(CL.words_of(a)[-1]) != _vowel(CL.words_of(b)[-1])
-        and CL.end_key(CL.words_of(b)[1], "rhyme") is not None
-        and CL.syllables(CL.words_of(b)[1]) == 1)
+    _l1, _l3 = _first_draw(
+        "no slotted-pair draw has distinct end vowels and a readable T2 target",
+        (
+            (" ".join(CL.words_of(a)), " ".join(CL.words_of(b)))
+            for a, b in CL.draw_keyed_pairs(
+                20, "test_verbs/§slotted pair L1 L3",
+                lambda l: CL.words_of(l)[-2], where=_plain)
+            if _vowel(CL.words_of(a)[-1]) != _vowel(CL.words_of(b)[-1])
+            and CL.end_key(CL.words_of(b)[1], "rhyme") is not None
+            and CL.syllables(CL.words_of(b)[1]) == 1
+        ),
+    )
     _left = _l3.split()[1]
     _l2 = " ".join(CL.words_of(CL.lines(
         1, "test_verbs/§slotted pair L2",
@@ -6629,9 +6988,14 @@ def test_types_can_declare_its_position_and_names_the_missing_axis():
         where=lambda w: (CL.syllables(w) == 2
                          and len(CL.end_key(w, "assonance") or ()) == 2))
     _ph = lambda w: {re.sub(r"\d", "", p) for p in CL.cmudict()[w]}  # noqa: E731
-    _u1, _u2 = next(p for p in CL.draw_word_pairs(
-        40, "test_verbs/§57 unnamed", "none",
-        where=lambda w: CL.syllables(w) == 1) if not _ph(p[0]) & _ph(p[1]))
+    _u1, _u2 = _first_draw(
+        "no drawn monosyllabic pair has disjoint phone sets",
+        (
+            p for p in CL.draw_word_pairs(
+            40, "test_verbs/§57 unnamed", "none",
+            where=lambda w: CL.syllables(w) == 1) if not _ph(p[0]) & _ph(p[1])
+        ),
+    )
     rc0, bare, _ = run("types", _m1, "--", _m2)
     check("bare `types night -- light` is UNNAMED (the premise still holds)",
           rc0 == 0 and "NAMES: UNNAMED" in bare,
@@ -6722,9 +7086,14 @@ def test_density_declares_its_line_window():
         where=lambda w: (CL.syllables(w) == 1
                          and not CL.cmudict()[w][-1][-1].isdigit()))
     _a1, _a3 = _fam[0]
-    _b1, _b3 = next(p for p in _fam[1:] if _apart(_a1, p[0])
-                    and _apart(_a3, p[1]) and _apart(_a1, p[1])
-                    and _apart(_a3, p[0]))
+    _b1, _b3 = _first_draw(
+        "no second family pair stays apart from each first-family end",
+        (
+            p for p in _fam[1:] if _apart(_a1, p[0])
+            and _apart(_a3, p[1]) and _apart(_a1, p[1])
+            and _apart(_a3, p[0])
+        ),
+    )
     _c, _d = [x["word"] for x in CL.draw_words(
         2, "test_verbs/§58 middle line",
         where=lambda w: _apart(w, _a1, _b1) and _apart(w, _a3, _b3))]
@@ -7411,10 +7780,14 @@ def test_group_types_land_on_the_group_the_page_meant():
         (_r1, _r2), (_r3, _r4) = [
             (_bare(a), _bare(b)) for a, b in CL.draw_pairs(
                 2, "test_verbs/§61 rhyme pairs", "rhyme", where=_plain)]
-        _s5, _s6 = next(
-            (_bare(a), _bare(b)) for a, b in CL.draw_pairs(
-                20, "test_verbs/§61 assonance", "assonance", where=_plain)
-            if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme"))
+        _s5, _s6 = _first_draw(
+            "no drawn group pair has assonance without end rhyme",
+            (
+                (_bare(a), _bare(b)) for a, b in CL.draw_pairs(
+                    20, "test_verbs/§61 assonance", "assonance", where=_plain)
+                if CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
+            ),
+        )
         assert _r1.split()[0] != _r2.split()[0], \
             f"PREMISE: the rhyme pair opens on one word: {_r1!r} / {_r2!r}"
         song = [_r1, _r2, _r3, _r4, _s5, _s6]
