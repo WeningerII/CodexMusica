@@ -90,7 +90,6 @@ import quality.relations as R                                    # noqa: E402
 from quality.phonology import (Readings, Syllable,               # noqa: E402
                                merge_readings)
 from quality.phonology import eng, ltc                           # noqa: E402
-from quality.battery_pin import EXPECTED as _BATTERY_PIN         # noqa: E402
 
 FAILURES = []
 LEX = lh.Lexicon()
@@ -1321,10 +1320,10 @@ def test_the_default_is_untouched():
     check("every channel of every unit reads identically old vs new under the "
           "shipped `eng`", same,
           "the fix is inert wherever no channel holds a set, which is every "
-          "shipped phonology today. `python3 battery.py` ~~still prints~~ "
-          "printed 1064 / 1014 / 50 / 81 when this landed; its pin is now "
-          "%(mandated)d / %(judged)d / %(refused)d / %(violations)d "
-          "(`quality/battery_pin.py`, read at run time)." % _BATTERY_PIN)
+          "shipped phonology today.")
+    # The detail used to quote the sonnet battery's counts, read from
+    # `quality/battery_pin.py`; both were deleted 2026-12-08 by the owner's
+    # ruling that no check reads one work's text.
     check("...and `Alternatives` is only ever constructed from an uncertain "
           "channel",
           not any(isinstance(R.DEFAULT_CHANNELS.read(u, c, st),

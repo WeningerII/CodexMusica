@@ -529,6 +529,7 @@ Two layers, two readings of one line, and only one of them says which it took.
 ## 9 · TEST AND BATTERY STATE
 
 ```
+# CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
 python3 battery.py               -> mandated 1064, judged 1014, refused 50,
                                     violations 82 (8.1% of judged)   [pinned, exit 0]
                                     (was 81/8.0% when this was recorded;

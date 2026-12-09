@@ -490,6 +490,7 @@ python3 quality/test_revise.py       -> 94 PASS, 4 FAILING, all four the
                                         comparator's and annotated as such
 python3 quality/test_floor.py        -> all slop-floor regressions pass  [exit 0]
 python3 quality/verify_doctrines.py  -> RESULT: PASS                     [exit 0]
+# CANNOT RUN FROM A CLEAN CHECKOUT: battery.py was deleted 2026-12-08 with the sonnet battery (the owner's ruling that no check reads one work's text).
 python3 battery.py                   -> mandated 1064, judged 1014, refused 50,
                                         violations 82 (8.1%)             [exit 0]
                                         Whitman 10.7% chained

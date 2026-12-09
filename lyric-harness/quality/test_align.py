@@ -259,43 +259,16 @@ def test_the_price_reproduces():
 
 
 # ---------------------------------------------------------------------------
-# 4. THE TRUE-POSITIVE ARM, ON A SLICE — the corpus that CANNOT price this
+# 4. THE TRUE-POSITIVE ARM, ON A SLICE: DELETED 2026-12-08 by the owner's
+# ruling that no check reads one work's text. It read 20 sonnets and showed
+# the two alignments agree on every mandated pair there.
 # ---------------------------------------------------------------------------
-
-def test_the_oracle_is_blind_to_this_by_construction():
-    print("\n4. the sonnet oracle cannot see the difference, and this is "
-          "structural rather than lucky")
-    try:
-        sys.path.insert(0, os.path.join(HERE, ".."))
-        import battery
-        sonnets = battery.parse_sonnets(battery.corpus_path("sonnets.txt"))
-    except Exception as exc:                                  # pragma: no cover
-        check("corpus/sonnets.txt is readable", False, str(exc))
-        return
-    same = 0
-    slice_ = sonnets[:20]
-    for sn in slice_:
-        h = L.check_scheme(LEX, sn, "ABABCDCDEFEFGG", DECL)
-        t = L.check_scheme(LEX, sn, "ABABCDCDEFEFGG", TAIL)
-        if ([(v[0], v[1], v[3]) for v in h["violations"]]
-                == [(v[0], v[1], v[3]) for v in t["violations"]]):
-            same += 1
-    check(f"all {len(slice_)} sampled sonnets return the IDENTICAL violation "
-          f"set under both readings",
-          same == len(slice_),
-          f"{same}/{len(slice_)}. Over all 152 it is 82/1014 either way, and "
-          f"43/510 and 39/504 in the two halves — identical to the pair. Only "
-          f"the reported SCORE moves, on 4 sonnets of 152. A corpus whose "
-          f"mandated pairs are already best-aligned at equal length cannot "
-          f"price an alignment coordinate, so 'the oracle did not move' is "
-          f"not evidence that the readings agree.")
 
 
 if __name__ == "__main__":
     for fn in (test_the_two_halves_read_opposite_ends,
                test_the_coordinate_is_declared,
-               test_the_price_reproduces,
-               test_the_oracle_is_blind_to_this_by_construction):
+               test_the_price_reproduces):
         fn()
     print("=" * 70)
     if FAILURES:

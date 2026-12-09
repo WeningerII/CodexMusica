@@ -1508,37 +1508,8 @@ def lyricists_rows():
     return _tsv_rows("data/lyricists.tsv")
 
 
-def battery():
-    """The sonnet oracle, as three counts and a rate.
-
-    DERIVATION. `python3 battery.py` prints
-    `mandated pairs 1064, judged 1014, refused 50` and
-    `violations N (N% of JUDGED pairs)`; this parses those two lines. N was 81
-    at scalar coda_agreement and is 82 as of cell BA's identity-coda fix
-    (2026-08-11) -- the illustration above is deliberately the LIVE value
-    rather than a frozen digit, so quoting a number here would itself be the
-    stale-pin defect this file exists to end. CLAUDE.md already says this
-    number is MEASURED, not recalled, and names the same command -- so the
-    counter reads the same output a human would.
-
-    The three counts stay three counts (doctrine 79). 50 of the 1,064 mandated
-    pairs are REFUSALS, end words absent from CMUdict, and dividing by the
-    mandated total charges an ingestion miss to the comparator.
-    """
-    out, _ = _sh(["battery.py"])
-    a = _grab(r"mandated pairs (\d+), judged (\d+), refused (\d+)", out,
-              "the three battery counts")
-    b = _grab(r"violations (\d+) \(([\d.]+)% of JUDGED pairs\)", out,
-              "the violation count")
-    mand, judged, ref = (int(a.group(i)) for i in (1, 2, 3))
-    viol, rate = int(b.group(1)), b.group(2)
-    if judged + ref != mand:
-        raise ValueError("judged %d + refused %d != mandated %d"
-                         % (judged, ref, mand))
-    cell = ("%d/%d = %s%% violations (`mandated %d, judged %d, refused %d`)"
-            % (viol, judged, rate, mand, judged, ref))
-    return Answered(cell, "judged + refused = mandated, so no refusal is in "
-                          "the numerator")
+# ~~`battery()`, the sonnet oracle's three counts~~: DELETED 2026-12-08 with
+# `battery.py` (the owner's ruling that no check reads one work's text).
 
 
 def band_fpr():
@@ -1709,8 +1680,6 @@ COUNTERS = [
             sources_rows, volatile=True),
     Counter("`data/lyricists.tsv` rows", "python3 quality/counters.py",
             lyricists_rows, volatile=True),
-    Counter("sonnet battery", "python3 battery.py", battery,
-            restated=r"`\d+/\d+` (?:as measured on \d{4}-\d{2}-\d{2}|today)"),
     Counter("band FPR on random pairs", "python3 quality/redteam_band.py",
             band_fpr),
     Counter("register-audit findings", "python3 quality/audit_register.py",

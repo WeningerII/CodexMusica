@@ -296,10 +296,11 @@ def rate(m, key):
 # (production qualification run 36223006454, all four capacity shards).
 # The pin moved to `quality/battery_pin.py` and `battery.EXPECTED` IS that
 # dict, so this still reads the battery's own pin and nothing is retyped.
-from quality.battery_pin import EXPECTED as _BATTERY_PIN  # noqa: E402
-CANON_VIOLATIONS = _BATTERY_PIN["violations"]
-CANON_JUDGED = _BATTERY_PIN["judged"]
-CANON_RATE = CANON_VIOLATIONS / CANON_JUDGED
+#
+# ~~CANON_VIOLATIONS / CANON_JUDGED / CANON_RATE, read from
+# `quality/battery_pin.py`~~ -- DELETED 2026-12-08 with the battery and its pin,
+# by the owner's ruling that no check reads one work's text. The rates below
+# are printed on their own; nothing here was ever gated on the ratio.
 
 #: THE BAND, adopted over `GRID` (doctrine 57: a figure from a sampler is
 #: pinned as a band, never as a cell). Counts, not rates, so the arithmetic
@@ -594,9 +595,10 @@ def check_separation(log=None):
 
 
 def _sonnets(path="corpus/sonnets.txt"):
-    import battery
-    out = [s["lines"] if isinstance(s, dict) else s
-           for s in battery.parse_sonnets(path)]
+    # ~~`battery.parse_sonnets`~~ until `battery.py` was deleted (2026-12-08);
+    # `quality.corpus.load_sonnets` returns the identical 152, checked that day.
+    from quality.corpus import load_sonnets
+    out = [lines for _n, lines in sorted(load_sonnets(path).items())]
     return [s for s in out if len(s) == NULL_LINES]
 
 
@@ -744,8 +746,7 @@ def _print(m, decl):
                        ("schema", "SCHEMA a registry schema, two-line stream")):
         r = rate(m, key)
         shown = "cannot tell" if r is None else f"{100 * r:6.2f}%"
-        ratio = "" if r is None else f"   {r / CANON_RATE:5.2f}x canon"
-        print(f"    {key.upper():<7}{m[key]:>6} {shown}{ratio}   {gloss}")
+        print(f"    {key.upper():<7}{m[key]:>6} {shown}   {gloss}")
     if m["relations"]:
         # PER RELATION, WITH ITS OWN RATIO. A pair is counted in every
         # relation it stands in, so these overlap and never sum to a door.
@@ -754,7 +755,7 @@ def _print(m, decl):
         if coarse:
             print("    COARSE by relation: "
                   + "  ".join(
-                      f"{k}={v} ({v / m['judged'] / CANON_RATE:.2f}x)"
+                      f"{k}={v} ({100 * v / m['judged']:.2f}%)"
                       for k, v in sorted(coarse.items()))
                   + "   [cut: " + ", ".join(
                       f"{k} {v}" for k, v in
@@ -775,8 +776,6 @@ def main(argv):
     lex, decl = L.Lexicon(), L.Declaration()
     print(f"CHANCE RATE · the shipped door against random CMUdict pairs")
     print("  calibration scope: " + CALIBRATION_SCOPE)
-    print(f"  canon arm: {CANON_VIOLATIONS}/{CANON_JUDGED} = "
-          f"{100 * CANON_RATE:.2f}% of Shakespeare's mandated pairs fail")
     print()
     if "--null" in argv:
         lg = (lambda t: print(t, flush=True))
