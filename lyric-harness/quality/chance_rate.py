@@ -549,7 +549,7 @@ NULL_LINES = 14
 # silently bind the ends, drop interior schemas, or restore the old verdict.
 # Corpus, seed, 24 items, 20 draws, rounding tolerance and judge are unchanged.
 ADOPTED_SEPARATION = {
-    "all": {"r_obs": 0.9973, "median": 0.9979, "max": 1.0000},
+    "all": {"r_obs": 0.9977, "median": 0.9986, "max": 1.0000},
     "mandated": {"r_obs": 1.0000, "median": 1.0000, "max": 1.0000},
 }
 ADOPTED_SEPARATION_VERDICTS = {"all": False, "mandated": False}
