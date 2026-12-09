@@ -622,7 +622,7 @@ def items_of(path):
         return [lines for _n, lines in sorted(load_sonnets(path).items())]
     if base == "whitman.txt":
         from quality.negative_control import whitman_lines
-        return [whitman_lines()]
+        return [whitman_lines(path)]
     from quality.lyric_reader import calibration_items
     return [[row.text for row in body] for _title, _at, body in calibration_items(path) if body]
 

@@ -622,6 +622,21 @@ def test_the_population_is_a_language_parameter():
           and CEN.family_of(eng[-1]) == "whitman")
 
 
+def test_legacy_control_reads_the_supplied_path():
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as directory:
+        path = os.path.join(directory, "whitman.txt")
+        try:
+            CEN.items_of(path)
+        except FileNotFoundError as exc:
+            used_path = exc.filename == path
+        else:
+            used_path = False
+        check("the legacy control refuses a missing declared file rather "
+              "than substituting the packaged control", used_path)
+
+
 def test_d1_whole_reading_coordinate():
     import lyric_harness as LH
     with LH.reader_scheme_scope("v1"):
@@ -645,6 +660,7 @@ if __name__ == "__main__":
                 test_tsv_roundtrip, test_checkpointing,
                 test_tokeniser_is_declared,
                 test_the_population_is_a_language_parameter,
+                test_legacy_control_reads_the_supplied_path,
                 test_d1_whole_reading_coordinate)
     _every_section_runs(SECTIONS)
     for fn in SECTIONS:
