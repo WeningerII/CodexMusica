@@ -685,8 +685,8 @@ def test_brief_refuses_instead_of_tracebacking():
           "(doctrine 14)",
           "NOT INDEPENDENT" in out)
 
-    # THE PIVOT, DRAWN (2026-12-08, "seeds, not typed lines"; it was a
-    # constructed fixture on an AY~EY~IH vowel chain). L2 is joined to L1
+    # THE PIVOT, DRAWN (2026-12-08, "seeds, not typed lines"). L2 is
+    # joined to L1
     # and to L3 and they are not joined to each other (`_shaped_lines`), so
     # the maximal cliques {L1, L2} and {L2, L3} overlap on L2 -- the
     # non-transitive shape that makes a single letter impossible.
@@ -755,8 +755,8 @@ def test_brief_refuses_instead_of_tracebacking():
     # rhyme:2:4:1 refused, no SCHEME_VIOLATION. The CONTROL's subject needs a
     # genuinely unresolved pair, so it is now asked of a copy whose L1 end
     # word no dictionary reads (`qzzxv`).
-    # ~~dawn/silt, again/rebuilt~~ (a typed quatrain; 2026-12-08): drawn,
-    # with L1/L3 and L2/L4 far pairs (`_shaped_lines`), so both pairs fail
+    # A drawn quatrain (2026-12-08, not typed), with L1/L3 and L2/L4 far
+    # pairs (`_shaped_lines`), so both pairs fail
     # at their end words under every relation the broad default admits.
     _quatrain = _shaped_lines()["quatrain"]
     with tempfile.NamedTemporaryFile("w", suffix=".txt",
@@ -1118,8 +1118,8 @@ def test_fallback_reaches_every_verb_ahead_of_the_verb_name():
     # Lexicon.transcribe_word, and was tested at the Python API -- and there
     # was no way to reach it from the command line at all: `lex = Lexicon()`
     # at the top of main() never passed fallback=, for any verb.
-    # ~~"viewest", "biggest"~~ (typed; 2026-12-08, "seeds, not typed
-    # lines"): the last word of a drawn sung line that the dictionary does
+    # Drawn (2026-12-08, "seeds, not typed lines"): the last word of a
+    # drawn sung line that the dictionary does
     # not list and only the derived layers (`--fallback=high`: morphology,
     # elision) read, a drawn NON-WORD that only the letter layer
     # (`--fallback=low`) reads, and a drawn dictionary word to score them
@@ -1294,8 +1294,8 @@ def test_candidates_refuses_an_unreadable_query():
     # The canary is not arbitrary: `hypotenuse` is the word this repo's OWN
     # known gap 1 names, so the verb crashed on the single example the
     # documentation tells a reader to try.
-    # ~~"hypotenuse", "shiesty", "fire"/"desire"~~ (typed; 2026-12-08,
-    # "seeds, not typed lines"): two drawn NON-WORDS no dictionary lists,
+    # Drawn (2026-12-08, "seeds, not typed lines"): two drawn NON-WORDS no
+    # dictionary lists,
     # and a drawn dictionary word that has a rhyme in the song collection.
     _unread = [CL.nonword(f"test_verbs/§10 unread query {i}", length=7)
                for i in (1, 2)]
@@ -2255,8 +2255,8 @@ def test_song_does_not_invent_a_structure_defect_on_a_repeated_name():
 #: site (`MANDATE_THAT_FAILS`), so the draft carries BOTH kinds of flag at
 #: once: a saturated one that rolls up and two that do not. That contrast is
 #: the whole subject of §15, and it has to be built in rather than hoped for.
-#: ~~NOISY_LINES, sixteen typed lines~~ (typed; 2026-12-08, "seeds, not typed
-#: lines"): drawn by `_noisy_lines`, in the same shape -- a verse, a two-line
+#: The noisy song (2026-12-08, "seeds, not typed lines"): sixteen lines
+#: drawn by `_noisy_lines`, in the old shape -- a verse, a two-line
 #: chorus, a verse, a bridge, and the chorus again word for word (L5 and L6
 #: return at L15 and L16).
 NOISY_SECTIONS = [("verse1", 4), ("chorus", 2), ("verse2", 4),
@@ -2266,7 +2266,7 @@ NOISY_SECTIONS = [("verse1", 4), ("chorus", 2), ("verse2", 4),
 #: PREMISE `_noisy_lines` chooses for), so the draft carries two
 #: SCHEME_VIOLATION flags on named lines beside the saturated SLOTS_EXCEEDED.
 #: One rolls up, the others must not.
-#: REPINNED 2026-08-25 (M-116) from ~~1,3;2,4~~: under the whole-vocabulary
+#: REPINNED 2026-08-25 (M-116) from the pairs 1,3 and 2,4: under the whole-vocabulary
 #: default the old pairs held by a weaker relation, so the mandate stopped
 #: failing at all. Pairs that share nothing fail for the reason it always
 #: did -- they stand in no relation the vocabulary names.
@@ -2276,7 +2276,7 @@ MANDATE_THAT_FAILS = "--groups=2,3;4,9"
 def _unrelated(a, b):
     """True when the last words of lines `a` and `b` are one syllable each
     and share no sound a relation could pair them on: not the vowel, not
-    one consonant, nor the spelled ending (as four/own did not)."""
+    one consonant, nor the spelled ending."""
     wa, wb = CL.words_of(a)[-1], CL.words_of(b)[-1]
     if CL.syllables(wa) != 1 or CL.syllables(wb) != 1:
         return False
@@ -2584,8 +2584,8 @@ def test_song_exits_on_a_flag():
         _nw = CL.nonword("test_verbs/§16 song exits/unread word")
         if _nw[:-1] in CL.cmudict():
             raise AssertionError(f"PREMISE: the non-word {_nw!r} is read")
-        # ~~"The bank foreclosed and boarded"~~ (typed; 2026-12-08): the
-        # drawn L1, its second word replaced by the non-word.
+        # The drawn L1, its second word replaced by the non-word (2026-12-08,
+        # not typed).
         _l1 = _noisy_lines()[0].split()
         _unread_l1 = " ".join(_l1[:1] + [_nw] + _l1[2:])
         for p in (bpp, txt):
@@ -2685,12 +2685,8 @@ def test_propose_selects_who_writes_the_line():
     # stands in `internal rhyme` under one reading, so the bare default no
     # longer asks L3; the writer cases below declare class:RHYME, which
     # still does.)
-    # ~~"The river took the bridge at dawn" / "and no one saw the water
-    # again" / "our cattle waded knee deep in silt" / "past every fence the
-    # county rebuilt"~~, and the proposals ~~"the cattle waded past the
-    # muddy lawn"~~, ~~"past every fence the county left to rot"~~ and
-    # ~~"the cattle waited while the flood rolled on"~~ (typed; 2026-12-08,
-    # "seeds, not typed lines"): drawn (`_replay_lines`).
+    # The quatrain and the proposals are drawn (2026-12-08, "seeds, not typed lines";
+    # `_replay_lines`).
     _rl = _replay_lines()
     with open(quat, "w") as fh:
         fh.write("\n".join(_rl["quatrain"]) + "\n")
@@ -3073,8 +3069,8 @@ def test_both_mandate_spellings_are_read():
     # targeted set. Two runs of the same diff, differing only in the
     # trailing list, must reach OPPOSITE verdicts.
     after = os.path.join(d, "after.txt")
-    # ~~"...the radio was gone" -> "...was blown"~~ (typed; 2026-12-08): the
-    # drawn L4 with its last word swapped for a drawn word.
+    # The drawn L4 with its last word swapped for a drawn word (2026-12-08,
+    # not typed).
     _l4 = _noisy_lines()[3]
     _swap = CL.draw_words(1, "test_verbs/§19 the one-line diff", where=lambda w:
                           w != _l4.split()[-1] and w in CL.cmudict())[0]["word"]
@@ -3150,9 +3146,9 @@ def test_the_loop_suspends_instead_of_guessing():
     # deferred protocol against one explicit, fully judged assonance obligation.
     d = tempfile.mkdtemp()
     previous = os.path.join(d, "old-premise.txt")
-    # ~~NOISY_LINES[:4]~~ (typed; 2026-12-08): the drawn noisy song's first
-    # four lines. PREMISES (`_noisy_lines`): L1 and L4 rhyme, and L2 and L3
-    # share no sound, as four/own did.
+    # The drawn noisy song's first four lines (2026-12-08, not typed).
+    # PREMISES (`_noisy_lines`): L1 and L4 rhyme, and L2 and L3 share no
+    # sound.
     quatrain = _noisy_lines()[:4]
     with open(previous, "w") as fh:
         fh.write("\n".join(quatrain) + "\n")
@@ -3231,7 +3227,7 @@ def test_the_loop_suspends_instead_of_guessing():
     rc2, out2, _ = run("revise", draft, *mand, f"--propose=defer:{state}", expect_rc=4)
     check("re-running WITHOUT an answer neither advances nor emits a final draft",
           rc2 == 4 and "SUSPENDED" in out2 and "FINAL DRAFT" not in out2, f"rc {rc2}")
-    # ~~"line one\nline two"~~ (typed; 2026-12-08): two drawn lines.
+    # Two drawn lines (2026-12-08, not typed).
     st["pending"]["answer"] = "\n".join(CL.lines(
         2, "test_verbs/§20 malformed two-line answer"))
     json.dump(st, open(state, "w"))
@@ -3279,10 +3275,9 @@ def test_the_loop_suspends_instead_of_guessing():
     check("defer without a PATH refuses as an invalid flag", rc5 == 2 and "REFUSED" in out5)
 
 
-#: Both pairs rhyme; L1/L3 is same-spelled (as town/down was) and L2/L4 is
-#: modal (as four/more was). Their writing-policy flags keep the draft open
-#: without optional pursuit. ~~MODAL_DRAFT, four typed lines~~ (typed;
-#: 2026-12-08, "seeds, not typed lines"): drawn by `_modal_draft`.
+#: Both pairs rhyme; L1/L3 is same-spelled and L2/L4 is modal. Their
+#: writing-policy flags keep the draft open without optional pursuit.
+#: Drawn by `_modal_draft` (2026-12-08, "seeds, not typed lines").
 _MODAL = []
 
 
@@ -3377,8 +3372,8 @@ def test_the_loop_pursues_a_note_it_can_brief():
     lex, dec = lh.Lexicon(), lh.Declaration()
     before = _modal_draft()
     after = _modal_draft()
-    # ~~"...never once looked on"~~ (typed; 2026-12-08): L3 with its end
-    # word swapped for a drawn word that does not rhyme with L1's.
+    # L3 with its end word swapped for a drawn word that does not rhyme
+    # with L1's (2026-12-08, not typed).
     after[2] = " ".join(after[2].split()[:-1] + [CL.draw_words(
         1, "test_verbs/§21 unrhymed end word", where=lambda w:
         w in CL.cmudict() and CL.end_key(w, "rhyme")
@@ -4137,11 +4132,10 @@ def test_the_comparator_and_the_meter_flags_reach_the_graders():
                                 where=_plain)
     with open(q, "w") as fh:
         fh.write("\n".join([_l1, _l2, _l3, _l4]) + "\n")
-    # ~~fixtures/song.blueprint.json, fixtures/song.txt~~ (typed; 2026-12-08,
-    # "seeds, not typed lines"): the drawn example song, with verse2's first
+    # Drawn (2026-12-08, "seeds, not typed lines"): the drawn example song, with verse2's first
     # two lines swapped for a drawn pair of eight syllables whose one-syllable
-    # end words rhyme on one spelled ending and begin differently, as the
-    # typed song's stall/hall did. The groups the plain `song --cliques` run
+    # end words rhyme on one spelled ending and begin differently. The
+    # groups the plain `song --cliques` run
     # derives hold that pair, and the engine bans it (HOMEOTELEUTON), so the
     # run carries the flag `graded_outcome` asks for. PREMISE: the two words
     # begin differently, so they are not one sound twice (which is allowed).
@@ -6382,7 +6376,7 @@ def test_the_pasted_song_has_the_same_door_as_a_planned_one():
     # where a seed would stand, so the connector reads both.
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): on
     # the noisy song's first four lines (typed then, drawn by `_noisy_lines`
-    # since 2026-12-08) L2~L3 (four/own) held under one reading,
+    # since 2026-12-08) L2~L3 held under one reading,
     # so that run stamps `exit 0 — SUCCESS after 0 round(s) — no line flag
     # stands`, certified. superseded: exit 2, COVERAGE UNCERTIFIED:
     # rhyme:2:3:0. Both checks below are about an UNCERTIFIED stop, so L3's
