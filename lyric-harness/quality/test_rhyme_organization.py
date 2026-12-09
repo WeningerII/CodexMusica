@@ -2,7 +2,6 @@
 """Exact-orbit, power, refusal, text-path and temporal-consumer regressions."""
 
 import io
-import copy
 import functools
 import itertools
 import json
@@ -23,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import lyric_harness as LH  # noqa: E402
 from lyric_harness import Lexicon  # noqa: E402
 from quality import corpus_lines as CL  # noqa: E402
-from quality.audit_rhyme_organization import gates, synthetic  # noqa: E402
+from quality.audit_rhyme_organization import synthetic  # noqa: E402
 from quality.rhyme_organization import (OrganizationDeclaration, STRATA,  # noqa: E402
                                         WordGraph, analyze_graph, layout,
                                         main, summarize, tail_p)
@@ -271,30 +270,6 @@ class OrganizationTests(unittest.TestCase):
                                 ([[1]], [1]), ([[0]], [0]), ([[0]], [2])):
             with self.assertRaises(ValueError):
                 analyze_graph(matrix, lengths)
-
-    def test_acceptance_gates_keep_the_failed_design_failed(self):
-        here = os.path.dirname(__file__)
-        with open(os.path.join(here, "results", "rhyme_organization_2026-09-15.json")) as f:
-            first = json.load(f)
-        self.assertEqual(gates(first), ["real-versus-scrambled end organization separation"])
-        with open(os.path.join(here, "results", "rhyme_organization_v2_2026-09-15.json")) as f:
-            second = json.load(f)
-        self.assertEqual(gates(second), [])
-        # A receipt cannot pass merely because its stored failures say [].
-        for path, value in (
-            (("synthetic", 0, "null", "null_excess_tail"), 0.001),
-            (("synthetic", 0, "positive", "strata", "internal", "detection_rate"), 0),
-            (("corpus", "real", "strata", "end", "detection_rate"), 0.49),
-            (("corpus", "scrambled", "null_excess_tail"), 0.001),
-            (("replication", "scrambled", "null_excess_tail"), 0.001),
-            (("replication", "separation", "p"), 0.02),
-        ):
-            mutated = copy.deepcopy(second)
-            target = mutated
-            for key in path[:-1]:
-                target = target[key]
-            target[path[-1]] = value
-            self.assertTrue(gates(mutated), path)
 
     def test_legacy_detected_events_cannot_license_timing(self):
         # Two lines of four drawn one-syllable words, so syllables 0, 4, 8

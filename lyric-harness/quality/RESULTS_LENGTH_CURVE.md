@@ -1,5 +1,7 @@
 # Results: length-conditioned floor thresholds over the WHOLE corpus — stage A (four checks) and stage B (predictability), 2026-09-04
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 > Pre-registration: `quality/LENGTH_CURVE_PREREGISTRATION.md` (2026-09-04,
 > before any number below was read). Instrument:
 > ~~`python3 quality/length_curve_calibration.py compute --without-predictability --out rows.tsv`

@@ -1,5 +1,7 @@
 # RESULTS — mark coverage: what the section vocabulary cannot type
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 ## Current measurement, 2026-10-15 (after the M-25 editorial residue, #564)
 
 The census has **75,304 typed blocks**, 125,501 decided refusals, **31

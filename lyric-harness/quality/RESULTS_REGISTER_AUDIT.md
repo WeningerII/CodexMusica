@@ -1,5 +1,7 @@
 # RESULTS — the register, audited
 
+> **2026-12-09:** the saved results under `lyric-harness/quality/results/` were deleted. Paths in this document that point there are history; they are no longer in the checkout.
+
 **Adversary 5/6.** Written 2026-08-11 against the repo as it stands at
 `1e035cb`. Instrument: `quality/audit_register.py`. Every number below carries
 the command that produces it; where a claim cannot be re-derived the verdict is
