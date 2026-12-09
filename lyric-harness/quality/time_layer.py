@@ -341,8 +341,8 @@ def null_scores(stream, pairs, decl, tdecl, comparator=None):
             continue                      # not a valid pair at all: redraw
         if owners[sa] & owners[sb]:
             continue
-        n_valid += 1
         v = _raw_score(stream, sa, sb, decl, comparator)
+        n_valid += v is not None
         # A chance pair that fails the conjunctive band is not DROPPED -- it
         # scores effectively minus infinity and belongs in the denominator.
         # Dropping it conditions the null on "is already a rhyme relation",

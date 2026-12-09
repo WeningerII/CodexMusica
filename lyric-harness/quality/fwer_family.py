@@ -54,6 +54,8 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 import lyric_harness as LH                                     # noqa: E402
 from lyric_harness import (Declaration, Lexicon,               # noqa: E402
                            cluster_sim, vowel_sim)
+from quality.cited_build import TOKEN, swap, word              # noqa: E402
+from quality.corpus_lines import cite                          # noqa: E402
 from quality.time_layer import (TimeDeclaration,               # noqa: E402
                                 _candidate_pairs, _pvalue, _raw_score,
                                 grid_index, null_scores, rhyme_events,
@@ -61,17 +63,89 @@ from quality.time_layer import (TimeDeclaration,               # noqa: E402
 
 LEX = Lexicon()
 
-#: one planted internal rhyme (cattle/saddle) among otherwise unrelated words
-REAL = ["The winter froze the harbor and the cattle in the saddle",
-        "a merchant sold his cargo to the buyers at the dock",
-        "she wrote a letter carefully and posted it on Friday",
-        "the engine of the ferry made a slow and heavy knock"]
+#: THE TWO FIXTURES ARE READ FROM THE COLLECTION, NOT TYPED (2026-12-07).
+#: Until that date both were four made-up lines. Each is now named by rows
+#: and digests (`corpus_lines.cite`), so a corpus edit that moves or changes
+#: a row fails by name instead of measuring other words. THE RULES BELOW ARE
+#: STATED IN LETTERS, SYLLABLES AND RHYME KEYS -- never in the comparator
+#: this file measures -- and `test_fwer.py` re-derives which rows they pick.
 
-#: every content word from ONE rhyme class -- doctrine 28's fixture
-SATURATED = ["The rattle of the cattle in the shadow of the saddle",
-             "and battle after battle in the gravel and the travel",
-             "a hollow follow swallow in the meadow by the willow",
-             "the mellow yellow fellow with a pillow and a billow"]
+#: A content word, as both rules count one: four letters or more.
+CONTENT = 4
+
+#: REAL -- a staged quatrain with ONE internal rhyme. The rule: the first
+#: four consecutive rows of the collection, files in name order, that are
+#: each a sung line of 12 to 16 syllables with every word in the pronouncing
+#: dictionary, and whose first row holds exactly one pair of content words
+#: sharing a rhyme key. It is real verse, so its line ends may rhyme too;
+#: what the tests below ask of it is what they asked of the typed item.
+REAL_FILE = "song/eng_american_albert_pike.txt"
+REAL_ROWS = (
+    (71, "90199077dc"),
+    (72, "9cc28fbd58"),
+    (73, "e876b2506d"),
+    (74, "2165b70747"))
+REAL = [cite(REAL_FILE, row, digest) for row, digest in REAL_ROWS]
+
+#: SATURATED -- doctrine 28's degenerate item: every content word of two
+#: lines from one near-rhyme family, and of the next two from another. No
+#: staged verse is like that, so it is BUILT (`quality/cited_build.py`): four
+#: frame rows, each with every content word replaced by the next family
+#: word, and each family word taken by place from a cited row. The frames
+#: are the first rows of the collection, files in name order, of 9 to 11
+#: words, every word in the dictionary, holding exactly 4, 4, 5 and 5
+#: content words in that order; the words between are the rows' own.
+#: MEASURED when built (null band-pass rate, licensed / scalar tail / scalar
+#: head): 0.040 / 0.148 / 0.174 against guards 0.0252 / 0.079 / 0.079 -- the
+#: typed item it replaces sat at 0.035 / 0.119 / 0.159, so the margin the
+#: guard is tested at is the same order, on purpose: an item far above the
+#: guard would stay refused under a guard that had gone stale.
+FRAME_FILE = "song/eng_american_a_b_cunningham.txt"
+FRAME_ROWS = ((43, "89c992be3c"), (60, "f9d0f085be"),
+              (67, "4bf13ebd9f"), (72, "9f585a6675"))
+FRAME_SHAPE = (4, 4, 5, 5)
+_FAMILY = (
+    ("song/eng_american_edmund_clarence_stedman.txt", 711, "1eb05e95d6", 4),
+    ("song/eng_american_bret_harte.txt", 71, "1faf4e227d", 1),
+    ("song/eng_american_a_pender.txt", 15, "b533a8cae6", 3),
+    ("song/eng_american_henry_wadsworth_longfellow.txt", 1616,
+     "37998c89f9", 6),
+    ("song/eng_american_a_pender.txt", 26, "07a4467026", 3),
+    ("song/eng_american_a_pender.txt", 26, "07a4467026", 3),
+    ("song/eng_american_bret_harte.txt", 370, "19f0dd7033", 6),
+    ("song/eng_american_bret_harte.txt", 368, "382d59241b", 6),
+    ("song/eng_american_edmund_clarence_stedman.txt", 1385, "5a81bc0130", 2),
+    ("song/eng_american_abram_joseph_ryan.txt", 102, "fbbebffc6a", 1),
+    ("song/eng_american_edmund_clarence_stedman.txt", 1191, "0abd1c301b", 1),
+    ("song/eng_american_bret_harte.txt", 386, "03218eb6bb", 2),
+    ("song/eng_american_francis_miles_finch.txt", 31, "e2f0f88ad9", 2),
+    ("song/eng_american_bayard_taylor.txt", 685, "b6f1d6f268", 2),
+    ("song/eng_american_ann_taylor.txt", 22, "8ab9262304", 2),
+    ("song/eng_american_bret_harte.txt", 23, "5d2d172517", 3),
+    ("song/eng_american_henry_david_thoreau.txt", 126, "ad16c17c74", 4),
+    ("song/eng_american_george_pope_morris.txt", 57, "88370573bf", 6))
+
+
+def _saturated():
+    words = [word(*at).lower() for at in _FAMILY]
+    lines = []
+    for row, digest in FRAME_ROWS:
+        frame = cite(FRAME_FILE, row, digest)
+        places = [k for k, tok in enumerate(TOKEN.findall(frame))
+                  if len(tok) >= CONTENT]
+        take, words = words[:len(places)], words[len(places):]
+        if len(take) != len(places):
+            raise RuntimeError(
+                f"fwer_family: frame row {row} has {len(places)} content "
+                f"words and {len(take)} family words are left for it")
+        lines.append(swap(frame, *zip(places, take)))
+    if words:
+        raise RuntimeError(f"fwer_family: {len(words)} family words were "
+                           f"not placed in the four frames")
+    return lines
+
+
+SATURATED = _saturated()
 
 TAIL_ALIGNED = LH.channel_agreement
 
@@ -313,8 +387,8 @@ def run_calibrate(n=30, nucleus=None):
     print(f"     family a typical position has, the gap is 9.4x and 0.0% of "
           f"positions can")
     print(f"     fire. See `python3 quality/time_attainable.py --corpus`.")
-    for label, lines in (("REAL (one planted rhyme)", REAL),
-                         ("SATURATED (one class)", SATURATED)):
+    for label, lines in (("REAL (a staged quatrain)", REAL),
+                         ("SATURATED (two families)", SATURATED)):
         p = probe(lines, decl, t)
         print(f"  {label:26} band-pass {p['band_pass']:.3f}   "
               f"min_p/cut {p['min_p'] / p['loosest_cut']:.1f}x")

@@ -188,8 +188,17 @@ UNSOURCED = {
 #: #396), the intra-line route that reads a one-line template, which declares
 #: this table there; the separate grade this module used to run for
 #: `schema_census.py` (`SOURCED_EXHIBITS`) is retired into that route.
+#: -- STILL TYPED, and it waits on the owner's word. These four lines are a
+#: real Tang poem that is NOT in the collection: the 67 staged Tang files
+#: (`corpus/song/ltc_siku_*`) were searched for each line, with any spacing
+#: or punctuation between the characters, on 2026-12-07 and none holds it.
+#: Nothing sung may be typed here; the lines stay only until the owner says
+#: whether the poem is staged and cited or the witness is dropped. Nothing
+#: new may read them. They are typed ONCE: the contrast below is built from
+#: them, not typed a second time.
 TONAL_WITNESS = ("白日依山盡", "黃河入海流", "欲窮千里目", "更上一層樓")
-TONAL_CONTRAST = ("黃河入海流", "白日依山盡", "更上一層樓", "欲窮千里目")
+TONAL_CONTRAST = (TONAL_WITNESS[1], TONAL_WITNESS[0],
+                  TONAL_WITNESS[3], TONAL_WITNESS[2])
 TONAL_FORM = "五絕 仄起 首句不入韻"
 
 

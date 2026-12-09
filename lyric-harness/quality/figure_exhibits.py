@@ -66,13 +66,13 @@ Run: python3 quality/figure_exhibits.py        # per-schema verdict table
 """
 
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import figures as F                            # noqa: E402
+from quality.cited_build import swap as _swap, word as _word  # noqa: E402
 from quality.corpus_lines import cite                       # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
@@ -99,28 +99,9 @@ _SONATORREK = "song/non_egils_saga_sonatorrek_arinbjarnarkvida.txt"
 _LAUSAVISUR = "song/non_egils_saga_lausavisur.txt"
 _MYNYDDOG = "song/cym_song_mynyddog.txt"
 
-#: A word as a constructed contrast counts them: a run of letters, with an
-#: inner apostrophe or hyphen kept inside it.
-_TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
-
-
-def _word(path, row, digest, place):
-    """-> word `place` (0-based) of the cited row. The row is read by
-    `cite`, so the word moves with its row or fails by name."""
-    return _TOKEN.findall(cite(path, row, digest))[place]
-
-
-def _swap(line, *swaps):
-    """-> `line` with word `place` replaced by `word`, for each (place,
-    word); everything between the words is the line's own. A CONSTRUCTED
-    CONTRAST IS BUILT, NOT TYPED: the witness is a cited row, each
-    replacement word is a word of another cited row, and the one typed
-    thing is which place gets which."""
-    spans = [m.span() for m in _TOKEN.finditer(line)]
-    for place, word in sorted(swaps, reverse=True):
-        a, b = spans[place]
-        line = line[:a] + word + line[b:]
-    return line
+#: A CONSTRUCTED CONTRAST IS BUILT, NOT TYPED: the witness is a cited row,
+#: each replacement word is a word of another cited row, and the one typed
+#: thing is which place gets which (`quality/cited_build.py`).
 _CYWYDD_CITE = ("Llywelyn Goch ap Meurig Hen, 'Marwnad Lleucu Llwyd' "
                 "(14th c.), 1862 Llanidloes printing of Evans's Specimens")
 _WELSH_BASIS = ("classified by this session against the cited index's own "

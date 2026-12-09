@@ -43,10 +43,13 @@ from lyric_harness import Declaration  # noqa: E402
 #: the fixtures, the pre-b1d7f64 comparator and the probe all live in the
 #: runner that measured them, so the test and the measurement cannot drift
 #: apart -- and its Lexicon is reused rather than loaded twice.
-from quality.fwer_family import (GRID_NUCLEUS, LEX, REAL,  # noqa: E402
-                                 SATURATED, SCALAR_NUCLEUS_GUARD,
-                                 TAIL_ALIGNED, head_agreement, probe,
-                                 scrambled_sonnets)
+from quality import corpus_lines as CL  # noqa: E402
+from quality.cited_build import TOKEN  # noqa: E402
+from quality.fwer_family import (CONTENT, FRAME_FILE,  # noqa: E402
+                                 FRAME_ROWS, FRAME_SHAPE, GRID_NUCLEUS, LEX,
+                                 REAL, REAL_FILE, REAL_ROWS, SATURATED,
+                                 SCALAR_NUCLEUS_GUARD, TAIL_ALIGNED,
+                                 head_agreement, probe, scrambled_sonnets)
 from quality.time_layer import (TimeDeclaration, _bh,  # noqa: E402
                                 _candidate_pairs, _pvalue, grid_index,
                                 null_scores, rhyme_events, syllable_stream)
@@ -118,6 +121,83 @@ def h0_rate(decl, n=N_H0_FAST, **kw):
     return (ev / max(1, slots)), mute, slots
 
 
+def _rows(name):
+    with open(os.path.join(CL.ROOT, "corpus", "song", name),
+              encoding="utf-8") as f:
+        return f.read().split("\n")
+
+
+def _sung(row):
+    s = row.strip()
+    return bool(s) and not s.startswith(("#", "---", "["))
+
+
+def _content_keys(line):
+    out = []
+    for w in CL.words_of(line):
+        if len(w) >= CONTENT:
+            key = CL.end_key(w.lower(), "rhyme")
+            if key is not None:
+                out.append(key)
+    return out
+
+
+def test_the_fixtures_are_the_rows_their_rules_pick():
+    print("\n0. the two fixtures are the rows their stated rules pick")
+    # Neither item is typed (2026-12-07), and neither was chosen by what the
+    # layer says about it: each is the FIRST thing in the collection its rule
+    # finds, files in name order. The rules are restated here in letters,
+    # syllables and rhyme keys, and the rows re-derived, so a fixture swapped
+    # for one that happens to pass shows up as a row that is not the first.
+    def verse(row):
+        s = row.strip()
+        n = CL.syllables(s) if _sung(row) and CL.readable(s) else None
+        return n is not None and 12 <= n <= 16
+
+    def frame(row, n_content):
+        s = row.strip()
+        toks = TOKEN.findall(s)
+        return (_sung(row) and 9 <= len(toks) <= 11 and CL.readable(s)
+                and sum(len(t) >= CONTENT for t in toks) == n_content)
+
+    real, frames, need = None, [], list(FRAME_SHAPE)
+    for name, _lines in CL.collection():
+        rows = _rows(name)
+        for i, row in enumerate(rows):
+            if need and frame(row, need[0]):
+                frames.append(("song/" + name, i + 1))
+                need.pop(0)
+            if real is None and all(verse(r) for r in rows[i:i + 4]) \
+                    and len(rows[i:i + 4]) == 4:
+                keys = _content_keys(row.strip())
+                if len(keys) - len(set(keys)) == 1:
+                    real = ("song/" + name, tuple(range(i + 1, i + 5)))
+        if real is not None and not need:
+            break
+    check("REAL is the first quatrain its rule finds: four consecutive sung "
+          "rows of 12-16 syllables, all read, one internal rhyme in the first",
+          real == (REAL_FILE, tuple(r for r, _d in REAL_ROWS)), f"{real}")
+    check("SATURATED's four frames are the first rows their rule finds: "
+          "9-11 words, all read, with 4, 4, 5 and 5 content words",
+          frames == [(FRAME_FILE, r) for r, _d in FRAME_ROWS], f"{frames}")
+    kept = replaced = 0
+    for (row, digest), built in zip(FRAME_ROWS, SATURATED):
+        was = TOKEN.findall(CL.cite(FRAME_FILE, row, digest))
+        now = TOKEN.findall(built)
+        for a, b in zip(was, now):
+            if len(a) >= CONTENT:
+                replaced += a.lower() != b.lower()
+            else:
+                kept += a == b
+        kept += 0 if len(was) == len(now) else -len(was)
+    n_frame = sum(len(TOKEN.findall(CL.cite(FRAME_FILE, r, d)))
+                  for r, d in FRAME_ROWS)
+    check("every content word of the frames is replaced and every other "
+          "word is the frame's own",
+          replaced == sum(FRAME_SHAPE) and kept == n_frame - sum(FRAME_SHAPE),
+          f"{replaced} replaced, {kept} kept, of {n_frame} words")
+
+
 def test_a_per_pair_threshold_cannot_control_a_family():
     print("\n1. the defect is reachable, and its size is DERIVED not recalled")
     # WAS: `sat_none > 0.60`. That constant was 70.0% measured flush-left at
@@ -136,6 +216,12 @@ def test_a_per_pair_threshold_cannot_control_a_family():
     # enough for it to be large (70.0% at scalar), the same move section 2
     # made with `coda_agreement`: the claim is about a per-pair threshold,
     # not about which nucleus shape ships.
+    #
+    # THOSE FIGURES ARE THE TYPED ITEM'S (the fixture until 2026-12-07). On
+    # the staged quatrain that replaced it, measured that day: r 0.0095 ->
+    # 0.0027, m = 208, and 1-(1-r)^m reads 86.1% at scalar and 42.4% on the
+    # shipped band (8.5x alpha). The checks assert the arithmetic, so they
+    # hold on either item; only the quoted numbers are the item's.
     t = TimeDeclaration(theta=0.80, window=32,
                         max_null_band_pass=SCALAR_NUCLEUS_GUARD)
     p = probe(REAL, SCALAR, t)
@@ -528,7 +614,8 @@ def test_corrections_are_declared():
 
 
 if __name__ == "__main__":
-    for fn in (test_a_per_pair_threshold_cannot_control_a_family,
+    for fn in (test_the_fixtures_are_the_rows_their_rules_pick,
+               test_a_per_pair_threshold_cannot_control_a_family,
                test_the_family_is_measured_over_the_comparisons_made,
                test_false_event_rate_is_controlled,
                test_tripwire_a_planted_rhyme_survives,

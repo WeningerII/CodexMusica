@@ -109,19 +109,27 @@ def _limerick(rows):
     return [one, two, three[:cut], three[cut + 1:], five]
 
 
-# Lear, Book of Nonsense (1846). Known answer: L5 repeats L1 endword.
-LIMERICKS = [
-    _limerick(((1105, "403f026314"), (1106, "a3588f5711"),
-               (1107, "b596a8d7eb"), (1108, "48d10417b7"))),
-    _limerick(((115, "674dcbf4dd"), (116, "96bff4679c"),
-               (117, "b7e5999ec6"), (118, "15d07b3497"))),
-]
+# Lear, Book of Nonsense (1846). Known answer: L5 repeats L1 endword. The
+# rows are named here and READ only when the limerick section runs, so the
+# twenty-odd files that import this one for its sonnet reader do not read
+# the Lear file, and a moved row fails this section by name, not them.
+LIMERICK_ROWS = (
+    ((1105, "403f026314"), (1106, "a3588f5711"),
+     (1107, "b596a8d7eb"), (1108, "48d10417b7")),
+    ((115, "674dcbf4dd"), (116, "96bff4679c"),
+     (117, "b7e5999ec6"), (118, "15d07b3497")),
+)
+
+
+def limericks():
+    """-> the two limericks, five lines each, read from their cited rows."""
+    return [_limerick(rows) for rows in LIMERICK_ROWS]
 
 
 def limerick_battery():
     print("\nLIMERICK KNOWN-ANSWER: Lear AABBA, expecting REPEAT "
           "violations on the L1/L5 identical endword")
-    for lm in LIMERICKS:
+    for lm in limericks():
         res = check_scheme(lex, lm, "AABBA", decl)
         flags = ["L%d-L%d %s (%s)" % (v[0], v[1], v[3], v[2])
                  for v in res["violations"]]

@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import corpus_lines as CL                      # noqa: E402
+from quality.fixtures.drawn_blueprints import one_reading   # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality import schema_witnesses as SW                  # noqa: E402
 from quality import rhyme_types as RT                       # noqa: E402
@@ -41,13 +42,21 @@ import lyric_harness as lh                                  # noqa: E402
 def _draft():
     """-> the census stream's four lines, BUILT from the collection (until
     2026-12-07 they were four typed lines): four drawn lines of five to nine
-    words the dictionary reads, each with its last word replaced by the last
-    word of a fifth drawn line, lower case. All four therefore end on one
-    word, which is the shared ending `_full_stream` marks the refrain tail
-    on. The census counts which schemas a stream can SUPPLY, not what its
-    words are, so its report does not depend on the draw."""
+    words, each with its last word replaced by the last word of a fifth
+    drawn line, lower case. All four therefore end on one word, which is
+    the shared ending `_full_stream` marks the refrain tail on.
+
+    EVERY WORD HAS ONE DICTIONARY READING, and that is a premise, not a
+    nicety. The page reader gives no units to a word the dictionary lists
+    two readings for, so a shared ending of that kind is a tail the search
+    cannot see: measured at seed 23, with lines that were only "read by the
+    dictionary", the refrain tail was not found and `epistrophe / radif`
+    and `qafiya (before the radif)` read as blocked. The census counts
+    which schemas a stream can SUPPLY, not what its words are; with this
+    premise its report is the same at every seed tried (see the seeds in
+    the change that added this)."""
     drawn = CL.lines(5, "schema_census/draft", where=lambda line: (
-        5 <= len(CL.words_of(line)) <= 9 and CL.readable(line)))
+        5 <= len(CL.words_of(line)) <= 9 and one_reading(line)))
     end = CL.words_of(drawn[4])[-1]
     return [" ".join(CL.words_of(line)[:-1] + [end]).lower()
             for line in drawn[:4]]
