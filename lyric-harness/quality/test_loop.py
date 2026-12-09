@@ -435,6 +435,9 @@ CLICHE_BLUEPRINT = {
 # finding, this section went red, and the assertion turned out to have been
 # pinning the defect. The invariant is real, so it keeps its test; the fixture
 # is what changed, and the repaired line is L2 now.
+# STILL TYPED (drawn-seven work, item 4; the plan is in the pull request text):
+# L1/L3 a declared return that has drifted (first and last words kept), L2/L4 a
+# pair the stock proposer repairs in one round.
 RETURN_DRIFT = ["we counted every reason we were given",
                "the kettle on the stove had caught the light",
                "we counted all the reasons we were given",
@@ -1539,6 +1542,9 @@ def test_a_dead_end_and_an_open_line_each_name_their_own_rule():
     from quality.loop import _open_by_rule, _open_lines
     from quality import fit as _FT
 
+    # STILL TYPED (drawn-seven work, item 5; the plan is in the pull request
+    # text): the two-line violated pair, the free third line and the two holding
+    # pairs of part (b).
     D = ["the kitchen light is burning at half past four",
          "and nobody came back to climb the stairs"]
     bp = {"sections": [{"name": "V1", "bars": 2, "start_bar": 1,

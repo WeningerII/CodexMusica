@@ -3124,6 +3124,8 @@ class LegacyReplay(unittest.TestCase):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
         draft = work / "d.txt"
+        # STILL TYPED (drawn-seven work, item 6; the plan is in the pull request
+        # text): two lines, the first ending on a non-word, and the answer line.
         draft.write_text("My kettle whistles by the qzzxv\n"
                          "Your fingers brush my heavy coat 4\n", encoding="utf-8")
         verb = ["revise", str(draft), "--groups=1,2", "--relation=class:ASSONANCE",

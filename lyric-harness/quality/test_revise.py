@@ -2947,6 +2947,9 @@ def test_modal_rhyme_fires_on_a_passing_pair():
           None if on_l2 is None else on_l2.violated_groups)
 
 
+# STILL TYPED (drawn-seven work, item 1; the plan is in the pull request text):
+# six lines in one group whose end words share a suffix, so the floor's
+# SHARED_SUFFIX finding names one line four or more times.
 SUFFIX_PILEUP = [
     "the kettle on the windowsill is singing",
     "a neighbour up the stairwell keeps on running",
@@ -5003,6 +5006,9 @@ def test_a_holding_requirement_is_not_fixed_by_breaking_it():
     def _sec(n, fn, s):
         return {"name": n, "function": fn, "bars": 4, "start_bar": s,
                 "meter": dict(M)}
+    # STILL TYPED (drawn-seven work, item 2; the plan is in the pull request
+    # text): the verse-chorus draft, its broken-chorus copy, the repair line and
+    # the four-line declared-return draft below.
     CH = ["count me out slow",
           "the river counts the stones it drags all night"]
     base = (["the dock lights stutter on the bay",
@@ -5423,6 +5429,9 @@ def test_a_return_is_not_rendered_as_a_rhyme():
     from quality.schemes import Return
     from quality.loop import AnchorSlot, GroupBrief
 
+    # STILL TYPED (drawn-seven work, item 3; the plan is in the pull request
+    # text): the four-line declared-return draft, the swapped end word of the
+    # control and the GroupBrief words.
     DEC = ["we counted every reason we were given",
            "the kettle on the stove had caught the light",
            "we counted every reason we were given",

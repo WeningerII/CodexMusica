@@ -6279,6 +6279,9 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
     print("\n53. finish distinguishes certified whole flags, clean success, and uncertainty")
     d = tempfile.mkdtemp()
     draft = os.path.join(d, "whole176.txt")
+    # STILL TYPED (drawn-seven work, item 7; the plan is in the pull request
+    # text): the 12-line song, both titles and the three word swaps below; this
+    # one needs a new builder.
     lines = ['Buttons gleam where wheat was sown by a balloon',
              "Bone cold, my mother's herbs came up in June",
              'The kettle smells of smoke where leaves lie strewn',
