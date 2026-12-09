@@ -230,7 +230,6 @@ module.exports = [
       'references/**',
       'tests/**',
       '**/*.min.js',
-      'docs/production-audit-evidence/**',
       // The Library's built code chunks: minified build output (scripts/build_html.js).
       'library/code/**',
       'library/data/**',
