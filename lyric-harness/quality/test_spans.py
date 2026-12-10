@@ -164,9 +164,20 @@ def anchors(text, promote=False):
     return lh.line_anchors(LEX, text, promote=promote)[0]
 
 
+def drawn_line_ending(word):
+    """A drawn line that ends on `word`: the first three words of a drawn
+    line every word of which the dictionary reads, then `word`."""
+    return " ".join(_words(MOSAIC_LINES[0])[:3] + [word])
+
+
 # ---------------------------------------------------------------------------
 
 def test_the_original_bad_report_line():
+    # STUCK (Don Norman, #1085): this section reads the typed report pair
+    # "I don't get to go" / "how they read the address like a receipt".
+    # Its checks pin the comparator's own output (the total, the search size,
+    # the printed label), so a drawn pair cannot state an expected answer
+    # without the code under test. Kept as written until the owner rules.
     print("\n1. the report line that started this: `go/receipt 0.579 RHYME`")
     aa = anchors("I don't get to go")
     bb = anchors("how they read the address like a receipt")
@@ -204,9 +215,8 @@ def test_every_syllable_knows_its_word():
     # fields while testing one. Both halves are now asserted (doctrine 17).
     WANT = {"word", "widx", "syl_in_word", "word_syllables"}
     tagged = 0
-    for ancs in (anchors("I don't get to go"),
-                 anchors("how they read the address like a receipt"),
-                 anchors("the cattle waded through the silt")):
+    for ancs in (anchors(MOSAIC_LINES[0]), anchors(MOSAIC_LINES[1]),
+                 anchors(MOSAIC_LINES[2])):
         assert ancs
         for a in ancs:
             for syl in a:
@@ -221,18 +231,30 @@ def test_every_syllable_knows_its_word():
           f"{', '.join(sorted(WANT))}")
     # syllabify maximises the onset of the NEXT syllable, so consonants cross
     # word boundaries and the vowel is the only phone whose word is certain.
-    a = anchors("a nation")[0]
+    # DRAWN (#1085): a two-syllable word the collection ends lines on. The
+    # expected count is the dictionary's (`CL.syllables`), not the anchor's.
+    two = CL.draw_words(1, "test_spans/two-syllables",
+                        where=lambda w: w.isalpha() and CL.syllables(w) == 2
+                        )[0]["word"]
+    a = anchors(drawn_line_ending(two))[0]
+    tagged = [s for s in a if s["word"] == two]
     check("a word's own syllable count is recorded, not the span's",
-          all(s["word_syllables"] == 2 for s in a if s["word"] == "nation"),
-          f"{[(s['word'], s['syl_in_word'], s['word_syllables']) for s in a]}")
+          bool(tagged) and all(s["word_syllables"] == CL.syllables(two)
+                               for s in tagged),
+          f"{two}: {[(s['word'], s['syl_in_word'], s['word_syllables']) for s in a]}")
     # the promoted variant is a COPY of the last syllable and must keep its tag
-    prom = anchors("I don't get to go", promote=True)
+    prom = anchors(MOSAIC_LINES[0], promote=True)
     check("the metrically-promoted variant keeps its word tag",
           all("widx" in s for a in prom for s in a),
           f"{len(prom)} candidates with promotion on")
 
 
 def test_search_size_is_recorded():
+    # STUCK (Don Norman, #1085): this section reads the typed report pair
+    # "I don't get to go" / "how they read the address like a receipt".
+    # Its checks pin the comparator's own output (the total, the search size,
+    # the printed label), so a drawn pair cannot state an expected answer
+    # without the code under test. Kept as written until the owner rules.
     print("\n3. doctrine 56 — a max over k hypotheses records k")
     aa = anchors("I don't get to go")
     bb = anchors("how they read the address like a receipt")
@@ -387,8 +409,13 @@ def test_provenance_is_absent_rather_than_invented():
     # calls best_score on them. Those syllables have no word tags, and a
     # provenance record that is sometimes invented is worse than one that is
     # sometimes absent.
-    raw = lh.anchor(lh.syllabify(LEX.transcribe("nation")[0]))
-    s = lh.best_score([raw], [raw], DECL, "nation", "nation")
+    # DRAWN (#1085): any word the dictionary reads; the claim does not depend
+    # on which word, only that no tag is invented.
+    untagged = CL.draw_words(1, "test_spans/untagged",
+                             where=lambda w: w.isalpha()
+                             and w in CL.cmudict())[0]["word"]
+    raw = lh.anchor(lh.syllabify(LEX.transcribe(untagged)[0]))
+    s = lh.best_score([raw], [raw], DECL, untagged, untagged)
     check("span_provenance returns None on an untagged anchor",
           lh.span_provenance(raw) is None)
     check("best_score still returns a `spans` record with the search size",
@@ -474,6 +501,11 @@ def test_the_consumers_print_it():
 
 
 def test_the_spans_cannot_be_separated_from_the_number():
+    # STUCK (Don Norman, #1085): this section reads the typed report pair
+    # "I don't get to go" / "how they read the address like a receipt".
+    # Its checks pin the comparator's own output (the total, the search size,
+    # the printed label), so a drawn pair cannot state an expected answer
+    # without the code under test. Kept as written until the owner rules.
     print("\n10. the spans are not a KEY on the score, they are the OBJECT")
     aa = anchors("I don't get to go")
     bb = anchors("how they read the address like a receipt")
@@ -513,6 +545,11 @@ def test_the_spans_cannot_be_separated_from_the_number():
 
 
 def test_the_report_line_checks_its_own_claim():
+    # STUCK (Don Norman, #1085): this section reads the typed report pair
+    # "I don't get to go" / "how they read the address like a receipt".
+    # Its checks pin the comparator's own output (the total, the search size,
+    # the printed label), so a drawn pair cannot state an expected answer
+    # without the code under test. Kept as written until the owner rules.
     print("\n11. `report_pair` — one call renders the label AND the evidence")
     aa = anchors("I don't get to go")
     bb = anchors("how they read the address like a receipt")
@@ -766,7 +803,9 @@ def test_the_brief_does_not_print_one_finding_six_times():
     # against HEAD's quality/revise.py on seven `-ing` rhymes: L1 6, L2 5,
     # L3 4, L4 3, L5 2, L6 1, all identical within a line.
     one = F("SHARED_SUFFIX", "21 pair(s) rhyme only on a shared ending")
-    findings = [one] * 6 + [F("CLICHE_PAIR", "fire/desire")]
+    # DRAWN (#1085): the label is any rhyme pair the collection holds.
+    fire = CL.draw_word_pairs(1, "test_spans/brief-pair", relation="rhyme")[0]
+    findings = [one] * 6 + [F("CLICHE_PAIR", f"{fire[0]}/{fire[1]}")]
     out = lh.dedupe_findings(findings)
     check("six identical findings collapse to one", len(out) == 2,
           f"{len(findings)} in, {len(out)} out")
