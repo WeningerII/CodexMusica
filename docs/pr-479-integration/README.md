@@ -49,7 +49,8 @@ Historical walk counts cannot be copied: main's plan change `fd06327c` changed
 the integrated fixture.
 
 Archived logs retain their exact bytes with a `.log.txt` suffix.
-Raw logs and diagnostic scripts in [evidence](evidence/) preserve both failed
-and passing experiments; their intermediate status fields are historical.
+Raw logs and diagnostic scripts were kept in `evidence/`, which was deleted
+2026-12-09 and remains in git history; they preserved both failed and passing
+experiments, and their intermediate status fields were historical.
 Some reproducer scripts name the original staged local paths. The final bounded
 outcome is this document and [handoff.json](handoff.json).

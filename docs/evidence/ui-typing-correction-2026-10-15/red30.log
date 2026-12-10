@@ -1,9 +1,0 @@
-{
-  "cases": 30,
-  "errors": [
-    "queued early-type left typing caret obscured",
-    "queued between-type left typing caret obscured",
-    "queued early-arrow left typing caret obscured",
-    "queued between-arrow left typing caret obscured"
-  ]
-}
