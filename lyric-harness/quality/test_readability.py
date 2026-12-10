@@ -1991,9 +1991,6 @@ def test_the_bracket_rules_are_declared_and_read():
           not any(l.endswith("1818.]") for l in read_lines(note_file)))
 
     markup_file = os.path.join(SONG, "eng_hall_william_barnes.txt")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
     dr = [l for l in read_lines(markup_file) if "ve light doust" in l]
     check("a file's PG diacritic markup becomes the REAL letter — "
           "`dr[=e]ve` reads `drēve`, one token, not three fragments",
@@ -2324,13 +2321,15 @@ def test_a_wordless_score_says_identity_was_not_asked():
     # is left where it is (forty-eight wordless call sites, most asking a
     # question identity does not bear on) and the omission is on the record.
     import lyric_harness as _LH
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (2 place(s) here, the first just below).
-    p1, _, _ = LEX.transcribe("light")
+    def closed_monosyllable(w):
+        return (w.isalpha() and CL.syllables(w) == 1 and CL.final_coda(w)
+                and len(LEX.pronunciation_variants(w)) == 1)
+
+    (left, right), = CL.draw_word_pairs(1, "readability/identity", where=closed_monosyllable)
+    p1, _, _ = LEX.transcribe(left)
     a = _LH.anchor(_LH.syllabify(p1))
     wordless = _LH.score(a, a, DECL)
-    worded = _LH.score(a, a, DECL, "light", "light")
+    worded = _LH.score(a, a, DECL, left, left)
     check("wordless: RHYME and no REPEAT, with the disclosure on its flags",
           "RHYME" in wordless["relations"]
           and "REPEAT" not in wordless["relations"]
@@ -2342,11 +2341,11 @@ def test_a_wordless_score_says_identity_was_not_asked():
           and worded["relations"] - {"REPEAT"} == wordless["relations"]
           and not any("not asked" in f for f in worded["flags"]),
           f"{sorted(worded['relations'])} {worded['flags']}")
-    aa, _, _ = line_anchors(LEX, OK_A)
-    bb, _, _ = line_anchors(LEX, OK_B)
-    s2 = best_score(aa, bb, DECL, "cat", "hat")
+    aa, _, _ = line_anchors(LEX, left)
+    bb, _, _ = line_anchors(LEX, right)
+    s2 = best_score(aa, bb, DECL, left, right)
     check("the tripwire above is untouched: a worded best_score carries no "
-          "disclosure and cat/hat is still a clean 1.0 RHYME",
+          "disclosure and the drawn pair is still a clean 1.0 RHYME",
           s2["total"] == 1.0 and "RHYME" in s2["relations"]
           and s2["flags"] == [])
 

@@ -7629,8 +7629,7 @@ class Reviser:
             #
             # THE COST IS NOT THE SENTENCE, IT IS WHAT A WRITER DOES NEXT.
             # Told no group existed, the writer fixed the meter by shortening
-            # the line — `the kitchen light still burns` — and moved the end
-            # word `four` -> `burns`. `verify()` ACCEPTED it, correctly by its
+            # the line to five syllables and changed its end word. `verify()` ACCEPTED it, correctly by its
             # own rules (a flag fixed, none introduced), and the word the
             # OTHER half of the only mandated pair has to answer had silently
             # changed. Recorded in full at

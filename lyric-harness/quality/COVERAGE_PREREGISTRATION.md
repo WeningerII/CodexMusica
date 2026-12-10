@@ -571,20 +571,14 @@ sentence that makes a claim about the MANDATE while the true condition is about
 FINDINGS. The two are different statements and only one of them is true.
 
 **Consequence, demonstrated:** told no rhyme group existed, the writer rewrote
-L1 to fix the meter — `the kitchen light still burns`, 5 syllables — changing
+L1 to fit the meter in five syllables, changing
 the end word from `four` to `burns`. **The loop ACCEPTED it.** A writer
 following the brief exactly silently redefined the word the other half of the
 only mandated pair has to answer.
 
 **DEFECT B — the next line's brief then cites the DELETED word, and offers a
-field computed against it.** L2's brief displays the current draft correctly:
-
-```
-   L1  the kitchen light still burns
->> L2  and nobody came back to climb the stairs
-```
-
-and two lines later says `group A [1, 2] — this line must rhyme with: L1
+field computed against it.** L2's brief correctly displays the revised L1 above the unchanged L2.
+Two lines later it says `group A [1, 2] — this line must rhyme with: L1
 ('four')`, followed by **24 offered words** — `war, floor, store, bore,
 implore, for, your, are, sure, car, far, anymore, poor, bar, star, nor, tour,
 pure, whore, therefore, score, cure, secure, ignore`. Every one answers the
@@ -717,8 +711,8 @@ hiding it.**
 before submitting (`weight` for the syllable count, `score` for the pair — a
 fact that turns out to matter, see the bias note below):
 
-    L1  at four the kitchen light still glares      8 syllables, 8 slots
-    L2  and nobody climbed the stairs               7 syllables
+- L1 ended on `glares` and used eight syllables in eight slots.
+- L2 ended on `stairs` and used seven syllables.
 
 `glares ~ stairs` is **1.000 RHYME**. So L1's answer repaired BOTH its own
 `SLOTS_EXCEEDED` and the pair's `SCHEME_VIOLATION` in one move.
@@ -1033,8 +1027,7 @@ sufficient on its own"**.
 Same draft, same fingerprint `385ff1e4055e`, mandate `AA`, blueprint at
 `--subdivision 2`.
 
-    L1  the kitchen light is on their chairs
-    L2  and no one came back up the stairs        md5 c70eb712783e
+The two answers ended on `chairs` and `stairs` (MD5 prefix `c70eb712783e`).
 
 **SUCCESS after 1 round, 2 answers, 0 rejections.**
 

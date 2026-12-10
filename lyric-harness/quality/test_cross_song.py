@@ -122,9 +122,6 @@ def test_depth():
           spec == want,
           {k: spec[k] for k in sorted(spec) if spec[k] != want[k]}
           or "all 15 depths agree")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
     check("`light` is the deepest single word the register names, and its "
           "depth is a MEASUREMENT rather than a verdict",
           d["light"] == 7, d["light"])

@@ -447,26 +447,24 @@ def test_p3_forall():
     print("\nP3. `forall` must actually quantify — monorhyme means ONE sound")
     mono = R.REGISTRY["monorhyme / leash"]
 
-    two_sounds = stream(QUATRAIN)
+    from quality.fixtures import drawn_blueprints as DB
+    web = DB.mandate_web()
+    family = [web[n] for n in (2, 4, 18, 40)]
+    two_sounds = stream(family[:2] + [web[1], web[3]])
     edges = R.realise(mono, two_sounds, keep="all")
-    check("cat/hat/moon/tune gives two TRUE edges", len(edges) == 2)
+    check("two distinct rhyme families give two TRUE edges", len(edges) == 2)
     check("...and is NOT monorhyme: two components, no finding",
           R.assemble(mono, edges, two_sounds) == [],
           "was one frame finding covering two different rhyme sounds")
 
-    real = stream(["I found a cat", "she wore a hat",
-                   "upon the mat", "and that was that"])
+    real = stream(family)
     e2 = R.assemble(mono, R.realise(mono, real, keep="all"), real)
     check("a real monorhyme IS found", len(e2) == 1 and len(e2[0][1]) == 6)
     check("the finding carries a verdict", e2[0][2] is True,
           f"(frame, edges, verdict) = ({e2[0][0]}, {len(e2[0][1])}, "
           f"{e2[0][2]}) — it used to be a 2-tuple with no verdict at all")
 
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    partial = stream(["I found a cat", "she wore a hat",
-                      "upon the mat", "and then it rained"])
+    partial = stream(family[:3] + [web[1]])
     e3 = R.assemble(mono, R.realise(mono, partial, keep="all"), partial)
     check("one line outside the leash defeats the forall", e3 == [],
           "3 of 4 lines rhyming is not a monorhyme over the frame")
@@ -3752,17 +3750,17 @@ def test_a_remembered_edge_is_the_evaluated_one():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    lines = ["the morning light fell over the river",
-             "i carried every question to the garden",
-             "we waited out the weather by the station",
-             "she wrote her answer slowly on the window",
-             "a cold wind took the paper from the harbor",
-             "the city hummed its warning through the mountain"]
+    from quality import corpus_lines as CL
+    # A shared multiple-reading token supplies the pinned phonology below.
+    eligible = CL.filter_from(words="6-8", plain=True, is_readable=True)
+    lines = CL.lines(6, "edge-memo/draft", where=lambda line: eligible(line)
+                     and "the" in CL.words_of(line))
     edited = list(lines)
-    edited[1] = "i carried every beautiful question to the garden"
+    inserted = CL.draw_words(1, "edge-memo/insertion", where=lambda w:
+                             w.isalpha() and CL.syllables(w) == 3)[0]["word"]
+    parts = edited[1].split()
+    parts.insert(2, inserted)
+    edited[1] = " ".join(parts)
     names = [n for n, s in RT.REGISTRY.items()
              if RT.figure_pair_representable(s)
              and not RT.pair_scope_representable(s)]

@@ -334,16 +334,11 @@ def differs(observed, replicates, key, tol=1e-9):
 if __name__ == "__main__":
     print("BLOCKER 2 — old twin vs shuffle twin, on a toy cell\n")
     items = [f"poem{i}" for i in range(6)]
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (6 place(s) here, the first just below).
-    realised = {"poem0": ["fire", "desire"], "poem1": ["obstacle", "article"],
-                "poem2": ["night", "light"], "poem3": ["hinge", "orange"],
-                "poem4": ["sang", "hang"], "poem5": ["deed", "need"]}
-    field_max = {"fire": "the", "desire": "the", "obstacle": "of",
-                 "article": "of", "night": "not", "light": "not",
-                 "hinge": "in", "orange": "in", "sang": "and", "hang": "and",
-                 "deed": "did", "need": "did"}
+    from quality import corpus_lines as CL
+    words = [row["word"] for row in CL.draw_words(18, "controls/shuffle-cell")]
+    realised = {item: words[2*i:2*i + 2] for i, item in enumerate(items)}
+    field_max = {word: words[12 + i] for i, item in enumerate(items)
+                 for word in realised[item]}
 
     old = [[field_max[w] for w in realised[i]] for i in items]
     old_pred = [1.0 for _ in old]        # by construction: partner == field max

@@ -312,10 +312,7 @@ SONG_RETURN = "chorus:33-40<=13-20"
 
 #: A drawn song whose blueprint DECLARES section function and a hook -- the
 #: mandate song's blueprint declares neither, which is exactly right for a
-#: pure-meter test and useless for this file's function-report tests. It has
-#: the shape of the written fixture it replaces
-#: (`quality/fixtures/moonlight_fixture.blueprint.json`): these seven
-#: sections, one line to a 4/4 bar on beat 1, the two-line chorus three times
+#: pure-meter test and useless for this file's function-report tests. Its seven sections place one line to a 4/4 bar on beat 1, the two-line chorus three times
 #: word for word, and the hook the chorus's first line.
 HOOK_SECTIONS = (("verse1", "verse", 4), ("chorus1", "chorus", 2),
                  ("verse2", "verse", 4), ("chorus2", "chorus", 2),
@@ -4657,26 +4654,18 @@ def test_a_blank_line_is_refused_not_renumbered():
 #: and the case only the `sections` argument can reach. Constructed (doctrine
 #: 94) because every blueprint shipped in `quality/fixtures/` covers every bar
 #: it declares, which is exactly why nothing could see this gap.
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (1 place(s) here, the first just below).
-_UB_BLUEPRINT = {
-    "bpm": 120, "meter": "4/4",
-    "sections": [{"name": "verse1", "bars": 12, "start_bar": 1,
-                  "function": "verse",
-                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
-                 {"name": "solo", "bars": 4, "start_bar": 13,
-                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-    "lines": [
-        {"text": "the harbour lights came on across the bay",
-         "bar": 1, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "a bell rang somewhere out beyond the pier",
-         "bar": 3, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "we counted every boat that slipped away",
-         "bar": 9, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "and one more sail went drifting toward the weir",
-         "bar": 11, "beat": 1, "duration": 8, "section": "verse1"}]}
-_UB_LINES = [l["text"] for l in _UB_BLUEPRINT["lines"]]
+def _uncovered_blueprint():
+    web = DB.mandate_web()
+    lines = [web[n] for n in (1, 2, 3, 4)]
+    return {
+        "bpm": 120, "meter": "4/4",
+        "sections": [{"name": "verse1", "bars": 12, "start_bar": 1,
+                      "function": "verse",
+                      "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
+                     {"name": "solo", "bars": 4, "start_bar": 13,
+                      "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
+        "lines": [{"text": line, "bar": bar, "beat": 1, "duration": 8,
+                   "section": "verse1"} for line, bar in zip(lines, (1, 3, 9, 11))]}
 
 
 def test_substituted_end_word_reaches_the_loop():
@@ -4835,14 +4824,16 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     sub = FT.Subdivision(slots_per_pulse=2, source="test 37")
     m = SC.mandate("ABAB", n_lines=4)
 
-    song = FT.fit_song(_UB_BLUEPRINT, subdivision=sub)
+    blueprint = _uncovered_blueprint()
+    lines = [row["text"] for row in blueprint["lines"]]
+    song = FT.fit_song(blueprint, subdivision=sub)
     rows = {r["section"]: r["uncovered_bars"] for r in song.table()}
     check("the `fit` verb has always had this: its table prints 4 empty bars "
           "in `verse1` and a wholly empty `solo`",
           rows == {"verse1": (5, 6, 7, 8), "solo": (13, 14, 15, 16)},
           f"{rows}")
 
-    res = R.inspect(_UB_LINES, m, blueprint=_UB_BLUEPRINT, subdivision=sub)
+    res = R.inspect(lines, m, blueprint=blueprint, subdivision=sub)
     ub = _find(res, "UNCOVERED_BARS")
     check("the revision loop now reports what the `fit` verb reports — "
           "before the wiring `inspect()` returned eleven distinct codes on a "
@@ -4888,7 +4879,7 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # finding is exactly that shape -- the loop's only move is a word swap on
     # a named line, and no word swap covers a bar.
     from quality.loop import revise_loop
-    shipped = revise_loop(R, _UB_LINES, m, blueprint=_UB_BLUEPRINT,
+    shipped = revise_loop(R, lines, m, blueprint=blueprint,
                           subdivision=sub)
     # 2026-10-01, CLAUDE.md standing rule 5: the text-dependent unknowns
     # this draft held were L3/L4's BAND_UNJUDGED notes, and the prominence
@@ -4921,9 +4912,8 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # word). MEASURED: no_progress after 2 rounds, L4 unresolved and
     # unjudged with notes only, UNCOVERED_BARS still whole-draft notes.
     import copy
-    _ub_q = copy.deepcopy(_UB_BLUEPRINT)
-    _ub_q["lines"][3]["text"] = ("and one more sail went drifting toward "
-                                 "the qzzxv")
+    _ub_q = copy.deepcopy(blueprint)
+    _ub_q["lines"][3]["text"] = " ".join(CL.words_of(lines[3])[:-1] + [CL.nonword("uncovered/end")])
     unread = revise_loop(R, [l["text"] for l in _ub_q["lines"]], m,
                          blueprint=_ub_q, subdivision=sub)
     check("uncovered bars remain whole-draft notes; text-dependent unknowns "
@@ -4958,9 +4948,9 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
 
     try:
         RV.Reviser._meter_findings = _as_per_line_flag
-        counter = revise_loop(R, _UB_LINES, m, blueprint=_UB_BLUEPRINT,
+        counter = revise_loop(R, lines, m, blueprint=blueprint,
                               subdivision=sub)
-        briefs = R.brief(_UB_LINES, m, blueprint=_UB_BLUEPRINT,
+        briefs = R.brief(lines, m, blueprint=blueprint,
                          subdivision=sub)
     finally:
         RV.Reviser._meter_findings = _orig
@@ -4986,10 +4976,9 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # both sides of any word swap and cancels out of the multiset diff. That
     # is what makes the note safe rather than merely mild: it cannot reject,
     # and it could not reject even if it were a flag.
-    broken = _UB_LINES[:3] + ["and one more sail went drifting toward the "
-                              "kitchen"]
-    v = R.verify(broken, _UB_LINES, m, targeted=[4],
-                 blueprint=_UB_BLUEPRINT, subdivision=sub)
+    broken = lines[:3] + [" ".join(CL.words_of(lines[3])[:-1] + CL.words_of(lines[0])[-1:])]
+    v = R.verify(broken, lines, m, targeted=[4],
+                 blueprint=blueprint, subdivision=sub)
     check("a word swap cannot move bar coverage, so UNCOVERED_BARS lands in "
           "neither `fixed` nor `new` and can never reject a revision",
           not any(c == "UNCOVERED_BARS" for _, c in v["new"])
@@ -6018,17 +6007,14 @@ def test_the_findings_own_direction_is_pinned():
     print("\n52. M-184 — the first group HOLDS and the second is violated: "
           "the brief is about the violated place, not the first")
     from quality import propose as PR
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "the kite was hanging by the lamp"]
+    web = DB.mandate_web()
+    third = CL.words_of(web[6])
+    third[1] = CL.words_of(web[4])[-1]
+    draft = [web[1], web[2], " ".join(third)]
     m = SC.mandate([[2, "3.T2"], [1, 3]], n_lines=3,
                    default_relation="RHYME")
     bs = {b.line_no: b for b in R.brief(draft, m)}
-    check("only L3 is flagged, and its flag is group B at the END (door ~ "
-          "lamp) — group A at T2 holds",
+    check("only L3 is flagged, and its flag is group B at the END; group A at T2 holds",
           [n for n, brief in bs.items()
            if any(f.severity == "flag" for f in brief.findings)] == [3]
           and any(f.code == "SCHEME_VIOLATION" and f.locations == [1, 3]
@@ -6741,21 +6727,11 @@ def test_a_declared_return_is_not_a_collision():
     # (REQUIRE_RHYME). The collision loop asked only whether the RAW groups
     # shared the pair, and a returned line is in none of them; it never asked
     # `Mandate.requirement()`, the answer every other reader of the pair uses.
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (6 place(s) here, the first just below).
-    chorus = ["We ran the river all the way to night",
-              "and every bridge we crossed was burning down",
-              "the radio was singing something old",
-              "we held the wheel and steered into the light",
-              "the engine coughed a prayer beneath the hood",
-              "my sister laughed at nothing in the dark",
-              "we never knew which road would lead to town",
-              "and swore we'd stay as long as we still could"]
-    verse = ["the motel sign was flickering in red",
-             "a waitress poured the coffee black and slow",
-             "the trucker at the counter kept his hat",
-             "and nobody remembered what was said"]
+    web = DB.mandate_web()
+    # The first family supplies three distinct rhyming endings, including
+    # the free-line control below. Each remaining group has its own rhyme.
+    chorus = [web[n] for n in (1, 2, 5, 3, 6, 11, 4, 8)]
+    verse = [web[n] for n in (10, 7, 41, 12)]
     lines = chorus + verse + chorus
     groups = [[1, 4], [2, 7], [5, 8], [9, 12]]
     m = SC.mandate(groups, n_lines=20, returns="13-20<=1-8")
@@ -6812,7 +6788,7 @@ def test_a_declared_return_is_not_a_collision():
     # A TRUE POSITIVE SURVIVES: a free verse line that happens to rhyme with
     # the chorus is an unmandated rhyme on both sides of the return.
     tl = list(lines)
-    tl[10] = "the trucker at the counter wasn't bright"
+    tl[10] = web[34]
     tr = {tuple(c["lines"]) for c in R.grade(tl, m)["collisions"]}
     check("a free verse line rhyming with the chorus is still reported, "
           "against the original and against the copy",
@@ -6822,7 +6798,7 @@ def test_a_declared_return_is_not_a_collision():
     # L1's word. L4~L13 is then L4~L1 again, which grade() judges as the
     # mandated pair -- reported there once, not a second time here.
     rl = list(lines)
-    rl[3] = "we held the wheel and drove into the night"
+    rl[3] = " ".join(CL.words_of(chorus[3])[:-1] + CL.words_of(chorus[0])[-1:])
     rr = R.grade(rl, m)
     # REPINNED 2026-11-20 (owner's ruling): ~~a violation of that pair~~ --
     # night/night on a mandated pair is identical rhyme and passes; it is
@@ -6838,10 +6814,10 @@ def test_a_declared_return_is_not_a_collision():
     # A BROKEN RETURN STILL SURFACES, and the copy that now repeats where the
     # mandate needs a rhyme is reported with a sentence that is TRUE.
     bl = list(lines)
-    bl[12] = "We drove the county all the way to light"
+    bl[12] = web[36]
     bi = R.inspect(bl, m)
     bcol = {tuple(c["lines"]): c for c in bi["grade"]["collisions"]}
-    check("a copy that changed its end word: L4~L13 (light/light) is still "
+    check("a copy that changed its end word: L4~L13 is still "
           "a collision, because no judged pair speaks for it",
           (4, 13) in bcol and bcol[(4, 13)]["carried"] == (4, 1),
           sorted(bcol))
@@ -6863,16 +6839,8 @@ def test_a_declared_return_is_not_a_collision():
     # rhyme is only an assonance, returned at once. The copies drew
     # REPEAT_ACROSS_GROUPS on 7~9 and 8~10 and NEAR_COLLISION on 7~10, 8~9
     # and 9~10 -- every one a pair the mandate requires.
-    bb = ["the porch light flickered on the county road",
-          "my father counted fence posts in the rain",
-          "the dog was sleeping underneath the truck",
-          "and mother sang a hymn she didn't know",
-          "the radio was hissing out the score",
-          "the clock above the sink had stopped at ten",
-          "we painted every name along the wall",
-          "and nobody would sweep the kitchen floor",
-          "we painted every name along the wall",
-          "and nobody would sweep the kitchen floor"]
+    # The final pair shares a stressed vowel but uses two different rhymes.
+    bb = [web[n] for n in (6, 5, 41, 26, 11, 2, 1, 13, 1, 13)]
     bm = SC.mandate([[1, 4], [7, 8]], n_lines=10, returns="7,9;8,10")
     brep = R.grade(bb, bm)
     bdecl = {(i, j) for i in range(1, 11) for j in range(i + 1, 11)

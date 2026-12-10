@@ -7465,7 +7465,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     check("asked against the FILE once the state has moved past it, the "
           "verb REFUSES and names the state to ask instead",
           rc == 2 and "past this file" in out and st in out, out[-400:])
-    # ~~L9, "carry the cold light"~~ — RE-MEASURED 2026-10-21: L9 is a
+    # RE-MEASURED 2026-10-21: L9 is a
     # member of the group the fold opens now (below), so the line asked
     # about here moves to L10, which the loop does not have open; that is
     # what the second check is about.

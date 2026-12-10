@@ -1313,14 +1313,15 @@ class LoopSwaps(unittest.TestCase):
         # last token (`I said ×` ends on the token `×`) or is a fragment of it
         # (`night` in `×night`, `2` in `×2`). It refuses those, as v1 does.
         from quality.loop import swap_end_word
-        for text in ("I said ×", "love ×night", "x ×2", "love 我"):
-            self.assertIsNone(swap_end_word(text, "zing", scheme="v2"), text)
-            self.assertIsNone(swap_end_word(text, "zing", scheme="v1"), text)
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        self.assertEqual(swap_end_word("the room on fire", "zing", scheme="v2"),
-                         "the room on zing")
+        from quality import corpus_lines as CL
+        words = [r["word"] for r in CL.draw_words(5, "reader/printed-end",
+                                                  where=lambda w: w.isalpha())]
+        a, b, c, d, replacement = words
+        for text in (f"{a} {b} ×", f"{a} ×{b}", f"{a} ×2", f"{a} 我"):
+            self.assertIsNone(swap_end_word(text, replacement, scheme="v2"), text)
+            self.assertIsNone(swap_end_word(text, replacement, scheme="v1"), text)
+        self.assertEqual(swap_end_word(" ".join((a, b, c, d)), replacement, scheme="v2"),
+                         " ".join((a, b, c, replacement)))
         # Property: every v2 end-word swap rewrites the line's last token and
         # nothing else: the token count never shrinks (a candidate fused onto
         # the token before, `K1×δQ` -> `K1×zqx`, loses a word) and every
@@ -2694,15 +2695,10 @@ class LegacyReplay(unittest.TestCase):
         # written by the pre-flight, refused or answered.
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (2 place(s) here, the first just below).
-        lines = ["the water holds the light", "the morning turns to grey",
-                 "nothing here is still", "and i will find a way",
-                 "keep the low knot tight", "say what the river wrote",
-                 "hold the door for rain", "nothing turns about",
-                 "carry the cold stone", "marry the old bone",
-                 "quiet folds a wing", "grief is a small thing"]
+        from quality import corpus_lines as CL
+        drawn = CL.lines(13, "reader/state-scheme", where=CL.filter_from(
+            words="4-6", plain=True, is_readable=True))
+        lines, candidate = drawn[:12], drawn[12]
         draft = work / "d12.txt"
         draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
         env = {k: v for k, v in os.environ.items()
@@ -2722,7 +2718,7 @@ class LegacyReplay(unittest.TestCase):
             return next((l.strip() for l in stdout.splitlines() if "REFUSED" in l), None)
 
         def run(verb, state, *flags):
-            tail = (["3", "nothing here is very still"] if verb == "tryline" else [])
+            tail = (["3", candidate] if verb == "tryline" else [])
             before = state.read_bytes()
             r = subprocess.run([sys.executable, str(ROOT / "lyric_harness.py"), *flags,
                                 verb, str(draft), *tail, "--seed=7", "--lines=12",
@@ -2828,10 +2824,8 @@ class LegacyReplay(unittest.TestCase):
         self.assertIsNone(LH._record_scheme({"reader_scheme": None}))
         self.assertEqual(LH._record_scheme({"reader_scheme": "v9"}), "v9")
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        lines = ["the water holds the light", "the morning turns to grey"]
+        from quality import corpus_lines as CL
+        lines = CL.lines(2, "reader/null-scheme", where=CL.filter_from(words="4-7"))
         try:
             for active, declared in (("v2", False), ("v2", True), ("v1", True)):
                 LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = active, declared

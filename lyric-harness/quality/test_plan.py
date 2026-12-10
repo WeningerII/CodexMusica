@@ -5282,12 +5282,17 @@ def test_the_delegated_rulings(FAILURES=None):
           "prints one row per section for all of its lines", _uniform)
     _chorus = _places[6]
     _sub = _FT.Subdivision(_pp["subdivision"], source="test_plan brief row")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
+    from quality import corpus_lines as CL
+    for line in CL.lines(128, "plan/brief-placement", where=CL.filter_from(
+            plain=True, syllable_span="8")):
+        units = _FT.read_line(line)
+        if (units.certain and units.count == 8 and not units.prominence_undecided
+                and len(units.prominent) <= 3):
+            break
+    else:
+        raise AssertionError("PREMISE: eight readable syllables with at most three stresses")
     _codes = {f.code for f in _FT.fit_line(
-        "the light is on above the door", _chorus, subdivision=_sub,
-        line_index=6).findings}
+        line, _chorus, subdivision=_sub, line_index=6).findings}
     check("...and a line written to those numbers (8 syllables, at most 3 "
           "stresses, in the 8-pulse chorus) draws none of SPARSE, CROWDED, "
           "HEADS_EXCEED_UNITS or PROMINENCE_EXCEEDS_HEADS",

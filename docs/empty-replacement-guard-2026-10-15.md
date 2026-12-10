@@ -9,16 +9,15 @@ An empty `GroupBrief.pivot_word` reached the mechanical group proposer and the
 shared splice helpers. An empty replacement could remove the bound token rather
 than decline the proposal; `whole_repair` also deliberately supplies an empty
 word because its question requires rewriting lines, not mechanically replacing
-words. The regression uses `the room on fire` and `we walk in rain`, direct end
+words. The regression uses two four-word lines, direct end
 and actual `T2` slots, and real `GroupBrief` instances. Empty strings, spaces,
 tab/newline and nonbreaking space are checked under both reader schemes.
 
 Before the fix, the focused section failed 26 blank-candidate assertions while
 its valid replacement controls passed. After adding a blank-candidate
 precondition to each shared splice helper, all 33 assertions pass. A mechanical
-whole-line repair now declines with `None`. Nonempty group replacements still
-produce `the room on attire` and `we walk in train`; a placed replacement still
-produces `the house on fire`.
+whole-line repair now declines with `None`. Nonempty group replacements change only the final word of each member.
+A placed replacement changes only the second token.
 
 One loop path changes with it, and it is stated here because it is visible:
 the atomic group/return backtrack (`quality/loop.py`, a group with a member
