@@ -153,7 +153,19 @@ def _cited_word_pair(name, left, right, *, reverse=False):
     lines = tuple(" ".join([*CL.words_of(line)[:-1], word]) for line, word in zip(
         CL.lines(2, tag + "/carriers", where=lambda line: len(CL.words_of(line)) >= 3
                  and all(len(_readings().get(w, ())) == 1 for w in CL.words_of(line))), words))
-    contrast = lines[::-1] if reverse else drawn_contrast(tag, lines, "2", ("1",))
+    if reverse:
+        contrast = lines[::-1]
+    elif name in {"light rhyme", "pararhyme", "rime riche"}:
+        # The near miss still rhymes with the left endpoint. It loses the
+        # stress contrast, changed vowel or identical onset the schema needs.
+        rime = CL.end_key(left, "rhyme")
+        mate = CL.draw_words(1, tag + "/rhyming-contrast", where=lambda w:
+            len(_readings().get(w, ())) == 1 and CL.syllables(w) == 1 and
+            CL.end_key(w, "rhyme") == rime and CL.initial_onset(w) != CL.initial_onset(left),
+            min_files=1)[0]["word"]
+        contrast = (lines[0], lines[1].rsplit(" ", 1)[0] + " " + mate)
+    else:
+        contrast = drawn_contrast(tag, lines, "2", ("1",))
     return ((*lines, "1", "2"), (*contrast, "1", "2"))
 
 

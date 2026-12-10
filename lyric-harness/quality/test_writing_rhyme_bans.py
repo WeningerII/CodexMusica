@@ -434,14 +434,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         # syllable is stopped like any other. The sentence writers are shown
         # says so now. The three pairs that ruling named are the first three
         # rows below, and each is graded end to end with the rest.
-        # NOT YET DRAWN: each row pins the spelling the ban reads for one
-        # word, the words the owner's ruling of 2026-11-23 named among them.
-        # A drawn word would need its expected spelling from the engine's own
-        # letter-to-sound alignment, the function this table checks.
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (5 place(s) here, the first just
-        # below).
+        # Compare the writing route with independent lexical expectations,
+        # including the silent-e, consonantal-u and split-vowel regressions.
+        from quality.test_letter_sound import ENDINGS, PAIRS
         same_pairs = []
         used = set()
         for syllables in (2, 1):
@@ -457,32 +452,27 @@ class WritingRhymeBanTests(unittest.TestCase):
             same_pairs.append((first, second))
             used.update((first, second))
         same_words = [w for pair in same_pairs for w in pair]
-        endings = {
-            # the owner's three pairs (ruling of 2026-11-23)
-            "yesterday": "ay", "away": "ay",
-            "moonlight": "ight", "night": "ight",
-            "everywhere": "ere", "there": "ere",
-            "nicely": "icely", "precisely": "isely",
-            "placement": "acement", "basement": "asement",
-            "lately": "ately", "greatly": "eatly",
-            **{w: _ending_letters(w) for w in same_words},
-            "desire": "ire", "fire": "ire",
-            "sunlight": "ight", "tight": "ight",
-            "desiring": "iring", "firing": "iring",
-            "isles": "isles", "smiles": "iles",
-            # unchanged, and they must stay unchanged
-            "hair": "air", "chair": "air", "silver": "ilver",
-            "deliver": "iver", "singing": "inging", "ringing": "inging",
-        }
+        owner_pairs = (("yesterday", "away"), ("moonlight", "night"), ("everywhere", "there"))
+        # These are the specific lexical rows where the old alignment failed.
+        registered = {"nicely", "precisely", "placement", "basement", "lately", "greatly",
+                      "isles", "smiles", "create", "relate", "queen", "green", "desire",
+                      "fire", "sunlight", "tight", "hair", "chair", "silver", "deliver",
+                      "singing", "ringing"}
+        endings = {w: suffix for w, suffix, _ in ENDINGS if w in registered}
+        self.assertEqual(set(endings), registered)
+        endings.update({w: _ending_letters(w) for w in same_words})
+        endings.update({"yesterday": "ay", "away": "ay", "moonlight": "ight", "night": "ight",
+                        "everywhere": "ere", "there": "ere", "desiring": "iring", "firing": "iring"})
         for word, want in endings.items():
             with self.subTest(word=word):
                 self.assertEqual(self.writer._spelled_rime(word), want)
-        blocked = (("yesterday", "away"), ("moonlight", "night"),
-                   ("everywhere", "there"),
-                   *same_pairs, ("desiring", "firing"), ("desire", "fire"),
-                   ("sunlight", "tight"), ("singing", "ringing"))
-        allowed = (("nicely", "precisely"), ("placement", "basement"),
-                   ("lately", "greatly"), ("isles", "smiles"))
+        selected = [(a, b, same) for a, b, same in PAIRS if a in registered and b in registered
+                    and (a, b) not in {("silver", "deliver"), ("hair", "chair")}]
+        blocked = (*owner_pairs, *same_pairs, *((a, b) for a, b, same in selected if same),
+                   ("desiring", "firing"))
+        allowed = tuple((a, b) for a, b, same in selected if not same)
+        self.assertEqual(len(allowed), 4)
+        self.assertEqual(len(blocked), 11)
         # No rule is declared for the group, so every kind of rhyme counts
         # and the only question left is whether the spelling ban stops it.
         m = mandate([[1, 2]], n_lines=2)
