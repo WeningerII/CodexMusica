@@ -274,11 +274,24 @@ def test_no_threshold():
 def test_the_prefix_pin():
     print("\n5. THE PREFIX PIN — `--bank` may only APPEND, so it cannot "
           "become a gate")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (2 place(s) here, the first just below).
-    rc0, base = _run(["screen", "light", "shore"])
-    rc1, with_bank = _run(["screen", "light", "shore", "--bank"])
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    import re
+
+    def readable(word):
+        return word.isalpha() and DB.one_reading(word) and CL.syllables(word) == 1
+
+    def sounds(word):
+        return {re.sub(r"[012]", "", phone) for phone in CL.cmudict()[word]}
+
+    first = CL.draw_words(1, "cross-song/prefix/first", where=readable)[0]["word"]
+    first_sounds = sounds(first)
+    second = CL.draw_words(1, "cross-song/prefix/second", where=lambda word:
+        readable(word) and first_sounds.isdisjoint(sounds(word))
+        and set(first).isdisjoint(word)
+        and not CL.cmudict()[word][-1][-1].isdigit())[0]["word"]
+    rc0, base = _run(["screen", first, second])
+    rc1, with_bank = _run(["screen", first, second, "--bank"])
     check("both runs exit 0 — a disclosure changes no exit status",
           rc0 == 0 and rc1 == 0, (rc0, rc1))
     check("THE UN-FLAGGED OUTPUT IS A BYTE PREFIX OF THE FLAGGED ONE. A "
