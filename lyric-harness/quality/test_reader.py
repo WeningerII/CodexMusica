@@ -1469,9 +1469,6 @@ class LoopSwaps(unittest.TestCase):
                          "Zqx run love")
 
 
-# STILL TYPED (typed-lines work, item 6; the plan is in the pull request
-# text): five song lines copied from the collection sit in this class tests
-# (the search cannot see them: none holds a searched word); draw them by seed.
 class SlotBinding(unittest.TestCase):
     """Under v2 the reviser's slot splice replaces the GRADER-BOUND occurrence
     (the reader token whose `widx` `slots.resolve` puts on the syllables it
@@ -1751,12 +1748,13 @@ class SlotBinding(unittest.TestCase):
         from unittest import mock
         import quality.loop as LP
         from quality import slots as SL
+        a, b, c = self.slot_words[:3]
         for text in ("", "zzqx qqzx"):
             for slot in ("head", "headrime", "endword", "T1"):
                 self.assertIsNone(self.swap(text, slot, self.st), (text, slot))
-        self.assertIsNone(self.swap("zzqx night", "line", self.st))   # no whole-line move
+        self.assertIsNone(self.swap(f"zzqx {a}", "line", self.st))   # no whole-line move
         real = LP._RESOLVE
-        text = "love me do"
+        text = f"{a} {b} {c}"
 
         def rig(kind):
             def resolve(lex, line, member, promote=False):
@@ -1775,36 +1773,39 @@ class SlotBinding(unittest.TestCase):
             with mock.patch.object(LP, "_RESOLVE", rig(kind)):
                 for slot in ("head", "endword", "T2", "end"):
                     self.assertIsNone(self.swap(text, slot, self.st), (kind, slot))
-        self.assertEqual(self.swap(text, "head", self.st), "zqx me do")
+        self.assertEqual(self.swap(text, "head", self.st), f"zqx {b} {c}")
 
     def test_the_default_end_checks_its_endpoint_occurrence(self):
         from unittest import mock
         import quality.loop as LP
         from quality import slots as SL
         from quality.loop import swap_at_slot, swap_end_word
-        text = "I want to hold it"
+        from quality.fixtures import drawn_blueprints as DB
+        stem = " ".join(DB.meter_words(4, "1", "reader/endpoint/stem"))
+        preceding = stem.split()[-1]
+        text = stem + " it"
         anchors, _, _ = SL.resolve(self.st, text, 1)
         # Premise: the anchors start in earlier words (`it` is weak), so the
         # one-token rule of the other slots would refuse; the endpoint is `it`.
         self.assertGreater(len({s["widx"] for a in anchors for s in a}), 1)
         self.assertEqual({a[-1]["widx"] for a in anchors}, {4})
-        self.assertEqual(swap_end_word(text, "zqx", lex=self.st), "I want to hold zqx")
-        self.assertEqual(self.swap(text, "end", self.st), "I want to hold zqx")
+        self.assertEqual(swap_end_word(text, "zqx", lex=self.st), stem + " zqx")
+        self.assertEqual(self.swap(text, "end", self.st), stem + " zqx")
         real = LP._RESOLVE
 
         def ends_early(lex, line, member, promote=False):
             anchors, label, oov = real(lex, line, member, promote=promote)
-            return [[dict(s, widx=3, word="hold") for s in a] for a in anchors], label, oov
+            return [[dict(s, widx=3, word=preceding) for s in a] for a in anchors], label, oov
         with mock.patch.object(LP, "_RESOLVE", ends_early):
             self.assertIsNone(swap_end_word(text, "zqx", lex=self.st))
             self.assertIsNone(swap_at_slot(text, SL.parse_slot("1.end"), "zqx", lex=self.st))
             # without the grading lexicon the protections alone run, as before
-            self.assertEqual(swap_end_word(text, "zqx", scheme="v2"), "I want to hold zqx")
+            self.assertEqual(swap_end_word(text, "zqx", scheme="v2"), stem + " zqx")
             # and v1 never reads it
-            self.assertEqual(swap_end_word(text, "zqx", lex=self.v1), "I want to hold zqx")
+            self.assertEqual(swap_end_word(text, "zqx", lex=self.v1), stem + " zqx")
 
         def unbound(lex, line, member, promote=False):
-            return [], "hold", []
+            return [], preceding, []
         with mock.patch.object(LP, "_RESOLVE", unbound):
             self.assertIsNone(swap_end_word(text, "zqx", lex=self.st))
 
@@ -1834,13 +1835,14 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.loop import default_propose, default_propose_group, swap_end_word
         from quality.revise import Reviser
-        unbound = ("the night was zzqx", "I gave the rent of Exmoor",
-                   "and so we sang it 45", "the bells were ringing a-heav\u00e8n",
-                   "a song of brook-zzqx")
-        readable = (("I want to hold it", "I want to hold zqx"),
-                    ("do me a favour, do", "do me a favour, zqx"),
-                    ("the night was cold", "the night was zqx"),
-                    ("(1) An' cut a lock", "(1) An' cut a zqx"))
+        a, b, c, d = self.slot_words[:4]
+        stem = f"{a} {b} {c}"
+        unbound = (f"{stem} {self.unheard}", f"{stem} Exmoor", f"{stem} 45",
+                   f"{stem} a-heavèn", f"{stem} {d}-{self.unheard}")
+        readable = ((f"{stem} it", f"{stem} zqx"),
+                    (f"{a} {b} {c}, {a}", f"{a} {b} {c}, zqx"),
+                    (f"{stem} {d}", f"{stem} zqx"),
+                    (f"(1) {a}' {b} {c} {d}", f"(1) {a}' {b} {c} zqx"))
         for lex in (self.st, self.su):
             for text in unbound:
                 anchors, label, _ = SL.resolve(lex, text, 1)
@@ -1852,7 +1854,7 @@ class SlotBinding(unittest.TestCase):
                 self.assertIsNone(default_propose(b, [text], 0, scheme="v2",
                                                   strip_parens=lex.strip_parens, lex=lex), text)
                 g = SimpleNamespace(members=(1, 2),
-                                    proposal_for={1: ("the night was cold", "zqx", None),
+                                    proposal_for={1: (readable[2][0], "zqx", None),
                                                   2: (text, "zqx", None)}.get)
                 self.assertIsNone(default_propose_group(g, scheme="v2",
                                                         strip_parens=lex.strip_parens, lex=lex))
@@ -1864,8 +1866,8 @@ class SlotBinding(unittest.TestCase):
                 self.assertEqual(Reviser(lex)._splice(text, 1, "zqx"), want)
                 self.assertEqual(self.edited_span(text, want), self.bound_span(lex, text, "end"))
         # v1 keeps the pre-batch splice (its unread end words included).
-        self.assertEqual(swap_end_word("the night was zzqx", "zqx", lex=self.v1), "the night was zqx")
-        self.assertEqual(swap_end_word("the night was zzqx", "zqx", scheme="v1"), "the night was zqx")
+        self.assertEqual(swap_end_word(unbound[0], "zqx", lex=self.v1), f"{stem} zqx")
+        self.assertEqual(swap_end_word(unbound[0], "zqx", scheme="v1"), f"{stem} zqx")
 
     def _declared_on(self, lex, text, token, word):
         from quality.pronunciation import validate_choices
@@ -1887,11 +1889,14 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.loop import swap_end_word
         from quality.revise import Reviser
-        cases = (("love\u00d7you more", 1, "head", "zqx more"),
-                 ("love\u00d7you more", 1, "T1", "zqx more"),
-                 ("more love\u00d7you", 2, "endword", "more zqx"),
-                 ("the night of lo\u00f7ve", 4, "T4", "the night of zqx"),
-                 ("I sing to my lo\u1fefve", 5, "endword", "I sing to my zqx"))
+        a, b, c, d, e = self.slot_words[:5]
+        stem = f"{a} {b} {c} {d}"
+        broken = e[:1] + "\u1fef" + e[1:]
+        cases = ((f"{a}×{b} {c}", 1, "head", f"zqx {c}"),
+                 (f"{a}×{b} {c}", 1, "T1", f"zqx {c}"),
+                 (f"{c} {a}×{b}", 2, "endword", f"{c} zqx"),
+                 (f"{a} {b} {c} {d[:1]}÷{d[1:]}", 4, "T4", f"{a} {b} {c} zqx"),
+                 (f"{stem} {broken}", 5, "endword", f"{stem} zqx"))
         for lex0 in (self.st, self.su):
             for text, token, slot, deleted in cases:
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[token - 1]
@@ -1907,7 +1912,7 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(Reviser(lex)._splice(text, SL.parse_slot("1." + slot), "zqx"))
             # The default end: the run is the token's whole span, symbol
             # included.
-            for text in ("I sing to my lo\u1fefve", "I sing to my love\u1ffd"):
+            for text in (f"{stem} {broken}", f"{stem} {e}\u1ffd"):
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[-1]
                 lex = self._declared_on(lex0, text, 5, tok.text)
                 with self.subTest(text=text, slot="end", sung=not lex0.strip_parens):
@@ -1916,9 +1921,9 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(self.swap(text, "end", lex))
                     self.assertIsNone(Reviser(lex)._splice(text, 1, "zqx"))
             # Controls: word material alone (marks, apostrophes, U+00AD) splices.
-            for text, slot, want in (("love you more", "head", "zqx you more"),
-                                     ("I sing to my love", "end", "I sing to my zqx"),
-                                     ("I sing to my lo\u0301ve", "endword", "I sing to my zqx")):
+            for text, slot, want in ((f"{a} {b} {c}", "head", f"zqx {b} {c}"),
+                                     (f"{stem} {e}", "end", f"{stem} zqx"),
+                                     (f"{stem} {e[:1]}\u0301{e[1:]}", "endword", f"{stem} zqx")):
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[-1 if slot != "head" else 0]
                 idx = len(LH.reader_line(text, lex0.strip_parens, "v2").tokens) if slot != "head" else 1
                 lex = self._declared_on(lex0, text, idx, tok.text)
@@ -1937,17 +1942,23 @@ class SlotBinding(unittest.TestCase):
         # and an earlier guard refuses each), so it is defence in depth: the
         # helper is called directly.
         from quality.loop import _end_occurrence_bound
+        from quality import corpus_lines as CL
+        a, b, c, d = self.slot_words[:4]
+        twin = CL.draw_words(1, "reader/same-width", where=lambda w: w != a and
+                             w.isalpha() and len(w) == len(a) and w in self.st.entries,
+                             min_files=1)[0]["word"]
+        stem = f"{a} {b} {c} {d},"
         for lex in (self.st, self.su):
-            text = "do me a favour, do"
+            text = f"{stem} {a}"
             toks = LH.reader_line(text, lex.strip_parens, "v2").tokens
             self.assertTrue(_end_occurrence_bound(lex, text, toks[-1]))
             self.assertEqual(toks[0].text, toks[-1].text)               # premise
             self.assertFalse(_end_occurrence_bound(lex, text, toks[0]))
-            shifted = LH.reader_line("do me a favour,  do", lex.strip_parens, "v2").tokens[-1]
+            shifted = LH.reader_line(f"{stem}  {a}", lex.strip_parens, "v2").tokens[-1]
             self.assertEqual((shifted.text, len(toks)), (toks[-1].text, 5))
             self.assertNotEqual(shifted.pieces, toks[-1].pieces)
             self.assertFalse(_end_occurrence_bound(lex, text, shifted))
-            other = LH.reader_line("do me a favour, go", lex.strip_parens, "v2").tokens[-1]
+            other = LH.reader_line(f"{stem} {twin}", lex.strip_parens, "v2").tokens[-1]
             self.assertEqual(other.pieces, toks[-1].pieces)               # same span, other word
             self.assertFalse(_end_occurrence_bound(lex, text, other))
 
@@ -1972,25 +1983,27 @@ class SlotBinding(unittest.TestCase):
                          self.numbered_line(0))
         self.assertIsNone(default_propose(b, [text], 0, scheme="v2", strip_parens=False))
         # Group stub: every member at its own binding, or None.
+        a, b, c = self.slot_words[:3]
         props = {1: (text, "zqx", head), 2: ("Meinself--und Gott.", "zqx", head),
-                 3: ("1 love you so", "zqx", SL.parse_slot("1.T2"))}
+                 3: (f"1 {a} {b} {c}", "zqx", SL.parse_slot("1.T2"))}
         g = SimpleNamespace(members=(1, 2, 3), proposal_for=props.get)
         self.assertEqual(default_propose_group(g, scheme="v2", strip_parens=False, lex=self.su),
                          (self.numbered_line(0),
-                          "Meinself--zqx Gott.", "1 zqx you so"))
+                          "Meinself--zqx Gott.", f"1 zqx {b} {c}"))
         self.assertIsNone(default_propose_group(g, scheme="v2", strip_parens=False))
-        props[3] = ("1 love you so", "zqx", SL.parse_slot("1.T1"))
+        props[3] = (f"1 {a} {b} {c}", "zqx", SL.parse_slot("1.T1"))
         self.assertIsNone(default_propose_group(g, scheme="v2", strip_parens=False, lex=self.su))
 
     def test_v1_is_unchanged_whatever_lexicon_is_passed(self):
         from quality import slots as SL
         from quality.loop import swap_at_slot
-        for text, slot, want in (("(oh) hello world", "head", None),
+        a, b, c, d = self.slot_words[:4]
+        for text, slot, want in ((f"({a}) {b} {c}", "head", None),
                                  ("Meinself--und Gott.", "head", "Zqx Gott."),
-                                 ("1 love you so", "T1", "1 zqx you so"),
-                                 ("love, love me do", "T2", "love, zqx me do"),
-                                 ("There 's high hope", "head", None),
-                                 ("hold me (hold me) closer now", "T3", None)):
+                                 (f"1 {a} {b} {c}", "T1", f"1 zqx {b} {c}"),
+                                 (f"{a}, {a} {b} {c}", "T2", f"{a}, zqx {b} {c}"),
+                                 (f"There 's {b} {c}", "head", None),
+                                 (f"{a} {b} ({a} {b}) {c} {d}", "T3", None)):
             s = SL.parse_slot("1." + slot)
             for lex in (self.v1, self.v1s, None):
                 for sp in (True, False):
