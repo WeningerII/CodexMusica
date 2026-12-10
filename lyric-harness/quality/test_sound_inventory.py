@@ -447,10 +447,14 @@ def test_listings_report_every_schema_some_reading_holds():
         held, _, _ = listed(a, b)
         check(f"{a.split()[-1]}/{b.split()[-1]} (exempt: NEAR is its own vowel) "
               f"no longer lists {sorted(gone)}", not (held & gone), str(sorted(held)))
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (3 place(s) here, the first just below).
-    held, open_, w = listed("I walked out in the night", "and saw the light")
+    from quality.fixtures import drawn_blueprints as DB
+    carriers = DB.meter_words(6, "1", "inventory/listing-carriers")
+    def pair(index, left, right):
+        return [carriers[index] + " " + left, carriers[index + 1] + " " + right]
+    # This historical pair also kept the whole-song chain schema undecided.
+    lines = next(lines for lines in MAIN_LISTS if tuple(line.split()[-1] for line in lines)
+                 == ("night", "light"))
+    held, open_, w = listed(*lines)
     check("night/light names the readings perfect rhyme holds under",
           w.readings.get((1, 2), {}).get("perfect rhyme")
           == ["night = N AY1 T", "light = L AY1 T"],
@@ -458,14 +462,15 @@ def test_listings_report_every_schema_some_reading_holds():
     check("...and a whole-song schema it did not resolve stays undecided, "
           "never absent (chain rhyme (rap))", "chain rhyme (rap)" in open_,
           str(sorted(open_)))
-    _, _, raw = listed("I sat down to write", "the sky was bright")
-    raw0 = R.whole_vocabulary_pairs(["I sat down to write", "the sky was bright"],
+    raw_lines = pair(0, "write", "bright")
+    _, _, raw = listed(*raw_lines)
+    raw0 = R.whole_vocabulary_pairs(raw_lines,
                                     eng, requested_pairs={(1, 2)},
                                     bound={(1, 2): (-1, -1)})
     check("the listing leaves the definite result it was made from unchanged",
           sorted(raw0.get((1, 2), ())) == ["cluster consonance / skothending span",
                                           "consonance"])
-    held_my, _, _ = listed("what is it about", "my lights went out")
+    held_my, _, _ = listed(*pair(2, "about", "out"))
     # 2026-10-30: was "absent here, as on main" -- G1's witness, now fixed.
     # 2026-10-31 (M-311 F1, R2's ruling): about ~ went out is a one-syllable
     # end rhyme, never a mosaic. M-325's INDEXING fix (the key at the run's
@@ -474,11 +479,10 @@ def test_listings_report_every_schema_some_reading_holds():
     check("about/out is not a mosaic (R2's ruling); G1's indexing witness "
           "moved to a real one", "mosaic rhyme" not in held_my,
           str(sorted(held_my)))
-    held_mo, _, _ = listed("I looked out of my window", "I kneaded fresh thin dough")
+    held_mo, _, _ = listed(*pair(4, "window", "thin dough"))
     check("G1 fixed: a real mosaic is listed from its last-syllable key "
           "(window ~ thin dough)", "mosaic rhyme" in held_mo, str(sorted(held_mo)))
     # The consumers read the same listing.
-    lines = ["I walked out in the night", "and saw the light"]
     cs = L.check_scheme(LEX, lines, "AA", DECL)
     rels = set(cs["pair_scores"][0]["relations"])
     sat = cs["pairs_schema_satisfied"][0]
