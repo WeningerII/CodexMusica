@@ -489,9 +489,16 @@ def _draw():
     if D.cliche is None or D.conflict is None:
         return D
     # The lines the parser, the batch question and the repair question are
-    # shown: letters and spaces alone, all different.
+    # shown: letters and spaces alone, all different. DRAWN 2026-12-10 (typed
+    # words, round 3): ~~[:21]~~ -> [:25], four more for the lines that were
+    # typed in sections 1 and 7b; the 26 drawn are unchanged, so every line
+    # dealt before is dealt as it was.
     D.plain = list(dict.fromkeys(
-        CL.lines(26, "propose/plain", _plain_line("5-8"))))[:21]
+        CL.lines(26, "propose/plain", _plain_line("5-8"))))[:25]
+    if len(D.plain) < 25:
+        raise AssertionError(
+            f"PREMISE: 25 different lines among the 26 drawn plain lines, "
+            f"got {len(D.plain)} (LYRIC_DRAW_SEED={D.seed})")
     drafts = " ".join(D.cliche.lines + D.conflict + D.plain).lower()
     sources = _prompt_sources()
 
@@ -541,11 +548,16 @@ SEEDED_MODAL = [next(_A) for _ in range(4)]
 UNLISTED = [next(_A) for _ in range(4)]
 SWAPPED_END, OTHER_CALL = next(_A), next(_A)
 #: Letters-and-spaces lines: nine for the parse cases, three for the repair
-#: question, eight for the batch question, and one to quote speech from.
+#: question, eight for the batch question, one to quote speech from, one a
+#: stand-in brief's line, two a chat reply's rows, and one a group reply's
+#: only row.
 (GOOD, SECOND, THIRD, FOURTH, FIFTH, SIXTH, X, Y, Z) = D.plain[:9]
 REPAIR = tuple(D.plain[9:12])
 EIGHT = D.plain[12:20]
 SPOKEN = D.plain[20].split()
+LISTED_LINE = D.plain[21]
+CHAT_ROWS = tuple(D.plain[22:24])
+ONLY_ROW = D.plain[24]
 
 
 
@@ -759,9 +771,12 @@ def test_render_is_deterministic():
     # NO WORD LIST IS RENDERED (2026-10-27, D6 on #519), even from a
     # stand-in that still carries `candidates`/`forbidden_modal`: the prompt
     # states the rule and the findings, never which words to use or avoid.
+    # DRAWN 2026-12-10 (typed words, round 3): ~~text="x", ["x"]~~ and its
+    # incumbent ~~"x"~~: a drawn plain line, and its own last word.
     listed = render_line(
-        B(line_no=1, text="x", candidates=UNLISTED[:2],
-          forbidden_modal=UNLISTED[2:], forbidden_incumbent="x"), ["x"])
+        B(line_no=1, text=LISTED_LINE, candidates=UNLISTED[:2],
+          forbidden_modal=UNLISTED[2:],
+          forbidden_incumbent=_end(LISTED_LINE)), [LISTED_LINE])
     check("a brief's word lists are not rendered: no OFFERED, FORBIDDEN or "
           "word-already-there block, and none of the words",
           not any(w in listed for w in (*UNLISTED, "OFFERED", "FORBIDDEN",
@@ -2028,7 +2043,10 @@ def test_model_proposer_surface():
     # `UnreadReply`, which uses one attempt; None is a writer that sent
     # nothing.
     from quality.propose import UnreadReply
-    unread = ModelProposer(lambda p: "Sorry, two options:\nA line\nB line"
+    # DRAWN 2026-12-10 (typed words, round 3): the two options ~~"A line",
+    # "B line"~~ are two drawn plain lines; the stub's chat stays.
+    unread = ModelProposer(lambda p: "Sorry, two options:\n"
+                           + "\n".join(CHAT_ROWS)
                            ).propose(PLAIN_BRIEF, DRAFT, 0)
     check("a response nothing can be parsed out of is an UnreadReply that "
           "says why, not None",
@@ -2044,8 +2062,10 @@ def test_model_proposer_surface():
     group = PB(pivot_line_no=3, pivot_text=DRAFT[2], pivot_word=T3,
                anchors=(), label="A", members=(1, 3), brief=PIVOT_BRIEF,
                lines=DRAFT, attempt=0, reasons=None, whole=())
+    # DRAWN 2026-12-10 (typed words, round 3): the one row ~~"only one
+    # row"~~ is a drawn plain line.
     check("a group response nothing can be parsed out of is an UnreadReply",
-          isinstance(ModelProposer(lambda p: "L1: only one row"
+          isinstance(ModelProposer(lambda p: f"L1: {ONLY_ROW}"
                                    ).propose_group(group), UnreadReply))
     check("a non-string response is None rather than a crash: nothing came "
           "back, which is the one thing None means",
