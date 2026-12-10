@@ -167,7 +167,10 @@ const sharedEnd = (a, b) => {
   return a.slice(a.length - k);
 };
 const SPELLED = DRAWN.spelled.word_pairs.find(([a, b]) => sharedEnd(a, b).length >= 2);
-assert.ok(SPELLED, `no drawn rhyme pair shares a spelled ending (seed ${DRAWN.spelled.seed})`);
+assert.ok(
+  SPELLED,
+  `PREMISE: no drawn rhyme pair shares a spelled ending (seed ${DRAWN.spelled.seed})`
+);
 const SPELLED_END = sharedEnd(...SPELLED);
 const [SCREEN_A, SCREEN_B] = DRAWN.screenPairs.word_pairs.map((pair) => ['screen', ...pair]);
 // Each check settles before another can replace process-global fetch or state.
@@ -2174,8 +2177,11 @@ await check('validation: actionable errors', () => {
         );
         // A single-line question takes the one row's text bare.
         assert.equal(
-          LT.answerFromRows([{ line: 4, text: 'bare' }], { kind: 'propose', record: { line: 4 } }),
-          'bare'
+          LT.answerFromRows([{ line: 4, text: LINES[5] }], {
+            kind: 'propose',
+            record: { line: 4 },
+          }),
+          LINES[5]
         );
         // ...and a single-line question sent two rows gets the rows, which the
         // harness's strict single-line parser then refuses by name.
@@ -2212,12 +2218,16 @@ await check('validation: actionable errors', () => {
           'lyric_verify: before_text / after_text'
         );
         // takeLines fills a missing array and refuses contradictory representations.
-        const a1 = { draft_text: 'one\n[VERSE]\n\n two ' };
+        assert.ok(
+          LINES[1] !== LINES[2] && LINES[3] !== LINES[4],
+          `PREMISE: the drawn lines used as two rows and as two conflicting representations differ (seed ${DRAWN.lines.seed})`
+        );
+        const a1 = { draft_text: `${LINES[1]}\n[VERSE]\n\n ${LINES[2]} ` };
         LT.takeLines(a1, 'draft', 'draft_text');
-        assert.deepEqual(a1.draft, ['one', 'two']);
-        const a2 = { draft: ['kept'], draft_text: 'ignored' };
+        assert.deepEqual(a1.draft, [LINES[1], LINES[2]]);
+        const a2 = { draft: [LINES[3]], draft_text: LINES[4] };
         assert.throws(() => LT.takeLines(a2, 'draft', 'draft_text'), /Conflicting/);
-        assert.deepEqual(a2.draft, ['kept']);
+        assert.deepEqual(a2.draft, [LINES[3]]);
         assert.throws(() => LT.takeLines({}, 'lines', 'lines_text'), /`lines` \(or `lines_text`/);
         // The suspended declaration keeps BOTH answer shapes beside the key;
         // the parked one keeps neither.
