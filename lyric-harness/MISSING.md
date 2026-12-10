@@ -1435,7 +1435,7 @@ broken across a rest. This is the thing that makes a lyric singable and
 > derivation"*. One clause about agreement WITH a metric accent, one count of
 > the words; this sentence read the second as evidence about the first.
 >
-> **MEASURED on `quality/fixtures/song.blueprint.json`'s own 16 lines under one
+> **MEASURED on the 16 lines of `quality/fixtures/song.blueprint.json` (it was deleted 2026-12-10, "seeds, not typed lines") under one
 > mandate, graded twice — once with no blueprint, once with the blueprint and a
 > declared `Subdivision(2)`:**
 >
@@ -6581,8 +6581,8 @@ closes when the five null rows are re-run and `sections=` has a caller.
 ground means `MARK_OPENS_GROUP` now decides real texts, and it refuses whole
 where a mark is undeclared. Two live cases, neither papered over:
 
-- **This repo's own example lyric refuses.** `quality/fixtures/song.txt`
-  prints `[pre]`, `[bridge]`, `[outro]`; the table declares none of them, so
+- **This repo's own example lyric refuses.** `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines")
+  printed `[pre]`, `[bridge]`, `[outro]`; the table declares none of them, so
   its stanza ground is refused whole and the verb reports 23 found / 31
   refused where it reported ~~25/26~~. `bridge` and `outro` ARE declared
   `SECTION_FUNCTIONS` in `grid.py`, and the table already carries the
@@ -18010,7 +18010,7 @@ through the only handoff it documents.**
 `quality/recover.py`'s `web` disclosure says grading the recovered cover
 "against the same band at the same theta cannot produce a rhyme violation"
 (doctrine 14). `CLAUDE.md` says "a recovered cover hands straight to
-`--groups=`". **MEASURED on `quality/fixtures/song.txt`: handing the whole web
+`--groups=`". **MEASURED on `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): handing the whole web
 to `--groups=` charges 34 `SCHEME_VIOLATION` — exactly its 34 REPEAT edges —
 about pairs this module admitted FOR BEING IDENTICAL.** A lane measured the
 same shape over 18 pasted-song drafts: 984 REPEAT edges of 8,673 on 17 of 18
@@ -18078,7 +18078,7 @@ Mutation-proved: disabling the comparison reds exactly its own two checks and
 leaves 163 controls standing. 165 pass, 0 fail (was 150).
 
 **THE POPULATION, RE-MEASURED AT HEAD.** Re-run on `74cb8889` through `recover.recover_file`
-over `quality/fixtures/song.txt`: 99 edges, **34 REPEAT**, of which **32
+over `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): 99 edges, **34 REPEAT**, of which **32
 (94.1%) carry a locus** — and the module's own published
 `repeats_at_a_placement` is **32**, agreeing with an independent count of the
 same edges. The entry's corpus-wide 934 of 984 (94.9%) reproduces in shape on
@@ -22836,7 +22836,7 @@ did.
 **A CONSEQUENCE MEASURED 2026-09-02.** `predictable_pair_fraction_max` is
 absent from the `short` row until stage B adopts it, and PREDICTABLE_RHYME
 fires only inside a profile that carries one — so on a lyric sheet the
-tie-break now hands to `short` (`quality/fixtures/song.txt`: 16 lines, ~130
+tie-break now hands to `short` (`quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): 16 lines, ~130
 tokens), the note the SONNET profile used to put on L1~L3 is gone, with it
 the candidate field, and with it the loop's pursuit of that note (a
 `MANDATORY_PURSUE` member). MEASURED by forcing `declaration_for` to the

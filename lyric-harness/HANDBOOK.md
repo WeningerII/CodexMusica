@@ -3187,6 +3187,8 @@ underneath the quality layer:
   subdivision is a DECLARED coordinate with NO default — without one the slot
   questions refuse rather than assume a sixteenth-note grid. At
   `--subdivision 2` the 4/4 choruses of `quality/fixtures/song.blueprint.json`
+  (deleted 2026-12-10, "seeds, not typed lines"; the drawn `song()` in
+  `quality/fixtures/drawn_blueprints.py` keeps that structure)
   are UNSATISFIABLE and the 7/8 verses are not, because an eighth-note pulse
   subdivided twice is finer than a quarter-note one.
   **THE TIME SIGNATURE ITSELF DID NOT HOLD THAT LINE UNTIL 2026-08-14.**

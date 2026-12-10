@@ -1494,7 +1494,11 @@ filled entry is marked, never deleted.
 prints `asked 3  answered 0  refused 3` and three `REFUSED` lines — the
 capability is built and that blueprint declares none of it, which are different
 facts. `python3 lyric_harness.py fit quality/fixtures/song.blueprint.json
---subdivision 2` prints the per-section slot table.
+--subdivision 2` prints the per-section slot table. (Both commands CANNOT RUN FROM
+A CLEAN CHECKOUT since 2026-12-10: the typed blueprint was deleted under the owner's
+rule "seeds, not typed lines". Run them on a drawn one, `song()` and `write()` in
+`quality/fixtures/drawn_blueprints.py`; its numbers are drawn, so the counts above
+are the record of the typed blueprint.)
 
 ---
 

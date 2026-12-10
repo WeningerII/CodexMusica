@@ -134,6 +134,13 @@ verse where chain lengths are improvised and the sound moves.
         quality/fixtures/song.txt '--returns=6,14;7,15' --subdivision 2 \
         --input-format=source
 
+(THIS COMMAND CANNOT RUN FROM A CLEAN CHECKOUT since 2026-12-10: the typed
+`song.txt` and `song.blueprint.json` it names were deleted under the owner's
+rule "seeds, not typed lines". The example song is now DRAWN, same structure,
+new words each seed: `song()` and `write()` in `quality/fixtures/drawn_blueprints.py`
+write the blueprint and the lyric sheet to a folder you name, as
+`quality/test_verbs.py` does. The paragraph below is the record of the typed song.)
+
 (REPAIRED 2026-09-26. The command read ~~`'--returns=6,13;7,14'`~~ with no
 `--input-format`, and it had stopped running: since A-3 (2026-09-22; `python3
 lyric_harness.py --help` documents the flag) a draft is read LITERALLY by default, so the
