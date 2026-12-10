@@ -678,6 +678,31 @@ def test_the_tri_state():
 # coarse layer said RHYME. Now True only when every pairing of readings
 # agrees, False only when none does, None otherwise — `Agree`'s rule above.
 
+@functools.lru_cache(maxsize=1)
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from the staged cmudict.dict
+    with no loader in between, so §3b's expected cells rest on the file."""
+    out = {}
+    with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
+def _on_the_file(*words):
+    """PREMISE: each drawn word reads in `_entries` exactly as the raw file
+    has it, or the expected cells would rest on the loader."""
+    for w in words:
+        if set(_entries(w)) != _raw_cmudict().get(w, set()):
+            raise AssertionError(
+                f"PREMISE: {w!r} (seed {CL.seed()}) reads otherwise in the "
+                f"loader than in cmudict.dict")
+
+
 def _closed_rhymes(w):
     """-> the one-reading words of one syllable on `w`'s vowel and coda, a
     coda of at least one consonant, after another onset."""
@@ -727,6 +752,7 @@ def test_the_classifier_seam():
     # controls are one reading a side, one vowel, one coda, onsets apart.
     closed_a = _draw("seam/closed", lambda w: bool(_closed_rhymes(w)))
     closed_b = _partner("seam/closed_2", lambda w: w in _closed_rhymes(closed_a))
+    _on_the_file(TWO_VOWELS, RHYME_FIRST, OPEN_A, OPEN_B, closed_a, closed_b)
     pins = {
         (TWO_VOWELS, RHYME_FIRST): ((False, None, True),),  # vowel a set
         (OPEN_A, OPEN_B): ((False, True, True),),     # control: no set, open
@@ -772,6 +798,7 @@ def test_the_classifier_seam():
     # from last; a word read two ways on that one vowel, judged against
     # itself, has both anchors on a set, so neither answer can be known.
     twice = _draw("seam/anchor_two_ways", _penult_vowel_two_ways)
+    _on_the_file(twice)
     check(f"{twice}/{twice} under `skothending`'s own anchors: None, not a "
           "definite True", ST.STRUCTURES["skothending"].judge(
               twice, twice, phon) is None, f"seed {CL.seed()}")
