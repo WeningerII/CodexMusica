@@ -33,7 +33,15 @@ const recordings =
   'Artists the catalog names as exemplars. Listen opens a YouTube search; the catalog does not cite individual recordings.';
 const noRecordings =
   'The catalog names no exemplar artists for this genre. Listen opens a YouTube search for the genre itself.';
-for (const sentence of [classification, description, recordings, noRecordings]) {
+// The prototype fixture retains its original YouTube-only explanation.
+const genreSearch = 'Use the genre’s listening options to search YouTube or Spotify.';
+for (const sentence of [
+  classification,
+  description,
+  'Artists the catalog names as exemplars. The catalog does not cite individual recordings. Artist links search YouTube. ' +
+    genreSearch,
+  'The catalog names no exemplar artists for this genre. ' + genreSearch,
+]) {
   assert.ok(production.includes(sentence), `production source contains ${sentence}`);
 }
 const mutations = {

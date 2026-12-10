@@ -538,7 +538,7 @@ function gpBgRecordingsHTML(id, ext) {
   if (Catalog.proseState(id) !== 'here')
     return `<section data-prose-pending="recordings"><h3>Recordings &amp; references</h3>${gpPendingNote(id, 'the exemplar artists', false)}${status}</section>`;
   const exemplars = (ext.exemplars || []).filter((x) => typeof x === 'string' && x.trim());
-  return `<section><h3>Recordings &amp; references</h3>${exemplars.length ? `<p class="gp-note">Artists the catalog names as exemplars. Artist links search YouTube. Use the genre’s listening options to search YouTube or Spotify.</p><ul class="gp-exemplars">${exemplars.map((x) => `<li><span>${esc(x)}</span>${listenLink(x)}</li>`).join('')}</ul>` : '<p class="gp-note">The catalog names no exemplar artists for this genre. Use the genre’s listening options to search YouTube or Spotify.</p>'}${status}</section>`;
+  return `<section><h3>Recordings &amp; references</h3>${exemplars.length ? `<p class="gp-note">Artists the catalog names as exemplars. The catalog does not cite individual recordings. Artist links search YouTube. Use the genre’s listening options to search YouTube or Spotify.</p><ul class="gp-exemplars">${exemplars.map((x) => `<li><span>${esc(x)}</span>${listenLink(x)}</li>`).join('')}</ul>` : '<p class="gp-note">The catalog names no exemplar artists for this genre. Use the genre’s listening options to search YouTube or Spotify.</p>'}${status}</section>`;
 }
 // The photos arrived after the page was drawn: they go into the cards, rows and
 // open detail already on it, and nothing else is rebuilt (uiTilesPhotos says
