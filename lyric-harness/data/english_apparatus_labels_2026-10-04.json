@@ -2,7 +2,7 @@
   "version": 1,
   "date": "2026-10-04",
   "baseline_commit": "7b44ff9f2dd650c6959f1f5552d9ea1811bed1a5",
-  "operation": "The label and apparatus pass after MISSING.md M-25(a), searched by quality/APPARATUS_CHECKLIST.md: candidate lines under every mark and inside multi-line blocks, read by two blind readers (a judge on disagreements). Whole non-sung lines take the existing # APPARATUS: prefix in place; a label in front of sung words on the same line is declared in data/lyric_label_prefixes.json and stripped by the reader. Nothing deleted, renumbered or reworded.",
+  "operation": "The label and apparatus pass after MISSING.md M-25(a), searched by quality/APPARATUS_CHECKLIST.md (deleted 2026-12-10): candidate lines under every mark and inside multi-line blocks, read by two blind readers (a judge on disagreements). Whole non-sung lines take the existing # APPARATUS: prefix in place; a label in front of sung words on the same line is declared in data/lyric_label_prefixes.json and stripped by the reader. Nothing deleted, renumbered or reworded.",
   "line_text": "Not stored since 2026-12-10. Each line number names a line of corpus/song/<file>: after the edit it is that line, and before the edit it is that line without its leading '# APPARATUS: '. Kept lines and titles are read at their line number the same way; the file hashes recorded here check every line read.",
   "population": {
     "candidate_lines": 3697,

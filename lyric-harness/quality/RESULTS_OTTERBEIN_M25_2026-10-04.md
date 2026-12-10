@@ -174,7 +174,8 @@ Not done, and why:
 M-25(a) asked only about one-line `[VERSE]` blocks. The owner widened the
 question the same day. Every mark's blocks were in scope, along with labels and
 apparatus printed as text inside a block, searched by the draft checklist
-`quality/APPARATUS_CHECKLIST.md`.
+`quality/APPARATUS_CHECKLIST.md` (deleted 2026-12-10 with its JSON; it quoted
+the collection).
 
 Candidates: 3,697 lyric lines in 242 files that match a checklist signal. These
 are one-line blocks under any mark (refrain, chorus, burden, verse), label-only
