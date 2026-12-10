@@ -1089,7 +1089,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         def handed(word, mark):
             """-> the end word a brief hands the search for a line that ends
             in this word with this mark after it."""
-            return raw_final_token(f"they said {word}{mark}",
+            # REPINNED 2026-12-10: ~~"they said " before the word~~; the
+            # words of a drawn frame line before it.
+            return raw_final_token(" ".join(FRAMES[0][:-1] + [word + mark]),
                                    *_lex_cut(self.writer))
 
         apart = [w for w in ends if heard(w + "'") != heard(w)]
@@ -1209,9 +1211,18 @@ class WritingRhymeBanTests(unittest.TestCase):
         # adds no ending: the bare last syllable would make one banned class
         # of every word in -er, which the owner ruled out.
         readings = self.writer._spelled_rime_readings
-        self.assertEqual({spell for _, spell in readings("combat")},
-                         {"ombat", "at"})
-        self.assertEqual({spell for _, spell in readings("cat")}, {"at"})
+        # REPINNED 2026-12-10: ~~combat gives {"ombat", "at"} and cat
+        # {"at"}~~; drawn: a line-final word with two raw readings that stress
+        # two vowels has two cuts, one of them the ending `ending_letters`
+        # gives on its second reading, and a word that rhymes with that
+        # reading on the same ending has that one cut alone. The first
+        # reading's cut is not asked by value any more (`ombat`): no plain
+        # rule gives a word's ending at an earlier stress.
+        (two_ways, one), = _second_reading_pairs("writing-ban/stressed-cut", 1)
+        end = _second_reading(two_ways)[1]
+        cuts = {spell for _, spell in readings(two_ways)}
+        self.assertEqual((len(cuts), end in cuts), (2, True), (two_ways, cuts))
+        self.assertEqual({spell for _, spell in readings(one)}, {end}, one)
         # REPINNED 2026-11-27 (review of this change): ~~for word in ("the",
         # "a", "of"): no unstressed reading's sounds are among the entries'
         # sounds~~. That compared a whole reading with a sound cut from the
@@ -1328,6 +1339,11 @@ class WritingRhymeBanTests(unittest.TestCase):
         # whichever ending the first word's readings listed first, so the
         # ban's own sentence depended on line order.
         # NOT YET DRAWN: the ending each pair shares is written by hand.
+        # STUCK 2026-12-10, still typed: the sweep below drew no pair whose
+        # first-reading keys are equal and that shares more than one ending
+        # (0 of its pairs), so this is a check of its own; and the ending
+        # they share is a longer word's ending at an earlier stress, which no
+        # plain rule gives.
         same = self.writer._same_spelled_ending
         self.assertEqual(same("coordinates", "subordinates"), "ordinates")
         self.assertEqual(same("subordinates", "coordinates"), "ordinates")
@@ -1371,12 +1387,20 @@ class WritingRhymeBanTests(unittest.TestCase):
         # A pair that rhymes two ways, spelled the same on one and
         # differently on the other, is left alone, as it was before. NOT YET
         # DRAWN: the endings are written by hand.
+        # STUCK 2026-12-10, still typed: the sweep above drew no pair that
+        # rhymes two ways, alike on one and not on the other (0 of its
+        # pairs), and `efect` is an ending at an earlier stress, which no
+        # plain rule gives.
         self.assertEqual(
             {letters for _, letters in self.writer._spelled_rime_readings("defect")},
             {"efect", "ect"})
         self.assertIsNone(same("defect", "effect"))
         self.assertIsNone(same("effect", "defect"))
-        self.assertEqual(same("collect", "defect"), "ect")
+        # ~~same("collect", "defect") == "ect"~~ DELETED 2026-12-10, a
+        # repeat: `test_a_further_reading_never_moves_the_first_readings_letters`
+        # draws such a pair (a word whose further reading stresses a later
+        # vowel, and a word on its ending there) and asks the shared ending
+        # both ways.
 
     def test_the_search_asks_the_ban_s_own_question_of_a_word_stressed_two_ways(self):
         """Following finding 17, 2026-11-23. The ban reads a word's other
@@ -1451,20 +1475,28 @@ class WritingRhymeBanTests(unittest.TestCase):
             asked.append(word)
             return real(reviser, word)
 
-        # NOT YET DRAWN: the words asked, in order, and the ending are
-        # written by hand.
+        # REPINNED 2026-12-10: ~~zebra, cat and combat, typed~~; drawn: a
+        # line-final word stressed two ways and a word on the ending its
+        # second reading gives (`_second_reading_pairs`), and a line-final
+        # word whose spelling does not end in that ending, so it cannot
+        # share it.
+        (two_ways, one), = _second_reading_pairs("writing-ban/not-read", 1)
+        end = _second_reading(two_ways)[1]
+        other = CL.draw_words(1, "writing-ban/not-read/other", where=lambda w: (
+            not w.endswith(end) and w not in (two_ways, one)))[0]["word"]
+        print("\n  drawn:", (other, one, two_ways, end))
         same = self.writer._same_spelled_ending
         with patch.object(Reviser, "_spelled_rime_readings", counted):
-            self.assertIsNone(same("zebra", "cat"))
-            self.assertEqual(asked, ["cat"])
+            self.assertIsNone(same(other, one))
+            self.assertEqual(asked, [one])
             del asked[:]
-            self.assertEqual(same("combat", "cat"), "at")
-            self.assertEqual(asked, ["cat", "combat"])
+            self.assertEqual(same(two_ways, one), end)
+            self.assertEqual(asked, [one, two_ways])
             del asked[:]
             # A quote mark on the call's edge changes nothing: the call is
             # read as the rhyme judge reads it.
-            self.assertEqual(same("cat", "combat’"), "at")
-            self.assertEqual(same("combat’", "cat"), "at")
+            self.assertEqual(same(one, two_ways + "’"), end)
+            self.assertEqual(same(two_ways + "’", one), end)
 
     def test_shared_spelling_on_consonance_only_is_not_a_rhyme_ban(self):
         # Two words spelled alike from the vowel on whose stressed vowels
@@ -1539,20 +1571,22 @@ class WritingRhymeBanTests(unittest.TestCase):
                       again["reasons"][0])
         # One entry per pair of words: the same two words on other lines
         # (a mirrored return, a second group) or under both codes are one row.
-        # NOT YET DRAWN: the rows are the formatter's input, and the
-        # sentence it should make of them is written by hand.
+        # The rows are the formatter's input, so any three words serve.
+        # REPINNED 2026-12-10: ~~chair, air and there, typed~~; three drawn
+        # words of this file (S1, S2, C1), and the sentence built from them.
         from quality.revise import _ban_pairs
         key = lambda line, code, a, b, sa, sb, g: (
             line, code, "flag", (int(sa), int(sb)), (g,),
             ("rhyme-bans-v1", a, b, sa, sb))
+        one, two, three = S1, S2, C1
         self.assertEqual(
-            _ban_pairs({key(4, "HOMEOTELEUTON", "chair", "air", "1", "4", "A"),
-                       key(16, "HOMEOTELEUTON", "chair", "air", "13", "16", "A"),
-                       key(4, "MODAL_RHYME", "air", "chair", "4", "1", "B"),
-                       key(6, "MODAL_RHYME", "air", "there", "4", "6", "A"),
+            _ban_pairs({key(4, "HOMEOTELEUTON", one, two, "1", "4", "A"),
+                       key(16, "HOMEOTELEUTON", one, two, "13", "16", "A"),
+                       key(4, "MODAL_RHYME", two, one, "4", "1", "B"),
+                       key(6, "MODAL_RHYME", two, three, "4", "6", "A"),
                        (2, "SCHEME_VIOLATION", "flag", (1, 2), ("A",), ())}),
-            "L1 'chair' / L4 'air' (HOMEOTELEUTON, MODAL_RHYME), "
-            "L4 'air' / L6 'there' (MODAL_RHYME)")
+            f"L1 '{one}' / L4 '{two}' (HOMEOTELEUTON, MODAL_RHYME), "
+            f"L4 '{two}' / L6 '{three}' (MODAL_RHYME)")
 
     def test_positive_repair_can_leave_an_existing_ban_for_next_step(self):
         self.assertFalse(bans(self.writer.inspect(CLEAN, self.m)))
