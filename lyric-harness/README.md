@@ -92,7 +92,7 @@ hidden, not declared here:
   the point.
 
 ## Graph mode (the primary object)
-`python3 lyric_harness.py graph metidja.txt [theta]` — full pairwise score
+`python3 lyric_harness.py graph FILE [theta]` — FILE a lyric draft; full pairwise score
 matrix as a weighted graph, maximal cliques extracted (tolerance classes).
 Cliques may OVERLAP; overlapping nodes are structures with no letter-scheme
 representation (chained slant). Letter schemes, chains, and blueprints are
