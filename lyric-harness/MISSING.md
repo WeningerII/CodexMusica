@@ -8316,8 +8316,9 @@ other's answer; they agreed on 1,887, and a third reader ruled on the 2. A
 block was annotated only on a NOT-SUNG reading: **1,642 blocks in 92 files**
 now carry the existing `# APPARATUS:` prefix on both the line and its
 `[VERSE n]` mark, in place, with nothing deleted, renumbered or reworded
-(`data/english_apparatus_m25_2026-10-04.json` records every line, its before
-and after text, the reader's class and the file hashes; the classes are 445
+(`data/english_apparatus_m25_2026-10-04.json` records every line, ~~its before
+and after text~~ its line number (the text is read from the corpus since
+2026-12-10), the reader's class and the file hashes; the classes are 445
 scripture arguments, 414 speaker names or stage directions, 227 numerals, 132
 embedded titles, 98 subtitles, dedications and epigraphs, 90 editorial notes,
 82 section headings, 58 datelines, 44 tune lines, 32 ornaments, 19 bylines, 1
