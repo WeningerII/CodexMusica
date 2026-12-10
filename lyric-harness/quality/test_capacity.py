@@ -35,6 +35,7 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 
 from quality import capacity as CAP  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality.revise import Reviser  # noqa: E402
 from lyric_harness import Declaration, Lexicon  # noqa: E402
 import quality.schemes as SC  # noqa: E402
@@ -405,24 +406,55 @@ def run(*argv):
     return p.returncode, p.stdout, p.stderr
 
 
+def _table_words():
+    """-> {"certified": {word: family}, "uncertified": {word: family}}: the
+    RHYME rows of the committed capacity table, read with csv straight off
+    `CAP.TABLE_PATH` (not through the module under test), each word of a
+    row's `examples` filed under that row's family. A word listed under two
+    families is left out, so the expected family is never ambiguous."""
+    import csv
+    with open(CAP.TABLE_PATH, encoding="utf-8") as f:
+        rows = list(csv.DictReader((ln for ln in f if not ln.startswith("#")),
+                                   delimiter="\t"))
+    seen, out = {}, {"certified": {}, "uncertified": {}}
+    for r in rows:
+        if r["relation"] != "RHYME":
+            continue
+        side = "certified" if r["certified"] == "1" else "uncertified"
+        for w in r["examples"].split():
+            seen.setdefault(w, set()).add((side, r["family"]))
+    for w, homes in seen.items():
+        if len(homes) == 1:
+            (side, fam), = homes
+            out[side][w] = fam
+    return out
+
+
 def test_the_verb():
     print("\n5. the capacity verb")
-    rc, out, _ = run("capacity", "fire")
-    # REPINNED 2026-11-22 (bug hunt finding 17): ~~"and the certified
-    # witness shown" ... and "chain_lo" in out~~. Under the corrected
-    # spelling class AY-ER holds 13 classes (~~34~~), below the 20-class
-    # floor, so the table carries no witness for it and the verb says so.
-    # The witness half is asked of `key` below, whose family IY is certified.
-    check("`capacity fire` answers: family AY-ER, its class named as "
-          "tier-1 banned, and the family said to sit below the "
-          "certification floor",
-          rc == 0 and "AY-ER" in out and "HOMEOTELEUTON" in out
+    # ~~`capacity fire` and `capacity key`~~: typed words, DRAWN 2026-12-10.
+    # Each side of the certification floor is asked of a sung end word drawn
+    # by seed from the collection, kept only if the committed table lists it
+    # among one family's examples; the expected family and branch are read
+    # off that table row, never off the verb.
+    table = _table_words()
+    low = CL.draw_words(1, "capacity/uncertified",
+                        where=lambda w: w in table["uncertified"])[0]["word"]
+    high = CL.draw_words(1, "capacity/certified",
+                         where=lambda w: w in table["certified"])[0]["word"]
+    fam = table["uncertified"][low]
+    rc, out, _ = run("capacity", low)
+    check(f"`capacity {low}` answers: family {fam} (the table's row), its "
+          f"class named as tier-1 banned, and the family said to sit below "
+          f"the certification floor",
+          rc == 0 and f"family {fam} under" in out and "HOMEOTELEUTON" in out
           and "below the certification floor" in out
           and "chain_lo" not in out, f"rc {rc}")
-    rc, out, _ = run("capacity", "key")
-    check("`capacity key` answers: family IY, its class named as tier-1 "
-          "banned, and the certified witness shown",
-          rc == 0 and "family IY under" in out and "HOMEOTELEUTON" in out
+    fam = table["certified"][high]
+    rc, out, _ = run("capacity", high)
+    check(f"`capacity {high}` answers: family {fam} (the table's row), its "
+          f"class named as tier-1 banned, and the certified witness shown",
+          rc == 0 and f"family {fam} under" in out and "HOMEOTELEUTON" in out
           and "chain_lo" in out, f"rc {rc}")
     rc, out, _ = run("capacity", "--top=5")
     check("`capacity --top=5` separates construction upper bounds from earned witnesses",
@@ -432,11 +464,12 @@ def test_the_verb():
           and "The ceiling of English" not in out)
     rc, out, err = run("capacity")
     check("no argument refuses at exit 2", rc == 2, f"rc {rc}")
-    rc, out, err = run("capacity", "fire", "--nope")
+    rc, out, err = run("capacity", low, "--nope")
     check("an unknown flag refuses at exit 2 (doctrine 20)", rc == 2)
-    rc, out, err = run("capacity", "xzqwv")
-    check("an unreadable word refuses naming CMUdict — UNKNOWN is not "
-          "absent", rc == 2)
+    unread = CL.nonword("capacity/unreadable")
+    rc, out, err = run("capacity", unread)
+    check(f"an unreadable word ({unread!r}, drawn) refuses naming CMUdict — "
+          f"UNKNOWN is not absent", rc == 2)
 
 
 def test_the_judge_is_recorded():
