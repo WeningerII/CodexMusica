@@ -90,9 +90,6 @@ def ending(lex, word):
 
 
 #: (word, the ending it must give, why the row is here)
-# STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-# text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-# replace or remove (3 place(s) here, the first just below).
 ENDINGS = (
     # --- a silent e inside the word ----------------------------------------
     ("nicely", "icely", "three letter groups, two vowel sounds"),
@@ -154,9 +151,6 @@ ENDINGS = (
 
 #: (word a, word b, same spelled ending?) -- read off the table above, so a
 #: wrong row there fails here by name.
-# STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-# text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-# replace or remove (3 place(s) here, the first just below).
 PAIRS = (
     ("nicely", "precisely", False),
     ("placement", "basement", False),
@@ -544,9 +538,6 @@ def test_refusals():
           LS.vowel_starts("caf\u00f8", ["K", "AE0", "F", "EY1"]) is None)
     check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
     check("no sounds returns None", LS.vowel_starts("word", []) is None)
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
     check("a count past the first vowel sound gives the whole word from "
           "that vowel, never an error",
           LS.spelled_from("light", ["L", "AY1", "T"], 5) == "ight")
@@ -867,9 +858,6 @@ NAMED_KEYS = (
 MADE_UP = ("XYZZY", "BLORFT", "Qwfp", "zzzt", "letters fbi", "LETTERS FBI",
            "letters", "a b")
 #: (word a, word b, the ending the ban says they share, or None)
-# STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-# text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-# replace or remove (1 place(s) here, the first just below).
 NAMED_PAIRS = (
     ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
     ("ceo", "no", None), ("eu", "flu", None), ("iou", "flu", None),
