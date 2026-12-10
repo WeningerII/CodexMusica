@@ -2299,11 +2299,19 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
              "He said the word and then he turned to go",
              "And all night long she sat a breath apart",
              "She never asked the thing she had to know"]
+    # THE DRAFT'S OWN TWO RHYME PAIRS ARE DECLARED (2026-12-10). Both are
+    # actionable only as CLICHE_PAIR flags, and until the shipped list was
+    # removed that list happened to hold both; they are read off the
+    # draft's line ends, so the declaration types no word of its own.
+    ends = [line.split()[-1].lower() for line in draft]
+    own = _SF(_FD(cliche_pairs=USER_CLICHES | {frozenset((ends[0], ends[2])),
+                                               frozenset((ends[1], ends[3]))}))
 
     # THE STOCK FIX FOR L1, taken off the loop's own proposer on the same
     # draft rather than typed, so the accepted answer is one the loop is
     # known to accept (test 1 fixes L1 in round 1 with it).
-    stock = revise_loop(Reviser(rdecl=ReviseDeclaration(pursue=PURSUE)),
+    stock = revise_loop(Reviser(rdecl=ReviseDeclaration(pursue=PURSUE),
+                                floor=own),
                         list(draft), "ABAB")
     l1_fix = stock.lines[0]
     check("the stock proposer's L1 fix differs from L1 (so accepting it "
@@ -2312,7 +2320,7 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
     d = tempfile.mkdtemp()
     state = os.path.join(d, "state.json")
     R = Reviser(rdecl=ReviseDeclaration(attempts_per_line=1, max_rounds=3,
-                                        pursue=PURSUE))
+                                        pursue=PURSUE), floor=own)
     asked = []          # (line, attempt, round, draft) in the order asked
 
     def answer(line_no):
