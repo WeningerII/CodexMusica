@@ -522,8 +522,10 @@ def test_earliest_letter():
 
 def test_refusals():
     print("\n3. a word that does not line up says so")
-    check("a spelled-out initialism returns None, not a guess",
-          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
+    # ~~"a spelled-out initialism returns None, not a guess", `tv` with T IY1
+    # V IY1~~ DELETED 2026-12-10, a repeat: section 8's "the module gives none
+    # of them an ending" asks it of all 214 such words, `tv` among them, on
+    # the same reading.
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
     # REPINNED 2026-11-30 (marked letters read as their plain letters, as
@@ -835,45 +837,29 @@ def named_aloud(word, bare):
 #: It holds a space. A spelling holds none and an ending is cut from a
 #: spelling, so no ending can equal such a key, in any letter case.
 LETTERS_MARK = "letters "
-#: (word, the key the ban must give it): that mark and then its own letters.
-#: REPINNED 2026-11-27 (the owner's second answer that evening, "Never refuse
-#: these pairs"): ~~tv, mtv, cd, dvd, eo, tvs, aol, eu, iou, ious~~, the old
-#: form's keys, which is what the ban gave before finding 17 was fixed. On
-#: the old form `fbi` ended `i` and `usa` ended `a`, each the ending of many
-#: ordinary words. The first form of the new key, the letters in capitals,
-#: did not outlast review and reached no shared branch: only letter case
-#: kept `EU` from the `eu` of `bleu`, so one fold of case anywhere would
-#: have joined them again with no test to notice.
-NAMED_KEYS = (
-    ("tv", "letters tv"), ("mtv", "letters mtv"), ("cd", "letters cd"),
-    ("dvd", "letters dvd"), ("ceo", "letters ceo"), ("tvs", "letters tvs"),
-    ("fbi", "letters fbi"), ("usa", "letters usa"),
-    # These four line up as ordinary words, each letter on the sounds of its
-    # name, and would end in their last letter (`aol` at `l`, `eu` at `u`).
-    ("aol", "letters aol"), ("eu", "letters eu"), ("iou", "letters iou"),
-    ("ious", "letters ious"),
-)
+#: ~~NAMED_KEYS, twelve typed (word, "letters " + word) rows~~ DELETED
+#: 2026-12-10, a complete repeat: eleven of the twelve are among the 214
+#: words the section's own sweep gives the marked key ("the ban's key for
+#: each is the mark and its own letters"), and `ious` is a plural the reader
+#: makes by rule, whose every reading carries its marked key ("no reading of
+#: one sets a cut of its own"). Its history: REPINNED 2026-11-27 from the
+#: old form's keys, then from the letters in capitals, which did not outlast
+#: review (only letter case kept `EU` from the `eu` of `bleu`); the sweeps
+#: and "typed in capitals, each has the same key" hold both.
 #: Inputs no dictionary holds, and words given in capitals. None may come
 #: out with a key that starts with the mark unless it is said as its letters.
 MADE_UP = ("XYZZY", "BLORFT", "Qwfp", "zzzt", "letters fbi", "LETTERS FBI",
            "letters", "a b")
 #: (word a, word b, the ending the ban says they share, or None)
+#: ~~22 typed pairs with a word said as its letters' names (tv/mtv, cd/dvd,
+#: ceo/go, ceo/no, eu/flu, iou/flu, fbi/hi, fbi/alibi, cpu/flu, cpu/guru,
+#: ufo/no, ufo/radio, dna/usa, fbi/csi, vip/ip, eu/bleu, io/ohio, ip/tip,
+#: tip/ip, ips/lips, abs/tabs, labs/abs), each None~~ DELETED 2026-12-10, a
+#: proven repeat: every one is a pair this section's two sweeps ask ("none of
+#: them shares a spelled ending with ANY dictionary word, whatever either is
+#: read as" and "nor in the other order"), the plural `ips` among the
+#: reader's plurals they ask.
 NAMED_PAIRS = (
-    ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
-    ("ceo", "no", None), ("eu", "flu", None), ("iou", "flu", None),
-    # ADDED 2026-11-27 with that answer. Each was one spelled ending on the
-    # old form's key: `i`, `i`, `u`, `u`, `o`, `o`, `a`, `i` and `ip`.
-    ("fbi", "hi", None), ("fbi", "alibi", None), ("cpu", "flu", None),
-    ("cpu", "guru", None), ("ufo", "no", None), ("ufo", "radio", None),
-    ("dna", "usa", None), ("fbi", "csi", None), ("vip", "ip", None),
-    # An ordinary word that ends in the abbreviation's own letters, from its
-    # own rhyming vowel: the pair a key in small letters would still stop.
-    ("eu", "bleu", None), ("io", "ohio", None),
-    # ADDED 2026-11-27 on a reviewer's point. Said as its letters first and
-    # as an ordinary word second (`ip`, `abs`), against a word it rhymes with
-    # on that second reading. A further reading sets no cut for such a word.
-    ("ip", "tip", None), ("tip", "ip", None), ("ips", "lips", None),
-    ("abs", "tabs", None), ("labs", "abs", None),
     # controls: two ordinary words, one ending
     ("go", "no", "o"), ("hi", "alibi", "i"), ("flu", "guru", "u"),
 )
@@ -887,7 +873,8 @@ def test_letter_names(walked, cuts, reviser):
     # A pair with a word said letter by letter in it is never refused by the
     # same-spelled-ending ban. So such a word's key is a mark that holds a
     # space and then its own letters: no spelling holds a space, so no word
-    # shares it. ~~its own letters in capitals~~ (see NAMED_KEYS).
+    # shares it. ~~its own letters in capitals~~ (see the note where
+    # NAMED_KEYS stood).
     # ~~An abbreviation said letter by letter is left alone: its key is the
     # old form's (the letters counted from the end)~~ REPLACED the same
     # evening: that was his first answer, and it left `fbi` ending `i`, so
@@ -1078,10 +1065,8 @@ def test_letter_names(walked, cuts, reviser):
     lined = sum(1 for w in rows if walked[w][2] is not None)
     check(f"the rule is needed: some of them do line up as ordinary words "
           f"({lined} of {len(rows)})", lined > 0)
-    for word, want in NAMED_KEYS:
-        got = reviser._spelled_rime(word)
-        check(f"{word} -> {want}", got == want,
-              f"got {got!r}" if got != want else "")
+    # ~~for word, want in NAMED_KEYS~~ DELETED 2026-12-10 with the table: a
+    # repeat of the sweeps above.
     for a, b, want in NAMED_PAIRS:
         got = reviser._same_spelled_ending(a, b)
         check(f"{a}/{b}: " + ("two different spelled endings" if want is None

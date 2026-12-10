@@ -545,9 +545,16 @@ class WritingRhymeBanTests(unittest.TestCase):
         # writer: the pair is a rhyme for both, and the writer no longer
         # stops it. The last two rows are ordinary words on the same two
         # endings, which the ban stops as before.
-        # NOT YET DRAWN: each row's answer (stopped or not) is written by
-        # hand from how its words are said; the premise below reads the
-        # dictionary for it.
+        # ~~The typed rows fbi and cpu against drawn words, ufo/radio,
+        # dna/usa, eu/bleu and tv/mtv, never stopped, and the keys of fbi,
+        # cpu, ufo, dna, usa, eu, tv and tvs, "letters " and the word~~
+        # DELETED 2026-12-10, repeats: the rule at the writer's flag is
+        # `test_the_owner_s_rulings_hold_at_the_writer_s_flag_on_drawn_pairs`
+        # (six drawn pairs with a word said as its letters, never flagged),
+        # and at the key test_letter_sound.py section 8, which sweeps every
+        # such dictionary word and every pair with it. What is left here is
+        # the other half, drawn: two ordinary words on the final letter `i`,
+        # and two on `u`, are stopped.
         from quality import letter_sound as LS
         lex = self.writer.lex
         from quality import corpus_lines as CL
@@ -573,34 +580,24 @@ class WritingRhymeBanTests(unittest.TestCase):
             return result
         i_words = ordinary_ends("i", "AY")
         u_words = ordinary_ends("u", "UW")
-        allowed = tuple((form, w) for form, words in (("fbi", i_words), ("cpu", u_words))
-                        for w in words) + (("ufo", "radio"), ("dna", "usa"),
-                                            ("eu", "bleu"), ("tv", "mtv"))
         blocked = (tuple(i_words), tuple(u_words))
         m = mandate([[1, 2]], n_lines=2)
-        for a, b in allowed + blocked:
+        for a, b in blocked:
             with self.subTest(pair=(a, b)):
-                # The premise: which words are said as their letters' names
-                # is the dictionary's first reading, not this list.
+                # The premise: neither word is said as its letters' names,
+                # on the dictionary's first reading.
                 said = [LS.said_as_letters(w, list(lex.transcribe_word(w)[0]))
                         for w in (a, b)]
-                self.assertEqual(any(said), (a, b) in allowed)
+                self.assertFalse(any(said))
                 lines = [_line(8, a), _line(9, b)]
                 for who in (self.reader, self.writer):
                     found = who.inspect(lines, m)
                     self.assertFalse(found["grade"]["violations"])
                 caught = any(f.code == "HOMEOTELEUTON" for f in bans(found))
-                self.assertEqual(caught, (a, b) in blocked)
-                self.assertEqual(bool(self.writer._same_spelled_ending(a, b)),
-                                 (a, b) in blocked)
-        # ...and the key that makes it so: a mark that holds a space and
-        # then the word's own letters. No ending cut from a spelling holds a
-        # space. ~~word.upper()~~ did not outlast review: only letter case
-        # kept `EU` from the `eu` of `bleu`.
-        for word in ("fbi", "cpu", "ufo", "dna", "usa", "eu", "tv", "tvs"):
-            with self.subTest(word=word):
-                self.assertEqual(self.writer._spelled_rime(word),
-                                 "letters " + word)
+                self.assertTrue(caught)
+                self.assertTrue(self.writer._same_spelled_ending(a, b))
+        # ~~...and the key that makes it so, "letters " and the word, for
+        # eight typed words~~ DELETED 2026-12-10 with the rows above.
 
     def test_the_owner_s_rulings_hold_at_the_writer_s_flag_on_drawn_pairs(self):
         """A reviewer's point, 2026-11-27. The owner's rulings of that day
