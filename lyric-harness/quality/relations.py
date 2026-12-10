@@ -3398,14 +3398,13 @@ def mirrored(a, b, a_keys, b_keys):
 
     Measured on a 16-line sheet copied from one collection song (two verses
     and their burdens, which stand at lines 229-247 of
-    `corpus/song/eng_british_robert_browning.txt`; `eng`, 48 of the 77
-    before 2026-08-22, schemas realising): the rule drops 14,254 candidate pairs whose mirror is
+    `corpus/song/eng_british_robert_browning.txt`; `eng`, 48 of the 77 before 2026-08-22,
+    schemas realising): the rule drops 14,254 candidate pairs whose mirror is
     a candidate, and RECOVERS 114 instances the positional rule deleted.
 
     THE POPULATION MOVED ON 2026-08-22 AND THESE NUMBERS ARE NOT RE-DERIVED
     (M-39, doctrine 58).  The copied sheet printed no blank line, so it
-    supplied no stanza ground and the five `frame="stanza"` schemas refused
-    on it:
+    supplied no stanza ground and the five `frame="stanza"` schemas refused on it:
     ~~48~~ **46** of the 77 realise there.  The 14,254 was summed over the
     larger population and is left at its measured value with its date and its
     coordinate stated, rather than replaced by a number this docstring would
