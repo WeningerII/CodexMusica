@@ -150,6 +150,70 @@ def _case_mates(word, same):
                         and (_case_ending(x)[1] == mine) == same))
 
 
+def _raw_end(word):
+    """-> `test_letter_sound.ending_letters` of the word's one raw reading."""
+    return TLS.ending_letters(word, TLS.one_reading(word))
+
+
+def _later_stressed(word):
+    """True when the word's latest stressed vowel carries the lighter stress
+    and comes after a vowel with the main stress, and the word has an
+    ending (`_raw_end`): the case of the owner's ruling of 2026-11-23, that
+    the latest stressed vowel, main or lighter, is the one the ending
+    starts at."""
+    if _raw_end(word) is None:
+        return False
+    marks = [p[-1] for p in TLS.one_reading(word) if p[-1].isdigit()]
+    return marks[-1] == "2" and "1" in marks[:-1]
+
+
+def _last_word(line):
+    """-> the line's last word, or None for a line whose end is not plain
+    (`corpus_lines._bracketed`)."""
+    ws = CL.words_of(line)
+    return ws[-1] if ws and not CL._bracketed(line) else None
+
+
+@functools.lru_cache(maxsize=1)
+def _ends_by_rime():
+    """-> {rime sounds: {line-final word with an ending (`_raw_end`)}}, over
+    every sung line. Such a word can have a late lighter stress, which
+    `corpus_lines.draw_words` leaves out, so the lines are read here."""
+    out = {}
+    for _name, kept in CL.collection():
+        for line in kept:
+            w = _last_word(line)
+            if w is not None and _raw_end(w) is not None:
+                out.setdefault(_raw_rime(w)[0], set()).add(w)
+    return out
+
+
+def _owner_case_mates(word):
+    sounds, before = _raw_rime(word)
+    return {x for x in _ends_by_rime().get(sounds, ()) if x != word
+            and _raw_rime(x)[1] != before and _raw_end(x) == _raw_end(word)}
+
+
+def _owner_case_pairs(n):
+    """-> n drawn pairs of the owner's case: a line-final word stressed late
+    and lightly (`_later_stressed`), then a line-final word that rhymes
+    with it on another consonant before the vowel and is spelled the same
+    from it on. Each pair has words no other pair has."""
+    out, used = [], set()
+    for k in range(1, n + 1):
+        tag = f"writing-ban/owner-case/{k}"
+        first = CL.draw(1, tag, where=lambda line: (
+            _last_word(line) is not None and _last_word(line) not in used
+            and _later_stressed(_last_word(line))
+            and bool(_owner_case_mates(_last_word(line)) - used)))[0]["last_word"]
+        mates = _owner_case_mates(first) - used
+        second = CL.draw(1, tag + "/match", where=lambda line: (
+            _last_word(line) in mates), min_files=1)[0]["last_word"]
+        out.append((first, second))
+        used.update((first, second))
+    return tuple(out)
+
+
 @functools.lru_cache(maxsize=None)
 def _partners(word):
     """-> the words the song corpus has seen answer `word` in a rhyme."""
@@ -486,8 +550,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         # 2026-11-23 says WHICH stressed vowel. It is the last one, main
         # stress or lighter, so a pair whose shared ending is a lighter last
         # syllable is stopped like any other. The sentence writers are shown
-        # says so now. The three pairs that ruling named are the first three
-        # rows below, and each is graded end to end with the rest.
+        # says so now. ~~The three pairs that ruling named are the first three
+        # rows below~~ (REPLACED 2026-12-10: three drawn pairs of their case
+        # are), and each is graded end to end with the rest.
         # Compare the writing route with independent lexical expectations,
         # including the silent-e, consonantal-u and split-vowel regressions.
         # REPINNED 2026-12-10: ~~from quality.test_letter_sound import
@@ -512,12 +577,21 @@ class WritingRhymeBanTests(unittest.TestCase):
             same_pairs.append((first, second))
             used.update((first, second))
         same_words = [w for pair in same_pairs for w in pair]
-        owner_pairs = (("yesterday", "away"), ("moonlight", "night"), ("everywhere", "there"))
+        # THE OWNER'S CASE, DRAWN. ~~("yesterday", "away"), ("moonlight",
+        # "night"), ("everywhere", "there"), each keyed ('ay', 'ight', 'ere')
+        # and graded~~ REPLACED 2026-12-10 by three seeded draws of the case
+        # those pairs named: a line-final word whose latest stressed vowel
+        # carries the lighter stress, after one with the main stress, and a
+        # rhyming line-final word on another consonant before that vowel,
+        # spelled the same from it on (`_ending_letters` of each, on its one
+        # raw reading). Measured that day over every such pair the collection
+        # holds (9,273), the ban called each one ending. Only the flag is
+        # asked of them: the key of such a word is test_letter_sound.py's
+        # (its rows of the case are still typed, STUCK).
+        owner_pairs = _owner_case_pairs(3)
         # ~~registered, 22 typed words of ENDINGS, each keyed~~ DELETED
         # 2026-12-10, a repeat of test_letter_sound.py sections 1 and 5.
         endings = {w: _ending_letters(w) for w in same_words}
-        endings.update({"yesterday": "ay", "away": "ay", "moonlight": "ight", "night": "ight",
-                        "everywhere": "ere", "there": "ere"})
         for word, want in endings.items():
             with self.subTest(word=word):
                 self.assertEqual(self.writer._spelled_rime(word), want)
@@ -575,7 +649,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                                min_files=1)[0]["word"]
         blocked = (*owner_pairs, *same_pairs, *case_pairs[True], (first, second))
         allowed = tuple(case_pairs[False])
-        print("\n  drawn case pairs:", {"stopped": blocked[3:], "not": allowed})
+        print("\n  drawn pairs:", {"owner's case": owner_pairs,
+                                  "stopped": blocked[3:], "not": allowed})
         # No rule is declared for the group, so every kind of rhyme counts
         # and the only question left is whether the spelling ban stops it.
         m = mandate([[1, 2]], n_lines=2)
