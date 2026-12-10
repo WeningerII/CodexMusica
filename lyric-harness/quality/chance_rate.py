@@ -701,9 +701,6 @@ def _print_separation(r):
     print(f"    {r['items']} sonnets, {r['draws']} null draws, "
           f"{NULL_LINES} lines each; null = each line from a DIFFERENT "
           f"sonnet at the SAME position index")
-    # STILL TYPED (typed-lines work, item 2; the plan is in the pull request
-    # text): made-up lyric line(s) typed into program code; draw them by seed
-    # or remove them (1 place(s) here, the first just below).
     for key, gloss in (("all", "ALL 91 line pairs - how much of the graph "
                                "this door lights up"),
                        ("mandated", "the 7 pairs the POET declared - historical "
