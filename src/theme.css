@@ -688,3 +688,18 @@ html[data-theme] body {
   ):not(:disabled, [aria-disabled='true']):active {
   background-image: linear-gradient(var(--cm-state-press), var(--cm-state-press)) !important;
 }
+
+.cm-btn.cm-listen-service {
+  min-width: max-content;
+  white-space: nowrap;
+  min-height: 48px;
+  gap: 12px;
+  text-decoration: none;
+}
+.cm-spotify-white,
+:root[data-theme='dark'] .cm-spotify-green {
+  display: none;
+}
+:root[data-theme='dark'] .cm-spotify-white {
+  display: block;
+}

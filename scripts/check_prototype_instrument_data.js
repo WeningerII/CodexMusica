@@ -63,12 +63,14 @@ async function check() {
       name + ' hold rejects plant'
     );
   }
-  const workbench = read('src/workbench.js');
-  const workAst = acorn.parse(workbench, { ecmaVersion: 'latest', sourceType: 'script' });
-  const listenNode = workAst.body
+  const listenSource = read('src/listen.js');
+  const listenAst = acorn.parse(listenSource, { ecmaVersion: 'latest', sourceType: 'script' });
+  const listenNode = listenAst.body
     .flatMap((n) => n.declarations || [])
     .find((d) => d.id.name === 'listenHref').init;
-  const listen = vm.runInNewContext('(' + workbench.slice(listenNode.start, listenNode.end) + ')');
+  const listen = vm.runInNewContext(
+    '(' + listenSource.slice(listenNode.start, listenNode.end) + ')'
+  );
   const source = read('prototype/data.js');
   const oldFetch = global.fetch;
   global.__instrumentDataEngine = E;
