@@ -168,6 +168,19 @@ def _drawn_pair(tag):
     return run["lines"]
 
 
+def _multi_pair(tag):
+    """-> two drawn lines, each with MORE THAN ONE anchor candidate, so a
+    search over k > 1 pairs is what is being checked (PREMISE: named when no
+    drawn pair of 60 meets it)."""
+    for run in CL.runs(60, 2, tag, where=lambda r: all(
+            _plain(l) and CL.readable(l) for l in r)):
+        a, b = run["lines"]
+        if len(anchors(a)) > 1 and len(anchors(b)) > 1:
+            return a, b
+    raise AssertionError("PREMISE: " + tag + ": no drawn pair of 60 has more "
+                         "than one anchor candidate on each line")
+
+
 def _pair_words(a, b):
     return _words(a)[-1].lower(), _words(b)[-1].lower()
 
@@ -259,7 +272,7 @@ def test_every_syllable_knows_its_word():
 
 def test_search_size_is_recorded():
     print("\n3. doctrine 56 — a max over k hypotheses records k")
-    a, b = _drawn_pair("test_spans/search-3")
+    a, b = _multi_pair("test_spans/search-3")
     wa, wb = _pair_words(a, b)
     aa, bb = anchors(a), anchors(b)
     s = lh.best_score(aa, bb, DECL, wa, wb)
@@ -292,25 +305,53 @@ def test_search_size_is_recorded():
           lh.SPAN_KINDS)
     check("the winning anchors themselves are returned, not just their words",
           sp["anchor_a"] in aa and sp["anchor_b"] in bb)
-    # ~~the k=6 search beats its own k=1 restriction~~ REBUILT 2026-12-10
-    # (Boris Cherny's read, via Ada Lovelace): a maximum over a superset is at
-    # least the maximum over it, which the inputs force on any drawn pair.
-    # The "strictly beats" pin on one typed pair is DROPPED.
+    check("a max over k is not a max over 1 here — the search is real",
+          sp["search_k"] > 1,
+          "so a bare maximum quotes a search back at itself until k is known "
+          "(premise: both lines have more than one anchor candidate)")
+    # MISSING.md M-135 — REPOINTED 2026-09-18, and the thing it pins is the
+    # OPPOSITE of what it pinned before. Until today this asserted
+    # `decl_fields == []`: the declaration named no search, so the same bare
+    # theta faced a k=6 total and a k=1 total and nothing said so. The
+    # coordinate has landed, so the absence is no longer the finding and
+    # pinning it would keep the defect rather than the fix (doctrine 17's
+    # shape, applied to a check).
+    #
+    # WHAT IT PINS NOW IS THE HALF OF THE RULING THAT SURVIVED MEASUREMENT.
+    # M-135 proposed declaring the search AND refusing a realized k beyond a
+    # calibrated bound. Cutting this module's own sweep by realized k found
+    # no such bound exists, so the refusal half was WITHDRAWN and replaced by
+    # disclosure. This section therefore requires three things at once: that
+    # the search is real, that it is now NAMED, and that naming it gates
+    # NOTHING — because a session reading the field could reasonably assume a
+    # declared coordinate refuses something, and here it deliberately does
+    # not.
     # endword_only returns ONE candidate, not a list — best_score wants lists.
     one = lh.best_score([SN.endword_only(aa)], [SN.endword_only(bb)], DECL,
                         wa, wb)
     decl_fields = [f.name for f in dataclasses.fields(DECL)
                    if "search" in f.name.lower() or f.name == "k"]
+    # ~~the k=6 search STRICTLY beats its own k=1 restriction~~ DROPPED to "at
+    # least" 2026-12-10 (Boris Cherny's read, via Ada Lovelace): a maximum over
+    # a superset is at least the maximum over it, which the inputs force on any
+    # drawn pair. The "strictly beats" pin on one typed pair is DROPPED.
     check("the full search is at least its own k=1 restriction, and the "
-          "search is a DECLARED coordinate (MISSING.md M-135)",
+          "search is now a DECLARED coordinate (MISSING.md M-135; "
+          "\"strictly beats\" dropped 2026-12-10)",
           one["spans"]["search_k"] == 1
           and s["total"] >= one["total"]
           and decl_fields == ["search"]
           and "search_k" in DECL.search,
           f"k={sp['search_k']} scores {s['total']} vs k=1 {one['total']}; "
           f"declaration k-fields {decl_fields}")
-    # AND IT GATES NOTHING: re-scoring under a DIFFERENT declared search is
-    # identical on the same drawn pair.
+    # AND IT GATES NOTHING, which is the withdrawn half made mechanical. Both
+    # totals face the identical bare theta: the declaration states what the
+    # maximum was taken over and moves no admission.
+    # NOT `x == x`. The first draft of this check compared one expression to
+    # itself, which is the species this repository's own test discipline
+    # section is about: a condition no change to the tree can move. The
+    # discriminating question is whether the NEW COORDINATE moves a score,
+    # so it is asked by changing the coordinate and re-scoring.
     other = dataclasses.replace(DECL, search="a different declared search")
     s_other = lh.best_score(aa, bb, other, wa, wb)
     check("declaring the search moves NO verdict — re-scoring under a "
@@ -322,7 +363,9 @@ def test_search_size_is_recorded():
           and not any(f.name.startswith("theta_search")
                       or f.name.endswith("_k_max")
                       for f in dataclasses.fields(DECL)),
-          f"{s_other['total']} == {s['total']} under a changed `search`")
+          f"{s_other['total']} == {s['total']} under a changed `search`; no k "
+          f"bound is declared, because M-135's refusal half is withdrawn on "
+          f"the measurement that the two populations invert")
     # DELETED 2026-12-07, with the owner's ruling that no check reads one
     # artist's or one work's text: the check that read the crossover of one
     # work's bucket in `search_null`, a key that tool no longer keeps.
@@ -674,11 +717,31 @@ def test_the_sweep_runs_and_reports_three_counts():
     # reports, not a work.
     import audit_spans
     rec = audit_spans.sweep_record(LEX, DECL, verbose=False)
-    check("the record sweep finds this project's own canonical bad report "
-          "line and cannot reproduce it from the words it names",
-          any(x["a"] == "go" and x["b"] == "receipt"
-              and abs(x["total"] - 0.272) < 5e-4 for x in rec["disagrees"]),
-          "recorded 0.579, measured 0.272 from `go` and `receipt`")
+    # ~~the record sweep finds the canonical go/receipt row and measures 0.272
+    # from `go` and `receipt`~~ DROPPED 2026-12-10 (Boris Cherny's read, via
+    # Ada Lovelace): 0.272 was one typed pair's measured number, and pinning
+    # it pinned the comparator's output. REBUILT below: the row and its
+    # recorded number are READ from the record file, by the place where the
+    # file holds the pair, and the sweep must list that row among its
+    # disagreements.
+    record = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "BACKLOG.md")
+    lines = open(record, encoding="utf-8").read().split("\n")
+    place = next((i + 1 for i, ln in enumerate(lines)
+                  if "`go/receipt " in ln), None)
+    row = lines[place - 1] if place else ""
+    rec_num = re.search(r"`go/receipt ([01]\.\d{2,3})", row)
+    check("the record file holds the canonical go/receipt row, with its "
+          "recorded number on that line",
+          place is not None and rec_num is not None,
+          f"BACKLOG.md:{place}" if place else "no such row")
+    recorded = float(rec_num.group(1)) if rec_num else None
+    check("the sweep lists that row among its disagreements, with the number "
+          "the record file gives",
+          any(x["file"] == "BACKLOG.md" and x["n"] == place
+              and x["a"] == "go" and x["b"] == "receipt"
+              and x["recorded"] == recorded for x in rec["disagrees"]),
+          f"BACKLOG.md:{place} records {recorded}")
     # PINNED STRUCTURALLY, NOT BY COUNT. Sibling cells write markdown into
     # this repo while this file runs, so a pinned `refused == 5` fails on
     # somebody else's document rather than on a defect (doctrine 78: a

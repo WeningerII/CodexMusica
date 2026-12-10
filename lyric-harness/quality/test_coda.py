@@ -244,26 +244,31 @@ def test_the_reported_rhymes_that_were_not_rhymes():
     # read, via Ada Lovelace): it pinned the engine's exact relation set on
     # typed words. What the dictionary can state, "is not RHYME", is checked
     # above on drawn pairs.
-    # STUCK (Don Norman, #1085): the near-vowel half. A pair whose stressed
-    # vowels are NEAR (IY against IH, IH against AH) is ASSONANCE under the
-    # declared `scalar` shape and in no coarse relation under the shipped
-    # `licensed` one. Drawing it needs a near-vowel class the dictionary does
-    # not give, and whether the scalar cut admits it is the comparator's own
-    # verdict. Left as it was, typed words and all, until the owner names
-    # the near-vowel set. Not loosened, not deleted.
-    scalar = Declaration(nucleus_agreement="scalar")
-    for a, b in (("ear", "will"), ("will", "gun")):
-        check(f"`{a}`/`{b}` (a NEAR vowel) is ASSONANCE under the declared "
-              f"`scalar` shape and stands in no coarse relation under the "
-              f"shipped `licensed` one (was ~~ASSONANCE~~ by default, #375)",
-              rel(a, b, scalar) == frozenset({"ASSONANCE"})
-              and rel(a, b) == frozenset(),
-              f"scalar={set(rel(a, b, scalar))}, licensed={set(rel(a, b))}. "
-              f"For will/gun: cons_sim(L,N) is 0.730, BELOW theta_coda 0.80, "
-              f"so the band never admitted it as RHYME; what made it look "
-              f"admitted is `check_scheme`'s collision list, which prints "
-              f"pairs on `total >= 0.9` and never consults the relation -- a "
-              f"REPORT-layer defect, not a comparator one.")
+    # ~~`ear`/`will` and `will`/`gun` are ASSONANCE under the declared `scalar`
+    # shape and in no coarse relation under the shipped `licensed` one~~ the
+    # scalar half DROPPED 2026-12-10 (Boris Cherny's read, via Ada Lovelace): a
+    # scalar cut's verdict is the comparator's own number. REBUILT below on
+    # drawn words: one syllable each, one vowel, no R, stressed vowels IY
+    # against IH and IH against AH (the two vowel pairs are the declared
+    # constant of this check). Under the shipped default nucleus neither
+    # RHYME nor ASSONANCE holds. The typed words are no longer used.
+    near = (("IY", "IH"), ("IH", "AH"))
+
+    def mono_vowel(v):
+        def keep(w):
+            ph = CL.cmudict().get(w)
+            return bool(ph) and _mono(ph) and _r_free(ph) \
+                and _stressed_vowel(ph) == v
+        return keep
+
+    for v1, v2 in near:
+        a = CL.draw_words(1, f"coda/s1/near-{v1}", where=mono_vowel(v1))[0]["word"]
+        b = CL.draw_words(1, f"coda/s1/near-{v2}", where=mono_vowel(v2))[0]["word"]
+        check(f"{a}/{b} (one syllable each, stressed {v1} against {v2}) stands "
+              f"in neither RHYME nor ASSONANCE under the shipped nucleus",
+              not ({"RHYME", "ASSONANCE"} & set(rel(a, b))),
+              f"shipped {set(rel(a, b))}, nucleus_agreement="
+              f"{DECL.nucleus_agreement}")
 
 
 # ---------------------------------------------------------------------------
