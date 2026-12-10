@@ -740,11 +740,21 @@ def test_readings_pair_within_an_accent():
 #: schema the pre-batch scheme (v1: CMUdict as shipped, no accent readings)
 #: lists, but the named exemptions below. Each word has ONE raw reading, so
 #: the v1 listing is itself decided.
+#: LOT is drawn on the rule's stated letters too (an `o`, or an `a` after w
+#: or qu, as one vowel group): an AA1 word spelled otherwise (spa, calm) gains
+#: no alternate, so on it the definite set is the listing and the check could
+#: not go red.
+def _lot_spelled(word):
+    g = _aligned_group(word)
+    return g is not None and (g[1] == "o" or (g[1] == "a" and (
+        word[:g[0]].endswith("w") or word[:g[0]].endswith("qu"))))
+
+
 ACCENT_CASES = (
-    ("raised PRICE", lambda r: r[0] == "AY1" and len(r) > 1 and r[1] in VOICELESS),
-    ("raised MOUTH", lambda r: r[0] == "AW1" and len(r) > 1 and r[1] in VOICELESS),
-    ("non-rhotic START", lambda r: r[0] == "AA1" and "R" in r[1:]),
-    ("LOT", lambda r: r[0] == "AA1" and "R" not in r[1:]),
+    ("raised PRICE", lambda r: r[0] == "AY1" and len(r) > 1 and r[1] in VOICELESS, None),
+    ("raised MOUTH", lambda r: r[0] == "AW1" and len(r) > 1 and r[1] in VOICELESS, None),
+    ("non-rhotic START", lambda r: r[0] == "AA1" and "R" in r[1:], None),
+    ("LOT", lambda r: r[0] == "AA1" and "R" not in r[1:], _lot_spelled),
 )
 
 #: ~~`EXEMPT_VOWEL_CHANGED` = here/see~~ (deleted 2026-12-10 with the typed
@@ -792,8 +802,9 @@ def test_listings_report_every_schema_some_reading_holds():
     def pair(index, left, right):
         return [carriers[index] + " " + left, carriers[index + 1] + " " + right]
     drawn = {}
-    for kind, test in ACCENT_CASES:
-        words = drawn_pair("listing/" + kind, one_syllable(test))
+    for kind, test, spelled in ACCENT_CASES:
+        words = drawn_pair("listing/" + kind, lambda w, t=test, sp=spelled:
+                           one_syllable(t)(w) and (sp is None or sp(w)))
         if not words:
             continue
         lines = drawn[kind] = pair(0, *words)
