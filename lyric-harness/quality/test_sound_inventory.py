@@ -254,7 +254,19 @@ def test_readings_pair_within_an_accent():
     # A PINNED occurrence keeps its word's accent choices visible (3PO
     # 6515014871): its view narrows `entries` to the chosen reading, but the
     # rules that bear on the word come from the whole lexicon.
-    line = "I drove your old car"
+    from quality import corpus_lines as CL
+
+    def ending(word, tag, count=None):
+        def eligible(text):
+            words = CL.words_of(text)
+            return (words and words[-1] == word and (count is None or len(words) == count)
+                    and all(w.isalpha() and w in LEX.entries for w in words)
+                    and not (set(words[:-1]) & {"car", "far"}))
+        row = CL.draw(1, "inventory/accent/" + tag, where=eligible, min_files=1)[0]
+        return " ".join(CL.words_of(row["line"]))
+
+    line = ending("car", "pinned", 5)
+    partner = ending("far", "partner")
     pinned = Lexicon(pronunciations=[{"line": line, "token": 5, "word": "car",
                                       "phones": ["K", "AA1", "R"],
                                       "basis": "dictionary",
@@ -270,7 +282,7 @@ def test_readings_pair_within_an_accent():
                            (LEX, "far", ["F", "AA1", "R"])]))
     from quality import relations as R
     from quality import phonology as PH
-    st = R.build_stream([line, "dark and far"], PH.get("eng").__class__(lexicon=pinned),
+    st = R.build_stream([line, partner], PH.get("eng").__class__(lexicon=pinned),
                         declaration={"language": "eng"})
     tok = {w.lower(): (li, ti) for li, toks in enumerate(st.lexical_tokens)
            for ti, w in enumerate(toks)}
@@ -283,15 +295,15 @@ def test_readings_pair_within_an_accent():
           any(tuple(c[tok["far"]][2]) == ("F", "AA1", "R") for c in combos or []))
     from quality.rhyme_types import coarse_relation_consensus as consensus
     check("a collision with car pinned rhotic still holds (consensus, every reading)",
-          consensus(pinned, line, "dark and far", DECL,
+          consensus(pinned, line, partner, DECL,
                     min_score=L.THETA_COLLISION, quantifier="all") is True)
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (2 place(s) here, the first just below).
-    for a, b in (("I drove your old car", "dark and far"),
-                 ("we climb the stairs", "hanging on the stairs"),
-                 ("so we go", "and so"), ("the floor", "behind the door"),
-                 ("a bird", "a word")):
+    # Preserve the five accent-sensitive end pairs, including identical
+    # endings, while drawing the surrounding text from the English corpus.
+    pairs = [(line, partner)] + [
+        (ending(a, f"{i}-a"), ending(b, f"{i}-b"))
+        for i, (a, b) in enumerate((("stairs", "stairs"), ("go", "so"),
+                                    ("floor", "door"), ("bird", "word")))]
+    for a, b in pairs:
         check(f"{a!r}/{b!r} still collides under every reading (a prohibition)",
               consensus(LEX, a, b, DECL, min_score=L.THETA_COLLISION,
                         quantifier="all") is True)
@@ -306,11 +318,14 @@ def test_readings_pair_within_an_accent():
           ST.judge("perfect-rhyme", "go", "no") is True
           and ST.judge("perfect-rhyme", "here", "near") is True
           and ST.judge("perfect-rhyme", "go", "near") is False)
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    names, _ = RT.names_at("night", "light", PH.get("eng"), "end")
-    check("night/light is still named a masculine rhyme at the line end",
+    from quality import corpus_lines as CL
+    def single_stress(word):
+        readings = LEX.entries.get(word, ())
+        return bool(readings) and all(
+            [p[-1] for p in row if p[-1].isdigit()] == ["1"] for row in readings)
+    a, b = CL.draw_word_pairs(1, "inventory/masculine", where=single_stress)[0]
+    names, _ = RT.names_at(a, b, PH.get("eng"), "end")
+    check("the two stressed monosyllables are named a masculine rhyme at the line end",
           "masculine rhyme" in names, str(names))
     check("a silent e before a final s or d is set aside (gates, named)",
           gains("gates", "EE") and gains("named", "EE") and not gains("pains", "EE"))
@@ -513,13 +528,16 @@ def test_the_pronunciation_batch_of_2026_11_21():
     # 10. The types lookup reads words whose readings differ in syllable
     # count instead of calling them unreadable.
     here = os.path.dirname(os.path.abspath(__file__))
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
+    from quality import corpus_lines as CL
+    def varies_in_length(word):
+        return len({sum(p[-1].isdigit() for p in row)
+                    for row in LEX.entries.get(word, ())}) > 1
+    a, b = CL.draw_word_pairs(1, "inventory/length-variants",
+                              where=varies_in_length)[0]
     r = subprocess.run([sys.executable, os.path.join(here, "..", "lyric_harness.py"),
-                        "types", "fire", "--", "desire", "--position=end"],
+                        "types", a, "--", b, "--position=end"],
                        capture_output=True, text=True)
-    check("types fire -- desire is read, not UNREADABLE",
+    check("types reads a rhyming pair with alternative syllable counts",
           "UNREADABLE" not in r.stdout and "NAMES:" in r.stdout,
           r.stdout[-300:])
     # 11. A pronoun + auxiliary contraction is as weak as its spelled form.

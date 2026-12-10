@@ -120,11 +120,10 @@ def test_consonance_is_named_too():
 
 def test_real_rhymes_survive():
     print("\n4. the rule must not eat genuine rhyme")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    for a, b in [("night", "light"), ("fire", "desire"), ("hand", "land"),
-                 ("state", "gate")]:
+    from quality import corpus_lines as CL
+    for key in (("AY", "T"), ("AY", "ER"), ("AE", "N", "D"), ("EY", "T")):
+        a, b = CL.draw_word_pairs(1, "band/real-rhyme/" + "-".join(key),
+            where=lambda w: CL.end_key(w, "rhyme") == key, min_files=2)[0]
         r, t = rel(a, b)
         check(f"{a}/{b} stays RHYME", "RHYME" in r, f"{sorted(r)} at {t:.3f}")
     # `bad`/`bat` MOVED, and it is the honest cost of calibrating theta_coda

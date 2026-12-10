@@ -272,12 +272,12 @@ def test_the_shape_is_declared():
 def test_the_true_positives_that_must_survive():
     print("\n5. doctrine 94: a fix that lowers the FPR by refusing everything "
           "is not a fix")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    for a, b in (("nation", "station"), ("see", "free"), ("day", "way"),
-                 ("light", "night"), ("wights", "knights"),
-                 ("graces", "faces")):
+    from quality import corpus_lines as CL
+    keys = (("EY", "SH", "AH", "N"), ("IY",), ("EY",),
+            ("AY", "T"), ("AY", "T", "S"), ("EY", "S", "IH", "Z"))
+    for key in keys:
+        a, b = CL.draw_word_pairs(1, "coda/rhyme/" + "-".join(key),
+            where=lambda w: CL.end_key(w, "rhyme") == key, min_files=2)[0]
         check(f"{a}/{b} is still RHYME", "RHYME" in rel(a, b),
               f"{total(a, b):.3f}")
     check("two ABSENT codas still agree (doctrine 25)",
