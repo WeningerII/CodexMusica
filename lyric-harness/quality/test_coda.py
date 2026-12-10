@@ -107,47 +107,95 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-def vowel_key(word):
-    """The stressed vowel's phone without its stress mark: the caller's own
-    key for "an identical nucleus", read from the dictionary. Taken without
-    the R-colouring the assonance key adds, so AO against AO+R is one vowel
-    here, as the nucleus channel hears it."""
-    phones = CL.cmudict().get(word)
-    if not phones:
+def _raw(word):
+    """The first raw reading of `word` in cmudict.dict, as phones, or None.
+    Read straight from the dictionary, never through the loader or the
+    comparator under test."""
+    return CL.cmudict().get(word)
+
+
+def _base(phone):
+    return phone.rstrip("012")
+
+
+def _vowels(phones):
+    return [p for p in phones if p[-1].isdigit()]
+
+
+def _final(phones):
+    """The consonant bases after the word's last vowel (`()` for an open
+    end), or None for a word with no vowel."""
+    vs = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if not vs:
         return None
-    stressed = [p for p in phones if p[-1] == "1"]
-    return stressed[-1][:-1] if stressed else None
+    return tuple(_base(p) for p in phones[vs[-1] + 1:])
 
 
-def drawn_pairs(k, tag, relation, pred, codas=None, mono=False, n=400):
-    """The first `k` drawn word pairs (by seed) that meet `pred`. The pool is
-    drawn by `CL.draw_keyed_pairs` on the stressed vowel; with `codas`, only
-    lines whose last word ends on one of those codas are keyed. When fewer
-    meet the premise, it is named and the test fails by name: no silent skip,
-    no hand-picked fallback. `relation` is kept for the message only.
-    `mono` keeps one-syllable end words, the shape of the pairs that were
-    typed before (miss, fizz, bad, bat, wall, floor)."""
-    def key(line):
-        words = CL.words_of(line)
-        if not words:
+def _r_free(phones):
+    """No R in the word, and no vowel the engine would R-colour (ER, AXR)."""
+    return (all(_base(p) != "R" for p in phones)
+            and all(_base(v) not in ("ER", "AXR") for v in _vowels(phones)))
+
+
+def _mono(phones):
+    return len(_vowels(phones)) == 1
+
+
+def _stress(phones):
+    return [v[-1] for v in _vowels(phones)]
+
+
+def _between(phones):
+    """How many non-vowel phones lie between the first two vowels: 1 means
+    one intervocalic consonant, which the syllabifier gives to the second
+    syllable's onset, so the first syllable is open."""
+    vs = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    return vs[1] - vs[0] - 1 if len(vs) >= 2 else None
+
+
+def _stressed_vowel(phones):
+    """The stressed vowel's base; the only vowel of a one-syllable word."""
+    vs = _vowels(phones)
+    if not vs:
+        return None
+    stressed = [v for v in vs if v[-1] == "1"]
+    return _base((stressed or vs)[-1])
+
+
+def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400):
+    """The first `k` drawn word pairs (by seed) that meet the premise.
+
+    `keep(phones)` is the PREMISE on each word, read from raw cmudict;
+    `pred(a, b)` is the premise on the pair; `key(phones)` is the caller's
+    own key for the pair (the stressed vowel unless a check says otherwise).
+    `premise` is the sentence the premise states, printed by the check that
+    re-tests every drawn pair against it from raw cmudict. A draw that falls
+    short raises `PREMISE` by name: no silent skip, no hand-picked fallback.
+    """
+    def line_key(line):
+        ws = CL.words_of(line)
+        if not ws:
             return None
-        w = words[-1]
-        if codas is not None and coda(w) not in codas:
+        ph = _raw(ws[-1])
+        if ph is None or not keep(ph):
             return None
-        if mono and CL.syllables(w) != 1:
-            return None
-        return vowel_key(w)
+        return key(ph)
 
     found = []
-    for la, lb in CL.draw_keyed_pairs(n, tag, key):
+    for la, lb in CL.draw_keyed_pairs(n, tag, line_key):
         a, b = CL.words_of(la)[-1], CL.words_of(lb)[-1]
         if a != b and pred(a, b):
             found.append((a, b))
     if len(found) < k:
         raise AssertionError(
-            f"PREMISE: {tag}: {len(found)} of {n} drawn {relation} pairs meet "
-            f"the premise; {k} needed")
-    return found[:k]
+            f"PREMISE: {tag}: {len(found)} of {n} drawn pairs meet the premise "
+            f"({premise}); {k} needed")
+    picked = found[:k]
+    check(f"PREMISE {tag}: each of the {k} drawn pairs meets: {premise}",
+          all(keep(_raw(a)) and keep(_raw(b)) and pred(a, b)
+              for a, b in picked),
+          ", ".join(f"{a}/{b}" for a, b in picked))
+    return picked
 
 
 def coda(word):
@@ -181,9 +229,11 @@ def test_the_reported_rhymes_that_were_not_rhymes():
           "what they are now")
     lateral_rhotic = {("L",), ("R",)}
     pairs = drawn_pairs(
-        3, "coda/s1/lr", "assonance",
-        lambda a, b: {coda(a), coda(b)} == lateral_rhotic,
-        codas=lateral_rhotic, mono=True)
+        3, "coda/s1/lr",
+        "one syllable each, one vowel, codas L and R",
+        keep=lambda ph: _mono(ph) and _final(ph) in (("L",), ("R",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("L",), ("R",)})
     for a, b in pairs:
         r = rel(a, b)
         check(f"{a}/{b} is not RHYME", "RHYME" not in r,
@@ -327,7 +377,9 @@ def test_the_generosity_is_general_to_the_construction():
 def test_the_shape_is_declared():
     print("\n4. `coda_agreement` is a coordinate, and an undeclared value is "
           "loud")
-    (a, b), = drawn_pairs(1, "coda/s4/any", "rhyme", lambda a, b: True)
+    (a, b), = drawn_pairs(
+        1, "coda/s4/any", "any two drawn words", keep=lambda ph: True,
+        pred=lambda a, b: True)
     check("the default is `identity`", DECL.coda_agreement == "identity")
     check("the licence is EMPTY, and that is the measured result",
           DECL.coda_licence == (),
@@ -355,9 +407,12 @@ def test_the_shape_is_declared():
     # own case. The expected answer is the licence's declared rule.
     sz = {("S",), ("Z",)}
     (s_word, z_word), = drawn_pairs(
-        1, "coda/s4/licence", "assonance",
-        lambda a, b: {coda(a), coda(b)} == sz,
-        codas=sz, mono=True)
+        1, "coda/s4/licence",
+        "one syllable each, one vowel, no R, codas S and Z",
+        keep=lambda ph: _mono(ph) and _r_free(ph)
+        and _final(ph) in (("S",), ("Z",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("S",), ("Z",)})
     lic = Declaration(coda_agreement="licensed", coda_licence=(("S", "Z"),))
     check("a declared licence works, and is word-final only by default",
           "RHYME" in rel(s_word, z_word, lic)
@@ -383,9 +438,10 @@ def test_the_true_positives_that_must_survive():
               f"{total(a, b):.3f}")
     # Two drawn ABSENT codas: an open-syllable pair in one vowel.
     (a, b), = drawn_pairs(
-        1, "coda/s5/open", "assonance",
-        lambda a, b: not coda(a) and not coda(b),
-        codas={()})
+        1, "coda/s5/open",
+        "both words end on a vowel (no consonant after it, and not ER)",
+        keep=lambda ph: _final(ph) == () and _base(ph[-1]) not in ("ER", "AXR"),
+        pred=lambda a, b: _final(_raw(a)) == () and _final(_raw(b)) == ())
     check("two ABSENT codas still agree (doctrine 25)",
           channel_agreement(anchor_of(a), anchor_of(b), DECL)[1],
           f"{a}/{b}: reading empty-vs-empty as disagreement would delete "
@@ -393,10 +449,10 @@ def test_the_true_positives_that_must_survive():
     # A drawn assonance pair whose codas differ: the case the band was built
     # for. The expected answer is the dictionary's: same vowel, no rhyme.
     (a, b), = drawn_pairs(
-        1, "coda/s5/assonance", "assonance",
-        lambda a, b: CL.end_key(a, "rhyme") != CL.end_key(b, "rhyme")
-        and coda(a) != coda(b),
-        codas=None)
+        1, "coda/s5/assonance",
+        "one syllable each, one vowel, no R, codas differ",
+        keep=lambda ph: _mono(ph) and _r_free(ph),
+        pred=lambda a, b: _final(_raw(a)) != _final(_raw(b)))
     check(f"{a}/{b} (one vowel, different codas) is still ASSONANCE — the "
           f"case the band was built for",
           rel(a, b) == frozenset({"ASSONANCE"}))
@@ -404,9 +460,12 @@ def test_the_true_positives_that_must_survive():
     # for it is refused, so the pair stays ASSONANCE.
     dt = {("D",), ("T",)}
     (a, b), = drawn_pairs(
-        1, "coda/s5/dt", "assonance",
-        lambda a, b: {coda(a), coda(b)} == dt,
-        codas=dt, mono=True)
+        1, "coda/s5/dt",
+        "one syllable each, one vowel, no R, codas D and T",
+        keep=lambda ph: _mono(ph) and _r_free(ph)
+        and _final(ph) in (("D",), ("T",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("D",), ("T",)})
     check(f"{a}/{b} (voiced D against voiceless T, one vowel) is still "
           f"ASSONANCE, not promoted back to RHYME",
           rel(a, b) == frozenset({"ASSONANCE"}),
@@ -421,10 +480,16 @@ def test_the_true_positives_that_must_survive():
     # word ending on N, against one ending on L, in one vowel.
     two_syllable = lambda w: CL.syllables(w) == 2 and coda(w) in (("N",), ("L",))
     (a, b), = drawn_pairs(
-        1, "coda/s5/m3", "assonance",
-        lambda a, b: {coda(a), coda(b)} == {("N",), ("L",)}
-        and CL.syllables(a) == 2 and CL.syllables(b) == 2,
-        codas={("N",), ("L",)})
+        1, "coda/s5/m3",
+        "two syllables each: stress on the first vowel and not the second; "
+        "the same two vowels; one consonant between them, so the first "
+        "syllable is open in both; codas N and L; no R",
+        keep=lambda ph: len(_vowels(ph)) == 2 and _stress(ph) == ["1", "0"]
+        and _between(ph) == 1 and _r_free(ph)
+        and _final(ph) in (("N",), ("L",)),
+        key=lambda ph: tuple(_base(v) for v in _vowels(ph)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("N",), ("L",)})
     check("a two-syllable anchor may not have one agreeing coda carry the "
           "other (mutate.py M3)",
           rel(a, b) == frozenset({"ASSONANCE"}),
