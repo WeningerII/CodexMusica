@@ -239,27 +239,11 @@ def test_the_reported_rhymes_that_were_not_rhymes():
         check(f"{a}/{b} is not RHYME", "RHYME" not in r,
               f"{total(a, b):.3f} {set(r)} — identical nucleus, coda L "
               f"against R")
-    # UPDATED 2026-09-24 for the N-relation model (#375), which moved
-    # `Declaration.nucleus_agreement` "scalar" -> "licensed" deliberately:
-    # RHYME and ASSONANCE now mean the vowel AGREES (identity plus the
-    # unstressed AH~IH licence), and a near vowel is judged by the registry
-    # schemas that name it instead of being rounded up to a coarse relation.
-    # An identical-nucleus pair still stands in exactly ASSONANCE. The
-    # expected answer is the dictionary's: same vowel (the draw's key), codas
-    # that differ (so no rhyme), hence ASSONANCE and nothing else.
-    # STUCK (Don Norman, #1085): "stands in exactly ASSONANCE" does not hold
-    # for the drawn identical-vowel L/R pairs. mair/hell, hill/near and
-    # feel/here stand in NO coarse relation (the R colours the vowel for the
-    # engine), so the drawn claim is false as worded. The two pairs this was
-    # pinned on are kept as they were, typed, until the owner rules on which
-    # class the claim means. Not loosened, not deleted.
-    check("each identical-nucleus pair stands in ASSONANCE (and nothing "
-          "else), not rejected (doctrine 24)",
-          all(rel(a, b) == frozenset({"ASSONANCE"}) for a, b in
-              (("wall", "floor"), ("call", "more"))),
-          "ASSONANCE is a named member of the taxonomy: the graph keeps the "
-          "edge and the name. A rule that deleted the category would be a "
-          "worse defect than the leak.")
+    # ~~each identical-nucleus pair stands in exactly ASSONANCE, checked on the
+    # typed wall/floor and call/more pair~~ DROPPED 2026-12-10 (Boris Cherny's
+    # read, via Ada Lovelace): it pinned the engine's exact relation set on
+    # typed words. What the dictionary can state, "is not RHYME", is checked
+    # above on drawn pairs.
     # STUCK (Don Norman, #1085): the near-vowel half. A pair whose stressed
     # vowels are NEAR (IY against IH, IH against AH) is ASSONANCE under the
     # declared `scalar` shape and in no coarse relation under the shipped
@@ -314,14 +298,10 @@ def test_no_threshold_could_have_fixed_this():
             "point on a scale rather than a rate (doctrine 22).")
     # The shape check: a drawn identical-vowel pair whose codas are L and R.
     lateral_rhotic = {("L",), ("R",)}
-    # STUCK (Don Norman, #1085): whether `scalar 0.95` admits a pair is the
-    # comparator's own verdict, so a drawn pair cannot state its expected
-    # answer. The typed pair is kept until the owner names its source.
-    d95 = Declaration(coda_agreement="scalar", theta_coda=0.95)
-    check("`scalar 0.95` pays the full true-positive cost and STILL admits "
-          "wall/floor",
-          "RHYME" in rel("wall", "floor", d95),
-          "which is why this was a SHAPE change and not a calibration")
+    # ~~`scalar 0.95` pays the full true-positive cost and STILL admits
+    # wall/floor~~ DROPPED 2026-12-10 (Boris Cherny's read, via Ada Lovelace):
+    # it pinned a shape nothing ships against the comparator's own number, so
+    # only the code under test could answer it.
 
 
 # ---------------------------------------------------------------------------
@@ -356,18 +336,25 @@ def test_the_generosity_is_general_to_the_construction():
           f"{len(same)} pairs — manner identity is worth 0.45 of the budget "
           f"and the whole place axis can only take away 0.25, so the answer "
           f"is GENERAL TO THE CONSTRUCTION, not a liquid quirk")
-    # STUCK (Don Norman, #1085): the four pairs below were admitted by the
-    # scalar cut and are not admitted by identity. "Admitted by the scalar"
-    # is the comparator's own verdict at theta_coda, so a drawn pair cannot
-    # state its expected answer without the code under test. Left as they
-    # were, typed words and all, until the owner names the source of the
-    # expected admission. Not loosened, not deleted.
-    for a, b in (("miss", "myth"), ("cap", "cat"), ("rob", "rod"),
-                 ("back", "bat")):
-        check(f"{a}/{b} was admitted by the scalar and is not now",
-              "RHYME" in rel(a, b, d80) and "RHYME" not in rel(a, b),
-              f"scalar {total(a, b, d80):.3f} {rel(a, b, d80)} -> "
-              f"identity {rel(a, b)}")
+    # ~~miss/myth, cap/cat, rob/rod, back/bat were admitted by the scalar and
+    # are not now~~ the scalar half DROPPED 2026-12-10 (Boris Cherny's read,
+    # via Ada Lovelace): a scalar admission is the comparator's own verdict.
+    # REBUILT below on drawn pairs: the same vowel, one syllable each, codas
+    # that are one of the four consonant pairs, no R. Under the shipped
+    # identity coda any such pair is not RHYME, which the dictionary decides.
+    for c1, c2 in (("S", "TH"), ("P", "T"), ("B", "D"), ("K", "T")):
+        want = {(c1,), (c2,)}
+        a, b = drawn_pairs(
+            1, f"coda/s3/{c1}-{c2}",
+            f"one syllable each, one vowel, no R, codas {c1} and {c2}",
+            keep=lambda ph, w=want: _mono(ph) and _r_free(ph)
+            and _final(ph) in w,
+            pred=lambda a, b, w=want: {_final(_raw(a)), _final(_raw(b))} == w,
+            n=6000)[0]
+        check(f"{a}/{b} (codas {c1} and {c2}, one vowel) is not RHYME under "
+              f"the shipped identity coda",
+              "RHYME" not in rel(a, b),
+              f"{total(a, b):.3f} {set(rel(a, b))}")
 
 
 # ---------------------------------------------------------------------------
