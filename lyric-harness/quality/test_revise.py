@@ -5304,31 +5304,41 @@ def test_rule_three_asks_whether_a_word_was_taken():
     # All-readings pronunciation now leaves nobody's stress unresolved.
     # Use a determinate subject so this Rule-3 positive control can still
     # prove convergence; uncertainty is covered by the dedicated regressions.
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (2 place(s) here, the first just below).
-    before = ["the kitchen light is burning at half past four",
-              "and my brother came back to climb the stair"]
+    R = Reviser()
+    source, _, repair = DB._ban_lines()
+    incumbent = source.split()[-1]
+    from quality import frequency as FREQ
+    mono = _monosyllables()
+    incumbent_vowel = CL.end_key(incumbent, "assonance")
+    incumbent_coda = CL.final_coda(incumbent)
+    def different_family(w):
+        return (w.isalpha() and w in mono
+                and CL.end_key(w, "assonance") != incumbent_vowel
+                and mono[w][1] != incumbent_coda
+                and bool(FREQ.LAYER.conditional("eng-song", w, scoring=FREQ.UNSEEN)))
+    for record in CL.draw_words(32, "revise/rule-three/calls", where=different_family):
+        call = record["word"]
+        _, forb_ex = R.modal_field(call, exclude=(incumbent,))
+        _, forb_raw = R.modal_field(call)
+        ranked = sorted(w for w in forb_ex if w in mono and w != incumbent)
+        if ranked and incumbent not in forb_raw:
+            break
+    else:
+        raise AssertionError("no independent call with a ranked monosyllabic partner")
+    long_stems = [_bare(line) for line in CL.lines(2, "revise/rule-three/long",
+                                                   where=_metered(9))]
+    before = [long_stems[0] + " " + call, long_stems[1] + " " + incumbent]
     bp = {"_note": "constructed inline for this regression, not a fixture",
           "sections": [{"name": "V1", "bars": 2, "start_bar": 1,
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
                      "section": "V1"} for i, t in enumerate(before)]}
-    R = Reviser()
     sub = _FT.Subdivision(2, source="constructed for this regression")
     kw = dict(blueprint=bp, subdivision=sub)
 
-    # 'four' ~ 'stair' fails the mandate; L1 answering on 'glare' repairs
-    # the pair AND its own SLOTS_EXCEEDED, so L2 then needs only its meter.
-    ANSWERS = ["at four the kitchen light still glare",
-               "and my brother climbed the stair"]
-
-    off, forb_ex = R.modal_field("four", exclude=("stair",))
-    _o2, forb_raw = R.modal_field("four")
-    check("PREMISE: 'stair' is NOT a modal candidate for 'four' under "
-          "either spelling — it reaches `forbidden_modal` only as the "
-          "INCUMBENT, so the old message named the rule that did not fire",
-          "stair" not in forb_ex and "stair" not in forb_raw,
+    ANSWERS = [repair, source]
+    check("the incumbent lies outside both modal rankings",
+          incumbent not in forb_ex and incumbent not in forb_raw,
           f"excluded={forb_ex} raw={forb_raw}")
 
     seq = list(ANSWERS)
@@ -5364,14 +5374,14 @@ def test_rule_three_asks_whether_a_word_was_taken():
           and not any("KEPT its" in r for r in v["reasons"]),
           f"{v['reasons']}")
 
-    took = [before[0], "and my brother came back to open the door"]
+    took = [before[0], long_stems[1] + " " + ranked[0]]
     v2 = R.verify(before, took, m_aa, **kw)
     check("moving to a word the internal ranking calls most predictable is "
           "NOT rejected for that: no `modal_violations`, no 'took the modal "
           "candidate' reason, and the fixed/new accounting runs",
           "modal_violations" not in v2
           and not any("took the modal candidate" in r for r in v2["reasons"])
-          and "new_flags" in v2 and "door" in forb_ex,
+          and "new_flags" in v2 and ranked[0] in forb_ex,
           f"accepted={v2['accepted']} reasons={v2['reasons']}")
 
 
