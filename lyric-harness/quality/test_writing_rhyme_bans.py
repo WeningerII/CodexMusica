@@ -442,6 +442,21 @@ class WritingRhymeBanTests(unittest.TestCase):
         # request text): typed word(s) or rhyme pair(s); read how each is
         # used, then draw, replace or remove (5 place(s) here, the first just
         # below).
+        same_pairs = []
+        used = set()
+        for syllables in (2, 1):
+            tag = f"writing-ban/spelled-start/{syllables}"
+            def partners(w):
+                return {mate for mate in _same_partners(w) if mate not in used
+                        and _rime(mate)[3] == syllables}
+            first = CL.draw_words(1, tag, where=lambda w: w not in used and _rime(w)
+                                  and _rime(w)[3] == syllables and bool(partners(w)))[0]["word"]
+            eligible = partners(first)
+            second = CL.draw_words(1, tag + "/match", where=eligible.__contains__,
+                                   min_files=1)[0]["word"]
+            same_pairs.append((first, second))
+            used.update((first, second))
+        same_words = [w for pair in same_pairs for w in pair]
         endings = {
             # the owner's three pairs (ruling of 2026-11-23)
             "yesterday": "ay", "away": "ay",
@@ -450,11 +465,10 @@ class WritingRhymeBanTests(unittest.TestCase):
             "nicely": "icely", "precisely": "isely",
             "placement": "acement", "basement": "asement",
             "lately": "ately", "greatly": "eatly",
-            "create": "ate", "relate": "ate",
-            "desiring": "iring", "firing": "iring",
+            **{w: _ending_letters(w) for w in same_words},
             "desire": "ire", "fire": "ire",
             "sunlight": "ight", "tight": "ight",
-            "queen": "een", "green": "een",
+            "desiring": "iring", "firing": "iring",
             "isles": "isles", "smiles": "iles",
             # unchanged, and they must stay unchanged
             "hair": "air", "chair": "air", "silver": "ilver",
@@ -465,9 +479,8 @@ class WritingRhymeBanTests(unittest.TestCase):
                 self.assertEqual(self.writer._spelled_rime(word), want)
         blocked = (("yesterday", "away"), ("moonlight", "night"),
                    ("everywhere", "there"),
-                   ("create", "relate"), ("desiring", "firing"),
-                   ("desire", "fire"), ("sunlight", "tight"),
-                   ("queen", "green"), ("singing", "ringing"))
+                   *same_pairs, ("desiring", "firing"), ("desire", "fire"),
+                   ("sunlight", "tight"), ("singing", "ringing"))
         allowed = (("nicely", "precisely"), ("placement", "basement"),
                    ("lately", "greatly"), ("isles", "smiles"))
         # No rule is declared for the group, so every kind of rhyme counts
@@ -547,14 +560,33 @@ class WritingRhymeBanTests(unittest.TestCase):
         # dictionary for it.
         from quality import letter_sound as LS
         lex = self.writer.lex
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (1 place(s) here, the first just
-        # below).
-        allowed = (("fbi", "hi"), ("fbi", "alibi"), ("cpu", "flu"),
-                   ("cpu", "guru"), ("ufo", "radio"), ("dna", "usa"),
-                   ("eu", "bleu"), ("tv", "mtv"))
-        blocked = (("hi", "alibi"), ("flu", "guru"))
+        from quality import corpus_lines as CL
+        # Keep each registered spelling-out form. Its ordinary comparators
+        # share the final vowel and its single printed letter.
+        def ordinary_ends(letter, vowel):
+            def eligible(w):
+                if len(w) < 2 or not w.isalpha() or not w.endswith(letter):
+                    return False
+                phones = CL.cmudict().get(w, ())
+                return (phones and phones[-1] in (vowel + "1", vowel + "2")
+                        and not LS.said_as_letters(w, list(phones))
+                        and w[-2] not in "aeiouy")
+            pool = {w for w in CL.cmudict() if eligible(w)}
+            result = []
+            for i in range(2):
+                line = CL.lines(1, f"writing-ban/letter/{letter}/{i}",
+                                where=lambda line: bool(pool.intersection(CL.words_of(line))),
+                                min_files=1)[0]
+                word = next(w for w in CL.words_of(line) if w in pool)
+                result.append(word)
+                pool = {w for w in pool if w != word and w[-2] != word[-2]}
+            return result
+        i_words = ordinary_ends("i", "AY")
+        u_words = ordinary_ends("u", "UW")
+        allowed = tuple((form, w) for form, words in (("fbi", i_words), ("cpu", u_words))
+                        for w in words) + (("ufo", "radio"), ("dna", "usa"),
+                                            ("eu", "bleu"), ("tv", "mtv"))
+        blocked = (tuple(i_words), tuple(u_words))
         m = mandate([[1, 2]], n_lines=2)
         for a, b in allowed + blocked:
             with self.subTest(pair=(a, b)):
@@ -998,10 +1030,7 @@ class WritingRhymeBanTests(unittest.TestCase):
         same = self.writer._same_spelled_ending
         self.assertIsNone(same("square", "anywhere"))
         self.assertIsNone(same("anywhere", "square"))
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (1 place(s) here, the first just
-        # below).
+        # The non-rhotic reading shares these exact three printed letters.
         self.assertEqual(same("fire", "berkshire"), "ire")
 
         def place(phones):
