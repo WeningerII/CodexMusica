@@ -870,9 +870,6 @@ def test_clean_answers_one_question():
     # scorer's own answer, so drawing for it would choose the pair by the
     # verdict under test. Held for a decision; the drawn pair below carries
     # the CLI check.
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
     r = LH.screen_pairs(["stone", "rain"])[0]
     check("stone/rain stands in the consonance schemas AT THE TWO END "
           "WORDS and in no coarse relation — schema evidence about the "

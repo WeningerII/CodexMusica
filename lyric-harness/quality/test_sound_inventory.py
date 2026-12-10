@@ -358,9 +358,6 @@ def test_readings_pair_within_an_accent():
 #: every listing that read only the definite set dropped all but consonance
 #: (M-322 items 5 and 8). Under standing rule 5 each still holds under one
 #: whole reading, so the branch must list every one of them.
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (2 place(s) here, the first just below).
 MAIN_LISTS = {
     ("I walked out in the night", "and saw the light"): (
         "Scots vowel-length rhyme (Aitken's Law)", "assonance",
