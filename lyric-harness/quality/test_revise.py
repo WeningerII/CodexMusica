@@ -5582,15 +5582,6 @@ def test_a_return_is_not_rendered_as_a_rhyme():
 #: because choosing new lines until a span wins is tuning the instrument.
 GO_RECEIPT = ["i never got the chance to let it go",
               "her pen was scratching at the folded receipt"]
-#: The control: both winners are whole end words, so the ordinary sentence is
-#: TRUE and the extra one would be noise.
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (1 place(s) here, the first just below).
-EXACT_PAIR = ["the kitchen light is burning at half past four",
-              "and nobody came back to climb the stairs"]
-
-
 def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     """BACKLOG 1.2, the WRITER-FACING half. `check_scheme` closed it; the
     findings that reach a writer did not.
@@ -5649,7 +5640,18 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     # THE GATE. The same code path on a pair whose end words ARE the winners
     # must add NOTHING -- a sentence printed on every finding is not a report,
     # it is noise, and the 208-of-325 measurement above is why.
-    a2, e2, _r2, mat2 = R2._matrix(EXACT_PAIR)
+    # Give each endpoint one stressed syllable and no interior competitor.
+    # Disjoint vowels and consonants keep the declared rhyme group violated.
+    words = _monosyllables()
+    def strong(w):
+        return w in words and w.isalpha() and words[w][1] and w not in (
+            _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2)
+    first = CL.draw_words(1, "revise/whole-span/first", where=strong)[0]["word"]
+    second = CL.draw_words(1, "revise/whole-span/second", where=lambda w:
+        strong(w) and set(CL.cmudict()[w]).isdisjoint(CL.cmudict()[first])
+        and words[w][0] != words[first][0])[0]["word"]
+    exact_pair = [first, second]
+    a2, e2, _r2, mat2 = R2._matrix(exact_pair)
     s2 = mat2[0][1]
     check("CONTROL: where the end words ARE the evidence the note is EMPTY, "
           "though `spans_note` itself is not",
@@ -5658,7 +5660,7 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
           and _LH.spans_note(s2) != "",
           f"gate={R2._attribution(s2, e2[0], e2[1])!r} :: "
           f"raw={_LH.spans_note(s2)[:60]!r}")
-    ev2 = [f.evidence for b in R2.brief(EXACT_PAIR, mandate)
+    ev2 = [f.evidence for b in R2.brief(exact_pair, mandate)
            for f in b.findings if f.code == "SCHEME_VIOLATION"]
     check("...so the ordinary finding is byte-unchanged by this repair",
           ev2 and "NAMED PAIR" not in ev2[0], ev2[0] if ev2 else "none")
