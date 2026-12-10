@@ -1891,6 +1891,12 @@ class SlotBinding(unittest.TestCase):
         from quality.revise import Reviser
         a, b, c, d, e = self.slot_words[:5]
         stem = f"{a} {b} {c} {d}"
+        from quality import corpus_lines as CL
+        accented = CL.draw_words(1, "reader/slot-accent", where=lambda w:
+                                 w.isascii() and w.isalpha() and w in self.st.entries
+                                 and any(c in "aeiou" for c in w[1:-1]))[0]["word"]
+        mark_at = next(i + 1 for i, c in enumerate(accented) if i and c in "aeiou")
+        marked = accented[:mark_at] + "\u0301" + accented[mark_at:]
         broken = e[:1] + "\u1fef" + e[1:]
         cases = ((f"{a}×{b} {c}", 1, "head", f"zqx {c}"),
                  (f"{a}×{b} {c}", 1, "T1", f"zqx {c}"),
@@ -1923,7 +1929,7 @@ class SlotBinding(unittest.TestCase):
             # Controls: word material alone (marks, apostrophes, U+00AD) splices.
             for text, slot, want in ((f"{a} {b} {c}", "head", f"zqx {b} {c}"),
                                      (f"{stem} {e}", "end", f"{stem} zqx"),
-                                     (f"{stem} {e[:1]}\u0301{e[1:]}", "endword", f"{stem} zqx")):
+                                     (f"{stem} {marked}", "endword", f"{stem} zqx")):
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[-1 if slot != "head" else 0]
                 idx = len(LH.reader_line(text, lex0.strip_parens, "v2").tokens) if slot != "head" else 1
                 lex = self._declared_on(lex0, text, idx, tok.text)
