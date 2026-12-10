@@ -208,12 +208,13 @@ def _declared_families():
 
 DECLARED_FAMILIES = _declared_families()
 #: Plus the pair the drawn-blueprint fixtures end their banned lines on
-#: (`drawn_blueprints.DECLARED_CLICHES`): §12's `declared_return()` gives
-#: the loop its solvable L2 by closing L2 and L4 on that pair, and until
-#: 2026-12-10 the shipped list happened to hold it.
-from quality.fixtures.drawn_blueprints import DECLARED_CLICHES as _DB_DECLARED  # noqa: E402
+#: (`drawn_blueprints.declared_cliches()`, drawn since 2026-12-10; it was the
+#: typed ~~`DECLARED_CLICHES`~~): §12's `declared_return()` gives the loop
+#: its solvable L2 by closing L2 and L4 on that pair, and until 2026-12-10
+#: the shipped list happened to hold it.
+from quality.fixtures.drawn_blueprints import declared_cliches as _db_declared  # noqa: E402
 USER_CLICHES = (frozenset(frozenset(p) for p in DECLARED_FAMILIES)
-                | _DB_DECLARED)
+                | _db_declared())
 _Reviser = Reviser
 
 
