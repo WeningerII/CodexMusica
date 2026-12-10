@@ -1644,27 +1644,38 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(self.swap(t, slot, lex), (t, slot))
 
     def test_a_token_slot_after_a_numeral(self):
-        text = "1 love you so"
+        a, b, c = self.slot_words[:3]
+        text = f"1 {a} {b} {c}"
         for lex in (self.st, self.su):
             self.assertIsNone(self.swap(text, "T1", lex))
-            self.assertEditsBound(text, "T2", lex, "1 zqx you so")
-            self.assertEditsBound(text, "head", lex, "1 zqx you so")
-            self.assertEditsBound(text, "T3", lex, "1 love zqx so")
+            self.assertEditsBound(text, "T2", lex, f"1 zqx {b} {c}")
+            self.assertEditsBound(text, "head", lex, f"1 zqx {b} {c}")
+            self.assertEditsBound(text, "T3", lex, f"1 {a} zqx {c}")
         for lex in (self.v1, self.v1s):
-            self.assertEqual(self.swap(text, "T1", lex), "1 zqx you so")
-            self.assertEqual(self.swap(text, "T2", lex), "1 love zqx so")
+            self.assertEqual(self.swap(text, "T1", lex), f"1 zqx {b} {c}")
+            self.assertEqual(self.swap(text, "T2", lex), f"1 {a} zqx {c}")
 
     def test_repeated_words_bind_by_position_not_spelling(self):
         from unittest import mock
         import quality.loop as LP
-        text = "do me a favour, do"
+        from quality import corpus_lines as CL
+        def words(n, length):
+            return [r["word"] for r in CL.draw_words(n, f"reader/repeats/{length}",
+                    where=lambda w: w.isalpha() and len(w) == length and w in self.st.entries)]
+        repeated, middle = words(2, 2)
+        short, = words(1, 1)
+        long_word, = words(1, 6)
+        head, = words(1, 4)
+        stem = f"{repeated} {middle} {short} {long_word},"
+        text = f"{stem} {repeated}"
+        adjacent = f"{head}, {head} {middle} {repeated}"
         for slot in ("end", "endword", "T5"):
             new = self.swap(text, slot, self.st)
-            self.assertEqual(new, "do me a favour, zqx")
+            self.assertEqual(new, f"{stem} zqx")
             self.assertEqual(self.edited_span(text, new), (16, 18))
         for slot in ("head", "T1"):
             self.assertEqual(self.edited_span(text, self.swap(text, slot, self.st)), (0, 2))
-        self.assertEqual(self.edited_span("love, love me do", self.swap("love, love me do", "T2", self.st)),
+        self.assertEqual(self.edited_span(adjacent, self.swap(adjacent, "T2", self.st)),
                          (6, 10))
         # A grader that bound the FIRST `do` for `endword` is followed to
         # offsets (0, 2): the occurrence is its widx, not the word `do`.
@@ -1672,44 +1683,45 @@ class SlotBinding(unittest.TestCase):
 
         def first(lex, line, member, promote=False):
             anchors, label, oov = real(lex, line, member, promote=promote)
-            return [[dict(s, widx=0, word="do") for s in a] for a in anchors], label, oov
+            return [[dict(s, widx=0, word=repeated) for s in a] for a in anchors], label, oov
         with mock.patch.object(LP, "_RESOLVE", first):
-            self.assertEqual(self.swap(text, "endword", self.st), "zqx me a favour, do")
+            self.assertEqual(self.swap(text, "endword", self.st), f"zqx {middle} {short} {long_word}, {repeated}")
             self.assertIsNone(self.swap(text, "T5", self.st))     # T5 keeps index 4
             self.assertIsNone(self.swap(text, "end", self.st))    # endpoint is not the last token
         # NEGATIVE CONTROL: this oracle catches an edit of the wrong
         # occurrence although its spelling matches the bound word.
-        wrong = "zqx me a favour, do"
+        wrong = f"zqx {middle} {short} {long_word}, {repeated}"
         self.assertEqual(text[0:2], text[16:18])
         self.assertNotEqual(self.edited_span(text, wrong), self.bound_span(self.st, text, "endword"))
 
     def test_aside_modes_normalisation_and_enclitic_pieces(self):
         from quality.pronunciation import validate_choices
-        text = "(oh) hello my world"
-        self.assertEditsBound(text, "T2", self.su, "(oh) zqx my world")
-        self.assertEditsBound(text, "T2", self.st, "(oh) hello zqx world")
-        self.assertEditsBound(text, "head", self.su, "(zqx) hello my world")
-        self.assertEditsBound(text, "head", self.st, "(oh) zqx my world")
+        a, b, c, d = self.slot_words[:4]
+        text = f"({a}) {b} {c} {d}"
+        self.assertEditsBound(text, "T2", self.su, f"({a}) zqx {c} {d}")
+        self.assertEditsBound(text, "T2", self.st, f"({a}) {b} zqx {d}")
+        self.assertEditsBound(text, "head", self.su, f"(zqx) {b} {c} {d}")
+        self.assertEditsBound(text, "head", self.st, f"({a}) zqx {c} {d}")
         # A spaced enclitic is one token in two disjoint pieces; the splice
         # covers both and the gap between them.
-        text = "There 's high hope"
+        text = f"There 's {c} {d}"
         self.assertEqual(LH.reader_line(text).tokens[0].pieces, ((0, 5), (6, 8)))
-        self.assertEditsBound(text, "head", self.st, "Zqx high hope")
-        self.assertEditsBound(text, "T2", self.st, "There 's zqx hope")
+        self.assertEditsBound(text, "head", self.st, f"Zqx {c} {d}")
+        self.assertEditsBound(text, "T2", self.st, f"There 's zqx {d}")
         # Offsets are codepoints of the ORIGINAL (non-NFC) line: `cafe` +
         # U+0301 is one token over [0, 5). The plain lexicon reads it through
         # its plain spelling (the marked-letter fold, 2026-11-27; until then
         # it was unread and the head bound `night`), so the head binds
         # `café` with or without a declared reading.
-        text = "café night is long"
-        self.assertEditsBound(text, "head", self.st, "zqx night is long")
+        text = f"café {b} {c} {d}"
+        self.assertEditsBound(text, "head", self.st, f"zqx {b} {c} {d}")
         lex = copy.copy(self.st)
         lex.pronunciations = validate_choices([{
             "line": text, "token": 1, "word": "café", "phones": ["K", "AE0", "F", "EY1"],
             "basis": "declared", "source": "test"}], lex)
-        self.assertEditsBound(text, "head", lex, "zqx night is long")
-        self.assertEditsBound(text, "T1", lex, "zqx night is long")
-        self.assertEditsBound(text, "T1", self.st, "zqx night is long")
+        self.assertEditsBound(text, "head", lex, f"zqx {b} {c} {d}")
+        self.assertEditsBound(text, "T1", lex, f"zqx {b} {c} {d}")
+        self.assertEditsBound(text, "T1", self.st, f"zqx {b} {c} {d}")
 
     def test_the_revisers_own_lexicon_decides_the_occurrence(self):
         # A declared occurrence reading makes `O'er` readable for THIS
