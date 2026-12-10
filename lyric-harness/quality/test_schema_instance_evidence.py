@@ -86,6 +86,50 @@ class EvidenceTests(unittest.TestCase):
                                 for i in expected))
         self.assertFalse(got['population']['mandate_satisfaction'])
         self.assertTrue(got['population']['excluded_schemas'])
+    def test_multisyllabic_census_nested_phone_and_provider_changes(self):
+        from enum import Enum
+        from quality.phonology.eng import English
+        from quality.quotients import manner
+
+        class Phone(str, Enum):
+            T = "T"
+
+        schema = R.REGISTRY["multisyllabic rhyme"]
+        lines = [" ".join(W[start:start + 3]) for start in (0, 3, 6)]
+        self.phon.quotients = {"manner": manner}
+        self.stream = R.build_stream(lines, self.phon, declaration={"language": "eng"})
+        for unit, phone in zip(self.stream.units, ("T", "P", "T") * 2 + (Phone.T,) * 3):
+            unit.syl.coda = (phone,)
+        self.assertIsNone(E._multisyllabic_reads(schema, self.stream))
+        options = {"schemas": [schema.name]}
+        native = self.report(_fast=False, **options)
+        self.assertEqual(self.report(**options), native)
+
+        # Exercise these same structural units through the eligible binder.
+        self.stream.phon = English()
+        reads = E._multisyllabic_reads(schema, self.stream)
+        self.assertIsNotNone(reads)
+        native = self.report(_fast=False, **options)
+        counts = native["coverage"]["methods"][0]["counts"]
+        self.assertGreater(counts["true"], 0)
+        self.assertGreater(counts["undecided"], 0)
+        self.assertEqual(self.report(**options), native)
+        capped = self.report(_fast=False, max_candidates=1, **options)
+        self.assertEqual(capped["coverage"]["methods"][0]["reason"], "candidate_limit")
+        self.assertEqual(self.report(max_candidates=1, **options), capped)
+
+        rule = schema.channels[1]
+        def bind():
+            return R._bind_quotient(rule.predicate, self.stream, _census_reads=reads)
+        self.assertIs(bind()(("T",), ("T",)).value, True)
+        self.assertIsNone(bind()((Phone.T,), ("T",)).value)
+        self.assertIsNone(bind()(None, []).value)
+        self.assertIs(bind()(("T",), ("P",)).value, True)
+        self.stream.phon.quotients["manner"] = lambda value: value
+        self.assertIs(bind()(("T",), ("P",)).value, False)
+        self.assertEqual(R.realise(schema, self.stream, keep="all", _census_reads=reads),
+                         R.realise(schema, self.stream, keep="all"))
+
     def test_repeated_words_keep_occurrence_coordinates(self):
         serializer = _Serializer(self.stream, self.phon, {"hash": "fixture"})
         first, _ = serializer._token_ranges(0, 0)

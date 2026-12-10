@@ -1084,8 +1084,12 @@ def test_writer_route_reads_every_shape():
         syllable count is left out of the stream) or, with `first`, read
         under its first-listed reading. -> (stream, build)."""
         from quality.phonology.eng import English
+        from quality.revise import _relation_phonology
         ph_ = PHON
-        if first or lexicon is not None:
+        if first and lexicon is None:
+            # The grade's own relation reader reads it under the first.
+            ph_ = _relation_phonology()
+        elif first or lexicon is not None:
             ph_ = English(fallback=PHON.fallback, lexicon=lexicon,
                           syllable_disputes="first" if first else "refuse")
         build = R.cached_builder(lambda p: R.build_stream(
@@ -1179,6 +1183,224 @@ def test_writer_route_reads_every_shape():
           R._unrepresented_tokens(st, {(3, 1), (3, 3)}) == set())
 
 
+def two_lengths(w):
+    """A word of letters whose readings in the lexicon differ in syllable
+    count (fire: one syllable or two)."""
+    return w.isalpha() and len({nsyl_of(r) for r in readings(w)}) > 1
+
+
+def one_inside(line):
+    """Exactly one word of two lengths in the line, with a word either side."""
+    ws = CL.words_of(line)
+    at = [i for i, w in enumerate(ws) if two_lengths(w)]
+    return len(at) == 1 and 0 < at[0] < len(ws) - 1
+
+
+def test_the_grade_reads_a_word_of_two_lengths():
+    print("\n-- 9b. the grade reads a word whose readings differ in syllable "
+          "count; it is not skipped (owner ruling 2026-12-07: any "
+          "pronunciation works) --")
+    from quality.revise import (Reviser, relation_phonology_for,
+                                _relation_phonology)
+    GRADE = _relation_phonology()
+    check("every grade route reads through the one relation reader, which "
+          "reads such a word under its first-listed reading: the Reviser's, "
+          "a plain lexicon's, no lexicon's, and a --voices lexicon's",
+          GRADE.syllable_disputes == "first"
+          and Reviser(lex=LEX)._relation_phonology() is GRADE
+          and relation_phonology_for(None) is GRADE
+          and relation_phonology_for(LEX) is GRADE
+          and relation_phonology_for(lyric_harness.Lexicon(
+              strip_parens=False)).syllable_disputes == "first",
+          GRADE.syllable_disputes)
+    check("the registered reader, which meter and structures read through, "
+          "still refuses such a word (they are not part of the ruling)",
+          PHON.syllable_disputes == "refuse", PHON.syllable_disputes)
+    t = tag("two_lengths")
+    base = plain_line(5, 10)
+    lines = CL.lines(12, t, where=lambda l: base(l) and one_inside(l))
+    drawn(lines=lines)
+    kept, held, over = 0, [], []
+    for line in lines:
+        ws = CL.words_of(line)
+        d = next(i for i, w in enumerate(ws) if two_lengths(w))
+        old = R.build_stream([line], PHON, declaration={"language": "eng"})
+        new = R.build_stream([line], GRADE, declaration={"language": "eng"})
+        # CONTROL: the registered reader leaves the word out, and the units
+        # either side of it then stand next to each other in the stream.
+        toks = [w.lower() for w in old.lexical_tokens[0]]
+        gone = [ti for _, ti, _ in old.unreadable]
+        if toks != ws or gone != [d]:
+            over.append((line, "tokens or refusals differ from the draw"))
+            continue
+        left, right = old.tokens[(0, d - 1)][-1], old.tokens[(0, d + 1)][0]
+        if right != left + 1:
+            over.append((line, "its neighbours are not adjacent"))
+            continue
+        kept += 1
+        units = new.tokens.get((0, d), ())
+        nl, nr = new.tokens[(0, d - 1)][-1], new.tokens[(0, d + 1)][0]
+        held.append((ws[d], not new.unreadable
+                     and len(units) == nsyl_of(readings(ws[d])[0])
+                     and bool(units) and nl < units[0] and units[-1] < nr))
+    for line, why in over:
+        print(f"          passed over ({why}): {line}")
+    check("CONTROL: on most drawn lines the registered reader leaves the word "
+          "out and its neighbours read as adjacent", kept >= 8,
+          f"{kept} of {len(lines)}")
+    check("the grade's reader holds the word, with as many syllables as its "
+          "first-listed reading, between its neighbours",
+          kept > 0 and all(ok for _, ok in held),
+          [w for w, ok in held if not ok])
+
+
+def test_initial_span_refusal_rechecks_other_lengths():
+    """A whole alternate reading can supply a missing final unstressed span."""
+    from quality.revise import Reviser, _relation_phonology
+    from quality.schemes import mandate
+    name = "syllabic rhyme"
+    schema = R.REGISTRY[name]
+    printer = _relation_phonology()
+    families = collections.defaultdict(set)
+    for word, entry in LEX.entries.items():
+        if not word.isalpha() or len(entry) < 2:
+            continue
+        prons = LEX.pronunciation_variants(word)
+        first = lyric_harness.syllabify(prons[0])
+        if len(first) != 1 or not first[0]["stress"]:
+            continue
+        for raw in prons[1:]:
+            ss = lyric_harness.syllabify(raw)
+            if len(ss) > 1 and ss[-1]["stress"] == 0:
+                families[(ss[-1]["nucleus"], tuple(ss[-1]["coda"]))].add(word)
+    eligible = sorted(tuple(sorted(ws)) for ws in families.values() if len(ws) >= 2)
+    rng = random.Random(f"{CL.seed()}/{tag('span-alternate')}")
+    lines = rng.sample(rng.choice(eligible), 2)
+    drawn(lines=lines)
+    pair, ends = (1, 2), (-1, -1)
+    req, bound = {pair}, {pair: ends}
+    build = lambda ph: R.build_stream(lines, ph, declaration={"language": "eng"})
+    st = build(printer)
+    initial = R.line_pairs_for(schema, st, requested_pairs=req, bound=bound)
+    check("the readable first stream genuinely lacks the schema's spans",
+          not st.unreadable and isinstance(initial, R.Refusal)
+          and initial.kind == "span", initial)
+    yes, witness = R.resolve_line_pair(schema, st, pair, build, bound=ends)
+    check("a whole alternate reading supplies both bound spans", yes is True and bool(witness), witness)
+    check("an exhausted cap stays undecided without a witness",
+          R.resolve_line_pair(schema, st, pair, build, cap=1, bound=ends) == (None, None))
+    check("the trial shortcut defers a recoverable span to the native search",
+          not R._reading_search_open(schema, st, pair, bound=ends))
+    control = CL.draw_words(1, tag("span-negative"),
+                            where=lambda w: bool(readings(w)) and
+                            all(nsyl_of(r) == 1 for r in readings(w)))[0]["word"]
+    negative = [lines[0], control]
+    def negative_build(ph):
+        return R.build_stream(negative, ph, declaration={"language": "eng"})
+    negative_stream = negative_build(printer)
+    refusal = R.line_pairs_for(schema, negative_stream, requested_pairs=req, bound=bound)
+    check("a recoverable span can fail under every compatible reading",
+          isinstance(refusal, R.Refusal) and refusal.kind == "span"
+          and not R._reading_search_open(schema, negative_stream, pair, bound=ends)
+          and R.resolve_line_pair(schema, negative_stream, pair, negative_build,
+                                  bound=ends) == (False, None))
+    raw = R.whole_vocabulary_pairs(lines, printer, requested_pairs=req,
+                                  schemas={name}, bound=bound)
+    listed = raw.listed(req)
+    check("whole-vocabulary listing retains the pair and its reading witness",
+          name in raw.undecided.get(pair, ())
+          and listed.get(pair) == [name]
+          and listed.readings[pair][name] == witness
+          and name not in listed.refused)
+    missing = R.REGISTRY["epistrophe / radif"]
+    refusal = R.line_pairs_for(missing, st, requested_pairs=req, bound=bound)
+    check("an independently missing capability remains refused",
+          isinstance(refusal, R.Refusal) and "refrain_tail" in refusal.missing
+          and R._reading_search_open(missing, st, pair, bound=ends)
+          and R.resolve_line_pair(missing, st, pair, build, bound=ends) == (None, None))
+    bad = [lines[0], CL.nonword(tag("span-unreadable"))]
+
+    def unread_build(ph):
+        return R.build_stream(bad, ph, declaration={"language": "eng"})
+
+    unread = unread_build(printer)
+    check("an unreadable bound endpoint is not supplied by the other line",
+          bool(unread.unreadable)
+          and R.resolve_line_pair(schema, unread, pair, unread_build,
+                                  bound=ends) == (None, None)
+          and not R.whole_vocabulary_pairs(bad, printer, requested_pairs=req,
+                                           schemas={name}, bound=bound).listed(req))
+    want = "schema:" + name
+    grade = Reviser().grade(lines, mandate("AA", n_lines=2, default_relation=want))
+    check("named native grade judges, credits and discloses the alternate",
+          grade["pairs_judged"] == 1 and grade["pairs_refused"] == 0
+          and not grade["violations"]
+          and grade["verdicts"][0]["satisfied_by"] == [want]
+          and grade["verdicts"][0].get("readings", {}).get(want) == witness,
+          grade["refusals"])
+
+
+def test_alternate_length_does_not_keep_a_failed_pair_open():
+    from unittest.mock import patch
+    from quality.revise import Reviser, _relation_phonology
+    from quality.schemes import mandate
+
+    name = "Kalevala alliteration (strong)"
+    pair = (1, 2)
+    bound = {pair: (-1, -1)}
+    words = CL.draw_words(12, tag("alternate-failure"), where=two_lengths)
+    controls = CL.draw_words(12, tag("alternate-control"),
+                             where=lambda w: w.isalpha() and len(readings(w)) == 1)
+    grader = Reviser()
+    groups = mandate("AA", n_lines=2)
+    for word, control in zip(words, controls):
+        lines = [word["word"], control["word"]]
+        listing = R.whole_vocabulary_pairs(lines, _relation_phonology(),
+                                            requested_pairs={pair}, bound=bound)
+        if listing.get(pair) or name not in listing.undecided.get(pair, ()):
+            continue
+        stream0, build = listing._resolve_ctx()
+        native = R.resolve_line_pair(R.REGISTRY[name], stream0, pair, build,
+                                     bound=bound[pair])
+        if native != (False, None):
+            continue
+        expected = grader.grade(lines, groups, _verdicts_only=True)
+        if not expected["violations"] or expected["pairs_refused"]:
+            continue
+        drawn(lines=lines)
+        # The ordinary grade has already memoised the native answer. Exercise
+        # the trial-grade shortcut on a cold pair, as for a newly edited draft.
+        with patch.dict(R._RESOLVE_MEMO, clear=True):
+            check("a failed bound Kalevala pair needs the native search",
+                  not listing.can_stay_open(pair, [name]))
+            actual = grader.grade(lines, groups, _verdicts_only=True,
+                                  _moot={(1, 2, 0)})
+        check("the moot trial grades the failed obligation as a violation",
+              actual["violations"] == expected["violations"]
+              and actual["pairs_judged"] == 1 and actual["pairs_refused"] == 0)
+        return
+    check("draw found a bound alternate-length pair that fails its obligation", False)
+
+
+def test_cached_builder_reads_the_current_declaration():
+    from quality.phonology.eng import English
+
+    word = CL.draw_words(1, tag("mutable-reader"), where=two_lengths)[0]["word"]
+    drawn(word=word)
+    reader = English(syllable_disputes="refuse")
+    def build(phon):
+        return R.build_stream([word], phon, declaration={"language": "eng"})
+    cached = R.cached_builder(build)
+    initial = cached(reader)
+    reader.syllable_disputes = "first"
+    actual = cached(reader)
+    fresh = build(reader)
+    check("the changed native declaration reads the previously refused word",
+          bool(initial.unreadable) and not fresh.unreadable and bool(fresh.units)
+          and actual.units == fresh.units and actual.unreadable == fresh.unreadable)
+    check("the same current declaration reuses its stream", cached(reader) is actual)
+
+
 def test_cached_builder_is_bounded():
     """The memo keeps at most `cap` streams, least recently used out, and an
     evicted combination rebuilds identically (the EA-R capacity witness kept
@@ -1225,6 +1447,10 @@ if __name__ == "__main__":
                test_consonance, test_alliteration, test_pruning_is_sound,
                test_planner, test_pair_channel_reads,
                test_writer_route_reads_every_shape,
+               test_the_grade_reads_a_word_of_two_lengths,
+               test_initial_span_refusal_rechecks_other_lengths,
+               test_alternate_length_does_not_keep_a_failed_pair_open,
+               test_cached_builder_reads_the_current_declaration,
                test_cached_builder_is_bounded):
         fn()
     print("=" * 70)

@@ -772,6 +772,9 @@ def line_status_from(text_lines, predicate, label):
 #: may change what the lexicon reads between searches (`test_g2p.py` patches
 #: the transcriber), and a stale reading would be served to it.
 _ACTIVE_LINE_READS = None
+#: How many line readings one scope holds before it starts again (a cleared
+#: table reads its lines afresh, so the cap moves no answer).
+LINE_READS_CAP = 4096
 
 
 class _line_read_scope:
@@ -806,6 +809,7 @@ def _line_read_key(phon, line_phon, raw, words):
         return (type(line_phon).__name__,
                 getattr(line_phon, "fallback", None),
                 getattr(line_phon, "readings", None),
+                getattr(line_phon, "syllable_disputes", None),
                 id(getattr(lex, "entries", None)),
                 getattr(lex, "strip_parens", None),
                 raw, tuple(words), pins)
@@ -961,6 +965,8 @@ def build_stream(text_lines, phon, sections=None, tokeniser=tokenise,
                         unreadable.append((li, ti, w))
                         miss.append((ti, w))
                 if lk is not None:
+                    if len(_ACTIVE_LINE_READS) >= LINE_READS_CAP:
+                        _ACTIVE_LINE_READS.clear()
                     _ACTIVE_LINE_READS[lk] = (list(read), miss)
         # A declared boundary is lexical, even when its token cannot be read.
         # Moving the boundary to the nearest readable token certifies a
@@ -1608,7 +1614,7 @@ def _resources_of(stream):
     return out
 
 
-def _bind_quotient(pred, stream):
+def _bind_quotient(pred, stream, *, _census_reads=None):
     """A ClassEqual whose quotient is DECLARED elsewhere, resolved against this
     stream.  Any other predicate, and any partition the schema states in full,
     is returned untouched."""
@@ -1617,7 +1623,13 @@ def _bind_quotient(pred, stream):
     if getattr(pred, "resource", "") and pred.partition is None:
         q = _quotient_of(stream, pred.resource)
         if q is not None:
+            if _census_reads is not None:
+                cached = _census_reads.get((id(pred), id(q)))
+                if cached is not None:
+                    return cached
             return replace(pred, partition=q)
+    if _census_reads is not None and pred is AGREE:
+        return _census_reads.get(id(pred), pred)
     return pred
 
 
@@ -2019,16 +2031,33 @@ def _anchor_pos(rule, stream, ids):
     raise NoReferent(f"unknown anchor rule {a!r}")
 
 
-def _loci(rule, stream):
+#: Every locus `_loci` reads, one line at a time.
+_LINE_LOCI = frozenset((
+    "line_final_token", "line_initial_token", "any_token", "line",
+    "line_head_index", "half_line_a", "half_line_b", "lift",
+    "line_final_before_refrain", "line_refrain_tail", "free_run",
+    "token_first_half", "token_second_half"))
+
+
+def _loci(rule, stream, lines=None):
     """-> [(unit indices available at this locus, provenance string)].
 
     This is where PLACEMENT stops being an argument.  'line_final_token' looks
     up the last token OF EACH LINE in the stream; nobody passes position='end'.
+
+    `lines` (0-based), when given, keeps the loci of those lines alone, in
+    the same order: every locus is read off its own line and named after it
+    (`L<line>.…`). An unknown locus is still refused at the first line that
+    has units, whichever lines were asked.
     """
     fr = stream.frames
     out = []
+    if lines is not None and rule.locus not in _LINE_LOCI:
+        lines = None
     for li, ids in enumerate(stream.lines):
         if not ids:
+            continue
+        if lines is not None and li not in lines:
             continue
         if rule.locus == "line_final_token":
             t = stream.units[ids[-1]].line_tokens - 1
@@ -2132,7 +2161,7 @@ def _spans_on_lines(rule, stream, lines):
     a locus whose origin names another line is skipped; one whose origin
     names none is kept for the caller's own line filter."""
     out, seen_any = [], False
-    for ids, origin, k in _loci(rule, stream):
+    for ids, origin, k in _loci(rule, stream, lines):
         if not ids:
             continue
         head = origin.split(".", 1)[0][1:] if origin.startswith("L") else ""
@@ -3028,7 +3057,7 @@ def _positions(scope, span, align, side):
     return []
 
 
-def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
+def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS, *, _census_reads=None):
     """One candidate span pair -> an Instance, or None if placement excludes it.
 
     Ternary all the way: a placement rule that cannot decide keeps the pair and
@@ -3057,7 +3086,7 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS):
         # from the stream.  `realise()` has already refused the schema if the
         # declaration supplies none; a caller reaching `evaluate()` directly
         # gets the predicate's own refusal instead of a verdict at the identity.
-        pred = _bind_quotient(cr.predicate, stream)
+        pred = _bind_quotient(cr.predicate, stream, _census_reads=_census_reads)
         if cr.scope == "class_skeleton":
             mine.append((cr.channel, -1,
                          _class_skeleton_read(pred, a, b, stream, chans, cr,
@@ -3586,7 +3615,8 @@ def _candidate_pairs(schema, layout, stream, a_keys, b_keys,
 
 def realise(schema, stream, chans=DEFAULT_CHANNELS, max_pairs=None,
             keep=("true", "none"), tally=None, skip_line_pairs=None,
-            requested_line_pairs=None, bind=None, bind_side=None, sink=None):
+            requested_line_pairs=None, bind=None, bind_side=None, sink=None,
+            _census_reads=None):
     """Find every instance of `schema` in the song.  -> [Instance] or Refusal.
 
     THE ALGORITHM
@@ -3829,7 +3859,7 @@ def realise(schema, stream, chans=DEFAULT_CHANNELS, max_pairs=None,
             prune=True):
         if bind is not None and not bind(a, b):
             continue
-        inst = evaluate(schema, a, b, stream, chans)
+        inst = evaluate(schema, a, b, stream, chans, _census_reads=_census_reads)
         if inst is None:
             continue
         if reversed_pair and tally is not None:          # INSTANCE level
@@ -8185,24 +8215,33 @@ class VocabularyPairResults(dict):
         out._resolve_ctx, out._resolve_key = self._resolve_ctx, self._resolve_key
         out._resolve_full, out._bound = self._resolve_full, self._bound
         out.readings = {k: dict(v) for k, v in self.readings.items()}
-        for pair, names in self.undecided.items():
-            if want is not None and pair not in want:
-                continue
-            local = [n for n in names
-                     if pair_scope_representable(REGISTRY[n])]
-            if not local:
-                continue
-            sat, still = self.resolve_readings(pair, local)
-            if sat:
-                out[pair] = sorted(set(out.get(pair, ())) | set(sat))
-                out.readings.setdefault(pair, {}).update(sat)
-            rest = [n for n in names if n not in sat]
-            # A name decided False under every reading leaves the list.
-            rest = [n for n in rest if n in still or n not in local]
-            if rest:
-                out.undecided[pair] = rest
-            else:
-                out.undecided.pop(pair, None)
+        # One table of line readings for every pair's search (`_line_read_
+        # scope`): the searches of one listing rebuild the same draft, so a
+        # line read for one pair is not read again for the next. The table
+        # ends with the listing.
+        with _line_read_scope():
+            for pair, names in self.undecided.items():
+                if want is not None and pair not in want:
+                    continue
+                local = [n for n in names
+                         if pair_scope_representable(REGISTRY[n])]
+                if not local:
+                    continue
+                sat, still = self.resolve_readings(pair, local)
+                if sat:
+                    out[pair] = sorted(set(out.get(pair, ())) | set(sat))
+                    out.readings.setdefault(pair, {}).update(sat)
+                # A whole reading supplied a span the initial stream lacked.
+                for name in sat:
+                    if getattr(out.refused.get(name), "kind", None) == "span":
+                        out.refused.pop(name)
+                rest = [n for n in names if n not in sat]
+                # A name decided False under every reading leaves the list.
+                rest = [n for n in rest if n in still or n not in local]
+                if rest:
+                    out.undecided[pair] = rest
+                else:
+                    out.undecided.pop(pair, None)
         return out
 
     def can_stay_open(self, pair, names):
@@ -8212,8 +8251,9 @@ class VocabularyPairResults(dict):
         to whom those two answers are the same (`revise.Reviser.declared_offer`
         on an obligation the draft already left undecided) need not search.
         An answer already remembered is read; otherwise only the default
-        reading is judged, and a search with more combinations than its cap
-        (`resolve_line_pair`'s None) or no combination at all is open.
+        reading is judged. A definite hit or an irrecoverable refusal is
+        enough to stop. Every unresolved reading search goes to the native
+        resolver, which owns the token scope, search cap and verdict.
         """
         pair = tuple(sorted(pair))
         if self._resolve_ctx is None:
@@ -8366,6 +8406,33 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
     _ctx_box["stream"] = stream
     out, undecided, refused, lines = {}, {}, {}, {}
     open_pairs = set(requested_pairs) if settle else None
+    # A WORD READ UNDER ONE LENGTH THAT HAS A READING OF ANOTHER (M-324):
+    # the relation reader reads such a word under its first-listed reading
+    # (owner ruling 2026-12-07), so a pair-local False over its line says
+    # nothing about the other length. That pair is handed on as undecided,
+    # and `listed` asks it again under every whole reading through
+    # `resolve_line_pair`, as it does a pair the stream left open. A reader
+    # that skips the word left such a pair undecided already.
+    alt_lines = {li for li, _ in _unrepresented_tokens(stream,
+                                                       set(stream.tokens))}
+
+    def _alt_pairs(schema, settled):
+        if not alt_lines or not pair_scope_representable(schema):
+            return ()
+        if settle:
+            pool = open_pairs
+        elif requested_pairs is not None:
+            pool = requested_pairs
+        else:
+            n = len(text_lines)
+            pool = {tuple(sorted((a + 1, b + 1))) for a in alt_lines
+                    for b in range(n) if b != a}
+        return [p for p in pool
+                if tuple(sorted(p)) not in settled
+                and {q - 1 for q in p} & alt_lines
+                and _unrepresented_tokens(stream, _bound_scope_tokens(
+                    schema, stream, p,
+                    (bound or {}).get(tuple(sorted(p)))))]
     global _ACTIVE_SIGS
     _prev_sigs, _ACTIVE_SIGS = _ACTIVE_SIGS, [stream, None]
     try:
@@ -8378,6 +8445,11 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
                                 bound=bound or None)
             if isinstance(ps, Refusal):
                 refused[name] = ps
+                if ps.kind == "span":
+                    for pair in _alt_pairs(REGISTRY[name], ()):
+                        if _recoverable_span_tokens(REGISTRY[name], stream, pair,
+                                                    ps, bound.get(pair)):
+                            undecided.setdefault(pair, []).append(name)
                 continue
             for pair in ps:
                 out.setdefault(pair, []).append(name)
@@ -8386,6 +8458,10 @@ def whole_vocabulary_pairs(text_lines, phon, sections=None, bearing=None,
                 open_pairs.difference_update(ps)
             for pair in getattr(ps, "undecided", ()):
                 undecided.setdefault(pair, []).append(name)
+            for pair in _alt_pairs(REGISTRY[name],
+                                   set(ps) | set(getattr(ps, "undecided",
+                                                         ()))):
+                undecided.setdefault(tuple(sorted(pair)), []).append(name)
             for li in getattr(ps, "lines", ()):
                 lines.setdefault(li, []).append(name)
     finally:
@@ -9540,7 +9616,14 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
     bad_lines = set()
     bad_tokens = {}
     loci = {r.locus for r in schema.spans}
+    # A query names its pairs, and only their lines can hold one open:
+    # `answer` keeps the asked pairs alone, the causes read their lines, and
+    # the pair memo records only them. The rest of the song is not read.
+    asked = ({ln - 1 for pr in requested_pairs for ln in pr}
+             if requested_pairs else None)
     for li, ti, _ in stream.unreadable:
+        if asked is not None and li not in asked:
+            continue
         total = (len(stream.lexical_tokens[li]) if stream.lexical_tokens else 0)
         # The line's END word: before a closing sung ad-lib (fix-list r16).
         end = _line_end_token(stream, li)
@@ -9551,7 +9634,7 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
             bad_tokens.setdefault(li + 1, set()).add((li, ti))
     for rule in schema.spans:
         if rule.anchor in ("last_stressed", "penult_stressed", "final_unstressed"):
-            for ids, origin, _ in _loci(rule, stream):
+            for ids, origin, _ in _loci(rule, stream, asked):
                 if ids and any(uncertain(stream.units[i].syl.prominence) for i in ids):
                     try:
                         list(_spans_at(rule, stream, ids, origin))
@@ -9570,8 +9653,10 @@ def line_pairs_for(schema, stream, keep_refusal=True, requested_pairs=None,
             return False
         want = last.get(ln - 1) if tok < 0 else tok
         return (ln - 1, want) in bad_tokens.get(ln, ())
-    undecided.update((i, j) for i in range(1, len(stream.lines)+1)
-                     for j in range(i+1, len(stream.lines)+1)
+    undecided.update((i, j) for i, j in (
+                         sorted(requested_pairs) if requested_pairs else
+                         ((i, j) for i in range(1, len(stream.lines)+1)
+                          for j in range(i+1, len(stream.lines)+1)))
                      if ((i in bad_lines or j in bad_lines)
                          if (i, j) not in bound else
                          (blocks(i, bound[(i, j)][0])
@@ -9917,23 +10002,56 @@ def _line_sig(stream, li):
     return hashlib.blake2b(repr(parts).encode("utf-8"), digest_size=12).digest()
 
 
+_ORIGIN_LINES = {}
+
+
 def _origin_line(span):
-    """-> 1-based line number from a `Span.origin`, or None."""
+    """-> 1-based line number from a `Span.origin`, or None. Parsed once per
+    origin string."""
     o = getattr(span, "origin", "") or ""
+    got = _ORIGIN_LINES.get(o, False)
+    if got is not False:
+        return got
     if not o.startswith("L"):
-        return None
-    head = o.split(".", 1)[0][1:]
-    return int(head) + 1 if head.isdigit() else None
+        got = None
+    else:
+        head = o.split(".", 1)[0][1:]
+        got = int(head) + 1 if head.isdigit() else None
+    if len(_ORIGIN_LINES) > 200000:
+        _ORIGIN_LINES.clear()
+    _ORIGIN_LINES[o] = got
+    return got
+
+
+def _stream_memo(stream, name, *deps):
+    """-> the dict a stream keeps under `name` for what it computed from
+    `deps` (the stream's own fields, compared by identity), emptied when any
+    of them is no longer the object it was computed from. Held on the stream,
+    so it lives exactly as long as the stream; a field replaced after the
+    build (stub resolution swaps `units`, a library rebuild sets `phon`)
+    starts it again."""
+    slot = stream.__dict__.get(name)
+    if slot is None or len(slot[0]) != len(deps) or any(
+            a is not b for a, b in zip(slot[0], deps)):
+        slot = (deps, {})
+        stream.__dict__[name] = slot
+    return slot[1]
 
 
 def _line_end_token(stream, li):
     """-> the token ordinal of line `li`'s END word when its phonology names
     one (`end_token_for_line`: a closing sung ad-lib is not the end word,
-    fix-list r16), else None (the caller keeps its last token)."""
+    fix-list r16), else None (the caller keeps its last token). Read once
+    per line of a stream: it reads only the line's text, through the
+    stream's phonology."""
     end_of = getattr(stream.phon, "end_token_for_line", None)
     if end_of is None or not (0 <= li < len(stream.text_lines)):
         return None
-    return end_of(stream.text_lines[li])
+    memo = _stream_memo(stream, "_end_token_memo", stream.phon,
+                        stream.text_lines)
+    if li not in memo:
+        memo[li] = end_of(stream.text_lines[li])
+    return memo[li]
 
 
 def _resolve_token(stream, li, t):
@@ -9952,7 +10070,13 @@ def _resolve_token(stream, li, t):
 
 def _line_last_tokens(stream):
     """-> {0-based line: the line's last READABLE token} off the units, or
-    its END word where the phonology names one (`_line_end_token`)."""
+    its END word where the phonology names one (`_line_end_token`).
+    Computed once per stream (`_stream_memo`); each caller gets its own
+    copy."""
+    memo = _stream_memo(stream, "_last_tokens_memo", stream.units,
+                        stream.phon, stream.text_lines)
+    if "out" in memo and memo["n"] == len(stream.units):
+        return dict(memo["out"])
     out = {}
     for u in stream.units:
         t = u.line_last if getattr(u, "line_last", -1) >= 0 else u.token
@@ -9962,6 +10086,7 @@ def _line_last_tokens(stream):
         e = _line_end_token(stream, li)
         if e is not None:
             out[li] = min(out[li], e)
+    memo["out"], memo["n"] = dict(out), len(stream.units)
     return out
 
 
@@ -10279,12 +10404,77 @@ def _pair_scope_tokens(schema, stream, pair):
     return out
 
 
+def _bound_scope_tokens(schema, stream, pair, bound=None):
+    """`_pair_scope_tokens`, except that a pair BOUND at two words
+    (`bound`, one token per line in line order, as `line_pairs_for` takes
+    it) is judged at those words alone, so only they can carry a reading
+    the stream does not hold. A bound -1 is the word `line_pairs_for` binds
+    there, the line's last readable token (`_line_last_tokens`). A side
+    bound to None binds no single word (any word answers), so that line
+    keeps the schema's own scope (`_pair_scope_tokens`)."""
+    if not bound:
+        return _pair_scope_tokens(schema, stream, pair)
+    last = _line_last_tokens(stream)
+    scope = None
+    out = set()
+    for q, ti in zip(sorted(pair), bound):
+        li = q - 1
+        n = (len(stream.lexical_tokens[li])
+             if 0 <= li < len(stream.lexical_tokens or ()) else 0)
+        if not n:
+            continue
+        if ti is None:
+            if scope is None:
+                scope = _pair_scope_tokens(schema, stream, pair)
+            out |= {tok for tok in scope if tok[0] == li}
+            continue
+        if not isinstance(ti, int):
+            continue
+        t = last.get(li) if ti < 0 else ti
+        if t is not None and 0 <= t < n:
+            out.add((li, t))
+    return out
+
+
+#: Distinct reading-combination questions retained per stream. Eviction
+#: only recomputes a question; READING_COMBO_CAP still bounds its search.
+READING_COMBO_CACHE_MAX_KEYS = 64
+
+
 def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     """-> ([{(line, token): (tok, word, phones)}], complete), or (None, False)
-    when a cause token cannot be varied (unlocatable, or no reading at all)."""
+    when a cause token cannot be varied (unlocatable, or no reading at all).
+
+    Memoized by token set and search cap, least recently used out. Stored
+    combinations are immutable; each caller gets its own dicts and phones."""
     lex = _stream_lexicon(stream)
     if lex is None or not tokens:
         return None, False
+    memo = _stream_memo(stream, "_combos_memo", lex, stream.text_lines,
+                        stream.lexical_tokens)
+    lru = memo.get("lru")
+    if lru is None:
+        lru = memo["lru"] = collections.OrderedDict()
+    key = (tuple(sorted(tokens)), cap)
+    if key in lru:
+        lru.move_to_end(key)
+    else:
+        combos, complete = _reading_combos(stream, tokens, cap, lex)
+        frozen = (None if combos is None else tuple(
+            tuple((at, tok, word, tuple(phones))
+                  for at, (tok, word, phones) in combo.items())
+            for combo in combos))
+        lru[key] = frozen, complete
+        if len(lru) > READING_COMBO_CACHE_MAX_KEYS:
+            lru.popitem(last=False)
+    frozen, complete = lru[key]
+    return (None if frozen is None else [
+        {at: (tok, word, list(phones)) for at, tok, word, phones in combo}
+        for combo in frozen]), complete
+
+
+def _reading_combos(stream, tokens, cap, lex):
+    """`reading_combos`, unremembered."""
     from quality.pronunciation import occurrence_readings
     per, fixed = [], []
     for li, ti in sorted(tokens):
@@ -10312,14 +10502,44 @@ def reading_combos(stream, tokens, cap=READING_COMBO_CAP):
     return combos[:cap], len(combos) <= cap
 
 
+#: How many pinned phonologies a stream keeps (`pinned_phonology`), least
+#: recently used out: as many as `cached_builder` keeps streams.
+PINNED_PHONOLOGY_CAP = 256
+
+
 def pinned_phonology(stream, combo):
     """The stream's English phonology with `combo`'s readings declared as
-    occurrence readings, or None when it cannot be built."""
+    occurrence readings, or None when it cannot be built.
+
+    Built once per combination of a stream (`_stream_memo`, bounded, least
+    recently used out): a pair's search asks every schema under the same
+    combinations, and building the pinned lexicon (`pin_readings`, which
+    validates every row) was most of what asking cost once the trial stream
+    itself was remembered (`cached_builder`)."""
     from quality.phonology.eng import English
-    from quality.pronunciation import pin_readings
     ph, lex = stream.phon, _stream_lexicon(stream)
     if lex is None or not isinstance(ph, English):
         return None
+    memo = _stream_memo(stream, "_pinned_memo", ph, lex, stream.text_lines)
+    lru = memo.get("lru")
+    if lru is None:
+        lru = memo["lru"] = collections.OrderedDict()
+    key = repr(sorted((k, (tok, word, tuple(phones)))
+                      for k, (tok, word, phones) in combo.items()))
+    if key in lru:
+        lru.move_to_end(key)
+        return lru[key]
+    eng = _pinned_phonology(stream, combo, ph, lex)
+    lru[key] = eng
+    if len(lru) > PINNED_PHONOLOGY_CAP:
+        lru.popitem(last=False)
+    return eng
+
+
+def _pinned_phonology(stream, combo, ph, lex):
+    """`pinned_phonology`'s build, unremembered."""
+    from quality.phonology.eng import English
+    from quality.pronunciation import pin_readings
     pinned = pin_readings(lex, [(stream.text_lines[li], tok, word, phones)
                                 for (li, _ti), (tok, word, phones)
                                 in sorted(combo.items())], _READING_SOURCE)
@@ -10372,25 +10592,16 @@ def cached_builder(build, cap=CACHED_BUILDER_CAP):
     return get
 
 
-def _reading_search_open(schema, stream, pair, cap=READING_COMBO_CAP,
-                        bound=None):
-    """-> True when `resolve_line_pair` on these arguments cannot answer
-    False: the default reading is refused or undecided for a reason that is
-    not a reading, or there are no combinations to try, or more than `cap`.
-    Read off the same first judgement `resolve_line_pair` makes, without
-    trying a combination."""
+def _reading_search_open(schema, stream, pair, bound=None):
+    """Can we prove the native verdict is True or None without searching?"""
     pair = tuple(sorted(pair))
     bmap = {pair: bound} if bound is not None else None
-    causes = {}
     got = line_pairs_for(schema, stream, keep_refusal=True,
-                         requested_pairs={pair}, causes=causes, bound=bmap)
+                         requested_pairs={pair}, bound=bmap)
     if isinstance(got, Refusal):
-        return True
-    verdict = got.verdict(pair)
-    if verdict is not None:
-        return verdict is True
-    combos, complete = reading_combos(stream, causes.get(pair, ()), cap)
-    return not combos or not complete
+        # The native resolver retries a recoverable span under other lengths.
+        return not _recoverable_span_tokens(schema, stream, pair, got, bound)
+    return got.verdict(pair) is True
 
 
 def resolve_line_pair(schema, stream, pair, build, cap=READING_COMBO_CAP,
@@ -10410,6 +10621,10 @@ def resolve_line_pair(schema, stream, pair, build, cap=READING_COMBO_CAP,
     got = line_pairs_for(schema, stream, keep_refusal=True,
                          requested_pairs={pair}, causes=causes, bound=bmap)
     if isinstance(got, Refusal):
+        alt = _recoverable_span_tokens(schema, stream, pair, got, bound)
+        if alt:
+            return _resolve_over(schema, stream, pair, build, cap, bmap, alt,
+                                 _SYL_FIELDS)
         return None, None
     verdict = got.verdict(pair)
     if verdict is True:
@@ -10537,7 +10752,12 @@ def _resolve_over(schema, stream, pair, build, cap, bmap, tokens, fields):
                                       requested_pairs={pair}, causes=causes2,
                                       bound=bmap)
                 if isinstance(got2, Refusal):
-                    saw_none = True
+                    # A reading under which the schema names nothing on the
+                    # pair's lines is a reading that fails, not one that
+                    # cannot be judged (`_pair_has_no_referent`).
+                    if not (getattr(got2, "kind", None) == "span"
+                            and _pair_has_no_referent(schema, s2, pair)):
+                        saw_none = True
                     continue
                 v2 = got2.verdict(pair)
                 if v2 is True:
@@ -10550,6 +10770,57 @@ def _resolve_over(schema, stream, pair, build, cap, bmap, tokens, fields):
         if not complete or not (revealed - tokens):
             return (None if saw_none else False), None
         tokens |= revealed
+
+
+def _recoverable_span_tokens(schema, stream, pair, refusal, bound=None):
+    """Readable members whose unrepresented lengths could supply a missing span."""
+    if (refusal.kind != "span" or not pair_scope_representable(schema)
+            or not _pair_has_no_referent(schema, stream, pair)):
+        return set()
+    scope = _bound_scope_tokens(schema, stream, pair, bound)
+    if {li + 1 for li, _ in scope} != set(pair):
+        return set()
+    unreadable = {(li, ti) for li, ti, _ in stream.unreadable}
+    guarded = set(scope)
+    # A bound endpoint with no units can be absent from the bound scope.
+    for ln, ti in zip(sorted(pair), bound or ()):
+        if isinstance(ti, int) and ti < 0:
+            li = ln - 1
+            e = _line_end_token(stream, li)
+            if e is None:
+                e = len(stream.lexical_tokens[li]) - 1
+            guarded.add((li, e))
+    if unreadable & guarded:
+        return set()
+    return _unrepresented_tokens(stream, scope & stream.tokens.keys())
+
+
+def _pair_has_no_referent(schema, stream, pair):
+    """-> True when some span rule of `schema` names nothing on either line
+    of the 1-based `pair` in `stream`, and every unit that rule reads there
+    is certain on its stress: no instance can place a member on the pair, so
+    the pair does not stand in the schema under this stream's readings.
+
+    A trial stream of a short draft can refuse such a schema outright: when
+    no line anywhere has a referent (`realise`, a `span` refusal), as when
+    a pinned one-syllable reading leaves no penult and no final unstressed
+    syllable at either end word. In a longer draft the same pair under the
+    same reading is judged False, because another line answers the rule. The
+    pair's answer does not depend on the other lines, so the search counts
+    that reading as failing (owner ruling 2026-12-07: any pronunciation
+    works, and a reading under which the schema cannot hold is one that
+    fails). A rule whose units there are uncertain on stress might find a
+    referent under another stress, so it decides nothing here."""
+    lines = {q - 1 for q in pair}
+    for rule in schema.spans:
+        if _spans_on_lines(rule, stream, lines) is not None:
+            continue
+        ids = [i for ids, _origin, _k in _loci(rule, stream, lines)
+               for i in ids]
+        if not any(uncertain(getattr(stream.units[i].syl, "prominence", None))
+                   for i in ids):
+            return True
+    return False
 
 
 def _remap_token(stream, other, li, t):

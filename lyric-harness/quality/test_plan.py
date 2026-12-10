@@ -10910,9 +10910,11 @@ class IncrementalRepetitionRule(unittest.TestCase):
 
     @staticmethod
     def _word_pools(R):
-        """-> (read, two_shape): the dictionary words the stream reads, and
-        those it gives no syllables because their dictionary readings differ
-        in syllable count (the stream holds one shape per word)."""
+        """-> (read, two_shape): the dictionary words of one syllable count,
+        and those whose dictionary readings differ in syllable count. The
+        grade reads the second kind by its first reading (owner ruling
+        2026-12-07: any pronunciation works); they stay out of the first
+        list so the seeded draws below are the draws they were."""
         def shapes(w):
             return {sum(1 for p in r if p[-1].isdigit())
                     for r in R.lex.entries.get(w, ())}
@@ -10936,8 +10938,13 @@ class IncrementalRepetitionRule(unittest.TestCase):
         """-> a word the stream gives no syllables, drawn by seed. 'hyphen'
         joins a dictionary word and letters outside the dictionary with a
         hyphen, in either order, and 'unknown' is consonants drawn by seed
-        (neither is a dictionary entry); 'shapes' is a dictionary word whose
-        readings differ in syllable count.
+        (neither is a dictionary entry).
+
+        REPINNED 2026-12-07: ~~'shapes' is a dictionary word whose readings
+        differ in syllable count~~. The grade now reads such a word by its
+        first reading (owner ruling: any pronunciation works), so it is not
+        unread; `test_the_grade_reads_a_word_of_two_lengths` in
+        `quality/test_connection_schemas.py` holds it.
 
         REPINNED 2026-11-24: 'hyphen' ~~joins two dictionary words with a
         hyphen~~. The reader now reads most hyphen-joined words whose every
@@ -10945,7 +10952,7 @@ class IncrementalRepetitionRule(unittest.TestCase):
         is no longer reliably unread;
         `test_a_read_hyphen_joined_word_is_one_word` below holds it. A joined
         word with a part the dictionary lacks is still given no syllables."""
-        read, two_shape = pools
+        read = pools[0]
 
         def letters():
             while True:
@@ -10959,11 +10966,9 @@ class IncrementalRepetitionRule(unittest.TestCase):
                 parts = [rng.choice(read), letters()]
                 rng.shuffle(parts)
                 w = "-".join(parts)
-            elif kind == 'shapes':
-                w = rng.choice(two_shape)
             else:
                 w = letters()
-            if (kind == 'shapes' or w not in known) and w not in taken:
+            if w not in known and w not in taken:
                 return w
 
     @staticmethod
@@ -11015,8 +11020,9 @@ class IncrementalRepetitionRule(unittest.TestCase):
         Kind: the unread word is a dictionary word joined by a hyphen to
         letters outside the dictionary (REPINNED 2026-11-24: ~~two
         dictionary words joined by a hyphen~~, which the reader now reads),
-        letters outside the dictionary, or a dictionary word whose readings
-        differ in syllable count. Change: it is changed for another unread
+        or letters outside the dictionary (REPINNED 2026-12-07: ~~or a
+        dictionary word whose readings differ in syllable count~~, which the
+        grade now reads by its first reading). Change: it is changed for another unread
         word, changed for a read word, added, or dropped. Other change:
         none, or one more word changed elsewhere. The pair stands only
         where the two lines have the same number of words and exactly one
@@ -11029,7 +11035,7 @@ class IncrementalRepetitionRule(unittest.TestCase):
         words = pools[0]
         rng = random.Random('stage4-fix-unread-word')
         bad, stood = [], Counter()
-        kinds = ('hyphen', 'unknown', 'shapes')
+        kinds = ('hyphen', 'unknown')
         for kind in kinds:
             for op in ('changed', 'read', 'added', 'dropped'):
                 for extra in (0, 1):
