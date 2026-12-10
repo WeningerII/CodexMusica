@@ -46,6 +46,7 @@ are untouched by it.
 Run: python3 quality/test_declared_inputs.py
 """
 
+import functools
 import os
 import sys
 from fractions import Fraction as F
@@ -78,7 +79,9 @@ from quality.rhyme_types import verdict as generic_verdict  # noqa: E402
 from quality import frequency as FREQ  # noqa: E402
 from quality.provenance import noncommercial_marker  # noqa: E402
 
-SONNETS = os.path.join(HERE, "..", "corpus", "sonnets.txt")
+# ~~SONNETS = the path of corpus/sonnets.txt, searched by typed needles~~
+# DELETED 2026-12-10: the couplet is cited by row and digest
+# (`sonnet_couplet`), and nothing else read the path.
 
 FAILURES = []
 
@@ -150,15 +153,14 @@ class CMUdictEnglish:
 
 
 def sonnet_couplet():
-    """-> (line_index, word_a, word_b) for sonnet 116's couplet, read from the
-    staged corpus rather than typed here. `prov’d`/`lov’d` as PRINTED."""
-    with open(SONNETS, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-    for i, ln in enumerate(lines):
-        if "upon me prov" in ln:
-            return i, ln.split()[-1].strip(".,;:!?"), \
-                lines[i + 1].split()[-1].strip(".,;:!?")
-    return None, None, None
+    """-> (row, word_a, word_b) for sonnet 116's couplet, CITED from the
+    staged corpus by row and digest (`corpus_lines.cite`; 2026-12-10, it was
+    found by a typed needle): the two end words as PRINTED. A corpus edit
+    that moves either row raises `CitationMoved`."""
+    from quality import corpus_lines as CL
+    a = CL.cite("sonnets.txt", 2006, "9f0274a777")
+    b = CL.cite("sonnets.txt", 2007, "ef9930bdaa")
+    return 2006, a.split()[-1].strip(".,;:!?"), b.split()[-1].strip(".,;:!?")
 
 
 # ~~`sonnet_line(needle)`: found a sonnets.txt line by a typed needle, for
@@ -508,13 +510,95 @@ def test_no_declaration_registers_without_a_source():
           _raises(lambda: BeatGrid(cycle="7/8", source="s"), ValueError))
 
 
+#: THE DRAWN PAIRS OF §5 AND §8 (2026-12-10; they were typed: love/glove,
+#: move/prove, love/move, said/maid, love/night, zzz; plates, plates of meat,
+#: feet, hands, dog and bone, phone). Words are last words of sung lines, of
+#: one syllable and ONE reading in the raw dictionary, judged by plain
+#: spelling and `cmudict.dict` alone, never by the family under test.
+@functools.lru_cache(maxsize=1)
+def _readings():
+    """-> {word: [phones, ...]}: every reading in the raw dictionary."""
+    import re
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) >= 2 and not raw.startswith(";;;"):
+                out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                               []).append(tuple(parts[1:]))
+    return out
+
+
+def _plain_word(w):
+    """One syllable, one reading, letters only."""
+    rs = _readings().get(w, [])
+    return (w.isalpha() and len(rs) == 1
+            and sum(p[-1].isdigit() for p in rs[0]) == 1)
+
+
+def _eye_rime(word):
+    """-> the word from its last vowel LETTER (a, e, i, o, u, y: the
+    `vowel_letters` the R1 declarations below name) to its end, by plain
+    spelling, or None."""
+    at = [i for i, c in enumerate(word) if c in "aeiouy"]
+    return word[at[-1]:] if at else None
+
+
+def _rime(word):
+    """-> the word's one reading from its stressed vowel on, marks dropped."""
+    ph = _readings()[word][0]
+    v = next(i for i, p in enumerate(ph) if p[-1].isdigit())
+    return tuple(p.rstrip("012") for p in ph[v:])
+
+
+@functools.lru_cache(maxsize=1)
+def _plain_end_words():
+    from quality import corpus_lines as CL
+    return sorted({w for ws in CL._end_words().values() for w in ws
+                   if _plain_word(w) and _eye_rime(w)})
+
+
+@functools.lru_cache(maxsize=1)
+def _by_sound_and_spelling():
+    """-> ({eye-rime: words}, {rime: words}) over `_plain_end_words`, so a
+    word's possible partners are looked up rather than scanned."""
+    by_eye, by_rime = {}, {}
+    for w in _plain_end_words():
+        by_eye.setdefault(_eye_rime(w), []).append(w)
+        by_rime.setdefault(_rime(w), []).append(w)
+    return by_eye, by_rime
+
+
+def _drawn_pair(tag, related, near=None):
+    """-> (word, word): a drawn plain end word and a drawn partner `related`
+    to it; the first is drawn among the words that have one, looked for
+    among `near(word)` (every plain end word when None)."""
+    from quality import corpus_lines as CL
+    pool = _plain_end_words()
+    first = CL.draw_words(1, tag, where=lambda w: _plain_word(w) and any(
+        related(w, x) for x in (near(w) if near else pool)))[0]["word"]
+    second = CL.draw_words(1, tag + "/partner", min_files=1,
+                           where=lambda x: _plain_word(x)
+                           and related(first, x))[0]["word"]
+    return first, second
+
+
+def _spelled_alike(a, b):
+    return a != b and _eye_rime(a) == _eye_rime(b)
+
+
+def _sound_alike(a, b):
+    return _readings()[a] != _readings()[b] and _rime(a) == _rime(b)
+
+
 def test_R1_eye_rhyme_accepts_an_orthography():
     print("\n5. R1 · eye rhyme — the printed form of sonnet 116's couplet")
     clear_declarations()
     idx, wa, wb = sonnet_couplet()
-    check("the couplet is read from corpus/sonnets.txt, not typed here",
-          (wa, wb) == ("prov’d", "lov’d"),
-          f"line {idx}: {wa!r} / {wb!r}")
+    check("the couplet is CITED from corpus/sonnets.txt by row and digest, "
+          "not typed here",
+          bool(wa) and bool(wb) and wa != wb,
+          f"row {idx}: {wa!r} / {wb!r}")
     orth = declare(Orthography(
         system="English, printed",
         edition="Project Gutenberg #1041 (corpus/sonnets.txt) — a modern-"
@@ -528,27 +612,35 @@ def test_R1_eye_rhyme_accepts_an_orthography():
           v.value is True, v.describe())
     check("the verdict carries the edition it is relative to",
           "Gutenberg #1041" in v.declaration)
-    check("love/glove is NOT an eye rhyme — it sounds",
-          eye_rhyme("love", "glove", phon=eng).value is False,
+    from quality import corpus_lines as CL
+    by_eye = _by_sound_and_spelling()[0]
+    al_a, al_b = _drawn_pair("declared/eye-and-ear", lambda a, b: (
+        _spelled_alike(a, b) and _sound_alike(a, b)),
+        lambda w: by_eye.get(_eye_rime(w), ()))
+    ap_a, ap_b = _drawn_pair("declared/eye-apart", lambda a, b: (
+        _eye_rime(a) != _eye_rime(b) and _rime(a) != _rime(b)))
+    print(f"          drawn ({CL.SEED_ENV}={CL.seed()}): {al_a}/{al_b}, "
+          f"{ap_a}/{ap_b}")
+    # ~~love/glove~~ and ~~move/prove~~ were one case typed twice: one drawn
+    # pair, 2026-12-10. ~~love/move IS one~~ and ~~said/maid IS one~~
+    # DELETED 2026-12-10: the couplet above is the same case (spelled alike,
+    # sounding apart), love/move on the very sounds prov'd/lov'd carry. A
+    # drawn pair for that case is STUCK: whether two vowels before R "sound
+    # apart" is the engine's own licence (a drawn pair the dictionary reads
+    # IY R against IH R, spelled alike, is a rhyme to the engine), so only a
+    # rule narrowed to fit could draw it.
+    check("a pair spelled alike from its last vowel letter that sounds "
+          "alike is NOT an eye rhyme",
+          eye_rhyme(al_a, al_b, phon=eng).value is False,
           "spelled alike AND sounds alike is a rhyme, not an eye rhyme")
-    check("move/prove is NOT an eye rhyme — same reason",
-          eye_rhyme("move", "prove", phon=eng).value is False)
-    check("love/move IS one in the declared General American coordinate",
-          eye_rhyme("love", "move", phon=eng).value is True,
-          "CLAUDE.md already records love/prove as CONSONANCE in this dialect; "
-          "R1 says what the EYE does with the same pair, and R2 asks what an "
-          "earlier dialect did")
-    check("said/maid IS one — 'aid' printed twice, EH D against EY D heard",
-          eye_rhyme("said", "maid", phon=eng).value is True,
-          "written here as a NEGATIVE first; the code was right and the "
-          "expectation was wrong, which is the check earning its place")
-    check("love/night is NOT one — the spelled rimes differ",
-          eye_rhyme("love", "night", phon=eng).value is False,
+    check("a pair spelled apart is NOT one — the spelled rimes differ",
+          eye_rhyme(ap_a, ap_b, phon=eng).value is False,
           "sounding apart is only half of it; eye rhyme needs the LOOK to "
-          "agree, and 'ove' is not 'ight'")
+          "agree")
+    nw = CL.nonword("declared/no-printed-form")
     check("a word with no printed form REFUSES and names the word",
-          "no printed form for 'zzz'" in _msg(
-              lambda: eye_rhyme("zzz", "love", phon=eng,
+          f"no printed form for {nw!r}" in _msg(
+              lambda: eye_rhyme(nw, al_b, phon=eng,
                                 orthography=Orthography(
                                     system="x", edition="x",
                                     vowel_letters="aeiouy",
@@ -559,7 +651,7 @@ def test_R1_eye_rhyme_accepts_an_orthography():
           "alike; half a conjunction is not a verdict")
     check("a MODERNISED edition is refused outright (doctrine 50)",
           "MODERNISED" in _msg(lambda: eye_rhyme(
-              "love", "move", phon=eng,
+              al_a, al_b, phon=eng,
               orthography=Orthography(
                   system="English", edition="a modernised reprint",
                   vowel_letters="aeiouy", token_is_printed=True,
@@ -568,7 +660,7 @@ def test_R1_eye_rhyme_accepts_an_orthography():
           "reads")
     check("SYLLABLE granularity refuses on the CMUdict path — PERMANENTLY",
           "PERMANENT on the CMUdict path" in _msg(lambda: eye_rhyme(
-              "love", "move", phon=eng,
+              al_a, al_b, phon=eng,
               orthography=Orthography(
                   system="English", edition="corpus/sonnets.txt",
                   vowel_letters="aeiouy", token_is_printed=True,
@@ -582,8 +674,10 @@ def test_R1_eye_rhyme_accepts_an_orthography():
 def test_R2_historical_rhyme_accepts_a_dated_phonology():
     print("\n6. R2 · historical rhyme — on the one dated phonology in the repo")
     clear_declarations()
-    check("with nothing declared it refuses and names the input",
-          "dated phonology" in _msg(lambda: historical_rhyme("love", "prove")))
+    # ~~"with nothing declared it refuses and names the input", asked of
+    # love/prove~~ DELETED 2026-12-10: on an empty registry the family
+    # refuses before it reads its words, so this was §1's "R2 names 'dated
+    # phonology' in its refusal" again, on the same call.
     pp = declare(PeriodPhonology(
         phonology=MC, language="ltc",
         period="切韻 system, c. 601 CE, as authorised by Tang "
@@ -715,47 +809,92 @@ def test_R4_rhyming_slang_accepts_a_referent_chain():
     print("\n8. R4 · rhyming slang — the member that is not in the text")
     clear_declarations()
     eng = english()
-    m = _msg(lambda: rhyming_slang("plates", "feet", phon=eng,
+    from quality import corpus_lines as CL
+    # DRAWN 2026-12-10. The PHRASE is a drawn sung line of two to five
+    # words, its CLIPPED form the phrase's first word, its last word a plain
+    # word; the REFERENT a plain end word that rhymes that last word by the
+    # dictionary (another first sound, the same sounds from the vowel on);
+    # OTHER a plain end word rhyming neither, and a SECOND phrase another
+    # drawn line, which the register never names.
+    by_rime = _by_sound_and_spelling()[1]
+    shape = CL.filter_from(words="2-5", plain=True)
+
+    def _phrase_line(line):
+        if not shape(line):
+            return False
+        ws = CL.words_of(line)
+        return (len(set(ws)) == len(ws) and _plain_word(ws[-1])
+                and any(_rhymes(ws[-1], x)
+                        for x in by_rime.get(_rime(ws[-1]), ())))
+    phrase_words, second_words = (CL.words_of(l) for l in CL.lines(
+        2, "declared/slang-phrase", where=_phrase_line))
+    phrase, clipped, final = (" ".join(phrase_words), phrase_words[0],
+                              phrase_words[-1])
+    second = " ".join(second_words)
+    referent = CL.draw_words(1, "declared/slang-referent", min_files=1,
+                             where=lambda w: _plain_word(w)
+                             and _rhymes(final, w))[0]["word"]
+    other = CL.draw_words(1, "declared/slang-other", min_files=1,
+                          where=lambda w: _plain_word(w) and w not in (
+                              clipped, final, referent)
+                          and _rime(w) != _rime(final))[0]["word"]
+    check("PREMISE: a drawn phrase, its rhyming referent, a word rhyming "
+          "neither, and a second phrase",
+          phrase != second and referent not in phrase_words,
+          f"{phrase!r} -> {referent!r}; other {other!r}; second "
+          f"{second!r} ({CL.SEED_ENV}={CL.seed()})")
+    m = _msg(lambda: rhyming_slang(clipped, referent, phon=eng,
                                    register=SlangRegister(
                                        tradition="Cockney rhyming slang",
                                        source="STRUCTURE DEMO")))
     check("an unregistered term REFUSES and names where the chain stopped",
-          "'plates'" in m and "resolves no further" in m,
+          repr(clipped) in m and "resolves no further" in m,
           _tagged(m, "ABSENT"))
     check("...and says the referent is ABSENT FROM THE TEXT",
           "ABSENT FROM THE TEXT" in m and "PERMANENT" in m)
     reg = declare(SlangRegister(
-        elisions={"plates": "plates of meat"},
-        expansions={"plates of meat": "feet"},
+        elisions={clipped: phrase},
+        expansions={phrase: referent},
         tradition="Cockney rhyming slang",
-        source="STRUCTURE DEMO — the single example named in "
-               "quality/RHYME_COVERAGE.md §5, not a glossary"))
-    v = rhyming_slang("plates", "feet", phon=eng)
+        source="STRUCTURE DEMO — drawn words, not a glossary"))
+    v = rhyming_slang(clipped, referent, phon=eng)
     check("the two-hop chain resolves and the rhyme is CHECKED, not assumed",
           v.value is True, v.describe())
     check("the chain is reported so a reader can audit each hop",
-          "plates -> plates of meat -> feet" in v.reason)
+          f"{clipped} -> {phrase} -> {referent}" in v.reason, v.reason)
     check("a wrong target is False, not a refusal",
-          rhyming_slang("plates", "hands", phon=eng).value is False)
+          rhyming_slang(clipped, other, phon=eng).value is False)
     check("a register entry whose rhyme does NOT hold is reported False",
-          rhyming_slang("plates", "hands", phon=eng,
+          rhyming_slang(final, other, phon=eng,
                         register=SlangRegister(
-                            expansions={"plates": "hands"},
+                            expansions={final: other},
                             tradition="STRUCTURE DEMO",
                             source="STRUCTURE DEMO — a deliberately bogus "
                                    "entry")).value is False,
           "the register attests the convention; the phonology checks the sound")
     check("PERMANENT means per-case: a SECOND phrase still refuses",
-          "'dog and bone'" in _msg(lambda: rhyming_slang("dog and bone",
-                                                         "phone", phon=eng)),
+          repr(second) in _msg(lambda: rhyming_slang(second, referent,
+                                                     phon=eng)),
           "one declaration ends the refusal for one term and never in general "
           "— that is the difference from a scheduled gap")
     check("the register is pair-keyed, so it need not be transitive",
-          reg.chain("plates")[1] == "feet"
-          and reg.chain("meat")[1] is None,
+          reg.chain(clipped)[1] == referent
+          and reg.chain(final)[1] is None,
           "RHYME_COVERAGE.md M8: every f(read(a), read(b)) predicate is an "
           "equivalence relation and attestation is not one")
     clear_declarations()
+
+
+def _rhymes(a, b):
+    """True when two plain words rhyme by the dictionary: the same sounds
+    from the stressed vowel on, another sound before it."""
+    if a == b or not (_plain_word(a) and _plain_word(b)):
+        return False
+    pa, pb = _readings()[a][0], _readings()[b][0]
+    va = next(i for i, p in enumerate(pa) if p[-1].isdigit())
+    vb = next(i for i, p in enumerate(pb) if p[-1].isdigit())
+    before = (pa[va - 1] if va else None, pb[vb - 1] if vb else None)
+    return _rime(a) == _rime(b) and before[0] != before[1]
 
 
 def test_R5_offbeat_accepts_a_beat_grid():
@@ -928,7 +1067,11 @@ def test_the_frequency_licence_is_load_bearing():
         justification="STRUCTURE DEMO — present so the LICENCE is what "
                       "refuses, not the missing justification",
         may_not_score="STRUCTURE DEMO"))
-    mcond = _lic_msg(lambda: lay.conditional("demo-song", "night",
+    # The call word is never read: the licence refuses first (checked
+    # below). Drawn 2026-12-10 (it was a typed word).
+    from quality import corpus_lines as CL
+    call = CL.draw_words(1, "declared/licence-call")[0]["word"]
+    mcond = _lic_msg(lambda: lay.conditional("demo-song", call,
                                           scoring=FREQ.UNSEEN))
     check("`conditional()` refuses on the licence as well as `ranks()`",
           "cc-by-nc-4.0" in mcond,
@@ -955,18 +1098,44 @@ def test_the_frequency_licence_is_load_bearing():
           "it did not have to be rewritten here, which is the point")
 
     # THE CLEAN TABLES STILL SERVE. These are the two the repo actually reads.
+    # READ FROM THE SHIPPED TABLES (2026-12-10; the words were typed): a
+    # word of `data/opensubtitles_en_50k.tsv` drawn by seed, with the rank
+    # the file gives it, and a drawn end word with the partners
+    # `data/song_rhymepair_en.tsv` gives it, both read here by plain
+    # parsing and not through `frequency`.
+    import random
+    partners = {}
+    with open(os.path.join(HERE, "..", "data", "opensubtitles_en_50k.tsv"),
+              encoding="utf-8") as f:
+        rows = [ln.rstrip("\n").split("\t") for ln in f
+                if ln.strip() and not ln.startswith("#")]
+    spoken = {w: int(rank) for w, _count, rank in rows[1:]}
+    with open(os.path.join(HERE, "..", "data", "song_rhymepair_en.tsv"),
+              encoding="utf-8") as f:
+        rows = [ln.rstrip("\n").split("\t") for ln in f
+                if ln.strip() and not ln.startswith("#")]
+    for a, b, _author, n in rows[1:]:
+        for x, y in ((a, b), (b, a)):
+            partners.setdefault(x, {})[y] = partners.get(x, {}).get(y, 0) + int(n)
+    word = random.Random(f"{CL.seed()}/declared/spoken-word").choice(
+        sorted(spoken))
     r = FREQ.LAYER.ranks("eng-spoken")
-    check("eng-spoken (MIT) still serves, unchanged",
-          len(r) == 50000 and r.get("moon") is not None,
-          f"{len(r):,} types; moon rank {r.get('moon')}, yahoo rank "
-          f"{r.get('yahoo')}")
-    cond = FREQ.LAYER.conditional("eng-song", "night", scoring=FREQ.UNSEEN)
-    check("eng-song's conditional still serves — the ONE table anything reads",
-          len(cond) > 0,
-          f"P(partner|'night') top 6: "
+    check("eng-spoken (MIT) still serves, unchanged: a word the file lists "
+          "has the file's rank",
+          len(r) == 50000 and len(spoken) == 50000
+          and r.get(word) == spoken[word],
+          f"{len(r):,} types; {word!r} rank {r.get(word)}, the file's "
+          f"{spoken[word]}")
+    song_call = CL.draw_words(1, "declared/song-call",
+                              where=partners.__contains__)[0]["word"]
+    cond = FREQ.LAYER.conditional("eng-song", song_call, scoring=FREQ.UNSEEN)
+    check("eng-song's conditional still serves — the ONE table anything "
+          "reads: a drawn call's partners are the pair file's",
+          len(cond) > 0 and dict(cond) == partners[song_call],
+          f"P(partner|{song_call!r}) top 6: "
           f"{[w for w, _ in cond.most_common(6)]}")
     check("...and its own pool refusal is untouched by the licence gate",
-          _raises(lambda: FREQ.LAYER.conditional("eng-song", "night"),
+          _raises(lambda: FREQ.LAYER.conditional("eng-song", song_call),
                   FREQ.UndeclaredScoringError),
           "doctrine 13's refusal and doctrine 85's are separate questions and "
           "stay separate exceptions")
