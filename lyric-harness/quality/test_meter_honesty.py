@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """Regressions for the `meter` verb's honest output (#677 b1).
 
-What `check_meter` compares, and how far: every expectation below is read
-off the frozen fixture records on #677 (the production-reader supplement,
-6588075475, and the synthetic contracts it cites), or off a hand-read
-dictionary stress for a plain English word -- never off this module's own
-output. The legacy keys keep their values; the new keys say what those
-values are worth.
+What `check_meter` compares, and how far. Every line and word below is drawn
+by seed from the song collection (`LYRIC_DRAW_SEED`), and every expectation
+is read off how the test built its line, the staged `cmudict.dict` (all of a
+word's readings, parsed here), the declared weak-word sets, the reviewed
+supplement table read with csv, or the word's spelling -- never off this
+module's output. The legacy keys keep their values; the new keys say what
+those values are worth.
+
+The four published lines #677 froze (C1, C2, C3, V1) are rebuilt as drawn
+lines that hold the same premises (#1085); each test says which it stands
+for.
 
 Run: python3 -m unittest quality.test_meter_honesty
 """
 
 import copy
+import csv
+import functools
 import inspect
 import os
+import random
+import re
 import sys
 import unittest
 
@@ -22,25 +31,166 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import lyric_harness as lh                                # noqa: E402
 from quality import pronunciation as P                    # noqa: E402
 
-from quality import corpus_lines as CL
-from quality.fixtures.drawn_blueprints import meter_words
+from quality import corpus_lines as CL                    # noqa: E402
+from quality.fixtures.drawn_blueprints import meter_words  # noqa: E402
 
 IAMBIC5 = "./" * 5
 TROCHAIC4 = "/." * 4
 HEXAMETER = "/.." * 5 + "/."
 IAMBIC4 = "./" * 4
 
-# Frozen editions (#677 revision 2, 6587884272).
-C1 = "That time of year thou mayst in me behold,"
-# C2 and V1 are read at their place in the collection (no copy here);
-# C1 and C3 are editions the collection does not hold.
-C2 = CL.cite("song/eng_american_henry_wadsworth_longfellow.txt", 253, "bc9cf493c0")
-C3 = "THIS is the forest primeval. The murmuring pines and the hemlocks,"
-V1 = CL.cite("song/eng_british_robert_herrick.txt", 2136, "752eefc74d")
+#: The declared weak-word sets (scheme v2): a word in them is demoted.
+WEAK = lh.WEAK_ALWAYS_V2 | lh.WEAK_NONFINAL_V2
+#: Final phones the plural rule answers with an extra syllable.
+SIBILANT = {"S", "Z", "SH", "ZH", "CH", "JH"}
+#: Short vowels. No accent reading rewrites one: measured 2026-12-10, none
+#: of the collection's one-syllable words with such a vowel and no R gains a
+#: second reading, so such a word's rime is the dictionary's.
+SHORT_VOWELS = {"AE", "AH", "EH", "IH", "UH"}
+
+
+@functools.lru_cache(maxsize=1)
+def readings():
+    """-> {word: [phones, ...]}, every reading of every word in the staged
+    `cmudict.dict`, in the file's order (`CL.cmudict` keeps the first)."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           []).append(tuple(parts[1:]))
+    return out
+
+
+def digits(phones):
+    return "".join(p[-1] for p in phones if p[-1].isdigit())
+
+
+def first(word):
+    """-> the stress digits of the word's first dictionary reading."""
+    return digits(readings()[word][0])
+
+
+def mask(stress):
+    """Stress digits as the comparison reads them: 0 weak, 1 and 2 strong."""
+    return "".join("." if d == "0" else "/" for d in stress)
+
+
+def plain(word):
+    """Letters only, and not a declared weak word."""
+    return word.isalpha() and word not in WEAK
+
+
+def one_reading(word):
+    return len(readings().get(word, ())) == 1
+
+
+def words(n, tag, premise):
+    """-> n different words that end lines in the collection and hold
+    `premise`, drawn by seed; a pool too small fails by name."""
+    try:
+        return [row["word"] for row in CL.draw_words(
+            n, tag, where=lambda w: w in readings() and premise(w))]
+    except CL.PoolTooSmall as exc:
+        raise AssertionError(f"PREMISE: {exc}") from None
+
+
+def word(tag, premise):
+    return words(1, tag, premise)[0]
+
+
+def word_in_a_line(tag, premise):
+    """-> the first word holding `premise` in a line drawn by seed from the
+    collection, for a premise no line-ending word can meet."""
+    try:
+        line, = CL.lines(1, tag, where=lambda text: any(
+            premise(w) for w in CL.words_of(text)))
+    except CL.PoolTooSmall as exc:
+        raise AssertionError(f"PREMISE: {exc}") from None
+    return next(w for w in CL.words_of(line) if premise(w))
+
+
+def stressed_weak(tag):
+    """A declared weak word whose one dictionary reading is stressed, so
+    demotion changes it."""
+    return word(tag, lambda w: w.isalpha() and w in WEAK and one_reading(w)
+                and first(w) == "1")
+
+
+def weak_syllable(tag):
+    """A declared weak word every reading of which is one syllable."""
+    return word(tag, lambda w: w.isalpha() and w in WEAK and all(
+        len(digits(p)) == 1 for p in readings()[w]))
+
+
+def plural_base(tag, stress):
+    """A word read `stress` whose plural the dictionary lacks and whose
+    plural adds no syllable, so the plural rule reads it."""
+    return word(tag, lambda w: plain(w) and one_reading(w)
+                and first(w) == stress and not w.endswith("s")
+                and w + "s" not in readings() and w + "'s" not in readings()
+                and readings()[w][0][-1] not in SIBILANT)
+
+
+def short_monosyllables(n, tag):
+    """n one-syllable words with one reading, a short vowel and no R, whose
+    rimes differ pairwise. -> [(word, rime), ...]."""
+    out = []
+    for k in range(n):
+        taken = {r for _, r in out}
+        w = word(f"{tag}/{k}", lambda w: plain(w) and one_reading(w)
+                 and len(first(w)) == 1 and "R" not in readings()[w][0]
+                 and rime(w).split()[0] in SHORT_VOWELS
+                 and rime(w) not in taken)
+        out.append((w, rime(w)))
+    return out
+
+
+def rime(word):
+    """-> a one-syllable word's vowel (stress mark dropped) and what follows
+    it, from its first dictionary reading."""
+    phones = readings()[word][0]
+    at = next(i for i, p in enumerate(phones) if p[-1].isdigit())
+    return " ".join([phones[at][:-1], *phones[at + 1:]])
 
 
 def by_token(entry):
     return {w["token"]: w for w in entry.get("words") or ()}
+
+
+def unread_stop_line():
+    """#677's C1 premise, drawn: a weak word the dictionary stresses, a
+    stressed word, an iamb, a word no dictionary reads, then a trochee.
+    Read: 0 1 01 | 10, six syllables `././/.`, of which the first four
+    align with iambic pentameter."""
+    f = stressed_weak("meter/c1-weak")
+    m, = meter_words(1, "1", "meter/c1-stressed")
+    i, = meter_words(1, "01", "meter/c1-iamb")
+    u = CL.nonword("meter/c1-unread")
+    t, = meter_words(1, "10", "meter/c1-trochee")
+    return " ".join((f, m, i, u, t)), f, u
+
+
+def demoted_on_a_weak_slot_line():
+    """#677's C2 premise, drawn: a stressed word, a stressed weak word, three
+    trochees. Read: 1 0 10 10 10, trochaic tetrameter exactly."""
+    m, = meter_words(1, "1", "meter/c2-stressed")
+    f = stressed_weak("meter/c2-weak")
+    return " ".join([m, f, *meter_words(3, "10", "meter/c2-trochees")]), f
+
+
+def first_slot_miss_line():
+    """#677's C3 premise, drawn: a stressed weak word, a trochee, four
+    dactyls, and the plural of a word read 2 1 that the dictionary lacks.
+    Read: 0 10 100x4 21, seventeen syllables; only the first strong slot
+    misses, and the merged secondary stress fills the last one."""
+    f = stressed_weak("meter/c3-weak")
+    t, = meter_words(1, "10", "meter/c3-trochee")
+    b = plural_base("meter/c3-plural", "21")
+    line = " ".join([f, t, *meter_words(4, "100", "meter/c3-dactyls"), b + "s"])
+    return line, b
 
 
 class MeterHonesty(unittest.TestCase):
@@ -51,71 +201,86 @@ class MeterHonesty(unittest.TestCase):
     def one(self, line, template, lex=None):
         return lh.check_meter(lex or self.lex, [line], template)[0]
 
-    # -- production-reader fixtures C1-P, C2-P, C3-P, V1-P ------------------
+    # -- the four #677 lines' premises, drawn -------------------------------
 
-    def test_c1_alignment_stops_at_the_unread_word(self):
-        e = self.one(C1, IAMBIC5)
-        # Legacy values unchanged.
+    def test_alignment_stops_at_the_unread_word(self):
+        line, weak, unread = unread_stop_line()
+        e = self.one(line, IAMBIC5)
+        # Legacy values unchanged: six syllables read of ten, and the
+        # legacy number still counts the shifted stream -- two of its five
+        # strong slots hold a stress (the stressed word and the iamb's
+        # second syllable; the third holds the trochee's weak syllable).
         self.assertEqual((e["syllables"], e["stress"], e["syllable_match"],
                           e["strong_position_agreement"], e["oov"]),
-                         (9, "././/.../", False, 0.4, ["mayst"]))
-        # Honest values: "mayst" (token 6) has no reading; the comparison is
-        # valid through token 5, five syllables, where the two strong slots
-        # it reaches both match. Five strong slots in the template.
-        self.assertEqual(by_token(e)[6]["source"], "unknown")
+                         (6, "././/.", False, 0.4, [unread]))
+        # Honest values: token 4 has no reading; the comparison is valid
+        # through token 3, four syllables, where the two strong slots it
+        # reaches both match. Five strong slots in the template.
+        self.assertEqual(by_token(e)[4]["source"], "unknown")
         self.assertEqual(e.get("syllable_count"), "lower_bound")
-        self.assertEqual(e.get("alignment"), {"valid_through_token": 5,
-                                          "valid_syllables": 5})
+        self.assertEqual(e.get("alignment"), {"valid_through_token": 3,
+                                          "valid_syllables": 4})
         self.assertEqual(e.get("strong_slots"),
                          {"total": 5, "compared": 2, "matched": 2})
         self.assertTrue((e.get("strong_position_agreement_basis") or "")
-                        .startswith("misaligned after token 5"))
+                        .startswith("misaligned after token 3"))
         # Demotion is disclosed per word, never applied silently.
         demoted = {w["word"] for w in e.get("words") or () if w["demoted"]}
-        self.assertEqual(demoted, {"That", "of", "me"})
+        self.assertEqual(demoted, {weak})
 
-    def test_c2_weak_slot_demotion_does_not_move_strong_agreement(self):
-        e = self.one(C2, TROCHAIC4)
+    def test_weak_slot_demotion_does_not_move_strong_agreement(self):
+        line, weak = demoted_on_a_weak_slot_line()
+        e = self.one(line, TROCHAIC4)
         self.assertEqual((e["stress"], e["syllable_match"],
                           e["strong_position_agreement"]),
                          ("/./././.", True, 1.0))
         self.assertEqual(e.get("strong_slots"),
                          {"total": 4, "compared": 4, "matched": 4})
-        me = by_token(e)[2]
+        w = by_token(e)[2]
         # Lexical 1, post-demotion 0, at position 2: a weak slot the
         # comparison never reads.
-        self.assertEqual((me["lexical"], me["stream"], me["demoted"]),
-                         ("1", "0", True))
+        self.assertEqual((w["word"], w["lexical"], w["stream"], w["demoted"]),
+                         (weak, "1", "0", True))
         self.assertEqual(e.get("basis", {}).get("weak_positions", ""), "not_checked")
 
-    def test_c3_only_the_first_strong_slot_misses_and_hemlocks_is_a_rule(self):
-        e = self.one(C3, HEXAMETER)
+    def test_only_the_first_strong_slot_misses_and_a_plural_is_a_rule(self):
+        line, base = first_slot_miss_line()
+        e = self.one(line, HEXAMETER)
         self.assertEqual((e["stress"], e["syllable_match"],
                           e["strong_position_agreement"]),
-                         (".../../../../..//", True, 0.83))
+                         ("./." + "/.." * 4 + "//", True, 0.83))
         self.assertEqual(e.get("strong_slots"),
                          {"total": 6, "compared": 6, "matched": 5})
-        hem = by_token(e)[11]
-        self.assertEqual(hem["source"], "rule")
-        self.assertEqual(hem["detail"], {"rule": "plural", "from": "hemlock"})
+        plural = by_token(e)[7]
+        self.assertEqual(plural["source"], "rule")
+        self.assertEqual(plural["detail"], {"rule": "plural", "from": base})
         # Secondary stress is kept in the lexical record; the comparison
-        # merges it (and position 17 is a weak slot, unchecked).
-        self.assertEqual(hem["lexical"], "12")
-        self.assertEqual(e["stress"][16], "/")
-        self.assertEqual(HEXAMETER[16], ".")
+        # merges it, so it fills strong slot 16 (position 17, the primary
+        # stress, is a weak slot, unchecked).
+        self.assertEqual(plural["lexical"], "21")
+        self.assertEqual(e["stress"][15:], "//")
+        self.assertEqual(HEXAMETER[15:], "/.")
 
-    def test_v1_production_reads_ye_stressed(self):
-        e = self.one(V1, IAMBIC4)
+    def test_a_stressed_word_outside_the_weak_sets_keeps_its_stress(self):
+        # #677's V1 premise, drawn: two stressed words outside the declared
+        # weak sets, an iamb, a trochee, and the plural of an iamb the
+        # dictionary lacks. Read: 1 1 01 10 01, so `//.//../` against
+        # iambic tetrameter: strong slots 2, 4 and 8 match, 6 does not.
+        m1, m2 = meter_words(2, "1", "meter/v1-stressed")
+        i, = meter_words(1, "01", "meter/v1-iamb")
+        t, = meter_words(1, "10", "meter/v1-trochee")
+        b = plural_base("meter/v1-plural", "01")
+        e = self.one(" ".join((m1, m2, i, t, b + "s")), IAMBIC4)
         self.assertEqual((e["stress"], e["strong_position_agreement"]),
-                         ("/.//.///", 0.75))
+                         ("//.//../", 0.75))
         self.assertEqual(e.get("strong_slots"),
                          {"total": 4, "compared": 4, "matched": 3})
-        t = by_token(e)
-        for k in (2, 5):
-            self.assertEqual((t.get(k, {}).get("word"), t.get(k, {}).get("stream"), t.get(k, {}).get("demoted")),
-                             ("ye", "1", False))
-        self.assertEqual(t[3]["source"], "rule")
-        self.assertEqual(t[3]["detail"]["from"], "rosebud")
+        rows = by_token(e)
+        for k, w in ((1, m1), (2, m2)):
+            self.assertEqual((rows.get(k, {}).get("word"), rows.get(k, {}).get("stream"),
+                              rows.get(k, {}).get("demoted")), (w, "1", False))
+        self.assertEqual(rows[5]["source"], "rule")
+        self.assertEqual(rows[5]["detail"]["from"], b)
 
     # -- synthetic contracts (#677 6587406414 §synthetic) -------------------
 
@@ -138,7 +303,9 @@ class MeterHonesty(unittest.TestCase):
         self.assertIn("weak positions not checked", lh.meter_basis_line())
 
     def test_s3_first_listed_reading_is_named_with_its_alternatives(self):
-        e = self.one("record", "/.")
+        w = word("meter/many-readings",
+                 lambda w: plain(w) and len(readings()[w]) > 1)
+        e = self.one(w, mask(first(w)))
         rec = (e.get("words") or [{}])[0]
         self.assertEqual(rec["source"], "dictionary")
         self.assertEqual(rec["detail"]["index"], 0)
@@ -146,10 +313,10 @@ class MeterHonesty(unittest.TestCase):
         self.assertIn("first listed reading", e.get("basis", {}).get("stress", ""))
 
     def test_s4_unknown_ends_alignment_and_a_guess_is_a_guess(self):
-        words = meter_words(5, "01", "meter/interrupted")
-        words[2] += CL.nonword("meter/unknown")
-        self.assertNotIn(words[2], CL.cmudict())
-        line = " ".join(words)
+        words_ = meter_words(5, "01", "meter/interrupted")
+        words_[2] += CL.nonword("meter/unknown")
+        self.assertNotIn(words_[2], CL.cmudict())
+        line = " ".join(words_)
         e = self.one(line, IAMBIC5)
         self.assertEqual(e.get("alignment"), {"valid_through_token": 2,
                                           "valid_syllables": 4})
@@ -165,43 +332,77 @@ class MeterHonesty(unittest.TestCase):
         def observe(text):
             return lh._form_reading(self.lex, text)
 
-        self.assertEqual(observe("record"), {"syllables": 2, "stresses": 1})
-        self.assertEqual(observe("hour"), {"stresses": 1})
-        self.assertEqual(observe("read"), {"syllables": 1, "stress": "/"})
-        self.assertEqual(observe("the read"), {"syllables": 2, "stress": "./"})
-        self.assertEqual(observe("read zorbleflax"), {})
-        self.assertEqual(observe("read 山"), {})
-        self.assertEqual(observe("read (山)"), {"syllables": 1, "stress": "/"})
-        self.assertEqual(lh._form_reading(lh.Lexicon(fallback="low"), "zorbleflax"), {})
+        def masks(w):
+            return {mask(digits(p)) for p in readings()[w]}
+
+        # Every reading the same: syllables and stress.
+        same = word("meter/form-agree",
+                    lambda w: plain(w) and len(readings()[w]) > 1
+                    and len(masks(w)) == 1)
+        agreed = mask(first(same))
+        self.assertEqual(observe(same),
+                         {"syllables": len(agreed), "stress": agreed})
+        # The readings stress different syllables of the same count: the
+        # counts alone. No line ends on such a word, so it is drawn from
+        # inside a line.
+        counts = word_in_a_line(
+            "meter/form-counts",
+            lambda w: plain(w) and len(readings().get(w, ())) > 1
+            and len(masks(w)) > 1 and len({len(m) for m in masks(w)}) == 1
+            and len({m.count("/") for m in masks(w)}) == 1)
+        m = mask(first(counts))
+        self.assertEqual(observe(counts),
+                         {"syllables": len(m), "stresses": m.count("/")})
+        # Different syllable counts, the same stresses: the stresses alone.
+        stresses = word("meter/form-stresses",
+                        lambda w: plain(w) and len(readings()[w]) > 1
+                        and len({len(m) for m in masks(w)}) > 1
+                        and len({m.count("/") for m in masks(w)}) == 1)
+        self.assertEqual(observe(stresses),
+                         {"stresses": mask(first(stresses)).count("/")})
+        weak = weak_syllable("meter/form-weak")
+        self.assertEqual(observe(f"{weak} {same}"),
+                         {"syllables": 1 + len(agreed), "stress": "." + agreed})
+        self.assertEqual(observe(f"{same} {CL.nonword('meter/form-unread')}"), {})
+        self.assertEqual(observe(f"{same} 山"), {})
+        self.assertEqual(observe(f"{same} (山)"),
+                         {"syllables": len(agreed), "stress": agreed})
+        self.assertEqual(lh._form_reading(lh.Lexicon(fallback="low"),
+                                          CL.nonword("meter/form-guess")), {})
 
     def test_s5_secondary_stress_kept_in_evidence_merged_in_comparison(self):
-        e = self.one("the hemlock", "../")
-        hem = by_token(e)[2]
-        self.assertEqual(hem["lexical"], "12")
-        self.assertEqual(e["stress"], ".//")
+        weak = weak_syllable("meter/secondary-weak")
+        w = word("meter/secondary",
+                 lambda w: plain(w) and one_reading(w) and "2" in first(w))
+        e = self.one(f"{weak} {w}", "." + mask(first(w)))
+        rec = by_token(e)[2]
+        self.assertEqual(rec["lexical"], first(w))
+        self.assertEqual(e["stress"], "." + mask(first(w)))
         self.assertIn("secondary stress merged", e.get("basis", {}).get("stress", ""))
 
     def test_catalog_count_uses_the_readers_sung_tokens_even_without_a_pronunciation(self):
         from quality.catalog_grading import _reading
         silent = lh.Lexicon(strip_parens=True, reader_scheme="v2")
         voiced = lh.Lexicon(strip_parens=False, reader_scheme="v2")
-        text = "one (two)"
-        for lex, tokens, n in ((silent, ["one"], 1), (voiced, ["one", "two"], 2)):
+        (a, _), (b, _) = short_monosyllables(2, "meter/catalog-count")
+        text = f"{a} ({b})"
+        for lex, tokens, n in ((silent, [a], 1), (voiced, [a, b], 2)):
             record = _reading(lex, text)
             self.assertEqual(record["text"], text)
             self.assertEqual(record["sungWords"], tokens)
             self.assertEqual(record["syllables"], n)
-        aside = _reading(silent, "(two)")
+        aside = _reading(silent, f"({b})")
         self.assertEqual((aside["sungWords"], aside["syllables"]), ([], 0))
-        rare = _reading(silent, "qzxv")
-        self.assertEqual(rare["sungWords"], ["qzxv"])
+        unread = CL.nonword("meter/catalog-unread")
+        rare = _reading(silent, unread)
+        self.assertEqual(rare["sungWords"], [unread])
         self.assertNotIn("syllables", rare)
-        outside = _reading(silent, "one 我")
+        outside = _reading(silent, f"{a} 我")
         self.assertIsNone(outside["sungWords"])
         self.assertNotIn("syllables", outside)
         self.assertNotIn("rhyme", outside)
-        self.assertEqual(_reading(silent, "one (我)")["sungWords"], ["one"])
-        self.assertEqual(_reading(silent, "two-part")["sungWords"], ["two-part"])
+        self.assertEqual(_reading(silent, f"{a} (我)")["sungWords"], [a])
+        self.assertEqual(_reading(silent, f"{a}-{b}")["sungWords"], [f"{a}-{b}"])
 
     def test_catalog_uses_native_section_instances_numeric_forms_and_implicit_owners(self):
         from quality.catalog_grading import _sections
@@ -233,6 +434,7 @@ class MeterHonesty(unittest.TestCase):
     def test_catalog_grade_measures_bar_counts_on_submitted_blueprints(self):
         from types import SimpleNamespace
         from quality.catalog_grading import inspect_catalog
+        (w, _), = short_monosyllables(1, "meter/catalog-bars")
         data = {"song_form": {"id": "16-bar-blues", "variant": 1},
                 "sections": [{"name": "A", "function": "verse",
                               "meter": {"beats": 4, "unit": 4}}],
@@ -240,7 +442,7 @@ class MeterHonesty(unittest.TestCase):
         for bars, expected in ((16.0, "pass"), ("16", "pass"), ("8", "fail")):
             with self.subTest(bars=bars):
                 data["sections"][0]["bars"] = bars
-                verdict = inspect_catalog(self.lex, ["one"] * 4, data,
+                verdict = inspect_catalog(self.lex, [w] * 4, data,
                                           SimpleNamespace(default_relation="type:perfect"), {})
                 check = next(c for c in verdict["checks"] if c["kind"] == "bars")
                 self.assertEqual((check["expected"], check["outcome"], verdict["verdict"]),
@@ -249,7 +451,10 @@ class MeterHonesty(unittest.TestCase):
     def test_catalog_grades_syllable_rimes_without_terminal_pair_evidence(self):
         from types import SimpleNamespace
         from quality.catalog_grading import inspect_catalog, _reading
-        # Letter tokens have independent dictionary pronunciations.
+        # Three drawn one-syllable words, one reading each, whose rimes
+        # differ pairwise, stand in each shape's letters x, y and z.
+        (x, rx), (y, _), (z, rz) = short_monosyllables(3, "meter/catalog-rimes")
+        sound = {"x": x, "y": y, "z": z}
         cases = (
             ("than-bauk", ["xxxx", "xxxy", "yxzz"], (1, 2)),
             ("luc-bat", ["xxxxxx", "xxxxxxxy", "xxxxxy", "xxxxxyxz"], (1, 5)),
@@ -261,7 +466,8 @@ class MeterHonesty(unittest.TestCase):
                                        "meter": {"beats": 4, "unit": 4}}
                                       for i, width in enumerate([2, 2] if form == "luc-bat" else [3])]}
             def grade(text):
-                return inspect_catalog(self.lex, [" ".join(line) for line in text], blueprint,
+                return inspect_catalog(self.lex, [" ".join(sound.get(c, c) for c in line)
+                                                  for line in text], blueprint,
                                        mandate, {"verdicts": []})
             with self.subTest(form=form):
                 passed = grade(shapes)
@@ -269,84 +475,104 @@ class MeterHonesty(unittest.TestCase):
                 altered = [list(s) for s in shapes]
                 altered[row][column] = "z"
                 self.assertEqual(grade(altered)["verdict"], "fail")
-                altered[row][column] = "qzxv"
+                altered[row][column] = CL.nonword("meter/catalog-rime-unread")
                 self.assertEqual(grade(altered)["verdict"], "unknown")
                 if form == "luc-bat":
                     collided = [s.replace("y", "x") for s in shapes]
                     checks = grade(collided)["checks"]
                     self.assertTrue(any(c["kind"] == "syllable-rhyme-distinct" and c["outcome"] == "fail"
                                         for c in checks))
-        self.assertNotIn("syllableRimes", _reading(self.lex, "x (y) z"))
-        self.assertEqual(_reading(self.lex, "x (y) z", syllable_rimes=True)["syllableRimes"], ["EH K S", "IY"])
+        self.assertNotIn("syllableRimes", _reading(self.lex, f"{x} ({y}) {z}"))
+        self.assertEqual(_reading(self.lex, f"{x} ({y}) {z}", syllable_rimes=True)["syllableRimes"],
+                         [rx, rz])
 
     def test_stored_contract_skips_subline_reading_but_selectors_and_unknown_shapes_keep_it(self):
         from types import SimpleNamespace
         from unittest.mock import patch
         from quality import catalog_grading as cg
+        lines = [w for w, _ in short_monosyllables(2, "meter/catalog-contract")]
         contract = {"version": 1, "id": "couplet", "scope": "rule", "variant": 0, "counts": {},
                     "sections": [{"unit": "section", "role": "verse", "lines": 2}],
                     "returnGroups": [], "rhymeGroups": []}
         for selected, expected in ((contract, False), ({"id": "couplet"}, True),
                                    ({**contract, "extension": []}, True)):
             with patch.object(cg, "_reading", wraps=cg._reading) as reader:
-                cg.inspect_catalog(self.lex, ["x", "y"], {"song_form": selected},
+                cg.inspect_catalog(self.lex, lines, {"song_form": selected},
                                    SimpleNamespace(default_relation="type:perfect"), {})
             self.assertEqual([call.kwargs["syllable_rimes"] for call in reader.call_args_list],
                              [expected, expected])
 
     def test_s7_an_unknown_word_never_counts_as_matched(self):
-        e = self.one("zorbleflax", "/")
+        e = self.one(CL.nonword("meter/never-matched"), "/")
         self.assertEqual(e.get("strong_slots"),
                          {"total": 1, "compared": 0, "matched": 0})
 
     def test_declared_reading_is_named_declared(self):
-        line = "the record"
-        noun = ["R", "EH1", "K", "ER0", "D"]
+        # A word whose second dictionary reading is stressed otherwise than
+        # its first, declared on its second.
+        w = word("meter/declared",
+                 lambda w: plain(w) and len(readings()[w]) > 1
+                 and digits(readings()[w][1]) != first(w))
+        phones = list(readings()[w][1])
+        line = f"{weak_syllable('meter/declared-weak')} {w}"
         lex = copy.copy(self.lex)
         lex.pronunciations = P.validate_choices(
-            [dict(line=line, token=2, word="record", phones=noun,
-                  basis="dictionary", source="test: noun reading")], lex)
-        e = self.one(line, "./.", lex=lex)
+            [dict(line=line, token=2, word=w, phones=phones,
+                  basis="dictionary", source="test: a drawn word's second reading")], lex)
+        declared = mask(digits(phones))
+        e = self.one(line, "." + declared, lex=lex)
         rec = by_token(e)[2]
-        self.assertEqual(lh._form_reading(lex, line), {"syllables": 3, "stress": "./."})
-        self.assertEqual((rec["source"], rec["lexical"]), ("declared", "10"))
+        self.assertEqual(lh._form_reading(lex, line),
+                         {"syllables": 1 + len(declared), "stress": "." + declared})
+        self.assertEqual((rec["source"], rec["lexical"]), ("declared", digits(phones)))
 
     def test_legacy_template_symbols_are_disclosed(self):
-        e = self.one("Tell me not", "X/x/")
+        line = " ".join(meter_words(3, "1", "meter/legacy-template"))
+        e = self.one(line, "X/x/")
         self.assertEqual(e.get("template_symbols_read_as_weak"), ["X", "x"])
         self.assertEqual(e.get("missing_positions"), 1)
 
     def test_dropped_g_is_rederived_and_never_assumed(self):
         # Jony (#686): the reduced-reading branch must re-derive -ing -> -in'
-        # and claim nothing when it cannot.
-        e = self.one("nothin' is lovin' feelin'", "/./././")
+        # and claim nothing when it cannot. Two drawn -ing words whose one
+        # reading ends IH0 NG and whose -in spellings no dictionary holds.
+        bases = words(2, "meter/dropped-g", lambda w: w.endswith("ing")
+                      and one_reading(w) and readings()[w][0][-2:] == ("IH0", "NG")
+                      and w[:-1] not in readings() and w[:-1] + "'" not in readings())
+        e = self.one(" ".join(b[:-1] + "'" for b in bases), "/./")
         src = {w["word"]: (w["source"], w.get("detail", {}).get("from"))
                for w in e["words"]}
-        self.assertEqual(src["nothin'"], ("rule", "nothing"))
-        self.assertEqual(src["lovin'"], ("rule", "loving"))
+        for b in bases:
+            self.assertEqual(src[b[:-1] + "'"], ("rule", b))
+        reduced = list(readings()[bases[0]][0][:-1]) + ["N"]
         self.assertEqual(lh._reading_provenance(
-            self.lex, "lovin'", ["L", "AH1", "V", "IH0", "Z"], False),
+            self.lex, bases[0][:-1] + "'", reduced + ["Z"], False),
             ("unclassified", {}))
 
     def test_elision_is_rederived_and_never_assumed(self):
         # 3PO's provenance-parity audit (#677 6641363309): a mutant that
         # changed the elision reading's phones survived every meter test,
-        # because no test named the elision rule. `crown'd` reads as
-        # CMUdict `crowned` (K R AW1 N D), and anything else is not claimed.
-        e = self.one("crown'd", "/")
+        # because no test named the elision rule. A drawn `-ed` word's
+        # `-'d` spelling reads as the word's one reading, and anything else
+        # is not claimed.
+        w = word("meter/elision", lambda w: w.endswith("ed") and w.isalpha()
+                 and one_reading(w) and w[:-2] + "'d" not in readings())
+        elided = w[:-2] + "'d"
+        e = self.one(elided, mask(first(w)))
         rec = by_token(e)[1]
         self.assertEqual((rec["source"], rec.get("detail")),
-                         ("rule", {"rule": "elision", "from": "crowned"}))
-        self.assertEqual(rec.get("lexical"), "1")
+                         ("rule", {"rule": "elision", "from": w}))
+        self.assertEqual(rec.get("lexical"), first(w))
         self.assertEqual(lh._reading_provenance(
-            self.lex, "crown'd", ["K", "R", "AW1", "N", "D", "Z"], False),
+            self.lex, elided, list(readings()[w][0]) + ["Z"], False),
             ("unclassified", {}))
 
     def test_only_an_accent_rule_reading_is_called_accent_derived(self):
         # 3PO's provenance-parity audit (#677 6641363309): supplement rows
         # whose source is `rule:number-compound` were labelled
         # "accent-derived (number-compound)". They are rule-derived, not
-        # accent readings. `here` (NEAR respelling) is the accent control.
+        # accent readings. A word whose one reading ends on a NEAR vowel
+        # before R is the accent control.
         from quality import lexicon_supplement as LS
         try:
             sv2 = LS.supplemented_lexicon(reader_scheme="v2")
@@ -357,26 +583,45 @@ class MeterHonesty(unittest.TestCase):
             rec = by_token(self.one(word, "./", lex=lex))[1]
             return rec["source"], rec["detail"].get("reading")
 
-        self.assertEqual(reading(sv2, "thirty-one"),
+        with open(os.path.join(CL.ROOT, "data", "lexicon_supplement_v2.tsv"),
+                  encoding="utf-8", newline="") as f:
+            rows = [r for r in csv.DictReader(
+                (line for line in f if not line.startswith("#")), delimiter="\t")
+                if r["source"] == "rule:number-compound"]
+        compound = random.Random(f"{CL.seed()}/meter/number-compound").choice(rows)
+        near = word("meter/near", lambda w: plain(w) and one_reading(w) and len(first(w)) == 1
+                    and readings()[w][0][-1] == "R"
+                    and readings()[w][0][-2] in ("IY1", "IH1"))
+        cmu = word("meter/cmudict", lambda w: plain(w) and one_reading(w)
+                   and "R" not in readings()[w][0])
+        self.assertEqual(reading(sv2, compound["word"]),
                          ("dictionary", "rule-derived (number-compound)"))
-        self.assertEqual(reading(sv2, "here"),
+        self.assertEqual(reading(sv2, near),
                          ("dictionary", "accent-derived (near)"))
-        self.assertEqual(reading(self.lex, "here"),
+        self.assertEqual(reading(self.lex, near),
                          ("dictionary", "accent-derived (near)"))
-        self.assertEqual(reading(self.lex, "record"),
+        self.assertEqual(reading(self.lex, cmu),
                          ("dictionary", "cmudict"))
 
     def test_both_dropped_g_routes_name_one_rule(self):
-        # Jony (#686 nit): the reduced-variant route (lovin') and the
-        # fallback route (everythin') spell the rule the same way.
-        e = self.one("lovin' everythin'", "/./.")
+        # Jony (#686 nit): the reduced-variant route (a reading ending
+        # IH0 NG) and the fallback route (one ending on another NG vowel)
+        # spell the rule the same way.
+        def ing(tag, vowel_ok):
+            return word(tag, lambda w: w.endswith("ing") and one_reading(w)
+                        and readings()[w][0][-1] == "NG"
+                        and vowel_ok(readings()[w][0][-2])
+                        and w[:-1] not in readings() and w[:-1] + "'" not in readings())
+        reduced = ing("meter/dropped-g-reduced", lambda v: v == "IH0")
+        fallback = ing("meter/dropped-g-fallback", lambda v: v != "IH0")
+        e = self.one(f"{reduced[:-1]}' {fallback[:-1]}'", "/./.")
         rules = {w["word"]: w.get("detail", {}).get("rule")
                  for w in e["words"]}
-        self.assertEqual(rules, {"lovin'": "dropped g (-in')",
-                                 "everythin'": "dropped g (-in')"})
+        self.assertEqual(rules, {reduced[:-1] + "'": "dropped g (-in')",
+                                 fallback[:-1] + "'": "dropped g (-in')"})
 
     def test_basis_is_not_shared_between_entries(self):
-        a, b = lh.check_meter(self.lex, ["away", "release"], "./")
+        a, b = lh.check_meter(self.lex, meter_words(2, "01", "meter/basis"), "./")
         a["basis"]["stress"] = "mutated"
         self.assertNotEqual(b["basis"]["stress"], "mutated")
         self.assertNotEqual(lh.METER_BASIS["stress"], "mutated")
@@ -398,29 +643,31 @@ class MeterHonesty(unittest.TestCase):
             self.assertNotIn(token, src)
 
     def test_human_lines_say_partial_and_name_the_stop(self):
-        rows = lh.meter_report_lines(self.one(C1, IAMBIC5))
-        self.assertIn("[syllables partial: 9 read, 10 expected]", rows[0])
+        line, _, unread = unread_stop_line()
+        stop = self.one(line, IAMBIC5)
+        rows = lh.meter_report_lines(stop)
+        self.assertIn("[syllables partial: 6 read, 10 expected]", rows[0])
         self.assertIn("strong 2/2 matched of 5", rows[0])
-        self.assertTrue(any("'mayst': no reading; alignment stops before it"
+        self.assertTrue(any(f"'{unread}': no reading; alignment stops before it"
                             in r for r in rows))
         # The legacy number is NOT printed once alignment stops (it stays in
         # the entry for compatibility); the human line says why.
         self.assertFalse(any("0.4" in r for r in rows), rows)
         self.assertTrue(any("full-line strong-position agreement not computed:"
-                            " alignment stops before token 6 'mayst'" in r
+                            f" alignment stops before token 4 '{unread}'" in r
                             for r in rows), rows)
-        self.assertEqual(self.one(C1, IAMBIC5)["strong_position_agreement"],
-                         0.4)
-        # An aligned line still prints its legacy number (C2, C3).
+        self.assertEqual(stop["strong_position_agreement"], 0.4)
+        # An aligned line still prints its legacy number.
         self.assertTrue(any("legacy strong-pos agreement 1.0" in r
                             for r in lh.meter_report_lines(
-                                self.one(C2, TROCHAIC4))))
+                                self.one(demoted_on_a_weak_slot_line()[0],
+                                         TROCHAIC4))))
+        line, base = first_slot_miss_line()
+        rows = lh.meter_report_lines(self.one(line, HEXAMETER))
         self.assertTrue(any("legacy strong-pos agreement 0.83" in r
-                            for r in lh.meter_report_lines(
-                                self.one(C3, HEXAMETER))))
-        rows = lh.meter_report_lines(self.one(C3, HEXAMETER))
+                            for r in rows))
         self.assertIn("[syllables ok: 17/17]", rows[0])
-        self.assertTrue(any("rule-derived (plural of 'hemlock')" in r
+        self.assertTrue(any(f"rule-derived (plural of '{base}')" in r
                             for r in rows))
 
 
