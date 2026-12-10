@@ -113,6 +113,10 @@ def _draw_mosaic_shapes():
         if len(units) != 2 or [u["stress"] for u in units] != [1, 0]:
             continue
         first, last = units
+        # A stressed monosyllable keeps its vowel in the split form.
+        # Use a tail outside the stress-dependent reduction class.
+        if last["nucleus"] in Q.REDUCED_VOWELS:
+            continue
         lead = (first["nucleus"], *first["coda"])
         tail = (*last["onset"], last["nucleus"], *last["coda"])
         mates = {v for v in by_rime.get(lead, ()) if CL.initial_onset(v) != CL.initial_onset(w)}
