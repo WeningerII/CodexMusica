@@ -6097,29 +6097,16 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # the flag. M-304 also keeps this historical fixture's text-dependent
     # unknown lines open; clearing the title still cannot certify them.
     # Section 53 separately pins a fully judged whole-flag-only control.
-    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): on the
-    # banked song itself nothing is unresolved any more. Group G (15.T7
-    # 'plea', L16 'quay', 17.T3 'tree') HOLDS under the K IY1 reading of
-    # 'quay', so (15,16) and (16,17) are judged; and L4/L8 were open only on
-    # the prominence band, deleted the same day. That run stamps `exit 3 —
-    # WHOLE_DRAFT_UNRESOLVED after 0 round(s) — no line flag stands —
-    # WHOLE-DRAFT FLAG: TITLE_NOT_IN_HOOK — COVERAGE UNCERTIFIED:
-    # meter:COUNT_IS_A_LOWER_BOUND:L4, meter:COUNT_IS_A_LOWER_BOUND:L15,
-    # meter:PROMINENCE_UNDECIDED:L8` with `unresolved_lines == []`.
-    # superseded: `UNRESOLVED: L4, L8, L15, L16, L17` with rhyme:15:16:6 and
-    # rhyme:16:17:6 refused. The subject needs a genuinely unresolved
-    # reading target BESIDE the whole-draft flag, so L16's end word is
-    # replaced by one no dictionary reads (`qzzxv`) in a copy; both runs
-    # below grade that same copy and differ only in the title. (On the twin
-    # the words are 'bier', 'prix' and the tree line's twin; L16 ends
-    # `down to the prix`.)
+    # Put the unreadable endpoint at L16 in both title runs. Preserve every
+    # section heading, return and other token in the drawn draft.
     unread = CL.nonword("stop/group-gap")
     bad = texts.copy()
     bad[15] = " ".join(lines[15][:-1] + [unread])
     _swapped = sum(x != y for x, y in zip(texts, bad))
     song_q = os.path.join(d, "unread.txt")
     with open(song_q, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(bad) + "\n")
+        fh.write(_DB.text_of(dict(bp, lines=[dict(row, text=text)
+                          for row, text in zip(bp["lines"], bad)])))
     st = os.path.join(d, "state.json")
     rc3, out3, _ = run("revise", song_q, mand, "--returns=6,9;6,14",
                        f"--blueprint={bpath}", "--subdivision", "2",
@@ -6170,7 +6157,7 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     m4 = re.search(r"\[FINISHED — declared mandate — exit (\d) — [^\]]*\]",
                    out4)
     _R4 = _machine_result(out4)
-    check("CONTROL: the committed title clears only the whole-draft flag, retaining the same bans and unknown coverage",
+    check("CONTROL: the drawn title clears only the whole-draft flag, retaining the same bans and unknown coverage",
           rc4 == 3 and m4 is not None and m4.group(1) == "3"
           and "WHOLE-DRAFT FLAG" not in m4.group(0)
           and _R4.get("whole_flags") == []
@@ -6216,9 +6203,12 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     filler = [x["word"] for x in CL.draw_words(14, "test_verbs/§48 filler")]
     _e1 = CL.draw_words(1, "test_verbs/§48 first end",
                         where=lambda w: w not in filler)[0]["word"]
-    _e2, _e4 = next(p for p in CL.draw_word_pairs(
-        40, "test_verbs/§48 unrelated ends", "none",
-        where=lambda w: w not in filler) if not _ph(p[0]) & _ph(p[1]))
+    def closed_end(w):
+        return (w not in filler and w.isalpha() and _DB.one_reading(w)
+                and CL.syllables(w) == 1 and CL.final_coda(w) and CL.initial_onset(w))
+    _e2 = CL.draw_words(1, "test_verbs/§48 mixed-call", where=closed_end)[0]["word"]
+    _e4 = CL.draw_words(1, "test_verbs/§48 mixed-answer", where=lambda w:
+        closed_end(w) and set(w).isdisjoint(_e2) and _ph(w).isdisjoint(_ph(_e2)))[0]["word"]
     _unread = CL.nonword("test_verbs/§48 unread end")
     mixed_lines = [" ".join(rng.sample(filler, 4) + [end])
                    for end in (_e1, _e2, _unread, _e4)]
