@@ -55,7 +55,8 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 
 from quality.declared_inputs import (  # noqa: E402
     BeatGrid, DECLARED, FAMILIES, MissingDeclaredInput, Orthography,
-    PERIOD_PHONOLOGIES, PeriodPhonology, Refusal, SenseAnnotation,
+    PERIOD_PHONOLOGIES, PeriodPhonology, ProbeWordRead, Refusal,
+    SenseAnnotation,
     SlangRegister, ToneChannel, Undecided, Verdict, antanaclasis, attempt,
     capability_report, clear_declarations, declare, eye_rhyme, get_period,
     historical_rhyme, offbeat, permanent, probe_all, register_period,
@@ -182,10 +183,28 @@ def english():
 # ---------------------------------------------------------------------------
 
 
+def _probe_reads():
+    """-> {code: the ProbeWordRead message} for each family whose probe
+    reads its word. A probe carries no word (`declared_inputs._NoWord`), so
+    on an empty registry this is empty; a family that reads its word before
+    refusing is named here instead of ending the run in a traceback."""
+    out = {}
+    for code, f in sorted(FAMILIES.items()):
+        try:
+            attempt(f.probe)
+        except ProbeWordRead as e:
+            out[code] = str(e)
+    return out
+
+
 def test_every_family_refuses_and_names_its_input():
     print("\n1. Six families, six refusals, each naming what it needs")
     clear_declarations()
-    got = probe_all()
+    read = _probe_reads()
+    check("no family reads its probe's word before refusing: the probe "
+          "passes a word that raises if read, so the refusal comes first",
+          not read, f"read by: {read}" if read else "")
+    got = probe_all() if not read else {}
     check("all six probes refuse on an empty registry",
           len(got) == 6 and all(isinstance(v, Refusal) for v in got.values()),
           f"{sorted(got)} -> {[type(v).__name__ for v in got.values()]}")
@@ -206,6 +225,10 @@ def test_every_family_refuses_and_names_its_input():
 def test_a_refusal_is_not_a_no():
     print("\n2. THE LOAD-BEARING ONE: a refusal cannot be read as a negative")
     clear_declarations()
+    if _probe_reads():
+        check("PREMISE: no probe reads its word (section 1 names the "
+              "family that reads it)", False)
+        return
     r = attempt(FAMILIES["R4"].probe)
     check("attempt() returns a Refusal, not False", isinstance(r, Refusal))
     check("bool(refusal) RAISES rather than returning False",
@@ -800,6 +823,10 @@ def test_the_module_holds_no_phonology():
           "it takes the caller's phonology, exactly as rhyme_types does, so a "
           "Welsh or Persian boundary lands in the same six families")
     check("the registry starts and ends empty", not DECLARED)
+    if _probe_reads():
+        check("PREMISE: no probe reads its word (section 1 names the "
+              "family that reads it)", False)
+        return
     rep = capability_report()
     for code in FAMILIES:
         check(f"the capability report carries {code}", code in rep)
