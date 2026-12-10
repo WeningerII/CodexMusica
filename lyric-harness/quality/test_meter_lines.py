@@ -3,9 +3,10 @@
 run over every sung line of the English collection.
 
 Nothing here is drawn, sampled or typed. Each line is read as printed,
-capitals and marks included, and each expectation is computed from the
-line's own per-word record, the declared weak-word sets, or the printed
-characters, never from the number under test. A rule that finds a line
+capitals and marks included, against the stress of the line before it as
+its template, and each expectation is computed from the line's own
+per-word record, the declared weak-word sets, or the printed characters,
+never from the number under test. A rule that finds a line
 breaking it names the line by its file and line number, never by its
 text. Each rule prints how many lines it read, and fails if it read none.
 The word-level rules over the whole dictionary are
@@ -40,8 +41,8 @@ from quality import corpus_lines as CL                    # noqa: E402
 #:   - a mark before a word that starts with an apostrophe or a single
 #:     quote. Taking it out can join a detached `'s` to the word before.
 #: Which marks a line rule should cover in those two places is the owner's
-#: to rule on (asked 2026-12-10); until then this rule reads neither, and
-#: prints how many lines hold such a mark.
+#: to rule on; until then this rule reads neither, and prints how many lines
+#: hold such a mark.
 MARK_AT_WORD_END = re.compile(r"[,.;:!?](?=\s*$|\s+[^\s'‘’])")
 MARK = re.compile(r"[,.;:!?]")
 #: An aside: a bracketed run with no bracket inside it.
@@ -57,11 +58,17 @@ def counted(test, label, n):
     test.assertGreater(n, 0, f"{label}: the rule read no line")
 
 
+#: The keys a template adds to a `check_meter` entry.
+TEMPLATE_KEYS = ("target_syllables", "syllable_match", "strong_position_agreement",
+                 "strong_slots", "strong_position_agreement_basis", "overhang",
+                 "missing_positions", "template_symbols_read_as_weak")
+
+
 def legacy(entry, template):
     """`entry` with the legacy keys `check_meter` gives a template: the
     target length, whether the count matches, and the share of the
     template's strong positions the line stresses, rounded to 2 places."""
-    out = dict(entry)
+    out = {k: v for k, v in entry.items() if k not in TEMPLATE_KEYS}
     stress, strong = entry["stress"], template.count("/")
     out["target_syllables"] = len(template)
     out["syllable_match"] = len(stress) == len(template)
@@ -86,10 +93,13 @@ class LineRules(unittest.TestCase):
         cls.aside_lines = []
         cls.hyphen_lines = []
         last_basis = None
+        # Each line is read against the stress of the line before it, so
+        # the legacy numbers are read at the values real lines give them.
+        template = None
         for name, lines in CL.collection():
             for n, line in enumerate(lines, 1):
                 place = f"{name}:{n}"
-                e = lh.check_meter(cls.lex, [line])[0]
+                e = lh.check_meter(cls.lex, [line], template)[0]
                 cls.tally["lines"] += 1
                 if e["basis"] is lh.METER_BASIS or e["basis"] is last_basis:
                     cls.miss["basis"].append(place)
@@ -98,10 +108,11 @@ class LineRules(unittest.TestCase):
                     cls.aside_lines.append((place, line))
                 if re.search(r"(?<![\W\d_])-(?![\W\d_])", line):
                     cls.hyphen_lines.append((place, line))
-                cls.read(place, line, e)
+                cls.read(place, line, e, template)
+                template = e["stress"] or None
 
     @classmethod
-    def read(cls, place, line, e):
+    def read(cls, place, line, e, template):
         miss, rows, stress = cls.miss, e["words"], e["stress"]
         # Letter case and the marks at a word's end never change the reading.
         variant = MARK_AT_WORD_END.sub("", line).lower()
@@ -148,8 +159,35 @@ class LineRules(unittest.TestCase):
             valid = e["syllables"]
             if e["alignment"] != "exact" or sum(r["syllables"] for r in rows) != valid:
                 miss["alignment"].append(place)
+        if template:
+            cls.against(place, e, template, unknown, valid)
         if stress:
             cls.templates(place, e, unknown, valid)
+
+    @classmethod
+    def against(cls, place, e, template, unknown, valid):
+        """The legacy numbers and the strong slots `check_meter` gives
+        against another line's template, by their formulas: the template's
+        length, whether the counts match, the share of its strong positions
+        the line stresses (rounded to 2 places, over the whole line), and
+        the strong slots before the first unread word."""
+        cls.tally["lines read against the template of the line before"] += 1
+        stress = e["stress"]
+        strong = [i for i, c in enumerate(template) if c == "/"]
+        want = {"target_syllables": len(template),
+                "syllable_match": len(stress) == len(template),
+                "strong_position_agreement": round(
+                    sum(1 for i in strong if i < len(stress) and stress[i] == "/")
+                    / len(strong), 2) if strong else None,
+                "strong_slots": {"total": len(strong),
+                                 "compared": sum(1 for i in strong if i < valid),
+                                 "matched": sum(1 for i in strong
+                                                if i < valid and stress[i] == "/")}}
+        if not unknown:
+            want.update(overhang=max(0, valid - len(template)),
+                        missing_positions=max(0, len(template) - valid))
+        if any(e.get(k) != v for k, v in want.items()):
+            cls.miss["legacy"].append(place)
 
     @classmethod
     def heard(cls, text):
@@ -225,6 +263,10 @@ class LineRules(unittest.TestCase):
     def test_strong_slots_and_the_report_say_how_far_the_comparison_went(self):
         self.assertNoMiss("strong slots", "lines read", self.tally["lines"])
         self.assertNoMiss("report", "lines read", self.tally["lines"])
+
+    def test_the_legacy_numbers_keep_their_formulas_against_another_template(self):
+        self.assertNoMiss("legacy", "lines read against the template of the line before",
+                          self.tally["lines read against the template of the line before"])
 
     def test_every_entry_has_its_own_basis(self):
         self.assertNoMiss("basis", "lines read", self.tally["lines"])
@@ -315,15 +357,19 @@ class LineRules(unittest.TestCase):
         miss, tally = [], collections.Counter()
         for place, line in self.hyphen_lines:
             chunks = ASIDE.sub(" ", line).split()
-            runs = [c for i, c in enumerate(chunks)
-                    if re.fullmatch(r"[^\W\d_]+(?:-[^\W\d_]+)+", c)
-                    and not (i + 1 < len(chunks) and chunks[i + 1][:1] in "'\u2018\u2019")]
+            joined = [i for i, c in enumerate(chunks)
+                      if re.fullmatch(r"[^\W\d_]+(?:-[^\W\d_]+)+", c)]
+            runs = [chunks[i] for i in joined
+                    if not (i + 1 < len(chunks) and chunks[i + 1][:1] in "'\u2018\u2019")]
+            tally["outside"] += len(runs) < len(joined)
             if not runs:
                 continue
             tally["read"] += 1
             sung = lh._form_word_tokens(self.lex, line) or []
             if not all(c in sung for c in runs):
                 miss.append(place)
+        print(f"  lines with a hyphenated word before an apostrophe-led word "
+              f"(not read by the rule): {tally['outside']}")
         counted(self, "lines with a hyphenated word between spaces", tally["read"])
         self.assertEqual(miss[:20], [], f"{len(miss)} line(s) break it")
 
