@@ -79,6 +79,88 @@ ORACLE = json.loads((HERE / "fixtures" / "reader_v1_oracle.json").read_text(enco
 GENERATED = RC.generated_lines() + RC.REGRESSIONS
 
 
+def _tsv_rows(name):
+    """-> the data rows of a shipped supplement file under `data/`, each
+    {column: text}, read with `csv` -- never through the supplement's own
+    loader, which these tests exercise."""
+    import csv
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(
+            (line for line in fh if line.strip() and not line.startswith("#")),
+            delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+def _v2_only_rows():
+    """-> the reviewed v2 supplement rows as the shipped files hold them: the
+    rows of `data/lexicon_supplement_v2.tsv` whose (word, phones) are not a
+    row of `data/lexicon_supplement.tsv` (v1). Words the plain dictionary
+    does not hold, each with its reading (`phones`) and provenance
+    (`source`)."""
+    v1 = {(r["word"], r["phones"]) for r in _tsv_rows("lexicon_supplement.tsv")}
+    return [r for r in _tsv_rows("lexicon_supplement_v2.tsv")
+            if (r["word"], r["phones"]) not in v1]
+
+
+#: The voiceless consonants of CMUdict's phone set. The raising rule as
+#: M-322 states it (2026-10-30): a PRICE vowel AY straight before one of
+#: these gains a raised alternate UI, its stress kept.
+VOICELESS = frozenset("P T K F TH S SH CH HH".split())
+
+
+def _raised(phones):
+    """-> `phones` with each AY before a voiceless consonant read UI, or
+    None when no AY stands there: the stated rule, on a row's own phones."""
+    out = [("UI" + p[2:]) if p[:2] == "AY" and nxt in VOICELESS else p
+           for p, nxt in zip(phones, list(phones[1:]) + [""])]
+    return out if out != list(phones) else None
+
+
+def _tail(phones):
+    """-> a reading's rhyme tail: its phones from the last stressed vowel
+    (primary or secondary) to the end, stress marks dropped. A reviewed
+    compound's last element carries secondary stress, and it rhymes there."""
+    at = max(i for i, p in enumerate(phones) if p[-1] in "12")
+    return tuple(p.rstrip("012") for p in phones[at:])
+
+
+def _onset_of(phones):
+    """-> the consonant just before that last stressed vowel ("" when a
+    vowel or nothing stands there), as `corpus_lines.onset` reads a word."""
+    at = max(i for i, p in enumerate(phones) if p[-1] in "12")
+    before = phones[at - 1] if at else ""
+    return "" if before[-1:].isdigit() else before
+
+
+_RAW = None
+
+
+def _vehicles(n, tag):
+    """-> n different drawn end words of letters, each one CMUdict reads: the
+    vehicles around a token whose own characters (a mark, a symbol, an
+    apostrophe, an aside's parentheses) are the input a check is about. The
+    vehicle is any word; the token under test stays as written."""
+    from quality import corpus_lines as CL
+    return [r["word"] for r in CL.draw_words(n, "reader/vehicle/" + tag,
+                                             where=lambda w: w.isalpha() and len(w) > 1)]
+
+
+def _raw_readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict`, parsed plainly (`corpus_lines.cmudict` keeps only the
+    first; `Lexicon` is the code under test)."""
+    global _RAW
+    if _RAW is None:
+        _RAW = {}
+        with open(ROOT / "cmudict.dict", encoding="utf-8") as fh:
+            for raw in fh:
+                parts = raw.split("#")[0].split()
+                if len(parts) < 2 or raw.startswith(";;;"):
+                    continue
+                _RAW.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(list(parts[1:]))
+    return _RAW
+
+
 def _triggered(text):
     """True when `text` carries a character class scheme v2 reads differently."""
     folded = text.replace("‐", "-").replace("‑", "-").replace("­", "")
@@ -510,20 +592,37 @@ class Normalisation(unittest.TestCase):
         # readable as a positive control under an explicitly enabled fallback.
         import quality.relations as RL
         import quality.revise as RV
+        from quality import corpus_lines as CL
         from quality.phonology.eng import English
+        # 2026-12-10: ~~`viewest`, carried by a typed `I` and `you`~~. The
+        # stem is drawn from the end of a sung line: a word CMUdict lacks,
+        # spelled as a CMUdict word plus -est (the spelling and the
+        # dictionary decide it); two drawn end words carry it. That the judge
+        # refuses it and the fallback reads it off the dictionary is the
+        # premise, asserted below.
+        raw = _raw_readings()
+
+        def ends_on_est(line):
+            ws = CL.words_of(line)
+            w = ws[-1] if ws else ""
+            return (w.isalpha() and w not in raw and w.endswith("est")
+                    and any(s in raw for s in (w[:-3], w[:-2], w[:-3] + "e")))
+        stem = CL.words_of(CL.draw(1, "reader/fallback-stem", where=ends_on_est)[0]["line"])[-1]
+        first, second = (r["word"] for r in CL.draw_words(
+            2, "reader/fallback-carriers", where=str.isalpha))
         with LH.reader_scheme_scope("v2"):
             judge = RV.relation_phonology_for(LH.Lexicon(reader_scheme="v2"))
             fallback_phonology = English(fallback="high", reader_scheme="v2")
-            self.assertIsNone(judge.read("viewest"))
-            reading = fallback_phonology.read("viewest")
-            self.assertIsNotNone(reading)
+            self.assertIsNone(judge.read(stem), stem)
+            reading = fallback_phonology.read(stem)
+            self.assertIsNotNone(reading, stem)
             self.assertNotEqual(reading.layer, "dictionary")
             for ending in ("-", "-,"):
-                lines = ["I viewest" + ending, "you viewest"]
+                lines = [f"{first} {stem}{ending}", f"{second} {stem}"]
                 with self.subTest(ending=ending):
                     refused = RL.build_stream(lines, judge)
                     self.assertEqual(refused.unreadable,
-                                     [(0, 1, "viewest-"), (1, 1, "viewest")])
+                                     [(0, 1, stem + "-"), (1, 1, stem)])
                     allowed = RL.build_stream(lines, fallback_phonology)
                     self.assertEqual(allowed.unreadable, [])
                     for stream, expected in ((refused, None), (allowed, False)):
@@ -539,17 +638,35 @@ class Normalisation(unittest.TestCase):
         # plus the ordinary undeclared stem recovery as a positive control.
         import quality.relations as RL
         import quality.revise as RV
+        from quality import corpus_lines as CL
+        # 2026-12-10: ~~king-, wing, hat and the declared K AE1 T, typed~~.
+        # The broken word and its rhyme are a drawn rhyme pair; the declared
+        # reading is the raw CMUdict reading of a word drawn on another rhyme,
+        # and `rhymes_declared` is that word's drawn rhyme partner. Each word
+        # has one raw reading and one reading in the v2 lexicon, so the
+        # definite verdict is the rhyme's.
+        raw = _raw_readings()
+        v2 = LH.Lexicon(reader_scheme="v2")
+
+        def one_reading(w):
+            return (w.isalpha() and CL.syllables(w) == 1 and len(raw.get(w, ())) == 1
+                    and len(v2.pronunciation_variants(w)) == 1)
+        broken, rhymes_plain = CL.draw_word_pairs(
+            1, "reader/declared-broken/stem", where=one_reading)[0]
+        source, rhymes_declared = CL.draw_word_pairs(
+            1, "reader/declared-broken/declared", where=lambda w: one_reading(w)
+            and CL.end_key(w, "rhyme") != CL.end_key(broken, "rhyme"))[0]
         with LH.reader_scheme_scope("v2"):
-            for first in ("king-", "king-,"):
+            for first in (broken + "-", broken + "-,"):
                 declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
-                    "line": first, "token": 1, "word": "king-",
-                    "phones": ["K", "AE1", "T"], "basis": "declared",
+                    "line": first, "token": 1, "word": broken + "-",
+                    "phones": list(raw[source][0]), "basis": "declared",
                     "source": "test: conflicting occurrence pronunciation"}])
                 plain = LH.Lexicon(reader_scheme="v2")
-                for lex, other, expected in ((declared, "wing", False),
-                                             (declared, "hat", True),
-                                             (plain, "wing", True),
-                                             (plain, "hat", False)):
+                for lex, other, expected in ((declared, rhymes_plain, False),
+                                             (declared, rhymes_declared, True),
+                                             (plain, rhymes_plain, True),
+                                             (plain, rhymes_declared, False)):
                     with self.subTest(first=first, declared=lex is declared, other=other):
                         stream = RL.build_stream([first, other], RV.relation_phonology_for(lex))
                         self.assertEqual(stream.unreadable, [])
@@ -607,17 +724,48 @@ class Normalisation(unittest.TestCase):
         # Regression: SupplementedLexicon.transcribe_word looked a supplement
         # row up under the raw spelling, so a bare-word caller missed the row
         # for a U+00AD, U+2010 or NFD spelling the same lexicon reads in a line.
+        # 2026-12-10: ~~`streetlight`, its phones and the carrier `the` (DH
+        # AH0) typed~~. Every v2-only row of the shipped files
+        # (`_v2_only_rows`), its expected reading the row's `phones` and its
+        # provenance the row's `source`, with U+00AD at EVERY interior
+        # position; the carrier is a drawn end word.
         import quality.lexicon_supplement as LS
-        self.assertEqual(LH.Lexicon().transcribe_word("streetlight"), ([], True))
-        want = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
+        from quality import corpus_lines as CL
+        rows = _v2_only_rows()
+        self.assertTrue(rows, "PREMISE: the shipped v2 file adds rows to v1")
+        carrier = CL.draw_words(1, "reader/supplement-carrier",
+                                where=str.isalpha)[0]["word"]
         lex = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
-        for spelling in ("streetlight", "street\u00adlight", "streetli\u00adght"):
-            self.assertEqual(lex.transcribe_word(spelling), (want, False), spelling)
-            self.assertEqual(lex.transcribe("the " + spelling)[0], ["DH", "AH0"] + want)
-        # Scheme v1 looks the raw spelling up, as before the batch.
         v1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
-        self.assertEqual(v1.transcribe_word("streetlight"), (want, False))
-        self.assertNotEqual(v1.transcribe_word("street\u00adlight"), (want, False))
+        lead = lex.transcribe(carrier)[0]
+        for row in rows:
+            word, want = row["word"], row["phones"].split()
+            self.assertEqual(LH.Lexicon().transcribe_word(word), ([], True), word)
+            soft = [word[:k] + "\u00ad" + word[k:] for k in range(1, len(word))]
+            for spelling in [word] + soft:
+                self.assertEqual(lex.transcribe_word(spelling), (want, False), spelling)
+                self.assertEqual(lex.transcribe(carrier + " " + spelling)[0], lead + want,
+                                 (carrier, spelling))
+            # Scheme v1 looks the raw spelling up, as before the batch.
+            self.assertEqual(v1.transcribe_word(word), (want, False))
+            for spelling in soft:
+                self.assertNotEqual(v1.transcribe_word(spelling), (want, False), spelling)
+            # MOVED HERE 2026-12-10 from the bare-word test below, where it
+            # was typed (streetlight): the row found under the normalised
+            # spelling is the one credited (its own source, never CMUdict),
+            # through `pronunciation_variants`, `reading_source` and
+            # `whole_reading` -- the lookup key (`_entry_word`) the checks
+            # above do not reach -- and v1 is unchanged. 2026-10-30 (M-322):
+            # the row carries its rule-derived raised reading after it.
+            alt = _raised(want)
+            for spelling in soft:
+                self.assertEqual(lex.pronunciation_variants(spelling),
+                                 [want] + ([alt] if alt else []), spelling)
+                self.assertEqual(lex.reading_source(spelling, want), row["source"], spelling)
+                self.assertEqual(lex.whole_reading(spelling), (want, row["source"]), spelling)
+                self.assertEqual(v1.pronunciation_variants(spelling), [], spelling)
+                self.assertIsNone(v1.whole_reading(spelling), spelling)
+            self.assertEqual(v1.whole_reading(word), (want, row["source"]))
 
     def test_bare_word_variants_are_normalised_as_a_token_is(self):
         # 3PO #527 6163315071 (BB8's minor): `pronunciation_variants` (and the
@@ -627,42 +775,50 @@ class Normalisation(unittest.TestCase):
         # v2. Now one normalisation, the provenance follows the row actually
         # found, and v1 and declared readings are unchanged.
         import copy as _copy
-        import quality.lexicon_supplement as LS
+        from quality import corpus_lines as CL
         from quality.phonology.eng import English
         v2, v1 = LH.Lexicon(reader_scheme="v2"), LH.Lexicon(reader_scheme="v1")
-        for spelling, plain in (("re\u00adad", "read"), ("th\u00ade", "the"),
-                                ("x\u2010ray", "x-ray"), ("x\u2011ray", "x-ray")):
+        # 2026-12-10: ~~`read`, `the` (U+00AD) and `x-ray` (U+2010, U+2011),
+        # carried by a typed `I`~~. A drawn end word takes U+00AD at every
+        # interior position; U+2010 and U+2011 replace the hyphen of a
+        # hyphenated word CMUdict holds whole, taken from a drawn sung line
+        # (no single-word draw returns a hyphenated word). The INDEPENDENT
+        # half is the token: the spelling with U+00AD deleted or U+2010/U+2011
+        # read as `-`. The readings are compared with the plain spelling's.
+        raw = _raw_readings()
+        hyphenated = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)+")
+        word = CL.draw_words(1, "reader/bare-soft-hyphen",
+                             where=lambda w: w.isalpha() and len(w) > 1)[0]["word"]
+        lead = CL.draw_words(1, "reader/bare-carrier", where=str.isalpha)[0]["word"]
+        line = CL.draw(1, "reader/bare-unicode-hyphen", where=lambda text: any(
+            t.lower() in raw for t in hyphenated.findall(text)))[0]["line"]
+        joined = next(t.lower() for t in hyphenated.findall(line) if t.lower() in raw)
+        cases = ([(word[:k] + "\u00ad" + word[k:], word) for k in range(1, len(word))]
+                 + [(joined.replace("-", ch), joined) for ch in ("\u2010", "\u2011")])
+        for spelling, plain in cases:
             want = v2.pronunciation_variants(plain)
             self.assertTrue(want, plain)
             # the token a line reads is the normalised spelling
-            self.assertEqual(LH.line_tokens("I " + spelling, True, "v2")[-1], plain)
+            self.assertEqual(LH.line_tokens(lead + " " + spelling, True, "v2")[-1], plain)
             self.assertEqual(v2.pronunciation_variants(spelling), want, spelling)
             self.assertEqual(v2.transcribe_word(spelling), (list(want[0]), False))
             self.assertEqual(len(English(lexicon=v2).parses(spelling)), len(want), spelling)
             # scheme v1 looks the raw spelling up, as before the batch
             self.assertEqual(v1.pronunciation_variants(spelling), [], spelling)
-        # A declared reading is matched on the spelling it names, unchanged.
+        # A declared reading is matched on the spelling it names, unchanged:
+        # a drawn word CMUdict reads two ways, declared on its second.
+        many = CL.draw_words(1, "reader/bare-declared", where=lambda w:
+                             w.isalpha() and len(w) > 1 and len(raw.get(w, ())) > 1)[0]["word"]
+        second = raw[many][1]
         decl = _copy.copy(v2)
-        decl._pronunciation_choice = {"word": "read", "phones": ["R", "IY1", "D"], "source": "me"}
-        self.assertEqual(decl.pronunciation_variants("read"), [["R", "IY1", "D"]])
-        self.assertEqual(decl.pronunciation_variants("re\u00adad"), v2.pronunciation_variants("read"))
-        # The supplement: the row found under the normalised spelling is the
-        # one credited (its source, never CMUdict), and v1 is unchanged.
-        row = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
-        sv2 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
-        sv1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
-        source = sv2.reading_source("streetlight", row)
-        self.assertTrue(source and source != "cmudict", source)
-        # 2026-10-30 (M-322): was `[row]`. The row now also carries its
-        # rule-derived raising reading (AY before a voiceless T -> UI), after it.
-        raised = ["S", "T", "R", "IY1", "T", "L", "UI2", "T"]
-        for spelling in ("street\u00adlight", "streetli\u00adght"):
-            self.assertEqual(sv2.pronunciation_variants(spelling), [row, raised], spelling)
-            self.assertEqual(sv2.reading_source(spelling, row), source, spelling)
-            self.assertEqual(sv2.whole_reading(spelling), (row, source), spelling)
-            self.assertEqual(sv1.pronunciation_variants(spelling), [], spelling)
-            self.assertIsNone(sv1.whole_reading(spelling), spelling)
-        self.assertEqual(sv1.whole_reading("streetlight"), (row, source))
+        decl._pronunciation_choice = {"word": many, "phones": second,
+                                      "source": "test: a declared second reading"}
+        self.assertEqual(decl.pronunciation_variants(many), [second])
+        self.assertEqual(decl.pronunciation_variants(many[:1] + "\u00ad" + many[1:]),
+                         v2.pronunciation_variants(many))
+        # ~~The supplement: the row found under the normalised spelling is
+        # the one credited ... (streetlight, typed)~~ -- 2026-12-10: moved
+        # into the test above, read from the shipped file's v2-only rows.
 
     def test_soft_hyphen_inside_a_token_changes_no_text(self):
         # Every interior position of every piece of every token, joined
@@ -688,8 +844,12 @@ class Normalisation(unittest.TestCase):
                             checked += 1
         self.assertGreater(checked, 10000)
         # Regressions: the enclitic join reads past U+00AD.
-        self.assertEqual(LH.line_tokens("go 'm\u00adidst"), LH.line_tokens("go 'midst"))
-        self.assertEqual(LH.line_tokens("There '\u00ads high"), ["There's", "high"])
+        # 2026-12-10: ~~go, There, high~~ -- drawn vehicles; the enclitics
+        # 'midst and 's, with U+00AD inside, are the tokens under test.
+        lead, host, after = _vehicles(3, "enclitic-soft-hyphen")
+        self.assertEqual(LH.line_tokens(f"{lead} 'm\u00adidst"), LH.line_tokens(f"{lead} 'midst"))
+        self.assertEqual(LH.line_tokens(f"{host.capitalize()} '\u00ads {after}"),
+                         [host.capitalize() + "'s", after])
 
     def test_unicode_hyphens_fold_and_prime_does_not(self):
         for text in GENERATED:
@@ -699,7 +859,9 @@ class Normalisation(unittest.TestCase):
                 self.assertEqual(_texts(LH.reader_line(text.replace("-", ch))),
                                  _texts(LH.reader_line(text)), text)
         # Residual, pinned: U+2032 is a different character and stays a breaker.
-        self.assertEqual(LH.line_tokens("the minute′s mark"), ["the", "minute", "s", "mark"])
+        # 2026-12-10: ~~the minute′s mark~~ -- drawn vehicles around ′s.
+        a, b, c = _vehicles(3, "prime")
+        self.assertEqual(LH.line_tokens(f"{a} {b}\u2032s {c}"), [a, b, "s", c])
 
 
 class RawSpans(unittest.TestCase):
@@ -743,7 +905,10 @@ class RawSpans(unittest.TestCase):
                         checked += 1
         self.assertGreater(checked, 1000)
         from quality.loop import swap_end_word
-        self.assertEqual(swap_end_word("we go \u0308\u0327b", "night"), "we go night")
+        # 2026-12-10: ~~we go ... night~~ -- drawn vehicles; the marks before
+        # the end letter are the input under test.
+        a, b, new = _vehicles(3, "swap-after-marks")
+        self.assertEqual(swap_end_word(f"{a} {b} \u0308\u0327b", new), f"{a} {b} {new}")
 
 
 class NfcAcrossWhitespace(unittest.TestCase):
@@ -757,13 +922,18 @@ class NfcAcrossWhitespace(unittest.TestCase):
         # starter changes, and must still map to its own codepoint alone.
         spaces = [" ", "\u00a0", "\t", "\u2003", "\u0085", "\u3000", "\u2000", "\u2001"]
         lines = []
+        # 2026-12-10: ~~cafe, night, we, go, love, sing, oh, heart, ever~~ --
+        # drawn vehicles; the spaces, the misordered marks, 's, the aside's
+        # parentheses, the letter x and the numeral 4 are the inputs.
+        w = _vehicles(9, "nfc-whitespace")
         for sp in spaces:
             for a in marks:
                 for b in marks:
                     if a == b:
                         continue
-                    lines += [f"cafe{sp}{a}{b}night", f"we{sp}{a}{b}'s go",
-                              f"love{sp}{b}{a}x{a} sing", f"(oh{sp}{a}{b}) heart 4{sp}{b}{a}ever"]
+                    lines += [f"{w[0]}{sp}{a}{b}{w[1]}", f"{w[2]}{sp}{a}{b}'s {w[3]}",
+                              f"{w[4]}{sp}{b}{a}x{a} {w[5]}",
+                              f"({w[6]}{sp}{a}{b}) {w[7]} 4{sp}{b}{a}{w[8]}"]
         self.assertGreater(sum(not unicodedata.is_normalized("NFC", t) for t in lines), 300)
         checked = 0
         for text in lines:
@@ -800,15 +970,17 @@ class NfcAcrossWhitespace(unittest.TestCase):
     def test_a_punctuation_mark_nfc_replaces_stays_outside_the_runs(self):
         # U+037E -> ';' and U+0387 -> U+00B7 before combining marks: the
         # punctuation keeps its own codepoint, so no raw run swallows it.
+        # 2026-12-10: ~~love, night~~ -- drawn vehicles around the punctuation.
+        left, right = _vehicles(2, "nfc-punctuation")
         for punct in ("\u037e", "\u0387"):
             for a, b in (("\u0301", ""), ("\u0327", "\u0301"), ("\u0301", "\u0327")):
-                text = f"love{punct}{a}{b}night"
+                text = f"{left}{punct}{a}{b}{right}"
                 self.assertFalse(unicodedata.is_normalized("NFC", text))
                 for sp_rule in (True, False):
                     rl = LH.reader_line(text, sp_rule)
                     for t in list(rl.tokens) + list(rl.runs):
                         for x, y in t.pieces:
-                            self.assertFalse(x <= 4 < y, (text, t))
+                            self.assertFalse(x <= len(left) < y, (text, t))
 
 
 class NfcMarkSymbols(unittest.TestCase):
@@ -847,17 +1019,19 @@ class NfcMarkSymbols(unittest.TestCase):
     def test_the_end_word_after_a_symbol_reads_as_after_a_note(self):
         from quality import relations as R
         from quality.phonology.eng import English
+        # 2026-12-10: ~~sing along ...love, above, we sing...tonight~~ --
+        # drawn vehicles; the symbol is the input under test.
+        a, b, end, other, c, d, last = _vehicles(7, "mark-symbol")
         for sym in RC.NFC_MARK_SYMBOLS:
             for scheme in ("v1", "v2"):
                 lex = LH.Lexicon(reader_scheme=scheme)
-                text = f"sing along {sym}love"
+                text = f"{a} {b} {sym}{end}"
                 self.assertEqual(LH.line_anchors(lex, text)[1:],
-                                 LH.line_anchors(lex, "sing along \u266alove")[1:], (sym, scheme))
-                self.assertEqual(LH.raw_final_token(text, scheme=scheme), "love", (sym, scheme))
-                stream = R.build_stream([text, "above"], English(lexicon=lex))
-                self.assertEqual(stream.lexical_tokens[0], ("sing", "along", "love"),
-                                 (sym, scheme))
-            self.assertEqual(LH.raw_final_token(f"we sing{sym}tonight", scheme="v2"), "tonight")
+                                 LH.line_anchors(lex, f"{a} {b} \u266a{end}")[1:], (sym, scheme))
+                self.assertEqual(LH.raw_final_token(text, scheme=scheme), end, (sym, scheme))
+                stream = R.build_stream([text, other], English(lexicon=lex))
+                self.assertEqual(stream.lexical_tokens[0], (a, b, end), (sym, scheme))
+            self.assertEqual(LH.raw_final_token(f"{c} {d}{sym}{last}", scheme="v2"), last)
 
 
 class HangulSegments(unittest.TestCase):
@@ -946,20 +1120,35 @@ class OneCoordinate(unittest.TestCase):
                                  for e in web)) if web else set()
 
         # Actual shipped entries, not synthetic spelling-shape coverage.
+        # 2026-12-10: ~~streetlight, streetlights and their typed tails and
+        # onset~~ -- every v2-only row of the shipped files (`_v2_only_rows`),
+        # its partner drawn on the row's own tail (`_tail`) with another onset
+        # (`_onset_of`), the unrelated partner on a tail no row has.
+        # ~~sixty-six and twenty-first~~ (2026-12-10) are deleted: they could
+        # not fail for this test's reason. The plain reader reads every
+        # `rule:number-compound` word from its CMUdict pieces (the hyphen
+        # ruling of 2026-11-24; measured over all 135), and twenty-first is
+        # CMUdict's own word, in no supplement row. The rule stays covered by
+        # the reviewed rows below, which the plain lexicon does not read.
         from quality import corpus_lines as CL
-        singular = self.supplement_partner(("AY", "T"), "L", "singular")
-        plural = self.supplement_partner(("AY", "T", "S"), "L", "plural")
-        six = self.supplement_partner(("IH", "K", "S"), "S", "six")
-        first = self.supplement_partner(("ER", "S", "T"), "F", "ordinal")
-        different = self.supplement_partner(("IY", "T"), "", "other")
+        reviewed = sorted(_v2_only_rows(), key=lambda r: r["word"])
+        self.assertTrue(reviewed, "PREMISE: the shipped v2 file adds rows to v1")
+        partners = {r["word"]: self.supplement_partner(
+                        _tail(r["phones"].split()), _onset_of(r["phones"].split()),
+                        f"reviewed-{i}") for i, r in enumerate(reviewed)}
+        tails = {_tail(r["phones"].split()) for r in reviewed}
+        different = CL.draw_words(1, "reader/recover/other", where=lambda w:
+            w.isalpha() and CL.syllables(w) == 1
+            and CL.end_key(w, "rhyme") not in tails)[0]["word"]
         unknown = CL.nonword("reader/recover/unread")
         known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
         carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
                                                     where=lambda w: w.isalpha())]
         left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
-        for a, b in (("streetlight", singular), ("streetlights", plural),
-                     ("sixty-six", six), ("twenty-first", first), known_pair,
-                     ("streetlights", different), (unknown, singular)):
+        first_row = reviewed[0]["word"]
+        for a, b in (list(partners.items()) + [known_pair]
+                     + [(w, different) for w in partners]
+                     + [(unknown, partners[first_row])]):
             lines = [f"{left} {a}", f"{right} {b}"]
             for lex in (plain, selected):
                 with self.subTest(words=(a, b), selected=lex is selected):
@@ -990,27 +1179,32 @@ class OneCoordinate(unittest.TestCase):
             # both lexicons. The closed compounds the plain dictionary lacks,
             # `streetlight(s)`, are still unread by it, and still witness the
             # selected lexicon reaching recovery.
-            if a in ("streetlight", "streetlights", "sixty-six") and b != different:
+            if a in partners and b != different:
                 self.assertTrue(schemas(lines, selected))
-                if a == "sixty-six":
-                    self.assertIn("perfect rhyme", schemas(lines, plain))
-                else:
-                    self.assertEqual(schemas(lines, plain), set())
+                self.assertEqual(schemas(lines, plain), set())
                 self.assertIn("perfect rhyme", schemas(lines, selected))
-        self.assertNotIn("perfect rhyme", schemas(["streetlights", different], selected))
-        self.assertEqual(schemas([unknown, singular], selected), set())
+        for a in partners:
+            self.assertNotIn("perfect rhyme", schemas([a, different], selected))
+        self.assertEqual(schemas([unknown, partners[first_row]], selected), set())
 
         # Declared readings are a separate fixture, not reviewed vocabulary.
-        word, mate = CL.draw_word_pairs(1, "reader/recover/broken",
-            where=lambda w: w.isalpha() and CL.syllables(w) == 1
-            and len(plain.pronunciation_variants(w)) == 1
-            and CL.end_key(w, "rhyme") == ("IH", "NG"))[0]
+        # 2026-12-10: ~~the typed tail ("IH", "NG") and the declared reading
+        # K AE1 T~~. The broken word and its mate are a drawn rhyme pair; the
+        # declared reading is the raw CMUdict reading of a word drawn on
+        # another rhyme, and the new mate rhymes with that word.
+        raw = _raw_readings()
+
+        def one_reading(w):
+            return (w.isalpha() and CL.syllables(w) == 1 and len(raw.get(w, ())) == 1
+                    and len(plain.pronunciation_variants(w)) == 1)
+        word, mate = CL.draw_word_pairs(1, "reader/recover/broken", where=one_reading)[0]
+        source, new_mate = CL.draw_word_pairs(1, "reader/recover/declared", where=lambda w:
+            one_reading(w) and CL.end_key(w, "rhyme") != CL.end_key(word, "rhyme"))[0]
         marked = word + "-"
-        new_mate = self.supplement_partner(("AE", "T"), "K", "declared")
         lines = [marked, new_mate]
         declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
             "line": marked, "token": 1, "word": marked,
-            "phones": ["K", "AE1", "T"], "basis": "declared",
+            "phones": list(raw[source][0]), "basis": "declared",
             "source": "test: conflicting occurrence pronunciation"}])
         self.assertIn("perfect rhyme", schemas(lines, declared))
         self.assertNotIn("perfect rhyme", schemas([marked, mate], declared))
@@ -1039,44 +1233,77 @@ class OneCoordinate(unittest.TestCase):
         # Fallback remains the REGISTERED relation reader's policy, not a
         # newly propagated Lexicon fallback setting. Exercise a real derived
         # stem, not a stubbed schema verdict.
+        # 2026-12-10: ~~viewest / newest, typed, and `"consonance" in got`
+        # under high~~. Two different morphology-only stems drawn from the
+        # ends of sung lines (words CMUdict lacks, spelled as a CMUdict word
+        # plus -est). Under the registered reader (no fallback) neither is
+        # read, so the pair stands in nothing: the half this check exists
+        # for. Under an explicit high fallback both are read and the pair
+        # stands in some schema, the positive control that keeps the first
+        # half from being vacuous. WHICH schema is the fallback's reading's
+        # answer (consonance held on 6 of 12 drawn pairs), so it is not named.
         from unittest.mock import patch
         from quality.phonology.eng import English
+
+        def ends_on_est(line, other=None):
+            ws = CL.words_of(line)
+            w = ws[-1] if ws else ""
+            return (w.isalpha() and w not in raw and w.endswith("est") and w != other
+                    and any(s in raw for s in (w[:-3], w[:-2], w[:-3] + "e")))
+        stem = CL.words_of(CL.draw(1, "reader/recover/fallback-stem",
+                                   where=ends_on_est)[0]["line"])[-1]
+        stem_mate = CL.words_of(CL.draw(1, "reader/recover/fallback-mate", where=lambda
+                                        line: ends_on_est(line, stem))[0]["line"])[-1]
         fallback_lex = LH.Lexicon(reader_scheme="v2", fallback="high")
         for mode in (None, "high"):
             with patch("quality.revise._relation_phonology", return_value=English(
                     fallback=mode, reader_scheme="v2")):
-                got = schemas(["viewest", "newest"], fallback_lex)
-                self.assertEqual("consonance" in got, mode == "high")
+                got = schemas([stem, stem_mate], fallback_lex)
+                if mode is None:
+                    self.assertEqual(got, set(), (stem, stem_mate))
+                else:
+                    self.assertTrue(got, (stem, stem_mate))
 
         # The passed lexicon's v2 coordinate wins over a warm v1 process.
         # 2026-10-30 (M-322): asserted as the v2 answer itself, ~~"perfect
         # rhyme" in it~~ -- under v2 streetlights/nights carry the raised
         # reading and no definite perfect rhyme (above), so the old label
         # would now pass only if v1 won. A v1 lexicon answers nothing here.
-        v2_answer = schemas(["streetlights", plural], selected)
+        row_word = reviewed[-1]["word"]
+        v2_answer = schemas([row_word, partners[row_word]], selected)
         self.assertTrue(v2_answer)
         with LH.reader_scheme_scope("v1"):
-            self.assertEqual(schemas(["streetlights", plural], selected), v2_answer)
+            self.assertEqual(schemas([row_word, partners[row_word]], selected), v2_answer)
 
     def test_recovery_preserves_the_legacy_schema_reader(self):
         from quality import recover as REC
         from quality.lexicon_supplement import SupplementedLexicon
         # Frozen before this repair: v1 supplied rows yielded coarse edges
         # while its historical schema reader ignored the supplement.
+        # 2026-12-10: ~~streetlights and its typed tail~~ -- each v2-only row
+        # of the shipped files, its partner drawn on the row's own tail.
+        reviewed = sorted(_v2_only_rows(), key=lambda r: r["word"])
+        self.assertTrue(reviewed, "PREMISE: the shipped v2 file adds rows to v1")
         for active in ("v1", "v2"):
             with LH.reader_scheme_scope(active):
                 lex = SupplementedLexicon(version="v2", reader_scheme="v1")
-                plural = self.supplement_partner(("AY", "T", "S"), "L", "legacy")
-                web = REC.recover(["streetlights", plural], lex=lex,
-                                  placements=("end",))["web"]
-                self.assertEqual(web, [{"a": "1", "b": "2",
-                    "words": ("streetlights", plural), "score": 1.0,
-                    "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
+                for i, row in enumerate(reviewed):
+                    phones = row["phones"].split()
+                    mate = self.supplement_partner(_tail(phones), _onset_of(phones),
+                                                   f"legacy-{i}")
+                    web = REC.recover([row["word"], mate], lex=lex,
+                                      placements=("end",))["web"]
+                    self.assertEqual(web, [{"a": "1", "b": "2",
+                        "words": (row["word"], mate), "score": 1.0,
+                        "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
 
     def test_consumers_share_the_token_coordinate(self):
         import quality.fit as FT
         import quality.relations as RL
-        for text in GENERATED[:700] + ["we go (oh) 's the night"]:
+        # 2026-12-10: ~~we go (oh) 's the night~~ -- drawn vehicles around the
+        # aside's parentheses and the enclitic 's.
+        v = _vehicles(5, "aside-enclitic")
+        for text in GENERATED[:700] + [f"{v[0]} {v[1]} ({v[2]}) 's {v[3]} {v[4]}"]:
             words = LH.line_tokens(text)
             self.assertEqual(self.lex.transcribe(text)[1], words, text)
             for s in LH.word_syllable_map(self.lex, text):
@@ -1099,7 +1326,10 @@ class OneCoordinate(unittest.TestCase):
         # letter run) appended `said` again as the stream's boundary, so the
         # stream judged a readable end word line_anchors refuses.
         checked = 0
-        for text in GENERATED + ["I said \u00d7", "x \u00d72"]:
+        # 2026-12-10: ~~I said ×~~ -- drawn vehicles before the symbol.
+        a, b = _vehicles(2, "printed-symbol")
+        said = f"{a.capitalize()} {b} \u00d7"
+        for text in GENERATED + [said, "x \u00d72"]:
             rl = LH.reader_line(text)
             end = LH.printed_endpoint(rl)
             if end is None or not rl.tokens:
@@ -1107,8 +1337,8 @@ class OneCoordinate(unittest.TestCase):
             checked += 1
             self.assertGreaterEqual(end.pieces[-1][1], rl.tokens[-1].pieces[-1][1], text)
         self.assertGreater(checked, 20)
-        self.assertEqual(self.eng_plain.tokens_for_line("I said \u00d7"), ["I", "said", "\u00d7"])
-        self.assertEqual(LH.line_anchors(self.lex, "I said \u00d7")[0], [])
+        self.assertEqual(self.eng_plain.tokens_for_line(said), [a.capitalize(), b, "\u00d7"])
+        self.assertEqual(LH.line_anchors(self.lex, said)[0], [])
 
     def test_the_stream_never_judges_an_end_word_line_anchors_does_not(self):
         # Regression: U+00D7/U+00F7 are inside the token repertoire and are no
@@ -1126,8 +1356,12 @@ class OneCoordinate(unittest.TestCase):
         # not which word is the end.)
         import quality.relations as RL
         from quality.phonology.eng import English
+        # 2026-12-10: ~~night, love, we go, I said~~ -- drawn vehicles around
+        # the symbols U+00D7 and U+00F7.
+        v = _vehicles(7, "symbol-ends")
         lines = GENERATED + RC.V2_REGRESSIONS + [
-            "\u00d7night", "love \u00d7night", "we go \u00f7love", "I said \u00d7"]
+            f"\u00d7{v[0]}", f"{v[1]} \u00d7{v[2]}", f"{v[3]} {v[4]} \u00f7{v[1]}",
+            f"{v[5].capitalize()} {v[6]} \u00d7"]
         judged_ends = refused_by_identity = 0
         for fb in (None, "high"):
             for sp in (True, False):
@@ -1194,17 +1428,27 @@ class OneCoordinate(unittest.TestCase):
                 self.assertEqual(phon.tokens_for_line(text), want, (sp, text))
                 checked += "(" in text
             self.assertGreater(checked, 50)
-            st = RL.build_stream(["I love you (yeah)", "and I need you (oh)"], phon)
+            # 2026-12-10: ~~I love you (yeah) / and I need you (oh)~~ -- drawn
+            # vehicles; the asides' parentheses are the input.
+            v = _vehicles(8, "closing-aside")
+            pair = [f"{v[0]} {v[1]} {v[2]} ({v[3]})", f"{v[4]} {v[5]} {v[6]} ({v[7]})"]
+            st = RL.build_stream(pair, phon)
             self.assertEqual([t[-1] for t in st.lexical_tokens],
-                             ["you", "you"] if sp else ["yeah", "oh"])
+                             [v[2], v[6]] if sp else [v[3], v[7]])
         with LH.reader_scheme_scope("v1"):
             phon = Reviser(LH.Lexicon(strip_parens=False))._relation_phonology()
-            self.assertIsNone(phon.tokens_for_line("I love you (yeah)"))
+            self.assertIsNone(phon.tokens_for_line(pair[0]))
 
     def test_the_enclitic_after_an_aside_keeps_its_position(self):
         # Regression: under v1 `" ".join(words[:-1])` re-cut the prefix as
         # `go's`, its phones no longer matched the tokens' and the anchor lost
         # its word tags. v2 reads the prefix by position.
+        # KEPT TYPED (2026-12-10, STUCK): the whole line. Which tokens the end
+        # anchor spans (here from 's on) is line_anchors' stress answer for
+        # "the night"; and the v1 half (no word tags) holds only where v1's
+        # re-cut prefix ("go's") reads otherwise than its tokens -- with a
+        # drawn prefix word it kept its tags (seed default), so the answer
+        # turns on the typed word.
         text = "we go (oh) 's the night"
         words = LH.line_tokens(text)
         self.assertEqual(words, ["we", "go", "'s", "the", "night"])
@@ -1230,25 +1474,31 @@ class LoopSwaps(unittest.TestCase):
         from quality.loop import swap_at_slot
         from quality.revise import Reviser
         lex = LH.Lexicon(strip_parens=False, reader_scheme="v2")
-        for text, slot, bound in (("(oh) hello world", "1.head", "oh"),
-                                  ("(oh) hello my world", "1.T2", "hello")):
+        # 2026-12-10: ~~(oh) hello world, (oh) hello my world, goodbye,
+        # zzzqx~~ -- drawn vehicles, a drawn candidate and a drawn non-word;
+        # the aside's parentheses and the slot are the input.
+        from quality import corpus_lines as CL
+        oh, hello, my, world, goodbye = _vehicles(5, "slot-aside")
+        unread = CL.nonword("reader/vehicle/slot-aside-unread")
+        for text, slot, bound in ((f"({oh}) {hello} {world}", "1.head", oh),
+                                  (f"({oh}) {hello} {my} {world}", "1.T2", hello)):
             s = SL.parse_slot(slot)
             self.assertEqual(SL.resolve(lex, text, s)[1], bound)
-            new = swap_at_slot(text, s, "goodbye", scheme="v2", strip_parens=False,
+            new = swap_at_slot(text, s, goodbye, scheme="v2", strip_parens=False,
                                lex=lex)
-            self.assertEqual(SL.resolve(lex, new, s)[1], "goodbye", (text, new))
-            self.assertTrue(Reviser(lex)._anchors_at(text, s, "goodbye"))
+            self.assertEqual(SL.resolve(lex, new, s)[1], goodbye, (text, new))
+            self.assertTrue(Reviser(lex)._anchors_at(text, s, goodbye))
             # The reviser's own trial splice follows its lexicon's aside rule.
             # T2 of `(oh) zzzqx world` is the unreadable `zzzqx`: the grader
             # binds nothing there, and since the slot-binding repair
             # (2026-10-14) a T<n> splice keeps its index and REFUSES an
             # unreadable word rather than guess (it gave True before).
-            self.assertFalse(Reviser(lex)._anchors_at("(oh) zzzqx world",
-                                                      SL.parse_slot("1.T2"), "goodbye"))
-            self.assertTrue(Reviser(lex)._anchors_at("(oh) hello world",
-                                                     SL.parse_slot("1.T2"), "goodbye"))
+            self.assertFalse(Reviser(lex)._anchors_at(f"({oh}) {unread} {world}",
+                                                      SL.parse_slot("1.T2"), goodbye))
+            self.assertTrue(Reviser(lex)._anchors_at(f"({oh}) {hello} {world}",
+                                                     SL.parse_slot("1.T2"), goodbye))
             # v1 still refuses every line with an aside.
-            self.assertIsNone(swap_at_slot(text, s, "goodbye", scheme="v1",
+            self.assertIsNone(swap_at_slot(text, s, goodbye, scheme="v1",
                                            strip_parens=False))
         # Property: whichever aside rule the lexicon declares, the token the
         # splice replaced is the token the grader binds, in the grader's cut
@@ -1320,13 +1570,16 @@ class LoopSwaps(unittest.TestCase):
         from types import SimpleNamespace
         from quality import slots as SL
         voices = LH.Lexicon(strip_parens=False, reader_scheme="v2")
-        b = SimpleNamespace(text="(oh) hello world", slot=SL.parse_slot("1.T2"),
-                            line_no=1, candidates=["goodbye"])
+        # 2026-12-10: ~~(oh) hello world, goodbye, zzzqx~~ -- drawn.
+        from quality import corpus_lines as CL
+        oh, hello, world, goodbye = _vehicles(4, "stub-aside")
+        b = SimpleNamespace(text=f"({oh}) {hello} {world}", slot=SL.parse_slot("1.T2"),
+                            line_no=1, candidates=[goodbye])
         self.assertEqual(LP.default_propose(b, [b.text], 0, scheme="v2", strip_parens=False,
                                             lex=voices),
-                         "(oh) goodbye world")
+                         f"({oh}) {goodbye} {world}")
         # An unreadable T2 binds nothing, so the stub refuses there.
-        b.text = "(oh) zzzqx world"
+        b.text = f"({oh}) {CL.nonword('reader/vehicle/stub-unread')} {world}"
         self.assertIsNone(LP.default_propose(b, [b.text], 0, scheme="v2", strip_parens=False,
                                              lex=voices))
 
@@ -1372,26 +1625,31 @@ class LoopSwaps(unittest.TestCase):
         from quality.loop import swap_at_slot, swap_end_word
         from quality.revise import Reviser
         end = SL.parse_slot("1.end")
-        for text in ("we sing\u00f7\u03b4night", "K1\u00d7\u03b4Q", "go \u00d7\u03b4dawn"):
+        # 2026-12-10: ~~we sing, night, go, dawn, zebra~~ -- drawn vehicles and
+        # a drawn candidate; the symbols (÷, ×, δ, the note symbols) and K1/Q
+        # are the input.
+        we, sing, night, go, dawn, zebra, tonight = _vehicles(7, "symbol-swap")
+        for text in (f"{we} {sing}\u00f7\u03b4{night}", "K1\u00d7\u03b4Q",
+                     f"{go} \u00d7\u03b4{dawn}"):
             before = LH.line_tokens(text, True, "v2")
-            for new in (swap_end_word(text, "zebra", scheme="v2"),
-                        swap_at_slot(text, end, "zebra", scheme="v2")):
+            for new in (swap_end_word(text, zebra, scheme="v2"),
+                        swap_at_slot(text, end, zebra, scheme="v2")):
                 self.assertTrue(new is None or (
                     len(LH.line_tokens(new, True, "v2")) == len(before)
                     and LH.line_tokens(new, True, "v2")[:-1] == before[:-1]), (text, new))
-            self.assertIsNone(swap_end_word(text, "zebra", scheme="v2"), text)
-            self.assertFalse(Reviser(LH.Lexicon(fallback="low"))._anchors_at(text, end, "zebra"),
+            self.assertIsNone(swap_end_word(text, zebra, scheme="v2"), text)
+            self.assertFalse(Reviser(LH.Lexicon(fallback="low"))._anchors_at(text, end, zebra),
                              text)
         # A symbol whose normal form carries a combining mark (U+2ADC and the
         # musical note symbols) is never deleted or fused: the swap keeps it
         # and replaces the word after it, or refuses.
         for sym in ("\u2adc", "\U0001d15e", "\U0001d160", "\U0001d1bb", "\U0001d1c0"):
-            for text in (f"we sing{sym}tonight", f"we sing {sym}night"):
+            for text in (f"{we} {sing}{sym}{tonight}", f"{we} {sing} {sym}{night}"):
                 before = LH.line_tokens(text, True, "v2")
-                for new in (swap_end_word(text, "zebra", scheme="v2"),
-                            swap_at_slot(text, end, "zebra", scheme="v2")):
+                for new in (swap_end_word(text, zebra, scheme="v2"),
+                            swap_at_slot(text, end, zebra, scheme="v2")):
                     self.assertTrue(new is None or (
-                        sym in new and LH.line_tokens(new, True, "v2") == before[:-1] + ["zebra"]),
+                        sym in new and LH.line_tokens(new, True, "v2") == before[:-1] + [zebra]),
                         (text, new))
 
     def test_an_end_word_swap_refuses_a_span_holding_a_printed_symbol(self):
@@ -1402,21 +1660,26 @@ class LoopSwaps(unittest.TestCase):
         # starting ON U+1D15E) is refused, never spliced over the symbol.
         from unittest import mock
         import quality.loop as LP
-        text = "we sing \U0001d15enight"
+        # 2026-12-10: ~~we sing ... night, zebra~~ -- drawn vehicles, the
+        # recorded spans worked out from their lengths; U+1D15E is the input.
+        we, sing, night, zebra = _vehicles(4, "recorded-span")
+        text = f"{we} {sing} \U0001d15e{night}"
+        at = len(we) + 1 + len(sing) + 1          # the symbol's codepoint
         T = LH.ReaderToken
+        w_span, s_span = (0, len(we)), (len(we) + 1, at - 1)
         recorded = LH.ReaderLine(
             text,
-            (T("we", ((0, 2),), False, False), T("sing", ((3, 7),), False, False),
-             T("night", ((9, 14),), False, False)),
-            (T("we", ((0, 2),), False, False), T("sing", ((3, 7),), False, False),
-             T("\U0001d165night", ((8, 14),), False, False)))
+            (T(we, (w_span,), False, False), T(sing, (s_span,), False, False),
+             T(night, ((at + 1, at + 1 + len(night)),), False, False)),
+            (T(we, (w_span,), False, False), T(sing, (s_span,), False, False),
+             T("\U0001d165" + night, ((at, at + 1 + len(night)),), False, False)))
         real = LP.reader_line
 
         def reader(t, strip_parens=True, scheme=None):
             return recorded if t == text else real(t, strip_parens, scheme)
         with mock.patch.object(LP, "reader_line", reader), \
-                mock.patch.object(LP, "raw_final_token", lambda t, *a, **k: "\U0001d165night"):
-            self.assertIsNone(LP.swap_end_word(text, "zebra", scheme="v2"))
+                mock.patch.object(LP, "raw_final_token", lambda t, *a, **k: "\U0001d165" + night):
+            self.assertIsNone(LP.swap_end_word(text, zebra, scheme="v2"))
 
     def test_an_end_word_swap_keeps_a_space_or_mark_nfc_replaces(self):
         # Regression: U+2000/U+2001 (NFC: U+2002/U+2003), U+037E (';') and
@@ -2142,7 +2405,11 @@ class Declarations(unittest.TestCase):
         # cannot compose, or ends before the last token keys nothing (the
         # stream and line_anchors refuse those ends), and _qafiya_parts
         # refuses them too.
-        for text in ("love \u00d7night", "love night\u0333", "I said \u00d7"):
+        # 2026-12-10: ~~love, night, I said~~ -- drawn vehicles; U+00D7 and
+        # U+0333 are the input.
+        v = _vehicles(4, "grid-fragments")
+        for text in (f"{v[0]} \u00d7{v[1]}", f"{v[0]} {v[1]}\u0333",
+                     f"{v[2].capitalize()} {v[3]} \u00d7"):
             self.assertIsNone(rk.end_occurrence(text)[2], text)
             self.assertEqual(LH.line_anchors(base, text)[0], [], text)
             self.assertTrue(LH._qafiya_parts(base, text)["unreadable"], text)
@@ -2170,8 +2437,12 @@ class Declarations(unittest.TestCase):
         from quality.pronunciation import validate_choices
         base = LH.Lexicon()
         rk = G.rime_cmudict(base)
-        for text, word, token in (("the year 1999", "1999", 3), ("heart.    10", "10", 2),
-                                  ("we sing ½", "½", 3)):
+        # 2026-12-10: ~~the year, heart., we sing~~ -- drawn vehicles before
+        # the numerals 1999, 10 and ½ (the input). The declared-1999 fixture
+        # below keeps "the year": its line is the declaration's own record.
+        v = _vehicles(5, "numeral-ends")
+        for text, word, token in ((f"{v[0]} {v[1]} 1999", "1999", 3),
+                                  (f"{v[2]}.    10", "10", 2), (f"{v[3]} {v[4]} ½", "½", 3)):
             self.assertEqual(rk.end_occurrence(text), (word, token, None), text)
         lawdy = "U--h, u--h, Lawdy"
         self.assertEqual(LH.line_tokens(lawdy), ["U", "h", "u", "h", "Lawdy"])
@@ -2217,8 +2488,13 @@ class Declarations(unittest.TestCase):
                     "fit": list(FT.read_line(text, phon=eng, strip_parens=False).tokens),
                     "relations": relation_phonology_for(lex).tokens_for_line(text)}
         checked = 0
+        # 2026-12-10: ~~I love you (yeah, 4ever--more), we go (oh) 's the night
+        # (U--h)~~ -- drawn vehicles; the parentheses, 4ever, the dash runs,
+        # 's and U--h are the input.
+        v = _vehicles(9, "declared-cut")
         for text in [t for t in GENERATED if "(" in t][:150] + [
-                "I love you (yeah, 4ever--more)", "we go (oh) 's the night (U--h)"]:
+                f"{v[0].capitalize()} {v[1]} {v[2]} ({v[3]}, 4ever--{v[4]})",
+                f"{v[5]} {v[6]} ({v[7]}) 's {v[8]} {v[4]} (U--h)"]:
             if len(text) > 4000 or any(c in text for c in "\r\n") or not text.strip():
                 continue
             toks = LH.line_tokens(text, False)
@@ -2238,7 +2514,9 @@ class Declarations(unittest.TestCase):
         import quality.fit as FT
         import quality.relations as RL
         from quality.phonology.eng import English
-        text = "we sing 4ever"
+        # 2026-12-10: ~~we sing~~ -- drawn vehicles before the numeral 4ever.
+        a, b = _vehicles(2, "numeral-refused")
+        text = f"{a} {b} 4ever"
         lu = FT.read_line(text)
         self.assertEqual([(r.token, r.cause) for r in lu.refused], [("4ever", "NUMERAL")])
         self.assertEqual(LH.line_readability(LH.Lexicon(), text)["final_unreadable_cause"], "numeral")
