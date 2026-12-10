@@ -188,17 +188,16 @@ class Undecided(DeclaredInputError):
 
 
 class ProbeWordRead(DeclaredInputError):
-    """A family read the word its probe passed it.
+    """A family read the word its probe passed it on an empty registry.
 
-    A probe carries no word (`_NoWord`): on an empty registry every family
-    refuses before it reads one, so a read means the family consulted its
-    word before its declaration, or a declaration is registered and the
-    probe was asked a question only a caller's own words can answer.
+    There the probe carries no word (`_NoWord`): every family refuses before
+    it reads one, so a read means the family consulted its word before its
+    declaration.
     """
 
 
 class _NoWord:
-    """The word a family's probe passes (2026-12-10).
+    """The word a family's probe passes on an EMPTY registry (2026-12-10).
 
     Every family asks for its declaration before it reads its word, so on an
     empty registry the word is never read and any word gives the same
@@ -206,9 +205,10 @@ class _NoWord:
     any use of it (its text, a comparison, a hash, an attribute) raises
     `ProbeWordRead` naming the family, so a family that starts reading its
     word before it refuses turns `test_declared_inputs.py` §1 red rather
-    than answering on an example. ~~Until 2026-12-10 the probes passed
-    `love`/`move`, `love`/`prove`, `light`/`light` and `plates`/`feet`,
-    which nothing read.~~
+    than answering on an example. With the family declared, the probe asks
+    about words read from that declaration instead (`_probe_words`).
+    ~~Until 2026-12-10 the probes passed `love`/`move`, `love`/`prove`,
+    `light`/`light` and `plates`/`feet`, which nothing read.~~
     """
     __slots__ = ("_code",)
 
@@ -218,9 +218,9 @@ class _NoWord:
     def _read(self, *_args, **_kwargs):
         code = object.__getattribute__(self, "_code")
         raise ProbeWordRead(
-            f"{code}'s probe word was read. A probe carries no word: on an "
-            f"empty registry {code} must refuse before reading one, and with "
-            f"{code} declared it has to be asked about a caller's own words.")
+            f"{code}'s probe word was read on an empty registry. {code} "
+            f"must refuse before it reads its word: nothing is declared, so "
+            f"there is nothing to answer with.")
 
     def __getattribute__(self, _name):
         object.__getattribute__(self, "_read")()
@@ -303,6 +303,30 @@ class Verdict:
         return s
 
 
+@dataclass(frozen=True)
+class NotProbed:
+    """A declared family its probe cannot ask (2026-12-10).
+
+    A probe asks about words read from the family's own declaration
+    (`_probe_words`). Where the declaration holds no word of the shape the
+    question takes (a phonology is not a word list; a sense annotation
+    numbers occurrences and carries no surface word), the probe returns
+    this, naming why, instead of inventing a word. It is not a verdict and
+    not a refusal: the input IS declared. `bool()` raises, as a Refusal's
+    does, so it cannot be read as a "no".
+    """
+    code: str
+    reason: str
+
+    def __bool__(self):
+        raise DeclaredInputError(
+            f"{self.code} was not probed ({self.reason}); that is not a "
+            f"verdict, so it has no truth value.")
+
+    def describe(self):
+        return f"{self.code}: DECLARED, NOT PROBED — {self.reason}"
+
+
 # ---------------------------------------------------------------------------
 # THE INPUT SPECIFICATIONS — what a caller must supply, concretely
 # ---------------------------------------------------------------------------
@@ -330,8 +354,8 @@ class Family:
     blocked_on: str = ""           # SCHEDULED: the work that ends the refusal
     residue: str = ""              # a PERMANENT part inside a SCHEDULED shell
     reference: str = ""
-    probe: object = None           # zero-arg call that fires the refusal,
-                                   # its words `_NoWord`s
+    probe: object = None           # zero-arg call that fires the refusal
+                                   # (`_probe`: no typed word)
 
     def __post_init__(self):
         if self.route not in ROUTES:
@@ -1101,6 +1125,51 @@ def tone_rhyme(a, b, level="category", tones=None):
 
 
 # ---------------------------------------------------------------------------
+# THE PROBES' WORDS (2026-12-10)
+#
+# No probe carries a typed word. On an empty registry it passes `_NoWord`,
+# which no family may read before it refuses. With the family declared, it
+# asks about words read from that declaration, so `probe_all` and
+# `capability_report` answer from the caller's own data; a declaration that
+# holds no word of the right shape gives a `NotProbed` naming why.
+# ---------------------------------------------------------------------------
+
+
+def _probe_words(code, decl):
+    """-> (word, word) read from a registered declaration, or a NotProbed."""
+    if code == "R1":
+        words = list(decl.spellings)[:2]
+        if len(words) < 2:
+            return NotProbed("R1", "the declared Orthography lists fewer than "
+                                   "two spellings, so it names no pair to "
+                                   "ask about")
+        return tuple(words)
+    if code == "R2":
+        return NotProbed("R2", "a PeriodPhonology carries a phonology, not a "
+                               "word list, so it names no word to ask about")
+    if code == "R3":
+        return NotProbed("R3", "a SenseAnnotation numbers occurrences and "
+                               "carries no surface word at them")
+    if code == "R4":
+        terms = list(decl.expansions) or list(decl.elisions)
+        if not terms:
+            return NotProbed("R4", "the declared SlangRegister holds no entry")
+        term = terms[0]
+        return term, decl.chain(term)[1] or term
+    raise ValueError(f"no probe words for {code}")
+
+
+def _probe(code, ask):
+    """Run family `code`'s question on its probe words: `_NoWord`s on an
+    empty registry, the declaration's own words once it is declared."""
+    decl = DECLARED.get(code)
+    if decl is None:
+        return ask(_NoWord(code), _NoWord(code))
+    words = _probe_words(code, decl)
+    return words if isinstance(words, NotProbed) else ask(*words)
+
+
+# ---------------------------------------------------------------------------
 # THE FAMILY TABLE
 # ---------------------------------------------------------------------------
 
@@ -1140,7 +1209,7 @@ _add(Family(
              "any modernised edition, which has already destroyed the channel "
              "(doctrine 50)"),
     reference="RHYME_COVERAGE.md §5, §6; MISSING.md E-2",
-    probe=lambda: eye_rhyme(_NoWord("R1"), _NoWord("R1"))))
+    probe=lambda: _probe("R1", eye_rhyme)))
 
 _add(Family(
     code="R2", name="historical rhyme",
@@ -1169,7 +1238,7 @@ _add(Family(
              "and says so; the reconstruction's own error bars are not "
              "quantified here and this module does not pretend otherwise"),
     reference="RHYME_COVERAGE.md §5; MISSING.md F-1, E-2; doctrine 36",
-    probe=lambda: historical_rhyme(_NoWord("R2"), _NoWord("R2"))))
+    probe=lambda: _probe("R2", historical_rhyme)))
 
 _add(Family(
     code="R3", name="antanaclasis",
@@ -1191,8 +1260,8 @@ _add(Family(
          "finished capability"),
     residue="",
     reference="RHYME_COVERAGE.md §5; MISSING.md H-1",
-    probe=lambda: antanaclasis((3, 6), (3, 9), _NoWord("R3"),
-                              _NoWord("R3"))))
+    probe=lambda: _probe("R3", lambda a, b: antanaclasis((3, 6), (3, 9),
+                                                         a, b))))
 
 _add(Family(
     code="R4", name="rhyming slang",
@@ -1215,7 +1284,7 @@ _add(Family(
          "not transitive, so no per-member surface or quotient reproduces it"),
     residue="",
     reference="RHYME_COVERAGE.md §5, M8",
-    probe=lambda: rhyming_slang(_NoWord("R4"), _NoWord("R4"))))
+    probe=lambda: _probe("R4", rhyming_slang)))
 
 _add(Family(
     code="R5", name="offbeat rhyme",
@@ -1291,12 +1360,11 @@ def attempt(fn, *args, **kwargs):
 
 
 def probe_all():
-    """-> {code: Verdict | Refusal}. Runs every family with what is declared
-    right now. On an empty registry this is six refusals, which is the honest
-    state of the boundary. A probe carries no word (`_NoWord`), so with R1,
-    R2, R3 or R4 declared its probe reaches its word and raises
-    `ProbeWordRead` naming the family: ask that family about your own
-    words."""
+    """-> {code: Verdict | Refusal | NotProbed}. Runs every family with what
+    is declared right now. On an empty registry this is six refusals, which
+    is the honest state of the boundary. A declared family is asked about
+    words read from its own declaration, or says by name that it holds none
+    (`NotProbed`)."""
     return {c: attempt(f.probe) for c, f in sorted(FAMILIES.items())}
 
 
@@ -1317,7 +1385,9 @@ def capability_report():
     for code, f in sorted(FAMILIES.items()):
         got = attempt(f.probe)
         state = ("REFUSES: needs " + f.needs.field
-                 if isinstance(got, Refusal) else "ANSWERS: " + got.describe())
+                 if isinstance(got, Refusal) else got.describe()
+                 if isinstance(got, NotProbed)
+                 else "ANSWERS: " + got.describe())
         out += [f"{code} · {f.name}   [{f.status} / {f.route}]",
                 f"    needs     {f.needs.field}: {f.needs.type_}",
                 f"    example   {f.needs.example}",
@@ -1341,7 +1411,8 @@ def capability_report():
 
 
 __all__ = ["ROUTES", "STATUSES", "DeclaredInputError", "MissingDeclaredInput",
-           "Undecided", "ProbeWordRead", "Refusal", "Verdict", "InputSpec",
+           "Undecided", "ProbeWordRead", "NotProbed", "Refusal", "Verdict",
+           "InputSpec",
            "Family",
            "Orthography", "PeriodPhonology", "SenseAnnotation",
            "SlangRegister", "BeatGrid", "ToneChannel", "FAMILIES", "DECLARED",

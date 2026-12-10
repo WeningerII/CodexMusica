@@ -56,7 +56,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 
 from quality.declared_inputs import (  # noqa: E402
     BeatGrid, DECLARED, FAMILIES, MissingDeclaredInput, Orthography,
-    PERIOD_PHONOLOGIES, PeriodPhonology, ProbeWordRead, Refusal,
+    NotProbed, PERIOD_PHONOLOGIES, PeriodPhonology, ProbeWordRead, Refusal,
     SenseAnnotation,
     SlangRegister, ToneChannel, Undecided, Verdict, antanaclasis, attempt,
     capability_report, clear_declarations, declare, eye_rhyme, get_period,
@@ -218,6 +218,56 @@ def test_every_family_refuses_and_names_its_input():
         m = _msg(f.probe)
         check(f"{code} states its status and that this is not a 'no'",
               f.status in m and "not 'these do not rhyme'" in m)
+    _declared_probes()
+
+
+def _declared_probes():
+    """WITH EACH FAMILY DECLARED (2026-12-10) a probe asks about words read
+    from that declaration, or says by name that it holds none (`NotProbed`);
+    it never raises. The declared words are drawn: two end words of sung
+    lines."""
+    from quality import corpus_lines as CL
+    w1, w2 = (w["word"] for w in CL.draw_words(2, "declared/probe-words"))
+    demo = "STRUCTURE DEMO"
+    holding = {
+        "R1": Orthography(system="x", edition="x", vowel_letters="aeiouy",
+                          spellings={w1: w1, w2: w2}, source=demo),
+        "R4": SlangRegister(expansions={w1: w2}, tradition="t", source=demo),
+    }
+    empty = {
+        "R1": Orthography(system="x", edition="x", vowel_letters="aeiouy",
+                          source=demo),
+        "R2": PeriodPhonology(phonology=MC, language="ltc", period="p",
+                              reconstruction="r", source=demo),
+        "R3": SenseAnnotation(senses={(3, 6): "s1", (3, 9): "s2"},
+                              inventory="i", source=demo),
+        "R4": SlangRegister(tradition="t", source=demo),
+    }
+
+    def run(decl, code):
+        clear_declarations()
+        declare(decl)
+        try:
+            return attempt(FAMILIES[code].probe), capability_report()
+        except Exception as e:
+            return e, None
+        finally:
+            clear_declarations()
+    for code, decl in holding.items():
+        got, rep = run(decl, code)
+        check(f"{code} declared with words: its probe asks about them and "
+              f"answers in the family's own terms — it reached the phonology "
+              f"question, so it read the declared words — and the report "
+              f"prints",
+              isinstance(got, Refusal) and got.missing == "no phonology passed"
+              and rep is not None, f"{w1}/{w2}: {got!r}")
+    for code, decl in empty.items():
+        got, rep = run(decl, code)
+        check(f"{code} declared with no word of the probe's shape: the probe "
+              f"says so by name (NOT PROBED), and the report prints it",
+              isinstance(got, NotProbed) and got.code == code
+              and rep is not None and f"{code}: DECLARED, NOT PROBED" in rep,
+              repr(got))
 
 
 def test_a_refusal_is_not_a_no():
