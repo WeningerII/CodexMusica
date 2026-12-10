@@ -324,14 +324,82 @@ def _declared_pair_draft():
 
 CLICHE = _declared_pair_draft()
 
-#: Verified interactively: `R.brief(SILVER_MIND, [[1,3],[2,3]])` reports L3
-#: `joint_conflict=True` -- "silver" and "mind" share no rhyme, so nothing
-#: answers both groups at once -- and `revise_loop` resolves it in one round
-#: by backtracking L1's "silver" (a `default_propose_group` swap, so the
-#: prose is nonsense; the CLAIM under test is the mechanism, not the line).
-SILVER_MIND = ["It gleamed like polished silver",
-              "We wandered deep into the mind",
-              "The whole thing felt like a dream"]
+# THE TIER-2 DRAFTS, DRAWN (2026-12-10). `SILVER_MIND`, `SILVER_NIGHT_LOCKED`,
+# `TOO_LARGE` and §22's draft were typed lines until this date; their names
+# stay, because the records cite them. Each is now drawn lines of eight
+# syllables whose every word has one dictionary reading (`DB._where(8)`),
+# printed as their words alone, chosen on the dictionary only: which end
+# words rhyme (`CL.draw_pairs`) and which end on different last stressed
+# vowels (`CL.end_key`, "assonance"), so no two of them can rhyme. What the
+# loop then does with a draft is the engine's answer and is what the
+# sections check. §5 alone also asks the engine a premise of its own, in
+# the section (`_locked_refused_draft`).
+from quality import corpus_lines as _CL  # noqa: E402
+from quality.fixtures import drawn_blueprints as _DB  # noqa: E402
+
+#: How many drawn candidates a drawn draft tries before it fails by name.
+DRAFT_TRIES = 20
+
+
+def _bare(line):
+    """A drawn line as its words alone: lower case, no punctuation."""
+    return " ".join(_CL.words_of(line))
+
+
+def _vowel(line):
+    """-> the last stressed vowel of the line's end word, by the dictionary."""
+    key = _CL.end_key(line, "assonance")
+    return key[:1] if key else None
+
+
+def _different_vowels(n, tag):
+    """-> n drawn lines whose end words have n different last stressed
+    vowels (`DB.different_vowel`), so no two of them can rhyme."""
+    kept = []
+    for line in _CL.lines(n * DRAFT_TRIES, tag, where=_DB._where(8)):
+        if _vowel(line) and _DB.different_vowel(*kept, line):
+            kept.append(line)
+            if len(kept) == n:
+                return [_bare(x) for x in kept]
+    raise AssertionError(f"PREMISE: {tag}: {n * DRAFT_TRIES} drawn lines "
+                         f"do not end on {n} different stressed vowels")
+
+
+def _two_pairs_and_a_third(tag, skip=0):
+    """-> ((a1, a2), (b1, b2), c): two drawn rhyme pairs whose end words
+    have two different last stressed vowels, and a line on a third, so the
+    two pairs cannot rhyme with each other or with `c`. `skip` passes over
+    that many candidates first: the n-th candidate is drawn the same way
+    from the same draws."""
+    pairs = _CL.draw_pairs(2 * DRAFT_TRIES, f"{tag}/pairs", "rhyme",
+                           where=_DB._where(8))
+    thirds = _CL.lines(DRAFT_TRIES, f"{tag}/third", where=_DB._where(8))
+    found = 0
+    for j in range(0, len(pairs) - 1, 2):
+        a, b = pairs[j], pairs[j + 1]
+        if not _DB.different_vowel(a[0], b[0]):
+            continue
+        third = [c for c in thirds if _DB.different_vowel(a[0], b[0], c)
+                 and c not in (*a, *b)]
+        if not third:
+            continue
+        if found == skip:
+            return tuple(map(_bare, a)), tuple(map(_bare, b)), _bare(third[0])
+        found += 1
+    raise AssertionError(f"PREMISE: {tag}: {len(pairs) // 2} drawn pairs of "
+                         f"rhyme pairs give no candidate {skip} on three "
+                         f"different stressed vowels")
+
+
+#: L1, L2 and L3 end on three different last stressed vowels, so under
+#: [[1,3],[2,3]] no word answers both of L3's groups by the dictionary, and
+#: §4 checks the engine reports the joint conflict too. ~~The typed lines
+#: ("It gleamed like polished silver" / "We wandered deep into the mind" /
+#: "The whole thing felt like a dream")~~ were replaced 2026-12-10.
+#: The backtrack's
+#: landing words are a `default_propose_group` swap, so the prose is
+#: nonsense; the CLAIM under test is the mechanism, not the line.
+SILVER_MIND = _different_vowels(3, "loop/joint-conflict")
 
 #: Verified interactively, and REBUILT once already: the first version of
 #: this fixture was the SAME shape as SILVER_MIND with "night" for L2, on
@@ -343,16 +411,16 @@ SILVER_MIND = ["It gleamed like polished silver",
 #: `test_tier2_backtrack_resolves_a_joint_conflict` needed), that fixture
 #: reached SUCCESS instead of demonstrating a rejection: it was pinning the
 #: bug, not the mechanism. L4 and L5 here lock L1 and L2 to their OWN
-#: separate rhyme families with real mandated groups ([1,4], [2,5]) --
-#: "silver"/"deliver" and "night"/"bright" -- so backtracking EITHER anchor
-#: to answer the pivot breaks a real mandated pair elsewhere and earns a
-#: genuine `SCHEME_VIOLATION` FLAG, not a note. Every one of tier 2's 50
-#: attempts is rejected on that flag, verified interactively.
-SILVER_NIGHT_LOCKED = ["It gleamed like polished silver",
-                       "We wandered deep into the night",
-                       "The whole thing felt like a dream",
-                       "A memory I could not deliver",
-                       "Everything was burning bright"]
+#: separate rhyme families with real mandated groups ([1,4], [2,5]), so
+#: backtracking EITHER anchor to answer the pivot breaks a real mandated
+#: pair elsewhere and earns a genuine `SCHEME_VIOLATION` FLAG, not a note.
+#: DRAWN 2026-12-10 (`_two_pairs_and_a_third`): L1/L4 are one drawn rhyme
+#: pair, L2/L5 another on a second stressed vowel, and L3 ends on a third.
+#: ~~The typed lines ended on silver/deliver, night/bright and dream.~~
+#: §13 and §16 read this draft; §5 draws its own (`_locked_refused_draft`).
+_LOCKED = _two_pairs_and_a_third("loop/locked")
+SILVER_NIGHT_LOCKED = [_LOCKED[0][0], _LOCKED[1][0], _LOCKED[2],
+                       _LOCKED[0][1], _LOCKED[1][1]]
 SILVER_NIGHT_LOCKED_MANDATE = [[1, 3], [2, 3], [1, 4], [2, 5]]
 #: THE SAME DRAFT WITH THE ANCHOR LOCKS REMOVED — added 2026-08-17 with the
 #: defect F repair. `SILVER_NIGHT_LOCKED_MANDATE` locks L1 and L2 to families
@@ -394,11 +462,12 @@ def _no_op_group(group_brief):
 #: capability it used to measure the absence of.** It is kept, unchanged,
 #: because a fixture built to pose a question is the right thing to re-ask
 #: once the answer moves — see section 6.
-TOO_LARGE = ["We laughed the whole entire day",
-            "The kids went out to run and play",
-            "It gleamed like polished silver",
-            "Another walk beside the river",
-            "The whole thing felt like a dream"]
+#: DRAWN 2026-12-10 (`_two_pairs_and_a_third`): L1/L2 are one drawn rhyme
+#: pair, L3/L4 another on a second stressed vowel, and L5 ends on a third, so
+#: by the dictionary each 3-member group holds a pair that does not rhyme.
+#: ~~The typed lines ended on day/play, silver/river and dream.~~
+_TOO_LARGE = _two_pairs_and_a_third("loop/too-large")
+TOO_LARGE = [*_TOO_LARGE[0], *_TOO_LARGE[1], _TOO_LARGE[2]]
 
 #: A FOUR-LINE blueprint over `CLICHE`, in memory rather than in
 #: `quality/fixtures/`: `fit.from_blueprint` takes a dict or a path, and the
@@ -411,9 +480,27 @@ TOO_LARGE = ["We laughed the whole entire day",
 #: so `HOOK_ABSENT`, the ONE flag the song-function layer can raise, is
 #: guaranteed present at every stop condition rather than depending on what
 #: the stub happens to pick. Verified interactively before being pinned.
+#: DRAWN 2026-12-10: the title is two drawn words and the hook a drawn line
+#: of six words, so no line of the nine-word draft can become it by an end
+#: word swap; that it is in no line is checked by plain spelling.
+#: ~~The typed title "four line probe" and hook "a hook that is nowhere in
+#: this draft".~~
+def _absent_hook():
+    hook = _bare(_CL.lines(1, "loop/probe-hook", where=lambda l: (
+        _DB._where_ending_on_a_letter("6-6")(l)
+        and len(_CL.words_of(l)) == 6))[0])
+    if any(f" {hook} " in f" {line} " for line in CLICHE):
+        raise AssertionError(f"PREMISE: the drawn hook {hook!r} is in the "
+                             f"draft")
+    return hook
+
+
+_PROBE_HOOK = _absent_hook()
 CLICHE_BLUEPRINT = {
-    "title": "four line probe",
-    "hooks": ["a hook that is nowhere in this draft"],
+    "title": " ".join(row["word"] for row in _CL.draw_words(
+        2, "loop/probe-title",
+        where=lambda w: w.isalpha() and w not in _PROBE_HOOK.split())),
+    "hooks": [_PROBE_HOOK],
     "sections": [
         {"name": "verse1", "bars": 2, "start_bar": 1, "function": "verse",
          "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
@@ -688,12 +775,23 @@ def test_tier2_tries_and_correctly_rejects():
     # reaches SUCCESS, because the conjunction its premise calls empty is
     # answerable once the field asks the grader's own door.
     R = perfect_rhyme_reviser()
-    res = revise_loop(R, SILVER_NIGHT_LOCKED, SILVER_NIGHT_LOCKED_MANDATE,
+    # THE DRAFT IS DRAWN (2026-12-10) AND ITS PREMISE IS ASKED, NOT ASSUMED.
+    # The section's premise -- the pivot L3 has no one-word answer, so tier 1
+    # has nothing and the question reaches tier 2 -- is the engine's own
+    # place field (`_oracle_conflict`), which the dictionary cannot say: of
+    # two drawn drafts, one gave L3 a word answering both groups and reached
+    # SUCCESS at tier 1. So the draft is the first drawn candidate whose L3
+    # field is a joint conflict under this reviser and mandate. That chooses
+    # on tier 1's field, the loop's INPUT; the refusal checked below is tier
+    # 2's anchor conjunction, which the choice does not read (breaking that
+    # refusal turns this section red on the chosen draft, at every seed run).
+    locked = _locked_refused_draft(R)
+    res = revise_loop(R, locked, SILVER_NIGHT_LOCKED_MANDATE,
                       propose_group=_group_stub(R))
     check("cannot reach SUCCESS -- L1 and L2 are each locked to their own "
           "mandated rhyme family (L4, L5), so backtracking either one to "
           "answer the pivot breaks a real mandated pair",
-          res.stop_reason != "success", res.stop_reason)
+          res.stop_reason != "success", (res.stop_reason, locked))
     tier2 = [a for r in res.rounds for a in r.attempts if a.tier == 2]
     check("tier 2 proposes NOTHING here, and that is the repair: every pair "
           "it used to offer was rejected by its own grader, so `tried == 0` "
@@ -718,10 +816,31 @@ def test_tier2_tries_and_correctly_rejects():
     # REPINNED 2026-10-04 from ~~L5 moved under tier 1~~: HOMEOTELEUTON is
     # reported, not pursued, since the owner emptied MANDATORY_PURSUE, so
     # nothing opens L5 and the whole draft stays byte-identical.
+    # RENAMED 2026-12-10 from ~~"... (L5's 'ight' pair is reported, not
+    # pursued)"~~: the typed L2/L5 pair night/bright shared a spelled
+    # ending; a drawn pair may or may not, and a check's name holds no
+    # drawn or typed word.
     check("the refused search changes nothing IT governs — L1-L5 are "
-          "byte-identical (L5's 'ight' pair is reported, not pursued)",
-          list(res.lines) == list(SILVER_NIGHT_LOCKED),
-          f"changed: {[i + 1 for i in range(5) if res.lines[i] != SILVER_NIGHT_LOCKED[i]]}")
+          "byte-identical (a same-spelled L2/L5 pair is reported, not "
+          "pursued)",
+          list(res.lines) == list(locked),
+          f"changed: {[i + 1 for i in range(5) if res.lines[i] != locked[i]]}")
+
+
+def _locked_refused_draft(R):
+    """-> §5's draft: the first `_two_pairs_and_a_third` candidate, laid out
+    as `SILVER_NIGHT_LOCKED` is, whose L3 the engine's place field reads as a
+    joint conflict with no word offered (`_oracle_conflict`) under `R` and
+    the locked mandate. Fails by name, with each candidate passed over."""
+    passed = []
+    for k in range(DRAFT_TRIES // 4):
+        a, b, c = _two_pairs_and_a_third("loop/locked-refused", skip=k)
+        draft = [a[0], b[0], c, a[1], b[1]]
+        if _oracle_conflict(R, SILVER_NIGHT_LOCKED_MANDATE, draft, 3):
+            return draft
+        passed.append([line.split()[-1] for line in draft])
+    raise AssertionError(f"PREMISE: no drawn draft leaves §5's pivot with no "
+                         f"one-word answer: {passed}")
 
 
 def test_tier2_rewrites_a_group_of_three_or_more():
@@ -944,15 +1063,19 @@ def test_strip_parens_is_a_declared_coordinate():
     check("by default a trailing parenthetical is stripped", line_tokens(text) == words)
     check("strip_parens=False keeps the trailing word",
           line_tokens(text, strip_parens=False) == words + [aside])
+    # THE WHOLE-LINE ASIDE IS THE DRAWN LINE, WRAPPED (2026-12-10).
+    # ~~"(Hì ro, hù ro, the day is lang,)"~~ was typed; its last word is read
+    # by plain spelling off the drawn words.
+    whole = f"({base},)"
     check("a WHOLE line in parens -- the backup-vocal notation this was "
           "built for -- anchors on its own last word once declared, "
           "instead of vanishing to NO_ANCHOR",
-          raw_final_token("(Hì ro, hù ro, the day is lang,)",
-                          strip_parens=False) == "lang")
+          raw_final_token(whole, strip_parens=False) == words[-1],
+          (whole, raw_final_token(whole, strip_parens=False)))
     check("the same whole-line parenthetical is still unreadable by "
           "default, which is the bug this coordinate exists to make "
           "OPT-IN rather than silently fixed for everyone",
-          raw_final_token("(Hì ro, hù ro, the day is lang,)") is None)
+          raw_final_token(whole) is None, raw_final_token(whole))
     check("*asterisk*-wrapped text reads as real words in both modes",
           all(line_tokens(f"*{base}*", strip_parens=mode) == words
               for mode in (True, False)))
@@ -1957,10 +2080,18 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     # pairs; the search discipline under test is unchanged.
     m = _SC.mandate(_SC.mandate(ANCHOR_GROUPS, n_lines=6),
                     default_relation="class:RHYME")
+    # THE WORDS ARE READ OFF THE DRAFT (2026-12-10): each line's end word and
+    # a line's second word (its T2) by plain spelling, where the checks below
+    # typed ~~'hear', 'studio', 'wake', 'break' and 'near'~~.
+    def end(n):
+        return ANCHOR_IS_A_PIVOT[n - 1].split()[-1]
+
+    def t2(n):
+        return ANCHOR_IS_A_PIVOT[n - 1].split()[1]
     calls, rets = _anchor_obligations(RV, m, ANCHOR_IS_A_PIVOT, 1, 3)
     check("the anchor's OWN call words are read off the mandate, and the "
           "group being backtracked is the only one dropped",
-          calls == ["hear"] and rets == [],
+          calls == [end(2)] and rets == [],
           f"partners(1)={m.partners(1)} -> calls={calls} rets={rets}")
     # SLOT-AWARE SINCE 2026-09-02 (M-184's addendum, residual (a), found by
     # the tier-A verification): the anchor's obligations were read at every
@@ -1970,37 +2101,41 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     calls_b, _ = _anchor_obligations(RV, m, ANCHOR_IS_A_PIVOT, 1, 3,
                                      rewriting_label="B")
     check("naming the rewritten group gives the same answer on the bare "
-          "shape (control)", calls_b == ["hear"], calls_b)
+          "shape (control)", calls_b == [end(2)], calls_b)
     mA = _SC.mandate(_SC.mandate([[1, 3], [2, 3], ["1.T2", 5]], n_lines=6),
                      default_relation="class:RHYME")
     cA, _ = _anchor_obligations(RV, mA, ANCHOR_IS_A_PIVOT, 1, 3,
                                 rewriting_label="A")
-    check("a group that binds the anchor at ANOTHER word (L1's T2 'keep', "
-          "not the end 'near' being rewritten) is no call on the rewrite: "
+    # RENAMED 2026-12-10 from ~~"(L1's T2 'keep', not the end 'near' being
+    # rewritten)"~~: a check's name holds no word of the draft.
+    check("a group that binds the anchor at ANOTHER word (L1's T2 word, "
+          "not the end word being rewritten) is no call on the rewrite: "
           "[] where the slot-blind read gave L5's end word",
           cA == [], cA)
     mB = _SC.mandate(_SC.mandate([[1, 3], [2, 3], [1, "5.T2"]], n_lines=6),
                      default_relation="class:RHYME")
     cB, _ = _anchor_obligations(RV, mB, ANCHOR_IS_A_PIVOT, 1, 3,
                                 rewriting_label="A")
+    # RENAMED 2026-12-10 from ~~"L5's 'studio', where the slot-blind read
+    # gave its end word 'chair'"~~.
     check("a mate bound at its T2 word is asked for at THAT word: L5's "
-          "'studio', where the slot-blind read gave its end word 'chair'",
-          cB == ["studio"], cB)
+          "T2 word, where the slot-blind read gave its end word",
+          cB == [t2(5)], (cB, t2(5), end(5)))
 
     # THE HEADLINE, MEASURED. `w` is the PIVOT's proposed word, drawn the way
-    # the loop draws it — L3 must answer group C [3, 4], call word 'wake'.
+    # the loop draws it — L3 must answer group C [3, 4], call word L4's.
     # The old anchor field was `modal_field(w)`; the new one is the
     # conjunction with the anchor's own calls. Both are computed here so the
     # difference is a number in this suite and not a claim in a comment.
-    pf, _ = RV.joint_field(["wake"], exclude=("break",))
+    pf, _ = RV.joint_field([end(4)], exclude=(end(3),))
     # THE PREMISE IS CHECKED, NOT INDEXED (2026-09-24). A bare `pf[0]` here
     # raised IndexError when #375 emptied this field, killing every section
     # after this one -- the masking shape recorded below for `attempts[-1]`.
     check("the premise holds: the pivot has a field to draw its word from",
-          bool(pf), f"joint_field(['wake']) offered {len(pf)} word(s)")
+          bool(pf), f"joint_field([{end(4)!r}]) offered {len(pf)} word(s)")
     w = pf[0] if pf else None
-    old, _ = RV.modal_field(w, exclude=("near",)) if w else ([], [])
-    new, _ = (RV.joint_field([w] + calls, exclude=("near",)) if w
+    old, _ = RV.modal_field(w, exclude=(end(1),)) if w else ([], [])
+    new, _ = (RV.joint_field([w] + calls, exclude=(end(1),)) if w
               else ([], []))
     check("the OLD anchor field offered words every one of which breaks a "
           "group nobody had mentioned; the folded one is empty, which is the "
@@ -2152,14 +2287,74 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
           f"{[tuple(a.calls for a in pb.anchors) for pb in plain[:3]]}")
 
 
-#: Clean rhymes that ARE the modal answers — town/down, four/more — so the
-#: draft carries MODAL_RHYME on L3/L4 and not one flag. The same shape
-#: test_revise §42 measures; spelled out here per this file's own rule that
-#: one suite never imports another's fixtures.
-MODAL_DRAFT = ["the bank foreclosed and boarded up the town",
-               "the freight train left the siding after four",
-               "we packed the truck and never once looked down",
-               "and drove until the county line was more"]
+#: Clean rhymes that ARE the modal answers, so the draft would carry
+#: MODAL_RHYME on L3/L4 wherever a pair that holds is charged it, and not
+#: one flag. The same shape test_revise §42 measures; built here per this
+#: file's own rule that one suite never imports another's fixtures.
+#: DRAWN 2026-12-10 (`_modal_draft`). ~~The typed lines closed on
+#: town/down and four/more.~~
+@_ft.lru_cache(maxsize=1)
+def _modal_partners():
+    """-> {word: its modal partner}: for each word of the song collection's
+    rhyme-pair counts (`data/song_rhymepair_en.tsv`, read plainly here and
+    not through `quality/frequency.py`), the partner it is realised with most
+    often over every author, among the partners that rhyme with it by the
+    dictionary (`CL.end_key`, another onset) and are spelled with another
+    ending (`CL.spelled_end`), as the modal ban's remainder is. A tie goes
+    to the first partner in spelling order."""
+    import csv
+    counts = {}
+    path = os.path.join(HERE, "..", "data", "song_rhymepair_en.tsv")
+    with open(path, encoding="utf-8", newline="") as f:
+        rows = csv.reader((r for r in f if not r.startswith("#")),
+                          delimiter="\t")
+        if next(rows) != ["a", "b", "author", "count"]:
+            raise AssertionError(f"PREMISE: {path} lost its header")
+        for a, b, _author, n in rows:
+            for x, y in ((a, b), (b, a)):
+                counts.setdefault(x, {})[y] = counts.get(x, {}).get(y, 0) + int(n)
+    out = {}
+    for w, partners in counts.items():
+        key = _CL.end_key(w, "rhyme")
+        held = [(-n, y) for y, n in partners.items()
+                if key and _CL.end_key(y, "rhyme") == key
+                and _CL.onset(y) != _CL.onset(w)
+                and _CL.spelled_end(y) != _CL.spelled_end(w)]
+        if held:
+            out[w] = min(held)[1]
+    return out
+
+
+def _modal_draft():
+    """-> four drawn lines of eight syllables, ABAB: L1 and L2 drawn, L3 and
+    L4 drawn among the lines that end on L1's and L2's modal partners
+    (`_modal_partners`), the two pairs on two different stressed vowels and
+    neither a declared cliche (`USER_CLICHES`)."""
+    closing = {}
+    for lines in _CL.pool(_DB._where(8)).values():
+        for line in lines:
+            closing.setdefault(_CL.words_of(line)[-1], []).append(line)
+    modal = _modal_partners()
+
+    def fits(line):
+        if not _DB._where(8)(line):
+            return False
+        w = _CL.words_of(line)[-1]
+        return (modal.get(w) in closing
+                and frozenset((w, modal[w])) not in USER_CLICHES)
+    first = _CL.lines(2 * DRAFT_TRIES, "loop/modal-draft", where=fits)
+    for i, a in enumerate(first):
+        for b in first[i + 1:]:
+            if _DB.different_vowel(a, b):
+                return [_bare(a), _bare(b)] + [_bare(_CL.lines(
+                    1, f"loop/modal-draft/{n}", min_files=1,
+                    where=lambda l, w=_CL.words_of(x)[-1]:
+                    l in closing[modal[w]])[0]) for n, x in ((3, a), (4, b))]
+    raise AssertionError(f"PREMISE: no two of {len(first)} drawn lines "
+                         f"closing on a modal pair end on two vowels")
+
+
+MODAL_DRAFT = _modal_draft()
 
 
 def test_pursuit_is_mandatory_and_success_below_it_unreportable():
@@ -2231,6 +2426,28 @@ def test_pursuit_is_mandatory_and_success_below_it_unreportable():
           f"stop={res2.stop_reason}")
 
 
+def _stuck_line_drafts(tag):
+    """-> each of `DRAFT_TRIES // 4` drawn drafts for §21, drawn as `CLICHE`
+    is (`_declared_families`, `_declared_pair_draft`) under tags of its own:
+    four drawn carriers of nine words of one reading, closing ABAB on two
+    drawn rhyme pairs of one-syllable words of one reading whose stressed
+    vowels differ."""
+    for k in range(DRAFT_TRIES // 4):
+        families = []
+        for i in range(2):
+            families.append(_CL.draw_word_pairs(
+                1, f"{tag}/{k}/{i}", "rhyme",
+                where=lambda w: _DB.one_reading(w) and _CL.syllables(w) == 1
+                and all(_CL.end_key(w, "assonance") != _CL.end_key(a, "assonance")
+                        for a, _ in families))[0])
+        ends = [families[0][0], families[1][0], families[0][1], families[1][1]]
+        carriers = _CL.lines(4, f"{tag}/{k}/carriers", where=lambda line:
+                             len(_CL.words_of(line)) == 9
+                             and _DB.one_reading(line))
+        yield [" ".join([*_CL.words_of(line)[:-1], end])
+               for line, end in zip(carriers, ends)]
+
+
 def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
     """`MISSING.md` M-183 — the tier-1 record is keyed on the ROUND it was
     asked in, so a line rejected on every attempt in round 1 is asked again
@@ -2292,21 +2509,41 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
            for b in old_briefs])
 
     # Re-establish the actual M-183/M-210 positive under unambiguous
-    # heart/apart readings, keeping the independent go/know group stuck.
+    # readings, keeping the independent L2/L4 group stuck.
     # The writer answer still comes from the stock proposer, never a fake
     # accepted verdict. Both initial/modal and final/open premises are
     # measured independently of the recorded writer calls below.
-    draft = ["The candle burned and warmed my beating heart",
-             "He said the word and then he turned to go",
-             "And all night long she sat a breath apart",
-             "She never asked the thing she had to know"]
+    # DRAWN 2026-12-10 (`_stuck_line_drafts`): drawn carriers closing ABAB
+    # on two drawn rhyme pairs of one-syllable words of one reading, drawn
+    # the way `CLICHE` is. ~~The typed lines closed on heart/apart and
+    # go/know.~~ `CLICHE` itself was tried first and failed this section at
+    # LYRIC_DRAW_SEED=3: the oracle's first word for its L1 is an enclitic
+    # (`'m`) that `swap_at_slot` refuses, so the proposer declines L1 at its
+    # first attempt, nothing fixes L1 and no round moves the draft. That
+    # first proposal is this section's INPUT (what the test's own proposer
+    # hands the loop), not what it checks, so the draft is the first
+    # candidate whose L1 the oracle answers with a line; whether the loop
+    # ACCEPTS that line, and which lines are asked in which round, is the
+    # loop's answer and is checked below.
     # THE DRAFT'S OWN TWO RHYME PAIRS ARE DECLARED (2026-12-10). Both are
     # actionable only as CLICHE_PAIR flags, and until the shipped list was
     # removed that list happened to hold both; they are read off the
     # draft's line ends, so the declaration types no word of its own.
-    ends = [line.split()[-1].lower() for line in draft]
-    own = _SF(_FD(cliche_pairs=USER_CLICHES | {frozenset((ends[0], ends[2])),
-                                               frozenset((ends[1], ends[3]))}))
+    passed = []
+    for draft in _stuck_line_drafts("loop/stuck-line"):
+        ends = [line.split()[-1].lower() for line in draft]
+        own = _SF(_FD(cliche_pairs=USER_CLICHES | {
+            frozenset((ends[0], ends[2])), frozenset((ends[1], ends[3]))}))
+        R0 = Reviser(rdecl=ReviseDeclaration(pursue=PURSUE), floor=own)
+        words = _oracle_field(R0, "ABAB", draft, 1)
+        sp, sch = _LP._lex_cut(R0)
+        if words and swap_at_slot(draft[0], 1, words[0], scheme=sch,
+                                  strip_parens=sp, lex=R0.lex) is not None:
+            break
+        passed.append((ends, words[:1]))
+    else:
+        raise AssertionError(f"PREMISE: the oracle answers L1 with no line "
+                             f"on any drawn draft: {passed}")
 
     # THE STOCK FIX FOR L1, taken off the loop's own proposer on the same
     # draft rather than typed, so the accepted answer is one the loop is
@@ -2316,7 +2553,8 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
                         list(draft), "ABAB")
     l1_fix = stock.lines[0]
     check("the stock proposer's L1 fix differs from L1 (so accepting it "
-          "MOVES the draft)", l1_fix != draft[0])
+          "MOVES the draft)", l1_fix != draft[0],
+          f"candidate {len(passed)} ends {ends}; passed over {passed}")
 
     d = tempfile.mkdtemp()
     state = os.path.join(d, "state.json")
@@ -2578,10 +2816,12 @@ def test_tier2_that_walks_nothing_falls_through_to_tier1():
     """
     print("\n22. M-256 — an unsuccessful backtrack leaves the line attempt reachable")
     from lyric_harness import Declaration
-    draft = ["It gleamed like polished silver",
-             "We wandered deep into the night",
-             "The whole thing felt like a dream",
-             "A memory of the kitchen"]
+    # DRAWN 2026-12-10: four lines whose end words have four different last
+    # stressed vowels by the dictionary, so no word rhymes with any two of
+    # L1, L2 and L4. ~~The typed lines ended on silver / night / dream /
+    # kitchen~~ (silver and kitchen shared a vowel, and rested on different
+    # rimes instead).
+    draft = _different_vowels(4, "loop/walks-nothing")
     mandate = [[1, 3], [2, 3], [4, 3]]
     R = Reviser(decl=Declaration(admit=("RHYME", "RIME_RICHE")))
     check("the fixture is a real joint_conflict at L3: the conjunction of "
@@ -2871,7 +3111,13 @@ def test_a_batch_waits_for_every_line_walked_before_it():
     import tempfile
     import lyric_harness as LH
     from quality.revise import Brief
-    draft = ["one aaa", "two ccc", "three bbb", "four ddd"]
+    # DRAWN 2026-12-10: four drawn lines on four different end words; the
+    # briefs read only their line numbers and end words. ~~"one aaa", "two
+    # ccc", "three bbb", "four ddd"~~ were typed.
+    draft = [_bare(line) for line in _CL.lines(
+        4, "loop/batch-wait", where=_DB._where(8))]
+    if len({line.split()[-1] for line in draft}) != 4:
+        raise AssertionError(f"PREMISE: four different end words: {draft}")
     groups = [[1, 3], [2, 3], [2, 4]]
 
     def brief(ln):
@@ -2896,19 +3142,42 @@ def test_a_batch_waits_for_every_line_walked_before_it():
 
 
 def test_a_one_letter_capital_keeps_its_case():
-    print("\n— a replacement for 'I' is capitalised, not shouted")
+    print("\n— a replacement for a one-letter capital word is capitalised, "
+          "not shouted")
+    import re
     from quality.loop import swap_end_word
-    got = swap_end_word("Just the two of us, you and I", "sky")
-    check("'you and I' -> 'you and Sky' under the v2 reader",
-          got == "Just the two of us, you and Sky", got)
+    # DRAWN 2026-12-10. ~~"Just the two of us, you and I" -> "sky", and
+    # "WE RUN THE NIGHT" -> "day"~~ were typed. The line is a drawn sung line
+    # whose last word is one capital letter, the replacement a drawn word,
+    # and each expected line is the drawn line with its last letter replaced
+    # by plain spelling: capitalised (v2), all capitals (v1). The control is
+    # a drawn line set in capitals.
+    line, = _CL.lines(1, "loop/one-letter-capital", where=lambda l: (
+        _CL.filter_from(plain=True)(l)
+        and re.search(r"(?:^|\s)[A-Z]$", l) is not None))
+    word, shout = [row["word"] for row in _CL.draw_words(
+        2, "loop/one-letter-capital/word",
+        where=lambda w: w.isalpha() and len(w) > 1)]
+    head = line[:-1]
+    got = swap_end_word(line, word)
+    check("a line ending on a one-letter capital word takes its replacement "
+          "capitalised under the v2 reader",
+          got == head + word.capitalize(), (line, word, got))
     # v1 is FROZEN: its consumers must match the pre-batch oracle
     # (test_reader.V1Frozen), casing included.
-    v1 = swap_end_word("Just the two of us, you and I", "sky", scheme="v1")
+    v1 = swap_end_word(line, word, scheme="v1")
     check("CONTROL: the frozen v1 reader keeps its recorded casing",
-          v1 == "Just the two of us, you and SKY", v1)
+          v1 == head + word.upper(), (line, word, v1))
+    caps, = _CL.lines(1, "loop/one-letter-capital/caps", where=lambda l: (
+        _CL.filter_from(words="4-8", plain=True)(l)
+        and all(w.isalpha() for w in _CL.words_of(l))
+        and len(_CL.words_of(l)[-1]) > 1))
+    caps = _bare(caps).upper()
+    got = swap_end_word(caps, shout)
     check("CONTROL: an all-capitals word of two letters or more stays "
-          "all capitals", swap_end_word("WE RUN THE NIGHT", "day")
-          == "WE RUN THE DAY")
+          "all capitals",
+          got == caps.rsplit(" ", 1)[0] + " " + shout.upper(),
+          (caps, shout, got))
 
 
 def test_a_rejected_group_rewrite_is_recorded_and_quoted_next_round():
@@ -3280,6 +3549,12 @@ def test_a_group_try_the_grader_never_read_is_not_called_rejected():
     count_atomic = ("proposer returned 1 line(s) for atomic group {0.label}, "
                     "which has {1} member(s) — one line per "
                     "GroupBrief.members entry")
+    # THE WRITER'S REPLIES ARE DRAWN LINES (2026-12-10): a single line where
+    # a line for each member is owed, a one-line tuple for a larger group,
+    # and a single line for the whole draft. ~~"every line at once",
+    # ("only one line",) and "the whole song"~~ were typed.
+    as_one, one_line, as_song = (_bare(line) for line in _CL.lines(
+        3, "loop/never-read/replies", where=_DB._where(8)))
     cases = (
         ("a group with a ranked pivot word", ANCHOR_IS_A_PIVOT, ranked, count),
         ("a group asked for together with its copies", PIN, copies,
@@ -3289,10 +3564,10 @@ def test_a_group_try_the_grader_never_read_is_not_called_rejected():
                 ("unread", lambda b: _PR.UnreadReply(_PR.UNREAD_GROUP),
                  lambda b: _PR.UNREAD_GROUP),
                 ("not one line of text for each line",
-                 lambda b: "every line at once",
+                 lambda b: as_one,
                  lambda b: "the answer was not a list of lines, one for "
                            "each line asked for"),
-                ("the wrong number of lines", lambda b: ("only one line",),
+                ("the wrong number of lines", lambda b: (one_line,),
                  lambda b: miscount.format(b, len(b.members)))):
             one, two = asked_again(RV, lines, m, first,
                                    propose=lambda *a, **k: None)
@@ -3330,7 +3605,7 @@ def test_a_group_try_the_grader_never_read_is_not_called_rejected():
              "writer returned no unambiguous whole-draft answer"),
             ("unread", lambda b: _PR.UnreadReply(_PR.UNREAD_GROUP),
              _PR.UNREAD_GROUP),
-            ("not one line of text for each line", lambda b: "the whole song",
+            ("not one line of text for each line", lambda b: as_song,
              "the answer was not a list of lines, one for each line asked "
              "for")):
         one, two = asked_again(Reviser(), CLICHE, "ABAB", first,
