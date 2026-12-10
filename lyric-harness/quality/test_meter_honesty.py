@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import lyric_harness as lh                                # noqa: E402
 from quality import pronunciation as P                    # noqa: E402
 
+from quality import corpus_lines as CL
+from quality.fixtures.drawn_blueprints import meter_words
+
 IAMBIC5 = "./" * 5
 TROCHAIC4 = "/." * 4
 HEXAMETER = "/.." * 5 + "/."
@@ -115,21 +118,15 @@ class MeterHonesty(unittest.TestCase):
     # -- synthetic contracts (#677 6587406414 §synthetic) -------------------
 
     def test_s1_equal_count_opposite_stress_separates_on_strong_slots(self):
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        iamb = self.one("away believe become delight release", IAMBIC5)
-        troch = self.one("garden yellow river morning table", IAMBIC5)
+        iamb = self.one(" ".join(meter_words(5, "01", "meter/alternating")), IAMBIC5)
+        troch = self.one(" ".join(meter_words(5, "10", "meter/opposite")), IAMBIC5)
         self.assertEqual((iamb.get("strong_slots") or {}).get("matched"), 5)
         self.assertEqual((troch.get("strong_slots") or {}).get("matched"), 0)
         self.assertTrue(iamb["syllable_match"] and troch["syllable_match"])
 
     def test_s2_weak_slot_blind_spot_is_disclosed_not_passed(self):
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
         all_strong = self.one(
-            "cold wind black rain dark night grim fog red sky", IAMBIC5)
+            " ".join(meter_words(10, "1", "meter/all-strong")), IAMBIC5)
         # Every strong slot agrees, exactly as for a true iambic line ...
         self.assertEqual(all_strong.get("strong_slots"),
                          {"total": 5, "compared": 5, "matched": 5})
@@ -147,14 +144,15 @@ class MeterHonesty(unittest.TestCase):
         self.assertIn("first listed reading", e.get("basis", {}).get("stress", ""))
 
     def test_s4_unknown_ends_alignment_and_a_guess_is_a_guess(self):
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (2 place(s) here, the first just below).
-        e = self.one("away believe zorbleflax delight release", IAMBIC5)
+        words = meter_words(5, "01", "meter/interrupted")
+        words[2] += CL.nonword("meter/unknown")
+        self.assertNotIn(words[2], CL.cmudict())
+        line = " ".join(words)
+        e = self.one(line, IAMBIC5)
         self.assertEqual(e.get("alignment"), {"valid_through_token": 2,
                                           "valid_syllables": 4})
         self.assertEqual((e.get("strong_slots") or {}).get("compared"), 2)
-        guessed = self.one("away believe zorbleflax delight release",
+        guessed = self.one(line,
                            IAMBIC5, lex=lh.Lexicon(fallback="low"))
         z = by_token(guessed)[3]
         self.assertEqual(z["source"], "guessed")
@@ -386,10 +384,7 @@ class MeterHonesty(unittest.TestCase):
     def test_legacy_keys_and_signature_unchanged(self):
         self.assertEqual(str(inspect.signature(lh.check_meter)),
                          "(lex, lines, template=None)")
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        e = self.one("away believe become delight release", IAMBIC5)
+        e = self.one(" ".join(meter_words(5, "01", "meter/alternating")), IAMBIC5)
         for k in ("line", "text", "syllables", "stress", "oov",
                   "target_syllables", "syllable_match",
                   "strong_position_agreement"):

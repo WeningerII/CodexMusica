@@ -853,29 +853,31 @@ def test_the_loop_never_touches_an_unreported_line():
 def test_swap_end_word_refuses_a_disagreeing_reading():
     print("\n8. `swap_end_word` refuses rather than guesses when its own "
          "reading disagrees with `raw_final_token`")
-    check("an ordinary line swaps cleanly",
-          swap_end_word("the room on fire", "attire") ==
-          "the room on attire")
+    from quality import corpus_lines as CL
+    from quality.slots import parse_slot
+
+    lines = tuple(" ".join(CL.words_of(line)) for line in CL.lines(
+        2, "end-splice/lines", where=CL.filter_from(words="4", plain=True,
+                                                     is_readable=True)))
+    first, second = (line.split() for line in lines)
+    pivot, anchor, placed_word, aside = [row["word"] for row in CL.draw_words(
+        4, "end-splice/replacements", where=lambda w:
+        w.isalpha() and w not in first + second)]
+    ends = (" ".join(first[:-1] + [pivot]), " ".join(second[:-1] + [anchor]))
+    check("an ordinary line swaps cleanly", swap_end_word(lines[0], pivot) == ends[0])
     check("case is preserved on a capitalised end word",
-          swap_end_word("She had to Know", "go") == "She had to Go")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (3 place(s) here, the first just below).
+          swap_end_word(" ".join(first[:-1] + [first[-1].capitalize()]), pivot)
+          == " ".join(first[:-1] + [pivot.capitalize()]))
     check("a parenthetical after the end word REFUSES rather than "
           "splicing into the parenthetical",
-          swap_end_word("the room on fire (repeat)", "attire") is None,
-          "line_tokens strips parentheticals before reading the end word, "
-          "so the last regex match here is 'repeat', not 'fire' -- "
-          "splicing there would silently corrupt an aside, not a rhyme")
+          swap_end_word(f"{lines[0]} ({aside})", pivot) is None)
 
-    from quality.slots import parse_slot
     placed = parse_slot('1.T2')
-    lines = ('the room on fire', 'we walk in rain')
     for scheme in ('v1', 'v2'):
         lex = Lexicon(reader_scheme=scheme)
         group = GroupBrief(pivot_line_no=1, pivot_text=lines[0],
                            pivot_word='', pivot_offered=(),
-                           anchors=(AnchorSlot(2, lines[1], 'train', ('train',)),),
+                           anchors=(AnchorSlot(2, lines[1], anchor, (anchor,)),),
                            label='A', members=(1, 2), brief=None,
                            lines=lines, attempt=0)
         for empty in ('', ' ', '\t\n', '\u00a0',
@@ -892,14 +894,14 @@ def test_swap_end_word_refuses_a_disagreeing_reading():
               default_propose_group(_dc.replace(group, whole_repair=True),
                                     scheme=scheme, lex=lex) is None)
         check(f'{scheme}: nonempty group replacements still splice both members',
-              default_propose_group(_dc.replace(group, pivot_word='attire'),
+              default_propose_group(_dc.replace(group, pivot_word=pivot),
                                     scheme=scheme, lex=lex) ==
-              ('the room on attire', 'we walk in train'))
+              ends)
         check(f'{scheme}: a numeral still counts as a word and is not refused',
               swap_at_slot(lines[0], placed, '9', scheme=scheme, lex=lex) is not None)
         check(f'{scheme}: nonempty placed replacement still splices its token',
-              swap_at_slot(lines[0], placed, 'house', scheme=scheme, lex=lex)
-              == 'the house on fire')
+              swap_at_slot(lines[0], placed, placed_word, scheme=scheme, lex=lex)
+              == " ".join([first[0], placed_word] + first[2:]))
 
 
 def test_no_mandate_is_a_refusal_not_a_pass():
@@ -916,20 +918,17 @@ def test_no_mandate_is_a_refusal_not_a_pass():
 
 
 def test_strip_parens_is_a_declared_coordinate():
-    print("\n10. `strip_parens` (line_tokens/raw_final_token/Lexicon."
-         "transcribe) is declared, not assumed -- the same `(repeat)` line "
-         "test 8 refuses on reads the OPPOSITE way once a caller declares "
-         "the parenthetical is a second voice, not a stage direction")
-    check("default (omitted): unchanged from every reading this project "
-          "has ever produced -- 'repeat' is not read as a word at all",
-          line_tokens("the room on fire (repeat)") == ["the", "room", "on",
-                                                        "fire"])
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (2 place(s) here, the first just below).
-    check("strip_parens=False: the same text keeps 'repeat' as a real word",
-          line_tokens("the room on fire (repeat)", strip_parens=False) ==
-          ["the", "room", "on", "fire", "repeat"])
+    from quality import corpus_lines as CL
+    plain, = CL.lines(1, "parenthetical/base", where=CL.filter_from(
+        words="4", plain=True, is_readable=True))
+    words = CL.words_of(plain)
+    base = " ".join(words)
+    aside = CL.draw_words(1, "parenthetical/aside", where=lambda word:
+                          word.isalpha() and word not in words)[0]["word"]
+    text = f"{base} ({aside})"
+    check("by default a trailing parenthetical is stripped", line_tokens(text) == words)
+    check("strip_parens=False keeps the trailing word",
+          line_tokens(text, strip_parens=False) == words + [aside])
     check("a WHOLE line in parens -- the backup-vocal notation this was "
           "built for -- anchors on its own last word once declared, "
           "instead of vanishing to NO_ANCHOR",
@@ -939,23 +938,22 @@ def test_strip_parens_is_a_declared_coordinate():
           "default, which is the bug this coordinate exists to make "
           "OPT-IN rather than silently fixed for everyone",
           raw_final_token("(Hì ro, hù ro, the day is lang,)") is None)
-    check("*asterisk*-wrapped text was never special either way -- it "
-          "reads as real words with or without strip_parens",
-          line_tokens("*the whole crowd sings round*") ==
-          ["the", "whole", "crowd", "sings", "round"])
+    check("*asterisk*-wrapped text reads as real words in both modes",
+          all(line_tokens(f"*{base}*", strip_parens=mode) == words
+              for mode in (True, False)))
     lex_default = Lexicon()
     lex_voiced = Lexicon(strip_parens=False)
     check("Lexicon() defaults to strip_parens=True, unchanged",
           lex_default.strip_parens is True)
     _, words_default, _ = lex_default.transcribe(
-        "the room on fire (repeat)")
+        text)
     _, words_voiced, _ = lex_voiced.transcribe(
-        "the room on fire (repeat)")
+        text)
     check("Lexicon.transcribe reads its OWN self.strip_parens, matching "
           "line_tokens exactly rather than carrying a second, separate "
           "paren rule",
-          words_default == ["the", "room", "on", "fire"] and
-          words_voiced == ["the", "room", "on", "fire", "repeat"],
+          words_default == words and
+          words_voiced == words + [aside],
           f"default={words_default!r} voiced={words_voiced!r}")
 
 
@@ -2967,13 +2965,15 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     from quality.floor import Finding
     from quality.revise import Brief
 
+    from quality import corpus_lines as CL
+
     rng = random.Random(665)
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    words = ["stone", "river", "lamp", "window", "field", "rope", "coat",
-             "bread", "wire", "door", "salt", "ladder"]
-    draft = [" ".join(rng.sample(words, 5)) for _ in range(4)]
+    def five_words(line):
+        return len(CL.words_of(line)) == 5
+
+    draft = CL.lines(4, "flagged-subset/draft", where=five_words)
+    fix1, = CL.lines(1, "flagged-subset/accepted", where=lambda line:
+                     five_words(line) and line not in draft)
     kinds = ["flag", "pursued", "unjudged", "clean"]
     rng.shuffle(kinds)
     line_of = {k: i + 1 for i, k in enumerate(kinds)}
@@ -3072,7 +3072,6 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     # seed, and `verify` is stubbed to accept it: what is under test is what
     # the proposer is told after an accepted fix, not the grader.
     moved_from = list(draft)
-    fix1 = " ".join(rng.sample(words, 5))
     before_fix, after_fix = [1, 2, 4], [3, 4]
 
     def flags_of(lines):

@@ -3,14 +3,16 @@
 /* global window, document, localStorage, requestAnimationFrame, innerHeight, innerWidth, LY, UI, lyDraft, lyRefresh, uiSaveLyrics, pushHistory */
 const fs = require('node:fs');
 const path = require('node:path');
+const { drawnLines } = require('./_drawn_lines.js');
 const { chromium } = require('playwright');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/lyrics-integration-evidence';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 12 lines]\n' +
-  Array.from({ length: 12 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+const { lines } = drawnLines({ tag: 'integration/draft', n: 160, words: '3-6', maxChars: 28 });
+if (lines.length < 61) throw new Error('PREMISE: 61 distinct short lines for the two viewports');
+const text = '[VERSE — 12 lines]\n' + lines.slice(0, 12).join('\n');
+const longDraft = '[VERSE]\n' + lines.slice(0, 60).join('\n');
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -133,9 +135,7 @@ const settle = async (p) => {
         record.sendOnEntry = await geometry(p.locator('#chat-send'));
         verify(record.composerOnEntry.reachable, 'composer reachable on Writer entry');
         verify(record.sendOnEntry.reachable, 'Send reachable on Writer entry before fill');
-        // STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-        // text): the unsent request below is typed text; build it from a seeded draw.
-        const unsent = 'Keep this unsent lyric request — café and moonlight.';
+        const unsent = `— «${lines[60]}»`;
         await composer.fill(unsent);
         await settle(p);
         record.composer = await geometry(composer);
@@ -183,12 +183,12 @@ const settle = async (p) => {
         const download = await pendingDownload;
         const file = await download.path();
         verify(
-          fs.readFileSync(file, 'utf8').includes('I sing the quiet song 1'),
+          fs.readFileSync(file, 'utf8').includes(lines[0]),
           'Song actions downloads current song'
         );
         verify((await composer.inputValue()) === unsent, 'song action preserves unsent composer');
         const prior = await p.locator('#lyrics-draft').inputValue();
-        await p.locator('#lyrics-draft').fill(prior + '\nA local edit to undo');
+        await p.locator('#lyrics-draft').fill(prior + '\n' + lines[12]);
         await p.locator('#lyrics-draft').blur();
         await settle(p);
         const edited = await p.locator('#lyrics-draft').inputValue();
@@ -236,11 +236,9 @@ const settle = async (p) => {
       for (const { height, line, size, fallback = false, resizeTo } of menuCases) {
         const p = await open(390, height);
         await p.evaluate(
-          ({ line, size }) => {
+          ({ line, size, longDraft }) => {
             const t = lyDraft();
-            t.value =
-              '[VERSE]\n' +
-              Array.from({ length: 60 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+            t.value = longDraft;
             uiSaveLyrics();
             pushHistory();
             LY.prefs.size.set(size);
@@ -249,7 +247,7 @@ const settle = async (p) => {
             t.setSelectionRange(offset, offset);
             t.focus();
           },
-          { line, size }
+          { line, size, longDraft }
         );
         await settle(p);
         const before = await p.evaluate(() => ({

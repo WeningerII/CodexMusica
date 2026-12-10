@@ -102,6 +102,19 @@ def one_reading(line):
                             for w in ws)
 
 
+def meter_words(n, stress, tag):
+    """Draw distinct words with a single, unambiguous lexical stress pattern."""
+    import lyric_harness as lh
+    weak = lh.WEAK_ALWAYS_V2 | lh.WEAK_NONFINAL_V2
+
+    def eligible(word):
+        return (word.isalpha() and word not in weak and one_reading(word)
+                and "".join(p[-1] for p in CL.cmudict()[word]
+                            if p[-1].isdigit()) == stress)
+
+    return [row["word"] for row in CL.draw_words(n, tag, where=eligible)]
+
+
 @functools.lru_cache(maxsize=None)
 def _facts(line):
     """-> (syllables, words, primary stresses) of a plain line whose every

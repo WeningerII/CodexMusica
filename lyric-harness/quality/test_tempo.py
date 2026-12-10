@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from fractions import Fraction as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quality import corpus_lines as CL
 from quality.tempo import Tempo, TempoMap, from_blueprint, report
 from quality.grid import song_from_blueprint
 from quality.declared_inputs import BeatGrid
@@ -16,9 +17,7 @@ from quality.fit import Refused, from_blueprint as fit_from_blueprint
 
 
 def blueprint():
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
+    text, = CL.lines(1, "tempo/bar-crossing", where=CL.filter_from(words="2"))
     return {
         "tempo": {"bpm": 120, "beat_value": "1/4", "source": "test score"},
         "tempo_changes": [{"at": "1/2", "bpm": 60,
@@ -26,7 +25,7 @@ def blueprint():
         "sections": [
             {"name": "a", "bars": 1, "meter": {"beats": 4, "unit": 4}},
             {"name": "b", "bars": 1, "meter": {"beats": 6, "unit": 8}}],
-        "lines": [{"bar": 1, "beat": 4, "duration": 4, "text": "the rain"}]}
+        "lines": [{"bar": 1, "beat": 4, "duration": 4, "text": text}]}
 
 
 class TempoTests(unittest.TestCase):
