@@ -693,9 +693,13 @@ html[data-theme] body {
   min-width: max-content;
   white-space: nowrap;
   min-height: 48px;
+  gap: 12px;
   text-decoration: none;
 }
-.cm-listen-service img {
-  background: white;
-  border-radius: 4px;
+.cm-spotify-white,
+:root[data-theme='dark'] .cm-spotify-green {
+  display: none;
+}
+:root[data-theme='dark'] .cm-spotify-white {
+  display: block;
 }

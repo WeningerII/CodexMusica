@@ -7,13 +7,14 @@ const listenHref = (name, instrument = false, service = 'YouTube') =>
       encodeURIComponent(name + (instrument ? ' musical instrument solo demonstration' : ' music'));
 
 function listenDestinations(name, instrument, esc) {
-  return [
-    ['YouTube', 'assets/services/youtube.png'],
-    ['Spotify', 'assets/services/spotify.svg'],
-  ]
-    .map(([service, mark]) => {
+  return ['YouTube', 'Spotify']
+    .map((service) => {
       const label = `Search ${service} for ${esc(name)} (opens in a new tab)`;
-      return `<a class="cm-btn cm-btn-outline cm-listen-service" href="${listenHref(name, instrument, service)}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}"><img src="${mark}" width="24" height="24" alt="">${service}</a>`;
+      const mark =
+        service === 'Spotify'
+          ? '<img class="cm-spotify-green" src="assets/services/spotify-green.svg" width="24" height="24" alt=""><img class="cm-spotify-white" src="assets/services/spotify-white.svg" width="24" height="24" alt="">'
+          : '';
+      return `<a class="cm-btn cm-btn-outline cm-listen-service" href="${listenHref(name, instrument, service)}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}">${mark}${service}</a>`;
     })
     .join('');
 }
