@@ -6015,27 +6015,69 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # `lyric_revise` result and the chat surface could not count the ban on
     # the finishing verb (M-168's drift into night/light/sight/might).
     #
-    # THE WHOLE-FLAG HALF, on a banked song's shape: until 2026-10-27 this
-    # read the bank's `keep_the_light.txt`, an AI-written song deleted with
-    # the bank (owner-approved). It reads its PHONOLOGICAL TWIN now,
-    # `fixtures/twin_bank_17.txt` (`fixtures/phonological_twin.py`: every
-    # content word a seeded dictionary draw with the same syllables, stress
-    # and rime; the same sections, returns and blueprint), under its
-    # blueprint retitled to a phrase its hook does not carry. The mandate is
-    # the bank README's, unchanged, because the twin keeps every position.
-    # STILL TYPED (typed-lines work, item 6; the plan is in the pull request
-    # text): this section reads fixtures/twin_bank_17.txt and its blueprint,
-    # sound-alike words standing in for a deleted song; the shape is still
-    # that song, so draw the song when the test runs and delete both files.
-    bp = json.load(open(os.path.join(HERE, "fixtures",
-                                     "twin_bank_17.blueprint.json"),
-                        encoding="utf-8"))
-    bp["title"] = "zebra confetti"
+    # Bind all eight groups on drawn words. Only the last group shares
+    # a spelling. The three copies of the hook stay at their declared places.
+    from quality import corpus_lines as CL
+    from itertools import combinations
+    from collections import defaultdict
+    import lyric_harness as LH
+    from quality.revise import Reviser
+    lex = LH.Lexicon()
+    writer = Reviser(lex=lex, writing=True)
+    families = defaultdict(set)
+    for file_words in CL._end_words().values():
+        for w in file_words:
+            rows = lex.entries.get(w, ())
+            if (w.isalpha() and len(w) > 1 and rows and CL.syllables(w) == 1
+                    and len(rows) == 1 and CL.onset(w)):
+                families[CL.end_key(w, "rhyme")].add(w)
+    used = set()
+
+    def family(n, same, label):
+        def options():
+            for row in CL.draw_words(256, "stop/groups/" + label):
+                first = row["word"]
+                key = CL.end_key(first, "rhyme")
+                if key in used or first not in families[key]:
+                    continue
+                partners = sorted(w for w in families[key] if w != first and
+                                  (CL.spelled_end(w) == CL.spelled_end(first)) == same)
+                for rest in combinations(partners, n - 1):
+                    words = (first, *rest)
+                    if (len({CL.onset(w) for w in words}) == n and
+                            (same or len({CL.spelled_end(w) for w in words}) == n)
+                            and all(bool(writer._same_spelled_ending(x, y)) == same
+                                    and _DB._never_paired(x, y) for x, y in combinations(words, 2))):
+                        used.add(key)
+                        yield words
+        return _first_draw("rhyme and spelling for group " + label, options())
+
+    lines = [CL.words_of(line) for line in CL.lines(
+        18, "stop/carriers", where=lambda line: _DB.one_reading(line)
+        and len(CL.words_of(line)) >= 8 and CL.syllables(line) <= 14)]
+    places = (((1, 3), (3, 7), (4, 7)), ((2, 1), (3, -1)), ((1, 7), (2, -1)),
+              ((11, 5), (12, 2)), ((10, 6), (12, -1)), ((16, 1), (17, 1)),
+              ((15, 7), (16, -1), (17, 3)), ((15, 1), (16, 3), (17, -1)))
+    for i, group in enumerate(places):
+        for (line, token), w in zip(group, family(len(group), i == 7, str(i + 1))):
+            lines[line - 1][token - 1 if token > 0 else -1] = w
+    for copy in (9, 14):
+        lines[copy - 1] = list(lines[5])
+    texts = [" ".join(words) for words in lines]
+    hook = texts[5]
+    bp = {"hooks": [hook], "title": hook, "sections": [], "lines": []}
+    for n, text in enumerate(texts, 1):
+        section = f"section{n}"
+        start = (n - 1) * 4 + 1
+        bp["sections"].append({"name": section, "bars": 4, "start_bar": start,
+                               "function": "chorus" if n in (6, 9, 14) else "verse",
+                               "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}})
+        bp["lines"].append({"text": text, "bar": start, "beat": 1, "duration": 16,
+                            "section": section})
     d = tempfile.mkdtemp()
-    bpath = os.path.join(d, "retitled.blueprint.json")
-    with open(bpath, "w", encoding="utf-8") as fh:
-        json.dump(bp, fh)
-    song = os.path.join(HERE, "fixtures", "twin_bank_17.txt")
+    bp0, song = _DB.write(bp, d, "stop")
+    absent = CL.draw_words(2, "stop/absent", where=lambda w: w not in hook.split())
+    bpath, _ = _DB.write(dict(bp, title=" ".join(row["word"] for row in absent)), d, "retitled")
     mand = ("--groups=1.T3,3.T7,4.T7;2.headrime,3;1.T7,2;11.T5,12.T2;"
             "10.T6,12.endword;16.head,17.T1;15.T7,16,17.T3;"
             "15.headrime,16.T3,17")
@@ -6071,13 +6113,13 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # below grade that same copy and differ only in the title. (On the twin
     # the words are 'bier', 'prix' and the tree line's twin; L16 ends
     # `down to the prix`.)
-    with open(song, encoding="utf-8") as fh:
-        _song_text = fh.read()
-    _swapped = _song_text.count("down to the prix\n")
-    song_q = os.path.join(d, "twin_bank_17.unread.txt")
+    unread = CL.nonword("stop/group-gap")
+    bad = texts.copy()
+    bad[15] = " ".join(lines[15][:-1] + [unread])
+    _swapped = sum(x != y for x, y in zip(texts, bad))
+    song_q = os.path.join(d, "unread.txt")
     with open(song_q, "w", encoding="utf-8") as fh:
-        fh.write(_song_text.replace("down to the prix\n",
-                                    "down to the qzzxv\n"))
+        fh.write("\n".join(bad) + "\n")
     st = os.path.join(d, "state.json")
     rc3, out3, _ = run("revise", song_q, mand, "--returns=6,9;6,14",
                        f"--blueprint={bpath}", "--subdivision", "2",
@@ -6121,7 +6163,6 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
           <= set(_R3.get('coverage', {}).get('refused_obligations') or ()),
           m3.group(0) if m3 else out3[-300:])
     st0 = os.path.join(d, "state0.json")
-    bp0 = os.path.join(HERE, "fixtures", "twin_bank_17.blueprint.json")
     rc4, out4, _ = run("revise", song_q, mand, "--returns=6,9;6,14",
                        f"--blueprint={bp0}", "--subdivision", "2",
                        "--max-rounds=1", "--attempts=0", "--backtrack=0",
@@ -7203,16 +7244,51 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     #     on it. Superseded: seed 7 throughout this test.
     tmpd = tempfile.mkdtemp()
     draft = os.path.join(tmpd, "d12.txt")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (2 place(s) here, the first just below).
-    _io.open(draft, "w", encoding="utf-8").write(
-        "the water holds the light\nthe morning turns to grey\n"
-        "nothing here is still\nand i will find a way\n"
-        "keep the low knot tight\nsay what the river wrote\n"
-        "hold the door for rain\nnothing turns about\n"
-        "carry the cold stone\nmarry the old bone\n"
-        "quiet folds a wing\ngrief is a small thing\n")
+    # The free pairs and the declared group's repair each have a different
+    # role in the old draft. Draw their end words independently of tryline.
+    from quality.revise import Reviser
+    judge = Reviser(writing=True)
+    own = set()
+    def pair(tag):
+        choices = CL.draw_word_pairs(40, "tryline/" + tag)
+        for a, b in choices:
+            key = CL.end_key(a, "rhyme")
+            if key not in own:
+                own.add(key)
+                return a, b
+        raise AssertionError(f"PREMISE: no separate rhyme family for {tag}")
+    call_line, first_line, repair_line = _DB._ban_lines()
+    call, first, repair = (CL.words_of(line)[-1]
+                           for line in (call_line, first_line, repair_line))
+    own.add(CL.end_key(call, "rhyme"))
+    second, fourth = pair("second")
+    ninth, tenth = pair("copy")
+    def free_triples():
+        for a, b in CL.draw_word_pairs(40, "tryline/free", where=lambda w: CL.syllables(w) == 1):
+            key = CL.end_key(a, "rhyme")
+            if key in own:
+                continue
+            try:
+                row = CL.draw_words(1, "tryline/long-end", min_files=1, where=lambda w:
+                    w not in (a, b) and CL.syllables(w) == 1 and CL.end_key(w, "rhyme") == key)
+            except CL.PoolTooSmall:
+                continue
+            yield a, b, row[0]["word"]
+    eleventh, twelfth, long_end = _first_draw("three distinct one-syllable rhymes",
+                                              free_triples())
+    own.add(CL.end_key(long_end, "rhyme"))
+    free = []
+    for i in range(4):
+        word = CL.draw_words(1, f"tryline/separate/{i}", where=lambda w:
+                    CL.end_key(w, "rhyme") not in own)[0]["word"]
+        own.add(CL.end_key(word, "rhyme"))
+        free.append(word)
+    ends = [first, second, free[0], fourth, call, free[1], free[2], free[3],
+            ninth, tenth, eleventh, twelfth]
+    stems = CL.lines(13, "tryline/carriers", where=_DB._where(4))
+    drawn = [" ".join(CL.words_of(stem) + [word]) for stem, word in zip(stems, ends)]
+    return_edit = " ".join(CL.words_of(stems[-1]) + [ends[2]])
+    _io.open(draft, "w", encoding="utf-8").write("\n".join(drawn) + "\n")
     # RE-MEASURED 2026-12-07: ~~RETURNS 2,3~~. With no whole-song rhyme kind
     # and no four-line stanza size (owner's rulings) seed 566 re-deals, so
     # the return class is read off its plan rather than pinned. L3 must be
@@ -7226,7 +7302,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     check("PREMISE: seed 566's plan returns L3, and the draft's lines in that "
           "class differ", len(klass) >= 2
           and len({_dl[i - 1] for i in klass}) > 1, str(_classes))
-    rc, out, _ = run("tryline", draft, "3", "nothing here is very still",
+    rc, out, _ = run("tryline", draft, "3", return_edit,
                      "--seed=566", "--form=verse-chorus", "--lines=12", expect_rc=0)
     row = _machine_result(out)
     check("the verb ACCEPTS a good candidate at exit 0", rc == 0, out[-400:])
@@ -7262,7 +7338,10 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # (Re-measured 2026-10-01: "a king" was rejected only by the prominence
     # band, which the owner deleted that day; before that, "a" by the
     # syllable band, deleted 2026-09-28.)
-    long_line = " ".join(["area"] * 33 + ["king"])
+    triple = CL.draw_words(1, "tryline/three-syllables", where=lambda w:
+        all(sum(p[-1].isdigit() for p in row) == 3
+            for row in judge.lex.entries.get(w, ())) and w in judge.lex.entries)[0]["word"]
+    long_line = " ".join([triple] * 33 + [long_end])
     rc, out, _ = run("tryline", draft, "1", long_line, "--seed=566", "--form=verse-chorus",
                      "--lines=12", expect_rc=3)
     row = _machine_result(out)
@@ -7372,7 +7451,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # the old plan. Measured on this plan for L6: 'write' and 'white' are
     # each MODAL_RHYME against 'tight'; 'spite' draws neither ban and the
     # line is ACCEPTED.
-    G, G_LINE = 6, "say what the river wrote in spite"
+    G, G_LINE = 6, " ".join(CL.words_of(stems[5]) + [repair])
     check("the loop suspends on the fixture with a batch open: the group's "
           "L6 and the return's copy",
           rc == 4 and pend.get("kind") == "propose_batch"
@@ -7393,7 +7472,7 @@ def test_tryline_is_the_loops_own_acceptance_decision():
                + ", ".join(f"L{m}" for m in members)) in out,
           out[-600:])
     g_before = bool(row.get("accepted"))
-    rc, out, _ = run("tryline", draft, "3", "nothing here is very still",
+    rc, out, _ = run("tryline", draft, "3", return_edit,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, "--propose=stub",
                      expect_rc=2)
     check("a proposer spelling on tryline REFUSES — defer:PATH is the one "
@@ -7403,12 +7482,12 @@ def test_tryline_is_the_loops_own_acceptance_decision():
         ol = fh.read().splitlines()
     ol[0] = _five[0]  # a drawn line (2026-12-08, not typed)
     _io.open(other, "w", encoding="utf-8").write("\n".join(ol) + "\n")
-    rc, out, _ = run("tryline", other, "3", "nothing here is very still",
+    rc, out, _ = run("tryline", other, "3", return_edit,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL, f"--propose=defer:{st}",
                      expect_rc=2)
     check("a state started on a DIFFERENT handed-in draft REFUSES by name",
           rc == 2 and "DIFFERENT handed-in draft" in out, out[-300:])
-    rc, out, _ = run("tryline", draft, "3", "nothing here is very still",
+    rc, out, _ = run("tryline", draft, "3", return_edit,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL,
                      f"--propose=defer:{os.path.join(tmpd, 'nope.json')}",
                      expect_rc=2)
@@ -7523,13 +7602,13 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     # The open re-ask is the return's copy; the verb asked through the state
     # and the loop folding the same answer agree, and the fold moves the
     # whole return class.
-    rc, out, _ = run("tryline", draft, str(R), "nothing here is very still",
+    rc, out, _ = run("tryline", draft, str(R), return_edit,
                      "--seed=566", "--form=verse-chorus", "--lines=12", REL,
                      f"--propose=defer:{st}", expect_rc=0)
     r_before = bool(_machine_result(out).get("accepted"))
     with _io.open(st, encoding="utf-8") as fh:
         stj = json.load(fh)
-    stj["pending"]["answer"] = "nothing here is very still"
+    stj["pending"]["answer"] = return_edit
     with _io.open(st, "w", encoding="utf-8") as fh:
         json.dump(stj, fh)
     rc, out, _ = run("finish", draft, "--seed=566", "--form=verse-chorus", "--lines=12", REL,
