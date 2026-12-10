@@ -1268,7 +1268,7 @@
   }
   #surface-genre .gp-row > .listen,
   #surface-genre .gp-row > [data-ui='genre-add'],
-  #surface-genre .gp-detail-actions > *,
+  #surface-genre .gp-detail-actions > :not(.cm-listen-service),
   #surface-genre .gp-roster-row .cm-btn,
   #surface-genre .gp-roster-row .listen {
     min-height: 44px;

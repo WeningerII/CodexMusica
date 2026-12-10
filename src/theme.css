@@ -690,7 +690,7 @@ html[data-theme] body {
 }
 
 .cm-btn.cm-listen-service {
-  min-height: 44px;
+  min-height: 48px;
   text-decoration: none;
 }
 .cm-listen-service img {
