@@ -288,12 +288,12 @@ CASES = (
     ("u-after-q", "a u after q is the w sound: the ending starts after it; "
      "the count gave `ueen` for that kind", case_u_after_q, CL.MIN_FILES),
     ("first-y", "a y that begins the word is a consonant: the ending starts "
-     "after it; the count gave the whole word, `year`", case_first_y,
+     "after it; the count kept the y, so gave the whole word", case_first_y,
      CL.MIN_FILES),
     ("silent-u", "a silent u belongs to the ending (the owner's ruling, "
      "2026-11-27)", case_silent_u, CL.MIN_FILES),
-    ("final-ee", "a final `ee` is the vowel, not a silent e; the count gave "
-     "`agree`", case_final_ee, CL.MIN_FILES),
+    ("final-ee", "a final `ee` is the vowel, not a silent e; the count read "
+     "it as one and cut a group early", case_final_ee, CL.MIN_FILES),
     ("final-ue", "a final `ue` after g or q is silent; the count gave `ue`",
      case_final_ue, 10),               # measured: 9 words in 10 files
 )
@@ -853,8 +853,9 @@ def test_refusals():
           f"{LS.spelled_from(marked, phones, k)!r}")
     # ~~"...: the word does not line up", `caf\u00f8` is None~~ DROPPED
     # 2026-12-10: whether such a word lines up is the cost ceiling's answer,
-    # not a rule (8 of the 12 corpus words with \u00e6 or \u0153 that have a
-    # plain twin do line up). The half that is a rule stays, drawn.
+    # not a rule (reviewer A's measure, 2026-12-10: 8 of the 12 corpus words
+    # with \u00e6 or \u0153 that have a plain twin do line up). The half that
+    # is a rule stays, drawn.
     whole = word[:at] + "\u00f8" + word[at + 1:]
     try:
         LS.vowel_starts(whole, phones)
