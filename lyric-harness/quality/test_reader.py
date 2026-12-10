@@ -347,6 +347,23 @@ class DashRuns(unittest.TestCase):
 class Normalisation(unittest.TestCase):
     """5. NFC at entry, the hyphen folds, U+00AD ignored, U+2032 kept."""
 
+    @classmethod
+    def setUpClass(cls):
+        from quality import corpus_lines as CL
+        lex = LH.Lexicon()
+        def one_stress(word):
+            rows = lex.entries.get(word, ())
+            return (word.isalpha() and len(rows) == 1
+                    and [p[-1] for p in rows[0] if p[-1].isdigit()] == ["1"])
+        cls.stem, partner = CL.draw_word_pairs(1, "reader/broken-rhyme",
+                                               where=one_stress)[0]
+        carriers = CL.lines(4, "reader/broken-carriers",
+                            where=CL.filter_from(words="4-8", letters=True,
+                                                 is_readable=True))
+        cls.prefix = " ".join(CL.words_of(carriers[0])) + ", "
+        cls.TAIL = [" ".join(CL.words_of(line)) for line in carriers[1:]]
+        cls.TAIL[-1] += " " + partner
+
     def test_nfd_and_nfc_read_alike(self):
         for text in GENERATED:
             for sp in (True, False):
@@ -360,20 +377,14 @@ class Normalisation(unittest.TestCase):
         # (one token `king-` to the v2 reader) gave different verdicts.
         import quality.relations as RL
         from quality.phonology.eng import English
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        tail = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
-                "Of the rolling level underneath him steady air, and striding",
-                "High there, how he rung upon the rein of a wimpling wing"]
         verdicts = {}
         for scheme in ("v2", "v1"):
             with LH.reader_scheme_scope(scheme):
                 for h in ("-", "\u2010", "\u2011", "-\u00ad", "\u00ad-"):
-                    lines = ["I caught this morning morning's minion, king" + h] + tail
+                    lines = [self.prefix + self.stem + h] + self.TAIL
                     phon = English(fallback="high")
                     if scheme == "v2":
-                        self.assertEqual(LH.line_tokens(lines[0])[-1], "king-")
+                        self.assertEqual(LH.line_tokens(lines[0])[-1], self.stem + "-")
                     st = RL.build_stream(lines, phon)
                     verdicts[(scheme, h)] = RL.line_pairs_for(
                         RL.REGISTRY["broken rhyme"], st, keep_refusal=True,
@@ -387,13 +398,6 @@ class Normalisation(unittest.TestCase):
 
     #: The five spellings the v2 reader folds to the one token `king-`.
     HYPHENS = ("-", "\u2010", "\u2011", "-\u00ad", "\u00ad-")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    TAIL = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
-            "Of the rolling level underneath him steady air, and striding",
-            "High there, how he rung upon the rein of a wimpling wing"]
-
     def _declared(self, scheme, first):
         """-> {relation: verdict} for L1~L4 through the PRODUCTION relation
         reader (`revise.relation_phonology_for` of a plain lexicon), plus the
@@ -425,35 +429,37 @@ class Normalisation(unittest.TestCase):
             judge = RV.relation_phonology_for(LH.Lexicon(reader_scheme="v2"))
             self.assertIs(judge, PH.get("eng"))          # the production reader
             self.assertIsNone(judge.fallback)            # its fallback policy
-            self.assertIsNone(judge.read("king-"))       # no bare-word change
-            self.assertEqual(judge.split_final_stem("king-"), "king")
-            self.assertIsNone(judge.split_final_stem("king"))
+            self.assertIsNone(judge.read(self.stem + "-"))       # no bare-word change
+            self.assertEqual(judge.split_final_stem(self.stem + "-"), self.stem)
+            self.assertIsNone(judge.split_final_stem(self.stem))
         for h in self.HYPHENS:
-            king = "I caught this morning morning's minion, king" + h
+            king = self.prefix + self.stem + h
             self.assertEqual(self._declared("v2", king),
                              {"broken rhyme": True, "perfect rhyme": True, "unread": []}, h)
             # v1: the pre-batch raw-line answers, unchanged
             self.assertEqual(self._declared("v1", king),
                              {"broken rhyme": h == "-", "perfect rhyme": True, "unread": []}, h)
             # a numeral broken at the line end stays a refused numeral (D14)
-            two = "I caught this morning morning's minion, 2" + h
+            two = self.prefix + "2" + h
             self.assertEqual(self._declared("v2", two),
                              {"broken rhyme": None, "perfect rhyme": None, "unread": ["2-"]}, h)
         # A printed boundary is never read, the broken word before it neither.
-        for first, unread in (("I caught this morning morning's minion, \u0915-", ["\u0915-"]),
-                              ("I caught this minion, \u00d7king-", ["\u00d7king-", "king-"]),
-                              ("the minion, \u6211king-", ["king-", "\u6211king-"])):
+        for first, unread in ((self.prefix + "\u0915-", ["\u0915-"]),
+                              (self.prefix + "×" + self.stem + "-", ["×" + self.stem + "-", self.stem + "-"]),
+                              (self.prefix + "我" + self.stem + "-", [self.stem + "-", "我" + self.stem + "-"])):
             got = self._declared("v2", first)
             self.assertEqual(got["unread"], unread, first)
             self.assertEqual((got["broken rhyme"], got["perfect rhyme"]), (None, None), first)
         with LH.reader_scheme_scope("v1"):
-            self.assertIsNone(PH.get("eng").split_final_stem("king-"))
+            self.assertIsNone(PH.get("eng").split_final_stem(self.stem + "-"))
 
     #: The line ends 3PO #519 6166749777 keeps in the acceptance matrix: a
     #: hyphen followed by punctuation or a closing quote (BB8's earlier packet,
     #: de44bd78: `king-,` and `king-.`). None of them is a split line.
-    PUNCTUATED = ("king-,", "king-.", "king-;", "king-!", "king- ,", "king-)",
-                  "king-\u2014", "king-'", "king-\u2019", "king\u2010,", "king-\u00ad.")
+    @property
+    def PUNCTUATED(self):
+        return tuple(self.stem + suffix for suffix in
+                     ("-,", "-.", "-;", "-!", "- ,", "-)", "-—", "-'", "-’", "‐,", "-\u00ad."))
 
     def test_punctuation_after_the_hyphen_is_read_not_continued(self):
         # `split_final` needs a hyphen followed only by whitespace, so the
@@ -469,24 +475,24 @@ class Normalisation(unittest.TestCase):
             lex = LH.Lexicon(reader_scheme="v2")
             judge = __import__("quality.revise", fromlist=["x"]).relation_phonology_for(lex)
             for end in self.PUNCTUATED:
-                first = "I caught this morning morning's minion, " + end
+                first = self.prefix + end
                 with self.subTest(end=end):
                     self.assertFalse(judge.split_final(first))      # never split
                     anchors, _, _ = LH.line_anchors(lex, first)
-                    self.assertEqual(anchors[0][-1]["word_read"], ("king",))
+                    self.assertEqual(anchors[0][-1]["word_read"], (self.stem,))
         for end in self.PUNCTUATED:
-            first = "I caught this morning morning's minion, " + end
+            first = self.prefix + end
             for scheme in ("v1", "v2"):
                 with self.subTest(end=end, scheme=scheme):
                     self.assertEqual(self._declared(scheme, first),
                                      {"broken rhyme": False, "perfect rhyme": True, "unread": []})
         # The split line is still split, and still a broken rhyme; a numeral
         # and a printed boundary before the punctuation stay refused.
-        self.assertEqual(self._declared("v2", "I caught this morning morning's minion, king-"),
+        self.assertEqual(self._declared("v2", self.prefix + self.stem + "-"),
                          {"broken rhyme": True, "perfect rhyme": True, "unread": []})
-        self.assertEqual(self._declared("v2", "I caught this morning morning's minion, 2-,"),
+        self.assertEqual(self._declared("v2", self.prefix + "2-,"),
                          {"broken rhyme": None, "perfect rhyme": None, "unread": ["2-"]})
-        got = self._declared("v2", "I caught this minion, \u00d7king-,")
+        got = self._declared("v2", self.prefix + "×" + self.stem + "-,")
         self.assertEqual((got["broken rhyme"], got["perfect rhyme"]), (None, None))
         # A hyphen inside the last word is not a line-end hyphen.
         from quality import phonology as PH
@@ -520,7 +526,7 @@ class Normalisation(unittest.TestCase):
                         self.assertIs(RL.line_pairs_for(
                             RL.REGISTRY["perfect rhyme"], stream, keep_refusal=True,
                             requested_pairs={(1, 2)}).verdict((1, 2)), expected)
-            self.assertEqual(self._declared("v2", "king-"),
+            self.assertEqual(self._declared("v2", self.stem + "-"),
                              {"broken rhyme": True, "perfect rhyme": True, "unread": []})
 
     def test_a_declared_broken_token_reading_precedes_stem_recovery(self):
@@ -559,11 +565,11 @@ class Normalisation(unittest.TestCase):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
         five = work / "five.txt"
-        five.write_text("\n\n".join("\n".join(["I caught this morning morning's minion, king" + h]
+        five.write_text("\n\n".join("\n".join([self.prefix + self.stem + h]
                                                + self.TAIL) for h in self.HYPHENS) + "\n",
                         encoding="utf-8")
         one = work / "one.txt"
-        one.write_text("\n".join(["I caught this morning morning's minion, king-"] + self.TAIL) + "\n",
+        one.write_text("\n".join([self.prefix + self.stem + "-"] + self.TAIL) + "\n",
                        encoding="utf-8")
         env = {k: v for k, v in os.environ.items()
                if k not in ("LYRIC_CONTROL_TOKEN", "LYRIC_CHECKPOINT_PATH",
@@ -916,6 +922,13 @@ class OneCoordinate(unittest.TestCase):
         cls.eng_lex = English(lexicon=cls.lex)
         cls.eng_plain = English()
 
+    @staticmethod
+    def supplement_partner(key, onset, tag):
+        from quality import corpus_lines as CL
+        return CL.draw_words(1, "reader/recover/" + tag, min_files=1, where=lambda w:
+            w.isalpha() and CL.syllables(w) == 1 and CL.end_key(w, "rhyme") == key
+            and CL.onset(w) != onset)[0]["word"]
+
     def test_recovery_end_schemas_use_the_selected_lexicon(self):
         from quality import recover as REC, relations as RL
         from quality.lexicon_supplement import SupplementedLexicon
@@ -929,15 +942,21 @@ class OneCoordinate(unittest.TestCase):
                                  for e in web)) if web else set()
 
         # Actual shipped entries, not synthetic spelling-shape coverage.
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (6 place(s) here, the first just
-        # below).
-        for a, b in (("streetlight", "night"), ("streetlights", "nights"),
-                     ("sixty-six", "tricks"), ("twenty-first", "thirst"),
-                     ("night", "light"), ("streetlights", "seat"),
-                     ("zzqxqzz", "night")):
-            lines = ["I see the " + a, "You hear the " + b]
+        from quality import corpus_lines as CL
+        singular = self.supplement_partner(("AY", "T"), "L", "singular")
+        plural = self.supplement_partner(("AY", "T", "S"), "L", "plural")
+        six = self.supplement_partner(("IH", "K", "S"), "S", "six")
+        first = self.supplement_partner(("ER", "S", "T"), "F", "ordinal")
+        different = self.supplement_partner(("IY", "T"), "", "other")
+        unknown = CL.nonword("reader/recover/unread")
+        known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
+        carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
+                                                    where=lambda w: w.isalpha())]
+        left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
+        for a, b in (("streetlight", singular), ("streetlights", plural),
+                     ("sixty-six", six), ("twenty-first", first), known_pair,
+                     ("streetlights", different), (unknown, singular)):
+            lines = [f"{left} {a}", f"{right} {b}"]
             for lex in (plain, selected):
                 with self.subTest(words=(a, b), selected=lex is selected):
                     # The rule-5 listing recovery reports (M-322 item 5).
@@ -967,25 +986,31 @@ class OneCoordinate(unittest.TestCase):
             # both lexicons. The closed compounds the plain dictionary lacks,
             # `streetlight(s)`, are still unread by it, and still witness the
             # selected lexicon reaching recovery.
-            if a in ("streetlight", "streetlights", "sixty-six") and b != "seat":
+            if a in ("streetlight", "streetlights", "sixty-six") and b != different:
                 self.assertTrue(schemas(lines, selected))
                 if a == "sixty-six":
                     self.assertIn("perfect rhyme", schemas(lines, plain))
                 else:
                     self.assertEqual(schemas(lines, plain), set())
                 self.assertIn("perfect rhyme", schemas(lines, selected))
-        self.assertNotIn("perfect rhyme", schemas(["streetlights", "seat"], selected))
-        self.assertEqual(schemas(["zzqxqzz", "night"], selected), set())
+        self.assertNotIn("perfect rhyme", schemas(["streetlights", different], selected))
+        self.assertEqual(schemas([unknown, singular], selected), set())
 
         # Declared readings are a separate fixture, not reviewed vocabulary.
-        lines = ["king-", "hat"]
+        word, mate = CL.draw_word_pairs(1, "reader/recover/broken",
+            where=lambda w: w.isalpha() and CL.syllables(w) == 1
+            and len(plain.pronunciation_variants(w)) == 1
+            and CL.end_key(w, "rhyme") == ("IH", "NG"))[0]
+        marked = word + "-"
+        new_mate = self.supplement_partner(("AE", "T"), "K", "declared")
+        lines = [marked, new_mate]
         declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
-            "line": "king-", "token": 1, "word": "king-",
+            "line": marked, "token": 1, "word": marked,
             "phones": ["K", "AE1", "T"], "basis": "declared",
             "source": "test: conflicting occurrence pronunciation"}])
         self.assertIn("perfect rhyme", schemas(lines, declared))
-        self.assertNotIn("perfect rhyme", schemas(["king-", "wing"], declared))
-        self.assertIn("perfect rhyme", schemas(["king-", "wing"], plain))
+        self.assertNotIn("perfect rhyme", schemas([marked, mate], declared))
+        self.assertIn("perfect rhyme", schemas([marked, mate], plain))
 
         # The same adapter keeps aside/voices endpoints aligned too.
         # day/way since 2026-10-30 (M-322), ~~night/light~~: both of those
@@ -995,9 +1020,12 @@ class OneCoordinate(unittest.TestCase):
         # the owner's decision 5 of 4 Dec), so both readings rhyme day/way;
         # ~~only the aside-stripping reading did~~. A line that is ALL
         # parenthetical keeps its end word only where it is sung.
+        adlib_pair = CL.draw_word_pairs(1, "reader/recover/adlibs", where=lambda w:
+            w.isalpha() and len(plain.pronunciation_variants(w)) == 1)[0]
         for strip in (True, False):
             lex = LH.Lexicon(reader_scheme="v2", strip_parens=strip)
-            adlibbed = ["I see day (oh)", "You hear way (cat)"]
+            adlibbed = [f"{left} {adlib_pair[0]} ({carrier[3]})",
+                        f"{right} {adlib_pair[1]} ({carrier[0]})"]
             got = schemas(adlibbed, lex)
             self.assertIn("perfect rhyme", got, strip)
             bare = [t.rsplit(" (", 1)[0] for t in adlibbed]
@@ -1021,10 +1049,10 @@ class OneCoordinate(unittest.TestCase):
         # rhyme" in it~~ -- under v2 streetlights/nights carry the raised
         # reading and no definite perfect rhyme (above), so the old label
         # would now pass only if v1 won. A v1 lexicon answers nothing here.
-        v2_answer = schemas(["streetlights", "nights"], selected)
+        v2_answer = schemas(["streetlights", plural], selected)
         self.assertTrue(v2_answer)
         with LH.reader_scheme_scope("v1"):
-            self.assertEqual(schemas(["streetlights", "nights"], selected), v2_answer)
+            self.assertEqual(schemas(["streetlights", plural], selected), v2_answer)
 
     def test_recovery_preserves_the_legacy_schema_reader(self):
         from quality import recover as REC
@@ -1034,14 +1062,11 @@ class OneCoordinate(unittest.TestCase):
         for active in ("v1", "v2"):
             with LH.reader_scheme_scope(active):
                 lex = SupplementedLexicon(version="v2", reader_scheme="v1")
-                # STILL TYPED (typed-lines work, item 4; the plan is in the
-                # pull request text): typed word(s) or rhyme pair(s); read how
-                # each is used, then draw, replace or remove (2 place(s) here,
-                # the first just below).
-                web = REC.recover(["streetlights", "nights"], lex=lex,
+                plural = self.supplement_partner(("AY", "T", "S"), "L", "legacy")
+                web = REC.recover(["streetlights", plural], lex=lex,
                                   placements=("end",))["web"]
                 self.assertEqual(web, [{"a": "1", "b": "2",
-                    "words": ("streetlights", "nights"), "score": 1.0,
+                    "words": ("streetlights", plural), "score": 1.0,
                     "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
 
     def test_consumers_share_the_token_coordinate(self):
