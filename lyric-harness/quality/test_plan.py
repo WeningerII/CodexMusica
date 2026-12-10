@@ -4145,12 +4145,13 @@ def test_the_relation_draw():
                       for c in traits["assonance"]["claims"]))
     from quality import phonology as PHON
     _eng = PHON.get("eng")
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    _pvals = {s.prominence for w in ("spring", "raining", "carpenter",
-                                     "understand", "overflow", "tell")
-              for s in _eng.syllabify(w)}
+    from quality import corpus_lines as CL
+    phones = CL.cmudict()
+    words = [row["word"] for stress in ("0", "1", "2")
+             for row in CL.draw_words(2, "plan/prominence/" + stress,
+                 where=lambda w: w.isalpha() and any(
+                     p.endswith(stress) for p in phones.get(w, ())))]
+    _pvals = {s.prominence for w in words for s in _eng.syllabify(w)}
     check("M-123: the judge's phonology emits prominence from exactly the "
           "adopted domain", _pvals == set(RL.CHANNEL_DOMAINS["prominence"]),
           _pvals)
