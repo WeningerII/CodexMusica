@@ -3252,23 +3252,11 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
           f"{sum(tot.values())} tokens. A commonness cut on it flags `thee` "
           f"as one of the two tritest line-endings in English.")
 
-    lex = _lex()
-    words = {w for p in lh.CLICHE_PAIRS for w in p}
-    end_rank = {w: i for i, (w, _) in enumerate(tot.most_common())}
-    both = [(w, end_rank[w], lex.freq_rank.get(w, lex.freq_rank_oov))
-            for w in sorted(words) if w in end_rank]
-    rho = _spearman([b for _, b, _ in both], [c for _, _, c in both])
-    check("...and the CONTEMPORARY source (`Lexicon.freq_rank` = "
-          "data/opensubtitles_en_50k.tsv) orders the same words differently: "
-          "Spearman 0.32",
-          len(both) == 58 and 0.30 <= rho <= 0.34
-          and lex.freq_rank.get("rhyme") > 9000
-          and lex.freq_rank.get("time") < 100,
-          f"rho={rho:.3f} over the {len(both)} CLICHE_PAIRS words in both. "
-          f"`rhyme` is line-final rank {end_rank['rhyme']} against spoken "
-          f"{lex.freq_rank['rhyme']}; `skies` {end_rank['skies']} against "
-          f"{lex.freq_rank['skies']}. WHICH TABLE decides the verdict, and "
-          f"neither is the `eng-verse` cell that would settle it.")
+    # ~~"...and the CONTEMPORARY source orders the same words differently:
+    # Spearman 0.32"~~: removed 2026-12-10 with `lyric_harness.CLICHE_PAIRS`,
+    # whose 60 words were its population (owner's ruling, "Remove it"). The
+    # 0.319 it re-derived stays in `RETIRED_UNPROVIDABLE`'s `frequency` entry
+    # as the record of what was measured.
 
     try:
         import quality.frequency as F
@@ -3300,22 +3288,6 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
           and "leave-one-author-out" in entry.detail,
           "doctrine 48: a principle that lives only in prose gets followed "
           "exactly as often as somebody remembers it.")
-
-
-def _spearman(xs, ys):
-    n = len(xs)
-    rx = sorted(range(n), key=lambda i: xs[i])
-    ry = sorted(range(n), key=lambda i: ys[i])
-    px, py = [0] * n, [0] * n
-    for r, i in enumerate(rx):
-        px[i] = r
-    for r, i in enumerate(ry):
-        py[i] = r
-    mx, my = sum(px) / n, sum(py) / n
-    num = sum((px[i] - mx) * (py[i] - my) for i in range(n))
-    den = (sum((px[i] - mx) ** 2 for i in range(n))
-           * sum((py[i] - my) ** 2 for i in range(n))) ** 0.5
-    return num / den
 
 
 def test_the_judge_memo_answers_identical_calls_only():

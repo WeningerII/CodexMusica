@@ -2304,8 +2304,9 @@ jobs:
       # ADVERSARY 4's AIM. Added 2026-08-14. 0.06 CPU-s — the cheapest step in
       # this job and, per CPU-second, the most informative one in the file.
       #
-      # quality/mutate.py declares ~~58~~ 59 mutations (33 M-series, ~~25~~ 26
-      # Q-series, across 7 target files; 59 since QR8, 2026-09-25, M-310) and
+      # quality/mutate.py declares ~~58~~ ~~59~~ 57 mutations (~~33~~ 31 M-series,
+      # ~~25~~ 26 Q-series, across 6 target files; 59 since QR8, 2026-09-25,
+      # M-310; 57 since M21 and M28 retired, 2026-12-08 and 2026-12-10) and
       # every one is anchored on an EXACT TEXT MATCH in the file it mutates — not a name, not a line number, a literal
       # source fragment. So an ordinary, correct, well-reviewed edit to a
       # comparator silently DETACHES the mutation that was measuring that
@@ -2331,7 +2332,7 @@ jobs:
       # and a green run reports red. DO NOT PIPE THIS STEP. It is deliberately
       # run bare, and this comment is here so the next person to "just add a
       # `| tail`" finds out from the file rather than from a red build.
-      - name: Mutation anchors still apply (all 59 — adversary 4 is still aimed at the code)
+      - name: Mutation anchors still apply (all 57 — adversary 4 is still aimed at the code)
         if: always()
         working-directory: lyric-harness
         run: python3 quality/mutate.py --dry-run

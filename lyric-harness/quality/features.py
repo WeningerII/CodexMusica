@@ -525,7 +525,7 @@ class QualityFeatures:
         1.0 = the answer is the single most common word that rhymes with the
         call (fire -> desire). 0.0 = rarer than everything in the field. This
         is the continuous replacement for the harness's 30-entry CLICHE_PAIRS
-        lookup, and it is the feature the whole thesis leans on.
+        lookup (removed 2026-12-10), and it is the feature the whole thesis leans on.
 
         IT RETURNED BARE FLOATS UNTIL 2026-08-14, AND THEY WERE NOT ALIGNED
         WITH `pairs`. The five `continue` guards below drop a pair silently,

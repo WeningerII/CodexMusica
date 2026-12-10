@@ -902,37 +902,11 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertEqual(asked, [2])
         self.assertEqual(reverse_result.lines, [before[1], after[0]])
 
-    def test_shipped_cliche_list_charges_no_pair(self):
-        # Two drawn lines whose end words are one pair of the shipped list
-        # (`lyric_harness.CLICHE_PAIRS`): the draw is of rhyming lines that
-        # each end on a word of the list, and the first pair of them the
-        # list holds is taken. No draft of the pair is verified, so the
-        # function-word bound is not asked of it.
-        import lyric_harness as LH
-        stock = {word for pair in LH.CLICHE_PAIRS for word in pair}
-        def last(line):
-            return (CL.words_of(line) or [''])[-1]
-        lines = list(_first_kept(
-            'revision/stock',
-            CL.draw_pairs(4 * TRIES, 'revision/stock', relation='rhyme',
-                          where=lambda line: last(line) in stock),
-            lambda pair: frozenset(map(last, pair)) in LH.CLICHE_PAIRS,
-            'the end words are not one pair of the shipped list', None))
-        internal = mandate([['1.head', '2.head']], n_lines=2,
-                           default_relation='class:RHYME')
-        end = mandate('AA', n_lines=2, default_relation='class:RHYME')
-        r = self.reviser
-        def cliches(m):
-            found = r.inspect(lines, m)
-            return [f for fs in found['per_line'].values() for f in fs
-                    if f.code == 'CLICHE_PAIR']
-        # The shipped stock list is not enforced since 2026-10-27 (D6 on
-        # #519): not at line ends, not at an internal place.
-        self.assertFalse(cliches(end))
-        self.assertFalse(cliches(internal))
-        # A schema can declare a different locus even with bare line numbers.
-        onset = mandate('AA', n_lines=2, default_relation='schema:anaphora')
-        self.assertFalse(cliches(onset))
+    # ~~test_shipped_cliche_list_charges_no_pair~~: removed 2026-12-10
+    # with `lyric_harness.CLICHE_PAIRS` (owner's ruling, "Remove it"). Its
+    # subject was that the shipped list charged nothing; there is no
+    # shipped list now, and `test_floor.py` section 6 checks that the
+    # declared list is empty by default.
 
     def _frozen_case(self):
         """-> the drawn case of the frozen-interview test: the mandate, the

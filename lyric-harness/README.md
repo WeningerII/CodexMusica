@@ -66,8 +66,8 @@ hidden, not declared here:
   secondary stress merged, weak positions not checked, no named meter
 - ~~check_scheme~~ `scheme`: full pairwise score matrix diffed against target letters —
   violations, cross-letter collisions, transitivity-defect triangle count
-- value flags: cliche_pair (30-pair seed list), shared_suffix (stem-checked),
-  identical_word, semirhyme
+- value flags: shared_suffix (stem-checked), identical_word, semirhyme
+  (~~cliche_pair~~, the 30-pair seed list, removed 2026-12-10)
 
 ## Known limits (deliberate MVP cuts)
 - Weights are hand-set (`fitted: false` in the declaration). The fitting path

@@ -10,7 +10,7 @@ it, then measure what it actually does, don't assume).
 Tests 1-3 are the STOP CONDITIONS, each forced independently by injecting a
 `propose` callable rather than by hoping a real fixture happens to produce
 one:
-  - 1  SUCCESS — the stock proposer clears a real cliche pair in one round
+  - 1  SUCCESS — the stock proposer clears a declared cliche pair in one round
   - 2  NO_PROGRESS — a proposer that refuses everything stops after one
        round rather than repeating an identical failure
   - 3  ROUND_LIMIT — a proposer that fixes one flagged line and refuses the
@@ -182,14 +182,38 @@ def _oracle_propose(brief, lines, attempt, reasons=None, whole=(), *,
 _LP.default_propose = _oracle_propose
 
 # THE FIXTURES' CLICHE LIST, DECLARED AS A USER WOULD (2026-10-27, D6 on
-# #519). The shipped `CLICHE_PAIRS` list is no longer enforced on its own;
-# a list the user declares still is. These fixtures were written to carry
-# CLICHE_PAIR flags (that is how they give the loop a solvable line), so
-# every reviser here declares the shipped pairs less one no fixture uses:
-# a user's list, with the membership the fixtures were measured against.
+# #519). A list the user declares is enforced (`FloorDeclaration.
+# cliche_pairs`). These fixtures carry CLICHE_PAIR flags (that is how they
+# give the loop a solvable line), so every reviser here declares a list:
+# two rhyme pairs DRAWN from the collection by seed (one-syllable words of
+# one reading, each pair on its own stressed vowel). Until 2026-12-10 it
+# was the shipped `CLICHE_PAIRS` list less one pair; that list is removed
+# (owner's ruling, "Remove it").
 from quality.floor import FloorDeclaration as _FD, SlopFloor as _SF  # noqa: E402
-from lyric_harness import CLICHE_PAIRS as _CP  # noqa: E402
-USER_CLICHES = frozenset(_CP) - {frozenset(("girl", "world"))}
+
+
+def _declared_families():
+    """-> [(call, answer), (call, answer)]: the two drawn pairs."""
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    families = []
+    for i in range(2):
+        families.append(CL.draw_word_pairs(
+            1, f"loop/declared/{i}", "rhyme",
+            where=lambda w: DB.one_reading(w) and CL.syllables(w) == 1
+            and all(CL.end_key(w, "assonance") != CL.end_key(a, "assonance")
+                    for a, _ in families))[0])
+    return families
+
+
+DECLARED_FAMILIES = _declared_families()
+#: Plus the pair the drawn-blueprint fixtures end their banned lines on
+#: (`drawn_blueprints.DECLARED_CLICHES`): §12's `declared_return()` gives
+#: the loop its solvable L2 by closing L2 and L4 on that pair, and until
+#: 2026-12-10 the shipped list happened to hold it.
+from quality.fixtures.drawn_blueprints import DECLARED_CLICHES as _DB_DECLARED  # noqa: E402
+USER_CLICHES = (frozenset(frozenset(p) for p in DECLARED_FAMILIES)
+                | _DB_DECLARED)
 _Reviser = Reviser
 
 
@@ -290,22 +314,7 @@ def _declared_pair_draft():
     """Two distinct declared pairs, interleaved in a 36-token quatrain."""
     from quality import corpus_lines as CL
     from quality.fixtures import drawn_blueprints as DB
-    by_word = {}
-    for pair in USER_CLICHES:
-        for w in pair:
-            by_word.setdefault(w, set()).update(pair - {w})
-    population = {w for ws in CL._word_pool(by_word.__contains__).values() for w in ws}
-    partners = {w: {x for x in by_word[w] & population
-                    if CL.end_key(w, "rhyme") == CL.end_key(x, "rhyme")}
-                for w in population if DB.one_reading(w) and CL.syllables(w) == 1}
-    families = []
-    for i in range(2):
-        call = CL.draw_words(1, f"loop/declared-call/{i}", where=lambda w:
-            bool(partners.get(w)) and all(CL.end_key(w, "assonance") != CL.end_key(a, "assonance")
-                                         for a, _ in families))[0]["word"]
-        partner = CL.draw_words(1, f"loop/declared-answer/{i}",
-                                where=partners[call].__contains__, min_files=1)[0]["word"]
-        families.append((call, partner))
+    families = DECLARED_FAMILIES
     ends = [families[0][0], families[1][0], families[0][1], families[1][1]]
     carriers = CL.lines(4, "loop/declared-carriers", where=lambda line:
                         len(CL.words_of(line)) == 9 and DB.one_reading(line))

@@ -169,15 +169,14 @@ def _function_heavy(n, tag, at_least=0.6, **kw):
     return got[:n]
 
 
-def _stock_pair_lines(n, tag, where):
-    """-> ((a, b), [line closing on a, ...], [line closing on b, ...]): one
-    pair of the shipped stock list (`lyric_harness.CLICHE_PAIRS`), drawn by
-    seed among those whose two words each end lines in at least
-    `CL.MIN_FILES` files under `where`, and n lines closing on each word."""
-    rng = random.Random(f"{CL.seed()}/{tag}/stock-pair")
-    stock = sorted(tuple(sorted(p)) for p in _lh.CLICHE_PAIRS)
-    rng.shuffle(stock)
-    for a, b in stock:
+def _declared_pair_lines(n, tag, where):
+    """-> ((a, b), [line closing on a, ...], [line closing on b, ...]): a
+    rhyme pair drawn by seed (`CL.draw_word_pairs`) whose two words each end
+    lines in at least `CL.MIN_FILES` files under `where`, and n lines
+    closing on each word. The pair is the one a test then DECLARES as a
+    person's own cliche list: the shipped stock list is removed (2026-12-10,
+    owner's ruling, "Remove it")."""
+    for a, b in CL.draw_word_pairs(40, tag + "/declared-pair", "rhyme"):
         try:
             ends = []
             for w in (a, b):
@@ -187,8 +186,8 @@ def _stock_pair_lines(n, tag, where):
             return (a, b), ends[0], ends[1]
         except CL.PoolTooSmall:
             continue
-    raise AssertionError(f"{tag}: no stock pair has {CL.MIN_FILES} files for "
-                         f"both words (LYRIC_DRAW_SEED={CL.seed()})")
+    raise AssertionError(f"{tag}: no drawn rhyme pair has {CL.MIN_FILES} "
+                         f"files for both words (LYRIC_DRAW_SEED={CL.seed()})")
 
 
 @functools.lru_cache(maxsize=None)
@@ -478,32 +477,34 @@ def test_shared_suffix_needs_a_real_stem():
 
 
 def test_cliche_pair():
-    print("\n6. the shipped stock-pair list is not enforced; a user's own is")
+    print("\n6. no cliche list unless one is declared; a user's own is enforced")
     tag = "test_floor/cliche_pair"
-    (wa, wb), la, lb = _stock_pair_lines(1, tag, _where(words="4-9"))
+    (wa, wb), la, lb = _declared_pair_lines(1, tag, _where(words="4-9"))
     lines = [la[0], lb[0]]
     f = find(lines, "CLICHE_PAIR", "AA")
-    # 2026-10-27, D6 on #519: the shipped list was a system lexical ban.
-    check("the SHIPPED list no longer fires: a stock pair files nothing",
+    # 2026-10-27, D6 on #519: the shipped list was a system lexical ban; it
+    # is removed (2026-12-10), so with nothing declared no pair is charged.
+    check("with no list declared, a rhyme pair files nothing",
           f is None, f"{f.evidence if f else ''} pair {wa}/{wb}, "
                      f"seed {CL.seed()}")
     # The list is a DECLARED COORDINATE (doctrine 1), not a module constant
     # the caller has to argue with. Until 2026-08-14 it was the only floor
     # threshold with no field to disagree in.
     d = FloorDeclaration()
-    check("the stock list is a declared coordinate, ABSENT by default",
+    check("the cliche list is a declared coordinate, ABSENT by default",
           isinstance(d.cliche_pairs, frozenset) and len(d.cliche_pairs) == 0,
           f"FloorDeclaration.cliche_pairs, {len(d.cliche_pairs)} pairs "
           "(2026-10-27: was the shipped 30, which made an explicit equal "
           "list indistinguishable from no list)")
     # 3PO's finding on #627: the check compared CONTENTS against the shipped
     # list, so a user who declared exactly those 30 pairs was ignored. Absent
-    # and explicit are told apart by the default now, not by the contents.
+    # and explicit are told apart by the default, not by the contents; the
+    # shipped list itself is removed (2026-12-10).
     equal = SlopFloor(decl=FloorDeclaration(
-        cliche_pairs=frozenset(_lh.CLICHE_PAIRS)), qf=FLOOR.qf)
+        cliche_pairs=frozenset([frozenset((wa, wb))])), qf=FLOOR.qf)
     e = [x for x in equal.check(lines, "AA") if x.code == "CLICHE_PAIR"]
     pair = "/".join(CL.words_of(l)[-1] for l in lines)
-    check("a user list EQUAL to the shipped 30 is enforced",
+    check("a declared list holding this pair is enforced",
           bool(e) and pair in e[0].evidence,
           e[0].evidence[:120] if e else "the explicit list was ignored")
     check("...and it is DEFINITIONAL, not a measured threshold",
@@ -523,8 +524,8 @@ def test_cliche_pair():
              frozenset(more)])),
         qf=FLOOR.qf)
     g = [x for x in swapped.check(lines, "AA") if x.code == "CLICHE_PAIR"]
-    check("a list the USER declares still fires, and does not inherit the "
-          "shipped list's FPR",
+    check("a list the USER declares still fires, and does not borrow the "
+          "removed stock list's FPR",
           bool(g) and "does not describe it" in g[0].evidence
           and "no measured rate behind it at all" in g[0].evidence,
           "the measured rate is a property of THIS set on THIS corpus "
@@ -541,15 +542,15 @@ def test_cliche_pair():
     f = g[0] if g else None
     check("the finding states what it is NOT, not only what fired",
           f is not None and "WHAT IT IS NOT" in f.evidence
-          and "13.3%" in f.evidence and "#254 of 15,409" in f.evidence,
-          "measured: 4 of the top 30 pairs by author dispersion in "
-          "data/song_rhymepair_en.tsv are on the list; 9 of the 30 never "
-          "fire anywhere in corpus/song/eng_*")
+          and "does not say the rhyme is tired" in f.evidence,
+          "a declared list names the pairs the person chose; it is not a "
+          "cliche detector. (~~13.3% sensitivity, #254 of 15,409~~: the "
+          "removed stock list's figures, 2026-12-10)")
     check("...and it names the missing rhyme test",
           f is not None and "no rhyme test" in f.evidence
           and "raw string-set membership" in f.evidence,
-          "raw string-set membership: a stock pair fires on couplets the "
-          "repo's own perfect-rhyme table gives count zero")
+          "raw string-set membership: a listed pair fires whichever "
+          "reading of its words is on the page")
 
 
 def test_disowned_types_are_not_written_on_the_writers_pair():
@@ -663,17 +664,19 @@ def test_disowned_types_are_not_written_on_the_writers_pair():
 
 def test_cliche_pair_may_only_reject_where_it_was_measured():
     print("\n6b. a declared CLICHE_PAIR list runs and rejects at every length")
-    # The shipped list is silent since 2026-10-27 (D6 on #519), so the length
-    # rules are read off a list the user declared: the shipped pairs plus one.
-    user = SlopFloor(decl=FloorDeclaration(
-        cliche_pairs=frozenset(_lh.CLICHE_PAIRS) | {frozenset(("x1", "x2"))}),
-        qf=FLOOR.qf)
+    # The shipped list is silent since 2026-10-27 (D6 on #519) and removed
+    # since 2026-12-10, so the length rules are read off a list the user
+    # declared: a drawn rhyme pair plus one more.
     tag = "test_floor/cliche_pair_may_only_reject_where_it_was_measured"
+    (wa, wb), la, lb = _declared_pair_lines(8, tag, _where(words="6-9"))
+    user = SlopFloor(decl=FloorDeclaration(
+        cliche_pairs=frozenset([frozenset((wa, wb)), frozenset(("x1", "x2"))])),
+        qf=FLOOR.qf)
 
     def find(lines, code, scheme=None):
         return next((x for x in user.check(lines, scheme) if x.code == code),
                     None)
-    # INSIDE A MEASURED CLICHE RATE: two lines closing on a stock pair's two
+    # INSIDE A MEASURED CLICHE RATE: two lines closing on a declared pair's two
     # words, then a drawn rhyme pair, then drawn lines until the draft lands
     # in a range a `cliche_rate_rows()` row covers. ~~The `section` profile
     # EXACTLY~~ — that profile (one writer's poems) is removed (2026-12-07,
@@ -681,7 +684,6 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     # flag; the flag now needs a rate measured at this length.
     from quality.floor import cliche_rate_rows
     rows = cliche_rate_rows()
-    (wa, wb), la, lb = _stock_pair_lines(8, tag, _where(words="6-9"))
     tails = _pairs(8, tag, words="6-9")
     pad = list(CL.lines(40, tag + "/pad", where=_where(words="6-9")))[:20]
 

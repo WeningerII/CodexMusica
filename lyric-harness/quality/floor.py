@@ -340,7 +340,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import lyric_harness as _lh  # noqa: E402
-from lyric_harness import CLICHE_PAIRS, SUFFIXES  # noqa: E402
+from lyric_harness import SUFFIXES  # noqa: E402
 from quality.features import QualityFeatures  # noqa: E402
 from quality import field_store as _field_store  # noqa: E402
 
@@ -376,11 +376,12 @@ CALIBRATION = {
     #: as "obvious" within a candidate field; it is an axis, not a cut, and
     #: moving it moves what the calibrated fraction is a fraction OF.
     #: `cliche_pairs` is the same shape one level up: it is not a threshold on
-    #: a scale at all, it is the EXTENSION of the word -- a hand-typed list of
-    #: 30 pairs, and the only thing that can be disagreed with about it is
-    #: which pairs are on it. It carries a measured in-band false-positive
-    #: rate (see the song profile's `held_out_fpr["cliche"]`) and no
-    #: sensitivity claim whatsoever.
+    #: a scale at all, it is the EXTENSION of the word -- a list the person
+    #: declares, and the only thing that can be disagreed with about it is
+    #: which pairs are on it. It carries no measured rate and no sensitivity
+    #: claim. (The band rows' `held_out_fpr["cliche"]` was measured for the
+    #: hand-typed 30-pair list that shipped until 2026-12-10, when the owner
+    #: ruled it removed; it describes no list in use.)
     # ONE KEY, THREE ENTRIES. Two lots appended to this list on the same
     # day and the merge produced a DUPLICATE `"definitional"` key --
     # which Python does not error on, it silently keeps the last, so
@@ -1568,8 +1569,10 @@ class FloorDeclaration:
     #: declared exactly these 30": the check compared contents, so a user who
     #: asked for the shipped pairs by name was silently ignored. Absent is
     #: now the empty set, so any list present here was declared, and is
-    #: enforced whatever it contains. `CLICHE_PAIRS` stays importable for a
-    #: caller who wants to declare it.
+    #: enforced whatever it contains. ~~`CLICHE_PAIRS` stays importable for a
+    #: caller who wants to declare it~~: the shipped list was removed
+    #: 2026-12-10 (owner's ruling, "Remove it"), so every list here is one a
+    #: person wrote.
     cliche_pairs: frozenset = field(default_factory=frozenset)
 
     def resolve(self, key, profile, n_tokens=None):
@@ -1823,11 +1826,12 @@ class SlopFloor:
                 f"2026-12-07 CLICHE_PAIR is a FLAG at every length, because "
                 f"it only runs on a list the person declared and a pair they "
                 f"chose to ban is their rule, not a measurement (owner's "
-                f"ruling). The only false-positive rates the shipped list "
-                f"has were measured in the two SUPERSEDED band rows — "
+                f"ruling). The only false-positive rates ever taken for it "
+                f"were measured for the stock list that shipped until "
+                f"2026-12-10, in the two SUPERSEDED band rows — "
                 + _cliche_rates_text()
-                + f" — and neither covers {n_tok} tokens, so none is quoted "
-                f"here. "
+                + f" — and they describe no list in use, so none is quoted "
+                f"for {n_tok} tokens. "
                 f"RADIF_LICENSED and "
                 f"SHARED_SUFFIX are notes at every length"))
             return out + self._relation_findings(
@@ -2208,16 +2212,15 @@ class SlopFloor:
                 a, b, self.qf.lex, self.qf.decl)
             if verdict == _lh.ENDING_IS_THE_RHYME:
                 suffix.append((i + 1, j + 1, f"-{suf} ({why})"))
-        # THE SHIPPED STOCK LIST IS NOT ENFORCED (2026-10-27, D6 on #519).
-        # Raw membership of the two end words in a hand-typed pair list was
-        # a system lexical ban: a FLAG inside its rated band, and a printed
-        # list of words either way. The declaration's default is now EMPTY,
-        # so `cliche` can only be non-empty under a list the user declared
-        # themselves, and a user's own bans always apply -- including a list
-        # equal to the shipped 30, which `shipped` below still names.
+        # THE SHIPPED STOCK LIST IS NOT ENFORCED (2026-10-27, D6 on #519),
+        # AND IS GONE (2026-12-10, owner's ruling, "Remove it"). Raw
+        # membership of the two end words in a hand-typed pair list was a
+        # system lexical ban. The declaration's default is EMPTY, so `cliche`
+        # can only be non-empty under a list the user declared themselves,
+        # and a user's own bans always apply. ~~`shipped`, naming a list
+        # equal to the shipped 30~~: removed with the list.
         if cliche:
             n_list = len(self.decl.cliche_pairs)
-            shipped = self.decl.cliche_pairs == frozenset(CLICHE_PAIRS)
             # WHERE CLICHE_PAIR'S RATE WAS MEASURED (M-239, 2026-09-04). The
             # membership test reads no percentile and no length, so under a
             # profile whose range is the whole corpus `exact` is True at 25
@@ -2254,69 +2257,35 @@ class SlopFloor:
             own = ("It is a FLAG because the person declared this list: a "
                    "pair they chose to ban blocks at any length (owner's "
                    "ruling, 2026-12-07). ")
-            if not shipped:
-                why_sev = own + (
-                    "The shipped list's measured in-band false-positive "
-                    "rate (" + _cliche_rates_text() + " — the only rates "
-                    "ever taken for this check) does not describe it, and "
-                    "this finding has no measured rate behind it at all "
-                    "(doctrine 22). ")
-            elif cliche_rows:
-                why_sev = own + (
-                    "The declared list is the shipped one, which has a "
-                    "measured interruption rate on held-out human song: "
-                    "author-held out, 200 seeds, 50/50, taken only in the "
-                    "two band rows, " + _cliche_rates_text() + " — rows "
-                    "SUPERSEDED on 2026-09-04 for their percentiles and "
-                    "kept for their own drift checks. This text sits inside "
-                    + ", ".join(f"`{r.name}`" for r in cliche_rows)
-                    + ", so the rate is quoted from a reading taken at "
-                      "this length. ")
-            else:
-                why_sev = own + (
-                    "The declared list is the shipped one, whose only "
-                    "measured false-positive rates are the two SUPERSEDED "
-                    "band rows' — " + _cliche_rates_text() + f" — and this "
-                    f"text sits at {n_tok} tokens, outside both, so no rate "
-                    "is quoted for it. ")
+            # The band rows' rates were measured for the shipped list, which
+            # is gone; they are quoted only to say they do not apply.
+            why_sev = own + (
+                "The only false-positive rates ever taken for this check ("
+                + _cliche_rates_text() + ") were measured for the stock list "
+                "that shipped until 2026-12-10, so that rate does not "
+                "describe it, and this finding has no measured rate behind it "
+                "at all (doctrine 22). ")
             out.append(Finding(
                 "CLICHE_PAIR", csev,
-                f"{len(cliche)} rhyme pair(s) on the stock list",
+                f"{len(cliche)} rhyme pair(s) on the declared list",
                 "; ".join(f"{c}" for _, _, c in cliche)
-                + f". WHAT THIS IS: membership in a hand-typed list of "
-                  f"{n_list} pair{'' if n_list == 1 else 's'} "
-                  f"(`FloorDeclaration.cliche_pairs`), nothing more. "
+                + f". WHAT THIS IS: membership in a list of "
+                  f"{n_list} pair{'' if n_list == 1 else 's'} the person "
+                  f"declared (`FloorDeclaration.cliche_pairs`), nothing more. "
                 + why_sev
                 + "WHAT IT IS NOT: a cliche detector, and it does not measure "
-                  "over-familiarity to a living listener. Against this repo's "
-                  "own pair table (`data/song_rhymepair_en.tsv`, 15,409 "
-                  "distinct pairs by author dispersion) the shipped list has "
-                  "low SENSITIVITY: only 4 of the table's top 30 pairs are on "
-                  "it (13.3%; 3 of 10 at the top ten), its own median "
-                  "dispersion rank is #254 of 15,409, and 9 of its 30 pairs "
-                  "never fire anywhere in corpus/song/eng_*. The table's most "
-                  "dispersed rhymes are away/day, be/me, me/thee — none a "
-                  "cliche to anyone now, and none on the list. "
+                  "over-familiarity to a living listener. "
                   "`quality/relations.py`'s `frequency` Unprovidable and "
                   "`quality/phrase_commonplace.py` both REFUSE the "
                   "over-familiarity claim at their own levels, because every "
-                  "admissible English source here is pre-1931; a shorter list "
-                  "does not earn the claim they declined. So this finding "
-                  "says 'this pair is on a named list that interrupts a human "
-                  "songwriter about 6% of the time', and it does not say the "
-                  "rhyme is tired. "
-                  "PRECISION DEFECT, RECORDED NOT FIXED: there is no rhyme "
-                  "test in front of the membership test — it is raw "
-                  "string-set membership on the two end words. "
-                  "`tears`/`years` fires 21 times over the "
-                  "corpus, 5 in band, on couplets the same "
-                  "pair table records as NOT rhyming (count zero), because "
-                  "cmudict's first pronunciation of `tears` is the rips sense "
-                  "and the table reads `prons[0]`. Neither layer read which "
-                  "sense is on the page. Both fixes were priced in band: a "
-                  "`prons[0]` gate takes 118 to 114 by asserting one "
-                  "convention over another, and an any-pronunciation gate "
-                  "changes nothing at all (136 of 136 listed pairs pass it)",
+                  "admissible English source here is pre-1931; a declared "
+                  "list does not earn the claim they declined. So this "
+                  "finding says 'this pair is on the list you declared', and "
+                  "it does not say the rhyme is tired. "
+                  "PRECISION, RECORDED NOT FIXED: there is no rhyme test in "
+                  "front of the membership test — it is raw string-set "
+                  "membership on the two end words, so a listed pair fires "
+                  "whichever sense or reading of its words is on the page",
                 [i for i, _, _ in cliche],
                 obligations=tuple((i, j) for i, j, _ in cliche)))
         if suffix:
