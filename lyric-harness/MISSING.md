@@ -8316,8 +8316,9 @@ other's answer; they agreed on 1,887, and a third reader ruled on the 2. A
 block was annotated only on a NOT-SUNG reading: **1,642 blocks in 92 files**
 now carry the existing `# APPARATUS:` prefix on both the line and its
 `[VERSE n]` mark, in place, with nothing deleted, renumbered or reworded
-(`data/english_apparatus_m25_2026-10-04.json` records every line, its before
-and after text, the reader's class and the file hashes; the classes are 445
+(`data/english_apparatus_m25_2026-10-04.json` records every line, ~~its before
+and after text~~ its line number (the text is read from the corpus since
+2026-12-10), the reader's class and the file hashes; the classes are 445
 scripture arguments, 414 speaker names or stage directions, 227 numerals, 132
 embedded titles, 98 subtitles, dedications and epigraphs, 90 editorial notes,
 82 section headings, 58 datelines, 44 tune lines, 32 ornaments, 19 bylines, 1
@@ -8343,7 +8344,8 @@ The non-English one-line population is untouched: 428 Finnish, 28 Sanskrit,
 `quality/RESULTS_OTTERBEIN_M25_2026-10-04.md` §2 records the pass.
 **WIDENED THE SAME DAY TO EVERY MARK AND TO LABELS INSIDE LINES.** The owner asked
 why only `[VERSE]` was read. The same two-blind-reader protocol, searched by
-the draft `quality/APPARATUS_CHECKLIST.md`, read 3,697 candidate lines under
+the draft `quality/APPARATUS_CHECKLIST.md`, which was deleted 2026-12-10 with
+its JSON because it quoted the collection, read 3,697 candidate lines under
 every mark and inside multi-line blocks. 1,344 lines and 323 marks now carry
 `# APPARATUS:` (1,344 includes 454 note lines both readers named and two more
 readers confirmed). 348 labels standing in front of sung words (speaker names,
@@ -9062,12 +9064,9 @@ ladder. `eng_pah_francis_lieber.txt` (1.45% against 24.64%, ratio 0.06) is not
 damaged at all — it prints ABCB stanzas indenting ONLY the rhyming fourth
 line, so its same-depth pairs are by construction the lines that do not rhyme:
 
-```
-Rend America asunder
-And unite the Binding Sea
-That emboldens man and tempers--
-    Make the ocean free.
-```
+(Lines 17–20 of `corpus/song/eng_pah_francis_lieber.txt` are one such stanza:
+three flush lines, then the indented rhyming fourth. Quoted here until
+2026-12-10; the place replaces the copy.)
 
 An indent can mark the rhyme GROUP or the rhyme BEARER, and those are opposite
 conventions in the same typography. **So the corpus-wide 6.19x is an average
@@ -12923,8 +12922,8 @@ underlying hole is REAL and was measured:
 **THE OBVIOUS GATE IS WRONG AND THE NUMBER SAYS SO.** A "refuse a line opening
 on a dash" rule was drafted and then MEASURED before shipping: over `corpus/`,
 **433 of 626,282 sung lines open on a dash — 0.0691%** — and every sampled one
-is real verse (Arnold's _"--Ah! thine was not the shelter, but the fray."_,
-Clare, Blunt, Browne). That rule would refuse canonical poetry. REFUSED, and
+is real verse (`corpus/song/eng_british_matthew_arnold.txt` line 701, and lines
+in three other files; the quotation became its place 2026-12-10). That rule would refuse canonical poetry. REFUSED, and
 the FPR is recorded instead of the rule (doctrine 22).
 
 **WHAT IS DECIDABLE is that this harness OWNS the format**, so the gate is a

@@ -96,7 +96,6 @@
   "runtime_asset_rebindings": ["data/sources.tsv"],
   "assignments": [
     {
-      "title": "Thy voice is heard through rolling drums",
       "previous_title_line": 83,
       "lyric_rows": 8,
       "body_sha256": "ba55c1233f6860fec308b12ae410b7bc819e0ecd5ed6e8d121f055f0bd518dca",
@@ -114,7 +113,6 @@
       "current_title_line": 83
     },
     {
-      "title": "Home they brought her warrior dead",
       "previous_title_line": 94,
       "lyric_rows": 16,
       "body_sha256": "75956c85063ac7e225cac6504dc0c3a8cab41a6fa239962d9bc8c8ae356d892a",
@@ -132,7 +130,6 @@
       "current_title_line": 95
     },
     {
-      "title": "Now sleeps the crimson petal, now the white",
       "previous_title_line": 139,
       "lyric_rows": 14,
       "body_sha256": "8495a415923d5ee488c8b1305f0acc5bd4dd6719c2052274a4465ac77a240f02",
@@ -150,7 +147,6 @@
       "current_title_line": 141
     },
     {
-      "title": "The Daisy. Written At Edinburgh",
       "previous_title_line": 160,
       "lyric_rows": 108,
       "body_sha256": "7b35a3b95640ac65c486d6462b9c16835c79a022f5872264dee7990fce27ecf9",
@@ -168,7 +164,6 @@
       "current_title_line": 163
     },
     {
-      "title": "To The Rev. F. D. Maurice",
       "previous_title_line": 297,
       "lyric_rows": 48,
       "body_sha256": "4482cba5734ddf50ab3d265dfd934b2034290775bd471bf9a3007625b5c1d8c6",
@@ -186,7 +181,6 @@
       "current_title_line": 301
     },
     {
-      "title": "The Charge Of The Light Brigade",
       "previous_title_line": 359,
       "lyric_rows": 55,
       "body_sha256": "7edaecaea8a9ab565c5234c2db10988204b883bbfb55cf533a3193f3b76ad7ef",
@@ -227,7 +221,6 @@
   ],
   "remaining": [
     {
-      "title": "As through the land at eve we went",
       "previous_title_line": 21,
       "lyric_rows": 14,
       "body_sha256": "ceff4ec66f82c0bf808ea17c2bd3763b8e3428efa37b4e5af69fcb58f1cac33b",
@@ -251,7 +244,6 @@
       "current_title_line": 21
     },
     {
-      "title": "Sweet and low, sweet and low",
       "previous_title_line": 38,
       "lyric_rows": 16,
       "body_sha256": "99169fe62f137b7cee3680f8bc13b3331e87509b28e1caf77eaba29b156cef71",
@@ -281,7 +273,6 @@
       "current_title_line": 38
     },
     {
-      "title": "The splendour falls on castle walls",
       "previous_title_line": 58,
       "lyric_rows": 18,
       "body_sha256": "ab7c7e075405a602133d06d4fb2453149280906d7140cb4a2eb200e40c4d4c74",
@@ -311,7 +302,6 @@
       "current_title_line": 58
     },
     {
-      "title": "Ask me no more:  the moon may draw the sea",
       "previous_title_line": 116,
       "lyric_rows": 15,
       "body_sha256": "fd81525f1e34c17ddcea7093f8a8953ec735c38b601c43a7b0285160ce439a04",

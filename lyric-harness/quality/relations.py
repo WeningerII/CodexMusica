@@ -1595,8 +1595,8 @@ def _resources_of(stream):
         # It was wired ON BY DEFAULT and then MEASURED over 40 corpus songs,
         # 1,603 lines: of 14,508 line pairs sharing a word, it separated
         # 1,366 — 9.42% — and the samples are visibly refrains, not puns
-        # ("Land of the South! the fairest land" against "Land of the South!
-        # in brightest dreams"). A figure detector at that rate would bury a
+        # (lines 13 and 19 of `corpus/song/eng_american_a_f_leonard.txt`, one
+        # refrain opening printed twice). A figure detector at that rate would bury a
         # writer in false findings, which is worse than the refusal it
         # replaced. So the DERIVATION is available and disclosed and the
         # DEFAULT is unchanged: declare `derive_senses=True` to accept the

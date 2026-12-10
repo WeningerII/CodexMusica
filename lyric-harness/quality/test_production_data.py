@@ -378,6 +378,10 @@ print("WordNet staging contract holds")
     #: further rows of a file an earlier pass touched, so each receipt is read
     #: against its file with every LATER pass reverted — the text that pass
     #: was written about — and must account for its own rows exactly.
+    #: A receipt stores places, not text (since 2026-12-10): each annotated
+    #: line is read from its file at its line number, and the line before the
+    #: annotation is that line without its `# APPARATUS: ` prefix. The body
+    #: hash each receipt recorded before its pass checks every line so read.
     APPARATUS_RECEIPTS = (
         ("data/english_nonlyric_apparatus.json", (253, 9, 136)),
         ("data/english_apparatus_m25_2026-10-04.json", (1639, 0, 1642)),
@@ -390,7 +394,8 @@ print("WordNet staging contract holds")
         from quality.lyric_reader import lyric_items, normalized_rows, calibration_items
         receipts = [(json.loads((ROOT / name).read_text()), counts)
                     for name, counts in self.APPARATUS_RECEIPTS]
-        edits_of = [{record["file"]: {int(at): edit for at, edit in record["replacements"].items()}
+        mark = "# APPARATUS: "
+        edits_of = [{record["file"]: {int(at) for at in record["replacements"]}
                      for record in receipt["files"]} for receipt, _ in receipts]
         for k, (receipt, counts) in enumerate(receipts):
             classified = titles = labels = 0
@@ -399,18 +404,17 @@ print("WordNet staging contract holds")
                 current = path.read_text().splitlines()
                 applied = current.copy()  # the file as THIS pass left it
                 for later in edits_of[k + 1:]:
-                    for at, edit in later.get(record["file"], {}).items():
-                        self.assertEqual(applied[at - 1], edit["after"], (path.name, at))
-                        applied[at - 1] = edit["before"]
+                    for at in later.get(record["file"], set()):
+                        self.assertTrue(applied[at - 1].startswith(mark), (path.name, at))
+                        applied[at - 1] = applied[at - 1][len(mark):]
                 original = applied.copy()
                 edits = edits_of[k][record["file"]]
                 kinds = {row.lineno: row.kind for row in normalized_rows(path)}
-                for at, edit in edits.items():
-                    self.assertEqual(edit["after"], "# APPARATUS: " + edit["before"])
-                    self.assertEqual(current[at - 1], edit["after"], (path.name, at))
+                for at in edits:
+                    self.assertTrue(applied[at - 1].startswith(mark), (path.name, at))
                     self.assertEqual(kinds[at], "apparatus", (path.name, at))
-                    original[at - 1] = edit["before"]
-                    labels += int(edit["before"].startswith("["))
+                    original[at - 1] = applied[at - 1][len(mark):]
+                    labels += int(original[at - 1].startswith("["))
                 # The receipt also records whole-file application hashes. This
                 # enduring check allows independent header-provenance corrections.
                 start = record["source_start_line"] - 1
@@ -468,9 +472,12 @@ print("WordNet staging contract holds")
             rows = {row.lineno: row for row in normalized_rows(path)}
             checked = set()
             for item in record["items"]:
-                with self.subTest(file=record["file"], title_line=item["title_line"],
-                                  title=item["title"]):
-                    self.assertEqual(items[item["title_line"]], (item["title"], []))
+                # The title is read at its line; the whole-file hash above
+                # pins it, so the receipt stores no copy of it.
+                with self.subTest(file=record["file"], title_line=item["title_line"]):
+                    title, body = items[item["title_line"]]
+                    self.assertTrue(title)
+                    self.assertEqual(body, [])
                     next_title = min((at for at in items if at > item["title_line"]),
                                      default=max(rows) + 1)
                     marks = [int(at) for at, edit in record["replacements"].items()

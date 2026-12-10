@@ -1,0 +1,29 @@
+{
+ "format": 1,
+ "date": "2026-12-10",
+ "why": "The owner's ruling on item 5 of #1085: the goldens hold no text copied out of the collection. The captured bytes are in this repository's history: every file capture.json names is byte-identical at main b744cf39d3697fbca37adbaf0f09570c2a9bb643, the commit this conversion was made from.",
+ "from_commit": "b744cf39d3697fbca37adbaf0f09570c2a9bb643",
+ "captured_sha256": {
+  "queries.json": "061eafd9c602986b9a6015e0bb872b82899c5f679cabde7026500187c245c4a5",
+  "search.jsonl.gz": "52798da2a337c52dd55d41225812a5422a8f498cf48f3bfb153946cd34431eaa",
+  "readings.jsonl.gz": "d3f5b306d74d6f044f8f46705488b1ec9548f6d0edd8fae1b2b66bb8110f4322",
+  "metadata.jsonl.gz": "918384ad15e06fa0c0ef21256716f31834d78d1100b31a6c8c7db092ca150243",
+  "exports.json": "3756c8a7555b3bf7a483472e7a2d6facae68b533bf45d5b0ae5ebbf52eeb5af2"
+ },
+ "kept": [
+  "exports.json"
+ ],
+ "deleted": {
+  "readings.jsonl.gz": "no replay read it; it was only checked against its hash"
+ },
+ "converted": {
+  "queries.json": "each English search string copied from the collection is its place, q_at: file, line, start and length in code points of the pinned catalog checkout, lower for a lower-cased name, and the sha256 of the string. Non-English strings and the typed edge probes are as captured.",
+  "search.jsonl.gz": "each answer is its label, status and body_sha256, the sha256 of JSON.stringify(body) of the captured body; params are read from queries.json, row for row",
+  "metadata.jsonl.gz": "each answer is its id, status and body_sha256, as for search"
+ },
+ "sha256": {
+  "queries.json": "2f9653907243d49dedf503cace5dfeed451ae8bf972ea7f7032cf80d8a847135",
+  "search.jsonl.gz": "5d870a8c49a9287305af25f2e07f466603922d3e67b1cdab12e3c722e40694e1",
+  "metadata.jsonl.gz": "df6e36f77ebb966106135259afc52fbebfcc76d1da8e0c5ba9296a5d7134d1da"
+ }
+}
