@@ -2331,7 +2331,7 @@ def _modal_partners():
     with open(path, encoding="utf-8", newline="") as f:
         rows = csv.reader((r for r in f if not r.startswith("#")),
                           delimiter="\t")
-        if next(rows) != ["a", "b", "author", "count"]:
+        if next(rows, None) != ["a", "b", "author", "count"]:
             raise AssertionError(f"PREMISE: {path} lost its header")
         for a, b, _author, n in rows:
             for x, y in ((a, b), (b, a)):
