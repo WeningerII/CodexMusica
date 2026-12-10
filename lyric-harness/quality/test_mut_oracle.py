@@ -68,7 +68,7 @@ from lyric_harness import (Declaration, Lexicon, check_scheme,  # noqa: E402
                            same_scheme_class, scheme_class, score, best_score,
                            line_anchors)
 
-from lyric_harness import (CLICHE_PAIRS, SUFFIXES, _KNOWN_WORDS,  # noqa: E402
+from lyric_harness import (SUFFIXES, _KNOWN_WORDS,  # noqa: E402
                            admits_decl)
 from quality import corpus_lines as CL  # noqa: E402
 
@@ -84,8 +84,8 @@ DECL = Declaration()
 # arrives with that line. It is chosen by CMUdict's own entries
 # (`cmu_raw_entries`), and in section 4 by the scalar scorer's answer on each
 # PAIR, which is that section's premise: its subject is the count of broken
-# triangles. The two table facts of section 5 (a cliche pair, a shared
-# ending) are read from the engine's own tables. The drawn material is
+# triangles. The table fact of section 5 (a shared ending) is read from
+# the engine's own table. The drawn material is
 # printed once with the seed.
 RAW = LEX.cmu_raw_entries
 PLAIN = CL.filter_from("4-8", plain=True, is_readable=True)
@@ -212,9 +212,6 @@ def _draw():
     _, h = _ending_on("same_sound", lambda w: _mono(w) is not None
                       and len(by_sound[tuple(RAW[w][0])]) > 1)
     D.same_sound = (h, next(x for x in by_sound[tuple(RAW[h][0])] if x != h))
-    # A cliche pair, read from the engine's own table by seed.
-    D.cliche = tuple(sorted(random.Random(f"{CL.seed()}/mut-oracle/cliche")
-                            .choice(sorted(CLICHE_PAIRS, key=sorted))))
     # A rhyme whose two words end on -ing (the table's three-letter ending
     # fires on any stem), and a rhyme whose two words end on -er with stems
     # the known-word list does not hold (a short ending fires on real stems
@@ -428,11 +425,9 @@ def test_value_layer():
           "RHYME" in night["relations"]
           and not night["relations"] & {"REPEAT", "RIME_RICHE"},
           f"{sorted(night['relations'])}")
-    check("the cliche pair is flagged",
-          "cliche_pair" in rel(*D.cliche)["flags"],
-          "doctrine 9: passing the band by reaching for a pair of the "
-          "cliche table is the slop direction, and revise.py's modal "
-          "exclusion is built on it")
+    # ~~"the cliche pair is flagged"~~: removed 2026-12-10 with
+    # `lyric_harness.CLICHE_PAIRS` and the `cliche_pair` flag (owner's
+    # ruling, "Remove it"); its mutation M28 is retired in `mutate.py`.
     check("the shared-suffix stem check fires",
           any(f.startswith("shared_suffix") for f in
               rel(*D.ing)["flags"]),

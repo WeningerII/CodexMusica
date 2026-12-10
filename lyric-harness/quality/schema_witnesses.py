@@ -146,6 +146,103 @@ def drawn_contrast(tag, lines, slot, apart_from):
     return tuple(out)
 
 
+def _cited_word_pair(name, left, right, *, reverse=False):
+    """Keep the registry's named lexical example at the end of drawn lines."""
+    tag = "schema_witnesses/" + name
+    words = (left, right)
+    lines = tuple(" ".join([*CL.words_of(line)[:-1], word]) for line, word in zip(
+        CL.lines(2, tag + "/carriers", where=lambda line: len(CL.words_of(line)) >= 3
+                 and all(len(_readings().get(w, ())) == 1 for w in CL.words_of(line))), words))
+    if reverse:
+        contrast = lines[::-1]
+    elif name in {"light rhyme", "pararhyme", "rime riche"}:
+        # The near miss still rhymes with the left endpoint. It loses the
+        # stress contrast, changed vowel or identical onset the schema needs.
+        rime = CL.end_key(left, "rhyme")
+        mate = CL.draw_words(1, tag + "/rhyming-contrast", where=lambda w:
+            len(_readings().get(w, ())) == 1 and CL.syllables(w) == 1 and
+            CL.end_key(w, "rhyme") == rime and CL.initial_onset(w) != CL.initial_onset(left),
+            min_files=1)[0]["word"]
+        contrast = (lines[0], lines[1].rsplit(" ", 1)[0] + " " + mate)
+    else:
+        contrast = drawn_contrast(tag, lines, "2", ("1",))
+    return ((*lines, "1", "2"), (*contrast, "1", "2"))
+
+
+def _draw_bound_pair(name, slot):
+    """Draw monosyllabic endpoints and keep the declared word position."""
+    tag = "schema_witnesses/" + name
+    def readable(w):
+        return (w.isalpha() and len(_readings().get(w, ())) == 1
+                and CL.syllables(w) == 1 and bool(CL.final_coda(w)))
+    left, right = CL.draw_word_pairs(1, tag, where=readable)[0]
+    carriers = CL.lines(2, tag + "/carriers", where=lambda line:
+                        len(CL.words_of(line)) >= 4 and all(
+                            len(_readings().get(w, ())) == 1 for w in CL.words_of(line)))
+    slots = ("1" + slot, "2" + slot)
+    lines = []
+    for line, word, position in zip(carriers, (left, right), slots):
+        a, b = _span(line, _slot(position)[1])
+        lines.append(line[:a] + word + line[b:])
+    if name == "anaphora":
+        a, b = _span(lines[1], "head")
+        lines[1] = lines[1][:a] + left + lines[1][b:]
+    contrast = drawn_contrast(tag, lines, slots[1], slots[:1])
+    return ((*lines, *slots), (*contrast, *slots))
+
+
+def _draw_phrase_pair(name):
+    """Two successive rhyme families put a matched syllable on either side of the word boundary."""
+    tag = "schema_witnesses/" + name
+    def mono(w):
+        return (w.isalpha() and len(_readings().get(w, ())) == 1
+                and CL.syllables(w) == 1 and bool(CL.final_coda(w)))
+    first, second = CL.draw_word_pairs(2, tag + "/feet", where=mono)
+    lines = tuple(" ".join(words) for words in zip(first, second))
+    contrast = drawn_contrast(tag + "/end", lines, "2", ("1", "1.head"))
+    contrast = drawn_contrast(tag + "/head", contrast, "2.head", ("1", "1.head"))
+    return ((*lines, "1", "2"), (*contrast, "1", "2"))
+
+
+def _draw_coda_exhibit(name):
+    from quality.quotients import MANNER
+    tag = "schema_witnesses/" + name
+    cluster = name.startswith("cluster")
+    scots = name.startswith("Scots")
+    family = name == "family rhyme"
+    words = {w for ws in CL._end_words().values() for w in ws}
+    sounds = {w: (CL.end_key(w, "assonance"), CL.final_coda(w))
+              for w in words if w.isalpha() and len(_readings().get(w, ())) == 1
+              and CL.syllables(w) == 1 and CL.final_coda(w)}
+    def key(vowel, coda):
+        if scots:
+            return vowel, coda
+        if family:
+            return vowel, MANNER.get(coda[-1])
+        return coda
+    groups = {}
+    for w, (vowel, coda) in sounds.items():
+        if (len(coda) >= 2 if cluster else len(coda) == 1) and coda[-1] in MANNER:
+            groups.setdefault(key(vowel, coda), set()).add(w)
+    def partners(w):
+        v, c = sounds[w]
+        return {x for x in groups.get(key(v,c), ()) if x != w and (
+            (scots and CL.initial_onset(w) != CL.initial_onset(x)) or
+            (family and c != sounds[x][1]) or (not scots and not family and v != sounds[x][0]))}
+    eligible = {w for group in groups.values() for w in group if partners(w)}
+    left = CL.draw_words(1, tag + "/left", where=eligible.__contains__)[0]["word"]
+    right = CL.draw_words(1, tag + "/right", where=partners(left).__contains__, min_files=1)[0]["word"]
+    v, c = sounds[left]
+    def contrasting(w):
+        if w not in sounds:
+            return False
+        other_v, other_c = sounds[w]
+        return ((other_v == v if family or scots else other_v != v) and other_c != c
+                and (not family or MANNER.get(other_c[-1]) != MANNER[c[-1]]))
+    other = CL.draw_words(1, tag + "/contrast", where=contrasting, min_files=1)[0]["word"]
+    return ((left, right, "1", "2"), (left, other, "1", "2"))
+
+
 #: ONE EXHIBIT AND ONE CONTRAST PER NAME, judged on the route a mandate
 #: declaring that schema takes (`Reviser.grade` on a two-line draft, one
 #: group, `default_relation="schema:<name>"`) — `MISSING.md` M-245. Each row
@@ -157,79 +254,30 @@ def drawn_contrast(tag, lines, slot, apart_from):
 #: evidence. Where the registry states an example it is the exhibit
 #: (bend~ending, sun~much, sea~see, bad~bed, bee~beauty, feared~year).
 DRAWABLE_EXHIBITS = {
-    "Scots vowel-length rhyme (Aitken's Law)": (
-        ("the kitchen light was fading fast",
-         "a silver ship went sailing past", "1", "2"),
-        ("the kitchen light was fading fast",
-         "a silver ship went sailing fat", "1", "2")),
-    "anaphora": (
-        ("never say the word aloud", "never leave the room",
-         "1.head", "2.head"),
-        ("never say the word aloud", "always leave the room",
-         "1.head", "2.head")),
-    "assonance": (
-        ("we walked out in the sun", "it never felt like much", "1", "2"),
-        ("we walked out in the sun", "and started in to roam", "1", "2")),
+    "Scots vowel-length rhyme (Aitken's Law)": _draw_coda_exhibit("Scots vowel-length rhyme (Aitken's Law)"),
+    "anaphora": _draw_bound_pair("anaphora", ".head"),
+    "assonance": _cited_word_pair("assonance", "sun", "much"),
     # CONSTRUCTED (doctrine 94): no public-domain rap is quotable. The
-    # pre-2026-09-08 row, word for word; it sat in `WITNESS_FINDINGS` as
+    # pre-2026-09-08 witness sat in `WITNESS_FINDINGS` as
     # M-311 F3 while a declared pair was judged by the whole-song `forall`
     # figure, which never assembles. Judged at the declared pair since M-316.
-    "chain rhyme (rap)": (
-        ("the kitchen light was fading fast",
-         "a silver ship went sailing past", "1", "2"),
-        ("the kitchen light was fading fast", "go slow", "1", "2")),
-    "cluster consonance / skothending span": (
-        ("she kept the fast", "he lost the lost", "1", "2"),
-        ("she kept the day", "he lost the sea", "1", "2")),
-    "compound / phrasal rhyme": (
-        ("I told her so", "she sold her toe", "1", "2"),
-        ("I told her so", "she sold her hat", "1", "2")),
-    "consonance": (
-        ("he went mad", "she went to bed", "1", "2"),
-        ("he went mad", "she was so sore", "1", "2")),
-    "family rhyme": (
-        ("she fed the cat", "he wore the cap", "1", "2"),
-        ("she fed the cat", "he ran the can", "1", "2")),
-    "head rhyme (positional)": (
-        ("cold as the road ahead", "bold as a toad in bed",
-         "1.head", "2.head"),
-        ("cold as the road ahead", "warm as a toad in bed",
-         "1.head", "2.head")),
-    "interlaced rhyme": (
-        ("the light was thin and grey", "a kite had spun away",
-         "1.T2", "2.T2"),
-        ("the light was thin and grey", "a dog had run away",
-         "1.T2", "2.T2")),
-    "internal rhyme": (
-        ("the light went out at last", "the night had come and passed",
-         "1.T2", "2.T2"),
-        ("the light went out at last", "the dog had come and passed",
-         "1.T2", "2.T2")),
-    "light rhyme": (
-        ("a bee", "the beauty", "1", "2"),
-        ("a bee", "the sea", "1", "2")),
-    "multisyllabic rhyme": (
-        ("the kitchen light was fading fast",
-         "a silver ship went sailing past", "1", "2"),
-        ("the kitchen light was fading fast", "go slow", "1", "2")),
-    "pantun ABAB": (
-        ("we waited for the rain", "the two of us remain", "1", "2"),
-        ("we waited for the rain", "it never came at all", "1", "2")),
-    "pararhyme": (
-        ("it was bad", "it was bed", "1", "2"),
-        ("it was bad", "it was sad", "1", "2")),
-    "perfect rhyme": (
-        ("she fed the cat", "he wore the hat", "1", "2"),
-        ("she fed the cat", "he wore the cap", "1", "2")),
-    "rime riche": (
-        ("the sea", "i see", "1", "2"),
-        ("the sea", "the tea", "1", "2")),
-    "semirhyme": (
-        ("a bend", "an ending", "1", "2"),
-        ("a bend", "he broke it", "1", "2")),
-    "subtractive rhyme": (
-        ("he feared", "a year", "1", "2"),
-        ("a year", "he feared", "1", "2")),
+    "chain rhyme (rap)": _draw_phrase_pair("chain rhyme (rap)"),
+    "cluster consonance / skothending span": _draw_coda_exhibit("cluster consonance / skothending span"),
+    "compound / phrasal rhyme": _draw_phrase_pair("compound / phrasal rhyme"),
+    "consonance": _draw_coda_exhibit("consonance"),
+    "family rhyme": _draw_coda_exhibit("family rhyme"),
+    "head rhyme (positional)": _draw_bound_pair("head rhyme (positional)", ".head"),
+    "interlaced rhyme": _draw_bound_pair("interlaced rhyme", ".T2"),
+    "internal rhyme": _draw_bound_pair("internal rhyme", ".T2"),
+    "light rhyme": _cited_word_pair("light rhyme", "bee", "beauty"),
+    "multisyllabic rhyme": _draw_phrase_pair("multisyllabic rhyme"),
+    "pantun ABAB": _draw_bound_pair("pantun ABAB", ""),
+    "pararhyme": _cited_word_pair("pararhyme", "bad", "bed"),
+    "perfect rhyme": _draw_bound_pair("perfect rhyme", ""),
+    "rime riche": _cited_word_pair("rime riche", "sea", CL.words_of(
+        cite("song/eng_american_john_greenleaf_whittier.txt", 2767, "0a45d74616"))[0]),
+    "semirhyme": _cited_word_pair("semirhyme", "bend", "ending"),
+    "subtractive rhyme": _cited_word_pair("subtractive rhyme", "feared", "year", reverse=True),
     # ── ENGLISH END / PAIR RHYMES (2026-09-25, `MISSING.md` M-311) ─────────
     # One contiguous block so sibling blocks merge beside it. Every EXHIBIT
     # is a real line pair already in this repository's public-domain corpus,

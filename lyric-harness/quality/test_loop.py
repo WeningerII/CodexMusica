@@ -10,7 +10,7 @@ it, then measure what it actually does, don't assume).
 Tests 1-3 are the STOP CONDITIONS, each forced independently by injecting a
 `propose` callable rather than by hoping a real fixture happens to produce
 one:
-  - 1  SUCCESS — the stock proposer clears a real cliche pair in one round
+  - 1  SUCCESS — the stock proposer clears a declared cliche pair in one round
   - 2  NO_PROGRESS — a proposer that refuses everything stops after one
        round rather than repeating an identical failure
   - 3  ROUND_LIMIT — a proposer that fixes one flagged line and refuses the
@@ -182,14 +182,38 @@ def _oracle_propose(brief, lines, attempt, reasons=None, whole=(), *,
 _LP.default_propose = _oracle_propose
 
 # THE FIXTURES' CLICHE LIST, DECLARED AS A USER WOULD (2026-10-27, D6 on
-# #519). The shipped `CLICHE_PAIRS` list is no longer enforced on its own;
-# a list the user declares still is. These fixtures were written to carry
-# CLICHE_PAIR flags (that is how they give the loop a solvable line), so
-# every reviser here declares the shipped pairs less one no fixture uses:
-# a user's list, with the membership the fixtures were measured against.
+# #519). A list the user declares is enforced (`FloorDeclaration.
+# cliche_pairs`). These fixtures carry CLICHE_PAIR flags (that is how they
+# give the loop a solvable line), so every reviser here declares a list:
+# two rhyme pairs DRAWN from the collection by seed (one-syllable words of
+# one reading, each pair on its own stressed vowel). Until 2026-12-10 it
+# was the shipped `CLICHE_PAIRS` list less one pair; that list is removed
+# (owner's ruling, "Remove it").
 from quality.floor import FloorDeclaration as _FD, SlopFloor as _SF  # noqa: E402
-from lyric_harness import CLICHE_PAIRS as _CP  # noqa: E402
-USER_CLICHES = frozenset(_CP) - {frozenset(("girl", "world"))}
+
+
+def _declared_families():
+    """-> [(call, answer), (call, answer)]: the two drawn pairs."""
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    families = []
+    for i in range(2):
+        families.append(CL.draw_word_pairs(
+            1, f"loop/declared/{i}", "rhyme",
+            where=lambda w: DB.one_reading(w) and CL.syllables(w) == 1
+            and all(CL.end_key(w, "assonance") != CL.end_key(a, "assonance")
+                    for a, _ in families))[0])
+    return families
+
+
+DECLARED_FAMILIES = _declared_families()
+#: Plus the pair the drawn-blueprint fixtures end their banned lines on
+#: (`drawn_blueprints.DECLARED_CLICHES`): §12's `declared_return()` gives
+#: the loop its solvable L2 by closing L2 and L4 on that pair, and until
+#: 2026-12-10 the shipped list happened to hold it.
+from quality.fixtures.drawn_blueprints import DECLARED_CLICHES as _DB_DECLARED  # noqa: E402
+USER_CLICHES = (frozenset(frozenset(p) for p in DECLARED_FAMILIES)
+                | _DB_DECLARED)
 _Reviser = Reviser
 
 
@@ -286,25 +310,18 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-#: 36 TOKENS SINCE 2026-09-14, from 37. The section profile's measured range
-#: is the 5th/95th percentile of human quatrain token counts, and the
-#: computational audit's tokenizer correction (apostrophes fold, fragments
-#: merge) moved it from 29-37 to 28-36. At 37 this draft was one token PAST
-#: the range: by the floor's own rule an extrapolated length may not
-#: reject, so CLICHE_PAIR became a NOTE, no line opened on it, and every
-#: section that reads this draft's flags measured something else. L2 loses
-#: "then" -- a word that occurs ONCE, chosen by trying every one-word cut:
-#: cutting a repeated function word (he, the, and, to) raises the draft's
-#: type-token ratio past the monotony floor and loses the whole-draft
-#: LEXICAL_MONOTONY flag that §1 and §14 pinned (REPINNED 2026-11-22: that
-#: check is removed, owner's ruling, so §1 and §14 pin its absence), while cutting any unique
-#: content word keeps every pair, every flag and every measured value
-#: below (fixed [1, 2], L4 closed by those moves, round-limit fixed [1, 4]).
-#: Verified on both trees before the edit.
-CLICHE = ["The candle burned and set the room on fire",
-          "He said the word and he turned to go",
-          "And all night long she nursed a small desire",
-          "She never asked the thing she had to know"]
+def _declared_pair_draft():
+    """Two distinct declared pairs, interleaved in a 36-token quatrain."""
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    families = DECLARED_FAMILIES
+    ends = [families[0][0], families[1][0], families[0][1], families[1][1]]
+    carriers = CL.lines(4, "loop/declared-carriers", where=lambda line:
+                        len(CL.words_of(line)) == 9 and DB.one_reading(line))
+    return [" ".join([*CL.words_of(line)[:-1], end]) for line, end in zip(carriers, ends)]
+
+
+CLICHE = _declared_pair_draft()
 
 #: Verified interactively: `R.brief(SILVER_MIND, [[1,3],[2,3]])` reports L3
 #: `joint_conflict=True` -- "silver" and "mind" share no rhyme, so nothing
@@ -850,26 +867,31 @@ def test_the_loop_never_touches_an_unreported_line():
 def test_swap_end_word_refuses_a_disagreeing_reading():
     print("\n8. `swap_end_word` refuses rather than guesses when its own "
          "reading disagrees with `raw_final_token`")
-    check("an ordinary line swaps cleanly",
-          swap_end_word("the room on fire", "attire") ==
-          "the room on attire")
+    from quality import corpus_lines as CL
+    from quality.slots import parse_slot
+
+    lines = tuple(" ".join(CL.words_of(line)) for line in CL.lines(
+        2, "end-splice/lines", where=CL.filter_from(words="4", plain=True,
+                                                     is_readable=True)))
+    first, second = (line.split() for line in lines)
+    pivot, anchor, placed_word, aside = [row["word"] for row in CL.draw_words(
+        4, "end-splice/replacements", where=lambda w:
+        w.isalpha() and w not in first + second)]
+    ends = (" ".join(first[:-1] + [pivot]), " ".join(second[:-1] + [anchor]))
+    check("an ordinary line swaps cleanly", swap_end_word(lines[0], pivot) == ends[0])
     check("case is preserved on a capitalised end word",
-          swap_end_word("She had to Know", "go") == "She had to Go")
+          swap_end_word(" ".join(first[:-1] + [first[-1].capitalize()]), pivot)
+          == " ".join(first[:-1] + [pivot.capitalize()]))
     check("a parenthetical after the end word REFUSES rather than "
           "splicing into the parenthetical",
-          swap_end_word("the room on fire (repeat)", "attire") is None,
-          "line_tokens strips parentheticals before reading the end word, "
-          "so the last regex match here is 'repeat', not 'fire' -- "
-          "splicing there would silently corrupt an aside, not a rhyme")
+          swap_end_word(f"{lines[0]} ({aside})", pivot) is None)
 
-    from quality.slots import parse_slot
     placed = parse_slot('1.T2')
-    lines = ('the room on fire', 'we walk in rain')
     for scheme in ('v1', 'v2'):
         lex = Lexicon(reader_scheme=scheme)
         group = GroupBrief(pivot_line_no=1, pivot_text=lines[0],
                            pivot_word='', pivot_offered=(),
-                           anchors=(AnchorSlot(2, lines[1], 'train', ('train',)),),
+                           anchors=(AnchorSlot(2, lines[1], anchor, (anchor,)),),
                            label='A', members=(1, 2), brief=None,
                            lines=lines, attempt=0)
         for empty in ('', ' ', '\t\n', '\u00a0',
@@ -886,14 +908,14 @@ def test_swap_end_word_refuses_a_disagreeing_reading():
               default_propose_group(_dc.replace(group, whole_repair=True),
                                     scheme=scheme, lex=lex) is None)
         check(f'{scheme}: nonempty group replacements still splice both members',
-              default_propose_group(_dc.replace(group, pivot_word='attire'),
+              default_propose_group(_dc.replace(group, pivot_word=pivot),
                                     scheme=scheme, lex=lex) ==
-              ('the room on attire', 'we walk in train'))
+              ends)
         check(f'{scheme}: a numeral still counts as a word and is not refused',
               swap_at_slot(lines[0], placed, '9', scheme=scheme, lex=lex) is not None)
         check(f'{scheme}: nonempty placed replacement still splices its token',
-              swap_at_slot(lines[0], placed, 'house', scheme=scheme, lex=lex)
-              == 'the house on fire')
+              swap_at_slot(lines[0], placed, placed_word, scheme=scheme, lex=lex)
+              == " ".join([first[0], placed_word] + first[2:]))
 
 
 def test_no_mandate_is_a_refusal_not_a_pass():
@@ -910,17 +932,17 @@ def test_no_mandate_is_a_refusal_not_a_pass():
 
 
 def test_strip_parens_is_a_declared_coordinate():
-    print("\n10. `strip_parens` (line_tokens/raw_final_token/Lexicon."
-         "transcribe) is declared, not assumed -- the same `(repeat)` line "
-         "test 8 refuses on reads the OPPOSITE way once a caller declares "
-         "the parenthetical is a second voice, not a stage direction")
-    check("default (omitted): unchanged from every reading this project "
-          "has ever produced -- 'repeat' is not read as a word at all",
-          line_tokens("the room on fire (repeat)") == ["the", "room", "on",
-                                                        "fire"])
-    check("strip_parens=False: the same text keeps 'repeat' as a real word",
-          line_tokens("the room on fire (repeat)", strip_parens=False) ==
-          ["the", "room", "on", "fire", "repeat"])
+    from quality import corpus_lines as CL
+    plain, = CL.lines(1, "parenthetical/base", where=CL.filter_from(
+        words="4", plain=True, is_readable=True))
+    words = CL.words_of(plain)
+    base = " ".join(words)
+    aside = CL.draw_words(1, "parenthetical/aside", where=lambda word:
+                          word.isalpha() and word not in words)[0]["word"]
+    text = f"{base} ({aside})"
+    check("by default a trailing parenthetical is stripped", line_tokens(text) == words)
+    check("strip_parens=False keeps the trailing word",
+          line_tokens(text, strip_parens=False) == words + [aside])
     check("a WHOLE line in parens -- the backup-vocal notation this was "
           "built for -- anchors on its own last word once declared, "
           "instead of vanishing to NO_ANCHOR",
@@ -930,23 +952,22 @@ def test_strip_parens_is_a_declared_coordinate():
           "default, which is the bug this coordinate exists to make "
           "OPT-IN rather than silently fixed for everyone",
           raw_final_token("(Hì ro, hù ro, the day is lang,)") is None)
-    check("*asterisk*-wrapped text was never special either way -- it "
-          "reads as real words with or without strip_parens",
-          line_tokens("*the whole crowd sings round*") ==
-          ["the", "whole", "crowd", "sings", "round"])
+    check("*asterisk*-wrapped text reads as real words in both modes",
+          all(line_tokens(f"*{base}*", strip_parens=mode) == words
+              for mode in (True, False)))
     lex_default = Lexicon()
     lex_voiced = Lexicon(strip_parens=False)
     check("Lexicon() defaults to strip_parens=True, unchanged",
           lex_default.strip_parens is True)
     _, words_default, _ = lex_default.transcribe(
-        "the room on fire (repeat)")
+        text)
     _, words_voiced, _ = lex_voiced.transcribe(
-        "the room on fire (repeat)")
+        text)
     check("Lexicon.transcribe reads its OWN self.strip_parens, matching "
           "line_tokens exactly rather than carrying a second, separate "
           "paren rule",
-          words_default == ["the", "room", "on", "fire"] and
-          words_voiced == ["the", "room", "on", "fire", "repeat"],
+          words_default == words and
+          words_voiced == words + [aside],
           f"default={words_default!r} voiced={words_voiced!r}")
 
 
@@ -1690,19 +1711,22 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
           "against the round's opening snapshot")
     from quality import propose as _PR
 
-    D = ["the kitchen light is burning at half past four",
-         "and nobody came back to climb the stairs"]
-    # REPINNED 2026-10-02 (M-317, the bound-word rule). ~~1: "the kitchen
-    # light is on their chairs"~~ -- four/stairs used to HOLD through other
-    # words of the two lines, so L1 was in no violated group, earned no
-    # candidate field, and RULE 3 had nothing to hold 'chairs' against. The
-    # pair now has to relate its BOUND words, four/stairs is a violation, L1
-    # is briefed with the field for 'stairs', and 'chairs' is the head of its
-    # ban -- the modal pair this section's own 2026-08-17 note named. The
-    # scripted answer moves to a word the field OFFERS; the subject (the
-    # re-brief) is unchanged.
-    ANSWER = {1: "the kitchen light was never theirs",
-              2: "and no one came back up the stairs"}
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    call_line, _, answer_line = DB._ban_lines()
+    call = CL.words_of(call_line)[-1]
+    answer = CL.words_of(answer_line)[-1]
+    call_phones = {p.rstrip("012") for p in CL.cmudict()[call]}
+
+    def unrelated(w):
+        return (w.isalpha() and len(w) > 1 and DB.one_reading(w) and CL.syllables(w) == 1
+                and CL.final_coda(w) and set(w).isdisjoint(call)
+                and call_phones.isdisjoint(p.rstrip("012") for p in CL.cmudict()[w]))
+    old = CL.draw_words(1, "loop/rebrief/old", where=unrelated)[0]["word"]
+    stems = [" ".join(CL.words_of(line)) for line in
+             CL.lines(2, "loop/rebrief/overfull", where=DB._where(9))]
+    D = [stems[0] + " " + old, stems[1] + " " + call]
+    ANSWER = {1: answer_line, 2: call_line}
     # THE BLUEPRINT IS LOAD-BEARING FOR THIS SECTION, not decoration. Without
     # it only L2 is flagged (a pair violation is filed on the higher line), L1
     # is never asked, and L2's brief citing `four` would be CORRECT -- L1
@@ -1740,15 +1764,15 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
           f"{res.stop_reason} -> {list(res.lines)}")
     check("L2 is told to rhyme with the word L1 ACTUALLY ENDS ON after L1 "
           "was fixed -- not the word L1 had when the round opened",
-          bool(l2) and "L1 ('theirs')" in l2[0]
-          and "L1 ('four')" not in l2[0],
+          bool(l2) and f"L1 ({answer!r})" in l2[0]
+          and f"L1 ({old!r})" not in l2[0],
           [x.strip() for x in l2[0].splitlines()
            if "relation with" in x] if l2 else "L2 never briefed")
     check("...and its SCHEME_VIOLATION evidence no longer quotes the deleted "
           "word either -- the whole brief moved, not one line of it",
-          bool(l2) and "'four' ~ 'stairs'" not in l2[0],
+          bool(l2) and f"{old!r} ~ {call!r}" not in l2[0],
           [x.strip() for x in l2[0].splitlines()
-           if "score 0.612" in x] if l2 else "")
+           if "score" in x] if l2 else "")
 
     # CHECK 2 — ACCEPTANCE IS UNMOVED. The old design's argument was that
     # correctness never depended on re-briefing; this fix must not falsify
@@ -1778,15 +1802,16 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
     # about (L2's SCHEME_VIOLATION and L3's REPEAT_ACROSS_GROUPS), which is
     # what the fixture was always for. Re-measured on the new text: round 0
     # attempts [2], `resolved_elsewhere` [3], one brief.
-    CLOSE = ["morning light was burning at half past four",
-             "and nobody came back to climb the stairs",
-             "wet empty coats are hanging on the stairs"]
+    carriers = CL.draw_words(3, "loop/rebrief/openers", where=lambda w:
+                             w.isalpha() and DB.one_reading(w) and CL.syllables(w) == 1)
+    close_stems = [" ".join([r["word"], *CL.words_of(line)[1:-1]]) for r, line in
+                   zip(carriers, CL.lines(3, "loop/rebrief/close", where=DB._where(8)))]
+    CLOSE = [stem + " " + end for stem, end in zip(close_stems, (call, old, old))]
     asked = []
 
     def spy2(brief, lines, attempt, reasons=None, whole=()):
         asked.append(brief.line_no)
-        return ("and nobody came back to cross the floor"
-                if brief.line_no == 2 else None)
+        return close_stems[1] + " " + answer if brief.line_no == 2 else None
 
     R2 = Reviser(rdecl=ReviseDeclaration(
         pursue=frozenset({"REPEAT_ACROSS_GROUPS"})))
@@ -1851,17 +1876,25 @@ ANCHOR_IS_A_PIVOT = ["so keep the dial lit and hold it near",
                      "i talk into the mic like you are there"]
 ANCHOR_GROUPS = [[1, 2], [1, 3], [3, 4], [5, 6]]
 
-#: THE SAME SHAPE WITH A LIVE CONJUNCTION. Above, the anchor's own call and
-#: the pivot's remaining call do not rhyme, so the folded field is EMPTY and
-#: no prompt is ever built — which is the right outcome and the wrong fixture
-#: for asking what the prompt says. Here L4's `door` rhymes with L1's `four`,
-#: so the anchor's conjunction is non-empty and a `GroupBrief` is actually
-#: rendered: pivot L2, anchor L3, and L3 owes `door` to a group the backtrack
-#: does not touch.
-ANCHOR_HAS_A_LIVE_GROUP = ["the kitchen light is burning at half past four",
-                           "and nobody came back to climb the stairs",
-                           "she left the coffee cooling on the chairs",
-                           "i heard him turn the handle of the door"]
+def _live_anchor_draft():
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    outer, _, partner = DB._ban_lines()
+    call = CL.words_of(outer)[-1]
+
+    def other_family(line):
+        words = CL.words_of(line)
+        if not words or not DB.one_reading(line):
+            return False
+        w = words[-1]
+        return (CL.syllables(w) == 1 and CL.end_key(w, "assonance")
+                != CL.end_key(call, "assonance") and CL.final_coda(w) != CL.final_coda(call))
+
+    middle = CL.draw_pairs(1, "loop/live-anchor", where=other_family)[0]
+    return [outer, *middle, partner]
+
+
+ANCHOR_HAS_A_LIVE_GROUP = _live_anchor_draft()
 LIVE_GROUPS = [[1, 2], [2, 3], [3, 4]]
 
 
@@ -2083,7 +2116,9 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     # until this fix it rendered no block for the anchor, so the writer was
     # asked to move a word without being told what it owed.
     seen = []
-    revise_loop(RV, ANCHOR_HAS_A_LIVE_GROUP,
+    live = ANCHOR_HAS_A_LIVE_GROUP
+    anchor_call = live[3].split()[-1]
+    revise_loop(RV, live,
                 _SC.mandate(_SC.mandate(LIVE_GROUPS, n_lines=4),
                             default_relation="class:RHYME"),
                 propose=lambda *a, **k: None,
@@ -2091,10 +2126,10 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     withc = [pb for pb in seen if any(a.calls for a in pb.anchors)]
     check("`AnchorSlot.calls` carries each member's own call words to the "
           "renderer, and the prompt says so in that member's own block",
-          withc and withc[0].anchors[0].calls == ("door",)
+          withc and withc[0].anchors[0].calls == (anchor_call,)
           and "AND L3 HAS GROUPS OF ITS OWN — it is a pivot too"
           in _PR.render_group(withc[0])
-          and "L3 must also answer: 'door'" in _PR.render_group(withc[0]),
+          and f"L3 must also answer: {anchor_call!r}" in _PR.render_group(withc[0]),
           f"{len(withc)} of {len(seen)} group brief(s) carry member calls")
 
     # CONTROL — THE ORDINARY SHAPE IS UNTOUCHED. An anchor in one group has
@@ -2264,11 +2299,19 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
              "He said the word and then he turned to go",
              "And all night long she sat a breath apart",
              "She never asked the thing she had to know"]
+    # THE DRAFT'S OWN TWO RHYME PAIRS ARE DECLARED (2026-12-10). Both are
+    # actionable only as CLICHE_PAIR flags, and until the shipped list was
+    # removed that list happened to hold both; they are read off the
+    # draft's line ends, so the declaration types no word of its own.
+    ends = [line.split()[-1].lower() for line in draft]
+    own = _SF(_FD(cliche_pairs=USER_CLICHES | {frozenset((ends[0], ends[2])),
+                                               frozenset((ends[1], ends[3]))}))
 
     # THE STOCK FIX FOR L1, taken off the loop's own proposer on the same
     # draft rather than typed, so the accepted answer is one the loop is
     # known to accept (test 1 fixes L1 in round 1 with it).
-    stock = revise_loop(Reviser(rdecl=ReviseDeclaration(pursue=PURSUE)),
+    stock = revise_loop(Reviser(rdecl=ReviseDeclaration(pursue=PURSUE),
+                                floor=own),
                         list(draft), "ABAB")
     l1_fix = stock.lines[0]
     check("the stock proposer's L1 fix differs from L1 (so accepting it "
@@ -2277,7 +2320,7 @@ def test_a_stuck_line_is_asked_again_once_the_draft_has_moved():
     d = tempfile.mkdtemp()
     state = os.path.join(d, "state.json")
     R = Reviser(rdecl=ReviseDeclaration(attempts_per_line=1, max_rounds=3,
-                                        pursue=PURSUE))
+                                        pursue=PURSUE), floor=own)
     asked = []          # (line, attempt, round, draft) in the order asked
 
     def answer(line_no):
@@ -2604,13 +2647,9 @@ def test_the_rebrief_carries_to_the_rest_of_the_round():
                       tuple(f.code for f in brief.findings)))
         # Answer L1 with a line that clears ITS OWN flag and, because the
         # mandate binds L1 to L3, clears L3's too.
-        # REPINNED 2026-10-02 (`MISSING.md` M-317, the bound words):
-        # ~~"...above the stair"~~ -- stair/desire held only through other
-        # words of the two lines; at the bound end words it is a
-        # SCHEME_VIOLATION, so the answer was refused. `hour` is on L1's own
-        # offered field and clears both flags.
+        # Use the offered repair for the drawn L1/L3 pair.
         if brief.line_no == 1:
-            return "The candle guttered out within the hour"
+            return default_propose(brief, lines, attempt, reasons, whole)
         return None
 
     R = Reviser()
@@ -2952,10 +2991,17 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     from quality.floor import Finding
     from quality.revise import Brief
 
+    from quality import corpus_lines as CL
+
     rng = random.Random(665)
-    words = ["stone", "river", "lamp", "window", "field", "rope", "coat",
-             "bread", "wire", "door", "salt", "ladder"]
-    draft = [" ".join(rng.sample(words, 5)) for _ in range(4)]
+
+    def five_words(line):
+        words = CL.words_of(line)
+        return len(words) == len(set(words)) == 5
+
+    draft = CL.lines(4, "flagged-subset/draft", where=five_words)
+    fix1, = CL.lines(1, "flagged-subset/accepted", where=lambda line:
+                     five_words(line) and line not in draft)
     kinds = ["flag", "pursued", "unjudged", "clean"]
     rng.shuffle(kinds)
     line_of = {k: i + 1 for i, k in enumerate(kinds)}
@@ -3054,7 +3100,6 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     # seed, and `verify` is stubbed to accept it: what is under test is what
     # the proposer is told after an accepted fix, not the grader.
     moved_from = list(draft)
-    fix1 = " ".join(rng.sample(words, 5))
     before_fix, after_fix = [1, 2, 4], [3, 4]
 
     def flags_of(lines):

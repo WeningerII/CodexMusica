@@ -633,7 +633,7 @@ def test_cell_uncertainty():
 def test_refusals():
     print("\n3. refusals, never defaults")
     try:
-        ST.judge("english-end-rhyme", "night", "delight")
+        ST.judge("english-end-rhyme", Y1, Y2)
         check("the sentinel REFUSES to judge — the default is graded by "
               "the scalar comparator and the declared admit set inside "
               "grade(), and a second implementation would drift", False)

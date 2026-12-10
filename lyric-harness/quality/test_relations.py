@@ -447,23 +447,24 @@ def test_p3_forall():
     print("\nP3. `forall` must actually quantify — monorhyme means ONE sound")
     mono = R.REGISTRY["monorhyme / leash"]
 
-    two_sounds = stream(QUATRAIN)
+    from quality.fixtures import drawn_blueprints as DB
+    web = DB.mandate_web()
+    family = [web[n] for n in (2, 4, 18, 40)]
+    two_sounds = stream(family[:2] + [web[1], web[3]])
     edges = R.realise(mono, two_sounds, keep="all")
-    check("cat/hat/moon/tune gives two TRUE edges", len(edges) == 2)
+    check("two distinct rhyme families give two TRUE edges", len(edges) == 2)
     check("...and is NOT monorhyme: two components, no finding",
           R.assemble(mono, edges, two_sounds) == [],
           "was one frame finding covering two different rhyme sounds")
 
-    real = stream(["I found a cat", "she wore a hat",
-                   "upon the mat", "and that was that"])
+    real = stream(family)
     e2 = R.assemble(mono, R.realise(mono, real, keep="all"), real)
     check("a real monorhyme IS found", len(e2) == 1 and len(e2[0][1]) == 6)
     check("the finding carries a verdict", e2[0][2] is True,
           f"(frame, edges, verdict) = ({e2[0][0]}, {len(e2[0][1])}, "
           f"{e2[0][2]}) — it used to be a 2-tuple with no verdict at all")
 
-    partial = stream(["I found a cat", "she wore a hat",
-                      "upon the mat", "and then it rained"])
+    partial = stream(family[:3] + [web[1]])
     e3 = R.assemble(mono, R.realise(mono, partial, keep="all"), partial)
     check("one line outside the leash defeats the forall", e3 == [],
           "3 of 4 lines rhyming is not a monorhyme over the frame")
@@ -549,20 +550,38 @@ def test_p6_present_vs_absent():
     # RHYME_COVERAGE.md's own ADDITIVE PAIR LIST, cited by NAME rather than by
     # line number: the number this used to carry pointed at the subtractive
     # line before §2 grew and missed by two after it.
-    for a, b in (("year", "feared"), ("down", "found"), ("rain", "brains"),
-                 ("prove", "moved"), ("stow", "hope")):
+    from pathlib import Path
+    import re
+    from quality import corpus_lines as CL
+    record = (Path(__file__).with_name("RHYME_COVERAGE.md")).read_text()
+    match = re.search(r"^- additive `([^`]+)` → \*\*5/5", record, re.M)
+    if match is None:
+        raise AssertionError("the published five-case additive record is missing")
+    examples = [tuple(pair.split("/")) for pair in match[1].split(", ")]
+    assert len(examples) == 5
+    for a, b in examples:
         check(f"additive: {a}/{b}", v(add, a, b) is True,
               "all five read False before the fix")
-    check("...and the same pair is NOT subtractive in that order",
-          v(sub, "year", "feared") is False)
-    check("subtractive is the same structure with the members exchanged",
-          v(sub, "feared", "year") is True)
-    check("the total-absence case still passes: see/seed",
-          v(add, "see", "seed") is True,
+    a, b = next((a, b) for a, b in examples if CL.final_coda(a))
+    check("...and the same pair is NOT subtractive in that order", v(sub, a, b) is False)
+    check("subtractive is the same structure with the members exchanged", v(sub, b, a) is True)
+    a, b = next((a, b) for a, b in examples if not CL.final_coda(a))
+    check("the total-absence case still passes", v(add, a, b) is True,
           "proper extension is strictly weaker than the old emptiness test")
-    check("a perfect rhyme is NOT additive", v(add, "cat", "hat") is False)
-    check("a coda that is not an extension is not additive",
-          v(add, "cat", "cab") is False)
+    def closed(w):
+        return (w.isalpha() and CL.syllables(w) == 1 and len(CL.final_coda(w)) == 1
+                and len(ENG.syllabify(w)) == 1 and isinstance(ENG.syllabify(w)[0].coda, tuple))
+    by_vowel = {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if closed(w):
+            by_vowel.setdefault(CL.end_key(w, "assonance"), set()).add(CL.final_coda(w))
+    a, b = CL.draw_word_pairs(1, "relations/additive/perfect", where=lambda w:
+        closed(w) and len(by_vowel.get(CL.end_key(w, "assonance"), ())) > 1)[0]
+    check("a perfect rhyme is NOT additive", v(add, a, b) is False)
+    c = CL.draw_words(1, "relations/additive/divergent", where=lambda w: closed(w)
+                      and CL.end_key(a, "assonance") == CL.end_key(w, "assonance")
+                      and CL.final_coda(a) != CL.final_coda(w), min_files=1)[0]["word"]
+    check("a coda that is not an extension is not additive", v(add, a, c) is False)
 
 
 # ---------------------------------------------------------------------------
@@ -2917,10 +2936,13 @@ def test_vacuous_frame_is_not_a_null():
           f"consonant-skeleton pair. THE RULE MAY NOT SWALLOW A FINDING: a "
           f"gate keyed on the population must open the moment the population "
           f"is non-zero.")
-    rst = stream(["the light will go down to the sea",
-                  "the night will go down to the sea",
-                  "the bright will go down to the sea",
-                  "the sight will go down to the sea"])
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    web = DB.mandate_web()
+    # Four distinct rhyming words immediately precede the identical tail.
+    ends = [CL.words_of(web[i])[-1] for i in (2, 4, 18, 40)]
+    tail = CL.words_of(web[1])[-6:]
+    rst = stream([" ".join([CL.words_of(web[3])[0], end] + tail) for end in ends])
     rgot = R.mark_refrain_tail(rst)
     epi = R.realise(R.REGISTRY["epistrophe / radif"], rst, keep="all")
     qaf = R.realise(R.REGISTRY["qafiya (before the radif)"], rst, keep="all")
@@ -3230,23 +3252,11 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
           f"{sum(tot.values())} tokens. A commonness cut on it flags `thee` "
           f"as one of the two tritest line-endings in English.")
 
-    lex = _lex()
-    words = {w for p in lh.CLICHE_PAIRS for w in p}
-    end_rank = {w: i for i, (w, _) in enumerate(tot.most_common())}
-    both = [(w, end_rank[w], lex.freq_rank.get(w, lex.freq_rank_oov))
-            for w in sorted(words) if w in end_rank]
-    rho = _spearman([b for _, b, _ in both], [c for _, _, c in both])
-    check("...and the CONTEMPORARY source (`Lexicon.freq_rank` = "
-          "data/opensubtitles_en_50k.tsv) orders the same words differently: "
-          "Spearman 0.32",
-          len(both) == 58 and 0.30 <= rho <= 0.34
-          and lex.freq_rank.get("rhyme") > 9000
-          and lex.freq_rank.get("time") < 100,
-          f"rho={rho:.3f} over the {len(both)} CLICHE_PAIRS words in both. "
-          f"`rhyme` is line-final rank {end_rank['rhyme']} against spoken "
-          f"{lex.freq_rank['rhyme']}; `skies` {end_rank['skies']} against "
-          f"{lex.freq_rank['skies']}. WHICH TABLE decides the verdict, and "
-          f"neither is the `eng-verse` cell that would settle it.")
+    # ~~"...and the CONTEMPORARY source orders the same words differently:
+    # Spearman 0.32"~~: removed 2026-12-10 with `lyric_harness.CLICHE_PAIRS`,
+    # whose 60 words were its population (owner's ruling, "Remove it"). The
+    # 0.319 it re-derived stays in `RETIRED_UNPROVIDABLE`'s `frequency` entry
+    # as the record of what was measured.
 
     try:
         import quality.frequency as F
@@ -3278,22 +3288,6 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
           and "leave-one-author-out" in entry.detail,
           "doctrine 48: a principle that lives only in prose gets followed "
           "exactly as often as somebody remembers it.")
-
-
-def _spearman(xs, ys):
-    n = len(xs)
-    rx = sorted(range(n), key=lambda i: xs[i])
-    ry = sorted(range(n), key=lambda i: ys[i])
-    px, py = [0] * n, [0] * n
-    for r, i in enumerate(rx):
-        px[i] = r
-    for r, i in enumerate(ry):
-        py[i] = r
-    mx, my = sum(px) / n, sum(py) / n
-    num = sum((px[i] - mx) * (py[i] - my) for i in range(n))
-    den = (sum((px[i] - mx) ** 2 for i in range(n))
-           * sum((py[i] - my) ** 2 for i in range(n))) ** 0.5
-    return num / den
 
 
 def test_the_judge_memo_answers_identical_calls_only():
@@ -3625,10 +3619,14 @@ def test_a_pair_local_answer_is_keyed_on_its_two_lines():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ("we carry the morning to the stone",
-             "we carry the morning to the rain",
-             "we carry the morning to the door",
-             "we carry the morning to the light")
+    from quality import corpus_lines as CL
+    lex = phon.cut_lexicon()
+    drawn = [r["word"] for r in CL.draw_words(8, "relations/local-digest",
+             where=lambda w: w.isalpha() and len(lex.pronunciation_variants(w)) == 1)]
+    # Keep the ambiguous function words at the original reader coordinates.
+    # They are the two dictionary entries whose readings the memo must resolve.
+    prefix = [drawn[0], drawn[1], "the", drawn[2], "to", "the"]
+    lines = tuple(" ".join(prefix + [end]) for end in drawn[3:7])
     every = {(i, j) for i in range(1, 5) for j in range(i + 1, 5)}
     bound = {p: (3, 5) for p in every}
 
@@ -3643,7 +3641,7 @@ def test_a_pair_local_answer_is_keyed_on_its_two_lines():
         calls.append(a[2])
         return real(*a, **k)
     edited = list(lines)
-    edited[3] = "we carry the evening to the light"
+    edited[3] = " ".join(prefix[:3] + [drawn[7]] + prefix[4:] + [drawn[6]])
     RT._WVP_MEMO.clear()
     RT._RESOLVE_MEMO.clear()
     RT.resolve_line_pair = spy
@@ -3740,14 +3738,17 @@ def test_a_remembered_edge_is_the_evaluated_one():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ["the morning light fell over the river",
-             "i carried every question to the garden",
-             "we waited out the weather by the station",
-             "she wrote her answer slowly on the window",
-             "a cold wind took the paper from the harbor",
-             "the city hummed its warning through the mountain"]
+    from quality import corpus_lines as CL
+    # A shared multiple-reading token supplies the pinned phonology below.
+    eligible = CL.filter_from(words="6-8", plain=True, is_readable=True)
+    lines = CL.lines(6, "edge-memo/draft", where=lambda line: eligible(line)
+                     and "the" in CL.words_of(line))
     edited = list(lines)
-    edited[1] = "i carried every beautiful question to the garden"
+    inserted = CL.draw_words(1, "edge-memo/insertion", where=lambda w:
+                             w.isalpha() and CL.syllables(w) == 3)[0]["word"]
+    parts = edited[1].split()
+    parts.insert(2, inserted)
+    edited[1] = " ".join(parts)
     names = [n for n, s in RT.REGISTRY.items()
              if RT.figure_pair_representable(s)
              and not RT.pair_scope_representable(s)]
@@ -3888,12 +3889,43 @@ def test_a_remembered_edge_is_the_evaluated_one():
 # X10. The pair guard fires BEFORE `evaluate()` — M-244's cost, closed
 # ---------------------------------------------------------------------------
 
-GUARD_LINES = ["the cat sat on the mat", "he wore a funny hat",
-               "i sang beneath the moon", "and whistled her a tune",
-               "the rain came down the lane", "we ran across the plain",
-               "a bird flew past the hill", "the water running still",
-               "she found a golden ring", "and heard the choirs sing",
-               "the road was long and wide", "we walked along the tide"]
+def _guard_lines():
+    from quality import corpus_lines as CL
+    # The guard buckets by nucleus. Preserve the measured line and token
+    # boundaries and all alternate nuclei, independent of the guard itself.
+    contour = (
+        'AH AE AE AA AH AE',
+        'IY AO AH AH.IY AE',
+        'AY AE IH.IY AH UW',
+        'AH IH.AH ER AH UW',
+        'AH EY EY AW AH EY',
+        'IY AE AH.AO AH EY',
+        'AH ER UW AE AH IH',
+        'AH AO.ER AH.IH IH',
+        'IY AW AH OW.AH IH',
+        'AH ER AH AY IH',
+        'AH OW AA AO AH AY',
+        'IY AO AH.AO AH AY',
+    )
+    def nuclei(word):
+        return ".".join("+".join(sorted(s.nucleus)) if isinstance(s.nucleus, frozenset)
+                        else s.nucleus for s in ENG.syllabify(word))
+    from collections import Counter
+    counts = Counter(key for row in contour for key in row.split())
+    eligible = {}
+    for word in sorted({w for ws in CL._end_words().values() for w in ws}):
+        if word.isalpha():
+            key = nuclei(word)
+            if key in counts:
+                eligible.setdefault(key, set()).add(word)
+    draws = {}
+    for key, count in counts.items():
+        pool = eligible[key]
+        draws[key] = [r["word"] for r in CL.draw_words(min(count, len(pool)),
+                      "relations/guard/" + key, where=pool.__contains__, min_files=1)]
+    from itertools import cycle
+    words = {key: cycle(group) for key, group in draws.items()}
+    return [" ".join(next(words[key]) for key in row.split()) for row in contour]
 
 
 def _realise_pre_guard_move(schema, st, chans=None, max_pairs=2_000_000,
@@ -4011,7 +4043,7 @@ def test_the_pair_guard_refuses_before_it_evaluates():
     """
     print("\nX10. the pair guard refuses BEFORE it evaluates, and refuses "
           "the same inputs")
-    st = stream(GUARD_LINES)
+    st = stream(_guard_lines())
     sch = R.REGISTRY["chain rhyme (rap)"]
 
     # THE FIXTURE'S OWN NUMBER, so every cap below is a measurement.
@@ -4142,8 +4174,15 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           "alliteration edges were empty onsets)",
           not isinstance(gad, R.Refusal) and gad.lines == set(),
           f"{sorted(gad.lines)}")
-    est = R.build_stream(["old eight ate in arms", "the cat sat by the door"],
-                         eng, declaration={"language": "eng"})
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    filler = DB.meter_words(8, "1", "relations/vocabulary/carriers")
+    consonants = [r["word"] for r in CL.draw_words(5, "relations/vocabulary/onsets",
+                  where=lambda w: DB.one_reading(w) and CL.syllables(w) == 1
+                  and bool(CL.initial_onset(w)))]
+    # The accent change on these homophones is the recorded lexical premise.
+    est = R.build_stream([" ".join([filler[0], "eight", "ate", "in", filler[1]]),
+                          " ".join(consonants)], eng, declaration={"language": "eng"})
     laf = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], est)
     laf_cym = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], st)
     check("cynghanedd sain lafarog JUDGES: eight ~ ate is odl and ate ~ in "
@@ -4181,14 +4220,23 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           "never a guess",
           tu.lines == set() and tu.undecided_lines == {4},
           f"held {sorted(tu.lines)}, undecided {sorted(tu.undecided_lines)}")
-    est2 = R.build_stream(["the cat sat"], eng, declaration={"language": "eng"})
+    est2 = R.build_stream([" ".join(filler[:3])], eng, declaration={"language": "eng"})
     R.declare_tonal_template(est2, {0: "平平平"})
     tn = R.line_pairs_for(R.REGISTRY["平仄 tonal template"], est2)
     check("...and an English stream's STRESS is never read as tone",
           isinstance(tn, R.Refusal) and tn.missing == ("tone",), str(tn))
 
     # -- ANALYSED RHYME keeps its crossing: four full rhymes are not it.
-    full = stream(["the cat", "a hat", "the mat", "a bat"])
+    groups, readings = {}, {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if w.isalpha() and CL.syllables(w) == 1 and DB.one_reading(w):
+            groups.setdefault(CL.end_key(w, "rhyme"), set()).add(w)
+            readings.setdefault(tuple(CL.cmudict()[w]), set()).add(w)
+    first = CL.draw_words(1, "relations/vocabulary/family", where=lambda w:
+        len(groups.get(CL.end_key(w, "rhyme"), ())) >= 4)[0]["word"]
+    ends = CL.draw_words(4, "relations/vocabulary/four", min_files=1,
+                         where=groups[CL.end_key(first, "rhyme")].__contains__)
+    full = stream([filler[i] + " " + r["word"] for i, r in enumerate(ends)])
     got = R.line_pairs_for(R.REGISTRY["analysed rhyme"], full)
     check("analysed rhyme's crossing is definitional: four lines that all "
           "fully rhyme do NOT stand in it",
@@ -4218,7 +4266,12 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           and differs("dialect rhyme") == [("nucleus", "anchor")]
           and differs("rhyming reduplication") == [("onset", "first")]
           and ("nucleus", "anchor") in differs("proest"))
-    rr = stream(["i saw the sea", "and i can see"])
+    homophones = {w for group in readings.values() if len(group) > 1 for w in group}
+    left = CL.draw_words(1, "relations/vocabulary/homophone", where=homophones.__contains__)[0]["word"]
+    partners = readings[tuple(CL.cmudict()[left])] - {left}
+    right = CL.draw_words(1, "relations/vocabulary/mate", where=partners.__contains__, min_files=1)[0]["word"]
+    rich = [filler[4] + " " + left, filler[5] + " " + right]
+    rr = stream(rich)
     check("reverse rhyme now holds of a pair that is ALSO rime riche "
           "(sea/see), and pararhyme still does not (the vowels agree)",
           (1, 2) in R.line_pairs_for(R.REGISTRY["reverse rhyme"], rr)
@@ -4227,8 +4280,12 @@ def test_every_schema_judges_and_no_differ_only_excludes():
 
     # -- THE WHOLE-VOCABULARY JUDGE.
     R._WVP_MEMO.clear()
-    lines = ["the night was cold", "the light was bold", "i saw the sea",
-             "and i can see"]
+    # Preserve the overlapping raised-GOAT reading and matching spelled rime.
+    raised = {w for w in groups.get(CL.end_key("cold", "rhyme"), ())
+              if w.endswith("old") and len(w) > 3}
+    pair = CL.draw_word_pairs(1, "relations/vocabulary/raised", where=raised.__contains__,
+                              like_spelling=True, min_files=1)[0]
+    lines = [filler[6] + " " + pair[0], filler[7] + " " + pair[1], *rich]
     res = R.whole_vocabulary_pairs(lines, eng)
     asked = set(n for v in res.values() for n in v) | set(res.refused) \
         | set(n for v in res.undecided.values() for n in v)

@@ -76,7 +76,8 @@ That is a narrower question -- "are these two a DECLARED trite pair", no rank
 and no threshold -- answered by a declaration instead of by a table nobody
 can source.  REMOVED 2026-11-22 (owner's ruling): the 30 declared pairs come
 out everywhere, so `trite rhyme` and the `trite` quotient it read are gone;
-the frequency route's measurement stays in RETIRED_UNPROVIDABLE.
+the frequency route's measurement stays in RETIRED_UNPROVIDABLE. The list
+itself, `lyric_harness.CLICHE_PAIRS`, was removed 2026-12-10.
 
 PHONOLOGY STAYS INJECTABLE.  Nothing here transcribes and nothing here consults
 CMUdict.  `phon` is any object with `.syllabify(word)`.  The channel INVENTORY
@@ -3042,6 +3043,12 @@ def _span_read(span, pos, channel, stream, chans, surface):
     return chans.read(stream.units[span.idx[pos]], channel, stream, surface)
 
 
+#: The channel scopes `_positions` reads through the alignment's pairs: an
+#: unread word inside a member moves which units those pairs join, so
+#: `evaluate` holds such a member undecided (never True) on any of them.
+_ALIGNED_SCOPES = frozenset({"each", "post_anchor", "first", "last"})
+
+
 def _positions(scope, span, align, side):
     n = len(span)
     if scope == "each":
@@ -3166,6 +3173,29 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS, *, _census_reads=None
     if ohang is not None:
         reads.append(ohang)
         enforced.append(ohang)       # a span coordinate, never optional
+
+    # AN UNREAD WORD INSIDE A MEMBER, ON AN ALIGNED CHANNEL (2026-12-10, the
+    # half of M-311 F1 that `_seq` never covered). A word the dictionary
+    # cannot read contributes no units, so the units either side of it sit
+    # next to each other in `span.idx` and an aligned channel (`each`,
+    # `post_anchor`, `first`, `last`) compared them as if they were
+    # adjacent: a free run `a ? b` against `c ? d` read True for chain rhyme
+    # whenever a~c and b~d agreed, whatever the unread words hold. The
+    # member is undecided, never True. A known disagreement still makes the
+    # pair False (`tri_and`: False before None), and a line pair holding an
+    # unread word already resolves to None rather than False
+    # (`resolve_line_pair`), so only a manufactured True moves.
+    if any(cr.required and cr.scope in _ALIGNED_SCOPES
+           for cr in schema.channels):
+        ra = schema.spans[0] if schema.spans else None
+        rb = schema.spans[-1] if schema.spans else None
+        if (_spans_unreadable(a, stream, ra)
+                or _spans_unreadable(b, stream, rb)):
+            unread = ("__unread__", -1, Read(
+                None, False, "an unread word lies inside a member: the units "
+                "either side of it are not adjacent"))
+            reads.append(unread)
+            enforced.append(unread)
 
     ireads = []
     for ir in schema.identity:
@@ -6339,7 +6369,8 @@ declare(RelationSchema(
          "in it, and neither does an added or dropped word."))
 
 # ~~`trite rhyme`~~ — REMOVED 2026-11-22 (owner's ruling: the 30 declared
-# trite pairs, `lyric_harness.CLICHE_PAIRS`, come out everywhere). It read
+# trite pairs, `lyric_harness.CLICHE_PAIRS`, come out everywhere; the list
+# itself was removed 2026-12-10). It read
 # them through `ClassEqual(resource="trite")` over `quotients.trite`, which
 # came out with it, and it was `normative="deprecated"`, so no plan drew it
 # and no report printed it. Its retired frequency route keeps its
@@ -6548,6 +6579,11 @@ UNPROVIDABLE = ()
 #: 2026-11-22: the declared list came out by the owner's ruling, and
 #: `trite rhyme` with it. `schemas` below still names it, as the record of
 #: which schema asked; no schema in the registry asks for `frequency`.
+#:
+#: 2026-12-10: `lyric_harness.CLICHE_PAIRS` itself was removed (owner's
+#: ruling, "Remove it"). The figures `detail` quotes from it are the record
+#: of what was measured and are no longer re-derived: the Spearman check in
+#: `test_relations.py` went with the list.
 RETIRED_UNPROVIDABLE = (
     Unprovidable(
         capability="frequency",

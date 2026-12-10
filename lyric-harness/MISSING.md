@@ -1435,7 +1435,7 @@ broken across a rest. This is the thing that makes a lyric singable and
 > derivation"*. One clause about agreement WITH a metric accent, one count of
 > the words; this sentence read the second as evidence about the first.
 >
-> **MEASURED on `quality/fixtures/song.blueprint.json`'s own 16 lines under one
+> **MEASURED on the 16 lines of `quality/fixtures/song.blueprint.json` (it was deleted 2026-12-10, "seeds, not typed lines") under one
 > mandate, graded twice — once with no blueprint, once with the blueprint and a
 > declared `Subdivision(2)`:**
 >
@@ -6581,8 +6581,8 @@ closes when the five null rows are re-run and `sections=` has a caller.
 ground means `MARK_OPENS_GROUP` now decides real texts, and it refuses whole
 where a mark is undeclared. Two live cases, neither papered over:
 
-- **This repo's own example lyric refuses.** `quality/fixtures/song.txt`
-  prints `[pre]`, `[bridge]`, `[outro]`; the table declares none of them, so
+- **This repo's own example lyric refuses.** `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines")
+  printed `[pre]`, `[bridge]`, `[outro]`; the table declares none of them, so
   its stanza ground is refused whole and the verb reports 23 found / 31
   refused where it reported ~~25/26~~. `bridge` and `outro` ARE declared
   `SECTION_FUNCTIONS` in `grid.py`, and the table already carries the
@@ -18010,7 +18010,7 @@ through the only handoff it documents.**
 `quality/recover.py`'s `web` disclosure says grading the recovered cover
 "against the same band at the same theta cannot produce a rhyme violation"
 (doctrine 14). `CLAUDE.md` says "a recovered cover hands straight to
-`--groups=`". **MEASURED on `quality/fixtures/song.txt`: handing the whole web
+`--groups=`". **MEASURED on `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): handing the whole web
 to `--groups=` charges 34 `SCHEME_VIOLATION` — exactly its 34 REPEAT edges —
 about pairs this module admitted FOR BEING IDENTICAL.** A lane measured the
 same shape over 18 pasted-song drafts: 984 REPEAT edges of 8,673 on 17 of 18
@@ -18078,7 +18078,7 @@ Mutation-proved: disabling the comparison reds exactly its own two checks and
 leaves 163 controls standing. 165 pass, 0 fail (was 150).
 
 **THE POPULATION, RE-MEASURED AT HEAD.** Re-run on `74cb8889` through `recover.recover_file`
-over `quality/fixtures/song.txt`: 99 edges, **34 REPEAT**, of which **32
+over `quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): 99 edges, **34 REPEAT**, of which **32
 (94.1%) carry a locus** — and the module's own published
 `repeats_at_a_placement` is **32**, agreeing with an independent count of the
 same edges. The entry's corpus-wide 934 of 984 (94.9%) reproduces in shape on
@@ -22836,7 +22836,7 @@ did.
 **A CONSEQUENCE MEASURED 2026-09-02.** `predictable_pair_fraction_max` is
 absent from the `short` row until stage B adopts it, and PREDICTABLE_RHYME
 fires only inside a profile that carries one — so on a lyric sheet the
-tie-break now hands to `short` (`quality/fixtures/song.txt`: 16 lines, ~130
+tie-break now hands to `short` (`quality/fixtures/song.txt` (it was deleted 2026-12-10, "seeds, not typed lines"): 16 lines, ~130
 tokens), the note the SONNET profile used to put on L1~L3 is gone, with it
 the candidate field, and with it the loop's pursuit of that note (a
 `MANDATORY_PURSUE` member). MEASURED by forcing `declaration_for` to the
@@ -29600,7 +29600,7 @@ Every copy of the inventory agrees, and the test holds them equal: `quality/pron
 5. `resolve_line_pair` varied only the first-reported tokens; it now grows them to a fixpoint (monuments/contents, temperate/date).
 6. The family-rhyme screen and the figures route did not ask again under whole readings (cold/told struck; so-so and helter-skelter graded False).
 7. `relations.py` imported `lyric_harness` for the accent check (P10); it reaches it through the lexicon.
-8. A whole-line pair whose words all carry several readings was refused: the search varied every such word, and six a line (the connector's scaffold, `we carry the morning to the light` / `... road`) pass the 64-combination cap. `resolve_line_pair` now varies first the words whose readings differ on what the schema reads (`schema_read_fields`: general consonance reads consonants, so only `morning` varies) and asks a None again over every word, so nothing the full search judges is lost (cluster consonance still waits on a vowel: advance/ignorance). Also: the Lyrics page's 22 new vowel symbols put it 38 B over its gzip budget; the page now generates the 25 two-vowel-letter pairs.
+8. A whole-line pair whose words all carry several readings was refused: the search varied every such word, and six a line in the connector’s scaffold pass the 64-combination cap. `resolve_line_pair` now varies first the words whose readings differ on what the schema reads (`schema_read_fields`: general consonance reads consonants, so only `morning` varies) and asks a None again over every word, so nothing the full search judges is lost (cluster consonance still waits on a vowel: advance/ignorance). Also: the Lyrics page's 22 new vowel symbols put it 38 B over its gzip budget; the page now generates the 25 two-vowel-letter pairs.
 
 
 **WHAT IT DOES NOT REACH** (open, named so nobody reads them as covered):
@@ -29668,7 +29668,7 @@ Every copy of the inventory agrees, and the test holds them equal: `quality/pron
 
 **WHAT IT DOES NOT REACH**: the Library `AnalysisSession` keeps its own disputed-word search (`_disputed_tokens`), which already varies these words; the two routes now agree on this repro, and no equality test across the whole namespace is written.
 
-### M-325 · the candidate index filed a flush_right `each` channel under a span's anchor while the judge compares its last unit, so mosaic rhyme was pruned on every line-final run without a two-reading word (`what is it about` / `my lights went out` was never judged) `CLOSED` 2026-10-31 (built on `bb8/g1-mosaic`, PR #647, landing at 16ab25b8e4; regressions in `quality/test_relations.py`, `quality/test_relations_null.py` §15 and `quality/test_sound_inventory.py` §6; the comparator re-pin is the batch's, `quality/results/comparator_repin_2026-10-31/curve-check.txt` (was deleted 2026-12-09 with the saved results)) — M-322 item 4 (G1), found and fixed by BB8; John's ruling of 2026-10-31 on the frozen v1 move, given to R2 directly and relayed on PR #637 (6536447883), "Approve, update v1 too"
+### M-325 · the candidate index filed a flush_right `each` channel under a span's anchor while the judge compares its last unit, so mosaic rhyme was pruned on every line-final run without a two-reading word (the measured line-final pair was never judged) `CLOSED` 2026-10-31 (built on `bb8/g1-mosaic`, PR #647, landing at 16ab25b8e4; regressions in `quality/test_relations.py`, `quality/test_relations_null.py` §15 and `quality/test_sound_inventory.py` §6; the comparator re-pin is the batch's, `quality/results/comparator_repin_2026-10-31/curve-check.txt` (was deleted 2026-12-09 with the saved results)) — M-322 item 4 (G1), found and fixed by BB8; John's ruling of 2026-10-31 on the frozen v1 move, given to R2 directly and relayed on PR #637 (6536447883), "Approve, update v1 too"
 
 **FOUND** by BB8 while closing M-322: `relations._bucket_key`, the cheap index that decides which span pairs ever reach the judge, keyed every `each` channel at the span's anchor. Under `flush_right` the judge compares the last units of the two spans, and a word_start or searched span's anchor is its first unit, so a pair the judge accepts on its last syllable was pruned before it was judged. Main held mosaic rhyme only where a function word in the run had two readings, because that made the key a wildcard.
 

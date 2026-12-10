@@ -18,7 +18,7 @@ All of them need the staged runtime:
 
 | script | what it measures |
 |---|---|
-| `mkdraft.py SEED N OUT` | builds an N-line fixture draft the way `mcp/test.mjs`'s live block does (`plan --seed --lines`, the fixture line bank, declared returns honoured) |
+| `mkdraft.py SEED N OUT` | builds an N-line fixture draft the way `mcp/test.mjs`'s live block does (`plan --seed --lines`, seeded collection lines, declared returns honoured) |
 | `grade.sh N` | plan, fill, then one `song` grade of the N-line fixture draft; logs wall time and report bytes |
 | `run.sh TAG STATE -- ARGS…` | runs one `lyric_harness.py` command; logs exit code, wall time, output bytes, state bytes |
 | `drive.py N CALLS TAG [FLAGS…]` | drives a deferred run call by call (set `PASTE=1` for the pasted couplet drafts `cp{N}.txt`); logs per call: wall time, state bytes, question bytes, answers on record, what was asked |

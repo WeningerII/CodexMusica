@@ -19,7 +19,7 @@ TWO DEFECTS FOUND BY THE RUNG-0 INSTRUMENT CHECK AND FIXED HERE:
    REFUSED line and its cause.
 """
 import ast, json, re, subprocess, sys, os
-ROOT = "/home/user/CodexMusica/lyric-harness"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: Session artefacts live in the caller's scratch, never in the repo: a run
 #: log is evidence of one session and doctrine 77 keeps those namespaced out.
 OUT   = os.environ.get("COVERAGE_OUT") or os.path.join(ROOT, "..", "coverage-run")
@@ -181,20 +181,35 @@ def validate(tmp=None):
     import json as _json, tempfile
     tmp = tmp or tempfile.mkdtemp()
     bp = os.path.join(tmp, "v.json")
-    _json.dump({"sections": [{"name": "v1", "bars": 2,
-                              "meter": {"beats": 4, "unit": 4,
-                                        "groups": [2, 2]}, "start_bar": 1}],
-                "lines": [{"text": "the kitchen light is burning at half past four",
-                           "bar": 1, "beat": 1, "duration": 4, "section": "v1"},
-                          {"text": "and nobody came back to climb the stairs",
-                           "bar": 2, "beat": 1, "duration": 4, "section": "v1"}]},
-               open(bp, "w"))
     sys.path.insert(0, ROOT)
     from quality import fit as FT
-    fail = ["the kitchen light is burning at half past four",
-            "and nobody came back to climb the stairs"]
-    good = ["the kitchen light is burning at half past four",
-            "and nobody came back to close the door"]
+    from quality.fixtures import drawn_blueprints as DB
+    from quality import corpus_lines as CL
+    def mono(w):
+        return w.isalpha() and DB.one_reading(w) and CL.syllables(w) == 1
+
+    def phones(w):
+        return {re.sub(r"[012]", "", p) for p in CL.cmudict()[w]}
+
+    first, partner = CL.draw_word_pairs(1, "coverage/AA", where=mono)[0]
+    other = CL.draw_words(1, "coverage/broken", where=lambda w:
+        mono(w) and not phones(w) & phones(first) and
+        w[-1] != first[-1])[0]["word"]
+    # Eight words over the two lines is below the full lyric profile.
+    # The first line divides evenly; the second has a fifth syllable.
+    stem = DB.meter_words(5, "1", "coverage/stems")
+    extra = DB.meter_words(1, "10", "coverage/disyllable")[0]
+    first_line = " ".join(stem[:3] + [first])
+    second = stem[3:] + [extra]
+    fail = [first_line, " ".join(second + [other])]
+    good = [first_line, " ".join(second + [partner])]
+    with open(bp, "w") as blueprint:
+        _json.dump({"sections": [{"name": "v1", "bars": 2,
+                                 "meter": {"beats": 4, "unit": 4,
+                                           "groups": [2, 2]}, "start_bar": 1}],
+                    "lines": [{"text": line, "bar": i, "beat": 1, "duration": 4,
+                               "section": "v1"} for i, line in enumerate(fail, 1)]},
+                   blueprint)
     sub = {"blueprint": bp, "subdivision": FT.Subdivision(2, source="validate")}
     out, bad = [], []
 

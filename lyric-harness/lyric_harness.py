@@ -2,7 +2,7 @@
 """
 Lyric Harness MVP
 Declaration-driven rhyme engine: transcribe, anchor, score, candidates,
-check_meter, check_scheme, plus value-layer flags (cliche, repeat,
+check_meter, check_scheme, plus value-layer flags (repeat,
 rime riche, shared suffix, semirhyme).
 
 Every operation runs against an explicit DECLARATION. No hidden defaults:
@@ -401,21 +401,6 @@ SUFFIXES = [
     "tion", "sion", "ment", "ness", "ing", "ity", "ous", "ily",
     "ed", "er", "es", "ly", "s",
 ]
-
-CLICHE_PAIRS = {
-    frozenset(p) for p in [
-        ("fire", "desire"), ("love", "above"), ("heart", "apart"),
-        ("pain", "rain"), ("cry", "die"), ("night", "light"),
-        ("eyes", "skies"), ("girl", "world"), ("dance", "chance"),
-        ("real", "feel"), ("way", "day"), ("go", "know"),
-        ("true", "you"), ("baby", "crazy"), ("streets", "beats"),
-        ("flow", "dough"), ("money", "honey"), ("sun", "fun"),
-        ("alone", "phone"), ("tears", "years"), ("dreams", "seems"),
-        ("soul", "whole"), ("mind", "find"), ("time", "rhyme"),
-        ("free", "me"), ("high", "sky"), ("road", "load"),
-        ("wrong", "strong"), ("game", "same"), ("cash", "stash"),
-    ]
-}
 
 
 # Channel profiles: a scheme constraint is not one scalar — it can bind
@@ -5585,8 +5570,6 @@ def score(anc_a, anc_b, decl, word_a=None, word_b=None, profile=None):
         elif full_identity and stressed:
             rels.add("RIME_RICHE")
             out["flags"].append("band_edge: identical sound, different word")
-        if frozenset((la, lb)) in CLICHE_PAIRS:
-            out["flags"].append("cliche_pair")
         # ONE DEFINITION, 2026-08-24 (`MISSING.md` M-90). This block was a
         # byte-identical second copy of `quality/floor.py`'s test. It stays an
         # ORTHOGRAPHIC observation here — a `flags` entry is a fact about the

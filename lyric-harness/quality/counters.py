@@ -103,8 +103,8 @@ WHAT `--write` MAY NOT WRITE, AND WHY THE REMEDY HAD A HOLE IN IT.
 Found 2026-08-14 by an adversary pointed at the REMEDY rather than at the
 check, and measured end to end in a `mutate.build_shadow` tree.
 
-`quality/mutate.py` declares ~~58~~ 59 mutations (33 M-series, 26 Q-series since
-QR8, 2026-09-25), each anchored on an EXACT text match in a source file. A
+`quality/mutate.py` declares ~~58~~ ~~59~~ 57 mutations (31 M-series, 26 Q-series;
+59 since QR8, 2026-09-25, and 57 since M21 and M28 retired in December 2026), each anchored on an EXACT text match in a source file. A
 sibling lot's refactor moves the code, the anchor stops matching, `mutations_declared()` raises, and `Counter.measure` turns the raise
 into `Refused(COST, ...)`. `--check` goes correctly RED. But `--check`'s own
 printed remedy for a moved value is `python3 quality/counters.py --write`, and

@@ -18,8 +18,20 @@ const path = require('node:path');
 const http = require('node:http');
 const { chromium } = require('playwright');
 const feature = path.resolve(__dirname, '../../features/lyrics');
-const sample =
-  '[SETUP — title: Café]\n[Verse]\nDon’t erase—“a-b”… ♭ 𝄞 👩🏽‍🎤\nRain, rain!\n[Chorus]\nRain returns.\n';
+// The host runner supplies the seeded corpus draw to this isolated lane.
+const lines = JSON.parse(process.argv[2]);
+const first = lines[0];
+const search = lines
+  .flatMap((line) => line.split(' '))
+  .find(
+    (word) =>
+      word.length >= 4 &&
+      !(first + ' setup title café verse chorus').toLowerCase().includes(word.toLowerCase())
+  )
+  ?.toLowerCase();
+if (!search) throw new Error('PREMISE: distinct search word outside the first line and headers');
+const match = search[0].toUpperCase() + search.slice(1);
+const sample = `[SETUP — title: Café]\n[Verse]\n${first}—“a-b”… ♭ 𝄞 👩🏽‍🎤\n${match}, ${search}!\n[Chorus]\n${match}.\n`;
 let checks = 0;
 const check = (value, message) => {
   assert(value, message);
@@ -150,24 +162,24 @@ const server = http.createServer((req, res) => {
       );
       await page.locator('[data-action=find]').click();
       const query = page.locator('input[type=search]');
-      await query.fill('rain');
+      await query.fill(search);
       await page.keyboard.press('Shift+Enter');
       check(
-        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === 'Rain' &&
-          (await draft.evaluate((d) => d.selectionStart)) === sample.lastIndexOf('Rain'),
+        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === match &&
+          (await draft.evaluate((d) => d.selectionStart)) === sample.lastIndexOf(match),
         'Initial reverse Find starts at last match'
       );
       await query.focus();
       await query.fill('');
-      await query.fill('rain');
+      await query.fill(search);
       await page.keyboard.press('Enter');
       check(
-        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === 'Rain',
+        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === match,
         'Find exact first range'
       );
       await page.locator('[data-action=next]').click();
       check(
-        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === 'Rain',
+        (await draft.evaluate((d) => d.value.slice(d.selectionStart, d.selectionEnd))) === match,
         'Find next exact range'
       );
       check(

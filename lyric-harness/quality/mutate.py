@@ -810,16 +810,12 @@ MUTATIONS = [
             "riche. The relation exists because the taxonomy has to be able "
             "to SAY it (doctrine 24)."),
     ),
-    Mutation(
-        name="M28", layer="value", file=LH,
-        old="        if frozenset((la, lb)) in CLICHE_PAIRS:",
-        new="        if False:",
-        subset=T_VALUE,
-        rationale=(
-            "The cliche-pair flag disabled. Doctrine 9: passing the band by "
-            "reaching for fire/desire is the slop direction, and the revision "
-            "loop's modal exclusion is built on flags like this one."),
-    ),
+    # ~~M28~~ (the cliche-pair flag disabled): RETIRED 2026-12-10 with
+    # `lyric_harness.CLICHE_PAIRS` and the `cliche_pair` flag it planted
+    # against. The owner ruled the hand-typed stock list removed ("Remove
+    # it"); a person's own list stays (`FloorDeclaration.cliche_pairs`).
+    # `test_mutation.py`'s DECLARED pins and `qualification_order` moved in
+    # this commit.
     Mutation(
         name="M29", layer="value", file=LH,
         old='            out["flags"].append(f"shared_suffix: -{_suf}")',
@@ -2447,7 +2443,7 @@ def run_mutation(mut, green, jobs, mode, base, confirm_all=False,
             #
             # MEASURED THE DAY IT WAS FIXED, and the population is the honest
             # part: `quality/test_capacity.py` runs 430s against the 420s
-            # default and IS dropped, 7 of the 58 mutations declare a subset
+            # default and IS dropped, 7 of the then 58 mutations declare a subset
             # naming a suite that bound excludes, and ZERO of them lose their
             # whole subset — so no mutation is misreported today, and the
             # reason is escalation to the full green suite rather than luck.

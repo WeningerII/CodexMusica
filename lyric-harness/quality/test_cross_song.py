@@ -206,7 +206,10 @@ def test_the_refusal_is_mechanical():
 
 def test_no_threshold():
     print("\n4. no threshold, no verdict — a disclosure and not a gate")
-    rows = CS.disclose(["light", "shore"])
+    from quality import corpus_lines as CL
+    words = [r["word"] for r in CL.draw_words(2, "cross-song/test_no_threshold",
+                                              where=lambda w: w.isalpha())]
+    rows = CS.disclose(words)
     keys = set(rows[0])
     check("the disclosure row carries a DEPTH and no boolean verdict, no "
           "severity and no finding code",
@@ -214,12 +217,12 @@ def test_no_threshold():
                        "banned", "over", "exceeds"}), sorted(keys))
     check("a word absent from the bank reads 0 — an ordinary answer, not a "
           "good one",
-          rows[1]["depth"] == 0 and rows[1]["word"] == "shore")
+          rows[1]["depth"] == 0 and rows[1]["word"] == words[1])
     # A DEPTH THE PIN CANNOT READ SAYS SO (doctrine 20). When the bank
     # grows past the 2026-09-02 spectrum, a silent bracket would render
     # "no null available" exactly like "the null calls this ordinary".
     grown = CS.disclosure_lines([
-        {"word": "light", "depth": 19, "songs": [], "bank_songs": 20,
+        {"word": words[0], "depth": 19, "songs": [], "bank_songs": 20,
          "pinned_at_depth": None, "pinned_null_median": None,
          "refused": []}])
     check("a depth past the pinned spectrum is disclosed as UNAVAILABLE "
@@ -229,7 +232,7 @@ def test_no_threshold():
     # ~~`light` at depth 7, disclosed beside the null's reading of depth 7~~
     # — a reading of the deleted bank (2026-10-27). On the empty bank every
     # word reads 0, and a depth under 2 quotes no null at all.
-    check("on the empty bank `light` reads depth 0 and quotes no pinned "
+    check("on the empty bank the first word reads depth 0 and quotes no pinned "
           "null, because depth 0 or 1 is not a cross-song fact",
           rows[0]["depth"] == 0
           and "not a cross-song fact" in CS.disclosure_lines(rows)[1],
@@ -271,8 +274,24 @@ def test_no_threshold():
 def test_the_prefix_pin():
     print("\n5. THE PREFIX PIN — `--bank` may only APPEND, so it cannot "
           "become a gate")
-    rc0, base = _run(["screen", "light", "shore"])
-    rc1, with_bank = _run(["screen", "light", "shore", "--bank"])
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    import re
+
+    def readable(word):
+        return word.isalpha() and DB.one_reading(word) and CL.syllables(word) == 1
+
+    def sounds(word):
+        return {re.sub(r"[012]", "", phone) for phone in CL.cmudict()[word]}
+
+    first = CL.draw_words(1, "cross-song/prefix/first", where=readable)[0]["word"]
+    first_sounds = sounds(first)
+    second = CL.draw_words(1, "cross-song/prefix/second", where=lambda word:
+        readable(word) and first_sounds.isdisjoint(sounds(word))
+        and set(first).isdisjoint(word)
+        and not CL.cmudict()[word][-1][-1].isdigit())[0]["word"]
+    rc0, base = _run(["screen", first, second])
+    rc1, with_bank = _run(["screen", first, second, "--bank"])
     check("both runs exit 0 — a disclosure changes no exit status",
           rc0 == 0 and rc1 == 0, (rc0, rc1))
     check("THE UN-FLAGGED OUTPUT IS A BYTE PREFIX OF THE FLAGGED ONE. A "
@@ -327,11 +346,14 @@ def test_the_prefix_pin():
 
 def test_the_declared_coordinate():
     print("\n6. the declared coordinate — omit it and pay nothing")
-    rc, out = _run(["screen", "light", "shore", "--bank=7"])
+    from quality import corpus_lines as CL
+    words = [r["word"] for r in CL.draw_words(2, "cross-song/test_the_declared_coordinate",
+                                              where=lambda w: w.isalpha())]
+    rc, out = _run(["screen", *words, "--bank=7"])
     check("`--bank=VALUE` refuses by name at exit 2, the shape "
           "`--voices`/`--isochronous` already hold for a bare flag",
           rc == 2 and "--bank takes NO value" in out, (rc, out[:120]))
-    rc, out = _run(["screen", "light", "shore", "--bnak"])
+    rc, out = _run(["screen", *words, "--bnak"])
     check("a near-miss spelling still refuses rather than silently "
           "disclosing nothing",
           rc == 2 and "--bnak" in out, (rc, out[:100]))
@@ -343,7 +365,7 @@ def test_the_declared_coordinate():
     # claim).
     probe = (
         "import runpy, sys, io\n"
-        "sys.argv = ['lyric_harness.py', 'screen', 'light', 'shore']\n"
+        f"sys.argv = {['lyric_harness.py', 'screen', *words]!r}\n"
         "sys.stdout = io.StringIO()\n"
         "try:\n"
         "    runpy.run_path('lyric_harness.py', run_name='__main__')\n"

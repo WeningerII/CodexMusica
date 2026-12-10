@@ -729,7 +729,22 @@ def test_screen_reads_the_supplement():
           and Reviser(lex=V2)._relation_phonology().lexicon is V2)
     rel = "schema:perfect rhyme"
     rows = {}
-    for a, b in [("streetlights", "nights"), ("streetlights", "seat")]:
+    from quality import corpus_lines as CL
+
+    def monosyllable(word):
+        return word.isalpha() and CL.syllables(word) == 1
+
+    def partner(tail, tag):
+        # Match the final stressed syllable of the reviewed row.
+        return CL.draw_words(1, tag, where=lambda w:
+                             monosyllable(w) and CL.end_key(w, "rhyme") == tail,
+                             min_files=1)[0]["word"]
+
+    positive = partner(("AY", "T", "S"), "supplement/plural-partner")
+    negative = CL.draw_words(1, "supplement/unrelated", where=lambda w:
+                             monosyllable(w) and CL.end_key(w, "assonance")
+                             not in (("AY",), ("IY",)))[0]["word"]
+    for a, b in [("streetlights", positive), ("streetlights", negative)]:
         row = LH.screen_pairs([a, b], lex=V2, relation=rel)[0]
         lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (a, b))]
         g = Reviser(lex=V2).grade(lines, mandate([[1, 2]], n_lines=2,
@@ -740,22 +755,23 @@ def test_screen_reads_the_supplement():
               f"({row['named']} vs {graded})",
               row["named"] is not None and row["named"] == graded,
               (row["named"], row["named_reason"], g["refusals"][:1]))
-    row = rows["nights"][0]
-    check("streetlights ~ nights stands in `perfect rhyme` under v2, and no "
+    row = rows[positive][0]
+    check(f"streetlights ~ {positive} stands in `perfect rhyme` under v2, and no "
           "longer in all 37 schemas undecided",
           "perfect rhyme" in row["schema_relations"]
           and len(row["undecided"]) < 37,
           (row["schema_relations"], len(row["undecided"])))
-    six = LH.screen_pairs(["sixty-six", "tricks"], lex=SUPP, relation=rel)[0]
-    check("a v1 rule row reads the same way: sixty-six ~ tricks satisfies",
+    six = LH.screen_pairs(["sixty-six", partner(("IH", "K", "S"), "supplement/number-partner")], lex=SUPP, relation=rel)[0]
+    check("a v1 rule row reads the same way: the drawn partner satisfies",
           six["named"] is True and "perfect rhyme" in six["schema_relations"],
           (six["named"], six["schema_relations"]))
-    plain = LH.screen_pairs(["streetlights", "nights"], lex=PLAIN, relation=rel)[0]
+    plain = LH.screen_pairs(["streetlights", positive], lex=PLAIN, relation=rel)[0]
     check("CMUdict alone: streetlights still REFUSES, judged on nothing",
           plain["refused"] and plain["named"] is None
           and plain["schema_relations"] == [], plain)
-    ctl_p = LH.screen_pairs(["night", "light"], lex=PLAIN)[0]
-    ctl_s = LH.screen_pairs(["night", "light"], lex=V2)[0]
+    control, = CL.draw_word_pairs(1, "supplement/plain-control", where=monosyllable)
+    ctl_p = LH.screen_pairs(list(control), lex=PLAIN)[0]
+    ctl_s = LH.screen_pairs(list(control), lex=V2)[0]
     check("CONTROL: a pair CMUdict reads answers identically with and "
           "without the supplement",
           all(ctl_p[k] == ctl_s[k] for k in
@@ -766,7 +782,7 @@ def test_screen_reads_the_supplement():
         line = [x for x in out.splitlines() if "lyric result: " in x]
         return json.loads(line[-1].split("lyric result: ", 1)[1]) if line else {}
     rc, out = _cli("--lexicon-supplement=v2", "types", "streetlights", "--",
-                   "nights", "--position=end")
+                   positive, "--position=end")
     rec = _record(out)
     check("`types` under v2 names the registry schemas the screen names, and "
           "its record carries the basis",
@@ -775,7 +791,7 @@ def test_screen_reads_the_supplement():
           and rec.get("status") == "typed"
           and (rec.get("lexicon") or {}).get("supplement_id") == "v2",
           out[-400:])
-    rc, out = _cli("types", "streetlights", "--", "nights", "--position=end")
+    rc, out = _cli("types", "streetlights", "--", positive, "--position=end")
     rec = _record(out)
     check("`types` on CMUdict alone stays UNREADABLE, with a null basis",
           rc == 0 and "UNREADABLE in eng" in out

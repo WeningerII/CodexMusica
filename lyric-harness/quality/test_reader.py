@@ -347,6 +347,23 @@ class DashRuns(unittest.TestCase):
 class Normalisation(unittest.TestCase):
     """5. NFC at entry, the hyphen folds, U+00AD ignored, U+2032 kept."""
 
+    @classmethod
+    def setUpClass(cls):
+        from quality import corpus_lines as CL
+        lex = LH.Lexicon()
+        def one_stress(word):
+            rows = lex.entries.get(word, ())
+            return (word.isalpha() and len(rows) == 1
+                    and [p[-1] for p in rows[0] if p[-1].isdigit()] == ["1"])
+        cls.stem, partner = CL.draw_word_pairs(1, "reader/broken-rhyme",
+                                               where=one_stress)[0]
+        carriers = CL.lines(4, "reader/broken-carriers",
+                            where=CL.filter_from(words="4-8", letters=True,
+                                                 is_readable=True))
+        cls.prefix = " ".join(CL.words_of(carriers[0])) + ", "
+        cls.TAIL = [" ".join(CL.words_of(line)) for line in carriers[1:]]
+        cls.TAIL[-1] += " " + partner
+
     def test_nfd_and_nfc_read_alike(self):
         for text in GENERATED:
             for sp in (True, False):
@@ -360,17 +377,14 @@ class Normalisation(unittest.TestCase):
         # (one token `king-` to the v2 reader) gave different verdicts.
         import quality.relations as RL
         from quality.phonology.eng import English
-        tail = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
-                "Of the rolling level underneath him steady air, and striding",
-                "High there, how he rung upon the rein of a wimpling wing"]
         verdicts = {}
         for scheme in ("v2", "v1"):
             with LH.reader_scheme_scope(scheme):
                 for h in ("-", "\u2010", "\u2011", "-\u00ad", "\u00ad-"):
-                    lines = ["I caught this morning morning's minion, king" + h] + tail
+                    lines = [self.prefix + self.stem + h] + self.TAIL
                     phon = English(fallback="high")
                     if scheme == "v2":
-                        self.assertEqual(LH.line_tokens(lines[0])[-1], "king-")
+                        self.assertEqual(LH.line_tokens(lines[0])[-1], self.stem + "-")
                     st = RL.build_stream(lines, phon)
                     verdicts[(scheme, h)] = RL.line_pairs_for(
                         RL.REGISTRY["broken rhyme"], st, keep_refusal=True,
@@ -384,10 +398,6 @@ class Normalisation(unittest.TestCase):
 
     #: The five spellings the v2 reader folds to the one token `king-`.
     HYPHENS = ("-", "\u2010", "\u2011", "-\u00ad", "\u00ad-")
-    TAIL = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
-            "Of the rolling level underneath him steady air, and striding",
-            "High there, how he rung upon the rein of a wimpling wing"]
-
     def _declared(self, scheme, first):
         """-> {relation: verdict} for L1~L4 through the PRODUCTION relation
         reader (`revise.relation_phonology_for` of a plain lexicon), plus the
@@ -423,35 +433,37 @@ class Normalisation(unittest.TestCase):
             self.assertIs(judge, RV._relation_phonology())
             self.assertEqual(judge.syllable_disputes, "first")
             self.assertIsNone(judge.fallback)            # its fallback policy
-            self.assertIsNone(judge.read("king-"))       # no bare-word change
-            self.assertEqual(judge.split_final_stem("king-"), "king")
-            self.assertIsNone(judge.split_final_stem("king"))
+            self.assertIsNone(judge.read(self.stem + "-"))       # no bare-word change
+            self.assertEqual(judge.split_final_stem(self.stem + "-"), self.stem)
+            self.assertIsNone(judge.split_final_stem(self.stem))
         for h in self.HYPHENS:
-            king = "I caught this morning morning's minion, king" + h
+            king = self.prefix + self.stem + h
             self.assertEqual(self._declared("v2", king),
                              {"broken rhyme": True, "perfect rhyme": True, "unread": []}, h)
             # v1: the pre-batch raw-line answers, unchanged
             self.assertEqual(self._declared("v1", king),
                              {"broken rhyme": h == "-", "perfect rhyme": True, "unread": []}, h)
             # a numeral broken at the line end stays a refused numeral (D14)
-            two = "I caught this morning morning's minion, 2" + h
+            two = self.prefix + "2" + h
             self.assertEqual(self._declared("v2", two),
                              {"broken rhyme": None, "perfect rhyme": None, "unread": ["2-"]}, h)
         # A printed boundary is never read, the broken word before it neither.
-        for first, unread in (("I caught this morning morning's minion, \u0915-", ["\u0915-"]),
-                              ("I caught this minion, \u00d7king-", ["\u00d7king-", "king-"]),
-                              ("the minion, \u6211king-", ["king-", "\u6211king-"])):
+        for first, unread in ((self.prefix + "\u0915-", ["\u0915-"]),
+                              (self.prefix + "×" + self.stem + "-", ["×" + self.stem + "-", self.stem + "-"]),
+                              (self.prefix + "我" + self.stem + "-", [self.stem + "-", "我" + self.stem + "-"])):
             got = self._declared("v2", first)
             self.assertEqual(got["unread"], unread, first)
             self.assertEqual((got["broken rhyme"], got["perfect rhyme"]), (None, None), first)
         with LH.reader_scheme_scope("v1"):
-            self.assertIsNone(PH.get("eng").split_final_stem("king-"))
+            self.assertIsNone(PH.get("eng").split_final_stem(self.stem + "-"))
 
     #: The line ends 3PO #519 6166749777 keeps in the acceptance matrix: a
     #: hyphen followed by punctuation or a closing quote (BB8's earlier packet,
     #: de44bd78: `king-,` and `king-.`). None of them is a split line.
-    PUNCTUATED = ("king-,", "king-.", "king-;", "king-!", "king- ,", "king-)",
-                  "king-\u2014", "king-'", "king-\u2019", "king\u2010,", "king-\u00ad.")
+    @property
+    def PUNCTUATED(self):
+        return tuple(self.stem + suffix for suffix in
+                     ("-,", "-.", "-;", "-!", "- ,", "-)", "-—", "-'", "-’", "‐,", "-\u00ad."))
 
     def test_punctuation_after_the_hyphen_is_read_not_continued(self):
         # `split_final` needs a hyphen followed only by whitespace, so the
@@ -467,24 +479,24 @@ class Normalisation(unittest.TestCase):
             lex = LH.Lexicon(reader_scheme="v2")
             judge = __import__("quality.revise", fromlist=["x"]).relation_phonology_for(lex)
             for end in self.PUNCTUATED:
-                first = "I caught this morning morning's minion, " + end
+                first = self.prefix + end
                 with self.subTest(end=end):
                     self.assertFalse(judge.split_final(first))      # never split
                     anchors, _, _ = LH.line_anchors(lex, first)
-                    self.assertEqual(anchors[0][-1]["word_read"], ("king",))
+                    self.assertEqual(anchors[0][-1]["word_read"], (self.stem,))
         for end in self.PUNCTUATED:
-            first = "I caught this morning morning's minion, " + end
+            first = self.prefix + end
             for scheme in ("v1", "v2"):
                 with self.subTest(end=end, scheme=scheme):
                     self.assertEqual(self._declared(scheme, first),
                                      {"broken rhyme": False, "perfect rhyme": True, "unread": []})
         # The split line is still split, and still a broken rhyme; a numeral
         # and a printed boundary before the punctuation stay refused.
-        self.assertEqual(self._declared("v2", "I caught this morning morning's minion, king-"),
+        self.assertEqual(self._declared("v2", self.prefix + self.stem + "-"),
                          {"broken rhyme": True, "perfect rhyme": True, "unread": []})
-        self.assertEqual(self._declared("v2", "I caught this morning morning's minion, 2-,"),
+        self.assertEqual(self._declared("v2", self.prefix + "2-,"),
                          {"broken rhyme": None, "perfect rhyme": None, "unread": ["2-"]})
-        got = self._declared("v2", "I caught this minion, \u00d7king-,")
+        got = self._declared("v2", self.prefix + "×" + self.stem + "-,")
         self.assertEqual((got["broken rhyme"], got["perfect rhyme"]), (None, None))
         # A hyphen inside the last word is not a line-end hyphen.
         from quality import phonology as PH
@@ -518,7 +530,7 @@ class Normalisation(unittest.TestCase):
                         self.assertIs(RL.line_pairs_for(
                             RL.REGISTRY["perfect rhyme"], stream, keep_refusal=True,
                             requested_pairs={(1, 2)}).verdict((1, 2)), expected)
-            self.assertEqual(self._declared("v2", "king-"),
+            self.assertEqual(self._declared("v2", self.stem + "-"),
                              {"broken rhyme": True, "perfect rhyme": True, "unread": []})
 
     def test_a_declared_broken_token_reading_precedes_stem_recovery(self):
@@ -557,11 +569,11 @@ class Normalisation(unittest.TestCase):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
         five = work / "five.txt"
-        five.write_text("\n\n".join("\n".join(["I caught this morning morning's minion, king" + h]
+        five.write_text("\n\n".join("\n".join([self.prefix + self.stem + h]
                                                + self.TAIL) for h in self.HYPHENS) + "\n",
                         encoding="utf-8")
         one = work / "one.txt"
-        one.write_text("\n".join(["I caught this morning morning's minion, king-"] + self.TAIL) + "\n",
+        one.write_text("\n".join([self.prefix + self.stem + "-"] + self.TAIL) + "\n",
                        encoding="utf-8")
         env = {k: v for k, v in os.environ.items()
                if k not in ("LYRIC_CONTROL_TOKEN", "LYRIC_CHECKPOINT_PATH",
@@ -914,6 +926,13 @@ class OneCoordinate(unittest.TestCase):
         cls.eng_lex = English(lexicon=cls.lex)
         cls.eng_plain = English()
 
+    @staticmethod
+    def supplement_partner(key, onset, tag):
+        from quality import corpus_lines as CL
+        return CL.draw_words(1, "reader/recover/" + tag, min_files=1, where=lambda w:
+            w.isalpha() and CL.syllables(w) == 1 and CL.end_key(w, "rhyme") == key
+            and CL.onset(w) != onset)[0]["word"]
+
     def test_recovery_end_schemas_use_the_selected_lexicon(self):
         from quality import recover as REC, relations as RL
         from quality.lexicon_supplement import SupplementedLexicon
@@ -927,11 +946,21 @@ class OneCoordinate(unittest.TestCase):
                                  for e in web)) if web else set()
 
         # Actual shipped entries, not synthetic spelling-shape coverage.
-        for a, b in (("streetlight", "night"), ("streetlights", "nights"),
-                     ("sixty-six", "tricks"), ("twenty-first", "thirst"),
-                     ("night", "light"), ("streetlights", "seat"),
-                     ("zzqxqzz", "night")):
-            lines = ["I see the " + a, "You hear the " + b]
+        from quality import corpus_lines as CL
+        singular = self.supplement_partner(("AY", "T"), "L", "singular")
+        plural = self.supplement_partner(("AY", "T", "S"), "L", "plural")
+        six = self.supplement_partner(("IH", "K", "S"), "S", "six")
+        first = self.supplement_partner(("ER", "S", "T"), "F", "ordinal")
+        different = self.supplement_partner(("IY", "T"), "", "other")
+        unknown = CL.nonword("reader/recover/unread")
+        known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
+        carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
+                                                    where=lambda w: w.isalpha())]
+        left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
+        for a, b in (("streetlight", singular), ("streetlights", plural),
+                     ("sixty-six", six), ("twenty-first", first), known_pair,
+                     ("streetlights", different), (unknown, singular)):
+            lines = [f"{left} {a}", f"{right} {b}"]
             for lex in (plain, selected):
                 with self.subTest(words=(a, b), selected=lex is selected):
                     # The rule-5 listing recovery reports (M-322 item 5).
@@ -961,25 +990,31 @@ class OneCoordinate(unittest.TestCase):
             # both lexicons. The closed compounds the plain dictionary lacks,
             # `streetlight(s)`, are still unread by it, and still witness the
             # selected lexicon reaching recovery.
-            if a in ("streetlight", "streetlights", "sixty-six") and b != "seat":
+            if a in ("streetlight", "streetlights", "sixty-six") and b != different:
                 self.assertTrue(schemas(lines, selected))
                 if a == "sixty-six":
                     self.assertIn("perfect rhyme", schemas(lines, plain))
                 else:
                     self.assertEqual(schemas(lines, plain), set())
                 self.assertIn("perfect rhyme", schemas(lines, selected))
-        self.assertNotIn("perfect rhyme", schemas(["streetlights", "seat"], selected))
-        self.assertEqual(schemas(["zzqxqzz", "night"], selected), set())
+        self.assertNotIn("perfect rhyme", schemas(["streetlights", different], selected))
+        self.assertEqual(schemas([unknown, singular], selected), set())
 
         # Declared readings are a separate fixture, not reviewed vocabulary.
-        lines = ["king-", "hat"]
+        word, mate = CL.draw_word_pairs(1, "reader/recover/broken",
+            where=lambda w: w.isalpha() and CL.syllables(w) == 1
+            and len(plain.pronunciation_variants(w)) == 1
+            and CL.end_key(w, "rhyme") == ("IH", "NG"))[0]
+        marked = word + "-"
+        new_mate = self.supplement_partner(("AE", "T"), "K", "declared")
+        lines = [marked, new_mate]
         declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
-            "line": "king-", "token": 1, "word": "king-",
+            "line": marked, "token": 1, "word": marked,
             "phones": ["K", "AE1", "T"], "basis": "declared",
             "source": "test: conflicting occurrence pronunciation"}])
         self.assertIn("perfect rhyme", schemas(lines, declared))
-        self.assertNotIn("perfect rhyme", schemas(["king-", "wing"], declared))
-        self.assertIn("perfect rhyme", schemas(["king-", "wing"], plain))
+        self.assertNotIn("perfect rhyme", schemas([marked, mate], declared))
+        self.assertIn("perfect rhyme", schemas([marked, mate], plain))
 
         # The same adapter keeps aside/voices endpoints aligned too.
         # day/way since 2026-10-30 (M-322), ~~night/light~~: both of those
@@ -989,9 +1024,12 @@ class OneCoordinate(unittest.TestCase):
         # the owner's decision 5 of 4 Dec), so both readings rhyme day/way;
         # ~~only the aside-stripping reading did~~. A line that is ALL
         # parenthetical keeps its end word only where it is sung.
+        adlib_pair = CL.draw_word_pairs(1, "reader/recover/adlibs", where=lambda w:
+            w.isalpha() and len(plain.pronunciation_variants(w)) == 1)[0]
         for strip in (True, False):
             lex = LH.Lexicon(reader_scheme="v2", strip_parens=strip)
-            adlibbed = ["I see day (oh)", "You hear way (cat)"]
+            adlibbed = [f"{left} {adlib_pair[0]} ({carrier[3]})",
+                        f"{right} {adlib_pair[1]} ({carrier[0]})"]
             got = schemas(adlibbed, lex)
             self.assertIn("perfect rhyme", got, strip)
             bare = [t.rsplit(" (", 1)[0] for t in adlibbed]
@@ -1015,10 +1053,10 @@ class OneCoordinate(unittest.TestCase):
         # rhyme" in it~~ -- under v2 streetlights/nights carry the raised
         # reading and no definite perfect rhyme (above), so the old label
         # would now pass only if v1 won. A v1 lexicon answers nothing here.
-        v2_answer = schemas(["streetlights", "nights"], selected)
+        v2_answer = schemas(["streetlights", plural], selected)
         self.assertTrue(v2_answer)
         with LH.reader_scheme_scope("v1"):
-            self.assertEqual(schemas(["streetlights", "nights"], selected), v2_answer)
+            self.assertEqual(schemas(["streetlights", plural], selected), v2_answer)
 
     def test_recovery_preserves_the_legacy_schema_reader(self):
         from quality import recover as REC
@@ -1028,10 +1066,11 @@ class OneCoordinate(unittest.TestCase):
         for active in ("v1", "v2"):
             with LH.reader_scheme_scope(active):
                 lex = SupplementedLexicon(version="v2", reader_scheme="v1")
-                web = REC.recover(["streetlights", "nights"], lex=lex,
+                plural = self.supplement_partner(("AY", "T", "S"), "L", "legacy")
+                web = REC.recover(["streetlights", plural], lex=lex,
                                   placements=("end",))["web"]
                 self.assertEqual(web, [{"a": "1", "b": "2",
-                    "words": ("streetlights", "nights"), "score": 1.0,
+                    "words": ("streetlights", plural), "score": 1.0,
                     "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
 
     def test_consumers_share_the_token_coordinate(self):
@@ -1125,11 +1164,17 @@ class OneCoordinate(unittest.TestCase):
                             self.assertNotIn((0, boundary), st.tokens, key)
         self.assertGreater(judged_ends, 1000)
         self.assertGreater(refused_by_identity, 100)
-        st = RL.build_stream(["love \u00d7night", "the light"], English())
-        self.assertEqual(st.lexical_tokens[0], ("love", "\u00d7night", "night"))
+        from quality import corpus_lines as CL
+        lexicon = LH.Lexicon()
+        first, end, other, partner = [r["word"] for r in CL.draw_words(
+            4, "reader/fragment-boundary", where=lambda w: w.isalpha()
+            and w in lexicon.entries)]
+        marked = f"{first} ×{end}"
+        st = RL.build_stream([marked, f"{other} {partner}"], English())
+        self.assertEqual(st.lexical_tokens[0], (first, "×" + end, end))
         self.assertEqual({(li, ti) for li, ti, _ in st.unreadable}, {(0, 1), (0, 2)})
         with LH.reader_scheme_scope("v1"):
-            self.assertIsNone(English(lexicon=LH.Lexicon()).printed_boundary("love \u00d7night"))
+            self.assertIsNone(English(lexicon=LH.Lexicon()).printed_boundary(marked))
 
     def test_the_relation_stream_keeps_the_lexicons_aside_rule(self):
         # Regression: under v2 the declared-relation judge's stream stripped
@@ -1291,11 +1336,15 @@ class LoopSwaps(unittest.TestCase):
         # last token (`I said ×` ends on the token `×`) or is a fragment of it
         # (`night` in `×night`, `2` in `×2`). It refuses those, as v1 does.
         from quality.loop import swap_end_word
-        for text in ("I said ×", "love ×night", "x ×2", "love 我"):
-            self.assertIsNone(swap_end_word(text, "zing", scheme="v2"), text)
-            self.assertIsNone(swap_end_word(text, "zing", scheme="v1"), text)
-        self.assertEqual(swap_end_word("the room on fire", "zing", scheme="v2"),
-                         "the room on zing")
+        from quality import corpus_lines as CL
+        words = [r["word"] for r in CL.draw_words(5, "reader/printed-end",
+                                                  where=lambda w: w.isalpha())]
+        a, b, c, d, replacement = words
+        for text in (f"{a} {b} ×", f"{a} ×{b}", f"{a} ×2", f"{a} 我"):
+            self.assertIsNone(swap_end_word(text, replacement, scheme="v2"), text)
+            self.assertIsNone(swap_end_word(text, replacement, scheme="v1"), text)
+        self.assertEqual(swap_end_word(" ".join((a, b, c, d)), replacement, scheme="v2"),
+                         " ".join((a, b, c, replacement)))
         # Property: every v2 end-word swap rewrites the line's last token and
         # nothing else: the token count never shrinks (a candidate fused onto
         # the token before, `K1×δQ` -> `K1×zqx`, loses a word) and every
@@ -1441,6 +1490,24 @@ class SlotBinding(unittest.TestCase):
         cls.v1 = LH.Lexicon(reader_scheme="v1")
         cls.v1s = LH.Lexicon(reader_scheme="v1", strip_parens=False)
 
+        from quality import corpus_lines as CL
+        cls.slot_words = [r["word"] for r in CL.draw_words(8, "reader/slot-words",
+                          where=lambda w: w.isalpha() and len(w) > 1
+                          and w in cls.st.entries and w in cls.v1.entries)]
+        gap = CL.nonword("reader/slot-contraction")
+        cls.contract = gap[0].upper() + "'" + gap[1:]
+        cls.unheard = CL.nonword("reader/slot-unheard")
+
+    def numbered_line(self, change=None):
+        head, verb, noun, article, close = self.slot_words[:5]
+        first = head.title() + "'"
+        second = self.unheard[:2] + "ä" + self.unheard[2:]
+        words = [first, second, head + "'", verb, article, noun, close + "'",
+                 noun + ",", head + "'", self.unheard]
+        if change is not None:
+            words[change] = self.W.title() if change == 0 else self.W
+        return "(1) " + " ".join(words)
+
     def swap(self, text, slot, lex, **kw):
         from quality import slots as SL
         from quality.loop import swap_at_slot
@@ -1483,34 +1550,41 @@ class SlotBinding(unittest.TestCase):
 
     def test_a_numeral_head_edits_the_word_the_grader_binds(self):
         from quality import slots as SL
-        text = "(1) An' teäke an' cut a lock o' frith, an' drow"
+        text = self.numbered_line()
         # Premise: sung, the aside numeral `1` is token 0 and unreadable, so
         # the grader's head is `An'` (token 1); stripped, `An'` is token 0.
-        self.assertEqual(SL.resolve(self.su, text, SL.parse_slot("1.head"))[1], "An'")
+        self.assertEqual(SL.resolve(self.su, text, SL.parse_slot("1.head"))[1], self.slot_words[0].title() + "'")
         self.assertEqual(LH.line_tokens(text, False, "v2")[0], "1")
         for lex in (self.su, self.st):
-            self.assertEditsBound(text, "head", lex, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
-            self.assertEditsBound(text, "headrime", lex, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+            self.assertEditsBound(text, "head", lex, self.numbered_line(0))
+            self.assertEditsBound(text, "headrime", lex, self.numbered_line(0))
             # `drow` is unread, so `endword` binds the last READABLE word.
-            self.assertEditsBound(text, "endword", lex, "(1) An' teäke an' cut a lock o' frith, zqx drow")
+            self.assertEditsBound(text, "endword", lex, self.numbered_line(8))
         # T<n> keeps its index: T1 sung is the unreadable `1`, refused, never
         # compacted onto `An'`; T2 sung is `An'`.
         self.assertIsNone(self.swap(text, "T1", self.su))
-        self.assertEditsBound(text, "T2", self.su, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+        self.assertEditsBound(text, "T2", self.su, self.numbered_line(0))
         self.assertIsNone(self.swap(text, "T2", self.st))       # `teäke` is unread
         for lex in (self.v1, self.v1s):
-            self.assertEqual(self.swap(text, "head", lex), "(1) Zqx teäke an' cut a lock o' frith, an' drow")
-            self.assertEqual(self.swap(text, "T2", lex), "(1) An' zqx an' cut a lock o' frith, an' drow")
-            self.assertEqual(self.swap(text, "endword", lex), "(1) An' teäke an' cut a lock o' frith, an' zqx")
+            self.assertEqual(self.swap(text, "head", lex), self.numbered_line(0))
+            self.assertEqual(self.swap(text, "T2", lex), self.numbered_line(1))
+            self.assertEqual(self.swap(text, "endword", lex), self.numbered_line(9))
 
     def test_a_trailing_margin_numeral(self):
         from quality import slots as SL
-        text = "'Till the Canon atoned the deed,              _110"
+        from quality import corpus_lines as CL
+        words = [r["word"] for r in CL.draw_words(5, "reader/slot-margin",
+                 where=lambda w: w.isalpha() and w in self.st.entries and w != self.W)]
+        prefix = "'" + " ".join([words[0].title(), words[1], words[2].title(),
+                                  words[3], words[1]]) + " "
+        margin = ",              _110"
+        text = prefix + words[4] + margin
+        expected = prefix + self.W + margin
         self.assertEqual(LH.line_tokens(text, True, "v2")[-1], "110")
         for lex in (self.st, self.su):
-            self.assertEqual(SL.resolve(lex, text, SL.parse_slot("1.endword"))[1], "deed")
+            self.assertEqual(SL.resolve(lex, text, SL.parse_slot("1.endword"))[1], words[4])
             self.assertEditsBound(text, "endword", lex,
-                                  "'Till the Canon atoned the zqx,              _110")
+                                  expected)
             # The DEFAULT end binds ZERO syllables on the numeral (line_anchors
             # names it as a label only), so the swap refuses: a label is not a
             # binding (3PO #519 6163216518). At 67889851 and 61b6618a it
@@ -1520,7 +1594,7 @@ class SlotBinding(unittest.TestCase):
         for lex in (self.v1, self.v1s):
             for slot in ("endword", "end"):
                 self.assertEqual(self.swap(text, slot, lex),
-                                 "'Till the Canon atoned the zqx,              _110")
+                                 expected)
 
     def test_a_dash_fragment_head(self):
         text = "Meinself--und Gott."
@@ -1534,14 +1608,16 @@ class SlotBinding(unittest.TestCase):
             self.assertEqual(self.swap(text, "T2", lex), "Meinself--und Zqx.")
 
     def test_an_aside_line_the_base_refused(self):
-        text = '"Abraham, forbear, (the angel cry\'d)'
-        self.assertEditsBound(text, "endword", self.st, '"Zqx, forbear, (the angel cry\'d)')
+        a, b, c, d = self.slot_words[:4]
+        aside = f", {self.unheard}, ({b} {c} {d}'d)"
+        text = '"' + a.title() + aside
+        self.assertEditsBound(text, "endword", self.st, '"Zqx' + aside)
         # Sung, the closing aside is an ad-lib, not the end word (fix-list
         # r16, the owner's decision 5 of 4 Dec): the end word is `forbear`,
         # unread, and gives way to `Abraham` as it does with the aside
         # stripped. ~~sung, the end word slid into the aside: "(the zqx
         # cry'd)"~~
-        self.assertEditsBound(text, "endword", self.su, '"Zqx, forbear, (the angel cry\'d)')
+        self.assertEditsBound(text, "endword", self.su, '"Zqx' + aside)
         for lex in (self.st, self.su):
             self.assertIsNone(self.swap(text, "T2", lex))     # `forbear` unread
         for lex in (self.v1, self.v1s):
@@ -1550,12 +1626,14 @@ class SlotBinding(unittest.TestCase):
 
     def test_the_cases_wrong_before_the_batch(self):
         # grader_elsewhere on fce4bf0f and at 67889851 alike.
-        text = "O'er the parchment (not a rhyme),"
+        a, b, c, d, e = self.slot_words[:5]
+        text = f"{self.contract} {a} {b} ({c} {d} {e}),"
         for lex in (self.st, self.su):
-            self.assertEditsBound(text, "head", lex, "O'er zqx parchment (not a rhyme),")
+            self.assertEditsBound(text, "head", lex, f"{self.contract} zqx {b} ({c} {d} {e}),")
             self.assertIsNone(self.swap(text, "T1", lex))
-        text2 = "(Lest the smoke his sight o’erwhelm,)"
-        self.assertEditsBound(text2, "endword", self.su, "(Lest the smoke his zqx o’erwhelm,)")
+        tail = self.contract.lower().replace("'", "’")
+        text2 = f"({a.title()} {b} {c} {d} {e} {tail},)"
+        self.assertEditsBound(text2, "endword", self.su, f"({a.title()} {b} {c} {d} zqx {tail},)")
         self.assertIsNone(self.swap(text2, "endword", self.st))   # no token outside the aside
         for lex in (self.v1, self.v1s):
             for t in (text, text2):
@@ -1563,27 +1641,38 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(self.swap(t, slot, lex), (t, slot))
 
     def test_a_token_slot_after_a_numeral(self):
-        text = "1 love you so"
+        a, b, c = self.slot_words[:3]
+        text = f"1 {a} {b} {c}"
         for lex in (self.st, self.su):
             self.assertIsNone(self.swap(text, "T1", lex))
-            self.assertEditsBound(text, "T2", lex, "1 zqx you so")
-            self.assertEditsBound(text, "head", lex, "1 zqx you so")
-            self.assertEditsBound(text, "T3", lex, "1 love zqx so")
+            self.assertEditsBound(text, "T2", lex, f"1 zqx {b} {c}")
+            self.assertEditsBound(text, "head", lex, f"1 zqx {b} {c}")
+            self.assertEditsBound(text, "T3", lex, f"1 {a} zqx {c}")
         for lex in (self.v1, self.v1s):
-            self.assertEqual(self.swap(text, "T1", lex), "1 zqx you so")
-            self.assertEqual(self.swap(text, "T2", lex), "1 love zqx so")
+            self.assertEqual(self.swap(text, "T1", lex), f"1 zqx {b} {c}")
+            self.assertEqual(self.swap(text, "T2", lex), f"1 {a} zqx {c}")
 
     def test_repeated_words_bind_by_position_not_spelling(self):
         from unittest import mock
         import quality.loop as LP
-        text = "do me a favour, do"
+        from quality import corpus_lines as CL
+        def words(n, length):
+            return [r["word"] for r in CL.draw_words(n, f"reader/repeats/{length}",
+                    where=lambda w: w.isalpha() and len(w) == length and w in self.st.entries)]
+        repeated, middle = words(2, 2)
+        short, = words(1, 1)
+        long_word, = words(1, 6)
+        head, = words(1, 4)
+        stem = f"{repeated} {middle} {short} {long_word},"
+        text = f"{stem} {repeated}"
+        adjacent = f"{head}, {head} {middle} {repeated}"
         for slot in ("end", "endword", "T5"):
             new = self.swap(text, slot, self.st)
-            self.assertEqual(new, "do me a favour, zqx")
+            self.assertEqual(new, f"{stem} zqx")
             self.assertEqual(self.edited_span(text, new), (16, 18))
         for slot in ("head", "T1"):
             self.assertEqual(self.edited_span(text, self.swap(text, slot, self.st)), (0, 2))
-        self.assertEqual(self.edited_span("love, love me do", self.swap("love, love me do", "T2", self.st)),
+        self.assertEqual(self.edited_span(adjacent, self.swap(adjacent, "T2", self.st)),
                          (6, 10))
         # A grader that bound the FIRST `do` for `endword` is followed to
         # offsets (0, 2): the occurrence is its widx, not the word `do`.
@@ -1591,44 +1680,45 @@ class SlotBinding(unittest.TestCase):
 
         def first(lex, line, member, promote=False):
             anchors, label, oov = real(lex, line, member, promote=promote)
-            return [[dict(s, widx=0, word="do") for s in a] for a in anchors], label, oov
+            return [[dict(s, widx=0, word=repeated) for s in a] for a in anchors], label, oov
         with mock.patch.object(LP, "_RESOLVE", first):
-            self.assertEqual(self.swap(text, "endword", self.st), "zqx me a favour, do")
+            self.assertEqual(self.swap(text, "endword", self.st), f"zqx {middle} {short} {long_word}, {repeated}")
             self.assertIsNone(self.swap(text, "T5", self.st))     # T5 keeps index 4
             self.assertIsNone(self.swap(text, "end", self.st))    # endpoint is not the last token
         # NEGATIVE CONTROL: this oracle catches an edit of the wrong
         # occurrence although its spelling matches the bound word.
-        wrong = "zqx me a favour, do"
+        wrong = f"zqx {middle} {short} {long_word}, {repeated}"
         self.assertEqual(text[0:2], text[16:18])
         self.assertNotEqual(self.edited_span(text, wrong), self.bound_span(self.st, text, "endword"))
 
     def test_aside_modes_normalisation_and_enclitic_pieces(self):
         from quality.pronunciation import validate_choices
-        text = "(oh) hello my world"
-        self.assertEditsBound(text, "T2", self.su, "(oh) zqx my world")
-        self.assertEditsBound(text, "T2", self.st, "(oh) hello zqx world")
-        self.assertEditsBound(text, "head", self.su, "(zqx) hello my world")
-        self.assertEditsBound(text, "head", self.st, "(oh) zqx my world")
+        a, b, c, d = self.slot_words[:4]
+        text = f"({a}) {b} {c} {d}"
+        self.assertEditsBound(text, "T2", self.su, f"({a}) zqx {c} {d}")
+        self.assertEditsBound(text, "T2", self.st, f"({a}) {b} zqx {d}")
+        self.assertEditsBound(text, "head", self.su, f"(zqx) {b} {c} {d}")
+        self.assertEditsBound(text, "head", self.st, f"({a}) zqx {c} {d}")
         # A spaced enclitic is one token in two disjoint pieces; the splice
         # covers both and the gap between them.
-        text = "There 's high hope"
+        text = f"There 's {c} {d}"
         self.assertEqual(LH.reader_line(text).tokens[0].pieces, ((0, 5), (6, 8)))
-        self.assertEditsBound(text, "head", self.st, "Zqx high hope")
-        self.assertEditsBound(text, "T2", self.st, "There 's zqx hope")
+        self.assertEditsBound(text, "head", self.st, f"Zqx {c} {d}")
+        self.assertEditsBound(text, "T2", self.st, f"There 's zqx {d}")
         # Offsets are codepoints of the ORIGINAL (non-NFC) line: `cafe` +
         # U+0301 is one token over [0, 5). The plain lexicon reads it through
         # its plain spelling (the marked-letter fold, 2026-11-27; until then
         # it was unread and the head bound `night`), so the head binds
         # `café` with or without a declared reading.
-        text = "café night is long"
-        self.assertEditsBound(text, "head", self.st, "zqx night is long")
+        text = f"café {b} {c} {d}"
+        self.assertEditsBound(text, "head", self.st, f"zqx {b} {c} {d}")
         lex = copy.copy(self.st)
         lex.pronunciations = validate_choices([{
             "line": text, "token": 1, "word": "café", "phones": ["K", "AE0", "F", "EY1"],
             "basis": "declared", "source": "test"}], lex)
-        self.assertEditsBound(text, "head", lex, "zqx night is long")
-        self.assertEditsBound(text, "T1", lex, "zqx night is long")
-        self.assertEditsBound(text, "T1", self.st, "zqx night is long")
+        self.assertEditsBound(text, "head", lex, f"zqx {b} {c} {d}")
+        self.assertEditsBound(text, "T1", lex, f"zqx {b} {c} {d}")
+        self.assertEditsBound(text, "T1", self.st, f"zqx {b} {c} {d}")
 
     def test_the_revisers_own_lexicon_decides_the_occurrence(self):
         # A declared occurrence reading makes `O'er` readable for THIS
@@ -1637,14 +1727,15 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.pronunciation import validate_choices
         from quality.revise import Reviser
-        text = "O'er the parchment (not a rhyme),"
+        a, b, c, d, e = self.slot_words[:5]
+        text = f"{self.contract} {a} {b} ({c} {d} {e}),"
         lex = copy.copy(self.st)
         lex.pronunciations = validate_choices([{
-            "line": text, "token": 1, "word": "O'er", "phones": ["AO1", "R"],
+            "line": text, "token": 1, "word": self.contract, "phones": ["AO1", "R"],
             "basis": "declared", "source": "test"}], lex)
         head = SL.parse_slot("1.head")
-        self.assertEqual(Reviser(lex)._splice(text, head, "zqx"), "Zqx the parchment (not a rhyme),")
-        self.assertEqual(Reviser(self.st)._splice(text, head, "zqx"), "O'er zqx parchment (not a rhyme),")
+        self.assertEqual(Reviser(lex)._splice(text, head, "zqx"), f"Zqx {a} {b} ({c} {d} {e}),")
+        self.assertEqual(Reviser(self.st)._splice(text, head, "zqx"), f"{self.contract} zqx {b} ({c} {d} {e}),")
         self.assertEqual(Reviser(self.st)._splice("Meinself--und Gott.", head, "zqx"),
                          "Meinself--zqx Gott.")
         self.assertTrue(Reviser(self.st)._anchors_at("Meinself--und Gott.", head, "night"))
@@ -1657,12 +1748,13 @@ class SlotBinding(unittest.TestCase):
         from unittest import mock
         import quality.loop as LP
         from quality import slots as SL
+        a, b, c = self.slot_words[:3]
         for text in ("", "zzqx qqzx"):
             for slot in ("head", "headrime", "endword", "T1"):
                 self.assertIsNone(self.swap(text, slot, self.st), (text, slot))
-        self.assertIsNone(self.swap("zzqx night", "line", self.st))   # no whole-line move
+        self.assertIsNone(self.swap(f"zzqx {a}", "line", self.st))   # no whole-line move
         real = LP._RESOLVE
-        text = "love me do"
+        text = f"{a} {b} {c}"
 
         def rig(kind):
             def resolve(lex, line, member, promote=False):
@@ -1681,36 +1773,39 @@ class SlotBinding(unittest.TestCase):
             with mock.patch.object(LP, "_RESOLVE", rig(kind)):
                 for slot in ("head", "endword", "T2", "end"):
                     self.assertIsNone(self.swap(text, slot, self.st), (kind, slot))
-        self.assertEqual(self.swap(text, "head", self.st), "zqx me do")
+        self.assertEqual(self.swap(text, "head", self.st), f"zqx {b} {c}")
 
     def test_the_default_end_checks_its_endpoint_occurrence(self):
         from unittest import mock
         import quality.loop as LP
         from quality import slots as SL
         from quality.loop import swap_at_slot, swap_end_word
-        text = "I want to hold it"
+        from quality.fixtures import drawn_blueprints as DB
+        stem = " ".join(DB.meter_words(4, "1", "reader/endpoint/stem"))
+        preceding = stem.split()[-1]
+        text = stem + " it"
         anchors, _, _ = SL.resolve(self.st, text, 1)
         # Premise: the anchors start in earlier words (`it` is weak), so the
         # one-token rule of the other slots would refuse; the endpoint is `it`.
         self.assertGreater(len({s["widx"] for a in anchors for s in a}), 1)
         self.assertEqual({a[-1]["widx"] for a in anchors}, {4})
-        self.assertEqual(swap_end_word(text, "zqx", lex=self.st), "I want to hold zqx")
-        self.assertEqual(self.swap(text, "end", self.st), "I want to hold zqx")
+        self.assertEqual(swap_end_word(text, "zqx", lex=self.st), stem + " zqx")
+        self.assertEqual(self.swap(text, "end", self.st), stem + " zqx")
         real = LP._RESOLVE
 
         def ends_early(lex, line, member, promote=False):
             anchors, label, oov = real(lex, line, member, promote=promote)
-            return [[dict(s, widx=3, word="hold") for s in a] for a in anchors], label, oov
+            return [[dict(s, widx=3, word=preceding) for s in a] for a in anchors], label, oov
         with mock.patch.object(LP, "_RESOLVE", ends_early):
             self.assertIsNone(swap_end_word(text, "zqx", lex=self.st))
             self.assertIsNone(swap_at_slot(text, SL.parse_slot("1.end"), "zqx", lex=self.st))
             # without the grading lexicon the protections alone run, as before
-            self.assertEqual(swap_end_word(text, "zqx", scheme="v2"), "I want to hold zqx")
+            self.assertEqual(swap_end_word(text, "zqx", scheme="v2"), stem + " zqx")
             # and v1 never reads it
-            self.assertEqual(swap_end_word(text, "zqx", lex=self.v1), "I want to hold zqx")
+            self.assertEqual(swap_end_word(text, "zqx", lex=self.v1), stem + " zqx")
 
         def unbound(lex, line, member, promote=False):
-            return [], "hold", []
+            return [], preceding, []
         with mock.patch.object(LP, "_RESOLVE", unbound):
             self.assertIsNone(swap_end_word(text, "zqx", lex=self.st))
 
@@ -1740,13 +1835,14 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.loop import default_propose, default_propose_group, swap_end_word
         from quality.revise import Reviser
-        unbound = ("the night was zzqx", "I gave the rent of Exmoor",
-                   "and so we sang it 45", "the bells were ringing a-heav\u00e8n",
-                   "a song of brook-zzqx")
-        readable = (("I want to hold it", "I want to hold zqx"),
-                    ("do me a favour, do", "do me a favour, zqx"),
-                    ("the night was cold", "the night was zqx"),
-                    ("(1) An' cut a lock", "(1) An' cut a zqx"))
+        a, b, c, d = self.slot_words[:4]
+        stem = f"{a} {b} {c}"
+        unbound = (f"{stem} {self.unheard}", f"{stem} Exmoor", f"{stem} 45",
+                   f"{stem} a-heavèn", f"{stem} {d}-{self.unheard}")
+        readable = ((f"{stem} it", f"{stem} zqx"),
+                    (f"{a} {b} {c}, {a}", f"{a} {b} {c}, zqx"),
+                    (f"{stem} {d}", f"{stem} zqx"),
+                    (f"(1) {a}' {b} {c} {d}", f"(1) {a}' {b} {c} zqx"))
         for lex in (self.st, self.su):
             for text in unbound:
                 anchors, label, _ = SL.resolve(lex, text, 1)
@@ -1758,7 +1854,7 @@ class SlotBinding(unittest.TestCase):
                 self.assertIsNone(default_propose(b, [text], 0, scheme="v2",
                                                   strip_parens=lex.strip_parens, lex=lex), text)
                 g = SimpleNamespace(members=(1, 2),
-                                    proposal_for={1: ("the night was cold", "zqx", None),
+                                    proposal_for={1: (readable[2][0], "zqx", None),
                                                   2: (text, "zqx", None)}.get)
                 self.assertIsNone(default_propose_group(g, scheme="v2",
                                                         strip_parens=lex.strip_parens, lex=lex))
@@ -1770,8 +1866,8 @@ class SlotBinding(unittest.TestCase):
                 self.assertEqual(Reviser(lex)._splice(text, 1, "zqx"), want)
                 self.assertEqual(self.edited_span(text, want), self.bound_span(lex, text, "end"))
         # v1 keeps the pre-batch splice (its unread end words included).
-        self.assertEqual(swap_end_word("the night was zzqx", "zqx", lex=self.v1), "the night was zqx")
-        self.assertEqual(swap_end_word("the night was zzqx", "zqx", scheme="v1"), "the night was zqx")
+        self.assertEqual(swap_end_word(unbound[0], "zqx", lex=self.v1), f"{stem} zqx")
+        self.assertEqual(swap_end_word(unbound[0], "zqx", scheme="v1"), f"{stem} zqx")
 
     def _declared_on(self, lex, text, token, word):
         from quality.pronunciation import validate_choices
@@ -1793,11 +1889,20 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.loop import swap_end_word
         from quality.revise import Reviser
-        cases = (("love\u00d7you more", 1, "head", "zqx more"),
-                 ("love\u00d7you more", 1, "T1", "zqx more"),
-                 ("more love\u00d7you", 2, "endword", "more zqx"),
-                 ("the night of lo\u00f7ve", 4, "T4", "the night of zqx"),
-                 ("I sing to my lo\u1fefve", 5, "endword", "I sing to my zqx"))
+        a, b, c, d, e = self.slot_words[:5]
+        stem = f"{a} {b} {c} {d}"
+        from quality import corpus_lines as CL
+        accented = CL.draw_words(1, "reader/slot-accent", where=lambda w:
+                                 w.isascii() and w.isalpha() and w in self.st.entries
+                                 and any(c in "aeiou" for c in w[1:-1]))[0]["word"]
+        mark_at = next(i + 1 for i, c in enumerate(accented) if i and c in "aeiou")
+        marked = accented[:mark_at] + "\u0301" + accented[mark_at:]
+        broken = e[:1] + "\u1fef" + e[1:]
+        cases = ((f"{a}×{b} {c}", 1, "head", f"zqx {c}"),
+                 (f"{a}×{b} {c}", 1, "T1", f"zqx {c}"),
+                 (f"{c} {a}×{b}", 2, "endword", f"{c} zqx"),
+                 (f"{a} {b} {c} {d[:1]}÷{d[1:]}", 4, "T4", f"{a} {b} {c} zqx"),
+                 (f"{stem} {broken}", 5, "endword", f"{stem} zqx"))
         for lex0 in (self.st, self.su):
             for text, token, slot, deleted in cases:
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[token - 1]
@@ -1813,7 +1918,7 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(Reviser(lex)._splice(text, SL.parse_slot("1." + slot), "zqx"))
             # The default end: the run is the token's whole span, symbol
             # included.
-            for text in ("I sing to my lo\u1fefve", "I sing to my love\u1ffd"):
+            for text in (f"{stem} {broken}", f"{stem} {e}\u1ffd"):
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[-1]
                 lex = self._declared_on(lex0, text, 5, tok.text)
                 with self.subTest(text=text, slot="end", sung=not lex0.strip_parens):
@@ -1822,9 +1927,9 @@ class SlotBinding(unittest.TestCase):
                     self.assertIsNone(self.swap(text, "end", lex))
                     self.assertIsNone(Reviser(lex)._splice(text, 1, "zqx"))
             # Controls: word material alone (marks, apostrophes, U+00AD) splices.
-            for text, slot, want in (("love you more", "head", "zqx you more"),
-                                     ("I sing to my love", "end", "I sing to my zqx"),
-                                     ("I sing to my lo\u0301ve", "endword", "I sing to my zqx")):
+            for text, slot, want in ((f"{a} {b} {c}", "head", f"zqx {b} {c}"),
+                                     (f"{stem} {e}", "end", f"{stem} zqx"),
+                                     (f"{stem} {marked}", "endword", f"{stem} zqx")):
                 tok = LH.reader_line(text, lex0.strip_parens, "v2").tokens[-1 if slot != "head" else 0]
                 idx = len(LH.reader_line(text, lex0.strip_parens, "v2").tokens) if slot != "head" else 1
                 lex = self._declared_on(lex0, text, idx, tok.text)
@@ -1843,17 +1948,23 @@ class SlotBinding(unittest.TestCase):
         # and an earlier guard refuses each), so it is defence in depth: the
         # helper is called directly.
         from quality.loop import _end_occurrence_bound
+        from quality import corpus_lines as CL
+        a, b, c, d = self.slot_words[:4]
+        twin = CL.draw_words(1, "reader/same-width", where=lambda w: w != a and
+                             w.isalpha() and len(w) == len(a) and w in self.st.entries,
+                             min_files=1)[0]["word"]
+        stem = f"{a} {b} {c} {d},"
         for lex in (self.st, self.su):
-            text = "do me a favour, do"
+            text = f"{stem} {a}"
             toks = LH.reader_line(text, lex.strip_parens, "v2").tokens
             self.assertTrue(_end_occurrence_bound(lex, text, toks[-1]))
             self.assertEqual(toks[0].text, toks[-1].text)               # premise
             self.assertFalse(_end_occurrence_bound(lex, text, toks[0]))
-            shifted = LH.reader_line("do me a favour,  do", lex.strip_parens, "v2").tokens[-1]
+            shifted = LH.reader_line(f"{stem}  {a}", lex.strip_parens, "v2").tokens[-1]
             self.assertEqual((shifted.text, len(toks)), (toks[-1].text, 5))
             self.assertNotEqual(shifted.pieces, toks[-1].pieces)
             self.assertFalse(_end_occurrence_bound(lex, text, shifted))
-            other = LH.reader_line("do me a favour, go", lex.strip_parens, "v2").tokens[-1]
+            other = LH.reader_line(f"{stem} {twin}", lex.strip_parens, "v2").tokens[-1]
             self.assertEqual(other.pieces, toks[-1].pieces)               # same span, other word
             self.assertFalse(_end_occurrence_bound(lex, text, other))
 
@@ -1861,7 +1972,7 @@ class SlotBinding(unittest.TestCase):
         from types import SimpleNamespace
         from quality import slots as SL
         from quality.loop import (default_propose, default_propose_group, swap_at_slot)
-        text = "(1) An' teäke an' cut a lock o' frith, an' drow"
+        text = self.numbered_line()
         head = SL.parse_slot("1.head")
         # Direct helper: no grading lexicon, no known binding -> refuse
         # (the pre-repair v2 splice edited `1` here).
@@ -1871,32 +1982,34 @@ class SlotBinding(unittest.TestCase):
         self.assertIsNone(swap_at_slot(text, head, "zqx", scheme="v1", lex=self.su))
         self.assertIsNone(swap_at_slot(text, head, "zqx", strip_parens=True, lex=self.su))
         self.assertEqual(swap_at_slot(text, head, "zqx", lex=self.su),
-                         "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+                         self.numbered_line(0))
         # Line stub.
         b = SimpleNamespace(text=text, slot=head, line_no=1, candidates=["zqx"])
         self.assertEqual(default_propose(b, [text], 0, scheme="v2", strip_parens=False, lex=self.su),
-                         "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+                         self.numbered_line(0))
         self.assertIsNone(default_propose(b, [text], 0, scheme="v2", strip_parens=False))
         # Group stub: every member at its own binding, or None.
+        a, b, c = self.slot_words[:3]
         props = {1: (text, "zqx", head), 2: ("Meinself--und Gott.", "zqx", head),
-                 3: ("1 love you so", "zqx", SL.parse_slot("1.T2"))}
+                 3: (f"1 {a} {b} {c}", "zqx", SL.parse_slot("1.T2"))}
         g = SimpleNamespace(members=(1, 2, 3), proposal_for=props.get)
         self.assertEqual(default_propose_group(g, scheme="v2", strip_parens=False, lex=self.su),
-                         ("(1) Zqx teäke an' cut a lock o' frith, an' drow",
-                          "Meinself--zqx Gott.", "1 zqx you so"))
+                         (self.numbered_line(0),
+                          "Meinself--zqx Gott.", f"1 zqx {b} {c}"))
         self.assertIsNone(default_propose_group(g, scheme="v2", strip_parens=False))
-        props[3] = ("1 love you so", "zqx", SL.parse_slot("1.T1"))
+        props[3] = (f"1 {a} {b} {c}", "zqx", SL.parse_slot("1.T1"))
         self.assertIsNone(default_propose_group(g, scheme="v2", strip_parens=False, lex=self.su))
 
     def test_v1_is_unchanged_whatever_lexicon_is_passed(self):
         from quality import slots as SL
         from quality.loop import swap_at_slot
-        for text, slot, want in (("(oh) hello world", "head", None),
+        a, b, c, d = self.slot_words[:4]
+        for text, slot, want in ((f"({a}) {b} {c}", "head", None),
                                  ("Meinself--und Gott.", "head", "Zqx Gott."),
-                                 ("1 love you so", "T1", "1 zqx you so"),
-                                 ("love, love me do", "T2", "love, zqx me do"),
-                                 ("There 's high hope", "head", None),
-                                 ("hold me (hold me) closer now", "T3", None)):
+                                 (f"1 {a} {b} {c}", "T1", f"1 zqx {b} {c}"),
+                                 (f"{a}, {a} {b} {c}", "T2", f"{a}, zqx {b} {c}"),
+                                 (f"There 's {b} {c}", "head", None),
+                                 (f"{a} {b} ({a} {b}) {c} {d}", "T3", None)):
             s = SL.parse_slot("1." + slot)
             for lex in (self.v1, self.v1s, None):
                 for sp in (True, False):
@@ -2033,12 +2146,19 @@ class Declarations(unittest.TestCase):
             self.assertIsNone(rk.end_occurrence(text)[2], text)
             self.assertEqual(LH.line_anchors(base, text)[0], [], text)
             self.assertTrue(LH._qafiya_parts(base, text)["unreadable"], text)
-        self.assertEqual(rk.end_occurrence("the room on fire")[1:], (4, "AY ER"))
-        self.assertFalse(LH._qafiya_parts(base, "the room on fire")["unreadable"])
-        self.assertEqual(rk.end_occurrence("we sing 4\u2011ever"), ("4-ever", 3, None))
-        self.assertEqual(rk.end_occurrence("we co\u00adoperate")[:2], ("cooperate", 2))
-        self.assertEqual(rk.end_occurrence("we sing it to\u2011night"),
-                         rk.end_occurrence("we sing it to-night"))
+        from quality import corpus_lines as CL
+        prefix = [r["word"] for r in CL.draw_words(3, "reader/grid-prefix",
+                  where=lambda w: w.isalpha() and w in base.entries)]
+        end = CL.draw_words(1, "reader/grid-rime", where=lambda w:
+            w.isalpha() and base.entries.get(w, [()])[0][-2:] == ["AY1", "ER0"])[0]["word"]
+        first, second, third = prefix
+        line = " ".join(prefix + [end])
+        self.assertEqual(rk.end_occurrence(line)[1:], (4, "AY ER"))
+        self.assertFalse(LH._qafiya_parts(base, line)["unreadable"])
+        self.assertEqual(rk.end_occurrence(f"{first} {second} 4‑ever"), ("4-ever", 3, None))
+        self.assertEqual(rk.end_occurrence(f"{first} co\u00adoperate")[:2], ("cooperate", 2))
+        self.assertEqual(rk.end_occurrence(f"{first} {second} {third} to‑night"),
+                         rk.end_occurrence(f"{first} {second} {third} to-night"))
 
     def test_the_grid_refuses_a_numeral_end_and_binds_after_a_dash_run(self):
         # 8c. `rime_cmudict.end_occurrence`: an undeclared numeral end token
@@ -2178,15 +2298,20 @@ class LexiconCut(unittest.TestCase):
         # expected values are the pre-batch export's (fce4bf0f) own output.
         import quality.loop as LP
         from quality.revise import Reviser
-        text = "I left my heart beside the door (the floor)"
-        lines = [text, "You never came to see the shore",
-                 "I watched the floor and waited more", "The night is cold and full of rain"]
+        from quality import corpus_lines as CL
+        from quality.fixtures import drawn_blueprints as DB
+        web = DB.mandate_web()
+        end, aside, second, third = (CL.words_of(web[i])[-1] for i in (2, 4, 18, 40))
+        prefix = [r["word"] for r in CL.draw_words(7, "reader/voices-cut",
+                  where=lambda w: w.isalpha() and w not in (end, aside, second, third))]
+        text = " ".join(prefix[:6] + [end, f"({prefix[6]} {aside})"])
+        lines = [text, web[18], web[40], web[1]]
         want = {(9, "A"): ([], []), (9, "B"): ([], []),
-                (7, "A"): (["more"], []), (7, "B"): (["shore"], [])}
+                (7, "A"): ([third], []), (7, "B"): ([second], [])}
         for process in ("v1", "v2"):
             with LH.reader_scheme_scope(process):
                 rv = Reviser(lex=LH.Lexicon(strip_parens=False, reader_scheme="v1"))
-                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv)), "door")
+                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv)), end)
                 self.assertEqual(len(LH.line_tokens(text, *LP._lex_cut(rv))) - 1, 6)
                 for t in (9, 7):
                     m = rv.mandate(lines, [[1, 2], [f"1.T{t}", 3]])
@@ -2197,10 +2322,9 @@ class LexiconCut(unittest.TestCase):
                 # v2 keeps the lexicon's aside rule: the aside is sung, a
                 # word of the line, but a closing ad-lib is not the end word
                 # (fix-list r16, the owner's decision 5 of 4 Dec).
-                # ~~the aside is the end word: "floor"~~
                 rv2 = Reviser(lex=LH.Lexicon(strip_parens=False, reader_scheme="v2"))
-                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), "door")
-                self.assertEqual(LH.line_tokens(text, *LP._lex_cut(rv2))[-1], "floor")
+                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), end)
+                self.assertEqual(LH.line_tokens(text, *LP._lex_cut(rv2))[-1], aside)
 
     def test_the_any_reading_search_cuts_as_the_stream_does(self):
         # Regression: under a plain `--voices` lexicon the relation stream
@@ -2660,12 +2784,10 @@ class LegacyReplay(unittest.TestCase):
         # written by the pre-flight, refused or answered.
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
-        lines = ["the water holds the light", "the morning turns to grey",
-                 "nothing here is still", "and i will find a way",
-                 "keep the low knot tight", "say what the river wrote",
-                 "hold the door for rain", "nothing turns about",
-                 "carry the cold stone", "marry the old bone",
-                 "quiet folds a wing", "grief is a small thing"]
+        from quality import corpus_lines as CL
+        drawn = CL.lines(13, "reader/state-scheme", where=CL.filter_from(
+            words="4-6", plain=True, is_readable=True))
+        lines, candidate = drawn[:12], drawn[12]
         draft = work / "d12.txt"
         draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
         env = {k: v for k, v in os.environ.items()
@@ -2685,7 +2807,7 @@ class LegacyReplay(unittest.TestCase):
             return next((l.strip() for l in stdout.splitlines() if "REFUSED" in l), None)
 
         def run(verb, state, *flags):
-            tail = (["3", "nothing here is very still"] if verb == "tryline" else [])
+            tail = (["3", candidate] if verb == "tryline" else [])
             before = state.read_bytes()
             r = subprocess.run([sys.executable, str(ROOT / "lyric_harness.py"), *flags,
                                 verb, str(draft), *tail, "--seed=7", "--lines=12",
@@ -2791,7 +2913,8 @@ class LegacyReplay(unittest.TestCase):
         self.assertIsNone(LH._record_scheme({"reader_scheme": None}))
         self.assertEqual(LH._record_scheme({"reader_scheme": "v9"}), "v9")
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
-        lines = ["the water holds the light", "the morning turns to grey"]
+        from quality import corpus_lines as CL
+        lines = CL.lines(2, "reader/null-scheme", where=CL.filter_from(words="4-7"))
         try:
             for active, declared in (("v2", False), ("v2", True), ("v1", True)):
                 LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = active, declared

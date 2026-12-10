@@ -16,7 +16,9 @@ WHAT H-1 ASKED FOR, AND WHAT THIS ANSWERS.
 "cliché at the PHRASE level rather than the rhyme-pair level". The harness's
 only cliché check is `CLICHE_PAIRS` in `lyric_harness.py` — thirty RHYME
 PAIRS, consumed by `quality/floor.py` — so a line can be a total cliché as a
-phrase and the harness has nothing to say. That is verified here and it
+phrase and the harness has nothing to say. (That list was removed
+2026-12-10; the floor's only cliché check now is a list of RHYME PAIRS the
+person declares, `FloorDeclaration.cliche_pairs`, so the finding stands.) That is verified here and it
 reproduces: see `quality/RESULTS_PHRASE_CLICHE.md` §1.
 
 This module builds the obvious instrument, measures it, and then DECLINES TO

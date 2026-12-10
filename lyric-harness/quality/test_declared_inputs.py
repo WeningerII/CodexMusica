@@ -391,12 +391,21 @@ def test_every_declared_coordinate_is_read():
             ph = pr[0] if pr and isinstance(pr[0], list) else pr
             return anchor(syllabify(ph))
         d = Declaration()
-        same = score(_anc("light"), _anc("light"), d,
-                     word_a="light", word_b="light")
-        rich = score(_anc("bear"), _anc("bare"), d,
-                     word_a="bear", word_b="bare")
-        # Each is one relation the pair stands in, among others: light/light
-        # is REPEAT and also RHYME; bear/bare is RIME_RICHE and also RHYME.
+        from collections import defaultdict
+        from quality import corpus_lines as CL
+        endings = {w for words in CL._end_words().values() for w in words if w.isalpha()}
+        by_phones = defaultdict(set)
+        for word in endings:
+            phones, unknown = lex.transcribe_word(word)
+            if phones and not unknown:
+                by_phones[tuple(phones)].add(word)
+        eligible = {w for group in by_phones.values() if len(group) > 1 for w in group}
+        first = CL.draw_words(1, "declared/identity", where=eligible.__contains__)[0]["word"]
+        partners = by_phones[tuple(lex.transcribe_word(first)[0])] - {first}
+        second = CL.draw_words(1, "declared/homophone", where=partners.__contains__,
+                               min_files=1)[0]["word"]
+        same = score(_anc(first), _anc(first), d, word_a=first, word_b=first)
+        rich = score(_anc(first), _anc(second), d, word_a=first, word_b=second)
         check("REPEAT and RIME_RICHE are decided by EXACT identity, which is "
               "why no threshold governs them",
               "REPEAT" in same["relations"]
@@ -464,8 +473,10 @@ def test_no_declaration_registers_without_a_source():
                                           language="x", period="p",
                                           reconstruction="r", source="s"),
                   ValueError))
+    from quality import corpus_lines as CL
+    word = CL.draw_words(1, "declared/word-keyed-map")[0]["word"]
     check("a WORD-KEYED sense map is refused at construction",
-          _raises(lambda: SenseAnnotation(senses={"light": "sense1"},
+          _raises(lambda: SenseAnnotation(senses={word: "sense1"},
                                           inventory="i", source="s"),
                   ValueError),
           "antanaclasis is ONE word with TWO senses; a word-keyed map assigns "

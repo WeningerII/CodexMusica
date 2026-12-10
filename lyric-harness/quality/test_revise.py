@@ -312,10 +312,7 @@ SONG_RETURN = "chorus:33-40<=13-20"
 
 #: A drawn song whose blueprint DECLARES section function and a hook -- the
 #: mandate song's blueprint declares neither, which is exactly right for a
-#: pure-meter test and useless for this file's function-report tests. It has
-#: the shape of the written fixture it replaces
-#: (`quality/fixtures/moonlight_fixture.blueprint.json`): these seven
-#: sections, one line to a 4/4 bar on beat 1, the two-line chorus three times
+#: pure-meter test and useless for this file's function-report tests. Its seven sections place one line to a 4/4 bar on beat 1, the two-line chorus three times
 #: word for word, and the hook the chorus's first line.
 HOOK_SECTIONS = (("verse1", "verse", 4), ("chorus1", "chorus", 2),
                  ("verse2", "verse", 4), ("chorus2", "chorus", 2),
@@ -1324,12 +1321,15 @@ def test_the_song_the_loop_could_not_grade():
     # REPOINTED 2026-10-30 (M-322): ~~"tiny lights"~~. The raising reading
     # (L UI1 T S) lets lights clear with bits AND gates, so the graph became
     # one clique (AAAA). `boots` restores an overlap, now pivoting at L3.
-    overlap_lines = [
-        "I saw a thousand tiny boots",
-        "I opened up the rusted gates",
-        "I missed it by a couple bits",
-        "I opened up the rusted gates",
-    ]
+    # Keep the three different stressed vowels over the same final cluster.
+    # The fourth line is a verbatim repeat of the second.
+    overlap_lines = []
+    for vowel in ("UW", "EY", "IH"):
+        row = CL.lines(1, "revise/overlap/" + vowel, where=lambda line:
+            CL.end_key(line, "rhyme") == (vowel, "T", "S") and
+            _judged_end(line), min_files=1)[0]
+        overlap_lines.append(_bare(row))
+    overlap_lines.append(overlap_lines[1])
     g = rhyme_graph(R.lex, overlap_lines, R.decl)
     check("its maximal cliques OVERLAP, so no letter scheme exists "
           "(constructed fixture)",
@@ -1694,11 +1694,20 @@ def test_the_field_is_the_graders_own_field():
     # song. The historical scalar arm isolates one failing pair: rescoring
     # the complete song with that retired generator exhausted CI's 20m wall.
     # Both raw rejected hints and nonempty filtered offers are required.
-    control = ["a lamp shines in the light", "she left her coat beside the door"]
+    # Use the historical scalar call's phonemes and a different stressed
+    # vowel in the other line. The scalar and filtered lists below are
+    # measured on the same word this pair actually asks about.
+    control = []
+    for phones in (("L", "AY1", "T"), ("D", "AO1", "R")):
+        control.append(_bare(CL.lines(1, "revise/scalar/" + "-".join(phones),
+            where=lambda line: _FILLER(line) and
+            tuple(CL.cmudict().get(CL.words_of(line)[-1], ())) == phones,
+            min_files=1)[0]))
+    call = CL.words_of(control[0])[-1]
     m_scal = SC.mandate("AA", n_lines=2, default_relation="RHYME")
     raw_rejected = []
-    for w in scal._field_one("light"):
-        ax, wa = scal._word_anchors("light")
+    for w in scal._field_one(call):
+        ax, wa = scal._word_anchors(call)
         ay, wb = scal._word_anchors(w)
         # `relations=` the DECLARED door: omitted, `admits` now means every
         # admittable relation, which is not the door this arm narrows to.
@@ -2246,14 +2255,15 @@ def test_the_collision_set_is_partitioned_not_silenced():
     # (6) `verify` did not lose resolution when merges went to `whole`.
     # (The full-song check here pinned the candidate-work admission limit,
     # deleted by the owner 2026-09-28; the admitted small draft carries it.)
-    small = ["Cold rain broke against the bone", "A bell rang softly in the light",
-             "Red seeds lay where the wheat was sown", "Blue smoke rose through the fading white",
-             "Frost traced the edges of a cone", "Her hands let go the paper kite",
-             "Warm bread became a meal our own", "Dusk drew the fox toward one last bite"]
+    _, family_a, family_b = _villanelle()
+    small = [line for pair in zip(family_a[:4], family_b[:4]) for line in pair]
     small_m = SC.mandate("ABABCDCD")
+    keys = {CL.end_key(line, "assonance") for line in small}
+    pair = CL.draw_pairs(1, "revise/dissolve-merge", where=lambda line:
+                         _judged_end(line) and CL.end_key(line, "assonance") not in keys)[0]
     changed = list(small)
-    changed[4] = "Frost traced the edges of the blue"
-    changed[6] = "Warm bread lay near a muddy shoe"
+    for idx, end_line in zip((4, 6), pair):
+        changed[idx] = " ".join(CL.words_of(small[idx])[:-1] + [CL.words_of(end_line)[-1]])
     res = R.verify(small, changed, small_m, targeted={5, 7})
     check("dissolving one merge in an admitted draft is visible to verify()",
           any(x[1] == "MANDATE_GROUPS_INDISTINGUISHABLE"
@@ -4648,23 +4658,18 @@ def test_a_blank_line_is_refused_not_renumbered():
 #: and the case only the `sections` argument can reach. Constructed (doctrine
 #: 94) because every blueprint shipped in `quality/fixtures/` covers every bar
 #: it declares, which is exactly why nothing could see this gap.
-_UB_BLUEPRINT = {
-    "bpm": 120, "meter": "4/4",
-    "sections": [{"name": "verse1", "bars": 12, "start_bar": 1,
-                  "function": "verse",
-                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
-                 {"name": "solo", "bars": 4, "start_bar": 13,
-                  "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-    "lines": [
-        {"text": "the harbour lights came on across the bay",
-         "bar": 1, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "a bell rang somewhere out beyond the pier",
-         "bar": 3, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "we counted every boat that slipped away",
-         "bar": 9, "beat": 1, "duration": 8, "section": "verse1"},
-        {"text": "and one more sail went drifting toward the weir",
-         "bar": 11, "beat": 1, "duration": 8, "section": "verse1"}]}
-_UB_LINES = [l["text"] for l in _UB_BLUEPRINT["lines"]]
+def _uncovered_blueprint():
+    web = DB.mandate_web()
+    lines = [web[n] for n in (1, 2, 3, 4)]
+    return {
+        "bpm": 120, "meter": "4/4",
+        "sections": [{"name": "verse1", "bars": 12, "start_bar": 1,
+                      "function": "verse",
+                      "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
+                     {"name": "solo", "bars": 4, "start_bar": 13,
+                      "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
+        "lines": [{"text": line, "bar": bar, "beat": 1, "duration": 8,
+                   "section": "verse1"} for line, bar in zip(lines, (1, 3, 9, 11))]}
 
 
 def test_substituted_end_word_reaches_the_loop():
@@ -4823,14 +4828,16 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     sub = FT.Subdivision(slots_per_pulse=2, source="test 37")
     m = SC.mandate("ABAB", n_lines=4)
 
-    song = FT.fit_song(_UB_BLUEPRINT, subdivision=sub)
+    blueprint = _uncovered_blueprint()
+    lines = [row["text"] for row in blueprint["lines"]]
+    song = FT.fit_song(blueprint, subdivision=sub)
     rows = {r["section"]: r["uncovered_bars"] for r in song.table()}
     check("the `fit` verb has always had this: its table prints 4 empty bars "
           "in `verse1` and a wholly empty `solo`",
           rows == {"verse1": (5, 6, 7, 8), "solo": (13, 14, 15, 16)},
           f"{rows}")
 
-    res = R.inspect(_UB_LINES, m, blueprint=_UB_BLUEPRINT, subdivision=sub)
+    res = R.inspect(lines, m, blueprint=blueprint, subdivision=sub)
     ub = _find(res, "UNCOVERED_BARS")
     check("the revision loop now reports what the `fit` verb reports — "
           "before the wiring `inspect()` returned eleven distinct codes on a "
@@ -4876,7 +4883,7 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # finding is exactly that shape -- the loop's only move is a word swap on
     # a named line, and no word swap covers a bar.
     from quality.loop import revise_loop
-    shipped = revise_loop(R, _UB_LINES, m, blueprint=_UB_BLUEPRINT,
+    shipped = revise_loop(R, lines, m, blueprint=blueprint,
                           subdivision=sub)
     # 2026-10-01, CLAUDE.md standing rule 5: the text-dependent unknowns
     # this draft held were L3/L4's BAND_UNJUDGED notes, and the prominence
@@ -4909,9 +4916,8 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # word). MEASURED: no_progress after 2 rounds, L4 unresolved and
     # unjudged with notes only, UNCOVERED_BARS still whole-draft notes.
     import copy
-    _ub_q = copy.deepcopy(_UB_BLUEPRINT)
-    _ub_q["lines"][3]["text"] = ("and one more sail went drifting toward "
-                                 "the qzzxv")
+    _ub_q = copy.deepcopy(blueprint)
+    _ub_q["lines"][3]["text"] = " ".join(CL.words_of(lines[3])[:-1] + [CL.nonword("uncovered/end")])
     unread = revise_loop(R, [l["text"] for l in _ub_q["lines"]], m,
                          blueprint=_ub_q, subdivision=sub)
     check("uncovered bars remain whole-draft notes; text-dependent unknowns "
@@ -4946,9 +4952,9 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
 
     try:
         RV.Reviser._meter_findings = _as_per_line_flag
-        counter = revise_loop(R, _UB_LINES, m, blueprint=_UB_BLUEPRINT,
+        counter = revise_loop(R, lines, m, blueprint=blueprint,
                               subdivision=sub)
-        briefs = R.brief(_UB_LINES, m, blueprint=_UB_BLUEPRINT,
+        briefs = R.brief(lines, m, blueprint=blueprint,
                          subdivision=sub)
     finally:
         RV.Reviser._meter_findings = _orig
@@ -4974,10 +4980,9 @@ def test_uncovered_bars_reaches_the_loop_not_only_fit():
     # both sides of any word swap and cancels out of the multiset diff. That
     # is what makes the note safe rather than merely mild: it cannot reject,
     # and it could not reject even if it were a flag.
-    broken = _UB_LINES[:3] + ["and one more sail went drifting toward the "
-                              "kitchen"]
-    v = R.verify(broken, _UB_LINES, m, targeted=[4],
-                 blueprint=_UB_BLUEPRINT, subdivision=sub)
+    broken = lines[:3] + [" ".join(CL.words_of(lines[3])[:-1] + CL.words_of(lines[0])[-1:])]
+    v = R.verify(broken, lines, m, targeted=[4],
+                 blueprint=blueprint, subdivision=sub)
     check("a word swap cannot move bar coverage, so UNCOVERED_BARS lands in "
           "neither `fixed` nor `new` and can never reject a revision",
           not any(c == "UNCOVERED_BARS" for _, c in v["new"])
@@ -5128,9 +5133,11 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     # L1/L2 are group A and do not rhyme (four ~ stairs, 0.612 NO_RELATION);
     # L3 is in NO group. All three overflow their bar at subdivision 2, so
     # every line is briefed and L1/L3 carry METER findings and no rhyme one.
-    lines = ["the kitchen light is burning at half past four",
-             "and nobody came back to climb the stairs",
-             "a radio nobody remembered to switch off"]
+    web = DB.mandate_web()
+    carriers = CL.lines(3, "revise/mandate-block/overfull", where=_metered(9))
+    lines = [_bare(prefix) + " " + CL.words_of(web[n])[-1]
+             for prefix, n in zip(carriers, (1, 2, 41))]
+    call = CL.words_of(lines[1])[-1]
     bp = {"_note": "constructed inline for this regression -- deliberately "
                    "NOT a fixture file: it is three lines built to put a "
                    "meter flag on a mandated line, not a song",
@@ -5161,8 +5168,8 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     check("L1's brief NAMES its group and the word it must answer, with no "
           "rhyme finding anywhere on the line",
           b1 is not None and b1.must_answer == [("A", [1, 2], [(2,
-                                                               "stairs")])]
-          and b1.must_rhyme_with == (2, "stairs"),
+                                                               call)])]
+          and b1.must_rhyme_with == (2, call),
           f"must_answer={b1.must_answer if b1 else '?'}")
     # REPOINTED 2026-10-27 (D6): "needs the rhyme field" is now "is told
     # its group is violated"; no field is computed for any line.
@@ -5175,8 +5182,16 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     # Keep the original no-unneeded-offer guarantee on a genuinely holding
     # relation, not on absence of an endpoint-owned finding.
     import copy
-    holding = [lines[0].rsplit(' ', 1)[0] + ' red',
-               lines[1].rsplit(' ', 1)[0] + ' road', lines[2]]
+    def closed_word(vowel):
+        def eligible(w):
+            rows = R.lex.entries.get(w, ())
+            return (rows and tuple(rows[0]) == ("R", vowel, "D") and all(
+                len(row) == 3 and row[0] == "R" and row[-1] == "D" for row in rows))
+        return CL.draw_words(1, "revise/holding-consonance/" + vowel,
+                             where=eligible, min_files=1)[0]["word"]
+
+    holding = [lines[0] + " " + closed_word("EH1"),
+               lines[1] + " " + closed_word("OW1"), lines[2]]
     holding_bp = copy.deepcopy(bp)
     for row, text in zip(holding_bp['lines'], holding):
         row['text'] = text
@@ -5213,7 +5228,7 @@ def test_the_mandate_block_is_gated_on_the_mandate():
           "longer claims no group was declared, and states the group instead",
           "(no rhyme group declared for this line)" not in p1
           and "group A [1, 2] at its end word — this line must satisfy the "
-          "rule printed under this row with each of: L2 ('stairs')" in p1
+          f"rule printed under this row with each of: L2 ('{call}')" in p1
           and "    RULE of group A (rhyme), where N and M are any two "
           "lines of the group" in p1
           and "class:RHYME" not in p1,
@@ -5289,28 +5304,41 @@ def test_rule_three_asks_whether_a_word_was_taken():
     # All-readings pronunciation now leaves nobody's stress unresolved.
     # Use a determinate subject so this Rule-3 positive control can still
     # prove convergence; uncertainty is covered by the dedicated regressions.
-    before = ["the kitchen light is burning at half past four",
-              "and my brother came back to climb the stair"]
+    R = Reviser()
+    source, _, repair = DB._ban_lines()
+    incumbent = source.split()[-1]
+    from quality import frequency as FREQ
+    mono = _monosyllables()
+    incumbent_vowel = CL.end_key(incumbent, "assonance")
+    incumbent_coda = CL.final_coda(incumbent)
+    def different_family(w):
+        return (w.isalpha() and w in mono
+                and CL.end_key(w, "assonance") != incumbent_vowel
+                and mono[w][1] != incumbent_coda
+                and bool(FREQ.LAYER.conditional("eng-song", w, scoring=FREQ.UNSEEN)))
+    for record in CL.draw_words(32, "revise/rule-three/calls", where=different_family):
+        call = record["word"]
+        _, forb_ex = R.modal_field(call, exclude=(incumbent,))
+        _, forb_raw = R.modal_field(call)
+        ranked = sorted(w for w in forb_ex if w in mono and w != incumbent)
+        if ranked and incumbent not in forb_raw:
+            break
+    else:
+        raise AssertionError("no independent call with a ranked monosyllabic partner")
+    long_stems = [_bare(line) for line in CL.lines(2, "revise/rule-three/long",
+                                                   where=_metered(9))]
+    before = [long_stems[0] + " " + call, long_stems[1] + " " + incumbent]
     bp = {"_note": "constructed inline for this regression, not a fixture",
           "sections": [{"name": "V1", "bars": 2, "start_bar": 1,
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
                      "section": "V1"} for i, t in enumerate(before)]}
-    R = Reviser()
     sub = _FT.Subdivision(2, source="constructed for this regression")
     kw = dict(blueprint=bp, subdivision=sub)
 
-    # 'four' ~ 'stair' fails the mandate; L1 answering on 'glare' repairs
-    # the pair AND its own SLOTS_EXCEEDED, so L2 then needs only its meter.
-    ANSWERS = ["at four the kitchen light still glare",
-               "and my brother climbed the stair"]
-
-    off, forb_ex = R.modal_field("four", exclude=("stair",))
-    _o2, forb_raw = R.modal_field("four")
-    check("PREMISE: 'stair' is NOT a modal candidate for 'four' under "
-          "either spelling — it reaches `forbidden_modal` only as the "
-          "INCUMBENT, so the old message named the rule that did not fire",
-          "stair" not in forb_ex and "stair" not in forb_raw,
+    ANSWERS = [repair, source]
+    check("the incumbent lies outside both modal rankings",
+          incumbent not in forb_ex and incumbent not in forb_raw,
           f"excluded={forb_ex} raw={forb_raw}")
 
     seq = list(ANSWERS)
@@ -5346,14 +5374,14 @@ def test_rule_three_asks_whether_a_word_was_taken():
           and not any("KEPT its" in r for r in v["reasons"]),
           f"{v['reasons']}")
 
-    took = [before[0], "and my brother came back to open the door"]
+    took = [before[0], long_stems[1] + " " + ranked[0]]
     v2 = R.verify(before, took, m_aa, **kw)
     check("moving to a word the internal ranking calls most predictable is "
           "NOT rejected for that: no `modal_violations`, no 'took the modal "
           "candidate' reason, and the fixed/new accounting runs",
           "modal_violations" not in v2
           and not any("took the modal candidate" in r for r in v2["reasons"])
-          and "new_flags" in v2 and "door" in forb_ex,
+          and "new_flags" in v2 and ranked[0] in forb_ex,
           f"accepted={v2['accepted']} reasons={v2['reasons']}")
 
 
@@ -5368,8 +5396,8 @@ def test_the_forbidden_list_is_two_rules_in_two_fields():
 
     R = Reviser()
     m_aa = SC.mandate("AA", n_lines=2, default_relation="RHYME")
-    before = ["the kitchen light is burning at half past four",
-              "and nobody came back to climb the stairs"]
+    web = DB.mandate_web()
+    before = [web[2], web[1]]
     b2 = [x for x in R.brief(before, m_aa) if x.line_no == 2][0]
     check("the brief fills neither field",
           not b2.forbidden_modal and not b2.forbidden_incumbent,
@@ -5381,8 +5409,9 @@ def test_the_forbidden_list_is_two_rules_in_two_fields():
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
                      "section": "V1"} for i, t in enumerate(before)]}
-    after = ["at four the kitchen light still glares",
-             "and nobody climbed the stairs"]
+    # Both lines now fit eight slots. The first moves onto a rhyme
+    # with the second, whose incumbent end word survives the shortening.
+    after = [" ".join(CL.words_of(web[i])[-3:]) for i in (3, 1)]
     v = R.verify(before, after, m_aa, blueprint=bp, subdivision=sub)
     check("`verify()` accepts the kept word with no incumbent disclosure",
           v["accepted"] is True and "modal_endword_unchanged" not in v
@@ -5563,12 +5592,6 @@ def test_a_return_is_not_rendered_as_a_rhyme():
 #: because choosing new lines until a span wins is tuning the instrument.
 GO_RECEIPT = ["i never got the chance to let it go",
               "her pen was scratching at the folded receipt"]
-#: The control: both winners are whole end words, so the ordinary sentence is
-#: TRUE and the extra one would be noise.
-EXACT_PAIR = ["the kitchen light is burning at half past four",
-              "and nobody came back to climb the stairs"]
-
-
 def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     """BACKLOG 1.2, the WRITER-FACING half. `check_scheme` closed it; the
     findings that reach a writer did not.
@@ -5627,7 +5650,18 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     # THE GATE. The same code path on a pair whose end words ARE the winners
     # must add NOTHING -- a sentence printed on every finding is not a report,
     # it is noise, and the 208-of-325 measurement above is why.
-    a2, e2, _r2, mat2 = R2._matrix(EXACT_PAIR)
+    # Give each endpoint one stressed syllable and no interior competitor.
+    # Disjoint vowels and consonants keep the declared rhyme group violated.
+    words = _monosyllables()
+    def strong(w):
+        return w in words and w.isalpha() and words[w][1] and w not in (
+            _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2)
+    first = CL.draw_words(1, "revise/whole-span/first", where=strong)[0]["word"]
+    second = CL.draw_words(1, "revise/whole-span/second", where=lambda w:
+        strong(w) and set(CL.cmudict()[w]).isdisjoint(CL.cmudict()[first])
+        and words[w][0] != words[first][0])[0]["word"]
+    exact_pair = [first, second]
+    a2, e2, _r2, mat2 = R2._matrix(exact_pair)
     s2 = mat2[0][1]
     check("CONTROL: where the end words ARE the evidence the note is EMPTY, "
           "though `spans_note` itself is not",
@@ -5636,7 +5670,7 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
           and _LH.spans_note(s2) != "",
           f"gate={R2._attribution(s2, e2[0], e2[1])!r} :: "
           f"raw={_LH.spans_note(s2)[:60]!r}")
-    ev2 = [f.evidence for b in R2.brief(EXACT_PAIR, mandate)
+    ev2 = [f.evidence for b in R2.brief(exact_pair, mandate)
            for f in b.findings if f.code == "SCHEME_VIOLATION"]
     check("...so the ordinary finding is byte-unchanged by this repair",
           ev2 and "NAMED PAIR" not in ev2[0], ev2[0] if ev2 else "none")
@@ -5994,14 +6028,14 @@ def test_the_findings_own_direction_is_pinned():
     print("\n52. M-184 — the first group HOLDS and the second is violated: "
           "the brief is about the violated place, not the first")
     from quality import propose as PR
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "the kite was hanging by the lamp"]
+    web = DB.mandate_web()
+    third = CL.words_of(web[6])
+    third[1] = CL.words_of(web[4])[-1]
+    draft = [web[1], web[2], " ".join(third)]
     m = SC.mandate([[2, "3.T2"], [1, 3]], n_lines=3,
                    default_relation="RHYME")
     bs = {b.line_no: b for b in R.brief(draft, m)}
-    check("only L3 is flagged, and its flag is group B at the END (door ~ "
-          "lamp) — group A at T2 holds",
+    check("only L3 is flagged, and its flag is group B at the END; group A at T2 holds",
           [n for n, brief in bs.items()
            if any(f.severity == "flag" for f in brief.findings)] == [3]
           and any(f.code == "SCHEME_VIOLATION" and f.locations == [1, 3]
@@ -6714,18 +6748,11 @@ def test_a_declared_return_is_not_a_collision():
     # (REQUIRE_RHYME). The collision loop asked only whether the RAW groups
     # shared the pair, and a returned line is in none of them; it never asked
     # `Mandate.requirement()`, the answer every other reader of the pair uses.
-    chorus = ["We ran the river all the way to night",
-              "and every bridge we crossed was burning down",
-              "the radio was singing something old",
-              "we held the wheel and steered into the light",
-              "the engine coughed a prayer beneath the hood",
-              "my sister laughed at nothing in the dark",
-              "we never knew which road would lead to town",
-              "and swore we'd stay as long as we still could"]
-    verse = ["the motel sign was flickering in red",
-             "a waitress poured the coffee black and slow",
-             "the trucker at the counter kept his hat",
-             "and nobody remembered what was said"]
+    web = DB.mandate_web()
+    # The first family supplies three distinct rhyming endings, including
+    # the free-line control below. Each remaining group has its own rhyme.
+    chorus = [web[n] for n in (1, 2, 5, 3, 6, 11, 4, 8)]
+    verse = [web[n] for n in (10, 7, 41, 12)]
     lines = chorus + verse + chorus
     groups = [[1, 4], [2, 7], [5, 8], [9, 12]]
     m = SC.mandate(groups, n_lines=20, returns="13-20<=1-8")
@@ -6782,7 +6809,7 @@ def test_a_declared_return_is_not_a_collision():
     # A TRUE POSITIVE SURVIVES: a free verse line that happens to rhyme with
     # the chorus is an unmandated rhyme on both sides of the return.
     tl = list(lines)
-    tl[10] = "the trucker at the counter wasn't bright"
+    tl[10] = web[34]
     tr = {tuple(c["lines"]) for c in R.grade(tl, m)["collisions"]}
     check("a free verse line rhyming with the chorus is still reported, "
           "against the original and against the copy",
@@ -6792,7 +6819,7 @@ def test_a_declared_return_is_not_a_collision():
     # L1's word. L4~L13 is then L4~L1 again, which grade() judges as the
     # mandated pair -- reported there once, not a second time here.
     rl = list(lines)
-    rl[3] = "we held the wheel and drove into the night"
+    rl[3] = " ".join(CL.words_of(chorus[3])[:-1] + CL.words_of(chorus[0])[-1:])
     rr = R.grade(rl, m)
     # REPINNED 2026-11-20 (owner's ruling): ~~a violation of that pair~~ --
     # night/night on a mandated pair is identical rhyme and passes; it is
@@ -6808,10 +6835,10 @@ def test_a_declared_return_is_not_a_collision():
     # A BROKEN RETURN STILL SURFACES, and the copy that now repeats where the
     # mandate needs a rhyme is reported with a sentence that is TRUE.
     bl = list(lines)
-    bl[12] = "We drove the county all the way to light"
+    bl[12] = web[36]
     bi = R.inspect(bl, m)
     bcol = {tuple(c["lines"]): c for c in bi["grade"]["collisions"]}
-    check("a copy that changed its end word: L4~L13 (light/light) is still "
+    check("a copy that changed its end word: L4~L13 is still "
           "a collision, because no judged pair speaks for it",
           (4, 13) in bcol and bcol[(4, 13)]["carried"] == (4, 1),
           sorted(bcol))
@@ -6833,16 +6860,8 @@ def test_a_declared_return_is_not_a_collision():
     # rhyme is only an assonance, returned at once. The copies drew
     # REPEAT_ACROSS_GROUPS on 7~9 and 8~10 and NEAR_COLLISION on 7~10, 8~9
     # and 9~10 -- every one a pair the mandate requires.
-    bb = ["the porch light flickered on the county road",
-          "my father counted fence posts in the rain",
-          "the dog was sleeping underneath the truck",
-          "and mother sang a hymn she didn't know",
-          "the radio was hissing out the score",
-          "the clock above the sink had stopped at ten",
-          "we painted every name along the wall",
-          "and nobody would sweep the kitchen floor",
-          "we painted every name along the wall",
-          "and nobody would sweep the kitchen floor"]
+    # The final pair shares a stressed vowel but uses two different rhymes.
+    bb = [web[n] for n in (6, 5, 41, 26, 11, 2, 1, 13, 1, 13)]
     bm = SC.mandate([[1, 4], [7, 8]], n_lines=10, returns="7,9;8,10")
     brep = R.grade(bb, bm)
     bdecl = {(i, j) for i in range(1, 11) for j in range(i + 1, 11)

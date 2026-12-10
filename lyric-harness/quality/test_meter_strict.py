@@ -19,6 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import meter_strict as MS                     # noqa: E402
 
+from quality import corpus_lines as CL
+from quality.fixtures.drawn_blueprints import meter_words
+
 IAMBIC5 = "./" * 5
 TROCHAIC4 = "/." * 4
 HEXAMETER = "/.." * 5 + "/."
@@ -196,7 +199,7 @@ class ProductionReader(unittest.TestCase):
     def test_weak_slot_blind_spot_is_closed(self):
         # Synthetic contract 2 (6587406414): every strong slot agrees, so
         # b1 reports 5/5; the strict check must name the stressed weak slots.
-        e, r = self.strict("cold wind black rain dark night grim fog red sky",
+        e, r = self.strict(" ".join(meter_words(10, "1", "meter/all-strong")),
                            IAMBIC5)
         self.assertEqual(e["strong_slots"]["matched"], 5)
         self.assertEqual((r["status"], positions(r)),
@@ -205,7 +208,8 @@ class ProductionReader(unittest.TestCase):
     def test_last_word_unread_is_not_computed_not_short(self):
         # Synthetic contract 4's unread word moved to the end: b1 stops
         # alignment after token 2 (4 syllables), and nothing follows.
-        e, r = self.strict("away believe zorbleflax", IAMBIC5)
+        e, r = self.strict(" ".join(meter_words(2, "01", "meter/prefix")
+                                    + [CL.nonword("meter/unknown")]), IAMBIC5)
         self.assertEqual(e["alignment"], {"valid_through_token": 2,
                                           "valid_syllables": 4})
         self.assertEqual((r["status"], r["unread_from_token"]),

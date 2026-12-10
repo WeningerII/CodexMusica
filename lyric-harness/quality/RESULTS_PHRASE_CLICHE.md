@@ -326,12 +326,8 @@ Sorted by what they are:
   `the darkness of the`, `the treasures of the`, `the spirit of the`,
   `on the top of`, `at the end of`, `on the edge of`, `in the midst of`…
   This is one syntactic construction wearing forty coats. It is grammar.
-* **King James formulae** (~12): `let there be light`, `thy will be done`,
-  `the lamb of god`, `my god to thee`, `to god on high`, `the sons of men`,
-  `for thine and thee`, `on the rock of`. The corpus is full of hymns, and
-  these are shared because their authors were all quoting **one book**. A
-  writer told that `thy will be done` is over-familiar has been told that
-  other people have read the Bible. That is a citation, not a cliché.
+* **King James formulae** (~12): hymns in the sample quote the same biblical
+  passages. A warning based on those shared words would flag the citation.
 * **period markers** (~6): `ah woe is me`, `tis the voice of`,
   `give me leave to`, `here's a health to`, `when first i saw`. Doctrine 11
   arriving exactly where it said it would.

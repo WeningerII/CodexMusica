@@ -16,8 +16,9 @@ LIVE (fetch/type and add to corpora):
 - Qafiya monorhyme oracle: Browning, Through the Metidja (1842) [metidja.txt]
 - AAB blues + variation problem: St. Louis Blues (Handy 1914)
 - Doggerel floor: Yankee Doodle (traditional)
-- Cliche chain: By the Light of the Silvery Moon (1909) — add
-  moon/spoon/croon/tune to CLICHE_PAIRS
+- Cliche chain: By the Light of the Silvery Moon (1909) — ~~add its end
+  words to CLICHE_PAIRS~~: that list was removed 2026-12-10; a person
+  declares their own (`FloorDeclaration.cliche_pairs`)
 - Meter oracle: Amazing Grace (1779), common meter 8.6.8.6
 - Sonnet oracle: Shakespeare 154 [sonnets.txt]
 - Negative control: Whitman, Song of Myself [whitman.txt]

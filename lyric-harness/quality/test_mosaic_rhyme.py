@@ -71,26 +71,81 @@ def grade(a, b):
     return not got["violations"]
 
 
+def _ordinary_end_rhymes():
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    def mono(w):
+        return (w.isalpha() and DB.one_reading(w) and CL.syllables(w) == 1
+                and bool(CL.final_coda(w)))
+    pairs = CL.draw_word_pairs(3, "mosaic/ordinary-ends", where=mono)
+    rows = []
+    for i, (left, right) in enumerate(pairs):
+        # A different stressed vowel immediately before the end on each
+        # side breaks the longer alignment across the word boundary.
+        a, b = CL.draw_word_pairs(1, f"mosaic/prefix/{i}", "none", where=mono)[0]
+        rows.append((False, a + " " + left, b + " " + right))
+    two = CL.draw_word_pairs(2, "mosaic/disyllabic", where=lambda w:
+                             w.isalpha() and CL.syllables(w) == 2 and DB.one_reading(w))
+    for left, right in two:
+        rows.append((False, left, right))
+    a, b = pairs[0]
+    c, d = CL.draw_word_pairs(1, "mosaic/distinct-carriers", "none", where=mono)[0]
+    rows.extend(((False, c + " " + a, d + " " + b), (False, a, b)))
+    return rows
+
+
+def _draw_mosaic_shapes():
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    # A two-syllable rime whose second syllable is sung as a separate word.
+    by_sound, by_rime = {}, {}
+    words = {w for ws in CL._end_words().values() for w in ws
+             if w.isalpha() and DB.one_reading(w)}
+    for w in words:
+        if CL.syllables(w) == 1:
+            phones = tuple(p.rstrip("012") for p in CL.cmudict()[w])
+            by_sound.setdefault(phones, set()).add(w)
+            by_rime.setdefault(CL.end_key(w, "rhyme"), set()).add(w)
+    from lyric_harness import syllabify
+    splits = {}
+    for w in words:
+        units = syllabify(CL.cmudict()[w])
+        if len(units) != 2 or [u["stress"] for u in units] != [1, 0]:
+            continue
+        first, last = units
+        # A stressed monosyllable keeps its vowel in the split form.
+        # Use a tail outside the stress-dependent reduction class.
+        if last["nucleus"] in Q.REDUCED_VOWELS:
+            continue
+        lead = (first["nucleus"], *first["coda"])
+        tail = (*last["onset"], last["nucleus"], *last["coda"])
+        mates = {v for v in by_rime.get(lead, ()) if CL.initial_onset(v) != CL.initial_onset(w)}
+        if mates and tail in by_sound:
+            splits[w] = mates, by_sound[tail]
+    word = CL.draw_words(1, "mosaic/unsplit", where=splits.__contains__)[0]["word"]
+    left, right = [CL.draw_words(1, "mosaic/" + tag, where=pool.__contains__,
+                                  min_files=1)[0]["word"]
+                   for tag, pool in zip(("first", "last"), splits[word])]
+    joined = left + " " + right
+    import lyric_harness as LH
+    a, b = CL.draw_word_pairs(1, "mosaic/two-crossings", where=lambda w:
+                              w in words and CL.syllables(w) == 1 and w not in
+                              (LH.WEAK_ALWAYS_V2 | LH.WEAK_NONFINAL_V2))[0]
+    weak = CL.draw_words(1, "mosaic/weak-tail", where=lambda w:
+                         w in LH.WEAK_ALWAYS_V2 and CL.syllables(w) == 1
+                         and w.isalpha())[0]["word"]
+    return ((True, word, joined), (True, joined, word),
+            (True, a + " " + weak, b + " " + weak))
+
+
 #: R2's after-set (6545666653) and Jony Ives's acceptance rows (6545649887).
+# The named historical and owner-held rows remain evidence for the original rulings.
 AFTER_SET = (
     # -- must be False: an end rhyme with a word before it is not a mosaic --
-    (False, "the night was cold", "the story told"),
-    (False, "I saw the light", "the morning bright"),
-    (False, "we walked along the shore", "I loved her more"),
-    (False, "I never had a chance to be a hero",
-     "the counter on the wall went down to zero"),
+    *_ordinary_end_rhymes(),
     # M-325's witness: its INDEXING fix stands, the pair was never a mosaic.
     (False, "what is it about", "my lights went out"),
-    # both members multi-word, the anchor inside the final words
-    (False, "I felt the cold", "the story the told"),
-    (False, "the cold", "the told"),
-    # one word each side: no boundary anywhere
-    (False, "whatever you're after", "the laughter"),
-    # -- must be True ------------------------------------------------------
-    (True, "she was a gentle poet", "and surely you know it"),
-    (True, "and surely you know it", "she was a gentle poet"),
-    # both members multi-word, both crossing (R2's ambiguity 2)
-    (True, "I know it", "you show it"),
+    *_draw_mosaic_shapes(),
     # Gilbert, "The Pirates of Penzance" (1879): `a` is AH0 or EY1, and the
     # mosaic holds under the first (rule 5, over readings)
     (True, "In short, when I've a smattering of elemental strategy,",

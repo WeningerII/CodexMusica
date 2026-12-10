@@ -170,8 +170,12 @@ CORE = ("M1", "M5", "M9")
 #
 # `M` 33 -> 32 is M21's retirement (2026-12-08): it planted in `battery.py`,
 # which was deleted with the sonnet battery. Moved in the same commit.
-DECLARED_TOTAL = 58
-DECLARED_BY_SERIES = {"M": 32, "Q": 26}
+#
+# `M` 32 -> 31 is M28's retirement (2026-12-10): it planted against the
+# `cliche_pair` flag, removed with `lyric_harness.CLICHE_PAIRS` by the
+# owner's ruling. Moved in the same commit.
+DECLARED_TOTAL = 57
+DECLARED_BY_SERIES = {"M": 31, "Q": 26}
 
 #: The layer vocabulary is CLAUDE.md's own triage rule, and a mutation runner
 #: that only mutates the layer its author was thinking about measures that
@@ -727,6 +731,15 @@ def qualification_order(names):
         if expensive in names and cheap in names:
             i, j = names.index(expensive), names.index(cheap)
             names[i], names[j] = names[j], names[i]
+    # M28 retired 2026-12-10 with `CLICHE_PAIRS`. The place it left (between
+    # M27 and M29) would move every mutation after it one shard over, as
+    # M21's did. The last mutation in this order (M6, after QT3's exchange)
+    # takes M28's place, so M6 runs in the shard M28 ran in and every other
+    # mutation keeps the shard it had.
+    if ("M28" not in names and "M27" in names and "M29" in names
+            and names.index("M29") == names.index("M27") + 1):
+        last = names.pop()
+        names.insert(names.index("M29"), last)
     return names
 
 

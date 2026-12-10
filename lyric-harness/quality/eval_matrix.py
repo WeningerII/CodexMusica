@@ -123,22 +123,45 @@ def main():
     ship = fit_all(LEX, items, mdecl, DECL, source="shakespeare-sonnets")
     bg_all = background_pairs(corpus_pairs(items)[1], 4000, mdecl.seed + 11)
     thr_all = calibrate_threshold(ship, LEX, bg_all, DECL, fpr=FPR)
-    print(f"P1 — the documented leak, scored held-out "
+    print(f"P1 — the leak class, scored with the shipped matrix "
           f"(threshold {thr_all:+.3f} bits)")
-    leaks = [("sun", "much"), ("dawn", "again"), ("love", "prove"),
-             ("eye", "memory"), ("night", "light"), ("fire", "desire"),
-             ("cat", "dog")]
+    # DRAWN, NOT TYPED (2026-12-10; the owner's rule, "seeds, not typed
+    # lines", and his ruling on these pairs, "draw and republish"). The leak
+    # P1 names is CHANNEL COMPENSATION: two words that share their stressed
+    # vowel and part at the coda, which a summed score can carry into the
+    # band. Until 2026-12-10 this list was seven typed pairs; now it is drawn
+    # by seed from the song collection's line-end words (`corpus_lines`):
+    # four ASSONANCE pairs that do not rhyme (the leak class), two RHYME
+    # pairs and one pair with NO relation (the controls). The seed is
+    # recorded in the artifact, so `--check` under another seed reports it.
+    from quality import corpus_lines as CL
+    seed = CL.seed()
+    asso = [p for p in CL.draw_word_pairs(40, "eval_matrix/p1/assonance",
+                                          "assonance")
+            if CL.end_key(p[0], "rhyme") != CL.end_key(p[1], "rhyme")][:4]
+    leaks = ([("assonance", a, b) for a, b in asso]
+             + [("rhyme", a, b) for a, b in
+                CL.draw_word_pairs(2, "eval_matrix/p1/rhyme", "rhyme")]
+             + [("none", a, b) for a, b in
+                CL.draw_word_pairs(1, "eval_matrix/p1/none", "none")])
     p1 = {}
-    for a, b in leaks:
-        # score with a fold whose training set excludes nothing relevant --
+    for kind, a, b in leaks:
         # these are dictionary words, not corpus items, so the shipped matrix
         # is the honest one to use and is labelled as such
         sf = fitted_pair_score(ship, a, b)
         sh = handset_pair_score(a, b)
         verdict = "PASS" if sf is not None and sf >= thr_all else "reject"
-        print(f"     {a:>6}/{b:<8} hand-set {sh:.3f} (band .75) -> "
-              f"fitted {sf:+.3f} bits  {verdict}")
-        p1[f"{a}/{b}"] = {"handset": sh, "fitted": sf, "in_band": verdict}
+        shs = f"{sh:.3f}" if sh is not None else "  n/a"
+        sfs = f"{sf:+.3f}" if sf is not None else "   n/a"
+        print(f"     {kind:>9}  {a:>10}/{b:<10} hand-set {shs} (band .75) "
+              f"-> fitted {sfs} bits  {verdict}")
+        p1[f"{a}/{b}"] = {"kind": kind, "handset": sh, "fitted": sf,
+                          "in_band": verdict}
+    held = sum(1 for v in p1.values()
+               if v["kind"] == "assonance" and v["in_band"] == "PASS")
+    print(f"     assonance pairs the fitted matrix still admits: {held} of "
+          f"{len(asso)} (LYRIC_DRAW_SEED={seed})")
+    out["p1_seed"] = seed
     out["p1"] = p1
     out["threshold_shipped"] = thr_all
     print()
