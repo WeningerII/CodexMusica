@@ -693,6 +693,7 @@ const RUNTIME_MODULES = [
     code: fs.readFileSync(path.join(SRC, 'library-import.js'), 'utf8'),
   },
   { label: 'runtime: src/app.js', code: appJs },
+  { label: 'runtime: src/listen.js', code: fs.readFileSync(path.join(SRC, 'listen.js'), 'utf8') },
   { label: 'runtime: src/workbench.js', code: workbenchJs },
   ...(LIBRARY
     ? [

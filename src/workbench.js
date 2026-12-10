@@ -175,8 +175,6 @@ const uiButton = (act, label, ic = 'plus', extra = '') =>
 // (the Library's #library-live), so it is not heard twice.
 const uiEmptyState = ({ title, text = '', actions = '', tone = '', role = 'status' }) =>
   `<div class="cm-empty"${tone ? ` data-tone="${tone}"` : ''}${role ? ` role="${role}"` : ''}><strong>${esc(title)}</strong>${text ? `<span>${esc(text)}</span>` : ''}${actions ? `<div class="cm-empty-actions">${actions}</div>` : ''}</div>`;
-const listenHref = (name, instrument = false) =>
-  `https://www.youtube.com/results?search_query=${encodeURIComponent(name + (instrument ? ' musical instrument solo demonstration' : ' music'))}`;
 const listenLink = (name, instrument = false) =>
   `<a class="listen" href="${listenHref(name, instrument)}" target="_blank" rel="noopener noreferrer" aria-label="Listen to ${esc(name)} on YouTube">${icon('play', 16)}<span>Listen</span></a>`;
 // A route hash, '#<view>' optionally followed by a sub-route that starts at
@@ -1878,7 +1876,8 @@ function uiCloseLightbox() {
 // Pages build rows with uiRowsHTML (and a jump bar with uiRowsJumpHTML), and
 // bracket a repaint with uiRowsKeep / uiRowsRestore so each row keeps its
 // place, its length and the focused card control.
-/* exported uiRowsHTML, uiRowsJumpHTML, uiRowsKeep, uiRowsRestore, uiTile, uiTilesPhotos, listenHref */
+/* global listenHref */
+/* exported uiRowsHTML, uiRowsJumpHTML, uiRowsKeep, uiRowsRestore, uiTile, uiTilesPhotos */
 const UI_ROWS_CHUNK = 30;
 const UI_ROWS = new Map(); // row key → { items, tile, sig }
 const UI_TILE_RATIO = new Map(); // photo src → its width / height, clamped
