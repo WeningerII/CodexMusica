@@ -2385,16 +2385,7 @@ def _far(a, b):
                                CL.initial_onset(wb) or ()) < cut)
 
 
-def _never_paired(a, b):
-    """True when the song collection's rhyme-pair counts
-    (`quality/frequency.py`, eng-song) never pair the two words either way,
-    so neither can sit in the other's evidence-gated head."""
-    from quality import frequency as FREQ
-
-    def seen(x, y):
-        return FREQ.LAYER.conditional("eng-song", x,
-                                      scoring=FREQ.UNSEEN).get(y, 0)
-    return not seen(a, b) and not seen(b, a)
+_never_paired = _DB._never_paired
 
 
 _NOISY = []
@@ -5318,48 +5309,7 @@ def test_fill_reads_a_draft_the_way_every_other_verb_does():
         os.unlink(path)
 
 
-_BAN = []
-
-
-def _ban_lines():
-    """-> (first, banned, clean): three drawn lines of eight syllables,
-    drawn once a process. `first` and `banned` end on one-syllable rhymes
-    spelled alike that begin differently (HOMEOTELEUTON, not RIME_RICHE).
-    `clean` is `banned` with its last word replaced by a drawn rhyme of
-    `first`'s last word with the same syllable count and one dictionary
-    reading, among the 10,000 commonest spoken words (`lex.freq_rank`,
-    which keeps out old spellings and surnames), not a lone letter, spelled
-    differently, and `_never_paired` with it, so neither ban tier can hold
-    the pair."""
-    if _BAN:
-        return tuple(_BAN)
-    rank = lh.Lexicon().freq_rank
-    for l1, l2 in CL.draw_pairs(8, "test_verbs/§42 same-spelled pair",
-                                "rhyme", where=_DB._where(8),
-                                like_spelling=True):
-        w1, w2 = CL.words_of(l1), CL.words_of(l2)
-        a, b = w1[-1], w2[-1]
-        if (CL.initial_onset(a) == CL.initial_onset(b)
-                or CL.syllables(a) != 1 or CL.syllables(b) != 1):
-            continue
-        key = CL.end_key(a, "rhyme")
-
-        def unbanned(w):
-            return (len(w) > 1 and rank.get(w, 10_000) < 10_000
-                    and _DB.one_reading(w)
-                    and CL.syllables(w) == 1
-                    and CL.spelled_end(w) != CL.spelled_end(a)
-                    and CL.end_key(w, "rhyme") == key
-                    and _never_paired(a, w))
-        try:
-            c = CL.draw_words(1, "test_verbs/§42 unbanned partner",
-                              where=unbanned, min_files=1)[0]["word"]
-        except CL.PoolTooSmall:
-            continue
-        _BAN.extend((" ".join(w1), " ".join(w2), " ".join(w2[:-1] + [c])))
-        return tuple(_BAN)
-    raise AssertionError("§42: no drawn same-spelled pair had an unbanned "
-                         "rhyme to stand in for its second word")
+_ban_lines = _DB._ban_lines
 
 
 def _ban_drafts():
@@ -6279,51 +6229,21 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
     print("\n53. finish distinguishes certified whole flags, clean success, and uncertainty")
     d = tempfile.mkdtemp()
     draft = os.path.join(d, "whole176.txt")
-    lines = ['Buttons gleam where wheat was sown by a balloon',
-             "Bone cold, my mother's herbs came up in June",
-             'The kettle smells of smoke where leaves lie strewn',
-             'Blue shadows drag the doubt across the floor',
-             'Before the long drought we kept salt in the drawer',
-             'Each night the slow crawl wakes the rain',
-             'Those rough hands haul nets and mend the vein',
-             'Each night the slow crawl wakes the rain',
-             'Those rough hands haul nets and mend the vein',
-             'Bright napkins fold around a chipped blue plate',
-             'She swept the porch while winter filled the lane',
-             'A quiet lamp still burns beside the gate']
-    with open(draft, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-    # Written for seed 176's verse-chorus plan; declared since #671 took
-    # away the CLI's own default form.
-    # ~~--seed=176~~ -> 10067 (2026-11-13, measured): the planner draws from
-    # all 22 section functions, so seed 176 re-deals; 10067 is the first
-    # verse-chorus seed at 12 lines these unchanged lines grade clean on
-    # (ends tied 1,2,3;6,7, with 6->8 and 7->9 returned).
-    # REPINNED 2026-12-07 (owner's ruling, "Remove the setting"): a plan
-    # takes no rhyme kind for the whole song, so ~~`--relation=RHYME`~~ is
-    # gone and each of the plan's groups is set to perfect rhyme through the
-    # per-group choice the website offers (`--group-types`), as section 60
-    # does. Under it the planner lays the groups out afresh, and these
-    # unchanged lines fit seed 10067's plan no longer (it returns line 1 as
-    # 8): ~~10067~~ -> SEED53. Walked from seed 1 under the same declaration
-    # (verse-chorus, 12 lines, every group perfect rhyme), SEED53 is the
-    # first plan that, like 10067's, returns 6 as 8 and 7 as 9 and makes
-    # line 6 (where "wakes the rain" stands) the hook, and it grades these
-    # lines with no flag and no refused pair: it ties only 6,7 (rain/vein).
-    # Of the 53 seeds to 21000 that grade them clean, the three before it
-    # (189, 871, 1690) have their hook on line 7 or return only line 6
-    # (measured 2026-12-08).
     SEED53 = 3836
     from quality import plan as _P53
     from quality import relations as _RL53
     _perfect53 = list(_RL53.REGISTRY).index("perfect rhyme")
     _p53 = _P53.make_plan(SEED53, form="verse-chorus", lines=12)
-    REL53 = "--group-types=" + json.dumps(
-        [{"group": g + 1, "type": _perfect53}
-         for g in range(len(_p53.get("relations") or {}))])
+    types = [{"group": g + 1, "type": _perfect53}
+             for g in range(len(_p53.get("relations") or {}))]
+    REL53 = "--group-types=" + json.dumps(types)
+    declared = _P53.make_plan(**dict(_p53["request"], group_types=types))
+    lines, title, absent, uncertain, edits, mandate = _DB.finish_draft(declared)
+    with open(draft, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
     common = [f"--seed={SEED53}", "--form=verse-chorus", "--lines=12", REL53,
               "--attempts=0", "--backtrack=0", "--max-rounds=1"]
-    rc, out, _ = run("finish", draft, "--title=zebra confetti", *common)
+    rc, out, _ = run("finish", draft, f"--title={absent}", *common)
     result = _machine_result(out)
     st = re.search(r"\[FINISHED — seed " + str(SEED53) + r" — exit (\d) — "
                    r"(\w+) after (\d+) round\(s\) — ([^\]]+)\]", out)
@@ -6344,7 +6264,7 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
           "no line flag stands — WHOLE-DRAFT FLAG: TITLE_NOT_IN_HOOK")
     check("the standing report prints the actual whole-draft flag",
           "WHOLE-DRAFT: FINDING [FLAG] TITLE_NOT_IN_HOOK" in out)
-    rc0, out0, _ = run("finish", draft, "--title=wakes the rain", *common)
+    rc0, out0, _ = run("finish", draft, f"--title={title}", *common)
     clean = _machine_result(out0)
     check("CONTROL: matching the actual hook clears the sole flag and certifies exit0",
           rc0 == 0 and clean.get("stop_reason") == "SUCCESS"
@@ -6353,23 +6273,20 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
           and clean.get("final_draft") == lines
           and not [f for f in clean.get("findings", []) if f.get("severity") == "flag"],
           str((rc0, clean.get("stop_reason"), clean.get("whole_flags"))))
-    uncertain = list(lines)
-    uncertain[3] = uncertain[3].replace("across the floor", "into the floor")
-    uncertain[9] = uncertain[9].replace("napkins", "towels")
     with open(draft, "w", encoding="utf-8") as fh:
         fh.write("\n".join(uncertain) + "\n")
-    rcu, outu, _ = run("finish", draft, "--title=wakes the rain", *common)
+    rcu, outu, _ = run("finish", draft, f"--title={title}", *common)
     refused = _machine_result(outu)
     check("overwriting the completed workflow's file without a brief refuses the unbriefed edit",
           rcu == 2 and refused.get("status") == "refused"
           and "unbriefed revision" in refused.get("refusal", "")
-          and "[4, 10]" in refused.get("refusal", ""))
+          and str([n for n, _, _ in edits]) in refused.get("refusal", ""))
     # A separate path declares the independent negative fixture. Reusing the
     # completed song's path is a continuation and correctly invokes its guard.
     fresh = os.path.join(d, "ambiguous-fresh.txt")
     with open(fresh, "w", encoding="utf-8") as fh:
         fh.write("\n".join(uncertain) + "\n")
-    rca, outa, _ = run("finish", fresh, "--title=wakes the rain", *common)
+    rca, outa, _ = run("finish", fresh, f"--title={title}", *common)
     judged = _machine_result(outa)
     # REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter (HANDBOOK.md
     # standing rule 5): 'into' (L4) and 'towels' (L10) are judged on one whole
@@ -6386,11 +6303,41 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
           and not [f for f in judged.get("findings", []) if f.get("severity") == "flag"],
           str((rca, judged.get("stop_reason"),
                judged.get("coverage", {}).get("refused_obligations"))))
-    uncertain[9] = uncertain[9].replace("towels", "qzzxv")
+    # The original plan has room for either reading. Grade the same frozen
+    # edits twice with identical, tighter durations in the two edited bars.
+    # One slot less than the first reading makes the reading choice observable.
+    from unittest.mock import patch
+    from quality import fit
+    from quality.revise import Reviser
+    bp = _P53.fill_plan(dict(declared, title=title), uncertain)
+    sub = fit.Subdivision(declared["subdivision"], source="plan")
+    for n, _, _ in edits:
+        first_count = fit.read_line(uncertain[n - 1]).whole().count
+        bp["lines"][n - 1]["duration"] = (first_count - 1) / sub.s
+
+    def standing():
+        found = Reviser(writing=True).inspect(
+            uncertain, mandate, blueprint=bp, subdivision=sub)
+        flags = {(n, f.code) for n, fs in found["per_line"].items()
+                 for f in fs if f.severity == "flag"}
+        flags.update((0, f.code) for f in found["whole"] if f.severity == "flag")
+        return flags, found["coverage"]["refused_obligations"]
+
+    normal = standing()
+    with patch.object(fit.LineUnits, "candidates", lambda units: (units.whole(),)):
+        first_only = standing()
+    check("the same edited draft fits both bounded bars only with alternate readings",
+          normal == (set(), []) and first_only == (
+              {(n, "SLOTS_EXCEEDED") for n, _, _ in edits}, []),
+          f"all readings={normal}, first reading only={first_only}")
+    n, pos, _ = edits[1]
+    tokens = uncertain[n - 1].split()
+    tokens[pos] = CL.nonword("finish/unreadable")
+    uncertain[n - 1] = " ".join(tokens)
     fresh = os.path.join(d, "unreadable-fresh.txt")
     with open(fresh, "w", encoding="utf-8") as fh:
         fh.write("\n".join(uncertain) + "\n")
-    rcu, outu, _ = run("finish", fresh, "--title=wakes the rain", *common)
+    rcu, outu, _ = run("finish", fresh, f"--title={title}", *common)
     unjudged = _machine_result(outu)
     # 2026-10-01, CLAUDE.md standing rule 5: the prominence band [2, 7] is
     # deleted, so its `prominence:L4`/`prominence:L10` refusals are gone and
@@ -6409,7 +6356,7 @@ def test_finish_exits_3_on_a_whole_draft_flag_alone():
           and unjudged.get("coverage", {}).get("certified") is False
           and unjudged.get("unresolved_lines") == []
           and not [f for f in unjudged.get("findings", []) if f.get("severity") == "flag"]
-          and _uref == ["meter:COUNT_IS_A_LOWER_BOUND:L10"]
+          and _uref == [f"meter:COUNT_IS_A_LOWER_BOUND:L{n}"]
           and not any(x.startswith("prominence:") for x in _uref),
           str(_uref))
     shutil.rmtree(d, ignore_errors=True)

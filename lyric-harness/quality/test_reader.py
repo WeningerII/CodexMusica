@@ -3124,11 +3124,14 @@ class LegacyReplay(unittest.TestCase):
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
         draft = work / "d.txt"
-        draft.write_text("My kettle whistles by the qzzxv\n"
-                         "Your fingers brush my heavy coat 4\n", encoding="utf-8")
+        from quality import corpus_lines as CL
+        tag = "reader/legacy-resume"
+        first, second, answer = CL.lines(
+            3, tag, CL.filter_from("5-8", plain=True, is_readable=True))
+        draft.write_text(f"{first.rsplit(None, 1)[0]} {CL.nonword(tag)}\n"
+                         f"{second} 4\n", encoding="utf-8")
         verb = ["revise", str(draft), "--groups=1,2", "--relation=class:ASSONANCE",
                 "--max-rounds=1", "--attempts=1", "--backtrack=0"]
-        answer = "My kettle whistles by the stove"
 
         def cold(propose, *globals_):
             return subprocess.run([sys.executable, str(ROOT / "lyric_harness.py"), *globals_,
