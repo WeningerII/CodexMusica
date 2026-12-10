@@ -2968,8 +2968,10 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     from quality import corpus_lines as CL
 
     rng = random.Random(665)
+
     def five_words(line):
-        return len(CL.words_of(line)) == 5
+        words = CL.words_of(line)
+        return len(words) == len(set(words)) == 5
 
     draft = CL.lines(4, "flagged-subset/draft", where=five_words)
     fix1, = CL.lines(1, "flagged-subset/accepted", where=lambda line:

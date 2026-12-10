@@ -1528,12 +1528,19 @@ class SlotBinding(unittest.TestCase):
 
     def test_a_trailing_margin_numeral(self):
         from quality import slots as SL
-        text = "'Till the Canon atoned the deed,              _110"
+        from quality import corpus_lines as CL
+        words = [r["word"] for r in CL.draw_words(5, "reader/slot-margin",
+                 where=lambda w: w.isalpha() and w in self.st.entries and w != self.W)]
+        prefix = "'" + " ".join([words[0].title(), words[1], words[2].title(),
+                                  words[3], words[1]]) + " "
+        margin = ",              _110"
+        text = prefix + words[4] + margin
+        expected = prefix + self.W + margin
         self.assertEqual(LH.line_tokens(text, True, "v2")[-1], "110")
         for lex in (self.st, self.su):
-            self.assertEqual(SL.resolve(lex, text, SL.parse_slot("1.endword"))[1], "deed")
+            self.assertEqual(SL.resolve(lex, text, SL.parse_slot("1.endword"))[1], words[4])
             self.assertEditsBound(text, "endword", lex,
-                                  "'Till the Canon atoned the zqx,              _110")
+                                  expected)
             # The DEFAULT end binds ZERO syllables on the numeral (line_anchors
             # names it as a label only), so the swap refuses: a label is not a
             # binding (3PO #519 6163216518). At 67889851 and 61b6618a it
@@ -1543,7 +1550,7 @@ class SlotBinding(unittest.TestCase):
         for lex in (self.v1, self.v1s):
             for slot in ("endword", "end"):
                 self.assertEqual(self.swap(text, slot, lex),
-                                 "'Till the Canon atoned the zqx,              _110")
+                                 expected)
 
     def test_a_dash_fragment_head(self):
         text = "Meinself--und Gott."
