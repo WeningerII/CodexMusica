@@ -2921,13 +2921,13 @@ def test_vacuous_frame_is_not_a_null():
           f"consonant-skeleton pair. THE RULE MAY NOT SWALLOW A FINDING: a "
           f"gate keyed on the population must open the moment the population "
           f"is non-zero.")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    rst = stream(["the light will go down to the sea",
-                  "the night will go down to the sea",
-                  "the bright will go down to the sea",
-                  "the sight will go down to the sea"])
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    web = DB.mandate_web()
+    # Four distinct rhyming words immediately precede the identical tail.
+    ends = [CL.words_of(web[i])[-1] for i in (2, 4, 18, 40)]
+    tail = CL.words_of(web[1])[-6:]
+    rst = stream([" ".join([CL.words_of(web[3])[0], end] + tail) for end in ends])
     rgot = R.mark_refrain_tail(rst)
     epi = R.realise(R.REGISTRY["epistrophe / radif"], rst, keep="all")
     qaf = R.realise(R.REGISTRY["qafiya (before the radif)"], rst, keep="all")
@@ -3632,13 +3632,14 @@ def test_a_pair_local_answer_is_keyed_on_its_two_lines():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (3 place(s) here, the first just below).
-    lines = ("we carry the morning to the stone",
-             "we carry the morning to the rain",
-             "we carry the morning to the door",
-             "we carry the morning to the light")
+    from quality import corpus_lines as CL
+    lex = phon.cut_lexicon()
+    drawn = [r["word"] for r in CL.draw_words(8, "relations/local-digest",
+             where=lambda w: w.isalpha() and len(lex.pronunciation_variants(w)) == 1)]
+    # Keep the ambiguous function words at the original reader coordinates.
+    # They are the two dictionary entries whose readings the memo must resolve.
+    prefix = [drawn[0], drawn[1], "the", drawn[2], "to", "the"]
+    lines = tuple(" ".join(prefix + [end]) for end in drawn[3:7])
     every = {(i, j) for i in range(1, 5) for j in range(i + 1, 5)}
     bound = {p: (3, 5) for p in every}
 
@@ -3653,7 +3654,7 @@ def test_a_pair_local_answer_is_keyed_on_its_two_lines():
         calls.append(a[2])
         return real(*a, **k)
     edited = list(lines)
-    edited[3] = "we carry the evening to the light"
+    edited[3] = " ".join(prefix[:3] + [drawn[7]] + prefix[4:] + [drawn[6]])
     RT._WVP_MEMO.clear()
     RT._RESOLVE_MEMO.clear()
     RT.resolve_line_pair = spy
