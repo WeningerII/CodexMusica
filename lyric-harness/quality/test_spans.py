@@ -529,11 +529,38 @@ def test_the_spans_cannot_be_separated_from_the_number():
           str(s).startswith(str(s["total"]))
           and (note in str(s) if note else True), str(s)[:70])
 
+def _pair_by_premise(tag, want):
+    """-> the first drawn pair (by seed) whose report line `want` names, from
+    the first 60 drawn neighbouring pairs of readable lines. Named when none
+    does (PREMISE), never a typed pair."""
+    for run in CL.runs(60, 2, tag, where=lambda r: all(
+            _plain(l) and CL.readable(l) for l in r)):
+        a, b = run["lines"]
+        wa, wb = _pair_words(a, b)
+        s = lh.best_score(anchors(a), anchors(b), DECL, wa, wb)
+        if want(s, wa, wb):
+            return a, b, wa, wb, s
+    raise AssertionError(f"PREMISE: {tag}: no drawn pair of 60 meets the "
+                         f"premise ({want.__name__})")
+
+
+def _claimed(s, wa, wb):
+    return bool(s.spans.claims(wa, wb))
+
+
+def _loud(s, wa, wb):
+    return any(lh.span_kind(prov) in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
+                                      lh.SPAN_UNATTRIBUTED)
+               for prov in (s["spans"]["a"], s["spans"]["b"]) if prov)
+
+
 def test_the_report_line_checks_its_own_claim():
     print("\n11. `report_pair` — one call renders the label AND the evidence")
-    a, b = _drawn_pair("test_spans/report-11")
-    wa, wb = _pair_words(a, b)
-    s = lh.best_score(anchors(a), anchors(b), DECL, wa, wb)
+    # ~~the cat/hat banner check and the dawn/again anchor-cut check~~ DROPPED
+    # 2026-12-10 (Boris Cherny's read, via Ada Lovelace): each pinned the
+    # printed banner outcome of one typed pair. The rebuilt checks below scan
+    # drawn pairs for the premise each one needs, and name it when none meets it.
+    a, b, wa, wb, s = _pair_by_premise("test_spans/report-11-claimed", _claimed)
     out = lh.report_pair(s, wa, wb)
     # ~~out[0] == "(go/receipt): 0.579  NO_RELATION"~~ REBUILT 2026-12-10 (Boris
     # Cherny's read, via Ada Lovelace): the head line is the drawn words beside
@@ -541,20 +568,15 @@ def test_the_report_line_checks_its_own_claim():
     check("the head line is the drawn words beside the score and its label",
           out[0].startswith(f"({wa}/{wb}): ")
           and lh.relation_label(s) in out[0], out[0])
-    claimed = s.spans.claims(wa, wb)
     banner = any("NAMED PAIR IS NOT THE EVIDENCE" in ln for ln in out)
     check("a pair the spans claim prints no NAMED PAIR banner",
-          (not claimed) or not banner, str(claimed))
-    loud = any(lh.span_kind(prov) in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
-                                      lh.SPAN_UNATTRIBUTED)
-               for prov in (s["spans"]["a"], s["spans"]["b"]) if prov)
+          not banner, f"claimed {wa}/{wb}")
+    a2, b2, wa2, wb2, s2 = _pair_by_premise("test_spans/report-11-loud", _loud)
+    out2 = lh.report_pair(s2, wa2, wb2)
+    banner2 = any("NAMED PAIR IS NOT THE EVIDENCE" in ln for ln in out2)
     check("a pair whose span reaches past, or is substituted for, its word "
           "prints the banner",
-          (not loud) or banner or claimed,
-          f"loud={loud} banner={banner} claimed={claimed}")
-    # ~~the cat/hat banner check and the dawn/again anchor-cut check~~ DROPPED
-    # 2026-12-10 (Boris Cherny's read, via Ada Lovelace): each pinned the
-    # printed banner outcome of one typed pair.
+          banner2, f"loud {wa2}/{wb2}: {out2[0]}")
 
 def test_a_hyphen_can_substitute_the_rhyme_word():
     print("\n12. SUBSTITUTED — the label names a string that was never read")
