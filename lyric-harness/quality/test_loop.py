@@ -286,28 +286,33 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
-#: 36 TOKENS SINCE 2026-09-14, from 37. The section profile's measured range
-#: is the 5th/95th percentile of human quatrain token counts, and the
-#: computational audit's tokenizer correction (apostrophes fold, fragments
-#: merge) moved it from 29-37 to 28-36. At 37 this draft was one token PAST
-#: the range: by the floor's own rule an extrapolated length may not
-#: reject, so CLICHE_PAIR became a NOTE, no line opened on it, and every
-#: section that reads this draft's flags measured something else. L2 loses
-#: "then" -- a word that occurs ONCE, chosen by trying every one-word cut:
-#: cutting a repeated function word (he, the, and, to) raises the draft's
-#: type-token ratio past the monotony floor and loses the whole-draft
-#: LEXICAL_MONOTONY flag that §1 and §14 pinned (REPINNED 2026-11-22: that
-#: check is removed, owner's ruling, so §1 and §14 pin its absence), while cutting any unique
-#: content word keeps every pair, every flag and every measured value
-#: below (fixed [1, 2], L4 closed by those moves, round-limit fixed [1, 4]).
-#: Verified on both trees before the edit.
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (1 place(s) here, the first just below).
-CLICHE = ["The candle burned and set the room on fire",
-          "He said the word and he turned to go",
-          "And all night long she nursed a small desire",
-          "She never asked the thing she had to know"]
+def _declared_pair_draft():
+    """Two distinct declared pairs, interleaved in a 36-token quatrain."""
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    by_word = {}
+    for pair in USER_CLICHES:
+        for w in pair:
+            by_word.setdefault(w, set()).update(pair - {w})
+    population = {w for ws in CL._word_pool(by_word.__contains__).values() for w in ws}
+    partners = {w: {x for x in by_word[w] & population
+                    if CL.end_key(w, "rhyme") == CL.end_key(x, "rhyme")}
+                for w in population if DB.one_reading(w) and CL.syllables(w) == 1}
+    families = []
+    for i in range(2):
+        call = CL.draw_words(1, f"loop/declared-call/{i}", where=lambda w:
+            bool(partners.get(w)) and all(CL.end_key(w, "assonance") != CL.end_key(a, "assonance")
+                                         for a, _ in families))[0]["word"]
+        partner = CL.draw_words(1, f"loop/declared-answer/{i}",
+                                where=partners[call].__contains__, min_files=1)[0]["word"]
+        families.append((call, partner))
+    ends = [families[0][0], families[1][0], families[0][1], families[1][1]]
+    carriers = CL.lines(4, "loop/declared-carriers", where=lambda line:
+                        len(CL.words_of(line)) == 9 and DB.one_reading(line))
+    return [" ".join([*CL.words_of(line)[:-1], end]) for line, end in zip(carriers, ends)]
+
+
+CLICHE = _declared_pair_draft()
 
 #: Verified interactively: `R.brief(SILVER_MIND, [[1,3],[2,3]])` reports L3
 #: `joint_conflict=True` -- "silver" and "mind" share no rhyme, so nothing
@@ -1697,22 +1702,22 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
           "against the round's opening snapshot")
     from quality import propose as _PR
 
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (4 place(s) here, the first just below).
-    D = ["the kitchen light is burning at half past four",
-         "and nobody came back to climb the stairs"]
-    # REPINNED 2026-10-02 (M-317, the bound-word rule). ~~1: "the kitchen
-    # light is on their chairs"~~ -- four/stairs used to HOLD through other
-    # words of the two lines, so L1 was in no violated group, earned no
-    # candidate field, and RULE 3 had nothing to hold 'chairs' against. The
-    # pair now has to relate its BOUND words, four/stairs is a violation, L1
-    # is briefed with the field for 'stairs', and 'chairs' is the head of its
-    # ban -- the modal pair this section's own 2026-08-17 note named. The
-    # scripted answer moves to a word the field OFFERS; the subject (the
-    # re-brief) is unchanged.
-    ANSWER = {1: "the kitchen light was never theirs",
-              2: "and no one came back up the stairs"}
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    call_line, _, answer_line = DB._ban_lines()
+    call = CL.words_of(call_line)[-1]
+    answer = CL.words_of(answer_line)[-1]
+    call_phones = {p.rstrip("012") for p in CL.cmudict()[call]}
+
+    def unrelated(w):
+        return (w.isalpha() and len(w) > 1 and DB.one_reading(w) and CL.syllables(w) == 1
+                and CL.final_coda(w) and set(w).isdisjoint(call)
+                and call_phones.isdisjoint(p.rstrip("012") for p in CL.cmudict()[w]))
+    old = CL.draw_words(1, "loop/rebrief/old", where=unrelated)[0]["word"]
+    stems = [" ".join(CL.words_of(line)) for line in
+             CL.lines(2, "loop/rebrief/overfull", where=DB._where(9))]
+    D = [stems[0] + " " + old, stems[1] + " " + call]
+    ANSWER = {1: answer_line, 2: call_line}
     # THE BLUEPRINT IS LOAD-BEARING FOR THIS SECTION, not decoration. Without
     # it only L2 is flagged (a pair violation is filed on the higher line), L1
     # is never asked, and L2's brief citing `four` would be CORRECT -- L1
@@ -1750,15 +1755,15 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
           f"{res.stop_reason} -> {list(res.lines)}")
     check("L2 is told to rhyme with the word L1 ACTUALLY ENDS ON after L1 "
           "was fixed -- not the word L1 had when the round opened",
-          bool(l2) and "L1 ('theirs')" in l2[0]
-          and "L1 ('four')" not in l2[0],
+          bool(l2) and f"L1 ({answer!r})" in l2[0]
+          and f"L1 ({old!r})" not in l2[0],
           [x.strip() for x in l2[0].splitlines()
            if "relation with" in x] if l2 else "L2 never briefed")
     check("...and its SCHEME_VIOLATION evidence no longer quotes the deleted "
           "word either -- the whole brief moved, not one line of it",
-          bool(l2) and "'four' ~ 'stairs'" not in l2[0],
+          bool(l2) and f"{old!r} ~ {call!r}" not in l2[0],
           [x.strip() for x in l2[0].splitlines()
-           if "score 0.612" in x] if l2 else "")
+           if "score" in x] if l2 else "")
 
     # CHECK 2 — ACCEPTANCE IS UNMOVED. The old design's argument was that
     # correctness never depended on re-briefing; this fix must not falsify
@@ -1788,15 +1793,16 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
     # about (L2's SCHEME_VIOLATION and L3's REPEAT_ACROSS_GROUPS), which is
     # what the fixture was always for. Re-measured on the new text: round 0
     # attempts [2], `resolved_elsewhere` [3], one brief.
-    CLOSE = ["morning light was burning at half past four",
-             "and nobody came back to climb the stairs",
-             "wet empty coats are hanging on the stairs"]
+    carriers = CL.draw_words(3, "loop/rebrief/openers", where=lambda w:
+                             w.isalpha() and DB.one_reading(w) and CL.syllables(w) == 1)
+    close_stems = [" ".join([r["word"], *CL.words_of(line)[1:-1]]) for r, line in
+                   zip(carriers, CL.lines(3, "loop/rebrief/close", where=DB._where(8)))]
+    CLOSE = [stem + " " + end for stem, end in zip(close_stems, (call, old, old))]
     asked = []
 
     def spy2(brief, lines, attempt, reasons=None, whole=()):
         asked.append(brief.line_no)
-        return ("and nobody came back to cross the floor"
-                if brief.line_no == 2 else None)
+        return close_stems[1] + " " + answer if brief.line_no == 2 else None
 
     R2 = Reviser(rdecl=ReviseDeclaration(
         pursue=frozenset({"REPEAT_ACROSS_GROUPS"})))
@@ -1861,20 +1867,25 @@ ANCHOR_IS_A_PIVOT = ["so keep the dial lit and hold it near",
                      "i talk into the mic like you are there"]
 ANCHOR_GROUPS = [[1, 2], [1, 3], [3, 4], [5, 6]]
 
-#: THE SAME SHAPE WITH A LIVE CONJUNCTION. Above, the anchor's own call and
-#: the pivot's remaining call do not rhyme, so the folded field is EMPTY and
-#: no prompt is ever built — which is the right outcome and the wrong fixture
-#: for asking what the prompt says. Here L4's `door` rhymes with L1's `four`,
-#: so the anchor's conjunction is non-empty and a `GroupBrief` is actually
-#: rendered: pivot L2, anchor L3, and L3 owes `door` to a group the backtrack
-#: does not touch.
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (1 place(s) here, the first just below).
-ANCHOR_HAS_A_LIVE_GROUP = ["the kitchen light is burning at half past four",
-                           "and nobody came back to climb the stairs",
-                           "she left the coffee cooling on the chairs",
-                           "i heard him turn the handle of the door"]
+def _live_anchor_draft():
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    outer, _, partner = DB._ban_lines()
+    call = CL.words_of(outer)[-1]
+
+    def other_family(line):
+        words = CL.words_of(line)
+        if not words or not DB.one_reading(line):
+            return False
+        w = words[-1]
+        return (CL.syllables(w) == 1 and CL.end_key(w, "assonance")
+                != CL.end_key(call, "assonance") and CL.final_coda(w) != CL.final_coda(call))
+
+    middle = CL.draw_pairs(1, "loop/live-anchor", where=other_family)[0]
+    return [outer, *middle, partner]
+
+
+ANCHOR_HAS_A_LIVE_GROUP = _live_anchor_draft()
 LIVE_GROUPS = [[1, 2], [2, 3], [3, 4]]
 
 
@@ -2096,7 +2107,9 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     # until this fix it rendered no block for the anchor, so the writer was
     # asked to move a word without being told what it owed.
     seen = []
-    revise_loop(RV, ANCHOR_HAS_A_LIVE_GROUP,
+    live = ANCHOR_HAS_A_LIVE_GROUP
+    anchor_call = live[3].split()[-1]
+    revise_loop(RV, live,
                 _SC.mandate(_SC.mandate(LIVE_GROUPS, n_lines=4),
                             default_relation="class:RHYME"),
                 propose=lambda *a, **k: None,
@@ -2104,10 +2117,10 @@ def test_tier2_does_not_offer_a_pair_its_own_grader_rejects():
     withc = [pb for pb in seen if any(a.calls for a in pb.anchors)]
     check("`AnchorSlot.calls` carries each member's own call words to the "
           "renderer, and the prompt says so in that member's own block",
-          withc and withc[0].anchors[0].calls == ("door",)
+          withc and withc[0].anchors[0].calls == (anchor_call,)
           and "AND L3 HAS GROUPS OF ITS OWN — it is a pivot too"
           in _PR.render_group(withc[0])
-          and "L3 must also answer: 'door'" in _PR.render_group(withc[0]),
+          and f"L3 must also answer: {anchor_call!r}" in _PR.render_group(withc[0]),
           f"{len(withc)} of {len(seen)} group brief(s) carry member calls")
 
     # CONTROL — THE ORDINARY SHAPE IS UNTOUCHED. An anchor in one group has
