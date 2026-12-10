@@ -112,19 +112,9 @@ def _case_ending(word):
     return None
 
 
-@functools.lru_cache(maxsize=None)
-def _raw_rime(word):
-    """-> (the sounds from the rhyming vowel on, stress marks dropped; the
-    consonant just before that vowel, "" when none) off the word's one raw
-    dictionary reading, or None. The rhyming vowel is the latest stressed
-    one, the judge's anchor (`test_letter_sound.latest_stress_from_end`)."""
-    ph = TLS.one_reading(word)
-    if ph is None or not any(p[-1:] in ("1", "2") for p in ph):
-        return None
-    at = [n for n, p in enumerate(ph) if p[-1].isdigit()][
-        -TLS.latest_stress_from_end(ph)]
-    before = ph[at - 1] if at and not ph[at - 1][-1].isdigit() else ""
-    return tuple(p.rstrip("012") for p in ph[at:]), before
+#: -> (the sounds from the rhyming vowel on; the consonant just before that
+#: vowel, "" when none) off the word's one raw reading, or None.
+_raw_rime = functools.lru_cache(maxsize=None)(TLS.raw_rime)
 
 
 @functools.lru_cache(maxsize=1)
