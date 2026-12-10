@@ -113,16 +113,18 @@ def word_in_a_line(tag, premise):
 
 
 def stressed_weak(tag):
-    """A declared weak word whose one dictionary reading is stressed, so
-    demotion changes it."""
-    return word(tag, lambda w: w.isalpha() and w in WEAK and one_reading(w)
+    """A word the declared sets weaken mid-phrase, whose one dictionary
+    reading is stressed, so demotion changes it."""
+    return word(tag, lambda w: w.isalpha() and w in lh.WEAK_NONFINAL_V2
+                and one_reading(w) and first(w) == "1")
+
+
+def always_weak(tag):
+    """A word the declared sets weaken everywhere, every reading of it one
+    syllable and the first stressed, so demotion changes it."""
+    return word(tag, lambda w: w.isalpha() and w in lh.WEAK_ALWAYS_V2
+                and all(len(digits(p)) == 1 for p in readings()[w])
                 and first(w) == "1")
-
-
-def weak_syllable(tag):
-    """A declared weak word every reading of which is one syllable."""
-    return word(tag, lambda w: w.isalpha() and w in WEAK and all(
-        len(digits(p)) == 1 for p in readings()[w]))
 
 
 def plural_base(tag, stress):
@@ -161,36 +163,41 @@ def by_token(entry):
 
 
 def unread_stop_line():
-    """#677's C1 premise, drawn: a weak word the dictionary stresses, a
-    stressed word, an iamb, a word no dictionary reads, then a trochee.
-    Read: 0 1 01 | 10, six syllables `././/.`, of which the first four
-    align with iambic pentameter."""
-    f = stressed_weak("meter/c1-weak")
-    m, = meter_words(1, "1", "meter/c1-stressed")
-    i, = meter_words(1, "01", "meter/c1-iamb")
+    """#677's C1 premise, drawn and printed as a line is: a word weak
+    everywhere, a stressed word, a word weak mid-phrase, a stressed word,
+    a word no dictionary reads, then a trochee. The weak words' first
+    readings are stressed. Read: 0 1 0 1 | 10, six syllables `././/.`, of
+    which the first four align with iambic pentameter. -> (line, the two
+    demoted words as printed, the unread word)."""
+    a = always_weak("meter/c1-always").capitalize()
+    n = stressed_weak("meter/c1-nonfinal")
+    m1, m2 = meter_words(2, "1", "meter/c1-stressed")
     u = CL.nonword("meter/c1-unread")
     t, = meter_words(1, "10", "meter/c1-trochee")
-    return " ".join((f, m, i, u, t)), f, u
+    return f"{a} {m1} {n} {m2} {u} {t},", {a, n}, u
 
 
 def demoted_on_a_weak_slot_line():
-    """#677's C2 premise, drawn: a stressed word, a stressed weak word, three
-    trochees. Read: 1 0 10 10 10, trochaic tetrameter exactly."""
+    """#677's C2 premise, drawn and printed as a line is: a stressed word, a
+    stressed weak word, three trochees. Read: 1 0 10 10 10, trochaic
+    tetrameter exactly."""
     m, = meter_words(1, "1", "meter/c2-stressed")
     f = stressed_weak("meter/c2-weak")
-    return " ".join([m, f, *meter_words(3, "10", "meter/c2-trochees")]), f
+    trochees = meter_words(3, "10", "meter/c2-trochees")
+    return " ".join([m.capitalize(), f, *trochees]) + ",", f
 
 
 def first_slot_miss_line():
-    """#677's C3 premise, drawn: a stressed weak word, a trochee, four
-    dactyls, and the plural of a word read 2 1 that the dictionary lacks.
-    Read: 0 10 100x4 21, seventeen syllables; only the first strong slot
-    misses, and the merged secondary stress fills the last one."""
+    """#677's C3 premise, drawn and printed as a line is (its first word in
+    capitals, a sentence ending mid-line): a stressed weak word, a trochee,
+    four dactyls, and the plural of a word read 2 1 that the dictionary
+    lacks. Read: 0 10 100x4 21, seventeen syllables; only the first strong
+    slot misses, and the merged secondary stress fills the last one."""
     f = stressed_weak("meter/c3-weak")
     t, = meter_words(1, "10", "meter/c3-trochee")
+    d1, d2, d3, d4 = meter_words(4, "100", "meter/c3-dactyls")
     b = plural_base("meter/c3-plural", "21")
-    line = " ".join([f, t, *meter_words(4, "100", "meter/c3-dactyls"), b + "s"])
-    return line, b
+    return f"{f.upper()} {t} {d1} {d2}. {d3.capitalize()} {d4} {b}s,", b
 
 
 class MeterHonesty(unittest.TestCase):
@@ -204,29 +211,29 @@ class MeterHonesty(unittest.TestCase):
     # -- the four #677 lines' premises, drawn -------------------------------
 
     def test_alignment_stops_at_the_unread_word(self):
-        line, weak, unread = unread_stop_line()
+        line, demoted_words, unread = unread_stop_line()
         e = self.one(line, IAMBIC5)
         # Legacy values unchanged: six syllables read of ten, and the
         # legacy number still counts the shifted stream -- two of its five
-        # strong slots hold a stress (the stressed word and the iamb's
-        # second syllable; the third holds the trochee's weak syllable).
+        # strong slots hold a stress (the two stressed words; the third
+        # holds the trochee's weak syllable).
         self.assertEqual((e["syllables"], e["stress"], e["syllable_match"],
                           e["strong_position_agreement"], e["oov"]),
                          (6, "././/.", False, 0.4, [unread]))
-        # Honest values: token 4 has no reading; the comparison is valid
-        # through token 3, four syllables, where the two strong slots it
+        # Honest values: token 5 has no reading; the comparison is valid
+        # through token 4, four syllables, where the two strong slots it
         # reaches both match. Five strong slots in the template.
-        self.assertEqual(by_token(e)[4]["source"], "unknown")
+        self.assertEqual(by_token(e)[5]["source"], "unknown")
         self.assertEqual(e.get("syllable_count"), "lower_bound")
-        self.assertEqual(e.get("alignment"), {"valid_through_token": 3,
+        self.assertEqual(e.get("alignment"), {"valid_through_token": 4,
                                           "valid_syllables": 4})
         self.assertEqual(e.get("strong_slots"),
                          {"total": 5, "compared": 2, "matched": 2})
         self.assertTrue((e.get("strong_position_agreement_basis") or "")
-                        .startswith("misaligned after token 3"))
+                        .startswith("misaligned after token 4"))
         # Demotion is disclosed per word, never applied silently.
         demoted = {w["word"] for w in e.get("words") or () if w["demoted"]}
-        self.assertEqual(demoted, {weak})
+        self.assertEqual(demoted, demoted_words)
 
     def test_weak_slot_demotion_does_not_move_strong_agreement(self):
         line, weak = demoted_on_a_weak_slot_line()
@@ -262,15 +269,17 @@ class MeterHonesty(unittest.TestCase):
         self.assertEqual(HEXAMETER[15:], "/.")
 
     def test_a_stressed_word_outside_the_weak_sets_keeps_its_stress(self):
-        # #677's V1 premise, drawn: two stressed words outside the declared
-        # weak sets, an iamb, a trochee, and the plural of an iamb the
-        # dictionary lacks. Read: 1 1 01 10 01, so `//.//../` against
-        # iambic tetrameter: strong slots 2, 4 and 8 match, 6 does not.
+        # #677's V1 premise, drawn and printed as a line is: two stressed
+        # words outside the declared weak sets, an iamb, a trochee, and the
+        # plural of an iamb the dictionary lacks. Read: 1 1 01 10 01, so
+        # `//.//../` against iambic tetrameter: strong slots 2, 4 and 8
+        # match, 6 does not.
         m1, m2 = meter_words(2, "1", "meter/v1-stressed")
+        m1 = m1.capitalize()
         i, = meter_words(1, "01", "meter/v1-iamb")
         t, = meter_words(1, "10", "meter/v1-trochee")
         b = plural_base("meter/v1-plural", "01")
-        e = self.one(" ".join((m1, m2, i, t, b + "s")), IAMBIC4)
+        e = self.one(f"{m1} {m2} {i} {t} {b}s,", IAMBIC4)
         self.assertEqual((e["stress"], e["strong_position_agreement"]),
                          ("//.//../", 0.75))
         self.assertEqual(e.get("strong_slots"),
@@ -360,7 +369,7 @@ class MeterHonesty(unittest.TestCase):
                         and len({m.count("/") for m in masks(w)}) == 1)
         self.assertEqual(observe(stresses),
                          {"stresses": mask(first(stresses)).count("/")})
-        weak = weak_syllable("meter/form-weak")
+        weak = always_weak("meter/form-weak")
         self.assertEqual(observe(f"{weak} {same}"),
                          {"syllables": 1 + len(agreed), "stress": "." + agreed})
         self.assertEqual(observe(f"{same} {CL.nonword('meter/form-unread')}"), {})
@@ -371,7 +380,7 @@ class MeterHonesty(unittest.TestCase):
                                           CL.nonword("meter/form-guess")), {})
 
     def test_s5_secondary_stress_kept_in_evidence_merged_in_comparison(self):
-        weak = weak_syllable("meter/secondary-weak")
+        weak = always_weak("meter/secondary-weak")
         w = word("meter/secondary",
                  lambda w: plain(w) and one_reading(w) and "2" in first(w))
         e = self.one(f"{weak} {w}", "." + mask(first(w)))
@@ -514,7 +523,7 @@ class MeterHonesty(unittest.TestCase):
                  lambda w: plain(w) and len(readings()[w]) > 1
                  and digits(readings()[w][1]) != first(w))
         phones = list(readings()[w][1])
-        line = f"{weak_syllable('meter/declared-weak')} {w}"
+        line = f"{always_weak('meter/declared-weak')} {w}"
         lex = copy.copy(self.lex)
         lex.pronunciations = P.validate_choices(
             [dict(line=line, token=2, word=w, phones=phones,
@@ -527,7 +536,7 @@ class MeterHonesty(unittest.TestCase):
         self.assertEqual((rec["source"], rec["lexical"]), ("declared", digits(phones)))
 
     def test_legacy_template_symbols_are_disclosed(self):
-        line = " ".join(meter_words(3, "1", "meter/legacy-template"))
+        line = " ".join(meter_words(3, "1", "meter/legacy-template")).capitalize()
         e = self.one(line, "X/x/")
         self.assertEqual(e.get("template_symbols_read_as_weak"), ["X", "x"])
         self.assertEqual(e.get("missing_positions"), 1)
@@ -654,7 +663,7 @@ class MeterHonesty(unittest.TestCase):
         # the entry for compatibility); the human line says why.
         self.assertFalse(any("0.4" in r for r in rows), rows)
         self.assertTrue(any("full-line strong-position agreement not computed:"
-                            f" alignment stops before token 4 '{unread}'" in r
+                            f" alignment stops before token 5 '{unread}'" in r
                             for r in rows), rows)
         self.assertEqual(stop["strong_position_agreement"], 0.4)
         # An aligned line still prints its legacy number.
