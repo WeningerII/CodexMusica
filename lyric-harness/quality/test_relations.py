@@ -550,23 +550,38 @@ def test_p6_present_vs_absent():
     # RHYME_COVERAGE.md's own ADDITIVE PAIR LIST, cited by NAME rather than by
     # line number: the number this used to carry pointed at the subtractive
     # line before §2 grew and missed by two after it.
-    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
-    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
-    # replace or remove (1 place(s) here, the first just below).
-    for a, b in (("year", "feared"), ("down", "found"), ("rain", "brains"),
-                 ("prove", "moved"), ("stow", "hope")):
+    from pathlib import Path
+    import re
+    from quality import corpus_lines as CL
+    record = (Path(__file__).with_name("RHYME_COVERAGE.md")).read_text()
+    match = re.search(r"^- additive `([^`]+)` → \*\*5/5", record, re.M)
+    if match is None:
+        raise AssertionError("the published five-case additive record is missing")
+    examples = [tuple(pair.split("/")) for pair in match[1].split(", ")]
+    assert len(examples) == 5
+    for a, b in examples:
         check(f"additive: {a}/{b}", v(add, a, b) is True,
               "all five read False before the fix")
-    check("...and the same pair is NOT subtractive in that order",
-          v(sub, "year", "feared") is False)
-    check("subtractive is the same structure with the members exchanged",
-          v(sub, "feared", "year") is True)
-    check("the total-absence case still passes: see/seed",
-          v(add, "see", "seed") is True,
+    a, b = next((a, b) for a, b in examples if CL.final_coda(a))
+    check("...and the same pair is NOT subtractive in that order", v(sub, a, b) is False)
+    check("subtractive is the same structure with the members exchanged", v(sub, b, a) is True)
+    a, b = next((a, b) for a, b in examples if not CL.final_coda(a))
+    check("the total-absence case still passes", v(add, a, b) is True,
           "proper extension is strictly weaker than the old emptiness test")
-    check("a perfect rhyme is NOT additive", v(add, "cat", "hat") is False)
-    check("a coda that is not an extension is not additive",
-          v(add, "cat", "cab") is False)
+    def closed(w):
+        return (w.isalpha() and CL.syllables(w) == 1 and len(CL.final_coda(w)) == 1
+                and len(ENG.syllabify(w)) == 1 and isinstance(ENG.syllabify(w)[0].coda, tuple))
+    by_vowel = {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if closed(w):
+            by_vowel.setdefault(CL.end_key(w, "assonance"), set()).add(CL.final_coda(w))
+    a, b = CL.draw_word_pairs(1, "relations/additive/perfect", where=lambda w:
+        closed(w) and len(by_vowel.get(CL.end_key(w, "assonance"), ())) > 1)[0]
+    check("a perfect rhyme is NOT additive", v(add, a, b) is False)
+    c = CL.draw_words(1, "relations/additive/divergent", where=lambda w: closed(w)
+                      and CL.end_key(a, "assonance") == CL.end_key(w, "assonance")
+                      and CL.final_coda(a) != CL.final_coda(w), min_files=1)[0]["word"]
+    check("a coda that is not an extension is not additive", v(add, a, c) is False)
 
 
 # ---------------------------------------------------------------------------
@@ -4187,8 +4202,15 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           "alliteration edges were empty onsets)",
           not isinstance(gad, R.Refusal) and gad.lines == set(),
           f"{sorted(gad.lines)}")
-    est = R.build_stream(["old eight ate in arms", "the cat sat by the door"],
-                         eng, declaration={"language": "eng"})
+    from quality import corpus_lines as CL
+    from quality.fixtures import drawn_blueprints as DB
+    filler = DB.meter_words(8, "1", "relations/vocabulary/carriers")
+    consonants = [r["word"] for r in CL.draw_words(5, "relations/vocabulary/onsets",
+                  where=lambda w: DB.one_reading(w) and CL.syllables(w) == 1
+                  and bool(CL.initial_onset(w)))]
+    # The accent change on these homophones is the recorded lexical premise.
+    est = R.build_stream([" ".join([filler[0], "eight", "ate", "in", filler[1]]),
+                          " ".join(consonants)], eng, declaration={"language": "eng"})
     laf = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], est)
     laf_cym = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], st)
     check("cynghanedd sain lafarog JUDGES: eight ~ ate is odl and ate ~ in "
@@ -4226,14 +4248,23 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           "never a guess",
           tu.lines == set() and tu.undecided_lines == {4},
           f"held {sorted(tu.lines)}, undecided {sorted(tu.undecided_lines)}")
-    est2 = R.build_stream(["the cat sat"], eng, declaration={"language": "eng"})
+    est2 = R.build_stream([" ".join(filler[:3])], eng, declaration={"language": "eng"})
     R.declare_tonal_template(est2, {0: "平平平"})
     tn = R.line_pairs_for(R.REGISTRY["平仄 tonal template"], est2)
     check("...and an English stream's STRESS is never read as tone",
           isinstance(tn, R.Refusal) and tn.missing == ("tone",), str(tn))
 
     # -- ANALYSED RHYME keeps its crossing: four full rhymes are not it.
-    full = stream(["the cat", "a hat", "the mat", "a bat"])
+    groups, readings = {}, {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if w.isalpha() and CL.syllables(w) == 1 and DB.one_reading(w):
+            groups.setdefault(CL.end_key(w, "rhyme"), set()).add(w)
+            readings.setdefault(tuple(CL.cmudict()[w]), set()).add(w)
+    first = CL.draw_words(1, "relations/vocabulary/family", where=lambda w:
+        len(groups.get(CL.end_key(w, "rhyme"), ())) >= 4)[0]["word"]
+    ends = CL.draw_words(4, "relations/vocabulary/four", min_files=1,
+                         where=groups[CL.end_key(first, "rhyme")].__contains__)
+    full = stream([filler[i] + " " + r["word"] for i, r in enumerate(ends)])
     got = R.line_pairs_for(R.REGISTRY["analysed rhyme"], full)
     check("analysed rhyme's crossing is definitional: four lines that all "
           "fully rhyme do NOT stand in it",
@@ -4263,7 +4294,12 @@ def test_every_schema_judges_and_no_differ_only_excludes():
           and differs("dialect rhyme") == [("nucleus", "anchor")]
           and differs("rhyming reduplication") == [("onset", "first")]
           and ("nucleus", "anchor") in differs("proest"))
-    rr = stream(["i saw the sea", "and i can see"])
+    homophones = {w for group in readings.values() if len(group) > 1 for w in group}
+    left = CL.draw_words(1, "relations/vocabulary/homophone", where=homophones.__contains__)[0]["word"]
+    partners = readings[tuple(CL.cmudict()[left])] - {left}
+    right = CL.draw_words(1, "relations/vocabulary/mate", where=partners.__contains__, min_files=1)[0]["word"]
+    rich = [filler[4] + " " + left, filler[5] + " " + right]
+    rr = stream(rich)
     check("reverse rhyme now holds of a pair that is ALSO rime riche "
           "(sea/see), and pararhyme still does not (the vowels agree)",
           (1, 2) in R.line_pairs_for(R.REGISTRY["reverse rhyme"], rr)
@@ -4272,11 +4308,12 @@ def test_every_schema_judges_and_no_differ_only_excludes():
 
     # -- THE WHOLE-VOCABULARY JUDGE.
     R._WVP_MEMO.clear()
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    lines = ["the night was cold", "the light was bold", "i saw the sea",
-             "and i can see"]
+    # Preserve the overlapping raised-GOAT reading and matching spelled rime.
+    raised = {w for w in groups.get(CL.end_key("cold", "rhyme"), ())
+              if w.endswith("old") and len(w) > 3}
+    pair = CL.draw_word_pairs(1, "relations/vocabulary/raised", where=raised.__contains__,
+                              like_spelling=True, min_files=1)[0]
+    lines = [filler[6] + " " + pair[0], filler[7] + " " + pair[1], *rich]
     res = R.whole_vocabulary_pairs(lines, eng)
     asked = set(n for v in res.values() for n in v) | set(res.refused) \
         | set(n for v in res.undecided.values() for n in v)
