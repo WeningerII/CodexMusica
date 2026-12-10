@@ -690,6 +690,8 @@ html[data-theme] body {
 }
 
 .cm-btn.cm-listen-service {
+  min-width: max-content;
+  white-space: nowrap;
   min-height: 48px;
   text-decoration: none;
 }
