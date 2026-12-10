@@ -2630,13 +2630,9 @@ def test_the_rebrief_carries_to_the_rest_of_the_round():
                       tuple(f.code for f in brief.findings)))
         # Answer L1 with a line that clears ITS OWN flag and, because the
         # mandate binds L1 to L3, clears L3's too.
-        # REPINNED 2026-10-02 (`MISSING.md` M-317, the bound words):
-        # ~~"...above the stair"~~ -- stair/desire held only through other
-        # words of the two lines; at the bound end words it is a
-        # SCHEME_VIOLATION, so the answer was refused. `hour` is on L1's own
-        # offered field and clears both flags.
+        # Use the offered repair for the drawn L1/L3 pair.
         if brief.line_no == 1:
-            return "The candle guttered out within the hour"
+            return default_propose(brief, lines, attempt, reasons, whole)
         return None
 
     R = Reviser()
