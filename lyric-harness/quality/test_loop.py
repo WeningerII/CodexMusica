@@ -1990,14 +1990,37 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
 #: A PIVOT WHOSE ANCHOR IS ITSELF A PIVOT, and no returns anywhere — the
 #: shape that isolates the anchor half of defect F from the return half.
 #: L3 is the pivot (groups B [1, 3] and C [3, 4]); backtracking B moves L1,
-#: and L1 has a group of its own (A [1, 2], call word 'hear') that the
-#: rewrite does NOT touch and that its new end word therefore still owes.
-ANCHOR_IS_A_PIVOT = ["so keep the dial lit and hold it near",
-                     "there is nobody lost while somebody can hear",
-                     "a nurse in akron calls me on her break",
-                     "she says the ward is quiet till we wake",
-                     "the studio is one room and a chair",
-                     "i talk into the mic like you are there"]
+#: and L1 has a group of its own (A [1, 2], call word L2's end word) that
+#: the rewrite does NOT touch and that its new end word therefore still owes.
+#: DRAWN 2026-12-10 (`_anchor_draft`). ~~The typed lines ended on near /
+#: hear, break / wake and chair / there, with 'keep' and 'studio' as L1's and
+#: L5's T2 words.~~
+def _anchor_draft(tag):
+    """-> six drawn lines: L1/L2, L3/L4 and L5/L6 three drawn rhyme pairs
+    whose end words have three different last stressed vowels, so group B
+    [1, 3] holds no rhyme by the dictionary and no pair rhymes with another.
+    L1 and L5 are of letters alone (no apostrophe), so a line's second word
+    is its T2 word by plain spelling."""
+    def lettered(line):
+        return all(w.isalpha() for w in _CL.words_of(line))
+    chosen = []
+    for pair in _CL.draw_pairs(3 * DRAFT_TRIES, f"{tag}/pairs", "rhyme",
+                               where=_DB._where(8)):
+        if not _DB.different_vowel(*(c[0] for c in chosen), pair[0]):
+            continue
+        if len(chosen) in (0, 2):
+            if not lettered(pair[0]):
+                if not lettered(pair[1]):
+                    continue
+                pair = pair[::-1]
+        chosen.append(pair)
+        if len(chosen) == 3:
+            return [_bare(line) for p in chosen for line in p]
+    raise AssertionError(f"PREMISE: {tag}: {3 * DRAFT_TRIES} drawn rhyme "
+                         f"pairs give no three on three stressed vowels")
+
+
+ANCHOR_IS_A_PIVOT = _anchor_draft("loop/anchor-is-a-pivot")
 ANCHOR_GROUPS = [[1, 2], [1, 3], [3, 4], [5, 6]]
 
 def _live_anchor_draft():
