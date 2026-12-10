@@ -582,20 +582,37 @@ class Normalisation(unittest.TestCase):
         # readable as a positive control under an explicitly enabled fallback.
         import quality.relations as RL
         import quality.revise as RV
+        from quality import corpus_lines as CL
         from quality.phonology.eng import English
+        # 2026-12-10: ~~`viewest`, carried by a typed `I` and `you`~~. The
+        # stem is drawn from the end of a sung line: a word CMUdict lacks,
+        # spelled as a CMUdict word plus -est (the spelling and the
+        # dictionary decide it); two drawn end words carry it. That the judge
+        # refuses it and the fallback reads it off the dictionary is the
+        # premise, asserted below.
+        raw = _raw_readings()
+
+        def ends_on_est(line):
+            ws = CL.words_of(line)
+            w = ws[-1] if ws else ""
+            return (w.isalpha() and w not in raw and w.endswith("est")
+                    and any(s in raw for s in (w[:-3], w[:-2], w[:-3] + "e")))
+        stem = CL.words_of(CL.draw(1, "reader/fallback-stem", where=ends_on_est)[0]["line"])[-1]
+        first, second = (r["word"] for r in CL.draw_words(
+            2, "reader/fallback-carriers", where=str.isalpha))
         with LH.reader_scheme_scope("v2"):
             judge = RV.relation_phonology_for(LH.Lexicon(reader_scheme="v2"))
             fallback_phonology = English(fallback="high", reader_scheme="v2")
-            self.assertIsNone(judge.read("viewest"))
-            reading = fallback_phonology.read("viewest")
-            self.assertIsNotNone(reading)
+            self.assertIsNone(judge.read(stem), stem)
+            reading = fallback_phonology.read(stem)
+            self.assertIsNotNone(reading, stem)
             self.assertNotEqual(reading.layer, "dictionary")
             for ending in ("-", "-,"):
-                lines = ["I viewest" + ending, "you viewest"]
+                lines = [f"{first} {stem}{ending}", f"{second} {stem}"]
                 with self.subTest(ending=ending):
                     refused = RL.build_stream(lines, judge)
                     self.assertEqual(refused.unreadable,
-                                     [(0, 1, "viewest-"), (1, 1, "viewest")])
+                                     [(0, 1, stem + "-"), (1, 1, stem)])
                     allowed = RL.build_stream(lines, fallback_phonology)
                     self.assertEqual(allowed.unreadable, [])
                     for stream, expected in ((refused, None), (allowed, False)):
@@ -611,17 +628,35 @@ class Normalisation(unittest.TestCase):
         # plus the ordinary undeclared stem recovery as a positive control.
         import quality.relations as RL
         import quality.revise as RV
+        from quality import corpus_lines as CL
+        # 2026-12-10: ~~king-, wing, hat and the declared K AE1 T, typed~~.
+        # The broken word and its rhyme are a drawn rhyme pair; the declared
+        # reading is the raw CMUdict reading of a word drawn on another rhyme,
+        # and `rhymes_declared` is that word's drawn rhyme partner. Each word
+        # has one raw reading and one reading in the v2 lexicon, so the
+        # definite verdict is the rhyme's.
+        raw = _raw_readings()
+        v2 = LH.Lexicon(reader_scheme="v2")
+
+        def one_reading(w):
+            return (w.isalpha() and CL.syllables(w) == 1 and len(raw.get(w, ())) == 1
+                    and len(v2.pronunciation_variants(w)) == 1)
+        broken, rhymes_plain = CL.draw_word_pairs(
+            1, "reader/declared-broken/stem", where=one_reading)[0]
+        source, rhymes_declared = CL.draw_word_pairs(
+            1, "reader/declared-broken/declared", where=lambda w: one_reading(w)
+            and CL.end_key(w, "rhyme") != CL.end_key(broken, "rhyme"))[0]
         with LH.reader_scheme_scope("v2"):
-            for first in ("king-", "king-,"):
+            for first in (broken + "-", broken + "-,"):
                 declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
-                    "line": first, "token": 1, "word": "king-",
-                    "phones": ["K", "AE1", "T"], "basis": "declared",
+                    "line": first, "token": 1, "word": broken + "-",
+                    "phones": list(raw[source][0]), "basis": "declared",
                     "source": "test: conflicting occurrence pronunciation"}])
                 plain = LH.Lexicon(reader_scheme="v2")
-                for lex, other, expected in ((declared, "wing", False),
-                                             (declared, "hat", True),
-                                             (plain, "wing", True),
-                                             (plain, "hat", False)):
+                for lex, other, expected in ((declared, rhymes_plain, False),
+                                             (declared, rhymes_declared, True),
+                                             (plain, rhymes_plain, True),
+                                             (plain, rhymes_declared, False)):
                     with self.subTest(first=first, declared=lex is declared, other=other):
                         stream = RL.build_stream([first, other], RV.relation_phonology_for(lex))
                         self.assertEqual(stream.unreadable, [])
@@ -730,25 +765,47 @@ class Normalisation(unittest.TestCase):
         # v2. Now one normalisation, the provenance follows the row actually
         # found, and v1 and declared readings are unchanged.
         import copy as _copy
-        import quality.lexicon_supplement as LS
+        from quality import corpus_lines as CL
         from quality.phonology.eng import English
         v2, v1 = LH.Lexicon(reader_scheme="v2"), LH.Lexicon(reader_scheme="v1")
-        for spelling, plain in (("re\u00adad", "read"), ("th\u00ade", "the"),
-                                ("x\u2010ray", "x-ray"), ("x\u2011ray", "x-ray")):
+        # 2026-12-10: ~~`read`, `the` (U+00AD) and `x-ray` (U+2010, U+2011),
+        # carried by a typed `I`~~. A drawn end word takes U+00AD at every
+        # interior position; U+2010 and U+2011 replace the hyphen of a
+        # hyphenated word CMUdict holds whole, taken from a drawn sung line
+        # (no single-word draw returns a hyphenated word). The INDEPENDENT
+        # half is the token: the spelling with U+00AD deleted or U+2010/U+2011
+        # read as `-`. The readings are compared with the plain spelling's.
+        raw = _raw_readings()
+        hyphenated = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)+")
+        word = CL.draw_words(1, "reader/bare-soft-hyphen",
+                             where=lambda w: w.isalpha() and len(w) > 1)[0]["word"]
+        lead = CL.draw_words(1, "reader/bare-carrier", where=str.isalpha)[0]["word"]
+        line = CL.draw(1, "reader/bare-unicode-hyphen", where=lambda text: any(
+            t.lower() in raw for t in hyphenated.findall(text)))[0]["line"]
+        joined = next(t.lower() for t in hyphenated.findall(line) if t.lower() in raw)
+        cases = ([(word[:k] + "\u00ad" + word[k:], word) for k in range(1, len(word))]
+                 + [(joined.replace("-", ch), joined) for ch in ("\u2010", "\u2011")])
+        for spelling, plain in cases:
             want = v2.pronunciation_variants(plain)
             self.assertTrue(want, plain)
             # the token a line reads is the normalised spelling
-            self.assertEqual(LH.line_tokens("I " + spelling, True, "v2")[-1], plain)
+            self.assertEqual(LH.line_tokens(lead + " " + spelling, True, "v2")[-1], plain)
             self.assertEqual(v2.pronunciation_variants(spelling), want, spelling)
             self.assertEqual(v2.transcribe_word(spelling), (list(want[0]), False))
             self.assertEqual(len(English(lexicon=v2).parses(spelling)), len(want), spelling)
             # scheme v1 looks the raw spelling up, as before the batch
             self.assertEqual(v1.pronunciation_variants(spelling), [], spelling)
-        # A declared reading is matched on the spelling it names, unchanged.
+        # A declared reading is matched on the spelling it names, unchanged:
+        # a drawn word CMUdict reads two ways, declared on its second.
+        many = CL.draw_words(1, "reader/bare-declared", where=lambda w:
+                             w.isalpha() and len(w) > 1 and len(raw.get(w, ())) > 1)[0]["word"]
+        second = raw[many][1]
         decl = _copy.copy(v2)
-        decl._pronunciation_choice = {"word": "read", "phones": ["R", "IY1", "D"], "source": "me"}
-        self.assertEqual(decl.pronunciation_variants("read"), [["R", "IY1", "D"]])
-        self.assertEqual(decl.pronunciation_variants("re\u00adad"), v2.pronunciation_variants("read"))
+        decl._pronunciation_choice = {"word": many, "phones": second,
+                                      "source": "test: a declared second reading"}
+        self.assertEqual(decl.pronunciation_variants(many), [second])
+        self.assertEqual(decl.pronunciation_variants(many[:1] + "\u00ad" + many[1:]),
+                         v2.pronunciation_variants(many))
         # ~~The supplement: the row found under the normalised spelling is
         # the one credited ... (streetlight, typed)~~ -- 2026-12-10: moved
         # into the test above, read from the shipped file's v2-only rows.
@@ -1103,16 +1160,23 @@ class OneCoordinate(unittest.TestCase):
         self.assertEqual(schemas([unknown, partners[first_row]], selected), set())
 
         # Declared readings are a separate fixture, not reviewed vocabulary.
-        word, mate = CL.draw_word_pairs(1, "reader/recover/broken",
-            where=lambda w: w.isalpha() and CL.syllables(w) == 1
-            and len(plain.pronunciation_variants(w)) == 1
-            and CL.end_key(w, "rhyme") == ("IH", "NG"))[0]
+        # 2026-12-10: ~~the typed tail ("IH", "NG") and the declared reading
+        # K AE1 T~~. The broken word and its mate are a drawn rhyme pair; the
+        # declared reading is the raw CMUdict reading of a word drawn on
+        # another rhyme, and the new mate rhymes with that word.
+        raw = _raw_readings()
+
+        def one_reading(w):
+            return (w.isalpha() and CL.syllables(w) == 1 and len(raw.get(w, ())) == 1
+                    and len(plain.pronunciation_variants(w)) == 1)
+        word, mate = CL.draw_word_pairs(1, "reader/recover/broken", where=one_reading)[0]
+        source, new_mate = CL.draw_word_pairs(1, "reader/recover/declared", where=lambda w:
+            one_reading(w) and CL.end_key(w, "rhyme") != CL.end_key(word, "rhyme"))[0]
         marked = word + "-"
-        new_mate = self.supplement_partner(("AE", "T"), "K", "declared")
         lines = [marked, new_mate]
         declared = LH.Lexicon(reader_scheme="v2", pronunciations=[{
             "line": marked, "token": 1, "word": marked,
-            "phones": ["K", "AE1", "T"], "basis": "declared",
+            "phones": list(raw[source][0]), "basis": "declared",
             "source": "test: conflicting occurrence pronunciation"}])
         self.assertIn("perfect rhyme", schemas(lines, declared))
         self.assertNotIn("perfect rhyme", schemas([marked, mate], declared))
@@ -1141,14 +1205,36 @@ class OneCoordinate(unittest.TestCase):
         # Fallback remains the REGISTERED relation reader's policy, not a
         # newly propagated Lexicon fallback setting. Exercise a real derived
         # stem, not a stubbed schema verdict.
+        # 2026-12-10: ~~viewest / newest, typed, and `"consonance" in got`
+        # under high~~. Two different morphology-only stems drawn from the
+        # ends of sung lines (words CMUdict lacks, spelled as a CMUdict word
+        # plus -est). Under the registered reader (no fallback) neither is
+        # read, so the pair stands in nothing: the half this check exists
+        # for. Under an explicit high fallback both are read and the pair
+        # stands in some schema, the positive control that keeps the first
+        # half from being vacuous. WHICH schema is the fallback's reading's
+        # answer (consonance held on 6 of 12 drawn pairs), so it is not named.
         from unittest.mock import patch
         from quality.phonology.eng import English
+
+        def ends_on_est(line, other=None):
+            ws = CL.words_of(line)
+            w = ws[-1] if ws else ""
+            return (w.isalpha() and w not in raw and w.endswith("est") and w != other
+                    and any(s in raw for s in (w[:-3], w[:-2], w[:-3] + "e")))
+        stem = CL.words_of(CL.draw(1, "reader/recover/fallback-stem",
+                                   where=ends_on_est)[0]["line"])[-1]
+        stem_mate = CL.words_of(CL.draw(1, "reader/recover/fallback-mate", where=lambda
+                                        line: ends_on_est(line, stem))[0]["line"])[-1]
         fallback_lex = LH.Lexicon(reader_scheme="v2", fallback="high")
         for mode in (None, "high"):
             with patch("quality.revise._relation_phonology", return_value=English(
                     fallback=mode, reader_scheme="v2")):
-                got = schemas(["viewest", "newest"], fallback_lex)
-                self.assertEqual("consonance" in got, mode == "high")
+                got = schemas([stem, stem_mate], fallback_lex)
+                if mode is None:
+                    self.assertEqual(got, set(), (stem, stem_mate))
+                else:
+                    self.assertTrue(got, (stem, stem_mate))
 
         # The passed lexicon's v2 coordinate wins over a warm v1 process.
         # 2026-10-30 (M-322): asserted as the v2 answer itself, ~~"perfect
