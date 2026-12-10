@@ -1,3 +1,4 @@
+/* global listenDestinations */
 // atlas.js — the Traditions Atlas: every placed tradition on an Equal Earth
 // map, grouped by the catalog's own taxonomy roots rather than by geography.
 //
@@ -1937,13 +1938,8 @@
       esc(rootLabel(s.root)) +
       '</div></div></div>';
     h +=
-      '<div class="card-actions"><a class="cm-btn cm-btn-outline" href="https://www.youtube.com/results?search_query=' +
-      encodeURIComponent(s.name + ' music') +
-      '" target="_blank" rel="noopener" title="Opens a YouTube search in a new tab">' +
-      ICON.play +
-      'Listen ' +
-      ICON.external +
-      '</a>' +
+      '<div class="card-actions">' +
+      listenDestinations(s.name, false, esc) +
       addControl(s) +
       '</div>';
     h += '<div class="add-live">' + addStatus(s) + '</div>';

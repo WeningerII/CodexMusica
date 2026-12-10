@@ -75,6 +75,25 @@ const run = (code) => dom.window.eval(code);
   click('#genre-body [data-ui="genre-select"]');
   assert.equal(doc.querySelector('.genre-web'), null);
   assert.ok(doc.querySelector('.related-row [data-ui="genre-select"]'));
+  const name = 'R&B / boîte #1';
+  for (const instrument of [false, true]) {
+    const links = doc.createElement('div');
+    links.innerHTML = run(`listenDestinations(${JSON.stringify(name)}, ${instrument}, esc)`);
+    assert.equal(links.children.length, 2);
+    const [youtube, spotify] = links.querySelectorAll('a');
+    assert.equal(
+      new URL(youtube.href).searchParams.get('search_query'),
+      name + (instrument ? ' musical instrument solo demonstration' : ' music')
+    );
+    assert.equal(spotify.href, 'https://open.spotify.com/search/' + encodeURIComponent(name));
+    for (const a of [youtube, spotify]) {
+      assert.equal(a.target, '_blank');
+      assert.equal(
+        a.getAttribute('aria-label'),
+        `Search ${a.textContent} for ${name} (opens in a new tab)`
+      );
+    }
+  }
   click('[data-ui="genre-close"]');
   click('[data-ui="genre-tree"]');
   assert.equal(

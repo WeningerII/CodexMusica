@@ -98,7 +98,19 @@ const payload = {
 
 // ── the page ──
 const html = fs.readFileSync(path.join(ROOT, 'atlas.html'), 'utf8');
-const appJs = fs.readFileSync(path.join(ROOT, 'src', 'atlas.js'), 'utf8');
+const appJs =
+  fs
+    .readFileSync(path.join(ROOT, 'src', 'listen.js'), 'utf8')
+    .replace(
+      /assets\/services\/[\w-]+\.(png|svg)/g,
+      (file, ext) =>
+        'data:image/' +
+        (ext === 'svg' ? 'svg+xml' : ext) +
+        ';base64,' +
+        fs.readFileSync(path.join(ROOT, file)).toString('base64')
+    ) +
+  '\n' +
+  fs.readFileSync(path.join(ROOT, 'src', 'atlas.js'), 'utf8');
 const layoutJs = fs.readFileSync(path.join(ROOT, 'src', 'layout.js'), 'utf8');
 const mapUiJs = fs.readFileSync(path.join(ROOT, 'src', 'map-ui.js'), 'utf8');
 // The shared theme (Light/Dark/System): its boot runs before the first paint,
@@ -172,6 +184,7 @@ if (flags.artifact) {
     '\n</script>\n';
 } else {
   out = inlineBrand(html)
+    .replace('<script src="src/listen.js"></script>', '')
     .replace('<script src="src/atlas-tiles.js"></script>', '')
     .replace(/<link rel="stylesheet" href="src\/(?:theme|map|layout)\.css"\s*\/?\s*>/g, '')
     .replace('<script src="src/theme.js"></script>', () => '<script>' + themeJs + '</script>')

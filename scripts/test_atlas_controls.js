@@ -89,7 +89,7 @@ async function fixture(t) {
   $('#canvas-host').setPointerCapture = () => {};
   w.fetch = async (url) => ({ ok: true, json: async () => JSON.parse(read(url)) });
   await flush();
-  w.eval(read('src/atlas.js'));
+  w.eval([read('src/listen.js'), read('src/atlas.js')].join('\n'));
   await flush();
   assert.match($('#loading').textContent, /traditions loaded/);
   const click = (selector) => {
