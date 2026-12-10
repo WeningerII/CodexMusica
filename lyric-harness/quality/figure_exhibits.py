@@ -75,6 +75,7 @@ from quality import figures as F                            # noqa: E402
 from quality import relations as R                          # noqa: E402
 from quality.phonology import get as get_phonology          # noqa: E402
 from quality import sourced_tables as _ST                   # noqa: E402
+from quality import corpus_lines as CL                     # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -88,6 +89,15 @@ _WELSH_BASIS = ("classified by this session against the cited index's own "
                 "description, not quoted from a handbook's worked example "
                 "(project basis, stated so it is not read as external)")
 
+
+def _at(path, line, digest):
+    """-> ([line], cite) for an English exhibit line that is read at its
+    place in the collection, so this file keeps no copy of it (item 5 of
+    #1085). `CL.cite` refuses, naming the place, if the line moved or
+    changed; `digest` is the first ten hex digits of its sha256."""
+    return [CL.cite(path.removeprefix("corpus/"), line, digest)], (path, (line,))
+
+
 #: name -> exhibit. `witness` / `contrast` are (lines, cite). `cite` is either
 #: ("file", (line_no, ...)) — and the test checks the text is VERBATIM those
 #: lines of that repo file — or ("constructed", how). `tradition` is the
@@ -95,8 +105,8 @@ _WELSH_BASIS = ("classified by this session against the cited index's own "
 FIGURE_EXHIBITS = {
     "alliteration": {
         "lang": "eng", "tradition": "English alliteration",
-        "witness": (["Full fathom five thy father lies;"],
-                    ("corpus/song/eng_oxford_william_shakespeare.txt", (186,)),
+        "witness": (*_at("corpus/song/eng_oxford_william_shakespeare.txt",
+                         186, "d39c77e012"),
                     "Shakespeare, The Tempest I.ii (Ariel's song), Oxford Book "
                     "of English Verse printing: f- on four words"),
         "contrast": (["Deep in the sea my parent rests"],
@@ -105,8 +115,8 @@ FIGURE_EXHIBITS = {
     },
     "epanalepsis": {
         "lang": "eng", "tradition": "English epanalepsis",
-        "witness": (["Dead is the Man whose Cause is dead,"],
-                    ("corpus/song/eng_american_herman_melville.txt", (115,)),
+        "witness": (*_at("corpus/song/eng_american_herman_melville.txt",
+                         115, "d8f0e03884"),
                     "Melville, 'Stonewall Jackson': the line opens and closes "
                     "on one word"),
         "contrast": (["Dead is the Man whose Cause is lost,"],
@@ -115,34 +125,34 @@ FIGURE_EXHIBITS = {
     },
     "exact reduplication": {
         "lang": "eng", "tradition": "English exact reduplication",
-        "witness": (["“It’s dull,” she wept, “and so-so!”"],
-                    ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
+        "witness": (*_at("corpus/song/eng_british_lewis_carroll.txt",
+                         2478, "a6cecfc263"),
                     "Carroll, 'Melancholetta': so-so, both halves identical"),
         # A REAL reduplication that is not EXACT: the onsets differ. The two
         # reduplication exhibits are each other's contrast on purpose — the
         # pair isolates the one channel (onset) that separates the schemas.
-        "contrast": (["Helter-skelter,"],
-                     ("corpus/song/eng_pah_robert_southey.txt", (299,)),
+        "contrast": (*_at("corpus/song/eng_pah_robert_southey.txt",
+                          299, "5552cec438"),
                      "Southey, 'The Cataract of Lodore': onsets differ"),
     },
     "rhyming reduplication": {
         "lang": "eng", "tradition": "English rhyming reduplication",
-        "witness": (["Helter-skelter,"],
-                    ("corpus/song/eng_pah_robert_southey.txt", (299,)),
+        "witness": (*_at("corpus/song/eng_pah_robert_southey.txt",
+                         299, "5552cec438"),
                     "Southey, 'The Cataract of Lodore': helter / skelter"),
-        "contrast": (["“It’s dull,” she wept, “and so-so!”"],
-                     ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
+        "contrast": (*_at("corpus/song/eng_british_lewis_carroll.txt",
+                          2478, "a6cecfc263"),
                      "Carroll: exact, so the onsets AGREE and it is not "
                      "rhyming reduplication"),
     },
     "ablaut reduplication": {
         "lang": "eng", "tradition": "English ablaut reduplication",
-        "witness": (["            Ding-dong, bell!"],
-                    ("corpus/song/eng_oxford_william_shakespeare.txt", (195,)),
+        "witness": (*_at("corpus/song/eng_oxford_william_shakespeare.txt",
+                         195, "9152d21729"),
                     "Shakespeare, The Tempest I.ii (Ariel's song): the I-before-"
                     "O order R13 names (ding-dang-dong)"),
-        "contrast": (["“It’s dull,” she wept, “and so-so!”"],
-                     ("corpus/song/eng_british_lewis_carroll.txt", (2478,)),
+        "contrast": (*_at("corpus/song/eng_british_lewis_carroll.txt",
+                          2478, "a6cecfc263"),
                      "Carroll: a reduplication with NO vowel change (OW ~ "
                      "OW), so no I>A>O step. The forbidden REVERSED order "
                      "cannot be the contrast on this route: `Dong-ding` and "
@@ -151,8 +161,8 @@ FIGURE_EXHIBITS = {
     },
     "leonine rhyme": {
         "lang": "eng", "tradition": "English leonine rhyme",
-        "witness": (["Once upon a midnight dreary, while I pondered, weak and weary,"],
-                    ("corpus/song/eng_american_edgar_allan_poe.txt", (16,)),
+        "witness": (*_at("corpus/song/eng_american_edgar_allan_poe.txt",
+                         16, "0ab06b3d35"),
                     "Poe, 'The Raven' l.1: dreary at the caesura, weary at "
                     "the line end"),
         "contrast": (["Once upon a midnight dreary, while I pondered, weak and tired,"],

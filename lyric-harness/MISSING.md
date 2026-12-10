@@ -9064,12 +9064,9 @@ ladder. `eng_pah_francis_lieber.txt` (1.45% against 24.64%, ratio 0.06) is not
 damaged at all — it prints ABCB stanzas indenting ONLY the rhyming fourth
 line, so its same-depth pairs are by construction the lines that do not rhyme:
 
-```
-Rend America asunder
-And unite the Binding Sea
-That emboldens man and tempers--
-    Make the ocean free.
-```
+(Lines 17–20 of `corpus/song/eng_pah_francis_lieber.txt` are one such stanza:
+three flush lines, then the indented rhyming fourth. Quoted here until
+2026-12-10; the place replaces the copy.)
 
 An indent can mark the rhyme GROUP or the rhyme BEARER, and those are opposite
 conventions in the same typography. **So the corpus-wide 6.19x is an average
@@ -12925,8 +12922,8 @@ underlying hole is REAL and was measured:
 **THE OBVIOUS GATE IS WRONG AND THE NUMBER SAYS SO.** A "refuse a line opening
 on a dash" rule was drafted and then MEASURED before shipping: over `corpus/`,
 **433 of 626,282 sung lines open on a dash — 0.0691%** — and every sampled one
-is real verse (Arnold's _"--Ah! thine was not the shelter, but the fray."_,
-Clare, Blunt, Browne). That rule would refuse canonical poetry. REFUSED, and
+is real verse (`corpus/song/eng_british_matthew_arnold.txt` line 701, and lines
+in three other files; the quotation became its place 2026-12-10). That rule would refuse canonical poetry. REFUSED, and
 the FPR is recorded instead of the rule (doctrine 22).
 
 **WHAT IS DECIDABLE is that this harness OWNS the format**, so the gate is a

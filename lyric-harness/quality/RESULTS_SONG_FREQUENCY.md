@@ -446,10 +446,13 @@ Full detail and commands in `scratchpad/cellBE/PATCHES-not-mine.md`.
    the harness scores the fragment.** `[A-Za-z'\-]+` is ASCII-only, so `ceäre`
    → `re`, `numberèd` → `d`, `outré` → `outr`. Executed:
 
-   ```
-   'While music wer a-soundèn.' vs "Wi' leafy boughs a-swaÿèn."   1.0 RHYME  scored on: n ~ n
-   'my eyes can treäce'  vs  "...I don't ceäre"                   1.0 RHYME  scored on: ce ~ re
-   ```
+   - line 3873 against line 1545 of `corpus/song/eng_hall_william_barnes.txt`:
+     1.0 RHYME, scored on `n ~ n`;
+   - a line ending `treäce` against line 2295 of the same file: 1.0 RHYME,
+     scored on `ce ~ re`.
+
+   (The executed lines were quoted here until 2026-12-10; their places replace
+   the copy.)
 
    **1,638 line ends, 19 of 143 files** — 1,521 in Barnes. The recorded hyphen
    defect was 174 and it is now a refusal; this is **9.4x larger and still a
