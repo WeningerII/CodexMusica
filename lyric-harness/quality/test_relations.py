@@ -3902,15 +3902,43 @@ def test_a_remembered_edge_is_the_evaluated_one():
 # X10. The pair guard fires BEFORE `evaluate()` — M-244's cost, closed
 # ---------------------------------------------------------------------------
 
-# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-# text): made-up lyric line(s) typed into this test; draw them from the
-# collection by seed (1 place(s) here, the first just below).
-GUARD_LINES = ["the cat sat on the mat", "he wore a funny hat",
-               "i sang beneath the moon", "and whistled her a tune",
-               "the rain came down the lane", "we ran across the plain",
-               "a bird flew past the hill", "the water running still",
-               "she found a golden ring", "and heard the choirs sing",
-               "the road was long and wide", "we walked along the tide"]
+def _guard_lines():
+    from quality import corpus_lines as CL
+    # The guard buckets by nucleus. Preserve the measured line and token
+    # boundaries and all alternate nuclei, independent of the guard itself.
+    contour = (
+        'AH AE AE AA AH AE',
+        'IY AO AH AH.IY AE',
+        'AY AE IH.IY AH UW',
+        'AH IH.AH ER AH UW',
+        'AH EY EY AW AH EY',
+        'IY AE AH.AO AH EY',
+        'AH ER UW AE AH IH',
+        'AH AO.ER AH.IH IH',
+        'IY AW AH OW.AH IH',
+        'AH ER AH AY IH',
+        'AH OW AA AO AH AY',
+        'IY AO AH.AO AH AY',
+    )
+    def nuclei(word):
+        return ".".join("+".join(sorted(s.nucleus)) if isinstance(s.nucleus, frozenset)
+                        else s.nucleus for s in ENG.syllabify(word))
+    from collections import Counter
+    counts = Counter(key for row in contour for key in row.split())
+    eligible = {}
+    for word in sorted({w for ws in CL._end_words().values() for w in ws}):
+        if word.isalpha():
+            key = nuclei(word)
+            if key in counts:
+                eligible.setdefault(key, set()).add(word)
+    draws = {}
+    for key, count in counts.items():
+        pool = eligible[key]
+        draws[key] = [r["word"] for r in CL.draw_words(min(count, len(pool)),
+                      "relations/guard/" + key, where=pool.__contains__, min_files=1)]
+    from itertools import cycle
+    words = {key: cycle(group) for key, group in draws.items()}
+    return [" ".join(next(words[key]) for key in row.split()) for row in contour]
 
 
 def _realise_pre_guard_move(schema, st, chans=None, max_pairs=2_000_000,
@@ -4028,7 +4056,7 @@ def test_the_pair_guard_refuses_before_it_evaluates():
     """
     print("\nX10. the pair guard refuses BEFORE it evaluates, and refuses "
           "the same inputs")
-    st = stream(GUARD_LINES)
+    st = stream(_guard_lines())
     sch = R.REGISTRY["chain rhyme (rap)"]
 
     # THE FIXTURE'S OWN NUMBER, so every cap below is a measurement.

@@ -146,6 +146,28 @@ def drawn_contrast(tag, lines, slot, apart_from):
     return tuple(out)
 
 
+def _draw_bound_pair(name, slot):
+    """Draw monosyllabic endpoints and keep the declared word position."""
+    tag = "schema_witnesses/" + name
+    def readable(w):
+        return (w.isalpha() and len(_readings().get(w, ())) == 1
+                and CL.syllables(w) == 1 and bool(CL.final_coda(w)))
+    left, right = CL.draw_word_pairs(1, tag, where=readable)[0]
+    carriers = CL.lines(2, tag + "/carriers", where=lambda line:
+                        len(CL.words_of(line)) >= 4 and all(
+                            len(_readings().get(w, ())) == 1 for w in CL.words_of(line)))
+    slots = ("1" + slot, "2" + slot)
+    lines = []
+    for line, word, position in zip(carriers, (left, right), slots):
+        a, b = _span(line, _slot(position)[1])
+        lines.append(line[:a] + word + line[b:])
+    if name == "anaphora":
+        a, b = _span(lines[1], "head")
+        lines[1] = lines[1][:a] + left + lines[1][b:]
+    contrast = drawn_contrast(tag, lines, slots[1], slots[:1])
+    return ((*lines, *slots), (*contrast, *slots))
+
+
 #: ONE EXHIBIT AND ONE CONTRAST PER NAME, judged on the route a mandate
 #: declaring that schema takes (`Reviser.grade` on a two-line draft, one
 #: group, `default_relation="schema:<name>"`) — `MISSING.md` M-245. Each row
@@ -165,11 +187,7 @@ DRAWABLE_EXHIBITS = {
          "a silver ship went sailing past", "1", "2"),
         ("the kitchen light was fading fast",
          "a silver ship went sailing fat", "1", "2")),
-    "anaphora": (
-        ("never say the word aloud", "never leave the room",
-         "1.head", "2.head"),
-        ("never say the word aloud", "always leave the room",
-         "1.head", "2.head")),
+    "anaphora": _draw_bound_pair("anaphora", ".head"),
     "assonance": (
         ("we walked out in the sun", "it never felt like much", "1", "2"),
         ("we walked out in the sun", "and started in to roam", "1", "2")),
@@ -193,21 +211,9 @@ DRAWABLE_EXHIBITS = {
     "family rhyme": (
         ("she fed the cat", "he wore the cap", "1", "2"),
         ("she fed the cat", "he ran the can", "1", "2")),
-    "head rhyme (positional)": (
-        ("cold as the road ahead", "bold as a toad in bed",
-         "1.head", "2.head"),
-        ("cold as the road ahead", "warm as a toad in bed",
-         "1.head", "2.head")),
-    "interlaced rhyme": (
-        ("the light was thin and grey", "a kite had spun away",
-         "1.T2", "2.T2"),
-        ("the light was thin and grey", "a dog had run away",
-         "1.T2", "2.T2")),
-    "internal rhyme": (
-        ("the light went out at last", "the night had come and passed",
-         "1.T2", "2.T2"),
-        ("the light went out at last", "the dog had come and passed",
-         "1.T2", "2.T2")),
+    "head rhyme (positional)": _draw_bound_pair("head rhyme (positional)", ".head"),
+    "interlaced rhyme": _draw_bound_pair("interlaced rhyme", ".T2"),
+    "internal rhyme": _draw_bound_pair("internal rhyme", ".T2"),
     "light rhyme": (
         ("a bee", "the beauty", "1", "2"),
         ("a bee", "the sea", "1", "2")),
@@ -215,15 +221,11 @@ DRAWABLE_EXHIBITS = {
         ("the kitchen light was fading fast",
          "a silver ship went sailing past", "1", "2"),
         ("the kitchen light was fading fast", "go slow", "1", "2")),
-    "pantun ABAB": (
-        ("we waited for the rain", "the two of us remain", "1", "2"),
-        ("we waited for the rain", "it never came at all", "1", "2")),
+    "pantun ABAB": _draw_bound_pair("pantun ABAB", ""),
     "pararhyme": (
         ("it was bad", "it was bed", "1", "2"),
         ("it was bad", "it was sad", "1", "2")),
-    "perfect rhyme": (
-        ("she fed the cat", "he wore the hat", "1", "2"),
-        ("she fed the cat", "he wore the cap", "1", "2")),
+    "perfect rhyme": _draw_bound_pair("perfect rhyme", ""),
     "rime riche": (
         ("the sea", "i see", "1", "2"),
         ("the sea", "the tea", "1", "2")),
