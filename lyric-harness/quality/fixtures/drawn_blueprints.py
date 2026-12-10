@@ -673,13 +673,42 @@ def _ban_lines(declared=None):
                          "rhyme to stand in for its second word")
 
 
-DECLARED_CLICHES = frozenset({frozenset(("light", "night"))})
+#: ~~`DECLARED_CLICHES = frozenset({frozenset(("light", "night"))})`~~
+#: REMOVED 2026-12-10: a typed pair. The pair is drawn by `declared_cliches`.
+#: How many drawn same-spelled pairs `declared_cliches` tries before it fails
+#: by name.
+DECLARED_CLICHE_TRIES = 8
+
+
+@functools.lru_cache(maxsize=1)
+def declared_cliches():
+    """-> {the drawn pair}: the stock pair a user declares, which the drafts
+    built on `_ban_lines(pair)` close their banned lines on, drawn once a
+    process. The pair is the end words of a drawn rhyme pair of eight
+    syllable lines spelled alike (`like_spelling`), and it is kept only where
+    `_ban_lines` can build on it: one syllable each, beginning differently,
+    each the end of some eight-syllable line of the collection (`_where(8)`),
+    with an unbanned partner for the first. Chosen on the dictionary and the
+    collection alone, never on a grade. Fails by name when none of
+    `DECLARED_CLICHE_TRIES` pairs fits."""
+    passed = []
+    for l1, l2 in CL.draw_pairs(DECLARED_CLICHE_TRIES, "declared-cliches",
+                                "rhyme", where=_where(8), like_spelling=True):
+        pair = frozenset((CL.words_of(l1)[-1], CL.words_of(l2)[-1]))
+        try:
+            _ban_lines(pair)
+        except (AssertionError, CL.PoolTooSmall) as why:
+            passed.append((sorted(pair), str(why)[:80]))
+            continue
+        return frozenset({pair})
+    raise AssertionError(f"PREMISE: no drawn same-spelled pair suits "
+                         f"_ban_lines: {passed}")
 
 
 def declared_return():
     """A verbatim pair, a one-word drift, and the clean partner for L2."""
     tag = "declared-return"
-    (pair,) = DECLARED_CLICHES
+    (pair,) = declared_cliches()
     first, banned, clean = _ban_lines(pair)
     line, = CL.lines(1, tag, _where_ending_on_a_letter())
     words = CL.words_of(line)
