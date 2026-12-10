@@ -79,6 +79,78 @@ ORACLE = json.loads((HERE / "fixtures" / "reader_v1_oracle.json").read_text(enco
 GENERATED = RC.generated_lines() + RC.REGRESSIONS
 
 
+def _tsv_rows(name):
+    """-> the data rows of a shipped supplement file under `data/`, each
+    {column: text}, read with `csv` -- never through the supplement's own
+    loader, which these tests exercise."""
+    import csv
+    with open(ROOT / "data" / name, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(
+            (line for line in fh if line.strip() and not line.startswith("#")),
+            delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+def _v2_only_rows():
+    """-> the reviewed v2 supplement rows as the shipped files hold them: the
+    rows of `data/lexicon_supplement_v2.tsv` whose (word, phones) are not a
+    row of `data/lexicon_supplement.tsv` (v1). Words the plain dictionary
+    does not hold, each with its reading (`phones`) and provenance
+    (`source`)."""
+    v1 = {(r["word"], r["phones"]) for r in _tsv_rows("lexicon_supplement.tsv")}
+    return [r for r in _tsv_rows("lexicon_supplement_v2.tsv")
+            if (r["word"], r["phones"]) not in v1]
+
+
+#: The voiceless consonants of CMUdict's phone set. The raising rule as
+#: M-322 states it (2026-10-30): a PRICE vowel AY straight before one of
+#: these gains a raised alternate UI, its stress kept.
+VOICELESS = frozenset("P T K F TH S SH CH HH".split())
+
+
+def _raised(phones):
+    """-> `phones` with each AY before a voiceless consonant read UI, or
+    None when no AY stands there: the stated rule, on a row's own phones."""
+    out = [("UI" + p[2:]) if p[:2] == "AY" and nxt in VOICELESS else p
+           for p, nxt in zip(phones, list(phones[1:]) + [""])]
+    return out if out != list(phones) else None
+
+
+def _tail(phones):
+    """-> a reading's rhyme tail: its phones from the last stressed vowel
+    (primary or secondary) to the end, stress marks dropped. A reviewed
+    compound's last element carries secondary stress, and it rhymes there."""
+    at = max(i for i, p in enumerate(phones) if p[-1] in "12")
+    return tuple(p.rstrip("012") for p in phones[at:])
+
+
+def _onset_of(phones):
+    """-> the consonant just before that last stressed vowel ("" when a
+    vowel or nothing stands there), as `corpus_lines.onset` reads a word."""
+    at = max(i for i, p in enumerate(phones) if p[-1] in "12")
+    before = phones[at - 1] if at else ""
+    return "" if before[-1:].isdigit() else before
+
+
+_RAW = None
+
+
+def _raw_readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict`, parsed plainly (`corpus_lines.cmudict` keeps only the
+    first; `Lexicon` is the code under test)."""
+    global _RAW
+    if _RAW is None:
+        _RAW = {}
+        with open(ROOT / "cmudict.dict", encoding="utf-8") as fh:
+            for raw in fh:
+                parts = raw.split("#")[0].split()
+                if len(parts) < 2 or raw.startswith(";;;"):
+                    continue
+                _RAW.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(list(parts[1:]))
+    return _RAW
+
+
 def _triggered(text):
     """True when `text` carries a character class scheme v2 reads differently."""
     folded = text.replace("‐", "-").replace("‑", "-").replace("­", "")
@@ -607,17 +679,48 @@ class Normalisation(unittest.TestCase):
         # Regression: SupplementedLexicon.transcribe_word looked a supplement
         # row up under the raw spelling, so a bare-word caller missed the row
         # for a U+00AD, U+2010 or NFD spelling the same lexicon reads in a line.
+        # 2026-12-10: ~~`streetlight`, its phones and the carrier `the` (DH
+        # AH0) typed~~. Every v2-only row of the shipped files
+        # (`_v2_only_rows`), its expected reading the row's `phones` and its
+        # provenance the row's `source`, with U+00AD at EVERY interior
+        # position; the carrier is a drawn end word.
         import quality.lexicon_supplement as LS
-        self.assertEqual(LH.Lexicon().transcribe_word("streetlight"), ([], True))
-        want = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
+        from quality import corpus_lines as CL
+        rows = _v2_only_rows()
+        self.assertTrue(rows, "PREMISE: the shipped v2 file adds rows to v1")
+        carrier = CL.draw_words(1, "reader/supplement-carrier",
+                                where=str.isalpha)[0]["word"]
         lex = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
-        for spelling in ("streetlight", "street\u00adlight", "streetli\u00adght"):
-            self.assertEqual(lex.transcribe_word(spelling), (want, False), spelling)
-            self.assertEqual(lex.transcribe("the " + spelling)[0], ["DH", "AH0"] + want)
-        # Scheme v1 looks the raw spelling up, as before the batch.
         v1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
-        self.assertEqual(v1.transcribe_word("streetlight"), (want, False))
-        self.assertNotEqual(v1.transcribe_word("street\u00adlight"), (want, False))
+        lead = lex.transcribe(carrier)[0]
+        for row in rows:
+            word, want = row["word"], row["phones"].split()
+            self.assertEqual(LH.Lexicon().transcribe_word(word), ([], True), word)
+            soft = [word[:k] + "\u00ad" + word[k:] for k in range(1, len(word))]
+            for spelling in [word] + soft:
+                self.assertEqual(lex.transcribe_word(spelling), (want, False), spelling)
+                self.assertEqual(lex.transcribe(carrier + " " + spelling)[0], lead + want,
+                                 (carrier, spelling))
+            # Scheme v1 looks the raw spelling up, as before the batch.
+            self.assertEqual(v1.transcribe_word(word), (want, False))
+            for spelling in soft:
+                self.assertNotEqual(v1.transcribe_word(spelling), (want, False), spelling)
+            # MOVED HERE 2026-12-10 from the bare-word test below, where it
+            # was typed (streetlight): the row found under the normalised
+            # spelling is the one credited (its own source, never CMUdict),
+            # through `pronunciation_variants`, `reading_source` and
+            # `whole_reading` -- the lookup key (`_entry_word`) the checks
+            # above do not reach -- and v1 is unchanged. 2026-10-30 (M-322):
+            # the row carries its rule-derived raised reading after it.
+            alt = _raised(want)
+            for spelling in soft:
+                self.assertEqual(lex.pronunciation_variants(spelling),
+                                 [want] + ([alt] if alt else []), spelling)
+                self.assertEqual(lex.reading_source(spelling, want), row["source"], spelling)
+                self.assertEqual(lex.whole_reading(spelling), (want, row["source"]), spelling)
+                self.assertEqual(v1.pronunciation_variants(spelling), [], spelling)
+                self.assertIsNone(v1.whole_reading(spelling), spelling)
+            self.assertEqual(v1.whole_reading(word), (want, row["source"]))
 
     def test_bare_word_variants_are_normalised_as_a_token_is(self):
         # 3PO #527 6163315071 (BB8's minor): `pronunciation_variants` (and the
@@ -646,23 +749,9 @@ class Normalisation(unittest.TestCase):
         decl._pronunciation_choice = {"word": "read", "phones": ["R", "IY1", "D"], "source": "me"}
         self.assertEqual(decl.pronunciation_variants("read"), [["R", "IY1", "D"]])
         self.assertEqual(decl.pronunciation_variants("re\u00adad"), v2.pronunciation_variants("read"))
-        # The supplement: the row found under the normalised spelling is the
-        # one credited (its source, never CMUdict), and v1 is unchanged.
-        row = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
-        sv2 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
-        sv1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
-        source = sv2.reading_source("streetlight", row)
-        self.assertTrue(source and source != "cmudict", source)
-        # 2026-10-30 (M-322): was `[row]`. The row now also carries its
-        # rule-derived raising reading (AY before a voiceless T -> UI), after it.
-        raised = ["S", "T", "R", "IY1", "T", "L", "UI2", "T"]
-        for spelling in ("street\u00adlight", "streetli\u00adght"):
-            self.assertEqual(sv2.pronunciation_variants(spelling), [row, raised], spelling)
-            self.assertEqual(sv2.reading_source(spelling, row), source, spelling)
-            self.assertEqual(sv2.whole_reading(spelling), (row, source), spelling)
-            self.assertEqual(sv1.pronunciation_variants(spelling), [], spelling)
-            self.assertIsNone(sv1.whole_reading(spelling), spelling)
-        self.assertEqual(sv1.whole_reading("streetlight"), (row, source))
+        # ~~The supplement: the row found under the normalised spelling is
+        # the one credited ... (streetlight, typed)~~ -- 2026-12-10: moved
+        # into the test above, read from the shipped file's v2-only rows.
 
     def test_soft_hyphen_inside_a_token_changes_no_text(self):
         # Every interior position of every piece of every token, joined
@@ -946,24 +1035,35 @@ class OneCoordinate(unittest.TestCase):
                                  for e in web)) if web else set()
 
         # Actual shipped entries, not synthetic spelling-shape coverage.
-        from quality import corpus_lines as CL
-        singular = self.supplement_partner(("AY", "T"), "L", "singular")
-        plural = self.supplement_partner(("AY", "T", "S"), "L", "plural")
-        different = self.supplement_partner(("IY", "T"), "", "other")
-        unknown = CL.nonword("reader/recover/unread")
-        known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
-        carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
-                                                    where=lambda w: w.isalpha())]
-        left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
+        # 2026-12-10: ~~streetlight, streetlights and their typed tails and
+        # onset~~ -- every v2-only row of the shipped files (`_v2_only_rows`),
+        # its partner drawn on the row's own tail (`_tail`) with another onset
+        # (`_onset_of`), the unrelated partner on a tail no row has.
         # ~~sixty-six and twenty-first~~ (2026-12-10) are deleted: they could
         # not fail for this test's reason. The plain reader reads every
         # `rule:number-compound` word from its CMUdict pieces (the hyphen
         # ruling of 2026-11-24; measured over all 135), and twenty-first is
         # CMUdict's own word, in no supplement row. The rule stays covered by
         # the reviewed rows below, which the plain lexicon does not read.
-        for a, b in (("streetlight", singular), ("streetlights", plural),
-                     known_pair,
-                     ("streetlights", different), (unknown, singular)):
+        from quality import corpus_lines as CL
+        reviewed = sorted(_v2_only_rows(), key=lambda r: r["word"])
+        self.assertTrue(reviewed, "PREMISE: the shipped v2 file adds rows to v1")
+        partners = {r["word"]: self.supplement_partner(
+                        _tail(r["phones"].split()), _onset_of(r["phones"].split()),
+                        f"reviewed-{i}") for i, r in enumerate(reviewed)}
+        tails = {_tail(r["phones"].split()) for r in reviewed}
+        different = CL.draw_words(1, "reader/recover/other", where=lambda w:
+            w.isalpha() and CL.syllables(w) == 1
+            and CL.end_key(w, "rhyme") not in tails)[0]["word"]
+        unknown = CL.nonword("reader/recover/unread")
+        known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
+        carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
+                                                    where=lambda w: w.isalpha())]
+        left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
+        first_row = reviewed[0]["word"]
+        for a, b in (list(partners.items()) + [known_pair]
+                     + [(w, different) for w in partners]
+                     + [(unknown, partners[first_row])]):
             lines = [f"{left} {a}", f"{right} {b}"]
             for lex in (plain, selected):
                 with self.subTest(words=(a, b), selected=lex is selected):
@@ -994,12 +1094,13 @@ class OneCoordinate(unittest.TestCase):
             # both lexicons. The closed compounds the plain dictionary lacks,
             # `streetlight(s)`, are still unread by it, and still witness the
             # selected lexicon reaching recovery.
-            if a in ("streetlight", "streetlights") and b != different:
+            if a in partners and b != different:
                 self.assertTrue(schemas(lines, selected))
                 self.assertEqual(schemas(lines, plain), set())
                 self.assertIn("perfect rhyme", schemas(lines, selected))
-        self.assertNotIn("perfect rhyme", schemas(["streetlights", different], selected))
-        self.assertEqual(schemas([unknown, singular], selected), set())
+        for a in partners:
+            self.assertNotIn("perfect rhyme", schemas([a, different], selected))
+        self.assertEqual(schemas([unknown, partners[first_row]], selected), set())
 
         # Declared readings are a separate fixture, not reviewed vocabulary.
         word, mate = CL.draw_word_pairs(1, "reader/recover/broken",
@@ -1054,25 +1155,33 @@ class OneCoordinate(unittest.TestCase):
         # rhyme" in it~~ -- under v2 streetlights/nights carry the raised
         # reading and no definite perfect rhyme (above), so the old label
         # would now pass only if v1 won. A v1 lexicon answers nothing here.
-        v2_answer = schemas(["streetlights", plural], selected)
+        row_word = reviewed[-1]["word"]
+        v2_answer = schemas([row_word, partners[row_word]], selected)
         self.assertTrue(v2_answer)
         with LH.reader_scheme_scope("v1"):
-            self.assertEqual(schemas(["streetlights", plural], selected), v2_answer)
+            self.assertEqual(schemas([row_word, partners[row_word]], selected), v2_answer)
 
     def test_recovery_preserves_the_legacy_schema_reader(self):
         from quality import recover as REC
         from quality.lexicon_supplement import SupplementedLexicon
         # Frozen before this repair: v1 supplied rows yielded coarse edges
         # while its historical schema reader ignored the supplement.
+        # 2026-12-10: ~~streetlights and its typed tail~~ -- each v2-only row
+        # of the shipped files, its partner drawn on the row's own tail.
+        reviewed = sorted(_v2_only_rows(), key=lambda r: r["word"])
+        self.assertTrue(reviewed, "PREMISE: the shipped v2 file adds rows to v1")
         for active in ("v1", "v2"):
             with LH.reader_scheme_scope(active):
                 lex = SupplementedLexicon(version="v2", reader_scheme="v1")
-                plural = self.supplement_partner(("AY", "T", "S"), "L", "legacy")
-                web = REC.recover(["streetlights", plural], lex=lex,
-                                  placements=("end",))["web"]
-                self.assertEqual(web, [{"a": "1", "b": "2",
-                    "words": ("streetlights", plural), "score": 1.0,
-                    "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
+                for i, row in enumerate(reviewed):
+                    phones = row["phones"].split()
+                    mate = self.supplement_partner(_tail(phones), _onset_of(phones),
+                                                   f"legacy-{i}")
+                    web = REC.recover([row["word"], mate], lex=lex,
+                                      placements=("end",))["web"]
+                    self.assertEqual(web, [{"a": "1", "b": "2",
+                        "words": (row["word"], mate), "score": 1.0,
+                        "relations": ["ASSONANCE", "CONSONANCE", "RHYME"]}])
 
     def test_consumers_share_the_token_coordinate(self):
         import quality.fit as FT

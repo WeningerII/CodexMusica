@@ -619,6 +619,40 @@ def test_versions():
         shutil.rmtree(tmp)
 
 
+def _tsv_rows(name):
+    """-> the data rows of a shipped supplement file under `data/`, each
+    {column: text}, read with `csv` -- never through `S.load_rows`, the
+    loader these sections test."""
+    import csv
+    with open(os.path.join(ROOT, "data", name), newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(
+            (line for line in fh if line.strip() and not line.startswith("#")),
+            delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+def _v2_additions():
+    """-> the reviewed v2 additions as the shipped files hold them: the rows
+    of `data/lexicon_supplement_v2.tsv` whose (word, phones) are not a row of
+    `data/lexicon_supplement.tsv` (v1)."""
+    v1 = {(r["word"], r["phones"]) for r in _tsv_rows("lexicon_supplement.tsv")}
+    return [r for r in _tsv_rows("lexicon_supplement_v2.tsv")
+            if (r["word"], r["phones"]) not in v1]
+
+
+#: The voiceless consonants of CMUdict's phone set. The raising rule as
+#: M-322 states it (2026-10-30): a PRICE vowel AY straight before one of
+#: these gains a raised alternate UI, its stress kept.
+VOICELESS = frozenset("P T K F TH S SH CH HH".split())
+
+
+def _raised(phones):
+    """-> `phones` with each AY before a voiceless consonant read UI, or
+    None when no AY stands there: the stated rule, on the row's own phones."""
+    out = [("UI" + p[2:]) if p[:2] == "AY" and nxt in VOICELESS else p
+           for p, nxt in zip(phones, phones[1:] + [""])]
+    return out if out != list(phones) else None
+
+
 def test_reviewed_v2():
     print("\n13. v2 adds exactly two reviewed rows, isolated from v1 and derivation")
     import csv
@@ -629,13 +663,25 @@ def test_reviewed_v2():
     check("v2 is frozen at its reviewed bytes",
           v2["sha256"] == "bec6e6ddf8522b1f6ffc01bea806ef1ddb71584b2f8630670e8538de4c52fc51"
           and v2["rows"] == 205)
-    rows1, rows2 = S.load_rows(v1["abspath"]), S.load_rows(v2["abspath"])
-    added = [r for r in rows2 if r["word"] in {"streetlight", "streetlights"}]
-    keys = lambda rows: [tuple(tuple(r[c]) if isinstance(r[c], list) else r[c]
-                              for c in S.COLUMNS) for r in rows]
-    check("all 203 v1 rows survive unchanged; only the two approved words are added",
+    # 2026-10-10..2026-12-10: ~~`added` were the rows whose word was one of
+    # two typed words~~. The additions are read from the shipped files
+    # (`_v2_additions`); that there are exactly two is held by the count
+    # below, the sha256 pin above and the manifest's `rows`.
+    rows1 = _tsv_rows("lexicon_supplement.tsv")
+    rows2 = _tsv_rows("lexicon_supplement_v2.tsv")
+    added = _v2_additions()
+    check("all 203 v1 rows survive unchanged; exactly two reviewed rows are added",
           len(rows2) == 205 and len(added) == 2
-          and keys([r for r in rows2 if r not in added]) == keys(rows1))
+          and [r for r in rows2 if r not in added] == rows1,
+          [r["word"] for r in added])
+    plurals = [r for r in added if r["source"].endswith(":plural")]
+    check("PREMISE: exactly one added row is the reviewed plural (source "
+          "`...:plural`) and one is its singular", len(plurals) == 1,
+          [r["source"] for r in added])
+    if len(plurals) != 1:
+        return
+    plural = plurals[0]
+    single = next(r for r in added if r is not plural)
     # The DEFAULT is what new connector work reads (owner decision
     # 2026-10-11: v2). The bare CLI flag is #522's spelling and keeps meaning
     # v1, so a saved command line never changes what it reads.
@@ -643,24 +689,26 @@ def test_reviewed_v2():
           S.load_versions()["default"] == "v2" and S.canonical_version(True) == "v1")
     new = S.SupplementedLexicon(version="v2", expected_sha256=v2["sha256"])
     old = S.SupplementedLexicon(version="v1", expected_sha256=v1["sha256"])
-    phones = "S T R IY1 T L AY2 T".split()
     # 2026-10-30 (M-322): `dictionary_readings` was `[reading]`; the
     # reviewed row now also carries its rule-derived raising reading (AY
     # before a voiceless T -> UI) after it. The first reading is unchanged.
-    raised = "S T R IY1 T L UI2 T".split()
-    for word, reading, source, alt in [
-            ("streetlight", phones, "moby:3205:attested", raised),
-            ("streetlights", phones + ["S"], "reviewed:moby-3205:plural",
-             raised + ["S"])]:
-        check(f"{word} reads exactly the reviewed phones and stress under v2",
+    # 2026-12-10: ~~the words, phones, sources and raised readings typed
+    # here~~ -- each comes from its row: `phones`, `source`, and the raised
+    # alternate by the stated rule (`_raised`).
+    for kind, row in (("the singular", single), ("the plural", plural)):
+        word, reading = row["word"], row["phones"].split()
+        alt = _raised(reading)
+        check(f"{kind} reads exactly the reviewed phones and stress under v2, "
+              f"then its raised alternate",
               new.transcribe_word(word) == (reading, False)
-              and new.dictionary_readings(word) == [reading, alt],
-              str(new.dictionary_readings(word)))
-        check(f"{word} retains its own attested/derived provenance",
-              new.reading_source(word, reading) == source)
-        check(f"{word} stays absent and unread in v1 and plain CMUdict",
+              and new.dictionary_readings(word) == [reading] + ([alt] if alt else []),
+              f"{word}: {new.dictionary_readings(word)}")
+        check(f"{kind} retains its own attested/derived provenance",
+              new.reading_source(word, reading) == row["source"],
+              f"{word}: {new.reading_source(word, reading)} vs {row['source']}")
+        check(f"{kind} stays absent and unread in v1 and plain CMUdict",
               all(word not in lex.entries and lex.transcribe_word(word)[1]
-                  for lex in (old, PLAIN)))
+                  for lex in (old, PLAIN)), word)
     check("v2 identifies its own immutable basis",
           S.lexicon_identity(new) == {"supplement_id": "v2", "sha256": v2["sha256"]})
     try:
@@ -672,25 +720,29 @@ def test_reviewed_v2():
     # Remove only the finite plural row: the singular must not become a stem
     # for the engine's productive plural reduction or fallback.
     text = Path(v2["abspath"]).read_text()
-    path = _write([line for line in text.splitlines() if not line.startswith("streetlights\t")])
+    path = _write([line for line in text.splitlines()
+                   if not line.startswith(plural["word"] + "\t")])
     try:
         singular_only = S.SupplementedLexicon(supplement_path=path)
         check("the positive control still reads the retained singular",
-              singular_only.transcribe_word("streetlight") == (phones, False))
+              singular_only.transcribe_word(single["word"])
+              == (single["phones"].split(), False))
         check("without its explicit row, the plural is not derived from the supplement",
-              singular_only.transcribe_word("streetlights")[1]
-              and singular_only.dictionary_readings("streetlights") == [])
+              singular_only.transcribe_word(plural["word"])[1]
+              and singular_only.dictionary_readings(plural["word"]) == [])
     finally:
         os.remove(path)
+    # The plural's plural is spelled by the plural rule's own letter.
     check("v2 adds no productive plural of its plural",
-          new.transcribe_word("streetlightss")[1]
-          and "streetlightss" not in new.entries)
+          new.transcribe_word(plural["word"] + "s")[1]
+          and plural["word"] + "s" not in new.entries)
     sources = {row["source_id"]: row for row in csv.DictReader(
         open(os.path.join(ROOT, "data", "sources.tsv"), encoding="utf-8"), delimiter="\t")}
     check("both source registrations have separate provenance rows",
           all(r["source"] in S.SOURCES and r["source"] in sources for r in added)
           and len({r["source"] for r in added}) == 2)
-    plural = next(r for r in added if r["word"] == "streetlights")
+    # ~~plural = next(r for r in added if r["word"] == "streetlights")~~
+    # (2026-12-10): the plural row is read above, by its `:plural` source.
     check("the plural is explicitly a reviewed finite derivation, not attested or rule-generated",
           "NOT directly attested" in plural["basis"]
           and plural["review"].startswith("reviewed:")
@@ -729,10 +781,23 @@ def test_screen_reads_the_supplement():
           and Reviser(lex=V2)._relation_phonology().lexicon is V2)
     rel = "schema:perfect rhyme"
     rows = {}
+    import random
     from quality import corpus_lines as CL
 
     def monosyllable(word):
         return word.isalpha() and CL.syllables(word) == 1
+
+    # 2026-12-10: ~~"streetlights" and its typed tails ("AY", "T", "S") /
+    # ("AY",), ("IY",)~~. The word is a v2 addition drawn by seed from the
+    # shipped file (`_v2_additions`); its tail is its row's phones from the
+    # last stressed vowel (1 or 2) on, the excluded vowels the row's stressed
+    # ones -- the file's answer, not the reader's.
+    added = sorted(_v2_additions(), key=lambda r: r["word"])
+    entry = random.Random(f"{CL.seed()}/supplement/screen-row").choice(added)
+    word, row_phones = entry["word"], entry["phones"].split()
+    at = max(i for i, p in enumerate(row_phones) if p[-1] in "12")
+    tail = tuple(p.rstrip("012") for p in row_phones[at:])
+    stressed = {(p[:-1],) for p in row_phones if p[-1] in "12"}
 
     def partner(tail, tag):
         # Match the final stressed syllable of the reviewed row.
@@ -740,27 +805,32 @@ def test_screen_reads_the_supplement():
                              monosyllable(w) and CL.end_key(w, "rhyme") == tail,
                              min_files=1)[0]["word"]
 
-    positive = partner(("AY", "T", "S"), "supplement/plural-partner")
-    negative = CL.draw_words(1, "supplement/unrelated", where=lambda w:
-                             monosyllable(w) and CL.end_key(w, "assonance")
-                             not in (("AY",), ("IY",)))[0]["word"]
-    for a, b in [("streetlights", positive), ("streetlights", negative)]:
-        row = LH.screen_pairs([a, b], lex=V2, relation=rel)[0]
-        lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (a, b))]
+    try:
+        positive = partner(tail, "supplement/plural-partner")
+        negative = CL.draw_words(1, "supplement/unrelated", where=lambda w:
+                                 monosyllable(w) and CL.end_key(w, "assonance")
+                                 not in stressed)[0]["word"]
+    except CL.PoolTooSmall as error:
+        check("PREMISE: a rhyming and an unrelated one-syllable partner are "
+              "drawn for the v2 addition", False, f"{word} {tail}: {error}")
+        return
+    for kind, b in (("a rhyming", positive), ("an unrelated", negative)):
+        row = LH.screen_pairs([word, b], lex=V2, relation=rel)[0]
+        lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (word, b))]
         g = Reviser(lex=V2).grade(lines, mandate([[1, 2]], n_lines=2,
                                                  default_relation=rel))
         graded = (None if g["refusals"] else not g["violations"])
         rows[b] = (row, graded)
-        check(f"{a} ~ {b}: the screen's declared verdict is the grade's "
-              f"({row['named']} vs {graded})",
+        check(f"the v2 addition ~ {kind} partner: the screen's declared "
+              f"verdict is the grade's",
               row["named"] is not None and row["named"] == graded,
-              (row["named"], row["named_reason"], g["refusals"][:1]))
+              (word, b, row["named"], graded, row["named_reason"], g["refusals"][:1]))
     row = rows[positive][0]
-    check(f"streetlights ~ {positive} stands in `perfect rhyme` under v2, and no "
-          "longer in all 37 schemas undecided",
+    check("the v2 addition ~ its rhyming partner stands in `perfect rhyme` "
+          "under v2, and no longer in all 37 schemas undecided",
           "perfect rhyme" in row["schema_relations"]
           and len(row["undecided"]) < 37,
-          (row["schema_relations"], len(row["undecided"])))
+          (word, positive, row["schema_relations"], len(row["undecided"])))
     # 2026-12-10: ~~"a v1 rule row reads the same way" (sixty-six)~~ --
     # deleted. It could not fail for its stated reason: since the hyphen
     # ruling of 2026-11-24 the plain reader reads every one of the 135
@@ -768,8 +838,8 @@ def test_screen_reads_the_supplement():
     # screen refuses none of them under CMUdict alone), so the check passed
     # with the supplement withheld. The rule stays covered by the check
     # above and by the refusal below.
-    plain = LH.screen_pairs(["streetlights", positive], lex=PLAIN, relation=rel)[0]
-    check("CMUdict alone: streetlights still REFUSES, judged on nothing",
+    plain = LH.screen_pairs([word, positive], lex=PLAIN, relation=rel)[0]
+    check("CMUdict alone: the v2 addition still REFUSES, judged on nothing",
           plain["refused"] and plain["named"] is None
           and plain["schema_relations"] == [], plain)
     control, = CL.draw_word_pairs(1, "supplement/plain-control", where=monosyllable)
@@ -784,7 +854,7 @@ def test_screen_reads_the_supplement():
     def _record(out):
         line = [x for x in out.splitlines() if "lyric result: " in x]
         return json.loads(line[-1].split("lyric result: ", 1)[1]) if line else {}
-    rc, out = _cli("--lexicon-supplement=v2", "types", "streetlights", "--",
+    rc, out = _cli("--lexicon-supplement=v2", "types", word, "--",
                    positive, "--position=end")
     rec = _record(out)
     check("`types` under v2 names the registry schemas the screen names, and "
@@ -794,7 +864,7 @@ def test_screen_reads_the_supplement():
           and rec.get("status") == "typed"
           and (rec.get("lexicon") or {}).get("supplement_id") == "v2",
           out[-400:])
-    rc, out = _cli("types", "streetlights", "--", positive, "--position=end")
+    rc, out = _cli("types", word, "--", positive, "--position=end")
     rec = _record(out)
     check("`types` on CMUdict alone stays UNREADABLE, with a null basis",
           rc == 0 and "UNREADABLE in eng" in out
