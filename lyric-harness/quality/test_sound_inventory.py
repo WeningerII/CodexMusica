@@ -62,6 +62,81 @@ def any_reading(a, b):
     return rels
 
 
+_RAW = None
+
+
+def raw_readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict`, parsed plainly. The expected answers below come from
+    here, never from `Lexicon` (the code under test); `corpus_lines.cmudict`
+    keeps only the first reading."""
+    global _RAW
+    if _RAW is None:
+        _RAW = {}
+        with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as fh:
+            for raw in fh:
+                parts = raw.split("#")[0].split()
+                if len(parts) < 2 or raw.startswith(";;;"):
+                    continue
+                _RAW.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(list(parts[1:]))
+    return _RAW
+
+
+def raw_rime(word):
+    """-> the word's one raw reading from its last primary stress on."""
+    ph = raw_readings()[word][0]
+    return ph[max(i for i, p in enumerate(ph) if p.endswith("1")):]
+
+
+def one_syllable(test):
+    """-> a draw filter: a word of letters with ONE raw reading, of one
+    syllable, whose raw rime passes `test` -- chosen on the dictionary's
+    phones alone, never on what the engine makes of them."""
+    from quality import corpus_lines as CL
+
+    def where(word):
+        rs = raw_readings().get(word, ())
+        return (word.isalpha() and len(rs) == 1 and CL.syllables(word) == 1
+                and test(raw_rime(word)))
+    return where
+
+
+#: The voiceless consonants of CMUdict's phone set. The raising rule as
+#: M-322 states it: PRICE (AY) and MOUTH (AW) straight before one of these
+#: gain a raised alternate.
+VOICELESS = frozenset("P T K F TH S SH CH HH".split())
+
+#: Every vowel or consonant an accent-choice rule reads (the comment above
+#: `lyric_harness.ACCENT_RULES`): non-rhotic R and ER; FORCE and CURE-FORCE
+#: before R; LOT AA; toe OW; pane EY; meat IY; dew UW; raising AY and AW. A
+#: word whose readings hold none of them is one no accent rule touches.
+ACCENT_RULE_INPUTS = frozenset("R ER AA OW EY IY UW AY AW".split())
+
+
+def drawn_pair(tag, where, like_spelling=False):
+    """-> a drawn rhyme pair of words `where` keeps, or None after a named
+    PREMISE failure when the pool cannot supply one."""
+    from quality import corpus_lines as CL
+    try:
+        return CL.draw_word_pairs(1, "inventory/" + tag, where=where,
+                                  like_spelling=like_spelling)[0]
+    except CL.PoolTooSmall as error:
+        check(f"PREMISE: a {tag} rhyme pair is drawn", False, str(error))
+        return None
+
+
+def drawn_word(tag, where, min_files=50):
+    """-> a drawn word `where` keeps, or None after a named PREMISE failure."""
+    from quality import corpus_lines as CL
+    try:
+        return CL.draw_words(1, "inventory/" + tag, where=where,
+                             min_files=min_files)[0]["word"]
+    except CL.PoolTooSmall as error:
+        check(f"PREMISE: a {tag} word is drawn", False, str(error))
+        return None
+
+
 def rule_words(name, vowel, must, must_not):
     for w in must:
         check(f"{name}: {w} gains {vowel}", gains(w, vowel), " | ".join(readings(w)))
@@ -351,57 +426,34 @@ def test_readings_pair_within_an_accent():
 # 6. EVERY LISTING REPORTS THE RULE-5 ANSWER, NOT THE DEFINITE SUBSET
 # ---------------------------------------------------------------------------
 
-#: What main (94ac9c2cc, before the accent readings) listed for each pair at
-#: its two end words (`whole_vocabulary_pairs`, bound at (-1, -1)), measured
-#: 2026-10-30. Under the readings the end words gain an APPENDED alternate
-#: (raising, the non-rhotic r, LOT), the merged nucleus reads undecided, and
-#: every listing that read only the definite set dropped all but consonance
-#: (M-322 items 5 and 8). Under standing rule 5 each still holds under one
-#: whole reading, so the branch must list every one of them.
-MAIN_LISTS = {
-    ("I walked out in the night", "and saw the light"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme",
-        "trite rhyme"),
-    ("I sat down to write", "the sky was bright"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme"),
-    ("what is it about", "the lights went out"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme"),
-    ("we left the house", "as quiet as a mouse"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme"),
-    ("I gave my life", "he held the knife"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme"),
-    ("I drove your old car", "we travelled far"): (
-        "Scots vowel-length rhyme (Aitken's Law)", "assonance",
-        "cluster consonance / skothending span", "consonance", "family rhyme",
-        "homoioteleuton", "mosaic rhyme", "pantun ABAB", "perfect rhyme"),
-    # price/nice and cot/lot: main left these undecided itself (nice and lot
-    # already had two dictionary readings); the branch must list them too.
-    ("I paid the price", "it was not nice"): (
-        "cluster consonance / skothending span", "consonance"),
-    ("he slept on the cot", "we lost a lot"): (
-        "cluster consonance / skothending span", "consonance"),
-}
+#: ~~`MAIN_LISTS`~~ (deleted 2026-12-10): what main (94ac9c2cc, before the
+#: accent readings) listed for eight TYPED line pairs at their end words,
+#: measured 2026-10-30 -- a frozen record two of whose eight entries
+#: (price/nice, cot/lot: two schemas each) could not catch the bug this
+#: section exists for. Rebuilt as the rule it stood for: under the readings
+#: the end words gain an APPENDED alternate (raising, the non-rhotic r, LOT),
+#: the merged nucleus reads undecided, and every listing that read only the
+#: definite set dropped all but consonance (M-322 items 5 and 8). Under
+#: standing rule 5 each schema still holds under one whole reading, so on a
+#: drawn pair of each case the listing under the current scheme holds every
+#: schema the pre-batch scheme (v1: CMUdict as shipped, no accent readings)
+#: lists, but the named exemptions below. Each word has ONE raw reading, so
+#: the v1 listing is itself decided.
+ACCENT_CASES = (
+    ("raised PRICE", lambda r: r[0] == "AY1" and len(r) > 1 and r[1] in VOICELESS),
+    ("raised MOUTH", lambda r: r[0] == "AW1" and len(r) > 1 and r[1] in VOICELESS),
+    ("non-rhotic START", lambda r: r[0] == "AA1" and "R" in r[1:]),
+    ("LOT", lambda r: r[0] == "AA1" and "R" not in r[1:]),
+)
 
-#: EXEMPT, named: the vowel GENUINELY changed. `here` is NEAR (IA), its own
-#: sound by the owner's ruling, so it no longer shares see's vowel: main's
-#: assonance and subtractive rhyme were the ruling's target, not a loss.
-EXEMPT_VOWEL_CHANGED = {
-    ("I came to be here", "the sea I see"): {"assonance", "subtractive rhyme"},
-}
+#: ~~`EXEMPT_VOWEL_CHANGED` = here/see~~ (deleted 2026-12-10 with the typed
+#: record it exempted: no drawn case above changes a vowel). The NEAR ruling
+#: it named -- `here` no longer shares see's vowel -- is held at the coarse
+#: grade in section 4.
 
 #: RULED OUT, named: `mosaic rhyme` (2026-10-31, `MISSING.md` M-311 F1, R2's
 #: ruling #637 6545559338 / 6545666653). Main listed it on every one of the six
-#: one-syllable end rhymes above because the old rule excluded the overhang:
+#: one-syllable end rhymes its record held, because the old rule excluded the overhang:
 #: any end rhyme with a word before it passed. Under the ruled rule the members
 #: are equal in syllables from the anchor and neither crosses a word boundary
 #: here, so the schema does not hold -- the ruling's target, not a loss.
@@ -424,58 +476,79 @@ def test_listings_report_every_schema_some_reading_holds():
     print("\n6. Every listing reports the schemas some whole reading holds")
     from quality import relations as R
     from quality import phonology as PH
+    from quality.phonology.eng import English
     eng = PH.get("eng")
+    eng_v1 = English(lexicon=Lexicon(reader_scheme="v1"), reader_scheme="v1")
+    raw = raw_readings()
 
-    def listed(a, b):
-        w = R.whole_vocabulary_pairs([a, b], eng, requested_pairs={(1, 2)},
+    def listed(a, b, phon=eng):
+        w = R.whole_vocabulary_pairs([a, b], phon, requested_pairs={(1, 2)},
                                      bound={(1, 2): (-1, -1)}).listed()
         return set(w.get((1, 2), ())), set(w.undecided.get((1, 2), ())), w
 
-    for (a, b), main in MAIN_LISTS.items():
-        held, open_, w = listed(a, b)
-        # REPINNED 2026-11-22: ~~"(but the ruled-out mosaic)"~~ — and but
-        # the removed `trite rhyme`, which no listing may hold now.
-        lost = set(main) - held - RULED_OUT - REMOVED
-        check(f"{a.split()[-1]}/{b.split()[-1]} lists every schema main lists "
-              f"(but the ruled-out mosaic and the removed trite rhyme)",
-              not lost and not (held & (RULED_OUT | REMOVED)),
-              f"lost {sorted(lost)}; held {sorted(held)}")
-    for (a, b), gone in EXEMPT_VOWEL_CHANGED.items():
-        held, _, _ = listed(a, b)
-        check(f"{a.split()[-1]}/{b.split()[-1]} (exempt: NEAR is its own vowel) "
-              f"no longer lists {sorted(gone)}", not (held & gone), str(sorted(held)))
     from quality.fixtures import drawn_blueprints as DB
     carriers = DB.meter_words(6, "1", "inventory/listing-carriers")
     def pair(index, left, right):
         return [carriers[index] + " " + left, carriers[index + 1] + " " + right]
-    # This historical pair also kept the whole-song chain schema undecided.
-    lines = next(lines for lines in MAIN_LISTS if tuple(line.split()[-1] for line in lines)
-                 == ("night", "light"))
+    drawn = {}
+    for kind, test in ACCENT_CASES:
+        words = drawn_pair("listing/" + kind, one_syllable(test))
+        if not words:
+            continue
+        lines = drawn[kind] = pair(0, *words)
+        old, _, _ = listed(*lines, phon=eng_v1)
+        held, _, _ = listed(*lines)
+        check(f"PREMISE: the pre-batch scheme lists perfect rhyme for the drawn "
+              f"{kind} pair (their raw rimes are one)", "perfect rhyme" in old,
+              f"{lines}: {sorted(old)}")
+        # REPINNED 2026-11-22: ~~"(but the ruled-out mosaic)"~~ — and but
+        # the removed `trite rhyme`, which no listing may hold now.
+        lost = old - held - RULED_OUT - REMOVED
+        check(f"a drawn {kind} pair lists every schema the pre-batch scheme "
+              f"lists (but the ruled-out mosaic and the removed trite rhyme)",
+              not lost and not (held & (RULED_OUT | REMOVED)),
+              f"{lines}: lost {sorted(lost)}; held {sorted(held)}")
+    if "raised PRICE" not in drawn:
+        return
+    # 2026-12-10: ~~night/light, the historical lines~~ -- the drawn raised
+    # PRICE pair. The readings perfect rhyme holds under are the two words'
+    # raw CMUdict readings (each word has one).
+    lines = drawn["raised PRICE"]
+    a, b = (line.split()[-1] for line in lines)
     held, open_, w = listed(*lines)
-    check("night/light names the readings perfect rhyme holds under",
+    check("a drawn raised pair names the readings perfect rhyme holds under",
           w.readings.get((1, 2), {}).get("perfect rhyme")
-          == ["night = N AY1 T", "light = L AY1 T"],
+          == [f"{a} = {' '.join(raw[a][0])}", f"{b} = {' '.join(raw[b][0])}"],
           str(w.readings.get((1, 2), {}).get("perfect rhyme")))
-    check("...and a whole-song schema it did not resolve stays undecided, "
-          "never absent (chain rhyme (rap))", "chain rhyme (rap)" in open_,
-          str(sorted(open_)))
-    raw_lines = pair(0, "write", "bright")
-    _, _, raw = listed(*raw_lines)
-    raw0 = R.whole_vocabulary_pairs(raw_lines,
-                                    eng, requested_pairs={(1, 2)},
+    # ~~"...and a whole-song schema it did not resolve stays undecided, never
+    # absent (chain rhyme (rap))"~~ -- dropped 2026-12-10: on drawn raised
+    # pairs chain rhyme (rap) was undecided on 0 of 6, so whether it stays
+    # undecided turned on the typed lines, and nothing outside the engine
+    # says when it should.
+    # 2026-12-10: ~~write/bright, and the definite result typed as
+    # ["cluster consonance / skothending span", "consonance"]~~ -- the drawn
+    # pair, and the property itself: making the listing changes nothing in
+    # the definite result, which holds less than the listing does.
+    raw0 = R.whole_vocabulary_pairs(lines, eng, requested_pairs={(1, 2)},
                                     bound={(1, 2): (-1, -1)})
+    before = sorted(raw0.get((1, 2), ()))
+    listing = set(raw0.listed().get((1, 2), ()))
     check("the listing leaves the definite result it was made from unchanged",
-          sorted(raw0.get((1, 2), ())) == ["cluster consonance / skothending span",
-                                          "consonance"])
-    held_my, _, _ = listed(*pair(2, "about", "out"))
+          sorted(raw0.get((1, 2), ())) == before and set(before) < listing,
+          f"definite {before}; listed {sorted(listing)}")
     # 2026-10-30: was "absent here, as on main" -- G1's witness, now fixed.
     # 2026-10-31 (M-311 F1, R2's ruling): about ~ went out is a one-syllable
     # end rhyme, never a mosaic. M-325's INDEXING fix (the key at the run's
     # last unit) stands and is carried by a real mosaic, `window ~ thin
     # dough`, whose run is keyed on its last syllable.
-    check("about/out is not a mosaic (R2's ruling); G1's indexing witness "
-          "moved to a real one", "mosaic rhyme" not in held_my,
-          str(sorted(held_my)))
+    # ~~"about/out is not a mosaic (R2's ruling)"~~ -- deleted 2026-12-10 as
+    # a repeat: every drawn one-syllable pair above, raised MOUTH included,
+    # is checked to hold no ruled-out mosaic.
+    # KEPT TYPED (2026-12-10, STUCK): a drawn mosaic (a trochee against two
+    # one-syllable words spelling its phones from the stressed vowel) held
+    # on 9 of 12; the three misses had an R between the vowels, where the
+    # NEAR/SQUARE coda-R respelling reads the phrase's vowel and not the
+    # word's. Leaving those out would be a clause added to fit the engine.
     held_mo, _, _ = listed(*pair(4, "window", "thin dough"))
     check("G1 fixed: a real mosaic is listed from its last-syllable key "
           "(window ~ thin dough)", "mosaic rhyme" in held_mo, str(sorted(held_mo)))
@@ -485,16 +558,16 @@ def test_listings_report_every_schema_some_reading_holds():
     sat = cs["pairs_schema_satisfied"][0]
     # REPINNED 2026-11-22: ~~`{"perfect rhyme", "assonance", "trite rhyme"}
     # <= rels`~~ — the removed schema is asserted absent instead.
-    check("check_scheme's pair relations list perfect rhyme for night/light",
+    check("check_scheme's pair relations list perfect rhyme for the drawn pair",
           {"perfect rhyme", "assonance"} <= rels and not rels & REMOVED,
-          str(sorted(rels)))
+          f"{lines}: {sorted(rels)}")
     check("...and its satisfied record names the readings",
           "perfect rhyme" in sat["satisfied_by"]
           and "perfect rhyme" in (sat.get("readings") or {}))
     from quality.recover import recover
     web = recover(lines, lex=LEX)["web"]
     end = [e for e in web if (e["a"], e["b"]) == ("1", "2")]
-    check("recover's end edge lists perfect rhyme for night/light",
+    check("recover's end edge lists perfect rhyme for the drawn pair",
           # REPINNED 2026-11-22: ~~`{"perfect rhyme", "trite rhyme"} <=`~~
           bool(end) and "perfect rhyme" in end[0]["relations"]
           and not set(end[0]["relations"]) & REMOVED,
@@ -503,7 +576,7 @@ def test_listings_report_every_schema_some_reading_holds():
     from quality import schemes as SC
     g = Reviser().grade(lines, SC.mandate([[1, 2]], n_lines=2))
     v = [x for x in g.get("verdicts", ()) if tuple(x["lines"]) == (1, 2)]
-    check("Reviser.grade's schemas list perfect rhyme for night/light",
+    check("Reviser.grade's schemas list perfect rhyme for the drawn pair",
           bool(v) and "perfect rhyme" in v[0]["schemas"],
           str(v[0]["schemas"] if v else g.keys()))
 
