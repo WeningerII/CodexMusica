@@ -6357,12 +6357,15 @@ def check_scheme(lex, lines, scheme, decl, profile=None):
     _asked = {pr for pr in ((i + 1, j + 1) for i, j in mandated)
               if pr not in refused}
     if _asked:
-        from quality import phonology as _PH
         from quality.relations import whole_vocabulary_pairs as _WVP
+        from quality.revise import _relation_phonology
         # A letter scheme binds each line's LAST word, and a pair stands in
         # a schema only through an instance covering both (owner ruling
         # 2026-10-02) -- the binding `quality.revise.grade` passes.
-        _wvp = _WVP(list(lines), _PH.get("eng"),
+        # Read by the grade's reader (owner ruling 2026-12-07, any
+        # pronunciation works): a word whose readings differ in syllable
+        # count is read, not refused, here as in the grade.
+        _wvp = _WVP(list(lines), _relation_phonology(),
                     bearing={x for pr in mandated for x in pr},
                     requested_pairs=_asked,
                     bound={pr: (-1, -1) for pr in _asked}).listed(_asked)
@@ -13236,7 +13239,11 @@ def main():
         # FLAG the user typed rather than the parameter four frames down.
         if lang == "eng":
             from quality.phonology.eng import English
-            phon = English(fallback=fallback, lexicon=lex)
+            from quality.revise import _relation_phonology
+            # Read as the grade reads (`_relation_phonology`): a word whose
+            # pronunciations differ in length is read, not skipped.
+            phon = English(fallback=fallback, lexicon=lex,
+                           syllable_disputes=_relation_phonology().syllable_disputes)
         else:
             phon = _phonology_or_refuse(lang)
         if preset is not None:
@@ -14563,13 +14570,19 @@ def main():
         raw = ground.lines
         lines = ground.verse_lines
         phon = _phonology_or_refuse(lang)
+        if lang == "eng":
+            # The grade's own relation reader: a word whose pronunciations
+            # differ in length is read, not skipped (`_relation_phonology`).
+            from quality.revise import _relation_phonology
+            phon = _relation_phonology()
         # `--voices` is the aside rule this run declared; under reader scheme
         # v2 the English stream cuts its words under it, as `line_anchors`
         # does (v1's stream read no aside rule here, and still does not).
         if lang == "eng" and voices:
             from quality.phonology.eng import English
             phon = English(fallback=phon.fallback, readings=phon.readings,
-                           strip_parens=False)
+                           strip_parens=False,
+                           syllable_disputes=phon.syllable_disputes)
         # `stanzas=` IS THE PAGE'S OWN GROUND WHERE THE PAGE HAS ONE (M-39,
         # 2026-08-22), and `stanzas=None` -- NOT the pre-computed derivation --
         # where it does not.  Until this entry the line read

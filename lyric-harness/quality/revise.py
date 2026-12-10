@@ -999,9 +999,28 @@ def _relation_phonology():
     `cynghanedd lusg` on a Welsh draft is being judged by the English
     phonology today, and that is wrong in a way this comment is the only
     warning of.
+
+    A WORD WHOSE PRONUNCIATIONS DIFFER IN SYLLABLE COUNT IS READ, NOT SKIPPED
+    (owner ruling 2026-12-07, "any pronunciation works", carrying the
+    Library's ruling of 2026-10-23 to the graders). The registered reader
+    refuses such a word (`fire`, `hour`, `every`), so it left the relation
+    stream and the units either side of it read as neighbours. This reader
+    declares `syllable_disputes="first"`: the word is read under its
+    first-listed reading, and `resolve_line_pair`'s search (M-324) asks the
+    pair again under each reading of another length, so a check holds when
+    ANY reading holds it. The registered `PH.get("eng")` stays on
+    `"refuse"`: meter (`fit.py`) and `structures` read through it and are
+    not part of this ruling.
     """
-    from quality import phonology as _PH
-    return _PH.get("eng")
+    global _RELATION_READER
+    if _RELATION_READER is None:
+        from quality.phonology.eng import English
+        _RELATION_READER = English(syllable_disputes="first")
+    return _RELATION_READER
+
+
+#: The one relation reader (`_relation_phonology`), built on first use.
+_RELATION_READER = None
 
 
 def relation_phonology_for(lex):
@@ -1035,10 +1054,13 @@ def relation_phonology_for(lex):
         # reads the end word `line_anchors` reads through `lex`.
         from quality.phonology.eng import English
         return English(fallback=_relation_phonology().fallback,
-                       reader_scheme=scheme, strip_parens=aside)
+                       reader_scheme=scheme, strip_parens=aside,
+                       syllable_disputes=_relation_phonology().syllable_disputes)
     from quality.phonology.eng import English
-    # Preserve the registered relation reader's fallback policy on unselected words.
-    return English(fallback=_relation_phonology().fallback, lexicon=lex)
+    # Preserve the relation reader's fallback policy on unselected words, and
+    # its reading of a word whose pronunciations differ in length.
+    return English(fallback=_relation_phonology().fallback, lexicon=lex,
+                   syllable_disputes=_relation_phonology().syllable_disputes)
 
 
 def _schema_name_of(_RT, want):
@@ -2423,14 +2445,23 @@ class Reviser:
                         ok = _out
                     else:
                         try:
+                            instances = _sch_pairs.get(want)
+                            if (_sch_name and _stream is not None
+                                    and isinstance(instances, _R_ref.Refusal)
+                                    and _R_ref._recoverable_span_tokens(
+                                        _R_ref.declared_pair_schema(
+                                            _R_ref.REGISTRY[_sch_name],
+                                            promote=self._promote()),
+                                        _stream, (i, j), instances)):
+                                instances = _R_ref.LinePairResults((), {(i, j)})
                             ok = _RT.satisfies_relation(
                                 want, rels, ew_i, ew_j,
                                 self._relation_phonology(),
                                 position=_SL.position_of(slot_i or i),
-                                lines=(i, j), instances=_sch_pairs.get(want),
+                                lines=(i, j), instances=instances,
                                 member_phons=member_phons)
                             if (ok is None and _sch_name and _stream is not None
-                                    and hasattr(_sch_pairs.get(want), "verdict")):
+                                    and hasattr(instances, "verdict")):
                                 ok, _rwit = _R_ref.resolve_line_pair(
                                     _R_ref.declared_pair_schema(
                                         _R_ref.REGISTRY[_sch_name],
@@ -6869,7 +6900,6 @@ class Reviser:
             return list(offered), []
         try:
             from quality import relations as _RL
-            from quality.phonology import get as _ph
         except Exception:
             return list(offered), []
         name = schema_name.split(":", 1)[1] if ":" in schema_name \
@@ -6884,7 +6914,7 @@ class Reviser:
         # offered word ends its carrier line, so it gets the promoted final
         # where the declaration promotes (`MISSING.md` M-319).
         sch = _RL.declared_token_schema(sch, promote=self._promote())
-        lex = _ph("eng")
+        lex = _relation_phonology()
         kept, refused = [], []
         for w in offered:
             ok = True

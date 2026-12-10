@@ -7,6 +7,8 @@ recomputation deliberately does not consume reduced schema-name memo answers.
 import hashlib
 import json
 import time
+from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 from library.analysis import AnalysisSession
@@ -98,6 +100,52 @@ def _dumps(value):
     """
     return json.dumps(value, sort_keys=True, ensure_ascii=False,
                       separators=(",", ":"), allow_nan=False)
+
+
+def _phone_value(value):
+    # Equal tuples may contain a str subclass whose pronunciation lookup
+    # uses a different spelling. Only immutable, exact phone strings qualify.
+    if type(value) is str:
+        return True
+    if type(value) is not tuple:
+        return False
+    if len(value) <= 1:
+        return not value or type(value[0]) is str
+    return all(type(phone) is str for phone in value)
+
+
+def _cached_comparison(predicate):
+    cached = lru_cache(maxsize=2048)(predicate)
+
+    def compare(x, y):
+        if _phone_value(x) and _phone_value(y):
+            return cached(x, y)
+        return predicate(x, y)
+
+    return compare
+
+
+def _multisyllabic_reads(schema, stream):
+    from quality.phonology.eng import English
+    from quality.quotients import manner
+
+    if schema.name != "multisyllabic rhyme" or type(stream.phon) is not English:
+        return None
+    caches = {}
+    for rule in schema.channels:
+        pred = rule.predicate
+        if rule.scope != "each":
+            return None
+        if pred is RL.AGREE:
+            caches[id(pred)] = _cached_comparison(pred)
+        elif type(pred) is RL.ClassEqual and pred.resource == "manner" and pred.partition is None:
+            # The binder selects this entry only when the live provider is
+            # this exact callable. A replacement takes the normal path.
+            bound = replace(pred, partition=manner)
+            caches[id(pred), id(manner)] = _cached_comparison(bound)
+        else:
+            return None
+    return caches
 
 
 def from_stream(stream, phon, *, declarations, provenance, schemas=None,
@@ -221,9 +269,11 @@ def from_stream(stream, phon, *, declarations, provenance, schemas=None,
                 return
             record_bytes += candidate_bytes
             method["emitted"] += 1
+        schema = RL.REGISTRY[name]
+        census_read = _multisyllabic_reads(schema, stream) if _fast else None
         try:
-            got = RL.realise(RL.REGISTRY[name], stream, keep="all",
-                             max_pairs=max_candidates, sink=take)
+            got = RL.realise(schema, stream, keep="all",
+                             max_pairs=max_candidates, sink=take, _census_reads=census_read)
         except RuntimeError as exc:
             if str(exc) != "candidate explosion; tighten the schema":
                 raise
@@ -256,8 +306,8 @@ def from_stream(stream, phon, *, declarations, provenance, schemas=None,
             # More admissible instances than are held: enumerate the type a
             # second time, now that its counts are known, admitting in the
             # same order. Exact, and still one instance at a time.
-            RL.realise(RL.REGISTRY[name], stream, keep=("true", "none"),
-                       max_pairs=max_candidates, sink=admit)
+            RL.realise(schema, stream, keep=("true", "none"),
+                       max_pairs=max_candidates, sink=admit, _census_reads=census_read)
         pending.clear()
     cov["complete"] = bool(requested) and all(m["status"] == "answered" for m in cov["methods"])
     cov["status"] = ("not_requested" if not requested else
