@@ -1321,15 +1321,15 @@ def test_the_song_the_loop_could_not_grade():
     # REPOINTED 2026-10-30 (M-322): ~~"tiny lights"~~. The raising reading
     # (L UI1 T S) lets lights clear with bits AND gates, so the graph became
     # one clique (AAAA). `boots` restores an overlap, now pivoting at L3.
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    overlap_lines = [
-        "I saw a thousand tiny boots",
-        "I opened up the rusted gates",
-        "I missed it by a couple bits",
-        "I opened up the rusted gates",
-    ]
+    # Keep the three different stressed vowels over the same final cluster.
+    # The fourth line is a verbatim repeat of the second.
+    overlap_lines = []
+    for vowel in ("UW", "EY", "IH"):
+        row = CL.lines(1, "revise/overlap/" + vowel, where=lambda line:
+            CL.end_key(line, "rhyme") == (vowel, "T", "S") and
+            _judged_end(line), min_files=1)[0]
+        overlap_lines.append(_bare(row))
+    overlap_lines.append(overlap_lines[1])
     g = rhyme_graph(R.lex, overlap_lines, R.decl)
     check("its maximal cliques OVERLAP, so no letter scheme exists "
           "(constructed fixture)",
@@ -1694,14 +1694,20 @@ def test_the_field_is_the_graders_own_field():
     # song. The historical scalar arm isolates one failing pair: rescoring
     # the complete song with that retired generator exhausted CI's 20m wall.
     # Both raw rejected hints and nonempty filtered offers are required.
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (1 place(s) here, the first just below).
-    control = ["a lamp shines in the light", "she left her coat beside the door"]
+    # Use the historical scalar call's phonemes and a different stressed
+    # vowel in the other line. The scalar and filtered lists below are
+    # measured on the same word this pair actually asks about.
+    control = []
+    for phones in (("L", "AY1", "T"), ("D", "AO1", "R")):
+        control.append(_bare(CL.lines(1, "revise/scalar/" + "-".join(phones),
+            where=lambda line: _FILLER(line) and
+            tuple(CL.cmudict().get(CL.words_of(line)[-1], ())) == phones,
+            min_files=1)[0]))
+    call = CL.words_of(control[0])[-1]
     m_scal = SC.mandate("AA", n_lines=2, default_relation="RHYME")
     raw_rejected = []
-    for w in scal._field_one("light"):
-        ax, wa = scal._word_anchors("light")
+    for w in scal._field_one(call):
+        ax, wa = scal._word_anchors(call)
         ay, wb = scal._word_anchors(w)
         # `relations=` the DECLARED door: omitted, `admits` now means every
         # admittable relation, which is not the door this arm narrows to.
@@ -2249,17 +2255,15 @@ def test_the_collision_set_is_partitioned_not_silenced():
     # (6) `verify` did not lose resolution when merges went to `whole`.
     # (The full-song check here pinned the candidate-work admission limit,
     # deleted by the owner 2026-09-28; the admitted small draft carries it.)
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (3 place(s) here, the first just below).
-    small = ["Cold rain broke against the bone", "A bell rang softly in the light",
-             "Red seeds lay where the wheat was sown", "Blue smoke rose through the fading white",
-             "Frost traced the edges of a cone", "Her hands let go the paper kite",
-             "Warm bread became a meal our own", "Dusk drew the fox toward one last bite"]
+    _, family_a, family_b = _villanelle()
+    small = [line for pair in zip(family_a[:4], family_b[:4]) for line in pair]
     small_m = SC.mandate("ABABCDCD")
+    keys = {CL.end_key(line, "assonance") for line in small}
+    pair = CL.draw_pairs(1, "revise/dissolve-merge", where=lambda line:
+                         _judged_end(line) and CL.end_key(line, "assonance") not in keys)[0]
     changed = list(small)
-    changed[4] = "Frost traced the edges of the blue"
-    changed[6] = "Warm bread lay near a muddy shoe"
+    for idx, end_line in zip((4, 6), pair):
+        changed[idx] = " ".join(CL.words_of(small[idx])[:-1] + [CL.words_of(end_line)[-1]])
     res = R.verify(small, changed, small_m, targeted={5, 7})
     check("dissolving one merge in an admitted draft is visible to verify()",
           any(x[1] == "MANDATE_GROUPS_INDISTINGUISHABLE"
@@ -5129,12 +5133,11 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     # L1/L2 are group A and do not rhyme (four ~ stairs, 0.612 NO_RELATION);
     # L3 is in NO group. All three overflow their bar at subdivision 2, so
     # every line is briefed and L1/L3 carry METER findings and no rhyme one.
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (2 place(s) here, the first just below).
-    lines = ["the kitchen light is burning at half past four",
-             "and nobody came back to climb the stairs",
-             "a radio nobody remembered to switch off"]
+    web = DB.mandate_web()
+    carriers = CL.lines(3, "revise/mandate-block/overfull", where=_metered(9))
+    lines = [_bare(prefix) + " " + CL.words_of(web[n])[-1]
+             for prefix, n in zip(carriers, (1, 2, 41))]
+    call = CL.words_of(lines[1])[-1]
     bp = {"_note": "constructed inline for this regression -- deliberately "
                    "NOT a fixture file: it is three lines built to put a "
                    "meter flag on a mandated line, not a song",
@@ -5165,8 +5168,8 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     check("L1's brief NAMES its group and the word it must answer, with no "
           "rhyme finding anywhere on the line",
           b1 is not None and b1.must_answer == [("A", [1, 2], [(2,
-                                                               "stairs")])]
-          and b1.must_rhyme_with == (2, "stairs"),
+                                                               call)])]
+          and b1.must_rhyme_with == (2, call),
           f"must_answer={b1.must_answer if b1 else '?'}")
     # REPOINTED 2026-10-27 (D6): "needs the rhyme field" is now "is told
     # its group is violated"; no field is computed for any line.
@@ -5179,8 +5182,16 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     # Keep the original no-unneeded-offer guarantee on a genuinely holding
     # relation, not on absence of an endpoint-owned finding.
     import copy
-    holding = [lines[0].rsplit(' ', 1)[0] + ' red',
-               lines[1].rsplit(' ', 1)[0] + ' road', lines[2]]
+    def closed_word(vowel):
+        def eligible(w):
+            rows = R.lex.entries.get(w, ())
+            return (rows and tuple(rows[0]) == ("R", vowel, "D") and all(
+                len(row) == 3 and row[0] == "R" and row[-1] == "D" for row in rows))
+        return CL.draw_words(1, "revise/holding-consonance/" + vowel,
+                             where=eligible, min_files=1)[0]["word"]
+
+    holding = [lines[0] + " " + closed_word("EH1"),
+               lines[1] + " " + closed_word("OW1"), lines[2]]
     holding_bp = copy.deepcopy(bp)
     for row, text in zip(holding_bp['lines'], holding):
         row['text'] = text
@@ -5217,7 +5228,7 @@ def test_the_mandate_block_is_gated_on_the_mandate():
           "longer claims no group was declared, and states the group instead",
           "(no rhyme group declared for this line)" not in p1
           and "group A [1, 2] at its end word — this line must satisfy the "
-          "rule printed under this row with each of: L2 ('stairs')" in p1
+          f"rule printed under this row with each of: L2 ('{call}')" in p1
           and "    RULE of group A (rhyme), where N and M are any two "
           "lines of the group" in p1
           and "class:RHYME" not in p1,
@@ -5375,11 +5386,8 @@ def test_the_forbidden_list_is_two_rules_in_two_fields():
 
     R = Reviser()
     m_aa = SC.mandate("AA", n_lines=2, default_relation="RHYME")
-    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
-    # text): made-up lyric line(s) typed into this test; draw them from the
-    # collection by seed (2 place(s) here, the first just below).
-    before = ["the kitchen light is burning at half past four",
-              "and nobody came back to climb the stairs"]
+    web = DB.mandate_web()
+    before = [web[2], web[1]]
     b2 = [x for x in R.brief(before, m_aa) if x.line_no == 2][0]
     check("the brief fills neither field",
           not b2.forbidden_modal and not b2.forbidden_incumbent,
@@ -5391,8 +5399,9 @@ def test_the_forbidden_list_is_two_rules_in_two_fields():
                         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
           "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
                      "section": "V1"} for i, t in enumerate(before)]}
-    after = ["at four the kitchen light still glares",
-             "and nobody climbed the stairs"]
+    # Both lines now fit eight slots. The first moves onto a rhyme
+    # with the second, whose incumbent end word survives the shortening.
+    after = [" ".join(CL.words_of(web[i])[-3:]) for i in (3, 1)]
     v = R.verify(before, after, m_aa, blueprint=bp, subdivision=sub)
     check("`verify()` accepts the kept word with no incumbent disclosure",
           v["accepted"] is True and "modal_endword_unchanged" not in v

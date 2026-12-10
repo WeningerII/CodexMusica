@@ -1464,6 +1464,24 @@ class SlotBinding(unittest.TestCase):
         cls.v1 = LH.Lexicon(reader_scheme="v1")
         cls.v1s = LH.Lexicon(reader_scheme="v1", strip_parens=False)
 
+        from quality import corpus_lines as CL
+        cls.slot_words = [r["word"] for r in CL.draw_words(8, "reader/slot-words",
+                          where=lambda w: w.isalpha() and len(w) > 1
+                          and w in cls.st.entries and w in cls.v1.entries)]
+        gap = CL.nonword("reader/slot-contraction")
+        cls.contract = gap[0].upper() + "'" + gap[1:]
+        cls.unheard = CL.nonword("reader/slot-unheard")
+
+    def numbered_line(self, change=None):
+        head, verb, noun, article, close = self.slot_words[:5]
+        first = head.title() + "'"
+        second = self.unheard[:2] + "ä" + self.unheard[2:]
+        words = [first, second, head + "'", verb, article, noun, close + "'",
+                 noun + ",", head + "'", self.unheard]
+        if change is not None:
+            words[change] = self.W.title() if change == 0 else self.W
+        return "(1) " + " ".join(words)
+
     def swap(self, text, slot, lex, **kw):
         from quality import slots as SL
         from quality.loop import swap_at_slot
@@ -1506,25 +1524,25 @@ class SlotBinding(unittest.TestCase):
 
     def test_a_numeral_head_edits_the_word_the_grader_binds(self):
         from quality import slots as SL
-        text = "(1) An' teäke an' cut a lock o' frith, an' drow"
+        text = self.numbered_line()
         # Premise: sung, the aside numeral `1` is token 0 and unreadable, so
         # the grader's head is `An'` (token 1); stripped, `An'` is token 0.
-        self.assertEqual(SL.resolve(self.su, text, SL.parse_slot("1.head"))[1], "An'")
+        self.assertEqual(SL.resolve(self.su, text, SL.parse_slot("1.head"))[1], self.slot_words[0].title() + "'")
         self.assertEqual(LH.line_tokens(text, False, "v2")[0], "1")
         for lex in (self.su, self.st):
-            self.assertEditsBound(text, "head", lex, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
-            self.assertEditsBound(text, "headrime", lex, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+            self.assertEditsBound(text, "head", lex, self.numbered_line(0))
+            self.assertEditsBound(text, "headrime", lex, self.numbered_line(0))
             # `drow` is unread, so `endword` binds the last READABLE word.
-            self.assertEditsBound(text, "endword", lex, "(1) An' teäke an' cut a lock o' frith, zqx drow")
+            self.assertEditsBound(text, "endword", lex, self.numbered_line(8))
         # T<n> keeps its index: T1 sung is the unreadable `1`, refused, never
         # compacted onto `An'`; T2 sung is `An'`.
         self.assertIsNone(self.swap(text, "T1", self.su))
-        self.assertEditsBound(text, "T2", self.su, "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+        self.assertEditsBound(text, "T2", self.su, self.numbered_line(0))
         self.assertIsNone(self.swap(text, "T2", self.st))       # `teäke` is unread
         for lex in (self.v1, self.v1s):
-            self.assertEqual(self.swap(text, "head", lex), "(1) Zqx teäke an' cut a lock o' frith, an' drow")
-            self.assertEqual(self.swap(text, "T2", lex), "(1) An' zqx an' cut a lock o' frith, an' drow")
-            self.assertEqual(self.swap(text, "endword", lex), "(1) An' teäke an' cut a lock o' frith, an' zqx")
+            self.assertEqual(self.swap(text, "head", lex), self.numbered_line(0))
+            self.assertEqual(self.swap(text, "T2", lex), self.numbered_line(1))
+            self.assertEqual(self.swap(text, "endword", lex), self.numbered_line(9))
 
     def test_a_trailing_margin_numeral(self):
         from quality import slots as SL
@@ -1564,14 +1582,16 @@ class SlotBinding(unittest.TestCase):
             self.assertEqual(self.swap(text, "T2", lex), "Meinself--und Zqx.")
 
     def test_an_aside_line_the_base_refused(self):
-        text = '"Abraham, forbear, (the angel cry\'d)'
-        self.assertEditsBound(text, "endword", self.st, '"Zqx, forbear, (the angel cry\'d)')
+        a, b, c, d = self.slot_words[:4]
+        aside = f", {self.unheard}, ({b} {c} {d}'d)"
+        text = '"' + a.title() + aside
+        self.assertEditsBound(text, "endword", self.st, '"Zqx' + aside)
         # Sung, the closing aside is an ad-lib, not the end word (fix-list
         # r16, the owner's decision 5 of 4 Dec): the end word is `forbear`,
         # unread, and gives way to `Abraham` as it does with the aside
         # stripped. ~~sung, the end word slid into the aside: "(the zqx
         # cry'd)"~~
-        self.assertEditsBound(text, "endword", self.su, '"Zqx, forbear, (the angel cry\'d)')
+        self.assertEditsBound(text, "endword", self.su, '"Zqx' + aside)
         for lex in (self.st, self.su):
             self.assertIsNone(self.swap(text, "T2", lex))     # `forbear` unread
         for lex in (self.v1, self.v1s):
@@ -1580,12 +1600,14 @@ class SlotBinding(unittest.TestCase):
 
     def test_the_cases_wrong_before_the_batch(self):
         # grader_elsewhere on fce4bf0f and at 67889851 alike.
-        text = "O'er the parchment (not a rhyme),"
+        a, b, c, d, e = self.slot_words[:5]
+        text = f"{self.contract} {a} {b} ({c} {d} {e}),"
         for lex in (self.st, self.su):
-            self.assertEditsBound(text, "head", lex, "O'er zqx parchment (not a rhyme),")
+            self.assertEditsBound(text, "head", lex, f"{self.contract} zqx {b} ({c} {d} {e}),")
             self.assertIsNone(self.swap(text, "T1", lex))
-        text2 = "(Lest the smoke his sight o’erwhelm,)"
-        self.assertEditsBound(text2, "endword", self.su, "(Lest the smoke his zqx o’erwhelm,)")
+        tail = self.contract.lower().replace("'", "’")
+        text2 = f"({a.title()} {b} {c} {d} {e} {tail},)"
+        self.assertEditsBound(text2, "endword", self.su, f"({a.title()} {b} {c} {d} zqx {tail},)")
         self.assertIsNone(self.swap(text2, "endword", self.st))   # no token outside the aside
         for lex in (self.v1, self.v1s):
             for t in (text, text2):
@@ -1667,14 +1689,15 @@ class SlotBinding(unittest.TestCase):
         from quality import slots as SL
         from quality.pronunciation import validate_choices
         from quality.revise import Reviser
-        text = "O'er the parchment (not a rhyme),"
+        a, b, c, d, e = self.slot_words[:5]
+        text = f"{self.contract} {a} {b} ({c} {d} {e}),"
         lex = copy.copy(self.st)
         lex.pronunciations = validate_choices([{
-            "line": text, "token": 1, "word": "O'er", "phones": ["AO1", "R"],
+            "line": text, "token": 1, "word": self.contract, "phones": ["AO1", "R"],
             "basis": "declared", "source": "test"}], lex)
         head = SL.parse_slot("1.head")
-        self.assertEqual(Reviser(lex)._splice(text, head, "zqx"), "Zqx the parchment (not a rhyme),")
-        self.assertEqual(Reviser(self.st)._splice(text, head, "zqx"), "O'er zqx parchment (not a rhyme),")
+        self.assertEqual(Reviser(lex)._splice(text, head, "zqx"), f"Zqx {a} {b} ({c} {d} {e}),")
+        self.assertEqual(Reviser(self.st)._splice(text, head, "zqx"), f"{self.contract} zqx {b} ({c} {d} {e}),")
         self.assertEqual(Reviser(self.st)._splice("Meinself--und Gott.", head, "zqx"),
                          "Meinself--zqx Gott.")
         self.assertTrue(Reviser(self.st)._anchors_at("Meinself--und Gott.", head, "night"))
@@ -1891,7 +1914,7 @@ class SlotBinding(unittest.TestCase):
         from types import SimpleNamespace
         from quality import slots as SL
         from quality.loop import (default_propose, default_propose_group, swap_at_slot)
-        text = "(1) An' teäke an' cut a lock o' frith, an' drow"
+        text = self.numbered_line()
         head = SL.parse_slot("1.head")
         # Direct helper: no grading lexicon, no known binding -> refuse
         # (the pre-repair v2 splice edited `1` here).
@@ -1901,18 +1924,18 @@ class SlotBinding(unittest.TestCase):
         self.assertIsNone(swap_at_slot(text, head, "zqx", scheme="v1", lex=self.su))
         self.assertIsNone(swap_at_slot(text, head, "zqx", strip_parens=True, lex=self.su))
         self.assertEqual(swap_at_slot(text, head, "zqx", lex=self.su),
-                         "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+                         self.numbered_line(0))
         # Line stub.
         b = SimpleNamespace(text=text, slot=head, line_no=1, candidates=["zqx"])
         self.assertEqual(default_propose(b, [text], 0, scheme="v2", strip_parens=False, lex=self.su),
-                         "(1) Zqx teäke an' cut a lock o' frith, an' drow")
+                         self.numbered_line(0))
         self.assertIsNone(default_propose(b, [text], 0, scheme="v2", strip_parens=False))
         # Group stub: every member at its own binding, or None.
         props = {1: (text, "zqx", head), 2: ("Meinself--und Gott.", "zqx", head),
                  3: ("1 love you so", "zqx", SL.parse_slot("1.T2"))}
         g = SimpleNamespace(members=(1, 2, 3), proposal_for=props.get)
         self.assertEqual(default_propose_group(g, scheme="v2", strip_parens=False, lex=self.su),
-                         ("(1) Zqx teäke an' cut a lock o' frith, an' drow",
+                         (self.numbered_line(0),
                           "Meinself--zqx Gott.", "1 zqx you so"))
         self.assertIsNone(default_propose_group(g, scheme="v2", strip_parens=False))
         props[3] = ("1 love you so", "zqx", SL.parse_slot("1.T1"))
