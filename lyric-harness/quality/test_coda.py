@@ -162,7 +162,8 @@ def _stressed_vowel(phones):
     return _base((stressed or vs)[-1])
 
 
-def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400):
+def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400,
+                premise_check=True):
     """The first `k` drawn word pairs (by seed) that meet the premise.
 
     `keep(phones)` is the PREMISE on each word, read from raw cmudict;
@@ -191,10 +192,11 @@ def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400):
             f"PREMISE: {tag}: {len(found)} of {n} drawn pairs meet the premise "
             f"({premise}); {k} needed")
     picked = found[:k]
-    check(f"PREMISE {tag}: each of the {k} drawn pairs meets: {premise}",
-          all(keep(_raw(a)) and keep(_raw(b)) and pred(a, b)
-              for a, b in picked),
-          ", ".join(f"{a}/{b}" for a, b in picked))
+    if premise_check:
+        check(f"PREMISE {tag}: each of the {k} drawn pairs meets: {premise}",
+              all(keep(_raw(a)) and keep(_raw(b)) and pred(a, b)
+                  for a, b in picked),
+              ", ".join(f"{a}/{b}" for a, b in picked))
     return picked
 
 
@@ -369,9 +371,12 @@ def test_the_generosity_is_general_to_the_construction():
 def test_the_shape_is_declared():
     print("\n4. `coda_agreement` is a coordinate, and an undeclared value is "
           "loud")
+    # The PREMISE line for this draw is DROPPED 2026-12-10 (Boris Cherny's
+    # read, via Ada Lovelace): keep and pred are both True, so the line could
+    # never fail. The draw itself stays.
     (a, b), = drawn_pairs(
         1, "coda/s4/any", "any two drawn words", keep=lambda ph: True,
-        pred=lambda a, b: True)
+        pred=lambda a, b: True, premise_check=False)
     check("the default is `identity`", DECL.coda_agreement == "identity")
     check("the licence is EMPTY, and that is the measured result",
           DECL.coda_licence == (),
