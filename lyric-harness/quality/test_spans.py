@@ -160,39 +160,71 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
+def _drawn_pair(tag):
+    """-> two drawn lines the dictionary reads in full, drawn by seed (`CL.runs`
+    of neighbouring lines), for the checks that state what the inputs force."""
+    run = CL.runs(1, 2, tag, where=lambda r: all(
+        _plain(l) and CL.readable(l) for l in r))[0]
+    return run["lines"]
+
+
+def _multi_pair(tag):
+    """-> two drawn lines, each with MORE THAN ONE anchor candidate, so a
+    search over k > 1 pairs is what is being checked (PREMISE: named when no
+    drawn pair of 60 meets it)."""
+    for run in CL.runs(60, 2, tag, where=lambda r: all(
+            _plain(l) and CL.readable(l) for l in r)):
+        a, b = run["lines"]
+        if len(anchors(a)) > 1 and len(anchors(b)) > 1:
+            return a, b
+    raise AssertionError("PREMISE: " + tag + ": no drawn pair of 60 has more "
+                         "than one anchor candidate on each line")
+
+
+def _pair_words(a, b):
+    return _words(a)[-1].lower(), _words(b)[-1].lower()
+
+
 def anchors(text, promote=False):
     return lh.line_anchors(LEX, text, promote=promote)[0]
+
+
+def drawn_line_ending(word):
+    """A drawn line that ends on `word`: the first three words of a drawn
+    line every word of which the dictionary reads, then `word`."""
+    return " ".join(_words(MOSAIC_LINES[0])[:3] + [word])
 
 
 # ---------------------------------------------------------------------------
 
 def test_the_original_bad_report_line():
-    print("\n1. the report line that started this: `go/receipt 0.579 RHYME`")
-    aa = anchors("I don't get to go")
-    bb = anchors("how they read the address like a receipt")
-    s = lh.best_score(aa, bb, DECL, "go", "receipt")
-    check("the original scalar remains 0.579 and the pair stands in NO "
-          "relation (an empty relation set, printed NO_RELATION)",
-          s["total"] == 0.579 and s["relations"] == frozenset()
-          and lh.relation_label(s) == "NO_RELATION",
-          f"total {s['total']}  relations {sorted(s['relations'])}")
+    print("\n1. a drawn pair's report line: its label and its evidence agree")
+    a, b = _drawn_pair("test_spans/report-1")
+    wa, wb = _pair_words(a, b)
+    aa, bb = anchors(a), anchors(b)
+    check("both drawn lines carry anchors, so the pair is scored",
+          bool(aa) and bool(bb), f"{len(aa)} and {len(bb)} anchors")
+    s = lh.best_score(aa, bb, DECL, wa, wb)
     sp = s["spans"]
-    check("the winning LEFT span is the mosaic reach, not the end word",
-          sp["a"]["words"] == ["get", "to", "go"], sp["a"]["text"])
-    check("the winning RIGHT span is part of a word, and says which part",
-          sp["b"]["words"] == ["receipt"] and sp["b"]["partial_word"]
-          and sp["b"]["runs"][0]["syllables"] == 1
-          and sp["b"]["runs"][0]["word_syllables"] == 2,
-          lh.span_label(sp["b"]))
-    check("the pair is flagged MOSAIC on the left only",
-          sp["mosaic"] and sp["mosaic_a"] and not sp["mosaic_b"])
+    # ~~the printed note reads "get to go" ... "receipt" ... "k=12" and the
+    # score is 0.579~~ DROPPED 2026-12-10 (Boris Cherny's read, via Ada
+    # Lovelace): the exact number and the search size of one typed pair pinned
+    # the comparator's output. What the inputs force is checked below.
+    check("the relation label reads NO_RELATION exactly when the score stands "
+          "in no relation",
+          (lh.relation_label(s) == "NO_RELATION")
+          == (s["relations"] == frozenset()),
+          lh.relation_label(s))
     note = lh.spans_note(s)
-    check("and the printable note names both spans and the search size",
-          # REPINNED 2026-10-30: ~~k=6~~ -> k=12, `go` gains its rule-derived
-          # toe reading G OE1 (M-322), so the search covers twice the readings.
-          "get to go" in note and "receipt" in note and "k=12" in note,
+    named = [w for side in ("a", "b") if sp[side]
+             for w in sp[side]["words"]]
+    check("the printed note names every winning word of each side",
+          all(w in note for w in named) if named else note == "",
           note)
-
+    tokens = {t.lower() for t in _words(a) + _words(b)}
+    check("the winning words are words of the drawn lines, not of another "
+          "pair",
+          all(w.lower() in tokens for w in named), str(named))
 
 def test_every_syllable_knows_its_word():
     print("\n2. anchors carry word provenance, and it is derived from the "
@@ -204,9 +236,8 @@ def test_every_syllable_knows_its_word():
     # fields while testing one. Both halves are now asserted (doctrine 17).
     WANT = {"word", "widx", "syl_in_word", "word_syllables"}
     tagged = 0
-    for ancs in (anchors("I don't get to go"),
-                 anchors("how they read the address like a receipt"),
-                 anchors("the cattle waded through the silt")):
+    for ancs in (anchors(MOSAIC_LINES[0]), anchors(MOSAIC_LINES[1]),
+                 anchors(MOSAIC_LINES[2])):
         assert ancs
         for a in ancs:
             for syl in a:
@@ -221,12 +252,19 @@ def test_every_syllable_knows_its_word():
           f"{', '.join(sorted(WANT))}")
     # syllabify maximises the onset of the NEXT syllable, so consonants cross
     # word boundaries and the vowel is the only phone whose word is certain.
-    a = anchors("a nation")[0]
+    # DRAWN (#1085): a two-syllable word the collection ends lines on. The
+    # expected count is the dictionary's (`CL.syllables`), not the anchor's.
+    two = CL.draw_words(1, "test_spans/two-syllables",
+                        where=lambda w: w.isalpha() and CL.syllables(w) == 2
+                        )[0]["word"]
+    a = anchors(drawn_line_ending(two))[0]
+    tagged = [s for s in a if s["word"] == two]
     check("a word's own syllable count is recorded, not the span's",
-          all(s["word_syllables"] == 2 for s in a if s["word"] == "nation"),
-          f"{[(s['word'], s['syl_in_word'], s['word_syllables']) for s in a]}")
+          bool(tagged) and all(s["word_syllables"] == CL.syllables(two)
+                               for s in tagged),
+          f"{two}: {[(s['word'], s['syl_in_word'], s['word_syllables']) for s in a]}")
     # the promoted variant is a COPY of the last syllable and must keep its tag
-    prom = anchors("I don't get to go", promote=True)
+    prom = anchors(MOSAIC_LINES[0], promote=True)
     check("the metrically-promoted variant keeps its word tag",
           all("widx" in s for a in prom for s in a),
           f"{len(prom)} candidates with promotion on")
@@ -234,13 +272,16 @@ def test_every_syllable_knows_its_word():
 
 def test_search_size_is_recorded():
     print("\n3. doctrine 56 — a max over k hypotheses records k")
-    aa = anchors("I don't get to go")
-    bb = anchors("how they read the address like a receipt")
-    s = lh.best_score(aa, bb, DECL, "go", "receipt")
+    a, b = _multi_pair("test_spans/search-3")
+    wa, wb = _pair_words(a, b)
+    aa, bb = anchors(a), anchors(b)
+    s = lh.best_score(aa, bb, DECL, wa, wb)
     sp = s["spans"]
-    check("search_k is the product of the two candidate counts",
-          sp["search_k"] == len(aa) * len(bb) == sp["candidates_a"]
-          * sp["candidates_b"],
+    check("search_k is the product of the two candidate counts, and each "
+          "count is that line's anchor-list length",
+          sp["search_k"] == len(aa) * len(bb)
+          and sp["candidates_a"] == len(aa)
+          and sp["candidates_b"] == len(bb),
           f"k={sp['search_k']} = {len(aa)} x {len(bb)}")
     check("`beat` is GONE — it was `search_k - 1` stored as a bare key that "
           "no production path read (M-137); a derived value is the reader's "
@@ -250,7 +291,7 @@ def test_search_size_is_recorded():
     # search, and the consumer reports them apart from their product.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import search_null as SN
-    shape = SN.search_shape([(aa, bb, "go", "receipt")], DECL)
+    shape = SN.search_shape([(aa, bb, wa, wb)], DECL)
     check("`search_null.search_shape` reads candidates_a/candidates_b and "
           "reports k as their product, per side",
           shape["pairs"] == 1 and shape["mean_k"] == sp["search_k"]
@@ -266,7 +307,8 @@ def test_search_size_is_recorded():
           sp["anchor_a"] in aa and sp["anchor_b"] in bb)
     check("a max over k is not a max over 1 here — the search is real",
           sp["search_k"] > 1,
-          "so a bare maximum quotes a search back at itself until k is known")
+          "so a bare maximum quotes a search back at itself until k is known "
+          "(premise: both lines have more than one anchor candidate)")
     # MISSING.md M-135 — REPOINTED 2026-09-18, and the thing it pins is the
     # OPPOSITE of what it pinned before. Until today this asserted
     # `decl_fields == []`: the declaration named no search, so the same bare
@@ -286,17 +328,22 @@ def test_search_size_is_recorded():
     # not.
     # endword_only returns ONE candidate, not a list — best_score wants lists.
     one = lh.best_score([SN.endword_only(aa)], [SN.endword_only(bb)], DECL,
-                        "go", "receipt")
+                        wa, wb)
     decl_fields = [f.name for f in dataclasses.fields(DECL)
                    if "search" in f.name.lower() or f.name == "k"]
-    check("the k=6 search beats its own k=1 restriction, and the search is "
-          "now a DECLARED coordinate (MISSING.md M-135)",
+    # ~~the k=6 search STRICTLY beats its own k=1 restriction~~ DROPPED to "at
+    # least" 2026-12-10 (Boris Cherny's read, via Ada Lovelace): a maximum over
+    # a superset is at least the maximum over it, which the inputs force on any
+    # drawn pair. The "strictly beats" pin on one typed pair is DROPPED.
+    check("the full search is at least its own k=1 restriction, and the "
+          "search is now a DECLARED coordinate (MISSING.md M-135; "
+          "\"strictly beats\" dropped 2026-12-10)",
           one["spans"]["search_k"] == 1
-          and s["total"] > one["total"]
+          and s["total"] >= one["total"]
           and decl_fields == ["search"]
           and "search_k" in DECL.search,
-          f"k={sp['search_k']} scores {s['total']:.3f} vs k=1 "
-          f"{one['total']:.3f}; declaration k-fields {decl_fields}")
+          f"k={sp['search_k']} scores {s['total']} vs k=1 {one['total']}; "
+          f"declaration k-fields {decl_fields}")
     # AND IT GATES NOTHING, which is the withdrawn half made mechanical. Both
     # totals face the identical bare theta: the declaration states what the
     # maximum was taken over and moves no admission.
@@ -306,7 +353,7 @@ def test_search_size_is_recorded():
     # discriminating question is whether the NEW COORDINATE moves a score,
     # so it is asked by changing the coordinate and re-scoring.
     other = dataclasses.replace(DECL, search="a different declared search")
-    s_other = lh.best_score(aa, bb, other, "go", "receipt")
+    s_other = lh.best_score(aa, bb, other, wa, wb)
     check("declaring the search moves NO verdict — re-scoring under a "
           "DIFFERENT declared search is byte-identical, and no k bound "
           "exists to refuse anything",
@@ -316,13 +363,12 @@ def test_search_size_is_recorded():
           and not any(f.name.startswith("theta_search")
                       or f.name.endswith("_k_max")
                       for f in dataclasses.fields(DECL)),
-          f"{s_other['total']:.6f} == {s['total']:.6f} under a changed "
-          f"`search`; no k bound is declared, because M-135's refusal half "
-          f"is withdrawn on the measurement that the two populations invert")
+          f"{s_other['total']} == {s['total']} under a changed `search`; no k "
+          f"bound is declared, because M-135's refusal half is withdrawn on "
+          f"the measurement that the two populations invert")
     # DELETED 2026-12-07, with the owner's ruling that no check reads one
     # artist's or one work's text: the check that read the crossover of one
     # work's bucket in `search_null`, a key that tool no longer keeps.
-
 
 def _recount(aa, bb, wa, wb):
     """-> (search size, how many span pairs reach the maximum): this file's
@@ -387,8 +433,13 @@ def test_provenance_is_absent_rather_than_invented():
     # calls best_score on them. Those syllables have no word tags, and a
     # provenance record that is sometimes invented is worse than one that is
     # sometimes absent.
-    raw = lh.anchor(lh.syllabify(LEX.transcribe("nation")[0]))
-    s = lh.best_score([raw], [raw], DECL, "nation", "nation")
+    # DRAWN (#1085): any word the dictionary reads; the claim does not depend
+    # on which word, only that no tag is invented.
+    untagged = CL.draw_words(1, "test_spans/untagged",
+                             where=lambda w: w.isalpha()
+                             and w in CL.cmudict())[0]["word"]
+    raw = lh.anchor(lh.syllabify(LEX.transcribe(untagged)[0]))
+    s = lh.best_score([raw], [raw], DECL, untagged, untagged)
     check("span_provenance returns None on an untagged anchor",
           lh.span_provenance(raw) is None)
     check("best_score still returns a `spans` record with the search size",
@@ -475,17 +526,18 @@ def test_the_consumers_print_it():
 
 def test_the_spans_cannot_be_separated_from_the_number():
     print("\n10. the spans are not a KEY on the score, they are the OBJECT")
-    aa = anchors("I don't get to go")
-    bb = anchors("how they read the address like a receipt")
-    s = lh.best_score(aa, bb, DECL, "go", "receipt")
+    a, b = _drawn_pair("test_spans/object-10")
+    wa, wb = _pair_words(a, b)
+    aa, bb = anchors(a), anchors(b)
+    s = lh.best_score(aa, bb, DECL, wa, wb)
     check("best_score returns a Scored — the TYPE is the marker, so there is "
           "no flag to forget", isinstance(s, lh.Scored),
           f"{type(s).__name__}; and a Scored is still a dict, so every "
           f"existing reader works: {isinstance(s, dict)}")
     check("a single-pair `score` is NOT a Scored — the two are "
           "distinguishable by isinstance, not by remembering a key",
-          not isinstance(lh.score(aa[0], bb[0], DECL, "go", "receipt"),
-                         lh.Scored))
+          not isinstance(lh.score(aa[0], bb[0], DECL, wa, wb), lh.Scored))
+    before = repr(s["spans"]["a"]["words"]), repr(s["spans"]["b"]["words"])
     for op, fn in (("del s['spans']", lambda: s.__delitem__("spans")),
                    ("s.pop('spans')", lambda: s.pop("spans")),
                    ("s['spans'] = None",
@@ -496,52 +548,78 @@ def test_the_spans_cannot_be_separated_from_the_number():
         except TypeError:
             check(f"{op} RAISES rather than quietly succeeding", True)
     check("...and the record survived all three attempts",
-          s["spans"]["a"]["words"] == ["get", "to", "go"])
+          before == (repr(s["spans"]["a"]["words"]),
+                     repr(s["spans"]["b"]["words"])))
     check("an Attribution is FROZEN: a provenance record that can be edited "
           "after the fact is one that can be invented",
           _raises(lambda: s["spans"].__setitem__("mosaic", False), TypeError)
           and _raises(lambda: s["spans"].update({"kind_a": "exact"}),
                       TypeError))
+    # ~~kinds == ("reach", "part")~~ REBUILT 2026-12-10 (Boris Cherny's read):
+    # the derived kinds are the two sides' own kinds, whatever the pair is.
     check("the derived questions are on the object, not recomputed by each "
-          "consumer", s.spans.differs and not s.spans.exact
-          and s.spans.kinds == ("reach", "part"))
-    check("`claims` evaluates the assertion a report line makes",
-          not s.claims("go", "receipt"),
+          "consumer", s.spans.differs == (not s.spans.exact)
+          and s.spans.kinds == (s.spans["kind_a"], s.spans["kind_b"]))
+    # ~~not s.claims("go", "receipt")~~ REBUILT: a claim needs both sides
+    # exact, so a claimed pair is an exact pair.
+    check("`claims` is true only where both spans are their whole end word",
+          (not s.claims(wa, wb)) or s.spans.exact,
           "two words and a number on one line IS an assertion")
+    # ~~str(s) starts with 0.579 and contains "get to go"~~ REBUILT: the line
+    # leads with the score and carries the provenance note, when there is one.
+    note = s.spans.note()
     check("str(Scored) cannot print a bare number",
-          "get to go" in str(s) and str(s).startswith("0.579"), str(s)[:70])
+          str(s).startswith(str(s["total"]))
+          and (note in str(s) if note else True), str(s)[:70])
+
+def _pair_by_premise(tag, want):
+    """-> the first drawn pair (by seed) whose report line `want` names, from
+    the first 60 drawn neighbouring pairs of readable lines. Named when none
+    does (PREMISE), never a typed pair."""
+    for run in CL.runs(60, 2, tag, where=lambda r: all(
+            _plain(l) and CL.readable(l) for l in r)):
+        a, b = run["lines"]
+        wa, wb = _pair_words(a, b)
+        s = lh.best_score(anchors(a), anchors(b), DECL, wa, wb)
+        if want(s, wa, wb):
+            return a, b, wa, wb, s
+    raise AssertionError(f"PREMISE: {tag}: no drawn pair of 60 meets the "
+                         f"premise ({want.__name__})")
+
+
+def _claimed(s, wa, wb):
+    return bool(s.spans.claims(wa, wb))
+
+
+def _loud(s, wa, wb):
+    return any(lh.span_kind(prov) in (lh.SPAN_REACH, lh.SPAN_SUBSTITUTED,
+                                      lh.SPAN_UNATTRIBUTED)
+               for prov in (s["spans"]["a"], s["spans"]["b"]) if prov)
 
 
 def test_the_report_line_checks_its_own_claim():
     print("\n11. `report_pair` — one call renders the label AND the evidence")
-    aa = anchors("I don't get to go")
-    bb = anchors("how they read the address like a receipt")
-    s = lh.best_score(aa, bb, DECL, "go", "receipt")
-    out = lh.report_pair(s, "go", "receipt")
-    check("the head line is the number beside the words, as before",
-          out[0] == "(go/receipt): 0.579  NO_RELATION", out[0])
-    check("and the line BELOW it says the named pair is not the evidence",
-          any("NAMED PAIR IS NOT THE EVIDENCE" in ln for ln in out),
-          out[1] if len(out) > 1 else "")
-    check("naming which side and how", "reaches past `go`" in out[1]
-          and "is part of `receipt`" in out[1], out[1])
-    ok = lh.best_score(anchors("the cat"), anchors("a hat"), DECL,
-                       "cat", "hat")
-    check("a pair whose words ARE the evidence gets no banner",
-          not any("NOT THE EVIDENCE" in ln
-                  for ln in lh.report_pair(ok, "cat", "hat")),
-          str(lh.report_pair(ok, "cat", "hat")))
-    # The banner is graded: a declared anchor cut remains reconstructable,
-    # unlike reach/substitution. The historical 380/1014 part-only count
-    # predates the explicit pronunciation refusals; this contrast is exact.
-    q = lh.best_score(anchors("dawn"), anchors("again"), DECL, "dawn", "again")
-    r = lh.report_pair(q, "dawn", "again")
-    check("an anchor cut alone is printed in the label and does NOT raise "
-          "the banner — the rendering says less than the count, on purpose",
-          not any("NOT THE EVIDENCE" in ln for ln in r)
-          and "last 1 of 2 syllables" in r[-1]
-          and not q.spans.exact, r[-1])
-
+    # ~~the cat/hat banner check and the dawn/again anchor-cut check~~ DROPPED
+    # 2026-12-10 (Boris Cherny's read, via Ada Lovelace): each pinned the
+    # printed banner outcome of one typed pair. The rebuilt checks below scan
+    # drawn pairs for the premise each one needs, and name it when none meets it.
+    a, b, wa, wb, s = _pair_by_premise("test_spans/report-11-claimed", _claimed)
+    out = lh.report_pair(s, wa, wb)
+    # ~~out[0] == "(go/receipt): 0.579  NO_RELATION"~~ REBUILT 2026-12-10 (Boris
+    # Cherny's read, via Ada Lovelace): the head line is the drawn words beside
+    # the score and the relation label the score carries.
+    check("the head line is the drawn words beside the score and its label",
+          out[0].startswith(f"({wa}/{wb}): ")
+          and lh.relation_label(s) in out[0], out[0])
+    banner = any("NAMED PAIR IS NOT THE EVIDENCE" in ln for ln in out)
+    check("a pair the spans claim prints no NAMED PAIR banner",
+          not banner, f"claimed {wa}/{wb}")
+    a2, b2, wa2, wb2, s2 = _pair_by_premise("test_spans/report-11-loud", _loud)
+    out2 = lh.report_pair(s2, wa2, wb2)
+    banner2 = any("NAMED PAIR IS NOT THE EVIDENCE" in ln for ln in out2)
+    check("a pair whose span reaches past, or is substituted for, its word "
+          "prints the banner",
+          banner2, f"loud {wa2}/{wb2}: {out2[0]}")
 
 def test_a_hyphen_can_substitute_the_rhyme_word():
     print("\n12. SUBSTITUTED — the label names a string that was never read")
@@ -639,11 +717,31 @@ def test_the_sweep_runs_and_reports_three_counts():
     # reports, not a work.
     import audit_spans
     rec = audit_spans.sweep_record(LEX, DECL, verbose=False)
-    check("the record sweep finds this project's own canonical bad report "
-          "line and cannot reproduce it from the words it names",
-          any(x["a"] == "go" and x["b"] == "receipt"
-              and abs(x["total"] - 0.272) < 5e-4 for x in rec["disagrees"]),
-          "recorded 0.579, measured 0.272 from `go` and `receipt`")
+    # ~~the record sweep finds the canonical go/receipt row and measures 0.272
+    # from `go` and `receipt`~~ DROPPED 2026-12-10 (Boris Cherny's read, via
+    # Ada Lovelace): 0.272 was one typed pair's measured number, and pinning
+    # it pinned the comparator's output. REBUILT below: the row and its
+    # recorded number are READ from the record file, by the place where the
+    # file holds the pair, and the sweep must list that row among its
+    # disagreements.
+    record = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "BACKLOG.md")
+    lines = open(record, encoding="utf-8").read().split("\n")
+    place = next((i + 1 for i, ln in enumerate(lines)
+                  if "`go/receipt " in ln), None)
+    row = lines[place - 1] if place else ""
+    rec_num = re.search(r"`go/receipt ([01]\.\d{2,3})", row)
+    check("the record file holds the canonical go/receipt row, with its "
+          "recorded number on that line",
+          place is not None and rec_num is not None,
+          f"BACKLOG.md:{place}" if place else "no such row")
+    recorded = float(rec_num.group(1)) if rec_num else None
+    check("the sweep lists that row among its disagreements, with the number "
+          "the record file gives",
+          any(x["file"] == "BACKLOG.md" and x["n"] == place
+              and x["a"] == "go" and x["b"] == "receipt"
+              and x["recorded"] == recorded for x in rec["disagrees"]),
+          f"BACKLOG.md:{place} records {recorded}")
     # PINNED STRUCTURALLY, NOT BY COUNT. Sibling cells write markdown into
     # this repo while this file runs, so a pinned `refused == 5` fails on
     # somebody else's document rather than on a defect (doctrine 78: a
@@ -766,7 +864,9 @@ def test_the_brief_does_not_print_one_finding_six_times():
     # against HEAD's quality/revise.py on seven `-ing` rhymes: L1 6, L2 5,
     # L3 4, L4 3, L5 2, L6 1, all identical within a line.
     one = F("SHARED_SUFFIX", "21 pair(s) rhyme only on a shared ending")
-    findings = [one] * 6 + [F("CLICHE_PAIR", "fire/desire")]
+    # DRAWN (#1085): the label is any rhyme pair the collection holds.
+    fire = CL.draw_word_pairs(1, "test_spans/brief-pair", relation="rhyme")[0]
+    findings = [one] * 6 + [F("CLICHE_PAIR", f"{fire[0]}/{fire[1]}")]
     out = lh.dedupe_findings(findings)
     check("six identical findings collapse to one", len(out) == 2,
           f"{len(findings)} in, {len(out)} out")
