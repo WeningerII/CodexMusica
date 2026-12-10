@@ -1120,7 +1120,7 @@ _add(Family(
               "token_is_printed, source)",
         example="Orthography(system='English, printed', edition='Q 1609', "
                 "vowel_letters='aeiouy', token_is_printed=True, "
-                "source='<edition scan>') — then love/move",
+                "source='<edition scan>') — then <word>/<word>",
         constructor="declared_inputs.declare(Orthography(...))",
         granularity="word (syllable REFUSES on the CMUdict path)"),
     route="IN_TEXT", status="SCHEDULED",
@@ -1177,8 +1177,8 @@ _add(Family(
         field="a sense annotation, per OCCURRENCE",
         type_="SenseAnnotation(senses={(line, token): sense_id}, inventory, "
               "annotator, source)",
-        example="SenseAnnotation(senses={(3, 6): 'light.ADJ.weight', "
-                "(3, 9): 'light.N.illumination'}, inventory='OED 3rd ed.', "
+        example="SenseAnnotation(senses={(3, 6): '<sense id>', "
+                "(3, 9): '<another sense id>'}, inventory='OED 3rd ed.', "
                 "annotator='<name>', source='<annotation set>')",
         constructor="declared_inputs.declare(SenseAnnotation(...))",
         granularity="one id per OCCURRENCE; a word-keyed map is refused"),
@@ -1200,16 +1200,17 @@ _add(Family(
         field="a referent chain, pair-keyed",
         type_="SlangRegister(elisions={clipped: phrase}, "
               "expansions={phrase: referent}, tradition, source)",
-        example="SlangRegister(elisions={'plates': 'plates of meat'}, "
-                "expansions={'plates of meat': 'feet'}, "
+        example="SlangRegister(elisions={'<clipped>': '<phrase>'}, "
+                "expansions={'<phrase>': '<referent>'}, "
                 "tradition='Cockney rhyming slang', source='<glossary>')",
         constructor="declared_inputs.declare(SlangRegister(...))",
         granularity="per phrase; the register is NOT transitive"),
     route="OUTSIDE", status="PERMANENT",
-    why=("the constitutive member is ABSENT FROM THE TEXT. 'plates of meat' "
-         "rhymes 'feet' and 'feet' is never written; the productive form clips "
-         "the rhyming word away as well, so the surface carries neither the "
-         "referent nor the rhyme. No reading of a text recovers a word that is "
+    why=("the constitutive member is ABSENT FROM THE TEXT. The phrase's last "
+         "word rhymes the referent and the referent is never written; the "
+         "productive form clips the rhyming word away as well, so the surface "
+         "carries neither the referent nor the rhyme. No reading of a text "
+         "recovers a word that is "
          "not in it, and (RHYME_COVERAGE.md M8) an attested-pair register is "
          "not transitive, so no per-member surface or quotient reproduces it"),
     residue="",
