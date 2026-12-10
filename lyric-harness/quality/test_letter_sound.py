@@ -5,6 +5,9 @@ Bug hunt finding 17 (2026-11-21): the same-spelled-ending ban took the wrong
 stretch of a word because it counted groups of vowel letters where it needed
 vowel sounds. Every worked word below is declared with the ending it must
 give, so a new example is a row in a table and not a sentence in a comment.
+Since 2026-12-10 section 1's cases are drawn: each is a rule over the last
+words of sung lines, and its words are drawn by seed (`CASES`); the rows a
+plain rule could not yet reach are still typed, each marked STUCK.
 
 Sections:
   1  the three ways the letter count went wrong, each with its control
@@ -49,7 +52,9 @@ dictionary word, with the count the rule covers.
 Run: python3 quality/test_letter_sound.py
 """
 
+import functools
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +62,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 from lyric_harness import Lexicon  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality import letter_sound as LS  # noqa: E402
 
 FAILURES = []
@@ -89,46 +95,251 @@ def ending(lex, word):
     return LS.spelled_from(word, phones, latest_stress_from_end(phones))
 
 
+# THE DECLARED CASES, DRAWN (2026-12-10, the owner's ruling of 1 Dec 2026
+# that no test types its own words). Section 1 held 55 typed words in 14
+# cases. Each case is now a rule over the last words of sung lines
+# (`corpus_lines.draw_words`), and the words are drawn by seed. A case's
+# pool is chosen on the word's SPELLING and its RAW dictionary reading
+# (`cmudict.dict` read as plain text, one reading per word), never on what
+# `letter_sound` or the ban answers. The ending it must give comes from
+# `corpus_lines.spelled_end` (the letters from the last group of vowel
+# letters on, a final silent e looked past), under the premise of
+# `test_writing_rhyme_bans._ending_letters` (the groups pair one to one with
+# the vowel sounds, the rhyme on the last of them), with the case's own
+# statement applied: a silent e before a suffix leaves the stem's ending and
+# then the suffix; a u after q that the reading says as W, and a first y the
+# reading says as Y, are the consonants they are. Measured 2026-12-10 over
+# every word the collection ends a line on, each case's rule and the module
+# gave the same ending for every word of the pool (scratch record:
+# measure2.txt of the conversion).
+
+
+@functools.lru_cache(maxsize=1)
+def _dictionary():
+    """-> {word: [reading, ...]}: every reading of every entry of the staged
+    `cmudict.dict`, read as plain text, never through the reader."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           []).append(tuple(parts[1:]))
+    return out
+
+
+def one_reading(word):
+    """-> the word's one raw dictionary reading, or None when it has none or
+    several, or is not plain letters."""
+    rs = _dictionary().get(word)
+    if not (word.isascii() and word.isalpha() and rs and len(rs) == 1):
+        return None
+    return rs[0]
+
+
+def _body(x):
+    """The letters with a final silent e (after a consonant letter) dropped."""
+    return x[:-1] if len(x) > 1 and x[-1] == "e" and x[-2] not in "aeiouy" \
+        else x
+
+
+def _groups(x):
+    return re.findall(r"[aeiouy]+", x)
+
+
+def ending_letters(word, phones):
+    """`test_writing_rhyme_bans._ending_letters` on a raw reading: the
+    word's `spelled_end` when its rhyme is on its last vowel sound, its
+    groups of vowel letters (a final silent e looked past) pair off one to
+    one with its vowel sounds, and it does not begin on a y; else None."""
+    if phones is None or latest_stress_from_end(phones) != 1 or not any(
+            p[-1] in "12" for p in phones if LS.is_vowel_sound(p)):
+        return None
+    if (len(_groups(_body(word)))
+            != sum(LS.is_vowel_sound(p) for p in phones) or word[:1] == "y"):
+        return None
+    return CL.spelled_end(word)
+
+
+def _stem_and(word, suffix, sounds):
+    """A word that is a stem in consonant-e and then `suffix`: the stem has
+    one reading with an ending of its own (`ending_letters`), and the
+    word's one reading is the stem's and then `sounds`. -> the stem's
+    ending and then the suffix: the stem's e is silent, so the suffix moves
+    no cut."""
+    stem = word[:-len(suffix)]
+    if (not word.endswith(suffix) or len(stem) < 3 or stem[-1] != "e"
+            or stem[-2] in "aeiouy"):
+        return None
+    phones, own = one_reading(word), one_reading(stem)
+    if (phones is None or own is None or ending_letters(stem, own) is None
+            or tuple(phones) != tuple(own) + sounds):
+        return None
+    return CL.spelled_end(stem) + suffix
+
+
+def case_ly(word):
+    return _stem_and(word, "ly", ("L", "IY0"))
+
+
+def case_ment(word):
+    return _stem_and(word, "ment", ("M", "AH0", "N", "T"))
+
+
+def case_two_sounds(word):
+    """One group of two vowel letters spells the word's last two vowel
+    sounds, side by side in the reading, and every other group one sound;
+    the rhyme is on the last sound, so the ending starts at the group's
+    second letter."""
+    phones = one_reading(word)
+    if phones is None or word[:1] == "y":
+        return None
+    at = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)]
+    groups = _groups(_body(word))
+    if (len(at) < 2 or len(groups) != len(at) - 1 or len(groups[-1]) != 2
+            or at[-1] != at[-2] + 1 or latest_stress_from_end(phones) != 1):
+        return None
+    return CL.spelled_end(word)[1:]
+
+
+def case_u_after_q(word):
+    """A u after q that the reading says as W, right before the vowel the
+    rhyme is on: read as the consonant it is."""
+    phones = one_reading(word)
+    at = word.rfind("qu")
+    if phones is None or at < 0 or word[at + 2:at + 3] not in tuple("aeiouy"):
+        return None
+    vowel = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)][-1]
+    if phones[vowel - 2:vowel] != ("K", "W"):
+        return None
+    return ending_letters(word[:at + 1] + "w" + word[at + 2:], phones)
+
+
+def case_first_y(word):
+    """A y that begins the word before a vowel letter, which the reading
+    says as Y: read as the consonant it is."""
+    phones = one_reading(word)
+    if (phones is None or len(word) < 2 or word[0] != "y"
+            or word[1] not in "aeiouy" or phones[0] != "Y"):
+        return None
+    return ending_letters("j" + word[1:], phones)
+
+
+def case_silent_u(word):
+    """The group the ending starts at begins with a u after a consonant
+    letter, and the reading has no W or Y before that vowel, which is not
+    one of u's own sounds: the u spells nothing. The owner's ruling of
+    2026-11-27: it belongs to the ending."""
+    phones = one_reading(word)
+    end = ending_letters(word, phones)
+    if end is None or len(end) < 2 or end[0] != "u" or end[1] not in "aeiouy":
+        return None
+    at = len(word) - len(end)
+    vowel = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)][-1]
+    if (at < 1 or word[at - 1] in "aeiouy" or vowel < 1
+            or phones[vowel - 1] in ("W", "Y") or phones[vowel][:2] in (
+                "UW", "UH")):
+        return None
+    return end
+
+
+def case_final_ee(word):
+    """A word that ends in a consonant letter and `ee`, after another group
+    of vowel letters: the shape the count read as a silent e (`agree`). In
+    a word of one group the count was right (`free`), so such a word could
+    not show the case."""
+    if (len(word) < 3 or not word.endswith("ee") or word[-3] in "aeiouy"
+            or len(_groups(word)) < 2):
+        return None
+    return ending_letters(word, one_reading(word))
+
+
+def case_final_ue(word):
+    """A final ue after g or q that spells nothing: the reading ends on G
+    or K. The letters before it have an ending of their own, and the ue
+    follows it."""
+    phones = one_reading(word)
+    if phones is None or not re.search(r"[gq]ue$", word) or phones[-1] not in (
+            "G", "K"):
+        return None
+    stem = word[:-2]
+    end = ending_letters(stem, phones)
+    return None if end is None else end + "ue"
+
+
+#: (tag, what the case is and what the letter count gave, its rule: word ->
+#: the ending it must give or None, the fewest files its pool may span).
+#: A floor under `corpus_lines.MIN_FILES` is the pool's measured span: the
+#: case is a narrow spelling, and it is not widened to reach the floor.
+CASES = (
+    ("silent-e-ly", "a silent e before -ly: the ending starts at the stem's "
+     "vowel; the count gave `ely`", case_ly, CL.MIN_FILES),
+    ("silent-e-ment", "a silent e before -ment: the same; the count gave "
+     "`ement`", case_ment, 9),         # measured: 8 words in 9 files
+    ("one-group-two-sounds", "a group of two vowel letters is two sounds, "
+     "the rhyme on the second: the ending starts at its second letter; the "
+     "count gave `eate` for that kind", case_two_sounds,
+     18),                              # measured: 4 words in 18 files
+    ("u-after-q", "a u after q is the w sound: the ending starts after it; "
+     "the count gave `ueen` for that kind", case_u_after_q, CL.MIN_FILES),
+    ("first-y", "a y that begins the word is a consonant: the ending starts "
+     "after it; the count gave the whole word, `year`", case_first_y,
+     CL.MIN_FILES),
+    ("silent-u", "a silent u belongs to the ending (the owner's ruling, "
+     "2026-11-27)", case_silent_u, CL.MIN_FILES),
+    ("final-ee", "a final `ee` is the vowel, not a silent e; the count gave "
+     "`agree`", case_final_ee, CL.MIN_FILES),
+    ("final-ue", "a final `ue` after g or q is silent; the count gave `ue`",
+     case_final_ue, 10),               # measured: 9 words in 10 files
+)
+
+
+@functools.lru_cache(maxsize=None)
+def case_words(tag, n=2):
+    """-> n words of the case `tag`, drawn by seed (`LYRIC_DRAW_SEED`), each
+    the last word of a sung line. Raises `corpus_lines.PoolTooSmall` when the
+    case's pool is narrower than its floor."""
+    _tag, _what, rule, floor = next(c for c in CASES if c[0] == tag)
+    return tuple(d["word"] for d in CL.draw_words(
+        n, f"letter_sound/{tag}", where=lambda w: rule(w) is not None,
+        min_files=floor))
+
+
 #: (word, the ending it must give, why the row is here)
+#: STUCK 2026-12-10: the rows below are still typed. Each belongs to a case
+#: whose rule, put as plainly as the drawn cases above, gives some word of
+#: the collection's line-final words another ending than the module does,
+#: so a drawn check would fail at some seed unless the rule were narrowed to
+#: agree, which the conversion does not do (measured over every line-final
+#: word, one dictionary reading each):
+#:   -s after a silent e     3 of 275 (quakes, squares, quotes)
+#:   -ed adding no vowel     2 of 278 (quelled, viewed)
+#:   two sounds, rhyme on the first   1 of 93 (enquire)
+#:   -ire                    1 of 8 (enquire); 0 of 7 only with the clause
+#:                           "no vowel letter before the i"
+#:   a later, lighter stress 8 of 547 (churchyard, farmyard, everyone,
+#:                           interview, interviews, esquire, realized,
+#:                           richelieu)
+#:   plain words (`ending_letters` alone)  64 of 5490 (the u of queen and
+#:                           square, the i of view, george, adieu, ...)
+#: Each miss is a vowel letter said as W or Y, or a silent letter the count
+#: of groups cannot see. ~~The 16 rows of the drawn cases (nicely, precisely,
+#: placement, basement, lately, completely, statement, lonely, create,
+#: queen, guide, year, yet, yield, agree, tongue)~~ DRAWN 2026-12-10 above.
 ENDINGS = (
-    # --- a silent e inside the word ----------------------------------------
-    ("nicely", "icely", "three letter groups, two vowel sounds"),
-    ("precisely", "isely", "the same, one syllable longer"),
-    ("placement", "acement", "silent e before a consonant ending"),
-    ("basement", "asement", "its partner in the handoff's example"),
-    ("lately", "ately", "was `ely`, the same as `nicely`"),
-    ("greatly", "eatly", "control: no silent e, already right"),
-    ("completely", "etely", "silent e, stress one syllable in"),
-    ("statement", "atement", "silent e, was `ement`"),
-    ("lonely", "onely", "silent e, was `ely`"),
-    # --- one letter group spelling two vowel sounds -------------------------
-    ("create", "ate", "`ea` is two sounds here; was `eate`"),
-    ("relate", "ate", "control: its rhyme partner, already right"),
+    # --- -s or -ed after a stem: the e of -es or -ed is silent ---------------
+    ("walked", "alked", "the e of -ed is silent; was `ed`"),
+    ("isles", "isles", "was `es`, the same as `smiles`"),
+    ("smiles", "iles", "so this pair is no longer one spelled ending"),
+    ("rhymes", "ymes", "was `es`"),
+    ("times", "imes", "was `es`"),
+    # --- one letter group spelling two vowel sounds, the rhyme on the first --
     ("replying", "ying", "`yi` is two sounds; was `eplying`"),
     ("dying", "ying", "control: its rhyme partner"),
     ("idea", "ea", "`ea` is two sounds; was `idea`"),
     ("desire", "ire", "the last e is silent, so the count ran one over"),
     ("fire", "ire", "control: its rhyme partner"),
-    # --- a vowel letter spelling a consonant sound ---------------------------
-    ("queen", "een", "u is the w sound; was `ueen`"),
-    ("green", "een", "control: its rhyme partner"),
-    # REPINNED 2026-11-27 ~~("guide", "ide", "u is silent after g; was
-    # `uide`")~~: the owner's decision that day, a silent u belongs to the
-    # ending (section 11). `guide` and `side` are two endings, as they were.
-    ("guide", "uide", "its u is silent, and a silent u belongs to the ending"),
-    ("side", "ide", "so these two stay apart"),
-    ("year", "ear", "y is a consonant here; was `year`"),
-    ("near", "ear", "control: its rhyme partner"),
-    ("yet", "et", "y is a consonant here; was `yet`"),
-    ("yield", "ield", "y is a consonant here; was `yield`"),
-    # --- a final e the old rule folded into the wrong group ------------------
-    ("agree", "ee", "`ee` was taken for a silent e; was `agree`"),
-    ("walked", "alked", "the e of -ed is silent; was `ed`"),
-    ("tongue", "ongue", "the final `ue` is silent; was `ue`"),
-    ("isles", "isles", "was `es`, the same as `smiles`"),
-    ("smiles", "iles", "so this pair is no longer one spelled ending"),
-    ("rhymes", "ymes", "was `es`"),
-    ("times", "imes", "was `es`"),
     # --- the rhyme sits on a later, weaker stress ----------------------------
     ("sunlight", "ight", "the judge anchors on the latest stress"),
     ("tight", "ight", "control: its rhyme partner"),
@@ -137,6 +348,9 @@ ENDINGS = (
     ("evermore", "ore", "the same, with `shore`"),
     ("recall", "all", "the same, with `all`"),
     # --- plain words that were right and must stay right ---------------------
+    ("greatly", "eatly", "control: no silent e, already right"),
+    ("relate", "ate", "control: already right"),
+    ("green", "een", ""), ("side", "ide", ""), ("near", "ear", ""),
     ("hair", "air", ""), ("chair", "air", ""),
     ("light", "ight", ""), ("night", "ight", ""),
     ("away", "ay", ""), ("today", "ay", ""),
@@ -149,32 +363,11 @@ ENDINGS = (
     ("know", "ow", ""), ("go", "o", ""),
 )
 
-#: (word a, word b, same spelled ending?) -- read off the table above, so a
-#: wrong row there fails here by name.
-PAIRS = (
-    ("nicely", "precisely", False),
-    ("placement", "basement", False),
-    ("lately", "greatly", False),
-    ("isles", "smiles", False),
-    ("rhymes", "times", False),
-    ("silver", "deliver", False),
-    ("bone", "sown", False),
-    ("heart", "part", False),
-    ("create", "relate", True),
-    ("sunlight", "tight", True),
-    ("playground", "ground", True),
-    ("replying", "dying", True),
-    ("desire", "fire", True),
-    ("queen", "green", True),
-    # REPINNED 2026-11-27 ~~("guide", "side", True)~~: the same decision.
-    ("guide", "side", False),
-    ("year", "near", True),
-    ("hair", "chair", True),
-    ("light", "night", True),
-    ("away", "today", True),
-    ("nation", "station", True),
-    ("singing", "ringing", True),
-)
+#: ~~PAIRS, 21 typed (word a, word b, same spelled ending?) rows~~ DELETED
+#: 2026-12-10, a complete repeat: every answer was read off ENDINGS (a pair
+#: is one ending exactly when its two rows' endings are equal), so it could
+#: fail only where a row of ENDINGS failed. Its one use of its own, the
+#: writer's flag in `test_writing_rhyme_bans`, is drawn there now.
 
 
 #: How each letter is named aloud. This file's own copy: section 8 finds the
@@ -482,18 +675,35 @@ SILENT_U_AFTER = {"b": 44, "c": 1, "d": 2, "g": 159, "h": 10, "j": 2, "k": 2,
                   "l": 2, "n": 1, "q": 58, "r": 6, "s": 1, "t": 2, "w": 1}
 
 
+@functools.lru_cache(maxsize=1)
+def drawn_cases():
+    """-> ((tag, what, word, the ending it must give), ...) for every case of
+    CASES, two drawn words each. A case whose pool is too narrow to draw
+    from fails by name and gives no row."""
+    out = []
+    for tag, what, rule, _floor in CASES:
+        try:
+            words = case_words(tag)
+        except CL.PoolTooSmall as e:
+            check(f"PREMISE: the case {tag} draws two words", False, str(e))
+            continue
+        out.extend((tag, what, word, rule(word)) for word in words)
+    return tuple(out)
+
+
 def test_declared_endings(lex):
-    print("\n1. the declared endings")
+    print(f"\n1. the declared endings (drawn at seed {CL.seed()})")
+    # The drawn word is in the detail, never in the check's name.
+    for tag, what, word, want in drawn_cases():
+        got = ending(lex, word)
+        check(f"{tag}: {what}", got == want,
+              f"{word} -> {want!r}" + ("" if got == want else f", got {got!r}"))
     for word, want, why in ENDINGS:
         got = ending(lex, word)
         check(f"{word} -> {want}" + (f"  ({why})" if why else ""),
               got == want, f"got {got!r}" if got != want else "")
-    for a, b, same in PAIRS:
-        ea, eb = ending(lex, a), ending(lex, b)
-        check(f"{a}/{b}: {'one' if same else 'two different'} spelled "
-              f"ending{'' if same else 's'}",
-              ea is not None and eb is not None and (ea == eb) == same,
-              f"{ea!r} against {eb!r}")
+    # ~~for a, b, same in PAIRS: one ending exactly when ending(a) ==
+    # ending(b)~~ DELETED 2026-12-10 with PAIRS, a repeat of the rows above.
 
 
 def test_earliest_letter():
@@ -636,17 +846,19 @@ def test_the_ban_reads_these_endings(reviser):
     # `latest_stress_from_end` above is this file's own copy of the anchor
     # rule. The ban's key is `Reviser._spelled_rime`; if the two ever parted,
     # sections 1 to 4 would go on passing about a function nothing calls.
-    words = sorted({w for w, _want, _why in ENDINGS}
-                   | {w for a, b, _same in PAIRS for w in (a, b)})
-    apart = [(w, reviser._spelled_rime(w), ending(reviser.lex, w))
-             for w in words
-             if reviser._spelled_rime(w) != ending(reviser.lex, w)]
+    # REPINNED 2026-12-10: ~~the ban's key against `ending`, for the words of
+    # ENDINGS and PAIRS~~; the ban's key against the ending each word must
+    # give, for section 1's drawn words and its rows still typed.
+    words = [(word, want) for _tag, _what, word, want in drawn_cases()]
+    words += [(word, want) for word, want, _why in ENDINGS]
+    apart = [(w, reviser._spelled_rime(w), want) for w, want in words
+             if reviser._spelled_rime(w) != want]
     check(f"`Reviser._spelled_rime` gives the declared ending for all "
-          f"{len(words)} words of the two tables", not apart, str(apart[:5]))
-    off = [(a, b) for a, b, same in PAIRS
-           if (reviser._spelled_rime(a) == reviser._spelled_rime(b)) != same]
-    check("...and the same one-ending / two-endings answer for every pair",
-          not off, str(off))
+          f"{len(words)} words of section 1, drawn and typed", not apart,
+          str(apart[:5]))
+    # ~~"...and the same one-ending / two-endings answer for every pair" of
+    # PAIRS~~ DELETED 2026-12-10 with PAIRS: equal keys for each word make
+    # it.
 
 
 def same_set(name, found, declared, show=12):
