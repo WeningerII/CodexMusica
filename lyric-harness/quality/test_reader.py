@@ -598,10 +598,6 @@ class Normalisation(unittest.TestCase):
         # row up under the raw spelling, so a bare-word caller missed the row
         # for a U+00AD, U+2010 or NFD spelling the same lexicon reads in a line.
         import quality.lexicon_supplement as LS
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (3 place(s) here, the first just
-        # below).
         self.assertEqual(LH.Lexicon().transcribe_word("streetlight"), ([], True))
         want = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
         lex = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
@@ -645,10 +641,6 @@ class Normalisation(unittest.TestCase):
         row = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
         sv2 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
         sv1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (2 place(s) here, the first just
-        # below).
         source = sv2.reading_source("streetlight", row)
         self.assertTrue(source and source != "cmudict", source)
         # 2026-10-30 (M-322): was `[row]`. The row now also carries its
@@ -1143,15 +1135,17 @@ class OneCoordinate(unittest.TestCase):
                             self.assertNotIn((0, boundary), st.tokens, key)
         self.assertGreater(judged_ends, 1000)
         self.assertGreater(refused_by_identity, 100)
-        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
-        # request text): typed word(s) or rhyme pair(s); read how each is
-        # used, then draw, replace or remove (1 place(s) here, the first just
-        # below).
-        st = RL.build_stream(["love \u00d7night", "the light"], English())
-        self.assertEqual(st.lexical_tokens[0], ("love", "\u00d7night", "night"))
+        from quality import corpus_lines as CL
+        lexicon = LH.Lexicon()
+        first, end, other, partner = [r["word"] for r in CL.draw_words(
+            4, "reader/fragment-boundary", where=lambda w: w.isalpha()
+            and w in lexicon.entries)]
+        marked = f"{first} ×{end}"
+        st = RL.build_stream([marked, f"{other} {partner}"], English())
+        self.assertEqual(st.lexical_tokens[0], (first, "×" + end, end))
         self.assertEqual({(li, ti) for li, ti, _ in st.unreadable}, {(0, 1), (0, 2)})
         with LH.reader_scheme_scope("v1"):
-            self.assertIsNone(English(lexicon=LH.Lexicon()).printed_boundary("love \u00d7night"))
+            self.assertIsNone(English(lexicon=LH.Lexicon()).printed_boundary(marked))
 
     def test_the_relation_stream_keeps_the_lexicons_aside_rule(self):
         # Regression: under v2 the declared-relation judge's stream stripped
@@ -2062,15 +2056,19 @@ class Declarations(unittest.TestCase):
             self.assertIsNone(rk.end_occurrence(text)[2], text)
             self.assertEqual(LH.line_anchors(base, text)[0], [], text)
             self.assertTrue(LH._qafiya_parts(base, text)["unreadable"], text)
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (2 place(s) here, the first just below).
-        self.assertEqual(rk.end_occurrence("the room on fire")[1:], (4, "AY ER"))
-        self.assertFalse(LH._qafiya_parts(base, "the room on fire")["unreadable"])
-        self.assertEqual(rk.end_occurrence("we sing 4\u2011ever"), ("4-ever", 3, None))
-        self.assertEqual(rk.end_occurrence("we co\u00adoperate")[:2], ("cooperate", 2))
-        self.assertEqual(rk.end_occurrence("we sing it to\u2011night"),
-                         rk.end_occurrence("we sing it to-night"))
+        from quality import corpus_lines as CL
+        prefix = [r["word"] for r in CL.draw_words(3, "reader/grid-prefix",
+                  where=lambda w: w.isalpha() and w in base.entries)]
+        end = CL.draw_words(1, "reader/grid-rime", where=lambda w:
+            w.isalpha() and base.entries.get(w, [()])[0][-2:] == ["AY1", "ER0"])[0]["word"]
+        first, second, third = prefix
+        line = " ".join(prefix + [end])
+        self.assertEqual(rk.end_occurrence(line)[1:], (4, "AY ER"))
+        self.assertFalse(LH._qafiya_parts(base, line)["unreadable"])
+        self.assertEqual(rk.end_occurrence(f"{first} {second} 4‑ever"), ("4-ever", 3, None))
+        self.assertEqual(rk.end_occurrence(f"{first} co\u00adoperate")[:2], ("cooperate", 2))
+        self.assertEqual(rk.end_occurrence(f"{first} {second} {third} to‑night"),
+                         rk.end_occurrence(f"{first} {second} {third} to-night"))
 
     def test_the_grid_refuses_a_numeral_end_and_binds_after_a_dash_run(self):
         # 8c. `rime_cmudict.end_occurrence`: an undeclared numeral end token
@@ -2210,18 +2208,20 @@ class LexiconCut(unittest.TestCase):
         # expected values are the pre-batch export's (fce4bf0f) own output.
         import quality.loop as LP
         from quality.revise import Reviser
-        text = "I left my heart beside the door (the floor)"
-        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
-        # request text): made-up lyric line(s) typed into this test; draw them
-        # from the collection by seed (1 place(s) here, the first just below).
-        lines = [text, "You never came to see the shore",
-                 "I watched the floor and waited more", "The night is cold and full of rain"]
+        from quality import corpus_lines as CL
+        from quality.fixtures import drawn_blueprints as DB
+        web = DB.mandate_web()
+        end, aside, second, third = (CL.words_of(web[i])[-1] for i in (2, 4, 18, 40))
+        prefix = [r["word"] for r in CL.draw_words(7, "reader/voices-cut",
+                  where=lambda w: w.isalpha() and w not in (end, aside, second, third))]
+        text = " ".join(prefix[:6] + [end, f"({prefix[6]} {aside})"])
+        lines = [text, web[18], web[40], web[1]]
         want = {(9, "A"): ([], []), (9, "B"): ([], []),
-                (7, "A"): (["more"], []), (7, "B"): (["shore"], [])}
+                (7, "A"): ([third], []), (7, "B"): ([second], [])}
         for process in ("v1", "v2"):
             with LH.reader_scheme_scope(process):
                 rv = Reviser(lex=LH.Lexicon(strip_parens=False, reader_scheme="v1"))
-                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv)), "door")
+                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv)), end)
                 self.assertEqual(len(LH.line_tokens(text, *LP._lex_cut(rv))) - 1, 6)
                 for t in (9, 7):
                     m = rv.mandate(lines, [[1, 2], [f"1.T{t}", 3]])
@@ -2232,10 +2232,9 @@ class LexiconCut(unittest.TestCase):
                 # v2 keeps the lexicon's aside rule: the aside is sung, a
                 # word of the line, but a closing ad-lib is not the end word
                 # (fix-list r16, the owner's decision 5 of 4 Dec).
-                # ~~the aside is the end word: "floor"~~
                 rv2 = Reviser(lex=LH.Lexicon(strip_parens=False, reader_scheme="v2"))
-                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), "door")
-                self.assertEqual(LH.line_tokens(text, *LP._lex_cut(rv2))[-1], "floor")
+                self.assertEqual(LH.raw_final_token(text, *LP._lex_cut(rv2)), end)
+                self.assertEqual(LH.line_tokens(text, *LP._lex_cut(rv2))[-1], aside)
 
     def test_the_any_reading_search_cuts_as_the_stream_does(self):
         # Regression: under a plain `--voices` lexicon the relation stream
