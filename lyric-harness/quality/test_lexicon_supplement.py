@@ -761,10 +761,13 @@ def test_screen_reads_the_supplement():
           "perfect rhyme" in row["schema_relations"]
           and len(row["undecided"]) < 37,
           (row["schema_relations"], len(row["undecided"])))
-    six = LH.screen_pairs(["sixty-six", partner(("IH", "K", "S"), "supplement/number-partner")], lex=SUPP, relation=rel)[0]
-    check("a v1 rule row reads the same way: the drawn partner satisfies",
-          six["named"] is True and "perfect rhyme" in six["schema_relations"],
-          (six["named"], six["schema_relations"]))
+    # 2026-12-10: ~~"a v1 rule row reads the same way" (sixty-six)~~ --
+    # deleted. It could not fail for its stated reason: since the hyphen
+    # ruling of 2026-11-24 the plain reader reads every one of the 135
+    # `rule:number-compound` words from its CMUdict pieces (measured: the
+    # screen refuses none of them under CMUdict alone), so the check passed
+    # with the supplement withheld. The rule stays covered by the check
+    # above and by the refusal below.
     plain = LH.screen_pairs(["streetlights", positive], lex=PLAIN, relation=rel)[0]
     check("CMUdict alone: streetlights still REFUSES, judged on nothing",
           plain["refused"] and plain["named"] is None

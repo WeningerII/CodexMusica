@@ -949,16 +949,20 @@ class OneCoordinate(unittest.TestCase):
         from quality import corpus_lines as CL
         singular = self.supplement_partner(("AY", "T"), "L", "singular")
         plural = self.supplement_partner(("AY", "T", "S"), "L", "plural")
-        six = self.supplement_partner(("IH", "K", "S"), "S", "six")
-        first = self.supplement_partner(("ER", "S", "T"), "F", "ordinal")
         different = self.supplement_partner(("IY", "T"), "", "other")
         unknown = CL.nonword("reader/recover/unread")
         known_pair = CL.draw_word_pairs(1, "reader/recover/plain")[0]
         carrier = [r["word"] for r in CL.draw_words(6, "reader/recover/carriers",
                                                     where=lambda w: w.isalpha())]
         left, right = " ".join(carrier[:3]), " ".join(carrier[3:])
+        # ~~sixty-six and twenty-first~~ (2026-12-10) are deleted: they could
+        # not fail for this test's reason. The plain reader reads every
+        # `rule:number-compound` word from its CMUdict pieces (the hyphen
+        # ruling of 2026-11-24; measured over all 135), and twenty-first is
+        # CMUdict's own word, in no supplement row. The rule stays covered by
+        # the reviewed rows below, which the plain lexicon does not read.
         for a, b in (("streetlight", singular), ("streetlights", plural),
-                     ("sixty-six", six), ("twenty-first", first), known_pair,
+                     known_pair,
                      ("streetlights", different), (unknown, singular)):
             lines = [f"{left} {a}", f"{right} {b}"]
             for lex in (plain, selected):
@@ -990,12 +994,9 @@ class OneCoordinate(unittest.TestCase):
             # both lexicons. The closed compounds the plain dictionary lacks,
             # `streetlight(s)`, are still unread by it, and still witness the
             # selected lexicon reaching recovery.
-            if a in ("streetlight", "streetlights", "sixty-six") and b != different:
+            if a in ("streetlight", "streetlights") and b != different:
                 self.assertTrue(schemas(lines, selected))
-                if a == "sixty-six":
-                    self.assertIn("perfect rhyme", schemas(lines, plain))
-                else:
-                    self.assertEqual(schemas(lines, plain), set())
+                self.assertEqual(schemas(lines, plain), set())
                 self.assertIn("perfect rhyme", schemas(lines, selected))
         self.assertNotIn("perfect rhyme", schemas(["streetlights", different], selected))
         self.assertEqual(schemas([unknown, singular], selected), set())
