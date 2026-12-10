@@ -56,6 +56,7 @@ import functools
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -293,6 +294,16 @@ CASES = (
     ("final-ue", "a final `ue` after g or q is silent; the count gave `ue`",
      case_final_ue, 10),               # measured: 9 words in 10 files
 )
+
+
+def case_ending(word):
+    """-> the ending the drawn case that covers `word` says it must give,
+    or None when no case of CASES covers it."""
+    for _tag, _what, rule, _floor in CASES:
+        got = rule(word)
+        if got is not None:
+            return got
+    return None
 
 
 @functools.lru_cache(maxsize=None)
@@ -736,26 +747,76 @@ def test_refusals():
     # V IY1~~ DELETED 2026-12-10, a repeat: section 8's "the module gives none
     # of them an ending" asks it of all 214 such words, `tv` among them, on
     # the same reading.
+    # STUCK 2026-12-10, still typed: ~~draw a non-word (`CL.nonword`) and a
+    # drawn word's reading~~ was asked, and does not hold as a rule. Of 3,000
+    # such pairs, 5 lined up: the module gives a consonant letter a stressed
+    # vowel and itself (`kl` with K OW1 L puts OW1 on the l; `zm` with S AE1
+    # M, `smbnh` with M UW1 N), within its cost ceiling. Whether letters
+    # "cannot spell" the sounds is the ceiling's answer for those letters,
+    # as for `caf\u00f8` below, and no narrowing is added to agree.
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
+    # THE CONTRACTS, ON DRAWN WORDS (2026-12-10): ~~caf\u00e9, caf\u00f8,
+    # light and Don't, with typed sounds~~. Each word is a line-final word a
+    # drawn case covers, so the ending it must give is the case's (section
+    # 1), not the module's; the drawn word is in the detail.
+    try:
+        word = CL.draw_words(1, "letter_sound/refusals",
+                             where=lambda w: case_ending(w) is not None)[0][
+                                 "word"]
+        one = CL.draw_words(1, "letter_sound/refusals/one-vowel", where=lambda w: (
+            case_ending(w) is not None and sum(
+                LS.is_vowel_sound(p) for p in one_reading(w)) == 1))[0]["word"]
+    except CL.PoolTooSmall as e:
+        check("PREMISE: section 3 draws its words", False, str(e))
+        return
+    phones, want = list(one_reading(word)), case_ending(word)
+    k = latest_stress_from_end(phones)
+    shown = f"{word} ({' '.join(phones)}) -> {want!r}"
     # REPINNED 2026-11-30 (marked letters read as their plain letters, as
     # the reader's fold reads them): ~~"a letter outside a to z is no error:
     # the word does not line up", `vowel_starts("caf\u00e9", ...) is None`~~.
     # That pinned the refusal the fold removes; a letter NFD gives no mark
     # to remove (a stroke) still does not line up.
-    check("a marked letter is its plain letter: caf\u00e9 lines up as cafe",
-          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"])
-          == LS.vowel_starts("cafe", ["K", "AE0", "F", "EY1"]) == [1, 3])
-    check("a letter NFD leaves whole is no error: the word does not line up",
-          LS.vowel_starts("caf\u00f8", ["K", "AE0", "F", "EY1"]) is None)
-    check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
-    check("no sounds returns None", LS.vowel_starts("word", []) is None)
+    at = len(word) - len(want)
+    marked = unicodedata.normalize(
+        "NFC", word[:at] + word[at] + "\u0301" + word[at + 1:])
+    check("a marked letter is its plain letter: a drawn word with a mark on "
+          "the letter its ending starts at lines up as without it",
+          marked != word
+          and LS.vowel_starts(marked, phones) == LS.vowel_starts(word, phones)
+          and LS.spelled_from(marked, phones, k) == want,
+          f"{marked} against {shown}: {LS.vowel_starts(marked, phones)}, "
+          f"{LS.spelled_from(marked, phones, k)!r}")
+    # ~~"...: the word does not line up", `caf\u00f8` is None~~ DROPPED
+    # 2026-12-10: whether such a word lines up is the cost ceiling's answer,
+    # not a rule (8 of the 12 corpus words with \u00e6 or \u0153 that have a
+    # plain twin do line up). The half that is a rule stays, drawn.
+    whole = word[:at] + "\u00f8" + word[at + 1:]
+    try:
+        LS.vowel_starts(whole, phones)
+        LS.spelled_from(whole, phones, k)
+        raised = None
+    except Exception as e:  # noqa: BLE001 -- any error is the failure
+        raised = repr(e)
+    check("a letter NFD leaves whole is no error", raised is None,
+          f"{whole}: {raised}" if raised else whole)
+    check("no letters returns None", LS.vowel_starts("'", phones) is None,
+          f"' with the sounds of {shown}")
+    check("no sounds returns None", LS.vowel_starts(word, []) is None, word)
+    one_phones = list(one_reading(one))
     check("a count past the first vowel sound gives the whole word from "
           "that vowel, never an error",
-          LS.spelled_from("light", ["L", "AY1", "T"], 5) == "ight")
+          LS.spelled_from(one, one_phones, 5) == case_ending(one),
+          f"{one} ({' '.join(one_phones)}) at 5 -> "
+          f"{LS.spelled_from(one, one_phones, 5)!r}, must give "
+          f"{case_ending(one)!r}")
+    spoken = word[0].upper() + word[1:-1] + "'" + word[-1] + "!"
     check("marks around the word are ignored, as the ban ignores them",
-          LS.spelled_from("light,", ["L", "AY1", "T"], 1) == "ight"
-          and LS.letters_of("Don't!") == "dont")
+          LS.spelled_from(word + ",", phones, k) == want
+          and LS.letters_of(spoken) == word,
+          f"{word}, -> {LS.spelled_from(word + ',', phones, k)!r}; "
+          f"{spoken} -> {LS.letters_of(spoken)!r}")
 
 
 def walk(lex):
