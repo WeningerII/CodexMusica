@@ -219,6 +219,40 @@ def _aligned_group(word):
     return groups[0] if len(groups) == 1 else None
 
 
+def _non_rhotic_of(phones):
+    """-> the non-rhotic reading as the rule states it: every coda R
+    dropped, a stressed ER read EU, an unstressed ER read AH0."""
+    vowel = lambda p: p[-1].isdigit()  # noqa: E731
+    out = []
+    for i, p in enumerate(phones):
+        if (p == "R" and i and vowel(phones[i - 1])
+                and (i + 1 == len(phones) or not vowel(phones[i + 1]))):
+            continue
+        out.append(("AH0" if p[-1] == "0" else "EU" + p[-1])
+                   if p.rstrip("012") == "ER" else p)
+    return out
+
+
+#: The vowels the NEAR, SQUARE and CURE respellings read before a coda R.
+RESPELLED = frozenset("IH IY EH AE EY UH UW".split())
+
+
+def _cure_vowels(phones):
+    """-> the indexes of the CURE vowels (UH or UW before a coda R)."""
+    return [i - 1 for i in range(1, len(phones)) if _coda_r_after(phones[i - 1:i + 2], {"UH", "UW"})
+            and phones[i] == "R"]
+
+
+def _cure_force_of(phones):
+    """-> CURE said with the FORCE vowel as the rule states it (poor = pour):
+    each CURE vowel not after a Y read AO, its stress kept."""
+    out = list(phones)
+    for i in _cure_vowels(phones):
+        if not (i and phones[i - 1] == "Y"):
+            out[i] = "AO" + phones[i][-1]
+    return out
+
+
 def drawn_rule_words(name, vowel, tag, cases):
     """`cases` = ((kind, must_gain, where), ...): one drawn word per kind,
     checked to gain `vowel` or not as the rule states."""
@@ -271,27 +305,95 @@ def test_every_rule_has_positive_and_negative_cases():
                       not any(_coda_r_after(p, bases)
                               for p in LEX.pronunciation_variants(w)),
                       f"{w}: " + " | ".join(readings(w)))
-    # KEPT TYPED (2026-12-10, STUCK): the non-rhotic NURSE, MEAT and raised
-    # PRICE/MOUTH words below. Each rule as stated, on raw CMUdict, disagrees
-    # with the lexicon somewhere: NURSE (EU only from a stressed ER) on
-    # berlin and herin; MEAT (IY spelled ea) on 8 words whose IY the NEAR
-    # respelling takes first (hear, shears); raising (before a voiceless
-    # consonant) on 22 words, 18 with HH after the vowel (the program's set
-    # leaves HH out) and bikin, mic. A clause added to agree would be fitted.
-    # Not attempted (time): the non-rhotic car/butter/carry and cure-force
-    # poor/sure/tour/cure/pure checks.
-    rule_words("non-rhotic NURSE", "EU", ["bird", "nurse", "word"],
-               ["bud", "bed"])
-    check("non-rhotic: car gains K AA1", "K AA1" in readings("car"))
-    check("non-rhotic: butter gains B AH1 T AH0", "B AH1 T AH0" in readings("butter"))
-    check("non-rhotic: carry keeps its R (it opens the next syllable)",
-          all("R" in r.split() for r in readings("carry")))
-    check("cure-force: poor gains P AO1 R and P AO1",
-          {"P AO1 R", "P AO1"} <= set(readings("poor")))
-    check("cure-force: sure and tour gain the FORCE vowel",
-          gains("sure", "AO") and gains("tour", "AO"))
-    check("cure-force: cure and pure (after Y) keep CURE only",
-          not gains("cure", "AO") and not gains("pure", "AO"))
+    # 2026-12-10: ~~bird, nurse, word / bud, bed; car (K AA1), butter (B AH1
+    # T AH0), carry; poor (P AO1 R, P AO1), sure, tour / cure, pure~~ --
+    # drawn. Measured first (2026-12-10, `probe_nr_cf.log`,
+    # `probe_endpool.log`): the non-rhotic rule as stated (coda R dropped,
+    # ER1/ER2 read EU, ER0 read AH0) and the cure-force rule (UH/UW before a
+    # coda R read AO, not after a Y) agree with the lexicon on every word of
+    # their domain in the whole dictionary (55448 and 277 words); NURSE and
+    # "an R before a vowel stays" agree on every one of the 12648 end words
+    # the draws take from. Their only disagreements in the whole dictionary
+    # are words no line ends on, where the -in' reduction borrows the -ing
+    # word's reading (berlin, herin). On a word no respelling touches:
+    vowel_r = lambda w: any(_coda_r_after(ph, RESPELLED) for ph in raw[w])  # noqa: E731
+    drawn_rule_words("non-rhotic NURSE", "EU", "nurse", (
+        ("with a stressed ER", True, lambda w: w.isalpha() and any(
+            p in ("ER1", "ER2") for ph in raw[w] for p in ph)),
+        ("with an unstressed ER only", False, lambda w: w.isalpha()
+         and any("ER0" in ph for ph in raw[w]) and not any(
+            p in ("ER1", "ER2") for ph in raw[w] for p in ph))))
+    one = lambda test: lambda w: (w.isalpha() and len(raw.get(w, ())) == 1  # noqa: E731
+                                  and not vowel_r(w) and test(raw[w][0]))
+    coda = drawn_word("rules/non-rhotic/coda R", one(lambda ph: any(
+        p == "R" and i and vowel(ph[i - 1]) and (i + 1 == len(ph) or not vowel(ph[i + 1]))
+        for i, p in enumerate(ph))))
+    if coda:
+        check("non-rhotic: a drawn word with a coda R gains its reading without it",
+              _non_rhotic_of(raw[coda][0]) in LEX.pronunciation_variants(coda),
+              f"{coda}: want {' '.join(_non_rhotic_of(raw[coda][0]))}; "
+              + " | ".join(readings(coda)))
+    letter = drawn_word("rules/non-rhotic/lettER", one(
+        lambda ph: "ER0" in ph and "R" not in ph and "ER1" not in ph and "ER2" not in ph))
+    if letter:
+        check("non-rhotic: a drawn word with an unstressed ER gains it as AH0",
+              _non_rhotic_of(raw[letter][0]) in LEX.pronunciation_variants(letter),
+              f"{letter}: " + " | ".join(readings(letter)))
+    carry = drawn_word("rules/non-rhotic/onset R", lambda w: w.isalpha() and all(
+        "R" in ph and not any(p.rstrip("012") == "ER" for p in ph)
+        and _non_rhotic_of(ph) == ph for ph in raw[w]))
+    if carry:
+        check("non-rhotic: an R that opens the next syllable stays in every reading",
+              all("R" in r.split() for r in readings(carry)),
+              f"{carry}: " + " | ".join(readings(carry)))
+    # CURE words: one raw reading, no other vowel a respelling reads.
+    def cure_word(after_y):
+        def where(w):
+            rs = raw.get(w, ())
+            if not (w.isalpha() and len(rs) == 1):
+                return False
+            ph = rs[0]
+            at = _cure_vowels(ph)
+            return (bool(at) and not _coda_r_after(ph, RESPELLED - {"UH", "UW"})
+                    and all((i > 0 and ph[i - 1] == "Y") is after_y for i in at))
+        return where
+    poor = drawn_word("rules/cure-force/word", cure_word(False))
+    sure = drawn_word("rules/cure-force/second", lambda w: cure_word(False)(w) and w != poor)
+    cure = drawn_word("rules/cure-force/after Y", cure_word(True), min_files=1)
+    if poor:
+        cf = _cure_force_of(raw[poor][0])
+        check("cure-force: a drawn CURE word gains its FORCE reading, with and "
+              "without the R", cf in LEX.pronunciation_variants(poor)
+              and _non_rhotic_of(cf) in LEX.pronunciation_variants(poor),
+              f"{poor}: want {' '.join(cf)}; " + " | ".join(readings(poor)))
+    if sure:
+        check("cure-force: a second drawn CURE word gains the FORCE vowel",
+              gains(sure, "AO"), f"{sure}: " + " | ".join(readings(sure)))
+    if cure:
+        check("cure-force: a drawn CURE word after Y keeps CURE only",
+              not gains(cure, "AO"), f"{cure}: " + " | ".join(readings(cure)))
+    # KEPT TYPED (2026-12-10, STUCK): the MEAT words below. MEAT as stated
+    # (IY spelled ea) disagrees with the lexicon on 8 words whose IY the NEAR
+    # respelling takes first (hear, shears), and those end lines; the clause
+    # that would agree was found by looking, so it is not added.
+    # 2026-12-10: ~~raised PRICE write, price, life / ride, prize, my; raised
+    # MOUTH house, about, out / loud, how, town~~ -- drawn. Raising as stated
+    # (AY or AW straight before a voiceless consonant) agrees with the
+    # lexicon on all 12648 end words. In the whole dictionary it disagrees on
+    # 18 words with HH after the vowel (diehard, myhand), which no line ends
+    # on: the program's set (`_VOICELESS_AFTER_PRICE`) leaves HH out.
+    for name, base, new, tag in (("raised PRICE", "AY", "UI", "price"),
+                                 ("raised MOUTH", "AW", "OU", "mouth")):
+        def raised(w, b=base):
+            return any(ph[i].rstrip("012") == b and ph[i + 1] in VOICELESS
+                       for ph in raw[w] for i in range(len(ph) - 1))
+
+        def has(w, b=base):
+            return any(p.rstrip("012") == b for ph in raw[w] for p in ph)
+        drawn_rule_words(name, new, tag, (
+            ("before a voiceless consonant", True, lambda w, r=raised: w.isalpha() and r(w)),
+            ("not before one", False, lambda w, r=raised, h=has: w.isalpha() and h(w)
+             and not r(w))))
     # 2026-12-10: ~~hoarse, four, more, door, board / horse, for, north,
     # short; lot, bother, hot, watch / father, spa, calm, car; toe, nose,
     # boat, no / tow, know, grow, snow; pane, made, name / pain, maid, day,
@@ -330,10 +432,6 @@ def test_every_rule_has_positive_and_negative_cases():
              d(w) and not t(w, _aligned_group(w)))))
     rule_words("MEAT", "IE", ["meat", "sea", "beat"],
                ["meet", "see", "field", "me"])
-    rule_words("raised PRICE", "UI", ["write", "price", "life"],
-               ["ride", "prize", "my"])
-    rule_words("raised MOUTH", "OU", ["house", "about", "out"],
-               ["loud", "how", "town"])
     for sym in ("AI", "EI", "UU", "EO", "AU", "II", "UO", "IO", "UE", "OI"):
         check(f"symbol-only {sym}: in the inventory, written by no rule",
               sym in L.VOWELS and not any(L._base(ph) == sym for ps in LEX.entries.values()
@@ -351,7 +449,7 @@ def test_provenance_and_shape():
     # other vowel the respellings read before one) and a drawn word whose
     # one raw reading no respelling touches. The respelled reading is the
     # raw one with IA for that vowel, as the rule states (section 2 measured
-    # it exact). `poor` stays typed: the cure-force rule was not measured.
+    # it exact).
     raw = raw_readings()
     others = {"EH", "AE", "EY", "UH", "UW"}
 
@@ -374,8 +472,17 @@ def test_provenance_and_shape():
     check("a respelled reading is credited to its rule, never to CMUdict",
           LEX.reading_source(near, respelled) == "rule:near",
           f"{near}: {' '.join(respelled)} -> {LEX.reading_source(near, respelled)}")
-    check("an alternate is credited to its rule",
-          LEX.reading_source("poor", ["P", "AO1", "R"]) == "rule:cure-force")
+    # 2026-12-10: ~~poor, P AO1 R~~ -- a drawn CURE word (one raw reading, not
+    # after Y, no other respelled vowel) and its FORCE reading by the rule.
+    poor = drawn_word("provenance/cure", lambda w: w.isalpha() and len(raw.get(w, ())) == 1
+                      and any(not (i and raw[w][0][i - 1] == "Y")
+                              for i in _cure_vowels(raw[w][0]))
+                      and not _coda_r_after(raw[w][0], RESPELLED - {"UH", "UW"}))
+    if poor:
+        cf = _cure_force_of(raw[poor][0])
+        check("an alternate is credited to its rule",
+              LEX.reading_source(poor, cf) == "rule:cure-force",
+              f"{poor}: {' '.join(cf)} -> {LEX.reading_source(poor, cf)}")
     check("an untouched CMUdict reading is credited to CMUdict",
           LEX.reading_source(plain, raw[plain][0]) == "cmudict", plain)
     check("CMUdict's own respelled reading still validates as a dictionary choice",
@@ -455,8 +562,7 @@ def test_the_rulings_hold_under_any_reading():
     # poor/sure/tour, car/spa, horse/hoarse~~ -- drawn
     # one-syllable words with one raw reading, each chosen on its raw rime
     # (and, for FORCE and LOT, on the rule's stated letters): the answer is
-    # the ruling's, read off the raw vowels. poor/more stays typed: the
-    # cure-force rule was not measured against the lexicon.
+    # the ruling's, read off the raw vowels.
     near_iy = drawn_word("rulings/near-iy", one_syllable(lambda r: r == ["IY1", "R"]))
     near_ih = drawn_word("rulings/near-ih", one_syllable(lambda r: r == ["IH1", "R"]))
     fleece = drawn_word("rulings/fleece", one_syllable(lambda r: r[0] == "IY1" and "R" not in r))
@@ -496,7 +602,18 @@ def test_the_rulings_hold_under_any_reading():
               not shared & any_reading(square, dress), f"{square}/{dress}")
     if cure:
         check("two CURE words rhyme (CURE)", "RHYME" in any_reading(*cure), str(cure))
-    check("poor/more rhyme through poor's FORCE reading", "RHYME" in any_reading("poor", "more"))
+    # 2026-12-10: ~~poor/more~~ -- a drawn one-syllable CURE word (not after
+    # Y) and a FORCE-vowel word drawn on the same rime with AO1 for its vowel:
+    # the cure-force reading (measured exact) rhymes them.
+    cure_mono = drawn_word("rulings/cure-force", lambda w: one_syllable(
+        lambda r: r[0] in ("UH1", "UW1") and r[1:2] == ["R"])(w)
+        and all(i and raw[w][0][i - 1] != "Y" for i in _cure_vowels(raw[w][0])))
+    more = cure_mono and drawn_word("rulings/cure-force-mate", one_syllable(
+        lambda r, t=raw_rime(cure_mono)[1:]: r[0] == "AO1" and r[1:] == t), min_files=1)
+    if cure_mono and more:
+        check("a CURE word and a FORCE-vowel word rhyme through the CURE word's "
+              "FORCE reading", "RHYME" in any_reading(cure_mono, more),
+              f"{cure_mono}/{more}")
     if start and palm:
         check("a START word and a PALM word rhyme through the non-rhotic reading",
               "RHYME" in any_reading(start, palm), f"{start}/{palm}")
