@@ -11,40 +11,48 @@
   2.488765630998709,
   2.967311073186621
  ],
+ "p1_seed": 20261201,
  "p1": {
-  "sun/much": {
+  "grand/banks": {
+   "kind": "assonance",
+   "handset": 0.853,
+   "fitted": 3.0257428846813705,
+   "in_band": "PASS"
+  },
+  "forget/bends": {
+   "kind": "assonance",
    "handset": 0.772,
-   "fitted": 3.6012994787809465,
-   "in_band": "PASS"
-  },
-  "dawn/again": {
-   "handset": 0.729,
-   "fitted": 2.6650897394786557,
-   "in_band": "PASS"
-  },
-  "love/prove": {
-   "handset": 0.784,
-   "fitted": 6.358628443200403,
-   "in_band": "PASS"
-  },
-  "eye/memory": {
-   "handset": 0.381,
-   "fitted": -1.909725494161153,
+   "fitted": -0.15659273218720493,
    "in_band": "reject"
   },
-  "night/light": {
+  "high/mind": {
+   "kind": "assonance",
+   "handset": 0.65,
+   "fitted": 0.0557393107371702,
+   "in_band": "reject"
+  },
+  "away/afraid": {
+   "kind": "assonance",
+   "handset": 0.65,
+   "fitted": 1.2551295586024767,
+   "in_band": "reject"
+  },
+  "plan/can": {
+   "kind": "rhyme",
    "handset": 1.0,
-   "fitted": 5.544093495014382,
+   "fitted": 6.689380150259676,
    "in_band": "PASS"
   },
-  "fire/desire": {
+  "bum/some": {
+   "kind": "rhyme",
    "handset": 1.0,
-   "fitted": 3.745405112995699,
+   "fitted": 8.161844351956182,
    "in_band": "PASS"
   },
-  "cat/dog": {
-   "handset": 0.644,
-   "fitted": 0.33307334649335546,
+  "darling/constancy": {
+   "kind": "none",
+   "handset": 0.639,
+   "fitted": 0.6188542966909742,
    "in_band": "reject"
   }
  },

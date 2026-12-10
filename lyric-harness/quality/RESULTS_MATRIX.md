@@ -27,7 +27,7 @@ verse.**
 
 | prediction | verdict | contaminated first run |
 |---|---|---|
-| P1 — the documented leak closes | **FAILED** | FAILED |
+| P1 — the documented leak closes | **FAILED** (drawn since 2026-12-10: see the end) | FAILED |
 | P2 — stress goes to zero unprompted | **CONFIRMED** (−0.0999) | marginal (−0.107) |
 | P3 — an absent coda stops paying full price | **CONFIRMED** | CONFIRMED |
 | P4 — held-out separation improves | **CONFIRMED, marginally** (0.9177 vs 0.9146) | FAILED (0.9031 vs 0.9043) |
@@ -234,3 +234,34 @@ own population and calibration, not the production battery). `eye/memory`'s
 hand-set score changes 0.492 -> 0.381. These are costs of removing unsupported
 evidence, not evidence for adopting the fitted matrix; that matrix remains
 unshipped. `matrix_eval.json` records the new measured comparator values.
+
+
+## P1 drawn, 2026-12-10
+
+The seven P1 pairs were typed words. By the owner's ruling ("draw and
+republish") they are now drawn by seed from the song collection's line-end
+words (`quality/corpus_lines.py`): four ASSONANCE pairs that do not rhyme
+(the leak class: the same stressed vowel, a different coda), two RHYME pairs
+and one pair with NO relation as controls. The seed is recorded in
+`matrix_eval.json` as `p1_seed`. Nothing else in the artifact moved:
+`python3 quality/eval_matrix.py --check` reproduced every other value before
+the artifact was rewritten.
+
+At the default seed (20261201), threshold +2.584 bits:
+
+| kind | pair | hand-set | fitted (bits) | fitted verdict |
+|---|---|---|---|---|
+| assonance | grand/banks | 0.853 | +3.026 | PASS |
+| assonance | forget/bends | 0.772 | −0.157 | reject |
+| assonance | high/mind | 0.650 | +0.056 | reject |
+| assonance | away/afraid | 0.650 | +1.255 | reject |
+| rhyme | plan/can | 1.000 | +6.689 | PASS |
+| rhyme | bum/some | 1.000 | +8.162 | PASS |
+| none | darling/constancy | 0.639 | +0.619 | reject |
+
+The fitted matrix still admits 1 of the 4 drawn assonance pairs, and at
+seeds 3, 11 and 17 it admits 2, 3 and 1 of 4. So P1's verdict stands:
+summing log-odds across channels still lets a strong nucleus carry a pair
+whose coda differs, and the conjunctive band (`RESULTS_BAND.md`), not the
+comparator, is what closes it. The typed pairs quoted in the sections above
+are the record of the first runs.
