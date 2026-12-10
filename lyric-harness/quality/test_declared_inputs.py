@@ -161,12 +161,8 @@ def sonnet_couplet():
     return None, None, None
 
 
-def sonnet_line(needle):
-    with open(SONNETS, encoding="utf-8") as f:
-        for i, ln in enumerate(f.read().splitlines()):
-            if needle in ln:
-                return i, ln
-    return None, None
+# ~~`sonnet_line(needle)`: found a sonnets.txt line by a typed needle, for
+# §7.~~ DELETED 2026-12-10: §7 draws its line, and nothing else called it.
 
 
 ENG = None          # built once, lazily — the Lexicon load is ~1s
@@ -637,41 +633,77 @@ def test_R2_historical_rhyme_accepts_a_dated_phonology():
     clear_declarations()
 
 
+def _tokens(line):
+    """-> the line's space-separated tokens, the punctuation around each
+    dropped: the (line, token) numbering an occurrence is given in here."""
+    return [t.strip(".,;:!?'") for t in line.split()]
+
+
+def _repeated(line):
+    """-> (i, j): the first two token positions holding one word of
+    letters, spelled alike but for the case of its letters and not alike in
+    case (`Word`/`word`), or None."""
+    toks = _tokens(line)
+    for i, a in enumerate(toks):
+        for j in range(i + 1, len(toks)):
+            if a.isalpha() and a.lower() == toks[j].lower() and a != toks[j]:
+                return i, j
+    return None
+
+
 def test_R3_antanaclasis_accepts_a_sense_annotation():
     print("\n7. R3 · antanaclasis — one word, two senses, per OCCURRENCE")
     clear_declarations()
-    idx, line = sonnet_line("Admit impediments. Love is not love")
-    toks = line.split()
-    a_occ, b_occ = (idx, 2), (idx, len(toks) - 1)
-    check("a real repeated word is found in corpus/sonnets.txt",
-          toks[2].strip(".") == "Love" and toks[-1].strip(".") == "love",
-          f"line {idx}: {line!r}")
-    m = _msg(lambda: antanaclasis(a_occ, b_occ, "Love", "love",
+    # DRAWN 2026-12-10 (was sonnet 116's typed "Admit impediments. Love is
+    # not love" and its `Love`/`love`/`dove`): a sung line holding one word
+    # twice, once capitalised, as the typed pair did, so the family's
+    # case-blind word identity is exercised. The occurrences are numbered on
+    # the same tokens (`_tokens`), and the other word is another token of
+    # the line, spelled otherwise.
+    from quality import corpus_lines as CL
+    pick = CL.draw(1, "declared/antanaclasis", where=lambda l: (
+        CL.filter_from(plain=True)(l) and _repeated(l) is not None))[0]
+    line = pick["line"]
+    toks = _tokens(line)
+    i, j = _repeated(line)
+    wa, wb = toks[i], toks[j]
+    other = next((t for t in toks if t.isalpha() and t.lower() != wa.lower()),
+                 None)
+    a_occ, b_occ = (0, i), (0, j)
+    check("PREMISE: the drawn line holds one word twice, in two cases, and "
+          "another word beside it",
+          wa != wb and wa.lower() == wb.lower() and other is not None,
+          f"{line!r} ({CL.said()}): {wa!r} at {i}, {wb!r} at {j}, "
+          f"other {other!r}")
+    m = _msg(lambda: antanaclasis(a_occ, b_occ, wa, wb,
                                   senses=SenseAnnotation(
                                       senses={}, inventory="OED-shaped",
                                       source="STRUCTURE DEMO")))
     check("with no sense at that occurrence it REFUSES and names it",
-          f"occurrence {a_occ}" in m and "'Love'" in m,
+          f"occurrence {a_occ}" in m and repr(wa) in m,
           _tagged(m, "ABSENT"))
     check("...and says the gap is PERMANENT, not scheduled",
           "PERMANENT" in m and "INDISTINGUISHABLE FROM REPETITION" in m)
+    # ~~`affection.N`/`beloved-person.N`~~ (2026-12-10): placeholder ids;
+    # a sense id is the inventory's label, not a word of the line.
     ann = declare(SenseAnnotation(
-        senses={a_occ: "affection.N", b_occ: "beloved-person.N"},
+        senses={a_occ: "sense-1", b_occ: "sense-2"},
         inventory="STRUCTURE DEMO inventory — two ids, not a dictionary, and "
-                  "not a reading of this sonnet offered as evidence",
+                  "not a reading of this line offered as evidence",
         annotator="STRUCTURE DEMO",
         source="STRUCTURE DEMO, not an annotation set"))
-    v = antanaclasis(a_occ, b_occ, "Love", "love")
+    v = antanaclasis(a_occ, b_occ, wa, wb)
     check("two senses at two occurrences of one word -> YES", v.value is True,
           v.describe())
     check("the same sense twice -> NO (that is repetition, doctrine 3)",
-          antanaclasis(a_occ, b_occ, "Love", "love",
+          antanaclasis(a_occ, b_occ, wa, wb,
                        senses=SenseAnnotation(
                            senses={a_occ: "s1", b_occ: "s1"},
                            inventory="STRUCTURE DEMO",
                            source="STRUCTURE DEMO")).value is False)
     check("two different words -> NO, and it says why",
-          antanaclasis(a_occ, b_occ, "Love", "dove").value is False)
+          other is not None
+          and antanaclasis(a_occ, b_occ, wa, other).value is False)
     check("the verdict names the inventory that numbered the senses",
           "STRUCTURE DEMO inventory" in v.declaration)
     check("the annotation is keyed by OCCURRENCE, so one word holds two",
