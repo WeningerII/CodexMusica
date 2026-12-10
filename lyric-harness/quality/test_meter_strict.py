@@ -196,6 +196,9 @@ class ProductionReader(unittest.TestCase):
     def test_weak_slot_blind_spot_is_closed(self):
         # Synthetic contract 2 (6587406414): every strong slot agrees, so
         # b1 reports 5/5; the strict check must name the stressed weak slots.
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         e, r = self.strict("cold wind black rain dark night grim fog red sky",
                            IAMBIC5)
         self.assertEqual(e["strong_slots"]["matched"], 5)

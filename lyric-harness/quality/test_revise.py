@@ -1324,6 +1324,9 @@ def test_the_song_the_loop_could_not_grade():
     # REPOINTED 2026-10-30 (M-322): ~~"tiny lights"~~. The raising reading
     # (L UI1 T S) lets lights clear with bits AND gates, so the graph became
     # one clique (AAAA). `boots` restores an overlap, now pivoting at L3.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     overlap_lines = [
         "I saw a thousand tiny boots",
         "I opened up the rusted gates",
@@ -1694,6 +1697,9 @@ def test_the_field_is_the_graders_own_field():
     # song. The historical scalar arm isolates one failing pair: rescoring
     # the complete song with that retired generator exhausted CI's 20m wall.
     # Both raw rejected hints and nonempty filtered offers are required.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     control = ["a lamp shines in the light", "she left her coat beside the door"]
     m_scal = SC.mandate("AA", n_lines=2, default_relation="RHYME")
     raw_rejected = []
@@ -2246,6 +2252,9 @@ def test_the_collision_set_is_partitioned_not_silenced():
     # (6) `verify` did not lose resolution when merges went to `whole`.
     # (The full-song check here pinned the candidate-work admission limit,
     # deleted by the owner 2026-09-28; the admitted small draft carries it.)
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (3 place(s) here, the first just below).
     small = ["Cold rain broke against the bone", "A bell rang softly in the light",
              "Red seeds lay where the wheat was sown", "Blue smoke rose through the fading white",
              "Frost traced the edges of a cone", "Her hands let go the paper kite",
@@ -4648,6 +4657,9 @@ def test_a_blank_line_is_refused_not_renumbered():
 #: and the case only the `sections` argument can reach. Constructed (doctrine
 #: 94) because every blueprint shipped in `quality/fixtures/` covers every bar
 #: it declares, which is exactly why nothing could see this gap.
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (1 place(s) here, the first just below).
 _UB_BLUEPRINT = {
     "bpm": 120, "meter": "4/4",
     "sections": [{"name": "verse1", "bars": 12, "start_bar": 1,
@@ -5128,6 +5140,9 @@ def test_the_mandate_block_is_gated_on_the_mandate():
     # L1/L2 are group A and do not rhyme (four ~ stairs, 0.612 NO_RELATION);
     # L3 is in NO group. All three overflow their bar at subdivision 2, so
     # every line is briefed and L1/L3 carry METER findings and no rhyme one.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (2 place(s) here, the first just below).
     lines = ["the kitchen light is burning at half past four",
              "and nobody came back to climb the stairs",
              "a radio nobody remembered to switch off"]
@@ -5289,6 +5304,9 @@ def test_rule_three_asks_whether_a_word_was_taken():
     # All-readings pronunciation now leaves nobody's stress unresolved.
     # Use a determinate subject so this Rule-3 positive control can still
     # prove convergence; uncertainty is covered by the dedicated regressions.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (2 place(s) here, the first just below).
     before = ["the kitchen light is burning at half past four",
               "and my brother came back to climb the stair"]
     bp = {"_note": "constructed inline for this regression, not a fixture",
@@ -5368,6 +5386,9 @@ def test_the_forbidden_list_is_two_rules_in_two_fields():
 
     R = Reviser()
     m_aa = SC.mandate("AA", n_lines=2, default_relation="RHYME")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (2 place(s) here, the first just below).
     before = ["the kitchen light is burning at half past four",
               "and nobody came back to climb the stairs"]
     b2 = [x for x in R.brief(before, m_aa) if x.line_no == 2][0]
@@ -5565,6 +5586,9 @@ GO_RECEIPT = ["i never got the chance to let it go",
               "her pen was scratching at the folded receipt"]
 #: The control: both winners are whole end words, so the ordinary sentence is
 #: TRUE and the extra one would be noise.
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (1 place(s) here, the first just below).
 EXACT_PAIR = ["the kitchen light is burning at half past four",
               "and nobody came back to climb the stairs"]
 
@@ -5994,6 +6018,9 @@ def test_the_findings_own_direction_is_pinned():
     print("\n52. M-184 — the first group HOLDS and the second is violated: "
           "the brief is about the violated place, not the first")
     from quality import propose as PR
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     draft = ["she turned the key and shut the door",
              "and walked alone into the night",
              "the kite was hanging by the lamp"]
@@ -6714,6 +6741,9 @@ def test_a_declared_return_is_not_a_collision():
     # (REQUIRE_RHYME). The collision loop asked only whether the RAW groups
     # shared the pair, and a returned line is in none of them; it never asked
     # `Mandate.requirement()`, the answer every other reader of the pair uses.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (6 place(s) here, the first just below).
     chorus = ["We ran the river all the way to night",
               "and every bridge we crossed was burning down",
               "the radio was singing something old",

@@ -181,6 +181,9 @@ def validate(tmp=None):
     import json as _json, tempfile
     tmp = tmp or tempfile.mkdtemp()
     bp = os.path.join(tmp, "v.json")
+    # STILL TYPED (typed-lines work, item 2; the plan is in the pull request
+    # text): made-up lyric line(s) typed into program code; draw them by seed
+    # or remove them (3 place(s) here, the first just below).
     _json.dump({"sections": [{"name": "v1", "bars": 2,
                               "meter": {"beats": 4, "unit": 4,
                                         "groups": [2, 2]}, "start_bar": 1}],

@@ -16,6 +16,9 @@ from quality.fit import Refused, from_blueprint as fit_from_blueprint
 
 
 def blueprint():
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     return {
         "tempo": {"bpm": 120, "beat_value": "1/4", "source": "test score"},
         "tempo_changes": [{"at": "1/2", "bpm": 60,

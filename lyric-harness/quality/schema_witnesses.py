@@ -156,6 +156,9 @@ def drawn_contrast(tag, lines, slot, apart_from):
 #: the planner draws nothing now; `schema_census` reads the rows as
 #: evidence. Where the registry states an example it is the exhibit
 #: (bend~ending, sun~much, sea~see, bad~bed, bee~beauty, feared~year).
+# STILL TYPED (typed-lines work, item 2; the plan is in the pull request
+# text): made-up lyric line(s) typed into program code; draw them by seed or
+# remove them (12 place(s) here, the first just below).
 DRAWABLE_EXHIBITS = {
     "Scots vowel-length rhyme (Aitken's Law)": (
         ("the kitchen light was fading fast",

@@ -125,6 +125,9 @@ def main():
     thr_all = calibrate_threshold(ship, LEX, bg_all, DECL, fpr=FPR)
     print(f"P1 — the documented leak, scored held-out "
           f"(threshold {thr_all:+.3f} bits)")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     leaks = [("sun", "much"), ("dawn", "again"), ("love", "prove"),
              ("eye", "memory"), ("night", "light"), ("fire", "desire"),
              ("cat", "dog")]

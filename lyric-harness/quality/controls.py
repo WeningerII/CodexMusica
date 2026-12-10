@@ -334,6 +334,9 @@ def differs(observed, replicates, key, tol=1e-9):
 if __name__ == "__main__":
     print("BLOCKER 2 — old twin vs shuffle twin, on a toy cell\n")
     items = [f"poem{i}" for i in range(6)]
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (6 place(s) here, the first just below).
     realised = {"poem0": ["fire", "desire"], "poem1": ["obstacle", "article"],
                 "poem2": ["night", "light"], "poem3": ["hinge", "orange"],
                 "poem4": ["sang", "hang"], "poem5": ["deed", "need"]}

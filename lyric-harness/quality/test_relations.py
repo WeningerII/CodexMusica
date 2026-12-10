@@ -462,6 +462,9 @@ def test_p3_forall():
           f"(frame, edges, verdict) = ({e2[0][0]}, {len(e2[0][1])}, "
           f"{e2[0][2]}) — it used to be a 2-tuple with no verdict at all")
 
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     partial = stream(["I found a cat", "she wore a hat",
                       "upon the mat", "and then it rained"])
     e3 = R.assemble(mono, R.realise(mono, partial, keep="all"), partial)
@@ -549,6 +552,9 @@ def test_p6_present_vs_absent():
     # RHYME_COVERAGE.md's own ADDITIVE PAIR LIST, cited by NAME rather than by
     # line number: the number this used to carry pointed at the subtractive
     # line before §2 grew and missed by two after it.
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     for a, b in (("year", "feared"), ("down", "found"), ("rain", "brains"),
                  ("prove", "moved"), ("stow", "hope")):
         check(f"additive: {a}/{b}", v(add, a, b) is True,
@@ -2917,6 +2923,9 @@ def test_vacuous_frame_is_not_a_null():
           f"consonant-skeleton pair. THE RULE MAY NOT SWALLOW A FINDING: a "
           f"gate keyed on the population must open the moment the population "
           f"is non-zero.")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     rst = stream(["the light will go down to the sea",
                   "the night will go down to the sea",
                   "the bright will go down to the sea",
@@ -3625,6 +3634,9 @@ def test_a_pair_local_answer_is_keyed_on_its_two_lines():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (3 place(s) here, the first just below).
     lines = ("we carry the morning to the stone",
              "we carry the morning to the rain",
              "we carry the morning to the door",
@@ -3740,6 +3752,9 @@ def test_a_remembered_edge_is_the_evaluated_one():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     lines = ["the morning light fell over the river",
              "i carried every question to the garden",
              "we waited out the weather by the station",
@@ -3888,6 +3903,9 @@ def test_a_remembered_edge_is_the_evaluated_one():
 # X10. The pair guard fires BEFORE `evaluate()` — M-244's cost, closed
 # ---------------------------------------------------------------------------
 
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (1 place(s) here, the first just below).
 GUARD_LINES = ["the cat sat on the mat", "he wore a funny hat",
                "i sang beneath the moon", "and whistled her a tune",
                "the rain came down the lane", "we ran across the plain",
@@ -4227,6 +4245,9 @@ def test_every_schema_judges_and_no_differ_only_excludes():
 
     # -- THE WHOLE-VOCABULARY JUDGE.
     R._WVP_MEMO.clear()
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     lines = ["the night was cold", "the light was bold", "i saw the sea",
              "and i can see"]
     res = R.whole_vocabulary_pairs(lines, eng)

@@ -630,6 +630,9 @@ def test_reviewed_v2():
           v2["sha256"] == "bec6e6ddf8522b1f6ffc01bea806ef1ddb71584b2f8630670e8538de4c52fc51"
           and v2["rows"] == 205)
     rows1, rows2 = S.load_rows(v1["abspath"]), S.load_rows(v2["abspath"])
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (9 place(s) here, the first just below).
     added = [r for r in rows2 if r["word"] in {"streetlight", "streetlights"}]
     keys = lambda rows: [tuple(tuple(r[c]) if isinstance(r[c], list) else r[c]
                               for c in S.COLUMNS) for r in rows]
@@ -729,6 +732,9 @@ def test_screen_reads_the_supplement():
           and Reviser(lex=V2)._relation_phonology().lexicon is V2)
     rel = "schema:perfect rhyme"
     rows = {}
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (6 place(s) here, the first just below).
     for a, b in [("streetlights", "nights"), ("streetlights", "seat")]:
         row = LH.screen_pairs([a, b], lex=V2, relation=rel)[0]
         lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (a, b))]

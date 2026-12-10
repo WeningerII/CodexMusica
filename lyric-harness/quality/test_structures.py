@@ -633,6 +633,10 @@ def test_cell_uncertainty():
 def test_refusals():
     print("\n3. refusals, never defaults")
     try:
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (1 place(s) here, the first just
+        # below).
         ST.judge("english-end-rhyme", "night", "delight")
         check("the sentinel REFUSES to judge — the default is graded by "
               "the scalar comparator and the declared admit set inside "

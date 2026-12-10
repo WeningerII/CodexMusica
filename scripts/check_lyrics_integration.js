@@ -133,6 +133,8 @@ const settle = async (p) => {
         record.sendOnEntry = await geometry(p.locator('#chat-send'));
         verify(record.composerOnEntry.reachable, 'composer reachable on Writer entry');
         verify(record.sendOnEntry.reachable, 'Send reachable on Writer entry before fill');
+        // STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+        // text): the unsent request below is typed text; build it from a seeded draw.
         const unsent = 'Keep this unsent lyric request — café and moonlight.';
         await composer.fill(unsent);
         await settle(p);

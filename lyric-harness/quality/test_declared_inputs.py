@@ -391,6 +391,10 @@ def test_every_declared_coordinate_is_read():
             ph = pr[0] if pr and isinstance(pr[0], list) else pr
             return anchor(syllabify(ph))
         d = Declaration()
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (2 place(s) here, the first just
+        # below).
         same = score(_anc("light"), _anc("light"), d,
                      word_a="light", word_b="light")
         rich = score(_anc("bear"), _anc("bare"), d,
@@ -464,6 +468,9 @@ def test_no_declaration_registers_without_a_source():
                                           language="x", period="p",
                                           reconstruction="r", source="s"),
                   ValueError))
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     check("a WORD-KEYED sense map is refused at construction",
           _raises(lambda: SenseAnnotation(senses={"light": "sense1"},
                                           inventory="i", source="s"),

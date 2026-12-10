@@ -402,6 +402,9 @@ SUFFIXES = [
     "ed", "er", "es", "ly", "s",
 ]
 
+# STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+# text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+# replace or remove (3 place(s) here, the first just below).
 CLICHE_PAIRS = {
     frozenset(p) for p in [
         ("fire", "desire"), ("love", "above"), ("heart", "apart"),

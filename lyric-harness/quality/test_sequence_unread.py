@@ -83,6 +83,9 @@ def test_every_scope():
     # "brillig toves" made `chain rhyme (rap)` True under the any-reading
     # search. A member spanning an unread word is undecided in `evaluate`,
     # for every channel scope, not only in `_seq`.
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     lines = ["the brillig toves did gyre and read",
              "the slithy wabe on fire instead"]
     mk = lambda ph: R.build_stream(lines, ph, declaration={"language": "eng"})  # noqa: E731

@@ -6023,6 +6023,10 @@ def test_the_loop_verbs_exit_on_what_stands_at_the_stop():
     # and rime; the same sections, returns and blueprint), under its
     # blueprint retitled to a phrase its hook does not carry. The mandate is
     # the bank README's, unchanged, because the twin keeps every position.
+    # STILL TYPED (typed-lines work, item 6; the plan is in the pull request
+    # text): this section reads fixtures/twin_bank_17.txt and its blueprint,
+    # sound-alike words standing in for a deleted song; the shape is still
+    # that song, so draw the song when the test runs and delete both files.
     bp = json.load(open(os.path.join(HERE, "fixtures",
                                      "twin_bank_17.blueprint.json"),
                         encoding="utf-8"))
@@ -7199,6 +7203,9 @@ def test_tryline_is_the_loops_own_acceptance_decision():
     #     on it. Superseded: seed 7 throughout this test.
     tmpd = tempfile.mkdtemp()
     draft = os.path.join(tmpd, "d12.txt")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (2 place(s) here, the first just below).
     _io.open(draft, "w", encoding="utf-8").write(
         "the water holds the light\nthe morning turns to grey\n"
         "nothing here is still\nand i will find a way\n"

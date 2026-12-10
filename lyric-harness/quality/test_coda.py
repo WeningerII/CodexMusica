@@ -272,6 +272,9 @@ def test_the_shape_is_declared():
 def test_the_true_positives_that_must_survive():
     print("\n5. doctrine 94: a fix that lowers the FPR by refusing everything "
           "is not a fix")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     for a, b in (("nation", "station"), ("see", "free"), ("day", "way"),
                  ("light", "night"), ("wights", "knights"),
                  ("graces", "faces")):

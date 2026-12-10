@@ -115,6 +115,9 @@ class MeterHonesty(unittest.TestCase):
     # -- synthetic contracts (#677 6587406414 §synthetic) -------------------
 
     def test_s1_equal_count_opposite_stress_separates_on_strong_slots(self):
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         iamb = self.one("away believe become delight release", IAMBIC5)
         troch = self.one("garden yellow river morning table", IAMBIC5)
         self.assertEqual((iamb.get("strong_slots") or {}).get("matched"), 5)
@@ -122,6 +125,9 @@ class MeterHonesty(unittest.TestCase):
         self.assertTrue(iamb["syllable_match"] and troch["syllable_match"])
 
     def test_s2_weak_slot_blind_spot_is_disclosed_not_passed(self):
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         all_strong = self.one(
             "cold wind black rain dark night grim fog red sky", IAMBIC5)
         # Every strong slot agrees, exactly as for a true iambic line ...
@@ -141,6 +147,9 @@ class MeterHonesty(unittest.TestCase):
         self.assertIn("first listed reading", e.get("basis", {}).get("stress", ""))
 
     def test_s4_unknown_ends_alignment_and_a_guess_is_a_guess(self):
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (2 place(s) here, the first just below).
         e = self.one("away believe zorbleflax delight release", IAMBIC5)
         self.assertEqual(e.get("alignment"), {"valid_through_token": 2,
                                           "valid_syllables": 4})
@@ -377,6 +386,9 @@ class MeterHonesty(unittest.TestCase):
     def test_legacy_keys_and_signature_unchanged(self):
         self.assertEqual(str(inspect.signature(lh.check_meter)),
                          "(lex, lines, template=None)")
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         e = self.one("away believe become delight release", IAMBIC5)
         for k in ("line", "text", "syllables", "stress", "oov",
                   "target_syllables", "syllable_match",

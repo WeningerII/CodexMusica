@@ -1126,6 +1126,9 @@ _add(Family(
     reference="RHYME_COVERAGE.md §5; MISSING.md F-1, E-2; doctrine 36",
     probe=lambda: historical_rhyme("love", "prove")))
 
+# STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+# text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+# replace or remove (1 place(s) here, the first just below).
 _add(Family(
     code="R3", name="antanaclasis",
     needs=InputSpec(

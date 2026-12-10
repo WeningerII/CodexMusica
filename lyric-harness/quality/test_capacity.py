@@ -407,6 +407,9 @@ def run(*argv):
 
 def test_the_verb():
     print("\n5. the capacity verb")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     rc, out, _ = run("capacity", "fire")
     # REPINNED 2026-11-22 (bug hunt finding 17): ~~"and the certified
     # witness shown" ... and "chain_lo" in out~~. Under the corrected

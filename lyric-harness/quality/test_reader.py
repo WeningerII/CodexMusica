@@ -360,6 +360,9 @@ class Normalisation(unittest.TestCase):
         # (one token `king-` to the v2 reader) gave different verdicts.
         import quality.relations as RL
         from quality.phonology.eng import English
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         tail = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
                 "Of the rolling level underneath him steady air, and striding",
                 "High there, how he rung upon the rein of a wimpling wing"]
@@ -384,6 +387,9 @@ class Normalisation(unittest.TestCase):
 
     #: The five spellings the v2 reader folds to the one token `king-`.
     HYPHENS = ("-", "\u2010", "\u2011", "-\u00ad", "\u00ad-")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     TAIL = ["dom of daylight's dauphin, dapple-dawn-drawn Falcon, in his riding",
             "Of the rolling level underneath him steady air, and striding",
             "High there, how he rung upon the rein of a wimpling wing"]
@@ -592,6 +598,10 @@ class Normalisation(unittest.TestCase):
         # row up under the raw spelling, so a bare-word caller missed the row
         # for a U+00AD, U+2010 or NFD spelling the same lexicon reads in a line.
         import quality.lexicon_supplement as LS
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (3 place(s) here, the first just
+        # below).
         self.assertEqual(LH.Lexicon().transcribe_word("streetlight"), ([], True))
         want = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
         lex = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
@@ -635,6 +645,10 @@ class Normalisation(unittest.TestCase):
         row = ["S", "T", "R", "IY1", "T", "L", "AY2", "T"]
         sv2 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v2")
         sv1 = LS.SupplementedLexicon(version=LS.canonical_version("v2"), reader_scheme="v1")
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (2 place(s) here, the first just
+        # below).
         source = sv2.reading_source("streetlight", row)
         self.assertTrue(source and source != "cmudict", source)
         # 2026-10-30 (M-322): was `[row]`. The row now also carries its
@@ -923,6 +937,10 @@ class OneCoordinate(unittest.TestCase):
                                  for e in web)) if web else set()
 
         # Actual shipped entries, not synthetic spelling-shape coverage.
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (6 place(s) here, the first just
+        # below).
         for a, b in (("streetlight", "night"), ("streetlights", "nights"),
                      ("sixty-six", "tricks"), ("twenty-first", "thirst"),
                      ("night", "light"), ("streetlights", "seat"),
@@ -1024,6 +1042,10 @@ class OneCoordinate(unittest.TestCase):
         for active in ("v1", "v2"):
             with LH.reader_scheme_scope(active):
                 lex = SupplementedLexicon(version="v2", reader_scheme="v1")
+                # STILL TYPED (typed-lines work, item 4; the plan is in the
+                # pull request text): typed word(s) or rhyme pair(s); read how
+                # each is used, then draw, replace or remove (2 place(s) here,
+                # the first just below).
                 web = REC.recover(["streetlights", "nights"], lex=lex,
                                   placements=("end",))["web"]
                 self.assertEqual(web, [{"a": "1", "b": "2",
@@ -1121,6 +1143,10 @@ class OneCoordinate(unittest.TestCase):
                             self.assertNotIn((0, boundary), st.tokens, key)
         self.assertGreater(judged_ends, 1000)
         self.assertGreater(refused_by_identity, 100)
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (1 place(s) here, the first just
+        # below).
         st = RL.build_stream(["love \u00d7night", "the light"], English())
         self.assertEqual(st.lexical_tokens[0], ("love", "\u00d7night", "night"))
         self.assertEqual({(li, ti) for li, ti, _ in st.unreadable}, {(0, 1), (0, 2)})
@@ -1290,6 +1316,9 @@ class LoopSwaps(unittest.TestCase):
         for text in ("I said ×", "love ×night", "x ×2", "love 我"):
             self.assertIsNone(swap_end_word(text, "zing", scheme="v2"), text)
             self.assertIsNone(swap_end_word(text, "zing", scheme="v1"), text)
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         self.assertEqual(swap_end_word("the room on fire", "zing", scheme="v2"),
                          "the room on zing")
         # Property: every v2 end-word swap rewrites the line's last token and
@@ -1416,6 +1445,9 @@ class LoopSwaps(unittest.TestCase):
                          "Zqx run love")
 
 
+# STILL TYPED (typed-lines work, item 6; the plan is in the pull request
+# text): five song lines copied from the collection sit in this class tests
+# (the search cannot see them: none holds a searched word); draw them by seed.
 class SlotBinding(unittest.TestCase):
     """Under v2 the reviser's slot splice replaces the GRADER-BOUND occurrence
     (the reader token whose `widx` `slots.resolve` puts on the syllables it
@@ -2029,6 +2061,9 @@ class Declarations(unittest.TestCase):
             self.assertIsNone(rk.end_occurrence(text)[2], text)
             self.assertEqual(LH.line_anchors(base, text)[0], [], text)
             self.assertTrue(LH._qafiya_parts(base, text)["unreadable"], text)
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (2 place(s) here, the first just below).
         self.assertEqual(rk.end_occurrence("the room on fire")[1:], (4, "AY ER"))
         self.assertFalse(LH._qafiya_parts(base, "the room on fire")["unreadable"])
         self.assertEqual(rk.end_occurrence("we sing 4\u2011ever"), ("4-ever", 3, None))
@@ -2175,6 +2210,9 @@ class LexiconCut(unittest.TestCase):
         import quality.loop as LP
         from quality.revise import Reviser
         text = "I left my heart beside the door (the floor)"
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         lines = [text, "You never came to see the shore",
                  "I watched the floor and waited more", "The night is cold and full of rain"]
         want = {(9, "A"): ([], []), (9, "B"): ([], []),
@@ -2656,6 +2694,9 @@ class LegacyReplay(unittest.TestCase):
         # written by the pre-flight, refused or answered.
         work = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, work, True)
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (2 place(s) here, the first just below).
         lines = ["the water holds the light", "the morning turns to grey",
                  "nothing here is still", "and i will find a way",
                  "keep the low knot tight", "say what the river wrote",
@@ -2787,6 +2828,9 @@ class LegacyReplay(unittest.TestCase):
         self.assertIsNone(LH._record_scheme({"reader_scheme": None}))
         self.assertEqual(LH._record_scheme({"reader_scheme": "v9"}), "v9")
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
+        # STILL TYPED (typed-lines work, item 1; the plan is in the pull
+        # request text): made-up lyric line(s) typed into this test; draw them
+        # from the collection by seed (1 place(s) here, the first just below).
         lines = ["the water holds the light", "the morning turns to grey"]
         try:
             for active, declared in (("v2", False), ("v2", True), ("v1", True)):

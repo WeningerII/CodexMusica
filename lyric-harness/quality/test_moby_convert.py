@@ -45,6 +45,9 @@ def conv(word, moby):
 
 def test_legend_rows():
     print("\n1. legend rows convert exactly")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     got, _ = conv("streetlight", "'str/i/t,l/aI/t")
     check("streetlight (mpron.txt L151586) is the reading PR #531 shipped as "
           "moby:3205:attested",
@@ -104,6 +107,9 @@ def test_extensions_are_counted():
     got, log = conv("how", "h/&//U/")
     check("/&//U/ (undocumented) reads as AW and is counted as an extension",
           got == ("HH", "AW1") and "ext:/&//U/ -> AW" in log, (got, log))
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     got, log = conv("light", "l/aI/t")
     check("an unmarked monosyllable takes primary stress by a counted convention",
           got == ("L", "AY1", "T")

@@ -1991,6 +1991,9 @@ def test_the_bracket_rules_are_declared_and_read():
           not any(l.endswith("1818.]") for l in read_lines(note_file)))
 
     markup_file = os.path.join(SONG, "eng_hall_william_barnes.txt")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     dr = [l for l in read_lines(markup_file) if "ve light doust" in l]
     check("a file's PG diacritic markup becomes the REAL letter — "
           "`dr[=e]ve` reads `drēve`, one token, not three fragments",
@@ -2321,6 +2324,9 @@ def test_a_wordless_score_says_identity_was_not_asked():
     # is left where it is (forty-eight wordless call sites, most asking a
     # question identity does not bear on) and the omission is on the record.
     import lyric_harness as _LH
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     p1, _, _ = LEX.transcribe("light")
     a = _LH.anchor(_LH.syllabify(p1))
     wordless = _LH.score(a, a, DECL)

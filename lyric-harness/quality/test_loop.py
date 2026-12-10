@@ -301,6 +301,9 @@ def check(name, cond, detail=""):
 #: content word keeps every pair, every flag and every measured value
 #: below (fixed [1, 2], L4 closed by those moves, round-limit fixed [1, 4]).
 #: Verified on both trees before the edit.
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (1 place(s) here, the first just below).
 CLICHE = ["The candle burned and set the room on fire",
           "He said the word and he turned to go",
           "And all night long she nursed a small desire",
@@ -855,6 +858,9 @@ def test_swap_end_word_refuses_a_disagreeing_reading():
           "the room on attire")
     check("case is preserved on a capitalised end word",
           swap_end_word("She had to Know", "go") == "She had to Go")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (3 place(s) here, the first just below).
     check("a parenthetical after the end word REFUSES rather than "
           "splicing into the parenthetical",
           swap_end_word("the room on fire (repeat)", "attire") is None,
@@ -918,6 +924,9 @@ def test_strip_parens_is_a_declared_coordinate():
           "has ever produced -- 'repeat' is not read as a word at all",
           line_tokens("the room on fire (repeat)") == ["the", "room", "on",
                                                         "fire"])
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     check("strip_parens=False: the same text keeps 'repeat' as a real word",
           line_tokens("the room on fire (repeat)", strip_parens=False) ==
           ["the", "room", "on", "fire", "repeat"])
@@ -1690,6 +1699,9 @@ def test_a_line_is_briefed_against_the_draft_as_it_now_stands():
           "against the round's opening snapshot")
     from quality import propose as _PR
 
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (4 place(s) here, the first just below).
     D = ["the kitchen light is burning at half past four",
          "and nobody came back to climb the stairs"]
     # REPINNED 2026-10-02 (M-317, the bound-word rule). ~~1: "the kitchen
@@ -1858,6 +1870,9 @@ ANCHOR_GROUPS = [[1, 2], [1, 3], [3, 4], [5, 6]]
 #: so the anchor's conjunction is non-empty and a `GroupBrief` is actually
 #: rendered: pivot L2, anchor L3, and L3 owes `door` to a group the backtrack
 #: does not touch.
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (1 place(s) here, the first just below).
 ANCHOR_HAS_A_LIVE_GROUP = ["the kitchen light is burning at half past four",
                            "and nobody came back to climb the stairs",
                            "she left the coffee cooling on the chairs",
@@ -2953,6 +2968,9 @@ def test_the_flagged_subset_is_published_apart_from_the_open_lines():
     from quality.revise import Brief
 
     rng = random.Random(665)
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     words = ["stone", "river", "lamp", "window", "field", "rope", "coat",
              "bread", "wire", "door", "salt", "ladder"]
     draft = [" ".join(rng.sample(words, 5)) for _ in range(4)]

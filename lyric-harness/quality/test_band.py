@@ -120,6 +120,9 @@ def test_consonance_is_named_too():
 
 def test_real_rhymes_survive():
     print("\n4. the rule must not eat genuine rhyme")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     for a, b in [("night", "light"), ("fire", "desire"), ("hand", "land"),
                  ("state", "gate")]:
         r, t = rel(a, b)

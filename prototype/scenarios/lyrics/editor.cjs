@@ -18,6 +18,10 @@ const path = require('node:path');
 const http = require('node:http');
 const { chromium } = require('playwright');
 const feature = path.resolve(__dirname, '../../features/lyrics');
+// STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+// text): the sample draft below holds typed lyric lines, and the Find checks
+// further down type one of its words; draw the sample by seed and search for
+// a word read from the draw.
 const sample =
   '[SETUP — title: Café]\n[Verse]\nDon’t erase—“a-b”… ♭ 𝄞 👩🏽‍🎤\nRain, rain!\n[Chorus]\nRain returns.\n';
 let checks = 0;

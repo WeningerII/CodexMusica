@@ -285,6 +285,9 @@ def test_readings_pair_within_an_accent():
     check("a collision with car pinned rhotic still holds (consensus, every reading)",
           consensus(pinned, line, "dark and far", DECL,
                     min_score=L.THETA_COLLISION, quantifier="all") is True)
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (2 place(s) here, the first just below).
     for a, b in (("I drove your old car", "dark and far"),
                  ("we climb the stairs", "hanging on the stairs"),
                  ("so we go", "and so"), ("the floor", "behind the door"),
@@ -303,6 +306,9 @@ def test_readings_pair_within_an_accent():
           ST.judge("perfect-rhyme", "go", "no") is True
           and ST.judge("perfect-rhyme", "here", "near") is True
           and ST.judge("perfect-rhyme", "go", "near") is False)
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     names, _ = RT.names_at("night", "light", PH.get("eng"), "end")
     check("night/light is still named a masculine rhyme at the line end",
           "masculine rhyme" in names, str(names))
@@ -337,6 +343,9 @@ def test_readings_pair_within_an_accent():
 #: every listing that read only the definite set dropped all but consonance
 #: (M-322 items 5 and 8). Under standing rule 5 each still holds under one
 #: whole reading, so the branch must list every one of them.
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (2 place(s) here, the first just below).
 MAIN_LISTS = {
     ("I walked out in the night", "and saw the light"): (
         "Scots vowel-length rhyme (Aitken's Law)", "assonance",
@@ -423,6 +432,9 @@ def test_listings_report_every_schema_some_reading_holds():
         held, _, _ = listed(a, b)
         check(f"{a.split()[-1]}/{b.split()[-1]} (exempt: NEAR is its own vowel) "
               f"no longer lists {sorted(gone)}", not (held & gone), str(sorted(held)))
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (3 place(s) here, the first just below).
     held, open_, w = listed("I walked out in the night", "and saw the light")
     check("night/light names the readings perfect rhyme holds under",
           w.readings.get((1, 2), {}).get("perfect rhyme")
@@ -501,6 +513,9 @@ def test_the_pronunciation_batch_of_2026_11_21():
     # 10. The types lookup reads words whose readings differ in syllable
     # count instead of calling them unreadable.
     here = os.path.dirname(os.path.abspath(__file__))
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     r = subprocess.run([sys.executable, os.path.join(here, "..", "lyric_harness.py"),
                         "types", "fire", "--", "desire", "--position=end"],
                        capture_output=True, text=True)

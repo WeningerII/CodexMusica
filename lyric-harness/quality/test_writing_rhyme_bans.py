@@ -438,6 +438,10 @@ class WritingRhymeBanTests(unittest.TestCase):
         # word, the words the owner's ruling of 2026-11-23 named among them.
         # A drawn word would need its expected spelling from the engine's own
         # letter-to-sound alignment, the function this table checks.
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (5 place(s) here, the first just
+        # below).
         endings = {
             # the owner's three pairs (ruling of 2026-11-23)
             "yesterday": "ay", "away": "ay",
@@ -543,6 +547,10 @@ class WritingRhymeBanTests(unittest.TestCase):
         # dictionary for it.
         from quality import letter_sound as LS
         lex = self.writer.lex
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (1 place(s) here, the first just
+        # below).
         allowed = (("fbi", "hi"), ("fbi", "alibi"), ("cpu", "flu"),
                    ("cpu", "guru"), ("ufo", "radio"), ("dna", "usa"),
                    ("eu", "bleu"), ("tv", "mtv"))
@@ -990,6 +998,10 @@ class WritingRhymeBanTests(unittest.TestCase):
         same = self.writer._same_spelled_ending
         self.assertIsNone(same("square", "anywhere"))
         self.assertIsNone(same("anywhere", "square"))
+        # STILL TYPED (typed-lines work, item 4; the plan is in the pull
+        # request text): typed word(s) or rhyme pair(s); read how each is
+        # used, then draw, replace or remove (1 place(s) here, the first just
+        # below).
         self.assertEqual(same("fire", "berkshire"), "ire")
 
         def place(phones):

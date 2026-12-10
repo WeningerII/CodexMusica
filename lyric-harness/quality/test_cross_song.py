@@ -122,6 +122,9 @@ def test_depth():
           spec == want,
           {k: spec[k] for k in sorted(spec) if spec[k] != want[k]}
           or "all 15 depths agree")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     check("`light` is the deepest single word the register names, and its "
           "depth is a MEASUREMENT rather than a verdict",
           d["light"] == 7, d["light"])
@@ -206,6 +209,9 @@ def test_the_refusal_is_mechanical():
 
 def test_no_threshold():
     print("\n4. no threshold, no verdict — a disclosure and not a gate")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     rows = CS.disclose(["light", "shore"])
     keys = set(rows[0])
     check("the disclosure row carries a DEPTH and no boolean verdict, no "
@@ -271,6 +277,9 @@ def test_no_threshold():
 def test_the_prefix_pin():
     print("\n5. THE PREFIX PIN — `--bank` may only APPEND, so it cannot "
           "become a gate")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     rc0, base = _run(["screen", "light", "shore"])
     rc1, with_bank = _run(["screen", "light", "shore", "--bank"])
     check("both runs exit 0 — a disclosure changes no exit status",
@@ -327,6 +336,9 @@ def test_the_prefix_pin():
 
 def test_the_declared_coordinate():
     print("\n6. the declared coordinate — omit it and pay nothing")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (2 place(s) here, the first just below).
     rc, out = _run(["screen", "light", "shore", "--bank=7"])
     check("`--bank=VALUE` refuses by name at exit 2, the shape "
           "`--voices`/`--isochronous` already hold for a bare flag",

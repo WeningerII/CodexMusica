@@ -72,6 +72,9 @@ def grade(a, b):
 
 
 #: R2's after-set (6545666653) and Jony Ives's acceptance rows (6545649887).
+# STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+# text): made-up lyric line(s) typed into this test; draw them from the
+# collection by seed (2 place(s) here, the first just below).
 AFTER_SET = (
     # -- must be False: an end rhyme with a word before it is not a mosaic --
     (False, "the night was cold", "the story told"),

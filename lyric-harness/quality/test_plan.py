@@ -4145,6 +4145,9 @@ def test_the_relation_draw():
                       for c in traits["assonance"]["claims"]))
     from quality import phonology as PHON
     _eng = PHON.get("eng")
+    # STILL TYPED (typed-lines work, item 4; the plan is in the pull request
+    # text): typed word(s) or rhyme pair(s); read how each is used, then draw,
+    # replace or remove (1 place(s) here, the first just below).
     _pvals = {s.prominence for w in ("spring", "raining", "carpenter",
                                      "understand", "overflow", "tell")
               for s in _eng.syllabify(w)}
@@ -5279,6 +5282,9 @@ def test_the_delegated_rulings(FAILURES=None):
           "prints one row per section for all of its lines", _uniform)
     _chorus = _places[6]
     _sub = _FT.Subdivision(_pp["subdivision"], source="test_plan brief row")
+    # STILL TYPED (typed-lines work, item 1; the plan is in the pull request
+    # text): made-up lyric line(s) typed into this test; draw them from the
+    # collection by seed (1 place(s) here, the first just below).
     _codes = {f.code for f in _FT.fit_line(
         "the light is on above the door", _chorus, subdivision=_sub,
         line_index=6).findings}
