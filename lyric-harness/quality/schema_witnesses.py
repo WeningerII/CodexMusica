@@ -274,7 +274,8 @@ DRAWABLE_EXHIBITS = {
     "pantun ABAB": _draw_bound_pair("pantun ABAB", ""),
     "pararhyme": _cited_word_pair("pararhyme", "bad", "bed"),
     "perfect rhyme": _draw_bound_pair("perfect rhyme", ""),
-    "rime riche": _cited_word_pair("rime riche", "sea", "see"),
+    "rime riche": _cited_word_pair("rime riche", "sea", CL.words_of(
+        cite("song/eng_american_john_greenleaf_whittier.txt", 2767, "0a45d74616"))[0]),
     "semirhyme": _cited_word_pair("semirhyme", "bend", "ending"),
     "subtractive rhyme": _cited_word_pair("subtractive rhyme", "feared", "year", reverse=True),
     # ── ENGLISH END / PAIR RHYMES (2026-09-25, `MISSING.md` M-311) ─────────
