@@ -678,6 +678,31 @@ def test_the_tri_state():
 # coarse layer said RHYME. Now True only when every pairing of readings
 # agrees, False only when none does, None otherwise — `Agree`'s rule above.
 
+def _closed_rhymes(w):
+    """-> the one-reading words of one syllable on `w`'s vowel and coda, a
+    coda of at least one consonant, after another onset."""
+    s = _one_syllable(w)
+    if s is None or not s[2] or not s[0]:
+        return set()
+    return {x for x, o in _by_rime().get((s[1], s[2]), {}).items()
+            if o and o != s[0]}
+
+
+def _penult_vowel_two_ways(w):
+    """Two readings alike but for one vowel, of the dictionary's own set and
+    stressed in both, standing second from last of two or more syllables:
+    the syllable both of `skothending`'s anchors land on."""
+    rs = _entries(w)
+    if len(rs) != 2 or len(rs[0]) != len(rs[1]) or w in _SMALL:
+        return False
+    vs = [i for i, p in enumerate(rs[0]) if p[-1].isdigit()]
+    diff = [i for i, (p, q) in enumerate(zip(*rs)) if p != q]
+    return (len(vs) >= 2 and diff == [vs[-2]] and vs[-2] == vs[0]
+            and rs[0][vs[-2]][-1] == "1" and rs[1][vs[-2]][-1] == "1"
+            and rs[0][vs[-2]][:-1] in _ARPABET_VOWELS
+            and rs[1][vs[-2]][:-1] in _ARPABET_VOWELS)
+
+
 def test_the_classifier_seam():
     from quality import rhyme_types as RT
     two = Readings({"IY", "EH"})
@@ -693,30 +718,44 @@ def test_the_classifier_seam():
     check("_cmp: the phonology declining is still None",
           RT._cmp(None, "IY") is None)
     phon = eng.English()
+    # The pairs are drawn (§1's OPEN pair, §3c's TWO_VOWELS and RHYME_FIRST,
+    # and a closed pair drawn here), and each expected cell is read off the
+    # dictionary's entries for them, never off the classifier. TWO_VOWELS has
+    # two readings alike but for the vowel; RHYME_FIRST has one reading, with
+    # the first one's vowel and coda after another onset. So the onset is a
+    # definite False, the vowel a set on one side (None), the coda True. The
+    # controls are one reading a side, one vowel, one coda, onsets apart.
+    closed_a = _draw("seam/closed", lambda w: bool(_closed_rhymes(w)))
+    closed_b = _partner("seam/closed_2", lambda w: w in _closed_rhymes(closed_a))
     pins = {
-        ("read", "seed"): ((False, None, True),),     # nucleus IY|EH vs IY
-        # 2026-10-30: was ((False, True, None),). Both words now also carry
-        # the toe reading (OW|OE), so the vowel is a set on both sides too.
-        ("don't", "won't"): ((False, None, None),),   # coda {N T}|{N} vs N T
-        ("reed", "seed"): ((False, True, True),),     # control: no set
-        ("bed", "fed"): ((False, True, True),),       # control: no set
+        (TWO_VOWELS, RHYME_FIRST): ((False, None, True),),  # vowel a set
+        (OPEN_A, OPEN_B): ((False, True, True),),     # control: no set, open
+        (closed_a, closed_b): ((False, True, True),),  # control: no set, closed
     }
     for (a, b), want in pins.items():
         got = RT.classify_pair(a, b, phon).agreement
         check(f"classify_pair {a}/{b}: agreement {want}", got == want,
-              f"got {got}")
+              f"seed {CL.seed()}: got {got}")
+    # 2026-10-30: was ((False, True, None),). Both words now also carry the
+    # toe reading (OW|OE), so the vowel is a set on both sides too. Typed:
+    # the second reading is the phonology's own, not the dictionary's, so no
+    # dictionary premise draws a word that carries it (STUCK, reported).
+    got = RT.classify_pair("don't", "won't", phon).agreement
+    check("classify_pair don't/won't: agreement ((False, None, None),)",
+          got == ((False, None, None),), f"got {got}")
     old = RT._cmp
     RT._cmp = lambda x, y: None if x is None or y is None else x == y
     try:
-        was = RT.classify_pair("read", "seed", phon).agreement
+        was = RT.classify_pair(TWO_VOWELS, RHYME_FIRST, phon).agreement
     finally:
         RT._cmp = old
-    check("...and the old `x == y` read read/seed's vowel as a definite "
-          "False — the pin above fails without the fix",
+    check(f"...and the old `x == y` read {TWO_VOWELS}/{RHYME_FIRST}'s vowel "
+          "as a definite False — the pin above fails without the fix",
           was == ((False, False, True),), f"old gave {was}")
-    names = RT.names_at("reed", "seed", phon, "end")[0]
-    check("the control still names a perfect rhyme at `end`",
-          any("perfect rhyme" in n for n in names), f"{names}")
+    for a, b in ((OPEN_A, OPEN_B), (closed_a, closed_b)):
+        names = RT.names_at(a, b, phon, "end")[0]
+        check(f"the control {a}/{b} still names a perfect rhyme at `end`",
+              any("perfect rhyme" in n for n in names), f"{names}")
     # THE JUDGES' HALF. A cell demanding a DISTINCT (or a RICH) pair read
     # `identity`, which is "rich" only when every channel is True and
     # "distinct" otherwise -- so an undecided vowel made an identical-sound
@@ -729,26 +768,44 @@ def test_the_classifier_seam():
     check("...so `consonance` (a DISTINCT pair) is None, where the default "
           "'distinct' made it a definite True",
           ST.STRUCTURES["consonance"].judge("bronstein", "hornstein", phon) is None)
-    check("barrack/barrack under `skothending`'s own anchors: None, not a "
+    # `skothending` anchors its first prominent syllable and its second
+    # from last; a word read two ways on that one vowel, judged against
+    # itself, has both anchors on a set, so neither answer can be known.
+    twice = _draw("seam/anchor_two_ways", _penult_vowel_two_ways)
+    check(f"{twice}/{twice} under `skothending`'s own anchors: None, not a "
           "definite True", ST.STRUCTURES["skothending"].judge(
-              "barrack", "barrack", phon) is None)
-    check("read/seed under `perfect-rhyme`: None (UNJUDGED), not the "
-          "definite failure that flagged a SCHEME_VIOLATION",
-          ST.STRUCTURES["perfect-rhyme"].judge("read", "seed", phon) is None)
-    check("controls: reed/seed is still a perfect rhyme and a consonance, "
-          "and not undecided",
-          ST.STRUCTURES["perfect-rhyme"].judge("reed", "seed", phon) is True
-          and ST.STRUCTURES["consonance"].judge("reed", "seed", phon) is True
-          and RT.classify_pair("reed", "seed", phon).identity_undecided is False)
+              twice, twice, phon) is None, f"seed {CL.seed()}")
+    check(f"{TWO_VOWELS}/{RHYME_FIRST} under `perfect-rhyme`: None "
+          "(UNJUDGED), not the definite failure that flagged a "
+          "SCHEME_VIOLATION",
+          ST.STRUCTURES["perfect-rhyme"].judge(TWO_VOWELS, RHYME_FIRST, phon)
+          is None)
+    check(f"controls: {closed_a}/{closed_b} is still a perfect rhyme and a "
+          "consonance, and not undecided",
+          ST.STRUCTURES["perfect-rhyme"].judge(closed_a, closed_b, phon) is True
+          and ST.STRUCTURES["consonance"].judge(closed_a, closed_b, phon) is True
+          and RT.classify_pair(closed_a, closed_b, phon).identity_undecided
+          is False)
     # WHY a structure judge said None decides the instruction: readings that
     # disagree are settled by declaring one (pronunciation_options); an
     # unreadable member or a refused anchor is not.
-    check("undecided_by_readings: read/seed under perfect-rhyme is the "
-          "readings, not an unreadable member",
-          ST.undecided_by_readings("perfect-rhyme", "read", "seed", phon) is True)
-    check("...reed/seed (decided) and an unreadable member are not",
-          ST.undecided_by_readings("perfect-rhyme", "reed", "seed", phon) is False
-          and ST.undecided_by_readings("perfect-rhyme", "zzzqx", "seed", phon) is False)
+    check(f"undecided_by_readings: {TWO_VOWELS}/{RHYME_FIRST} under "
+          "perfect-rhyme is the readings, not an unreadable member",
+          ST.undecided_by_readings("perfect-rhyme", TWO_VOWELS, RHYME_FIRST,
+                                   phon) is True)
+    # The unreadable member is drawn letters, not a typed string; it must be
+    # one this phonology cannot read, or the check would not be about an
+    # unreadable member at all.
+    unread = CL.nonword("readings_seam/unreadable")
+    if phon.readable(unread):
+        raise AssertionError(f"PREMISE: drawn nonword {unread!r} "
+                             f"(seed {CL.seed()}) is readable")
+    check(f"...{closed_a}/{closed_b} (decided) and an unreadable member are not",
+          ST.undecided_by_readings("perfect-rhyme", closed_a, closed_b, phon)
+          is False
+          and ST.undecided_by_readings("perfect-rhyme", unread, closed_b,
+                                       phon) is False,
+          f"seed {CL.seed()}, unreadable member {unread!r}")
 
 
 def test_declared_reading_settles_a_structure():
