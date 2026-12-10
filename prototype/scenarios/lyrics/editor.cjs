@@ -18,11 +18,11 @@ const path = require('node:path');
 const http = require('node:http');
 const { chromium } = require('playwright');
 const feature = path.resolve(__dirname, '../../features/lyrics');
-const { drawnLines, wordsOf } = require('../../../scripts/_drawn_lines.js');
-const { lines } = drawnLines({ tag: 'editor/find', n: 80, words: '3-7', bare: true });
+// The host runner supplies the seeded corpus draw to this isolated lane.
+const lines = JSON.parse(process.argv[2]);
 const first = lines[0];
 const search = lines
-  .flatMap(wordsOf)
+  .flatMap((line) => line.split(' '))
   .find(
     (word) =>
       word.length >= 4 &&

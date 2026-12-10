@@ -138,7 +138,13 @@ const failed = [];
 for (const rel of planned) {
   const blob = blobOf(rel);
   const t0 = Date.now();
-  const r = spawnSync(process.execPath, [rel], {
+  const args = [rel];
+  if (rel === 'prototype/scenarios/lyrics/editor.cjs') {
+    const { drawnLines } = require('./_drawn_lines.js');
+    const draw = drawnLines({ tag: 'editor/find', n: 80, words: '3-7', bare: true });
+    args.push(JSON.stringify(draw.lines));
+  }
+  const r = spawnSync(process.execPath, args, {
     cwd: ROOT,
     env,
     encoding: 'utf8',
