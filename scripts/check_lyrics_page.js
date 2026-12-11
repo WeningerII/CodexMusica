@@ -1411,6 +1411,11 @@ function unitTypeMenu() {
     typed.includes(`[SETUP — group types — 3.head,4.head=${pick[0]}]`),
     `the chosen type was not kept with its link: ${typed.split('\n')[1]}`
   );
+  // Setting a type rewrites the SETUP row only: every sung line comes back as drawn.
+  check(
+    JSON.stringify(sung(typed)) === JSON.stringify(SONG.slice(0, 4)),
+    'setting a link’s type changed the sung lines'
+  );
   const decl = JSON.parse(JSON.stringify(run('lyDeclarationsOf(lyParse(__t))', { __t: typed })));
   check(
     JSON.stringify(decl.group_types) === JSON.stringify([{ group: 2, type: pick[0] }]),
@@ -1438,6 +1443,10 @@ function unitTypeMenu() {
     }).text;
   const [perfect, assonance] = [0, 4];
   const twins = save(save(twin, perfect), assonance);
+  check(
+    JSON.stringify(sung(twins)) === JSON.stringify(SONG.slice(0, 4)),
+    'saving two typed links through the form changed the sung lines'
+  );
   const twinDecl = JSON.parse(
     JSON.stringify(run('lyDeclarationsOf(lyParse(__t))', { __t: twins }))
   );
