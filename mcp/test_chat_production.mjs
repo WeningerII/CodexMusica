@@ -100,6 +100,22 @@ const [DISPLAY_LINE, REFUSED_LINE, TRUNCATED_LINE] = POOL.slice(20, 23);
 const [EARLIER_LINE, FINAL_LINE, ORIGINAL_LINE] = POOL.slice(23, 26);
 const [ACCEPTED_WORKER, FINISHED_TOOL, FINAL_TOOL] = POOL.slice(26, 29);
 const SYNTHETIC = POOL.slice(29, 32);
+// Lines of their own for the model reply of a wrong-family turn, the ungraded
+// model song a certified artifact replaces, a replacement draft a replay
+// refuses, and an accepted draft a run carries.
+const [WRONG_FAMILY_SONG, UNGRADED_SONG, REPLACEMENT_DRAFT, ACCEPTED_DRAFT] = POOL.slice(32, 36);
+{
+  const roles = [WRONG_FAMILY_SONG, UNGRADED_SONG, REPLACEMENT_DRAFT, ACCEPTED_DRAFT];
+  assert.ok(
+    roles.every((l) => typeof l === 'string' && l.trim()),
+    `PREMISE: the pool gave an empty line for one of four own-role lines (corpus draw seed ${DRAWN.pool.seed})`
+  );
+  const others = [...DRAWN_LINES, ...POOL.slice(0, 32)].map((l) => l.trim().toLowerCase());
+  assert.ok(
+    roles.every((l, i) => !others.includes(l.trim().toLowerCase()) && roles.indexOf(l) === i),
+    `PREMISE: the four own-role lines are not distinct from the other drawn lines (corpus draw seed ${DRAWN.pool.seed})`
+  );
+}
 // For the reading options a grade hands the page: the first line of its own
 // draw that holds a word the dictionary lists with more than one reading,
 // that word, its place among the line's words, and its dictionary readings.
@@ -372,8 +388,8 @@ test('actual chat tool rows preserve compact verifier/application and exact chec
   const fixture = verificationFixture();
   fixture.lyric_result.schema_instance_evidence = {
     version: 1,
-    identity: { hash: 'report-fixture', source_sha256: sha('cat cat') },
-    source_text: 'cat cat',
+    identity: { hash: 'report-fixture', source_sha256: sha(ONE_LINE) },
+    source_text: ONE_LINE,
     coverage: { complete: false, status: 'partial', omitted_records: 2 },
     records: Array.from({ length: 70 }, (_, i) => ({
       id: `instance:${i}`,
@@ -810,7 +826,7 @@ test('recipe task excludes lyric instructions and declarations and rejects wrong
     bodies.push(JSON.parse(req.body));
     return bodies.length === 1
       ? response([fc('lyric_revise')])
-      : response([{ text: 'fabricated song' }]);
+      : response([{ text: WRONG_FAMILY_SONG }]);
   };
   try {
     const out = await runTurn({
@@ -927,7 +943,7 @@ test('certified delivery uses the exact authoritative artifact and binds full dr
   globalThis.fetch = async () =>
     ++count === 1
       ? response([fc('lyric_revise', { seed: 16, draft })])
-      : response([{ text: 'Ungraded replacement' }]);
+      : response([{ text: UNGRADED_SONG }]);
   try {
     const out = await runTurn({
       ...opts,
@@ -1550,7 +1566,7 @@ test('per-run admission lock and revisions reject simultaneous and stale operati
   assert.match(runRefusal(rec, { run_revision: 0 }), /stale/);
   assert.match(runRefusal(rec, {}), /run_revision is required/);
   assert.match(
-    runRefusal(rec, { run_revision: 1, draft: ['replacement'] }),
+    runRefusal(rec, { run_revision: 1, draft: [REPLACEMENT_DRAFT] }),
     /original replay draft/
   );
   assert.equal(runRefusal(rec, { run_revision: 1, draft: [ORIGINAL_LINE] }), null);
@@ -1564,7 +1580,7 @@ test('per-run admission lock and revisions reject simultaneous and stale operati
 test('run cache pressure cannot evict an active record or reuse an earlier revision', () => {
   const store = new RunStore({ cap: 1 });
   let rec = store.put('seed:1', { status: 'suspended', draft: [ORIGINAL_LINE] });
-  rec = store.put('seed:1', { ...rec, draft: ['accepted'] });
+  rec = store.put('seed:1', { ...rec, draft: [ACCEPTED_DRAFT] });
   assert.equal(rec.revision, 2);
   const release = store.acquire(rec.run_id);
   try {
@@ -2045,8 +2061,8 @@ test('actual chat admission keeps a signed turn counter even when history is pru
       connector_semantic_identity: continuationSemanticIdentity(),
       status: 'accepted',
       input_draft: [ORIGINAL_LINE],
-      accepted_lines: ['accepted'],
-      answered: { q: 'accepted' },
+      accepted_lines: [ACCEPTED_DRAFT],
+      answered: { q: ACCEPTED_DRAFT },
       connector_declarations: { seed: 16, writer: 'kitchen' },
     });
     store.interrupt(id, 'process_restarted');
@@ -2054,7 +2070,7 @@ test('actual chat admission keeps a signed turn counter even when history is pru
       await nativeFetch(url.replace(/\/chat$/, '') + '/chat/jobs/' + id)
     ).json();
     assert.deepEqual(recovered.continuation.lyric.replay_draft, [ORIGINAL_LINE]);
-    assert.deepEqual(recovered.continuation.lyric.final_draft, ['accepted']);
+    assert.deepEqual(recovered.continuation.lyric.final_draft, [ACCEPTED_DRAFT]);
     assert.equal(recovered.continuation.lyric.resumable, true);
     assert.equal(recovered.continuation.task.brief, 'brief');
     const resumed = await post({ message: 'continue', ...recovered.continuation });
