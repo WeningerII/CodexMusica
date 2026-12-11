@@ -538,14 +538,17 @@ def _drawn_semirhyme_pair():
 
 
 def _drawn_two_syllable_word():
-    """A DRAWN word of two syllables by its one reading in the reader.
+    """A DRAWN word with one reading in the reader.
     PREMISE named when none is drawn."""
-    # PREMISE: exactly one reading in the reader, and two syllables by it.
-    def two(w):
+    # PREMISE: exactly one reading in the reader, and at least two syllables by it.
+    # (The M-46 "searched" and "asymmetric" spans share a line only for a word of
+    # two or more syllables: with no syllable premise, seeds 11, 17 and 29 fail
+    # those two checks by name.)
+    def two_or_more(w):
         rs = _lexicon().pronunciation_variants(w)
-        return len(rs) == 1 and sum(ph[-1].isdigit() for ph in rs[0]) == 2
+        return len(rs) == 1 and sum(ph[-1].isdigit() for ph in rs[0]) >= 2
     got = CL.draw_words(1, "null-shapes/two-syllables",
-                        where=lambda w: w.isalpha() and w.islower() and two(w))
+                        where=lambda w: w.isalpha() and w.islower() and two_or_more(w))
     if not got:
         raise AssertionError("PREMISE: null-shapes/two-syllables: no drawn "
                              "two-syllable word")
