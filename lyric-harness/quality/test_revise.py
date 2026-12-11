@@ -6270,33 +6270,75 @@ def test_the_offer_is_screened_from_the_offered_words_own_side():
     same head `modal_field` returned, unchanged; (2) the screen drops
     rhyme-typed words and COUNTS them; (3) EXACTLY: no offered word has
     the call in its exact head (`modal_head` of each, a lexicon pass apiece
-    — the expensive form the screen approximates conservatively), and the
-    first six dropped words DO — so a kept word cannot re-open the line
-    and a dropped one would have; (4) the brief carries the count and the
-    prompt says why the menu is short.
+    — the expensive form the screen approximates conservatively), and
+    ~~the first six dropped words DO~~ (RESTATED 2026-12-11 by the
+    reviewer's ruling: the screen is conservative, so a dropped word is not
+    proven inside the head) every dropped word has a nonzero count beside
+    the call in its own song table, with how many really carry the call
+    printed, not asserted; (4) ~~the brief carries the count and the prompt
+    says why the menu is short~~ (removed with D6).
     """
     print("\n51. M-185 — offered words are screened from THEIR side, so "
           "taking one cannot re-open the line")
-    head = R.modal_head("door")
-    off_old_shape, forb = R.modal_field("door")
-    check("`modal_head` is the head `modal_field` returns, unchanged",
-          head == forb and len(head) >= 6, (head[:6], forb[:6]))
-    offered, forbidden, dropped = R.joint_field_screened(["door"])
-    check("the screen drops rhyme-typed words for a common call and counts "
-          "them apart from the offer and the head (doctrine 79)",
-          len(dropped) >= 6 and offered and not set(dropped) & set(offered)
-          and not set(dropped) & set(forbidden),
-          f"{len(dropped)} dropped, {len(offered)} offered, "
-          f"{len(forbidden)} forbidden")
-    # REMOVED 2026-12-11: the audit's six dropped words; covered by "EXACT: every one of the first six dropped words does carry it".
-    reopen_kept = [w for w in offered if "door" in R.modal_head(w)]
+    # DRAWN since 2026-12-11 (the audit's call `door` was typed): two call
+    # words that end corpus lines, of one syllable, read one way
+    # (`_monosyllables`), each with at least six other such words on its
+    # vowel and final consonant by the dictionary -- a common call, chosen on
+    # the dictionary and never on what the screen does with it. Two, because
+    # each offered word's exact head is a lexicon pass (25 to 50 s a call).
+    words = _monosyllables()
+    rime_of = collections.Counter(words.values())
+    calls = [d["word"] for d in CL.draw_words(
+        2, "revise/screened/call",
+        where=lambda w: w in words and rime_of[words[w]] >= 7)]
+    print(f"    drawn calls: {calls}")
+    same, disjoint, reopen_kept, uncounted, dropping = [], [], [], [], 0
+    carried, dropped_all = 0, 0
+    for call in calls:
+        head = R.modal_head(call)
+        _off_old_shape, forb = R.modal_field(call)
+        if head != forb:
+            same.append((call, head[:6], forb[:6]))
+        offered, forbidden, dropped = R.joint_field_screened([call])
+        dropping += bool(dropped)
+        if set(dropped) & set(offered) or set(dropped) & set(forbidden):
+            disjoint.append(call)
+        reopen_kept += [(call, w) for w in offered
+                        if call in R.modal_head(w)]
+        # The dropped side, as the screen is entitled to answer it (ruling
+        # of 2026-12-11 on this section's finding: the screen is
+        # CONSERVATIVE, `_offer_reopens`). A word is dropped only where the
+        # call has a nonzero count beside it in the word's own song table,
+        # read as the program reads it (`FREQ.LAYER.conditional`, scoring
+        # UNSEEN, the call folded by `_end_key`); a zero count is outside
+        # the word's head by construction and may never drop it.
+        key = RV._end_key(call)
+        uncounted += [(call, w) for w in dropped
+                      if FREQ.LAYER.conditional(
+                          "eng-song", w.lower(),
+                          scoring=FREQ.UNSEEN).get(key, 0) <= 0]
+        exact = [w for w in dropped if call in R.modal_head(w)]
+        carried += len(exact)
+        dropped_all += len(dropped)
+        print(f"    {call}: head {len(head)}, {len(offered)} offered, "
+              f"{len(forbidden)} forbidden, {len(dropped)} dropped, "
+              f"{len(exact)} of them carrying the call in their exact head")
+    print(f"    dropped words that really carry the call (exact "
+          f"`modal_head`): {carried} of {dropped_all}")
+    check("`modal_head` is the head `modal_field` returns, unchanged, for "
+          "every drawn call", not same, same)
+    check("CONTROL: the screen drops a rhyme-typed word for at least one "
+          "drawn call, so the checks below judge a screen that acted",
+          dropping >= 1, f"{dropping} of {len(calls)} calls dropped a word")
+    check("the screen counts the dropped words apart from the offer and the "
+          "head (doctrine 79)", not disjoint, disjoint)
     check("EXACT: no offered word carries the call in its own head — the "
           "conservative screen kept nothing it should have dropped",
           not reopen_kept, reopen_kept)
-    reopen_dropped = [w for w in dropped[:6] if "door" in R.modal_head(w)]
-    check("EXACT: every one of the first six dropped words does carry it — "
-          "the screen dropped what the grader would have charged",
-          reopen_dropped == dropped[:6], (reopen_dropped, dropped[:6]))
+    check("every dropped word has a nonzero count beside the call in its own "
+          "song table — the screen drops only where the head could hold "
+          "the call", not uncounted, uncounted[:6])
+    # REMOVED 2026-12-11: the audit's six dropped words; the dropped side is the count check above (ruling of 2026-12-11: the screen may drop a word it cannot prove outside).
     # REMOVED 2026-12-11: screened_out check could not fail (never set, revise.py:683); covered by §53's and §69's no-menu prompt checks.
 
 
