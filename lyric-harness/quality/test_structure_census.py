@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 from quality import structure_census as CEN  # noqa: E402
 from quality import structures as ST         # noqa: E402
 from quality import phonology as PH          # noqa: E402
+from quality import corpus_lines as CL       # noqa: E402
 
 FAILURES = []
 
@@ -153,42 +154,63 @@ def test_item_readers():
           "editorial items, not lost verse",
           len(all_items) == 8610
           and sorted((name, title) for name, title, body in all_items if not body)
-          == sorted([
-              ("eng_parlour_charles_carroll_sawyer.txt", "WHEN THIS CRUEL WAR IS OVER"),
-              ("eng_british_christina_rossetti.txt", "Christina Georgina Rossetti"),
-              ("eng_british_matthew_arnold.txt", "Persons"),
-              ("eng_british_percy_bysshe_shelley.txt", "The Daemon Of The World: Part 2"),
-              ("eng_british_richard_lovelace.txt", "Fins"),
-              ("eng_british_richard_lovelace.txt", "Query, LAUD"),
-              ("eng_british_richard_lovelace.txt", "The FALCO LANIARIUS of Linnaeus"),
-              ("eng_british_richard_lovelace.txt", "Henry VIII"),
-              ("eng_british_robert_browning.txt", "Incident Of The French Camp. (Page 17.)"),
-              ("eng_british_robert_browning.txt",
-               "=letters=. The reference is of course to the Scriptures"),
-              ("eng_british_robert_herrick.txt", "Carlisle, Countess of, I. 78"),
-              ("eng_british_robert_herrick.txt",
-               "Herrick, Robert, Poem to his Nephew, I. 188"),
-              ("eng_british_richard_lovelace.txt", "An Unanoynted--Ms"),
-              ("eng_british_richard_lovelace.txt", "And--Ms"),
-              ("eng_british_richard_lovelace.txt", "Blended"),
-              ("eng_british_richard_lovelace.txt", "Caractacus(?)"),
-              ("eng_british_richard_lovelace.txt", "Dombe--LUCASTA"),
-              ("eng_british_richard_lovelace.txt", "Doom"),
-              ("eng_british_richard_lovelace.txt", "Faire--Ms"),
-              ("eng_british_richard_lovelace.txt", "Lucasta"),
-              ("eng_british_richard_lovelace.txt", "Reverence"),
-              ("eng_british_robert_browning.txt",
-               "=clavichord=. An instrument of the type of the piano"),
-              ("eng_british_robert_browning.txt",
-               "With an Introduction by CHARLES G. WHITING"),
-              ("eng_british_robert_herrick.txt",
-               "_Consultation._ As noted in the text, this is from Sallust, _Cat._ i"),
-              ("eng_british_robert_herrick.txt",
-               "_Upon Cupid._ Taken from Anacreon, 5 [59]")]))
+          == sorted(_apparatus_editorial(files)))
     # DELETED 2026-12-08 by the owner's ruling that no check reads one work's
     # text: two checks that `sonnets.txt` read as 152 fourteen-line items and
     # `whitman.txt` as one 150-line item through `battery.py`'s readers. The
     # census still reads both files as catalogue items (`items_of`).
+
+# The apparatus records (data/english_apparatus_*.json and
+# english_nonlyric_apparatus.json) name the editorial items of the corpus. An
+# item is editorial when its title line is an item the residue record names,
+# or when every nonblank line between its `--- TITLE:` line and the next one is
+# a replacement line of a record (`files[].replacements`, keyed by physical
+# line). The boundaries and titles come from the raw file, not from the reader's
+# bodies, so the expectation is not the reader's own answer.
+_APPARATUS_FILES = ("english_apparatus_residue_2026-10-15.json",
+                    "english_apparatus_m25_2026-10-04.json",
+                    "english_apparatus_labels_2026-10-04.json",
+                    "english_nonlyric_apparatus.json")
+# The note-only source: a file whose only item is an editorial essay with no
+# lyric lines, excluded and disclosed in quality/RESULTS_PRODUCTION_DATA_2026-09-08.md
+# (line 36: "the single empty weighted TITLE is Sawyer's ...").
+_NOTE_ONLY_SOURCES = ("eng_parlour_charles_carroll_sawyer.txt",)
+
+
+def _apparatus_editorial(files):
+    """-> sorted (file, title) of the editorial items, derived from the records
+    and the raw files, plus the disclosed note-only sources."""
+    import json
+    reps, items_app = {}, set()
+    for f in _APPARATUS_FILES:
+        with open(os.path.join(CL.ROOT, "data", f), encoding="utf-8") as fh:
+            for rec in json.load(fh).get("files", []):
+                reps.setdefault(rec["file"], set()).update(
+                    int(k) for k in rec.get("replacements", {}))
+                for it in rec.get("items", []):
+                    items_app.add((rec["file"], it["title_line"]))
+    out = set()
+    for path in files:
+        name = os.path.basename(path)
+        if not name.startswith("eng_"):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
+        titles = [i + 1 for i, line in enumerate(lines)
+                  if line.startswith("--- TITLE:")]
+        for at in titles:
+            title = lines[at - 1][len("--- TITLE:"):].strip()
+            nxt = next((x for x in titles if x > at), len(lines) + 1)
+            span = [n for n in range(at + 1, nxt) if lines[n - 1].strip()]
+            covered = (name in reps and bool(span)
+                       and all(n in reps[name] for n in span))
+            if (name, at) in items_app or covered:
+                out.add((name, title))
+        if name in _NOTE_ONLY_SOURCES:
+            for at in titles:
+                out.add((name, lines[at - 1][len("--- TITLE:"):].strip()))
+    return sorted(out)
+
 
 def test_cell_accounting():
     print("\n3. cell accounting on a real file")
