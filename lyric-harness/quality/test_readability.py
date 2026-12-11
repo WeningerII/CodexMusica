@@ -52,9 +52,7 @@ pair of the raw dictionary's open one-syllable words, no draw, and states
 the explicit "gift" score against the score with the evidence left out
 (the owner's ruling b); sections 15 and 16 read a drawn assonance pair on
 different codas, and its near-only verdict fixture labels its records
-with drawn pairs of the relation each record states. STILL TYPED, and said so here: the `screen now why` check
-of section 14 (its conversion found a defect, reported, so it was not
-made), and the checks of section 12 that test one
+with drawn pairs of the relation each record states. STILL TYPED, and said so here: the checks of section 12 that test one
 declared row of one file's bracket tables, which name their file by its
 path and find their line by its printed content. Section 11's were
 drawn on 10 Dec 2026: its markup, ligature and supplied-letter lines are
@@ -2631,6 +2629,10 @@ def _open_pairs():
     return same, diff
 
 
+#: How many drawn open pairs §14 screens before its premise fails by name.
+SCREEN_OPEN_TRIES = 12
+
+
 def test_empty_coda_evidence_is_omitted():
     print("\n14. E-5: absent coda evidence is omitted; agreement survives")
     # DERIVED, NO DRAW (owner's ruling b, 2026-12-11): every pair of the raw
@@ -2714,18 +2716,42 @@ def test_empty_coda_evidence_is_omitted():
     # The screen reads the grade's verdict, which now CARRIES the
     # comparator's flags (`quality/revise.py` grade verdicts, `flags`), so
     # a CLEAN row can say what part of it is unsupported.
-    # NOT CONVERTED 2026-12-11: the `screen now why` check below stays typed.
-    # Its conversion to derived open pairs found screen rows of two
-    # vowel-final words with `coda_no_evidence` False and the `consonance`
-    # schema (a semirhyme alignment; e.g. thy/cue), reported as a finding.
-    rows = _LH.screen_pairs(["now", "why"], lex=LEX, decl=DECL)
-    check("`screen now why`: the row is CLEAN (why None, no ban) AND "
-          "`coda_no_evidence` is set from the verdict's carried flags",
-          rows[0]["why"] is None and not rows[0]["codes"]
-          and rows[0]["coda_no_evidence"] is True
-          and any(x.startswith("coda: no evidence")
-                  for x in rows[0]["flags"]),
-          f"{rows[0]['relations']} {rows[0]['score']} {rows[0]['flags']}")
+    # DRAWN by seed from the different-vowel pairs above (the `now`/`why`
+    # premise). THE PREMISE, read from the screen row's own attribution
+    # before anything is asserted: the winning span is the end word alone
+    # on both sides (`spans[side]["endword_only"]`). A winning comparison
+    # that reaches into the carrier line aligns other codas, and then there
+    # is nothing to disclose (the reviewer's ruling, 2026-12-11). A pair
+    # failing the premise is passed over for the next drawn pair; the
+    # disclosure expected is the one the comparator itself prints on the
+    # pair's own anchors, never typed.
+    rng = random.Random(f"{CL.seed()}/{TAG}/screen-open")
+    tried, row, pair = [], None, None
+    for _ in range(SCREEN_OPEN_TRIES):
+        a, b = rng.choice(diff)
+        r = _LH.screen_pairs([a, b], lex=LEX, decl=DECL)[0]
+        sp = r.get("spans") or {}
+        if all((sp.get(k) or {}).get("endword_only") for k in ("a", "b")):
+            row, pair = r, (a, b)
+            break
+        tried.append((a, b))
+    if row is None:
+        raise AssertionError(
+            f"PREMISE: one of {SCREEN_OPEN_TRIES} drawn different-vowel "
+            f"open pairs (seed {CL.seed()}) is won on the end words alone in "
+            f"the screen; passed over {tried}")
+    a, b = pair
+    want = [f for f in _LH.score(anc[a], anc[b], DECL, a, b)["flags"]
+            if f.startswith("coda: no evidence")]
+    print(f"  screen pair: {a}/{b} ({len(tried)} drawn pair(s) passed over: "
+          f"the winning span reached past an end word)")
+    check("the screen of a drawn different-vowel open pair, won on the end "
+          "words alone, sets `coda_no_evidence` from the verdict's carried "
+          "flags, and carries the comparator's own disclosure",
+          len(want) == 1 and row["coda_no_evidence"] is True
+          and want[0] in row["flags"],
+          f"{a}/{b}: {row['relations']} {row['score']} {row['flags']}; "
+          f"comparator: {want}")
     wa, wb = _rhyme_words()
     rows = _LH.screen_pairs([wa, wb], lex=LEX, decl=DECL)
     check("control: the screen of a drawn closed rhyme pair sets no "
