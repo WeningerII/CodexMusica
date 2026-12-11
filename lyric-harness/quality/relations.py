@@ -9877,6 +9877,12 @@ def _edge_memo_merge(edges, stream, sigs, fresh, reuse, rebuilt=None):
     return out
 
 
+#: The pair memo's line when it is on (`pair_memo_disclosure`).
+_PAIR_MEMO_LINE = ("  PAIR MEMO: {state} — {hit} line pair(s) served from the "
+                   "process memo, {miss} judged and recorded "
+                   "({slots} schema slot(s), {held} row(s) held)")
+
+
 def pair_memo_disclosure():
     """-> the one line a verb prints about this memo, beside the replay
     memo's (M-167): what was served and what was judged, never summed, and
@@ -9886,9 +9892,8 @@ def pair_memo_disclosure():
                 "every graded draft was judged in full")
     t = pair_memo_tally()
     state = "warm" if t["hit"] else "cold"
-    return (f"  PAIR MEMO: {state} — {t['hit']} line pair(s) served from the "
-            f"process memo, {t['miss']} judged and recorded "
-            f"({t['slots']} schema slot(s), {t['held']} row(s) held)")
+    return _PAIR_MEMO_LINE.format(state=state, hit=t['hit'], miss=t['miss'],
+                                  slots=t['slots'], held=t['held'])
 
 
 def _stream_const_key(stream, phon=None):

@@ -26,6 +26,10 @@ from .registry import (LANGUAGES, REMEDIES, NATIVE_WORK_METHODS, SHARED_SOUND_LA
 
 ROOT = Path(__file__).resolve().parents[1]
 _READER_LANGUAGE = None
+#: A resumed whole-figure assembly that finds counts but no committed edges
+#: (`AnalysisSession`, #721): one of the RESULT_EXPIRED refusals, told apart
+#: from the detail-record ones by these words alone.
+_RESULT_EXPIRED_EDGES = "RESULT_EXPIRED: committed whole-figure edges are required to resume"
 
 
 def _reader_rss_bytes():
@@ -2372,7 +2376,7 @@ class AnalysisSession:
                 if len(edges) % 256 == 0:
                     _resource_guard("whole-figure edge restoration")
         if not edges and counts["true"] + counts["undecided"]:
-            raise ValueError("RESULT_EXPIRED: committed whole-figure edges are required to resume")
+            raise ValueError(_RESULT_EXPIRED_EDGES)
         _resource_guard("whole-figure assembly", extra_bytes=len(edges) * 256)
         assembled = RL.assemble(RL.REGISTRY[name], edges, self.stream)
         _resource_guard("whole-figure assembly")
