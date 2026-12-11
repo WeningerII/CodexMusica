@@ -24,6 +24,183 @@ const RELATIONS_DRAW = drawnLines({
 const RELATIONS_SAID = `draw seed=${RELATIONS_DRAW.seed} tag=layout-usability/relations-lines`;
 assert.ok(RELATIONS_DRAW.lines.length >= 2, `the draw gave too few lines (${RELATIONS_SAID})`);
 const RELATIONS_DRAFT = `[Verse]\n${RELATIONS_DRAW.lines[0]}\n${RELATIONS_DRAW.lines[1]}`;
+
+// THE TYPED WORDS OF THIS SCRIPT ARE DRAWN OR READ (the owner's ruling, 11 Dec
+// 2026: no typed English words, lines or names in tests).
+//  - Chat texts, save names and the stub writer's reply are lines drawn by seed
+//    from the song collection; each step uses one variable for the typing and
+//    the check, and reads the box or the log, never the words.
+//  - Genres, instruments, prefaces and recipes come from the shipped catalog by
+//    a stated rule and the same seed (LYRIC_DRAW_SEED): ids and names are read
+//    from api/browse.json, labels from api/instruments/, the recipe text from
+//    api/all.json, preface ids from references/07_preface_lexicon.js.
+//  - Left typed on purpose, each with its reason where it stands: the map
+//    place whose stack opens the location chooser, and the instrument whose
+//    folded name is shorter than its id.
+const CHAT_DRAW = drawnLines({
+  n: 400,
+  tag: 'layout-usability/chat-texts',
+  words: '2-5',
+  maxChars: 40,
+  bare: true,
+});
+assert.ok(
+  CHAT_DRAW.lines.length >= 18,
+  `PREMISE: the chat draw gave too few lines (draw seed=${CHAT_DRAW.seed} tag=layout-usability/chat-texts)`
+);
+const [
+  CHAT_FIRST,
+  CHAT_HELD,
+  CHAT_BUSY,
+  CHAT_REPLY,
+  CHAT_REPLY_NARROW,
+  SAVE_NAME,
+  SAVE_COPY_NAME,
+  DRAFT_LINE,
+  ARCHIVED_ASK,
+  TOAST_TIMED,
+  TOAST_FOCUS,
+  TOAST_TWICE,
+  TOAST_FIELD,
+  TOAST_ERROR,
+  TOAST_PLAIN,
+  TOAST_REPLACED,
+  TOAST_SHORT,
+  ACTION_LABEL,
+] = CHAT_DRAW.lines;
+const readApi = (file) => JSON.parse(fs.readFileSync(path.join(root, 'api', file), 'utf8'));
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A small seeded generator keyed by the draw's seed and a tag, so a seed picks
+// the same catalog entries on every run and each pick has its own stream.
+function seededPick(tag) {
+  let h = 2166136261;
+  for (const ch of `${RELATIONS_DRAW.seed}/${tag}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const drawOne = (list, tag, what) => {
+  assert.ok(list.length, `PREMISE: no ${what} in the catalog to draw from (${tag})`);
+  return list[Math.floor(seededPick(tag)() * list.length)];
+};
+const BROWSE = readApi('browse.json');
+const BROWSE_NAMES = new Map();
+for (const item of BROWSE.items)
+  BROWSE_NAMES.set(item.name.toLowerCase(), (BROWSE_NAMES.get(item.name.toLowerCase()) || 0) + 1);
+for (const alias of Object.values(BROWSE.aliases))
+  BROWSE_NAMES.set(alias.name.toLowerCase(), (BROWSE_NAMES.get(alias.name.toLowerCase()) || 0) + 1);
+// The traditions the atlas places on its map (its own location table).
+const PLACED = JSON.parse(
+  fs.readFileSync(path.join(root, 'data', 'atlas-geo.json'), 'utf8')
+).coords;
+// A genre a test can name: a plain name no other entry (or alias) shares, at
+// least three instruments, a description to show, and a place on the atlas
+// (the map's search finds only placed traditions).
+const NAMEABLE = BROWSE.items.filter(
+  (g) =>
+    !BROWSE.aliases[g.id] &&
+    PLACED[g.id] &&
+    /^[A-Za-z]+(?: [A-Za-z]+)?$/.test(g.name) &&
+    g.name.length >= 5 &&
+    g.name.length <= 22 &&
+    BROWSE_NAMES.get(g.name.toLowerCase()) === 1 &&
+    (g.instruments || []).length >= 3 &&
+    typeof g.description === 'string' &&
+    g.description.length > 0
+);
+// GENRE_A: a genre with a Voice card (the tests that open the Voice card).
+const GENRE_A = drawOne(
+  NAMEABLE.filter((g) => g.instruments.includes('voice')),
+  'layout-usability/genre-a',
+  'genre with a voice instrument'
+);
+// GENRE_B: any other genre, not nested in the first one's name or the reverse.
+const GENRE_B = drawOne(
+  NAMEABLE.filter(
+    (g) =>
+      g.id !== GENRE_A.id &&
+      !g.name.toLowerCase().includes(GENRE_A.name.toLowerCase()) &&
+      !GENRE_A.name.toLowerCase().includes(g.name.toLowerCase())
+  ),
+  'layout-usability/genre-b',
+  'second genre'
+);
+const GENRE_IDS = { a: GENRE_A.id, b: GENRE_B.id };
+const MAP_TYPED = GENRE_A.name.toLowerCase();
+const VOICE_NAME = readApi('instruments/voice.json').name;
+const ALL_RECIPES = new Map(readApi('all.json').items.map((t) => [t.id, t.recipe]));
+const RECIPE_A = ALL_RECIPES.get(GENRE_A.id);
+const RECIPE_B = ALL_RECIPES.get(GENRE_B.id);
+// The 320x256 step asks that the reply can be brought wholly on screen, which
+// only a reply shorter than the 256px window can meet (a published recipe of
+// 1000 characters stands 500px tall there: reported, not tuned around). Its
+// premise is declared here: a published recipe of at most this many characters.
+const SHORT_RECIPE_CHARS = 60;
+const RECIPE_SHORT = drawOne(
+  [...ALL_RECIPES.values()].filter((r) => r.length <= SHORT_RECIPE_CHARS),
+  'layout-usability/short-recipe',
+  'published recipe of at most 60 characters'
+);
+assert.ok(
+  RECIPE_A && RECIPE_B,
+  `PREMISE: the drawn genres have a published recipe (${GENRE_A.id}, ${GENRE_B.id})`
+);
+// A real preface id (the program's own vocabulary) for the character search,
+// and a second for the browse dialog's search.
+const PREFACE_IDS = require('../references/07_preface_lexicon.js')
+  .PREFACE_LEXICON.map((p) => p.id)
+  .filter((id) => /^[a-z]{4,12}$/.test(id));
+const PREFACE_TYPED = drawOne(PREFACE_IDS, 'layout-usability/preface-typed', 'preface id');
+const PREFACE_SEARCHED = drawOne(
+  PREFACE_IDS.filter((id) => id !== PREFACE_TYPED),
+  'layout-usability/preface-searched',
+  'preface id'
+);
+// A word of a real instrument name for the instrument search boxes.
+const INSTRUMENT_WORDS = readApi('instruments/index.json')
+  .items.map((i) => i.name.split(' ')[0].toLowerCase())
+  .filter((w) => /^[a-z]{4,10}$/.test(w));
+const INSTRUMENT_WORD = drawOne(INSTRUMENT_WORDS, 'layout-usability/instrument-word', 'word');
+const INSTRUMENT_TYPED = drawOne(
+  INSTRUMENT_WORDS.filter((w) => w !== INSTRUMENT_WORD),
+  'layout-usability/instrument-typed',
+  'word'
+);
+// A search that finds nothing: letters drawn by seed, kept only if no text the
+// atlas can search (catalog names, prose, instruments, recipes, place labels)
+// holds them.
+const SEARCHABLE_TEXT = (
+  JSON.stringify(BROWSE) +
+  [...ALL_RECIPES.values()].join('\n') +
+  fs.readFileSync(path.join(root, 'data', 'geo.json'), 'utf8')
+).toLowerCase();
+const NO_MATCH = (() => {
+  const next = seededPick('layout-usability/no-match');
+  for (let tries = 0; tries < 200; tries++) {
+    let word = '';
+    for (let i = 0; i < 8; i++) word += 'bcdfghjklmnpqrstvwxz'[Math.floor(next() * 20)];
+    if (!SEARCHABLE_TEXT.includes(word)) return word;
+  }
+  throw new Error('PREMISE: no drawn letter string was absent from the catalog text');
+})();
+const DRAW_SAID = `${RELATIONS_SAID}; chat seed=${CHAT_DRAW.seed}; genres ${GENRE_A.id}, ${GENRE_B.id}; prefaces ${PREFACE_TYPED}, ${PREFACE_SEARCHED}; instrument words ${INSTRUMENT_WORD}, ${INSTRUMENT_TYPED}; no-match ${NO_MATCH}`;
+// Fill the genre search and press the genre's own Add button, whose name is
+// "Add <name>" as the page words it; a name the page does not offer fails by
+// name rather than waiting out a timeout.
+async function addGenreByName(page, genre) {
+  await page.getByLabel('Search genres').fill(genre.name);
+  const add = page.getByRole('button', { name: `Add ${genre.name}`, exact: true });
+  try {
+    await add.first().waitFor({ timeout: 10000 });
+  } catch {
+    throw new Error(`PREMISE: the page offers no "Add ${genre.name}" button (${genre.id})`);
+  }
+  assert.equal(await add.count(), 1, `PREMISE: "Add ${genre.name}" is one button (${genre.id})`);
+  await add.click();
+}
 const mime = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -342,12 +519,12 @@ async function prefaceKeyboard(page, tag) {
   );
   const input = page.locator('#detail-view .preface-input');
   await input.focus();
-  await input.fill('haunting');
+  await input.fill(PREFACE_TYPED);
   await page.keyboard.press('Enter');
   await settle(page);
   const typed = await where();
   assert.ok(
-    typed.cls === 'preface-input' && typed.value === 'haunting',
+    typed.cls === 'preface-input' && typed.value === PREFACE_TYPED,
     tag('Enter in the character search commits and keeps focus there: ' + JSON.stringify(typed))
   );
   const fan = page.locator('#detail-view [data-fan-preface-id]:not(.is-current)').first();
@@ -377,7 +554,7 @@ async function prefaceKeyboard(page, tag) {
     tag('collapsing a section keeps focus on its head, which says it is collapsed')
   );
   await page.keyboard.press('Enter');
-  await page.locator('#search-preface').fill('bitter');
+  await page.locator('#search-preface').fill(PREFACE_SEARCHED);
   await page.waitForFunction(() =>
     /^\d+ match(es)?$/.test(document.getElementById('preface-modal-live')?.textContent || '')
   );
@@ -924,7 +1101,7 @@ async function editorKeyboard(page, where) {
           (await catsToggle.getAttribute('aria-expanded')) === 'true'
         )
           await catsToggle.click();
-        await page.locator('#instrument-search').fill('drum');
+        await page.locator('#instrument-search').fill(INSTRUMENT_WORD);
         await page.waitForFunction(() =>
           /instrument/.test(document.getElementById('ip-live')?.textContent || '')
         );
@@ -971,7 +1148,9 @@ async function editorKeyboard(page, where) {
           'Instrument: the live region outlives the inspector re-render'
         );
         await page.locator('#ip-tab-preface').click();
-        await page.locator('#ip-pref-q').pressSequentially('dre', { delay: 60 });
+        await page
+          .locator('#ip-pref-q')
+          .pressSequentially(PREFACE_SEARCHED.slice(0, 3), { delay: 60 });
         await page
           .waitForFunction(
             () => /match/.test(document.getElementById('ip-live')?.textContent || ''),
@@ -1066,8 +1245,7 @@ async function editorKeyboard(page, where) {
         1,
         'Your recipe is a named complementary landmark'
       );
-      await page.getByLabel('Search genres').fill('Delta blues');
-      await page.getByRole('button', { name: 'Add Delta blues', exact: true }).click();
+      await addGenreByName(page, GENRE_A);
       await page.locator('.sb-card').first().waitFor({ state: 'attached' });
       if (width < 900) await page.locator('[data-ui="session"]').click();
       else {
@@ -1221,7 +1399,7 @@ async function editorKeyboard(page, where) {
         };
         const start = await saved();
         await page.locator('#btn-save').click();
-        await page.locator('#save-name').fill('Keyboard check');
+        await page.locator('#save-name').fill(SAVE_NAME);
         await page.locator('#save-name').press('Enter');
         assert.equal(await settleCount(start + 1), start + 1, 'Enter in the name field saves once');
         await page.waitForTimeout(300);
@@ -1391,7 +1569,7 @@ async function editorKeyboard(page, where) {
       await page.getByRole('button', { name: 'Map', exact: true }).click();
       const atlas = page.frameLocator('#map-frame');
       await atlas.locator('.rowbtn').first().waitFor({ state: 'attached' });
-      await atlas.getByLabel('Search traditions').fill('classical');
+      await atlas.getByLabel('Search traditions').fill(GENRE_B.name.toLowerCase());
       await atlas.locator('#results').waitFor();
       const mapFrame = page.frames().find((f) => f.url().includes('atlas.html'));
       await settle(mapFrame);
@@ -1414,6 +1592,11 @@ async function editorKeyboard(page, where) {
       await page.goto(base + '/atlas.html');
       await page.locator('.rowbtn').first().waitFor({ state: 'attached' });
       // The location chooser: each row is a named button inside a list item.
+      // LEFT TYPED (11 Dec 2026): Iqaluit is a place label from the map's own
+      // location table (data/geo.json), and what the step needs, a stack of pins
+      // that is still one dot at this zoom, comes from the map's spread and zoom
+      // code, not from the catalog: no rule over the data states it without
+      // copying that code.
       // Iqaluit's dots stack at the zoom a 1024px+ canvas reaches; narrower
       // canvases fly in closer, where they split apart instead.
       if (width >= 1024) {
@@ -1455,17 +1638,17 @@ async function editorKeyboard(page, where) {
         watch('filter-summary', 'summary');
         watch('map-live', 'live');
       });
-      await page.getByLabel('Search traditions').pressSequentially('delta blues', { delay: 40 });
+      await page.getByLabel('Search traditions').pressSequentially(MAP_TYPED, { delay: 40 });
       await page.waitForTimeout(1000);
       const said = await page.evaluate(() => window.__said);
       assert.deepEqual(
         [...new Set(said.summary)],
-        ['Search: delta blues'],
+        [`Search: ${MAP_TYPED}`],
         'Map: the search summary is written once the typing stops, not per keystroke'
       );
       assert.match(
         said.live[said.live.length - 1] || '',
-        /^[\d,]+ traditions? match(es)? “delta blues”$/,
+        new RegExp(`^[\\d,]+ traditions? match(es)? “${escapeRe(MAP_TYPED)}”$`),
         'Map: the search result count is announced in the live region'
       );
       assert.equal(
@@ -1473,7 +1656,7 @@ async function editorKeyboard(page, where) {
         'true',
         'Map: the search box says its results are open'
       );
-      await page.getByLabel('Search traditions').fill('zzqxv');
+      await page.getByLabel('Search traditions').fill(NO_MATCH);
       await page.waitForFunction(() =>
         /^No matching/.test(document.getElementById('map-live').textContent)
       );
@@ -1533,14 +1716,14 @@ async function editorKeyboard(page, where) {
       await page.goto(base + '/codex.html');
       await page.locator('[data-ui="ai"]:visible').first().click();
       const input = page.locator('#chat-input');
-      await input.fill('make it bluesy');
+      await input.fill(CHAT_FIRST);
       await page.locator('#chat-send').click();
       await page.waitForFunction(() =>
         /outcome is unknown/.test(document.getElementById('chat-log').textContent)
       );
       await page.waitForFunction(() => !document.getElementById('chat-input').disabled);
       assert.equal(posts, 1, 'Chat: the first request is sent once');
-      await input.fill('add a fiddle');
+      await input.fill(CHAT_HELD);
       await input.focus();
       await page.evaluate(() => document.getElementById('chat-form').requestSubmit());
       await page.waitForFunction(() => !document.getElementById('chat-input').disabled);
@@ -1551,7 +1734,7 @@ async function editorKeyboard(page, where) {
         last: document.getElementById('chat-log').lastElementChild?.textContent || '',
       }));
       assert.equal(posts, 1, 'Chat: nothing is sent past an unknown outcome');
-      assert.equal(after.value, 'add a fiddle', 'Chat: the new text stays in the box');
+      assert.equal(after.value, CHAT_HELD, 'Chat: the new text stays in the box');
       assert.equal(after.active, 'chat-input', 'Chat: focus stays in the box, not BODY');
       assert.match(after.last, /new message wasn’t sent/, 'Chat: the log says it was not sent');
       assert.match(after.last, /set aside here, not cancelled/);
@@ -1569,11 +1752,11 @@ async function editorKeyboard(page, where) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(base + '/codex.html');
       await page.waitForFunction(() => typeof UI !== 'undefined' && UI.ready);
-      await page.evaluate(async () => {
-        await uiAddGenre('delta_blues');
-        await uiAddGenre('bluegrass');
+      await page.evaluate(async (ids) => {
+        await uiAddGenre(ids.a);
+        await uiAddGenre(ids.b);
         uiNavigate('genre');
-      });
+      }, GENRE_IDS);
       await treeFocus(page, width);
       assert.deepEqual(errors, [], 'No browser errors');
       console.log(
@@ -1586,7 +1769,7 @@ async function editorKeyboard(page, where) {
     // The narrow Edit Voice setup (390x780): the card opened from its own Edit
     // button, then the keyboard alone; then removing it is announced.
     {
-      console.log('Checking the card editor at 390x780 (Edit Voice)');
+      console.log(`Checking the card editor at 390x780 (Edit ${VOICE_NAME})`);
       const context = await browser.newContext({ viewport: { width: 390, height: 780 } });
       await context.route('https://mcp.codexmusica.com/**', (route) =>
         route.fulfill({ contentType: 'application/json', body: '{"ok":true,"enabled":true}' })
@@ -1596,31 +1779,28 @@ async function editorKeyboard(page, where) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.getByLabel('Search genres').fill('Delta blues');
-      await page.getByRole('button', { name: 'Add Delta blues', exact: true }).click();
+      await addGenreByName(page, GENRE_A);
       await page.locator('.sb-card').first().waitFor({ state: 'attached' });
       await page.locator('[data-ui="session"]').click();
       await page
         .locator('#sidebar-traditions .sb-card')
-        .filter({ hasText: /^Voice/ })
+        .filter({ hasText: new RegExp('^' + escapeRe(VOICE_NAME)) })
         .first()
         .click();
       await page.locator('.detail-tab[data-tab="parts"]').waitFor();
-      await editorKeyboard(page, '390x780 Edit Voice');
+      await editorKeyboard(page, `390x780 Edit ${VOICE_NAME}`);
       await page.locator('#detail-view [data-action="delete"]').click();
+      const removedToast = new RegExp(`Removed ${escapeRe(VOICE_NAME)}\\. Undo restores it\\.`);
       await page
         .waitForFunction(
-          () =>
-            /Removed Voice\. Undo restores it\./.test(
-              document.getElementById('toast')?.textContent || ''
-            ),
-          null,
+          (source) => new RegExp(source).test(document.getElementById('toast')?.textContent || ''),
+          removedToast.source,
           { timeout: 3000 }
         )
         .catch(() => {});
       assert.match(
         await page.locator('#toast').innerText(),
-        /Removed Voice\. Undo restores it\./,
+        removedToast,
         'Removing an instrument from the recipe is announced'
       );
       // An action toast is a hundred Tabs away: F8 reaches its action,
@@ -1663,16 +1843,19 @@ async function editorKeyboard(page, where) {
         { shown: true, focus: 'toast-action' },
         'Toast: a toast holding focus does not time out'
       );
-      await page.evaluate(() => showToast('Replaced', 'success'));
+      await page.evaluate((said) => showToast(said, 'success'), TOAST_REPLACED);
       assert.equal(
         await page.evaluate(() => document.activeElement?.id),
         'probe-return',
         'Toast: replacing a toast that holds focus returns focus to where it came from'
       );
-      await page.evaluate(() => {
-        showToast('Probe timed', 'success', { label: 'Act', run() {} });
-        document.getElementById('probe-return').focus();
-      });
+      await page.evaluate(
+        (say) => {
+          showToast(say.text, 'success', { label: say.label, run() {} });
+          document.getElementById('probe-return').focus();
+        },
+        { text: TOAST_TIMED, label: ACTION_LABEL }
+      );
       await page.keyboard.press('F8');
       await page.evaluate(() => document.getElementById('probe-return').focus());
       await page
@@ -1688,15 +1871,18 @@ async function editorKeyboard(page, where) {
         { shown: false, focus: 'probe-return' },
         'Toast: once focus leaves, the timer resumes and the toast times out'
       );
-      await page.evaluate(() => {
-        showToast('Probe', 'success', {
-          label: 'Act',
-          run() {
-            document.getElementById('probe-target').focus();
-          },
-        });
-        document.getElementById('probe-return').focus();
-      });
+      await page.evaluate(
+        (say) => {
+          showToast(say.text, 'success', {
+            label: say.label,
+            run() {
+              document.getElementById('probe-target').focus();
+            },
+          });
+          document.getElementById('probe-return').focus();
+        },
+        { text: TOAST_FOCUS, label: ACTION_LABEL }
+      );
       await page.keyboard.press('F8');
       await page.keyboard.press('Enter');
       assert.equal(
@@ -1705,26 +1891,32 @@ async function editorKeyboard(page, where) {
         'Toast: focus the action places on purpose is kept'
       );
       // A second press from inside the toast keeps the original way back.
-      await page.evaluate(() => {
-        showToast('Probe twice', 'success', { label: 'Act', run() {} });
-        document.getElementById('probe-return').focus();
-      });
+      await page.evaluate(
+        (say) => {
+          showToast(say.text, 'success', { label: say.label, run() {} });
+          document.getElementById('probe-return').focus();
+        },
+        { text: TOAST_TWICE, label: ACTION_LABEL }
+      );
       await page.keyboard.press('F8');
       await page.keyboard.press('F8');
-      await page.evaluate(() => showToast('Replaced again', 'success'));
+      await page.evaluate((said) => showToast(said, 'success'), TOAST_REPLACED);
       assert.equal(
         await page.evaluate(() => document.activeElement?.id),
         'probe-return',
         'Toast: a repeated shortcut still returns focus to where it came from'
       );
       // The shortcut never takes a keystroke from a text field.
-      await page.evaluate(() => {
-        const f = document.createElement('input');
-        f.id = 'probe-field';
-        document.body.appendChild(f);
-        showToast('Probe field', 'success', { label: 'Act', run() {} });
-        f.focus();
-      });
+      await page.evaluate(
+        (say) => {
+          const f = document.createElement('input');
+          f.id = 'probe-field';
+          document.body.appendChild(f);
+          showToast(say.text, 'success', { label: say.label, run() {} });
+          f.focus();
+        },
+        { text: TOAST_FIELD, label: ACTION_LABEL }
+      );
       await page.keyboard.press('F8');
       assert.equal(
         await page.evaluate(() => document.activeElement?.id),
@@ -1733,7 +1925,7 @@ async function editorKeyboard(page, where) {
       );
       // Retry is reachable without the shortcut: an error toast with an
       // action does not time out, and it can be dismissed.
-      await page.evaluate(() => showToast('Probe error', 'error', { label: 'Retry', run() {} }));
+      await page.evaluate((say) => showToast(say, 'error', { label: 'Retry', run() {} }), TOAST_ERROR);
       const err = await page.evaluate(() => ({
         timed: toastTimed,
         actions: [...document.querySelectorAll('#toast .toast-action')].map((b) => b.textContent),
@@ -1751,19 +1943,19 @@ async function editorKeyboard(page, where) {
       );
       // A plain error waits too, with Dismiss; other toasts stay long
       // enough to read (at least 4 s, longer for a longer message).
-      const plain = await page.evaluate(() => {
-        showToast('Probe plain error', 'error');
+      const plain = await page.evaluate((say) => {
+        showToast(say.error, 'error');
         const error = {
           timed: toastTimed,
           actions: [...document.querySelectorAll('#toast .toast-action')].map((b) => b.textContent),
         };
-        showToast('Saved', 'success');
+        showToast(say.short, 'success');
         const short = toastDeadline - Date.now();
         showToast('x'.repeat(90), 'success');
         const long = toastDeadline - Date.now();
         hideToast(document.getElementById('toast'));
         return { error, short: short >= 3800, long: long > short && long <= 6600 };
-      });
+      }, { error: TOAST_PLAIN, short: TOAST_SHORT });
       assert.deepEqual(
         plain,
         { error: { timed: false, actions: ['Dismiss'] }, short: true, long: true },
@@ -1771,7 +1963,7 @@ async function editorKeyboard(page, where) {
       );
       // Genre detail: an in-content jump to a tab brings the tab into view.
       await page.getByRole('button', { name: 'Genre', exact: true }).first().click();
-      await page.getByLabel('Search genres').fill('Delta blues');
+      await page.getByLabel('Search genres').fill(GENRE_A.name);
       await page.locator('[data-ui="genre-select"]').first().click();
       const similar = page.locator(
         '#surface-genre [data-ui="genre-tab"][data-id="similar"].gp-linkbtn'
@@ -1801,7 +1993,7 @@ async function editorKeyboard(page, where) {
           JSON.stringify(tabSeen)
       );
       assert.deepEqual(errors, [], 'No browser errors (390x780)');
-      console.log('PASS card editor at 390x780: Edit Voice by keyboard, remove announced');
+      console.log(`PASS card editor at 390x780: Edit ${VOICE_NAME} by keyboard, remove announced`);
       await context.close();
     }
     {
@@ -1814,9 +2006,8 @@ async function editorKeyboard(page, where) {
           return route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify({
-              reply: 'Here is a dusty Delta blues recipe.',
-              recipe:
-                'classic Delta blues, worn acoustic guitar, bottleneck slide, stomping foot, small wooden room, ribbon microphone, tape saturation.',
+              reply: CHAT_REPLY,
+              recipe: RECIPE_A,
               tools: [
                 { name: 'start_recipe', exit_code: 0 },
                 { name: 'edit_recipe', exit_code: 0 },
@@ -1850,7 +2041,7 @@ async function editorKeyboard(page, where) {
         'true',
         'Chat: the AI entry says the writer is open'
       );
-      await page.locator('#chat-input').fill('dusty delta blues');
+      await page.locator('#chat-input').fill(CHAT_BUSY);
       await page.locator('#chat-send').focus();
       await page.keyboard.press('Enter');
       await page.waitForTimeout(400);
@@ -1909,10 +2100,10 @@ async function editorKeyboard(page, where) {
       // With a saved request to recover, Saved runs resets the conversation
       // (which focuses the input) and then goes busy (which disables it).
       await page.waitForFunction(() => !chatState.busy);
-      await page.evaluate(() => {
+      await page.evaluate((said) => {
         chatState.pending = null;
-        chatState.archives = [{ request_id: 'a'.repeat(64), message: 'saved', domain: 'recipe' }];
-      });
+        chatState.archives = [{ request_id: 'a'.repeat(64), message: said, domain: 'recipe' }];
+      }, ARCHIVED_ASK);
       await page.locator('#chat-recover').focus();
       await page.keyboard.press('Enter');
       await page.waitForTimeout(100);
@@ -1936,8 +2127,7 @@ async function editorKeyboard(page, where) {
       const page = await context.newPage();
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.getByLabel('Search genres').fill('Delta blues');
-      await page.getByRole('button', { name: 'Add Delta blues', exact: true }).click();
+      await addGenreByName(page, GENRE_A);
       await page.locator('.sb-card').first().waitFor({ state: 'attached' });
       const cards = () => page.evaluate(() => app.cards.length);
       const before = await cards();
@@ -1953,7 +2143,7 @@ async function editorKeyboard(page, where) {
       );
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.modal-bg.open'));
-      await page.getByLabel('Search genres').fill('blues');
+      await page.getByLabel('Search genres').fill(GENRE_A.name.split(' ')[0]);
       await page.getByLabel('Search genres').focus();
       await page.keyboard.press('Control+z');
       await page.waitForTimeout(200);
@@ -2016,10 +2206,10 @@ async function editorKeyboard(page, where) {
         { focus: 'instrument-search', inert: false },
         'Keyboard guards: Add instrument from the Recipe sheet lands in Search instruments'
       );
-      await page.keyboard.type('fiddle');
+      await page.keyboard.type(INSTRUMENT_TYPED);
       assert.equal(
         await page.locator('#instrument-search').inputValue(),
-        'fiddle',
+        INSTRUMENT_TYPED,
         'Keyboard guards: typing after Add instrument goes into Search instruments'
       );
       // Explore variations from a card's menu in the sheet lands on the
@@ -2119,13 +2309,13 @@ async function editorKeyboard(page, where) {
       // Genre: typing a search that matches nothing says so once.
       await page.getByRole('button', { name: 'Genre', exact: true }).first().click();
       await page.locator('#genre-search').waitFor();
-      await page.evaluate(() => {
+      await page.evaluate((standing) => {
         window.__toasts.length = 0;
         window.__live.length = 0;
         // An unresolved error and its Retry, standing while the search runs.
-        showToast('Probe error', 'error', { label: 'Retry', run() {} });
-      });
-      await page.locator('#genre-search').pressSequentially('zzqxv', { delay: 60 });
+        showToast(standing, 'error', { label: 'Retry', run() {} });
+      }, TOAST_ERROR);
+      await page.locator('#genre-search').pressSequentially(NO_MATCH, { delay: 60 });
       await page.waitForTimeout(900);
       const said = (await lives()).filter((t) => /No genres match/.test(t));
       const live = await page.evaluate(
@@ -2133,14 +2323,17 @@ async function editorKeyboard(page, where) {
       );
       assert.deepEqual(
         { said, live },
-        { said: ['No genres match “zzqxv”'], live: null },
+        { said: [`No genres match “${NO_MATCH}”`], live: null },
         'Genre: an empty search is said once, and the no-match block is not a live region'
       );
       assert.deepEqual(
-        await page.evaluate(() => ({
-          text: /Probe error/.test(document.getElementById('toast').textContent),
-          retry: !!document.querySelector('#toast .toast-action'),
-        })),
+        await page.evaluate(
+          (standing) => ({
+            text: document.getElementById('toast').textContent.includes(standing),
+            retry: !!document.querySelector('#toast .toast-action'),
+          }),
+          TOAST_ERROR
+        ),
         { text: true, retry: true },
         'Genre: a search announcement leaves a standing error and its Retry alone'
       );
@@ -2150,7 +2343,7 @@ async function editorKeyboard(page, where) {
         'Genre: a search announcement is not a toast'
       );
       // A link that matched nothing says so.
-      await page.goto(base + '/codex.html?miss=1#genre/zzqx_not_a_genre');
+      await page.goto(base + `/codex.html?miss=1#genre/${NO_MATCH}_g`);
       await page
         .waitForFunction(
           () => (window.__live || []).some((t) => /didn’t match a genre/.test(t)),
@@ -2162,7 +2355,7 @@ async function editorKeyboard(page, where) {
         (await lives()).some((t) => /didn’t match a genre/.test(t)),
         'Routes: a genre link that matched nothing says so: ' + JSON.stringify(await lives())
       );
-      await page.goto(base + '/codex.html?miss=2#nonsense');
+      await page.goto(base + `/codex.html?miss=2#${NO_MATCH}`);
       await page
         .waitForFunction(
           () => (window.__live || []).some((t) => /didn’t match a page/.test(t)),
@@ -2174,7 +2367,7 @@ async function editorKeyboard(page, where) {
         (await lives()).some((t) => /didn’t match a page/.test(t)),
         'Routes: an unknown page link says so: ' + JSON.stringify(await lives())
       );
-      await page.goto(base + '/codex.html?miss=3#instrument/zzqx_not_an_instrument');
+      await page.goto(base + `/codex.html?miss=3#instrument/${NO_MATCH}_i`);
       await page
         .waitForFunction(
           () => (window.__live || []).some((t) => /didn’t match an instrument/.test(t)),
@@ -2215,7 +2408,7 @@ async function editorKeyboard(page, where) {
         });
         const cdp = await context.newCDPSession(slow);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
-        await slow.goto(base + '/codex.html?miss=4#instrument/zzqx_not_an_instrument');
+        await slow.goto(base + `/codex.html?miss=4#instrument/${NO_MATCH}_i`);
         await slow
           .waitForFunction(() => window.__liveFirst, null, { timeout: 60000 })
           .catch(() => {});
@@ -2244,7 +2437,7 @@ async function editorKeyboard(page, where) {
         });
         const cdp = await context.newCDPSession(left);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 });
-        await left.goto(base + '/codex.html?miss=5#instrument/zzqx_not_an_instrument', {
+        await left.goto(base + `/codex.html?miss=5#instrument/${NO_MATCH}_i`, {
           waitUntil: 'domcontentloaded',
         });
         await left.evaluate(() => (window.location.hash = '#genre'));
@@ -2277,7 +2470,7 @@ async function editorKeyboard(page, where) {
         },
         'Routes: an unmatched instrument link shows a visible note that does not take focus'
       );
-      await page.evaluate(() => (window.location.hash = '#genre/zzqx_other_genre'));
+      await page.evaluate((hash) => (window.location.hash = hash), `#genre/${NO_MATCH}_h`);
       await page.waitForFunction(() =>
         /didn’t match a genre/.test(document.getElementById('ui-route-note')?.textContent)
       );
@@ -2317,7 +2510,7 @@ async function editorKeyboard(page, where) {
         { shown: false, lost: false },
         'Routes: Dismiss hides the note without dropping focus'
       );
-      await page.evaluate(() => (window.location.hash = '#nonsense'));
+      await page.evaluate((hash) => (window.location.hash = hash), `#${NO_MATCH}`);
       await page.waitForFunction(() => !document.getElementById('ui-route-note').hidden);
       await page.getByRole('button', { name: 'Instrument', exact: true }).first().click();
       assert.equal((await note()).shown, false, 'Routes: opening another page clears the note');
@@ -2436,7 +2629,7 @@ async function editorKeyboard(page, where) {
       const page = await context.newPage();
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.getByLabel('Search genres').fill('1960s girl group');
+      await page.getByLabel('Search genres').fill(GENRE_A.name);
       await page.locator('[data-ui="genre-select"]').first().click();
       const retry = page.getByRole('button', {
         name: 'Retry loading the description',
@@ -2528,7 +2721,7 @@ async function editorKeyboard(page, where) {
         /^Sound targets cleared\./,
         'Find a sound: Reset says the targets were cleared'
       );
-      await page.getByLabel('Search genres').fill('Delta blues');
+      await page.getByLabel('Search genres').fill(GENRE_A.name);
       await page.locator('[data-ui="genre-select"]').first().click();
       await page.locator('#gp-tab-instruments').click();
       const select = page.locator('#gp-inst-dest');
@@ -2661,8 +2854,8 @@ async function editorKeyboard(page, where) {
       });
       try {
         await page.goto(base + '/codex.html#genre');
-        await page.locator('#genre-search').fill('Delta blues');
-        await page.locator('.cm-tile-name[data-id="delta_blues"]').first().click();
+        await page.locator('#genre-search').fill(GENRE_A.name);
+        await page.locator(`.cm-tile-name[data-id="${GENRE_A.id}"]`).first().click();
         await page.locator('#gp-tab-instruments').click();
         assert.equal(
           await page.locator('#gp-tab-instruments').getAttribute('aria-selected'),
@@ -2750,10 +2943,10 @@ async function editorKeyboard(page, where) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.evaluate(async () => {
-        await uiAddGenre('delta_blues');
-        await uiAddGenre('bluegrass');
-      });
+      await page.evaluate(async (ids) => {
+        await uiAddGenre(ids.a);
+        await uiAddGenre(ids.b);
+      }, GENRE_IDS);
       await settle(page);
       const focused = () =>
         page.evaluate(() => {
@@ -2775,7 +2968,9 @@ async function editorKeyboard(page, where) {
           );
       // On a phone Your recipe is the Recipe sheet.
       if (width < 900) await page.locator('[data-ui="session"]').click();
-      const toggle = page.locator('[data-menu-toggle][aria-label="Bluegrass actions"]').first();
+      const toggle = page
+        .locator(`[data-menu-toggle][aria-label="${GENRE_B.name} actions"]`)
+        .first();
       await toggle.focus();
       await page.keyboard.press('Enter');
       await settle(page);
@@ -2801,18 +2996,22 @@ async function editorKeyboard(page, where) {
         'true',
         `Menus at ${width}px: the trigger's next Enter opens the menu again`
       );
-      await page.locator('.sb-menu:not([hidden]) [data-move-trad-up="bluegrass"]').click();
+      await page.locator(`.sb-menu:not([hidden]) [data-move-trad-up="${GENRE_B.id}"]`).click();
       assert.match(
         await said(),
-        /^Bluegrass now leads\. The recording environment now comes from .+ \(Bluegrass\)\.$/,
+        new RegExp(
+          `^${escapeRe(GENRE_B.name)} now leads\\. The recording environment now comes from .+ \\(${escapeRe(GENRE_B.name)}\\)\\.$`
+        ),
         `Environment at ${width}px: moving a group up says the environment moved`
       );
       await page.evaluate(() => (document.getElementById('ui-live').textContent = ''));
       // Removing a genre (the bin on its header) asks nothing (Undo restores it).
-      await page.locator('.sb-tradition-header [data-delete-tradition="bluegrass"]').click();
+      await page.locator(`.sb-tradition-header [data-delete-tradition="${GENRE_B.id}"]`).click();
       assert.match(
         await said(),
-        /^Delta blues now leads\. The recording environment now comes from .+ \(Delta blues\)\.$/,
+        new RegExp(
+          `^${escapeRe(GENRE_A.name)} now leads\\. The recording environment now comes from .+ \\(${escapeRe(GENRE_A.name)}\\)\\.$`
+        ),
         `Environment at ${width}px: removing the lead group says where the environment went`
       );
       for (const [id, want] of [
@@ -2847,10 +3046,10 @@ async function editorKeyboard(page, where) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.evaluate(() => {
-        app.lyrics = 'a line';
+      await page.evaluate((line) => {
+        app.lyrics = line;
         document.getElementById('btn-save').click();
-      });
+      }, DRAFT_LINE);
       await page.locator('#modal-save.open').waitFor();
       await page.locator('#save-name').fill('');
       await page.locator('#save-name').press('Enter');
@@ -2869,7 +3068,7 @@ async function editorKeyboard(page, where) {
         { invalid: 'true', described: true, shown: true, focus: true },
         `Save copy at ${width}px: an empty name is marked and explained at the field`
       );
-      await page.locator('#save-name').type('Copy');
+      await page.locator('#save-name').type(SAVE_COPY_NAME);
       assert.deepEqual(
         await page.evaluate(() => ({
           invalid: document.getElementById('save-name').getAttribute('aria-invalid'),
@@ -2957,15 +3156,17 @@ async function editorKeyboard(page, where) {
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
       await page.evaluate(() => uiChatOpen());
-      await page.evaluate(() =>
-        _chatRenderReply(
-          {
-            reply: 'Delta blues, brooding voice.',
-            recipe: 'Delta blues, brooding voice, slide guitar, tin roof.',
-            tools: [{ name: 'start_recipe', by_server: true }],
-          },
-          {}
-        )
+      await page.evaluate(
+        (said) =>
+          _chatRenderReply(
+            {
+              reply: said.reply,
+              recipe: said.recipe,
+              tools: [{ name: 'start_recipe', by_server: true }],
+            },
+            {}
+          ),
+        { reply: CHAT_REPLY_NARROW, recipe: RECIPE_SHORT }
       );
       await settle(page);
       for (const s of ['#chat-log > :last-child', '#chat-input', '#chat-domain', '.chat-send']) {
@@ -3223,7 +3424,7 @@ async function editorKeyboard(page, where) {
       const atlas = page.frameLocator('#map-frame');
       await atlas.locator('#list .rowbtn[data-tid]').first().waitFor({ state: 'attached' });
       const frame = page.frames().find((f) => f.url().includes('atlas.html'));
-      await atlas.getByLabel('Search traditions').fill('flamenco');
+      await atlas.getByLabel('Search traditions').fill(GENRE_B.name.toLowerCase());
       await atlas.locator('#results [data-tid]').first().click();
       await atlas.locator('#card [data-act="add"]').waitFor();
       await recordLive(frame);
@@ -3267,23 +3468,28 @@ async function editorKeyboard(page, where) {
       };
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.getByLabel('Search genres').fill('bluegrass');
+      await page.getByLabel('Search genres').fill(GENRE_B.name.toLowerCase());
       await settle(page);
       const genreSel = '#genre-list .cm-tile-name, #genre-list .gp-open';
       assert.equal(
         await first(genreSel),
-        'Bluegrass',
-        `Search at ${width}px: "bluegrass" lists Bluegrass first`
+        GENRE_B.name,
+        `Search at ${width}px: "${GENRE_B.name.toLowerCase()}" lists ${GENRE_B.name} first`
       );
       await page.getByLabel('Search genres').press('ArrowDown');
       assert.equal(
         await page.evaluate(() => document.activeElement?.textContent),
-        'Bluegrass',
+        GENRE_B.name,
         `Search at ${width}px: ArrowDown from Search genres lands on the first result`
       );
       await page.goto(base + '/codex.html#instrument');
       await page.locator('#instrument-search').waitFor();
       await page.waitForFunction(() => document.querySelector('#instrument-body .ip-list'));
+      // LEFT TYPED (11 Dec 2026): oud / ud are one instrument's id and the folded
+      // spelling of its non-English name (ʿŪd), which is the case the ranking
+      // rule exists for; the first-three and first-place checks also depend on how
+      // many names start with the two letters, which no stated rule over the
+      // catalog fixes without restating the ranker.
       await page.fill('#instrument-search', 'oud');
       await settle(page);
       const instSel = '#instrument-body .cm-tile-name, #instrument-body .ip-row-main';
@@ -3350,7 +3556,7 @@ async function editorKeyboard(page, where) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(base + '/codex.html');
       await page.locator('.catalog-row, .cm-tile').first().waitFor();
-      await page.evaluate(() => uiAddGenre('bluegrass'));
+      await page.evaluate((id) => uiAddGenre(id), GENRE_B.id);
       await page.waitForFunction(
         () => document.querySelectorAll('#sidebar-traditions .sb-card').length > 2
       );
@@ -3449,8 +3655,8 @@ async function editorKeyboard(page, where) {
         'Phone editor: a second Escape closes the sheet'
       );
       await page.goto(base + '/codex.html#genre');
-      await page.locator('#genre-search').fill('Delta blues');
-      await page.locator('.cm-tile-name[data-id="delta_blues"]').first().click();
+      await page.locator('#genre-search').fill(GENRE_A.name);
+      await page.locator(`.cm-tile-name[data-id="${GENRE_A.id}"]`).first().click();
       await page.locator('.gp-crumbs .gp-link').first().waitFor();
       const small = await page.evaluate(() =>
         [...document.querySelectorAll('.gp-crumbs .gp-link')]
@@ -3470,7 +3676,7 @@ async function editorKeyboard(page, where) {
     server.close();
   }
 })().catch((error) => {
-  console.error(RELATIONS_SAID);
+  console.error(DRAW_SAID);
   console.error(error);
   server.close();
   process.exitCode = 1;
