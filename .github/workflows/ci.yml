@@ -3142,9 +3142,9 @@ jobs:
       #   meter_rules and meter_lines joined 2026-12-10 with the owner's ruling to
       #   check the meter verb's rules over every case instead of drawn words and
       #   copied lines (meter_honesty keeps its catalog checks): meter_rules reads
-      #   every plain word of the cmudict this job stages, about 85 s; meter_lines
-      #   reads every sung line of the English collection, about 205 s;
-      #   label 109 to 111
+      #   every plain word of the cmudict this job stages, 145 s on the hosted
+      #   runner; meter_lines reads every sung line of the English collection,
+      #   280 s there; label 109 to 111
       - name: The 111 cheap suites (their history is the comment above; seven non-English phonology suites left 2026-12-07 by the owner's ruling, and phonology kept only its registry sections, 116 until then; 111 until 2026-10-27, when the five bank suites were deleted with the song bank; sound_inventory joined 2026-10-30; connection_schemas the same day; schema_report 2026-10-31; mosaic_rhyme and sequence_unread 2026-10-31; meter_honesty 2026-11-02; bias_census 2026-11-03; meter_strict 2026-11-04; function_disclosure 2026-11-04; p2_full_floor 2026-11-06; meter_digit_bound 2026-11-06; letter_sound 2026-11-23, 119 until then; comparator_pin, source_identity, expected_drift and verify_figures left 2026-11-29 with the comparator pin, 120 until then; meter_rules and meter_lines joined 2026-12-10, 109 until then)
         working-directory: lyric-harness
         env:
