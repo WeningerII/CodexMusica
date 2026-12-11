@@ -73,11 +73,16 @@ looking right.
    DENOMINATOR, not in the bin. Count valid draws, not surviving ones.
 
 28. **Distinguish "none" from "cannot tell", mechanically.** A within-item null
-   cannot detect rhyme in an item whose own inventory is one rhyme class: 43%
+   cannot detect rhyme in an item whose own inventory is one rhyme class: ~~43%
    of random re-pairings in rattle/cattle/saddle/battle already rhyme, against
-   ~10% for real verse, so nothing is surprising relative to that text. That is
+   ~10% for real verse~~ (2026-12-11: that typed quatrain is replaced by one
+   generated from 19 drawn words of a single rhyme class,
+   `quality/fwer_family.py` `SATURATED`; at the shipped band 25.7% of its
+   random re-pairings pass, against 0.4–1.3% for 30 real sonnets), so nothing
+   is surprising relative to that text. That is
    true of the method, not fixable by tuning. The layer measures its own null
-   band-pass rate and refuses above 25% rather than reporting 0% events.
+   band-pass rate and refuses above ~~25%~~ the declared `max_null_band_pass`
+   (2026-12-11: 0.0252 at the shipped band) rather than reporting 0% events.
 
 30. **A powered null is a different claim from an unpowered one.** Every time-
    layer null before the correction was uninterpretable: at 87-97% saturation,

@@ -24,6 +24,8 @@ WHAT IT MEASURES
                 attainable-p / cut ratio over 30 real sonnets, which is where
                 `max_null_band_pass` comes from. `--nucleus=scalar` measures
                 it at the grid's declared nucleus (`SCALAR_NUCLEUS_GUARD`).
+  --fixtures    the two fixtures, `REAL` and `SATURATED`, as drawn at this
+                run's seed (`LYRIC_DRAW_SEED`), and the seed to replay them.
 
 THE FINDING, in one line: `m` was measured, but from the pairs that SURVIVED
 the band rather than from the comparisons that were MADE, so tightening the
@@ -43,6 +45,7 @@ the gap is 9.4x, and 0.0% of positions are small enough to fire at all.
 of them is a route.
 """
 
+import functools
 import os
 import random
 import sys
@@ -52,6 +55,8 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import lyric_harness as LH                                     # noqa: E402
+from quality import corpus_lines as CL                         # noqa: E402
+from quality.features import _tagger                          # noqa: E402
 from lyric_harness import (Declaration, Lexicon,               # noqa: E402
                            cluster_sim, vowel_sim)
 from quality.time_layer import (TimeDeclaration,               # noqa: E402
@@ -61,17 +66,290 @@ from quality.time_layer import (TimeDeclaration,               # noqa: E402
 
 LEX = Lexicon()
 
-#: one planted internal rhyme (cattle/saddle) among otherwise unrelated words
-REAL = ["The winter froze the harbor and the cattle in the saddle",
-        "a merchant sold his cargo to the buyers at the dock",
-        "she wrote a letter carefully and posted it on Friday",
-        "the engine of the ferry made a slow and heavy knock"]
+# ---------------------------------------------------------------------------
+# THE TWO FIXTURES ARE DRAWN, NOT TYPED (the owner's rule of 2026-12-01: no
+# typed English in tests or measuring tools; `quality/corpus_lines.py`). Until
+# 2026-12-11 both were typed quatrains. Both are now built at import from the
+# public-domain song collection at the run's seed (`LYRIC_DRAW_SEED`, else
+# `corpus_lines.DEFAULT_SEED`), and each is re-checked against its rule by a
+# PREMISE that raises rather than measure an input that is not what its name
+# says. A miss is never fixed by choosing a seed. `python3
+# quality/fwer_family.py --fixtures` prints both with the seed to replay.
+# ---------------------------------------------------------------------------
 
-#: every content word from ONE rhyme class -- doctrine 28's fixture
-SATURATED = ["The rattle of the cattle in the shadow of the saddle",
-             "and battle after battle in the gravel and the travel",
-             "a hollow follow swallow in the meadow by the willow",
-             "the mellow yellow fellow with a pillow and a billow"]
+#: The word count of each REAL line: the typed quatrain's lines held 10-11
+#: words, so the drawn item keeps its length and with it the slot and family
+#: counts the tables compare against sonnets.
+REAL_WORDS = "10-11"
+REAL_TAG = "fwer_family/REAL"
+
+
+@functools.lru_cache(maxsize=None)
+def _key(word):
+    """A word's perfect-rhyme key (`CL.end_key`), or None."""
+    return CL.end_key(word, "rhyme")
+
+
+def _judged(word):
+    """True when the key can say whether `word` rhymes: it has a key, or its
+    reading stresses no vowel (the, a), which rhymes with nothing. A word
+    with a stressed vowel and no key (a stress after the primary one, or
+    readings that dispute the stress: `CL.end_key`) cannot be judged."""
+    return (_key(word) is not None
+            or not any(p[-1] in "12" for p in CL.cmudict()[word]))
+
+
+def _keyed_pairs(tokens):
+    """-> every pair (i, j) of positions in `tokens` whose words share a key.
+    A repeated keyed word is a pair too."""
+    keyed = [(i, _key(w)) for i, w in enumerate(tokens)]
+    keyed = [(i, k) for i, k in keyed if k is not None]
+    return [(i, j) for n, (i, a) in enumerate(keyed)
+            for j, b in keyed[n + 1:] if a == b]
+
+
+#: Plain letters, every word read by the dictionary. The word count is the
+#: count of `CL.words_of`, the words the key judges (a hyphen parts two), not
+#: `filter_from`'s count of space-separated words.
+_REAL_LINE = CL.filter_from(letters=True, is_readable=True)
+_REAL_LO, _REAL_HI = (int(x) for x in REAL_WORDS.split("-"))
+
+
+@functools.lru_cache(maxsize=None)
+def _plain(line):
+    ws = CL.words_of(line)
+    return (_REAL_LO <= len(ws) <= _REAL_HI and _REAL_LINE(line)
+            and all(_judged(w) for w in ws))
+
+
+@functools.lru_cache(maxsize=None)
+def _keys_of(line):
+    """-> the key of each word of the line, None for a word with none."""
+    return tuple(_key(w) for w in CL.words_of(line))
+
+
+#: A CONTENT word, by the staged part-of-speech tagger (`quality/features.py`
+#: `_tagger`, the floor's own), never by the rhyme judge: a noun, adjective
+#: or verb, and not an auxiliary. Added 2026-12-11 after the first draw's
+#: pair, away/they, turned out never to be scored: the engine reads "they"
+#: unstressed and no span starts there, so the only band-passing pair in that
+#: item was a cross-line syllable (pur-/myrrh) nobody planted.
+CONTENT_TAGS = ("NN", "JJ", "VB")
+AUXILIARIES = frozenset(("am", "is", "are", "was", "were", "be", "been",
+                         "being", "have", "has", "had", "having", "do",
+                         "does", "did"))
+
+
+def _content(line):
+    """-> the positions in `CL.words_of(line)` that are content words."""
+    tags = _tagger()(CL.words_of(line))
+    return {i for i, (w, tag) in enumerate(tags)
+            if tag.startswith(CONTENT_TAGS) and w not in AUXILIARIES}
+
+
+def _one_internal_rhyme(line):
+    """True when the line holds exactly one keyed pair, of two different
+    content words with different onsets (a perfect rhyme, not a repeat or
+    an identical rhyme)."""
+    if not _plain(line):
+        return False
+    ws = CL.words_of(line)
+    pairs = _keyed_pairs(ws)
+    if len(pairs) != 1:
+        return False
+    i, j = pairs[0]
+    return (ws[i] != ws[j] and CL.onset(ws[i]) != CL.onset(ws[j])
+            and {i, j} <= _content(line))
+
+
+def _real_premise(lines):
+    """Raise unless `lines` meet REAL's rule, re-counted over every word of
+    the four lines, never trusting the filters that drew them."""
+    def miss(why):
+        raise AssertionError(f"PREMISE: REAL {why}; {CL.said()}: {lines!r}")
+    if len(lines) != 4:
+        miss(f"holds {len(lines)} lines, not 4")
+    for line in lines:
+        ws = CL.words_of(line)
+        if not _REAL_LO <= len(ws) <= _REAL_HI:
+            miss(f"line of {len(ws)} words, outside {REAL_WORDS}")
+        bad = [w for w in ws if w not in CL.cmudict() or not _judged(w)]
+        if bad:
+            miss(f"word(s) the rhyme key cannot judge: {bad}")
+    tokens = [(n, k, w) for n, line in enumerate(lines)
+              for k, w in enumerate(CL.words_of(line))]
+    pairs = _keyed_pairs([w for _, _, w in tokens])
+    if len(pairs) != 1:
+        miss(f"holds {len(pairs)} pairs of words sharing a perfect-rhyme "
+             f"key, not exactly 1: "
+             f"{[(tokens[i][2], tokens[j][2]) for i, j in pairs]}")
+    (la, ka, a), (lb, kb, b) = (tokens[i] for i in pairs[0])
+    if la != lb:
+        miss(f"rhyme {a}/{b} spans lines {la + 1} and {lb + 1}, not one line")
+    if a == b or CL.onset(a) == CL.onset(b):
+        miss(f"pair {a}/{b} is a repeat or an identical rhyme, not a "
+             f"perfect one")
+    if not {ka, kb} <= _content(lines[la]):
+        miss(f"pair {a}/{b} is not two content words (`CONTENT_TAGS`)")
+    return la, a, b
+
+
+def _draw_real():
+    """REAL's draw: the rhyming line, then three lines one at a time, each
+    from lines that hold no keyed pair and no key the item already holds."""
+    lines = [CL.lines(1, REAL_TAG + "/rhyme_line",
+                      where=_one_internal_rhyme)[0]]
+    for k in (1, 2, 3):
+        held = {_key(w) for line in lines for w in CL.words_of(line)}
+        held.discard(None)
+
+        def unrelated(line, held=held):
+            if line in lines or not _plain(line):
+                return False
+            keys = _keys_of(line)
+            return (len(set(keys) - {None}) == len(keys) - keys.count(None)
+                    and not held & set(keys))
+        lines.append(CL.lines(1, f"{REAL_TAG}/plain_{k}",
+                              where=unrelated)[0])
+    return lines
+
+
+#: REAL -- ONE PLANTED INTERNAL RHYME AMONG OTHERWISE UNRELATED WORDS, DRAWN.
+#: THE RULE. Four sung lines of the collection, each of `REAL_WORDS` words of
+#: plain letters that the pronouncing dictionary reads, such that over ALL
+#: word tokens of the four lines EXACTLY ONE pair shares a perfect-rhyme key
+#: (`CL.end_key(word, "rhyme")`), and that pair
+#:   * sits INSIDE ONE LINE: an internal rhyme, as FWER_PREREGISTRATION P3
+#:     registered it ("a constructed line with a planted internal rhyme")
+#:     and as `test_fwer.py` section 4 tests it. The line's last word may be
+#:     one of the two, as in the typed fixture this replaced;
+#:   * is two DIFFERENT words with different onsets (`CL.onset`): a perfect
+#:     rhyme, not a repeated word or an identical rhyme;
+#:   * is two CONTENT words (`_content`: the tagger's nouns, adjectives and
+#:     verbs, auxiliaries excluded): a pronoun or a preposition is read
+#:     unstressed and its rhyme is never scored.
+#: No other pair: no second rhyme, no keyed word repeated, no end rhyme. Every
+#: word with a stressed vowel must have a key, so the count covers every word
+#: that could rhyme; a near rhyme is not a pair. (The typed fixture's own
+#: planted pair was a near rhyme, NOT a perfect pair by this key, and it held
+#: a second, line-final perfect pair besides.) The rhyming line is drawn first
+#: and leads the item, as in the typed fixture.
+#: WHAT THE RULE CANNOT SEE: the key reads a word's END. The time layer
+#: compares syllable spans, so a syllable inside a word that rhymes with
+#: another word (oh / po- of "poet's") is a pair to it and not to this
+#: rule; at the default seed the layer scores two such pairs beside the
+#: planted one.
+REAL = _draw_real()
+#: The planted pair, as the PREMISE re-counted it: (line index, word, word).
+#: Read only to REPORT whether the layer's events include it; the layer's
+#: answer is never a premise.
+REAL_PAIR = _real_premise(REAL)
+
+
+#: SATURATED's frame: the typed fixture's function-word skeleton, `None` for
+#: a content slot. Function words are program vocabulary, not writing; the
+#: frame is kept so the generated item's density of class words, 4 + 5 + 5 +
+#: 5 = 19 content words in 4 lines, is the typed fixture's.
+SAT_FRAME = (
+    ("the", None, "of", "the", None, "in", "the", None, "of", "the", None),
+    ("and", None, None, None, "in", "the", None, "and", "the", None),
+    ("a", None, None, None, "in", "the", None, "by", "the", None),
+    ("the", None, None, None, "with", "a", None, "and", "a", None))
+SAT_CONTENT = sum(slot is None for row in SAT_FRAME for slot in row)
+#: The fewest different end words a class needs to be drawn: TWICE the
+#: words drawn from it (see the rule below for why).
+SAT_MIN_CLASS = 2 * SAT_CONTENT
+SAT_TAG = "fwer_family/SATURATED"
+
+
+def _class_sizes():
+    """-> {perfect-rhyme key: (different end words, files)} over the last
+    words of the collection's sung lines, the words `CL.draw_words` draws."""
+    words, files = {}, {}
+    for name, kept in CL.collection():
+        for line in kept:
+            ws = CL.words_of(line)
+            if not ws or ws[-1] not in CL.cmudict():
+                continue
+            k = _key(ws[-1])
+            if k is not None:
+                words.setdefault(k, set()).add(ws[-1])
+                files.setdefault(k, set()).add(name)
+    return {k: (len(words[k]), len(files[k])) for k in words}
+
+
+def _saturated_premise(lines):
+    """Raise unless `lines` fill `SAT_FRAME` with different words of ONE
+    perfect-rhyme class, re-read from the lines themselves."""
+    def miss(why):
+        raise AssertionError(
+            f"PREMISE: SATURATED {why}; {CL.said()}: {lines!r}")
+    if len(lines) != len(SAT_FRAME):
+        miss(f"holds {len(lines)} lines, not {len(SAT_FRAME)}")
+    content = []
+    for line, row in zip(lines, SAT_FRAME):
+        ws = CL.words_of(line)
+        if len(ws) != len(row):
+            miss(f"line of {len(ws)} words does not fill a frame row of "
+                 f"{len(row)}")
+        for w, slot in zip(ws, row):
+            if slot is None:
+                content.append(w)
+            elif w != slot:
+                miss(f"function slot holds {w!r}, not {slot!r}")
+    keys = {_key(w) for w in content}
+    if len(keys) != 1 or None in keys:
+        miss(f"content words fall in {len(keys)} rhyme classes, not one: "
+             f"{sorted(map(str, keys))}")
+    if len(set(content)) != SAT_CONTENT:
+        miss(f"holds {len(set(content))} different content words, not "
+             f"{SAT_CONTENT}")
+
+
+def _generate_saturated():
+    """SATURATED's draw: a class, then its words, then the frame filled."""
+    sizes = _class_sizes()
+    eligible = {k for k, (n, f) in sizes.items()
+                if n >= SAT_MIN_CLASS and f >= CL.MIN_FILES}
+    cls = _key(CL.draw_words(1, SAT_TAG + "/class",
+                             where=lambda w: _key(w) in eligible)[0]["word"])
+    words = iter(d["word"] for d in CL.draw_words(
+        SAT_CONTENT, SAT_TAG + "/words", where=lambda w: _key(w) == cls))
+    lines = [" ".join(next(words) if slot is None else slot for slot in row)
+             for row in SAT_FRAME]
+    _saturated_premise(lines)
+    return lines
+
+
+#: SATURATED -- EVERY CONTENT WORD FROM ONE RHYME CLASS: doctrine 28's
+#: degenerate inventory, GENERATED from drawn words.
+#: THE RULE. One perfect-rhyme class (`CL.end_key(word, "rhyme")`) is drawn:
+#: a word drawn among the last words of sung lines (`CL.draw_words`) whose
+#: class holds at least `SAT_MIN_CLASS` (2 x 19 = 38) different such words
+#: over at least `CL.MIN_FILES` files. Then `SAT_CONTENT` different words of that class
+#: are drawn the same way, one per content slot of `SAT_FRAME`, in draw
+#: order. Every word that is not a frame function word is from the class.
+#: WHY 2 x 19 AND NOT 19 (2026-12-11). `CL.draw_words` draws a FILE first and
+#: then a word in it, within a fixed budget of tries, so a class held mostly
+#: by one word cannot yield 19 different words: at `LYRIC_DRAW_SEED=3` the
+#: class EH N held 21 different end words but "again" sat in 377 of its 488
+#: files, the draw ran out of tries and raised `PoolTooSmall`. MEASURED over
+#: 61 seeds (20261201 and 0-59): at 19 words 93 classes are eligible and 1
+#: seed fails (3); at 38 words 27 classes are eligible and 0 seeds fail. A
+#: narrower stated rule, not a chosen seed: it changed the default-seed class
+#: from AO L to EY.
+#: STRICTER THAN THE TYPED FIXTURE, whose content words spanned eight
+#: perfect-rhyme classes (near rhymes of one another): here all 19 share one
+#: key, so the item is degenerate by the key's own reading.
+SATURATED = _generate_saturated()
+
+
+def print_fixtures():
+    print(f"\nFIXTURES, drawn at {CL.said()}")
+    for name, lines in (("REAL", REAL), ("SATURATED", SATURATED)):
+        print(f"  {name}:")
+        for line in lines:
+            print(f"    {line}")
 
 TAIL_ALIGNED = LH.channel_agreement
 
@@ -318,11 +596,11 @@ def run_calibrate(n=30, nucleus=None):
         p = probe(lines, decl, t)
         print(f"  {label:26} band-pass {p['band_pass']:.3f}   "
               f"min_p/cut {p['min_p'] / p['loosest_cut']:.1f}x")
-    print("\n  The old 0.25 was this same quantity measured flush-LEFT at "
-          "theta_coda 0.60,")
-    print("  where real verse read ~0.10 and the degenerate fixture 0.43. "
-          "Both halves of")
-    print("  that sentence moved when the band moved, and nothing said so.")
+    print("\n  The old 0.25 guard was this same quantity measured flush-LEFT "
+          "at theta_coda")
+    print("  0.60. It moved when the band moved, and nothing said so; the "
+          "guard is now a")
+    print("  coordinate of the band, re-measured here.")
     return bp, ratio
 
 
@@ -371,6 +649,8 @@ if __name__ == "__main__":
     nuc = next((a.split("=", 1)[1] for a in sys.argv[1:]
                 if a.startswith("--nucleus=")), None)
     args = {a for a in args if not a.startswith("--nucleus=")}
+    if not args or "--fixtures" in args:
+        print_fixtures()
     if not args or "--grid" in args:
         run_grid()
     if not args or "--calibrate" in args:
