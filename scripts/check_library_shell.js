@@ -153,14 +153,21 @@ const SESSION = {
   ],
 };
 
+// The newest full Chromium under PLAYWRIGHT_BROWSERS_PATH, in either layout
+// Playwright has shipped (chrome-linux, chrome-linux64); else undefined, and
+// Playwright looks for its own default.
 function chromiumPath() {
   const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
   if (!base || !fs.existsSync(base)) return undefined;
-  for (const d of fs.readdirSync(base)) {
-    if (!/^chromium-\d+$/.test(d)) continue;
-    const exe = path.join(base, d, 'chrome-linux', 'chrome');
-    if (fs.existsSync(exe)) return exe;
-  }
+  const builds = fs
+    .readdirSync(base)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of builds)
+    for (const layout of ['chrome-linux64', 'chrome-linux']) {
+      const exe = path.join(base, d, layout, 'chrome');
+      if (fs.existsSync(exe)) return exe;
+    }
   return undefined;
 }
 
