@@ -147,14 +147,19 @@ def test_item_readers():
     all_items = [(os.path.basename(f), title, body) for f in files
                  if os.path.basename(f).startswith("eng_")
                  for title, _at, body in calibration_items(f)]
-    # 2026-10-04: the Sawyer source plus the 11 editorial items above, named
-    # one by one so that a passage of verse emptied by a later pass goes red here.
-    # 2026-10-15: ~~11~~ **24** editorial items, the 13 added by #564 listed last.
+    # The editorial items are DERIVED (see _apparatus_editorial): the apparatus
+    # records join them by line, and a bracketed note is one by its raw text. A
+    # passage of verse emptied by a later pass goes red here.
+    derived = _apparatus_editorial(files)
     check("item exclusion is the derived editorial set (apparatus records and "
           "bracketed notes), not lost verse",
           len(all_items) == 8610
           and sorted((name, title) for name, title, body in all_items if not body)
-          == sorted(_apparatus_editorial(files)))
+          == sorted(derived))
+    # A later pass that empties verse AND writes a record would keep the set equal
+    # to the empties; pinning the count of the derived set catches that too.
+    check("the derived editorial set holds exactly 25 items",
+          len(derived) == 25, str(len(derived)))
     # DELETED 2026-12-08 by the owner's ruling that no check reads one work's
     # text: two checks that `sonnets.txt` read as 152 fourteen-line items and
     # `whitman.txt` as one 150-line item through `battery.py`'s readers. The

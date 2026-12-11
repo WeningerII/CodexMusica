@@ -515,8 +515,8 @@ def _moonlight_with_drawn_hook():
                                   where=lambda l: l.isascii())[0]]
     declared["title"] = CL.draw_words(1, "grid/function-title",
                                       where=lambda w: w.isalpha())[0]["word"]
-    path = os.path.join(tempfile.mkdtemp(prefix="grid-function-"),
-                        "function_fixture.blueprint.json")
+    # The copy lives in the drawn-lines directory, which is removed at exit.
+    path = os.path.join(_DRAWN_DIR, "function_fixture.blueprint.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(declared, fh)
     return path
