@@ -4687,7 +4687,7 @@ await check('validation: actionable errors', () => {
 
 {
   // ── A RECIPE TURN ALWAYS ENDS WITH A RECIPE (owner report, 2026-09-26) ────
-  // "Folk gospel with deep delta blues … brush-played snare" drew fourteen
+  // A long recipe brief of genre, voice and instrument descriptors drew fourteen
   // tool chips — one search per descriptor, one hop each — and then "No
   // customized Rich recipe has been produced yet" beside "Stopped after the
   // maximum number of tool calls". Three repairs, each driven here against the
@@ -4736,18 +4736,53 @@ await check('validation: actionable errors', () => {
       return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
     }
   };
-  const BRIEF =
-    'Folk gospel with deep delta blues and Appalachian bluegrass touches, emphasized pick and ' +
-    'string transients, unhurried 7/8 sway, intimate low male voice with preacher-like hush, ' +
-    'fingerpicked acoustic guitar, fiddle, and brush-played snare';
+  // The brief and the lookups' words are drawn by seed from the catalog (the
+  // owner's rule, 11 Dec 2026: no typed words in tests): four tradition names,
+  // three preface ids and two instruments, each ordered by a hash of the draw
+  // seed. The turns only need real lookups to run against the real engine.
+  const recipeKey = (pool, id) => hash(`${DRAWN.lines.seed}/mcp-test/recipe-words/${pool}/${id}`);
+  const recipeDraw = (pool, items, id, n) =>
+    [...items]
+      .sort((x, y) => (recipeKey(pool, id(x)) < recipeKey(pool, id(y)) ? -1 : 1))
+      .slice(0, n);
+  const PLAIN = /^[A-Za-z]+(?: [A-Za-z]+)*$/;
+  const DRAWN_TRADITIONS = recipeDraw(
+    'tradition',
+    C.TRADITIONS.filter((t) => PLAIN.test(t.name)),
+    (t) => t.id,
+    4
+  );
+  const DRAWN_PREFACES = recipeDraw('preface', C.PREFACE_LEXICON, (p) => p.id, 3);
+  const DRAWN_INSTRUMENTS = recipeDraw(
+    'instrument',
+    C.INSTRUMENTS.filter((i) => PLAIN.test(i.name)),
+    (i) => i.id,
+    2
+  );
+  // A word of one variant's own name, which get_instrument's `query` filters by.
+  const DRAWN_INSTRUMENT_QUERY = (DRAWN_INSTRUMENTS[0].parts || [])
+    .flatMap((p) => p.variants || [])
+    .map((v) => (v.name || '').match(/[A-Za-z]{4,}/)?.[0])
+    .find(Boolean);
+  assert.ok(
+    DRAWN_TRADITIONS.length === 4 &&
+      DRAWN_PREFACES.length === 3 &&
+      DRAWN_INSTRUMENTS.length === 2 &&
+      DRAWN_INSTRUMENT_QUERY &&
+      DRAWN_TRADITIONS.every((t) =>
+        E.searchCatalog({ query: t.name }).items.some((i) => i.type === 'tradition')
+      ),
+    `PREMISE: the catalog drew four searchable traditions, three prefaces and an instrument with a variant word (seed ${DRAWN.lines.seed})`
+  );
+  const BRIEF = `${DRAWN_TRADITIONS.map((t) => t.name).join(', ')}, ${DRAWN_PREFACES.map((p) => p.id).join(', ')}, ${DRAWN_INSTRUMENTS.map((i) => i.name).join(', ')}`;
   const WORDS = [
-    'folk gospel',
-    'delta blues',
-    'appalachian bluegrass',
-    'preacher hush',
-    'fingerpicked',
-    'fiddle',
-    'brush snare',
+    DRAWN_TRADITIONS[0].name,
+    DRAWN_PREFACES[0].id,
+    DRAWN_TRADITIONS[1].name,
+    DRAWN_PREFACES[1].id,
+    DRAWN_TRADITIONS[2].name,
+    DRAWN_PREFACES[2].id,
+    DRAWN_TRADITIONS[3].name,
   ];
   const taskFor = (domain) => ({
     version: 2,
@@ -4940,10 +4975,14 @@ await check('validation: actionable errors', () => {
       (_body, hop) =>
         [
           [
-            fcall('search_catalog', { query: 'delta blues' }, 'a'),
-            fcall('search_catalog', { query: 'folk gospel' }, 'b'),
-            fcall('search_prefaces', { query: 'brooding' }, 'c'),
-            fcall('get_instrument', { id: 'fiddle', query: 'gut' }, 'd'),
+            fcall('search_catalog', { query: DRAWN_TRADITIONS[0].name }, 'a'),
+            fcall('search_catalog', { query: DRAWN_TRADITIONS[1].name }, 'b'),
+            fcall('search_prefaces', { query: DRAWN_PREFACES[0].id }, 'c'),
+            fcall(
+              'get_instrument',
+              { id: DRAWN_INSTRUMENTS[0].id, query: DRAWN_INSTRUMENT_QUERY },
+              'd'
+            ),
           ],
           [fcall('start_recipe', { traditions: ['delta_blues'] })],
           [

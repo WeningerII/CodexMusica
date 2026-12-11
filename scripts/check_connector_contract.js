@@ -688,10 +688,30 @@ function unboundedArrays(toolName, schema) {
   // one-in-eight guess at the end of a successful lookup — measured as a 14-call,
   // 93k-token failure loop on a prompt that now resolves in 5 calls.
   console.log('\n=== Chain ids carry the stage that accepts them ===');
+  // The query is the first plain word of the names of four chain entries drawn by seed from the catalog
+  // (the owner's rule of 11 Dec 2026: no typed words in tests), so the search
+  // has real entries to find on any seed.
+  const chainQuery = (() => {
+    const { createHash } = require('crypto');
+    const seed = require('./_drawn_lines.js').drawnLines({
+      tag: 'connector-contract/chain',
+      n: 1,
+    }).seed;
+    const key = (id) =>
+      createHash('sha256').update(`${seed}/connector-contract/chain/${id}`).digest('hex');
+    const items = require('./_loader.js').CHAIN_SECTIONS.flatMap((sec) => sec.items || []);
+    const picked = [...items].sort((a, b) => (key(a.id) < key(b.id) ? -1 : 1)).slice(0, 4);
+    if (picked.length < 4)
+      throw new Error('PREMISE: the catalog holds fewer than four chain entries');
+    return picked
+      .map((i) => i.name.match(/[A-Za-z]{4,}/)?.[0] ?? '')
+      .join(' ')
+      .trim();
+  })();
   const chainHits = JSON.parse(
     (
       await call('search_catalog', {
-        query: 'tape ribbon fuzz underwater',
+        query: chainQuery,
         types: ['chain'],
         limit: 25,
       })
