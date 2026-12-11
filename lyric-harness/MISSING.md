@@ -3665,6 +3665,17 @@ the measurement that says so. It was stated in one absolute too many.
 `M-18`'s instance list item 2 — this entry's _"confirmed at clean HEAD"_
 against a HEAD containing the change — is about the AUDIT and is unaffected.
 
+**NOTED 2026-12-11 — THE TABLE'S "DEGENERATE ITEM" COLUMN IS THE RECORD OF ONE
+HAND-TYPED FIXTURE, NOT OF THE METHOD.** The four band-pass figures in that
+column (0.429, 0.232, 0.426, 0.226) were measured on the one-rhyme-class
+quatrain then typed into `quality/fwer_family.py`, under the band as it stood
+on 2026-08-11. They are left exactly as recorded (doctrine 17): that fixture,
+that date. What doctrine 28 guards is the SHAPE — an item whose every content
+word comes from one rhyme class — and another item of that shape, or the same
+item under a later band, reads different digits. What carries forward from the
+table is the rule (an item of that shape is refused, under both alignments),
+never these four numbers.
+
 ### M-5 · A printing can spell one sound two ways, and the modernisation check cannot see it `CLOSED` 2026-09-15
 **The declaration and the corpus detector now answer the missing question.**
 `Orthography.allographs` holds sourced, disjoint groups of printed letters;
