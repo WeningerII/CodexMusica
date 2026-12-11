@@ -45,6 +45,7 @@ const DRAWN = drawBatch({
   rhyme: { n: 1, tag: 'chat-production/rhyme', wordPairs: 'rhyme' },
   heard: { n: 40, tag: 'chat-production/two-readings', plain: true, words: '3-8', maxChars: 40 },
   pool: { n: 90, tag: 'chat-production/pool', plain: true, words: '3-8', maxChars: 40 },
+  context: { n: 8, tag: 'chat-production/context', plain: true, words: '3-8', maxChars: 40 },
 });
 // A drawn line that repeats one already taken is passed over, and printed,
 // for the next spare line, so a repeat in the draw cannot fail a test.
@@ -116,6 +117,37 @@ const [WRONG_FAMILY_SONG, UNGRADED_SONG, REPLACEMENT_DRAFT, ACCEPTED_DRAFT] = PO
     `PREMISE: the four own-role lines are not distinct from the other drawn lines (corpus draw seed ${DRAWN.pool.seed})`
   );
 }
+// The page context's own words, from a draw of their own so no other line
+// moves: a brief, a second brief a later request tries to swap in, and a
+// section note. A drawn line is taken only when it is neither inside nor
+// holding the title, a line of the song or a line already taken, so a check
+// that the writer was shown the brief cannot be met by the document's own
+// rows; a line passed over is printed. Text past a limit is the taken lines
+// run together, repeated as often as it takes, and cut to the length.
+const CONTEXT_LINES = [];
+for (const { line } of DRAWN.context.lines) {
+  const key = line.trim().toLowerCase();
+  const taken = [TITLE, ...SONG, ...CONTEXT_LINES].map((l) => l.trim().toLowerCase());
+  if (!key || taken.some((t) => t.includes(key) || key.includes(t))) {
+    console.log(
+      `passed over the drawn context line ${JSON.stringify(line)}: it is inside or holds a line already taken (corpus draw seed ${DRAWN.context.seed})`
+    );
+    continue;
+  }
+  CONTEXT_LINES.push(line);
+}
+assert.ok(
+  CONTEXT_LINES.length >= 3,
+  `PREMISE: the context draw gave ${CONTEXT_LINES.length} usable lines of ${DRAWN.context.lines.length}, 3 are needed (corpus draw seed ${DRAWN.context.seed})`
+);
+const [BRIEF, OTHER_BRIEF, NOTE] = CONTEXT_LINES;
+const runTogether = (n) => {
+  const text = CONTEXT_LINES.join(' ');
+  return Array(Math.ceil(n / (text.length + 1)) + 1)
+    .fill(text)
+    .join(' ')
+    .slice(0, n);
+};
 // For the reading options a grade hands the page: the first line of its own
 // draw that holds a word the dictionary lists with more than one reading,
 // that word, its place among the line's words, and its dictionary readings.
@@ -543,32 +575,79 @@ test('maximum recovery exports complete through actual HTTP and durable receipts
 });
 
 test('a lyrics task carries the page context: validated, signed into the task, shown to the writer apart from the rules, refused beside an envelope; the receipt has a progress view', async () => {
-  const { lyricContext, lyricContextText } = await import('./task_contract.js');
+  const {
+    lyricContext,
+    lyricContextText,
+    LYRIC_CONTEXT_LIMITS: LIMIT,
+  } = await import('./task_contract.js');
   const { progressView } = await import('./job_store.js');
   const document = `[SETUP — title — ${TITLE}]\n\n[VERSE — 2 lines — 6/8]\n${SONG.join('\n')}`;
   const context = {
     version: 1,
     document,
     declarations: { title: TITLE },
-    brief: 'A love ballad to a city that let me go.',
-    notes: [{ section: 'Verse 1', note: 'Section note text' }],
+    brief: BRIEF,
+    notes: [{ section: 'Verse 1', note: NOTE }],
     binding: { document_sha256: 'a'.repeat(64), context_sha256: 'b'.repeat(64) },
   };
+  assert.ok(
+    BRIEF.trim() && BRIEF.length <= LIMIT.briefChars && NOTE.length <= LIMIT.noteChars,
+    'PREMISE: the drawn brief and note are within the limits the validator declares'
+  );
+  const overBrief = runTogether(LIMIT.briefChars + 1);
+  const overNote = runTogether(LIMIT.noteChars + 1);
+  assert.ok(
+    overBrief.length === LIMIT.briefChars + 1 && overNote.length === LIMIT.noteChars + 1,
+    'PREMISE: each over-long text is one character past its limit'
+  );
   // The validator refuses what it cannot hold exactly.
-  assert.deepEqual(lyricContext(context).notes, context.notes);
-  for (const bad of [
-    { ...context, version: 2 },
-    { ...context, document: 7 },
-    { ...context, brief: 'x'.repeat(4001) },
-    { ...context, notes: [{ section: '', note: 'n' }] },
-    { ...context, notes: [{ section: 'Verse 1', note: 'x'.repeat(401) }] },
-    { ...context, binding: { document_sha256: 'short' } },
-    { ...context, extra: true },
+  assert.deepEqual(
+    lyricContext(context).notes,
+    context.notes,
+    'the validator hands the drawn section note back exactly'
+  );
+  assert.equal(
+    lyricContext(context).brief,
+    BRIEF,
+    'the validator hands the drawn brief back exactly'
+  );
+  for (const [what, bad] of [
+    ['a version other than 1', { ...context, version: 2 }],
+    ['a document that is not text', { ...context, document: 7 }],
+    ['a brief one character past the limit', { ...context, brief: overBrief }],
+    ['a note with an empty section name', { ...context, notes: [{ section: '', note: NOTE }] }],
+    [
+      'a note one character past the limit',
+      { ...context, notes: [{ section: 'Verse 1', note: overNote }] },
+    ],
+    ['a binding digest of the wrong shape', { ...context, binding: { document_sha256: 'short' } }],
+    ['an unknown field', { ...context, extra: true }],
   ])
-    assert.throws(() => lyricContext(bad), /lyric_context/);
+    assert.throws(() => lyricContext(bad), /lyric_context/, `the validator refuses ${what}`);
   const text = lyricContextText(lyricContext(context));
   assert.ok(text.indexOf('CREATIVE GUIDANCE') < text.indexOf('THE COMMITTED DOCUMENT'));
-  assert.ok(text.includes(document), 'the document reaches the writer exactly');
+  // What the brief and the note add to the writer's text is read off the
+  // program: the rows the same context has with them and lacks without them.
+  const rows = text.split('\n');
+  const bare = lyricContextText(lyricContext({ ...context, brief: '', notes: [] })).split('\n');
+  const added = rows.filter((row) => !bare.includes(row));
+  const briefRows = added.filter((row) => row.endsWith(BRIEF.trim()));
+  const noteRows = added.filter((row) => row.endsWith(NOTE));
+  assert.equal(briefRows.length, 1, 'the drawn brief is one row of the text the writer is shown');
+  assert.equal(
+    noteRows.length,
+    1,
+    'the drawn section note is one row of the text the writer is shown'
+  );
+  assert.ok(
+    noteRows[0].includes(context.notes[0].section),
+    'the note row names the section it is for'
+  );
+  assert.ok(
+    rows.indexOf(briefRows[0]) < rows.indexOf(noteRows[0]) &&
+      rows.indexOf(noteRows[0]) < rows.indexOf(document.split('\n')[0]),
+    'the brief comes before the section note, and both before the document'
+  );
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-lyric-context-'));
   const store = new JobStore(dir);
@@ -616,6 +695,10 @@ test('a lyrics task carries the page context: validated, signed into the task, s
     assert.ok(systems[0].includes('PAGE CONTEXT'), 'the writer is shown the page context');
     assert.ok(systems[0].includes(document));
     assert.ok(
+      systems[0].includes(BRIEF.trim()) && systems[0].includes(NOTE),
+      'the drawn brief and section note reach the writer'
+    );
+    assert.ok(
       !/ACTIVE TASK[^\n]*lyric_context/.test(systems[0]),
       'the context is its own block, not repeated inside the task JSON'
     );
@@ -626,10 +709,14 @@ test('a lyrics task carries the page context: validated, signed into the task, s
       workspace: body.workspace,
       task: body.task,
       sig: body.sig,
-      lyric_context: { ...context, brief: 'Something else.' },
+      lyric_context: { ...context, brief: OTHER_BRIEF },
     });
-    assert.equal(refused.status, 400);
-    assert.equal((await refused.json()).code, 'LYRIC_CONTEXT');
+    assert.equal(refused.status, 400, 'a continuation may not swap in another brief');
+    assert.equal(
+      (await refused.json()).code,
+      'LYRIC_CONTEXT',
+      'the swapped context is refused as a context error'
+    );
     const view = await (await nativeFetch(`${base}/chat/jobs/${id}?view=progress`)).json();
     assert.equal(view.view, 'progress');
     assert.equal(view.state, 'completed');
@@ -2151,7 +2238,7 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
     return { status: res.status, body: await res.json() };
   };
   try {
-    const fresh = await post({ message: 'new love song', task: { domain: 'lyrics' } });
+    const fresh = await post({ message: BRIEF, task: { domain: 'lyrics' } });
     assert.equal(fresh.status, 200);
     assert.equal(fresh.body.task.connector_semantic_identity, continuationSemanticIdentity());
     for (const identity of [undefined, '0'.repeat(64)]) {
@@ -2300,7 +2387,7 @@ test('a run held across a deploy continues as new work from its accepted draft a
   const accepted = SONG;
   const declarations = { title: TITLE };
   try {
-    const held = await post({ message: 'new love song', task: { domain: 'lyrics' } });
+    const held = await post({ message: BRIEF, task: { domain: 'lyrics' } });
     assert.equal(held.status, 200);
     // The held run, as a pre-deploy build signed it: an older identity.
     const envelope = { history: held.body.history, workspace: held.body.workspace };
