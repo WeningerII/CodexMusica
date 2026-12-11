@@ -624,6 +624,10 @@ print(json.dumps({
     unsent: take(chatPool, 'the unsent request'),
     review: take(chatPool, 'the text sent from the dock during a review'),
   };
+  // The titles the Library hand-off records of the working copies it imports
+  // (the checks read the imported text, never the recorded title).
+  f.originTitle = take(titles, 'the Library hand-off title', without);
+  f.originTitleB = take(titles, 'the Library hand-off title of draft B', without);
   // The pronunciation form's free-text source label, one drawn line.
   f.source = take(
     drawn.source.lines.map((d) => d.line),
@@ -645,6 +649,12 @@ print(json.dumps({
         .filter((w) => /^[a-z]+$/.test(w))
     ),
   ];
+  // The words the writer stubs name in the screened pairs: distinct plain
+  // words of the drawn song, in order. The cards count and label pairs and
+  // print them, and never read what the words are.
+  if (songWords.length < 4)
+    throw new Error(`PREMISE: the drawn song has ${songWords.length} plain words, not 4 (${said})`);
+  f.pairWords = songWords.slice(0, 4);
   const heardIn = dictionaryReadings(songWords);
   const codes = songWords.flatMap((w) => heardIn.get(w));
   f.codes = { saved: codes[0], typed: codes.find((c) => c !== codes[0]) };
@@ -658,6 +668,20 @@ print(json.dumps({
   return f;
 })();
 const SONG = FIXTURE.song;
+// The page's own wording, read from its source (UNIT_SOURCE), never typed here:
+// the prefix the Edit-this-draft action puts in the composer, and the
+// over-limit message the named actions show (its `${max}` filled in by the
+// check, since the page reads it from the composer's own maxLength).
+const PAGE_WORDS = (() => {
+  const src = fs.readFileSync(UNIT_SOURCE, 'utf8');
+  const prefix = /lyStartConversation\('lyrics-edit', '([^']*)'\)/.exec(src);
+  const tooLong = /`(Nothing was sent: this request exceeds[^`]*)`/.exec(src);
+  if (!prefix || !tooLong)
+    throw new Error(
+      'PREMISE: the page source no longer holds the Edit prefill or the over-limit message'
+    );
+  return { editPrefix: prefix[1], tooLong: tooLong[1] };
+})();
 // The words the Undo/Redo steps type (U and U2): distinct plain words of the
 // drawn song that the steps' own base lines do not hold, so a typed run, a
 // paste and a Redo step each differ from the text before them.
@@ -1340,7 +1364,7 @@ async function unitNewSongDraw() {
   const { run, app } = lyricsUnitContext();
   app.lyricMeta = { version: 1, brief: '', notes: {}, drafts: {}, ui: {} };
   const { STATEABLE } = await import(path.join(ROOT, 'mcp/lyric_workflow.js'));
-  const model = run('lyParse(__t)', { __t: '[VERSE]\nA\nB' });
+  const model = run('lyParse(__t)', { __t: `[VERSE]\n${SONG[0]}\n${SONG[1]}` });
   const fresh = JSON.parse(
     JSON.stringify(run('lyContext(__m, { document: false })', { __m: model }))
   );
@@ -1969,7 +1993,7 @@ function unitVoicesBasis() {
   // 5. Readings: a basis that does not hold the saved word there is ruled
   // out; one that names other characters of the same spelling is not.
   const reading = (token, w, line) =>
-    `[SETUP — reading — token ${token} ${JSON.stringify(w)} in ${JSON.stringify(line)} — L AH1 V — declared — source: the singer — cut v2]`;
+    `[SETUP — reading — token ${token} ${JSON.stringify(w)} in ${JSON.stringify(line)} — ${FIXTURE.codes.typed} — declared — source: ${FIXTURE.source} — cut v2]`;
   const r1 = wire(song([reading(5, dash.c, LINE)], true)).pronunciations;
   check(
     r1 && r1.length === 1 && r1[0].token === 6 && r1[0].numbering === 'v2+voices',
@@ -2062,11 +2086,11 @@ function unitVoicesBasis() {
   const choose = (text, line, token, w) =>
     run(
       `LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, __k, __w),
-        { kind: 'declared', phones: 'OW1', source: 'the singer' }).text`,
-      { __t: text, __l: line, __k: token, __w: w }
+        { kind: 'declared', phones: __c, source: __s }).text`,
+      { __t: text, __l: line, __k: token, __w: w, __c: FIXTURE.codes.saved, __s: FIXTURE.source }
     );
   const legacyEcho = run('lyMigrateSavedReadings(__t).text', {
-    __t: `[SETUP — reading — token 2 ${JSON.stringify(eo)} in ${JSON.stringify(echo)} — OW1 — declared — source: the singer]\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
+    __t: `[SETUP — reading — token 2 ${JSON.stringify(eo)} in ${JSON.stringify(echo)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]\n[SETUP — voices — sung]\n\n[VERSE]\n${echo}`,
   });
   check(
     legacyEcho.split('\n')[0].includes('no saved setting for sung asides'),
@@ -2180,7 +2204,7 @@ function unitSavedReadings() {
   ctx.lyRefresh = () => {};
   ctx.lyCloseMenus = () => {};
   const row = (token, word, line) =>
-    `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — L AO1 D IY0 — declared — source: the singer]`;
+    `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
   // Lines in fixed shapes from the drawn echo words (FIXTURE.voiced): ECHO
   // is `e (e) l`, where `l` is word 3 with asides sung and word 2 without;
   // PAIR is `(e) l l` over `l`, where the first `l` is word 2 with asides
@@ -2212,8 +2236,8 @@ function unitSavedReadings() {
     const result = run(
       `LY_FORMS.pronunciation.apply(lyParse(__t),
       lyReadingKey(__l, ${voices ? 3 : 2}, __w),
-      { kind: 'declared', phones: 'L AH1 V', source: 'singer' })`,
-      { __t: text, __l: ECHO, __w: el }
+      { kind: 'declared', phones: __c, source: __s })`,
+      { __t: text, __l: ECHO, __w: el, __c: FIXTURE.codes.typed, __s: FIXTURE.source }
     );
     const wire = run('lyDeclarationsOf(lyParse(__t)).pronunciations[0]', { __t: result.text });
     check(
@@ -2224,8 +2248,8 @@ function unitSavedReadings() {
   const dict = run(
     `LY_FORMS.pronunciation.apply(lyParse('[VERSE]\\n' + __l),
     lyReadingKey(__l, 2, __w),
-    { kind: 'dictionary', phones: 'L AH1 V', source: 'CMUdict', numbering: 'v2+voices', numberingToken: 3 })`,
-    { __l: ECHO, __w: el }
+    { kind: 'dictionary', phones: __c, source: __s, numbering: 'v2+voices', numberingToken: 3 })`,
+    { __l: ECHO, __w: el, __c: FIXTURE.codes.typed, __s: FIXTURE.source }
   );
   const dictWire = run('lyDeclarationsOf(lyParse(__t)).pronunciations[0]', { __t: dict.text });
   check(
@@ -2361,7 +2385,7 @@ function unitSavedReadings() {
     "the stretched line's last word rebound to the wrong token"
   );
   check(
-    got.text.includes('L AO1 D IY0 — declared — source: the singer'),
+    got.text.includes(`${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}`),
     'the rebound row lost its reading'
   );
 
@@ -2436,7 +2460,9 @@ function unitSavedReadings() {
       'migration not saved'
     );
     check(
-      draft.value.split('\n')[0].endsWith(' — source: the singer — numbering v2 — cut v2]') &&
+      draft.value
+        .split('\n')[0]
+        .endsWith(` — source: ${FIXTURE.source} — numbering v2 — cut v2]`) &&
         run('lySetupOf(lyParse(__t), "reading")[0].cut', { __t: draft.value }) === 'v2',
       'the rebound row does not carry the cut it is now numbered under'
     );
@@ -2458,9 +2484,9 @@ function unitSavedReadings() {
           word,
           line,
           kind: 'declared',
-          phones: ['OW1'],
+          phones: FIXTURE.codes.saved.split(' '),
           basis: 'declared',
-          source: 'the singer',
+          source: FIXTURE.source,
         },
       });
     check(/ — cut v2\]$/.test(written(2, dash.a, OH)), 'a written reading carries no cut mark');
@@ -2647,8 +2673,14 @@ function unitSavedReadings() {
         'the fixture rows are not undecided'
       );
       let res = run(
-        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 1, __w), {kind: "declared", phones: "Y UW1", source: "the singer"})',
-        { __t: draft.value, __l: LAWDY, __w: stretch.X }
+        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 1, __w), {kind: "declared", phones: __c, source: __s})',
+        {
+          __t: draft.value,
+          __l: LAWDY,
+          __w: stretch.X,
+          __c: FIXTURE.codes.saved,
+          __s: FIXTURE.source,
+        }
       );
       check(
         JSON.stringify(readings(res.text).map((x) => [x.word, x.undecided])) ===
@@ -2659,8 +2691,8 @@ function unitSavedReadings() {
         `choosing “${stretch.X}” again did not replace the undecided “${stretch.held}” alone: ${res.text}`
       );
       res = run(
-        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 5, __w), {kind: "declared", phones: "L AH1 V", source: "the singer"})',
-        { __t: res.text, __l: OH, __w: dash.c }
+        'LY_FORMS.pronunciation.apply(lyParse(__t), lyReadingKey(__l, 5, __w), {kind: "declared", phones: __c, source: __s})',
+        { __t: res.text, __l: OH, __w: dash.c, __c: FIXTURE.codes.typed, __s: FIXTURE.source }
       );
       check(
         run('lyUndecidedRefusal(lyParse(__t))', { __t: res.text }) === '' &&
@@ -2952,7 +2984,7 @@ async function unitPolicyA() {
     );
   }
   const alienReading = song([
-    `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(L.dash)} — OW1 — declared — source: me — cut v9]`,
+    `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(L.dash)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source} — cut v9]`,
   ]);
   check(
     migrate(alienReading).text === alienReading &&
@@ -3332,7 +3364,7 @@ async function unitBoundaries() {
   );
   run('lyEnsureTokenScheme()');
   check(card(draft.value), 'the card went away at a boundary that renumbered nothing');
-  const reading = `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+  const reading = `[SETUP — reading — token 2 "${dash.a}" in ${JSON.stringify(OH)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
   const many = `${reading}\n[SETUP — rhyme groups — 1.T4,2.T9,4.T5]\n\n${body}`;
   toasts.length = 0;
   run('lyImportText(__t, "Imported.")', { __t: many });
@@ -3363,7 +3395,7 @@ async function unitBoundaries() {
     ...Array.from({ length: 6 }, () => AH),
   ];
   const bigRows = [
-    `[SETUP — reading — token 2 ${JSON.stringify(LONG)} in ${JSON.stringify(AH)} — L AO1 NG — declared — source: me]`,
+    `[SETUP — reading — token 2 ${JSON.stringify(LONG)} in ${JSON.stringify(AH)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`,
     `[SETUP — rhyme groups — ${Array.from({ length: 250 }, (_, k) => `${2 * k + 1}.T2,${2 * k + 2}.T2`).join(';')}]`,
   ];
   run('LY_ACTIONS["ly-renumbered-dismiss"]()');
@@ -3460,7 +3492,7 @@ async function unitBoundaries() {
   // byte -- the review identity included; a rewritten row respells only the
   // member that changed, in the writer's own spelling and separators.
   const quiet = [
-    `[SETUP — reading — token 2 "${FIXTURE.bounds.five.w[1]}" in ${JSON.stringify(PLAIN)} — S IH1 NG — declared — source: me]`,
+    `[SETUP — reading — token 2 "${FIXTURE.bounds.five.w[1]}" in ${JSON.stringify(PLAIN)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`,
     '[SETUP — rhyme groups — 2.end, 4.T5]',
     `\n[VERSE]\n${PLAIN}\n${DOVE}\n${PLAIN}\n${DOVE}`,
   ].join('\n');
@@ -4369,7 +4401,10 @@ async function browserChecks(chromium) {
       const msg = body.message || '';
       const c = body.lyric_context || {};
       check(body.task?.phase === 'edit', `Run review asked for phase ${body.task?.phase}`);
-      check(/^Review the committed document/.test(msg), `Run review sent: ${msg.slice(0, 80)}`);
+      check(
+        msg === (await page.evaluate(() => LY_ACTION_TEXT.review())),
+        `Run review sent: ${msg.slice(0, 80)}`
+      );
       check(
         !/\[SETUP/i.test(msg) && msg.length < 1000,
         'the message carried the draft or a [SETUP] row'
@@ -4809,9 +4844,12 @@ async function browserChecks(chromium) {
       const toast = await page.locator('#toast').innerText();
       check(q.calls.length === 1, 'over-limit Recheck sent a request');
       check(
-        /5000-character message limit/.test(toast) &&
-          /shorter instruction/.test(toast) &&
-          /Edit this draft/.test(toast),
+        toast.startsWith(
+          PAGE_WORDS.tooLong.replace(
+            '${max}',
+            await page.evaluate(() => $ui('chat-input').maxLength)
+          )
+        ),
         `J12 missing actionable length feedback: ${toast}`
       );
       check(
@@ -4836,7 +4874,7 @@ async function browserChecks(chromium) {
       await setDraft(page, proposal);
       await page.evaluate(() => LY_ACTIONS['edit-lyrics']());
       check(
-        (await page.inputValue('#chat-input')) === 'Edit this draft: ',
+        (await page.inputValue('#chat-input')) === PAGE_WORDS.editPrefix,
         'Edit this draft copied the long document into the message'
       );
       // The page's own prefix stays in the box; the instruction follows it.
@@ -4942,7 +4980,7 @@ async function browserChecks(chromium) {
       };
       await choose('edit-lyrics');
       check(
-        (await page.inputValue('#chat-input')) === 'Edit this draft: ',
+        (await page.inputValue('#chat-input')) === PAGE_WORDS.editPrefix,
         'Edit this draft lost its explicit prefill'
       );
       await choose('new-lyrics');
@@ -5003,7 +5041,7 @@ async function browserChecks(chromium) {
       );
       check(state.archives === 1, 'independent conversation did not archive the waiting run');
       check(
-        state.choice === 'lyrics-edit' && state.input === 'Edit this draft: ',
+        state.choice === 'lyrics-edit' && state.input === PAGE_WORDS.editPrefix,
         'independent conversation lost its phase or prefill'
       );
       check(
@@ -6247,7 +6285,15 @@ async function browserChecks(chromium) {
         tools: [
           {
             name: 'lyric_screen',
-            pairs: [{ a: 'you', b: 'blue', codes: [], refused: false, relations: ['RHYME'] }],
+            pairs: [
+              {
+                a: FIXTURE.pairWords[0],
+                b: FIXTURE.pairWords[1],
+                codes: [],
+                refused: false,
+                relations: ['RHYME'],
+              },
+            ],
           },
         ],
       };
@@ -6281,8 +6327,10 @@ async function browserChecks(chromium) {
       );
       check(q.calls.length === 2, `expected two fixture requests, got ${q.calls.length}`);
       check(
-        // The pair reads "you ~ blue" on screen, "you with blue" aloud (R22).
-        /you\s*~\s*(with\s*)?blue/.test(await page.locator('.ly-options').innerText()),
+        // The pair reads "a ~ b" on screen, "a with b" aloud (R22).
+        new RegExp(`${FIXTURE.pairWords[0]}\\s*~\\s*(with\\s*)?${FIXTURE.pairWords[1]}`).test(
+          await page.locator('.ly-options').innerText()
+        ),
         'stale status changed or removed the returned pair'
       );
       // A recovered result without its request has no known version to compare.
@@ -6343,17 +6391,23 @@ async function browserChecks(chromium) {
             name: 'lyric_screen',
             exit_code: 0,
             pairs: [
-              { a: 'you', b: 'blue', codes: [], refused: false, relations: ['RHYME'] },
               {
-                a: 'you',
-                b: 'too',
+                a: FIXTURE.pairWords[0],
+                b: FIXTURE.pairWords[1],
+                codes: [],
+                refused: false,
+                relations: ['RHYME'],
+              },
+              {
+                a: FIXTURE.pairWords[0],
+                b: FIXTURE.pairWords[2],
                 codes: ['HOMEOTELEUTON'],
                 refused: false,
                 relations: ['RHYME'],
               },
               {
-                a: 'you',
-                b: 'xyzzy',
+                a: FIXTURE.pairWords[0],
+                b: FIXTURE.pairWords[3],
                 codes: [],
                 refused: true,
                 reason: 'no reading',
@@ -6417,7 +6471,7 @@ async function browserChecks(chromium) {
       // a word only under the earlier cut.
       const { stretch } = FIXTURE.cut;
       const row = (token, word) =>
-        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(stretch.line)} — L AO1 D IY0 — declared — source: the singer]`;
+        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(stretch.line)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
       const pre = `${row(3, stretch.z)}\n${row(1, stretch.held)}\n\n[VERSE]\n${stretch.line}\n${FIXTURE.cut.plain}`;
       // A draft saved before this release: its rows carry no cut mark.
       const got = await page.evaluate((t) => {
@@ -6492,7 +6546,7 @@ async function browserChecks(chromium) {
       const { dash } = FIXTURE.cut;
       const OH = dash.line;
       const row = (token, word, line) =>
-        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — OW1 — declared — source: the singer]`;
+        `[SETUP — reading — token ${token} ${JSON.stringify(word)} in ${JSON.stringify(line)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
       {
         // The page's own Download text, from before this release, imported
         // with Import: token 2 then meant the lone word after the comma.
@@ -6546,15 +6600,15 @@ async function browserChecks(chromium) {
         // `A--a, a, a b c`: the lone word once more.
         const LINE = OH.replace(', ', `, ${dash.a}, `);
         const r = await page.evaluate(
-          async ([line, word, plain]) => {
+          async ([line, word, plain, codes, source, originTitle]) => {
             const reading = `[SETUP — reading — ${lyReadingValue({
               token: 2,
               word,
               line,
               kind: 'declared',
-              phones: ['OW1'],
+              phones: codes.split(' '),
               basis: 'declared',
-              source: 'the singer',
+              source,
             })}]`;
             const text = `${reading}\n\n[VERSE]\n${line}\n${plain}`;
             const meta = {
@@ -6569,7 +6623,7 @@ async function browserChecks(chromium) {
                 digest: '0'.repeat(64),
                 importedAt: Date.now(),
                 adapted: false,
-                title: 'Song',
+                title: originTitle,
                 language: 'eng',
                 scope: 'whole',
                 provenance: {
@@ -6594,7 +6648,14 @@ async function browserChecks(chromium) {
             const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
             return { err, row: reading, text: $ui('lyrics-draft').value, decl: d.pronunciations };
           },
-          [LINE, dash.a, FIXTURE.cut.plain]
+          [
+            LINE,
+            dash.a,
+            FIXTURE.cut.plain,
+            FIXTURE.codes.saved,
+            FIXTURE.source,
+            FIXTURE.originTitle,
+          ]
         );
         check(r.err === null, `the working copy did not import: ${r.err}`);
         check(
@@ -7053,7 +7114,7 @@ async function browserChecks(chromium) {
       // An import that migrates: Undo restores the draft before it, exactly,
       // and does not bring back (or re-migrate) the unmarked row; Redo
       // returns to the migrated import.
-      const reading = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+      const reading = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
       const file = `${reading}\n\n[VERSE]\n${OH}\n${NINE}`;
       await page.setInputFiles('#ly-file', {
         name: 'old-song.txt',
@@ -7066,7 +7127,7 @@ async function browserChecks(chromium) {
       const imported = await page.evaluate(() => $ui('lyrics-draft').value);
       const wantImported = file.replace(
         reading,
-        `[SETUP — reading — token 3 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me — numbering v2 — cut v2]`
+        `[SETUP — reading — token 3 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source} — numbering v2 — cut v2]`
       );
       check(imported === wantImported, `the import was not migrated: ${JSON.stringify(imported)}`);
       [u, r] = await undoRedo();
@@ -7104,42 +7165,45 @@ async function browserChecks(chromium) {
       await page.evaluate(() => LY_ACTIONS['ly-renumbered-dismiss']());
       check((await card()) === null, 'Dismiss did not remove the card');
       // A Library working copy with an unmarked reading: the same card.
-      const lib = await page.evaluate(async (text) => {
-        const meta = {
-          version: 1,
-          brief: '',
-          notes: {},
-          drafts: {},
-          ui: {},
-          libraryOrigin: {
+      const lib = await page.evaluate(
+        async ([text, originTitle]) => {
+          const meta = {
             version: 1,
-            handoffId: 'handoff:' + crypto.randomUUID(),
-            digest: '0'.repeat(64),
-            importedAt: Date.now(),
-            adapted: false,
-            title: 'Song',
-            language: 'eng',
-            scope: 'whole',
-            provenance: {
-              snapshotId: 'snap:1',
-              unitId: 'unit:1',
-              workId: 'work:1',
-              editionId: 'ed:1',
-              revisionId: 'rev:1',
+            brief: '',
+            notes: {},
+            drafts: {},
+            ui: {},
+            libraryOrigin: {
+              version: 1,
+              handoffId: 'handoff:' + crypto.randomUUID(),
+              digest: '0'.repeat(64),
+              importedAt: Date.now(),
+              adapted: false,
+              title: originTitle,
+              language: 'eng',
+              scope: 'whole',
+              provenance: {
+                snapshotId: 'snap:1',
+                unitId: 'unit:1',
+                workId: 'work:1',
+                editionId: 'ed:1',
+                revisionId: 'rev:1',
+              },
+              lineage: [],
+              declarations: [],
             },
-            lineage: [],
-            declarations: [],
-          },
-        };
-        let err = null;
-        try {
-          await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
-        } catch (e) {
-          err = e.message;
-        }
-        await new Promise((res) => setTimeout(res, 800));
-        return { err, text: $ui('lyrics-draft').value };
-      }, file);
+          };
+          let err = null;
+          try {
+            await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
+          } catch (e) {
+            err = e.message;
+          }
+          await new Promise((res) => setTimeout(res, 800));
+          return { err, text: $ui('lyrics-draft').value };
+        },
+        [file, FIXTURE.originTitle]
+      );
       check(
         lib.err === null && lib.text === wantImported,
         `the Library working copy was not migrated: ${JSON.stringify(lib)}`
@@ -7200,7 +7264,7 @@ async function browserChecks(chromium) {
           return i ? i.text : null;
         });
       // Draft A: a .txt import that renumbers a reading on the dash-run word.
-      const readingA = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — OW1 — declared — source: me]`;
+      const readingA = `[SETUP — reading — token 2 ${JSON.stringify(dash.a)} in ${JSON.stringify(OH)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source}]`;
       await page.setInputFiles('#ly-file', {
         name: 'a.txt',
         mimeType: 'text/plain',
@@ -7221,51 +7285,54 @@ async function browserChecks(chromium) {
       const linesB = [OH, nine.line, OH, turned];
       const RET = '1,3;1.line,3.line;1.head,3.head;2.end,4.end';
       const textB = `[SETUP — rhyme groups — 1.T4,4]\n[SETUP — returns — ${RET}]\n\n[VERSE]\n${linesB.join('\n')}`;
-      const lib = await page.evaluate(async (text) => {
-        const meta = {
-          version: 1,
-          brief: '',
-          notes: {},
-          drafts: {},
-          ui: {},
-          libraryOrigin: {
+      const lib = await page.evaluate(
+        async ([text, originTitle]) => {
+          const meta = {
             version: 1,
-            handoffId: 'handoff:' + crypto.randomUUID(),
-            digest: '0'.repeat(64),
-            importedAt: Date.now(),
-            adapted: false,
-            title: 'Song B',
-            language: 'eng',
-            scope: 'whole',
-            provenance: {
-              snapshotId: 'snap:1',
-              unitId: 'unit:1',
-              workId: 'work:1',
-              editionId: 'ed:1',
-              revisionId: 'rev:1',
+            brief: '',
+            notes: {},
+            drafts: {},
+            ui: {},
+            libraryOrigin: {
+              version: 1,
+              handoffId: 'handoff:' + crypto.randomUUID(),
+              digest: '0'.repeat(64),
+              importedAt: Date.now(),
+              adapted: false,
+              title: originTitle,
+              language: 'eng',
+              scope: 'whole',
+              provenance: {
+                snapshotId: 'snap:1',
+                unitId: 'unit:1',
+                workId: 'work:1',
+                editionId: 'ed:1',
+                revisionId: 'rev:1',
+              },
+              lineage: [],
+              declarations: [],
             },
-            lineage: [],
-            declarations: [],
-          },
-        };
-        let err = null;
-        try {
-          await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
-        } catch (e) {
-          err = e.message;
-        }
-        await new Promise((res) => setTimeout(res, 800));
-        const model = lyParse($ui('lyrics-draft').value);
-        return {
-          err,
-          text: $ui('lyrics-draft').value,
-          draftId: lyMeta().draftId,
-          wire: lyDeclarationsOf(model),
-          notices: lyLocalChecks(model)
-            .filter((x) => /:carried:/.test(x.id))
-            .map((x) => [x.id, x.title, x.text]),
-        };
-      }, textB);
+          };
+          let err = null;
+          try {
+            await lyLibraryImport(await CMLibraryImport.makeWorkingCopyEnvelope(text, meta));
+          } catch (e) {
+            err = e.message;
+          }
+          await new Promise((res) => setTimeout(res, 800));
+          const model = lyParse($ui('lyrics-draft').value);
+          return {
+            err,
+            text: $ui('lyrics-draft').value,
+            draftId: lyMeta().draftId,
+            wire: lyDeclarationsOf(model),
+            notices: lyLocalChecks(model)
+              .filter((x) => /:carried:/.test(x.id))
+              .map((x) => [x.id, x.title, x.text]),
+          };
+        },
+        [textB, FIXTURE.originTitleB]
+      );
       check(lib.err === null, `the Library working copy was refused: ${lib.err}`);
       check(
         lib.text.startsWith(
@@ -8254,14 +8321,22 @@ async function browserChecks(chromium) {
     await step('R22. pair separator is spoken as "with"', async () => {
       const { ctx, page } = await boot({ theme: 'light' });
       await setDraft(page, DRAFT);
-      await page.evaluate(() => {
+      await page.evaluate((__w) => {
         LY.results.rhymes = {
-          pairs: [{ a: 'night', b: 'light', refused: false, codes: [], relations: ['perfect'] }],
+          pairs: [
+            {
+              a: __w[0],
+              b: __w[1],
+              refused: false,
+              codes: [],
+              relations: ['perfect'],
+            },
+          ],
           baseId: null,
         };
         LY_ACTIONS['ly-tool']('rhymes');
         lyRefresh(true);
-      });
+      }, FIXTURE.pairWords);
       await page.waitForTimeout(150);
       const seps = await page.evaluate(() => {
         const out = [];

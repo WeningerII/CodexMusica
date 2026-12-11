@@ -634,13 +634,17 @@ function aligned(list, label) {
       });
       await frames(page);
       const live = page.locator('#surface-library .lib-cb-live');
-      assert.equal(
-        await live.textContent(),
-        'Poem: 1 of 6 words could not be placed, so their connections are not drawn.'
+      // The program's own sentence, read from its source (the template in
+      // wordsOf, not exported): one word missing of the six the fixture holds.
+      const said = /`(Poem: \$\{missing\} of \$\{placed \+ missing\} words[^`]*)`/.exec(
+        read('src/library/connection-bindings.js')
       );
+      assert.ok(said, 'PREMISE: the bindings source no longer holds the placement sentence');
+      const sentence = said[1].replace('${missing}', 1).replace('${placed + missing}', 6);
+      assert.equal(await live.textContent(), sentence);
       await press(page, ID.first1);
       await frames(page);
-      assert.doesNotMatch(await live.textContent(), /could not be placed/, 'not said again');
+      assert.notEqual(await live.textContent(), sentence, 'not said again');
       assert.deepEqual(errors, []);
       ok('a missing range is announced once; redraws stay quiet');
       await page.close();

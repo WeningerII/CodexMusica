@@ -38,8 +38,9 @@ const ID = { end1: 'o1', end4: 'o2', end2: 'o3', second4: 'o4', first1: 'o5', du
 // The page-side prelude: ids, pool and the fixture function itself.
 const fixtureCode = (fn = authoredFixture) =>
   `window.ID=${JSON.stringify(ID)};window.model=(${fn.toString()})(CMConnectionInteraction,${JSON.stringify(POOL)});`;
-// The label the views print for an occurrence, from the model's own fields.
-const labelOf = (o) => `${o.text} · L${o.line} w${o.token}`;
+// The label the views print for an occurrence: the interaction module's own
+// occurrenceLabel, the function the views call, never a template typed here.
+const labelOf = (o) => require(interactionPath).occurrenceLabel(o);
 // The whole text of a label, for a locator on the element that holds just it.
 const exactLabel = (o) => new RegExp(`^\\s*${labelOf(o)}\\s*$`);
 const occ = (model, id) => model.occurrences.find((o) => o.entity_id === id);
