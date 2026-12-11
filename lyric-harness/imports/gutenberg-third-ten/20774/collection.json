@@ -36,6 +36,6 @@
   ],
   "validation": {
     "source_pin": "Exact commit URL refetched and matched retained raw bytes.",
-    "offline_replay": "test_data.py verifies candidates, hashes, source-specific boundaries and exclusions."
+    "offline_replay": "(deleted 2026-12-11: a per-book receipt no CI job ran; the committed candidates.json is pinned by quality/test_gutenberg_third_import.py) test_data.py verifies candidates, hashes, source-specific boundaries and exclusions."
   }
 }

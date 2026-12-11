@@ -6,4 +6,4 @@ The Macmillan Company, 1919; copyright 1919; set up and electrotyped, published 
 
 76 audited units, 69 eligible before corpus deduplication. The official Gutenberg catalogue affirms public domain in the USA. See collection.json for exact witness and edition evidence.
 
-Replay with `python adapter.py`; run `python test_data.py`. Requires Beautiful Soup.
+Replay with `python adapter.py`. Requires Beautiful Soup. The per-book receipt `test_data.py` was deleted on 2026-12-11, because no CI job ran it; `quality/test_gutenberg_third_import.py` pins the committed `candidates.json`.
