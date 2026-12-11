@@ -616,7 +616,7 @@ number, not this file's. Two different questions collided on one section
 number, and the heading promised that a command answered this table.
 
 RUN 2026-08-13 for the first time: `python3 quality/relations.py --inert
-metidja.txt` exits 0, `VERDICT: every declaration holds`, all three declared
+metidja.txt` (the file was deleted 2026-12-11; any lyric draft serves) exits 0, `VERDICT: every declaration holds`, all three declared
 coordinates single-valued over 5,761 / 40 / 11 observations. So the command
 works and its answer is real — it is simply an answer to something else, and
 running it neither confirms nor falsifies one row of the table above.

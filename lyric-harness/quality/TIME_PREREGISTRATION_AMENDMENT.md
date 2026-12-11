@@ -30,7 +30,7 @@ repository:
 | generated sonnets (2 sampled) | 56–61 | 49–59 | 88–97% |
 | `verse.txt` (rap, 62 lines) | 302 | 278 | 92% |
 | `lyric.txt` | 97 | 93 | 96% |
-| `metidja.txt` | 27 | 18 | 67% |
+| `metidja.txt` (was deleted 2026-12-11) | 27 | 18 | 67% |
 
 When nearly every slot carries an event, the event phase distribution and the
 slot phase distribution coincide **by construction**, KL goes to zero, and the

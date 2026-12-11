@@ -2167,7 +2167,8 @@ def test_known_open_defects():
           "so a later session that starts setting Span.unit gets a failing "
           "test instead of a field quietly acquiring a semantics nobody "
           "declared. It also fails if the field is deleted while its entry "
-          "survives. Run: python3 quality/relations.py --inert metidja.txt")
+          "survives. Run: python3 quality/relations.py --inert FILE "
+          "(any lyric draft)")
     check("...and the sixth inert coordinate this repo has found is IN the "
           "table: rhyme_constraints.Span.unit, where the read is DEAD",
           any(e.field == "rhyme_constraints.Span.unit" for e in R.INERT)
