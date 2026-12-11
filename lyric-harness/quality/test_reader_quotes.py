@@ -1039,74 +1039,170 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
     # wherever the raw phones can supply it, and the reader is asked only
     # for the answer under test.
     #
-    # WHERE THE RAW PHONES CANNOT SUPPLY IT. The reader rewrites a vowel
-    # before an R in its own syllable and adds accent readings the
-    # dictionary does not hold (an R-dropped reading, a raised PRICE or
-    # MOUTH vowel, a reading decided by the vowel's spelling), so a word
-    # with such a sound in any reading the rule reads has an answer no
-    # raw reading gives. A declared filter on the raw phones alone, never
-    # on the reader's answer, sets those words aside: a reading with an
-    # ER, an R after a vowel and before no vowel, or one of the vowels
-    # below. Those words stay on the old source (`expected_by_reader`),
-    # and each check prints how many and why. A reading that keeps a word
-    # out may still leave the reader's answer as the raw one (the filter
-    # is wider than the rules): of the 171 words the two checks keep on the
-    # dictionary as shipped (13 and 158; 10 and 41 are rebuilt), 40 read as
-    # the raw answer, and only the spelling tests of the reader's own rules
-    # would tell them apart. No table of the vowel respelled before R is
-    # declared: every reading it would rewrite also gains an R-dropped
-    # reading, so it would rebuild no word by itself.
+    # WHERE THE RAW PHONES CANNOT SUPPLY IT. The reader adds accent readings
+    # the dictionary does not hold (a raised PRICE or MOUTH vowel, a reading
+    # decided by the vowel's spelling, FORCE and CURE said as FORCE), so a
+    # word with such a sound in any reading the rule reads has an answer no
+    # raw reading gives. A declared filter on the raw phones, never on the
+    # reader's answer, sets those words aside: a reading with one of the
+    # vowels below, or AO or UH before an R that closes its syllable. A word
+    # whose readings the reader marks with an accent the two tables below do
+    # not hold is set aside too. Those words stay on the old source
+    # (`expected_by_reader`), and each check prints how many and why.
+    #
+    # R-DROPPED 2026-12-11 (reviewer, on four conditions): ~~an ER, or an R
+    # after a vowel and before no vowel, also kept a word out; no table of
+    # the vowel respelled before R was declared, as it would rebuild no word
+    # without the R-dropped reading~~. Both are declared below as the
+    # reader's documentation states them, in `lyric-harness/MISSING.md`,
+    # M-322 (2026-10-30): "Respelled in place, in every reading including the
+    # first: IH/IY before a coda R -> IA, EH/AE/EY -> EA, UH/UW -> UA" and
+    # "Appended alternates, never replacing a reading: non-rhotic (coda R
+    # dropped, ER1/2 -> EU, ER0 -> AH0)". The respelling stands in every
+    # reading. The R-dropped reading is appended only to the readings of a
+    # spelling the reader marks `non-rhotic` (`Lexicon.reading_rules`, the
+    # mark is the INPUT: it chooses where the table applies, and the phones
+    # are still the raw ones), after every respelled reading of that
+    # spelling, in their order, each once. The mark is held to the raw
+    # phones (`assert_r_dropped_where_r_closes`): it must stand exactly
+    # where a raw reading closes a syllable on R or holds an ER, so a reader
+    # that stops dropping the R cannot take the table away with its mark.
     #: The vowels the reader writes an accent reading on: AY and AW
     #: (raised, and smoothed before ER), AA, OW, EY, IY and UW (decided by
-    #: the vowel's spelling). ER and an R closing a syllable are tested in
-    #: `raw_kept`.
+    #: the vowel's spelling).
     ACCENT_VOWELS = frozenset(("AY", "AW", "AA", "OW", "EY", "IY", "UW"))
+    #: The vowels before an R closing their syllable whose readings gain a
+    #: FORCE reading (AO, by spelling) or a CURE-as-FORCE reading (UH, once
+    #: respelled UA; UW is an accent vowel above).
+    BEFORE_R_KEPT = frozenset(("AO", "UH"))
+    #: The vowel respelled before an R that closes its syllable (M-322).
+    BEFORE_R = {"IH": "IA", "IY": "IA", "EH": "EA", "AE": "EA", "EY": "EA",
+                "UH": "UA", "UW": "UA"}
+    #: The R-dropped reading (M-322): an R that closes a syllable is
+    #: dropped, and ER is rewritten so.
+    R_DROPPED = {"ER1": "EU1", "ER2": "EU2", "ER0": "AH0"}
+    #: The reader's marks the two tables account for: the respellings and
+    #: the R-dropped reading.
+    TABLED_MARKS = frozenset(("near", "square", "cure", "non-rhotic"))
 
-    def raw_readings_read(self, word):
-        """-> every raw `cmudict.dict` reading the rule reads for `word`:
-        its own entry (not for a rule 4 word), the bare spelling's, and the
-        bare spelling's `-ing` word when the bare spelling ends in `in`."""
-        raw = _readings()
+    @staticmethod
+    def closes_on_r(p, i):
+        """-> whether p[i] is an R after a vowel and before no vowel: an R
+        that closes the syllable of the vowel before it."""
+        return (p[i] == "R" and i > 0 and p[i - 1][-1] in "012"
+                and not (i + 1 < len(p) and p[i + 1][-1] in "012"))
+
+    def marks(self, key):
+        """-> the reader's marks on the readings of the dictionary spelling
+        `key` (`Lexicon.reading_rules`, each mark split from its partner)."""
+        index = self.__dict__.get("_marks")
+        if index is None:
+            index = {}
+            for (w, _), rule in self.lex.reading_rules.items():
+                index.setdefault(w, set()).update(
+                    rule.replace("+", " ").split())
+            self._marks = index
+        return index.get(key, set())
+
+    def keys_read(self, word):
+        """-> the dictionary spellings the rule reads for `word`: the bare
+        spelling, its own entry (not for a rule 4 word), and the bare
+        spelling's `-ing` word when the bare spelling ends in `in`."""
         bare = self.bare[word]
         keys = [bare] + ([] if word in self.possessive else [word])
         if bare.endswith("in"):
             keys.append(bare + "g")
-        return [list(p) for k in keys for p in raw.get(k, ())]
+        return keys
+
+    def raw_readings_read(self, word):
+        """-> every raw `cmudict.dict` reading the rule reads for `word`."""
+        raw = _readings()
+        return [list(p) for k in self.keys_read(word) for p in raw.get(k, ())]
 
     def raw_kept(self, word):
-        """-> the reasons, from the raw phones alone, that `word`'s answer
-        is not built from them (empty: it is)."""
+        """-> the reasons, from the raw phones and the reader's marks, that
+        `word`'s answer is not built from the raw phones (empty: it is)."""
         why = set()
         for p in self.raw_readings_read(word):
             for i, ph in enumerate(p):
-                vowel = ph[-1] in "012"
-                if (vowel and ph[:-1] == "ER") or (
-                        ph == "R" and i and p[i - 1][-1] in "012"
-                        and not (i + 1 < len(p) and p[i + 1][-1] in "012")):
-                    why.add("an R closing a syllable, or ER")
-                if vowel and ph[:-1] in self.ACCENT_VOWELS:
+                if ph[-1] in "012" and ph[:-1] in self.ACCENT_VOWELS:
                     why.add("a vowel an accent reading is written on")
+                if (self.closes_on_r(p, i)
+                        and p[i - 1][:-1] in self.BEFORE_R_KEPT):
+                    why.add("AO or UH before an R closing a syllable")
+        for k in self.keys_read(word):
+            if self.marks(k) - self.TABLED_MARKS:
+                why.add("a reading the reader marks with an untabled accent")
         return why
+
+    def respelled(self, p):
+        """-> raw reading `p` with the vowel before each R that closes its
+        syllable respelled (`BEFORE_R`)."""
+        out = list(p)
+        for i in range(1, len(out)):
+            if self.closes_on_r(out, i) and out[i - 1][:-1] in self.BEFORE_R:
+                out[i - 1] = self.BEFORE_R[out[i - 1][:-1]] + out[i - 1][-1]
+        return out
+
+    def r_dropped(self, p):
+        """-> reading `p` with every R that closes a syllable dropped and
+        each ER rewritten (`R_DROPPED`)."""
+        return [self.R_DROPPED.get(ph, ph) for i, ph in enumerate(p)
+                if not self.closes_on_r(p, i)]
+
+    def tabled(self, key):
+        """-> the raw readings of `key` through the two tables: every
+        reading respelled, in dictionary order, each once; then, where the
+        reader marks the spelling `non-rhotic`, the R-dropped form of each
+        that differs from it and is not already held."""
+        out = []
+        for p in _readings().get(key, ()):
+            r = self.respelled(p)
+            if r not in out:
+                out.append(r)
+        if "non-rhotic" in self.marks(key):
+            for r in list(out):
+                d = self.r_dropped(r)
+                if d != r and d not in out:
+                    out.append(d)
+        return out
 
     def raw_answer(self, word):
         """-> rule 1 then rule 2, or rule 4 for its words, over the raw
-        phones: the word's own entry in dictionary order, then each reading
-        of the bare spelling it lacks; when the bare spelling ends in `in`,
-        each reading of its `-ing` word that ends in IH0 NG, read with N for
-        NG, follows the bare spelling's own (rule 3's reduced reading). A
-        rule 4 word answers the bare spelling's readings alone."""
-        raw = _readings()
+        phones through the two tables (`tabled`): the word's own entry in
+        dictionary order, then each reading of the bare spelling it lacks;
+        when the bare spelling ends in `in`, each reading of its `-ing`
+        word that ends in IH0 NG, read with N for NG, follows the bare
+        spelling's own (rule 3's reduced reading). A rule 4 word answers
+        the bare spelling's readings alone."""
         bare = self.bare[word]
-        own = ([] if word in self.possessive
-               else [list(p) for p in raw.get(word, ())])
-        prons = [list(p) for p in raw.get(bare, ())]
+        own = [] if word in self.possessive else self.tabled(word)
+        prons = self.tabled(bare)
         if bare.endswith("in"):
-            for p in raw.get(bare + "g", ()):
-                if len(p) >= 2 and list(p[-2:]) == ["IH0", "NG"]:
-                    reduced = list(p[:-1]) + ["N"]
+            for p in self.tabled(bare + "g"):
+                if len(p) >= 2 and p[-2:] == ["IH0", "NG"]:
+                    reduced = p[:-1] + ["N"]
                     if reduced not in prons:
                         prons.append(reduced)
         return own + [p for p in prons if p not in own]
+
+    def assert_r_dropped_where_r_closes(self, rebuilt):
+        """The reader's `non-rhotic` mark, which chooses where the R-dropped
+        table applies, stands on a spelling the rule reads for a rebuilt
+        word exactly where a respelled raw reading of it has an R-dropped
+        form it does not already hold. Fails (by assertion) when the
+        reader keeps an R that closes a syllable, or an ER."""
+        wrong = []
+        for w in rebuilt:
+            for k in self.keys_read(w):
+                held = [self.respelled(p) for p in _readings().get(k, ())]
+                want = any(self.r_dropped(r) != r
+                           and self.r_dropped(r) not in held for r in held)
+                if want != ("non-rhotic" in self.marks(k)):
+                    wrong.append((w, k, want))
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} spelling(s) whose "
+                         f"R-dropped reading the reader does not mark where "
+                         f"the raw phones close a syllable on R or hold ER")
 
     def split_raw(self, words, label):
         """-> (rebuilt, kept): the words whose answer the raw phones build,
@@ -1163,7 +1259,7 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         self.assertGreater(len(self.alone), 0)
         self.assertGreater(len(self.reduced), 5)
 
-    def assert_raw_can_see(self, rebuilt):
+    def assert_raw_can_see(self, rebuilt, r_dropped=True):
         # PREMISE: the rebuilt words hold one whose own entry is not its
         # bare spelling's (a reader that drops the own entry differs there)
         # and one with two readings or more (a reader that reorders them
@@ -1174,12 +1270,22 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
                             for w in rebuilt), "PREMISE: own entry")
         self.assertTrue(any(len(self.raw_answer(w)) > 1 for w in rebuilt),
                         "PREMISE: two readings")
+        # RAW ANSWER R-DROPPED 2026-12-11: and, where asked, one whose raw
+        # phones close a syllable on R or hold an ER, so the R-dropped table
+        # is read.
+        self.assertTrue(not r_dropped or any(
+            any(self.r_dropped(p) != p for p in self.raw_readings_read(w))
+            for w in rebuilt), "PREMISE: an R-dropped reading")
 
     def test_the_own_entry_comes_first_and_the_bare_readings_stay(self):
         # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
         # inputs only): ~~every word against `self.expected(w)`~~.
         rebuilt, kept = self.split_raw(self.ruled, "own-entry words")
-        self.assert_raw_can_see(rebuilt)
+        # No rebuilt word here reads an R-dropped reading: on the dictionary
+        # as shipped, the words of this list that close a syllable on R
+        # have AO before it, and are kept.
+        self.assert_raw_can_see(rebuilt, r_dropped=False)
+        self.assert_r_dropped_where_r_closes(rebuilt)
         wrong = [(w, self.lex.pronunciation_variants(w)) for w in rebuilt
                  if self.lex.pronunciation_variants(w) != self.raw_answer(w)]
         self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(rebuilt)} "
@@ -1245,6 +1351,7 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         # inputs only): ~~every word against `self.expected(w)`~~.
         rebuilt, kept = self.split_raw(words, "U+2019 words")
         self.assert_raw_can_see(rebuilt)
+        self.assert_r_dropped_where_r_closes(rebuilt)
         self.assertTrue(any(w in self.possessive for w in rebuilt),
                         "PREMISE: a possessive")
         wrong = [w for w in rebuilt
