@@ -637,6 +637,37 @@ def _coda_class(word):
     return next((c for c in CODA_CLASSES if coda[0] in c), None)
 
 
+def _monosyllable_at(line, at):
+    """True when the word at index `at` of `line` (`CL.words_of`) is a word
+    of one syllable that is no small word (`WEAK_ALWAYS_V2`,
+    `WEAK_NONFINAL_V2`) and that the engine reads one way
+    (`_read_one_way`): a word a span holds whole."""
+    import lyric_harness as _LH
+    ws = CL.words_of(line)
+    if not ws or not -len(ws) <= at < len(ws):
+        return False
+    w = ws[at]
+    return (w.isalpha() and CL.syllables(w) == 1
+            and w not in _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2
+            and _read_one_way(w))
+
+
+@functools.lru_cache(maxsize=1)
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from the staged cmudict.dict
+    with no loader in between (`test_readings_seam._raw_cmudict`'s read), so
+    a population this file derives rests on the file."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
 @functools.lru_cache(maxsize=None)
 def _read_one_way(word):
     """True when the engine reads `word` ONE way where it ends a line: one
@@ -6573,8 +6604,21 @@ def test_the_verdict_carries_the_judging_spans():
     import inspect as _inspect
     from lyric_harness import Attribution
     import lyric_harness as _LH
-    draft = ["she shut the door", "and walked into the night",
-             "i left my keys beside the lamp"]
+    # DRAWN since 2026-12-11 (the report's three lines were typed). The two
+    # words the slotted pair judges -- L2's end word and L3's T2 word -- are
+    # one syllable and read one way (`_monosyllable_at`), so the span
+    # that judges them is each word whole and can claim it; L3 has four
+    # words or more, so its T2 word is not its end word.
+    draft = [_bare(l) for l in CL.lines(1, "revise/judging-spans/L1",
+                                         where=_FILLER)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/judging-spans/L2", where=lambda l: _FILLER(l)
+        and _monosyllable_at(l, -1) and _bare(l) not in draft)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/judging-spans/L3", where=lambda l: _FILLER(l)
+        and len(CL.words_of(l)) >= 4 and _monosyllable_at(l, 1)
+        and _bare(l) not in draft)]
+    print(f"    drawn: {draft}")
     # THE CLI'S OWN SHAPE (`_groups` in lyric_harness.py): members left as
     # strings, so `mandate()` — the one definition of what a member may be —
     # parses the `3.T2` placement exactly as `--groups=2,3.T2;1,3` does.
@@ -6639,7 +6683,16 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     # not screened through the grade (M-315), so the slot's own anchor test
     # has to be asked of it: the SAME predicate `grade()` applies.
     from quality import slots as _SL
-    draft = ["Keep the lamp until the dawn", "Leave it gone, the dark is long"]
+    import lyric_harness as _LH
+    # DRAWN since 2026-12-11 (the run's two lines were typed): two drawn
+    # lines, L2 of four words or more so its T3 word is not its end word.
+    draft = [_bare(l) for l in CL.lines(1, "revise/slot-offer/call",
+                                         where=_FILLER)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/slot-offer/place",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 4
+        and _bare(l) != draft[0])]
+    print(f"    drawn: {draft}")
     m = SC.mandate([["1.endword", "2.T3"]], n_lines=2)
     b = {x.line_no: x for x in R.brief(draft, m)}.get(2)
     # The brief offers nothing since 2026-10-27 (D6 on #519); the place
@@ -6648,8 +6701,7 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     check("the brief offers no words at L2's T3 place",
           b is None or not b.fields_by_slot, b and b.fields_by_slot)
     f = R.member_place_field(draft, m, 2, 0)
-    check("the fixture: the internal T3 place field is a non-empty "
-          "dawn-family field",
+    check("the fixture: the internal T3 place field is non-empty",
           f is not None and len(f.offered) > 0,
           (list(f.offered)[:6], f.grader_refused) if f else f)
     if f is None:
@@ -6658,22 +6710,43 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     check("every offered word anchors at T3 when spliced in — the grade "
           "could judge each of them", bad == [], bad)
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
-    # stressed, so `on` anchors at T3 on its stressed reading AA1 N and the
-    # grade JUDGES the spliced pair (measured: dawn/on judged, 0 refused).
-    # Offering it first is no longer the defect; the screen still holds,
-    # because the same predicate refuses a word no dictionary reads.
-    # MEASURED: offered ['on', 'sean', 'von', ...], grader_refused ().
-    # superseded: `on` not offered and named in `grader_refused`.
-    check("`on`, the word the run was offered first, now anchors at T3 sung "
-          "stressed, so it is offered rather than named as one the grader "
-          "could not judge — and the anchor predicate still refuses a word "
-          "no dictionary reads",
-          "on" in f.offered and "on" not in f.grader_refused
-          and R._anchors_at(draft[1], f.slot, "on")
-          and not R._anchors_at(draft[1], f.slot, "qzzxv"),
-          (list(f.offered)[:6], f.grader_refused))
+    # stressed, so `on` anchored at T3 on its stressed reading AA1 N and the
+    # grade judged the spliced pair. DERIVED since 2026-12-11, over the
+    # whole population rather than the run's one word: every SMALL word --
+    # one the program's own weak lists name (`WEAK_ALWAYS_V2`,
+    # `WEAK_NONFINAL_V2`) -- that has a reading with a primary stress in the
+    # raw cmudict.dict must anchor at T3 spliced in, and none the field held
+    # before the anchor screen is named as one the grader could not judge.
+    small = sorted(w for w in _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2
+                   if any(p.endswith("1") for r in _raw_cmudict().get(w, ())
+                          for p in r))
+    unanchored = [w for w in small
+                  if not R._anchors_at(draft[1], f.slot, w)]
+    cur = R._incumbent(draft, 2, f.slot)
+    pre, _forb, _drop = R.joint_field_screened(list(f.calls), exclude=(cur,))
+    small_refused = [w for w in small if w in pre and w in f.grader_refused]
+    nonword = CL.nonword("revise/slot-offer/nonword")
+    check("every small word with a stressed reading anchors at T3 sung "
+          "stressed, none the field held is named as one the grader could "
+          "not judge — and the anchor predicate still refuses a word no "
+          "dictionary reads",
+          small and not unanchored and not small_refused
+          and not R._anchors_at(draft[1], f.slot, nonword),
+          f"{len(small)} small words; not anchoring {unanchored}; "
+          f"grader-refused {small_refused}; nonword {nonword!r}")
+    # The CONTROL, drawn since 2026-12-11 (`swan` was typed): a content word
+    # -- not small -- from the field the calls give BEFORE the anchor screen
+    # (`joint_field_screened`, the screen's own input) is still offered.
+    content = sorted(w for w in pre if w not in small and w != cur)
+    if not content:
+        raise AssertionError(
+            f"PREMISE: the field before the anchor screen holds no content "
+            f"word for calls {f.calls} (LYRIC_DRAW_SEED={CL.seed()})")
+    import random as _rnd
+    kept = _rnd.Random(f"{CL.seed()}/revise/slot-offer/content").choice(
+        content)
     check("control: a content word the slot does anchor is still offered",
-          "swan" in f.offered, list(f.offered)[:12])
+          kept in f.offered, (kept, list(f.offered)[:12]))
 
 
 def test_a_denominator_changes_no_verdict_but_meter_locked():
