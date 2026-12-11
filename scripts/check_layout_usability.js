@@ -1339,6 +1339,14 @@ async function editorKeyboard(page, where) {
       // recipe is its own complementary landmark beside main, not inside it.
       const main = page.getByRole('main');
       assert.equal(await main.count(), 1, 'One main landmark');
+      // The page being left must be inert for as long as it carries the leaving
+      // class (that flag is what keeps its heading out of the accessibility tree).
+      // Vacuous once the fade has settled; a program that drops the flag is caught
+      // whenever the page is still drawn at this point.
+      const leavingNotInert = await page.evaluate(
+        () => [...document.querySelectorAll('.ui-surface-leaving')].filter((e) => !e.inert).length
+      );
+      assert.equal(leavingNotInert, 0, 'A page being left is inert while it fades');
       // Counted as assistive technology meets them (Chromium's accessibility
       // tree agrees, measured 2026-12-11): the page being left stays drawn and
       // in the DOM while it fades out (src/workbench.js uiFadeThrough), but it is
