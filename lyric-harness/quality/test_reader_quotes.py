@@ -1031,9 +1031,103 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
     def own(lex, word):
         return [list(p) for p in lex.entries[word]]
 
-    def expected(self, word):
+    # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+    # inputs only): the expected answer of the two checks that read it
+    # (`test_the_own_entry_comes_first_and_the_bare_readings_stay`,
+    # `test_a_typographic_mark_is_the_same_word`) is ~~said through the
+    # reader itself~~ built from the raw `cmudict.dict` phones (`_readings`)
+    # wherever the raw phones can supply it, and the reader is asked only
+    # for the answer under test.
+    #
+    # WHERE THE RAW PHONES CANNOT SUPPLY IT. The reader rewrites a vowel
+    # before an R in its own syllable and adds accent readings the
+    # dictionary does not hold (an R-dropped reading, a raised PRICE or
+    # MOUTH vowel, a reading decided by the vowel's spelling), so a word
+    # with such a sound in any reading the rule reads has an answer no
+    # raw reading gives. A declared filter on the raw phones alone, never
+    # on the reader's answer, sets those words aside: a reading with an
+    # ER, an R after a vowel and before no vowel, or one of the vowels
+    # below. Those words stay on the old source (`expected_by_reader`),
+    # and each check prints how many and why. A reading that keeps a word
+    # out may still leave the reader's answer as the raw one (the filter
+    # is wider than the rules): of the 171 words the two checks keep on the
+    # dictionary as shipped (13 and 158; 10 and 41 are rebuilt), 40 read as
+    # the raw answer, and only the spelling tests of the reader's own rules
+    # would tell them apart. No table of the vowel respelled before R is
+    # declared: every reading it would rewrite also gains an R-dropped
+    # reading, so it would rebuild no word by itself.
+    #: The vowels the reader writes an accent reading on: AY and AW
+    #: (raised, and smoothed before ER), AA, OW, EY, IY and UW (decided by
+    #: the vowel's spelling). ER and an R closing a syllable are tested in
+    #: `raw_kept`.
+    ACCENT_VOWELS = frozenset(("AY", "AW", "AA", "OW", "EY", "IY", "UW"))
+
+    def raw_readings_read(self, word):
+        """-> every raw `cmudict.dict` reading the rule reads for `word`:
+        its own entry (not for a rule 4 word), the bare spelling's, and the
+        bare spelling's `-ing` word when the bare spelling ends in `in`."""
+        raw = _readings()
+        bare = self.bare[word]
+        keys = [bare] + ([] if word in self.possessive else [word])
+        if bare.endswith("in"):
+            keys.append(bare + "g")
+        return [list(p) for k in keys for p in raw.get(k, ())]
+
+    def raw_kept(self, word):
+        """-> the reasons, from the raw phones alone, that `word`'s answer
+        is not built from them (empty: it is)."""
+        why = set()
+        for p in self.raw_readings_read(word):
+            for i, ph in enumerate(p):
+                vowel = ph[-1] in "012"
+                if (vowel and ph[:-1] == "ER") or (
+                        ph == "R" and i and p[i - 1][-1] in "012"
+                        and not (i + 1 < len(p) and p[i + 1][-1] in "012")):
+                    why.add("an R closing a syllable, or ER")
+                if vowel and ph[:-1] in self.ACCENT_VOWELS:
+                    why.add("a vowel an accent reading is written on")
+        return why
+
+    def raw_answer(self, word):
+        """-> rule 1 then rule 2, or rule 4 for its words, over the raw
+        phones: the word's own entry in dictionary order, then each reading
+        of the bare spelling it lacks; when the bare spelling ends in `in`,
+        each reading of its `-ing` word that ends in IH0 NG, read with N for
+        NG, follows the bare spelling's own (rule 3's reduced reading). A
+        rule 4 word answers the bare spelling's readings alone."""
+        raw = _readings()
+        bare = self.bare[word]
+        own = ([] if word in self.possessive
+               else [list(p) for p in raw.get(word, ())])
+        prons = [list(p) for p in raw.get(bare, ())]
+        if bare.endswith("in"):
+            for p in raw.get(bare + "g", ()):
+                if len(p) >= 2 and list(p[-2:]) == ["IH0", "NG"]:
+                    reduced = list(p[:-1]) + ["N"]
+                    if reduced not in prons:
+                        prons.append(reduced)
+        return own + [p for p in prons if p not in own]
+
+    def split_raw(self, words, label):
+        """-> (rebuilt, kept): the words whose answer the raw phones build,
+        and the words kept on the old source; prints both counts and the
+        kept words' reasons, and fails when none is rebuilt."""
+        rebuilt = [w for w in words if not self.raw_kept(w)]
+        kept = [w for w in words if self.raw_kept(w)]
+        counted(self, f"{label}: answer rebuilt from raw cmudict", len(rebuilt))
+        print(f"  {label}: kept on the old source: {len(kept)}")
+        reasons = {}
+        for w in kept:
+            for r in self.raw_kept(w):
+                reasons[r] = reasons.get(r, 0) + 1
+        for r, n in sorted(reasons.items()):
+            print(f"    {n} with {r}")
+        return rebuilt, kept
+
+    def expected_by_reader(self, word):
         """-> rule 1 then rule 2, or rule 4 for its words, said through the
-        reader itself."""
+        reader itself: the OLD SOURCE, read only for the words `raw_kept`
+        sets aside (RAW ANSWER 2026-12-11, above)."""
         if word in self.possessive:
             return self.lex.pronunciation_variants(self.bare[word])
         own = self.own(self.lex, word)
@@ -1069,12 +1163,34 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         self.assertGreater(len(self.alone), 0)
         self.assertGreater(len(self.reduced), 5)
 
+    def assert_raw_can_see(self, rebuilt):
+        # PREMISE: the rebuilt words hold one whose own entry is not its
+        # bare spelling's (a reader that drops the own entry differs there)
+        # and one with two readings or more (a reader that reorders them
+        # differs there), both from the raw phones.
+        raw = _readings()
+        self.assertTrue(any(w not in self.possessive and w in raw
+                            and raw[w] != raw.get(self.bare[w])
+                            for w in rebuilt), "PREMISE: own entry")
+        self.assertTrue(any(len(self.raw_answer(w)) > 1 for w in rebuilt),
+                        "PREMISE: two readings")
+
     def test_the_own_entry_comes_first_and_the_bare_readings_stay(self):
-        wrong = [(w, self.lex.pronunciation_variants(w)) for w in self.ruled
-                 if self.lex.pronunciation_variants(w) != self.expected(w)]
-        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(self.ruled)} "
+        # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+        # inputs only): ~~every word against `self.expected(w)`~~.
+        rebuilt, kept = self.split_raw(self.ruled, "own-entry words")
+        self.assert_raw_can_see(rebuilt)
+        wrong = [(w, self.lex.pronunciation_variants(w)) for w in rebuilt
+                 if self.lex.pronunciation_variants(w) != self.raw_answer(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(rebuilt)} "
+                         f"word(s) not read as their own raw entry and then "
+                         f"the bare spelling's other raw readings")
+        wrong = [(w, self.lex.pronunciation_variants(w)) for w in kept
+                 if self.lex.pronunciation_variants(w)
+                 != self.expected_by_reader(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(kept)} kept "
                          f"word(s) not read as their own entry and then the "
-                         f"bare spelling's other readings")
+                         f"bare spelling's other readings (old source)")
 
     def test_a_possessive_is_read_as_the_word_without_its_mark(self):
         # Rule 4, on every one of its words: the readings, their order and
@@ -1125,11 +1241,23 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         # self.possessive_differ, 40)`~~. Every word of both lists.
         words = self.differ + self.possessive_differ
         counted(self, "edge-apostrophe words read with U+2019", len(words))
-        wrong = [w for w in words
+        # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+        # inputs only): ~~every word against `self.expected(w)`~~.
+        rebuilt, kept = self.split_raw(words, "U+2019 words")
+        self.assert_raw_can_see(rebuilt)
+        self.assertTrue(any(w in self.possessive for w in rebuilt),
+                        "PREMISE: a possessive")
+        wrong = [w for w in rebuilt
                  if self.lex.pronunciation_variants(w.replace("'", "’"))
-                 != self.expected(w)]
-        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(words)} "
-                         f"word(s) read otherwise with U+2019")
+                 != self.raw_answer(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(rebuilt)} "
+                         f"word(s) read otherwise with U+2019 than the raw "
+                         f"cmudict answer")
+        wrong = [w for w in kept
+                 if self.lex.pronunciation_variants(w.replace("'", "’"))
+                 != self.expected_by_reader(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(kept)} kept "
+                         f"word(s) read otherwise with U+2019 (old source)")
 
     def test_the_line_is_heard_by_the_own_entry_and_the_bare_readings(self):
         # At the line's end, where the rhyme judge reads it. Before the rule
@@ -1959,6 +2087,7 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
         run = lambda *a: subprocess.run(
             [sys.executable, str(harness), *a], cwd=str(harness.parent),
             capture_output=True, text=True, timeout=600)
+        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
         for short, full in (("'cause", "buzz"), ("'em", "hum")):
             with tempfile.TemporaryDirectory() as tmp:
                 draft = os.path.join(tmp, "draft.txt")
@@ -2209,6 +2338,7 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
     def test_screen_line_anchors_and_the_promoted_final(self):
         # The owner's own two pairs. With every site on the screen hears a
         # RHYME and the declared perfect rhyme holds, as the grade says.
+        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
         for short, full in (("'cause", "buzz"), ("'em", "hum")):
             with self.subTest(pair=(short, full)):
                 on = self.screen(None, short, full)
@@ -2296,6 +2426,7 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         on = LH.CandidateEngine(self.lex, decl)
         off = self.site_off("_line_end_stressed_anchor", LH.CandidateEngine,
                             self.lex, decl)
+        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
         for short, full in (("'cause", "buzz"), ("'em", "hum")):
             for q, want in ((short, full), (full, short)):
                 with self.subTest(query=q, offered=want):
@@ -2327,6 +2458,7 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         import tempfile
         from quality import revise as RV
         rest = [w for w in self.words if w not in ("'cause", "'em")]
+        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
         words = [("'cause", "buzz"), ("'em", "hum")] + [
             (w, self.partner[w])
             for w in random.Random(self.SEED).sample(rest, 2)]
