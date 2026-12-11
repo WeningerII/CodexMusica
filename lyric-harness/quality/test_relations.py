@@ -173,12 +173,12 @@ def _rhyme_pairs(n, tag, where=None):
     return out
 
 
-#: THE BROWNING SONG `metidja.txt` COPIES, read at its place in the
+#: THE COLLECTION SONG `metidja.txt` COPIED, read at its place in the
 #: collection (the owner's team, 2026-12-10: collection text copied into the
 #: repo is read from the collection, `CL.cite`): its sixteen sung lines, by
 #: row and the first ten hex digits of the row's sha256, in
-#: `corpus/song/eng_british_robert_browning.txt` ("Through The Metidja To
-#: Abd-El-Kadr", verses 1 and 2 with their burdens). The copy differs from
+#: `corpus/song/eng_british_robert_browning.txt` (two verses with their
+#: burdens, rows 229-247). The copy differs from
 #: the rows in two marks: a comma after row 235's last word, and `--` where
 #: the copy prints an em dash on row 243; neither is a word.
 METIDJA_SONG = "song/eng_british_robert_browning.txt"
