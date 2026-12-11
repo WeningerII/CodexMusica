@@ -785,8 +785,17 @@ class FormReaderTests(Drawn):
         pieces = [w.strip(".,;:!?\"") for w in a.split()]
         pieces = [w for w in pieces if any(c.isalpha() for c in w)]
         last, k = pieces[-1], len(pieces) - 1
-        mark = next(c for line in self.chinese(4) for c in line
-                    if not LH.reader_line(c, False, "v2").tokens and c.strip())
+        # The mark: the first character of the drawn Chinese line that the
+        # v2 reader's token pattern cannot keep -- read from the program: a
+        # kept token holds a `LH.LATIN_SCRIPT` letter or a numeral
+        # (`LH._is_numeral`, Unicode category N) -- and is not white space.
+        line = self.chinese(4)[0]
+        marks = [c for c in line if c.strip() and not LH.LATIN_SCRIPT.match(c)
+                 and not LH._is_numeral(c)]
+        if not marks:
+            raise AssertionError(f"PREMISE: the drawn line {line!r} holds no character outside "
+                                 f"the reader's token pattern (LYRIC_DRAW_SEED={CL.seed()})")
+        mark = marks[0]
         lex = LH.Lexicon(strip_parens=False)
         tail = adlib.split()[-1].strip(".,;:!?\"")
         cases = {f"{a} ({tail})": last, f"({a})": last,             # named
