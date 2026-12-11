@@ -19,8 +19,36 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 
 from quality import rhyme_types as T          # noqa: E402
 from quality import schemes as S              # noqa: E402
+from quality import corpus_lines as CL       # noqa: E402
 
 FAILURES = []
+
+
+# The stressed vowels the English channels read on a rhyme pair. Finding F1
+# (the chain-rhyme finding, see the PR text): on AA, ER, EH, AO and OW, and on
+# an R-coloured vowel, the channels return None for a dictionary rhyme, so a
+# drawn rhyme pair there would test the finding, not this check.
+_READ_RHYME_VOWELS = ("AY", "EY", "IY", "IH", "AE", "AH", "UW", "UH", "AW", "OY")
+
+
+def _rhyme_ok(w):
+    # An OPEN rhyme (the vowel alone, no coda): the channels read these on
+    # every vowel in the list, where a consonant coda made some of them None.
+    key = CL.end_key(w, "rhyme")
+    return bool(key) and len(key) == 1 and key[0] in _READ_RHYME_VOWELS
+
+
+def _drawn_pair(kind):
+    """-> a drawn English word pair, `kind` "rhyme" or "none", by seed, of
+    words three letters or more. PREMISE named when none is drawn."""
+    keep = (lambda w: w.isalpha() and len(w) >= 3 and _rhyme_ok(w)) \
+        if kind == "rhyme" else (lambda w: w.isalpha() and len(w) >= 3)
+    pairs = CL.draw_word_pairs(20, f"taxonomy/eng-{kind}", relation=kind,
+                               where=keep)
+    if not pairs:
+        raise AssertionError(f"PREMISE: taxonomy/eng-{kind}: no drawn {kind} "
+                             "pair in the English collection")
+    return pairs[0]
 
 
 def check(name, cond, detail=""):
@@ -806,8 +834,13 @@ def test_the_phonologys_own_relation_is_reported():
     # `eng` is in one way the BETTER example than the two before it: it is the
     # module the whole harness runs on, so a stub read as a refusal there would
     # delete every English verdict rather than every Welsh one.
+    # The English pairs are DRAWN by seed from the collection (`CL`): a rhyme
+    # pair (the dictionary's perfect rhyme) and a pair that shares neither a
+    # rhyme nor a stressed vowel. PREMISE named when a pool gives none.
+    rhyme_a, rhyme_b = _drawn_pair("rhyme")
+    none_a, none_b = _drawn_pair("none")
     check("a phonology that declares NO rhyme predicate is not consulted",
-          T.classify_pair("cat", "hat", get("eng")).route["rhyme"]
+          T.classify_pair(rhyme_a, rhyme_b, get("eng")).route["rhyme"]
           == "channels",
           "eng consults CMUdict but declares no `rhymes` predicate of its "
           "own; reading the inherited stub's None as a refusal would delete "
@@ -815,8 +848,8 @@ def test_the_phonologys_own_relation_is_reported():
           "comment above")
     check("...and the stub's None does not become a refusal: the channels "
           "still answer, in both directions",
-          T.classify_pair("cat", "hat", get("eng")).verdict() is True
-          and T.classify_pair("cat", "dog", get("eng")).verdict() is False,
+          T.classify_pair(rhyme_a, rhyme_b, get("eng")).verdict() is True
+          and T.classify_pair(none_a, none_b, get("eng")).verdict() is False,
           "the failure this guards against is silent — a stub read as a "
           "refusal returns None, which looks like a designed refusal and is "
           "an unimplemented one (doctrine 88: a refusal rate is "
