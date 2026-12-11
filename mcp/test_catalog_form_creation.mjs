@@ -13,6 +13,7 @@ import { buildWorkflowServer } from './workflow_tools.js';
 import { legacySession, legacySweep } from './statement_fixture.mjs';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { formWords } from './form_words_fixture.mjs';
+import { anyReadingShares, dictionaryReadings } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 
 // CI runs this file as four processes, one per group named for it in
@@ -94,7 +95,7 @@ async function sessionHost(t) {
 // what its tests need of the words: RHYME.one rhymes with "one", and so on.
 const WORDS = formWords({ tag: 'catalog_form_creation' });
 const RHYME = {
-  one: WORDS.rhymesWith('one', 4),
+  one: WORDS.rhymesWith('one', 5),
   two: WORDS.rhymesWith('two', 4),
   ten: WORDS.rhymesWith('ten', 2),
   six: WORDS.rhymesWith('six', 2),
@@ -119,8 +120,92 @@ const INNER2 = WORDS.family(3, [LIGHT[0], INNER[0]]);
 // neither lift of the first line's first half.
 const ALLITERATIVE = [WORDS.alliterative(), WORDS.alliterative()];
 const UNALLITERATIVE = WORDS.breaking(ALLITERATIVE[0][0]);
-// Two stressed one-syllable words that rhyme with no limerick ending.
-const LIFTS = WORDS.plain(2, ['three', 'two', 'six', 'five', ...RHYME.three, ...RHYME.two]);
+// Four stressed one-syllable words that rhyme with no limerick ending, nor
+// with each other: the limerick's lifts.
+const LIFTS = WORDS.plain(4, ['three', 'two', ...RHYME.three, ...RHYME.two]);
+// One stressed one-syllable word that rhymes with no number-word anchor, no
+// drawn rhyme group and no lift above: a wrong ending, or a free line's end.
+const ODD = WORDS.plain(1, [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'eight',
+  'ten',
+  ...Object.values(RHYME).flat(),
+  ...FAMILY,
+  ...INNER,
+  ...INNER2,
+  ...LIFTS,
+])[0];
+// The pair every lyric_screen call below sets: two words that rhyme.
+const SCREEN = RHYME.one.slice(0, 2);
+const SCREEN_REFUSED = 'PREMISE: the drawn rhyming screen pair was refused: ';
+// What the drafts below take for granted of their typed words, read off the
+// raw dictionary (lyric-harness/cmudict.dict) and the plain spelling, never off
+// the engine: the number words they use as one-syllable fillers have one
+// syllable, the anchors they keep for distinct rhyme groups share no rime, and
+// every drawn word above does what its name says.
+const RAW = dictionaryReadings([
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'eight',
+  'nine',
+  'ten',
+  ...Object.values(RHYME).flat(),
+  ...SCREEN,
+  ODD,
+  ...FAMILY,
+  ...LIFTS,
+  ...IAMBS,
+  ...SYLLABIC,
+]);
+const RIME = (phones) => {
+  const row = phones.split(' ');
+  const at = row.findLastIndex((p) => /[12]$/.test(p));
+  return at < 0 ? null : [row[at].replace(/\d$/, ''), ...row.slice(at + 1)].join(' ');
+};
+const SYLLABLES = (word) =>
+  RAW.get(word).map((row) => row.split(' ').filter((p) => /\d$/.test(p)).length);
+const rhymes = (a, b) => anyReadingShares(RAW, a, b, RIME);
+for (const word of ['one', 'two', 'three', 'four', 'five', 'six', 'eight', 'nine', 'ten']) {
+  assert.ok(RAW.get(word).length, `PREMISE: ${word} is not in the raw dictionary`);
+  assert.deepEqual(
+    [...new Set(SYLLABLES(word))],
+    [1],
+    `PREMISE: ${word} is typed here as a one-syllable filler`
+  );
+}
+for (const word of [...IAMBS, ...SYLLABIC]) {
+  assert.deepEqual(
+    [...new Set(SYLLABLES(word))],
+    [2],
+    `PREMISE: ${word} is drawn here as a two-syllable word`
+  );
+}
+const ANCHORS = ['one', 'two', 'three', 'four', 'five', 'six', 'eight', 'ten'];
+for (const [i, a] of ANCHORS.entries())
+  for (const b of ANCHORS.slice(i + 1))
+    assert.ok(!rhymes(a, b), `PREMISE: ${a} and ${b} are typed here as different rhyme groups`);
+assert.ok(rhymes(SCREEN[0], SCREEN[1]), 'PREMISE: the screen pair rhymes in the raw dictionary');
+for (const [anchor, members] of Object.entries(RHYME))
+  for (const word of members)
+    assert.ok(rhymes(anchor, word), `PREMISE: ${word} was drawn to rhyme with ${anchor}`);
+for (const word of [...ANCHORS, ...Object.values(RHYME).flat(), ...FAMILY, ...LIFTS])
+  assert.ok(!rhymes(ODD, word), `PREMISE: the wrong ending ${ODD} was drawn to rhyme with ${word}`);
+// The letter counts the kwansaba's wordLetters are matched with (3, then 4,
+// and a fifth letter that fails the 4).
+assert.deepEqual(
+  ['one', 'four', 'three'].map((word) => word.length),
+  [3, 4, 5],
+  'PREMISE: the spellings one, four and three set 3, 4 and 5 letters'
+);
 console.log(
   `catalog form words (${WORDS.draw}): ` +
     JSON.stringify({
@@ -134,7 +219,7 @@ console.log(
       INNER,
       INNER2,
     }) +
-    ` ${JSON.stringify({ ALLITERATIVE, UNALLITERATIVE, LIFTS })}; passed over [${WORDS.passedOver.join('; ')}]`
+    ` ${JSON.stringify({ ALLITERATIVE, UNALLITERATIVE, LIFTS, ODD, SCREEN })}; passed over [${WORDS.passedOver.join('; ')}]`
 );
 const half = ([a, b], mark) => `${a.join(' ')} ${mark} ${b.join(' ')}`;
 // A registry relation's index, as a group's `group_types` entry names it.
@@ -222,8 +307,8 @@ test(
     ]);
     assert.deepEqual(ending.gathered, [10]);
     assert.equal(plan.returns, '');
-    const screen = measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
-    assert.equal(screen.exit_code, 0);
+    const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const words = ['one', 'two', 'three'];
     const draft = Array(10);
     for (const [i, group] of ending.groups.entries()) {
@@ -257,8 +342,8 @@ for (const [formId, profile, initial, wrong] of [
   [
     'leonine-verse',
     'caesural-rhyme',
-    ['zero one / none', `two | ${RHYME.two[0]}`],
-    'one ten / none',
+    [`zero ${RHYME.one[0]} / ${RHYME.one[1]}`, `two | ${RHYME.two[0]}`],
+    `${RHYME.one[0]} ${ODD} / ${RHYME.one[1]}`,
   ],
   [
     'alliterative-verse',
@@ -289,8 +374,8 @@ for (const [formId, profile, initial, wrong] of [
       const planned = await host.run('lyric_plan', { seed, lines });
       const plan = measured(await host.read(planned.operation_id, 'full')).plan;
       assert.equal(plan.request.song_form.lineProfile, profile);
-      const screen = measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
-      assert.equal(screen.exit_code, 0, JSON.stringify(screen));
+      const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+      assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
       async function form(verb, args) {
         const result = await host.run(verb, { seed, ...args });
         return measured(await host.read(result.operation_id, 'full')).coverage.catalog_form;
@@ -375,9 +460,9 @@ test(
     assert.match(planDigest, /^[a-f0-9]{64}$/);
 
     const screened = measured(
-      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+      await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
     );
-    assert.equal(screened.exit_code, 0);
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
     // Distinct counting-word rows deliberately break each represented chorus
     // return. Build the expected violations from the native plan's positions.
     const units = ['one', 'two', 'three', 'four'];
@@ -546,8 +631,8 @@ test(
     assert.ok(plan.groups, 'the ordinary native writing obligations remain in force');
 
     const labels = ['one', 'two', 'three'];
-    const screened = measured(await host.run('lyric_screen', { words: labels, relation }));
-    assert.equal(screened.exit_code, 0, screened.report);
+    const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
     const draft = labels.map((word) => Array(5).fill(word).join(' '));
     const wrong = await host.run('lyric_grade', { seed, draft: draft.slice(1) });
     assert.equal(wrong.tool_error, true);
@@ -616,16 +701,17 @@ for (const [variant, measure, lengths] of [
       const brief = planned.tool_result.content[0].text;
       for (const [i, n] of lengths.entries())
         assert.match(brief, new RegExp(`^\\s*L${i + 1}: (?:exactly )?${n} ${measure}\\.`, 'm'));
-      const screened = measured(
-        await host.run('lyric_screen', { words: ['seven', 'three'], relation })
-      );
-      assert.equal(screened.exit_code, 0, screened.report);
+      const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+      assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
 
-      // "seven" has two syllables, so counting tokens cannot satisfy both versions.
+      // The drawn two-syllable word counts two, so counting tokens cannot
+      // satisfy both versions (its syllables are asserted from the raw
+      // dictionary above).
+      const [two] = IAMBS;
       const valid =
         measure === 'syllables'
-          ? ['seven one two three', 'seven one', 'five seven four six']
-          : ['seven one two', 'three four seven five six', 'six seven two'];
+          ? [`${two} one two three`, `${two} one`, `five ${two} four six`]
+          : [`${two} one two`, `three four ${two} five six`, `six ${two} two`];
       async function grade(draft) {
         const op = await host.run('lyric_grade', { seed, draft });
         assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
@@ -712,11 +798,9 @@ test(
         stresses: 4,
       }))
     );
-    const screened = measured(
-      await host.run('lyric_screen', { words: [IAMBS[0], 'zero'], relation })
-    );
-    assert.equal(screened.exit_code, 0, screened.report);
-    const draft = [IAMBS[0], 'zero', IAMBS[1], IAMBS[2]].map((word) =>
+    const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
+    const draft = [IAMBS[0], SYLLABIC[0], IAMBS[1], IAMBS[2]].map((word) =>
       Array(4).fill(word).join(' ')
     );
     const op = await host.run('lyric_grade', { seed, draft });
@@ -792,8 +876,8 @@ test(
       plan.line_slots.map((row) => row.duration),
       [16, 16, 16, 16]
     );
-    const screened = measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
-    assert.equal(screened.exit_code, 0, screened.report);
+    const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
     const draft = ['one', 'two', 'three', 'four'].map((w) => Array(4).fill(w).join(' '));
     function verifyCatalog(receipt) {
       assert.equal(receipt.coverage.catalog_form?.id, '16-bar-blues');
@@ -860,8 +944,8 @@ test(
       plan.sections.map((s) => [s.function, s.bars]),
       pattern
     );
-    const screen = measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
-    assert.equal(screen.exit_code, 0);
+    const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const units = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
     const draft = units.map((word) => Array(4).fill(word).join(' '));
     const graded = await host.run('lyric_grade', { seed, draft });
@@ -908,8 +992,8 @@ test(
       plan.request.song_form.sections.map((s) => s.lines),
       [4, 4]
     );
-    const screen = measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
-    assert.equal(screen.exit_code, 0, screen.report);
+    const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const draft = counts.map((n, i) =>
       Array(i === 6 ? n - 1 : n)
         .fill('one')
@@ -982,8 +1066,8 @@ test(
         wordLetters: Array.from({ length: 7 }, (_, j) => (i === 3 && j === 2 ? 4 : 3)),
       }))
     );
-    const screened = measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
-    assert.equal(screened.exit_code, 0, screened.report);
+    const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
     const draft = Array.from({ length: 7 }, () => Array(7).fill('one').join(' '));
     draft[3] = 'one one four one one one one';
     const matching = await host.run('lyric_grade', { seed, draft });
@@ -1025,8 +1109,8 @@ test(
 );
 
 for (const [form, variant, good] of [
-  ['couplet', 1, ['two one', 'three none']],
-  ['triplet', 0, ['two one', 'three none', 'four ' + RHYME.one[0]]],
+  ['couplet', 1, [`two ${RHYME.one[0]}`, `three ${RHYME.one[1]}`]],
+  ['triplet', 0, [`two ${RHYME.one[0]}`, `three ${RHYME.one[1]}`, `four ${RHYME.one[2]}`]],
 ]) {
   test(
     `the writer binds the selected terminal rhyme for ${form} and regrades after reconnect`,
@@ -1050,9 +1134,9 @@ for (const [form, variant, good] of [
       assert.equal(endLines(plan.groups), positions.join(','));
       assert.equal(plan.relations.A, 'schema:perfect rhyme');
       const screen = measured(
-        await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+        await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
       );
-      assert.equal(screen.exit_code, 0, screen.report);
+      assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
       async function grade(draft) {
         const op = await host.run('lyric_grade', { seed, group_types, draft });
         return measured(await host.read(op.operation_id, 'full'));
@@ -1068,7 +1152,7 @@ for (const [form, variant, good] of [
       }
       verify(await grade(good), 'pass');
       verify(await grade([...good.slice(0, -1), 'two xqzxqz']), 'unknown');
-      verify(await grade([...good.slice(0, -1), 'three six']), 'fail');
+      verify(await grade([...good.slice(0, -1), 'three ' + ODD]), 'fail');
       await host.reconnect();
       const revise = await host.run('lyric_revise', {
         seed,
@@ -1110,9 +1194,9 @@ test(
       B: 'schema:perfect rhyme',
     });
     const screen = measured(
-      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+      await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
     );
-    assert.equal(screen.exit_code, 0, screen.report);
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     async function grade(ends) {
       const draft = ends.map((end, i) => ['two', 'three', 'four', 'five'][i] + ' ' + end);
       const operation = await host.run('lyric_grade', { seed, group_types, draft });
@@ -1125,7 +1209,7 @@ test(
         catalog.checks.find((c) => c.kind === 'rhyme-distinct').outcome,
       ];
     }
-    const good = await grade(['one', 'eight', 'none', RHYME.eight[0]]);
+    const good = await grade(['one', 'eight', RHYME.one[0], RHYME.eight[0]]);
     assert.deepEqual(evidence(good), ['pass', 'pass', 'pass', 'pass']);
     // ~~each rhyme check passes on both its native and its identity reading~~
     // REPINNED 2026-12-07: those two readings are given for the coarse rhyme
@@ -1141,9 +1225,9 @@ test(
             c.basis === 'schema:perfect rhyme' && c.outcome === 'pass' && !('identityOutcome' in c)
         )
     );
-    assert.equal((await grade(['one', 'eight', 'six', RHYME.eight[0]])).verdict, 'fail');
+    assert.equal((await grade(['one', 'eight', ODD, RHYME.eight[0]])).verdict, 'fail');
     assert.equal((await grade(['one', 'eight', 'xqzxqz', RHYME.eight[0]])).verdict, 'unknown');
-    const collapsed = await grade(['one', 'none', RHYME.one[0], RHYME.one[1]]);
+    const collapsed = await grade(RHYME.one.slice(0, 4));
     assert.deepEqual(evidence(collapsed), ['fail', 'pass', 'pass', 'fail']);
     await host.reconnect();
     const revised = await host.run('lyric_revise', {
@@ -1185,15 +1269,15 @@ test(
     assert.equal(plan.returns, '1,4,7;2,8');
     assert.equal(endLines(plan.groups), '1,3,5;2,6');
     const screen = measured(
-      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+      await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
     );
-    assert.equal(screen.exit_code, 0);
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const good = [
       'two one',
       'two ten',
-      'two none',
-      'two one',
       'two ' + RHYME.one[0],
+      'two one',
+      'two ' + RHYME.one[1],
       'two ' + RHYME.ten[0],
       'two one',
       'two ten',
@@ -1253,11 +1337,11 @@ test(
     ]);
     const screen = measured(
       await host.run('lyric_screen', {
-        words: ['one', 'none'],
+        words: SCREEN,
         relation: 'class:RHYME',
       })
     );
-    assert.equal(screen.exit_code, 0);
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     async function inspect(tool, args) {
       const result = await host.run(tool, { group_types, ...args });
       const catalog = measured(await host.read(result.operation_id, 'full')).coverage.catalog_form;
@@ -1270,8 +1354,10 @@ test(
         ...catalog.checks.filter((c) => c.kind === 'stresses').map((c) => c.outcome),
       ];
     }
-    const first = ['two', 'six', 'ten', 'one'].join(' ');
-    const second = ['of', 'two', 'ten', 'six', 'none'].join(' ');
+    // "of" is a function word, which a meter reads unstressed (program
+    // vocabulary); the lines' last words are a drawn rhyme.
+    const first = ['two', 'six', 'ten', RHYME.one[0]].join(' ');
+    const second = ['of', 'two', 'ten', 'six', RHYME.one[1]].join(' ');
     assert.deepEqual(await inspect('lyric_grade', { seed, draft: [first, second] }), [
       'pass',
       'pass',
@@ -1324,15 +1410,23 @@ test(
     assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
     const { plan } = measured(await host.read(op.operation_id, 'full'));
     // The declared kind is internal, so the line endings draw an end-rhyme
-    // type (#902): syllabic rhyme at this seed, which the endings below are
-    // written for.
-    assert.deepEqual(plan.relations, { A: 'schema:syllabic rhyme', B: 'schema:internal rhyme' });
+    // type (#902), which the endings below are drawn for (a syllabic rhyme:
+    // SYLLABIC and UNSYLLABIC). A seed that draws another kind fails here.
+    assert.equal(plan.relations.B, 'schema:internal rhyme');
+    assert.equal(
+      plan.relations.A,
+      'schema:syllabic rhyme',
+      `PREMISE: the endings drawn here are syllabic rhymes; the plan drew ${plan.relations.A} for the line endings`
+    );
     const positions = plan.groups
       .split(';')[1]
       .split(',')
       .map((p) => Number(p.split('.T')[1]));
-    measured(
-      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'schema:internal rhyme' })
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation: 'schema:internal rhyme' }))
+        .exit_code,
+      0,
+      SCREEN_REFUSED
     );
     function check(result, internal, ending) {
       assert.equal(result.coverage.pairs_mandated, 2);
@@ -1348,7 +1442,7 @@ test(
       for (const ending of [true, false]) {
         const draft = positions.map((position, i) => {
           const tokens = Array(position).fill('two');
-          tokens[position - 1] = i === 0 ? 'one' : internal ? 'none' : 'three';
+          tokens[position - 1] = i === 0 ? RHYME.one[0] : internal ? RHYME.one[1] : ODD;
           tokens.push(i === 0 ? SYLLABIC[0] : ending ? SYLLABIC[1] : UNSYLLABIC);
           return tokens.join(' ');
         });
@@ -1415,14 +1509,18 @@ test(
     );
     const sources = [0, 1, 2, 0, 4, 5, 0, 1];
     // The declared kind is internal, so the two ending groups draw end-rhyme
-    // types (#902): syllabic rhyme on lines 1, 3 and 5 and light rhyme on 2
-    // and 6 at this seed, which these endings are written for.
-    assert.deepEqual(plan.relations, {
-      A: 'schema:syllabic rhyme',
-      B: 'schema:light rhyme',
-      C: 'schema:internal rhyme',
-      D: 'schema:internal rhyme',
-    });
+    // types (#902), which these endings are drawn for (a syllabic rhyme on
+    // lines 1, 3 and 5, SYLLABIC3, and a light rhyme on 2 and 6, LIGHT). A
+    // seed that draws other kinds fails here.
+    assert.deepEqual(
+      [plan.relations.C, plan.relations.D],
+      ['schema:internal rhyme', 'schema:internal rhyme']
+    );
+    assert.deepEqual(
+      [plan.relations.A, plan.relations.B],
+      ['schema:syllabic rhyme', 'schema:light rhyme'],
+      `PREMISE: the endings drawn here are a syllabic and a light rhyme; the plan drew ${plan.relations.A} and ${plan.relations.B}`
+    );
     const endings = [SYLLABIC3[0], LIGHT[0], SYLLABIC3[1], '', SYLLABIC3[2], LIGHT[1]];
     // REPINNED 2026-11-23 (owner's ruling: a rhyme tie inside a line may be
     // named at any word up to the longest sung line, picked as often as real
@@ -1447,7 +1545,12 @@ test(
         if (row === 0) targets.push(pos);
       });
     }
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }))
+        .exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     async function grade() {
       const draft = sources.map((row) => words[row].join(' '));
       const op = await host.run('lyric_grade', { ...request, seed, draft });
@@ -1465,7 +1568,7 @@ test(
       }
     }
     inspect(await grade(), false);
-    words[0][targets[0]] = 'six';
+    words[0][targets[0]] = ODD;
     inspect(await grade(), true);
     await host.reconnect();
     const revised = await host.run('lyric_revise', {
@@ -1485,11 +1588,11 @@ for (const example of [
     good: [
       ...['one', ...RHYME.one.slice(0, 3)].map((end) => 'two two two two two two two ' + end),
       'two ten',
-      'two none',
+      'two ' + RHYME.one[4],
     ],
     openEnding: [4, 'two ' + RHYME.one[3]],
     missingEnding: [5, 'two qzxvvv'],
-    change: [5, 'two six'],
+    change: [5, 'two ' + ODD],
     failedKind: 'rhyme',
     groups: '1,2,3,4,6',
   },
@@ -1506,7 +1609,7 @@ for (const example of [
       'six',
       FAMILY[3],
     ].map((w) => 'zero ' + w),
-    change: [3, 'zero ten'],
+    change: [3, 'zero ' + ODD],
     failedKind: 'rhyme',
     groups: '1,2,4;3,5,6,8',
   },
@@ -1581,9 +1684,9 @@ for (const example of [
       const { plan, group_types } = await planPerfect(host, { seed: 11 });
       assert.equal(endLines(plan.groups), example.groups);
       const screen = measured(
-        await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+        await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
       );
-      assert.equal(screen.exit_code, 0, screen.report);
+      assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
       async function grade(draft) {
         const run = await host.run('lyric_grade', { seed: 11, group_types, draft });
         const receipt = measured(run);
@@ -1647,8 +1750,9 @@ test(
     assert.equal(found.plan.returns, '1,3;2,4');
     assert.match(op.tool_result.content[0].text, /\[CALL — 2 lines/);
     assert.equal(
-      measured(await host.run('lyric_screen', { words: ['one', 'four'], relation })).exit_code,
-      0
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
     );
     const draft = ['one two', 'three four', 'one two', 'three four'];
     async function grade(lines) {
@@ -1707,9 +1811,9 @@ test(
       return measured(await host.read(result.operation_id, 'full')).coverage.catalog_form;
     }
     const screen = measured(
-      await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+      await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
     );
-    assert.equal(screen.exit_code, 0, JSON.stringify(screen));
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const text =
       'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'
         .split(' ')
@@ -1786,10 +1890,8 @@ for (const { id, variant, bars, lines, counts } of barVariants) {
       const draft = Array.from({ length: lines }, (_, i) =>
         [labels[i % 8], labels[(i + 2) % 8], labels[(i + 1) % 8]].join(' ')
       );
-      const screen = measured(
-        await host.run('lyric_screen', { words: labels.slice(0, 2), relation })
-      );
-      assert.equal(screen.exit_code, 0, screen.report);
+      const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+      assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
       function assertBars(catalog, failedIndex = -1) {
         assert.equal(catalog?.id, id);
         assert.equal(catalog.variant, variant);
@@ -1901,10 +2003,15 @@ test(
       contract.lineRequirements.map((line) => line.syllables),
       lengths
     );
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }))
+        .exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     const ends = [
       'one',
-      'none',
+      RHYME.one[4],
       'two',
       RHYME.one[0],
       RHYME.one[1],
@@ -1933,7 +2040,7 @@ test(
       ]
     );
     const wrong = [...draft];
-    wrong[2] = 'six';
+    wrong[2] = ODD;
     function verifyFailure(form) {
       assert.equal(form.verdict, 'fail');
       for (const kind of ['syllables', 'rhyme'])
@@ -1969,8 +2076,8 @@ test(
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.equal(plan.total_lines, 98);
     assert.equal(plan.request.song_form.returnGroups.length, 7);
-    const screen = measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
-    assert.equal(screen.exit_code, 0, JSON.stringify(screen));
+    const screen = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
+    assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
     const units = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'];
     const draft = Array.from({ length: 98 }, (_, i) =>
       [units[Math.floor(i / 49)], units[Math.floor(i / 7) % 7], units[i % 7]].join(' ')
@@ -2024,9 +2131,14 @@ for (const [id, variant, partition, scheme] of [
         plan.request.song_form.sections.map((s) => s.lines),
         partition
       );
-      measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
+      assert.equal(
+        measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }))
+          .exit_code,
+        0,
+        SCREEN_REFUSED
+      );
       const ends = {
-        a: ['one', 'none', ...RHYME.one.slice(0, 3)],
+        a: ['one', ...RHYME.one.slice(0, 4)],
         b: ['two', ...RHYME.two],
         c: ['ten', RHYME.ten[0]],
         d: ['six', ...RHYME.six],
@@ -2053,7 +2165,7 @@ for (const [id, variant, partition, scheme] of [
       );
       assert.ok(good.checks.some((c) => c.kind === 'line-span' && c.outcome === 'pass'));
       const wrong = [...draft];
-      wrong[wrong.length - 1] = 'ten six';
+      wrong[wrong.length - 1] = 'ten ' + ODD;
       if (!scheme) wrong[wrong.length - 1] = 'ten four';
       function mismatch(form) {
         assert.equal(form.verdict, 'fail');
@@ -2092,12 +2204,22 @@ test(
       { line: 4, shorterThan: 3 },
     ]);
     assert.deepEqual(plan.request.song_form.rhymeGroups, [[1], [2, 3], [4]]);
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }))
+        .exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     async function grade(name, args) {
       const op = await host.run(name, { seed, group_types, ...args });
       return measured(await host.read(op.operation_id, 'full')).coverage.catalog_form;
     }
-    const draft = ['ten ten six', 'ten one', 'ten ten none', 'ten two'];
+    const draft = [
+      'ten ten ' + ODD,
+      'ten ' + RHYME.one[0],
+      'ten ten ' + RHYME.one[1],
+      'ten ' + RHYME.two[0],
+    ];
     const good = await grade('lyric_grade', { draft });
     assert.equal(
       good.verdict,
@@ -2105,7 +2227,7 @@ test(
       JSON.stringify(good.checks.filter((c) => c.outcome !== 'pass'))
     );
     const bad = await grade('lyric_grade', {
-      draft: [draft[0], 'ten ten one', draft[2], draft[3]],
+      draft: [draft[0], 'ten ' + draft[1], draft[2], draft[3]],
     });
     function drift(form) {
       assert.equal(form.verdict, 'fail');
@@ -2168,7 +2290,11 @@ for (const { id, variant = 0, duties } of vocalCases) {
       for (let n = lines - width + 1; n <= lines; n++)
         assert.ok(plan.returns.split(';').includes([n - width, n].join(',')), plan.returns);
     }
-    measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     async function check(tool, args) {
       const op = await host.run(tool, args);
       return measured(await host.read(op.operation_id, 'full')).coverage.catalog_form;
@@ -2265,9 +2391,13 @@ for (const [id, variant, widths, scheme, partition] of [
         plan.request.song_form.lineRequirements.map((l) => l.syllables),
         widths
       );
-      measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
+      assert.equal(
+        measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+        0,
+        SCREEN_REFUSED
+      );
       const ends = {
-        a: ['one', 'none', RHYME.one[0]],
+        a: ['one', ...RHYME.one.slice(0, 2)],
         b: ['two', RHYME.two[0]],
         c: ['ten', ...RHYME.ten],
       };
@@ -2339,7 +2469,7 @@ test(
     assert.equal(plan.total_lines, lines);
     const draft = ['a b c', 'd e f', 'x y', 'y z', 'a d e', 'g h j', 'x y', 'y z'];
     const screened = measured(await host.run('lyric_screen', { words: ['x', 'y'], relation }));
-    assert.equal(screened.exit_code, 0, screened.report);
+    assert.equal(screened.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screened));
     async function grade(tool, args) {
       const operation = await host.run(tool, { seed, ...args });
       const result = measured(await host.read(operation.operation_id, 'full'));
@@ -2463,7 +2593,11 @@ test(
     assert.deepEqual(plan.request.song_form.printedSteps, [3, 3]);
     assert.equal(plan.sections.length, 1);
     assert.match(plan.writer_brief, /Rows per logical line, in order: 3, 3/);
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     const rows = ['one', ' two', '   three', '  four', '    five', '     six'];
     async function measure(verb, args) {
       const op = await host.run(verb, { seed, ...args });
@@ -2548,7 +2682,11 @@ for (const [id, variant, parts, counts] of melodySettings) {
         assert.ok(melody.notes.some((note) => Number.isFinite(note.pitch_hz)));
       }
       const draft = plan.line_slots.map((_, i) => ['one', 'two', 'three', 'four'][i % 4]);
-      measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
+      assert.equal(
+        measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+        0,
+        SCREEN_REFUSED
+      );
       async function run(tool, args) {
         const op = await host.run(tool, args);
         assert.ok(!op.tool_error, JSON.stringify(op.tool_result.content));
@@ -2675,8 +2813,9 @@ test(
     const planned = await host.run('lyric_plan', { seed, lines: 6 });
     assert.match(planned.tool_result.content[0].text, /English line-aligned setting/);
     assert.equal(
-      measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
-      0
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
     );
     const assess = async (verb, args) => {
       const op = await host.run(verb, args);
@@ -2736,9 +2875,9 @@ for (const id of ['echo-song', 'lined-out-hymn']) {
       assert.equal(plan.groups, '');
       assert.equal(plan.returns, '1,2');
       const screen = measured(
-        await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' })
+        await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' })
       );
-      assert.equal(screen.exit_code, 0);
+      assert.equal(screen.exit_code, 0, SCREEN_REFUSED + JSON.stringify(screen));
 
       async function grade(tool, args) {
         const operation = await host.run(tool, { seed, lines: 2, ...args });
@@ -2796,7 +2935,11 @@ for (const [id, counts, repeats] of [
       repeats
     );
     const verdict = (r) => r.coverage.catalog_form.verdict;
-    await run('lyric_screen', { words: draft, relation });
+    assert.equal(
+      (await run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     assert.equal(verdict(await run('lyric_grade', { seed, draft })), 'pass');
     const revise = { attempts: 0, max_rounds: 1, backtrack: 0 };
     await host.reconnect();
@@ -2863,7 +3006,11 @@ test(
       measured(await host.read(op.operation_id, 'full')).plan.request.song_form.printedParagraphs,
       2
     );
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     async function grade(verb, args) {
       const op = await host.run(verb, { seed, lines: 2, ...args });
       const full = measured(await host.read(op.operation_id, 'full'));
@@ -2912,8 +3059,9 @@ test(
     const planned = await host.run('lyric_plan', { seed });
     assert.match(planned.tool_result.content[0].text, /couplet boundary/);
     assert.equal(
-      measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
-      0
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
     );
     const a = 'one two three four five six ten eight nine';
     const b = 'one two three four five six twelve eight nine';
@@ -2977,7 +3125,11 @@ test(
       const section = plan.sections[0],
         draft = ['one', 'two', 'three', 'four'].slice(0, lines);
       assert.equal(section.closing_chord.length, 4);
-      await run('lyric_screen', { words: ['one', 'two'], relation });
+      assert.equal(
+        (await run('lyric_screen', { words: SCREEN, relation })).exit_code,
+        0,
+        SCREEN_REFUSED
+      );
       expect(await run('lyric_grade', { seed, draft }), 'pass');
       await host.reconnect();
       const revise = { attempts: 0, max_rounds: 1, backtrack: 0 };
@@ -3069,8 +3221,9 @@ for (const [id, variant, words, disclosure] of [
       const planned = await host.run('lyric_plan', { seed });
       assert.match(planned.tool_result.content[0].text, disclosure);
       assert.equal(
-        measured(await host.run('lyric_screen', { words: ['one', 'none'], relation })).exit_code,
-        0
+        measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+        0,
+        SCREEN_REFUSED
       );
       async function assess(name, params) {
         const op = await host.run(name, { seed, ...params });
@@ -3098,7 +3251,7 @@ for (const [id, variant, words, disclosure] of [
 }
 
 for (const [variant, draft] of [
-  [0, ['one', 'none']],
+  [0, RHYME.one.slice(0, 2)],
   [1, ['one', 'two', 'three', 'four']],
 ]) {
   test(
@@ -3130,7 +3283,11 @@ for (const [variant, draft] of [
       // Each group is declared perfect rhyme (`planPerfect` says why).
       const { plan, group_types } = await planPerfect(host, { seed, lines: draft.length });
       assert.ok(plan.line_slots.at(-1).speech_event);
-      await run('lyric_screen', { words: ['one', 'none'], relation });
+      assert.equal(
+        (await run('lyric_screen', { words: SCREEN, relation })).exit_code,
+        0,
+        SCREEN_REFUSED
+      );
       expect(await run('lyric_grade', { seed, group_types, draft }), 'pass');
       await host.reconnect();
       const revise = { attempts: 0, max_rounds: 1, backtrack: 0 };
@@ -3198,7 +3355,7 @@ test(
       plan.sections.map((s) => s.divisionPath.at(-1).role),
       ['confession', 'farewell']
     );
-    const screened = measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
+    const screened = measured(await host.run('lyric_screen', { words: SCREEN, relation }));
     assert.ok([0, 3].includes(screened.exit_code), JSON.stringify(screened));
     const draft = ['one two', 'two three', 'three four', 'four five'];
     const grade = async (tool, args) => {
@@ -3278,7 +3435,11 @@ test(
     const planned = await host.run('lyric_plan', { seed, lines });
     const { plan } = measured(await host.read(planned.operation_id, 'full'));
     assert.deepEqual(plan.request.song_form.returnGroups, [[7, 16, 23]]);
-    measured(await host.run('lyric_screen', { words: ['one', 'two'], relation }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     const draft = Array.from(
       { length: lines },
       (_, i) => ['one two', 'three four', 'five six'][i % 3]
@@ -3349,7 +3510,11 @@ test(
       plan.request.song_form.lineRequirements.map((r) => r.stresses),
       [3, 3, 2, 2, 3]
     );
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation }));
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation })).exit_code,
+      0,
+      SCREEN_REFUSED
+    );
     const get = async (draft, readings) => {
       const op = await host.run('lyric_grade', {
         seed,
@@ -3362,10 +3527,10 @@ test(
       return result.coverage.catalog_form;
     };
     const feet = (...words) => words.map((word) => 'of the ' + word).join(' ');
-    const [lift, other] = LIFTS;
+    const [lift, other, third, fourth] = LIFTS;
     const draft = [
       feet(lift, other, 'three'),
-      feet('six', 'five', RHYME.three[0]),
+      feet(third, fourth, RHYME.three[0]),
       feet(lift, 'two'),
       feet(other, RHYME.two[0]),
       feet(lift, RHYME.two[0], RHYME.three[1]),
@@ -3410,7 +3575,7 @@ test(
     assert.ok(checks(sameCount, 'stresses').every((c) => c.outcome === 'pass'));
     assert.ok(checks(sameCount, 'rhyme').every((c) => c.outcome === 'pass'));
     assert.ok(checks(sameCount, 'regular-anapestic-line').some((c) => c.outcome === 'fail'));
-    const nonmatching = await get([...draft.slice(0, 4), other + ' four'], readings);
+    const nonmatching = await get([...draft.slice(0, 4), other + ' ' + ODD], readings);
     assert.equal(nonmatching.verdict, 'fail');
     assert.ok(checks(nonmatching, 'stresses').some((c) => c.outcome === 'fail'));
     assert.ok(checks(nonmatching, 'rhyme').some((c) => c.outcome === 'fail'));
@@ -3466,8 +3631,13 @@ test(
     const { plan } = measured(await host.read(planOp.operation_id, 'full'));
     assert.equal(plan.total_lines, 2);
     assert.equal(plan.request.song_form.id, sweep.catalog_selection.catalog_form);
-    measured(await host.run('lyric_screen', { words: ['one', 'none'], relation: 'class:RHYME' }));
-    const gradeOp = await host.run('lyric_grade', { seed, draft: ['one', 'none'] });
+    assert.equal(
+      measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }))
+        .exit_code,
+      0,
+      SCREEN_REFUSED
+    );
+    const gradeOp = await host.run('lyric_grade', { seed, draft: RHYME.one.slice(0, 2) });
     const grade = measured(await host.read(gradeOp.operation_id, 'full'));
     assert.equal(
       grade.coverage?.catalog_form?.id,
