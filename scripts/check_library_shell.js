@@ -100,8 +100,10 @@ const searchQuery = (url) => new URL(url).searchParams.get('q');
 const importApi = require('../src/library-import.js');
 const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/data/catalog.json'), 'utf8'));
 const SONG = `${SONG_FIRST}\n${SONG_SECOND}`;
-const LANGUAGE = catalog.languages.find((l) => importApi.eligibleForWriter(SONG, l).eligible);
-premise(LANGUAGE, 'a catalog language the importer admits for the writer');
+// Every catalog language the importer admits for the writer: the handoff runs
+// once for each.
+const LANGUAGES = catalog.languages.filter((l) => importApi.eligibleForWriter(SONG, l).eligible);
+premise(LANGUAGES.length > 0, 'a catalog language the importer admits for the writer');
 let TAMPER = '';
 for (let c = 0x21; !TAMPER; c++)
   if (!SONG.includes(String.fromCharCode(c))) TAMPER = String.fromCharCode(c);
@@ -655,8 +657,9 @@ function chromiumPath() {
   // The in-page Lyrics handoff: uiOpenInLyrics hands one envelope to the
   // importer Lyrics registered. A valid envelope opens Lyrics on that text,
   // pushed so Back returns to the reading; a tampered one is refused and the
-  // Library stays where it was; the recipe is untouched either way.
-  {
+  // Library stays where it was; the recipe is untouched either way. Once for
+  // every language the writer admits.
+  for (const language of LANGUAGES) {
     const s = await open(dirs.lazy, '#library/works');
     const { page } = s;
     await shown(page, 'Works');
@@ -696,15 +699,19 @@ function chromiumPath() {
             return { ok: false, message: e.message };
           }
         },
-        { tamper, text: SONG, language: LANGUAGE, extra: TAMPER }
+        { tamper, text: SONG, language, extra: TAMPER }
       );
     const refused = await handoff(true);
-    assert.equal(refused.ok, false, 'a tampered envelope is refused');
+    assert.equal(refused.ok, false, `a tampered envelope is refused (${language})`);
     assert.equal(await page.evaluate(() => UI.view + location.hash), 'library#library/works');
     const opened = await handoff(false);
     assert.deepEqual(opened, { ok: true });
     await page.waitForFunction(() => UI.view === 'lyrics' && location.hash === '#lyrics');
-    assert.equal(await page.evaluate(() => document.getElementById('lyrics-draft').value), SONG);
+    assert.equal(
+      await page.evaluate(() => document.getElementById('lyrics-draft').value),
+      SONG,
+      `the handed-over text opens in Lyrics (${language})`
+    );
     assert.equal(await page.evaluate(() => app.cards.length), 0, 'the recipe is untouched');
     await page.goBack();
     await shown(page, 'Works');
