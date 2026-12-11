@@ -32,7 +32,19 @@ const DRAWN = drawBatch({
   },
   lines: { n: 40, tag: 'lyrics-evidence-binding/lines', letters: true, plain: true, words: '3-5' },
 });
-const FIXED = 'SETUP rhyme groups head VERSE CHORUS';
+// Section labels READ FROM THE PROGRAM: the page's section table
+// (LY_SECTION_NAMES in src/pages/lyrics.js), its first two names in table
+// order, upper-cased as the page's Add section writes a header
+// ('ly-add-section' -> lyInsertSection(name.toUpperCase()) -> "[NAME]").
+const [SEC1, SEC2] = (() => {
+  const src = fs.readFileSync(new URL('../src/pages/lyrics.js', import.meta.url), 'utf8');
+  const table = /const LY_SECTION_NAMES = \[([^\]]*)\]/.exec(src);
+  if (!table) throw new Error('PREMISE: src/pages/lyrics.js holds LY_SECTION_NAMES');
+  const names = [...table[1].matchAll(/'([^']*)'/g)].map((m) => m[1].toUpperCase());
+  if (names.length < 2) throw new Error('PREMISE: the section table names two sections');
+  return names;
+})();
+const FIXED = `SETUP rhyme groups head ${SEC1} ${SEC2}`;
 const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
 const WORDS = [];
 for (const pair of DRAWN.rhyme.word_pairs) {
@@ -93,7 +105,7 @@ for (const [label, text] of [
   ['plain', `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`],
   [
     'sectioned Unicode repeated words',
-    `[SETUP — rhyme groups — 1,2]\n[VERSE]\n  😀 ${A} ${A}  \n\n[CHORUS]\n${B} ${A}\n`,
+    `[SETUP — rhyme groups — 1,2]\n[${SEC1}]\n  😀 ${A} ${A}  \n\n[${SEC2}]\n${B} ${A}\n`,
   ],
 ])
   test(`real ${label} page binds through HTTP with exact declaration proof`, async () => {
@@ -289,7 +301,7 @@ test('the projection breaks rows where the tool does: a lone carriage return and
   // and the projection has to name the same rows or no evidence binds.
   for (const text of [
     `${A}\r${B}`,
-    `[VERSE]\r ${A} ${A} \r\r[CHORUS]\r${B}\r`,
+    `[${SEC1}]\r ${A} ${A} \r\r[${SEC2}]\r${B}\r`,
     `${A}\u2028  ${B}\u2029${C}`,
     `${A}\r\n${B}\r${C}\n${D}`,
   ]) {
@@ -307,7 +319,7 @@ test('the projection breaks rows where the tool does: a lone carriage return and
 
 test('projection accounts for every row using the existing sung-row convention', () => {
   for (const text of [
-    `[VERSE]\n\n ${A} ${A} \n[CHORUS]\n${B}`,
+    `[${SEC1}]\n\n ${A} ${A} \n[${SEC2}]\n${B}`,
     `😀 ${A}\r\n  \r\n${HEADER}\r\n${B}`,
     `${UNCLOSED}\n${INLINE}\n${PLAIN_LINE}`,
   ]) {

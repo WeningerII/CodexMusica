@@ -3,10 +3,10 @@
   "record": {
     "name": "tampered-projection",
     "beforeClick": {
-      "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "semanticId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24"
+      "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "semanticId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d"
     },
     "evidence": true,
     "requestBinding": true,
@@ -16,44 +16,44 @@
     "canGoAcross": false,
     "submittedContext": {
       "version": 1,
-      "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+      "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
       "declarations": {
         "groups": "1,2"
       },
       "brief": "",
       "notes": [],
       "binding": {
-        "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+        "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
         "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
       },
       "intent": "review"
     },
     "run": 1,
-    "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-    "currentId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
-    "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-    "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+    "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+    "currentId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
+    "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+    "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
     "savedBinding": null,
     "pass": true
   },
   "posts": [
     {
       "message": "Review the committed document in the page context against its section headers and exact declarations: recover it, check it, and report every finding, what could not be judged and what input is missing. Do not rewrite anything.",
-      "request_id": "bbdb88e388a27684c7bf5c4fbb76e03a41b88eccf03cccf36b1c1a6338233c33",
+      "request_id": "10c0bcd998381d9666cc472bfeaeb0830cdd2c09abaff327e2405ff608f35412",
       "task": {
         "domain": "lyrics",
         "phase": "edit"
       },
       "lyric_context": {
         "version": 1,
-        "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+        "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
         "declarations": {
           "groups": "1,2"
         },
         "brief": "",
         "notes": [],
         "binding": {
-          "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+          "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "intent": "review"
@@ -70,7 +70,7 @@
         "status": "input",
         "certified": false,
         "binding": {
-          "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+          "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "coverage": {
@@ -131,40 +131,40 @@
       "accounted_cost": 0.00000525,
       "usage_unknown": false,
       "accounting": {
-        "id": "d27d9b22be80657ede7abb29ac4a7f41939501bc2d2b14b74765178abdeae6c8",
+        "id": "9f275184f02951962f606af95b404aec97e1a00f80365b90816810ea18816455",
         "usd": 0.00000525,
         "reservedUsd": 0,
         "unknownUsd": 0,
         "maxUsd": 2.5,
         "events": [
           {
-            "reservation_id": "1d0c71492e221f1f39b2ec1ef2e2799d534fe4c432f228209850e9991918c0f1",
+            "reservation_id": "099c73c104d3ab752dc091b25d824e2f99d282506950effa6a1ca35566e87af0",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
-            "reservedUsd": 0.17346575,
+            "reservedUsd": 0.17346675,
             "usage": {
               "promptTokenCount": 1,
               "candidatesTokenCount": 1
             }
           },
           {
-            "reservation_id": "bf84e84255bfaa0721aad1737d66220d8fc86d4495bda7f39499fa8167c822d8",
+            "reservation_id": "f79c7a2896d400c8536358766c41b7bebea74bea12807a670c12838ae80a9197",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
-            "reservedUsd": 0.17478225,
+            "reservedUsd": 0.17478625,
             "usage": {
               "promptTokenCount": 1,
               "candidatesTokenCount": 1
             }
           },
           {
-            "reservation_id": "43d08d7df68fce0b8ee624d597beecff4ea22976e515db48863ff5f891020582",
+            "reservation_id": "a8c7b388aaeebd9fad3b93ddd5b6e451119d2039eed097744b80ca91d0fad18d",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
-            "reservedUsd": 0.18590375,
+            "reservedUsd": 0.18590775,
             "usage": {
               "promptTokenCount": 1,
               "candidatesTokenCount": 1
@@ -219,14 +219,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 692,
+          "ms": 675,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119996,
+            "caller_deadline_ms": 119995,
             "reserve_ms": 1000,
-            "cap_ms": 118996,
+            "cap_ms": 118995,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 692
+            "elapsed_ms": 675
           },
           "retained": {
             "stage": "result_recorded",
@@ -362,14 +362,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 2756,
+          "ms": 2817,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119295,
+            "caller_deadline_ms": 119315,
             "reserve_ms": 1000,
-            "cap_ms": 118295,
+            "cap_ms": 118315,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 2756
+            "elapsed_ms": 2817
           },
           "retained": {
             "stage": "result_recorded",
@@ -2548,14 +2548,14 @@
               "context": {
                 "version": 1,
                 "intent": "review",
-                "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+                "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
                 "declarations": {
                   "groups": "1,2"
                 },
                 "brief": "",
                 "notes": [],
                 "binding": {
-                  "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+                  "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
                   "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
                 }
               },
@@ -2584,20 +2584,20 @@
                     "row": 2,
                     "kind": "section",
                     "start": 15,
-                    "end": 23
+                    "end": 27
                   },
                   {
                     "row": 3,
                     "kind": "sung",
-                    "start": 24,
-                    "end": 33,
+                    "start": 28,
+                    "end": 37,
                     "source_start": 7,
                     "source_end": 16,
-                    "text_start": 24,
-                    "text_end": 33
+                    "text_start": 28,
+                    "text_end": 37
                   }
                 ],
-                "document_sha256": "5469bf686198720f92e12f14fe633fb28be99fa9e5e4df1db8c70cfd40ba1bfd"
+                "document_sha256": "521315233683124baf6eb3d2601855c5771e5dcf8db9693a7926352355890548"
               },
               "report_identity_hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
               "declaration_hash": "922f0463c9bfd11f527284cd24675f1eac085a90b511ef2e34ae84b0abb7628c",
@@ -2666,7 +2666,7 @@
                 "response": {
                   "exit_code": 3,
                   "meaning": "recovered with REFUSALS — each coordinate under `refusals` carries its reason and must be DECLARED by the caller before the graders can ask about it (the meter always: counting gives syllables, not a grid). Hand `lines` with `mandate` to lyric_check and lyric_revise.",
-                  "report": "RECOVERED STRUCTURE — every coordinate with how it was obtained\n  counted = arithmetic on the text | declared = the text said so\n  derived = the harness inferred it (NOT independent of the grader, doctrine 14) | REFUSED = not obtainable, not guessed\n\n  PLACEMENTS SEARCHED: end, endword, head, headrime\n      the web is over these and no others — a placement not searched is not a placement the text lacks (doctrine 20). `placements` declares otherwise; `quality/recover.py`'s `RECOVERABLE_PLACEMENTS` is the default and the argument for it.\n\n  total_lines          [counted] 2\n  sections             [declared] VERSE(1), CHORUS(1)\n  syllables_per_line   [counted] 1-2 syllables, 3 total\n  binding_sites        [counted] 8\n  web                  [derived] 8 admitted pair(s)\n      every pair over 8 binding sites at 4 placements per line that stands in at least one relation, at the cut the grader judges each pair at (`theta_for`: {'ASSONANCE': 0.75, 'CONSONANCE': 0.75} by relation, 0.75 otherwise): the coarse relations admitted at the ADMIT door (`decl.admit`), REPEAT, and -- for two line ends under the default door -- every registry schema the two lines stand in (`relations.whole_vocabulary_pairs`, the judge `grade()` applies to a default group). Each edge carries its relation SET. NOT INDEPENDENT OF THE GRADER (doctrine 14): every edge satisfies the default obligation BY CONSTRUCTION, so grading this cover through `mandate_spelling` above cannot produce a relation violation. What it CAN say non-trivially is everything the relations did not decide. The schema door is at chance as a GENERATOR (`quality/chance_rate.py --null`, M-145: 69.05% against a null median 71.02%), so schema-only edges are what the vocabulary admits, not evidence the writer intended them\n  meter                [REFUSED] None\n      a bar grid is a DECLARED coordinate (doctrine 4, as amended 2026-08-23). Counting gives the syllables per line reported above, and a grid inferred from them would be this harness declaring a meter on the writer's behalf and then grading them against it. Declare one as `blueprint` with its `subdivision` where the lines are graded (lyric_check, lyric_revise or lyric_verify) and every meter check runs\n\n  1 REFUSED coordinate(s) — each is a work order, not a failure (doctrine 20)\n      meter\n  MANDATE SPELLING (the cover as the two declarations `groups` and `returns`, for lyric_check and lyric_revise; `groups` allows an equal end word as identical rhyme, `returns` is the only declaration that requires a whole line to come back):\n    groups: 1,2;1,2.headrime;1.endword,2;1.endword,2.headrime;1.head,2;1.head,2.headrime;1.headrime,2;1.headrime,2.headrime\n    returns: \n  GRADE IT: lyric_check\n      (lyric_revise drives the same mandate to a stop condition and stamps it)\n  EXIT 3 — 1 coordinate(s) REFUSED (meter): a work order for the caller to DECLARE, never a guess (doctrine 20). Not a failure: everything counted, declared or derived above stands.\n",
+                  "report": "RECOVERED STRUCTURE — every coordinate with how it was obtained\n  counted = arithmetic on the text | declared = the text said so\n  derived = the harness inferred it (NOT independent of the grader, doctrine 14) | REFUSED = not obtainable, not guessed\n\n  PLACEMENTS SEARCHED: end, endword, head, headrime\n      the web is over these and no others — a placement not searched is not a placement the text lacks (doctrine 20). `placements` declares otherwise; `quality/recover.py`'s `RECOVERABLE_PLACEMENTS` is the default and the argument for it.\n\n  total_lines          [counted] 2\n  sections             [declared] VERSE(1), PRE-CHORUS(1)\n  syllables_per_line   [counted] 1-2 syllables, 3 total\n  binding_sites        [counted] 8\n  web                  [derived] 8 admitted pair(s)\n      every pair over 8 binding sites at 4 placements per line that stands in at least one relation, at the cut the grader judges each pair at (`theta_for`: {'ASSONANCE': 0.75, 'CONSONANCE': 0.75} by relation, 0.75 otherwise): the coarse relations admitted at the ADMIT door (`decl.admit`), REPEAT, and -- for two line ends under the default door -- every registry schema the two lines stand in (`relations.whole_vocabulary_pairs`, the judge `grade()` applies to a default group). Each edge carries its relation SET. NOT INDEPENDENT OF THE GRADER (doctrine 14): every edge satisfies the default obligation BY CONSTRUCTION, so grading this cover through `mandate_spelling` above cannot produce a relation violation. What it CAN say non-trivially is everything the relations did not decide. The schema door is at chance as a GENERATOR (`quality/chance_rate.py --null`, M-145: 69.05% against a null median 71.02%), so schema-only edges are what the vocabulary admits, not evidence the writer intended them\n  meter                [REFUSED] None\n      a bar grid is a DECLARED coordinate (doctrine 4, as amended 2026-08-23). Counting gives the syllables per line reported above, and a grid inferred from them would be this harness declaring a meter on the writer's behalf and then grading them against it. Declare one as `blueprint` with its `subdivision` where the lines are graded (lyric_check, lyric_revise or lyric_verify) and every meter check runs\n\n  1 REFUSED coordinate(s) — each is a work order, not a failure (doctrine 20)\n      meter\n  MANDATE SPELLING (the cover as the two declarations `groups` and `returns`, for lyric_check and lyric_revise; `groups` allows an equal end word as identical rhyme, `returns` is the only declaration that requires a whole line to come back):\n    groups: 1,2;1,2.headrime;1.endword,2;1.endword,2.headrime;1.head,2;1.head,2.headrime;1.headrime,2;1.headrime,2.headrime\n    returns: \n  GRADE IT: lyric_check\n      (lyric_revise drives the same mandate to a stop condition and stamps it)\n  EXIT 3 — 1 coordinate(s) REFUSED (meter): a work order for the caller to DECLARE, never a guess (doctrine 20). Not a failure: everything counted, declared or derived above stands.\n",
                   "verified_outcomes": null,
                   "verified_outcomes_error": "No authenticated verifier outcome inventory is available.",
                   "verified_outcomes_draft_sha256": null,
@@ -2674,14 +2674,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 692,
+                  "ms": 675,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119996,
+                    "caller_deadline_ms": 119995,
                     "reserve_ms": 1000,
-                    "cap_ms": 118996,
+                    "cap_ms": 118995,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 692
+                    "elapsed_ms": 675
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -2709,7 +2709,7 @@
                     {
                       "row": 3,
                       "kind": "apparatus",
-                      "text": "[CHORUS]"
+                      "text": "[PRE-CHORUS]"
                     }
                   ],
                   "sections": [
@@ -2720,7 +2720,7 @@
                       "classified": true
                     },
                     {
-                      "name": "CHORUS",
+                      "name": "PRE-CHORUS",
                       "lines": 1,
                       "raw_lines": [4],
                       "classified": true
@@ -2780,14 +2780,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 2756,
+                  "ms": 2817,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119295,
+                    "caller_deadline_ms": 119315,
                     "reserve_ms": 1000,
-                    "cap_ms": 118295,
+                    "cap_ms": 118315,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 2756
+                    "elapsed_ms": 2817
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -5064,18 +5064,18 @@
       "task": {
         "version": 3,
         "domain": "lyrics",
-        "connector_semantic_identity": "fa5e15855a7e167489499e7a52393e6755230f53ab504685fa2f3f4a56a2cbf0",
+        "connector_semantic_identity": "3336d5a00412f0a4dc006ae9b55582314f23632acfda6147c9592c734d3e70c2",
         "lyric_context": {
           "version": 1,
           "intent": "review",
-          "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+          "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
           "declarations": {
             "groups": "1,2"
           },
           "brief": "",
           "notes": [],
           "binding": {
-            "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+            "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
             "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
           }
         },
@@ -5093,7 +5093,7 @@
         "progress": "check",
         "artifact": null
       },
-      "sig": "73ea7dbed80b3089a73d327b3fef70ee3f87d6a00c34eef5cf247aeb68bc26b9"
+      "sig": "603b6b59414a7c2e603cd69614f0181709ce3843c195f751fd8985d009a022eb"
     }
   ],
   "pageErrors": []

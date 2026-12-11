@@ -40,7 +40,19 @@ const DRAWN = drawBatch({
   },
 });
 const SAID = `corpus draw seed ${DRAWN.rhyme.seed}, tag inspection-transport/rhyme`;
-const FIXED = 'SETUP rhyme groups head VERSE CHORUS';
+// Section labels READ FROM THE PROGRAM: the page's section table
+// (LY_SECTION_NAMES in src/pages/lyrics.js), its first two names in table
+// order, upper-cased as the page's Add section writes a header
+// ('ly-add-section' -> lyInsertSection(name.toUpperCase()) -> "[NAME]").
+const [SEC1, SEC2] = (() => {
+  const src = fs.readFileSync(path.join(root, 'src/pages/lyrics.js'), 'utf8');
+  const table = /const LY_SECTION_NAMES = \[([^\]]*)\]/.exec(src);
+  if (!table) throw new Error('PREMISE: src/pages/lyrics.js holds LY_SECTION_NAMES');
+  const names = [...table[1].matchAll(/'([^']*)'/g)].map((m) => m[1].toUpperCase());
+  if (names.length < 2) throw new Error('PREMISE: the section table names two sections');
+  return names;
+})();
+const FIXED = `SETUP rhyme groups head ${SEC1} ${SEC2}`;
 const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
 const WORDS = [];
 for (const pair of DRAWN.rhyme.word_pairs) {
@@ -77,26 +89,26 @@ const cases = [
   },
   {
     name: 'ordinary-sections',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1}]\n${A}\n[${SEC2}]\n${B}`,
     args: { lines: [A, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-whitespace-repeated-utf16',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \t${A} ${C} ${A}  \n\n[CHORUS]\n  ${B}\t `,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1} 😀]\n\n \t${A} ${C} ${A}  \n\n[${SEC2}]\n  ${B}\t `,
     args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-blanks-repeated-utf16-go',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n${A} ${C} ${A}\n\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1} 😀]\n\n${A} ${C} ${A}\n\n[${SEC2}]\n${B}`,
     args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
     exactGo: true,
   },
   {
     name: 'tampered-projection',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1}]\n${A}\n[${SEC2}]\n${B}`,
     args: { lines: [A, B], groups: '1,2' },
     current: false,
     tamper: true,

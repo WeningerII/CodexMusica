@@ -35,7 +35,7 @@
       "requestText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "draftText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "savedBinding": {
-        "requestId": "a1e15e64d69afb6270bfa7c9f48360fc72f5d9ae4750216828e3bea2728008a0",
+        "requestId": "5d4fff2b8fb250792ff08f14038c852d247cd581183ffe48f69b1416433595eb",
         "identityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
         "sourceText": "freeze\ndisplease",
         "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
@@ -58,7 +58,7 @@
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "a1e15e64d69afb6270bfa7c9f48360fc72f5d9ae4750216828e3bea2728008a0",
+          "requestId": "5d4fff2b8fb250792ff08f14038c852d247cd581183ffe48f69b1416433595eb",
           "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
           "text": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
           "readerScheme": "v2",
@@ -72,10 +72,10 @@
     {
       "name": "ordinary-sections",
       "beforeClick": {
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "semanticId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24"
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "semanticId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d"
       },
       "evidence": true,
       "requestBinding": true,
@@ -85,29 +85,29 @@
       "canGoAcross": true,
       "submittedContext": {
         "version": 1,
-        "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+        "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
         "declarations": {
           "groups": "1,2"
         },
         "brief": "",
         "notes": [],
         "binding": {
-          "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+          "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "intent": "review"
       },
       "run": 1,
-      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "currentId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
-      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "currentId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
+      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
       "savedBinding": {
-        "requestId": "3b0d2b4d2c66860df2be4dcf94f33a6da5b84d212a64f2be333d02d4fc6c6ba0",
+        "requestId": "a38b84a3bd2fc0056db0a8b42103f685b709abcd830cec10fc57a4b65f35f652",
         "identityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
         "sourceText": "freeze\ndisplease",
-        "semanticId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+        "semanticId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
         "readerScheme": "v2",
         "voices": false,
         "sourceMap": [
@@ -120,15 +120,15 @@
           {
             "sourceStart": 7,
             "sourceEnd": 16,
-            "start": 53,
-            "end": 62
+            "start": 57,
+            "end": 66
           }
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "3b0d2b4d2c66860df2be4dcf94f33a6da5b84d212a64f2be333d02d4fc6c6ba0",
-          "semanticId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
-          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+          "requestId": "a38b84a3bd2fc0056db0a8b42103f685b709abcd830cec10fc57a4b65f35f652",
+          "semanticId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
+          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
           "readerScheme": "v2",
           "voices": false,
           "reportIdentityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
@@ -140,10 +140,10 @@
     {
       "name": "sections-whitespace-repeated-utf16",
       "beforeClick": {
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
-        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
-        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
-        "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325"
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
+        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
+        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
+        "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651"
       },
       "evidence": true,
       "requestBinding": true,
@@ -153,29 +153,29 @@
       "canGoAcross": true,
       "submittedContext": {
         "version": 1,
-        "document": "[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
+        "document": "[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
         "declarations": {
           "groups": "1,2"
         },
         "brief": "",
         "notes": [],
         "binding": {
-          "document_sha256": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
+          "document_sha256": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "intent": "review"
       },
       "run": 1,
-      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
-      "currentId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
-      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
+      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
+      "currentId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
+      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
       "savedBinding": {
-        "requestId": "d337f4c8ebed823f2b6d5b136ded6212f63cdce19f3f3a753ca4ce480afa5c60",
+        "requestId": "6cc4227787051bf6c54b28335cacbe6e8176142e3d67dc16e5e09a6c6a6aaa04",
         "identityHash": "5db497cc2487a5114128fc20e071cafe04beb2738fee9eaeae241b9fd156d492",
         "sourceText": "freeze below freeze\ndisplease",
-        "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
+        "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
         "readerScheme": "v2",
         "voices": false,
         "sourceMap": [
@@ -188,15 +188,15 @@
           {
             "sourceStart": 20,
             "sourceEnd": 29,
-            "start": 77,
-            "end": 86
+            "start": 81,
+            "end": 90
           }
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "d337f4c8ebed823f2b6d5b136ded6212f63cdce19f3f3a753ca4ce480afa5c60",
-          "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[CHORUS]\n  displease\t ",
+          "requestId": "6cc4227787051bf6c54b28335cacbe6e8176142e3d67dc16e5e09a6c6a6aaa04",
+          "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \tfreeze below freeze  \n\n[PRE-CHORUS]\n  displease\t ",
           "readerScheme": "v2",
           "voices": false,
           "reportIdentityHash": "5db497cc2487a5114128fc20e071cafe04beb2738fee9eaeae241b9fd156d492",
@@ -208,10 +208,10 @@
     {
       "name": "sections-blanks-repeated-utf16-go",
       "beforeClick": {
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
-        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
-        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
-        "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325"
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
+        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
+        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
+        "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651"
       },
       "evidence": true,
       "requestBinding": true,
@@ -221,29 +221,29 @@
       "canGoAcross": true,
       "submittedContext": {
         "version": 1,
-        "document": "[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
+        "document": "[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
         "declarations": {
           "groups": "1,2"
         },
         "brief": "",
         "notes": [],
         "binding": {
-          "document_sha256": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
+          "document_sha256": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "intent": "review"
       },
       "run": 1,
-      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
-      "currentId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
-      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
+      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
+      "currentId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
+      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
       "savedBinding": {
-        "requestId": "37fc559df966b82ed63c9c7aad8345dcc338fa5b5012e0778f95d1f103937a23",
+        "requestId": "3e78056f7c633c9f633cddd918a4ba2def1ef957cfc323287b55a7ce8f1b88f2",
         "identityHash": "5db497cc2487a5114128fc20e071cafe04beb2738fee9eaeae241b9fd156d492",
         "sourceText": "freeze below freeze\ndisplease",
-        "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
+        "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
         "readerScheme": "v2",
         "voices": false,
         "sourceMap": [
@@ -256,15 +256,15 @@
           {
             "sourceStart": 20,
             "sourceEnd": 29,
-            "start": 71,
-            "end": 80
+            "start": 75,
+            "end": 84
           }
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "37fc559df966b82ed63c9c7aad8345dcc338fa5b5012e0778f95d1f103937a23",
-          "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
-          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
+          "requestId": "3e78056f7c633c9f633cddd918a4ba2def1ef957cfc323287b55a7ce8f1b88f2",
+          "semanticId": "eb22a69b4367cd148944ad4b4ca368ceeb73ea253d9b343f46d19859cc106651",
+          "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[PRE-CHORUS]\ndisplease",
           "readerScheme": "v2",
           "voices": false,
           "reportIdentityHash": "5db497cc2487a5114128fc20e071cafe04beb2738fee9eaeae241b9fd156d492",
@@ -290,10 +290,10 @@
     {
       "name": "tampered-projection",
       "beforeClick": {
-        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-        "semanticId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24"
+        "text": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "draft": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "appLyrics": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+        "semanticId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d"
       },
       "evidence": true,
       "requestBinding": true,
@@ -303,23 +303,23 @@
       "canGoAcross": false,
       "submittedContext": {
         "version": 1,
-        "document": "[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+        "document": "[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
         "declarations": {
           "groups": "1,2"
         },
         "brief": "",
         "notes": [],
         "binding": {
-          "document_sha256": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
+          "document_sha256": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
           "context_sha256": "bc9d8ef2852c005e74813e16a936d5b21ca63532a2c5a95d8e1f3197aa999f20"
         },
         "intent": "review"
       },
       "run": 1,
-      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "currentId": "304090b9e02d294052a7cbca1802a707500a18af7a2f7a13a593c11f81a64c24",
-      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
-      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[CHORUS]\ndisplease",
+      "currentText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "currentId": "90f8fbbd97a97111ca9f2c283d0f707b79b9d6407ba25349aa7822ba13da3b0d",
+      "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
+      "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE]\nfreeze\n[PRE-CHORUS]\ndisplease",
       "savedBinding": null,
       "pass": true
     },
@@ -357,7 +357,7 @@
       "requestText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "draftText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "savedBinding": {
-        "requestId": "41105776c942660db679778894eae42fbc0e4bd97d1e36a8d5dceb4cd1087c27",
+        "requestId": "81557d4d0f12b6762dd9af35f9ee936369b4b639971ce44e3d474a8c34e5c2eb",
         "identityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
         "sourceText": "freeze\ndisplease",
         "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
@@ -380,7 +380,7 @@
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "41105776c942660db679778894eae42fbc0e4bd97d1e36a8d5dceb4cd1087c27",
+          "requestId": "81557d4d0f12b6762dd9af35f9ee936369b4b639971ce44e3d474a8c34e5c2eb",
           "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
           "text": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
           "readerScheme": "v2",
@@ -425,7 +425,7 @@
       "requestText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "draftText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "savedBinding": {
-        "requestId": "37ea88e168b212c31303cf40725f08547e3e16366de1f83dc799935daac5d362",
+        "requestId": "68169d5131493dbfe742b118e649c29e70823342ae10bf8ced01989b04672fdb",
         "identityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
         "sourceText": "freeze\ndisplease",
         "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
@@ -448,7 +448,7 @@
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "37ea88e168b212c31303cf40725f08547e3e16366de1f83dc799935daac5d362",
+          "requestId": "68169d5131493dbfe742b118e649c29e70823342ae10bf8ced01989b04672fdb",
           "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
           "text": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
           "readerScheme": "v2",
@@ -493,7 +493,7 @@
       "requestText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "draftText": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
       "savedBinding": {
-        "requestId": "831c9ed38ff2de5eb0c52be80bbb058a911c0b858c35e003e1d16819e2ebcac3",
+        "requestId": "693d7e4bced1ea8449ed5db0de5eed2f151f67751193d2e871aec49fdd3e9f0d",
         "identityHash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
         "sourceText": "freeze\ndisplease",
         "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
@@ -516,7 +516,7 @@
         ],
         "declarationReceipt": {
           "version": 1,
-          "requestId": "831c9ed38ff2de5eb0c52be80bbb058a911c0b858c35e003e1d16819e2ebcac3",
+          "requestId": "693d7e4bced1ea8449ed5db0de5eed2f151f67751193d2e871aec49fdd3e9f0d",
           "semanticId": "19857672b7bf35b511167a049da6104eadebf4b055fae3230488c3fe447e4f64",
           "text": "[SETUP — rhyme groups — 1,2]\nfreeze\ndisplease",
           "readerScheme": "v2",

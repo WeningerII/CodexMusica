@@ -9,6 +9,18 @@ const out = process.env.TEST_EVIDENCE || '/tmp/lyrics-inspection-evidence';
 fs.mkdirSync(out, { recursive: true });
 const { drawnLines, wordsOf } = require('./_drawn_lines');
 let evidence;
+// Section labels READ FROM THE PROGRAM: the page's section table
+// (LY_SECTION_NAMES in src/pages/lyrics.js), its first name in table
+// order, upper-cased as the page's Add section writes a header
+// ('ly-add-section' -> lyInsertSection(name.toUpperCase()) -> "[NAME]").
+const [SEC1] = (() => {
+  const src = fs.readFileSync(path.join(root, 'src/pages/lyrics.js'), 'utf8');
+  const table = /const LY_SECTION_NAMES = \[([^\]]*)\]/.exec(src);
+  if (!table) throw new Error('PREMISE: src/pages/lyrics.js holds LY_SECTION_NAMES');
+  const names = [...table[1].matchAll(/'([^']*)'/g)].map((m) => m[1].toUpperCase());
+  if (names.length < 2) throw new Error('PREMISE: the section table names two sections');
+  return names;
+})();
 const prefix = '[SETUP — rhyme groups — 1,2]\n'; // No section headers in authenticated transport context.
 // THE DRAFT IS DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
 // tests): bare lines from the song collection (scripts/_drawn_lines.js).
@@ -640,7 +652,7 @@ const settle = (p) => p.waitForTimeout(120);
     if (process.env.TEST_ONLY !== 'stale') {
       const p = await open(390, 508);
       try {
-        await receive(p, 'transport', true, prefix + '[VERSE]\n' + lyricLines);
+        await receive(p, 'transport', true, prefix + '[' + SEC1 + ']\n' + lyricLines);
         await click(p, 'ly-relations');
         const view = await p.evaluate(() => window.inspectionView());
         check(view.freshness === 'current', 'sectioned context has authenticated exact projection');
