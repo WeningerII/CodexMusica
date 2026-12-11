@@ -613,6 +613,25 @@ print(json.dumps({
   return f;
 })();
 const SONG = FIXTURE.song;
+// The words the Undo/Redo steps type (U and U2): distinct plain words of the
+// drawn song that the steps' own base lines do not hold, so a typed run, a
+// paste and a Redo step each differ from the text before them.
+const TYPED = (() => {
+  const base = FIXTURE.undoBase.join(' ').toLowerCase();
+  const words = [];
+  for (const w of SONG.slice(8).join(' ').toLowerCase().split(/\s+/))
+    if (
+      /^[a-z]{3,}$/.test(w) &&
+      !base.includes(w) &&
+      !words.some((x) => x.includes(w) || w.includes(x))
+    )
+      words.push(w);
+  if (words.length < 7)
+    throw new Error(
+      `PREMISE: the drawn song has ${words.length} words for the Undo steps, not 7 (${FIXTURE.said})`
+    );
+  return words;
+})();
 const HOOK = SONG[4];
 const TITLE = FIXTURE.title;
 const verse = (head, rows) => `${head}\n${rows.join('\n')}`;
@@ -1342,7 +1361,7 @@ function unitTypeMenu() {
     check(false, `LY_TYPES differs from the registry: ${String(e.stdout || e.message).trim()}`);
   }
   // The view: a searchable menu, nothing preselected, no Advanced section.
-  const song = `[SETUP — rhyme groups — 1,2;3.head,4.head]\n\n[VERSE — 4 lines]\none\ntwo\nthree\nfour`;
+  const song = `[SETUP — rhyme groups — 1,2;3.head,4.head]\n\n[VERSE — 4 lines]\n${SONG.slice(0, 4).join('\n')}`;
   draft.value = song;
   app.lyricMeta = { version: 1, brief: '', notes: {}, drafts: {}, ui: {} };
   const view = run('lyToolRhymes(lyParse(__t))', {
@@ -1392,6 +1411,11 @@ function unitTypeMenu() {
     typed.includes(`[SETUP — group types — 3.head,4.head=${pick[0]}]`),
     `the chosen type was not kept with its link: ${typed.split('\n')[1]}`
   );
+  // Setting a type rewrites the SETUP row only: every sung line comes back as drawn.
+  check(
+    JSON.stringify(sung(typed)) === JSON.stringify(SONG.slice(0, 4)),
+    'setting a link’s type changed the sung lines'
+  );
   const decl = JSON.parse(JSON.stringify(run('lyDeclarationsOf(lyParse(__t))', { __t: typed })));
   check(
     JSON.stringify(decl.group_types) === JSON.stringify([{ group: 2, type: pick[0] }]),
@@ -1405,7 +1429,7 @@ function unitTypeMenu() {
   check(!/group types/.test(draft.value), 'a removed link left its type behind');
   // Two links with the same members keep a type each (3PO, #629): saved one
   // after the other through the form, removed through the action.
-  const twin = `[SETUP — rhyme groups — 3.head,4.head]\n\n[VERSE — 4 lines]\none\ntwo\nthree\nfour`;
+  const twin = `[SETUP — rhyme groups — 3.head,4.head]\n\n[VERSE — 4 lines]\n${SONG.slice(0, 4).join('\n')}`;
   const save = (text, type) =>
     run('LY_FORMS.rhymes.apply(lyParse(__t), "song", __v, ["members", "type"])', {
       __t: text,
@@ -1419,6 +1443,10 @@ function unitTypeMenu() {
     }).text;
   const [perfect, assonance] = [0, 4];
   const twins = save(save(twin, perfect), assonance);
+  check(
+    JSON.stringify(sung(twins)) === JSON.stringify(SONG.slice(0, 4)),
+    'saving two typed links through the form changed the sung lines'
+  );
   const twinDecl = JSON.parse(
     JSON.stringify(run('lyDeclarationsOf(lyParse(__t))', { __t: twins }))
   );
@@ -1474,7 +1502,7 @@ function unitTypeMenu() {
     { group: 1, type: perfect },
     { group: 2, type: assonance },
   ]);
-  const converge = `[SETUP — rhyme groups — 1,2;1,2,3]\n[SETUP — group types — 1,2=${perfect};1,2,3=${assonance}]\n\n[VERSE — 2 lines]\none\ntwo\n\n[CHORUS — 1 line]\nthree`;
+  const converge = `[SETUP — rhyme groups — 1,2;1,2,3]\n[SETUP — group types — 1,2=${perfect};1,2,3=${assonance}]\n\n[VERSE — 2 lines]\n${SONG[0]}\n${SONG[1]}\n\n[CHORUS — 1 line]\n${SONG[2]}`;
   for (const [route, edit] of [
     ['a removed section', 'lyEditSections(({ blocks }) => { blocks.splice(1, 1); }, "")'],
     ['a section made to return', "LY_ACTIONS['ly-make-return']('1:0')"],
@@ -3568,7 +3596,7 @@ function unitHeadersAndIdentity() {
     `a rewrite moved an unknown clause: ${moved}`
   );
   // The writer is sent the header as written.
-  draft.value = '[CHORUS — 4 lines — 6/8]\na\nb\nc\nd';
+  draft.value = `[CHORUS — 4 lines — 6/8]\n${SONG.slice(0, 4).join('\n')}`;
   check(
     run('lyDraftForWriter()').includes('[CHORUS — 4 lines — 6/8]'),
     'the meter-only header did not reach the writer'
@@ -4636,7 +4664,7 @@ async function browserChecks(chromium) {
       check(r.line3 === OLD3, 'applied a suggestion that adds an issue the page checks');
       check(/would add 1 issue/.test(r.msg), `the refusal does not name the new issue: ${r.msg}`);
       await shot(page, 'b2-refused-new-issue');
-      const five = ['one', 'two', 'three', 'four', 'five'];
+      const five = SONG.slice(5, 10);
       await page.evaluate((f) => {
         lyReceive(
           {
@@ -6731,7 +6759,7 @@ async function browserChecks(chromium) {
     // makes links alike keeps both types through review/reload/Undo (#629).
     await step('9e. link types survive explicit redeclaration', async () => {
       const { ctx, page, q } = await boot();
-      const pre = `[SETUP — rhyme groups — 1,2;1,2,3]\n[SETUP — group types — 1,2=0;1,2,3=4]\n\n[VERSE — 2 lines]\none\ntwo\n\n[CHORUS — 1 line]\nthree`;
+      const pre = `[SETUP — rhyme groups — 1,2;1,2,3]\n[SETUP — group types — 1,2=0;1,2,3=4]\n\n[VERSE — 2 lines]\n${SONG[0]}\n${SONG[1]}\n\n[CHORUS — 1 line]\n${SONG[2]}`;
       const both = JSON.stringify([
         { group: 1, type: 0 },
         { group: 2, type: 4 },
@@ -6751,8 +6779,7 @@ async function browserChecks(chromium) {
       });
       check(refused, 'referenced section removal changed the draft or history');
       // Explicit author edit, not permission inferred by the structural tool.
-      const manual =
-        '[SETUP — rhyme groups — 1,2;1,2]\n[SETUP — group types — 1,2=0;1,2#2=4]\n\n[VERSE — 2 lines]\none\ntwo';
+      const manual = `[SETUP — rhyme groups — 1,2;1,2]\n[SETUP — group types — 1,2=0;1,2#2=4]\n\n[VERSE — 2 lines]\n${SONG[0]}\n${SONG[1]}`;
       await page.evaluate((text) => lyCommit(text, 'Declarations edited explicitly.'), manual);
       const row = await page.evaluate(() => $ui('lyrics-draft').value.split('\n')[0]);
       check(/1,2;1,2\b/.test(row), `the removed section left ${row}`);
@@ -9182,51 +9209,54 @@ async function browserChecks(chromium) {
         });
       await page.click('#lyrics-draft');
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' one', { delay: 30 });
+      await page.keyboard.type(` ${TYPED[0]}`, { delay: 30 });
       await page.keyboard.press('Control+z');
       let s = await state();
       check(
         s.value === BASE,
-        `Ctrl+Z after typing " one" left ${JSON.stringify(s.value.slice(-8))}, not the text before the run`
+        `Ctrl+Z after typing " ${TYPED[0]}" left ${JSON.stringify(s.value.slice(-8))}, not the text before the run`
       );
       check(s.focus === 'draft', `Ctrl+Z moved focus to ${s.focus}`);
       check(s.caret === BASE.length, `Ctrl+Z put the caret at ${s.caret}, not where the run was`);
       check((await live()) === 'Undone', 'Ctrl+Z in the draft did not say "Undone"');
       await page.keyboard.press('Control+Shift+z');
       s = await state();
-      check(s.value === BASE + ' one', `Ctrl+Shift+Z gave ${JSON.stringify(s.value.slice(-8))}`);
+      check(
+        s.value === `${BASE} ${TYPED[0]}`,
+        `Ctrl+Shift+Z gave ${JSON.stringify(s.value.slice(-8))}`
+      );
       check((await live()) === 'Redone', 'Ctrl+Shift+Z in the draft did not say "Redone"');
       // A pause closes the run: the second run goes back alone.
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' two', { delay: 30 });
+      await page.keyboard.type(` ${TYPED[1]}`, { delay: 30 });
       await page.waitForTimeout(1300);
-      await page.keyboard.type(' three', { delay: 30 });
+      await page.keyboard.type(` ${TYPED[2]}`, { delay: 30 });
       await page.keyboard.press('Control+z');
       s = await state();
       check(
-        s.value === BASE + ' one two',
+        s.value === `${BASE} ${TYPED[0]} ${TYPED[1]}`,
         `after a pause Ctrl+Z gave ${JSON.stringify(s.value.slice(-12))}, not the run before it`
       );
       // A paste is a step of its own.
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' x', { delay: 30 });
-      await page.evaluate(() => {
+      await page.keyboard.type(` ${TYPED[3]}`, { delay: 30 });
+      await page.evaluate((w4) => {
         const d = $ui('lyrics-draft');
         const ev = new InputEvent('beforeinput', {
           inputType: 'insertFromPaste',
-          data: ' four',
+          data: ` ${w4}`,
           bubbles: true,
           cancelable: true,
         });
         if (d.dispatchEvent(ev)) {
-          d.setRangeText(' four', d.selectionStart, d.selectionEnd, 'end');
+          d.setRangeText(` ${w4}`, d.selectionStart, d.selectionEnd, 'end');
           d.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste', bubbles: true }));
         }
-      });
+      }, TYPED[4]);
       await page.keyboard.press('Control+z');
       s = await state();
       check(
-        s.value === BASE + ' one two x',
+        s.value === `${BASE} ${TYPED[0]} ${TYPED[1]} ${TYPED[3]}`,
         `Ctrl+Z after a paste gave ${JSON.stringify(s.value.slice(-14))}, not the text before the paste`
       );
       // The toolbar: Undo to the oldest step and Redo to the newest by keys;
@@ -9255,7 +9285,7 @@ async function browserChecks(chromium) {
       check(redos.at(-1) === 'ly-undo', `the last Redo left focus on ${redos.at(-1)}, not Undo`);
       check((await live()) === 'Redone', 'toolbar Redo did not say "Redone"');
       check(
-        (await state()).value === BASE + ' one two x four',
+        (await state()).value === `${BASE} ${TYPED[0]} ${TYPED[1]} ${TYPED[3]} ${TYPED[4]}`,
         'Redo to the newest step did not restore the pasted text'
       );
       await ctx.close();
@@ -9307,9 +9337,9 @@ async function browserChecks(chromium) {
       check((await val()) === moved, 'Redo did not bring the moved text back in one step');
       // Undo, then type: the new run replaces the Redo step at once.
       await page.keyboard.press('Control+End');
-      await page.keyboard.type(' r1', { delay: 30 });
+      await page.keyboard.type(` ${TYPED[5]}`, { delay: 30 });
       await page.keyboard.press('Control+z');
-      await page.keyboard.type(' r2', { delay: 30 });
+      await page.keyboard.type(` ${TYPED[6]}`, { delay: 30 });
       const typing = await page.evaluate(() => ({
         redo: document.querySelector('#ly-toolbar [data-ui="ly-redo"]')?.disabled,
         undo: document.querySelector('#ly-toolbar [data-ui="ly-undo"]')?.disabled,
@@ -9321,7 +9351,7 @@ async function browserChecks(chromium) {
       await page.keyboard.press('Control+Shift+z');
       await page.waitForTimeout(120);
       check(
-        (await val()).endsWith(' r2') &&
+        (await val()).endsWith(` ${TYPED[6]}`) &&
           (await page.evaluate(() => $ui('ly-live').textContent)) === 'Nothing to redo',
         'Redo after new typing did not keep the typing and say "Nothing to redo"'
       );
