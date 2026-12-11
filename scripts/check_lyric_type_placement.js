@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { start } = require('./_pages_server');
 const { drawnLines, wordsOf } = require('./_drawn_lines');
+const { chromiumPath } = require('./_chromium_path');
 const ROOT = path.join(__dirname, '..');
 
 // THE TWO LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
@@ -44,6 +45,7 @@ async function checkTypePlacement() {
   const browser = await chromium.launch({
     executablePath:
       process.env.CHROMIUM_PATH ||
+      chromiumPath() ||
       (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     args: ['--no-sandbox'],
   });
