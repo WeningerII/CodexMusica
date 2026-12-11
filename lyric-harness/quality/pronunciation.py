@@ -335,6 +335,11 @@ def validate_choices(rows, lex):
     return out
 
 
+#: Why `rebind_occurrences` cannot carry a row: no token under the scheme
+#: it is moved to (`{}`) has the row's raw span.
+_NO_SAME_SPAN = "no token under scheme {} has the same raw span"
+
+
 def rebind_occurrences(rows, from_scheme, to_scheme, strip_parens=True):
     """-> `rows` with each declaration's `token` moved from its position under
     `from_scheme` to the token with the IDENTICAL raw span under `to_scheme`.
@@ -371,7 +376,7 @@ def rebind_occurrences(rows, from_scheme, to_scheme, strip_parens=True):
                 or (to_v2 and pieces == unquoted and declared_spelling(word, text, line, pieces))]
         if len(hits) != 1:
             raise ValueError(f'cannot rebind {word!r} at token {token} of {line!r}: '
-                             f'no token under scheme {to_scheme} has the same raw span')
+                             + _NO_SAME_SPAN.format(to_scheme))
         row['token'] = hits[0] + 1
         # A row bound by its span less a dropped opening quote names the v2
         # token's own text, as `validate_choices` records it there.
