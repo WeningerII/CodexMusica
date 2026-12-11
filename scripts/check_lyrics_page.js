@@ -132,7 +132,7 @@ function check(ok, message) {
 // last word is not a plain word, or appears in any other line: the avoid row
 // names that word, so only the suggestion may hold it.
 const FIXTURE = (() => {
-  const { drawBatch, anyReadingShares } = require('../mcp/corpus_lines.mjs');
+  const { drawBatch, anyReadingShares, dictionaryReadings } = require('../mcp/corpus_lines.mjs');
   const drawn = drawBatch({
     lines: { n: 60, tag: 'check-lyrics-page/song', plain: true, words: '4-9', maxChars: 37 },
     titles: { n: 12, tag: 'check-lyrics-page/title', plain: true, words: '2-4', maxChars: 24 },
@@ -140,6 +140,10 @@ const FIXTURE = (() => {
     long: { n: 24, tag: 'check-lyrics-page/d5-long', plain: true, words: '7-12', maxChars: 52 },
     steps: { n: 48, tag: 'check-lyrics-page/steps', plain: true, words: '4-9', maxChars: 37 },
     tokens: { n: 72, tag: 'check-lyrics-page/tokens', plain: true, words: '4-9', maxChars: 37 },
+    // The chat box's own texts and the pronunciation form's source label, each
+    // a draw of its own, so no draw above moves with them.
+    chat: { n: 12, tag: 'check-lyrics-page/chat', plain: true, words: '3-6', maxChars: 30 },
+    source: { n: 6, tag: 'check-lyrics-page/source', plain: true, words: '1-2', maxChars: 16 },
   });
   const said = `draw seed=${drawn.lines.seed} tags=${Object.values(drawn)
     .map((d) => d.tag)
@@ -610,6 +614,47 @@ print(json.dumps({
     `fixture: the sung-asides lines are “${voiced.line}”, “${voiced.mate.line}”, “${voiced.echo.line}” and “${voiced.other.line}” (${said})`
   );
   console.log(`fixture: the pair is “${pair.one.line}” and “${pair.two.line}” (${said})`);
+  // What a person types into the chat box: an instruction after the Edit
+  // prefix, a request left unsent, and the text sent from the dock while a
+  // committed document is reviewed. Each check reads the same variable back or
+  // looks at lengths and counts only, so any distinct line does.
+  const chatPool = drawn.chat.lines.map((d) => d.line);
+  f.chat = {
+    edit: take(chatPool, 'the instruction typed after the Edit prefix'),
+    unsent: take(chatPool, 'the unsent request'),
+    review: take(chatPool, 'the text sent from the dock during a review'),
+  };
+  // The pronunciation form's free-text source label, one drawn line.
+  f.source = take(
+    drawn.source.lines.map((d) => d.line),
+    'the pronunciation form source label'
+  );
+  // The sound codes the pronunciation form takes: dictionary readings, found
+  // by rule in the staged cmudict.dict. `saved` is the first reading of the
+  // first word of the drawn song the dictionary has; `typed` is the first
+  // reading, of any word of the song in order, that differs from it. The form
+  // only has to accept a valid code, and the steps compare lines, tokens and
+  // words, never the codes.
+  const songWords = [
+    ...new Set(
+      song
+        .join(' ')
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w) => w.replace(/^[^a-z]+|[^a-z]+$/g, ''))
+        .filter((w) => /^[a-z]+$/.test(w))
+    ),
+  ];
+  const heardIn = dictionaryReadings(songWords);
+  const codes = songWords.flatMap((w) => heardIn.get(w));
+  f.codes = { saved: codes[0], typed: codes.find((c) => c !== codes[0]) };
+  if (!f.codes.saved || !f.codes.typed)
+    throw new Error(
+      `PREMISE: the drawn song's words give ${new Set(codes).size} distinct dictionary readings, not 2 (${said})`
+    );
+  console.log(
+    `fixture: the pronunciation codes are “${f.codes.saved}” and “${f.codes.typed}” (${said})`
+  );
   return f;
 })();
 const SONG = FIXTURE.song;
@@ -4794,7 +4839,8 @@ async function browserChecks(chromium) {
         (await page.inputValue('#chat-input')) === 'Edit this draft: ',
         'Edit this draft copied the long document into the message'
       );
-      await page.fill('#chat-input', 'Edit this draft: smooth the wording.');
+      // The page's own prefix stays in the box; the instruction follows it.
+      await page.fill('#chat-input', `${await page.inputValue('#chat-input')}${FIXTURE.chat.edit}`);
       await page.locator('#chat-send').click();
       await page.waitForFunction(() => !chatState.busy);
       const sent = q.calls.at(-1);
@@ -4997,8 +5043,8 @@ async function browserChecks(chromium) {
     await step('J2. forced conversation keeps unknown and busy guards', async () => {
       const { ctx, page, q } = await boot();
       await setDraft(page, DRAFT);
-      const state = await page.evaluate(async () => {
-        $ui('chat-input').value = 'Keep this unsent request';
+      const state = await page.evaluate(async (unsent) => {
+        $ui('chat-input').value = unsent;
         chatState.task = { domain: 'lyrics' };
         chatState.pending = { request_id: 'fixture-unknown', domain: 'lyrics' };
         const unknown = await lyStartConversation('lyrics', '', { force: true });
@@ -5014,14 +5060,14 @@ async function browserChecks(chromium) {
           archives: chatState.archives.length,
           input: $ui('chat-input').value,
         };
-      });
+      }, FIXTURE.chat.unsent);
       check(
         state.unknown === false &&
           state.busy === false &&
           state.kept === 'fixture-unknown' &&
           state.pending === 'fixture-unknown' &&
           state.archives === 0 &&
-          state.input === 'Keep this unsent request',
+          state.input === FIXTURE.chat.unsent,
         'force bypassed the unknown-outcome or busy guard'
       );
       check(q.calls.length === 0, 'blocked conversation sent a request');
@@ -6569,7 +6615,7 @@ async function browserChecks(chromium) {
       const OTHER = other.line;
       const [e, l] = echo.w;
       const row = (word, line) =>
-        `[SETUP — reading — token 2 ${JSON.stringify(word)} in ${JSON.stringify(line)} — OW1 — declared — source: the singer — cut v2]`;
+        `[SETUP — reading — token 2 ${JSON.stringify(word)} in ${JSON.stringify(line)} — ${FIXTURE.codes.typed} — declared — source: ${FIXTURE.source} — cut v2]`;
       const text = `${row(e, ECHO)}\n${row(other.w[0], OTHER)}\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}\n${OTHER}`;
       // Chip k of line 1 is token k+1 with asides sung: 1 is the
       // parenthesized word, 2 the outside third one.
@@ -6590,8 +6636,8 @@ async function browserChecks(chromium) {
           .click();
         await page.locator('[data-ui="ly-reading-pick"]').nth(chip).click();
         await page.locator('[data-ui="ly-reading-kind"][data-id="declared"]').click();
-        await page.fill('#ly-phones', 'OW1');
-        await page.fill('#ly-source', 'the singer');
+        await page.fill('#ly-phones', FIXTURE.codes.typed);
+        await page.fill('#ly-source', FIXTURE.source);
         await page.locator('[data-ui="ly-draft-apply"][data-id="pronunciation"]').click();
         const st = await page.evaluate(() => {
           const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
@@ -6625,7 +6671,7 @@ async function browserChecks(chromium) {
     await step('9b2. choose again keeps an unrelated reading', async () => {
       const ECHO = FIXTURE.voiced.echo.line;
       const [e, l] = FIXTURE.voiced.echo.w;
-      const text = `[SETUP — reading — token 2 ${JSON.stringify(l)} in ${JSON.stringify(ECHO)} — L AH1 V — declared — source: the singer — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}`;
+      const text = `[SETUP — reading — token 2 ${JSON.stringify(l)} in ${JSON.stringify(ECHO)} — ${FIXTURE.codes.saved} — declared — source: ${FIXTURE.source} — cut v2]\n[SETUP — voices — sung]\n\n[VERSE]\n${ECHO}`;
       for (const chip of [1, 2]) {
         const { ctx, page } = await boot();
         await setDraft(page, text);
@@ -6636,8 +6682,8 @@ async function browserChecks(chromium) {
           .click();
         await page.locator('[data-ui="ly-reading-pick"]').nth(chip).click();
         await page.locator('[data-ui="ly-reading-kind"][data-id="declared"]').click();
-        await page.fill('#ly-phones', 'OW1');
-        await page.fill('#ly-source', 'the singer');
+        await page.fill('#ly-phones', FIXTURE.codes.typed);
+        await page.fill('#ly-source', FIXTURE.source);
         await page.locator('[data-ui="ly-draft-apply"][data-id="pronunciation"]').click();
         const st = await page.evaluate(() => {
           const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
@@ -6872,7 +6918,7 @@ async function browserChecks(chromium) {
             uiChatOpen();
             $ui('chat-domain').value = 'lyrics-edit';
           });
-          await page.fill('#chat-input', 'Review the committed document');
+          await page.fill('#chat-input', FIXTURE.chat.review);
           await page.locator('#chat-send').click();
         } else {
           const button = page.locator('#ly-panel-review [data-ui="ly-run-review"]:visible').first();
