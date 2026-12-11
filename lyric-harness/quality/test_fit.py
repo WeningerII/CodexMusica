@@ -608,7 +608,10 @@ def test_a_refusal_cannot_be_read_as_a_negative():
           FitRefusal("X", "q", "m", status="PERMANENT").status == "PERMANENT")
 
 
-_NOT = "I was not given what I would need to tell"
+# READ FROM THE PROGRAM: the refusal wording is the constant `_NOT_A_NEGATIVE`
+# in quality/fit.py; the phrase the check looks for is taken from it, not typed.
+from quality.fit import _NOT_A_NEGATIVE  # noqa: E402
+_NOT = _NOT_A_NEGATIVE.split("'")[1]
 
 
 def test_the_boundary_is_a_value_in_the_module():
