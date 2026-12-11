@@ -6,6 +6,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
+const { drawnLines } = require('./_drawn_lines.js');
 
 // Integration seam: use the actual teammate sources, not substitute logic.
 // Before their branches land, point these env vars at extracted source files.
@@ -21,7 +22,28 @@ const source = fs.readFileSync(
   process.env.CONNECTION_VIEWS_SOURCE || path.join(__dirname, '../src/library/connection-views.js'),
   'utf8'
 );
-function setup() {
+// The fixture's poem is drawn by seed from the song collection (LYRIC_DRAW_SEED
+// picks the seed), never typed: authoredFixture picks its four lines and six
+// marked words from this pool by spelling rules and fails by name when the
+// pool cannot meet them. ID names the six marks by role; the values keep the
+// sort order of the first fixture's ids, which the pair keys depend on.
+const POOL = drawnLines({
+  tag: 'connection-views/poem',
+  n: 400,
+  words: '6-10',
+  maxChars: 56,
+  bare: true,
+}).lines;
+const ID = { end1: 'o1', end4: 'o2', end2: 'o3', second4: 'o4', first1: 'o5', dup4: 'o6' };
+// The page-side prelude: ids, pool and the fixture function itself.
+const fixtureCode = (fn = authoredFixture) =>
+  `window.ID=${JSON.stringify(ID)};window.model=(${fn.toString()})(CMConnectionInteraction,${JSON.stringify(POOL)});`;
+// The label the views print for an occurrence, from the model's own fields.
+const labelOf = (o) => `${o.text} · L${o.line} w${o.token}`;
+// The whole text of a label, for a locator on the element that holds just it.
+const exactLabel = (o) => new RegExp(`^\\s*${labelOf(o)}\\s*$`);
+const occ = (model, id) => model.occurrences.find((o) => o.entity_id === id);
+function setup(pool = POOL) {
   const dom = new JSDOM(
     '<!doctype html><html data-theme="light"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><main id="surface-library"></main></body></html>',
     { runScripts: 'outside-only', url: 'https://example.test/library?keep=1' }
@@ -35,21 +57,87 @@ function setup() {
   const M = w.eval(`(function(){${fs.readFileSync(marksPath, 'utf8')}\n})()`);
   const api = w.eval(`(function(){${source}\n})()`);
   const V = api.createViews({ interaction: I, marks: M });
-  const model = authoredFixture(I);
+  const model = authoredFixture(I, pool);
   model.poem.fixtureBoxes = true;
   return { dom, I, M, V, api, model };
 }
 
 // Authored visual fixture. No engine was run; omitted results stay not supplied.
-function authoredFixture(I) {
+// Self-contained on purpose: its source is injected into browser pages (and
+// sliced by scripts/check_connection_layout_browser.js), so it takes the drawn
+// pool as an argument and closes over nothing. The poem is four lines of the
+// pool: marks on the first word-after-the-first and the last word of line 1,
+// the last word of line 2, and on line 4 the same word-after-the-first, a
+// repeat of line 1's second word at its fourth place, and the last word.
+function authoredFixture(I, pool) {
+  const words = (l) => l.split(' ');
+  const startOf = (l, k) => words(l).slice(0, k).join(' ').length + (k ? 1 : 0);
+  // A word is a usable mark when its spelling first occurs at its own place,
+  // so a text search for it lands on the mark and not inside an earlier word.
+  const firstHit = (l, k) => l.indexOf(words(l)[k]) === startOf(l, k);
+  const lastOf = (l) => words(l).length - 1;
+  const roomy = pool.filter((l) => words(l).length >= 6 && words(l).length <= 10);
+  const need = (v, what) => {
+    if (v === undefined)
+      throw new Error(`PREMISE: the drawn pool (${pool.length} lines) has no ${what}`);
+    return v;
+  };
+  const l1 = need(
+    roomy.find((l) => firstHit(l, 1) && firstHit(l, lastOf(l))),
+    'line whose second and last words are first hits'
+  );
+  const A = words(l1)[1];
+  const l2 = need(
+    roomy.find((l) => l !== l1 && firstHit(l, lastOf(l))),
+    'second line whose last word is a first hit'
+  );
+  const l3 = need(
+    roomy.find((l) => l !== l1 && l !== l2),
+    'third line'
+  );
+  const texts = (l) => [words(l)[1], words(l)[lastOf(l)]];
+  const l4 = need(
+    roomy
+      .filter((l) => ![l1, l2, l3].includes(l))
+      .map((l) => {
+        const t = words(l);
+        t[3] = A;
+        return t.join(' ');
+      })
+      .find(
+        (l) =>
+          firstHit(l, 1) &&
+          firstHit(l, 3) &&
+          firstHit(l, lastOf(l)) &&
+          new Set([A, ...texts(l1).slice(1), ...texts(l2).slice(1), ...texts(l)]).size === 5
+      ),
+    'fourth line whose second, repeated and last words are first hits and distinct from the others'
+  );
+  const title = need(
+    pool.find((l) => ![l1, l2, l3, l4].includes(l)),
+    'line left over for the title'
+  );
+  const lines = [l1, l2, l3, l4];
+  const mark = (entity_id, line, k) => ({
+    entity_id,
+    text: words(lines[line - 1])[k],
+    line,
+    token: k + 1,
+    final: k === lastOf(lines[line - 1]),
+  });
   const occurrences = [
-    ['woods1', 'woods', 1, 2, false],
-    ['know', 'know', 1, 8, true],
-    ['though', 'though', 2, 7, true],
-    ['watch', 'watch', 4, 2, false],
-    ['woods4', 'woods', 4, 4, false],
-    ['snow', 'snow', 4, 8, true],
-  ].map(([entity_id, text, line, token, final]) => ({ entity_id, text, line, token, final }));
+    mark('o5', 1, 1),
+    mark('o1', 1, lastOf(l1)),
+    mark('o3', 2, lastOf(l2)),
+    mark('o4', 4, 1),
+    mark('o6', 4, 3),
+    mark('o2', 4, lastOf(l4)),
+  ];
+  const ranges = {};
+  for (const o of occurrences) {
+    const start = startOf(lines[o.line - 1], o.token - 1);
+    ranges[o.entity_id] = { start, end: start + o.text.length };
+  }
   const methods = [
     {
       method_id: 'schema:alliteration@fixture',
@@ -96,18 +184,28 @@ function authoredFixture(I) {
     },
   });
   const cells = [
-    hold(allit, 'watch', 'woods4'),
-    hold(rhyme, 'know', 'though'),
-    hold(rhyme, 'know', 'snow'),
-    hold(rhyme, 'though', 'snow'),
+    hold(allit, 'o4', 'o6'),
+    hold(rhyme, 'o1', 'o3'),
+    hold(rhyme, 'o1', 'o2'),
+    hold(rhyme, 'o3', 'o2'),
   ];
   for (const a of occurrences)
     for (const b of occurrences)
       if (a.entity_id < b.entity_id && a.line !== b.line)
         cells.push({ selection: I.pair(allit, a.entity_id, b.entity_id), inLocus: false });
-  cells[0].record.witness = 'watch = W AA1 CH · woods = W UH1 D Z (illustrative)';
+  cells[0].record.witness = `${occurrences[3].text} = ${A} (illustrative)`;
+  // Pixel boxes by role: declared geometry for the authored-fixture override,
+  // not measured from the drawn text.
+  const boxes = {
+    o5: { x: 120, y: 70, width: 66 },
+    o1: { x: 365, y: 70, width: 60 },
+    o3: { x: 296, y: 170, width: 78 },
+    o4: { x: 80, y: 370, width: 65 },
+    o6: { x: 183, y: 370, width: 67 },
+    o2: { x: 373, y: 370, width: 60 },
+  };
   return {
-    title: 'Stopping by Woods on a Snowy Evening',
+    title,
     fixture: true,
     provenance: 'authored fixture only · not computed',
     occurrences,
@@ -115,8 +213,8 @@ function authoredFixture(I) {
     cells,
     checkedMethods: [allit, rhyme],
     cellMethod: allit,
-    selection: I.pair(allit, 'watch', 'woods4'),
-    rowOccurrence: 'watch',
+    selection: I.pair(allit, 'o4', 'o6'),
+    rowOccurrence: 'o4',
     counts: { holds: 4 },
     groupCounts: {
       [allit]: { occurrences: 2, shown: 1, examined: 1 },
@@ -125,28 +223,9 @@ function authoredFixture(I) {
     poem: {
       width: 850,
       height: 420,
-      lines: [
-        { y: 70, text: 'Whose woods these are I think I know.' },
-        { y: 170, text: 'His house is in the village though;' },
-        { y: 270, text: 'He will not see me stopping here' },
-        { y: 370, text: 'To watch his woods fill up with snow.' },
-      ],
-      ranges: {
-        woods1: { start: 6, end: 11 },
-        know: { start: 32, end: 36 },
-        though: { start: 28, end: 34 },
-        watch: { start: 3, end: 8 },
-        woods4: { start: 13, end: 18 },
-        snow: { start: 32, end: 36 },
-      },
-      boxes: {
-        woods1: { x: 120, y: 70, width: 66 },
-        know: { x: 365, y: 70, width: 60 },
-        though: { x: 296, y: 170, width: 78 },
-        watch: { x: 80, y: 370, width: 65 },
-        woods4: { x: 183, y: 370, width: 67 },
-        snow: { x: 373, y: 370, width: 60 },
-      },
+      lines: lines.map((text, i) => ({ y: 70 + 100 * i, text })),
+      ranges,
+      boxes,
     },
   };
 }
@@ -170,12 +249,14 @@ test('full occurrence triangle distinguishes duplicate spellings and never makes
   const { V, I, model } = setup();
   const root = V.matrix(model);
   assert.equal(root.querySelectorAll('table button').length, 15);
-  const key = I.selectionKey(I.pair(model.cellMethod, 'woods1', 'watch'));
+  const key = I.selectionKey(I.pair(model.cellMethod, ID.first1, ID.second4));
   const cell = [...root.querySelectorAll('table button')].find((b) => b.dataset.selection === key);
   assert.match(cell.getAttribute('aria-label'), /outside this method/);
   assert.equal(root.querySelectorAll('.lib-mk-cell-does_not_hold').length, 0);
-  assert.match(root.textContent, /woods · L1 w2/);
-  assert.match(root.textContent, /woods · L4 w4/);
+  // The same spelling at two places stays two occurrences, each under its own label.
+  assert.equal(occ(model, ID.first1).text, occ(model, ID.dup4).text);
+  for (const id of [ID.first1, ID.dup4])
+    assert.ok(root.textContent.includes(labelOf(occ(model, id))), labelOf(occ(model, id)));
   assert.ok([...root.querySelectorAll('table button')].some((b) => b.textContent === 'NS'));
 });
 test('phone row exposes every other occurrence and a real Cell shows select', () => {
@@ -183,7 +264,11 @@ test('phone row exposes every other occurrence and a real Cell shows select', ()
   const root = V.render(model, { view: 'matrix' });
   assert.equal(root.querySelectorAll('.cv-phone-row button').length, 5);
   assert.equal(root.querySelectorAll('select option').length, 2);
-  assert.match(root.querySelector('.cv-phone-row').textContent, /Matrix row · watch · L4 w2/);
+  assert.ok(
+    root
+      .querySelector('.cv-phone-row')
+      .textContent.includes(`Matrix row · ${labelOf(occ(model, ID.second4))}`)
+  );
   assert.equal(root.querySelectorAll('.cv-phone-row .cv-selected').length, 1);
 });
 test('poem retains full text, independent ports and only supplied holding arcs', () => {
@@ -191,7 +276,7 @@ test('poem retains full text, independent ports and only supplied holding arcs',
   const root = V.poem(model);
   assert.equal(root.querySelectorAll('.lib-mk-port').length, 6);
   assert.equal(root.querySelectorAll('.lib-mk-arc').length, 4);
-  assert.match(root.textContent, /He will not see me stopping here/);
+  assert.ok(root.textContent.includes(model.poem.lines[2].text));
   assert.equal(root.querySelectorAll('.lib-mk-select').length, 2);
 });
 test('network draws exact edges, equal radii and no inferred clique or group certificate', () => {
@@ -205,7 +290,9 @@ test('network draws exact edges, equal radii and no inferred clique or group cer
     )
   );
   assert.match(root.textContent, /Joint reading consistency not assessed/);
-  assert.match(root.textContent, /woods · L1 w2 · No holding edge supplied/);
+  assert.ok(
+    root.textContent.includes(`${labelOf(occ(model, ID.first1))} · No holding edge supplied`)
+  );
 });
 test('six explicit states come from Don, including unknown reasons and no absent false inference', () => {
   const { V, I, model } = setup();
@@ -243,8 +330,8 @@ test('directed roles render square cells and native arrows; spans never create p
   model.checkedMethods = [m.method_id];
   model.cellMethod = m.method_id;
   model.selection = I.binding(m.method_id, [
-    { role: 'end', entity_id: 'know' },
-    { role: 'head', entity_id: 'woods4' },
+    { role: 'end', entity_id: ID.end1 },
+    { role: 'head', entity_id: ID.dup4 },
   ]);
   model.cells = [
     {
@@ -255,9 +342,12 @@ test('directed roles render square cells and native arrows; spans never create p
   ];
   assert.equal(V.matrix(model).querySelectorAll('table button').length, 30);
   const root = V.render(model, { view: 'network' });
-  assert.match(
-    root.querySelector('.cv-native').textContent,
-    /end: know · L1 w8 → head: woods · L4 w4/
+  assert.ok(
+    root
+      .querySelector('.cv-native')
+      .textContent.includes(
+        `end: ${labelOf(occ(model, ID.end1))} → head: ${labelOf(occ(model, ID.dup4))}`
+      )
   );
   assert.equal(root.querySelectorAll('.lib-mk-edge').length, 0);
   assert.match(V.inspector(model).textContent, /"anchors":\[0,1\]/);
@@ -265,7 +355,7 @@ test('directed roles render square cells and native arrows; spans never create p
     {
       evidence_id: 'span1',
       method_id: m.method_id,
-      members: ['know', 'woods4', 'snow'],
+      members: [ID.end1, ID.dup4, ID.end4],
       inLocus: true,
       record: { outcome: true },
     },
@@ -281,9 +371,9 @@ test('a/b holds preserve asked direction through every route, groups and selecti
   method.member_roles = ['a', 'b'];
   model.checkedMethods = [method.method_id];
   const routes = [
-    ['woods4', 'watch', 'same-line'],
-    ['snow', 'know', 'margin'],
-    ['woods4', 'woods1', 'interline'],
+    [ID.dup4, ID.second4, 'same-line'],
+    [ID.end4, ID.end1, 'margin'],
+    [ID.dup4, ID.first1, 'interline'],
   ];
   model.cells = routes.map(([a, b]) => ({
     selection: I.binding(method.method_id, [
@@ -324,7 +414,7 @@ test('a/b holds preserve asked direction through every route, groups and selecti
   const network = V.network(model);
   assert.equal(network.querySelectorAll('.lib-mk-edge[data-directed="true"]').length, 3);
   assert.equal(network.querySelectorAll('.lib-mk-node').length, 5);
-  model.selection = I.occurrence('watch');
+  model.selection = I.occurrence(ID.second4);
   assert.equal(V.network(model).querySelectorAll('.lib-mk-edge.lib-mk-dim').length, 2);
   for (const cell of model.cells) {
     model.selection = cell.selection;
@@ -341,9 +431,9 @@ test('a/b holds preserve asked direction through every route, groups and selecti
   model.cells.push({
     ...model.cells[0],
     selection: I.binding(method.method_id, [
-      { role: 'a', entity_id: 'watch' },
-      { role: 'b', entity_id: 'know' },
-      { role: 'c', entity_id: 'snow' },
+      { role: 'a', entity_id: ID.second4 },
+      { role: 'b', entity_id: ID.end1 },
+      { role: 'c', entity_id: ID.end4 },
     ]),
   });
   assert.equal(V.network(model).querySelectorAll('.lib-mk-edge').length, 3);
@@ -366,9 +456,26 @@ test('hidden binding retains selection and exposes Don recovery action only when
   assert.equal(I.selectionKey(model.selection), before);
 });
 test('text is escaped by DOM construction and source remains unmounted', () => {
+  // The characters the program's own escaper (esc in src/app.js) handles, read
+  // from it, one of each, then the entities it writes for them, then a tag of
+  // one letter. Set as text, the title must come back exactly as given and add
+  // no element; set as markup, the entities would decode and the tag would be one.
+  const appSource = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+  const escLine = /function esc\(s\)[^\n]*/.exec(appSource);
+  assert.ok(escLine, 'PREMISE: esc() is in src/app.js');
+  const table = [...escLine[0].matchAll(/\.replace\(\/(.)\/g, '([^']+)'\)/g)].map((m) => [
+    m[1],
+    m[2],
+  ]);
+  assert.ok(table.length >= 3 && table.some(([c]) => c === '<'), 'PREMISE: esc() has its table');
+  const payload = `${table.map(([c]) => c).join('')}${table.map(([, e]) => e).join('')}<x>`;
   const { V, model } = setup();
-  model.title = '<img src=x onerror=alert(1)>';
-  assert.equal(V.render(model).querySelector('img'), null);
+  const control = V.render(model).querySelectorAll('*').length;
+  model.title = payload;
+  const root = V.render(model);
+  assert.equal(root.querySelector('h2').textContent, payload);
+  assert.equal(root.querySelector('x'), null);
+  assert.equal(root.querySelectorAll('*').length, control);
   assert.doesNotMatch(source, /fetch\(|addEventListener\(|syllabif\w*\(/);
 });
 
@@ -396,16 +503,30 @@ test('mixed layers keep explicit words and one-pixel sound marks; no function-wo
   };
   model.methods.push(m);
   model.checkedMethods.push(m.method_id);
-  model.occurrences.find((o) => o.entity_id === 'know').text = 'the';
+  // A very common short word, by the collection's own counts: the most frequent
+  // word of the drawn pool. The page must print it like any other.
+  const counts = new Map();
+  for (const l of POOL) for (const w of l.split(' ')) counts.set(w, (counts.get(w) || 0) + 1);
+  const common = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  assert.ok(
+    common.length <= 4,
+    `PREMISE: the pool's most frequent word is short, got ${common.length} letters`
+  );
+  occ(model, ID.end1).text = common;
   model.cells.push({
-    selection: I.pair(m.method_id, 'know', 'though'),
+    selection: I.pair(m.method_id, ID.end1, ID.end2),
     inLocus: true,
     record: { outcome: true },
   });
   const root = V.render(model, { view: 'network' });
   assert.match(root.textContent, /Shared sound \(not a registered figure\) · Shared onset/);
   assert.equal(root.querySelector('.lib-mk-layer-sound path').getAttribute('stroke-width'), '1');
-  assert.match(root.textContent, /the/);
+  // The word keeps its own node, labelled and printed as spelled, however common.
+  const node = [...root.querySelectorAll('.lib-mk-node')].find(
+    (n) => n.getAttribute('aria-label') === labelOf(occ(model, ID.end1))
+  );
+  assert.ok(node, 'the common word has its node');
+  assert.ok(node.textContent.includes(common), 'the common word is printed in its node');
   assert.equal(root.querySelectorAll('.lib-mk-edge').length, 5);
   assert.match(root.textContent, /Group counts not supplied/);
 });
@@ -512,8 +633,10 @@ test('Don URL and live region accept exact rendered occurrence IDs and refuse st
     })
   );
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.match(live.el.textContent, /watch L4 w2/);
-  assert.match(live.el.textContent, /woods L4 w4/);
+  for (const id of [ID.second4, ID.dup4]) {
+    const o = occ(model, id);
+    assert.ok(live.el.textContent.includes(`${o.text} L${o.line} w${o.token}`), o.entity_id);
+  }
   dom.window.history.replaceState(
     null,
     '',
@@ -610,7 +733,7 @@ test('browser poem geometry follows rendered fallback-font words, not fixture bo
     });
     await page.addScriptTag({ content: fs.readFileSync(interactionPath, 'utf8') });
     await page.addScriptTag({
-      content: `window.marks = (function(){${fs.readFileSync(marksPath, 'utf8')} })(); window.views = (function(){${source} })().createViews({interaction: CMConnectionInteraction, marks}); window.model = (${authoredFixture.toString()})(CMConnectionInteraction);`,
+      content: `window.marks = (function(){${fs.readFileSync(marksPath, 'utf8')} })(); window.views = (function(){${source} })().createViews({interaction: CMConnectionInteraction, marks}); ${fixtureCode()}`,
     });
     await page.evaluate(() => {
       window.root = views.render(model, { view: 'poem' });
@@ -641,6 +764,10 @@ test('browser poem geometry follows rendered fallback-font words, not fixture bo
           const selected = port.closest('[data-selection]').querySelector('.lib-mk-select');
           return {
             id: o.entity_id,
+            // Whether any supplied holding cell names this occurrence.
+            held: model.cells.some(
+              (c) => c.record && c.selection.members.some((m) => m.entity_id === o.entity_id)
+            ),
             x: first.x,
             width: last.x + last.width - first.x,
             y: first.y,
@@ -685,7 +812,7 @@ test('browser poem geometry follows rendered fallback-font words, not fixture bo
         assert.ok(
           paths.some(
             (d) => d.includes(`M${g.portX},${g.portY}`) || d.endsWith(`${g.portX},${g.portY}`)
-          ) || g.id === 'woods1',
+          ) || !g.held,
           `${font} ${g.id}: arc meets port`
         );
       }
@@ -721,39 +848,52 @@ test('browser poem geometry follows rendered fallback-font words, not fixture bo
       });
     }
     const partial = await page.evaluate(() => {
-      delete model.poem.ranges.watch;
-      model.poem.ranges.woods4 = { start: 0, end: 5 };
+      delete model.poem.ranges[ID.second4];
+      // A range whose text is not the occurrence's own word: the line's first
+      // letters, as many as the word has.
+      model.poem.ranges[ID.dup4] = {
+        start: 0,
+        end: model.occurrences.find((o) => o.entity_id === ID.dup4).text.length,
+      };
       window.root.replaceWith((window.root = views.render(model, { view: 'poem' })));
       return views.layoutPoem(root);
     });
     assert.equal(partial.poems[0].status, 'partial');
     assert.equal(partial.poems[0].measured.length, 4);
     assert.deepEqual(partial.poems[0].issues, [
-      { entity_id: 'watch', reason: 'missing_range' },
-      { entity_id: 'woods4', reason: 'invalid_range' },
+      { entity_id: ID.second4, reason: 'missing_range' },
+      { entity_id: ID.dup4, reason: 'invalid_range' },
     ]);
     const notice = page.locator('.cv-geometry-notice');
     assert.equal(await notice.getAttribute('role'), 'note');
     assert.equal(await notice.isVisible(), true);
-    assert.match(await notice.textContent(), /watch.*missing range.*woods4.*invalid range/);
+    assert.match(
+      await notice.textContent(),
+      new RegExp(`${ID.second4}.*missing range.*${ID.dup4}.*invalid range`)
+    );
     assert.equal(await page.locator('.lib-mk-port').count(), 4);
     assert.equal(await page.locator('.lib-mk-select').count(), 0);
+    // One word twice after an emoji and two spaces: the marks must land on
+    // different places. The word is the fixture's own second word of line 4.
     const repeated = await page.evaluate(() => {
-      model.poem.lines[3].text = '😀  watch watch';
-      model.occurrences.find((o) => o.entity_id === 'woods4').text = 'watch';
-      model.poem.ranges.watch = { start: 4, end: 9 };
-      model.poem.ranges.woods4 = { start: 10, end: 15 };
+      const word = model.occurrences.find((o) => o.entity_id === ID.second4).text;
+      const lead = '😀  ';
+      model.poem.lines[3].text = `${lead}${word} ${word}`;
+      model.occurrences.find((o) => o.entity_id === ID.dup4).text = word;
+      const starts = [lead.length, lead.length + word.length + 1];
+      model.poem.ranges[ID.second4] = { start: starts[0], end: starts[0] + word.length };
+      model.poem.ranges[ID.dup4] = { start: starts[1], end: starts[1] + word.length };
       window.root.replaceWith((window.root = views.render(model, { view: 'poem' })));
       views.layoutPoem(root);
       const line = root.querySelectorAll('.cv-poem-line')[3];
-      return ['watch', 'woods4'].map((id, i) => {
+      return [ID.second4, ID.dup4].map((id, i) => {
         const key = CMConnectionInteraction.selectionKey(CMConnectionInteraction.occurrence(id));
         const g = [...root.querySelectorAll('g[data-selection]')].find(
           (g) => g.dataset.selection === key
         );
         return {
           actual: +g.querySelector('rect').getAttribute('x'),
-          expected: line.getExtentOfChar(i ? 10 : 4).x,
+          expected: line.getExtentOfChar(starts[i]).x,
         };
       });
     });
@@ -825,7 +965,7 @@ test('phone matrix with no selection offers occurrences and reaches a pair throu
     await page.goto('https://connection.test/');
     await page.addScriptTag({ content: fs.readFileSync(interactionPath, 'utf8') });
     await page.addScriptTag({
-      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')} })(); window.views=(function(){${source} })(); window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')} })(); window.model=(${authoredFixture.toString()})(CMConnectionInteraction);`,
+      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')} })(); window.views=(function(){${source} })(); window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')} })(); ${fixtureCode()}`,
     });
     await page.evaluate(() => {
       window.model.selection = null;
@@ -844,12 +984,17 @@ test('phone matrix with no selection offers occurrences and reaches a pair throu
         view: 'matrix',
       });
     });
+    const { model: drawn, dom: drawnDom } = setup();
+    drawnDom.window.close();
     const choices = page.locator('.cv-phone-row button:visible');
     assert.equal(await choices.count(), 6, 'empty phone matrix must offer selectable occurrences');
-    await choices.filter({ hasText: 'watch' }).click();
+    await choices.filter({ hasText: exactLabel(occ(drawn, ID.second4)) }).click();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.cv-phone-row button:visible').count(), 5);
-    await page.locator('.cv-phone-row button:visible').filter({ hasText: 'woods · L4 w4' }).click();
+    await page
+      .locator('.cv-phone-row button:visible')
+      .filter({ has: page.locator('strong', { hasText: exactLabel(occ(drawn, ID.dup4)) }) })
+      .click();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => window.m.model().selection.kind), 'pair');
     assert.equal(
@@ -881,7 +1026,7 @@ test('poem natural Tab order follows readingOrder before accessible arcs', async
     });
     await page.addScriptTag({ content: fs.readFileSync(interactionPath, 'utf8') });
     await page.addScriptTag({
-      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')}})();window.views=(function(){${source}})();window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')}})();window.model=(${authoredFixture.toString()})(CMConnectionInteraction);`,
+      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')}})();window.views=(function(){${source}})();window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')}})();${fixtureCode()}`,
     });
     await page.evaluate(async () => {
       window.model.occurrences.reverse();
@@ -927,7 +1072,9 @@ test('poem natural Tab order follows readingOrder before accessible arcs', async
     assert.equal(await page.evaluate(() => window.m.model().selection.kind), 'pair');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.selection), order[9]);
     assert.match(await page.locator('.cv-inspector').textContent(), /Whole-word witness/);
-    await page.evaluate(() => window.m.select(window.CMConnectionInteraction.occurrence('woods1')));
+    await page.evaluate(() =>
+      window.m.select(window.CMConnectionInteraction.occurrence(ID.first1))
+    );
     assert.equal(await page.evaluate(() => document.activeElement.dataset.selection), expected[0]);
     await page.evaluate(() => window.m.destroy());
   } finally {
@@ -949,7 +1096,7 @@ test('browser directed holds point into b, keep selection across views and follo
     });
     await page.addScriptTag({ content: fs.readFileSync(interactionPath, 'utf8') });
     await page.addScriptTag({
-      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')}})();window.views=(function(){${source}})();window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')}})();window.model=(${authoredFixture.toString()})(CMConnectionInteraction);`,
+      content: `window.marks=(function(){${fs.readFileSync(marksPath, 'utf8')}})();window.views=(function(){${source}})();window.bindings=(function(){${fs.readFileSync(bindingsPath, 'utf8')}})();${fixtureCode()}`,
     });
     await page.evaluate(async () => {
       const I = window.CMConnectionInteraction,
@@ -963,9 +1110,9 @@ test('browser directed holds point into b, keep selection across views and follo
       model.cellMethod = method.method_id;
       model.selection = null;
       model.cells = [
-        ['woods4', 'watch'],
-        ['snow', 'know'],
-        ['woods4', 'woods1'],
+        [ID.dup4, ID.second4],
+        [ID.end4, ID.end1],
+        [ID.dup4, ID.first1],
       ].map(([a, b]) => ({
         selection: I.binding(method.method_id, [
           { role: 'a', entity_id: a },
@@ -1152,14 +1299,22 @@ test('browser directed holds point into b, keep selection across views and follo
   }
 });
 
-test('unordered poem, network and matrix output remains byte-identical to d2fea651f', () => {
-  // Captured from the actual d2fea651f views + marks with the authored fixture.
+test('unordered poem, network and matrix output remains byte-identical to its pinned bytes', () => {
+  // ~~Pinned against the typed fixture's output, captured from a commit that is
+  // no longer in the history (2026-12-11).~~ The pin is now taken on a pool of
+  // generated slot lines (not drawn), so it does not move with the seed. They
+  // were established on the typed fixture's base: its raw hashes still passed,
+  // and its output equalled this one once its words, lines, title and ids were
+  // renamed to the slots'.
+  const slots = [8, 7, 6, 8, 3].map((n, i) =>
+    Array.from({ length: n }, (_, j) => `s${i + 1}w${j + 1}`).join(' ')
+  );
   const hashes = {
-    poem: 'a95047a27a30d0e8aa3cd474b22bf9442d609ad0d59a430347e7701cbbff12b6',
-    network: '3d2a656e9225a52cfab4d0fe29f9c51786802129ae5dff1a3c7553420c353e0c',
-    matrix: '4b9ceef819f725ad766581a006d5d7b2655ab8c3ea929bb875ed95be30e5f51c',
+    poem: '84bab3c8ab0a37db4f82493754a75a18a28bdd9758da2ecf610e00ee0d4a986c',
+    network: 'eb996a78ec32836726fab5f472826d41dd92bcc80fe6116165fd4a807fe800ab',
+    matrix: 'c74e17f74687f0ba3a3d4ed5ae5e54baf653f89bb822070e2c08dddee5936186',
   };
-  const { V, model, dom } = setup();
+  const { V, model, dom } = setup(slots);
   for (const [view, hash] of Object.entries(hashes)) {
     const root = V[view](model);
     assert.equal(root.querySelectorAll('.lib-mk-head,[data-directed]').length, 0);
@@ -1168,6 +1323,24 @@ test('unordered poem, network and matrix output remains byte-identical to d2fea6
       hash,
       view
     );
+  }
+  dom.window.close();
+});
+
+test('the drawn fixture names its six marks as declared and keeps its premises', () => {
+  const { model, dom } = setup();
+  assert.deepEqual(
+    model.occurrences.map((o) => o.entity_id),
+    [ID.first1, ID.end1, ID.end2, ID.second4, ID.dup4, ID.end4]
+  );
+  assert.equal(occ(model, ID.first1).text, occ(model, ID.dup4).text);
+  assert.equal(new Set(model.occurrences.map((o) => o.text)).size, 5);
+  assert.equal(new Set(model.poem.lines.map((l) => l.text)).size, 4);
+  for (const o of model.occurrences) {
+    const { start, end } = model.poem.ranges[o.entity_id];
+    const text = model.poem.lines[o.line - 1].text;
+    assert.equal(text.slice(start, end), o.text, o.entity_id);
+    assert.equal(text.indexOf(o.text), start, `${o.entity_id} is the first hit of its spelling`);
   }
   dom.window.close();
 });

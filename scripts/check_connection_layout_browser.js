@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines.js');
 
 const read = (p) =>
   fs.readFileSync(
@@ -41,9 +42,21 @@ if (!fontFile) {
 // The views' own authored fixture, taken from their test so this check never
 // drifts from it; its poem has exact UTF-16 ranges and no fixture boxes.
 const viewsTest = read('scripts/test_connection_views.js');
-const start = viewsTest.indexOf('function authoredFixture(I) {');
+const start = viewsTest.indexOf('function authoredFixture(I, pool) {');
 const fixture = viewsTest.slice(start, viewsTest.indexOf('\n}\n', start) + 2);
 assert.ok(start > 0 && fixture.length > 200, 'authoredFixture found in the views test');
+// The poem is drawn by seed from the song collection (LYRIC_DRAW_SEED picks
+// the seed); the fixture picks its four lines and six marks from this pool by
+// spelling rules and fails by name when the pool cannot meet them. Its marks
+// are named by role: the ids are the fixture's own, declared in the views test.
+const POOL = drawnLines({
+  tag: 'connection-layout/poem',
+  n: 400,
+  words: '6-10',
+  maxChars: 56,
+  bare: true,
+}).lines;
+const ID = { end1: 'o1', end4: 'o2', end2: 'o3', second4: 'o4', first1: 'o5', dup4: 'o6' };
 
 const DELAY = 1200;
 const PAGE = `<!doctype html><html data-theme="light"><head><style>
@@ -71,11 +84,18 @@ async function open(browser, { preload }) {
     content: `window.marks = (function(){${read('src/library/marks.js')}\n})();
 window.views = (function(){${read('src/library/connection-views.js')}\n})();
 window.bindings = (function(){${read('src/library/connection-bindings.js')}\n})();
-window.fixture = ${fixture};`,
+window.ID = ${JSON.stringify(ID)};
+window.POOL = ${JSON.stringify(POOL)};
+window.fixture = (function(){ const f = ${fixture}; return (I) => f(I, window.POOL); })();`,
   });
   // preload: the font is already being fetched when the bindings mount, so
   // they take the fonts.ready path; otherwise they lay out at once with the
   // fallback and the late font's loadingdone lays the poem out again.
+  await page.evaluate((expected) => {
+    const ids = window.fixture(window.CMConnectionInteraction).occurrences.map((o) => o.entity_id);
+    if (JSON.stringify(ids.slice().sort()) !== JSON.stringify(expected.slice().sort()))
+      throw new Error('PREMISE: the fixture names its marks ' + ids + ', not ' + expected);
+  }, Object.values(ID));
   await page.evaluate((preload) => {
     if (preload) document.fonts.load('16px "Late Wide"');
     const I = window.CMConnectionInteraction;
@@ -172,7 +192,7 @@ function aligned(list, label) {
       // 1. The late font: marks follow it, and the focused mark keeps focus.
       {
         const { page, errors, release } = await open(browser, { preload });
-        const key = await press(page, 'woods4');
+        const key = await press(page, ID.dup4);
         setTimeout(release, DELAY);
         assert.equal(await fontsIn(page), true, 'the late font arrived');
         await frames(page);
@@ -185,8 +205,8 @@ function aligned(list, label) {
       // 2. Two renders before the font: only the current one is laid out, right.
       {
         const { page, errors, release } = await open(browser, { preload });
-        await press(page, 'woods1');
-        const key = await press(page, 'snow');
+        await press(page, ID.first1);
+        const key = await press(page, ID.end4);
         setTimeout(release, DELAY);
         await fontsIn(page);
         await frames(page);
@@ -234,7 +254,7 @@ function aligned(list, label) {
           view: 'matrix',
           narrow: () => true,
         });
-        window.m.select(I.occurrence('watch'));
+        window.m.select(I.occurrence(ID.second4));
         const row = document.querySelectorAll('.cv-phone-row button[data-selection]')[1];
         const key = row.dataset.selection;
         row.focus();
@@ -286,7 +306,7 @@ function aligned(list, label) {
         });
         const choices = [...document.querySelectorAll('.cv-phone-row button[data-selection]')];
         const pick = choices.find(
-          (b) => b.dataset.selection === I.selectionKey(I.occurrence('watch'))
+          (b) => b.dataset.selection === I.selectionKey(I.occurrence(ID.second4))
         );
         pick.focus();
         pick.click();
@@ -299,13 +319,13 @@ function aligned(list, label) {
           choices: choices.length,
           inRow: !!a.closest('.cv-phone-row'),
           visible: a.getClientRects().length > 0,
-          withWatch: !!sel && I.selectionOccurrences(sel).includes('watch'),
+          withMark: !!sel && I.selectionOccurrences(sel).includes(ID.second4),
         };
       });
       assert.ok(got.choices > 0, 'the empty phone matrix offers words to choose');
       assert.deepEqual(
-        { inRow: got.inRow, visible: got.visible, withWatch: got.withWatch },
-        { inRow: true, visible: true, withWatch: true },
+        { inRow: got.inRow, visible: got.visible, withMark: got.withMark },
+        { inRow: true, visible: true, withMark: true },
         "Esc returns focus to a pair in the chosen word's row"
       );
       assert.deepEqual(errors, []);
@@ -342,7 +362,7 @@ function aligned(list, label) {
       }
       await page.evaluate(() =>
         window.m.select(
-          window.CMConnectionInteraction.pair('schema:alliteration@fixture', 'watch', 'woods4')
+          window.CMConnectionInteraction.pair('schema:alliteration@fixture', ID.second4, ID.dup4)
         )
       );
       await page.uncheck('input[data-method="schema:alliteration@fixture"]');
@@ -466,7 +486,7 @@ function aligned(list, label) {
       for (const target of ['handle', 'summary', 'empty', 'outside', 'outside-open']) {
         await page.evaluate(() => {
           document.getElementById('surface-library').style.width = '600px';
-          window.m.select(window.CMConnectionInteraction.occurrence('watch'));
+          window.m.select(window.CMConnectionInteraction.occurrence(ID.second4));
         });
         await page.waitForSelector('.lib-cb-sheet');
         await page.click('.cv-root [data-view="matrix"]');
@@ -524,9 +544,13 @@ function aligned(list, label) {
       const { page, errors, release } = await open(browser, { preload: false });
       release();
       await fontsIn(page);
-      await page.evaluate(() => {
+      // Drawn lines glued with sentence punctuation until the prefix is as long as
+      // eighteen of the old typed pieces: far wider than the old 850 canvas.
+      let prefix = '';
+      for (const line of POOL) if (prefix.length < 324) prefix += `${line}?! `;
+      assert.ok(prefix.length >= 324, 'PREMISE: the drawn pool reaches a 324-character prefix');
+      await page.evaluate((prefix) => {
         const model = window.m.model();
-        const prefix = 'WWW punctuation?! '.repeat(18);
         model.poem.lines[0].text = prefix + model.poem.lines[0].text;
         // The prefix deliberately has no ports; known words keep exact ranges
         // and the supplied line-final occurrence remains at the line ending.
@@ -543,7 +567,7 @@ function aligned(list, label) {
             hasEvidence: () => false,
           },
         });
-      });
+      }, prefix);
       await frames(page);
       const got = await page.evaluate(() => {
         const canvas = document.querySelector('.cv-poem');
@@ -573,9 +597,12 @@ function aligned(list, label) {
       assert.ok(got.width >= got.margin + 90, 'canvas retains the full arc bow and outer gutter');
       assert.equal(got.actual, got.width);
       assert.equal(got.overflow, false);
-      await press(page, 'know');
+      await press(page, ID.end1);
       await frames(page);
-      assert.equal(await page.evaluate(() => document.activeElement?.dataset.selection), 'o:know');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.dataset.selection),
+        await keyOf(page, ID.end1)
+      );
       assert.deepEqual(errors, []);
       ok('long rendered lines: text, margin arcs and focus remain inside the scrollable canvas');
       await page.close();
@@ -588,7 +615,7 @@ function aligned(list, label) {
       await page.evaluate(() => {
         const I = window.CMConnectionInteraction;
         const model = window.fixture(I);
-        delete model.poem.ranges.watch;
+        delete model.poem.ranges[ID.second4];
         window.m.destroy();
         window.m = window.bindings.mount(document.getElementById('surface-library'), {
           ci: I,
@@ -611,7 +638,7 @@ function aligned(list, label) {
         await live.textContent(),
         'Poem: 1 of 6 words could not be placed, so their connections are not drawn.'
       );
-      await press(page, 'woods1');
+      await press(page, ID.first1);
       await frames(page);
       assert.doesNotMatch(await live.textContent(), /could not be placed/, 'not said again');
       assert.deepEqual(errors, []);
