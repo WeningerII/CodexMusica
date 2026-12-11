@@ -597,7 +597,7 @@ def test_a_refusal_cannot_be_read_as_a_negative():
     r = FitRefusal("X", "q", "m", ends_with="w")
     check("bool() RAISES", _raises(lambda: bool(r), "not a verdict"))
     check("...and the message says it is a refusal",
-          "not a verdict" in r.render() and _NOT in r.render())
+          "not a verdict" in r.render() and _NOT_A_NEGATIVE in r.render())
     check("raise_() carries the same text",
           _raises(r.raise_, "NOT ANSWERED"))
     check("a SCHEDULED refusal that names no work is refused at construction",
@@ -609,9 +609,9 @@ def test_a_refusal_cannot_be_read_as_a_negative():
 
 
 # READ FROM THE PROGRAM: the refusal wording is the constant `_NOT_A_NEGATIVE`
-# in quality/fit.py; the phrase the check looks for is taken from it, not typed.
+# in quality/fit.py; the whole constant is what the check looks for, not a
+# piece of it cut out by quoting.
 from quality.fit import _NOT_A_NEGATIVE  # noqa: E402
-_NOT = _NOT_A_NEGATIVE.split("'")[1]
 
 
 def test_the_boundary_is_a_value_in_the_module():
