@@ -59,13 +59,16 @@ for (const { recipe } of all)
   }
 const consecutive = (t, phrase) => t.some((_, i) => phrase.every((w, j) => t[i + j] === w));
 
-// Filler: ordinary words drawn by seed from the song collection, none of them
-// a signature word.
-const { drawnLines, wordsOf } = require('./_drawn_lines.js');
-const drawn = drawnLines({ tag: 'genre-bound-iconic', n: 24, words: '3-6', bare: true });
-const filler = [...new Set(drawn.lines.flatMap(wordsOf).map((w) => w.toLowerCase()))].filter(
-  (w) => !signatureWords.has(w)
-);
+// Filler: ordinary words of the catalog's own recipes (this check is recipe-side,
+// so it draws from the recipe data, never the lyric collection), picked by the
+// run's seed (LYRIC_DRAW_SEED), none of them a signature word.
+const { createHash } = require('node:crypto');
+const seedOf = process.env.LYRIC_DRAW_SEED || 'default';
+const seeded = (w) => createHash('sha256').update(`${seedOf}/genre-bound-iconic/${w}`).digest('hex');
+const filler = [...wordsSeen]
+  .filter((w) => /^[a-z]{3,}$/.test(w) && !signatureWords.has(w))
+  .sort((a, b) => (seeded(a) < seeded(b) ? -1 : 1))
+  .slice(0, 40);
 expect(filler.length >= 8, 'PREMISE: the draw gave fewer than 8 filler words');
 const pick = (k) => filler[k % filler.length];
 
@@ -106,6 +109,9 @@ for (const w of wordsSeen)
       expect(!hasGenreBoundIconic([w]), `"${w}" contains a signature as part of a longer word`);
     }
 expect(longer > 0, 'PREMISE: no catalog word contains a single-token signature inside a longer word');
+// A constructed split case, built here (not in translate.js): one word of a
+// signature phrase, and no other signature, must not bind.
+expect(!hasGenreBoundIconic(['four', 'layer', 'cake']), '"four layer cake" holds a word of a signature phrase but not the phrase');
 // A phrase with a filler word between its words, or its words reversed or cut short.
 phrases.forEach((phrase, pi) => {
   for (let cut = 1; cut < phrase.length; cut++) {
