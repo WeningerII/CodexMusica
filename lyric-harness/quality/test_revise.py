@@ -6586,11 +6586,14 @@ def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
     # DRAWN since 2026-12-11 (the three lines were typed): L1's and L2's end
     # words and L3's T2 word -- the group's three places -- are on three
     # different last stressed vowels (`DB.different_vowel`), so no pair of
-    # them rhymes and L3 is briefed with two calls; L3's T2 word is one
-    # syllable read one way (`_monosyllable_at`) and not its end word.
-    l1 = _bare(CL.lines(1, "revise/one-call/L1", where=_FILLER)[0])
+    # them rhymes and L3 is briefed with two calls; each of the three is one
+    # syllable read one way (`_monosyllable_at`), and L3's T2 word is not its
+    # end word.
+    l1 = _bare(CL.lines(1, "revise/one-call/L1", where=lambda l: (
+        _FILLER(l) and _monosyllable_at(l, -1)))[0])
     l2 = _bare(CL.lines(1, "revise/one-call/L2", where=lambda l: (
-        _FILLER(l) and DB.different_vowel(l1, l)))[0])
+        _FILLER(l) and _monosyllable_at(l, -1)
+        and DB.different_vowel(l1, l)))[0])
     l3 = _bare(CL.lines(1, "revise/one-call/L3", where=lambda l: (
         _FILLER(l) and len(CL.words_of(l)) >= 4 and _monosyllable_at(l, 1)
         and DB.different_vowel(l1, l2, CL.words_of(l)[1])))[0])
@@ -6612,7 +6615,15 @@ def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
     accepted = []
     for call in calls:
         offered, _head = R.joint_field((call,))
-        for w in list(offered)[:6]:
+        # The oracle's words ANSWER the call under the declared RHYME by the
+        # dictionary (`CL.end_key`), read on the words alone, never on what
+        # `verify` does with them: the default field also offers near
+        # partners (at seed 3 `lord` for `abroad`), which the declared
+        # relation does not admit, so they answer no call. (2026-12-11)
+        key = CL.end_key(call, "rhyme")
+        rhymes = [w for w in offered if w.isalpha()
+                  and CL.end_key(w, "rhyme") == key]
+        for w in rhymes[:6]:
             moved = swap_at_slot(draft[2], b.slot, w, lex=R.lex)
             if moved is None:
                 continue
