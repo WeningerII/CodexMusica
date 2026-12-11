@@ -175,6 +175,15 @@ _APPARATUS_FILES = ("english_apparatus_residue_2026-10-15.json",
 # lyric lines, excluded and disclosed in quality/RESULTS_PRODUCTION_DATA_2026-09-08.md
 # (line 36: "the single empty weighted TITLE is Sawyer's ...").
 _NOTE_ONLY_SOURCES = ("eng_parlour_charles_carroll_sawyer.txt",)
+# The reader drops this source's essay by its own rule: it is one of the files
+# that rule lists (lyric_harness.WRAPPED_APPARATUS_FOLLOW). Checked below.
+
+
+def test_note_only_sources_are_on_the_readers_rule():
+    print("\n3b. the note-only source is on the reader's editorial-matter rule")
+    from lyric_harness import WRAPPED_APPARATUS_FOLLOW
+    check("every note-only source is listed by WRAPPED_APPARATUS_FOLLOW",
+          all(f in WRAPPED_APPARATUS_FOLLOW for f in _NOTE_ONLY_SOURCES))
 
 
 def _apparatus_editorial(files):
@@ -678,6 +687,7 @@ def test_d1_whole_reading_coordinate():
 
 if __name__ == "__main__":
     SECTIONS = (test_rows, test_item_readers, test_cell_accounting,
+                test_note_only_sources_are_on_the_readers_rule,
                 test_constrained_tag, test_the_struck_tag_says_so,
                 test_tsv_roundtrip, test_checkpointing,
                 test_tokeniser_is_declared,
