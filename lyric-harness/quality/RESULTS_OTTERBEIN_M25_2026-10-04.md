@@ -120,8 +120,9 @@ mark, in place (the convention of `data/english_nonlyric_apparatus.json`). No
 line is deleted, reworded or renumbered; 3,284 physical lines carry the
 prefix. 1,639 rows leave the normalized reader; the other 3 were already
 apparatus to it (parenthetical lines check H reads raw). The receipt is
-`data/english_apparatus_m25_2026-10-04.json`: every line's before and after
-text, the class, the before/after file hashes, the 247 blocks left as sung
+`data/english_apparatus_m25_2026-10-04.json`: every line's ~~before and after
+text~~ number (its text is read from the corpus since 2026-12-10), the
+class, the before/after file hashes, the 247 blocks left as sung
 with their reasons, and the 103 false units.
 
 | class | annotated |
@@ -173,7 +174,8 @@ Not done, and why:
 M-25(a) asked only about one-line `[VERSE]` blocks. The owner widened the
 question the same day. Every mark's blocks were in scope, along with labels and
 apparatus printed as text inside a block, searched by the draft checklist
-`quality/APPARATUS_CHECKLIST.md`.
+`quality/APPARATUS_CHECKLIST.md` (deleted 2026-12-10 with its JSON; it quoted
+the collection).
 
 Candidates: 3,697 lyric lines in 242 files that match a checklist signal. These
 are one-line blocks under any mark (refrain, chorus, burden, verse), label-only
@@ -223,7 +225,8 @@ Applied:
   corpus byte moves for these lines, so no physical coordinate moves.
 
 Receipt: `data/english_apparatus_labels_2026-10-04.json`. It holds every
-line, the class, the hashes, the 2,459 lines kept as sung with their reasons,
+line's number (since 2026-12-10, not its text), the class, the hashes, the
+2,459 lines kept as sung with their reasons,
 and the neighbour verification. Six registry body hashes moved, all Burns:
 `Auld Lang Syne`, both `Ca' The Yowes` printings, `My Heart's In The
 Highlands`, `My Wife's A Winsome Wee Thing` and `The Minstrel At Lincluden`.

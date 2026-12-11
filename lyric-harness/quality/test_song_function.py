@@ -643,11 +643,20 @@ def test_the_a1_notation():
     # drawn word the line does not hold.
     a1, a2 = (_bare(l) for l in CL.lines(
         2, "song-function/villanelle", where=_plain_line(6, 9)))
-    good = [a1, "b", a2,
-            "d", "e", a1,
-            "g", "h", a2, "j", "k",
-            a1, "m", "n", a2,
-            "p", "q", a1, a2]
+    # DRAWN 2026-12-10 (typed words, round 3): the eleven other lines were
+    # ~~"b", "d", "e", ... "q"~~; they are eleven different drawn lines of
+    # the refrains' pool, none of them either refrain.
+    fill = [_bare(l) for l in CL.lines(
+        11, "song-function/villanelle/filler",
+        where=_plain_line(6, 9, (a1, a2)))]
+    if len(set(fill)) != 11:
+        raise AssertionError("PREMISE: eleven different drawn lines besides "
+                             f"the refrains (LYRIC_DRAW_SEED={CL.seed()})")
+    good = [a1, fill[0], a2,
+            fill[1], fill[2], a1,
+            fill[3], fill[4], a2, fill[5], fill[6],
+            a1, fill[7], fill[8], a2,
+            fill[9], fill[10], a1, a2]
     check("a villanelle whose refrains hold reports nothing",
           v.check_identity(good) == [])
     drift = list(good)
@@ -1874,8 +1883,10 @@ def test_the_contrast_truth_table():
           and "meter" not in ev.split("channels measured")[1]
           and "Channels not measured are not judged" in ev,
           ev)
-    # Shared but not identical (3PO, #685): {EY, IY} against {EY, AY T}
-    # share EY, so the bridge does not separate -- and is not the same.
+    # Shared but not identical (3PO, #685): the bridge's two rhyme sounds
+    # (E1's and S1's) against the verse's (E1's and N1's) share one, E1's,
+    # and differ in the other, so the bridge does not separate -- and is not
+    # the same.
     f, _, ch = G.bridge_contrast(_contrast_song([E1, S1, S2, E2]),
                                  convention=rhyme_only,
                                  rhyme_key=G.rime_cmudict())

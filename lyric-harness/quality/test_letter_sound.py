@@ -5,6 +5,9 @@ Bug hunt finding 17 (2026-11-21): the same-spelled-ending ban took the wrong
 stretch of a word because it counted groups of vowel letters where it needed
 vowel sounds. Every worked word below is declared with the ending it must
 give, so a new example is a row in a table and not a sentence in a comment.
+Since 2026-12-10 section 1's cases are drawn: each is a rule over the last
+words of sung lines, and its words are drawn by seed (`CASES`); the rows a
+plain rule could not yet reach are still typed, each marked STUCK.
 
 Sections:
   1  the three ways the letter count went wrong, each with its control
@@ -49,14 +52,19 @@ dictionary word, with the count the rule covers.
 Run: python3 quality/test_letter_sound.py
 """
 
+import functools
 import os
+import random
+import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 from lyric_harness import Lexicon  # noqa: E402
+from quality import corpus_lines as CL  # noqa: E402
 from quality import letter_sound as LS  # noqa: E402
 
 FAILURES = []
@@ -89,46 +97,317 @@ def ending(lex, word):
     return LS.spelled_from(word, phones, latest_stress_from_end(phones))
 
 
+# THE DECLARED CASES, DRAWN (2026-12-10, the owner's ruling of 1 Dec 2026
+# that no test types its own words). Section 1 held 55 typed words in 14
+# cases. Each case is now a rule over the last words of sung lines
+# (`corpus_lines.draw_words`), and the words are drawn by seed. A case's
+# pool is chosen on the word's SPELLING and its RAW dictionary reading
+# (`cmudict.dict` read as plain text, one reading per word), never on what
+# `letter_sound` or the ban answers. The ending it must give comes from
+# `corpus_lines.spelled_end` (the letters from the last group of vowel
+# letters on, a final silent e looked past), under the premise of
+# `test_writing_rhyme_bans._ending_letters` (the groups pair one to one with
+# the vowel sounds, the rhyme on the last of them), with the case's own
+# statement applied: a silent e before a suffix leaves the stem's ending and
+# then the suffix; a u after q that the reading says as W, and a first y the
+# reading says as Y, are the consonants they are. Measured 2026-12-10 over
+# every word the collection ends a line on, each case's rule and the module
+# gave the same ending for every word of the pool: -ly 23 words, -ment 8,
+# two sounds in one group 13, u after q 39, a first y 36, a silent u 20, a
+# final ee 13 (of 43 before the pool was cut to the shape the count got
+# wrong, `agree`; the other 30 agree too), a final ue 9.
+
+
+@functools.lru_cache(maxsize=1)
+def _dictionary():
+    """-> {word: [reading, ...]}: every reading of every entry of the staged
+    `cmudict.dict`, read as plain text, never through the reader."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           []).append(tuple(parts[1:]))
+    return out
+
+
+def one_reading(word):
+    """-> the word's one raw dictionary reading, or None when it has none or
+    several, or is not plain letters."""
+    rs = _dictionary().get(word)
+    if not (word.isascii() and word.isalpha() and rs and len(rs) == 1):
+        return None
+    return rs[0]
+
+
+def _body(x):
+    """The letters with a final silent e (after a consonant letter) dropped."""
+    return x[:-1] if len(x) > 1 and x[-1] == "e" and x[-2] not in "aeiouy" \
+        else x
+
+
+def _groups(x):
+    return re.findall(r"[aeiouy]+", x)
+
+
+def ending_letters(word, phones):
+    """`test_writing_rhyme_bans._ending_letters` on a raw reading: the
+    word's `spelled_end` when its rhyme is on its last vowel sound, its
+    groups of vowel letters (a final silent e looked past) pair off one to
+    one with its vowel sounds, and it does not begin on a y; else None."""
+    if phones is None or latest_stress_from_end(phones) != 1 or not any(
+            p[-1] in "12" for p in phones if LS.is_vowel_sound(p)):
+        return None
+    if (len(_groups(_body(word)))
+            != sum(LS.is_vowel_sound(p) for p in phones) or word[:1] == "y"):
+        return None
+    return CL.spelled_end(word)
+
+
+def _stem_and(word, suffix, sounds):
+    """A word that is a stem in consonant-e and then `suffix`: the stem has
+    one reading with an ending of its own (`ending_letters`), and the
+    word's one reading is the stem's and then `sounds`. -> the stem's
+    ending and then the suffix: the stem's e is silent, so the suffix moves
+    no cut."""
+    stem = word[:-len(suffix)]
+    if (not word.endswith(suffix) or len(stem) < 3 or stem[-1] != "e"
+            or stem[-2] in "aeiouy"):
+        return None
+    phones, own = one_reading(word), one_reading(stem)
+    if (phones is None or own is None or ending_letters(stem, own) is None
+            or tuple(phones) != tuple(own) + sounds):
+        return None
+    return CL.spelled_end(stem) + suffix
+
+
+def case_ly(word):
+    return _stem_and(word, "ly", ("L", "IY0"))
+
+
+def case_ment(word):
+    return _stem_and(word, "ment", ("M", "AH0", "N", "T"))
+
+
+def case_two_sounds(word):
+    """One group of two vowel letters spells the word's last two vowel
+    sounds, side by side in the reading, and every other group one sound;
+    the rhyme is on the last sound, so the ending starts at the group's
+    second letter."""
+    phones = one_reading(word)
+    if phones is None or word[:1] == "y":
+        return None
+    at = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)]
+    groups = _groups(_body(word))
+    if (len(at) < 2 or len(groups) != len(at) - 1 or len(groups[-1]) != 2
+            or at[-1] != at[-2] + 1 or latest_stress_from_end(phones) != 1):
+        return None
+    return CL.spelled_end(word)[1:]
+
+
+def case_u_after_q(word):
+    """A u after q that the reading says as W, right before the vowel the
+    rhyme is on: read as the consonant it is."""
+    phones = one_reading(word)
+    at = word.rfind("qu")
+    if phones is None or at < 0 or word[at + 2:at + 3] not in tuple("aeiouy"):
+        return None
+    vowel = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)][-1]
+    if phones[vowel - 2:vowel] != ("K", "W"):
+        return None
+    return ending_letters(word[:at + 1] + "w" + word[at + 2:], phones)
+
+
+def case_first_y(word):
+    """A y that begins the word before a vowel letter, which the reading
+    says as Y: read as the consonant it is."""
+    phones = one_reading(word)
+    if (phones is None or len(word) < 2 or word[0] != "y"
+            or word[1] not in "aeiouy" or phones[0] != "Y"):
+        return None
+    return ending_letters("j" + word[1:], phones)
+
+
+def case_silent_u(word):
+    """The group the ending starts at begins with a u after a consonant
+    letter, and the reading has no W or Y before that vowel, which is not
+    one of u's own sounds: the u spells nothing. The owner's ruling of
+    2026-11-27: it belongs to the ending."""
+    phones = one_reading(word)
+    end = ending_letters(word, phones)
+    if end is None or len(end) < 2 or end[0] != "u" or end[1] not in "aeiouy":
+        return None
+    at = len(word) - len(end)
+    vowel = [n for n, p in enumerate(phones) if LS.is_vowel_sound(p)][-1]
+    if (at < 1 or word[at - 1] in "aeiouy" or vowel < 1
+            or phones[vowel - 1] in ("W", "Y") or phones[vowel][:2] in (
+                "UW", "UH")):
+        return None
+    return end
+
+
+def case_final_ee(word):
+    """A word that ends in a consonant letter and `ee`, after another group
+    of vowel letters: the shape the count read as a silent e (`agree`). In
+    a word of one group the count was right (`free`), so such a word could
+    not show the case."""
+    if (len(word) < 3 or not word.endswith("ee") or word[-3] in "aeiouy"
+            or len(_groups(word)) < 2):
+        return None
+    return ending_letters(word, one_reading(word))
+
+
+def case_final_ue(word):
+    """A final ue after g or q that spells nothing: the reading ends on G
+    or K. The letters before it have an ending of their own, and the ue
+    follows it."""
+    phones = one_reading(word)
+    if phones is None or not re.search(r"[gq]ue$", word) or phones[-1] not in (
+            "G", "K"):
+        return None
+    stem = word[:-2]
+    end = ending_letters(stem, phones)
+    return None if end is None else end + "ue"
+
+
+#: (tag, what the case is and what the letter count gave, its rule: word ->
+#: the ending it must give or None, the fewest files its pool may span).
+#: A floor under `corpus_lines.MIN_FILES` is the pool's measured span: the
+#: case is a narrow spelling, and it is not widened to reach the floor.
+CASES = (
+    ("silent-e-ly", "a silent e before -ly: the ending starts at the stem's "
+     "vowel; the count gave `ely`", case_ly, CL.MIN_FILES),
+    ("silent-e-ment", "a silent e before -ment: the same; the count gave "
+     "`ement`", case_ment, 9),         # measured: 8 words in 9 files
+    ("one-group-two-sounds", "a group of two vowel letters is two sounds, "
+     "the rhyme on the second: the ending starts at its second letter; the "
+     "count gave `eate` for that kind", case_two_sounds,
+     18),                              # measured: 4 words in 18 files
+    ("u-after-q", "a u after q is the w sound: the ending starts after it; "
+     "the count gave `ueen` for that kind", case_u_after_q, CL.MIN_FILES),
+    ("first-y", "a y that begins the word is a consonant: the ending starts "
+     "after it; the count kept the y, so gave the whole word", case_first_y,
+     CL.MIN_FILES),
+    ("silent-u", "a silent u belongs to the ending (the owner's ruling, "
+     "2026-11-27)", case_silent_u, CL.MIN_FILES),
+    ("final-ee", "a final `ee` is the vowel, not a silent e; the count read "
+     "it as one and cut a group early", case_final_ee, CL.MIN_FILES),
+    ("final-ue", "a final `ue` after g or q is silent; the count gave `ue`",
+     case_final_ue, 10),               # measured: 9 words in 10 files
+)
+
+
+@functools.lru_cache(maxsize=None)
+def case_ending(word):
+    """-> the ending the drawn case that covers `word` says it must give,
+    or None when no case of CASES covers it."""
+    for _tag, _what, rule, _floor in CASES:
+        got = rule(word)
+        if got is not None:
+            return got
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def case_words(tag, n=2):
+    """-> n words of the case `tag`, drawn by seed (`LYRIC_DRAW_SEED`), each
+    the last word of a sung line. Raises `corpus_lines.PoolTooSmall` when the
+    case's pool is narrower than its floor."""
+    _tag, _what, rule, floor = next(c for c in CASES if c[0] == tag)
+    return tuple(d["word"] for d in CL.draw_words(
+        n, f"letter_sound/{tag}", where=lambda w: rule(w) is not None,
+        min_files=floor))
+
+
+def raw_rime(word):
+    """-> (the sounds from the rhyming vowel on, stress marks dropped; the
+    consonant just before that vowel, "" when none) off the word's one raw
+    reading, or None. The rhyming vowel is the latest stressed one."""
+    ph = one_reading(word)
+    if ph is None or not any(p[-1:] in ("1", "2") for p in ph):
+        return None
+    at = [n for n, p in enumerate(ph) if LS.is_vowel_sound(p)][
+        -latest_stress_from_end(ph)]
+    before = ph[at - 1] if at and not LS.is_vowel_sound(ph[at - 1]) else ""
+    return tuple(p.rstrip("012") for p in ph[at:]), before
+
+
+@functools.lru_cache(maxsize=1)
+def _cased_by_rime():
+    """-> {sounds from the rhyming vowel on: {line-final word a drawn case
+    covers}}."""
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            if case_ending(w) is not None:
+                out.setdefault(raw_rime(w)[0], set()).add(w)
+    return out
+
+
+def case_pair(tag, draw_tag, same=True, partner_end=None):
+    """-> two line-final words that rhyme on another consonant before the
+    vowel (so neither is the other's last syllable, nor are they alike from
+    that syllable's start), drawn by seed: the first of the case `tag`, the
+    second of any drawn case, their case endings equal (`same`) or not; or,
+    given `partner_end`, the second's case ending is `partner_end` of the
+    first's. Raises `corpus_lines.PoolTooSmall` when the collection holds
+    none."""
+    rule = next(c[2] for c in CASES if c[0] == tag)
+
+    def fits(x, w):
+        if partner_end is not None:
+            return case_ending(x) == partner_end(rule(w))
+        return (case_ending(x) == rule(w)) == same
+
+    def mates(w):
+        sounds, before = raw_rime(w)
+        return {x for x in _cased_by_rime().get(sounds, ())
+                if x != w and fits(x, w) and raw_rime(x)[1] != before}
+
+    first = CL.draw_words(1, draw_tag, where=lambda w: (
+        rule(w) is not None and bool(mates(w))), min_files=1)[0]["word"]
+    second = CL.draw_words(1, draw_tag + "/match",
+                           where=mates(first).__contains__,
+                           min_files=1)[0]["word"]
+    return first, second
+
+
 #: (word, the ending it must give, why the row is here)
+#: STUCK 2026-12-10: the rows below are still typed. Each belongs to a case
+#: whose rule, put as plainly as the drawn cases above, gives some word of
+#: the collection's line-final words another ending than the module does,
+#: so a drawn check would fail at some seed unless the rule were narrowed to
+#: agree, which the conversion does not do (measured over every line-final
+#: word, one dictionary reading each):
+#:   -s after a silent e     3 of 275 (quakes, squares, quotes)
+#:   -ed adding no vowel     2 of 278 (quelled, viewed)
+#:   two sounds, rhyme on the first   1 of 93 (enquire)
+#:   -ire                    1 of 8 (enquire); 0 of 7 only with the clause
+#:                           "no vowel letter before the i"
+#:   a later, lighter stress 8 of 547 (churchyard, farmyard, everyone,
+#:                           interview, interviews, esquire, realized,
+#:                           richelieu)
+#:   plain words (`ending_letters` alone)  64 of 5490 (the u of queen and
+#:                           square, the i of view, george, adieu, ...)
+#: Each miss is a vowel letter said as W or Y, or a silent letter the count
+#: of groups cannot see. ~~The 16 rows of the drawn cases (nicely, precisely,
+#: placement, basement, lately, completely, statement, lonely, create,
+#: queen, guide, year, yet, yield, agree, tongue)~~ DRAWN 2026-12-10 above.
 ENDINGS = (
-    # --- a silent e inside the word ----------------------------------------
-    ("nicely", "icely", "three letter groups, two vowel sounds"),
-    ("precisely", "isely", "the same, one syllable longer"),
-    ("placement", "acement", "silent e before a consonant ending"),
-    ("basement", "asement", "its partner in the handoff's example"),
-    ("lately", "ately", "was `ely`, the same as `nicely`"),
-    ("greatly", "eatly", "control: no silent e, already right"),
-    ("completely", "etely", "silent e, stress one syllable in"),
-    ("statement", "atement", "silent e, was `ement`"),
-    ("lonely", "onely", "silent e, was `ely`"),
-    # --- one letter group spelling two vowel sounds -------------------------
-    ("create", "ate", "`ea` is two sounds here; was `eate`"),
-    ("relate", "ate", "control: its rhyme partner, already right"),
+    # --- -s or -ed after a stem: the e of -es or -ed is silent ---------------
+    ("walked", "alked", "the e of -ed is silent; was `ed`"),
+    ("isles", "isles", "was `es`, the same as `smiles`"),
+    ("smiles", "iles", "so this pair is no longer one spelled ending"),
+    ("rhymes", "ymes", "was `es`"),
+    ("times", "imes", "was `es`"),
+    # --- one letter group spelling two vowel sounds, the rhyme on the first --
     ("replying", "ying", "`yi` is two sounds; was `eplying`"),
     ("dying", "ying", "control: its rhyme partner"),
     ("idea", "ea", "`ea` is two sounds; was `idea`"),
     ("desire", "ire", "the last e is silent, so the count ran one over"),
     ("fire", "ire", "control: its rhyme partner"),
-    # --- a vowel letter spelling a consonant sound ---------------------------
-    ("queen", "een", "u is the w sound; was `ueen`"),
-    ("green", "een", "control: its rhyme partner"),
-    # REPINNED 2026-11-27 ~~("guide", "ide", "u is silent after g; was
-    # `uide`")~~: the owner's decision that day, a silent u belongs to the
-    # ending (section 11). `guide` and `side` are two endings, as they were.
-    ("guide", "uide", "its u is silent, and a silent u belongs to the ending"),
-    ("side", "ide", "so these two stay apart"),
-    ("year", "ear", "y is a consonant here; was `year`"),
-    ("near", "ear", "control: its rhyme partner"),
-    ("yet", "et", "y is a consonant here; was `yet`"),
-    ("yield", "ield", "y is a consonant here; was `yield`"),
-    # --- a final e the old rule folded into the wrong group ------------------
-    ("agree", "ee", "`ee` was taken for a silent e; was `agree`"),
-    ("walked", "alked", "the e of -ed is silent; was `ed`"),
-    ("tongue", "ongue", "the final `ue` is silent; was `ue`"),
-    ("isles", "isles", "was `es`, the same as `smiles`"),
-    ("smiles", "iles", "so this pair is no longer one spelled ending"),
-    ("rhymes", "ymes", "was `es`"),
-    ("times", "imes", "was `es`"),
     # --- the rhyme sits on a later, weaker stress ----------------------------
     ("sunlight", "ight", "the judge anchors on the latest stress"),
     ("tight", "ight", "control: its rhyme partner"),
@@ -137,6 +416,9 @@ ENDINGS = (
     ("evermore", "ore", "the same, with `shore`"),
     ("recall", "all", "the same, with `all`"),
     # --- plain words that were right and must stay right ---------------------
+    ("greatly", "eatly", "control: no silent e, already right"),
+    ("relate", "ate", "control: already right"),
+    ("green", "een", ""), ("side", "ide", ""), ("near", "ear", ""),
     ("hair", "air", ""), ("chair", "air", ""),
     ("light", "ight", ""), ("night", "ight", ""),
     ("away", "ay", ""), ("today", "ay", ""),
@@ -149,32 +431,11 @@ ENDINGS = (
     ("know", "ow", ""), ("go", "o", ""),
 )
 
-#: (word a, word b, same spelled ending?) -- read off the table above, so a
-#: wrong row there fails here by name.
-PAIRS = (
-    ("nicely", "precisely", False),
-    ("placement", "basement", False),
-    ("lately", "greatly", False),
-    ("isles", "smiles", False),
-    ("rhymes", "times", False),
-    ("silver", "deliver", False),
-    ("bone", "sown", False),
-    ("heart", "part", False),
-    ("create", "relate", True),
-    ("sunlight", "tight", True),
-    ("playground", "ground", True),
-    ("replying", "dying", True),
-    ("desire", "fire", True),
-    ("queen", "green", True),
-    # REPINNED 2026-11-27 ~~("guide", "side", True)~~: the same decision.
-    ("guide", "side", False),
-    ("year", "near", True),
-    ("hair", "chair", True),
-    ("light", "night", True),
-    ("away", "today", True),
-    ("nation", "station", True),
-    ("singing", "ringing", True),
-)
+#: ~~PAIRS, 21 typed (word a, word b, same spelled ending?) rows~~ DELETED
+#: 2026-12-10, a complete repeat: every answer was read off ENDINGS (a pair
+#: is one ending exactly when its two rows' endings are equal), so it could
+#: fail only where a row of ENDINGS failed. Its one use of its own, the
+#: writer's flag in `test_writing_rhyme_bans`, is drawn there now.
 
 
 #: How each letter is named aloud. This file's own copy: section 8 finds the
@@ -445,36 +706,23 @@ SECOND_LETTER = {
 }
 
 
-#: Section 11. (word, the ending it must give)
-SILENT_U = (
-    ("buy", "uy"), ("guy", "uy"), ("built", "uilt"), ("guilt", "uilt"),
-    ("build", "uild"), ("guild", "uild"), ("guide", "uide"),
-    ("guess", "uess"), ("guard", "uard"), ("guest", "uest"),
-    ("disguise", "uise"), ("bouquet", "uet"), ("mosquito", "uito"),
-    ("quay", "uay"),
-)
-#: (word a, word b, the ending the ban says they share, or None)
-SILENT_U_PAIRS = (
-    ("buy", "my", None), ("buy", "guy", "uy"),
-    ("built", "tilt", None), ("built", "guilt", "uilt"),
-    ("build", "guild", "uild"),
-    ("guide", "side", None), ("guess", "mess", None),
-    ("guard", "hard", None), ("guest", "best", None),
-    ("bouquet", "ballet", None),
-    ("queen", "green", "een"),    # control: the u of `queen` is said
-)
+#: Section 11. ~~SILENT_U, fourteen typed (word, ending) rows (buy ... quay),
+#: each asked of the module and the ban~~ DELETED 2026-12-10, a repeat:
+#: section 1 asks the module, and section 5 the ban, the ending of drawn
+#: words of its silent-u case, and this section's rule is asked of every
+#: dictionary word below. ~~SILENT_U_PAIRS, eleven typed pairs~~ DRAWN
+#: 2026-12-10 (`case_pair`, in the section).
 #: (word, the ending it must give, why the rule leaves it alone)
-SAID = "its u is said, as the w sound"
+#: ~~The SAID rows (queen, quilt, quit, quest) and the NOT_BEFORE rows
+#: (league, tongue, plaque)~~ DELETED 2026-12-10, repeats: section 1 draws
+#: words of its u-after-q and final-ue cases. STUCK 2026-12-10, still typed:
+#: the AFTER_VOWEL rows, names whose u follows a vowel letter, for which no
+#: plain rule says where the vowel starts.
 AFTER_VOWEL = "the letter before its u is a vowel letter"
-NOT_BEFORE = "its silent u does not stand before the vowel the ending starts at"
 U_CONTROLS = (
-    ("queen", "een", SAID), ("quilt", "ilt", SAID), ("quit", "it", SAID),
-    ("quest", "est", SAID),
     ("louise", "ise", AFTER_VOWEL), ("louie", "ie", AFTER_VOWEL),
     ("louisa", "isa", AFTER_VOWEL), ("louella", "ella", AFTER_VOWEL),
     ("kauai", "ai", AFTER_VOWEL), ("inoue", "e", AFTER_VOWEL),
-    ("league", "eague", NOT_BEFORE), ("tongue", "ongue", NOT_BEFORE),
-    ("plaque", "aque", NOT_BEFORE),
 )
 #: The letter before the silent u -> how many dictionary words the rule
 #: moves the ending of. Declared from the run, 2026-11-27.
@@ -482,30 +730,52 @@ SILENT_U_AFTER = {"b": 44, "c": 1, "d": 2, "g": 159, "h": 10, "j": 2, "k": 2,
                   "l": 2, "n": 1, "q": 58, "r": 6, "s": 1, "t": 2, "w": 1}
 
 
+@functools.lru_cache(maxsize=1)
+def drawn_cases():
+    """-> ((tag, what, word, the ending it must give), ...) for every case of
+    CASES, two drawn words each. A case whose pool is too narrow to draw
+    from fails by name and gives no row."""
+    out = []
+    for tag, what, rule, _floor in CASES:
+        try:
+            words = case_words(tag)
+        except CL.PoolTooSmall as e:
+            check(f"PREMISE: the case {tag} draws two words", False, str(e))
+            continue
+        out.extend((tag, what, word, rule(word)) for word in words)
+    return tuple(out)
+
+
 def test_declared_endings(lex):
-    print("\n1. the declared endings")
+    print(f"\n1. the declared endings (drawn at seed {CL.seed()})")
+    # The drawn word is in the detail, never in the check's name.
+    for tag, what, word, want in drawn_cases():
+        got = ending(lex, word)
+        check(f"{tag}: {what}", got == want,
+              f"{word} -> {want!r}" + ("" if got == want else f", got {got!r}"))
     for word, want, why in ENDINGS:
         got = ending(lex, word)
         check(f"{word} -> {want}" + (f"  ({why})" if why else ""),
               got == want, f"got {got!r}" if got != want else "")
-    for a, b, same in PAIRS:
-        ea, eb = ending(lex, a), ending(lex, b)
-        check(f"{a}/{b}: {'one' if same else 'two different'} spelled "
-              f"ending{'' if same else 's'}",
-              ea is not None and eb is not None and (ea == eb) == same,
-              f"{ea!r} against {eb!r}")
+    # ~~for a, b, same in PAIRS: one ending exactly when ending(a) ==
+    # ending(b)~~ DELETED 2026-12-10 with PAIRS, a repeat of the rows above.
 
 
 def test_earliest_letter():
     print("\n2. a vowel sound starts at the first letter of its group")
+    # ~~queen (K W IY1 N) [2] and you (Y UW1) [1]~~ DELETED 2026-12-10,
+    # repeats: a word of one vowel sound has that vowel start where its
+    # ending starts, which section 1 asks of drawn words of the same cases
+    # (u-after-q, first-y). ~~create (K R IY0 EY1 T) [2, 3]~~ DRAWN below.
+    # STUCK 2026-12-10, still typed: `great` and `box` are plain words,
+    # whose case stays typed in section 1 (see ENDINGS); `beauty` (eau as Y
+    # UW), `people` (eo as one sound, an l with a vowel), `rhythm` (y as the
+    # vowel, an m with a vowel) and `one` (o as W AH) have no plain rule.
     rows = (
-        ("queen", ["K", "W", "IY1", "N"], [2]),
         ("great", ["G", "R", "EY1", "T"], [2]),
-        ("you", ["Y", "UW1"], [1]),
         ("beauty", ["B", "Y", "UW1", "T", "IY0"], [1, 5]),
         ("people", ["P", "IY1", "P", "AH0", "L"], [1, 4]),
         ("rhythm", ["R", "IH1", "DH", "AH0", "M"], [2, 5]),
-        ("create", ["K", "R", "IY0", "EY1", "T"], [2, 3]),
         ("box", ["B", "AA1", "K", "S"], [1]),
         ("one", ["W", "AH1", "N"], [0]),
     )
@@ -513,6 +783,20 @@ def test_earliest_letter():
         got = LS.vowel_starts(word, phones)
         check(f"{word}: vowel sounds start at letters {want}", got == want,
               f"got {got}" if got != want else "")
+    # A group of two vowel letters that spells two sounds starts one at
+    # each letter: the second where section 1's case ending starts, the
+    # first one letter before it. On section 1's drawn words of that case.
+    for tag, _what, word, want in drawn_cases():
+        if tag != "one-group-two-sounds":
+            continue
+        phones = list(one_reading(word))
+        at = len(word) - len(want)
+        got = LS.vowel_starts(word, phones)
+        check("a group of two vowel letters spelling two sounds starts one "
+              "at each of its letters", got is not None
+              and got[-2:] == [at - 1, at],
+              f"{word} ({' '.join(phones)}): {got}, the last two must be "
+              f"{[at - 1, at]}")
     # REPINNED 2026-11-27 (review of this change): ~~"the same word and
     # sounds always give the same answer", `align(w, p) == align(w, p)`~~.
     # The module keeps nothing between calls, so that compared an answer
@@ -522,28 +806,81 @@ def test_earliest_letter():
 
 def test_refusals():
     print("\n3. a word that does not line up says so")
-    check("a spelled-out initialism returns None, not a guess",
-          LS.spelled_from("tv", ["T", "IY1", "V", "IY1"], 1) is None)
+    # ~~"a spelled-out initialism returns None, not a guess", `tv` with T IY1
+    # V IY1~~ DELETED 2026-12-10, a repeat: section 8's "the module gives none
+    # of them an ending" asks it of all 214 such words, `tv` among them, on
+    # the same reading.
+    # STUCK 2026-12-10, still typed: ~~draw a non-word (`CL.nonword`) and a
+    # drawn word's reading~~ was asked, and does not hold as a rule. Of 3,000
+    # such pairs, 5 lined up: the module gives a consonant letter a stressed
+    # vowel and itself (`kl` with K OW1 L puts OW1 on the l; `zm` with S AE1
+    # M, `smbnh` with M UW1 N), within its cost ceiling. Whether letters
+    # "cannot spell" the sounds is the ceiling's answer for those letters,
+    # as for `caf\u00f8` below, and no narrowing is added to agree.
     check("letters that cannot spell the sounds return None, not a guess",
           LS.spelled_from("tk", ["M", "AA1", "M"], 1) is None)
+    # THE CONTRACTS, ON DRAWN WORDS (2026-12-10): ~~caf\u00e9, caf\u00f8,
+    # light and Don't, with typed sounds~~. Each word is a line-final word a
+    # drawn case covers, so the ending it must give is the case's (section
+    # 1), not the module's; the drawn word is in the detail.
+    try:
+        word = CL.draw_words(1, "letter_sound/refusals",
+                             where=lambda w: case_ending(w) is not None)[0][
+                                 "word"]
+        one = CL.draw_words(1, "letter_sound/refusals/one-vowel", where=lambda w: (
+            case_ending(w) is not None and sum(
+                LS.is_vowel_sound(p) for p in one_reading(w)) == 1))[0]["word"]
+    except CL.PoolTooSmall as e:
+        check("PREMISE: section 3 draws its words", False, str(e))
+        return
+    phones, want = list(one_reading(word)), case_ending(word)
+    k = latest_stress_from_end(phones)
+    shown = f"{word} ({' '.join(phones)}) -> {want!r}"
     # REPINNED 2026-11-30 (marked letters read as their plain letters, as
     # the reader's fold reads them): ~~"a letter outside a to z is no error:
     # the word does not line up", `vowel_starts("caf\u00e9", ...) is None`~~.
     # That pinned the refusal the fold removes; a letter NFD gives no mark
     # to remove (a stroke) still does not line up.
-    check("a marked letter is its plain letter: caf\u00e9 lines up as cafe",
-          LS.vowel_starts("caf\u00e9", ["K", "AE0", "F", "EY1"])
-          == LS.vowel_starts("cafe", ["K", "AE0", "F", "EY1"]) == [1, 3])
-    check("a letter NFD leaves whole is no error: the word does not line up",
-          LS.vowel_starts("caf\u00f8", ["K", "AE0", "F", "EY1"]) is None)
-    check("no letters returns None", LS.vowel_starts("'", ["AH0"]) is None)
-    check("no sounds returns None", LS.vowel_starts("word", []) is None)
+    at = len(word) - len(want)
+    marked = unicodedata.normalize(
+        "NFC", word[:at] + word[at] + "\u0301" + word[at + 1:])
+    check("a marked letter is its plain letter: a drawn word with a mark on "
+          "the letter its ending starts at lines up as without it",
+          marked != word
+          and LS.vowel_starts(marked, phones) == LS.vowel_starts(word, phones)
+          and LS.spelled_from(marked, phones, k) == want,
+          f"{marked} against {shown}: {LS.vowel_starts(marked, phones)}, "
+          f"{LS.spelled_from(marked, phones, k)!r}")
+    # ~~"...: the word does not line up", `caf\u00f8` is None~~ DROPPED
+    # 2026-12-10: whether such a word lines up is the cost ceiling's answer,
+    # not a rule (reviewer A's measure, 2026-12-10: 8 of the 12 corpus words
+    # with \u00e6 or \u0153 that have a plain twin do line up). The half that
+    # is a rule stays, drawn.
+    whole = word[:at] + "\u00f8" + word[at + 1:]
+    try:
+        LS.vowel_starts(whole, phones)
+        LS.spelled_from(whole, phones, k)
+        raised = None
+    except Exception as e:  # noqa: BLE001 -- any error is the failure
+        raised = repr(e)
+    check("a letter NFD leaves whole is no error", raised is None,
+          f"{whole}: {raised}" if raised else whole)
+    check("no letters returns None", LS.vowel_starts("'", phones) is None,
+          f"' with the sounds of {shown}")
+    check("no sounds returns None", LS.vowel_starts(word, []) is None, word)
+    one_phones = list(one_reading(one))
     check("a count past the first vowel sound gives the whole word from "
           "that vowel, never an error",
-          LS.spelled_from("light", ["L", "AY1", "T"], 5) == "ight")
+          LS.spelled_from(one, one_phones, 5) == case_ending(one),
+          f"{one} ({' '.join(one_phones)}) at 5 -> "
+          f"{LS.spelled_from(one, one_phones, 5)!r}, must give "
+          f"{case_ending(one)!r}")
+    spoken = word[0].upper() + word[1:-1] + "'" + word[-1] + "!"
     check("marks around the word are ignored, as the ban ignores them",
-          LS.spelled_from("light,", ["L", "AY1", "T"], 1) == "ight"
-          and LS.letters_of("Don't!") == "dont")
+          LS.spelled_from(word + ",", phones, k) == want
+          and LS.letters_of(spoken) == word,
+          f"{word}, -> {LS.spelled_from(word + ',', phones, k)!r}; "
+          f"{spoken} -> {LS.letters_of(spoken)!r}")
 
 
 def walk(lex):
@@ -634,17 +971,19 @@ def test_the_ban_reads_these_endings(reviser):
     # `latest_stress_from_end` above is this file's own copy of the anchor
     # rule. The ban's key is `Reviser._spelled_rime`; if the two ever parted,
     # sections 1 to 4 would go on passing about a function nothing calls.
-    words = sorted({w for w, _want, _why in ENDINGS}
-                   | {w for a, b, _same in PAIRS for w in (a, b)})
-    apart = [(w, reviser._spelled_rime(w), ending(reviser.lex, w))
-             for w in words
-             if reviser._spelled_rime(w) != ending(reviser.lex, w)]
+    # REPINNED 2026-12-10: ~~the ban's key against `ending`, for the words of
+    # ENDINGS and PAIRS~~; the ban's key against the ending each word must
+    # give, for section 1's drawn words and its rows still typed.
+    words = [(word, want) for _tag, _what, word, want in drawn_cases()]
+    words += [(word, want) for word, want, _why in ENDINGS]
+    apart = [(w, reviser._spelled_rime(w), want) for w, want in words
+             if reviser._spelled_rime(w) != want]
     check(f"`Reviser._spelled_rime` gives the declared ending for all "
-          f"{len(words)} words of the two tables", not apart, str(apart[:5]))
-    off = [(a, b) for a, b, same in PAIRS
-           if (reviser._spelled_rime(a) == reviser._spelled_rime(b)) != same]
-    check("...and the same one-ending / two-endings answer for every pair",
-          not off, str(off))
+          f"{len(words)} words of section 1, drawn and typed", not apart,
+          str(apart[:5]))
+    # ~~"...and the same one-ending / two-endings answer for every pair" of
+    # PAIRS~~ DELETED 2026-12-10 with PAIRS: equal keys for each word make
+    # it.
 
 
 def same_set(name, found, declared, show=12):
@@ -835,48 +1174,64 @@ def named_aloud(word, bare):
 #: It holds a space. A spelling holds none and an ending is cut from a
 #: spelling, so no ending can equal such a key, in any letter case.
 LETTERS_MARK = "letters "
-#: (word, the key the ban must give it): that mark and then its own letters.
-#: REPINNED 2026-11-27 (the owner's second answer that evening, "Never refuse
-#: these pairs"): ~~tv, mtv, cd, dvd, eo, tvs, aol, eu, iou, ious~~, the old
-#: form's keys, which is what the ban gave before finding 17 was fixed. On
-#: the old form `fbi` ended `i` and `usa` ended `a`, each the ending of many
-#: ordinary words. The first form of the new key, the letters in capitals,
-#: did not outlast review and reached no shared branch: only letter case
-#: kept `EU` from the `eu` of `bleu`, so one fold of case anywhere would
-#: have joined them again with no test to notice.
-NAMED_KEYS = (
-    ("tv", "letters tv"), ("mtv", "letters mtv"), ("cd", "letters cd"),
-    ("dvd", "letters dvd"), ("ceo", "letters ceo"), ("tvs", "letters tvs"),
-    ("fbi", "letters fbi"), ("usa", "letters usa"),
-    # These four line up as ordinary words, each letter on the sounds of its
-    # name, and would end in their last letter (`aol` at `l`, `eu` at `u`).
-    ("aol", "letters aol"), ("eu", "letters eu"), ("iou", "letters iou"),
-    ("ious", "letters ious"),
-)
+#: ~~NAMED_KEYS, twelve typed (word, "letters " + word) rows~~ DELETED
+#: 2026-12-10, a complete repeat: eleven of the twelve are among the 214
+#: words the section's own sweep gives the marked key ("the ban's key for
+#: each is the mark and its own letters"), and `ious` is a plural the reader
+#: makes by rule, whose every reading carries its marked key ("no reading of
+#: one sets a cut of its own"). Its history: REPINNED 2026-11-27 from the
+#: old form's keys, then from the letters in capitals, which did not outlast
+#: review (only letter case kept `EU` from the `eu` of `bleu`); the sweeps
+#: and "typed in capitals, each has the same key" hold both.
 #: Inputs no dictionary holds, and words given in capitals. None may come
 #: out with a key that starts with the mark unless it is said as its letters.
-MADE_UP = ("XYZZY", "BLORFT", "Qwfp", "zzzt", "letters fbi", "LETTERS FBI",
-           "letters", "a b")
+#: ~~MADE_UP = ("XYZZY", "BLORFT", "Qwfp", "zzzt", "letters fbi", "LETTERS
+#: FBI", "letters", "a b")~~ DRAWN 2026-12-10 (`made_up`).
+
+
+def made_up(said):
+    """-> the inputs MADE_UP held, drawn by seed: non-words (`CL.nonword`)
+    in small letters, in capitals and with a capital first; the mark and
+    then a word said as its letters (one of `said`, the dictionary's own,
+    chosen by seed), in small letters and in capitals; the mark's word
+    alone; and two drawn line-final words with a space between."""
+    tag = "letter_sound/made-up"
+    odd = [CL.nonword(f"{tag}/{n}", length=n) for n in (4, 5, 6)]
+    pick = random.Random(f"{CL.seed()}/{tag}").choice(sorted(said))
+    two = [d["word"] for d in CL.draw_words(2, tag)]
+    return (odd[0], odd[1].upper(), odd[2].capitalize(), LETTERS_MARK + pick,
+            (LETTERS_MARK + pick).upper(), LETTERS_MARK.strip(), " ".join(two))
 #: (word a, word b, the ending the ban says they share, or None)
-NAMED_PAIRS = (
-    ("tv", "mtv", None), ("cd", "dvd", None), ("ceo", "go", None),
-    ("ceo", "no", None), ("eu", "flu", None), ("iou", "flu", None),
-    # ADDED 2026-11-27 with that answer. Each was one spelled ending on the
-    # old form's key: `i`, `i`, `u`, `u`, `o`, `o`, `a`, `i` and `ip`.
-    ("fbi", "hi", None), ("fbi", "alibi", None), ("cpu", "flu", None),
-    ("cpu", "guru", None), ("ufo", "no", None), ("ufo", "radio", None),
-    ("dna", "usa", None), ("fbi", "csi", None), ("vip", "ip", None),
-    # An ordinary word that ends in the abbreviation's own letters, from its
-    # own rhyming vowel: the pair a key in small letters would still stop.
-    ("eu", "bleu", None), ("io", "ohio", None),
-    # ADDED 2026-11-27 on a reviewer's point. Said as its letters first and
-    # as an ordinary word second (`ip`, `abs`), against a word it rhymes with
-    # on that second reading. A further reading sets no cut for such a word.
-    ("ip", "tip", None), ("tip", "ip", None), ("ips", "lips", None),
-    ("abs", "tabs", None), ("labs", "abs", None),
-    # controls: two ordinary words, one ending
-    ("go", "no", "o"), ("hi", "alibi", "i"), ("flu", "guru", "u"),
-)
+#: ~~22 typed pairs with a word said as its letters' names (tv/mtv, cd/dvd,
+#: ceo/go, ceo/no, eu/flu, iou/flu, fbi/hi, fbi/alibi, cpu/flu, cpu/guru,
+#: ufo/no, ufo/radio, dna/usa, fbi/csi, vip/ip, eu/bleu, io/ohio, ip/tip,
+#: tip/ip, ips/lips, abs/tabs, labs/abs), each None~~ DELETED 2026-12-10, a
+#: proven repeat: every one is a pair this section's two sweeps ask ("none of
+#: them shares a spelled ending with ANY dictionary word, whatever either is
+#: read as" and "nor in the other order"), the plural `ips` among the
+#: reader's plurals they ask. ~~The three controls, go/no 'o', hi/alibi 'i'
+#: and flu/guru 'u'~~ DRAWN 2026-12-10 (`case_pair`, in the section), and the
+#: table with them.
+
+
+def _later_letters(word):
+    """True when the word has several raw readings, the first not its
+    letters' names and a later one its letters' names (`us`, `am`)."""
+    rs = _dictionary().get(word, ())
+    bare = [tuple(p.rstrip("012") for p in r) for r in rs]
+    return (word.isalpha() and len(rs) > 1 and not named_aloud(word, bare[0])
+            and any(named_aloud(word, b) for b in bare[1:]))
+
+
+def _sounds_like_a_letter(word):
+    """True when the word has one raw reading, two letters or more, and
+    sounds like the name of one letter without being said as its own
+    letters (`be`, `you`)."""
+    ph = one_reading(word)
+    if ph is None or len(word) < 2:
+        return False
+    bare = tuple(p.rstrip("012") for p in ph)
+    return bare in LETTER_NAMES.values() and not named_aloud(word, bare)
 
 
 def test_letter_names(walked, cuts, reviser):
@@ -887,7 +1242,8 @@ def test_letter_names(walked, cuts, reviser):
     # A pair with a word said letter by letter in it is never refused by the
     # same-spelled-ending ban. So such a word's key is a mark that holds a
     # space and then its own letters: no spelling holds a space, so no word
-    # shares it. ~~its own letters in capitals~~ (see NAMED_KEYS).
+    # shares it. ~~its own letters in capitals~~ (see the note where
+    # NAMED_KEYS stood).
     # ~~An abbreviation said letter by letter is left alone: its key is the
     # old form's (the letters counted from the end)~~ REPLACED the same
     # evening: that was his first answer, and it left `fbi` ending `i`, so
@@ -912,9 +1268,14 @@ def test_letter_names(walked, cuts, reviser):
     check(f"the ban's key for each is the mark and its own letters "
           f"({len(rows) - len(off)} of {len(rows)})", rows and not off,
           str(off[:8]))
+    # REPINNED 2026-12-10: ~~letters_of("a b c d. e-f g's")~~, typed; the
+    # same marks (spaces, a full stop, a hyphen, an apostrophe and s) set
+    # between drawn line-final words.
+    w = [d["word"] for d in CL.draw_words(5, "letter_sound/letters-of")]
+    spaced = f"{w[0]} {w[1]}. {w[2]}-{w[3]} {w[4]}'s"
     check("the mark holds a space, which `letters_of` never returns",
-          " " in LETTERS_MARK
-          and " " not in LS.letters_of("a b c d. e-f g's"))
+          " " in LETTERS_MARK and " " not in LS.letters_of(spaced),
+          f"{spaced} -> {LS.letters_of(spaced)!r}")
     # ...and for no other word. Every other word the module gives no ending
     # keeps the old form's key, which holds no space; a word it gives an
     # ending has that ending for its key (section 6, on 2,000 drawn words).
@@ -960,11 +1321,12 @@ def test_letter_names(walked, cuts, reviser):
     check(f"no other dictionary entry's key holds a space or equals one of "
           f"theirs, letter case and marks aside ({len(key_of) - len(said)} "
           f"entries)", len(key_of) > 120000 and not forged, str(forged[:8]))
-    forged = [(raw, reviser._spelled_rime_compute(raw)) for raw in MADE_UP
+    raws = made_up(rows)
+    forged = [(raw, reviser._spelled_rime_compute(raw)) for raw in raws
               if (reviser._spelled_rime_compute(raw) or "").startswith(
                   LETTERS_MARK)]
     check("a made-up word, or the mark itself typed as a word, gets no "
-          "marked key", not forged, str(forged))
+          "marked key", not forged, str(forged) if forged else str(raws))
     off = [(word, reviser._spelled_rime_compute(word.upper()))
            for word in rows
            if reviser._spelled_rime_compute(word.upper())
@@ -1078,20 +1440,50 @@ def test_letter_names(walked, cuts, reviser):
     lined = sum(1 for w in rows if walked[w][2] is not None)
     check(f"the rule is needed: some of them do line up as ordinary words "
           f"({lined} of {len(rows)})", lined > 0)
-    for word, want in NAMED_KEYS:
-        got = reviser._spelled_rime(word)
-        check(f"{word} -> {want}", got == want,
-              f"got {got!r}" if got != want else "")
-    for a, b, want in NAMED_PAIRS:
+    # ~~for word, want in NAMED_KEYS~~ DELETED 2026-12-10 with the table: a
+    # repeat of the sweeps above.
+    # THE CONTROL, DRAWN. ~~NAMED_PAIRS: go/no 'o', hi/alibi 'i', flu/guru
+    # 'u'~~ REPLACED 2026-12-10: two ordinary line-final words that rhyme on
+    # another consonant before the vowel, both of section 1's case of a final
+    # `ee`, are still one spelled ending, the case's own.
+    try:
+        a, b = case_pair("final-ee", "letter_sound/one-ending-control")
         got = reviser._same_spelled_ending(a, b)
-        check(f"{a}/{b}: " + ("two different spelled endings" if want is None
-                              else f"one spelled ending, {want}"),
-              got == want, f"got {got!r}" if got != want else "")
+        check("control: two ordinary words on one final spelled ending are "
+              "one spelled ending", got == case_ending(a) == case_ending(b),
+              f"{a}/{b}: {got!r}, the case says {case_ending(a)!r}")
+    except CL.PoolTooSmall as e:
+        check("PREMISE: a pair of the case of a final `ee`", False, str(e))
     # A word that only happens to hold a letter's name is not refused.
-    check("an ordinary word is not taken for one: `us`, `be`, `a`",
-          LS.spelled_from("us", ["AH1", "S"], 1) == "us"
-          and LS.spelled_from("be", ["B", "IY1"], 1) == "e"
-          and LS.spelled_from("a", ["EY1"], 1) == "a")
+    # REPINNED 2026-12-10: ~~`us` (AH1 S) and `be` (B IY1), typed~~; two
+    # drawn line-final words, each with its own raw reading.
+    for kind, tag, where in (
+            ("read as an ordinary word first and as its letters later",
+             "first-reading", _later_letters),
+            ("that sounds like one letter's name", "a-letter-name",
+             _sounds_like_a_letter)):
+        try:
+            word = CL.draw_words(1, f"letter_sound/ordinary/{tag}",
+                                 where=where)[0]["word"]
+        except CL.PoolTooSmall as e:
+            check(f"PREMISE: a drawn word {kind}", False, str(e))
+            continue
+        first = list(_dictionary()[word][0])
+        got = LS.spelled_from(word, first, latest_stress_from_end(first))
+        key = reviser._spelled_rime(word)
+        want = ending_letters(word, first) if tag == "first-reading" else got
+        check(f"an ordinary word is not taken for one: a word {kind}",
+              got is not None and got == want
+              and not key.startswith(LETTERS_MARK),
+              f"{word} ({' '.join(first)}) -> {got!r}, the ban's key "
+              f"{key!r}" + ("" if got == want else f", must give {want!r}"))
+    # STUCK 2026-12-10, still typed: `a` said EY1. Drawn from the line-final
+    # one-letter words said as their names (19 words, 224 files), 16 get no
+    # ending (`c` as S IY1: no letter spells the name's vowel); only when
+    # the pool is cut to vowel letters does a drawn word pass, and `y` (W
+    # AY1) gets none either, so that cut would be a clause added to agree.
+    check("an ordinary word is not taken for one: `a` said as its name",
+          LS.spelled_from("a", ["EY1"], 1) == "a")
 
 
 def test_mc(walked):
@@ -1171,18 +1563,30 @@ def test_silent_u(lex, walked, cuts, reviser):
     # it: `ide`, `y`, `ilt`. Put the pairs that would stop (`guide` with
     # `side`, `buy` with `my`), the owner decided a silent u belongs to the
     # ending, as it did before finding 17 was fixed.
-    for word, want in SILENT_U:
-        got = ending(lex, word)
-        check(f"{word} -> {want}", got == want and
-              reviser._spelled_rime(word) == want,
-              f"got {got!r}, the ban {reviser._spelled_rime(word)!r}"
-              if not (got == want and reviser._spelled_rime(word) == want)
-              else "")
-    for a, b, want in SILENT_U_PAIRS:
+    # ~~for word, want in SILENT_U~~ DELETED 2026-12-10 with the table.
+    # THE PAIRS, DRAWN (2026-12-10; ~~SILENT_U_PAIRS~~): a line-final word
+    # of section 1's silent-u case with a rhyme of another drawn case that
+    # ends in the same letters without the u (`guide` and `side`: two
+    # endings), and with one on the same ending (`built` and `guilt`: one);
+    # and the control, a word whose u is said (u-after-q) with a rhyme on its
+    # ending (`queen` and `green`: one).
+    for tag, same, what in (
+            ("silent-u", False, "a silent u keeps two words apart"),
+            ("silent-u", True, "two words with a silent u share it"),
+            ("u-after-q", True, "control: a u that is said does not")):
+        try:
+            a, b = case_pair(tag, f"letter_sound/silent-u-pairs/{tag}/{same}",
+                             same=same, partner_end=None if same else (
+                                 lambda end: end[1:]))
+        except CL.PoolTooSmall as e:
+            check(f"PREMISE: a drawn pair: {what}", False, str(e))
+            continue
+        want = case_ending(a) if same else None
         got = reviser._same_spelled_ending(a, b)
-        check(f"{a}/{b}: " + ("two different spelled endings" if want is None
-                              else f"one spelled ending, {want}"),
-              got == want, f"got {got!r}" if got != want else "")
+        check(f"{what}: " + ("one spelled ending" if same
+                             else "two different spelled endings"),
+              got == want, f"{a}/{b} ({case_ending(a)!r}, {case_ending(b)!r})"
+              f": got {got!r}")
     for word, want, why in U_CONTROLS:
         got = ending(lex, word)
         check(f"{word} -> {want}  ({why})", got == want,

@@ -2,7 +2,8 @@
 // (Refs #665): digests and fold, 3 h expiry, both partition caps, a corrupt
 // file failing closed until recover(), atomic save, reload, alignLines, the
 // match rules, compare-and-set supersede, and a key-check mismatch starting
-// fresh. Lyrics here are placeholders.
+// fresh. Every lyric line is drawn by seed (LYRIC_DRAW_SEED) from the song
+// collection through corpus_lines.mjs; none is typed.
 //
 // Usage: node --test mcp/test_brief_ledger.mjs
 
@@ -20,6 +21,7 @@ import {
   deriveBriefKey,
   fold,
 } from './brief_ledger.js';
+import { drawLines } from './corpus_lines.mjs';
 
 const KEY = deriveBriefKey('a'.repeat(64));
 const OTHER_KEY = deriveBriefKey('b'.repeat(64));
@@ -35,13 +37,60 @@ const clock = (start = 1_700_000_000_000) => {
   c.t = start;
   return c;
 };
-const song = (tag, n = 8) =>
-  Array.from({ length: n }, (_, i) => `${tag} placeholder line ${i + 1}`);
+// One seeded draw of sung lines is dealt out in order. Only the folded text of
+// a line matters to the ledger, so each line kept is plain ASCII with a
+// lower-case letter (its upper-case form differs verbatim) and folds to a text
+// no other kept line folds to: no two songs, edits or fills can collide.
+const DRAWN = (() => {
+  const drawn = drawLines({
+    n: 4200,
+    tag: 'brief-ledger',
+    letters: true,
+    plain: true,
+    words: '3-8',
+  });
+  const seen = new Set();
+  const out = [];
+  for (const { line } of drawn.lines) {
+    const key = fold(line);
+    if (!/^[\x20-\x7e]+$/.test(line) || line === line.toUpperCase() || seen.has(key)) continue;
+    seen.add(key);
+    out.push(line);
+  }
+  assert.ok(
+    out.length >= 3800,
+    `PREMISE: seed ${drawn.seed} left ${out.length} usable fold-distinct lines of 4200`
+  );
+  return out;
+})();
+let dealt = 0;
+const deal = (n) => {
+  assert.ok(dealt + n <= DRAWN.length, `PREMISE: the draw has no ${n} more distinct lines`);
+  return DRAWN.slice(dealt, (dealt += n));
+};
+// A named song of n lines; the same tag and length is the same song again.
+const songs = new Map();
+const song = (tag, n = 8) => {
+  const key = `${tag}/${n}`;
+  if (!songs.has(key)) songs.set(key, deal(n));
+  return songs.get(key).slice();
+};
+// One line, or n lines, that are in no song and in no other pick.
+const pick = (tag, n) => (n === undefined ? song(tag, 1)[0] : song(tag, n));
+// The letters and digits of a plain ASCII line, spelled out here and not by fold().
+const plainOf = (line) => line.toLowerCase().replace(/[^a-z0-9]/g, '');
 const ledger = (opts = {}) => new BriefLedger({ key: KEY, log: quiet(), ...opts });
 
 test('fold keeps letters, marks and digits, after NFKC and lowercase', () => {
-  assert.equal(fold('Ｈｅｌｌｏ, World!  2'), 'helloworld2');
-  assert.equal(fold('Ünïcode Ok'), fold('ünïcode ok'));
+  const line = pick('fold');
+  // Fullwidth letters (NFKC), punctuation, spaces and a digit around a drawn line.
+  const wide = [...line]
+    .map((c) => (/[A-Za-z]/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 0xfee0) : c))
+    .join('');
+  assert.ok(/[a-z]/i.test(plainOf(line)), 'PREMISE: the drawn line has letters');
+  assert.equal(fold(`${wide}, !  2`), `${plainOf(line)}2`);
+  assert.equal(fold(line.toUpperCase()), fold(line.toLowerCase()));
+  assert.equal(fold('ÜÏ'), fold('üï'));
   // A vowel sign or tone mark is part of the word: changing it is a change.
   assert.notEqual(fold('कि'), fold('का'));
   assert.notEqual(fold('दिल टूटा'), fold('दल टट'));
@@ -55,20 +104,26 @@ test('fold keeps letters, marks and digits, after NFKC and lowercase', () => {
 
 test('digests: keyed, short, folded, and not recoverable without the key', () => {
   const b = ledger();
-  const { ex, fo } = b.digests(['Alpha beta', 'alpha, BETA!', 'gamma']);
+  const [one, two] = pick('digest', 2);
+  const retyped = `${one.toUpperCase()}, !`;
+  assert.notEqual(retyped, one, 'PREMISE: the retyped line differs verbatim');
+  const { ex, fo } = b.digests([one, retyped, two]);
   for (const d of [...ex, ...fo]) assert.match(d, /^[A-Za-z0-9+/]{11}=$/);
   assert.equal(fo[0], fo[1]);
   assert.notEqual(ex[0], ex[1]);
   assert.notEqual(fo[0], fo[2]);
   // Not an unkeyed hash of the text, nor the same under another key.
-  const plain = createHash('sha256').update('alphabeta').digest().subarray(0, 8).toString('base64');
+  const plain = createHash('sha256')
+    .update(plainOf(one))
+    .digest()
+    .subarray(0, 8)
+    .toString('base64');
   assert.notEqual(fo[0], plain);
-  const raw = createHmac('sha256', Buffer.alloc(32)).update('f\0alphabeta').digest();
+  const raw = createHmac('sha256', Buffer.alloc(32))
+    .update(`f\0${plainOf(one)}`)
+    .digest();
   assert.notEqual(fo[0], raw.subarray(0, 8).toString('base64'));
-  assert.notEqual(
-    new BriefLedger({ key: OTHER_KEY, log: quiet() }).digests(['gamma']).fo[0],
-    fo[2]
-  );
+  assert.notEqual(new BriefLedger({ key: OTHER_KEY, log: quiet() }).digests([two]).fo[0], fo[2]);
 });
 
 test('no lyric text reaches the file, which is 0600 and leaves no temp file', async () => {
@@ -77,10 +132,29 @@ test('no lyric text reaches the file, which is 0600 and leaves no temp file', as
   fs.writeFileSync(file + '.deadbeef.tmp', 'left by a kill');
   const b = ledger({ file });
   assert.ok(!fs.existsSync(file + '.deadbeef.tmp'), 'a leftover temp file is swept');
-  const cur = song('zebrawordqq');
-  await b.capture({ runId: 'run-a', cur, input: cur, flagged: [2], wire: '{"w":"zebrawordqq"}' });
+  const cur = song('privacy');
+  const wireLine = pick('privacy wire');
+  await b.capture({
+    runId: 'run-a',
+    cur,
+    input: cur,
+    flagged: [2],
+    wire: JSON.stringify({ w: wireLine }),
+  });
   const body = fs.readFileSync(file, 'utf8');
-  assert.ok(!/zebrawordqq|placeholder/i.test(body), 'no plaintext in the store');
+  // The store's own field names are not lyric text; a drawn word spelled like one is not a needle.
+  const keys = new Set();
+  const walk = (v) => {
+    if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) (keys.add(k.toLowerCase()), walk(x));
+  };
+  walk(JSON.parse(body));
+  // Words of six letters or more: a digest's 11 base64 characters cannot spell one by chance.
+  const needles = [
+    ...new Set([...cur, wireLine].flatMap((l) => l.toLowerCase().match(/[a-z]{6,}/g) || [])),
+  ].filter((w) => !keys.has(w));
+  assert.ok(needles.length >= 5, `PREMISE: only ${needles.length} long words in the drawn lines`);
+  for (const w of needles) assert.ok(!body.toLowerCase().includes(w), 'no plaintext in the store');
   assert.ok(!body.includes('run-a'), 'no run id in the store');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(
@@ -119,11 +193,12 @@ test('a flagged unbriefed line may not change; a briefed or unflagged one may', 
   const cur = song('s1');
   await b.capture({ runId: 'r1', cur, input: cur, flagged: [2, 5], briefed: [5] });
   const free = cur.slice();
-  free[4] = 'a new fifth line';
-  free[6] = 'a new seventh line';
+  const [fifth, seventh, second] = pick('s1 edits', 3);
+  free[4] = fifth;
+  free[6] = seventh;
   assert.equal(b.check({ runId: 'r1', lineSets: [free] }).ok, true);
   const bad = cur.slice();
-  bad[1] = 'a hand edit of line two';
+  bad[1] = second;
   const r = b.check({ runId: 'r1', lineSets: [bad] });
   assert.equal(r.ok, false);
   assert.equal(r.reason, 'brief');
@@ -140,7 +215,7 @@ test('changed is judged on folded text: case, spacing and punctuation pass', asy
   assert.equal(b.check({ runId: 'r2', lineSets: [retyped] }).ok, true);
   // Punctuation-only edits on every line still match by content.
   const all = cur.map((l) => l.toUpperCase() + '!');
-  all[2] = 'different words here';
+  all[2] = pick('s2 change');
   const r = b.check({ lineSets: [all] });
   assert.equal(r.ok, false);
   assert.deepEqual(r.changed, [3]);
@@ -150,7 +225,8 @@ test('undo: putting back the pre-fix text is refused, compared folded', async ()
   const b = ledger();
   const input = song('s3');
   const cur = input.slice();
-  cur[3] = 'the loop fixed this line';
+  const [fix, wording] = pick('s3 edits', 2);
+  cur[3] = fix;
   await b.capture({ runId: 'r3', cur, input, flagged: [], briefed: [] });
   const back = cur.slice();
   back[3] = input[3].toUpperCase() + '.';
@@ -159,7 +235,7 @@ test('undo: putting back the pre-fix text is refused, compared folded', async ()
   assert.deepEqual(r.undone, [4]);
   assert.ok(!r.may.includes(4), 'the refused line is not among those the draft may change');
   const other = cur.slice();
-  other[3] = 'yet another wording';
+  other[3] = wording;
   assert.equal(b.check({ runId: 'r3', lineSets: [other] }).ok, true);
 });
 
@@ -168,8 +244,9 @@ test('a removed protected line is named by the line before it; inserts are free'
   const cur = song('s4');
   await b.capture({ runId: 'r4', cur, input: cur, flagged: [4] });
   const ins = cur.slice();
-  ins.splice(2, 0, 'an inserted line');
-  ins[0] = 'an edited unflagged line';
+  const [inserted, edited] = pick('s4 edits', 2);
+  ins.splice(2, 0, inserted);
+  ins[0] = edited;
   assert.equal(b.check({ runId: 'r4', lineSets: [ins] }).ok, true);
   const del = cur.slice();
   del.splice(3, 1);
@@ -186,16 +263,17 @@ test('content match: more than half the lines in common', async () => {
   const cur = song('s5', 10);
   await b.capture({ runId: 'r5', cur, input: cur, flagged: [2] });
   // No run_id: six of ten lines kept, line 2 edited -> matched and refused.
+  const fill = pick('s5 fill', 10);
   const most = cur.slice();
-  most[1] = 'edited';
-  for (const i of [7, 8, 9]) most[i] = `new ${i}`;
+  most[1] = fill[1];
+  for (const i of [7, 8, 9]) most[i] = fill[i];
   assert.equal(b.check({ lineSets: [most] }).ok, false);
   // Half or fewer kept and line 2 edited -> a new song.
-  const half = cur.map((l, i) => (i < 5 && i !== 1 ? l : `fresh ${i}`));
+  const half = cur.map((l, i) => (i < 5 && i !== 1 ? l : fill[i]));
   assert.equal(b.check({ lineSets: [half] }).ok, true);
   // Only the protected line kept (the rest rewritten) -> a new song: it
   // neither takes over the run's entry nor inherits its protection.
-  const kept = cur.map((l, i) => (i === 1 ? l : `fresh ${i}`));
+  const kept = cur.map((l, i) => (i === 1 ? l : fill[i]));
   const r = b.check({ lineSets: [kept] });
   assert.equal(r.ok, true);
   assert.deepEqual(r.supersedes, []);
@@ -229,7 +307,7 @@ test('inheritance: a no-op run cannot launder protection away', async () => {
   const b = ledger();
   const cur = song('s7');
   await b.capture({ runId: 'r7', cur, input: cur, flagged: [3] });
-  const draft = ['an inserted first line', ...cur];
+  const draft = [pick('s7 inserted'), ...cur];
   const c = b.check({ runId: 'r7b', lineSets: [draft] });
   assert.equal(c.ok, true);
   assert.deepEqual(c.inherited.prot, [4]);
@@ -244,7 +322,7 @@ test('inheritance: a no-op run cannot launder protection away', async () => {
   });
   assert.equal(b.get(c.supersedes[0].id).retired, true, 'the old entry is retired');
   const edit = draft.slice();
-  edit[3] = 'hand edit';
+  edit[3] = pick('s7 edit');
   assert.deepEqual(b.check({ lineSets: [edit] }).changed, [4]);
   // Briefing the line releases it; a whole-draft flag releases every line.
   await b.capture({ runId: 'r7b', cur: draft, input: draft, inherited: c.inherited, briefed: [4] });
@@ -267,7 +345,7 @@ test('supersede is compare-and-set: two concurrent captures, and a moved entry',
   ]);
   assert.equal(b.get(c1.supersedes[0].id).retired, true);
   const edit = cur.slice();
-  edit[1] = 'hand edit';
+  edit[1] = pick('s8 edit');
   const r = b.check({ lineSets: [edit] });
   assert.equal(r.ok, false, 'both successors inherited the protection');
   // The base run captured again after the check: its newer entry stays.
@@ -289,7 +367,7 @@ test('forget drops the run and what it superseded', async () => {
   await b.capture({ runId: 'f2', cur, input: cur, flagged: [1], supersedes: [] });
   b.forget({ runId: 'f2', supersedes: c.supersedes });
   const edit = cur.slice();
-  edit[0] = 'edited after certification';
+  edit[0] = pick('s9 edit');
   assert.equal(b.check({ lineSets: [edit] }).ok, true);
 });
 
@@ -302,7 +380,7 @@ test('3 hour expiry, free and paid alike', async () => {
   await b.capture({ runId: 'paid', paid: true, cur: p, input: p, flagged: [1] });
   const ea = a.slice(),
     ep = p.slice();
-  ea[0] = ep[0] = 'edited';
+  ea[0] = ep[0] = pick('e edit');
   now.t += BRIEF_RETAIN_MS - 1;
   assert.equal(b.check({ lineSets: [ea] }).ok, false);
   assert.equal(b.check({ lineSets: [ep] }).ok, false);
@@ -324,10 +402,10 @@ test('both partition caps hold, and free runs never push out paid ones', async (
   assert.equal(b.free.size, 3);
   assert.equal(b.paid.size, 2);
   const e = song('c4');
-  e[1] = 'edited';
+  e[1] = pick('c edit');
   assert.equal(b.check({ lineSets: [e] }).ok, false, 'the newest paid entry is kept');
   const old = song('c0');
-  old[0] = 'edited';
+  old[0] = pick('c edit');
   assert.equal(b.check({ lineSets: [old] }).ok, true, 'the oldest free entry is gone');
 });
 
@@ -336,7 +414,8 @@ test('reload gives the same entries and index', async () => {
   const b = ledger({ file });
   const cur = song('l1');
   const input = cur.slice();
-  input[5] = 'before the fix';
+  const before = pick('l1 before');
+  input[5] = before;
   await b.capture({ runId: 'L', cur, input, flagged: [2], wire: 'wl' });
   const again = ledger({ file });
   assert.equal(again.healthy, true);
@@ -346,8 +425,8 @@ test('reload gives the same entries and index', async () => {
     [...b.index].map(([k, v]) => [k, [...v]])
   );
   const edit = cur.slice();
-  edit[1] = 'hand edit';
-  edit[5] = 'before the fix';
+  edit[1] = pick('l1 edit');
+  edit[5] = before;
   const r = again.check({ lineSets: [edit] });
   assert.deepEqual([r.changed, r.undone], [[2], [6]]);
   assert.equal(again.minted('wl'), true);
@@ -371,7 +450,7 @@ test('a corrupt file fails closed, is never overwritten, and recover() reads it 
   assert.equal(b.healthy, true);
   const reread = ledger({ file });
   const edit = cur.slice();
-  edit[0] = 'edited';
+  edit[0] = pick('k1 edit');
   assert.equal(reread.check({ lineSets: [edit] }).ok, false);
   // A non-object body fails closed too.
   fs.writeFileSync(file, '[]');
@@ -402,7 +481,7 @@ test('a key-check mismatch drops the entries and starts fresh, logged', async ()
   assert.equal(rotated.free.size, 0);
   assert.ok(log.lines.some((l) => l.includes('key changed')));
   const edit = cur.slice();
-  edit[0] = 'edited';
+  edit[0] = pick('m1 edit');
   assert.equal(rotated.check({ lineSets: [edit] }).ok, true);
   assert.equal(new BriefLedger({ file, key: OTHER_KEY, log: quiet() }).healthy, true);
 });
@@ -441,7 +520,8 @@ test('a song that only shares a protected line neither matches nor takes over th
   const cur = song('d1', 6);
   await b.capture({ runId: 'orig', cur, input: cur, flagged: [3] });
   // A decoy holding the protected line verbatim, and nothing else of the song.
-  const decoy = ['decoy one', cur[2], 'decoy three'];
+  const [decoyOne, decoyThree, handEdit, otherTwo, otherFour, otherFive] = pick('d1 others', 6);
+  const decoy = [decoyOne, cur[2], decoyThree];
   const c = b.check({ runId: 'decoy', lineSets: [decoy] });
   assert.equal(c.ok, true);
   assert.deepEqual(c.supersedes, []);
@@ -457,11 +537,11 @@ test('a song that only shares a protected line neither matches nor takes over th
   b.forget({ runId: 'decoy', supersedes: c.supersedes });
   // The original song is still guarded.
   const edit = cur.slice();
-  edit[2] = 'a hand edit of line three';
+  edit[2] = handEdit;
   assert.deepEqual(b.check({ lineSets: [edit] }).changed, [3]);
   // An unrelated song sharing that line and another, in the other order, is
   // admitted rather than told a line of someone else's run was removed.
-  const stranger = [cur[4], 'other two', cur[2], 'other four', 'other five'];
+  const stranger = [cur[4], otherTwo, cur[2], otherFour, otherFive];
   const s2 = b.check({ lineSets: [stranger] });
   assert.equal(s2.ok, true);
   assert.deepEqual(s2.supersedes, []);
@@ -471,7 +551,8 @@ test('a replaced line may not come back after its line is deleted, nor as an ins
   const b = ledger();
   const input = song('u1', 6);
   const cur = input.slice();
-  cur[1] = 'the loop replaced line two';
+  const [replaced, different] = pick('u1 edits', 2);
+  cur[1] = replaced;
   await b.capture({ runId: 'u', cur, input });
   // One call: the old text added as a new line, the fix kept.
   const added = [...cur, input[1]];
@@ -494,7 +575,7 @@ test('a replaced line may not come back after its line is deleted, nor as an ins
   assert.deepEqual(r.undone, [2]);
   assert.ok(!r.may.includes(2));
   // A different new line is fine.
-  assert.equal(b.check({ lineSets: [[...step1, 'a different line']] }).ok, true);
+  assert.equal(b.check({ lineSets: [[...step1, different]] }).ok, true);
   // It survives a reload.
   const file = path.join(tmpDir(), 'u.json');
   const d = ledger({ file });
@@ -509,7 +590,7 @@ test('a run set aside on a song another run took over still continues on its own
   const c = b.check({ runId: 'B', lineSets: [cur] });
   assert.equal(c.ok, true);
   const fixed = cur.slice();
-  fixed[1] = 'the other run replaced line two';
+  fixed[1] = pick('a1 fix');
   await b.capture({
     runId: 'B',
     cur: fixed,
@@ -532,7 +613,7 @@ test('the line budget prunes the oldest entries before the count cap', async () 
   }
   assert.equal(b.free.size, 2);
   const old = song('lb0');
-  old[0] = 'edited';
+  old[0] = pick('lb edit');
   assert.equal(b.check({ lineSets: [old] }).ok, true);
 });
 
@@ -576,7 +657,8 @@ test('the same-song rule at exactly half, and one line either side', async () =>
   const b = ledger();
   const cur = song('edge');
   await b.capture({ runId: 'rEdge', cur, input: cur, flagged: [1] });
-  const fresh = (i) => `a new line written in place ${i}`;
+  const rewritten = pick('edge fresh', 8);
+  const fresh = (i) => rewritten[i];
   const draft = (kept) => {
     const out = [fresh(0), ...Array.from({ length: 7 }, (_, i) => fresh(i + 1))];
     for (const [pos, line] of kept) out[pos] = cur[line];
@@ -624,15 +706,16 @@ test('a whole-draft flag releases every line it flagged; without it they stay pr
   const b = ledger();
   const cur = song('wh1');
   await b.capture({ runId: 'wh', cur, input: cur, flagged: [1, 2], whole: true });
+  const handEdit = pick('wh edit');
   for (const k of [0, 1]) {
     const edit = cur.slice();
-    edit[k] = 'hand edit';
+    edit[k] = handEdit;
     assert.equal(b.check({ lineSets: [edit] }).ok, true, `line ${k + 1} is free`);
   }
   await b.capture({ runId: 'wh', cur, input: cur, flagged: [1, 2] });
   for (const k of [0, 1]) {
     const edit = cur.slice();
-    edit[k] = 'hand edit';
+    edit[k] = handEdit;
     assert.deepEqual(b.check({ lineSets: [edit] }).changed, [k + 1]);
   }
 });
@@ -642,7 +725,7 @@ test('an unminted wire refusal says whether the entry protects lines or holds re
   const b = ledger();
   const input = song('u9');
   const cur = input.slice();
-  cur[2] = 'the loop fix';
+  cur[2] = pick('u9 fix');
   await b.capture({ runId: 'u9', cur, input, flagged: [] });
   const undoOnly = b.check({ lineSets: [cur], wires: ['forged'] });
   assert.equal(undoOnly.reason, 'unminted_wire');
@@ -666,7 +749,7 @@ test('a capture held back from disk is saved after the save gap', async () => {
   const again = ledger({ file });
   assert.equal(again.free.size, 2, 'both runs survive the restart');
   const edit = sb.slice();
-  edit[1] = 'hand edit';
+  edit[1] = pick('ta edit');
   assert.deepEqual(again.check({ lineSets: [edit] }).changed, [2]);
 });
 
@@ -675,8 +758,7 @@ test('the item budget counts undo items, so undo-heavy entries stay within it', 
   const file = path.join(tmpDir(), 'b.json');
   const budget = 1000;
   const b = ledger({ file, lineBudget: budget });
-  const undo = (tag) =>
-    Array.from({ length: 256 }, (_, i) => [0, b.digests([`${tag} gone ${i}`]).fo[0]]);
+  const undo = (tag) => pick(`${tag} undo`, 256).map((line) => [0, b.digests([line]).fo[0]]);
   for (let i = 0; i < 10; i++) {
     const s = song(`ud${i}`, 4);
     await b.capture({
@@ -705,7 +787,7 @@ test('pruning drops entries that guard nothing before the oldest protecting one'
     await b.capture({ runId: `ev${i}`, cur: s, input: s, flagged: [] });
   }
   const edit = kept.slice();
-  edit[2] = 'hand edit';
+  edit[2] = pick('ev edit');
   assert.deepEqual(b.check({ lineSets: [edit] }).changed, [3], 'the protecting entry is kept');
   // Once only protecting entries are left, the oldest of them goes.
   for (let i = 0; i < 12; i++) {
@@ -723,7 +805,7 @@ test('decoy runs on look-alike songs do not push the protecting entry out of the
   const S = song('g1', 10);
   await b.capture({ runId: 'protect', cur: S, input: S, flagged: [3] });
   const D = S.slice();
-  D[2] = 'hand edit';
+  D[2] = pick('g1 edit');
   assert.deepEqual(b.check({ lineSets: [D] }).changed, [3]);
   for (let k = 0; k < 8; k++) {
     now.t += 1000; // each decoy is newer than the entry it hides
@@ -823,8 +905,9 @@ test('a line whose flag cleared is free; unknown flags keep what was protected',
   const cur = song('fc');
   // The run flags lines 2, 3 and 5 and asks about 2 and 5: line 3 is protected.
   await b.capture({ runId: 'fc', cur, input: cur, flagged: [2, 3, 5], briefed: [2, 5] });
+  const handEdit = pick('fc edit');
   const edit = cur.slice();
-  edit[2] = 'hand edit';
+  edit[2] = handEdit;
   assert.deepEqual(b.check({ lineSets: [edit] }).changed, [3]);
   // The run's next call starts from its own entry: line 3 is inherited.
   const c = b.check({ runId: 'fc', lineSets: [cur] });
@@ -838,13 +921,13 @@ test('a line whose flag cleared is free; unknown flags keep what was protected',
   // The loop replaces line 2, and line 3's flag clears with it: only line 5
   // carries a flag now. Line 3 is free, though the check inherited it.
   const fixed = cur.slice();
-  fixed[1] = 'fc loop fix';
+  fixed[1] = pick('fc fix');
   await b.capture({ runId: 'fc', cur: fixed, input: cur, flagged: [5], inherited: c.inherited });
   const freed = fixed.slice();
-  freed[2] = 'hand edit';
+  freed[2] = handEdit;
   assert.equal(b.check({ lineSets: [freed] }).ok, true, 'line 3 no longer carries a flag');
   const five = fixed.slice();
-  five[4] = 'hand edit';
+  five[4] = handEdit;
   assert.deepEqual(b.check({ lineSets: [five] }).changed, [5], 'line 5 still does');
   // A later capture that does not know the flags keeps line 5 and does not
   // protect line 3 again.
@@ -920,7 +1003,8 @@ test('pruning never drops the entry the same capture wrote', async () => {
   });
   assert.equal(b.free.size, 5);
   assert.equal(b.minted('pk-state'), true, 'the state it was just given is still its own');
-  const hand = (s) => s.map((l, i) => (i === 1 ? 'hand edit' : l));
+  const handEdit = pick('pk edit');
+  const hand = (s) => s.map((l, i) => (i === 1 ? handEdit : l));
   assert.equal(b.check({ lineSets: [hand(guarded[0])] }).ok, true, 'the oldest entry went');
   assert.deepEqual(b.check({ lineSets: [hand(guarded[1])] }).changed, [2]);
 });
@@ -951,7 +1035,7 @@ test('pruning drops retired entries before a live one that protects a line', asy
     'a retired entry still lists its line'
   );
   const edit = victim.slice();
-  edit[2] = 'hand edit';
+  edit[2] = pick('rt edit');
   assert.deepEqual(b.check({ lineSets: [edit] }).changed, [3], 'the live entry is kept');
 });
 
@@ -968,12 +1052,12 @@ test('check compares a line set equal to an earlier one once', async () => {
     return compare(...args);
   };
   const other = cur.slice();
-  other[4] = 'another unprotected line';
+  other[4] = pick('dup other');
   assert.equal(b.check({ lineSets: [cur, cur, other, cur], wires: ['dup-wire'] }).ok, true);
   assert.equal(compared, 2);
   // A refusal still names the line set the change is in.
   const edit = cur.slice();
-  edit[1] = 'hand edit';
+  edit[1] = pick('dup edit');
   assert.equal(b.check({ lineSets: [cur, cur, edit] }).set, 2);
 });
 
@@ -997,7 +1081,7 @@ test('a later run sets the earlier entry aside, so the next run takes the song t
     inherited: c.inherited,
   });
   const hand = base.slice();
-  hand[3] = 'lr hand edit';
+  hand[3] = pick('lr edit');
   assert.deepEqual(b.check({ lineSets: [hand] }).changed, [4]);
   // Run 2 is a new run on the same draft: it asks lines 2 and 4 and the loop
   // replaces both.
@@ -1005,8 +1089,7 @@ test('a later run sets the earlier entry aside, so the next run takes the song t
   assert.equal(c.supersedes.length, 1);
   assert.deepEqual(c.inherited.prot, [4]);
   const fixed = base.slice();
-  fixed[1] = 'lr loop fix two';
-  fixed[3] = 'lr loop fix four';
+  [fixed[1], fixed[3]] = pick('lr fixes', 2);
   await b.capture({
     runId: 'lr2',
     cur: fixed,

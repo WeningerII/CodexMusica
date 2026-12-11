@@ -1595,8 +1595,8 @@ def _resources_of(stream):
         # It was wired ON BY DEFAULT and then MEASURED over 40 corpus songs,
         # 1,603 lines: of 14,508 line pairs sharing a word, it separated
         # 1,366 — 9.42% — and the samples are visibly refrains, not puns
-        # ("Land of the South! the fairest land" against "Land of the South!
-        # in brightest dreams"). A figure detector at that rate would bury a
+        # (lines 13 and 19 of `corpus/song/eng_american_a_f_leonard.txt`, one
+        # refrain opening printed twice). A figure detector at that rate would bury a
         # writer in false findings, which is worse than the refusal it
         # replaced. So the DERIVATION is available and disclosed and the
         # DEFAULT is unchanged: declare `derive_senses=True` to accept the
@@ -3396,13 +3396,15 @@ def mirrored(a, b, a_keys, b_keys):
     members come from DIFFERENT rules, so (b, a) is generally NOT enumerated
     and the skip DELETED the instance instead of canonicalising it.
 
-    Measured on `metidja.txt` (16 non-blank lines, `eng`, 48 of the 77 before 2026-08-22,
+    Measured on a 16-line sheet copied from one collection song (two verses
+    and their burdens, which stand at lines 229-247 of
+    `corpus/song/eng_british_robert_browning.txt`; `eng`, 48 of the 77 before 2026-08-22,
     schemas realising): the rule drops 14,254 candidate pairs whose mirror is
     a candidate, and RECOVERS 114 instances the positional rule deleted.
 
     THE POPULATION MOVED ON 2026-08-22 AND THESE NUMBERS ARE NOT RE-DERIVED
-    (M-39, doctrine 58).  `metidja.txt` prints no blank line, so it supplies
-    no stanza ground and the five `frame="stanza"` schemas now refuse on it:
+    (M-39, doctrine 58).  The copied sheet printed no blank line, so it
+    supplied no stanza ground and the five `frame="stanza"` schemas refused on it:
     ~~48~~ **46** of the 77 realise there.  The 14,254 was summed over the
     larger population and is left at its measured value with its date and its
     coordinate stated, rather than replaced by a number this docstring would
@@ -3455,8 +3457,8 @@ def order_burden(schema, stream, chans=DEFAULT_CHANNELS):
     `deduplicated_candidates` is candidate pairs, counted before evaluation,
     because a de-duplicated pair is never evaluated and there is no instance
     to count.  `recovered_instances` is INSTANCES, counted after evaluation.
-    On `metidja.txt` they read 14,254 and 114, and dividing one by the other
-    would mean nothing.
+    On the 16-line sheet `mirrored` describes they read 14,254 and 114, and
+    dividing one by the other would mean nothing.
 
     `recovered_instances` is what the pre-2026-08-11 positional rule DELETED
     and this one keeps; `recovered_true` is how many of those carry a TRUE
@@ -6783,7 +6785,7 @@ INERT = (
             "stream it already indexes would close nothing: it would be the "
             "same constant, assigned instead of defaulted."),
         blocker="disjoint",
-        measured="python3 quality/relations.py --inert metidja.txt"),
+        measured="python3 quality/relations.py --inert FILE (any lyric draft)"),
     Inert(
         field="rhyme_constraints.Span.unit",
         reason=(
@@ -6799,7 +6801,7 @@ INERT = (
             "'grapheme'. The consumer is already written, so that module is "
             "one declared value away and this one is not."),
         blocker="build",
-        measured="python3 quality/relations.py --inert metidja.txt"),
+        measured="python3 quality/relations.py --inert FILE (any lyric draft)"),
     Inert(
         field="rhyme_constraints.Span.terminator@branch",
         reason=(
@@ -6822,7 +6824,7 @@ INERT = (
             "written for -- take n units but stop at the token boundary -- "
             "and no shipped constraint asks for it."),
         blocker="build",
-        measured="python3 quality/relations.py --inert metidja.txt"),
+        measured="python3 quality/relations.py --inert FILE (any lyric draft)"),
 )
 
 #: `Span.unit`'s blocker is 'disjoint' and NOT 'build', which is the whole

@@ -66,8 +66,9 @@ def rows_for(*words):
 # disagree fails its check and prints the words. A word drawn on its own
 # keeps the tool's floor of files (`corpus_lines.MIN_FILES`); a partner of a
 # word drawn before it may pass a lower one (`_partner`). Sections 7 to 12 draw
-# theirs the same way, below the first half's draws, save two calls that
-# keep their typed words (marked NOT YET DRAWN where they stand).
+# theirs the same way, below the first half's draws, save one call that
+# keeps its typed words (section 10's, marked NOT YET DRAWN where it
+# stands). Sections 4, 6 and 8 typed theirs until 10 Dec 2026.
 _LEX = LH.Lexicon()
 _VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY",
            "OW", "OY", "UH", "UW"}
@@ -476,6 +477,19 @@ def _read_both_ways(w):
             and any(any(p[-1] in "12" for p in r) for r in rs))
 
 
+# AN ASSONANCE PAIR (section 8): two one-syllable words, one reading each,
+# closed, on one stressed vowel with different consonants after it.
+def _assonant_with(w, x):
+    cw, cx = _coda(w), _coda(x)
+    return (w != x and cw is not None and cx is not None and len(cw) > 1
+            and len(cx) > 1 and cw[0] == cx[0] and cw[1:] != cx[1:])
+
+
+V1 = _drawn("screen/assonance", lambda w: any(
+    _assonant_with(w, x) for x in _closed_monosyllables()))
+V2 = _partner("screen/assonance_2", lambda w: _assonant_with(V1, w))
+
+
 # SMALL WORDS (section 9), as the reader's own lists name them
 # (`weak_sets`). SW is one that another end word (SH) is read exactly as;
 # SI is another the dictionary reads both unstressed and stressed; CW is a
@@ -794,20 +808,29 @@ def test_the_scaffold():
     carriers = LH._SCREEN_CARRIERS
     check("the two carrier lines DIFFER — identical carriers let the "
           "mosaic scorer find the shared span and inflate a non-rhyme's "
-          "score (measured 0.762 on stone/window before the split)",
+          "score (measured 0.762 on a typed non-rhyme before the split)",
           len(carriers) == 2 and carriers[0] != carriers[1]
           and all("{w}" in c for c in carriers))
-    # NOT YET DRAWN (this check only). Its bound, a score under 0.7, was
-    # measured on this pair (0.65). Pairs of one-syllable words drawn to share
-    # no sound (`_apart`) scored 0.725 to 0.773 at LYRIC_DRAW_SEED 2 to 5
-    # (2026-12-04), so which side of 0.7 a drawn pair falls on is the
-    # scorer's own answer, and drawing for it would choose the pair by the
-    # verdict under test. Held for a decision.
-    r = rows_for("stone", "window")[0]
-    check("...and with split carriers the non-rhyme's reported score is "
-          "the pair's, not the scaffold's (under the old shared-carrier "
-          "inflation this sat at 0.762)",
-          r["score"] is not None and r["score"] < 0.7, r["score"])
+    # REBUILT 2026-12-10 on the drawn pair A1/A2. ~~stone/window's
+    # reported score under 0.7~~: 0.7 was the scorer's own cut, and drawn
+    # pairs sharing no sound scored either side of it. What the split is for
+    # is that the scaffold adds nothing a shared carrier would add, so the
+    # pair is scored again with the first carrier on both lines, and the
+    # split must score it lower. (Measured untuned on 15 drawn pairs at
+    # three seeds: lower every time. That the score equals the two words'
+    # score with no carrier at all held on 14 of 15, so it is not asserted.)
+    split = rows_for(A1, A2)[0]["score"]
+    try:
+        LH._SCREEN_CARRIERS = (carriers[0], carriers[0])
+        shared = rows_for(A1, A2)[0]["score"]
+    finally:
+        LH._SCREEN_CARRIERS = carriers
+    check("...and with split carriers a pair sharing no sound scores LOWER "
+          "than under one carrier set on both lines: the shared scaffold is "
+          "what inflated a non-rhyme's score, and the split carries none of "
+          "it",
+          split is not None and shared is not None and split < shared,
+          f"{A1}/{A2}: {split} split, {shared} under one shared carrier")
 
 
 def run(*argv):
@@ -863,22 +886,13 @@ def test_clean_answers_one_question():
           "names its undecided schemas, and invents no schema evidence",
           not r["refused"] and r["relations"] == [] and r["undecided"]
           and "unresolved" not in (r["reason"] or ""), r)
-    # NOT YET DRAWN (this check only). Its claim needs a pair standing in no
-    # coarse relation. Coarse CONSONANCE is admitted on the pair's score at
-    # 0.75 (`Declaration.theta_by_relation`, `admitted_relations`), and this
-    # pair scored 0.686. Which side of that cut a drawn pair falls on is the
-    # scorer's own answer, so drawing for it would choose the pair by the
-    # verdict under test. Held for a decision; the drawn pair below carries
-    # the CLI check.
-    r = LH.screen_pairs(["stone", "rain"])[0]
-    check("stone/rain stands in the consonance schemas AT THE TWO END "
-          "WORDS and in no coarse relation — schema evidence about the "
-          "PAIR, listed with the coarse relations, never a rescue",
-          not r["refused"] and r["coarse_relations"] == []
-          and "consonance" in r["schema_relations"]
-          and r["relations"] == sorted(set(r["coarse_relations"])
-                                       | set(r["schema_relations"])),
-          f"{r['relations']}")
+    # ~~stone/rain stands in the consonance schemas at the two end words and
+    # in no coarse relation~~ DELETED 2026-12-10. Its "no coarse relation"
+    # half turned on the scorer's own 0.75 CONSONANCE cut (stone/rain scored
+    # 0.686; 16 of 20 drawn pairs of its kind scored over the cut), so only
+    # the scorer could answer it. Its schema half and its union half
+    # (relations = coarse + schema) are the drawn C1/C2 check below, which
+    # now asserts the union too.
     # DRAWN SINCE 4 DEC 2026: two one-syllable words ending on the same
     # consonants after different vowels stand in both consonance schemas
     # and in neither coarse relation the vowels rule out, and the CLI line
@@ -893,6 +907,8 @@ def test_clean_answers_one_question():
           and {"cluster consonance / skothending span", "consonance"}
           <= set(r["schema_relations"])
           and not {"RHYME", "ASSONANCE"} & set(r["coarse_relations"])
+          and r["relations"] == sorted(set(r["coarse_relations"])
+                                       | set(r["schema_relations"]))
           and f"relation(s): {', '.join(r['relations'])}" in _cc
           and "CLEAN" not in out, f"{r['relations']} | {_cc}")
     rc, out, _ = run("screen", A3, A4)
@@ -908,11 +924,17 @@ def test_clean_answers_one_question():
     rc, out, _ = run("screen", W1, W2, C1, C2)
     m = re.search(r"(\d+) banned, (\d+) refused, (\d+) standing in at "
                   r"least one relation, (\d+) standing in none", out)
+    # THE COUNTS THE DRAWN WORDS GIVE (2026-12-10, where the typed
+    # home/alone/stone tail of section 8 held the ban apart): W1/W2 is the
+    # one same-spelled rhyme, so the one banned pair; the other five pairs
+    # end on W1's consonants after different vowels, so each stands in
+    # consonance; none refuses and none stands in nothing.
     check("the tail line counts pairs standing in a relation and pairs "
           "standing in none APART, and the kinds sum to the pairs "
-          "(doctrine 79)",
-          m is not None and int(m.group(3)) >= 2
-          and sum(int(x) for x in m.groups()) == 6,
+          "(doctrine 79): the one same-spelled rhyme is banned and counted "
+          "there alone, the five consonance pairs stand in a relation",
+          m is not None
+          and tuple(int(x) for x in m.groups()) == (1, 0, 5, 0),
           m.group(0) if m else out[-300:])
 
 
@@ -1014,23 +1036,21 @@ def test_the_screen_judges_a_drawn_schema_and_names_a_near_relation():
     check("a perfect rhyme VIOLATES a DIFFER schema — the answer the grade "
           "would give, learned BEFORE writing",
           rc == 0 and "VIOLATES schema:pararhyme" in out, f"rc {rc}")
-    # NOT YET DRAWN: these three words stay typed. The check reads the
-    # coarse ASSONANCE the scorer admits at 0.75 on the pair's own score.
-    # Pairs drawn on one vowel, one of them a same-spelled rhyme pair,
-    # scored 0.767 to 0.921 at the default seed and seeds 1 to 5: the
-    # lowest, 0.767, sat 0.017 over the cut. A pair drawn under it would
-    # fail the check on the scorer's answer and not on a bug.
-    rc, out, _ = run("screen", "home", "alone", "stone")
-    _ha = next((l for l in out.splitlines() if "home ~ alone" in l), "")
-    check("an ASSONANCE pair lists ASSONANCE (and the schemas it stands "
-          "in) and NOT RHYME — a near relation is never printed as a rhyme",
-          rc == 0 and "ASSONANCE" in _ha and "assonance" in _ha
-          and not re.search(r"\bRHYME\b", _ha), _ha)
-    # home~alone and home~stone stand in ASSONANCE; alone~stone is an
-    # actual same-spelled rhyme, so only that pair carries the writing ban.
-    check("...and the tail counts one ban and two other related pairs separately",
-          "1 banned, 0 refused, 2 standing in at least one relation, "
-          "0 standing in none" in out, out[-400:])
+    # DRAWN 2026-12-10 (was home/alone/stone). V1/V2 are one-syllable words
+    # on one stressed vowel with different consonants after it: by the
+    # dictionary they stand in assonance and do not rhyme. ~~"lists
+    # ASSONANCE"~~ (the coarse relation) is dropped: it is admitted on the
+    # scorer's own score at 0.75, and drawn pairs of this kind scored either
+    # side of the cut. ~~"the tail counts one ban and two other related
+    # pairs separately"~~ moved onto section 6's tail check, which now
+    # asserts the exact counts its drawn words give.
+    rc, out, _ = run("screen", V1, V2)
+    _va = next((l for l in out.splitlines() if f"{V1} ~ {V2}" in l), "")
+    check("a pair on one stressed vowel that does not rhyme lists the "
+          "assonance schema and NOT RHYME — a near relation is never "
+          "printed as a rhyme",
+          rc == 0 and bool(re.search(r"\bassonance\b", _va))
+          and not re.search(r"\bRHYME\b", _va), _va)
 
 
 def test_the_screen_says_which_words_cannot_be_bound_at_a_token():

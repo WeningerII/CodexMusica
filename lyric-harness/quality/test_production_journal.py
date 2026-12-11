@@ -22,9 +22,11 @@ from quality.propose import ProposerUnavailable
 
 # THE LINES ARE DRAWN. No line of lyric is typed in this file: each is drawn
 # from the song collection (quality/corpus_lines.py) by LYRIC_DRAW_SEED, every
-# draw under its own tag, or built from drawn lines as its test says. The
-# strings that stay typed name the part a string plays in a journal
-# ('original line', 'accepted one') and hold no lyric.
+# draw under its own tag, or built from drawn lines as its test says. That
+# holds for the lines a journal test only carries through (a draft's original
+# lines, a writer's answers, the lines accepted or rejected): they are drawn
+# plain lines too (`_plain_lines`). What stays typed holds no lyric: reasons,
+# padding, width probes and the harness's own names.
 #
 # Several tests here ask the real verifier to accept a repair, and it refuses
 # a repair that brings a flag of its own. The floor flags a draft of these
@@ -64,6 +66,28 @@ def _first_under(tag, candidates, drafts_of, keep=None, why=''):
     raise AssertionError(
         f'{tag}: none of the first {len(candidates)} drawn candidates is kept '
         f'with a function-word share under {SHARE_BOUND} ({SAID})')
+
+
+#: The longest line `_plain_lines` draws: ASCII, so far inside the journal's
+#: room for one answered line, and the tests that fill the journal to a byte
+#: margin keep their margin.
+PLAIN_CHARS = 80
+
+
+def _plain_lines(n, tag):
+    """-> n drawn plain lines (letters and , . ; : ! ? '), none longer than
+    PLAIN_CHARS, all different: a journal test reads each as one line's
+    part, and two equal ones would say nothing about which was which."""
+    out = CL.lines(n, tag, where=CL.filter_from(plain=True,
+                                                max_chars=PLAIN_CHARS))
+    if len(set(out)) != n:
+        raise AssertionError(f'PREMISE: {tag}: {n} different drawn lines ({SAID})')
+    return out
+
+
+def _end(line):
+    """-> the line's last word, as `CL.words_of` reads it."""
+    return CL.words_of(line)[-1]
 
 
 def _stem(line):
@@ -246,15 +270,19 @@ class JournalCapacity(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
     def test_capacity_stops_before_dispatch_and_exports_exact_artifact(self):
-        initial = ['original line']
-        accepted = ['accepted line']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original line'~~,
+        # ~~'accepted line'~~ and the writer's ~~'answer'~~ are three drawn
+        # lines.
+        original, accepted_line, answer = _plain_lines(3, 'journal/capacity')
+        initial = [original]
+        accepted = [accepted_line]
         b = Brief(1, initial[0]); b.round_no = 1
         output = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
              contextlib.redirect_stdout(output):
             calls = []
-            one, _ = LH._checkpoint_proposer(lambda *a, **k: calls.append(True) or 'answer',
+            one, _ = LH._checkpoint_proposer(lambda *a, **k: calls.append(True) or answer,
                                             None, initial, 'cfg', 'fake')
             one.checkpoint(accepted, 1, 'accepted')
             one.checkpoint_state['evidence'] = 'x' * (LH.JOURNAL_WORK_BYTES - 4096)
@@ -281,7 +309,8 @@ class JournalCapacity(unittest.TestCase):
                 LH._checkpoint_proposer(None, None, initial, 'cfg', 'fake')
 
     def test_known_oversize_response_is_never_marked_for_automatic_replay(self):
-        initial = ['original line']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original line'~~.
+        initial = _plain_lines(1, 'journal/oversize')
         b = Brief(1, initial[0]); b.round_no = 1
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
@@ -308,7 +337,12 @@ class JournalCapacity(unittest.TestCase):
         # resume"). It is now an unread reply: one attempt used, the reason
         # journalled, and the next attempt asked.
         from quality.propose import UnreadReply
-        initial = ['original line', 'another line']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original line',
+        # 'another line'~~, the group's ~~'a short line'~~ and the end word
+        # ~~'line'~~. Three drawn lines of at most PLAIN_CHARS ASCII
+        # characters, so the short one fits; the end word is each line's
+        # own last word.
+        *initial, short = _plain_lines(3, 'journal/too wide')
         b = Brief(1, initial[0]); b.round_no = 1
         wide = '\u9759' * 450
         self.assertLessEqual(len(wide), LH.LINE_CHARS)
@@ -319,7 +353,7 @@ class JournalCapacity(unittest.TestCase):
             calls = []
             one, two = LH._checkpoint_proposer(
                 lambda *a, **k: calls.append('line') or wide,
-                lambda group_brief: calls.append('group') or ('a short line', wide),
+                lambda group_brief: calls.append('group') or (short, wide),
                 initial, 'cfg', 'fake')
             got = one(b, initial, 0)
             self.assertIsInstance(got, UnreadReply)
@@ -331,7 +365,7 @@ class JournalCapacity(unittest.TestCase):
             self.assertLessEqual(LH._journal_bytes(saved), LH.JOURNAL_BYTES)
             group = SimpleNamespace(
                 members=(1, 2), lines=tuple(initial), brief=b, attempt=0,
-                proposal_for=lambda n: (initial[n-1], 'line'))
+                proposal_for=lambda n: (initial[n-1], _end(initial[n-1])))
             self.assertIsInstance(two(group), UnreadReply)
             self.assertEqual(calls, ['line', 'group'])
             saved = json.loads((Path(tmp)/'cp').read_text())
@@ -354,19 +388,25 @@ class JournalCapacity(unittest.TestCase):
     def test_deferred_prompt_reserves_before_question_and_keeps_prior_journal(self):
         # ~~'\x01' * 70000~~ (420 KB escaped) -> 180000 (1.08 MB): still past
         # the working cap, which rose 384 KiB -> 1 MiB on 2026-10-04.
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original'~~.
+        (original,) = _plain_lines(1, 'journal/deferred prompt')
         with tempfile.TemporaryDirectory() as tmp, \
              patch('quality.propose.render_line', return_value='\x01' * 180000):
             path = str(Path(tmp)/'state')
-            one, _, disclosure = LH._defer_proposer(path, ['original'])
+            one, _, disclosure = LH._defer_proposer(path, [original])
             before = json.loads(json.dumps(disclosure.state))
-            b = Brief(1, 'original'); b.round_no = 1
+            b = Brief(1, original); b.round_no = 1
             with self.assertRaises(LH._JournalCapacity) as stopped:
-                one(b, ['original'], 0)
+                one(b, [original], 0)
             self.assertEqual(stopped.exception.state, before)
             self.assertIsNone(disclosure.state['pending'])
 
     def test_deferred_batch_splits_without_losing_questions_or_replay_outcomes(self):
-        lines = ['original one', 'original two', 'original three', 'original four']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original one' ..
+        # 'original four'~~ and the answers ~~'accepted one', 'rejected two',
+        # 'accepted three', 'accepted four'~~ are eight different drawn lines.
+        drawn = _plain_lines(8, 'journal/batch splits')
+        lines, (acc1, rej2, acc3, acc4) = drawn[:4], drawn[4:]
         briefs = [Brief(n, text) for n, text in enumerate(lines, 1)]
         for b in briefs:
             b.round_no = 1
@@ -402,14 +442,14 @@ class JournalCapacity(unittest.TestCase):
             repeated = json.loads(path.read_text())
             self.assertEqual(repeated['pending']['record'], first.exception.record)
             self.assertEqual(repeated['pending']['prompt'], expected)
-            repeated['pending']['answer'] = 'L1: accepted one\nL2: rejected two'
+            repeated['pending']['answer'] = f'L1: {acc1}\nL2: {rej2}'
             path.write_text(json.dumps(repeated))
             resumed, _, result = LH._defer_proposer(str(path), lines)
-            self.assertEqual(resumed(briefs[0], lines, 0), 'accepted one')
-            self.assertEqual(resumed(briefs[1], lines, 0), 'rejected two')
-            resumed.record(1, 0, 1, 'accepted one', True, [])
-            resumed.record(2, 0, 1, 'rejected two', False, ['still violates the mandate'])
-            result.state['accepted_lines'][0] = 'accepted one'
+            self.assertEqual(resumed(briefs[0], lines, 0), acc1)
+            self.assertEqual(resumed(briefs[1], lines, 0), rej2)
+            resumed.record(1, 0, 1, acc1, True, [])
+            resumed.record(2, 0, 1, rej2, False, ['still violates the mandate'])
+            result.state['accepted_lines'][0] = acc1
             accepted = list(result.state['accepted_lines'])
             with self.assertRaises(LH._NeedProposal) as later:
                 resumed.prefetch(briefs[2], briefs[3:], accepted)
@@ -426,19 +466,21 @@ class JournalCapacity(unittest.TestCase):
             saved = json.loads(path.read_text())
             self.assertEqual(saved['pending']['record'], later.exception.record)
             # Answer the second subset before replaying the complete journal.
-            saved['pending']['answer'] = 'L3: accepted three\nL4: accepted four'
+            saved['pending']['answer'] = f'L3: {acc3}\nL4: {acc4}'
             path.write_text(json.dumps(saved))
             final_replay, _, retained = LH._defer_proposer(str(path), lines)
-            self.assertEqual(final_replay(briefs[0], lines, 0), 'accepted one')
-            self.assertEqual(final_replay(briefs[1], lines, 0), 'rejected two')
-            self.assertEqual(final_replay(briefs[2], accepted, 0), 'accepted three')
-            self.assertEqual(final_replay(briefs[3], accepted, 0), 'accepted four')
+            self.assertEqual(final_replay(briefs[0], lines, 0), acc1)
+            self.assertEqual(final_replay(briefs[1], lines, 0), rej2)
+            self.assertEqual(final_replay(briefs[2], accepted, 0), acc3)
+            self.assertEqual(final_replay(briefs[3], accepted, 0), acc4)
             self.assertEqual([r['line'] for r in retained.state['answered']['propose']], [1, 2, 3, 4])
             self.assertEqual(retained.state['accepted_lines'], accepted)
             self.assertEqual(retained.state['outcomes'], result.state['outcomes'])
 
     def test_deferred_batch_atomic_pivot_cannot_be_skipped_for_smaller_questions(self):
-        lines = ['original one', 'original two']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original one',
+        # 'original two'~~.
+        lines = _plain_lines(2, 'journal/atomic pivot')
         briefs = [Brief(n, text) for n, text in enumerate(lines, 1)]
         for b in briefs:
             b.round_no = 1
@@ -458,37 +500,43 @@ class JournalCapacity(unittest.TestCase):
             self.assertIn('identical restart can reach the same limit', str(stopped.exception))
 
     def test_deferred_oversized_verification_preserves_received_answer(self):
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'original'~~ and ~~'the
+        # accepted candidate'~~ are two different drawn lines.
+        original, candidate = _plain_lines(2, 'journal/oversized verification')
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp)/'state')
-            one, _, disclosure = LH._defer_proposer(path, ['original'])
-            b = Brief(1, 'original'); b.round_no = 1
+            one, _, disclosure = LH._defer_proposer(path, [original])
+            b = Brief(1, original); b.round_no = 1
             with self.assertRaises(LH._NeedProposal):
-                one(b, ['original'], 0)
-            disclosure.state['pending']['answer'] = 'the accepted candidate'
+                one(b, [original], 0)
+            disclosure.state['pending']['answer'] = candidate
             Path(path).write_text(json.dumps(disclosure.state))
-            resumed, _, result = LH._defer_proposer(path, ['original'])
-            self.assertEqual(resumed(b, ['original'], 0), 'the accepted candidate')
+            resumed, _, result = LH._defer_proposer(path, [original])
+            self.assertEqual(resumed(b, [original], 0), candidate)
             before = json.loads(json.dumps(result.state))
             with self.assertRaises(LH._JournalCapacity) as stopped:
-                resumed.record(1, 0, 1, 'the accepted candidate', True,
+                resumed.record(1, 0, 1, candidate, True,
                                # ~~* 40000~~ (640 KB) -> * 80000 (1.28 MB),
                                # past the 1 MiB cap of 2026-10-04.
                                ['oversized reason' * 80000])
             self.assertEqual(stopped.exception.state, before)
             self.assertEqual(stopped.exception.state['answered']['propose'][0]['text'],
-                             'the accepted candidate')
-            self.assertEqual(stopped.exception.lines, ['original'])
+                             candidate)
+            self.assertEqual(stopped.exception.lines, [original])
 
     def test_final_metadata_capacity_preserves_final_accepted_lines(self):
+        # DRAWN 2026-12-10 (typed words, round 3): ~~['original']~~ and
+        # ~~['accepted']~~ are two different drawn lines.
+        original, accepted = _plain_lines(2, 'journal/final metadata')
         with tempfile.TemporaryDirectory() as tmp, \
              patch.dict(os.environ, {'LYRIC_CHECKPOINT_PATH': str(Path(tmp)/'cp')}), \
              contextlib.redirect_stdout(io.StringIO()):
-            one, _ = LH._checkpoint_proposer(None, None, ['original'], 'cfg', 'fake')
-            one.checkpoint(['accepted'], 1, 'accepted')
+            one, _ = LH._checkpoint_proposer(None, None, [original], 'cfg', 'fake')
+            one.checkpoint([accepted], 1, 'accepted')
             with self.assertRaises(LH._JournalCapacity) as stopped:
-                one.checkpoint(['accepted'], 1, 'finished',
+                one.checkpoint([accepted], 1, 'finished',
                                coverage={'detail': 'x' * LH.JOURNAL_BYTES})
-            self.assertEqual(stopped.exception.lines, ['accepted'])
+            self.assertEqual(stopped.exception.lines, [accepted])
             self.assertNotIn('coverage', stopped.exception.state)
 
 
@@ -536,8 +584,14 @@ class KitchenVerificationReceipts(unittest.TestCase):
             self.assertEqual(event['round'], 1)
             self.assertEqual(event['attempt'], 0)
             # A verified candidate is not evidence for a different applied draft.
+            # DRAWN 2026-12-10 (typed words, round 3): ~~'different'~~ is a
+            # drawn line that is neither the verified answer nor L1 as it was.
+            (different,) = _plain_lines(1, 'journal/different')
+            if different in (self.after[0], self.before[0]):
+                raise AssertionError(f'PREMISE: a drawn line that is not L1 '
+                                     f'before or after; drew {different!r} ({SAID})')
             with self.assertRaises(ProposerUnavailable):
-                one.checkpoint(['different', self.before[1]], 1, 'accepted')
+                one.checkpoint([different, self.before[1]], 1, 'accepted')
             self.assertEqual(json.loads(cp.read_text()), verified)
             # Failure to persist application must leave the durable verifier
             # decision and provider answer intact, without an applied receipt.
@@ -761,7 +815,11 @@ class DeferredAuditRegressions(unittest.TestCase):
             self.assertEqual(parse_line(wrap(text), line_no=1), text)
 
     def test_batch_origin_survives_accepted_edits_but_external_mismatch_is_stale(self):
-        lines = ['first original line', 'second original line']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'first original line',
+        # 'second original line'~~, the answers ~~'first accepted line',
+        # 'second proposed line'~~ and ~~'genuinely changed replay input'~~
+        # are five different drawn lines.
+        *lines, accepted, proposed, changed = _plain_lines(5, 'journal/batch origin')
         briefs = [Brief(i + 1, t) for i, t in enumerate(lines)]
         for b in briefs:
             b.round_no = 1
@@ -770,47 +828,56 @@ class DeferredAuditRegressions(unittest.TestCase):
             one, _, say = LH._defer_proposer(str(path), lines)
             with self.assertRaises(LH._NeedProposal):
                 one.prefetch(briefs[0], briefs[1:], lines)
-            say.state['pending']['answer'] = 'L1: first accepted line\nL2: second proposed line'
+            say.state['pending']['answer'] = f'L1: {accepted}\nL2: {proposed}'
             saved = json.dumps(say.state)
             for external in [False, True]:
                 path.write_text(saved)
                 current = list(lines)
                 if external:
-                    current[1] = 'genuinely changed replay input'
+                    current[1] = changed
                 one, _, say = LH._defer_proposer(str(path), current)
                 current[0] = one(briefs[0], current, 0)
-                self.assertEqual(one(briefs[1], current, 0), 'second proposed line')
+                self.assertEqual(one(briefs[1], current, 0), proposed)
                 self.assertEqual(say.record()['stale_answers'], 2 if external else 0)
 
     def test_group_attempt_keys_and_legacy_binding_are_deterministic(self):
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'old line'~~ and its end
+        # word ~~'word'~~, the answers ~~('new one', 'new two')~~ and
+        # ~~('legacy one', 'legacy two')~~: five different drawn lines, and
+        # the old line's own last word.
+        old, *drawn = _plain_lines(5, 'journal/group keys')
+        new, legacy_new = tuple(drawn[:2]), tuple(drawn[2:])
         g = SimpleNamespace(members=(1, 2), attempt=0,
                             brief=SimpleNamespace(round_no=1),
-                            proposal_for=lambda n: ('old line', 'word'))
+                            proposal_for=lambda n: (old, _end(old)))
         first = LH._brief_key(g)
-        groups = {first: ('new one', 'new two')}
-        self.assertEqual(LH._group_lookup(groups, g), ('new one', 'new two'))
+        groups = {first: new}
+        self.assertEqual(LH._group_lookup(groups, g), new)
         g.attempt = 1
         self.assertNotEqual(first, LH._brief_key(g))
         self.assertIsNone(LH._group_lookup(groups, g))
         # Old journals cannot say which attempt they answered. Bind each old
         # record once, on the deterministic replay walk; repeat reads of that
         # exact question work, but a new retry must ask the writer.
-        legacy = LH._group_key((1, 2), ('old line', 'old line'), ('word', 'word'), 1)
-        groups = {legacy: ('legacy one', 'legacy two')}
-        self.assertEqual(LH._group_lookup(groups, g), ('legacy one', 'legacy two'))
-        self.assertEqual(LH._group_lookup(groups, g), ('legacy one', 'legacy two'))
+        legacy = LH._group_key((1, 2), (old, old), (_end(old), _end(old)), 1)
+        groups = {legacy: legacy_new}
+        self.assertEqual(LH._group_lookup(groups, g), legacy_new)
+        self.assertEqual(LH._group_lookup(groups, g), legacy_new)
         g.attempt = 2
         self.assertIsNone(LH._group_lookup(groups, g))
 
     def test_legacy_folded_batch_without_origin_refuses_without_rewriting_journal(self):
         from quality.revise import draft_fingerprint
-        lines = ['first original line', 'second original line']
+        # DRAWN 2026-12-10 (typed words, round 3): ~~'first original line',
+        # 'second original line'~~ and the answers ~~'first accepted line',
+        # 'second proposed line'~~ are four different drawn lines.
+        *lines, accepted, proposed = _plain_lines(4, 'journal/legacy folded')
         old = {'version': 1, 'input_draft': lines, 'accepted_lines':
-               ['first accepted line', lines[1]], 'pending': None,
+               [accepted, lines[1]], 'pending': None,
                'answered': {'propose_group': [], 'propose': [
                    {'line': n, 'attempt': 0, 'round': 1,
                     'draft': draft_fingerprint(lines), 'text': text}
-                   for n, text in enumerate(['first accepted line', 'second proposed line'], 1)]}}
+                   for n, text in enumerate([accepted, proposed], 1)]}}
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
             path = Path(tmp) / 'state.json'
             path.write_text(json.dumps(old))

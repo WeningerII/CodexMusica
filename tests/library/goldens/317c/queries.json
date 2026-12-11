@@ -361,13 +361,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "THE GHOST OF DEACON BROW"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-third-ten/17884/eng_james_weldon_johnson_09545cad.txt",
+     "line": 993,
+     "start": 11,
+     "length": 24,
+     "sha256": "d352e3c99ee837e6013591066120e73563eeab60e5ef6c8a4812a739ae3baf85"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "james weldon johnson"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-third-ten/17884/eng_james_weldon_johnson_09545cad.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "e40fc04333bd7a3d8d207218d41004c3c0c549561fc25666a8b1c21daa96b780"
+    }
    }
   },
   {
@@ -379,13 +392,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "[v.5] The FRENCH KING in"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hall_thomas_durfey.txt",
+     "line": 4279,
+     "start": 11,
+     "length": 24,
+     "sha256": "b1b931cd2fa6cfd0a71cd260b2ae0b765e9f33b672a0cc8a2161b9829d6f06fc"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "thomas d'urfey"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hall_thomas_durfey.txt",
+     "line": 1,
+     "start": 10,
+     "length": 14,
+     "lower": true,
+     "sha256": "a3fa3cc59e62fa2c55fe1b073237f06bea416ac8092e72702ee31bf3e8af5437"
+    }
    }
   },
   {
@@ -397,13 +423,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "THE OLD COVE"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_henry_howard_brownell.txt",
+     "line": 1072,
+     "start": 11,
+     "length": 12,
+     "sha256": "0ea2993a5dab94ef7edbd8dc9f0dfcf0aa1889f8c6fc32082a0f4f9d53e743f8"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "henry howard brownel"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_henry_howard_brownell.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "29af622569115328ba031083271df3876eeddc8305aab7e04ce75f361e56e3d1"
+    }
    }
   },
   {
@@ -415,13 +454,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Thy voice is heard throu"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_alfred_tennyson.txt",
+     "line": 83,
+     "start": 11,
+     "length": 24,
+     "sha256": "8666f2a482da7af4117795fbb801144eb3a4ee8f1cdc69078cdf3f123b90896c"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "alfred tennyson, lor"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_alfred_tennyson.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "c3b2affcaacf337b9a7a0ffbfa2905865da6ea9974b6b6a48b80474dc09d1e0a"
+    }
    }
   },
   {
@@ -433,13 +485,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Upon Mrs. Elizabeth Whee"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_robert_herrick.txt",
+     "line": 1187,
+     "start": 11,
+     "length": 24,
+     "sha256": "8653894a0090b5e9193699f5181e1339120ab3f36ddc72b9313a9545b2974906"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "robert herrick"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_robert_herrick.txt",
+     "line": 1,
+     "start": 10,
+     "length": 14,
+     "lower": true,
+     "sha256": "84cfd224f76856bd8035a1c41130c8edfed36a12fa989ff7e1d44277dd4007a7"
+    }
    }
   },
   {
@@ -451,13 +516,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Evening Song Of The Tyro"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_felicia_hemans.txt",
+     "line": 9718,
+     "start": 11,
+     "length": 24,
+     "sha256": "dd6c7598ee71e7e63c027fc515243795442370d70f941cd28cc50c1ef71357b0"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "felicia hemans"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_felicia_hemans.txt",
+     "line": 1,
+     "start": 10,
+     "length": 14,
+     "lower": true,
+     "sha256": "0f8fd771074a1ac6fbc27e3bd5af2927b81f00a7dbaed6700608ec5aae883fd0"
+    }
    }
   },
   {
@@ -469,13 +547,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Epigram On The Said Occa"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_robert_burns.txt",
+     "line": 1613,
+     "start": 11,
+     "length": 24,
+     "sha256": "f1ec25255212ae08ab6a5b084b58cce8a098f9b688e1750f40ac083a6e6277b9"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "robert burns"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_robert_burns.txt",
+     "line": 1,
+     "start": 10,
+     "length": 12,
+     "lower": true,
+     "sha256": "c4dd90dbc223991323d4d27a608f6c8b538787ad09eb482556f4ee6f98d4e0fc"
+    }
    }
   },
   {
@@ -487,13 +578,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "OH, THE HAPPY TIME DEPAR"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_charles_mackay_ll_d.txt",
+     "line": 312,
+     "start": 11,
+     "length": 24,
+     "sha256": "f6a83e4de26bb482222d683cff4857b925bf1794cad4c91f21535bfe06a0501d"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "charles mackay, ll.d"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_charles_mackay_ll_d.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "8ded4ac53bf83ae47e82bff4f89ed20f0857c211fb7181647234ca283e19923b"
+    }
    }
   },
   {
@@ -505,13 +609,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "He who walks in virtue's"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/20476/eng_bowring_58964236.txt",
+     "line": 187,
+     "start": 11,
+     "length": 24,
+     "sha256": "d1a040a4a7b5c9db6b9ab3d8786f343674ee2cd2140d92faced1833c3a5cf750"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "bowring"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/20476/eng_bowring_58964236.txt",
+     "line": 1,
+     "start": 10,
+     "length": 7,
+     "lower": true,
+     "sha256": "7f4eeaa6d1693c5d5e531cc201fe67b4b9f8dab43212c55f850169be2e3503e1"
+    }
    }
   },
   {
@@ -523,13 +640,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Comin’ thro’ the Rye. [i"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/50878/eng_anonymous_unattributed_in_supplied_edition_ffaef747.txt",
+     "line": 139,
+     "start": 11,
+     "length": 24,
+     "sha256": "71a12c4b7336747f9b5f13879337904e86374dd10ba86e9576e485ffd0899114"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "anonymous / unattrib"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/50878/eng_anonymous_unattributed_in_supplied_edition_ffaef747.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "003fd60bf13ce899dae18b8c669522016c787cde9f417c8a371bee581c3b9b45"
+    }
    }
   },
   {
@@ -541,13 +671,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "CRADLE SONG."
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_william_cox_bennett.txt",
+     "line": 16,
+     "start": 11,
+     "length": 12,
+     "sha256": "c7a8018fcdf93a6b292ca6b66f67550d651c1dfd18a4fcf0b9bc78e1c78f66be"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "william cox bennett"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_william_cox_bennett.txt",
+     "line": 1,
+     "start": 10,
+     "length": 19,
+     "lower": true,
+     "sha256": "8d0bb460b34661f90ad145889e22802bf2c02fa4b82fcdb64eafca7f68b826d0"
+    }
    }
   },
   {
@@ -559,13 +702,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "The Tiger"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_william_blake.txt",
+     "line": 878,
+     "start": 11,
+     "length": 9,
+     "sha256": "d969c889931672d090789a739d06bbabc8c881b8755487b0f8fd2d59f5fbaf24"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "william blake"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_william_blake.txt",
+     "line": 1,
+     "start": 10,
+     "length": 13,
+     "lower": true,
+     "sha256": "1d9a04e713043212679db81e03e30c9a0a1812566a82367034ea4f1705cdd41b"
+    }
    }
   },
   {
@@ -577,13 +733,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Love in the Valley"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_oxford_george_meredith.txt",
+     "line": 13,
+     "start": 11,
+     "length": 18,
+     "sha256": "add9fa309df6d42ca89f8993e9ce4ac20adf22953854a3a7aaae310c77a8ecbe"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "george meredith"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_oxford_george_meredith.txt",
+     "line": 1,
+     "start": 10,
+     "length": 15,
+     "lower": true,
+     "sha256": "80f40c0728b2fbced93a8684cdd66629c4486e3fa618fb1de52a2fc20a04a9b9"
+    }
    }
   },
   {
@@ -595,13 +764,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "THE FEDERAL CONSTITUTION"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_william_milns.txt",
+     "line": 11,
+     "start": 11,
+     "length": 24,
+     "sha256": "2eeb5c67d18e8f123b7c2ac6dd23ac19dc661ad5d75bc422c1fb08db8dcc8e1b"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "william milns"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_william_milns.txt",
+     "line": 1,
+     "start": 10,
+     "length": 13,
+     "lower": true,
+     "sha256": "70e850ba7ae2a86b5dd55be4719afdfeac90cc11863669770d55dee0973075e0"
+    }
    }
   },
   {
@@ -613,13 +795,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Christ is born! go tell "
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/59263/eng_anonymous_e7a8aa2d.txt",
+     "line": 671,
+     "start": 11,
+     "length": 24,
+     "sha256": "18449519b20f4ac563162969946f6dcfdf8da75f16456b2f75035a879696d4e1"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "anonymous"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/20476/eng_anonymous_e7a8aa2d.txt",
+     "line": 1,
+     "start": 10,
+     "length": 9,
+     "lower": true,
+     "sha256": "2f183a4e64493af3f377f745eda502363cd3e7ef6e4d266d444758de0a85fcc8"
+    }
    }
   },
   {
@@ -631,13 +826,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "ACCEPTATION"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_margaret_junkin_preston.txt",
+     "line": 659,
+     "start": 11,
+     "length": 11,
+     "sha256": "5d108fa0d6a458426b253c7837b6fcff24dc13e3261e6bf8ce05d292e26d6022"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "margaret junkin pres"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_margaret_junkin_preston.txt",
+     "line": 1,
+     "start": 10,
+     "length": 20,
+     "lower": true,
+     "sha256": "64397176e609ea68cf3860120dfad2e337e7e47ec8e4525fb6057ef688a96bfd"
+    }
    }
   },
   {
@@ -649,13 +857,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "THE WIDOW'S DAUGHTER"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_colin_rae_brown.txt",
+     "line": 45,
+     "start": 11,
+     "length": 20,
+     "sha256": "52e6626bf0861a4b81802ca2165ac2946cf053060a4ab28336234eabbf704ff0"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "colin rae brown"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_colin_rae_brown.txt",
+     "line": 1,
+     "start": 10,
+     "length": 15,
+     "lower": true,
+     "sha256": "936730fe09cab09ebf50e4dab6a1f3c43fdec2b6107bf303eac100339c0acaad"
+    }
    }
   },
   {
@@ -667,13 +888,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "To a Child of Fancy"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hbv_lewis_morris.txt",
+     "line": 13,
+     "start": 11,
+     "length": 19,
+     "sha256": "f47e2e4949028ddb1a720a75a26eb850509e32f249455c02dc1de8caa5e32f89"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "lewis morris"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hbv_james_kenneth_stephen.txt",
+     "line": 38,
+     "start": 20,
+     "length": 12,
+     "lower": true,
+     "sha256": "fa0495eee955874c6c29f61db52c4f36b522d2dbb8704e7c536d79686e35bdfb"
+    }
    }
   },
   {
@@ -685,13 +919,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "THROUGH BALTIMORE"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_bayard_taylor.txt",
+     "line": 123,
+     "start": 11,
+     "length": 17,
+     "sha256": "d58b8ed8a4092d77d2aaea0bc7d0cd3a71cbcaedfeb91a778d363128b9ee1c27"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "bayard taylor"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_bayard_taylor.txt",
+     "line": 1,
+     "start": 10,
+     "length": 13,
+     "lower": true,
+     "sha256": "c13c33bdc5dbefa04a1bcf25fd5100e087a4bd8d80210ff08c2e6ea46b375645"
+    }
    }
   },
   {
@@ -703,13 +950,26 @@
   {
    "label": "title-eng",
    "params": {
-    "q": "Of all the gifts thine h"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_cowper.txt",
+     "line": 1763,
+     "start": 11,
+     "length": 24,
+     "sha256": "758aeaae15840b9325810bf69d7c5cdfb7cf6295c030233075ac1e72a357f4f9"
+    }
    }
   },
   {
    "label": "contributor-q-eng",
    "params": {
-    "q": "william cowper"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_cowper.txt",
+     "line": 1,
+     "start": 10,
+     "length": 14,
+     "lower": true,
+     "sha256": "ecee901ff31068b3e72e95fadb3ddf608e1d44ec458095fb35863865f8f5ff2b"
+    }
    }
   },
   {
@@ -1141,7 +1401,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Thee, holy Father, we confess;"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_charles_wesley.txt",
+     "line": 113,
+     "start": 0,
+     "length": 30,
+     "sha256": "57b8a629f217d68f280e80225abaa7165c253eeb662ed98ce98f00e35583a800"
+    }
    }
   },
   {
@@ -1171,7 +1437,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Tom went down to de river, an' he couldn"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/27195/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 2018,
+     "start": 0,
+     "length": 40,
+     "sha256": "4522cee1679cd7aa464543dc950c03d0ac890454c9e059c58dae57c4827462f9"
+    }
    }
   },
   {
@@ -1207,7 +1479,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Peace, prosperity, and health,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/76498/eng_a_l_aikin_barbauld_1773_abr_6c71b93c.txt",
+     "line": 32,
+     "start": 0,
+     "length": 30,
+     "sha256": "cbbb4e65aa55c07f2b71c0f8e9c9020837399fafe6dab5483771c670ff708b7d"
+    }
    }
   },
   {
@@ -1219,19 +1497,37 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "For we know the Lord of glory"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_anonymous_e7a8aa2d.txt",
+     "line": 10052,
+     "start": 0,
+     "length": 29,
+     "sha256": "6a6fc52ab0cebd047c3921baefd8aeb0756a2f3b6070cab6345215745aa2cae6"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "The Lord of life expire!"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_doddridge_875ca0b8.txt",
+     "line": 907,
+     "start": 0,
+     "length": 24,
+     "sha256": "f07a3edf83f182ad122a619debf4b2c529a252f914b3d639022c1ebb58c27f3f"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Of th' hardned, sooty, and the snowy han"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_richard_lovelace.txt",
+     "line": 1013,
+     "start": 0,
+     "length": 40,
+     "sha256": "1f6f510f183a40a6f6c9ac6e91313e88ada118a62f8468961d366741144e93a7"
+    }
    }
   },
   {
@@ -1243,13 +1539,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Let us for each other care;"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_c_wesley_593fef42.txt",
+     "line": 494,
+     "start": 0,
+     "length": 27,
+     "sha256": "c06b6d326b56755eafc0419ac64dfda1887996cafdc71211c48172500849c414"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "“Three mo’ roads I want to ride.”"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/69378/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 3964,
+     "start": 0,
+     "length": 33,
+     "sha256": "7d1ce0114377515a639c7e1170809385ea0d5bda899e9dcd281b44fc4b55fb0a"
+    }
    }
   },
   {
@@ -1261,7 +1569,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "I sprang the proffered life to clasp;--"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_james_russell_lowell.txt",
+     "line": 733,
+     "start": 2,
+     "length": 39,
+     "sha256": "8928db320c656c78d63e64335eaeaf3b7fd7f9d8ed1b1cc752e759948fa9fc87"
+    }
    }
   },
   {
@@ -1273,13 +1587,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "I 'll wed my dear lassie, and gie her my"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_thomas_elliott.txt",
+     "line": 101,
+     "start": 0,
+     "length": 40,
+     "sha256": "bcdd5549448492bf36f2144f7aab96578e99d82a4388c1a5e34aa0905a5c434a"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Content so I but shared his twilight the"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_louise_chandler_moulton.txt",
+     "line": 141,
+     "start": 0,
+     "length": 40,
+     "sha256": "1d904d8be083ead59a9fe9a87d0e8ea6d91621d8c5f5350414b78917a51dec0e"
+    }
    }
   },
   {
@@ -1291,7 +1617,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Even Cupid is her slave;"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hbv_anne_reeve_aldrich.txt",
+     "line": 32,
+     "start": 0,
+     "length": 24,
+     "sha256": "60dd58f911269988a95c0ff3c5c8114c4bf33f6c1b003c27b3ab8393652025a0"
+    }
    }
   },
   {
@@ -1303,7 +1635,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Not to the scourge, the thorn, the cross"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_anonymous_e7a8aa2d.txt",
+     "line": 2444,
+     "start": 0,
+     "length": 40,
+     "sha256": "697db6e2b2aa81ce17cb558b983caf4e301575e26b35b315b282e5d0da238f41"
+    }
    }
   },
   {
@@ -1315,31 +1653,61 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "She died in beauty! like the snow"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_charles_doyne_sillery.txt",
+     "line": 26,
+     "start": 0,
+     "length": 33,
+     "sha256": "d44b0f90cbfed179436e58bc3b0f760cf1f31d5c135e6206831ba45a9b32b84d"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Astonished angels stoop to gaze,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_anonymous_e7a8aa2d.txt",
+     "line": 474,
+     "start": 0,
+     "length": 32,
+     "sha256": "b9aa92673225314a12c0042cd911b86f3708326614eb4bfc76ba641596b55dde"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "I courted her a fortnight, in hopes her "
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/56625/eng_traditional_s_baring_gould_editorial_adaptations_050c6a4b.txt",
+     "line": 3214,
+     "start": 0,
+     "length": 40,
+     "sha256": "5d44b644955d1c8a21180fc649612e120cb57357f7d6a8328fef4151628c318d"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "As the saints in heaven adore thee,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_anonymous_e7a8aa2d.txt",
+     "line": 5224,
+     "start": 0,
+     "length": 35,
+     "sha256": "c453023eb2899f77a6bbbb801d4b30c7f158967ba0d709fe7abb2b5625278d34"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Glows with mute poesy."
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_felicia_hemans.txt",
+     "line": 6255,
+     "start": 0,
+     "length": 22,
+     "sha256": "aa2ecba51b22e19c672d20a2ebb843c4410d9c2075c19f9e4d52d44f255de4b3"
+    }
    }
   },
   {
@@ -1351,7 +1719,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "For I fain would borrow"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_oxford_wilfrid_scawen_blunt.txt",
+     "line": 26,
+     "start": 4,
+     "length": 23,
+     "sha256": "0a91315cc23e59ad7614d43c80c3f0bf86ddd4fc5184ac2bd3c04ad60b14bf53"
+    }
    }
   },
   {
@@ -1363,13 +1737,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Attend at the call of the fifer and drum"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_philip_freneau.txt",
+     "line": 636,
+     "start": 0,
+     "length": 40,
+     "sha256": "75f8920d129916b4b36a6e6f2bc1bca58e8c1ad9d10d0dbeff4153f0a6d3f678"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "There is the little lawyer! who is of no"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_american_wm_neely.txt",
+     "line": 50,
+     "start": 0,
+     "length": 40,
+     "sha256": "2dec34a3e6c6cd03d498060ef5b7d155c9af5a32a29ecc290edd8a201c809780"
+    }
    }
   },
   {
@@ -1381,7 +1767,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Shall hear thy messages of love,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_watts.txt",
+     "line": 13860,
+     "start": 0,
+     "length": 32,
+     "sha256": "fd0f8e9191fbbda4bdca93a7ad3d2f8b9c78dd747591f644dc53c0ae2ab9818c"
+    }
    }
   },
   {
@@ -1393,31 +1785,61 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "field;\""
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_thomas_dunn_english.txt",
+     "line": 959,
+     "start": 4,
+     "length": 7,
+     "sha256": "2c8d3bf896b7cdd57c9b9de093cb0ff97c52fadc269b38e932bb90ad87c8f0c5"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "As though the heart of all things"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-third-ten/33417/eng_bliss_carman_10c07bf6.txt",
+     "line": 1758,
+     "start": 0,
+     "length": 33,
+     "sha256": "40ad1130b451cf73f329b5d214797c5e1fbb6d2ea8f343aea61f7d069a70b60a"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Actæons fleeing, into antlers branched"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_joseph_russell_taylor.txt",
+     "line": 44,
+     "start": 0,
+     "length": 38,
+     "sha256": "1e74ab9ae42cfaf2447979335ff35fdd4bcea18a5a14f9818283f2200993015d"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "To kill the balance of them deer, I thou"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/21300/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 7825,
+     "start": 0,
+     "length": 40,
+     "sha256": "c37c491d28aa19a47c1d65e5d824bf40a6aa0e1dbdd1199de5a7d03fb6667fa8"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "De ole 'oman lived to be dried up an' cu"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/27195/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 5304,
+     "start": 0,
+     "length": 40,
+     "sha256": "7215621a3e3ad37c79f61ba54494621e10a3cb9b1d6f099f318c915ee9eb87ed"
+    }
    }
   },
   {
@@ -1429,7 +1851,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "I ran up the street, with nimblest feet,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/56625/eng_traditional_s_baring_gould_editorial_adaptations_050c6a4b.txt",
+     "line": 3764,
+     "start": 0,
+     "length": 40,
+     "sha256": "4b14aacc2ef2a865452a10706834dae5eedc390e537fe63d82d625a0e35657d0"
+    }
    }
   },
   {
@@ -1441,19 +1869,37 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "A tree that may in summer wear"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_joyce_kilmer.txt",
+     "line": 322,
+     "start": 0,
+     "length": 30,
+     "sha256": "ea4c4f09915581cbeaea939894577531a262d53655d5ee7faa15861381dc3b35"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "The graves of all his saints he bless'd,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_watts.txt",
+     "line": 5484,
+     "start": 0,
+     "length": 40,
+     "sha256": "53eaac7b0de7d2fc7f3094a4455d929c98c76bcde1c0b7f05ed24cff48278482"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "4. Two sheets of the additional twelve l"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_lord_byron.txt",
+     "line": 762,
+     "start": 0,
+     "length": 40,
+     "sha256": "704335deb93e73b800cc84858b1a78447dba3a89d6fa2e55039fe64498cb4006"
+    }
    }
   },
   {
@@ -1465,13 +1911,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "John Henry said to his woman,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/69378/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 8075,
+     "start": 0,
+     "length": 29,
+     "sha256": "40928a350cfdcce673136d3bb3922b5f6404805f8234248cf8a1fe20148e5b6e"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Never or now! cries the blood of a natio"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_oliver_wendell_holmes.txt",
+     "line": 1638,
+     "start": 4,
+     "length": 40,
+     "sha256": "f1c1827d20131b4cee71049f799632017e01e180d9b22b56b70f46bd86b225d7"
+    }
    }
   },
   {
@@ -1495,19 +1953,37 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "That grace, on Zion’s sacred mount,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_doddridge_875ca0b8.txt",
+     "line": 496,
+     "start": 0,
+     "length": 35,
+     "sha256": "63be091e6dfb27f060792eb402dd41d4da221f7e305248f125fceb7a065eda93"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Nor flower sae fair and lovely pure,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_msm_robert_allan.txt",
+     "line": 407,
+     "start": 0,
+     "length": 36,
+     "sha256": "32e0e15248f723a9affaf74e81a386b9f2cdd4e4e6c74bd96c0134c046aba6b9"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "I'm feared ye'd spoil the lacing o't."
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_celtic_robert_burns.txt",
+     "line": 11312,
+     "start": 0,
+     "length": 37,
+     "sha256": "110a61083e72fdf34a60abdb822f2b75e76ea7365a08c8d619c7883d24f6a3de"
+    }
    }
   },
   {
@@ -1519,7 +1995,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "His righteous government and power"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/76498/eng_j_morison_1781_abr_fff5ae90.txt",
+     "line": 28,
+     "start": 0,
+     "length": 34,
+     "sha256": "ac783934b1756294a841fcfbd6032812672da294c528e58d5f737859e6d51ebf"
+    }
    }
   },
   {
@@ -1549,13 +2031,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "We hail the Church, built high o’er all"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/46041/eng_frothingham_f1e3314f.txt",
+     "line": 28,
+     "start": 0,
+     "length": 39,
+     "sha256": "c1ef6bab7c7a27ee034bc34eec008f14c01baff90b093eef0e297cc7afb99eec"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Our sport today is scarce begun,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/56625/eng_traditional_s_baring_gould_editorial_adaptations_050c6a4b.txt",
+     "line": 4215,
+     "start": 0,
+     "length": 32,
+     "sha256": "d1a6a2524e1533ac2e27f7e94a12ab908ce6ca4434a3d36e90c36cbe89ca15b9"
+    }
    }
   },
   {
@@ -1567,13 +2061,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "To him be praise"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/20476/eng_anonymous_e7a8aa2d.txt",
+     "line": 2151,
+     "start": 0,
+     "length": 16,
+     "sha256": "c298e2794db7b68e1074909bf66c43bd3581100d505c56c4801d1d86b2466fcb"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "At the Midsummer, when the hay was down,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hbv_dinah_maria_mulock_craik.txt",
+     "line": 63,
+     "start": 0,
+     "length": 40,
+     "sha256": "59c0d5c7aeec1f5e98431a1c1234110d03de49e696168a2a74f513db5dd872a9"
+    }
    }
   },
   {
@@ -1585,7 +2091,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "Our ruler boasts no titled rank,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_francis_de_haes_janvier.txt",
+     "line": 32,
+     "start": 0,
+     "length": 32,
+     "sha256": "83f837316f3a2d0d648d4819500b1ebfec781e1548ac106360f50658baff288b"
+    }
    }
   },
   {
@@ -1597,7 +2109,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "My wife and I, feel always dry,"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-ten/65524/eng_anonymous_traditional_8bae9ed6.txt",
+     "line": 764,
+     "start": 0,
+     "length": 31,
+     "sha256": "6a347cce059e3e1acfd076512756a55738b863bbddedc75bcb3d5b3add777cd2"
+    }
    }
   },
   {
@@ -1609,13 +2127,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "But now we mun all hev a glass t' wor se"
+    "q_at": {
+     "file": "lyric-harness/corpus/library/gutenberg-next-ten/40048/eng_r_charlton_be87be5b.txt",
+     "line": 40,
+     "start": 0,
+     "length": 40,
+     "sha256": "ce681048c1e240d254e15f334328338d221a1c446b31d4258d1838f9cdf8c393"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "_Cupid_ he smiles, and _Chloe_ she weeps"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hall_thomas_durfey.txt",
+     "line": 8877,
+     "start": 2,
+     "length": 40,
+     "sha256": "ab234a2c6f54c7ca52382f12a35b14b002db0f9983f2cd2392a47819e5d377c0"
+    }
    }
   },
   {
@@ -1627,7 +2157,13 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "And huge stones and rafters, driven"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_pah_laughton_osborn.txt",
+     "line": 45,
+     "start": 0,
+     "length": 35,
+     "sha256": "647f4a10eaef1b33ca43690b4882f3c59456b33b6304113a7b5906b3abe7042a"
+    }
    }
   },
   {
@@ -1657,13 +2193,25 @@
   {
    "label": "body-eng",
    "params": {
-    "q": "And take me up; or else prevent the fall"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_british_robert_herrick.txt",
+     "line": 8423,
+     "start": 0,
+     "length": 40,
+     "sha256": "cb694c48d3aa8e87f8997de2a88e8e8ae236f13c49f81a41e880d38eea22662a"
+    }
    }
   },
   {
    "label": "body-eng",
    "params": {
-    "q": "Here then, our God, be pleased to stay,"
+    "q_at": {
+     "file": "lyric-harness/corpus/song/eng_hymn_charles_wesley.txt",
+     "line": 1155,
+     "start": 0,
+     "length": 39,
+     "sha256": "a2b16c7c6bf561b367a6bb42b6eabba8d75e33673cce3e80925b2dd362188183"
+    }
    }
   },
   {

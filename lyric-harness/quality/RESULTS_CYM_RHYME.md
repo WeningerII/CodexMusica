@@ -616,7 +616,7 @@ number, not this file's. Two different questions collided on one section
 number, and the heading promised that a command answered this table.
 
 RUN 2026-08-13 for the first time: `python3 quality/relations.py --inert
-metidja.txt` exits 0, `VERDICT: every declaration holds`, all three declared
+metidja.txt` (the file was deleted 2026-12-11; any lyric draft serves) exits 0, `VERDICT: every declaration holds`, all three declared
 coordinates single-valued over 5,761 / 40 / 11 observations. So the command
 works and its answer is real — it is simply an answer to something else, and
 running it neither confirms nor falsifies one row of the table above.
@@ -896,7 +896,7 @@ The full order in which the record caught up, from `git log -S`:
 | `quality/phonology/cym.py` docstring | `34f495d`, 2026-08-10 21:39 | the change documented itself in its own commit |
 | `MISSING.md` N-1 | `75059e0`, 2026-08-11 02:37 | re-measured the whole seven-corpus gradient |
 | **this document** | `49be381`, 2026-08-11 05:57 | written after the change; never carried the old value |
-| `CLAUDE.md`, `EXEMPLARS.md`, `METHOD.md`, `NULL_AUDIT.md`, `POSITIVE_CONTROL.md` | `8d3e05a`, 2026-08-13 18:55 | *"Welsh: the corpus stopped being blocked three days ago and four documents never heard"* |
+| `CLAUDE.md`, `EXEMPLARS.md` (deleted 2026-12-10), `METHOD.md`, `NULL_AUDIT.md`, `POSITIVE_CONTROL.md` | `8d3e05a`, 2026-08-13 18:55 | *"Welsh: the corpus stopped being blocked three days ago and four documents never heard"* |
 | **`data/sources.tsv`** | ~~—~~ **`RE-MEASURED 2026-08-14`** | ~~**never**~~ **closed three days after this table was written — see below** |
 
 `8d3e05a` touched exactly five files and `data/sources.tsv` was not one of them,

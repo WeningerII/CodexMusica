@@ -193,7 +193,9 @@ FAILURES = []
 #: 2026-10-27 (D6 on #519); a list the user declares still is, so the pair is
 #: declared the way a user would declare it. The cliché draft the first
 #: sections read declares its own pair, on its own reviser (`_cliche`).
-DECLARED_CLICHES = DB.DECLARED_CLICHES
+#: Drawn since 2026-12-10 (`drawn_blueprints.declared_cliches`); until then
+#: ~~`DB.DECLARED_CLICHES`, a typed pair~~.
+DECLARED_CLICHES = DB.declared_cliches()
 R = Reviser(floor=FL.SlopFloor(decl=FL.FloorDeclaration(
     cliche_pairs=DECLARED_CLICHES)))
 
@@ -5474,8 +5476,8 @@ def test_a_return_is_not_rendered_as_a_rhyme():
     dm = _SC.mandate([[1, 3], [2, 4]], n_lines=4, returns=[[1, 3]])
     bs = {b.line_no: b for b in R.brief(DEC, dm)}
     b3 = bs[3]
-    # L4 was briefed here only for a MODAL_RHYME note on light/night, which
-    # is no longer filed (D6 on #519, 2026-10-27). The ordinary-group
+    # L4 was briefed here only for a MODAL_RHYME note on the declared pair
+    # (typed until 2026-12-10, drawn since), which is no longer filed (D6 on #519, 2026-10-27). The ordinary-group
     # control is taken from the same fixture with L4's end word swapped so
     # group B fails and L4 is briefed for a flag.
     missed = []

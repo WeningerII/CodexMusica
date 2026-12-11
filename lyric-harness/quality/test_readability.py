@@ -46,13 +46,17 @@ NOT YET CONVERTED, and said so here: the typed lines of sections 1, 3 and
 pins include the exact score 1.0), the tripwire's demo block in section 3
 (its six pair scores are the engine's own measured output on those four
 lines, so no rule of this file can compute them), the comparator words of
-sections 14-16 (pinned scores again), and the checks of sections 11 and 12
-that test one declared row of one file's bracket tables, which name their
-file by its path and find their line by its printed content.
+sections 14-16 (pinned scores again), and the checks of section 12 that
+test one declared row of one file's bracket tables, which name their file
+by its path and find their line by its printed content. Section 11's were
+drawn on 10 Dec 2026: its markup, ligature and supplied-letter lines are
+drawn raw sung lines, and its follow-table mutation reads every English
+file the table declares.
 
 Run: python3 quality/test_readability.py
 """
 
+import functools
 import os
 import random
 import re
@@ -1953,6 +1957,40 @@ def _every_section_runs(listed):
           "`all pass` as one that ran it", not missing, missing)
 
 
+#: Project Gutenberg's markup for a letter ASCII cannot print: `[=x]` is x
+#: with a macron (U+0304), `[:x]` x with a diaeresis (U+0308); `[oe]` is the
+#: ligature, written as its two letters. Declared here from the convention,
+#: not read off the normaliser's table.
+_PG_DIACRITIC = re.compile(r"\[([=:])([A-Za-z])\]")
+_PG_MARKS = {"=": "\u0304", ":": "\u0308"}
+_BRACKETED = re.compile(r"\[([^\[\]]+)\]")
+
+
+def _pg_markup(line):
+    """-> the line with PG's diacritic markup and `[oe]` written as letters:
+    the letter and its combining mark composed (NFC), the ligature as `oe`."""
+    import unicodedata
+    out = _PG_DIACRITIC.sub(lambda m: unicodedata.normalize(
+        "NFC", m.group(2) + _PG_MARKS[m.group(1)]), line)
+    return out.replace("[oe]", "oe")
+
+
+def _supplied_span(name, line):
+    """True when `line`, a sung line of the file `name`, holds one bracketed
+    span and the supplied-letter table (`lyric_harness.BRACKET_SUPPLIED`,
+    an input of the reader) declares its contents for that file."""
+    import lyric_harness as LH
+    spans = _BRACKETED.findall(line)
+    return len(spans) == 1 and spans[0] in LH.BRACKET_SUPPLIED.get(name, ())
+
+
+@functools.lru_cache(maxsize=1)
+def _supplied_lines():
+    """-> the sung lines of the English files `_supplied_span` keeps."""
+    return frozenset(line for name, lines in CL.collection()
+                     for line in lines if _supplied_span(name, line))
+
+
 def test_the_bracket_rules_are_declared_and_read():
     """§11 — M-47/M-27 (2026-08-28): every bracket in a sung line is read by
     a DECLARED class, the wrapped note's continuation is followed in the
@@ -1985,40 +2023,56 @@ def test_the_bracket_rules_are_declared_and_read():
           text in kept and pick["line"] not in kept,
           f"{pick['line']!r} -> kept {text in kept}")
 
-    note_file = os.path.join(SONG, "eng_british_percy_bysshe_shelley.txt")
-    check("a follow file's wrapped publication note is followed to its close "
-          "— `1818.]` is no longer the first kept line of a song",
-          not any(l.endswith("1818.]") for l in read_lines(note_file)))
+    # ~~`1818.]` is no longer the first kept line of a song (one follow
+    # file's wrapped publication note, found by its typed close).~~ DELETED
+    # 2026-12-10: a repeat of §12's sweep that no kept line of any English
+    # song file ends on an orphan `]` (that file among them), read through
+    # the reader §5's sweep holds equal to `read_lines`.
 
-    markup_file = os.path.join(SONG, "eng_hall_william_barnes.txt")
-    dr = [l for l in read_lines(markup_file) if "ve light doust" in l]
-    check("a file's PG diacritic markup becomes the REAL letter — "
-          "`dr[=e]ve` reads `drēve`, one token, not three fragments",
-          bool(dr) and "drēve" in dr[0], repr(dr[:1]))
+    # THE CORPUS-WIDE CONTENT CLASSES, on drawn raw sung lines (DRAWN
+    # 2026-12-10; they were `dr[=e]ve` and `Ph[oe]bus`, found by the typed
+    # needles "ve light doust" and "bus_ by calling"). The expected text is
+    # Project Gutenberg's convention, applied by `_pg_markup` here and never
+    # by the normaliser's own table.
+    mark = CL.draw(1, f"{TAG}/pg-diacritic",
+                   where=lambda l: _PG_DIACRITIC.search(l) is not None,
+                   min_files=1)[0]
+    want = _pg_markup(mark["line"])
+    mark_kept = read_lines(os.path.join(SONG, mark["file"]))
+    check("a file's PG diacritic markup becomes the REAL letter — a drawn "
+          "line's `[=x]`/`[:x]` reads as the letter with its macron or "
+          "diaeresis, inside its word, not three fragments",
+          want != mark["line"] and want in mark_kept
+          and mark["line"] not in mark_kept,
+          f"{mark['line']!r} -> {want!r} ({mark['file']}, {CL.said()})")
 
-    ligature_file = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
-    ph = [l for l in read_lines(ligature_file) if "bus_ by calling" in l]
-    check("the `[oe]` ligature expands corpus-wide by CONTENT — "
-          "`Ph[oe]bus` reads `Phoebus`",
-          bool(ph) and "Phoebus" in ph[0], repr(ph[:1]))
+    lig = CL.draw(1, f"{TAG}/pg-ligature",
+                  where=lambda l: "[oe]" in l, min_files=1)[0]
+    lig_want = _pg_markup(lig["line"])
+    check("the `[oe]` ligature expands corpus-wide by CONTENT — a drawn "
+          "line's `[oe]` reads as the two letters",
+          "[oe]" not in lig_want
+          and lig_want in read_lines(os.path.join(SONG, lig["file"])),
+          f"{lig['line']!r} -> {lig_want!r} ({lig['file']})")
 
-    supplied_file = os.path.join(SONG, "eng_british_richard_lovelace.txt")
-    # 2026-10-04: the printed line this check reads is the second line of an
-    # embedded poem title, and the label and apparatus pass marked it
-    # `# APPARATUS:`, so `read_lines` no longer returns it -- correctly. The
-    # RULE under test is the bracket normalisation, not whether the title is
-    # sung, so the check applies that rule to the same printed line under
-    # the same file. It still requires the line to exist on disk, and the
-    # rule is file-scoped: the same text with no file keeps its bracket.
-    raw = [l.strip().replace("# APPARATUS:", "").strip()
-           for l in open(supplied_file, encoding="utf-8")
-           if "BOWES BARNE[S]" in l]
-    bw = [LH.normalise_bracket_spans(l, supplied_file) for l in raw]
-    check("an editor-supplied letter is KEPT — the bracketed `[S]` reads as "
-          "its letter, and with no file it keeps its bracket",
-          len(raw) == 1 and "BARNES." in bw[0]
-          and "BARNE[S]." in LH.normalise_bracket_spans(raw[0], ""),
-          repr(bw[:1]))
+    # AN EDITOR-SUPPLIED LETTER (DRAWN 2026-12-10; it was the `BOWES
+    # BARNE[S]` title row, which is apparatus and not sung, so the check
+    # read it past its mark). A sung line of a file the supplied-letter
+    # table names, whose one bracketed span holds contents that table
+    # declares for that file: with the file it reads as the line with those
+    # brackets taken off; with no file it keeps them.
+    supplied = CL.draw(1, f"{TAG}/supplied",
+                       where=_supplied_lines().__contains__, min_files=1)[0]
+    given = _BRACKETED.search(supplied["line"]).group(1)
+    unbracketed = supplied["line"].replace(f"[{given}]", given)
+    check("an editor-supplied letter is KEPT — a drawn line's declared "
+          "supplied span reads as its letters, and with no file it keeps "
+          "its bracket",
+          _supplied_span(supplied["file"], supplied["line"])
+          and unbracketed in read_lines(os.path.join(SONG, supplied["file"]))
+          and LH.normalise_bracket_spans(supplied["line"], "")
+          == supplied["line"],
+          f"{supplied['line']!r} -> {unbracketed!r} ({supplied['file']})")
 
     # The check that the orphan caption tail is apparatus by content read a
     # line of a Welsh file; it was deleted on 7 Dec 2026, by the owner's
@@ -2026,10 +2080,10 @@ def test_the_bracket_rules_are_declared_and_read():
 
     check("a caller with NO FILE reaches only the corpus-wide content "
           "classes — a draft's `[something]` is untouched by a file's "
-          "anchor convention",
+          "anchor convention, and the drawn `[oe]` line still expands",
           LH.normalise_bracket_spans(pick["line"], "") == pick["line"]
-          and LH.normalise_bracket_spans("Ph[oe]bus", "") == "Phoebus",
-          pick["line"])
+          and LH.normalise_bracket_spans(lig["line"], "") == lig_want,
+          f"{pick['line']!r}; {lig['line']!r}")
 
     # MUTATION 1: pull the drawn line's file from the anchor declaration —
     # the leak returns.
@@ -2045,21 +2099,30 @@ def test_the_bracket_rules_are_declared_and_read():
     finally:
         LH.BRACKET_ANCHOR_FILES = _old
 
-    # MUTATION 2: pull the note file's follow declaration — the note's tail
-    # leaks.
-    raw = LH.read_lyric_text(note_file).splitlines()
+    # MUTATION 2: pull the follow declaration — the notes' tails leak. Over
+    # every English file the table declares (2026-12-10; it read one file,
+    # named by its path).
+    follow = sorted(n for n in LH.WRAPPED_APPARATUS_FOLLOW
+                    if n.startswith("eng_"))
+    raws = {n: LH.read_lyric_text(os.path.join(SONG, n)).splitlines()
+            for n in follow}
+    before = {n: LH.wrapped_apparatus_drops(raws[n], n) for n in follow}
     _oldf = LH.WRAPPED_APPARATUS_FOLLOW
     try:
-        LH.WRAPPED_APPARATUS_FOLLOW = _oldf - {
-            "eng_british_percy_bysshe_shelley.txt"}
-        check("MUTATION: the note file's row pulled from "
-              "WRAPPED_APPARATUS_FOLLOW -> zero continuations drop and "
-              "`1818.]` would leak again",
-              LH.wrapped_apparatus_drops(raw, note_file) == set())
+        LH.WRAPPED_APPARATUS_FOLLOW = frozenset()
+        pulled = {n: LH.wrapped_apparatus_drops(raws[n], n) for n in follow}
+        check("MUTATION: the follow files' rows pulled from "
+              "WRAPPED_APPARATUS_FOLLOW -> zero continuations drop, and the "
+              "notes' tails would leak again",
+              not any(pulled.values()),
+              f"{sum(map(len, pulled.values()))} drops pulled, over "
+              f"{len(follow)} files")
     finally:
         LH.WRAPPED_APPARATUS_FOLLOW = _oldf
+    after = {n: LH.wrapped_apparatus_drops(raws[n], n) for n in follow}
     check("...and restored, the drops return",
-          len(LH.wrapped_apparatus_drops(raw, note_file)) > 0)
+          after == before and any(after.values()),
+          f"{sum(map(len, after.values()))} drops over {len(follow)} files")
 
     # THE EXCLUSIONS ARE DECLARATIONS TOO: the two ballad-opera files are
     # NOT in the follow set because the scan measurably ate sung lines there
@@ -2101,6 +2164,18 @@ def _apparatus_rows(k, tag):
             for name in rng.sample(sorted(pool), min(k, len(pool)))]
 
 
+def _unbracketed(raw):
+    """The sung text the bracket conventions keep from a cited raw row,
+    worked out by the stated rule (brackets removed, then a `[Music:` or
+    `[Sidenote:` cue word dropped from the front), never by the reader under
+    test."""
+    text = raw.replace("[", "").replace("]", "").strip()
+    for cue in ("Music:", "Sidenote:"):
+        if text.startswith(cue):
+            text = text[len(cue):].strip()
+    return text
+
+
 def test_the_bracketed_verse_convention_keeps_the_body():
     """§12 — M-152 (2026-08-28): a bracket that wraps SUNG text keeps the
     body and loses the brackets. The THIRD declared bracket convention,
@@ -2117,40 +2192,48 @@ def test_the_bracketed_verse_convention_keeps_the_body():
 
     hymn_file = os.path.join(SONG, "eng_hymn_watts.txt")
     wl = read_lines(hymn_file)
+    # ~~Copied text of the rows below~~ (2026-12-10): each row is CITED by
+    # its place in the collection and its digest (`CL.cite`), and what the
+    # reader must keep is worked out by `_unbracketed` from the cited row.
+    w_open = CL.cite("song/eng_hymn_watts.txt", 25056, "c0c5a5c8d3")
+    w_close = CL.cite("song/eng_hymn_watts.txt", 25059, "5ecf0edfab")
+    w_cross = CL.cite("song/eng_hymn_watts.txt", 25186, "11c61a1127")
     check("the declared hymn file's bracketed optional stanza keeps its "
           "OPENING line — "
           "sung verse that was apparatus for as long as the corpus has "
           "been read (14 blocks in the file, every opener a stanza's own "
           "first line)",
-          any(l.startswith("Let Papists trust what names") for l in wl))
+          _unbracketed(w_open) in wl, w_open)
     check("...and its close line reads clean: no kept line of that file "
           "ends on a close bracket",
           not any(l.endswith("]") and l.count("]") > l.count("[")
                   for l in wl)
-          and any(l.endswith("or pray to th' heavenly host.")
-                  for l in wl))
+          and _unbracketed(w_close) in wl, w_close)
     check("the two-stanza bracketed passage closes at +8 ACROSS its own "
           "`[VERSE n]` marker — the census read this block as "
           "never-closing because its scan stopped at the marker, and "
           "reading the text refuted the census",
-          any(l == "T' allay his agonies." for l in wl))
+          _unbracketed(w_cross) in wl, w_cross)
 
     # The two checks of the Malay file's sung colophon were deleted on
     # 7 Dec 2026, by the owner's ruling that the non-English tests go.
 
     ballad_file = os.path.join(SONG, "eng_hall_thomas_durfey.txt")
     dl = read_lines(ballad_file)
+    d_music = CL.cite("song/eng_hall_thomas_durfey.txt", 11553, "4a7711deda")
+    d_notes = [CL.cite("song/eng_hall_thomas_durfey.txt", 5547, "db8a5c74b2"),
+               CL.cite("song/eng_hall_thomas_durfey.txt", 5437, "b9f078f7d2")]
+    d_close = CL.cite("song/eng_hall_thomas_durfey.txt", 612, "dfdcbe67a2")
     check("the ballad file's one `[Music: <text>` opener that CARRIES the "
           "first sung line keeps it, prefix stripped",
-          any(l == "The King is gone to _Oxon_ Town," for l in dl))
+          _unbracketed(d_music) in dl, d_music)
     check("its `[Sidenote:` dialogue notes leave the sung stream — "
           "eleven continuation lines across ten notes",
-          not any("many a Maiden-head got" in l for l in dl)
-          and not any("I have heard a Ballad of him sang" in l
-                      for l in dl))
+          not any(_unbracketed(n) in l for n in d_notes for l in dl),
+          d_notes)
     check("...while the bare `[Music:` cues' SUNG bodies stay, closing "
           "clean on the burden",
-          any(l.endswith("with a hey, gee Dobin hey ho.") for l in dl))
+          _unbracketed(d_close) in dl, d_close)
 
     # One file is declared `direction_to_blank`. Every continuation line
     # of the file's never-closing directions is read off the file by this
@@ -2183,15 +2266,20 @@ def test_the_bracketed_verse_convention_keeps_the_body():
 
     tail_lines = read_lines(os.path.join(
         SONG, "eng_parlour_daniel_decatur_emmett.txt"))
-    check("the orphan `Mass.]` — the tail of a wrapped note whose opener "
-          "the staging lost — is apparatus by declared content",
-          not any("Mass.]" in l for l in tail_lines))
+    # The cited row is the orphan tail itself, marked `# APPARATUS:`; its
+    # text after the mark must not reach a kept line.
+    e_tail = CL.cite("song/eng_parlour_daniel_decatur_emmett.txt", 16,
+                     "9da5ecbc7f").split(":", 1)[1].strip()
+    check("the orphan tail of a wrapped note whose opener the staging lost "
+          "is apparatus by declared content",
+          not any(e_tail in l for l in tail_lines), e_tail)
 
     mark_lines = read_lines(os.path.join(
         SONG, "eng_british_richard_lovelace.txt"))
     check("a printer's quoted-song-end mark is stripped and the sung line "
           "KEPT",
-          any(l == "Or wound it o're againe." for l in mark_lines))
+          _unbracketed(CL.cite("song/eng_british_richard_lovelace.txt",
+                               1176, "3e176d1cff")) in mark_lines)
     # The reviewed editorial notes (a bibliography and its wrapped gloss
     # among them) are marked `# APPARATUS:` in the staged files.
     # Rows so marked are drawn (`_apparatus_rows`), and none may reach the
@@ -2209,9 +2297,9 @@ def test_the_bracketed_verse_convention_keeps_the_body():
     check("an authorial parenthetical keeps EVERY word — the "
           "bracket characters alone are stripped, because the gloss is "
           "metrically part of the verse",
-          any(l == '"To you the fat pot-valiant swain' for l in aside_lines)
-          and any(l == "To Digby said, dear friend of mine,"
-                  for l in aside_lines))
+          all(_unbracketed(CL.cite("song/eng_american_philip_freneau.txt",
+                                   n, d)) in aside_lines
+              for n, d in ((677, "f21a26f47a"), (678, "24a6f7580d"))))
 
     # THE SWEEP THAT CLOSES THE CLASS: no kept sung line of an English song
     # file still ends on an orphan `]`. This sweep is the instrument that
@@ -2238,14 +2326,19 @@ def test_the_bracketed_verse_convention_keeps_the_body():
     balanced_file = os.path.join(SONG, "eng_british_felicia_hemans.txt")
     hraw = LH.read_lyric_text(balanced_file).splitlines()
     hdrops = LH.wrapped_apparatus_drops(hraw, balanced_file)
-    tail = next(i for i, l in enumerate(hraw)
-                if l.strip().endswith("_, p. 26-7.]"))
-    anchor_row = next(i for i, l in enumerate(hraw)
-                      if l.strip().endswith("character,[399]"))
+    h_tail = CL.cite("song/eng_british_felicia_hemans.txt", 11246,
+                     "c6c7e078f1")
+    h_anchor = CL.cite("song/eng_british_felicia_hemans.txt", 11243,
+                       "bf3fa00856")
+    tail, anchor_row = 11246 - 1, 11243 - 1
+    check("PREMISE: the reader's raw rows are the cited rows (a row index "
+          "is a line number less one)",
+          hraw[tail].strip() == h_tail and hraw[anchor_row].strip() == h_anchor,
+          (hraw[tail][:40], hraw[anchor_row][:40]))
     check("the memoir note is followed PAST its balanced footnote anchor "
           "to the real close — all three previously leaking lines drop",
           {anchor_row, tail - 1, tail} <= hdrops
-          and not any(l.endswith("_, p. 26-7.]")
+          and not any(_unbracketed(h_tail) in l
                       for l in read_lines(balanced_file)))
 
     check("a caller with NO FILE is untouched by every table — a draft's "

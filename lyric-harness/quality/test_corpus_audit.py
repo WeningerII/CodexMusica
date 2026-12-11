@@ -41,14 +41,39 @@ and take about twenty.
 """
 
 import os
+import re
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from quality import audit_corpus as AC   # noqa: E402
+from quality import corpus_lines as CL   # noqa: E402
 
 FAILURES = []
+
+#: SONG TEXT IS DRAWN, NEVER TYPED (the owner's rule of 1 Dec 2026). Every
+#: English sung line the fixtures below plant is drawn by seed from the song
+#: collection (`quality/corpus_lines.py`), one tag per use, prefixed
+#: `test_corpus_audit/`; LYRIC_DRAW_SEED=N draws others. A drawn line is plain
+#: (ASCII letters, spaces and `,.;:!?'` only: no digit, bracket or dash), three
+#: to twelve words long, and holds a lower-case letter. Non-English lines,
+#: bylines, licence text and header rows stay typed: they are not sung text.
+_PLAIN = CL.filter_from(words="3-12", plain=True)
+
+
+def _drawn(n, what, where=None):
+    """-> n plain sung lines drawn under `test_corpus_audit/<what>`."""
+    return CL.lines(n, "test_corpus_audit/" + what,
+                    lambda l: (_PLAIN(l) and any(c.islower() for c in l)
+                               and (where is None or where(l))))
+
+
+def _words_only(line):
+    """-> a plain line as an edition-blind reader sees it: lower case, every
+    mark but the apostrophe a space, spacing collapsed. Declared here from
+    spelling, so the fixtures' premises are not read through the auditor."""
+    return " ".join(re.sub(r"[^a-z0-9 ']+", " ", line.lower()).split())
 
 
 def check(name, cond, detail=""):
@@ -323,7 +348,9 @@ def test_every_file_reaches_a_row():
 #: A file that names TWO sources, one of which has a row and one of which does
 #: not.  This is the shape three real corpus files had, and the shape check A
 #: could not see: `Sources.route` stops at the first header id that resolves,
-#: so the declared half answered for the undeclared one.
+#: so the declared half answered for the undeclared one. Its two sung lines
+#: are drawn. DRAWN 2026-12-10 (typed words, round 3): ~~The listening earth
+#: had turned her face away, / And all the singing rivers...~~.
 _TWO_SOURCES = """\
 # author: PLANTED FIXTURE D
 # source: GITenberg/The-Home-Book-of-Verse---Volume-1_2619 2619.txt md5 \
@@ -336,9 +363,7 @@ cc5e9f7b88436840e62b5ae53ca193e8
 --- TITLE: one
 --- SOURCE: PG2619
 [VERSE 1]
-The listening earth had turned her face away,
-And all the singing rivers held their breath.
-"""
+""" + "".join(l + "\n" for l in _drawn(2, "two_sources"))
 
 
 def _plant_two_sources(tmp, name, body):
@@ -608,91 +633,153 @@ def test_distinct_bytes_finds_the_two_live_duplications():
           not tb, [f.what[:160] for f in tb])
 
 
-_NEAR_A = """\
-# author: PLANTED FIXTURE A
-# licence: n/a
+#: CHECK E's FIXTURES ARE DRAWN, and built so they meet E's thresholds by
+#: construction (`audit_corpus` ITEM_* constants; the premises are checked by
+#: name in `test_check_E_can_actually_fire`). Every line is plain and reads,
+#: edition-blind (`_words_only`), as more than ITEM_LINE_MIN_CHARS characters;
+#: no two lines or titles of one draw read alike. DRAWN 2026-12-10 (typed
+#: words, round 3): ~~The listening earth had turned her face away, ... A
+#: CANDLE FOR THE DROWNED ... And carries what it carries to the end.~~.
+_E_LONG = (lambda l: len(_words_only(l)) > AC.ITEM_LINE_MIN_CHARS)
 
---- TITLE: The listening earth
-[VERSE 1]
-The listening earth had turned her face away,
-And all the singing rivers held their breath,
-While in the hollow of the failing day
-The reapers bound their sheaves and spoke of death.
-[VERSE 2]
-No lamp was lit upon the western hill,
-No shepherd called his flock across the fen,
-The mill-wheel and the water both were still,
-And nothing moved but shadows and the men.
-[VERSE 3]
-A hundred summers went the way they came,
-And took the corn and left the empty ground,
-And no one in the valley knew her name,
-And no one in the valley heard the sound.
-"""
 
-#: The SAME poem, in the reading of a different printing.  Ten of the twelve
-#: lines differ only in punctuation, capital and spacing — which is what an
-#: editor is free to change — and two differ in a WORD, which is what a
-#: recension does.  Byte identity sees two poems; so does an item-body md5.
-_NEAR_B = """\
-# author: PLANTED FIXTURE B
-# licence: n/a
+def _distinct_lines(n, what):
+    """-> n drawn lines no two of which read alike edition-blind (a line can
+    stand in two files), from a draw with room to spare."""
+    out, seen = [], set()
+    for l in _drawn(n + 8, what, _E_LONG):
+        if _words_only(l) not in seen:
+            seen.add(_words_only(l))
+            out.append(l)
+    return out[:n]
 
---- TITLE: Song
-[VERSE 1]
-The listening Earth had turned her face away;
-And all the singing rivers held their breath--
-While in the hollow of the failing day,
-The reapers bound their sheaves, and spoke of death!
-[VERSE 2]
-No lamp was lit upon the Western hill;
-No shepherd called his flock across the fen.
-The mill-wheel and the water both were still;
-And nothing moved but shadows, and the men.
-[VERSE 3]
-A hundred winters went the way they came;
-And took the corn, and left the empty ground:
-And no one in the valley knew her name,
-And no one in the hamlet heard the sound.
-"""
+
+_E_MARKS = (";", "--", ",", "!", ":", ".", "?")
+_E_WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
+
+
+def _reprint(line, i):
+    """-> `line` as another printing sets it: its second word's first letter
+    in the other case and its closing marks replaced by another, so the bytes
+    differ and the words do not."""
+    ws = list(_E_WORD.finditer(line))
+    if len(ws) > 1:
+        at = ws[1].start()
+        line = line[:at] + line[at].swapcase() + line[at + 1:]
+    body = line.rstrip(",.;:!?")
+    tail = line[len(body):]
+    marks = _E_MARKS[i % len(_E_MARKS):] + _E_MARKS
+    return body + next(m for m in marks if m != tail)
+
+
+def _recension(line, word):
+    """-> `line` with its last word replaced by `word`: a recension."""
+    last = list(_E_WORD.finditer(line))[-1]
+    return line[:last.start()] + word + line[last.end():]
+
+
+#: Fixture A: twelve drawn lines in three stanzas, under a drawn title.
+_NEAR_A_LINES = _distinct_lines(14, "near_a")
+_NEAR_A_TITLE, _NEAR_B_TITLE = _NEAR_A_LINES[12:14]
+_NEAR_A_LINES = _NEAR_A_LINES[:12]
+#: The two lines of A that B prints with another last word, and the words:
+#: the last words of two more drawn lines, the first that differ.
+_NEAR_B_SWAPPED = (8, 11)
+_NEAR_B_WORDS = [CL.words_of(l)[-1] for l in _drawn(6, "near_b/words")]
+
+
+def _stanzas(lines):
+    return "".join("[VERSE %d]\n%s\n" % (k + 1,
+                                         "\n".join(lines[4 * k:4 * k + 4]))
+                   for k in range(len(lines) // 4))
+
+
+def _near_b_lines():
+    out, words = [], iter(_NEAR_B_WORDS)
+    for i, l in enumerate(_NEAR_A_LINES):
+        if i in _NEAR_B_SWAPPED:
+            old = CL.words_of(l)[-1]
+            out.append(_recension(
+                l, next((w for w in words if w != old), old)))
+        else:
+            out.append(_reprint(l, i))
+    return out
+
+
+_NEAR_A = ("# author: PLANTED FIXTURE A\n# licence: n/a\n\n"
+           "--- TITLE: %s\n" % _NEAR_A_TITLE + _stanzas(_NEAR_A_LINES))
+
+#: The SAME poem, in the reading of a different printing, derived from A line
+#: by line: ten of the twelve lines differ only in capital and closing mark
+#: (`_reprint`) — which is what an editor is free to change — and two differ
+#: in their last WORD (`_recension`), which is what a recension does.  Byte
+#: identity sees two poems; so does an item-body md5.
+_NEAR_B_LINES = _near_b_lines()
+_NEAR_B = ("# author: PLANTED FIXTURE B\n# licence: n/a\n\n"
+           "--- TITLE: %s\n" % _NEAR_B_TITLE + _stanzas(_NEAR_B_LINES))
 
 #: One item that is really two: the extractor swallowed the printed title of
-#: the second poem, which stands here as a body line and is ALSO the title of
-#: a separate item in the same file.
-_RUNON = """\
-# author: PLANTED FIXTURE C
-# licence: n/a
+#: the second poem, which stands here, in capitals, as the first body line of
+#: the first item's second stanza and is ALSO the title of a separate item in
+#: the same file.  Four drawn lines for the first poem, eight for the second,
+#: two drawn titles.
+_RUNON_LINES = _distinct_lines(14, "runon")
+_RUNON_TITLE1, _RUNON_TITLE2 = _RUNON_LINES[12:14]
+_RUNON_ONE, _RUNON_TWO = _RUNON_LINES[:4], _RUNON_LINES[4:12]
+_RUNON = ("# author: PLANTED FIXTURE C\n# licence: n/a\n\n"
+          "--- TITLE: %s\n" % _RUNON_TITLE1
+          + "[VERSE 1]\n%s\n" % "\n".join(_RUNON_ONE)
+          + "[VERSE 2]\n%s\n%s\n" % (_RUNON_TITLE2.upper(),
+                                     "\n".join(_RUNON_TWO[:4]))
+          + "[VERSE 3]\n%s\n" % "\n".join(_RUNON_TWO[4:])
+          + "\n--- TITLE: %s\n" % _RUNON_TITLE2 + _stanzas(_RUNON_TWO))
 
---- TITLE: The reapers bound their sheaves
-[VERSE 1]
-The listening earth had turned her face away,
-And all the singing rivers held their breath,
-While in the hollow of the failing day
-The reapers bound their sheaves and spoke of death.
-[VERSE 2]
-A CANDLE FOR THE DROWNED
-Bring me a candle for the drowned, she said,
-And set it burning where the currents part,
-For all the water cannot warm the dead
-Nor all the burning thaw a sailor's heart.
-[VERSE 3]
-So take the candle down and let it go,
-And do not watch it further than the bend;
-The river knows the way the drowned men row
-And carries what it carries to the end.
 
---- TITLE: A candle for the drowned
-[VERSE 1]
-Bring me a candle for the drowned, she said,
-And set it burning where the currents part,
-For all the water cannot warm the dead
-Nor all the burning thaw a sailor's heart.
-[VERSE 2]
-So take the candle down and let it go,
-And do not watch it further than the bend;
-The river knows the way the drowned men row
-And carries what it carries to the end.
-"""
+def _e_premises():
+    """-> [(name, holds, detail)]: what check E's fixtures must be for its
+    checks to mean anything, read from spelling and E's declared constants,
+    never from E's own answer."""
+    a = [_words_only(l) for l in _NEAR_A_LINES]
+    b = [_words_only(l) for l in _NEAR_B_LINES]
+    sig_a = {n for n in a if len(n) > AC.ITEM_LINE_MIN_CHARS}
+    sig_b = {n for n in b if len(n) > AC.ITEM_LINE_MIN_CHARS}
+    shared = sig_a & sig_b
+    swapped = [b[i] for i in _NEAR_B_SWAPPED]
+    ro_body = (_RUNON_ONE + [_RUNON_TITLE2.upper()] + _RUNON_TWO)
+    at = len(_RUNON_ONE)
+    t2 = _words_only(_RUNON_TITLE2)
+    ro_all = [_words_only(l) for l in _RUNON_ONE + _RUNON_TWO]
+    return [
+        ("A holds at least ITEM_SIG_MIN distinct long lines",
+         len(_NEAR_A_LINES) == 12 and len(sig_a) == 12
+         and len(sig_a) >= AC.ITEM_SIG_MIN, (len(_NEAR_A_LINES), len(sig_a))),
+        ("A's two titles read unlike each other and every body line",
+         len({_words_only(_NEAR_A_TITLE), _words_only(_NEAR_B_TITLE)} - sig_a)
+         == 2, (_NEAR_A_TITLE, _NEAR_B_TITLE)),
+        ("every line of B differs from A's in its bytes",
+         all(x != y for x, y in zip(_NEAR_A_LINES, _NEAR_B_LINES)),
+         [x for x, y in zip(_NEAR_A_LINES, _NEAR_B_LINES) if x == y]),
+        ("B's ten reprinted lines read as A's, its two swapped lines as none",
+         all(b[i] == a[i] for i in range(12) if i not in _NEAR_B_SWAPPED)
+         and not set(swapped) & set(a), swapped),
+        ("A and B share at least ITEM_SHARED_MIN long lines, at or above "
+         "ITEM_OVERLAP_FLOOR containment",
+         len(shared) >= AC.ITEM_SHARED_MIN
+         and len(shared) / min(len(sig_a), len(sig_b))
+         >= AC.ITEM_OVERLAP_FLOOR, (len(shared), len(sig_a), len(sig_b))),
+        ("the run-on's twelve lines and two titles all read unlike each other",
+         len(set(ro_all) | {t2, _words_only(_RUNON_TITLE1)}) == 14,
+         len(set(ro_all) | {t2, _words_only(_RUNON_TITLE1)})),
+        ("the run-on's swallowed title reads as the second title, which is "
+         "at least twelve characters",
+         _words_only(_RUNON_TITLE2.upper()) == t2 and len(t2) >= 12, t2),
+        ("the swallowed title stands past the opening (TITLE_ECHO_HEAD) with "
+         "more than ITEM_MIN_LINES body lines after it, and is the only body "
+         "line that reads as a title",
+         at >= AC.TITLE_ECHO_HEAD and len(ro_body) - at > AC.ITEM_MIN_LINES
+         and [_words_only(l) for l in ro_body].count(t2) == 1,
+         (at, len(ro_body))),
+    ]
 
 
 def _plant_E(tmp, *names):
@@ -728,6 +815,11 @@ def test_check_E_can_actually_fire():
     on one fixture and also on its control is not detecting anything."""
     tmp = tempfile.mkdtemp(prefix="audit_corpus_e_")
     src = AC.Sources()
+
+    # 0 — the drawn fixtures are what the checks below need, or the draw is
+    #     named as the failure (`_e_premises`)
+    for name, holds, detail in _e_premises():
+        check("PREMISE: " + name, holds, "%s; %s" % (detail, CL.said()))
 
     # 1 — byte-identical item bodies across two files
     same = os.path.join(tmp, "eng_planted_same.txt")
@@ -768,9 +860,11 @@ def test_check_E_can_actually_fire():
     check("E is SILENT on the fixture alone, with nothing to duplicate it",
           not fs, [(f.severity, f.what[:90]) for f in fs])
     clean = os.path.join(tmp, "eng_planted_clean.txt")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"--- TITLE: A candle"~~ and
+    # ~~"A CANDLE FOR THE DROWNED\n"~~ — the cut is the drawn second title.
     open(clean, "w", encoding="utf-8").write(
-        _RUNON.split("--- TITLE: A candle")[0]
-        .replace("A CANDLE FOR THE DROWNED\n", ""))
+        _RUNON.split("--- TITLE: %s\n" % _RUNON_TITLE2)[0]
+        .replace("\n%s\n" % _RUNON_TITLE2.upper(), "\n"))
     fs = AC.check_distinct(
         [(AC.display_path(clean), AC.CorpusFile(clean))], src)
     check("E is SILENT on the run-on fixture once the swallowed title and the "
@@ -918,9 +1012,9 @@ def test_item_level_near_duplication_series():
     # 2026-09-15: contents/title-page text retained as apparatus; prior 4/11/5.
     # REPINNED 2026-10-04: TITLE 4 -> 3. ~~M-25(a) annotated the one-line
     # `[VERSE]`~~ CORRECTED 2026-10-05: the label and apparatus pass
-    # annotated the two-line `[VERSE 1]` that opened Watts's 'To the tune of
-    # the 113th Psalm' ('To the tune of the 113th Psalm.' / 'The book of
-    # nature and scripture.'; its receipt classes the echoing line an
+    # annotated the two-line `[VERSE 1]` that opened a Watts psalm item (its
+    # two rows are the tune direction its title echoes and a subject
+    # heading; its receipt classes the echoing line an
     # editorial note), so that echo is apparatus now. The stage runs agree:
     # this pin still held after M-25(a). RUN-ON unmoved at 10.
     check("No CONTENTS pages; 10 RUN-ONs and 3 TITLE echoes remain, all named",
@@ -1046,11 +1140,15 @@ def test_license_sidecar_is_preserved_without_becoming_verse():
 
 def test_license_suffix_does_not_hide_ordinary_text():
     """Only the exact sidecar suffix declares a document; words do not."""
+    # The verse line is a drawn English sung line (plain ASCII, so no letter
+    # of the Persian script). DRAWN 2026-12-10 (typed words, round 3):
+    # ~~"This English text is not Persian verse."~~.
+    line = _drawn(1, "license_suffix")[0]
     with tempfile.TemporaryDirectory(prefix="audit_license_suffix_") as tmp:
         for name in ("fas_license_song.txt", "fas_song.LICENSE.txt.poem.txt"):
             p = os.path.join(tmp, name)
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write("MIT License\nThis English text is not Persian verse.\n")
+                fh.write("MIT License\n%s\n" % line)
             cf = AC.CorpusFile(p)
             fs = AC.check_language([(AC.display_path(p), cf)], AC.Sources())
             check("%s still receives the Persian language check" % name,
@@ -1154,16 +1252,23 @@ def test_check_H_does_not_charge_a_cased_non_latin_script():
 def test_check_H_shapes_are_the_declared_four():
     """The table is the rule (doctrine 58). A shape that is not in it leaves
     the line in the RESIDUE, which is a count and not a pass."""
+    # A drawn sung line of three words or more with a lower-case letter is
+    # the residue's row; it is named in the check by description, since a
+    # check's name never carries drawn text. DRAWN 2026-12-10 (typed words,
+    # round 3): ~~"Come gie 's a sang, Montgomery cried,"~~.
+    sung = _drawn(1, "check_h_shapes")[0]
     for line, want in (("I.", "numeral"),
                        ("XLIV.—XLVI.  DA.", "allcaps-label"),
                        ("II-1", "numeral"),
                        ("1845.", "numeral"),
                        ("* * * * *", "ornament"),
                        ("Recitativo", "heading-word"),
-                       ("Come gie 's a sang, Montgomery cried,", None),
+                       (sung, None),
                        ("The nativity of Christ, Luke 1. 30 &c.", None)):
         got = AC.apparatus_shape(line)
-        check("%r -> %s" % (line, want), got == want, got)
+        check("%s -> %s" % ("a drawn sung line" if line is sung else
+                            repr(line), want), got == want,
+              "%s (%r)" % (got, line))
 
 
 def test_check_H_fires_on_a_planted_apparatus_block_and_not_on_a_stanza():
@@ -1171,20 +1276,25 @@ def test_check_H_fires_on_a_planted_apparatus_block_and_not_on_a_stanza():
     `[VERSE]` block whose line is a byline, and a one-line `[VERSE]` block
     whose line is real sung text. A rule that charges both is too generous and
     a rule that charges neither is silent, so the pin is the DIFFERENCE."""
+    # A two-line stanza and a one-line one of drawn sung lines (three words
+    # or more, a lower-case letter in each). DRAWN 2026-12-10 (typed words,
+    # round 3): ~~"And so we sang the whole night long," / "and never once
+    # did tire," / "O give me back my heart again."~~.
+    two_a, two_b, one = _drawn(3, "check_h_planted")
     tmp = tempfile.mkdtemp(prefix="audit_corpus_h_")
     p = os.path.join(tmp, "eng_planted_staging.txt")
     open(p, "w", encoding="utf-8").write(
         "# lang: eng\n# licence: n/a\n\n"
         "--- TITLE: A PLANTED SONG\n"
         "[VERSE 1]\nB. TAYLOR.\n\n"
-        "[VERSE 2]\nAnd so we sang the whole night long,\n"
-        "and never once did tire,\n\n"
-        "[VERSE 3]\nO give me back my heart again.\n")
+        "[VERSE 2]\n%s\n"
+        "%s\n\n"
+        "[VERSE 3]\n%s\n" % (two_a, two_b, one))
     cf = AC.CorpusFile(p)
     blocks = AC.one_line_verse_blocks(cf)
     check("the walk finds exactly the two one-line blocks",
           [b[1] for b in blocks]
-          == ["B. TAYLOR.", "O give me back my heart again."], blocks)
+          == ["B. TAYLOR.", one], blocks)
     fs = AC.check_staging([(AC.display_path(p), cf)], AC.Sources())
     check("check H returns exactly one finding for the file", len(fs) == 1,
           [(f.severity, f.what) for f in fs])
@@ -1202,12 +1312,15 @@ def test_check_H_reports_a_residue_only_file_rather_than_passing_it():
     population that passed. `san_jayadeva_gitagovinda.txt` is the real case:
     28 one-line `[VERSE]` blocks, every one a long Sanskrit verse line, no
     declared shape among them. Zero findings there would be a false clean."""
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"O give me back my heart
+    # again."~~ — one drawn sung line, three words or more, lower case in it.
+    one = _drawn(1, "check_h_residue")[0]
     tmp = tempfile.mkdtemp(prefix="audit_corpus_h2_")
     p = os.path.join(tmp, "eng_residue_only.txt")
     open(p, "w", encoding="utf-8").write(
         "# lang: eng\n# licence: n/a\n\n"
         "--- TITLE: RESIDUE ONLY\n"
-        "[VERSE 1]\nO give me back my heart again.\n")
+        "[VERSE 1]\n%s\n" % one)
     cf = AC.CorpusFile(p)
     fs = AC.check_staging([(AC.display_path(p), cf)], AC.Sources())
     check("a residue-only file is REPORTED, not silent", len(fs) == 1,
@@ -1397,24 +1510,39 @@ def test_encoding_guard_k():
     the English vowel count. Both sides are planted so the check cannot
     pass by firing on everything or on nothing.
     """
+    # A drawn ASCII sung line holding an `a`: the kept transcription gives
+    # its first `a` the diaeresis, and the flattened one spells that letter
+    # `ae`, as the ASCII sibling does. The plain file gets a second drawn
+    # ASCII line. DRAWN 2026-12-10 (typed words, round 3): ~~"The greaeve
+    # wer wide, my Jeaene"~~, ~~"The greäve wer wide, my Jeäne"~~ and ~~"A
+    # plain ascii verse line"~~.
+    sung = _drawn(1, "encoding_guard/claimed", lambda l: "a" in l)[0]
+    kept_line = sung.replace("a", "\u00e4", 1)
+    flat_line = kept_line.replace("\u00e4", "ae")
+    plain_line = _drawn(1, "encoding_guard/plain")[0]
+    check("PREMISE: the flattened line is ASCII and the kept line carries "
+          "one non-ASCII letter",
+          flat_line.isascii() and plain_line.isascii()
+          and sum(not c.isascii() for c in kept_line) == 1,
+          (flat_line, kept_line, plain_line))
     with tempfile.TemporaryDirectory() as td:
         flat = os.path.join(td, "eng_planted_flat.txt")
         with open(flat, "w", encoding="utf-8") as fh:
             fh.write("# orthography: DORSET. This is the LATIN-1 "
                      "transcription and it is the one to use.\n"
                      "--- TITLE: PLANTED\n"
-                     "The greaeve wer wide, my Jeaene\n")
+                     "%s\n" % flat_line)
         kept = os.path.join(td, "eng_planted_kept.txt")
         with open(kept, "w", encoding="utf-8") as fh:
             fh.write("# orthography: DORSET. This is the LATIN-1 "
                      "transcription and it is the one to use.\n"
                      "--- TITLE: PLANTED\n"
-                     "The greäve wer wide, my Jeäne\n")
+                     "%s\n" % kept_line)
         plain = os.path.join(td, "eng_planted_plain.txt")
         with open(plain, "w", encoding="utf-8") as fh:
             fh.write("# file 22515-8.txt (ISO-8859-1)\n"
                      "--- TITLE: PLANTED\n"
-                     "A plain ascii verse line\n")
+                     "%s\n" % plain_line)
         fs = [(os.path.basename(p), AC.CorpusFile(p))
               for p in (flat, kept, plain)]
         got = AC.check_encoding(fs, None)
@@ -1448,6 +1576,15 @@ def test_bracket_guard_l():
     DECLARATION and not the file list.
     """
     import lyric_harness as LH_
+    # The sung lines are drawn plain lines (no bracket, digit or dash of
+    # their own): one ending on a comma carries the footnote anchor `[a]`,
+    # one follows the wrapped note, and one carries the printed number `[10]`.
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"It has not been your lot to
+    # see,[a]"~~, ~~"A real sung line"~~, ~~"A plain line with a printed
+    # number [10]"~~.
+    anchored = _drawn(1, "bracket_guard/anchored",
+                      lambda l: l.endswith(","))[0]
+    after_note, numbered = _drawn(2, "bracket_guard")
     with tempfile.TemporaryDirectory() as td:
         def plant(name, body):
             p = os.path.join(td, name)
@@ -1456,14 +1593,14 @@ def test_bracket_guard_l():
             return p
         leak = plant("eng_planted_leak.txt",
                      "--- TITLE: PLANTED\n[VERSE 1]\n"
-                     "It has not been your lot to see,[a]\n")
+                     "%s[a]\n" % anchored)
         wrap = plant("eng_planted_wrap.txt",
                      "--- TITLE: PLANTED\n"
                      "[Published by an editor, and the note\n"
-                     "runs on to 1818.]\n[VERSE 1]\nA real sung line\n")
+                     "runs on to 1818.]\n[VERSE 1]\n%s\n" % after_note)
         clean = plant("eng_planted_clean.txt",
                       "--- TITLE: PLANTED\n[VERSE 1]\n"
-                      "A plain line with a printed number [10]\n")
+                      "%s [10]\n" % numbered)
         fs = [("corpus/song/eng_planted_leak.txt", AC.CorpusFile(leak)),
               ("corpus/song/eng_planted_wrap.txt", AC.CorpusFile(wrap)),
               ("corpus/song/eng_planted_clean.txt", AC.CorpusFile(clean))]
@@ -1480,9 +1617,9 @@ def test_bracket_guard_l():
           str([(f.path, f.severity) for f in got]))
     # REPOINTED 2026-08-28: M-152's close added question 3 (the orphan-`]`
     # sweep) to check L, and on THIS fixture both questions fire — the
-    # unclosed opener is named, and the continuation line `runs on to
-    # 1818.]` is a KEPT sung line ending on an orphan `]`, which is the
-    # very leak the fixture plants, now seen from both ends. The old
+    # unclosed opener is named, and the note's continuation line, which
+    # closes the note, is a KEPT sung line ending on an orphan `]`, which is
+    # the very leak the fixture plants, now seen from both ends. The old
     # `== 1` pinned the count and was never told; the repin asserts each
     # note by SUBJECT so a question can join without a silent re-pin.
     _wrap = by.get("corpus/song/eng_planted_wrap.txt", [])
@@ -1495,9 +1632,9 @@ def test_bracket_guard_l():
           any("orphan" in f.what for f in _wrap) and len(_wrap) == 2,
           str([f.what[:60] for f in _wrap]))
     # REPOINTED 2026-10-13 (the reader batch): under reader scheme v2 a
-    # numeral is a token, so `[10]` is the line's end word (refused unless a
-    # reading is declared) and the span is no longer harmless; the v1 cut,
-    # letters only, still reads no word in it.
+    # numeral is a token, so the bracketed number is the line's end word
+    # (refused unless a reading is declared) and the span is no longer
+    # harmless; the v1 cut, letters only, still reads no word in it.
     check("a numeric span NOTEs under reader scheme v2 — `[10]` is a numeral "
           "token there, and it would be the line's end word",
           "corpus/song/eng_planted_clean.txt" in by)
@@ -1616,8 +1753,9 @@ def test_drawn_pairs_share_their_ending():
     # The pairs tests draw (quality/corpus_lines.py draw_pairs) are judged
     # here on the dictionary's phones directly, not through `end_key`, so a
     # change to that key is caught: under "assonance" every vowel from the
-    # last stressed one on must match, not the stressed vowel alone
-    # ("Annie" and "man" share AE; the judge rightly refuses them).
+    # last stressed one on must match, not the stressed vowel alone (a
+    # two-syllable word and a one-syllable word can share the stressed AE
+    # and still differ after it; the judge rightly refuses them).
     import collections
     from quality import corpus_lines as CL
     files_of = collections.defaultdict(set)
@@ -1743,15 +1881,29 @@ def test_drawn_pairs_share_their_ending():
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
     # cannot make two different words. Both looped forever; both are refused.
+    # The one word is the word that ends sung lines in the most files (ties
+    # to the first in spelling order), computed from the collection; it must
+    # end lines in at least MIN_FILES files, or the refusal below would be the
+    # floor's and not the regression's. DRAWN 2026-12-10 (typed words, round
+    # 3): ~~"night"~~.
     import time
+    ends_in = collections.Counter()
+    for _, kept in CL.collection():
+        ends_in.update({CL.words_of(l)[-1] for l in kept if CL.words_of(l)})
+    one = min(ends_in, key=lambda w: (-ends_in[w], w))
+    check("PREMISE: the most-used end word ends lines in at least MIN_FILES "
+          "files and the dictionary reads it",
+          ends_in[one] >= CL.MIN_FILES and one in CL.cmudict()
+          and len(CL.pool(lambda l: CL.words_of(l)[-1:] == [one]))
+          >= CL.MIN_FILES, (one, ends_in[one]))
     for what, call in (
             ("pairs of lines all ending on one word",
              lambda: CL.draw_pairs(1, "narrow-pairs", "rhyme", where=lambda l:
-                                   CL.words_of(l)[-1:] == ["night"],
+                                   CL.words_of(l)[-1:] == [one],
                                    seed_value=1)),
             ("two different words from a pool of one word",
              lambda: CL.draw_words(2, "narrow-words",
-                                   where=lambda w: w == "night",
+                                   where=lambda w: w == one,
                                    seed_value=1))):
         t = time.time()
         try:

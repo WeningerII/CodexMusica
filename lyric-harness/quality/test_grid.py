@@ -637,8 +637,11 @@ def test_song_from_blueprint_owns_lines_by_bar_when_unnamed():
 def test_song_from_blueprint_float_beats_are_exact():
     print("\n15. a float beat/duration in the JSON becomes the DECIMAL "
           "fraction, not its nearest binary neighbour")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"text": "x"~~.
     obj = {"sections": [{"name": "a", "bars": 4, "meter": {"beats": 4, "unit": 4}}],
-           "lines": [{"text": "x", "bar": 1, "beat": 1.1, "duration": 0.1}]}
+           "lines": [{"text": _one(
+               "test_song_from_blueprint_float_beats_are_exact"),
+               "bar": 1, "beat": 1.1, "duration": 0.1}]}
     song, _ = song_from_blueprint(obj)
     from fractions import Fraction as Fr
     check("beat 1.1 -> exactly 11/10, not the ~3602879701896397/... IEEE "
@@ -1770,11 +1773,12 @@ def test_a_dash_between_two_words_with_no_space_is_a_dash_too():
     """The review of the bug hunt's fixes, 2026-11-23 (finding 22). The cases
     above put the dash at a line's edge, at one word's edge, or between two
     words with a space on one side. None joined two words with it and no
-    space ("then--we"), and the rule's own comment said a hyphen between two
-    letters stays. That is true of ONE hyphen; two or more are a dash wherever
-    they stand. The reading was already right, and nothing held it: a pattern
+    space (two words with two hyphens between them), and the rule's own
+    comment said a hyphen between two letters stays. That is true of ONE
+    hyphen; two or more are a dash wherever they stand. The reading was
+    already right, and nothing held it: a pattern
     that drops only the hyphens with a space or a line's edge beside them
-    passes every case above and reads "then--we" as one joined word.
+    passes every case above and reads two words so joined as one word.
 
     Lines and positions are drawn by seed from the whole dictionary."""
     print("\nF22b. a dash typed as hyphens between two words, no space")
@@ -1969,7 +1973,7 @@ def test_read_marked_songs_drops_apparatus_by_the_one_rule():
         `[Music:` and `[_Exeunt omnes._`.
       * the `#` and `--- ` tests above read the RAW line, so an indented one
         reached the append branch too.
-      * and `--- ` is not the centre's rule: `----"'Tis not merely` is
+      * and `--- ` is not the centre's rule: a four-hyphen epigraph line is
         apparatus everywhere else in this repo (the same four-hyphen epigraph
         that moved `quality/readability.py`'s denominator by 4).
 
@@ -2310,7 +2314,10 @@ def test_a_reprise_is_a_relation_between_two_DIFFERENT_functions():
     # partly refused (the same move `SINGLE_USE_RECURRED`'s count>1 gate
     # makes).
     _, r6, _ = reprise_findings(Song(sections=[
-        Section("o", 2, function="outro")], lines=[Line("x", bar=1)]))
+        # DRAWN 2026-12-10 (typed words, round 3): ~~Line("x", bar=1)~~.
+        Section("o", 2, function="outro")], lines=[Line(_one(
+            "test_a_reprise_is_a_relation_between_two_DIFFERENT_functions/"
+            "one side"), bar=1)]))
     check("called DIRECTLY with one side missing, it refuses",
           _codes(r6) == ["REPRISE_SIDE_UNDECLARED"], _codes(r6))
     moon, hooks = song_from_blueprint(FUNCTION_SONG)
@@ -3329,16 +3336,19 @@ def test_the_printed_indent_survives_ingestion():
     EMPTY partition rather than a row of zeros (doctrine 20)."""
     print("\ntest: the printed indent survives ingestion")
     import lyric_harness as LH
-    check("line_indent counts leading columns", LH.line_indent("    x") == 4,
-          LH.line_indent("    x"))
+    # two titles and four lines, drawn under one tag. DRAWN 2026-12-10
+    # (typed words, round 3): the indent probe ~~"    x"~~, the deep file's
+    # lines ~~a, b, c, d~~ and the blueprint Block's ~~["a", "b"]~~ read
+    # these drawn lines too.
+    title1, title2, w1, w2, w3, w4 = _drawn(
+        "test_the_printed_indent_survives_ingestion", 6)
+    check("line_indent counts leading columns",
+          LH.line_indent("    " + w1) == 4, LH.line_indent("    " + w1))
     check("a blank line has no indent rather than its own length",
           LH.line_indent("      ") == 0, LH.line_indent("      "))
 
     tmp = tempfile.mkdtemp(prefix="grid_indent_")
     path = os.path.join(tmp, "eng_indent.txt")
-    # two titles and four lines, drawn under one tag
-    title1, title2, w1, w2, w3, w4 = _drawn(
-        "test_the_printed_indent_survives_ingestion", 6)
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"# lang: eng\n\n--- TITLE: {title1}\n[VERSE 1]\n"
                 f"{w1}\n"
@@ -3362,7 +3372,7 @@ def test_the_printed_indent_survives_ingestion():
     path2 = os.path.join(tmp, "eng_indent_deep.txt")
     with open(path2, "w", encoding="utf-8") as f:
         f.write(f"# lang: eng\n\n--- TITLE: {title2}\n[VERSE 1]\n"
-                "a\n        b\nc\n        d\n")
+                f"{w1}\n        {w2}\n{w3}\n        {w4}\n")
     b2 = _G.read_marked_songs(path2)[0].blocks[0]
     check("8 spaces reads the same shape as 2", 
           _G.indent_partition(b2) == _G.indent_partition(b),
@@ -3370,14 +3380,10 @@ def test_the_printed_indent_survives_ingestion():
 
     # DOCTRINE 20: a Block built from a blueprint has no printing, and
     # "the printing said nothing" is not "the printing set every line flush".
+    _flat = _G.indent_partition(_G.Block(mark="VERSE", base="VERSE", index=1,
+                                         function="verse", lines=[w1, w2]))
     check("a Block with no recorded indents returns an EMPTY partition, "
-          "never a row of zeros",
-          _G.indent_partition(_G.Block(mark="VERSE", base="VERSE", index=1,
-                                       function="verse",
-                                       lines=["a", "b"])) == (),
-          _G.indent_partition(_G.Block(mark="VERSE", base="VERSE", index=1,
-                                       function="verse",
-                                       lines=["a", "b"])))
+          "never a row of zeros", _flat == (), _flat)
 
 
 def test_a_return_that_varies_off_the_text():
@@ -3722,8 +3728,10 @@ def test_the_section_coordinate_is_supplied():
           "what the placement predicates ask",
           (sec[1], sec[4], sec[7]) == ("VERSE#0", "CHORUS#1", "VERSE#2"),
           (sec[1], sec[4], sec[7]))
+    # DRAWN 2026-12-10 (typed words, round 3): ~~["a", "[VERSE 1]", "b"]~~
+    # and the refused mark's ~~"a"~~ below are this test's drawn lines.
     check("lines before the first mark are UNDECLARED, not guessed",
-          _G.sections_from_marks(["a", "[VERSE 1]", "b"], "eng")[0][0]
+          _G.sections_from_marks([l1, "[VERSE 1]", l2], "eng")[0][0]
           == "")
     cen = _G.section_census(raw, "eng")
     check("the census counts marks and functions from the DECLARED table",
@@ -3731,13 +3739,13 @@ def test_the_section_coordinate_is_supplied():
           cen)
     # A MARK THIS LANGUAGE REFUSES IS KEPT APART, never dropped and never
     # accepted (doctrine 79) -- BAYT is Persian and MARK_REFUSED says so.
-    ref = _G.section_census(["[BAYT 1]", "a"], "eng")
+    ref = _G.section_census(["[BAYT 1]", l1], "eng")
     check("a mark another tradition owns is REFUSED and counted apart, not "
           "silently accepted as an English section function",
           ref["refused"] == {"BAYT": 1} and ref["functions"] == {}, ref)
     check("...and it still gets a section identity, so the line is not "
           "orphaned by the refusal",
-          _G.sections_from_marks(["[BAYT 1]", "a"], "eng")[0][1] == "BAYT#0")
+          _G.sections_from_marks(["[BAYT 1]", l1], "eng")[0][1] == "BAYT#0")
     # END TO END: the coordinate reaches the two predicates that read it.
     from quality import relations as _R
     import lyric_harness as _LH
@@ -3794,15 +3802,16 @@ def test_the_stanza_ground_is_printed_or_refused():
     check("RADIF is a rhyme device and opens NOTHING",
           _G.MARK_OPENS_GROUP["RADIF"] is False,
           "'not a span of the song. It has no bars and no return.'")
+    # Three sung lines, drawn under this test's tag. DRAWN 2026-12-10
+    # (typed words, round 3): the PART probe's ~~"a"~~ is the first of them.
+    l1, l2, l3 = _drawn("test_the_stanza_ground_is_printed_or_refused", 3)
     check("PART is ABSENT rather than guessed, so a fin text carrying it "
           "refuses its ground WHOLE",
           "PART" not in _G.MARK_OPENS_GROUP
-          and _G.stanza_ground([f"[PART: {_voice_label()}]", "a"], "fin")
+          and _G.stanza_ground([f"[PART: {_voice_label()}]", l1], "fin")
           == (None, "none", ("PART",)))
 
-    # -- the three outcomes, and the middle one is the whole entry. Three
-    # sung lines, drawn under this test's tag.
-    l1, l2, l3 = _drawn("test_the_stanza_ground_is_printed_or_refused", 3)
+    # -- the three outcomes, and the middle one is the whole entry.
     marked = ["[VERSE 1]", l1, l2, "", "[CHORUS]", l3]
     st, src, ref = _G.stanza_ground(marked, "eng")
     check("a marked text grounds, and the mark and the blank line agree",
@@ -3847,7 +3856,7 @@ def test_the_stanza_ground_is_printed_or_refused():
     phon = _get_phon("eng")
     toks = [_R.tokenise(l) for l in lines if l.strip()]
     # 2026-10-30: counted True instances only (30 True, 0 undecided). Since
-    # M-322 the Raven's -oor/-ore words (door, floor, lore, more) carry
+    # M-322 the poem's -oor/-ore end words carry
     # rhotic, non-rhotic and FORCE readings, read independently per token,
     # so the same 30 pairs are undecided; the claim is about the FRAME (what
     # the stanza ground admits), so it counts the pairs the judge keeps.

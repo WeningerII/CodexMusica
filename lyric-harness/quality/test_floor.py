@@ -669,8 +669,12 @@ def test_cliche_pair_may_only_reject_where_it_was_measured():
     # declared: a drawn rhyme pair plus one more.
     tag = "test_floor/cliche_pair_may_only_reject_where_it_was_measured"
     (wa, wb), la, lb = _declared_pair_lines(8, tag, _where(words="6-9"))
+    # DRAWN 2026-12-10 (typed words, round 3): the list's second pair
+    # ~~("x1", "x2")~~ is two drawn made-up words, which no drawn line holds.
+    other = frozenset((CL.nonword(tag + "/other pair 1"),
+                       CL.nonword(tag + "/other pair 2")))
     user = SlopFloor(decl=FloorDeclaration(
-        cliche_pairs=frozenset([frozenset((wa, wb)), frozenset(("x1", "x2"))])),
+        cliche_pairs=frozenset([frozenset((wa, wb)), other])),
         qf=FLOOR.qf)
 
     def find(lines, code, scheme=None):
@@ -1191,9 +1195,10 @@ def test_out_of_domain_is_announced():
           CALIBRATION["positive_class"] in text)
     check("the report names the validity limit",
           "NOT validated" in text, "one form, one language, one generator")
-    if not CALIBRATION.get("calibrated"):
-        check("an uncalibrated run prints the provisional banner",
-              "PROVISIONAL" in text)
+    # DELETED 2026-12-10 (owner: a check that never runs goes): ~~if not
+    # CALIBRATION.get("calibrated"): check("an uncalibrated run prints the
+    # provisional banner", "PROVISIONAL" in text)~~. `floor.CALIBRATION`
+    # declares "calibrated": True, so the branch was never taken.
 
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -1737,8 +1742,10 @@ def test_anaphora_tie_break_reproduces():
     # Drawn: four lines of two words each, so their lengths do not vary.
     tie = CL.lines(4, "test_floor/anaphora_tie_break_reproduces",
                    where=_where(words="2-2"))
-    check("the opening reader that broke ties is gone",
-          not hasattr(SlopFloor, "_anaphora"))
+    # DELETED 2026-12-10 (owner: a check that only repeats another goes):
+    # ~~check("the opening reader that broke ties is gone", not
+    # hasattr(SlopFloor, "_anaphora"))~~ asked exactly what §8's "the floor
+    # has no reader of line openings left" asks.
     prog = (
         "import sys; sys.path.insert(0, %r); sys.path.insert(0, %r)\n"
         "from quality.floor import SlopFloor\n"

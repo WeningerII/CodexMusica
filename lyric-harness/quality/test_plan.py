@@ -434,6 +434,16 @@ def _drawn_bank_and_prefix():
     return _BANK_AND_PREFIX
 
 
+def _drawn_filler(tag, n=1):
+    """-> `n` drawn sung lines (plain letters, two to six words) for a draft
+    whose text no check reads: only how many lines it holds, or that one
+    line repeats. DRAWN 2026-12-10 (typed words, round 3) in place of the
+    typed fillers ~~"x"~~, ~~"line {i}"~~, ~~"line 0"~~, ~~"word " * 5~~ and
+    ~~'one two'~~."""
+    from quality import corpus_lines as CL
+    return CL.lines(n, tag, where=CL.filter_from(words="2-6", plain=True))
+
+
 def dummy_draft(plan, unambiguous=False):
     """The plan's own contract realised in placeholder words: one readable
     line per slot, each line b of a returns row copied verbatim from its
@@ -680,9 +690,10 @@ def _round_trip_fixture_checks(R):
     # The adversary: a slot that names a word no phonology can anchor must
     # refuse, and the round-trip guard must reject it even when the counters
     # are forged to mimic the original M-144 miscount. (The old filler's
-    # line-initial `we` played this part until the owner ruled on 2026-10-01
-    # that a small word may be sung stressed — CLAUDE.md standing rule 5 —
-    # so `we` now anchors; a word the dictionary cannot read still cannot.)
+    # line-initial pronoun played this part until the owner ruled on
+    # 2026-10-01 that a small word may be sung stressed — CLAUDE.md standing
+    # rule 5 — so it now anchors; a word the dictionary cannot read still
+    # cannot.)
     mandate = SC.mandate([["1.T1", "2.T1"]], n_lines=2,
                          default_relation="class:RHYME")
     # A non-word drawn by seed (2026-12-08, not typed): letters with no
@@ -2498,17 +2509,24 @@ def test_the_writers_declaration():
           "that straight through -- the finding is UNCHANGED for anyone who "
           "does not declare one",
           base["title"] == ""
-          and P.fill_plan(base, ["x"] * base["total_lines"])["title"] == "",
+          and P.fill_plan(base, _drawn_filler("test_plan/writers declaration",
+                                              base["total_lines"]))["title"]
+          == "",
           repr(base["title"]))
 
     # Under `verse-chorus`, which the subprocess below declares (#671: the
     # CLI no longer has a default form of its own).
-    t = P.make_plan(11, title="Stay Awake", form="verse-chorus")
-    filled = P.fill_plan(t, [f"line {i}" for i in range(t["total_lines"])])
+    # DRAWN 2026-12-10 (typed words, round 3): the title ~~"Stay Awake"~~
+    # and the lines ~~f"line {i}"~~ are drawn.
+    (_title,) = _drawn_filler("test_plan/writers declaration/title")
+    t = P.make_plan(11, title=_title, form="verse-chorus")
+    _lines = _drawn_filler("test_plan/writers declaration/lines",
+                           t["total_lines"])
+    filled = P.fill_plan(t, _lines)
     check("a declared title is CARRIED into the plan and through `fill_plan` "
           "into the blueprint -- never inferred, because guessing one off the "
           "first line is the inference TITLE_UNDECLARED exists to refuse",
-          t["title"] == "Stay Awake" and filled["title"] == "Stay Awake",
+          t["title"] == _title and filled["title"] == _title,
           f"{t['title']!r} / {filled['title']!r}")
 
     # THE MUTATION, and it is the defect this block was written for: the CLI
@@ -2522,32 +2540,33 @@ def test_the_writers_declaration():
         draft = _os.path.join(td, "d.txt")
         bp = _os.path.join(td, "bp.json")
         open(draft, "w", encoding="utf-8").write(
-            "\n".join(f"line {i}" for i in range(t["total_lines"])) + "\n")
+            "\n".join(_lines) + "\n")
         root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
         # NOT `r` -- that name holds the roster plan the determinism check
         # below compares against, and shadowing it here made that check
         # compare a plan with a CompletedProcess.
         proc = subprocess.run(
             [sys.executable, _os.path.join(root, "lyric_harness.py"), "plan",
-             "--seed=11", "--form=verse-chorus", "--title=Stay Awake", f"--fill={draft}",
+             "--seed=11", "--form=verse-chorus", f"--title={_title}",
+             f"--fill={draft}",
              f"--out={bp}"], capture_output=True, text=True, cwd=root)
         wrote = _os.path.exists(bp)
         got = _json.load(open(bp, encoding="utf-8"))["title"] if wrote else None
     check("`plan --title=` REACHES THE BLUEPRINT through the CLI, not only "
           "through the library -- the flag the sweep branch read and the plan "
           "branch did not",
-          wrote and got == "Stay Awake",
+          wrote and got == _title,
           f"rc={proc.returncode} title={got!r}")
 
     # AND THE FINDING MOVES WITH IT, both ways -- without this pair the two
     # checks above pin a field nothing reads.
     song_t, hooks_t = G.song_from_blueprint(
-        dict(filled, hooks=["line 0"], lines=[dict(l, text="line 0")
-                                              for l in filled["lines"]]))
+        dict(filled, hooks=[_lines[0]], lines=[dict(l, text=_lines[0])
+                                               for l in filled["lines"]]))
     codes_t = {r.code for r in G.hook_findings(song_t, hooks_t)[1]}
     song_0, hooks_0 = G.song_from_blueprint(
-        dict(filled, title="", hooks=["line 0"],
-             lines=[dict(l, text="line 0") for l in filled["lines"]]))
+        dict(filled, title="", hooks=[_lines[0]],
+             lines=[dict(l, text=_lines[0]) for l in filled["lines"]]))
     codes_0 = {r.code for r in G.hook_findings(song_0, hooks_0)[1]}
     # `hook_findings` -> (findings, REFUSALS), and TITLE_UNDECLARED is a
     # refusal: "the question was not asked" is not the same answer as "asked
@@ -2585,11 +2604,11 @@ def test_the_writers_declaration():
               <= {_line_no_more, "verse"}
               and _line_no_more in GENERATOR_ROSTER,
               str([s["function"] for s in _p["sections"]]))
+    # DELETED 2026-12-10 (owner: what never runs goes): the half of this
+    # check behind ~~`P.make_plan(11, relation="type:rime riche", ...) == r
+    # if False else`~~, which the conditional never evaluated.
     check("the declaration is DETERMINISTIC with the seed, like every other "
           "free choice here",
-          P.make_plan(11, relation="type:rime riche",
-                      functions=["verse", "chorus", "bridge", "intro"])
-          == r if False else
           P.make_plan(11, functions=["verse", "chorus", "bridge", "intro"])
           == r)
 
@@ -3660,8 +3679,8 @@ def test_the_section_header_keeps_its_apparatus_inside_the_bracket():
     # "refuse a line that opens on a dash", since `— 3 bars, one-beat pickup`
     # is what escapes. MEASURED over `corpus/`: 626,282 sung lines, 433 open
     # on a dash — an 0.0691% false-positive rate, and every sample is real
-    # verse (Arnold's `--Ah! thine was not the shelter, but the fray.`,
-    # Clare, Blunt, Browne). That rule would refuse canonical poetry, so it is
+    # verse (a line of Arnold's opening on a double hyphen, and lines of
+    # Clare, Blunt and Browne). That rule would refuse canonical poetry, so it is
     # REFUSED here and the number is recorded instead (doctrine 22: state a
     # threshold as an FPR, not as an argument about how apparatus tends to
     # look).
@@ -3840,8 +3859,8 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     # next batch's residue reading is expected to move this back to two~~
     # CORRECTED 2026-10-05, measured with `plan`'s caches cleared: the
     # one-line start does NOT depend on the citation. The next item up is
-    # Lovelace's 9-token verse translation `In English` (`Cinna seems poor in
-    # show, / And he is so.`), a real lyric, and a low end of 9 tokens still
+    # Lovelace's 9-token verse translation `In English` (a two-line couplet),
+    # a real lyric, and a low end of 9 tokens still
     # gives one line at the band's 9.0 tokens-per-line; only 10 gives two. So
     # the residue reading is expected to leave this at one line.
     check("the measured song span starts at one line and has no interior "
@@ -3864,10 +3883,12 @@ def test_the_song_length_is_the_songs_own(FAILURES=None):
     # (the check at the top of this section takes every sheet row out and
     # finds the same set), so what is asked of the table instead is that no
     # profile's band is read: the set is exactly 1..cap.
-    check("the SONG set is exactly 1 to the owner's line cap (#902), and no "
-          "floor profile's token band is read for it",
-          song == set(range(1, _PL.SONG_LINE_CAP + 1)),
-          f"{min(song)}..{max(song)}, cap {_PL.SONG_LINE_CAP}")
+    # DELETED 2026-12-10 (owner: a check that only repeats another goes):
+    # ~~check("the SONG set is exactly 1 to the owner's line cap (#902), and
+    # no floor profile's token band is read for it", song ==
+    # set(range(1, _PL.SONG_LINE_CAP + 1)))~~ asked again what the check at
+    # the top of this section asks (`song == set(range(1, cap + 1))`, with
+    # every profile taken out).
 
     # MUTATION 1 — the band must be a FUNCTION of the ~~song~~ lyric-sheet
     # profile, not a literal wearing a derivation (doctrine 48). REPINNED
@@ -4383,8 +4404,8 @@ def test_the_grade_it_line_runs():
         p = make_plan(7)
         draft = os.path.join(td, "d.txt")
         with open(draft, "w", encoding="utf-8") as fh:
-            fh.write("\n".join("word " * 5 for _ in
-                               range(p["total_lines"])))
+            fh.write("\n".join(_drawn_filler("test_plan/grade it line")
+                               * p["total_lines"]))
         r2 = subprocess.run(
             [sys.executable, "lyric_harness.py", "plan", "--seed=7",
              f"--fill={draft}", f"--out={os.path.join(td, 'bp.json')}"],
@@ -4395,6 +4416,99 @@ def test_the_grade_it_line_runs():
               "is true there",
               r2.returncode == 0 and "GRADE IT: " in r2.stdout
               and "TWO STEPS" not in r2.stdout, f"rc {r2.returncode}")
+
+
+def _raw_readings():
+    """-> {word: {phones, ...}}: every reading of every word in the shipped
+    `cmudict.dict`, read as text. The right answer for a drawn pair comes
+    from here, never from the judge under test."""
+    from quality import corpus_lines as CL
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for row in f:
+            row = row.split("#", 1)[0].split()
+            if row:
+                out.setdefault(re.sub(r"\(\d+\)$", "", row[0]),
+                               set()).add(tuple(row[1:]))
+    return out
+
+
+def _overhang_pair(tag):
+    """-> [word, line]: a drawn line's fourth word overhangs a drawn end
+    word by exactly one syllable, as semirhyme demands of member 2.
+
+    On raw dictionary phones, each word with ONE reading: the line holds
+    four or more plain words and six syllables, its fourth word has two
+    syllables stressed 1-0, and the end word has one stressed syllable on
+    the same vowel whose following consonants open the ones after the long
+    word's stressed vowel (`relations` "semirhyme": the shorter word's
+    coda opens the longer's cluster). Neither of the two words holds an R
+    sound, and the reader hears each one's vowels one way: the engine
+    respells a vowel before R in its own syllable only, and reads some
+    spelled vowels (`o`, `ea`) in two accents (`MISSING.md` M-322), which
+    leaves such a pair undecided or apart by design, not what this check
+    asks. Both are the judge's INPUTS (dictionary phones, and `syllabify`),
+    never its verdict. Fails by name when no draw meets it.
+    """
+    from quality import corpus_lines as CL
+    readings = _raw_readings()
+
+    from quality.phonology import get as _phonology
+    reader = _phonology("eng")
+
+    def one(w):
+        r = readings.get(w.lower())
+        return next(iter(r)) if r and len(r) == 1 else None
+
+    def heard_one_way(w):
+        p = one(w)
+        return (p is not None and not any(x.rstrip("012") in ("R", "ER")
+                                          for x in p)
+                and all(isinstance(s.nucleus, str)
+                        for s in reader.syllabify(w)))
+
+    def vowels(p):
+        return [i for i, x in enumerate(p) if x[-1].isdigit()]
+
+    def long_word(w):
+        p = one(w)
+        v = vowels(p) if p else []
+        ok = (len(v) == 2 and p[v[0]][-1] == "1" and p[v[1]][-1] == "0"
+              and heard_one_way(w))
+        return (p, v) if ok else None
+
+    def short_word(a, b):
+        p, (bp, bv) = one(a), long_word(b)
+        if not p or a.lower() == b.lower() or not heard_one_way(a):
+            return False
+        v = vowels(p)
+        if len(v) != 1 or p[v[0]][-1] != "1" or p[v[0]][:-1] != bp[bv[0]][:-1]:
+            return False
+        coda = p[v[0] + 1:]
+        return bp[bv[0] + 1:bv[1]][:len(coda)] == coda
+
+    def words(line):
+        return [t.strip(",.;:!?") for t in line.split()]
+
+    def fits(line):
+        ws = words(line)
+        if len(ws) < 4 or not all(w.isalpha() for w in ws):
+            return False
+        ps = [one(w) for w in ws]
+        return (all(ps) and long_word(ws[3]) is not None
+                and sum(len(vowels(p)) for p in ps) == 6)
+
+    plain = CL.filter_from(plain=True)
+    for d in CL.draw(12, tag + "/line", where=lambda l: plain(l) and fits(l)):
+        b = words(d["line"])[3]
+        try:
+            (a,) = CL.draw_words(1, f"{tag}/end/{b.lower()}", min_files=1,
+                                 where=lambda w: short_word(w, b))
+        except CL.PoolTooSmall:
+            continue
+        return [a["word"], d["line"]]
+    raise AssertionError("PREMISE: a drawn six-syllable line whose fourth "
+                         "word overhangs a drawn one-syllable end word")
 
 
 def test_the_overhang_group():
@@ -4483,10 +4597,16 @@ def test_the_overhang_group():
     from quality import fit as FIT
     from quality.phonology import get as get_phonology
     from fractions import Fraction
-    lines = ["grow", "we see it growing tall"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~lines = ["grow", "we see it
+    # growing tall"]~~. A drawn one-word line and a drawn six-syllable line
+    # whose fourth word is that word plus one unstressed syllable, both
+    # chosen on raw cmudict phones (`_overhang_pair`), never on the judge.
+    lines = _overhang_pair("test_plan/M-174 overhang")
+    _short, _long = lines[0], lines[1].split()[3].strip(",.;:!?")
     stream = RL.build_stream(lines, get_phonology("eng"))
-    check("the real schema judge accepts grow/growing at the declared T4",
-          RL.pair_satisfies(SEMI, stream, (0, 0), (1, 3)) is True)
+    check(f"the real schema judge accepts {_short}/{_long} at the declared T4",
+          RL.pair_satisfies(SEMI, stream, (0, 0), (1, 3)) is True,
+          lines)
     fits = []
     for slots in (5, 6):
         placement = FIT.Placement(
@@ -5155,7 +5275,8 @@ def test_the_delegated_rulings(FAILURES=None):
     _pp = _PL.make_plan(2069, form="verse-chorus", lines=16,
                         functions=["verse", "chorus"],
                         wants=["beats_per_line<=8", "sections=4"])
-    _places = _FT.from_blueprint(_PL.fill_plan(_pp, ["x"] * 16))[1]
+    _filler = _drawn_filler("test_plan/delegated rulings") * 16
+    _places = _FT.from_blueprint(_PL.fill_plan(_pp, _filler))[1]
     _bl = _pp["writer_brief"].splitlines()
     # REPINNED 2026-11-30 (Refs #913, measured): ~~one bracket per section~~
     # one row per section, its bracket or the one row that says it is an
@@ -5266,7 +5387,7 @@ def test_the_delegated_rulings(FAILURES=None):
     _same, _seen, _uniform = True, 0, True
     for _plan in (_pp, _PL.make_plan(4, form="verse-chorus", lines=16,
                                      functions=["verse", "chorus"])):
-        _pl = _FT.from_blueprint(_PL.fill_plan(_plan, ["x"] * 16))[1]
+        _pl = _FT.from_blueprint(_PL.fill_plan(_plan, _filler))[1]
         _secs = {sec["name"]: sec for sec in _plan["sections"]}
         _per = {}
         for s in _plan["line_slots"]:
@@ -5689,8 +5810,8 @@ def test_a_rule_row_says_what_the_grader_accepts():
 def test_the_legend_states_the_whole_schema():
     print("\n19. M-214 — the legend's 'what each named relation asks' is "
           "derived from EVERY channel rule, the unmatched coordinate and "
-          "the identity rule, not only Agree/Differ: come~some, bell~tell "
-          "and light~my were written from the old legend and all VIOLATE")
+          "the identity rule, not only Agree/Differ: three pairs written "
+          "from the old legend all VIOLATE")
     from quality import relations as _RLt
     asks = {nm: "; ".join(PLN.schema_asks(_RLt.REGISTRY[nm])) for nm in (
         "subtractive rhyme", "semirhyme", "family rhyme", "perfect rhyme",
@@ -7113,8 +7234,9 @@ def _once_report(functions):
     bp = {'sections': [
         {'name': f'S{i}', 'function': fn, 'start_bar': i + 1, 'bars': 1,
          'meter': {'beats': 4, 'unit': 4},
-         'lines': [{'text': 'one two', 'bar': i + 1, 'beat': 1, 'duration': 1}]}
-        for i, fn in enumerate(functions)]}
+         'lines': [{'text': text, 'bar': i + 1, 'beat': 1, 'duration': 1}]}
+        for i, (fn, text) in enumerate(zip(functions, _drawn_filler(
+            "test_plan/once report", len(functions))))]}
     song, hooks = G.song_from_blueprint(bp)
     return song, G.song_function_report(song, hooks=hooks)
 
@@ -9253,7 +9375,8 @@ class OnceGeneration(unittest.TestCase):
             p = PLN.make_plan(seed)
             self.assert_once([s['function'] for s in p['sections']])
             song, hooks = G.song_from_blueprint(
-                PLN.fill_plan(p, ['one two'] * p['total_lines']))
+                PLN.fill_plan(p, _drawn_filler('test_plan/once default')
+                              * p['total_lines']))
             self.assertNotIn('SINGLE_USE_RECURRED', {
                 f.code for f in G.song_function_report(song, hooks=hooks)['findings']})
 
@@ -9280,7 +9403,8 @@ class OnceGeneration(unittest.TestCase):
                         if roster:
                             self.assertLessEqual(set(functions), set(roster))
                         self.assertEqual(p['total_lines'], 24)
-                        bp = PLN.fill_plan(p, ['one two'] * p['total_lines'])
+                        bp = PLN.fill_plan(p, _drawn_filler(
+                            'test_plan/once rostered') * p['total_lines'])
                         song, hooks = G.song_from_blueprint(bp)
                         result = G.song_function_report(song, hooks=hooks)
                         self.assertNotIn('SINGLE_USE_RECURRED',
@@ -9882,7 +10006,10 @@ class ScoreDivisionsAsAPattern(unittest.TestCase):
 _ONE_SPAN = r"(?:line \d+|lines \d+ to \d+)"
 _SPAN_LIST = re.compile(_ONE_SPAN + r"(?:(?:, | and so on every \d+ lines to | and )"
                         + _ONE_SPAN + r")*")
-_GROUPED = re.compile(r"(the ([a-z][a-z ]*?) at " + _ONE_SPAN + r") with each later \2 \(([^()]*)\)")
+# REPINNED 2026-12-10 (owner: "fix both"): a group's kind may hold a digit,
+# since #1063 labels unequal parts "stanza of 3"; ~~`[a-z][a-z ]*?`~~ never
+# expanded such a group, so the short brief could not read as the long one.
+_GROUPED = re.compile(r"(the ([a-z][a-z0-9 ]*?) at " + _ONE_SPAN + r") with each later \2 \(([^()]*)\)")
 
 
 def _spans_of(text):
@@ -10431,9 +10558,14 @@ class EachSectionReadsBackWhole(unittest.TestCase):
         such section one line's role is changed to another role of the song,
         one line loses its role, or every line does. That section then prints
         its own role rows, the changed one among them, or says it has none,
-        and the brief still reads back exactly."""
+        and the brief still reads back exactly.
+
+        REPINNED 2026-12-10 (owner: "fix both"): over every setting
+        (`_every_setting`), ~~`self._population()`~~. The seeded sample
+        stopped reaching an "every (no rule left)" setting when #1063 grew
+        the catalog, so the coverage assertion below failed on a sample."""
         changed = {}
-        for name, p in self._population():
+        for name, p in _every_setting():
             got = _sections_read(p["writer_brief"])
             at = [k for k, g in enumerate(got) if "turns" in g["said"]]
             if not at:
@@ -11263,6 +11395,26 @@ def test_once_generation():
           result.wasSuccessful())
 
 
+def test_the_said_once_classes():
+    """WIRED IN 2026-12-10 (owner: "Wire them in and report"). These seven
+    classes were written as unittest cases, but the file's runner (and CI,
+    which runs `python3 quality/test_plan.py`) loads only the two classes
+    `test_once_generation` names, so until now none of them ever ran."""
+    suite = unittest.TestSuite()
+    for case in (BoundTableSaysARepeatedRowOnce, SchemeRowsSaidOnce,
+                 RepeatedSectionSaidOnce, ScoreDivisionsAsAPattern,
+                 LineListsAsRuns, EachSectionReadsBackWhole,
+                 EachSaidOnceRowIsShorter):
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(case))
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    check("the said-once classes pass: a repeated row, scheme row, section, "
+          "score division and line list each said once, every section read "
+          "back whole, and each said-once row shorter",
+          result.wasSuccessful(),
+          f"{result.testsRun} run, {len(result.failures)} failed, "
+          f"{len(result.errors)} errors")
+
+
 def _stop_rule_plans():
     """-> [(kwargs, seed, plan)] drawn by seed over a spread: every form in
     `PLAN_FORMS`, lengths under and over the stacked-draft gate's line
@@ -12007,10 +12159,19 @@ def test_the_stop_rules():
           (sorted(fn_rows - fn_passed), fn_bad[:4]))
     stub_eng = [form for langs, _g, form in _LH.CHORUS_STUB_FORMS
                 if "eng" in langs]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"a line "~~ before each
+    # pointer is a drawn line that does not already end on one.
+    (_frame,) = [l for l in _drawn_filler("test_plan/stop rules: pointer",
+                                          8)
+                 if not any(l.lower().rstrip().endswith(p)
+                            for p in PLN.POINTER_SPELLINGS)][:1] or [None]
+    if _frame is None:
+        raise AssertionError("PREMISE: a drawn line that does not end on a "
+                             "pointer spelling")
     check("...and the pointers the rows name are the English row of the "
           "grader's own table, each read as a pointer at a line's end",
           len(stub_eng) == 1 and all(
-              _LH.is_chorus_stub("a line " + sp, "eng")
+              _LH.is_chorus_stub(_frame + " " + sp, "eng")
               for sp in PLN.POINTER_SPELLINGS)
           and [s.strip() for s in next(
               g for langs, g, _f in _LH.CHORUS_STUB_FORMS if "eng" in langs
@@ -12021,7 +12182,7 @@ def test_the_stop_rules():
     # type it, and the grader reads it only so pasted HTML reads alike.
     check("...and the row also reads '&amp;c.', the pointer as HTML writes "
           "it, which the rows leave out on purpose",
-          _LH.is_chorus_stub("a line &amp;c.", "eng")
+          _LH.is_chorus_stub(_frame + " &amp;c.", "eng")
           and "&amp;c." not in PLN.POINTER_SPELLINGS,
           PLN.POINTER_SPELLINGS)
     # The song-function breaks above refuse their layers too.
@@ -13307,6 +13468,7 @@ _SECTIONS = (
     test_once_generation,
     test_a_refusal_names_what_was_sent,
     test_the_stop_rules,
+    test_the_said_once_classes,
 )
 
 if __name__ == "__main__":

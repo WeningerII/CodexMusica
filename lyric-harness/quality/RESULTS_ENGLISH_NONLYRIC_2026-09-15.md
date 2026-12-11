@@ -10,7 +10,8 @@ no lyric is rewritten, and no reader rule is broadened.
 The base is `40a28ddcd72be417b3d4d08b08580eb0aecc0f4a`. The recovered review began
 at `2cfe01d0db5101c1cf89661d85022f2a1c9fb37c`; every selected original line matched
 the current base before annotation. `data/english_nonlyric_apparatus.json` records
-each original line, annotation, reason and before/after file hashes.
+each ~~original line, annotation,~~ annotated line's number (its text is read
+from the corpus since 2026-12-10), reason and before/after file hashes.
 
 ## Preserved material
 

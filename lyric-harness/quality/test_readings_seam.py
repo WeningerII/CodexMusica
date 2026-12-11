@@ -105,6 +105,7 @@ CORPUS = os.path.join(ROOT, "corpus")
 # before it passes a floor of one file (`_partner`). §8b's corpus pin is not
 # a drawn fixture and is untouched.
 import functools
+import re
 
 from quality import corpus_lines as CL
 
@@ -501,6 +502,127 @@ def test_doctrine_25_tripwire():
               "at the predicate.")
 
 
+@functools.lru_cache(maxsize=1)
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from the staged cmudict.dict
+    with no loader in between, so §3b's expected cells rest on the file."""
+    out = {}
+    with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
+def _raw_one_syllable(w):
+    """-> [(onset, vowel, coda)] for each raw cmudict.dict reading of `w`,
+    stress marks dropped, when every reading has one syllable; else None."""
+    if not (w.isascii() and w.isalpha()):
+        return None
+    out = []
+    for r in sorted(_raw_cmudict().get(w, ())):
+        vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+        if len(vs) != 1:
+            return None
+        at = vs[0]
+        out.append((tuple(r[:at]), r[at][:-1], tuple(r[at + 1:])))
+    return out or None
+
+
+def _raw_two(w, differ):
+    """-> the word's two raw one-syllable readings when it has exactly two,
+    alike in every part but `differ` (0 onset, 1 vowel, 2 coda), else None."""
+    rs = _raw_one_syllable(w)
+    if rs is None or len(rs) != 2:
+        return None
+    same = [k for k in range(3) if rs[0][k] == rs[1][k]]
+    return rs if same == [k for k in range(3) if k != differ] else None
+
+
+def _raw_one(w):
+    rs = _raw_one_syllable(w)
+    return rs[0] if rs is not None and len(rs) == 1 else None
+
+
+@functools.lru_cache(maxsize=1)
+def _raw_singles():
+    """-> {sung end word: (onset, vowel, coda)} over the end words of one
+    raw reading of one syllable."""
+    return {w: s for ws in CL._end_words().values() for w in ws
+            if (s := _raw_one(w)) is not None}
+
+
+# THE HAND-BUILT SYLLABLES (§2, §3, §4) are built from drawn words' raw
+# cmudict.dict phones (Boris's ruling of 10 Dec 2026: a fixture that carries
+# an English word carries a drawn one). Each role names the shape it needs:
+#   NUC   two readings alike but for the vowel, an onset and a coda (was wind)
+#         - its first reading alone stands for the word read one way (wined)
+#   NUC_RHYME  one reading, another onset, one of NUC's vowels, NUC's coda
+#         (was find): no reading of either shares the onset, so `phones`
+#         is a definite False
+#   NUC_FAR    one reading, another onset, a vowel NUC never has, NUC's coda
+#         (was sand)
+#   CODA  two readings alike but for the coda (was close); CODA_RHYME one
+#         reading on CODA's second coda (was rose) and CODA_RHYME_2 another
+#         word on that same coda (was doze)
+#   ONSET two readings alike but for the onset (was new)
+#   ONE   one reading with an onset and a coda (was sit)
+def _nuc_partners(w, near):
+    rs = _raw_two(w, 1)
+    if rs is None or not rs[0][0] or not rs[0][2]:
+        return set()
+    o, c, vs = rs[0][0], rs[0][2], {rs[0][1], rs[1][1]}
+    return {x for x, (xo, xv, xc) in _raw_singles().items()
+            if xo and xo != o and xc == c and ((xv in vs) == near)}
+
+
+NUC = _draw("seam/fixture_nucleus", lambda w: (
+    bool(_nuc_partners(w, True)) and bool(_nuc_partners(w, False))))
+NUC_RHYME = _partner("seam/fixture_nucleus_rhyme",
+                     lambda w: w in _nuc_partners(NUC, True))
+NUC_FAR = _partner("seam/fixture_nucleus_far",
+                   lambda w: w in _nuc_partners(NUC, False))
+
+
+def _coda_partners(w):
+    rs = _raw_two(w, 2)
+    if rs is None:
+        return set()
+    return {x for x, (_, _, xc) in _raw_singles().items()
+            if xc == rs[1][2] and x != w}
+
+
+CODA = _draw("seam/fixture_coda", lambda w: len(_coda_partners(w)) >= 2)
+CODA_RHYME = _partner("seam/fixture_coda_rhyme",
+                      lambda w: w in _coda_partners(CODA))
+CODA_RHYME_2 = _partner("seam/fixture_coda_rhyme_2",
+                        lambda w: w in _coda_partners(CODA) and w != CODA_RHYME)
+ONSET = _draw("seam/fixture_onset", lambda w: _raw_two(w, 0) is not None)
+ONE = _draw("seam/fixture_one", lambda w: (
+    (s := _raw_one(w)) is not None and bool(s[0]) and bool(s[2])))
+
+
+def _syl(word, which=None):
+    """-> the drawn word as a Syllable on its raw phones: a part its readings
+    disagree on is a `Readings` set; `which` keeps one reading only."""
+    rs = _raw_one_syllable(word)
+    if which is not None:
+        rs = [rs[which]]
+    parts = []
+    for k in range(3):
+        vals = {r[k] for r in rs}
+        parts.append(next(iter(vals)) if len(vals) == 1 else Readings(vals))
+    return Syllable(word, parts[0], parts[1], parts[2])
+
+
+print(f"fixtures drawn at seed {CL.seed()}: nucleus {NUC} (rhyme {NUC_RHYME}, "
+      f"far {NUC_FAR}), coda {CODA} ({CODA_RHYME}/{CODA_RHYME_2}), onset "
+      f"{ONSET}, one reading {ONE}")
+
+
 # ---------------------------------------------------------------------------
 # 2. THE FOUR READERS — before and after, on the same syllable
 # ---------------------------------------------------------------------------
@@ -508,13 +630,10 @@ def test_doctrine_25_tripwire():
 def test_the_four_readers():
     print("\n2. the four readers that coerced — an uncertain channel now "
           "produces an uncertain read")
-    # `close` /K L OW S/ ~ /K L OW Z/: a CODA homograph, which is the case a
-    # nucleus-only fix leaves broken.
-    close = Syllable("close", ("K", "L"), "OW", Readings({("S",), ("Z",)}))
-    # `wind` /W AY N D/ ~ /W IH N D/: a NUCLEUS homograph, the live case.
-    wind = Syllable("wind", ("W",), Readings({"AY", "IH"}), ("N", "D"))
-    # an ONSET homograph: `stronger` /G/ ~ /NG G/-ish, and `new` /N/ ~ /N Y/.
-    new = Syllable("new", Readings({("N",), ("N", "Y")}), "UW", ())
+    # A CODA homograph (drawn CODA), which is the case a nucleus-only fix
+    # leaves broken; a NUCLEUS homograph (NUC), the live case; an ONSET
+    # homograph (ONSET). Each is built from the drawn word's raw phones.
+    close, wind, new = _syl(CODA), _syl(NUC), _syl(ONSET)
 
     for syl, chan, why in ((close, "coda", "coda set"),
                            (new, "onset", "onset set"),
@@ -526,11 +645,12 @@ def test_the_four_readers():
               else (R.uncertain(now) and R.uncertain(old)),
               f"before {old!r}\n          after  {now!r}")
 
-    one = Syllable("sit", Readings({("S",)}), "IH", Readings({("T",)}))
-    check("a SINGLETON set is certainty and comes back as a scalar cluster, "
-          "not as a set",
-          _read(one, "onset") == ("S",) and _read(one, "coda") == ("T",)
-          and _read(one, "phones") == ("S", "IH", "T"),
+    o1, v1, c1 = _raw_one(ONE)
+    one = Syllable(ONE, Readings({o1}), v1, Readings({c1}))
+    check(f"a SINGLETON set is certainty and comes back as a scalar cluster, "
+          f"not as a set ({ONE})",
+          _read(one, "onset") == o1 and _read(one, "coda") == c1
+          and _read(one, "phones") == o1 + (v1,) + c1,
           f"onset {_read(one, 'onset')!r}, coda {_read(one, 'coda')!r}, "
           f"phones {_read(one, 'phones')!r}. `merge_readings` never emits a "
           f"one-member set, but a hand-written `parses()` can, and `_seq` "
@@ -606,13 +726,15 @@ def test_the_four_readers():
 def test_the_tri_state():
     print("\n3. the tri-state, on every patched channel: all readings agree "
           "-> True, none can -> False, some do and some do not -> None")
-    wind = Syllable("wind", ("W",), Readings({"AY", "IH"}), ("N", "D"))
-    wined = Syllable("wined", ("W",), "AY", ("N", "D"))
-    find = Syllable("find", ("F",), "AY", ("N", "D"))
-    sand = Syllable("sand", ("S",), "AE", ("N", "D"))
-    close = Syllable("close", ("K", "L"), "OW", Readings({("S",), ("Z",)}))
-    rose = Syllable("rose", ("R",), "OW", ("Z",))
-    doze = Syllable("doze", ("D",), "OW", ("Z",))
+    # Built from drawn words' raw phones (see THE HAND-BUILT SYLLABLES):
+    # `wined` is NUC read its first way only.
+    wind, wined = _syl(NUC), _syl(NUC, 0)
+    find, sand = _syl(NUC_RHYME), _syl(NUC_FAR)
+    close, rose, doze = _syl(CODA), _syl(CODA_RHYME), _syl(CODA_RHYME_2)
+    names = (f"seed {CL.seed()}: wind={NUC} wined={NUC}(first reading) "
+             f"find={NUC_RHYME} sand={NUC_FAR} close={CODA} rose={CODA_RHYME} "
+             f"doze={CODA_RHYME_2}")
+    print(f"          {names}")
 
     check("wind/wined on `phones`: UNDECIDED, where it was a confident False",
           A(_read(wind, "phones", "old"), _read(wined, "phones", "old")).value
@@ -678,6 +800,91 @@ def test_the_tri_state():
 # coarse layer said RHYME. Now True only when every pairing of readings
 # agrees, False only when none does, None otherwise — `Agree`'s rule above.
 
+def _on_the_file(*words):
+    """PREMISE: each drawn word reads in `_entries` exactly as the raw file
+    has it, or the expected cells would rest on the loader."""
+    for w in words:
+        if set(_entries(w)) != _raw_cmudict().get(w, set()):
+            raise AssertionError(
+                f"PREMISE: {w!r} (seed {CL.seed()}) reads otherwise in the "
+                f"loader than in cmudict.dict")
+
+
+@functools.lru_cache(maxsize=1)
+def _rich_or_distinct_pairs():
+    """-> every pair of one-syllable cmudict.dict headwords whose readings
+    share one onset and one coda, a vowel set on at least one side, the two
+    vowel sets overlapping (§3b)."""
+    groups = {}
+    for w, rs in _raw_cmudict().items():
+        if not (w.isascii() and w.isalpha()):
+            continue
+        frames, vowels = set(), set()
+        for r in rs:
+            vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+            if len(vs) != 1 or r[vs[0]][-1] not in "12":
+                break
+            frames.add((r[:vs[0]], r[vs[0] + 1:]))
+            vowels.add(r[vs[0]][:-1])
+        else:
+            if len(frames) == 1:
+                groups.setdefault(frames.pop(), {})[w] = frozenset(vowels)
+    return [(a, b) for ws in groups.values()
+            for a, b in itertools.combinations(sorted(ws), 2)
+            if (len(ws[a]) > 1 or len(ws[b]) > 1) and ws[a] & ws[b]]
+
+
+def _toe_spelled(w):
+    """True when `w` is one raw reading of one syllable on OW, spelled with
+    one vowel letter group (a silent final e, or e before a final s or d,
+    set aside) that is o, oa or oe and not followed by w; no r, so no
+    non-rhotic reading joins it."""
+    s = _raw_one(w)
+    if s is None or s[1] != "OW" or "r" in w:
+        return False
+    groups = [(m.start(), m.group()) for m in re.finditer(r"[aeiouy]+", w)]
+    if (len(groups) == 2 and groups[-1][1] == "e"
+            and w[groups[-1][0] + 1:] in ("", "s", "d")):
+        groups = groups[:-1]
+    if len(groups) != 1:
+        return False
+    at, g = groups[0]
+    return g in ("o", "oa", "oe") and not w[at + len(g):].startswith("w")
+
+
+def _toe_rhymes(w):
+    if not _toe_spelled(w):
+        return set()
+    o, _, c = _raw_one(w)
+    return {x for x, (xo, xv, xc) in _raw_singles().items()
+            if xv == "OW" and xc == c and xo != o and _toe_spelled(x)}
+
+
+def _closed_rhymes(w):
+    """-> the one-reading words of one syllable on `w`'s vowel and coda, a
+    coda of at least one consonant, after another onset."""
+    s = _one_syllable(w)
+    if s is None or not s[2] or not s[0]:
+        return set()
+    return {x for x, o in _by_rime().get((s[1], s[2]), {}).items()
+            if o and o != s[0]}
+
+
+def _penult_vowel_two_ways(w):
+    """Two readings alike but for one vowel, of the dictionary's own set and
+    stressed in both, standing second from last of two or more syllables:
+    the syllable both of `skothending`'s anchors land on."""
+    rs = _entries(w)
+    if len(rs) != 2 or len(rs[0]) != len(rs[1]) or w in _SMALL:
+        return False
+    vs = [i for i, p in enumerate(rs[0]) if p[-1].isdigit()]
+    diff = [i for i, (p, q) in enumerate(zip(*rs)) if p != q]
+    return (len(vs) >= 2 and diff == [vs[-2]] and vs[-2] == vs[0]
+            and rs[0][vs[-2]][-1] == "1" and rs[1][vs[-2]][-1] == "1"
+            and rs[0][vs[-2]][:-1] in _ARPABET_VOWELS
+            and rs[1][vs[-2]][:-1] in _ARPABET_VOWELS)
+
+
 def test_the_classifier_seam():
     from quality import rhyme_types as RT
     two = Readings({"IY", "EH"})
@@ -693,62 +900,121 @@ def test_the_classifier_seam():
     check("_cmp: the phonology declining is still None",
           RT._cmp(None, "IY") is None)
     phon = eng.English()
+    # The pairs are drawn (§1's OPEN pair, §3c's TWO_VOWELS and RHYME_FIRST,
+    # and a closed pair drawn here), and each expected cell is read off the
+    # dictionary's entries for them, never off the classifier. TWO_VOWELS has
+    # two readings alike but for the vowel; RHYME_FIRST has one reading, with
+    # the first one's vowel and coda after another onset. So the onset is a
+    # definite False, the vowel a set on one side (None), the coda True. The
+    # controls are one reading a side, one vowel, one coda, onsets apart.
+    closed_a = _draw("seam/closed", lambda w: bool(_closed_rhymes(w)))
+    closed_b = _partner("seam/closed_2", lambda w: w in _closed_rhymes(closed_a))
+    _on_the_file(TWO_VOWELS, RHYME_FIRST, OPEN_A, OPEN_B, closed_a, closed_b)
     pins = {
-        ("read", "seed"): ((False, None, True),),     # nucleus IY|EH vs IY
-        # 2026-10-30: was ((False, True, None),). Both words now also carry
-        # the toe reading (OW|OE), so the vowel is a set on both sides too.
-        ("don't", "won't"): ((False, None, None),),   # coda {N T}|{N} vs N T
-        ("reed", "seed"): ((False, True, True),),     # control: no set
-        ("bed", "fed"): ((False, True, True),),       # control: no set
+        (TWO_VOWELS, RHYME_FIRST): ((False, None, True),),  # vowel a set
+        (OPEN_A, OPEN_B): ((False, True, True),),     # control: no set, open
+        (closed_a, closed_b): ((False, True, True),),  # control: no set, closed
     }
     for (a, b), want in pins.items():
         got = RT.classify_pair(a, b, phon).agreement
         check(f"classify_pair {a}/{b}: agreement {want}", got == want,
-              f"got {got}")
+              f"seed {CL.seed()}: got {got}")
+    # THE TOE RULE'S SET ON BOTH SIDES (was don't/won't). The phonology keeps
+    # GOAT spelled o, oa or oe (toe, nose, boat) apart from GOAT spelled ow or
+    # ou (tow, soul): a word whose OW is spelled so gets a second reading on
+    # that vowel. The rule is restated here from its stated letters, not
+    # imported: two drawn words of one raw reading and one syllable, vowel OW
+    # spelled o/oa/oe, rhyming after different onsets. Each then holds the
+    # vowel as a set, so the vowel cell is None.
+    # STRUCK 2026-12-10 (Boris's ruling): don't/won't's coda half,
+    # {N T}|{N} against N T, rested on a reading the program adds by no
+    # stated rule; it is dropped, not drawn.
+    toe_a = _draw("seam/toe", lambda w: bool(_toe_rhymes(w)))
+    toe_b = _partner("seam/toe_2", lambda w: w in _toe_rhymes(toe_a))
+    got = RT.classify_pair(toe_a, toe_b, phon).agreement
+    check(f"classify_pair {toe_a}/{toe_b} (toe rule both sides): the vowel "
+          "cell is None",
+          len(got) == 1 and got[0][1] is None,
+          f"seed {CL.seed()}: got {got}")
     old = RT._cmp
     RT._cmp = lambda x, y: None if x is None or y is None else x == y
     try:
-        was = RT.classify_pair("read", "seed", phon).agreement
+        was = RT.classify_pair(TWO_VOWELS, RHYME_FIRST, phon).agreement
     finally:
         RT._cmp = old
-    check("...and the old `x == y` read read/seed's vowel as a definite "
-          "False — the pin above fails without the fix",
+    check(f"...and the old `x == y` read {TWO_VOWELS}/{RHYME_FIRST}'s vowel "
+          "as a definite False — the pin above fails without the fix",
           was == ((False, False, True),), f"old gave {was}")
-    names = RT.names_at("reed", "seed", phon, "end")[0]
-    check("the control still names a perfect rhyme at `end`",
-          any("perfect rhyme" in n for n in names), f"{names}")
+    for a, b in ((OPEN_A, OPEN_B), (closed_a, closed_b)):
+        names = RT.names_at(a, b, phon, "end")[0]
+        check(f"the control {a}/{b} still names a perfect rhyme at `end`",
+              any("perfect rhyme" in n for n in names), f"{names}")
     # THE JUDGES' HALF. A cell demanding a DISTINCT (or a RICH) pair read
     # `identity`, which is "rich" only when every channel is True and
     # "distinct" otherwise -- so an undecided vowel made an identical-sound
     # pair "distinct" and the judge answered a definite True or False it could
     # not know. `identity_undecided` carries that, and the judge answers None.
     from quality import structures as ST
-    t = RT.classify_pair("bronstein", "hornstein", phon)
-    check("bronstein/hornstein: rich-or-distinct is UNDECIDED (one set, "
-          "both sides)", t.identity_undecided is True, f"{t.agreement}")
-    check("...so `consonance` (a DISTINCT pair) is None, where the default "
-          "'distinct' made it a definite True",
-          ST.STRUCTURES["consonance"].judge("bronstein", "hornstein", phon) is None)
-    check("barrack/barrack under `skothending`'s own anchors: None, not a "
+    # EVERY SUCH PAIR, not two typed surnames (were bronstein/hornstein;
+    # Boris's ruling of 2026-12-11). Every pair of cmudict.dict headwords of
+    # one syllable, read straight from the file, whose readings all share
+    # one onset and one coda, with the vowel a set of readings on at least
+    # one side and the two vowel sets overlapping: some reading of the pair
+    # is identical (rich) and some is not (distinct), so which it is cannot
+    # be known. Sets that do not overlap are a definite distinct pair, and
+    # are not asked here.
+    pairs = _rich_or_distinct_pairs()
+    undecided = [f"{a}/{b}" for a, b in pairs
+                 if RT.classify_pair(a, b, phon).identity_undecided is not True]
+    check(f"rich-or-distinct is UNDECIDED on every one of the {len(pairs)} "
+          "pairs alike in onset and coda with overlapping vowel sets",
+          len(pairs) > 0 and not undecided,
+          f"{len(undecided)} not undecided: {undecided[:10]}")
+    decided = [f"{a}/{b}" for a, b in pairs
+               if ST.STRUCTURES["consonance"].judge(a, b, phon) is not None]
+    check("...so `consonance` (a DISTINCT pair) is None on every one, where "
+          "the default 'distinct' made it a definite True",
+          len(pairs) > 0 and not decided,
+          f"{len(decided)} decided: {decided[:10]}")
+    # `skothending` anchors its first prominent syllable and its second
+    # from last; a word read two ways on that one vowel, judged against
+    # itself, has both anchors on a set, so neither answer can be known.
+    twice = _draw("seam/anchor_two_ways", _penult_vowel_two_ways)
+    _on_the_file(twice)
+    check(f"{twice}/{twice} under `skothending`'s own anchors: None, not a "
           "definite True", ST.STRUCTURES["skothending"].judge(
-              "barrack", "barrack", phon) is None)
-    check("read/seed under `perfect-rhyme`: None (UNJUDGED), not the "
-          "definite failure that flagged a SCHEME_VIOLATION",
-          ST.STRUCTURES["perfect-rhyme"].judge("read", "seed", phon) is None)
-    check("controls: reed/seed is still a perfect rhyme and a consonance, "
-          "and not undecided",
-          ST.STRUCTURES["perfect-rhyme"].judge("reed", "seed", phon) is True
-          and ST.STRUCTURES["consonance"].judge("reed", "seed", phon) is True
-          and RT.classify_pair("reed", "seed", phon).identity_undecided is False)
+              twice, twice, phon) is None, f"seed {CL.seed()}")
+    check(f"{TWO_VOWELS}/{RHYME_FIRST} under `perfect-rhyme`: None "
+          "(UNJUDGED), not the definite failure that flagged a "
+          "SCHEME_VIOLATION",
+          ST.STRUCTURES["perfect-rhyme"].judge(TWO_VOWELS, RHYME_FIRST, phon)
+          is None)
+    check(f"controls: {closed_a}/{closed_b} is still a perfect rhyme and a "
+          "consonance, and not undecided",
+          ST.STRUCTURES["perfect-rhyme"].judge(closed_a, closed_b, phon) is True
+          and ST.STRUCTURES["consonance"].judge(closed_a, closed_b, phon) is True
+          and RT.classify_pair(closed_a, closed_b, phon).identity_undecided
+          is False)
     # WHY a structure judge said None decides the instruction: readings that
     # disagree are settled by declaring one (pronunciation_options); an
     # unreadable member or a refused anchor is not.
-    check("undecided_by_readings: read/seed under perfect-rhyme is the "
-          "readings, not an unreadable member",
-          ST.undecided_by_readings("perfect-rhyme", "read", "seed", phon) is True)
-    check("...reed/seed (decided) and an unreadable member are not",
-          ST.undecided_by_readings("perfect-rhyme", "reed", "seed", phon) is False
-          and ST.undecided_by_readings("perfect-rhyme", "zzzqx", "seed", phon) is False)
+    check(f"undecided_by_readings: {TWO_VOWELS}/{RHYME_FIRST} under "
+          "perfect-rhyme is the readings, not an unreadable member",
+          ST.undecided_by_readings("perfect-rhyme", TWO_VOWELS, RHYME_FIRST,
+                                   phon) is True)
+    # The unreadable member is drawn letters, not a typed string; it must be
+    # one this phonology cannot read, or the check would not be about an
+    # unreadable member at all.
+    unread = CL.nonword("readings_seam/unreadable")
+    if phon.readable(unread):
+        raise AssertionError(f"PREMISE: drawn nonword {unread!r} "
+                             f"(seed {CL.seed()}) is readable")
+    check(f"...{closed_a}/{closed_b} (decided) and an unreadable member are not",
+          ST.undecided_by_readings("perfect-rhyme", closed_a, closed_b, phon)
+          is False
+          and ST.undecided_by_readings("perfect-rhyme", unread, closed_b,
+                                       phon) is False,
+          f"seed {CL.seed()}, unreadable member {unread!r}")
 
 
 def test_declared_reading_settles_a_structure():
@@ -803,7 +1069,7 @@ def test_declared_reading_settles_a_structure():
 def test_doctrine_66():
     print("\n4. doctrine 66 — the derived sets iterate in a FIXED order, so "
           "any consumer that iterates one cannot differ between runs")
-    wind = Syllable("wind", ("W",), Readings({"AY", "IH"}), ("N", "D"))
+    wind = _syl(NUC)
     seqs = _read(wind, "phones")
     check("`Alternatives.__iter__` is sorted by repr, like `Readings`'",
           isinstance(seqs, R.Alternatives)

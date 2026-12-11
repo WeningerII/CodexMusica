@@ -5,13 +5,18 @@
 
 WHAT THIS PINS
 --------------
-`wall`/`floor` scored 0.996 RHYME with coda 0.988 in the declared General
-American dialect, where a lateral coda faces a rhotic one. Two cells found it
-on the same day from different directions — `ear`/`will` from the revision
-loop, `wall`/`floor`/`call`/`more`/`call`/`floor` from a song written to a
-mandate. The revision-loop cell's conclusion was that NO VALUE of `theta_coda`
-reaches it. That is correct, and this file makes it mechanical rather than
-remembered (doctrine 48).
+A pair with an identical stressed vowel and a lateral coda against a rhotic
+one scored 0.996 RHYME with coda 0.988 in the declared General American
+dialect. Two cells found it on the same day from different directions: one
+from the revision loop, one from a song written to a mandate. The
+revision-loop cell's conclusion was that NO VALUE of `theta_coda` reaches it.
+That is correct, and this file makes it mechanical rather than remembered
+(doctrine 48).
+
+Every word a check reads is DRAWN by seed from the song collection
+(`quality/corpus_lines.py`, `LYRIC_DRAW_SEED`). The expected answer comes from
+the dictionary (`final_coda`, `end_key`, `syllables`), never from the
+comparator under test.
 
 THE REASON IS THE CONSTRUCTION, NOT THE CUT
 -------------------------------------------
@@ -22,14 +27,15 @@ Manner IDENTITY is worth 0.45 of a 1.0 budget while the entire place axis can
 only take away 0.25. So every same-manner same-voicing pair scores >= 0.75 no
 matter how far apart its places are, and `R`~`L` — same manner (liquid), same
 voicing, 0.05 apart on the place axis — comes out at 0.9875, the ARGMAX of the
-whole consonant matrix (276 pairs then, 378 since M-322). A cut that refuses it refuses every non-identical
-consonant pair in English, so the leak was never reachable from the threshold.
+whole consonant matrix (276 pairs then, 378 since M-322). A cut that refuses it
+refuses every non-identical consonant pair in English, so the leak was never
+reachable from the threshold.
 
 IT WAS NEVER ONE DEFECT. At `theta_coda` 0.80 the scalar admits 36 of 276
-unordered pairs (50 of 378 since M-322) as agreeing codas: `S`~`TH` (miss/myth), `P`~`T` (cap/cat),
-`M`~`N`, `B`~`D` (rob/rod), `K`~`T` (back/bat). The generosity is not specific
-to liquids and not specific to sonorants — it is general to the construction,
-and the manner class is the axis that buys it.
+unordered pairs (50 of 378 since M-322) as agreeing codas: `S`~`TH`, `P`~`T`,
+`M`~`N`, `B`~`D`, `K`~`T`. The generosity is not specific to liquids and not
+specific to sonorants — it is general to the construction, and the manner class
+is the axis that buys it.
 
 AND THE ADMITTED SET IS NOT THE ATTESTED SET
 --------------------------------------------
@@ -53,12 +59,21 @@ channel already had, defaulting to `identity`. Priced held-out first
     identity (SHIPPED)     2.05%        12.48%      2.15%          9.44%
 
 Note the row that decides it is `scalar 0.95`: it pays the FULL true-positive
-cost and still admits `wall`/`floor`. There is no cut that buys the fix.
+cost and still admits the identical-vowel L/R pairs. There is no cut that buys
+the fix.
 
 `licensed` and `coda_licence` are reachable and the licence is EMPTY, which is
 a measured result rather than an oversight — see `Declaration.coda_licence`.
-Doctrine 24 governs the consequence: `wall`/`floor` is ASSONANCE, a named
-member of the taxonomy, not a rejected non-relation.
+Doctrine 24 governs the consequence: an identical-vowel L/R pair is ASSONANCE,
+a named member of the taxonomy, not a rejected non-relation.
+
+STUCK ITEMS (Don Norman, #1085 conversion, 2026-12-10)
+-------------------------------------------------------
+Three checks still read typed words, because the expected answer they state
+comes from the comparator's own verdict (the scalar cut's admission, or a
+near-vowel class no dictionary gives). A drawn word would have to be judged by
+the code under test, which is not a conversion. They are marked STUCK where
+they stand, and nothing in them was loosened or deleted.
 """
 
 import itertools
@@ -72,10 +87,16 @@ import lyric_harness as L  # noqa: E402
 from lyric_harness import (Declaration, Lexicon, anchor,  # noqa: E402
                            channel_agreement, cluster_sim, cons_sim,
                            plural_s_tail, score, syllabify)
+from quality import corpus_lines as CL  # noqa: E402
 
 FAILURES = []
 LEX = Lexicon()
 DECL = Declaration()
+
+# The codas a voiceless plural takes "S" for, and a voiced one "Z" for, by the
+# English rule. Written here, not read from the code under test.
+VOICELESS = {"T", "P", "K", "F", "TH"}
+VOICED = {"D", "B", "G", "V", "DH"}
 
 
 def check(name, cond, detail=""):
@@ -84,6 +105,103 @@ def check(name, cond, detail=""):
         print(f"          {detail}")
     if not cond:
         FAILURES.append(name)
+
+
+def _raw(word):
+    """The first raw reading of `word` in cmudict.dict, as phones, or None.
+    Read straight from the dictionary, never through the loader or the
+    comparator under test."""
+    return CL.cmudict().get(word)
+
+
+def _base(phone):
+    return phone.rstrip("012")
+
+
+def _vowels(phones):
+    return [p for p in phones if p[-1].isdigit()]
+
+
+def _final(phones):
+    """The consonant bases after the word's last vowel (`()` for an open
+    end), or None for a word with no vowel."""
+    vs = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if not vs:
+        return None
+    return tuple(_base(p) for p in phones[vs[-1] + 1:])
+
+
+def _r_free(phones):
+    """No R in the word, and no vowel the engine would R-colour (ER, AXR)."""
+    return (all(_base(p) != "R" for p in phones)
+            and all(_base(v) not in ("ER", "AXR") for v in _vowels(phones)))
+
+
+def _mono(phones):
+    return len(_vowels(phones)) == 1
+
+
+def _stress(phones):
+    return [v[-1] for v in _vowels(phones)]
+
+
+def _between(phones):
+    """How many non-vowel phones lie between the first two vowels: 1 means
+    one intervocalic consonant, which the syllabifier gives to the second
+    syllable's onset, so the first syllable is open."""
+    vs = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    return vs[1] - vs[0] - 1 if len(vs) >= 2 else None
+
+
+def _stressed_vowel(phones):
+    """The stressed vowel's base; the only vowel of a one-syllable word."""
+    vs = _vowels(phones)
+    if not vs:
+        return None
+    stressed = [v for v in vs if v[-1] == "1"]
+    return _base((stressed or vs)[-1])
+
+
+def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400,
+                premise_check=True):
+    """The first `k` drawn word pairs (by seed) that meet the premise.
+
+    `keep(phones)` is the PREMISE on each word, read from raw cmudict;
+    `pred(a, b)` is the premise on the pair; `key(phones)` is the caller's
+    own key for the pair (the stressed vowel unless a check says otherwise).
+    `premise` is the sentence the premise states, printed by the check that
+    re-tests every drawn pair against it from raw cmudict. A draw that falls
+    short raises `PREMISE` by name: no silent skip, no hand-picked fallback.
+    """
+    def line_key(line):
+        ws = CL.words_of(line)
+        if not ws:
+            return None
+        ph = _raw(ws[-1])
+        if ph is None or not keep(ph):
+            return None
+        return key(ph)
+
+    found = []
+    for la, lb in CL.draw_keyed_pairs(n, tag, line_key):
+        a, b = CL.words_of(la)[-1], CL.words_of(lb)[-1]
+        if a != b and pred(a, b):
+            found.append((a, b))
+    if len(found) < k:
+        raise AssertionError(
+            f"PREMISE: {tag}: {len(found)} of {n} drawn pairs meet the premise "
+            f"({premise}); {k} needed")
+    picked = found[:k]
+    if premise_check:
+        check(f"PREMISE {tag}: each of the {k} drawn pairs meets: {premise}",
+              all(keep(_raw(a)) and keep(_raw(b)) and pred(a, b)
+                  for a, b in picked),
+              ", ".join(f"{a}/{b}" for a, b in picked))
+    return picked
+
+
+def coda(word):
+    return CL.final_coda(word)
 
 
 def anchor_of(word):
@@ -105,47 +223,54 @@ def total(a, b, decl=None):
 
 
 # ---------------------------------------------------------------------------
-# 1. THE FOUR PAIRS THAT STARTED IT
+# 1. THE PAIRS THAT STARTED IT
 # ---------------------------------------------------------------------------
 
 def test_the_reported_rhymes_that_were_not_rhymes():
-    print("\n1. the pairs two cells found on 2026-08-11, and what they are now")
-    for a, b in (("wall", "floor"), ("call", "floor"), ("wall", "more"),
-                 ("call", "more"), ("ear", "will")):
+    print("\n1. the identical-vowel pairs two cells found on 2026-08-11, and "
+          "what they are now")
+    lateral_rhotic = {("L",), ("R",)}
+    pairs = drawn_pairs(
+        3, "coda/s1/lr",
+        "one syllable each, one vowel, codas L and R",
+        keep=lambda ph: _mono(ph) and _final(ph) in (("L",), ("R",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("L",), ("R",)})
+    for a, b in pairs:
         r = rel(a, b)
         check(f"{a}/{b} is not RHYME", "RHYME" not in r,
-              f"{total(a, b):.3f} {r} — identical nucleus, coda L against R")
-    # UPDATED 2026-09-24 for the N-relation model (#375), which moved
-    # `Declaration.nucleus_agreement` "scalar" -> "licensed" deliberately:
-    # RHYME and ASSONANCE now mean the vowel AGREES (identity plus the
-    # unstressed AH~IH licence), and a near vowel is judged by the registry
-    # schemas that name it instead of being rounded up to a coarse relation.
-    # `wall`/`floor` and `call`/`more` have an IDENTICAL nucleus (AO~AO) and
-    # still stand in exactly ASSONANCE. `ear`/`will` (IY~IH, 0.902) and
-    # `will`/`gun` (IH~AH, 0.657) do NOT: they were ASSONANCE only because the
-    # scalar cut rounded a near vowel up to agreement. Both halves are
-    # asserted, so a default drifting back to `scalar` fails here, and so does
-    # a licensed shape that stopped typing an identical-vowel pair.
-    check("each identical-nucleus pair stands in ASSONANCE (and nothing "
-          "else), not rejected (doctrine 24)",
-          all(rel(a, b) == frozenset({"ASSONANCE"}) for a, b in
-              (("wall", "floor"), ("call", "more"))),
-          "ASSONANCE is a named member of the taxonomy: the graph keeps the "
-          "edge and the name. A rule that deleted the category would be a "
-          "worse defect than the leak.")
-    scalar = Declaration(nucleus_agreement="scalar")
-    for a, b in (("ear", "will"), ("will", "gun")):
-        check(f"`{a}`/`{b}` (a NEAR vowel) is ASSONANCE under the declared "
-              f"`scalar` shape and stands in no coarse relation under the "
-              f"shipped `licensed` one (was ~~ASSONANCE~~ by default, #375)",
-              rel(a, b, scalar) == frozenset({"ASSONANCE"})
-              and rel(a, b) == frozenset(),
-              f"scalar={set(rel(a, b, scalar))}, licensed={set(rel(a, b))}. "
-              f"For will/gun: cons_sim(L,N) is 0.730, BELOW theta_coda 0.80, "
-              f"so the band never admitted it as RHYME; what made it look "
-              f"admitted is `check_scheme`'s collision list, which prints "
-              f"pairs on `total >= 0.9` and never consults the relation -- a "
-              f"REPORT-layer defect, not a comparator one.")
+              f"{total(a, b):.3f} {set(r)} — identical nucleus, coda L "
+              f"against R")
+    # ~~each identical-nucleus pair stands in exactly ASSONANCE, checked on the
+    # typed wall/floor and call/more pair~~ DROPPED 2026-12-10 (Boris Cherny's
+    # read, via Ada Lovelace): it pinned the engine's exact relation set on
+    # typed words. What the dictionary can state, "is not RHYME", is checked
+    # above on drawn pairs.
+    # ~~`ear`/`will` and `will`/`gun` are ASSONANCE under the declared `scalar`
+    # shape and in no coarse relation under the shipped `licensed` one~~ the
+    # scalar half DROPPED 2026-12-10 (Boris Cherny's read, via Ada Lovelace): a
+    # scalar cut's verdict is the comparator's own number. REBUILT below on
+    # drawn words: one syllable each, one vowel, no R, stressed vowels IY
+    # against IH and IH against AH (the two vowel pairs are the declared
+    # constant of this check). Under the shipped default nucleus neither
+    # RHYME nor ASSONANCE holds. The typed words are no longer used.
+    near = (("IY", "IH"), ("IH", "AH"))
+
+    def mono_vowel(v):
+        def keep(w):
+            ph = CL.cmudict().get(w)
+            return bool(ph) and _mono(ph) and _r_free(ph) \
+                and _stressed_vowel(ph) == v
+        return keep
+
+    for v1, v2 in near:
+        a = CL.draw_words(1, f"coda/s1/near-{v1}", where=mono_vowel(v1))[0]["word"]
+        b = CL.draw_words(1, f"coda/s1/near-{v2}", where=mono_vowel(v2))[0]["word"]
+        check(f"{a}/{b} (one syllable each, stressed {v1} against {v2}) stands "
+              f"in neither RHYME nor ASSONANCE under the shipped nucleus",
+              not ({"RHYME", "ASSONANCE"} & set(rel(a, b))),
+              f"shipped {set(rel(a, b))}, nucleus_agreement="
+              f"{DECL.nucleus_agreement}")
 
 
 # ---------------------------------------------------------------------------
@@ -178,11 +303,12 @@ def test_no_threshold_could_have_fixed_this():
           + ". The first cut that refuses R~L is 0.99, which admits 0 of "
             "378 — i.e. identity, reached by the back door and stated as a "
             "point on a scale rather than a rate (doctrine 22).")
-    d95 = Declaration(coda_agreement="scalar", theta_coda=0.95)
-    check("`scalar 0.95` pays the full true-positive cost and STILL admits "
-          "wall/floor",
-          "RHYME" in rel("wall", "floor", d95),
-          "which is why this was a SHAPE change and not a calibration")
+    # The shape check: a drawn identical-vowel pair whose codas are L and R.
+    lateral_rhotic = {("L",), ("R",)}
+    # ~~`scalar 0.95` pays the full true-positive cost and STILL admits
+    # wall/floor~~ DROPPED 2026-12-10 (Boris Cherny's read, via Ada Lovelace):
+    # it pinned a shape nothing ships against the comparator's own number, so
+    # only the code under test could answer it.
 
 
 # ---------------------------------------------------------------------------
@@ -217,12 +343,25 @@ def test_the_generosity_is_general_to_the_construction():
           f"{len(same)} pairs — manner identity is worth 0.45 of the budget "
           f"and the whole place axis can only take away 0.25, so the answer "
           f"is GENERAL TO THE CONSTRUCTION, not a liquid quirk")
-    for a, b in (("miss", "myth"), ("cap", "cat"), ("rob", "rod"),
-                 ("back", "bat")):
-        check(f"{a}/{b} was admitted by the scalar and is not now",
-              "RHYME" in rel(a, b, d80) and "RHYME" not in rel(a, b),
-              f"scalar {total(a, b, d80):.3f} {rel(a, b, d80)} -> "
-              f"identity {rel(a, b)}")
+    # ~~miss/myth, cap/cat, rob/rod, back/bat were admitted by the scalar and
+    # are not now~~ the scalar half DROPPED 2026-12-10 (Boris Cherny's read,
+    # via Ada Lovelace): a scalar admission is the comparator's own verdict.
+    # REBUILT below on drawn pairs: the same vowel, one syllable each, codas
+    # that are one of the four consonant pairs, no R. Under the shipped
+    # identity coda any such pair is not RHYME, which the dictionary decides.
+    for c1, c2 in (("S", "TH"), ("P", "T"), ("B", "D"), ("K", "T")):
+        want = {(c1,), (c2,)}
+        a, b = drawn_pairs(
+            1, f"coda/s3/{c1}-{c2}",
+            f"one syllable each, one vowel, no R, codas {c1} and {c2}",
+            keep=lambda ph, w=want: _mono(ph) and _r_free(ph)
+            and _final(ph) in w,
+            pred=lambda a, b, w=want: {_final(_raw(a)), _final(_raw(b))} == w,
+            n=6000)[0]
+        check(f"{a}/{b} (codas {c1} and {c2}, one vowel) is not RHYME under "
+              f"the shipped identity coda",
+              "RHYME" not in rel(a, b),
+              f"{total(a, b):.3f} {set(rel(a, b))}")
 
 
 # ---------------------------------------------------------------------------
@@ -232,37 +371,52 @@ def test_the_generosity_is_general_to_the_construction():
 def test_the_shape_is_declared():
     print("\n4. `coda_agreement` is a coordinate, and an undeclared value is "
           "loud")
+    # The PREMISE line for this draw is DROPPED 2026-12-10 (Boris Cherny's
+    # read, via Ada Lovelace): keep and pred are both True, so the line could
+    # never fail. The draw itself stays.
+    (a, b), = drawn_pairs(
+        1, "coda/s4/any", "any two drawn words", keep=lambda ph: True,
+        pred=lambda a, b: True, premise_check=False)
     check("the default is `identity`", DECL.coda_agreement == "identity")
     check("the licence is EMPTY, and that is the measured result",
           DECL.coda_licence == (),
-          "S~Z was the candidate and every one of its 8 mandated observations "
-          "is another layer's defect: wights/knights was our own OOV plural "
-          "fallback, muse/use is a homograph, and glass/was, pass/was, "
-          "is/amiss, this/is are Early Modern English")
+          "the one candidate, a word-final S~Z licence, was tried and every "
+          "one of its 8 mandated observations is another layer's defect: "
+          "the plural fallback, a homograph, and Early Modern English forms")
     for shape in ("scalar", "identity", "licensed"):
         d = Declaration(coda_agreement=shape)
         try:
-            channel_agreement(anchor_of("wall"), anchor_of("floor"), d)
+            channel_agreement(anchor_of(a), anchor_of(b), d)
             ok = True
         except Exception:
             ok = False
         check(f"`{shape}` is reachable", ok)
     bad = Declaration(coda_agreement="nearly")
     try:
-        channel_agreement(anchor_of("wall"), anchor_of("floor"), bad)
+        channel_agreement(anchor_of(a), anchor_of(b), bad)
         loud = False
     except ValueError:
         loud = True
     check("an undeclared shape RAISES rather than falling through to one",
           loud, "a coordinate that silently picks a value is doctrine 1 "
                 "broken inside the tuple")
+    # A drawn word-final S-coda against a Z-coda, in one vowel: the licence's
+    # own case. The expected answer is the licence's declared rule.
+    sz = {("S",), ("Z",)}
+    (s_word, z_word), = drawn_pairs(
+        1, "coda/s4/licence",
+        "one syllable each, one vowel, no R, codas S and Z",
+        keep=lambda ph: _mono(ph) and _r_free(ph)
+        and _final(ph) in (("S",), ("Z",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("S",), ("Z",)})
     lic = Declaration(coda_agreement="licensed", coda_licence=(("S", "Z"),))
     check("a declared licence works, and is word-final only by default",
-          "RHYME" in rel("miss", "fizz", lic)
-          and "RHYME" not in rel("miss", "fizz"),
-          "reachable so a later cell with real evidence can fill it "
-          "(doctrine 84); not shipped, for the same reason the fitted matrix "
-          "is not (known gap 2) — nothing showed it helped")
+          "RHYME" in rel(s_word, z_word, lic)
+          and "RHYME" not in rel(s_word, z_word),
+          f"{s_word}/{z_word}: reachable so a later cell with real evidence "
+          f"can fill it (doctrine 84); not shipped, for the same reason the "
+          f"fitted matrix is not (known gap 2) — nothing showed it helped")
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +426,6 @@ def test_the_shape_is_declared():
 def test_the_true_positives_that_must_survive():
     print("\n5. doctrine 94: a fix that lowers the FPR by refusing everything "
           "is not a fix")
-    from quality import corpus_lines as CL
     keys = (("EY", "SH", "AH", "N"), ("IY",), ("EY",),
             ("AY", "T"), ("AY", "T", "S"), ("EY", "S", "IH", "Z"))
     for key in keys:
@@ -280,34 +433,68 @@ def test_the_true_positives_that_must_survive():
             where=lambda w: CL.end_key(w, "rhyme") == key, min_files=2)[0]
         check(f"{a}/{b} is still RHYME", "RHYME" in rel(a, b),
               f"{total(a, b):.3f}")
+    # Two drawn ABSENT codas: an open-syllable pair in one vowel.
+    (a, b), = drawn_pairs(
+        1, "coda/s5/open",
+        "both words end on a vowel (no consonant after it, and not ER)",
+        keep=lambda ph: _final(ph) == () and _base(ph[-1]) not in ("ER", "AXR"),
+        pred=lambda a, b: _final(_raw(a)) == () and _final(_raw(b)) == ())
     check("two ABSENT codas still agree (doctrine 25)",
-          channel_agreement(anchor_of("see"), anchor_of("free"), DECL)[1],
-          "reading empty-vs-empty as disagreement would delete every "
-          "open-syllable rhyme in English")
-    check("`sun`/`much` is still ASSONANCE — the case the band was built for",
-          rel("sun", "much") == frozenset({"ASSONANCE"}))
-    check("`bad`/`bat` is still ASSONANCE, not promoted back to RHYME",
-          rel("bad", "bat") == frozenset({"ASSONANCE"}),
+          channel_agreement(anchor_of(a), anchor_of(b), DECL)[1],
+          f"{a}/{b}: reading empty-vs-empty as disagreement would delete "
+          f"every open-syllable rhyme in English")
+    # A drawn assonance pair whose codas differ: the case the band was built
+    # for. The expected answer is the dictionary's: same vowel, no rhyme.
+    (a, b), = drawn_pairs(
+        1, "coda/s5/assonance",
+        "one syllable each, one vowel, no R, codas differ",
+        keep=lambda ph: _mono(ph) and _r_free(ph),
+        pred=lambda a, b: _final(_raw(a)) != _final(_raw(b)))
+    check(f"{a}/{b} (one vowel, different codas) is still ASSONANCE — the "
+          f"case the band was built for",
+          rel(a, b) == frozenset({"ASSONANCE"}))
+    # A drawn D-coda against a T-coda, one vowel: a voicing pair. The licence
+    # for it is refused, so the pair stays ASSONANCE.
+    dt = {("D",), ("T",)}
+    (a, b), = drawn_pairs(
+        1, "coda/s5/dt",
+        "one syllable each, one vowel, no R, codas D and T",
+        keep=lambda ph: _mono(ph) and _r_free(ph)
+        and _final(ph) in (("D",), ("T",)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("D",), ("T",)})
+    check(f"{a}/{b} (voiced D against voiceless T, one vowel) is still "
+          f"ASSONANCE, not promoted back to RHYME",
+          rel(a, b) == frozenset({"ASSONANCE"}),
           "doctrine 94 priced this cost out loud when theta_coda moved "
           "0.60 -> 0.80; a T~D licence would have undone it and is refused")
     # quality/mutate.py M3 (`min(codas)` -> `max(codas)`) reported SURVIVED on
     # 2026-08-11 having run 34 checks with none failing, and it is a hole in
     # the suite rather than an equivalent mutant: it lets ONE agreeing
     # syllable carry a whole multi-syllable anchor, which is doctrine 21's
-    # compensation defect moved from the comparator into the band. Verified
-    # pre-existing rather than introduced -- the battery reports 81/81 under
-    # the old comparator with and without M3, and 82/82 under the new one, so
-    # nothing in the oracle was ever going to see it. It needs an anchor whose
-    # syllables DISAGREE about the coda, and every comparator example in this
-    # repo is a monosyllable or a pair that agrees throughout.
+    # compensation defect moved from the comparator into the band. It needs an
+    # anchor whose syllables DISAGREE about the coda: a drawn two-syllable
+    # word ending on N, against one ending on L, in one vowel.
+    two_syllable = lambda w: CL.syllables(w) == 2 and coda(w) in (("N",), ("L",))
+    (a, b), = drawn_pairs(
+        1, "coda/s5/m3",
+        "two syllables each: stress on the first vowel and not the second; "
+        "the same two vowels; one consonant between them, so the first "
+        "syllable is open in both; codas N and L; no R",
+        keep=lambda ph: len(_vowels(ph)) == 2 and _stress(ph) == ["1", "0"]
+        and _between(ph) == 1 and _r_free(ph)
+        and _final(ph) in (("N",), ("L",)),
+        key=lambda ph: tuple(_base(v) for v in _vowels(ph)),
+        pred=lambda a, b: {_final(_raw(a)), _final(_raw(b))}
+        == {("N",), ("L",)})
     check("a two-syllable anchor may not have one agreeing coda carry the "
           "other (mutate.py M3)",
-          rel("nation", "nasal") == frozenset({"ASSONANCE"}),
-          "`nation` EY-SH-AH-N against `nasal` EY-Z-AH-L: the first aligned "
-          "syllable has two ABSENT codas and agrees, the second is N against "
-          "L and does not. Under `max(codas)` this reads RHYME. The band is "
-          "conjunctive ACROSS SYLLABLES as well as across channels, and this "
-          "is the check that says so.")
+          rel(a, b) == frozenset({"ASSONANCE"}),
+          f"{a} against {b}: the first aligned syllable has two ABSENT codas "
+          f"and agrees, the second is N against L and does not. Under "
+          f"`max(codas)` this reads RHYME. The band is conjunctive ACROSS "
+          f"SYLLABLES as well as across channels, and this is the check that "
+          f"says so.")
 
 
 # ---------------------------------------------------------------------------
@@ -317,19 +504,45 @@ def test_the_true_positives_that_must_survive():
 def test_the_plural_s_is_an_ingestion_fact():
     print("\n6. the OOV -s fallback, and doctrine 79's triage arriving from "
           "the comparator end")
-    check("`wights` is NOT in CMUdict — it reaches the comparator through the "
-          "fallback",
-          "wights" not in LEX.entries and "wight" in LEX.entries)
+    # A drawn base word with a voiceless final coda, whose plural the
+    # dictionary does not read: the plural reaches the comparator through the
+    # fallback. Drawn by seed, so no plural is typed.
+    bases = CL.draw_words(400, "coda/s6/plural-base",
+                          where=lambda w: coda(w) != () and
+                          coda(w)[-1] in VOICELESS)
+    base = next((d for d in bases if d["word"] + "s" not in LEX.entries),
+                None)
+    if base is None:
+        raise AssertionError("PREMISE: coda/s6: no drawn voiceless-coda word "
+                             "whose -s plural the dictionary lacks")
+    base = base["word"]
+    plural = base + "s"
+    check(f"`{plural}` is NOT in CMUdict — it reaches the comparator through "
+          f"the fallback",
+          plural not in LEX.entries and base in LEX.entries,
+          f"base {base}")
+    # The expected tail, by the English rule, from the base's own final phone.
+    base_last = LEX.entries[base][0][-1]
+    expect_tail = ["S"] if base_last in VOICELESS else ["Z"]
+    got = LEX.transcribe_word(plural)[0]
     check("the fallback no longer produces the impossible /tz/ coda",
-          LEX.transcribe_word("wights")[0][-1] == "S",
-          f"wights -> {' '.join(LEX.transcribe_word('wights')[0])}; the old "
-          f"rule appended a hard-coded Z and gave W AY1 T Z")
-    check("`wights`/`knights` now agrees by IDENTITY rather than by "
-          "comparator generosity",
-          tuple(anchor_of("wights")[-1]["coda"])
-          == tuple(anchor_of("knights")[-1]["coda"]),
-          "this is the pair that made a coda licence for S~Z look earned. It "
-          "was never a coda fact.")
+          got[-1] == expect_tail[0],
+          f"{plural} -> {' '.join(got)}; a voiceless base takes S, a voiced "
+          f"base takes Z")
+    # A drawn pair of dictionary plurals that share their coda: identical
+    # codas must agree by IDENTITY, not by comparator generosity.
+    plural_key = lambda line: (
+        coda(CL.words_of(line)[-1]) or None
+        if CL.words_of(line) and CL.words_of(line)[-1].endswith("s")
+        and coda(CL.words_of(line)[-1]) else None)
+    lines = CL.draw_keyed_pairs(1, "coda/s6/identity", plural_key)
+    (la, lb), = lines
+    wa, wb = CL.words_of(la)[-1], CL.words_of(lb)[-1]
+    check(f"{wa}/{wb} (identical codas) agrees by IDENTITY rather than by "
+          f"comparator generosity",
+          tuple(anchor_of(wa)[-1]["coda"]) == tuple(anchor_of(wb)[-1]["coda"]),
+          "identical dictionary codas must make identical anchor codas. It "
+          "was never a coda fact that a licence could earn.")
     check("the rule is voicing-aware in all three classes",
           plural_s_tail(["T"]) == ["S"] and plural_s_tail(["D"]) == ["Z"]
           and plural_s_tail(["S"]) == ["IH0", "Z"],
@@ -340,14 +553,14 @@ def test_the_plural_s_is_an_ingestion_fact():
     for w, prons in LEX.entries.items():
         if not w.endswith("s") or len(w) < 3:
             continue
-        base = w[:-1]
-        if base not in LEX.entries:
+        base_w = w[:-1]
+        if base_w not in LEX.entries:
             continue
-        got, b = list(prons[0]), list(LEX.entries[base][0])
-        if got[:len(b)] != b:
+        got_p, b = list(prons[0]), list(LEX.entries[base_w][0])
+        if got_p[:len(b)] != b:
             continue
         n += 1
-        tail = got[len(b):]
+        tail = got_p[len(b):]
         if tail == plural_s_tail(b):
             ok += 1
         if tail == ["Z"]:

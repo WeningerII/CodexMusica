@@ -32,9 +32,15 @@ from quality import corpus_lines as CL  # noqa: E402
 # LINE is drawn lines run together, long enough to pass the old 816-byte cap.
 _DRAWN = CL.lines(44, "gemini-proposer/lines",
                   where=CL.filter_from(words="3-8", plain=True))
+if len(_DRAWN) != 44 or len(set(_DRAWN)) != 44:
+    raise SystemExit("PREMISE: the draw must give 44 different sung lines, got "
+                     f"{len(_DRAWN)} ({len(set(_DRAWN))} different)")
 VERBATIM_REPLY, SHORT_REPLY, LONG_LINE, *_REST = _DRAWN
 DRAFT = _REST[:2]
 EXPLANATION = " ".join(_REST[2:])
+if len(EXPLANATION.encode("utf-8")) <= 200 * 4 + 16:
+    raise SystemExit("PREMISE: the drawn explanation must pass the old 816-byte "
+                     f"cap, got {len(EXPLANATION.encode('utf-8'))} bytes")
 
 FAILURES = []
 
@@ -336,7 +342,7 @@ def main():
         # The real ModelProposer parser would accept these complete-looking
         # words, but the provider's completion policy must run before it.
         from quality.propose import ModelProposer
-        check("the truncated text is superficially a valid line", ModelProposer(lambda prompt: prompt).parse(SHORT_REPLY) is not None)
+        check("PREMISE: the truncated text is superficially a valid line", ModelProposer(lambda prompt: prompt).parse(SHORT_REPLY) is not None)
         try:
             with redirect_stdout(buf):
                 ModelProposer(lambda prompt: prompt).parse(call("one line"))
@@ -389,7 +395,7 @@ def main():
     # parser that reads it (the second half of this section).
     old_raw_cap = 200 * 4 + 16
     for width in (1, 31, 135):
-        sc = Script([(200, {}, ok_body("L1: a line")),
+        sc = Script([(200, {}, ok_body(SHORT_REPLY)),
                      (200, {}, ok_body("x" * (width * old_raw_cap + 1)))])
         srv = serve(sc)
         env(GEMINI_API_KEY="k", LYRIC_PROPOSER_MODEL="m",

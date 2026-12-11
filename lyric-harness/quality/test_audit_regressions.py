@@ -77,6 +77,15 @@ def _lines(n, tag):
     return [d['line'] for d in CL.draw(n, tag, _SUNG)]
 
 
+def _distinct(lines):
+    """-> `lines`, which a test needs pairwise different (a line can stand in
+    two files), or the draw named as the failure."""
+    if len({l.strip() for l in lines}) != len(lines):
+        raise AssertionError(f'PREMISE: the drawn lines are not all '
+                             f'different: {lines!r}')
+    return lines
+
+
 def _pairs(n, tag, relation):
     return CL.draw_pairs(n, tag, relation, _SUNG)
 
@@ -711,6 +720,10 @@ class AuditRegressions(unittest.TestCase):
                     'grade': {'pairs_mandated': 1, 'pairs_judged': 1,
                               'pairs_refused': 0, 'refused_obligations': []}}
         repair = Finding('SLOTS_EXCEEDED', 'flag', '', '', [2])
+        # Placeholder drafts (inspection is mocked): line 2 changes, line 1
+        # does not. DRAWN 2026-12-10 (typed words, round 3): ~~['a', 'b'],
+        # ['a', 'x']~~.
+        a, b, x = _distinct(_lines(3, self._tag()))
         for old, new in [
             (Finding('SCHEME_VIOLATION', 'flag', '', '', [1, 2], ('A',)),
              Finding('SCHEME_VIOLATION', 'flag', '', '', [1, 2], ('B',))),
@@ -720,7 +733,7 @@ class AuditRegressions(unittest.TestCase):
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found([old, repair]),
                                                                found([new])]):
-                out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
+                out = self.rv.verify([a, b], [a, x], 'AA', {2})
                 self.assertFalse(out['accepted'])
                 self.assertTrue(out['new_flags'])
 
@@ -735,6 +748,9 @@ class AuditRegressions(unittest.TestCase):
                               'pairs_refused': int(refused),
                               'refused_obligations': [(1, 2, 0)] if refused else []}}
         repair = Finding('SLOTS_EXCEEDED', 'flag', '', '', [2])
+        # Placeholder drafts (inspection is mocked). DRAWN 2026-12-10 (typed
+        # words, round 3): ~~['a', 'b'], ['a', 'x']~~.
+        a, b, x = _distinct(_lines(3, self._tag()))
         for severity, refused, accepted in (
                 ('note', False, True), ('flag', False, False),
                 ('note', True, False)):
@@ -743,7 +759,7 @@ class AuditRegressions(unittest.TestCase):
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found([repair]),
                                                                found([new], refused)]):
-                out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
+                out = self.rv.verify([a, b], [a, x], 'AA', {2})
                 self.assertEqual(out['accepted'], accepted, out['reasons'])
                 self.assertEqual(bool(out['new_flags']), severity == 'flag')
                 self.assertEqual(bool(out['new_notes']), severity == 'note')
@@ -754,6 +770,10 @@ class AuditRegressions(unittest.TestCase):
             return {'per_line': {ln: [f] for ln in f.locations}, 'whole': [],
                     'grade': {'pairs_mandated': 2, 'pairs_judged': 2,
                               'pairs_refused': 0, 'refused_obligations': []}}
+        # Placeholder drafts (inspection is mocked): only line 1 changes.
+        # DRAWN 2026-12-10 (typed words, round 3): ~~['a', 'b', 'c', 'd'],
+        # ['x', 'b', 'c', 'd']~~.
+        a, b, c, d, x = _distinct(_lines(5, self._tag()))
         before = Finding('CLICHE_PAIR', 'flag', 'two pairs', '', [1, 2],
                          obligations=((1, 3), (2, 4)))
         for obligations, locations, accepted in (
@@ -764,8 +784,7 @@ class AuditRegressions(unittest.TestCase):
             with self.subTest(obligations=obligations), \
                  patch.object(self.rv, 'brief', return_value=[]), \
                  patch.object(self.rv, 'inspect', side_effect=[found(before), found(after)]):
-                out = self.rv.verify(['a', 'b', 'c', 'd'], ['x', 'b', 'c', 'd'],
-                                     'ABAB', {1})
+                out = self.rv.verify([a, b, c, d], [x, b, c, d], 'ABAB', {1})
                 self.assertEqual(out['accepted'], accepted)
                 self.assertEqual(bool(out['new_flags']), not accepted)
 
@@ -2393,10 +2412,13 @@ class AuditRegressions(unittest.TestCase):
                     'grade': {'pairs_mandated': 1, 'pairs_judged': 1,
                               'pairs_refused': 0, 'refused_obligations': []}}
         held = Finding('REFRAIN_REPEAT', 'note', '', '', [1, 2], ('R',))
+        # Placeholder drafts (inspection is mocked). DRAWN 2026-12-10 (typed
+        # words, round 3): ~~['a', 'b'], ['a', 'x']~~.
+        a, b, x = _distinct(_lines(3, self._tag()))
         with patch.object(self.rv, 'brief', return_value=[]), \
              patch.object(self.rv, 'inspect',
                           side_effect=[found([held]), found([])]):
-            out = self.rv.verify(['a', 'b'], ['a', 'x'], 'AA', {2})
+            out = self.rv.verify([a, b], [a, x], 'AA', {2})
         self.assertFalse(out['accepted'])
         self.assertEqual(
             out['reasons'],

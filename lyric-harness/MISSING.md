@@ -8316,8 +8316,9 @@ other's answer; they agreed on 1,887, and a third reader ruled on the 2. A
 block was annotated only on a NOT-SUNG reading: **1,642 blocks in 92 files**
 now carry the existing `# APPARATUS:` prefix on both the line and its
 `[VERSE n]` mark, in place, with nothing deleted, renumbered or reworded
-(`data/english_apparatus_m25_2026-10-04.json` records every line, its before
-and after text, the reader's class and the file hashes; the classes are 445
+(`data/english_apparatus_m25_2026-10-04.json` records every line, ~~its before
+and after text~~ its line number (the text is read from the corpus since
+2026-12-10), the reader's class and the file hashes; the classes are 445
 scripture arguments, 414 speaker names or stage directions, 227 numerals, 132
 embedded titles, 98 subtitles, dedications and epigraphs, 90 editorial notes,
 82 section headings, 58 datelines, 44 tune lines, 32 ornaments, 19 bylines, 1
@@ -8343,7 +8344,8 @@ The non-English one-line population is untouched: 428 Finnish, 28 Sanskrit,
 `quality/RESULTS_OTTERBEIN_M25_2026-10-04.md` §2 records the pass.
 **WIDENED THE SAME DAY TO EVERY MARK AND TO LABELS INSIDE LINES.** The owner asked
 why only `[VERSE]` was read. The same two-blind-reader protocol, searched by
-the draft `quality/APPARATUS_CHECKLIST.md`, read 3,697 candidate lines under
+the draft `quality/APPARATUS_CHECKLIST.md`, which was deleted 2026-12-10 with
+its JSON because it quoted the collection, read 3,697 candidate lines under
 every mark and inside multi-line blocks. 1,344 lines and 323 marks now carry
 `# APPARATUS:` (1,344 includes 454 note lines both readers named and two more
 readers confirmed). 348 labels standing in front of sung words (speaker names,
@@ -9062,12 +9064,9 @@ ladder. `eng_pah_francis_lieber.txt` (1.45% against 24.64%, ratio 0.06) is not
 damaged at all — it prints ABCB stanzas indenting ONLY the rhyming fourth
 line, so its same-depth pairs are by construction the lines that do not rhyme:
 
-```
-Rend America asunder
-And unite the Binding Sea
-That emboldens man and tempers--
-    Make the ocean free.
-```
+(Lines 17–20 of `corpus/song/eng_pah_francis_lieber.txt` are one such stanza:
+three flush lines, then the indented rhyming fourth. Quoted here until
+2026-12-10; the place replaces the copy.)
 
 An indent can mark the rhyme GROUP or the rhyme BEARER, and those are opposite
 conventions in the same typography. **So the corpus-wide 6.19x is an average
@@ -12923,8 +12922,8 @@ underlying hole is REAL and was measured:
 **THE OBVIOUS GATE IS WRONG AND THE NUMBER SAYS SO.** A "refuse a line opening
 on a dash" rule was drafted and then MEASURED before shipping: over `corpus/`,
 **433 of 626,282 sung lines open on a dash — 0.0691%** — and every sampled one
-is real verse (Arnold's _"--Ah! thine was not the shelter, but the fray."_,
-Clare, Blunt, Browne). That rule would refuse canonical poetry. REFUSED, and
+is real verse (`corpus/song/eng_british_matthew_arnold.txt` line 701, and lines
+in three other files; the quotation became its place 2026-12-10). That rule would refuse canonical poetry. REFUSED, and
 the FPR is recorded instead of the rule (doctrine 22).
 
 **WHAT IS DECIDABLE is that this harness OWNS the format**, so the gate is a
@@ -29361,9 +29360,9 @@ its own M-311 and #398 takes M-312.
 
 **THE RULE, ONE AND NAMED.** `relations.DECLARED_PAIR_FIGURES` maps a schema name to the figure a DECLARED pair is judged under, and `relations.declared_pair_schema(schema)` returns the REGISTRY row with that figure (spans, channels, placement and identity kept) or the row itself. It holds one entry: `chain rhyme (rap)` -> `exists_k`, k=2 over the song frame — one relation component of two distinct members, which is one agreeing edge between the two declared lines, judged pair-locally. Its readers are the declared-mandate route in `revise.Reviser.grade` (the `line_pairs_for` call over a group's declared `schema:` relation) and `schema_census.py`'s gate on that route, and nothing else. The slotted route (`relations.pair_satisfies`) is not touched: a `free_run` span binds no single token, so a slotted chain-rhyme pair refuses there before and after.
 
-**THE DEFAULT RULE IS UNCHANGED, BY RULING.** The REGISTRY figure stays `forall`/song, and `whole_vocabulary_pairs` — the rescue route for an undeclared group, and `battery.py`'s and `check_scheme`'s route — reads REGISTRY, so a group that never named chain rhyme gains no new leniency from it. The first repair (the REGISTRY figure itself made `exists_k` k=2) was measured by the helper that drafted it to move three pinned oracles because chain rhyme then rescued undeclared pairs — the sonnet battery, `relation_shapes`' figure profile, and `test_relations.py` X2 on `metidja.txt` — and the owner ruled the fix be scoped to the declaration instead. `quality/test_production_relations.py` pins the scope by mutation: Sonnet 105's L10/L12 `words~affords` stays flagged by `check_scheme`, and with the declared figure written into REGISTRY chain rhyme rescues exactly that pair.
+**THE DEFAULT RULE IS UNCHANGED, BY RULING.** The REGISTRY figure stays `forall`/song, and `whole_vocabulary_pairs` — the rescue route for an undeclared group, and `battery.py`'s and `check_scheme`'s route — reads REGISTRY, so a group that never named chain rhyme gains no new leniency from it. The first repair (the REGISTRY figure itself made `exists_k` k=2) was measured by the helper that drafted it to move three pinned oracles because chain rhyme then rescued undeclared pairs — the sonnet battery, `relation_shapes`' figure profile, and `test_relations.py` X2 on `metidja.txt` (was deleted 2026-12-11; its sixteen lines are cited from the collection in its place) — and the owner ruled the fix be scoped to the declaration instead. `quality/test_production_relations.py` pins the scope by mutation: Sonnet 105's L10/L12 `words~affords` stays flagged by `check_scheme`, and with the declared figure written into REGISTRY chain rhyme rescues exactly that pair.
 
-**MEASURED ON THIS TREE.** `crooked_waltz` graded by `songs/README.md` (was deleted 2026-10-27)'s command with `--input-format=source`: ~~11 FLAG~~ -> **10 FLAG**, group Q `[1, 2]` HOLDS (L1 `stir`), every other finding unchanged. The M-311 F3 row answers `[True, False]` through `Reviser.grade` and has moved from `WITNESS_FINDINGS` to `DRAWABLE_EXHIBITS` (doctrine 17: a repaired finding is not evidence), so `test_mandate_relation.py` §10 and §13 grade it with the other drawable names. NOT MOVED, each by its own instrument: the sonnet battery (`battery.py`, read by `counters.py --check`) 9/936 violations, `mandated 1064, judged 936, refused 128`, as pinned; `counters.py --check` passes every other row, and its public-symbol row moves only by the one def this entry adds (`declared_pair_schema`, outside `relations.__all__` beside `pair_scope_representable`: outside-count ~~92~~ -> **93**), written by `counters.py --write`; `relation_shapes.py --check` PASS and `test_relation_shapes.py` pass (the REGISTRY figure profile, `PINNED_ARITY` included, is unchanged); `test_relations.py` X2 on `metidja.txt` REFUSED 27 · RAN AND FOUND NOTHING 29 · RAN AND FIRED 22, as pinned; `check_comparator_pin.py` HOLDS (`relations.py`, `revise.py` and `schema_census.py` are outside the comparator's closure).
+**MEASURED ON THIS TREE.** `crooked_waltz` graded by `songs/README.md` (was deleted 2026-10-27)'s command with `--input-format=source`: ~~11 FLAG~~ -> **10 FLAG**, group Q `[1, 2]` HOLDS (L1 `stir`), every other finding unchanged. The M-311 F3 row answers `[True, False]` through `Reviser.grade` and has moved from `WITNESS_FINDINGS` to `DRAWABLE_EXHIBITS` (doctrine 17: a repaired finding is not evidence), so `test_mandate_relation.py` §10 and §13 grade it with the other drawable names. NOT MOVED, each by its own instrument: the sonnet battery (`battery.py`, read by `counters.py --check`) 9/936 violations, `mandated 1064, judged 936, refused 128`, as pinned; `counters.py --check` passes every other row, and its public-symbol row moves only by the one def this entry adds (`declared_pair_schema`, outside `relations.__all__` beside `pair_scope_representable`: outside-count ~~92~~ -> **93**), written by `counters.py --write`; `relation_shapes.py --check` PASS and `test_relation_shapes.py` pass (the REGISTRY figure profile, `PINNED_ARITY` included, is unchanged); `test_relations.py` X2 on `metidja.txt` (was deleted 2026-12-11; its sixteen lines are cited from the collection in its place) REFUSED 27 · RAN AND FOUND NOTHING 29 · RAN AND FIRED 22, as pinned; `check_comparator_pin.py` HOLDS (`relations.py`, `revise.py` and `schema_census.py` are outside the comparator's closure).
 
 **NOT CLAIMED.** That the rap chain is fully modelled: a declared pair is judged as a pair, and "each new member laid against the ESTABLISHED CHAIN" (the schema's note) over three or more members is still asked by no route. Nor that the default rule is right to ignore chain rhyme — that is the owner's ruling, recorded here, and changing it moves the three oracles above.
 
@@ -29654,7 +29653,7 @@ Every copy of the inventory agrees, and the test holds them equal: `quality/pron
 2. The equality test against the Library `AnalysisSession` schema namespace is not written.
 3. The writer route's confident False over a word the merged stream cannot hold is M-324.
 
-**THE WHOLE LEDGER, RE-CHECKED** (2026-10-30): every schema's `realise` instances and `line_pairs_for` verdicts on Frost, `metidja.txt` and the reference song, at 5ea9dc73d against the head (the base `relations.py` loaded in place of the head's, one process each). The only movements are the ones listed above: alliteration (all three texts), `cynghanedd sain` (Frost, the song), `cynghanedd sain gadwynog` (Frost), and the two new schemas. The BOTH-PRESENT truth-table follow-up moved nothing.
+**THE WHOLE LEDGER, RE-CHECKED** (2026-10-30): every schema's `realise` instances and `line_pairs_for` verdicts on Frost, `metidja.txt` (was deleted 2026-12-11; its sixteen lines are cited from the collection in its place) and the reference song, at 5ea9dc73d against the head (the base `relations.py` loaded in place of the head's, one process each). The only movements are the ones listed above: alliteration (all three texts), `cynghanedd sain` (Frost, the song), `cynghanedd sain gadwynog` (Frost), and the two new schemas. The BOTH-PRESENT truth-table follow-up moved nothing.
 
 **BOOKKEEPING**: `audit_register.PINNED["coverage_entries"]` 377 -> **378**.
 

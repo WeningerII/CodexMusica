@@ -13,7 +13,8 @@ Sections:
      spelling panel run 5 caught drifting
   2  the depth measurement — derived live from the committed bytes, never
      cached into `data/` (which would make the bank a corpus file under
-     doctrine 34), and the cheap pins re-derive
+     doctrine 34); the bank is empty since 2026-10-27, so its pins are the
+     deleted bank's record and are not re-derived
   3  THE MECHANICAL REFUSAL — handing `songs/` to the NULL population
      raises `BankIsNotCorpus`. The bank may be OBSERVED and may not be
      SAMPLED (doctrine 13/14), and this is that rule as an exception
@@ -107,39 +108,15 @@ def test_depth():
           "rather than reporting the deleted bank's pins as drift",
           r.returncode == 2 and "RESULT: REFUSED" in r.stdout,
           (r.returncode, r.stdout[-160:]))
-    return
-    types_by_song, refused = CS.bank()
-    check("every banked song read; refusals counted apart (doctrine 79)",
-          len(types_by_song) == CS.PINNED["bank_songs"] and refused == [],
-          (len(types_by_song), refused))
-    d = CS.depth(types_by_song)
-    check("the distinct-type pin re-derives",
-          len(d) == CS.PINNED["bank_types"], len(d))
-    spec = CS.spectrum(list(types_by_song.values()))
-    want = {k: v[0] for k, v in CS.PINNED["spectrum"].items()}
-    check("the OBSERVED half of the pinned spectrum re-derives exactly "
-          "(the null half costs ~60s and is `--check`'s business)",
-          spec == want,
-          {k: spec[k] for k in sorted(spec) if spec[k] != want[k]}
-          or "all 15 depths agree")
-    check("`light` is the deepest single word the register names, and its "
-          "depth is a MEASUREMENT rather than a verdict",
-          d["light"] == 7, d["light"])
-    # THE REGISTER'S TWO SUB-READINGS ARE A FILTER OVER ONE POPULATION,
-    # never a second copy of it — `panel6` is the six RESULTS_PANEL.md
-    # measured and `after_panel` its complement, so the claim "the
-    # concentration is confined to the six" is re-derivable by command
-    # instead of by a scratch script (standing rule 3).
-    all_names = sorted(types_by_song)
-    six = CS.subset("panel6", all_names)
-    ten = CS.subset("after_panel", all_names)
-    check("panel6 and after_panel PARTITION the bank — six and ten, "
-          "disjoint, together the whole population",
-          len(six) == 6 and len(ten) == 10
-          and sorted(six + ten) == all_names, (len(six), len(ten)))
+    # ~~A bare `return` stood here from 2026-10-27 to 2026-12-10, and below
+    # it the bank-count, distinct-type, spectrum, `light` depth-7 and
+    # panel6/after_panel partition checks, unreachable and unrunnable (the
+    # bank they read is deleted).~~ Those dead checks are DELETED 2026-12-10;
+    # the three below needed no bank and were hidden by the same `return`,
+    # so they run again.
     bad = None
     try:
-        CS.subset("bogus", all_names)
+        CS.subset("bogus", sorted(types_by_song))
     except ValueError as e:
         bad = str(e)
     check("an undeclared subset REFUSES naming its closed vocabulary, "

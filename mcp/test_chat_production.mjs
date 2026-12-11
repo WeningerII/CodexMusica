@@ -44,6 +44,7 @@ const DRAWN = drawBatch({
   title: { n: 1, tag: 'chat-production/title', plain: true, words: '2-4', maxChars: 24 },
   rhyme: { n: 1, tag: 'chat-production/rhyme', wordPairs: 'rhyme' },
   heard: { n: 40, tag: 'chat-production/two-readings', plain: true, words: '3-8', maxChars: 40 },
+  pool: { n: 90, tag: 'chat-production/pool', plain: true, words: '3-8', maxChars: 40 },
 });
 // A drawn line that repeats one already taken is passed over, and printed,
 // for the next spare line, so a repeat in the draw cannot fail a test.
@@ -61,7 +62,23 @@ for (const { line } of [...DRAWN.lines.lines, ...DRAWN.spare.lines]) {
 assert.equal(
   DRAWN_LINES.length,
   8,
-  `the draw ran out of distinct lines (corpus draw seed ${DRAWN.lines.seed})`
+  `PREMISE: the draw ran out of distinct lines (corpus draw seed ${DRAWN.lines.seed})`
+);
+// More distinct lines for the places a test needs a line of its own: the
+// payload of a stub, a carried draft, the rows a visitor typed. A line is
+// taken only when it is one bare row (no section brackets) and neither equal
+// to, nor inside, nor holding a line already taken, so a check that one row
+// is, or is not, another's text cannot be fooled by the draw.
+const POOL = [];
+for (const { line } of DRAWN.pool.lines) {
+  const key = line.trim().toLowerCase();
+  const taken = [...DRAWN_LINES, ...POOL].map((l) => l.trim().toLowerCase());
+  if (/[[\]()]/.test(line) || taken.some((t) => t.includes(key) || key.includes(t))) continue;
+  POOL.push(line);
+}
+assert.ok(
+  POOL.length >= 36,
+  `PREMISE: the pool drew only ${POOL.length} usable distinct lines, 36 are needed (corpus draw seed ${DRAWN.pool.seed})`
 );
 // The two-line song the page and the runs carry, its title, a certified
 // draft, an unfinished one, and the lines the real server is sent.
@@ -71,6 +88,34 @@ const UNFINISHED = DRAWN_LINES.slice(4, 6);
 const CHECKED = DRAWN_LINES.slice(6, 8);
 const TITLE = DRAWN.title.lines[0].line;
 const [RHYME_A, RHYME_B] = DRAWN.rhyme.word_pairs[0];
+// Lines of their own, one role each (see POOL above; each is distinct).
+const [VERIFY_FIRST, VERIFY_SHARED, VERIFY_CHANGED] = POOL.slice(0, 3);
+const [OLD_LINE, PRIOR_LINE, ACCEPTED_INSTRUCTION] = POOL.slice(3, 6);
+const THREE = POOL.slice(6, 9);
+const ONE_LINE = POOL[9];
+const TYPED = POOL.slice(10, 13);
+const [CHANGE_FROM, HELD_A, HELD_B] = POOL.slice(13, 16);
+const RUN_LINES = POOL.slice(16, 20);
+const [DISPLAY_LINE, REFUSED_LINE, TRUNCATED_LINE] = POOL.slice(20, 23);
+const [EARLIER_LINE, FINAL_LINE, ORIGINAL_LINE] = POOL.slice(23, 26);
+const [ACCEPTED_WORKER, FINISHED_TOOL, FINAL_TOOL] = POOL.slice(26, 29);
+const SYNTHETIC = POOL.slice(29, 32);
+// Lines of their own for the model reply of a wrong-family turn, the ungraded
+// model song a certified artifact replaces, a replacement draft a replay
+// refuses, and an accepted draft a run carries.
+const [WRONG_FAMILY_SONG, UNGRADED_SONG, REPLACEMENT_DRAFT, ACCEPTED_DRAFT] = POOL.slice(32, 36);
+{
+  const roles = [WRONG_FAMILY_SONG, UNGRADED_SONG, REPLACEMENT_DRAFT, ACCEPTED_DRAFT];
+  assert.ok(
+    roles.every((l) => typeof l === 'string' && l.trim()),
+    `PREMISE: the pool gave an empty line for one of four own-role lines (corpus draw seed ${DRAWN.pool.seed})`
+  );
+  const others = [...DRAWN_LINES, ...POOL.slice(0, 32)].map((l) => l.trim().toLowerCase());
+  assert.ok(
+    roles.every((l, i) => !others.includes(l.trim().toLowerCase()) && roles.indexOf(l) === i),
+    `PREMISE: the four own-role lines are not distinct from the other drawn lines (corpus draw seed ${DRAWN.pool.seed})`
+  );
+}
 // For the reading options a grade hands the page: the first line of its own
 // draw that holds a word the dictionary lists with more than one reading,
 // that word, its place among the line's words, and its dictionary readings.
@@ -94,7 +139,7 @@ const HEARD = (() => {
     };
   }
   return assert.fail(
-    `no drawn line holds a word with two dictionary readings (corpus draw seed ${DRAWN.heard.seed})`
+    `PREMISE: no drawn line holds a word with two dictionary readings (corpus draw seed ${DRAWN.heard.seed})`
   );
 })();
 console.log(
@@ -214,7 +259,7 @@ function newSong(draft, { request = {}, graded = true, started = false } = {}) {
     }
   );
   assert(t.workflow.plan, 'the plan receipt records');
-  recordCreation(t, 'lyric_screen', { words: ['a', 'b'] }, { exit_code: 0 });
+  recordCreation(t, 'lyric_screen', { words: [RHYME_A, RHYME_B] }, { exit_code: 0 });
   assert.equal(t.workflow.screen?.plan_sha256, plan_sha256, 'the screen receipt records');
   if (graded) {
     const args = { seed: 16, draft, form, ...(title ? { title } : {}) };
@@ -226,8 +271,8 @@ function newSong(draft, { request = {}, graded = true, started = false } = {}) {
 }
 
 function verificationFixture() {
-  const before = ['a small café', 'an old door'];
-  const after = ['the bright café', 'an old door'];
+  const before = [VERIFY_FIRST, VERIFY_SHARED];
+  const after = [VERIFY_CHANGED, VERIFY_SHARED];
   const outcome = {
     outcome_id: 'a'.repeat(64),
     kind: 'propose',
@@ -343,8 +388,8 @@ test('actual chat tool rows preserve compact verifier/application and exact chec
   const fixture = verificationFixture();
   fixture.lyric_result.schema_instance_evidence = {
     version: 1,
-    identity: { hash: 'report-fixture', source_sha256: sha('cat cat') },
-    source_text: 'cat cat',
+    identity: { hash: 'report-fixture', source_sha256: sha(ONE_LINE) },
+    source_text: ONE_LINE,
     coverage: { complete: false, status: 'partial', omitted_records: 2 },
     records: Array.from({ length: 70 }, (_, i) => ({
       id: `instance:${i}`,
@@ -615,7 +660,7 @@ test('a lyrics task carries the page context: validated, signed into the task, s
   const kitchen = running([call('lyric_revise')], {
     status: 'proposing',
     round: 2,
-    accepted_lines: ['a', 'b'],
+    accepted_lines: SONG,
   });
   assert.deepEqual([kitchen.stage, kitchen.round, kitchen.accepted_lines], ['revising', 2, 2]);
 });
@@ -781,7 +826,7 @@ test('recipe task excludes lyric instructions and declarations and rejects wrong
     bodies.push(JSON.parse(req.body));
     return bodies.length === 1
       ? response([fc('lyric_revise')])
-      : response([{ text: 'fabricated song' }]);
+      : response([{ text: WRONG_FAMILY_SONG }]);
   };
   try {
     const out = await runTurn({
@@ -898,7 +943,7 @@ test('certified delivery uses the exact authoritative artifact and binds full dr
   globalThis.fetch = async () =>
     ++count === 1
       ? response([fc('lyric_revise', { seed: 16, draft })])
-      : response([{ text: 'Ungraded replacement' }]);
+      : response([{ text: UNGRADED_SONG }]);
   try {
     const out = await runTurn({
       ...opts,
@@ -935,12 +980,12 @@ test('parked verdict defeats a later model finished claim and a later request ca
   let count = 0;
   globalThis.fetch = async () =>
     ++count === 1
-      ? response([fc('lyric_revise', { seed: 16, draft: ['old'] })])
+      ? response([fc('lyric_revise', { seed: 16, draft: [OLD_LINE] })])
       : response([{ text: 'Finished and fully verified: changed words' }]);
   try {
     const out = await runTurn({
       ...opts,
-      task: newSong(['old']),
+      task: newSong([OLD_LINE]),
       callTool: async () => ({
         content: [
           {
@@ -949,21 +994,21 @@ test('parked verdict defeats a later model finished claim and a later request ca
               exit_code: 3,
               certified: false,
               status: 'parked',
-              presentation_text: '[VERSE]\nold',
-              final_draft: ['old'],
+              presentation_text: `[VERSE]\n${OLD_LINE}`,
+              final_draft: [OLD_LINE],
             }),
           },
         ],
       }),
     });
-    assert.equal(out.reply, '[VERSE]\nold');
+    assert.equal(out.reply, `[VERSE]\n${OLD_LINE}`);
     assert.equal(out.stopped, 'LYRICS_UNFINISHED');
     assert.equal(out.completion, null);
     const previous = {
       ...task('lyrics'),
       artifact: {
-        text: 'prior song',
-        final_draft: ['prior song'],
+        text: PRIOR_LINE,
+        final_draft: [PRIOR_LINE],
         certified: true,
         draft_fp: '123',
         status: 'finished_clean',
@@ -1065,7 +1110,7 @@ test('canonical brief, accepted instructions, current plan and step history surv
   const t = {
     ...task('lyrics'),
     turns: 20,
-    instructions: ['Keep the man deeply in love.'],
+    instructions: [ACCEPTED_INSTRUCTION],
     plan: { id: 'unique-plan', detail: 'only plan' },
     completedSteps: ['lyric_sweep', 'lyric_plan', 'lyric_screen'],
   };
@@ -1075,6 +1120,10 @@ test('canonical brief, accepted instructions, current plan and step history surv
     { role: 'user', parts: [{ text: 'continue' }] },
     { role: 'model', parts: [{ text: 'recent' }] },
   ];
+  assert.ok(
+    !history.some((h) => h.parts.some((part) => part.text.includes(ACCEPTED_INSTRUCTION))),
+    'PREMISE: the drawn instruction must not already sit in the carried history'
+  );
   let body;
   globalThis.fetch = async (_url, req) => {
     body = JSON.parse(req.body);
@@ -1091,7 +1140,7 @@ test('canonical brief, accepted instructions, current plan and step history surv
     assert.equal(out.task.turns, 21);
     assert.ok(JSON.stringify(out.history).length < 200000);
     const system = body.systemInstruction.parts[0].text;
-    for (const kept of [t.brief, 'Keep the man deeply in love.', 'unique-plan', 'only plan'])
+    for (const kept of [t.brief, ACCEPTED_INSTRUCTION, 'unique-plan', 'only plan'])
       assert.ok(system.includes(kept));
     assert.doesNotMatch(system, /no successful lyric_sweep/);
   } finally {
@@ -1140,7 +1189,7 @@ test('catalog run identity uses the chosen form and every selector alongside the
     assert.equal(_agentInternals.stateKey(base), key);
     const equivalent = { ...base, catalog_variant: 0, catalog_counts: [...counts].reverse() };
     assert.equal(runKeyOf(equivalent), key);
-    const draft = ['one', 'two', 'three'];
+    const draft = THREE;
     assert.equal(
       reviseRepeatKey('lyric_revise', { draft, ...base }),
       reviseRepeatKey('lyric_revise', { draft, ...equivalent })
@@ -1168,7 +1217,7 @@ test('catalog run identity uses the chosen form and every selector alongside the
       {
         status: 'interrupted',
         checkpoint: 'journal',
-        final_draft: ['line'],
+        final_draft: [ONE_LINE],
       },
       surface
     );
@@ -1206,7 +1255,7 @@ test('the website binds the selected catalog to a creation sweep and edit review
     const sent = [];
     let hop = 0;
     const tools = phase === 'create' ? ['lyric_sweep'] : ['lyric_recover', 'lyric_check'];
-    const draft = ['one line', 'two lines'];
+    const draft = SONG;
     globalThis.fetch = async () => {
       const name = tools[hop++];
       const args =
@@ -1280,8 +1329,7 @@ test('the website binds the selected catalog to a creation sweep and edit review
 // lines sent must be lines the visitor typed, in the order typed with none
 // left out between them, or a song the service already holds for this
 // conversation; otherwise nothing is run and the turn stops and says which
-// line differs. The rows are placeholders, not lyrics.
-const TYPED = ['placeholder row one', 'placeholder row two', 'placeholder row three'];
+// line differs. The rows are drawn lines (TYPED, above).
 const TYPED_MESSAGE = `Check these lyrics, please:\n\n[VERSE]\n  ${TYPED[0]}\n${TYPED[1]}\t\n\n${TYPED[2]}`;
 async function typedTurn(script, { userText = TYPED_MESSAGE, taskFields = {}, lyric = null } = {}) {
   const parameters = {
@@ -1326,7 +1374,29 @@ async function typedTurn(script, { userText = TYPED_MESSAGE, taskFields = {}, ly
 const RETYPED_STOP = 'LINES_NOT_AS_TYPED';
 
 test('the website runs no check on lines the visitor did not type, and says which line differs', async () => {
-  const retyped = [TYPED[0], 'placeholder row too', TYPED[2]];
+  // The changed row is made from the row typed: its first word is swapped for
+  // a word drawn from another line that no typed row holds, so the row differs
+  // in a word and not in spacing, case or marks (which the website reads past).
+  const wordsIn = (line) => line.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || [];
+  const typedWords = new Set(TYPED.flatMap(wordsIn).map((w) => w.toLowerCase()));
+  const swapIn = wordsIn(CHANGE_FROM).find((w) => !typedWords.has(w.toLowerCase()));
+  assert.ok(
+    swapIn,
+    'PREMISE: the drawn line to take a word from holds only words the typed rows hold'
+  );
+  const [firstWord] = wordsIn(TYPED[1]);
+  assert.ok(firstWord, 'PREMISE: the typed row holds a word to change');
+  const CHANGED = TYPED[1].replace(firstWord, swapIn);
+  assert.notEqual(
+    wordsIn(CHANGED).join(' ').toLowerCase(),
+    wordsIn(TYPED[1]).join(' ').toLowerCase(),
+    'PREMISE: the changed row must differ from the typed row in its words'
+  );
+  assert.ok(
+    !TYPED.some((row) => row.includes(CHANGED) || CHANGED.includes(row)),
+    'PREMISE: the changed row must not be, or hold, a row that was typed'
+  );
+  const retyped = [TYPED[0], CHANGED, TYPED[2]];
   const cases = [
     ['a changed word, sent as one text', 'lyric_recover', { lines_text: retyped.join('\n') }, 2],
     ['a changed word, sent as rows', 'lyric_check', { lines: retyped, groups: '1,2' }, 2],
@@ -1364,9 +1434,13 @@ test('the website runs no check on lines the visitor did not type, and says whic
   // In a conversation that holds a song, the stop is sent without it (the
   // page shows a reply's words only when no song comes with it), and the
   // conversation keeps it for the next turn.
-  const held = { text: 'a held song row', final_draft: ['a held song row'] };
+  assert.ok(
+    ![HELD_A, HELD_B].some((row) => TYPED_MESSAGE.includes(row)),
+    'PREMISE: a held song row must not be a line the visitor typed'
+  );
+  const held = { text: HELD_A, final_draft: [HELD_A] };
   const { out } = await typedTurn(
-    [[['lyric_check', { lines: [TYPED[0], 'placeholder row too'], groups: '1,2' }]]],
+    [[['lyric_check', { lines: [TYPED[0], CHANGED], groups: '1,2' }]]],
     {
       taskFields: { artifact: held },
     }
@@ -1422,7 +1496,7 @@ test('the website checks lines the visitor typed, however they were spaced or sp
     ['lyric_check']
   );
   // A song the service holds for this conversation: its writer's lines.
-  const held = ['the service wrote this row', 'and this one'];
+  const held = [HELD_A, HELD_B];
   ran = await runs([[['lyric_check', { lines: held, groups: '1,2' }]]], {
     userText: 'Check the new version.',
     taskFields: { artifact: { text: held.join('\n'), final_draft: held } },
@@ -1448,7 +1522,7 @@ test('a website revision can resume from its carried catalog without restating t
     decl,
     resumable: true,
     state: 'carried-state',
-    draft: ['one', 'two'],
+    draft: SONG,
   };
   const sent = [];
   let hop = 0;
@@ -1474,7 +1548,7 @@ test('a website revision can resume from its carried catalog without restating t
   assert.equal(sent[0].args.catalog_form, decl.catalog_form);
   assert.equal(sent[0].args.catalog_variant, decl.catalog_variant);
   assert.equal(sent[0].args.state, lyric.state);
-  assert.deepEqual(sent[0].args.draft, lyric.draft);
+  assert.deepEqual(sent[0].args.draft, SONG);
 });
 
 test('per-run admission lock and revisions reject simultaneous and stale operations; input identity is immutable', () => {
@@ -1482,8 +1556,8 @@ test('per-run admission lock and revisions reject simultaneous and stale operati
   const rec = store.put('seed:16', {
     run_id: 'run_fixture',
     status: 'suspended',
-    draft: ['original'],
-    replay_draft: ['original'],
+    draft: [ORIGINAL_LINE],
+    replay_draft: [ORIGINAL_LINE],
     decl: declarationsOf({ seed: 16, max_rounds: 8, attempts: 1, backtrack: 1 }),
   });
   const release = store.acquire(rec.run_id);
@@ -1492,10 +1566,10 @@ test('per-run admission lock and revisions reject simultaneous and stale operati
   assert.match(runRefusal(rec, { run_revision: 0 }), /stale/);
   assert.match(runRefusal(rec, {}), /run_revision is required/);
   assert.match(
-    runRefusal(rec, { run_revision: 1, draft: ['replacement'] }),
+    runRefusal(rec, { run_revision: 1, draft: [REPLACEMENT_DRAFT] }),
     /original replay draft/
   );
-  assert.equal(runRefusal(rec, { run_revision: 1, draft: ['original'] }), null);
+  assert.equal(runRefusal(rec, { run_revision: 1, draft: [ORIGINAL_LINE] }), null);
   assert.equal(movedDeclarations(rec.decl, { attempts: 2 })[0].field, 'attempts');
   assert.equal(movedDeclarations(rec.decl, { fallback: 'high' })[0].field, 'fallback');
   release();
@@ -1505,35 +1579,35 @@ test('per-run admission lock and revisions reject simultaneous and stale operati
 
 test('run cache pressure cannot evict an active record or reuse an earlier revision', () => {
   const store = new RunStore({ cap: 1 });
-  let rec = store.put('seed:1', { status: 'suspended', draft: ['original'] });
-  rec = store.put('seed:1', { ...rec, draft: ['accepted'] });
+  let rec = store.put('seed:1', { status: 'suspended', draft: [ORIGINAL_LINE] });
+  rec = store.put('seed:1', { ...rec, draft: [ACCEPTED_DRAFT] });
   assert.equal(rec.revision, 2);
   const release = store.acquire(rec.run_id);
   try {
-    store.put('seed:2', { draft: ['another run'] });
+    store.put('seed:2', { draft: [RUN_LINES[0]] });
     assert.equal(store.size(), 1, 'pressure still respects the cache count bound');
     assert.equal(store.byId(rec.run_id), rec, 'the active operation retains its record');
-    const completed = store.put('seed:1', { ...rec, draft: ['next accepted'] });
+    const completed = store.put('seed:1', { ...rec, draft: [RUN_LINES[1]] });
     assert.equal(completed.revision, 3);
     assert.match(runRefusal(completed, { run_revision: 1 }), /stale/);
     assert.match(runRefusal(completed, { run_revision: 2 }), /stale/);
   } finally {
     release();
   }
-  store.put('seed:3', { draft: ['later run'] });
+  store.put('seed:3', { draft: [RUN_LINES[2]] });
   assert.equal(store.byId(rec.run_id), null, 'released records remain normally evictable');
 });
 
 test('run TTL cannot erase an in-flight revision but still expires released records', () => {
   let now = 0;
   const store = new RunStore({ ttlMs: 10, now: () => now });
-  let rec = store.put('seed:1', { status: 'suspended', draft: ['original'] });
+  let rec = store.put('seed:1', { status: 'suspended', draft: [ORIGINAL_LINE] });
   rec = store.put('seed:1', rec);
   const release = store.acquire(rec.run_id);
   try {
     now = 11;
     assert.equal(store.byId(rec.run_id), rec);
-    const completed = store.put('seed:1', { ...rec, draft: ['accepted after delay'] });
+    const completed = store.put('seed:1', { ...rec, draft: [RUN_LINES[3]] });
     assert.equal(completed.revision, 3);
     assert.match(runRefusal(completed, { run_revision: 1 }), /stale/);
   } finally {
@@ -1556,8 +1630,8 @@ test('largest carried ASCII, escaped and multibyte receipts complete durably wit
       };
       store.begin(request_id, { request_id, message: 'continue', ...envelope });
       store.checkpoint(request_id, envelope);
-      store.checkpoint(request_id, { accepted_lines: ['line'], journal: 'j'.repeat(500000) });
-      const finished = { ...envelope, lyric: { final_draft: ['line'] } };
+      store.checkpoint(request_id, { accepted_lines: [ONE_LINE], journal: 'j'.repeat(500000) });
+      const finished = { ...envelope, lyric: { final_draft: [ONE_LINE] } };
       store.checkpoint(request_id, { ...finished, worker_progress_superseded: true });
       store.complete(request_id, 200, { reply: 'complete', ...finished });
       assert.equal(store.get(request_id).state, 'completed');
@@ -1879,8 +1953,8 @@ test('shipped recovery display and Copy preserve the exact export while retainin
   for (const part of ['all', 'journal']) {
     const b = browser();
     const live = {
-      text: 'Current accepted lyrics',
-      final_draft: ['Current accepted lyrics'],
+      text: DISPLAY_LINE,
+      final_draft: [DISPLAY_LINE],
       certified: false,
     };
     const lyric = { run_id: 'current-live-run', draft: live.final_draft };
@@ -1986,17 +2060,17 @@ test('actual chat admission keeps a signed turn counter even when history is pru
       version: 1,
       connector_semantic_identity: continuationSemanticIdentity(),
       status: 'accepted',
-      input_draft: ['original'],
-      accepted_lines: ['accepted'],
-      answered: { q: 'accepted' },
+      input_draft: [ORIGINAL_LINE],
+      accepted_lines: [ACCEPTED_DRAFT],
+      answered: { q: ACCEPTED_DRAFT },
       connector_declarations: { seed: 16, writer: 'kitchen' },
     });
     store.interrupt(id, 'process_restarted');
     const recovered = await (
       await nativeFetch(url.replace(/\/chat$/, '') + '/chat/jobs/' + id)
     ).json();
-    assert.deepEqual(recovered.continuation.lyric.replay_draft, ['original']);
-    assert.deepEqual(recovered.continuation.lyric.final_draft, ['accepted']);
+    assert.deepEqual(recovered.continuation.lyric.replay_draft, [ORIGINAL_LINE]);
+    assert.deepEqual(recovered.continuation.lyric.final_draft, [ACCEPTED_DRAFT]);
     assert.equal(recovered.continuation.lyric.resumable, true);
     assert.equal(recovered.continuation.task.brief, 'brief');
     const resumed = await post({ message: 'continue', ...recovered.continuation });
@@ -2086,7 +2160,7 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
       envelope.task = {
         ...fresh.body.task,
         connector_semantic_identity: identity,
-        artifact: { final_draft: ['accepted original lyric'], certified: true },
+        artifact: { final_draft: [REFUSED_LINE], certified: true },
       };
       const sig = crypto
         .createHmac('sha256', fixtureSecret)
@@ -2095,7 +2169,7 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
       const refused = await post({ message: 'continue', ...envelope, sig });
       assert.equal(refused.status, 409);
       assert.equal(refused.body.code, 'CONTINUATION_MIGRATION_REQUIRED');
-      assert.deepEqual(refused.body.artifact.final_draft, ['accepted original lyric']);
+      assert.deepEqual(refused.body.artifact.final_draft, [REFUSED_LINE]);
       assert.equal(refused.body.artifact.certified, false);
       assert.equal(router.recoverCheckpoint({ checkpoint: { ...envelope, sig } }), null);
     }
@@ -2120,7 +2194,7 @@ test('signed lyrics with missing or changed semantic identity refuse before any 
       // The Lyrics page reprints the sentence cut at 300 characters.
       assert.ok(text.length <= 300, String(text.length));
     }
-    const kept = ['kept line one', 'kept line two'];
+    const kept = SONG;
     const stopped = async (change) => {
       const envelope = { history: fresh.body.history, workspace: fresh.body.workspace };
       if (fresh.body.lyric != null) envelope.lyric = fresh.body.lyric;
@@ -2301,7 +2375,7 @@ test('lyric output allowance is reserved at 32768 and truncation cannot certify 
       json: async () => ({
         usageMetadata,
         candidates: [
-          { finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'incomplete lyric' }] } },
+          { finishReason: 'MAX_TOKENS', content: { parts: [{ text: TRUNCATED_LINE }] } },
         ],
       }),
     };
@@ -2312,7 +2386,7 @@ test('lyric output allowance is reserved at 32768 and truncation cannot certify 
     assert.equal(reserved.maxOutputTokens, 32768);
     assert.equal(out.stopped, 'MAX_TOKENS');
     assert.equal(out.completion, null);
-    assert.doesNotMatch(out.reply, /incomplete lyric/);
+    assert.ok(!out.reply.includes(TRUNCATED_LINE), 'the truncated model text is not shown');
   } finally {
     globalThis.fetch = nativeFetch;
   }
@@ -2880,9 +2954,9 @@ test('a newer signed tool result supersedes worker progress across durable resta
     version: 1,
     connector_semantic_identity: continuationSemanticIdentity(),
     status,
-    input_draft: ['original'],
-    accepted_lines: ['earlier worker draft'],
-    answered: { q: 'earlier worker draft' },
+    input_draft: [ORIGINAL_LINE],
+    accepted_lines: [EARLIER_LINE],
+    answered: { q: EARLIER_LINE },
     connector_declarations: { seed: 16, writer: 'kitchen' },
   });
   try {
@@ -2900,14 +2974,14 @@ test('a newer signed tool result supersedes worker progress across durable resta
                 {
                   functionResponse: {
                     name: 'lyric_revise',
-                    response: { status: state, final_draft: ['final tool draft'] },
+                    response: { status: state, final_draft: [FINAL_LINE] },
                   },
                 },
               ],
             },
           ],
           workspace: null,
-          lyric: { resumable: false, status: state, final_draft: ['final tool draft'] },
+          lyric: { resumable: false, status: state, final_draft: [FINAL_LINE] },
           task: {
             ...task('lyrics'),
             version: CONNECTOR_CONTRACT_VERSION,
@@ -2915,7 +2989,7 @@ test('a newer signed tool result supersedes worker progress across durable resta
             artifact: {
               status: state,
               certified: state === 'finished_clean',
-              final_draft: ['final tool draft'],
+              final_draft: [FINAL_LINE],
             },
           },
         };
@@ -2953,7 +3027,7 @@ test('a newer signed tool result supersedes worker progress across durable resta
     store.checkpoint(id, progress('accepted'));
     store = new JobStore(directory);
     const recovered = router.recoverCheckpoint(store.get(id));
-    assert.deepEqual(recovered.lyric.final_draft, ['earlier worker draft']);
+    assert.deepEqual(recovered.lyric.final_draft, [EARLIER_LINE]);
     assert.equal(recovered.lyric.resumable, true);
     assert.equal(recovered.task.artifact.status, 'interrupted');
 
@@ -3087,18 +3161,18 @@ test('only a returned revise result supersedes progress, not an error or unrelat
       const journal = {
         version: 1,
         status: 'accepted',
-        input_draft: ['original'],
-        accepted_lines: ['accepted worker words'],
-        answered: { q: 'accepted worker words' },
+        input_draft: [ORIGINAL_LINE],
+        accepted_lines: [ACCEPTED_WORKER],
+        answered: { q: ACCEPTED_WORKER },
         connector_declarations: { seed: 16, writer: 'kitchen' },
       };
       globalThis.fetch = async () =>
-        response([fc('lyric_revise', { seed: 16, draft: ['original'] }), fc('lyric_types')]);
+        response([fc('lyric_revise', { seed: 16, draft: [ORIGINAL_LINE] }), fc('lyric_types')]);
       const checkpoints = [];
       const calls = [];
       await runTurn({
         ...opts,
-        task: newSong(['original']),
+        task: newSong([ORIGINAL_LINE]),
         surface: {
           ...surface,
           declarations: [
@@ -3124,7 +3198,7 @@ test('only a returned revise result supersedes progress, not an error or unrelat
                 text: JSON.stringify({
                   exit_code: 3,
                   status: 'parked',
-                  final_draft: ['finished tool words'],
+                  final_draft: [FINISHED_TOOL],
                   open: [1],
                 }),
               },
@@ -3163,9 +3237,9 @@ test('normal chat completion retains an unfinished tool journal and directs expl
           connector_semantic_identity:
             mode === 'invalid' ? '0'.repeat(64) : continuationSemanticIdentity(),
           status: mode === 'proposing' ? 'proposing' : 'accepted',
-          input_draft: ['original'],
-          accepted_lines: ['accepted worker words'],
-          answered: { q: 'accepted worker words' },
+          input_draft: [ORIGINAL_LINE],
+          accepted_lines: [ACCEPTED_WORKER],
+          answered: { q: ACCEPTED_WORKER },
           connector_declarations: { seed: 16, writer: 'kitchen' },
         });
         if (mode === 'returned')
@@ -3176,7 +3250,7 @@ test('normal chat completion retains an unfinished tool journal and directs expl
                 text: JSON.stringify({
                   exit_code: 3,
                   status: 'parked',
-                  final_draft: ['final tool words'],
+                  final_draft: [FINAL_TOOL],
                   open: [1],
                 }),
               },
@@ -3227,21 +3301,18 @@ test('normal chat completion retains an unfinished tool journal and directs expl
       if (mode === 'returned') {
         assert.equal(record.state, 'completed');
         assert.equal(record.progress, null);
-        assert.deepEqual(result.body.artifact.final_draft, ['final tool words']);
+        assert.deepEqual(result.body.artifact.final_draft, [FINAL_TOOL]);
         continue;
       }
       assert.equal(record.state, 'interrupted');
-      assert.deepEqual(result.body.progress.accepted_lines, ['accepted worker words']);
+      assert.deepEqual(result.body.progress.accepted_lines, [ACCEPTED_WORKER]);
       assert.equal(result.body.interruption, 'worker_result_unavailable');
       assert.equal(typeof result.body.response.body.cost, 'number');
       assert.equal(result.body.response.body.tools[0].name, 'lyric_revise');
-      assert.equal(
-        new JobStore(directory).get(id).progress.accepted_lines[0],
-        'accepted worker words'
-      );
+      assert.equal(new JobStore(directory).get(id).progress.accepted_lines[0], ACCEPTED_WORKER);
       if (mode === 'invalid') assert.equal(result.body.continuation, undefined);
       else {
-        assert.deepEqual(result.body.continuation.lyric.final_draft, ['accepted worker words']);
+        assert.deepEqual(result.body.continuation.lyric.final_draft, [ACCEPTED_WORKER]);
         assert.equal(result.body.continuation.lyric.resumable, mode !== 'proposing');
         assert.equal(result.body.continuation.task.artifact.certified, false);
       }
@@ -3256,7 +3327,7 @@ test('normal chat completion retains an unfinished tool journal and directs expl
           message: 'continue',
         });
         assert.equal(continued.status, 200, JSON.stringify(continued.body));
-        assert.deepEqual(continued.body.lyric.final_draft, ['accepted worker words']);
+        assert.deepEqual(continued.body.lyric.final_draft, [ACCEPTED_WORKER]);
         assert.equal(dispatches, before, 'outer reply does not replay the tool');
       }
       if (mode !== 'accepted') {
@@ -3283,7 +3354,7 @@ test('completion receipts survive stored continuation trimming and remain host-o
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   let dispatched = 0;
-  const original = ['A synthetic first line', 'A synthetic second line'];
+  const original = [SYNTHETIC[0], SYNTHETIC[1]];
   const makeServer = () => {
     const mcp = new McpServer({ name: 'repeat-receipts', version: '1' }, { instructions });
     mcp.registerTool('lyric_revise', { inputSchema: {} }, async () => {
@@ -3296,7 +3367,7 @@ test('completion receipts survive stored continuation trimming and remain host-o
               exit_code: 3,
               status: 'stopped_with_open_lines',
               certified: false,
-              final_draft: [original[0], 'An accepted synthetic change'],
+              final_draft: [original[0], SYNTHETIC[2]],
               loop_unresolved_lines: [1],
             }),
           },

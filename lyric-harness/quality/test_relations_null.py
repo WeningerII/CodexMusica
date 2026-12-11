@@ -75,6 +75,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 import quality.corpus_lines as CL                                 # noqa: E402
+from quality.fixtures import drawn_blueprints as DB                # noqa: E402
 import quality.relations as R                                      # noqa: E402
 import quality.relations_null as N                                 # noqa: E402
 from quality.phonology import get as get_phonology                 # noqa: E402
@@ -122,12 +123,58 @@ def _fixture():
 #: fixture exercises both declaration steps (`_fixture`).
 FIXTURE = _fixture()
 
+
+_LEX = []
+
+
+def _rhyming(n, tag):
+    """-> n drawn sung lines whose last words share one rhyme key by the
+    dictionary (`CL.end_key`), each on its own consonant before the stressed
+    vowel (`CL.onset`), so every two of them are a perfect rhyme and none an
+    identical one. The first two are a drawn rhyme pair whose key at least n
+    onsets end lines on; each further line is drawn among the lines ending on
+    that key, which span few files by nature, so that draw asks for one.
+    Every word of every line has one dictionary reading (`DB.one_reading`),
+    and every last word one reading in the reader's lexicon, accent
+    alternates included (`Lexicon.pronunciation_variants`, the input the
+    reader resolves from, as test_relations X9g draws), so no line turns on
+    a reading the reader leaves unresolved."""
+    if not _LEX:
+        import lyric_harness as lh
+        _LEX.append(lh.Lexicon())
+    lex = _LEX[0]
+    plain = CL.filter_from(is_readable=True, keyed=True)
+
+    def keyed(line):
+        return (plain(line) and DB.one_reading(line) and len(
+            lex.pronunciation_variants(CL.words_of(line)[-1])) == 1)
+    onsets = {}
+    for lines in CL.pool(keyed).values():
+        for line in lines:
+            onsets.setdefault(CL.end_key(line, "rhyme"), set()).add(
+                CL.onset(CL.words_of(line)[-1]))
+    out = list(CL.draw_pairs(1, tag, "rhyme", where=lambda line: (
+        keyed(line)
+        and len(onsets.get(CL.end_key(line, "rhyme"), ())) >= n))[0])
+    key = CL.end_key(out[0], "rhyme")
+    for k in range(n - 2):
+        used = {CL.onset(CL.words_of(line)[-1]) for line in out}
+        out += CL.lines(1, f"{tag}/{k}", lambda line: (
+            keyed(line) and CL.end_key(line, "rhyme") == key
+            and CL.onset(CL.words_of(line)[-1]) not in used), min_files=1)
+    if (len({CL.end_key(line, "rhyme") for line in out}) != 1
+            or len({CL.onset(CL.words_of(line)[-1]) for line in out}) != n):
+        raise AssertionError(f"PREMISE: {tag}: {n} lines on one rhyme key, "
+                             f"each on its own onset; drew {out}")
+    return out
+
+
 #: NOT YET DRAWN (§4 only). §4 needs a determinate leonine observation AND a
 #: null replicate refused for unresolved readings. Measured on these four
 #: lines (2026-12-04): the observation counts 1; global_redeal refuses 1 of
 #: 4 replicates and within_line_shuffle 1 of 3, each where the fixed-seed
 #: redeal sets a small word with a stressed alternate reading against the
-#: EY/EE end word. That refusal comes from the redeal of this word bag, not
+#: shared end word. That refusal comes from the redeal of this word bag, not
 #: from a property of its words, so a draw for it would be chosen by the
 #: verdict under test. Left typed until that is decided.
 FIXTURE_S4 = [
@@ -873,7 +920,11 @@ def s12_the_page_derivation_never_runs_on_a_token_join():
     # `1818.]` is real: it is a Gutenberg publication note wrapped inside a
     # [VERSE] block in `corpus/song/eng_british_percy_bysshe_shelley.txt`.
     # Every character is a digit or punctuation, none in `_WORD`'s repertoire.
-    page = ["1818.]", "I found a cat", "she wore a hat"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"I found a cat", "she wore
+    # a hat"~~. Any two lines the reader reads a word in.
+    page = ["1818.]"] + CL.lines(2, "relations_null/page",
+                                 CL.filter_from(is_readable=True))
+    print(f"  drawn: {CL.said()}")
     toks = [R.tokenise(l) for l in page if l.strip()]
     check("§12 the apparatus line is NON-BLANK on the page and tokenises to "
           "nothing, so the join manufactures a blank line",
@@ -972,9 +1023,10 @@ def s14_the_void_replicate_is_its_own_count():
     print("\n§14 a void replicate is COUNTED, apart from a refused one "
           "(M-45)")
     from quality.phonology import get as _gp
-    lines = ["the day was cold and grey",
-             "she walked the long dark way",
-             "no bird would sing or stay"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the day was cold and grey",
+    # ...~~. Three lines on one rhyme, so perfect rhyme has instances.
+    lines = _rhyming(3, "relations_null/void")
+    print(f"  drawn: {CL.said()}")
     # Half 1: run_many with a deterministic None schedule.  run_many computes
     # the observation FIRST, then replicates k=0..n-1 in order (doctrine 66:
     # the loop is sequential and seeded), so a call counter attributes each
@@ -1084,21 +1136,24 @@ def s15_named_nulls_are_not_independent_evidence():
     import random
 
     print("\n§15 M-42 named algorithms are not independent controls")
-    # 2026-10-30: was the door/floor/adore/more set. Since M-322 those words
-    # carry accent alternates and both nulls refuse on `reading`; the claim
-    # is about the null algorithms, so words with fewer readings carry it.
-    # 2026-10-30 (G1, M-322 item 4): ~~"a play", "we stay", "a light"~~. With
-    # `_bucket_key` keying mosaic rhyme's run at its last syllable, every run
-    # in that set rhymes under both nulls (20 every draw), so it no longer
-    # separates them. This set does, before G1 and after (3 vs 3/6; 12 vs 9/12).
-    # 2026-10-31 (M-311 F1, R2's mosaic ruling): ~~"the day", "we may",
-    # "I see grey", "the night", "my light", "it's right"~~. A one-syllable
-    # end rhyme with a word before it is no longer a mosaic, so that set reads
-    # 0 under both nulls; and a mosaic through a function word (`know it`)
-    # refuses here, its stress being a reading this null does not search. A
-    # mosaic of content words with one reading each carries the claim:
-    # `window ~ thin dough` (IH1 N D OW0 against IH1 N | D OW1), 1.0 every
-    # draw under line_permutation against 1 of 12 under line_final_permutation.
+    # 2026-10-30: was a set of four lines ending on one rhyme in -OR. Since
+    # M-322 those words carry accent alternates and both nulls refuse on
+    # `reading`; the claim is about the null algorithms, so words with fewer
+    # readings carry it.
+    # 2026-10-30 (G1, M-322 item 4): the set after that was three short lines,
+    # two of them on one rhyme. With `_bucket_key` keying mosaic rhyme's run
+    # at its last syllable, every run in that set rhymes under both nulls (20
+    # every draw), so it no longer separates them. This set does, before G1
+    # and after (3 vs 3/6; 12 vs 9/12).
+    # 2026-10-31 (M-311 F1, R2's mosaic ruling): the set after that was six
+    # short lines ending on one-syllable rhymes. A one-syllable end rhyme with
+    # a word before it is no longer a mosaic, so that set reads 0 under both
+    # nulls; and a mosaic through a function word refuses here, its stress
+    # being a reading this null does not search. A mosaic of content words
+    # with one reading each carries the claim: a two-syllable word against a
+    # two-word run that has its phones from the stressed vowel on across the
+    # word boundary (IH1 N D OW0 against IH1 N | D OW1), 1.0 every draw under
+    # line_permutation against 1 of 12 under line_final_permutation.
     lines = ["my window", "fresh thin dough", "we stay", "I see grey", "she may", "my fun day"]
     toks = [R.tokenise(line) for line in lines]
     pairs = [(N.NULLS["line_permutation"].fn(toks, random.Random(N.SEED + 1 + k)),
@@ -1149,7 +1204,10 @@ def s16_observation_is_shared_but_every_null_is_measured():
     print("\n§16 one observation per schema/statistic set, every replicate retained")
     schemas = {name: R.REGISTRY[name] for name in ("perfect rhyme", "assonance")}
     phon = get_phonology("eng")
-    lines = ["we saw the cat", "he wore a hat", "she held a bat", "we found a mat"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"we saw the cat", "he wore
+    # a hat", ...~~. Four lines on one rhyme, so both schemas run live rows.
+    lines = _rhyming(4, "relations_null/shared")
+    print(f"  drawn: {CL.said()}")
     calls = []
     original = N._measure
 
@@ -1198,8 +1256,13 @@ def s17_parallel_panel_preserves_the_full_experiment():
     import tempfile
     print("\n§17 parallel panel changes execution width, never its experiment")
     names = ("perfect rhyme", "rime riche", "assonance", "consonance")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the cat sat by the sea" /
+    # "the hat lay by the tree"~~. A drawn rhyme pair (`_rhyming`), so the
+    # slice has live rows to compare.
+    control = _rhyming(2, "relations_null/parallel")
+    print(f"  drawn: {CL.said()}")
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as f:
-        f.write("the cat sat by the sea\nthe hat lay by the tree\n")
+        f.write("\n".join(control) + "\n")
         f.flush()
         sl = N.Slice("parallel-control", f.name, "eng", 2)
         whole = _panel_schema_worker((sl, names))

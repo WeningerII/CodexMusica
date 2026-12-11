@@ -265,6 +265,14 @@ CLEAN = (_CLEAN[0][0], _CLEAN[1][0], _CLEAN[0][1], _CLEAN[1][1])
 MIXED = tuple(CL.lines(2, "slots/mixed", _usable))
 
 
+def _first_draw(premise, choices):
+    """Return the first drawn candidate, or say which premise could not be met."""
+    try:
+        return next(choices)
+    except StopIteration:
+        raise AssertionError(f"PREMISE: {premise}") from None
+
+
 def check(name, cond, detail=""):
     print(f"  {'PASS' if cond else 'FAIL'}  {name}")
     if detail:
@@ -665,10 +673,22 @@ def test_the_writer_facing_spelling():
     # kept its own copy, which is exactly what M-91 was.
     from quality.propose import slot_phrase                     # noqa: PLC0415
     from quality.revise import Brief                            # noqa: PLC0415
+    # The incumbent is a drawn end word. It must not already be printed by
+    # the same brief holding no incumbent, or "absent from the brief" could
+    # not fail for the reason the check states.
+    bare = [str(Brief(line_no=1, text="x", findings=[])),
+            str(Brief(line_no=1, text="x", findings=[],
+                      slot=SL.parse_slot("1.T4")))]
+    incumbent = _first_draw(
+        "no drawn end word of six or more letters is absent from a brief "
+        "that holds no incumbent",
+        (d["word"] for d in CL.draw_words(40, "slots/incumbent")
+         if len(d["word"]) >= 6 and d["word"].isalpha()
+         and not any(d["word"] in s for s in bare)))
     b_end = Brief(line_no=1, text="x", findings=[],
-                  forbidden_incumbent="stair")
+                  forbidden_incumbent=incumbent)
     b_t4 = Brief(line_no=1, text="x", findings=[],
-                 forbidden_incumbent="stair", slot=SL.parse_slot("1.T4"))
+                 forbidden_incumbent=incumbent, slot=SL.parse_slot("1.T4"))
     check("`propose.slot_phrase` DELEGATES here rather than carrying a "
           "second table", slot_phrase(b_t4) == SL.word_phrase(b_t4.slot)
           == "word 4", f"{slot_phrase(b_t4)!r}")
@@ -677,8 +697,9 @@ def test_the_writer_facing_spelling():
     # word list at all, even from a brief that still holds an incumbent.
     check("`Brief.__str__` prints no word list: no ALREADY THERE line and "
           "no incumbent, at either placement",
-          all("ALREADY THERE" not in str(b) and "stair" not in str(b)
-              for b in (b_end, b_t4)), str(b_t4))
+          all("ALREADY THERE" not in str(b) and incumbent not in str(b)
+              for b in (b_end, b_t4)),
+          f"seed {CL.seed()}, incumbent {incumbent!r}: {str(b_t4)}")
 
 
 def test_the_span_kind_is_disclosed():

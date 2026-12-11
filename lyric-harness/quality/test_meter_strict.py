@@ -29,9 +29,11 @@ IAMBIC4 = "./" * 4
 
 # Frozen editions (#677 revision 2, 6587884272).
 C1 = "That time of year thou mayst in me behold,"
-C2 = "Tell me not, in mournful numbers,"
+# C2 and V1 are read at their place in the collection (no copy here);
+# C1 and C3 are editions the collection does not hold.
+C2 = CL.cite("song/eng_american_henry_wadsworth_longfellow.txt", 253, "bc9cf493c0")
 C3 = "THIS is the forest primeval. The murmuring pines and the hemlocks,"
-V1 = "Gather ye rosebuds while ye may,"
+V1 = CL.cite("song/eng_british_robert_herrick.txt", 2136, "752eefc74d")
 
 
 def positions(result):

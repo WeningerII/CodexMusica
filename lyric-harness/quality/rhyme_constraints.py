@@ -584,7 +584,7 @@ class Span:
     a grep for a read finds one, and neither is an unread field of the kind
     `relations.py` deleted its `SpanRule.terminator` for.  They are recorded
     in `quality/relations.py`'s `INERT` table with their activation conditions
-    and re-derived by `python3 quality/relations.py --inert metidja.txt`, so
+    and re-derived by `python3 quality/relations.py --inert FILE` (any lyric draft), so
     the claim is a command rather than this comment.
 
       `unit`        read by `read_channel`, which branches to

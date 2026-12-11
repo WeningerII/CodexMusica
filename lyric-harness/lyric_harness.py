@@ -2306,34 +2306,47 @@ BRACKET_BLOCK_ROWS = {
     ),
 }
 
-#: (file, exact stripped line) -> replacement. The ORPHAN brackets: a
-#: printed bracket with no opener any scan could follow — declared per
-#: line because there is nothing else to key on. "" drops the line
-#: (apparatus by content); non-empty text replaces it (the bracket
-#: characters stripped, the sung words kept). The population, adjudicated
-#: line by line in M-152's close: Emmett's `Mass.]` is the tail of a
-#: wrapped note whose opener the staging lost; Lovelace 1176 is a sung
-#: stanza's final line carrying the printer's quoted-song-end mark;
-#: Lovelace 2779-80 is a mid-line-opening wrapped editorial gloss
-#: (`... folio. [The words / are by Stanley.]`); Freneau 677-8 is an
-#: authorial parenthetical that is metrically part of the verse.
+#: (file, line) -> what to do with it. The ORPHAN brackets: a printed
+#: bracket with no opener any scan could follow — declared per line
+#: because there is nothing else to key on. A line is named by the first
+#: twelve hex digits of the sha256 of the line as stripped, so this file
+#: keeps no copy of it (item 5 of #1085, 2026-12-10) and the line is read
+#: where it stands. "drop" drops the line (apparatus by content);
+#: "unbracket" removes its bracket characters, keeping the sung words;
+#: "cut" keeps what stands before its `[` (a gloss opening mid-line).
+#: The population, adjudicated line by line in M-152's close: Emmett's
+#: orphan `]` line is the tail of a wrapped note whose opener the staging
+#: lost; Lovelace 1176 is a sung stanza's final line carrying the
+#: printer's quoted-song-end mark; Lovelace 2779-80 is a mid-line-opening
+#: wrapped editorial gloss over two lines; Freneau 677-8 is an authorial
+#: parenthetical that is metrically part of the verse.
 BRACKET_LINE_EDITS = {
     "eng_parlour_daniel_decatur_emmett.txt": {
-        "Mass.]": "",
+        "ca009d8700e4": "drop",       # the tail of a wrapped note
     },
     "eng_british_richard_lovelace.txt": {
-        "Or wound it o're againe.]": "Or wound it o're againe.",
-        "Printed by William Godbid for the Author, 1656. folio. [The words":
-            "Printed by William Godbid for the Author, 1656. folio.",
-        "are by Stanley.]": "",
+        "3e176d1cff6b": "unbracket",  # 1176, a stanza's final line
+        "0f51ad85df5f": "cut",        # 2779, the gloss's opening line
+        "56320df87a86": "drop",       # 2780, the gloss's close
     },
     "eng_american_philip_freneau.txt": {
-        '"To you [the fat pot-valiant swain':
-            '"To you the fat pot-valiant swain',
-        "To Digby said], dear friend of mine,":
-            "To Digby said, dear friend of mine,",
+        "f21a26f47a05": "unbracket",  # 677
+        "24a6f7580dcc": "unbracket",  # 678
     },
 }
+
+
+def bracket_line_edit(stripped, op):
+    """-> the replacement `BRACKET_LINE_EDITS` declares for a stripped
+    line: "" for "drop", else the line with its brackets removed
+    ("unbracket") or cut before its `[` ("cut")."""
+    if op == "drop":
+        return ""
+    if op == "unbracket":
+        return stripped.replace("[", "").replace("]", "")
+    if op == "cut":
+        return stripped[:stripped.index("[")].rstrip()
+    raise ValueError(f"unknown BRACKET_LINE_EDITS operation: {op!r}")
 
 #: How far a bracketed-verse block may run to its close. MEASURED over
 #: every declared block: the histogram tops out at +38 raw lines (Durfey's
@@ -2416,10 +2429,14 @@ def bracketed_verse_edits(raw_lines, name):
     rows = BRACKET_BLOCK_ROWS.get(base, ())
     if not line_rows and not fkind and not rows:
         return drops, edits
+    if line_rows:
+        import hashlib
     for i, l in enumerate(raw_lines):
         s = l.strip()
-        if line_rows and s in line_rows:
-            r = line_rows[s]
+        op = (line_rows.get(hashlib.sha256(s.encode("utf-8")).hexdigest()[:12])
+              if line_rows else None)
+        if op:
+            r = bracket_line_edit(s, op)
             if r:
                 edits[i] = r
             else:
@@ -3567,9 +3584,10 @@ def line_tokens(text, strip_parens=True, scheme=None):
     parenthetical text is a stage direction, not sung. FOUND WRONG FOR ONE
     CALLER AND RIGHT FOR ANOTHER, IN THE SAME COMMIT that added this
     parameter: `corpus/song/` (196 files) uses `(...)` the traditional
-    literary way -- an aside, same as Carroll's "(We know it to be true):",
-    genuinely not sung -- and `data/song_endword_en.tsv`/
-    `song_rhymepair_en.tsv` were built on that reading (doctrine 91: build the
+    literary way -- an aside, as on line 153 of
+    `corpus/song/eng_british_lewis_carroll.txt`, genuinely not sung -- and
+    `data/song_endword_en.tsv`/`song_rhymepair_en.tsv` were built on that
+    reading (doctrine 91: build the
     population the same way the grader reads). A caller writing in
     voice-attribution notation instead -- a whole line in parens as backup
     vocal, a trailing `(ad lib)` as a second voice cutting in -- means the

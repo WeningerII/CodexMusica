@@ -1,8 +1,8 @@
 """The reader's opening-quote rule (2026-10-16, `lyric_harness._opening_quotes`).
 
-A quoted `‘This` read as the word `'This`, a different word from `This`, so
-four line pairs of one collection counted as internal rhymes of a word with
-itself. A
+A word opened by a quoting U+2018 read as that word with an apostrophe in
+front, a different word from the word itself, so four line pairs of one
+collection counted as internal rhymes of a word with itself. A
 token-initial U+2018/U+201B now leaves the word unless the word is a listed
 leading elision. Every other apostrophe reads as written.
 
@@ -600,6 +600,140 @@ class DeclaredPronunciations(unittest.TestCase):
         self.assertGreater(judged, 0, "PREMISE: a stored set on a quotation mark")
 
 
+# DRAWN 2026-12-10 (typed words, round 3): ~~"they said", "we sang it", "the
+# night was"; the draft "Down the road past the old mill gate" / "I walk
+# alone and I sing it" / "Night holds still with a slow low" / "Dawn comes up
+# and the morning is late"~~. The words set around a word under test, and
+# the lines of the four-line drafts below, are drawn by seed.
+@functools.lru_cache(maxsize=None)
+def _readings():
+    """-> {word: [phones, ...]}: every reading of every word of the staged
+    `cmudict.dict`, read as text (`CL.cmudict` keeps only the first)."""
+    dic = ROOT / "cmudict.dict"
+    if not dic.exists():
+        dic = ROOT / "data" / "cmudict.dict"
+    out = {}
+    for raw in dic.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = raw.split("#")[0].split()
+        if len(parts) < 2 or raw.startswith(";;;"):
+            continue
+        out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                       []).append(tuple(parts[1:]))
+    return out
+
+
+_WORDS_ONLY = re.compile(r"[A-Za-z]{2,}(?: [A-Za-z]{2,})+")
+
+
+def _letters_only(line):
+    """A line of words of two plain letters or more, single-spaced, every
+    one read by the dictionary: no apostrophe, quotation mark, hyphen or
+    stop, so each word is a token of its own and joins no neighbour."""
+    return bool(_WORDS_ONLY.fullmatch(line)) and CL.readable(line)
+
+
+def _frame(n, tag, avoid=()):
+    """-> the first `n` words, in lower case, of a drawn letters-only line:
+    a frame set before (or after) a word under test. Each frame word has a
+    stressed first reading, so a frame word that ends a line is no word of
+    the unstressed class (`AWordWithNoStressIsHeardStressedAtALineEnd`);
+    no word of `avoid` is among them."""
+    def where(line):
+        ws = line.lower().split()[:n]
+        return (_letters_only(line) and len(ws) == n
+                and not set(ws) & set(avoid)
+                and all(any(p[-1] in "12" for p in CL.cmudict()[w])
+                        for w in ws))
+    return " ".join(CL.lines(1, tag, where=where)[0].lower().split()[:n])
+
+
+#: The frame of the single lines (two words), the frame of a line under
+#: test that the reader may fuse its end word into (three words), and the
+#: frame of its partner line (three words, none of them the other's).
+FRAME_SAID = _frame(2, "test_reader_quotes/frame/said")
+FRAME_SANG = _frame(3, "test_reader_quotes/frame/sang")
+FRAME_NIGHT = _frame(3, "test_reader_quotes/frame/night",
+                     avoid=FRAME_SANG.split())
+
+
+def _outer(line):
+    """An outer line of a draft: letters only, six to nine words."""
+    return _letters_only(line) and 6 <= len(line.split()) <= 9
+
+
+def _body(line):
+    """A line whose first seven words are a draft line's body."""
+    return _letters_only(line) and len(line.split()) >= 8
+
+
+def _unstressed_rimes():
+    """-> the rimes of every dictionary word whose every reading has one
+    vowel and no stress: the rimes a class word's partner is drawn on."""
+    out = set()
+    for rs in _readings().values():
+        if all(sum(p[-1].isdigit() for p in r) == 1
+               and not any(p[-1] in "12" for p in r) for r in rs):
+            for r in rs:
+                i = next(k for k, p in enumerate(r) if p[-1].isdigit())
+                out.add(tuple(re.sub(r"\d", "", p) for p in r[i:]))
+    return out
+
+
+def _draft_lines():
+    """-> (body, tail, outers): the four-line drafts' lines. Body and tail
+    are the first seven words of two drawn lines, so the word set after
+    them is the line's eighth token; each outer pair is a drawn rhyme pair
+    (`CL.draw_pairs`), the A pair of an ABAC draft, ending on no rime a slot
+    word or its partner is drawn on. The four lines open on four different
+    words."""
+    avoid = _unstressed_rimes()
+    bodies, opens = [], set()
+    for b in CL.lines(8, "test_reader_quotes/draft/body", where=_body):
+        if b.split()[0].lower() not in opens and len(bodies) < 2:
+            opens.add(b.split()[0].lower())
+            bodies.append(" ".join(b.split()[:7]))
+    outers = [(head, late) for head, late in CL.draw_pairs(
+        12, "test_reader_quotes/draft/outer", where=_outer)
+        if CL.end_key(head, "rhyme") not in avoid
+        and len({head.split()[0].lower(), late.split()[0].lower()}) == 2
+        and not {head.split()[0].lower(), late.split()[0].lower()} & opens]
+    if len(bodies) < 2 or not outers:
+        raise AssertionError(
+            f"PREMISE: no drawn outer pair and bodies open on four different "
+            f"words with an outer rime no slot word is drawn on "
+            f"({CL.SEED_ENV}={SEED})")
+    return bodies[0], bodies[1], outers
+
+
+def _vowels_and_codas(word):
+    """-> (every vowel, every last run of consonants) of every reading of
+    `word` and of its spelling without edge marks, from the dictionary."""
+    vowels, codas = set(), set()
+    for key in {word.lower(), word.lower().strip("'")}:
+        for r in _readings().get(key, ()):
+            at = [i for i, p in enumerate(r) if p[-1].isdigit()]
+            vowels |= {r[i][:-1] for i in at}
+            codas.add(tuple(r[at[-1] + 1:]) if at else tuple(r))
+    return vowels, codas
+
+
+def _outer_apart(*words):
+    """-> the first drawn outer pair whose end shares no vowel and no last
+    consonants with any reading of `words`: the A pair of a draft is then
+    no relation of the lines set beside it, as the typed pair was meant to
+    be."""
+    seen = [_vowels_and_codas(w) for w in words]
+    for head, late in OUTERS:
+        k = CL.end_key(head, "rhyme")
+        if not any(k[0] in v or tuple(k[1:]) in c for v, c in seen):
+            return head, late
+    raise AssertionError(f"PREMISE: no drawn outer pair stands apart from "
+                         f"{words} ({CL.SEED_ENV}={SEED})")
+
+
+BODY, TAIL, OUTERS = _draft_lines()
+
+
 class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
     """A word spelled with an apostrophe at its edge, typed with a quotation
     mark beside that apostrophe, is still that word (2026-11-23; found by the
@@ -653,15 +787,17 @@ class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
     def lines(self):
         """-> (the line with a mark beside the word's own apostrophe, the
         line without it), for every word, each mark, at the line's end and
-        at its start."""
+        at its start, beside the drawn frame `FRAME_SAID`."""
+        # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
+        f = FRAME_SAID
         for w in self.ends:
             for m in self.CLOSING:
-                yield f"they said {w}{m}", f"they said {w}"
-                yield f"{w}{m} they said", f"{w} they said"
+                yield f"{f} {w}{m}", f"{f} {w}"
+                yield f"{w}{m} {f}", f"{w} {f}"
         for w in self.fronts:
             for m in self.OPENING:
-                yield f"they said {m}{w}", f"they said {w}"
-                yield f"{m}{w} they said", f"{w} they said"
+                yield f"{f} {m}{w}", f"{f} {w}"
+                yield f"{m}{w} {f}", f"{w} {f}"
 
     def test_the_premise_holds(self):
         # The dictionary has such words, in number, so no check below can
@@ -688,8 +824,9 @@ class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
         # Before the rule, 7 of the 811 words that end in an apostrophe were
         # heard differently with a closing mark after them (counted on
         # r2/pronunciation-batch at 07c2949b6).
+        # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
         wrong = [marked for marked, plain in self.lines()
-                 if marked.startswith("they said ")
+                 if marked.startswith(FRAME_SAID + " ")
                  and self.reading(marked) != self.reading(plain)]
         self.assertEqual(wrong[:5], [], f"{len(wrong)} line end(s) heard "
                          f"differently with the mark there")
@@ -716,37 +853,41 @@ class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
                 continue
             for n in (1, 2):
                 with self.subTest(word=w, marks=n):
+                    # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
                     self.assertEqual(
-                        self.tokens(f"{chr(0x2018) * n}{w} they said")[0], w)
+                        self.tokens(f"{chr(0x2018) * n}{w} {FRAME_SAID}")[0], w)
 
     def test_what_read_right_before_still_does(self):
         # CONTROLS. Each of these held before the rule and must hold after.
+        # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
+        f = FRAME_SAID
         for w in self.ends:
             # One mark at an edge is the word's own, and stays.
-            self.assertEqual(self.tokens(f"they said {w}")[-1], w)
+            self.assertEqual(self.tokens(f"{f} {w}")[-1], w)
             # A double quotation mark after it was already dropped.
             for m in ('"', "”"):
-                self.assertEqual(self.tokens(f"they said {w}{m}")[-1], w)
+                self.assertEqual(self.tokens(f"{f} {w}{m}")[-1], w)
         for w in self.fronts:
-            self.assertEqual(self.tokens(f"they said {w}")[-1], w)
+            self.assertEqual(self.tokens(f"{f} {w}")[-1], w)
             for m in ('"', "“"):
-                self.assertEqual(self.tokens(f"they said {m}{w}")[-1], w)
+                self.assertEqual(self.tokens(f"{f} {m}{w}")[-1], w)
         for w in self.inner:
             # An apostrophe inside a word is never at its edge: the word
             # reads as spelled, and one closing mark after it is kept as
             # written, as a token-final mark always has been.
-            self.assertEqual(self.tokens(f"they said {w}")[-1], w)
-            self.assertEqual(self.tokens(f"they said {w}’")[-1], w + "'")
+            self.assertEqual(self.tokens(f"{f} {w}")[-1], w)
+            self.assertEqual(self.tokens(f"{f} {w}’")[-1], w + "'")
 
     def test_scheme_v1_is_frozen(self):
+        # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
         for w in self.ends:
             for m in self.CLOSING:
                 self.assertEqual(
-                    self.tokens(f"they said {w}{m}", "v1")[-1], w + "'")
+                    self.tokens(f"{FRAME_SAID} {w}{m}", "v1")[-1], w + "'")
         for w in self.fronts:
             for m in self.OPENING:
                 self.assertEqual(
-                    self.tokens(f"they said {m}{w}", "v1")[-1], "'" + w)
+                    self.tokens(f"{FRAME_SAID} {m}{w}", "v1")[-1], "'" + w)
 
 
 class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
@@ -772,15 +913,15 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
          readings of its own entry that the reduced list lacks, and nothing
          else (the bare spelling's readings stay out, as before). REPINNED
          2026-11-23: test_high_report.py:65 pins the plain elision as the
-         first reading, and five own entries (gettin', goin', hangin',
-         sittin', workin') are not the plain elision;
+         first reading, and the own entries of five `-in'` spellings are
+         not the plain elision;
       4. a word ending in `s'` whose letters without the mark are a
          dictionary word is a possessive, and is read exactly as that word
          is. ~~Rules 1 and 2 covered it~~ (REPINNED 2026-11-23, found in the
          coordinator's review of the rule): the dictionary's own entries for
          these spellings include guesses that are not the word's sound
-         (`sons'` is given the vowel of `cons`), and reading them made pairs
-         rhyme that do not rhyme.
+         (one plural possessive is given another word's vowel), and
+         reading them made pairs rhyme that do not rhyme.
 
     Nothing here is a chosen example. The words are every dictionary word
     with an apostrophe at exactly one edge, spelled with letters and
@@ -845,8 +986,9 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
 
     def heard(self, word, readings=None):
         """-> the line's end as the rhyme judge hears it, every reading in
-        order. `readings` asks for the end word read by exactly those."""
-        anchors = LH.line_anchors(self.lex, f"they said {word}",
+        order. `readings` asks for the end word read by exactly those.
+        DRAWN 2026-12-10 (typed words, round 3): ~~they said~~."""
+        anchors = LH.line_anchors(self.lex, f"{FRAME_SAID} {word}",
                                   endpoint_pronunciations=readings)[0]
         return [self.sounds(a) for a in anchors]
 
@@ -974,8 +1116,10 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
             return tuple(ph.rstrip("012") for ph in phones[vowels(phones)[-1]:])
 
         def end_rhymes(a, b):
+            # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~. One
+            # frame on both lines, so only the end words differ.
             got = RF.whole_vocabulary_pairs(
-                [f"they said {a}", f"they said {b}"], phon)
+                [f"{FRAME_SAID} {a}", f"{FRAME_SAID} {b}"], phon)
             names = set(got.get((1, 2), []))
             names |= set(got.resolve_readings(
                 (1, 2), list(got.undecided.get((1, 2), [])))[0])
@@ -1090,9 +1234,9 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
 
 class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
     """A pronunciation saved against a token read before 2026-11-23 names the
-    token with its whole run of edge apostrophes (`''Tis`); the reader now
-    cuts that run to one mark (`'Tis`). The saved row must still bind the
-    same token, bare and stamped `numbering: "v2"` alike, and the row handed
+    token with its whole run of edge apostrophes (two marks before an
+    elided word); the reader now cuts that run to one mark. The saved row
+    must still bind the same token, bare and stamped `numbering: "v2"` alike, and the row handed
     back carries the token's own text, as the opening-quote path does. The
     source decides: a doubled mark that is not in the line at that edge is an
     ordinary spelling and is refused. Lines drawn by seed from the corpus
@@ -1167,12 +1311,12 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
     piece had at a line's end (the coordinator's review of #913, 2026-11-23).
 
     Finding 12 reads a hyphenated word the dictionary has whole as that
-    word, so `to-day` is `today`. But `sea-men` read piece by piece ends
-    M EH1 N and the dictionary's `seamen` ends M AH0 N: joining took the
-    rhyme with `again` away. The join now holds only where every reading of
-    the last piece whose last syllable is stressed keeps that vowel and what
-    follows it in some reading of the joined word; the stress mark itself
-    may change. Scheme v1 is frozen and splits as before.
+    word. But a compound read piece by piece can end on its last piece's
+    stressed vowel where the dictionary's joined word ends on a weak one:
+    joining took away its rhyme with a word ending on that stressed vowel.
+    The join now holds only where every reading of the last piece whose
+    last syllable is stressed keeps that vowel and what follows it in some
+    reading of the joined word; the stress mark itself may change. Scheme v1 is frozen and splits as before.
 
     The words are every hyphenated spelling in the repo's corpus whose
     joined letters are a dictionary word; nothing here is a chosen example.
@@ -1254,8 +1398,9 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
         split = [w for w in self.words if len(self.lex.word_pieces(w)) > 1]
         for w in rng.sample(split, min(30, len(split))):
             last = w.split("-")[-1].strip("'")
-            got = LH.line_anchors(self.lex, f"they said {w}")[0]
-            want = LH.line_anchors(self.lex, f"they said {last}")[0]
+            # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
+            got = LH.line_anchors(self.lex, f"{FRAME_SAID} {w}")[0]
+            want = LH.line_anchors(self.lex, f"{FRAME_SAID} {last}")[0]
             # The last piece's first reading is among the line end's; the
             # accent variants a bare word gains are not read inside a
             # hyphenated word on main either, so they are not asked for.
@@ -1263,24 +1408,79 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
                 self.assertIn(want[0][-1]["nucleus"],
                               {a[-1]["nucleus"] for a in got})
 
+    def split_case(self):
+        """-> (word, partner): a hyphenated word of `self.words` drawn by
+        seed, and a song's end word drawn by seed that rhymes with its last
+        piece without sharing its spelled ending (`CL.spelled_end`: a
+        same-spelled ending is banned before any judgment), and not with
+        the joined word. Read from the dictionary's text:
+        the syllable rule alone would join the word (each piece has one
+        syllable count, and every reading of the joined word has their
+        sum); its last piece has one reading, of one stressed syllable,
+        whose vowel and what follows it no reading of the joined word ends
+        on, so the join rule splits it."""
+        R = _readings()
+
+        def nv(p):
+            return sum(1 for ph in p if ph[-1].isdigit())
+        cases = []
+        for w in self.words:
+            pieces = [x.strip("'") for x in w.split("-")]
+            last, whole = R[pieces[-1]], R["".join(w.split("-")).strip("'")]
+            counts = [{nv(p) for p in R[x]} for x in pieces]
+            if (len(last) != 1 or nv(last[0]) != 1
+                    or not any(ph[-1] == "1" for ph in last[0])
+                    or not all(len(c) == 1 for c in counts)):
+                continue
+            total = sum(next(iter(c)) for c in counts)
+            kept = {e[1:] for e in self.ends(whole)}
+            if (all(nv(p) == total for p in whole)
+                    and not {e[1:] for e in self.ends(last)} & kept):
+                cases.append((w, pieces[-1]))
+        random.Random(f"{SEED}/test_reader_quotes/split-word").shuffle(cases)
+        for w, last in cases:
+            key = CL.end_key(last, "rhyme")
+            if key is None:
+                continue
+            try:
+                partner = CL.draw_words(
+                    1, "test_reader_quotes/split-word/partner", min_files=1,
+                    where=lambda x, k=key, w=w, b=last: (
+                        x != b and x not in w and x.isalpha()
+                        and CL.end_key(x, "rhyme") == k
+                        and CL.spelled_end(x) != CL.spelled_end(b)))[0]["word"]
+            except CL.PoolTooSmall:
+                continue
+            return w, partner
+        raise AssertionError(f"PREMISE: no drawn split word has a rhyming "
+                             f"partner ({CL.SEED_ENV}={SEED})")
+
     def test_a_split_word_still_rhymes_in_a_real_grade(self):
         # The coordinator's case, through the real `plan` and `song` verbs: a
-        # line ending `sea-men` against one ending `again`, the plan's own
-        # group on lines 2 and 3 under its default relation. Joined, the
-        # pair went UNJUDGED (exit 2); split, it is judged, as on main. The
-        # four lines open with four different words so no other check
-        # decides the exit.
+        # line ending on a drawn hyphenated word the join rule splits
+        # against one ending on a drawn word that rhymes with its last
+        # piece, the plan's own group on lines 2 and 3 under its default
+        # relation. Joined, the coordinator's typed pair went UNJUDGED
+        # (exit 2) and a drawn one may fail it outright; split, it is
+        # judged, as on main. The four lines open with four different words
+        # so no other check decides the exit.
+        # DRAWN 2026-12-10 (typed words, round 3): ~~Down the road ... gate /
+        # I walk alone and I carry the sea-men / Night holds still with a
+        # slow again / Dawn comes up ... late~~.
         import subprocess
         import tempfile
+        word, partner = self.split_case()
+        if len(self.lex.word_pieces(word)) < 2:
+            raise AssertionError(f"PREMISE: the drawn word {word!r} is not "
+                                 f"split ({CL.SEED_ENV}={SEED})")
         harness = Path(LH.__file__).resolve()
         with tempfile.TemporaryDirectory() as tmp:
             draft = os.path.join(tmp, "draft.txt")
             bp = os.path.join(tmp, "bp.json")
             with open(draft, "w", encoding="utf-8") as fh:
-                fh.write("Down the road past the old mill gate\n"
-                         "I walk alone and I carry the sea-men\n"
-                         "Night holds still with a slow again\n"
-                         "Dawn comes up and the morning is late\n")
+                head, late = _outer_apart(word.split("-")[-1], partner)
+                fh.write(f"{head}\n{BODY} {word}\n{TAIL} {partner}\n"
+                         f"{late}\n")
             run = lambda *a: subprocess.run(
                 [sys.executable, str(harness), *a], cwd=str(harness.parent),
                 capture_output=True, text=True, timeout=600)
@@ -1307,7 +1507,8 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
     counts an end word's readings must count the same ones. The collision
     check (`coarse_relation_consensus`, quantifier "all") and `revise`'s
     test for whether an unpaired pair is ambiguous looked up only the bare
-    key, so they judged `bein` where the reader reads `bein'`. A collision is a prohibition, charged only when
+    key, so they judged an `-in'` spelling without its mark where the reader
+    reads it with the mark. A collision is a prohibition, charged only when
     every reading collides (owner ruling 2026-10-01); here each reading is
     asked on its own and the verdict must agree with all of them.
 
@@ -1349,7 +1550,8 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
                 continue
             own = [p for p in lex.pronunciation_variants(w)
                    if p not in lex.entries[bare]]
-            line = f"we sang it {w}"
+            # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
+            line = f"{FRAME_SANG} {w}"
             toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
             heads = [p for p in lex.entries[bare] if stressed(p)]
             if not own or not toks or toks[-1] != w or not heads:
@@ -1371,9 +1573,10 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
         if phones is not None:
             for k in keys:
                 self.lex.entries[k] = [list(phones)]
+        # DRAWN 2026-12-10 (typed words, round 3): ~~the night was~~.
         try:
             return coarse_relation_consensus(
-                self.lex, line, f"the night was {partner}", LH.Declaration(),
+                self.lex, line, f"{FRAME_NIGHT} {partner}", LH.Declaration(),
                 relation={"RHYME"}, min_score=LH.THETA_COLLISION,
                 quantifier="all")
         finally:
@@ -1415,9 +1618,14 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
     def collisions(self, line, partner):
         from quality import revise as RV
         from quality import schemes as SC
-        lines = ["Down the road past the old mill gate", line,
-                 "Dawn comes up and the morning is late",
-                 f"the night was {partner}"]
+        # DRAWN 2026-12-10 (typed words, round 3): ~~Down the road ... gate,
+        # Dawn comes up ... late, the night was~~.
+        # The A pair is the first drawn one that shares no vowel and no
+        # last consonants with the word or its partner, as the typed pair
+        # was meant to: the lines beside the pair under test are no
+        # relation of it.
+        head, late = _outer_apart(line.split()[-1], partner)
+        lines = [head, line, late, f"{FRAME_NIGHT} {partner}"]
         if hasattr(RV, "_SCORE_MEMO"):
             RV._SCORE_MEMO.clear()
         rev = RV.Reviser()
@@ -1510,7 +1718,8 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
     def line_for(w):
         # A word the reader joins to the one before it (`it 'm` is one
         # token) is set alone on its line, where it is the last token too.
-        line = f"we sang it {w}"
+        # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
+        line = f"{FRAME_SANG} {w}"
         toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
         return line if toks and toks[-1] == w else w
 
@@ -1556,7 +1765,8 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
     def test_inside_a_line_nothing_changes(self):
         wrong = []
         for w in self.words:
-            line = f"{w} we sang it"
+            # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
+            line = f"{w} {FRAME_SANG}"
             if (self.anchors(self.lex, line)
                     != self.off(self.anchors, self.lex, line)
                     or self.sylmap(self.lex, line)
@@ -1580,7 +1790,8 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
     def test_controls_other_line_end_words_are_unchanged(self):
         wrong = []
         for w in self.controls:
-            line = f"we sang it {w}"
+            # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
+            line = f"{FRAME_SANG} {w}"
             if (self.anchors(self.lex, line)
                     != self.off(self.anchors, self.lex, line)
                     or self.sylmap(self.lex, line)
@@ -1603,11 +1814,13 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 draft = os.path.join(tmp, "draft.txt")
                 bp = os.path.join(tmp, "bp.json")
+                # DRAWN 2026-12-10 (typed words, round 3): ~~Down the road
+                # ... gate / I walk alone and I sing it / Night holds still
+                # with a slow low / Dawn comes up ... late~~.
                 with open(draft, "w", encoding="utf-8") as fh:
-                    fh.write("Down the road past the old mill gate\n"
-                             f"I walk alone and I sing it {short}\n"
-                             f"Night holds still with a slow low {full}\n"
-                             "Dawn comes up and the morning is late\n")
+                    head, late = _outer_apart(short, full)
+                    fh.write(f"{head}\n{BODY} {short}\n{TAIL} {full}\n"
+                             f"{late}\n")
                 made = plan_plain(lambda shape: run(
                     "plan", "--seed=7", shape, "--lines=4",
                     "--input-format=literal", f"--fill={draft}",
@@ -1629,8 +1842,8 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
 
     - the class was asked of a reader narrowed to the declared occurrence,
       whose entry IS the declaration, so a word whose dictionary entry is
-      stressed (`buzz` B AH1 Z), declared unstressed, looked like a class
-      word and was heard stressed too;
+      stressed (one syllable, primary stress), declared unstressed, looked
+      like a class word and was heard stressed too;
     - a class word declared unstressed (basis `declared`) was lifted anyway.
 
     A dictionary-basis pick of a class word keeps the added hearing: the
@@ -1670,7 +1883,8 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
 
     @staticmethod
     def line_for(w):
-        line = f"we sang it {w}"
+        # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
+        line = f"{FRAME_SANG} {w}"
         toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
         return (line, len(toks)) if toks and toks[-1] == w else (w, 1)
 
@@ -1811,12 +2025,14 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
             LH.sung_stressed_at_line_end = saved
 
     def lines(self, w, partner_line):
-        line = f"I walk alone and I sing it {w}"
+        # DRAWN 2026-12-10 (typed words, round 3): ~~I walk alone and I
+        # sing it / Night holds still with a slow low / Down the road ...
+        # gate / Dawn comes up ... late~~.
+        line = f"{BODY} {w}"
         toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
-        tail = f"Night holds still with a slow low {self.partner[w]}"
-        head = ["Down the road past the old mill gate",
-                line if toks and toks[-1] == w else w]
-        late = "Dawn comes up and the morning is late"
+        tail = f"{TAIL} {self.partner[w]}"
+        first, late = _outer_apart(w, self.partner[w])
+        head = [first, line if toks and toks[-1] == w else w]
         return head + ([tail, late] if partner_line == 3 else [late, tail])
 
     def test_premise_every_class_word_has_a_partner(self):
@@ -1858,6 +2074,12 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                            for p in r)
                 and self.lines(w, 3)[1] != w]
         self.assertTrue(bare, "PREMISE")
+        # The drawn bodies are seven tokens each, so the slot word is T8.
+        for body in (BODY, TAIL):
+            n = len(LH.line_tokens(body, strip_parens=True, scheme="v2"))
+            if n != 7:
+                raise AssertionError(f"PREMISE: the drawn body {body!r} "
+                                     f"reads as {n} tokens, not 7")
         wrong = []
         for w in bare:
             with tempfile.TemporaryDirectory() as tmp:
@@ -1951,17 +2173,21 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
             for w in random.Random(self.SEED).sample(rest, 2)]
         wrong, ever_moved = [], set()
         for short, full in words:
-            line = f"I walk alone and I sing it {short}"
+            # DRAWN 2026-12-10 (typed words, round 3): ~~I walk alone and
+            # I sing it / Down the road ... gate / Night holds still with a
+            # slow low / Dawn comes up ... late~~.
+            line = f"{BODY} {short}"
             toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
             with tempfile.TemporaryDirectory() as tmp:
                 draft = os.path.join(tmp, "draft.txt")
                 bp = os.path.join(tmp, "bp.json")
                 with open(draft, "w", encoding="utf-8") as fh:
-                    fh.write("Down the road past the old mill gate\n"
+                    head, late = _outer_apart(short, full)
+                    fh.write(f"{head}\n"
                              + (line if toks and toks[-1] == short
                                 else short) + "\n"
-                             f"Night holds still with a slow low {full}\n"
-                             "Dawn comes up and the morning is late\n")
+                             f"{TAIL} {full}\n"
+                             f"{late}\n")
                 made = plan_plain(lambda shape: self.run_verb(
                     None, "plan", "--seed=7", shape, "--lines=4",
                     "--input-format=literal", f"--fill={draft}",

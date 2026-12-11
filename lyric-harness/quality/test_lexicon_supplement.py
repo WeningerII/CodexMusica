@@ -24,6 +24,8 @@ Sections:
 """
 
 import os
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +36,7 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 
 import lyric_harness as LH                                       # noqa: E402
+from quality import corpus_lines as CL                           # noqa: E402
 from quality import lexicon_supplement as S                      # noqa: E402
 
 FAILURES = []
@@ -50,8 +53,64 @@ def check(name, cond, detail=""):
 PLAIN = LH.Lexicon()
 SUPP = S.SupplementedLexicon()
 HEADER = "\t".join(S.COLUMNS)
-GOOD = ("thirty-one\tTH ER1 D IY0 W AH2 N\trule:number-compound\tb\t"
-        "rule-validated:number-compound")
+
+
+def _tsv_rows(name):
+    """-> the data rows of a shipped supplement file under `data/`, each
+    {column: text}, read with `csv` -- never through `S.load_rows`, the
+    loader these sections test."""
+    import csv
+    with open(os.path.join(ROOT, "data", name), newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(
+            (line for line in fh if line.strip() and not line.startswith("#")),
+            delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+_RAW = None
+
+
+def _raw_readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict`, parsed plainly (never through `Lexicon`)."""
+    global _RAW
+    if _RAW is None:
+        import re
+        _RAW = {}
+        with open(os.path.join(ROOT, "cmudict.dict"), encoding="utf-8") as fh:
+            for raw in fh:
+                parts = raw.split("#")[0].split()
+                if len(parts) < 2 or raw.startswith(";;;"):
+                    continue
+                _RAW.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                                []).append(list(parts[1:]))
+    return _RAW
+
+
+#: THE ROW (2026-12-10: ~~`thirty-one`, TH ER1 D IY0 W AH2 N, typed~~): a
+#: `rule:number-compound` row of the shipped v1 file whose word has one row,
+#: drawn by seed and read with csv. Every check below that is about a
+#: supplement row reads this one: its word, its phones and its source.
+_NUMBER_ROWS = [r for r in _tsv_rows("lexicon_supplement.tsv")
+                if r["source"] == "rule:number-compound"]
+ROW = __import__("random").Random(f"{CL.seed()}/supplement/number-row").choice(
+    sorted((r for r in _NUMBER_ROWS
+            if sum(x["word"] == r["word"] for x in _NUMBER_ROWS) == 1),
+           key=lambda r: r["word"]))
+WORD, PHONES = ROW["word"], ROW["phones"].split()
+
+
+def _row(**cells):
+    """-> THE ROW as a file line, with `cells` replacing its columns."""
+    return "\t".join({**ROW, **cells}[c] for c in S.COLUMNS)
+
+
+GOOD = _row()
+
+
+def _tail(phones):
+    """-> a reading from its last stressed vowel (1 or 2) on, stress dropped."""
+    at = max(i for i, p in enumerate(phones) if p[-1] in "12")
+    return [p.rstrip("012") for p in phones[at:]]
 
 
 def _write(lines):
@@ -95,26 +154,38 @@ def test_contract_refusals():
     print("\n2. the contract refuses what it says it refuses (each planted, each named)")
     check("the planted rows' well-formed twin loads (so each refusal below is "
           "the planted defect, not the scaffold)", _refusal([HEADER, GOOD]) is None)
+    # 2026-12-10: ~~the typed `thirty-one` row and its string swaps~~ --
+    # THE ROW, each defect planted in its own cell.
+    last = [i for i, p in enumerate(PHONES) if p[-1].isdigit()][-1]
+
+    def phones_with(i, phone):
+        return " ".join(phone if k == i else p for k, p in enumerate(PHONES))
     cases = {
-        "an unreviewed candidate (it belongs in the queue)":
-            GOOD.replace("rule-validated:number-compound", "queued"),
-        "an undeclared source": GOOD.replace("rule:number-compound", "wiktionary"),
-        "a phone outside CMUdict's set": GOOD.replace("AH2", "AX2"),
-        "a vowel without its stress digit": GOOD.replace("AH2", "AH"),
-        "a reading with no primary stress": GOOD.replace("ER1", "ER2"),
-        "a capitalised word": GOOD.replace("thirty-one", "Thirty-one"),
-        "a word with a space": GOOD.replace("thirty-one", "thirty one"),
-        "an empty basis": GOOD.replace("\tb\t", "\t\t"),
+        "an unreviewed candidate (it belongs in the queue)": _row(review="queued"),
+        "an undeclared source": _row(source="wiktionary"),
+        "a phone outside CMUdict's set": _row(phones=phones_with(last, "AX" + PHONES[last][-1])),
+        "a vowel without its stress digit": _row(phones=phones_with(last, PHONES[last][:-1])),
+        "a reading with no primary stress": _row(phones=" ".join(
+            p[:-1] + "2" if p.endswith("1") else p for p in PHONES)),
+        "a capitalised word": _row(word=WORD.capitalize()),
+        "a word with a space": _row(word=WORD.replace("-", " ")),
+        "an empty basis": _row(basis=""),
     }
     for name, line in cases.items():
         why = _refusal([HEADER, line])
         check(f"refuses {name}", why is not None, why or "LOADED")
     check("refuses a duplicate reading", _refusal([HEADER, GOOD, GOOD]) is not None)
-    later = GOOD.replace("thirty-one", "zz-top")
-    check("refuses rows out of word order", _refusal([HEADER, later, GOOD]) is not None)
+    # ~~"zz-top"~~ (2026-12-10): another row of the shipped file, written
+    # before THE ROW when it sorts after it, and after it when before.
+    other = next(r for r in _NUMBER_ROWS if r["word"] != WORD)
+    pair = sorted([GOOD, _row(**other)], key=lambda line: line.split("\t", 1)[0])
+    check("refuses rows out of word order", _refusal([HEADER] + pair[::-1]) is not None)
     check("refuses a missing header", _refusal([GOOD]) is not None)
-    path = _write([HEADER, "record\tR AH0 K AO1 R D\trule:number-compound\tb\t"
-                   "rule-validated:number-compound"])
+    # ~~record, R AH0 K AO1 R D~~ (2026-12-10): a drawn word and its first
+    # raw CMUdict reading, written as a rule row.
+    raw = _raw_readings()
+    held = CL.draw_words(1, "supplement/repeats-cmudict", where=str.isalpha)[0]["word"]
+    path = _write([HEADER, _row(word=held, phones=" ".join(raw[held][0]))])
     try:
         problems = S.check_rows(S.load_rows(path), PLAIN.entries)
     finally:
@@ -142,7 +213,24 @@ def test_plain_lexicon_untouched():
     # list -- the one derivation reads -- is not written into.
     with open(S.SUPPLEMENT_PATH, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    extra = "record\tR EH1 K AO2 R D\ttest:fixture\tplanted\treviewed:test:2026-10-10"
+    # 2026-12-10: ~~record, R EH1 K AO2 R D~~ -- a drawn host word and, as
+    # the planted reading, the raw reading of another drawn word. Both are
+    # chosen on phones no accent rule reads (R, ER, AA, OW, EY, IY, UW, AY,
+    # AW: the inputs the sound-inventory test names), so the host's CMUdict
+    # readings are its lexicon readings and the planted row derives none.
+    # The non-rhotic reading a planted row brings (2026-10-30, M-322) is
+    # checked on a shipped row in test_sound_inventory section 3.
+    raw = _raw_readings()
+    untouched = {"R", "ER", "AA", "OW", "EY", "IY", "UW", "AY", "AW"}
+
+    def plain_word(w):
+        rs = raw.get(w, ())
+        return (w.isalpha() and len(rs) == 1
+                and not any(p.rstrip("012") in untouched for p in rs[0]))
+    host, donor = (r["word"] for r in CL.draw_words(2, "supplement/planted-host",
+                                                    where=plain_word))
+    planted = raw[donor][0]
+    extra = f"{host}\t{' '.join(planted)}\ttest:fixture\tplanted\treviewed:test:2026-10-10"
     body = sorted([l for l in lines if l and not l.startswith("#") and l != HEADER]
                   + [extra], key=lambda l: l.split("\t", 1)[0])
     path = _write([HEADER] + body)
@@ -155,63 +243,95 @@ def test_plain_lexicon_untouched():
     # 2026-10-30 (M-322): the row now brings its own rule-derived
     # non-rhotic reading (R EH1 K AO2 D) after it; was the row alone.
     check("a supplement reading on a CMUdict word comes after CMUdict's readings",
-          fixture.entries["record"] == PLAIN.entries["record"]
-          + [["R", "EH1", "K", "AO2", "R", "D"], ["R", "EH1", "K", "AO2", "D"]],
-          str(fixture.entries["record"]))
+          fixture.entries[host] == raw[host] + [planted],
+          f"{host} + {donor}: {fixture.entries[host]}")
     check("and CMUdict's own list is not written into",
-          fixture.cmu_entries["record"] == PLAIN.entries["record"]
-          and fixture.cmu_entries["record"] is not fixture.entries["record"])
+          fixture.cmu_entries[host] == PLAIN.entries[host]
+          and fixture.cmu_entries[host] is not fixture.entries[host])
     check("its first reading is still CMUdict's",
-          fixture.transcribe_word("record") == PLAIN.transcribe_word("record"))
+          fixture.transcribe_word(host) == (raw[host][0], False))
     check("and it says where it came from",
-          fixture.reading_source("record", ["R", "EH1", "K", "AO2", "R", "D"])
-          == "test:fixture")
+          fixture.reading_source(host, planted) == "test:fixture")
 
 
 def test_derivation_reads_cmudict_alone():
     print("\n4. derivation reads CMUdict alone: stems, `_KNOWN_WORDS`, the g2p fallback")
     check("`_KNOWN_WORDS` (the shared_ending stem test) holds no supplement word",
-          "thirty-one" not in LH._KNOWN_WORDS and "thirty" in LH._KNOWN_WORDS)
-    check("a supplement word reads", SUPP.transcribe_word("thirty-one")[1] is False)
+          WORD not in LH._KNOWN_WORDS and WORD.split("-")[0] in LH._KNOWN_WORDS, WORD)
+    check("a supplement word reads", SUPP.transcribe_word(WORD)[1] is False)
     check("but is not a stem: its plural stays unread", SUPP.transcribe_word(
-        "thirty-ones") == ([], True), str(SUPP.transcribe_word("thirty-ones")))
+        WORD + "s") == ([], True), str(SUPP.transcribe_word(WORD + "s")))
+    # ~~moons~~ (2026-12-10): moons is CMUdict's own entry, so it read without
+    # the stem rule and could not show it intact. A drawn CMUdict word whose
+    # plural CMUdict lacks.
+    raw = _raw_readings()
+    stem = CL.draw_words(1, "supplement/stem", where=lambda w: w.isalpha()
+                         and w[-1] not in "sxz" and w + "s" not in raw)[0]["word"]
     check("while a CMUdict stem's plural still reads, so the stem rule itself "
-          "is intact", SUPP.transcribe_word("moons")[1] is False)
+          "is intact", SUPP.transcribe_word(stem + "s")[1] is False, stem + "s")
     high = S.SupplementedLexicon(fallback="high")
     check("the g2p fallback holds CMUdict's own dictionary, not the merged one",
           high.g2p_fallback.lex.entries is high.cmu_entries
-          and "thirty-one" not in high.g2p_fallback.lex.entries)
+          and WORD not in high.g2p_fallback.lex.entries)
 
 
 def test_whole_before_piece():
     print("\n5. whole before piece, and a word with no whole entry splits as before")
-    check("a supplement compound is one word", SUPP.word_pieces("thirty-one")
-          == ["thirty-one"])
-    check("a CMUdict compound is one word too (e-mail, co-op)",
-          SUPP.word_pieces("e-mail") == ["e-mail"]
-          and SUPP.word_pieces("co-op") == ["co-op"])
+    check("a supplement compound is one word", SUPP.word_pieces(WORD) == [WORD])
+    # 2026-12-10: ~~e-mail, co-op; hill-zide; "turned"; W AH2 N / W AH1 N;
+    # "AH N"~~ -- two hyphenated CMUdict entries drawn by seed from the
+    # dictionary; a drawn end word joined to a drawn non-word; a drawn
+    # carrier; THE ROW's phones, its last piece's raw reading, and its tail.
+    raw = _raw_readings()
+    entries = sorted(w for w in CL.cmudict() if re.fullmatch(r"[a-z]+(-[a-z]+)+", w))
+    pick = random.Random(f"{CL.seed()}/supplement/cmudict-compounds")
+    compounds = pick.sample(entries, 2)
+    check("a CMUdict compound is one word too",
+          all(SUPP.word_pieces(w) == [w] for w in compounds), compounds)
+    head = CL.draw_words(1, "supplement/split-head", where=str.isalpha)[0]["word"]
+    tail = CL.nonword("supplement/split-tail")
     check("a hyphenated word with no whole entry splits exactly as `Lexicon` "
-          "splits it", SUPP.word_pieces("hill-zide") == PLAIN.word_pieces("hill-zide")
-          == ["hill", "zide"])
-    p_plain, _, _ = PLAIN.transcribe("turned thirty-one")
-    p_supp, _, _ = SUPP.transcribe("turned thirty-one")
+          "splits it", SUPP.word_pieces(f"{head}-{tail}")
+          == PLAIN.word_pieces(f"{head}-{tail}") == [head, tail], f"{head}-{tail}")
+    carrier = CL.draw_words(1, "supplement/carrier", where=str.isalpha)[0]["word"]
+    p_plain, _, _ = PLAIN.transcribe(f"{carrier} {WORD}")
+    p_supp, _, _ = SUPP.transcribe(f"{carrier} {WORD}")
+    last_piece = raw[WORD.split("-")[-1]][0]
     check("the whole entry's stress is the one read: thirty-ONE as CMUdict "
           "joins compounds, not two primaries",
-          p_supp[-3:] == ["W", "AH2", "N"] and p_plain[-3:] == ["W", "AH1", "N"],
-          f"plain {p_plain[-7:]} | supplement {p_supp[-7:]}")
+          p_supp[-len(PHONES):] == PHONES and p_plain[-len(last_piece):] == last_piece,
+          f"{carrier} {WORD}: plain {p_plain[-7:]} | supplement {p_supp[-7:]}")
     from quality.grid import rime_cmudict
     check("the whole-token rhyme key reads it where `Lexicon()` refused",
-          rime_cmudict(PLAIN)("thirty-one") is None
-          and rime_cmudict(SUPP)("thirty-one") == "AH N")
+          rime_cmudict(PLAIN)(WORD) is None
+          and rime_cmudict(SUPP)(WORD) == " ".join(_tail(PHONES)),
+          (WORD, rime_cmudict(SUPP)(WORD)))
 
 
 def test_witnesses():
     print("\n6. the adversarial witnesses read exactly as CMUdict reads them")
-    for w in ("blackbird", "postman", "resign", "re-sign", "co-op", "coop",
-              "wi-fi", "record", "e-mail", "email"):
-        check(f"{w}: the supplement adds nothing and reorders nothing",
+    # 2026-12-10: ~~blackbird, postman, co-op, coop, wi-fi, record, e-mail,
+    # email~~ -- drawn witnesses of each kind: a closed compound (an end word
+    # that is two CMUdict words of three letters or more), a word CMUdict
+    # reads two ways, and two hyphenated CMUdict entries whose joined
+    # spelling is an entry too, each with that twin. resign and re-sign stay
+    # typed: the S reading below is that word's own.
+    raw = _raw_readings()
+    rows = {r["word"] for r in _tsv_rows("lexicon_supplement_v2.tsv")}
+    closed = CL.draw_words(1, "supplement/witness-closed", where=lambda w: w.isalpha()
+                           and w not in rows and any(w[:k] in raw and w[k:] in raw
+                                                     for k in range(3, len(w) - 2)))[0]["word"]
+    homograph = CL.draw_words(1, "supplement/witness-homograph", where=lambda w:
+                              w.isalpha() and len(raw.get(w, ())) > 1)[0]["word"]
+    twins = sorted(w for w in CL.cmudict() if re.fullmatch(r"[a-z]+-[a-z]+", w)
+                   and w.replace("-", "") in raw)
+    hyphened = random.Random(f"{CL.seed()}/supplement/witness-hyphened").sample(twins, 2)
+    witnesses = ([closed, homograph, "resign", "re-sign"]
+                 + [x for h in hyphened for x in (h, h.replace("-", ""))])
+    for w in witnesses:
+        check("a witness: the supplement adds nothing and reorders nothing",
               SUPP.pronunciation_variants(w) == PLAIN.pronunciation_variants(w)
-              and SUPP.transcribe_word(w) == PLAIN.transcribe_word(w))
+              and SUPP.transcribe_word(w) == PLAIN.transcribe_word(w), w)
     # ~~re-sign is not read as resign (no whole entry; it splits)~~
     # REPINNED 2026-11-23: finding 12 reads a hyphenated spelling whole where
     # the joined letters are a word (the split read the note name R EY1).
@@ -220,21 +340,29 @@ def test_witnesses():
     check("re-sign keeps the S reading among its readings",
           any(["R", "IY0", "S", "AY1", "N"] in SUPP.pronunciation_variants(w)
               for w in SUPP.word_pieces("re-sign")))
-    check("record keeps its first reading first",
-          SUPP.pronunciation_variants("record")[0] == ["R", "AH0", "K", "AO1", "R", "D"])
+    check("a word CMUdict reads two ways keeps its first reading first",
+          SUPP.pronunciation_variants(homograph)[0] == PLAIN.pronunciation_variants(homograph)[0]
+          == PLAIN.entries[homograph][0], homograph)
 
 
 def test_reading_sources():
     print("\n7. every reading names its source; a supplement reading is never `cmudict`")
+    # 2026-12-10: ~~record (R EH1 K ER0 D), thirty-one, Thirty‑One, W AH1 N~~
+    # -- a drawn word's raw reading; THE ROW, its source, its word cased with
+    # U+2011 for its hyphens, and its last piece's raw reading.
+    raw = _raw_readings()
+    word = CL.draw_words(1, "supplement/source-cmudict", where=lambda w: w.isalpha()
+                         and w in raw)[0]["word"]
     check("a CMUdict reading is `cmudict`",
-          SUPP.reading_source("record", ["R", "EH1", "K", "ER0", "D"]) == "cmudict")
-    phones = SUPP.transcribe_word("thirty-one")[0]
+          SUPP.reading_source(word, raw[word][-1]) == "cmudict", word)
+    phones = SUPP.transcribe_word(WORD)[0]
     check("a supplement reading names its own source",
-          SUPP.reading_source("thirty-one", phones) == "rule:number-compound")
+          SUPP.reading_source(WORD, phones) == ROW["source"], WORD)
     check("case and the non-breaking hyphen fold to the same key",
-          SUPP.reading_source("Thirty‑One", phones) == "rule:number-compound")
+          SUPP.reading_source("\u2011".join(p.capitalize() for p in WORD.split("-")),
+                              phones) == ROW["source"])
     check("a reading neither holds is None",
-          SUPP.reading_source("thirty-one", ["W", "AH1", "N"]) is None)
+          SUPP.reading_source(WORD, raw[WORD.split("-")[-1]][0]) is None)
 
 
 def test_identities_move():
@@ -269,13 +397,13 @@ def test_tokenizer_keys():
     check("the tokenizer keeps edge apostrophes and accented letters",
           tokens == ["wi'", "the", "lass", "'neath", "his", "feäce"], str(tokens))
     for word in ("wi'", "'neath", "thro'", "roun'", "ev'ry", "feäce"):
-        line = GOOD.replace("thirty-one", word)
+        line = _row(word=word)
         check(f"the contract accepts {word!r}", _refusal([HEADER, line]) is None,
               _refusal([HEADER, line]) or "")
     nfd = "feäce"   # a + combining diaeresis
     for bad in ("-wi", "wi-", nfd, "WI'"):
         check(f"and refuses {bad!r}",
-              _refusal([HEADER, GOOD.replace("thirty-one", bad)]) is not None)
+              _refusal([HEADER, _row(word=bad)]) is not None)
     with open(S.SUPPLEMENT_PATH, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     planted = ["wi'\tW IH1\ttest:fixture\tplanted\treviewed:test:2026-10-10",
@@ -333,46 +461,62 @@ def test_consumer_paths():
     from quality.phonology.eng import English
     from quality import relations as R
     from quality.revise import Reviser
-    r = English(lexicon=SUPP).read("thirty-one")
+    # 2026-12-10: ~~thirty-one, moon, ("thirty", "one"), W AH2 N, e-mail and
+    # its phones, zorbo and Z AO1 R B OW0~~ -- THE ROW (word, pieces, phones,
+    # source); a drawn CMUdict word; a hyphenated CMUdict entry drawn by seed
+    # whose raw reading is not its pieces' first readings joined; a drawn
+    # non-word planted with the raw reading of a drawn word, and that word's
+    # drawn rhyme partner.
+    raw = _raw_readings()
+    r = English(lexicon=SUPP).read(WORD)
     check("English.read on a supplement word names the row's source, not CMUdict",
-          r is not None and r.rule == "rule:number-compound"
+          r is not None and r.rule == ROW["source"]
           and r.layer == "dictionary", repr(r))
+    cmu_word = CL.draw_words(1, "supplement/consumer-cmudict", where=str.isalpha)[0]["word"]
     check("and a CMUdict word still reads as CMUdict",
-          English(lexicon=SUPP).read("moon").rule == "CMUdict")
+          English(lexicon=SUPP).read(cmu_word).rule == "CMUdict", cmu_word)
     # REPINNED 2026-11-24 (the owner's ruling on hyphenated words, "lift
     # it"): a plain English reader ~~refuses the supplement word~~ reads
     # `thirty-one` from its two CMUdict parts now, and every shipped v1 row is
     # such a number compound, so none of them is unread by it. The claim kept
     # here is that the parts' reading is not the row's; the planted word below
     # carries the refusal.
-    pr = English(lexicon=PLAIN).read("thirty-one")
+    pr = English(lexicon=PLAIN).read(WORD)
     check("while a plain English reader reads the word from its CMUdict "
           "parts, not as the supplement row",
           pr is not None and pr.rule == "CMUdict"
-          and pr.basis == ("thirty", "one") and pr.phones != r.phones,
+          and pr.basis == tuple(WORD.split("-")) and pr.phones != r.phones,
           repr(pr))
-    hi = English(fallback="high", lexicon=SUPP).read("thirty-one")
+    hi = English(fallback="high", lexicon=SUPP).read(WORD)
     check("high mode reads the whole entry before its compound layer splits it",
-          hi is not None and hi.phones[-3:] == ("W", "AH2", "N")
-          and hi.rule == "rule:number-compound", repr(hi))
-    check("and reads a CMUdict compound whole too (e-mail), where plain high "
-          "mode splits it", English(fallback="high", lexicon=SUPP).read("e-mail").phones
-          == ("IY1", "M", "EY2", "L")
-          and English(fallback="high", lexicon=PLAIN).read("e-mail").phones
-          == ("IY1", "M", "EY1", "L"))
-    fx, path = _fixture([("zorbo", "Z AO1 R B OW0")])
-    fxh, path_h = _fixture([("zorbo", "Z AO1 R B OW0")], fallback="high")
+          hi is not None and list(hi.phones) == PHONES
+          and hi.rule == ROW["source"], repr(hi))
+    joined = sorted(w for w in CL.cmudict() if re.fullmatch(r"[a-z]+(-[a-z]+)+", w)
+                    and all(x in raw for x in w.split("-"))
+                    and raw[w][0] != [p for x in w.split("-") for p in raw[x][0]])
+    whole = random.Random(f"{CL.seed()}/supplement/consumer-compound").choice(joined)
+    check("and reads a CMUdict compound whole too, where plain high mode "
+          "splits it", list(English(fallback="high", lexicon=SUPP).read(whole).phones)
+          == raw[whole][0]
+          and list(English(fallback="high", lexicon=PLAIN).read(whole).phones)
+          != raw[whole][0], whole)
+    nonword = CL.nonword("supplement/planted-word")
+    donor, partner = CL.draw_word_pairs(1, "supplement/planted-rhyme", where=lambda w:
+                                        w.isalpha() and len(raw.get(w, ())) == 1)[0]
+    planted = " ".join(raw[donor][0])
+    fx, path = _fixture([(nonword, planted)])
+    fxh, path_h = _fixture([(nonword, planted)], fallback="high")
     try:
         check("a planted supplement-only word reads",
-              English(lexicon=fx).read("zorbo") is not None)
+              English(lexicon=fx).read(nonword) is not None, (nonword, planted))
         check("while a plain English reader refuses it",
-              English(lexicon=PLAIN).read("zorbo") is None)
+              English(lexicon=PLAIN).read(nonword) is None)
         check("but high mode derives nothing from it as a stem",
-              English(fallback="high", lexicon=fx).read("zorbos") is None)
+              English(fallback="high", lexicon=fx).read(nonword + "s") is None)
         check("nor does the no-fallback view of a lexicon built with one "
               "(the _NoFallbackView route)",
-              English(lexicon=fxh).read("zorbos") is None
-              and English(lexicon=fxh).read("zorbo") is not None)
+              English(lexicon=fxh).read(nonword + "s") is None
+              and English(lexicon=fxh).read(nonword) is not None)
         d_plain = English(lexicon=PLAIN).declaration()
         d_supp = English(lexicon=SUPP).declaration()
         d_fx = English(lexicon=fx).declaration()
@@ -388,11 +532,12 @@ def test_consumer_paths():
         # pair could no longer show the memo keeping the two apart. The
         # planted word is read by the fixture alone; its partner is the first
         # CMUdict word, in spelling order, that ends on the planted rime.
-        partner = sorted(w for w, ps in PLAIN.entries.items()
-                         if w != "zorbo" and "-" not in w
-                         and any(tuple(p[-4:]) == ("AO1", "R", "B", "OW0")
-                                 for p in ps))[0]
-        lines = ["I met a zorbo", f"beneath the burning {partner}"]
+        # ~~the first CMUdict word ending on the planted rime, and the lines
+        # "I met a ..." / "beneath the burning ..."~~ (2026-12-10): the
+        # donor's drawn rhyme partner, after two drawn carriers.
+        lead = [x["word"] for x in CL.draw_words(2, "supplement/planted-carriers",
+                                                 where=str.isalpha)]
+        lines = [f"{lead[0]} {nonword}", f"{lead[1]} {partner}"]
         keys = {R._wvp_key(lines, English(lexicon=lx), None, None)
                 for lx in (PLAIN, SUPP, fx)}
         check("the whole-vocabulary memo keys plain, supplement and a second "
@@ -472,6 +617,11 @@ def test_consumer_paths():
     check("the reviser's relation reader carries the supplemented lexicon",
           Reviser(lex=SUPP)._relation_phonology().lexicon is SUPP
           and Reviser(lex=PLAIN)._relation_phonology().lexicon is None)
+    # KEPT TYPED (2026-12-10, STUCK): "I turned thirty-one". On 8 drawn lines
+    # (two drawn words and a drawn number row) the meter band read the same
+    # with and without the supplement, so the difference this check needs
+    # turns on the typed line's shape, and no rule outside the band says
+    # which lines show it.
     runs_s, runs_p = {}, {}
     Reviser(lex=SUPP)._band_findings(["I turned thirty-one"], runs_out=runs_s)
     Reviser(lex=PLAIN)._band_findings(["I turned thirty-one"], runs_out=runs_p)
@@ -586,7 +736,9 @@ def test_versions():
     try:
         draft = os.path.join(tmp, "d.txt")
         with open(draft, "w", encoding="utf-8") as fh:
-            fh.write("Copper cat\nAzure dog\n")
+            # ~~"Copper cat" / "Azure dog"~~ (2026-12-10): two drawn lines.
+            fh.write("\n".join(CL.lines(2, "supplement/deferred-draft", where=CL.filter_from(
+                words="2-4", letters=True, is_readable=True))) + "\n")
 
         def defer(state, basis):
             return _cli(f"--lexicon-supplement={basis}", "revise", draft, "AA",
@@ -619,6 +771,29 @@ def test_versions():
         shutil.rmtree(tmp)
 
 
+def _v2_additions():
+    """-> the reviewed v2 additions as the shipped files hold them: the rows
+    of `data/lexicon_supplement_v2.tsv` whose (word, phones) are not a row of
+    `data/lexicon_supplement.tsv` (v1)."""
+    v1 = {(r["word"], r["phones"]) for r in _tsv_rows("lexicon_supplement.tsv")}
+    return [r for r in _tsv_rows("lexicon_supplement_v2.tsv")
+            if (r["word"], r["phones"]) not in v1]
+
+
+#: The voiceless consonants of CMUdict's phone set. The raising rule as
+#: M-322 states it (2026-10-30): a PRICE vowel AY straight before one of
+#: these gains a raised alternate UI, its stress kept.
+VOICELESS = frozenset("P T K F TH S SH CH HH".split())
+
+
+def _raised(phones):
+    """-> `phones` with each AY before a voiceless consonant read UI, or
+    None when no AY stands there: the stated rule, on the row's own phones."""
+    out = [("UI" + p[2:]) if p[:2] == "AY" and nxt in VOICELESS else p
+           for p, nxt in zip(phones, phones[1:] + [""])]
+    return out if out != list(phones) else None
+
+
 def test_reviewed_v2():
     print("\n13. v2 adds exactly two reviewed rows, isolated from v1 and derivation")
     import csv
@@ -629,13 +804,25 @@ def test_reviewed_v2():
     check("v2 is frozen at its reviewed bytes",
           v2["sha256"] == "bec6e6ddf8522b1f6ffc01bea806ef1ddb71584b2f8630670e8538de4c52fc51"
           and v2["rows"] == 205)
-    rows1, rows2 = S.load_rows(v1["abspath"]), S.load_rows(v2["abspath"])
-    added = [r for r in rows2 if r["word"] in {"streetlight", "streetlights"}]
-    keys = lambda rows: [tuple(tuple(r[c]) if isinstance(r[c], list) else r[c]
-                              for c in S.COLUMNS) for r in rows]
-    check("all 203 v1 rows survive unchanged; only the two approved words are added",
+    # 2026-10-10..2026-12-10: ~~`added` were the rows whose word was one of
+    # two typed words~~. The additions are read from the shipped files
+    # (`_v2_additions`); that there are exactly two is held by the count
+    # below, the sha256 pin above and the manifest's `rows`.
+    rows1 = _tsv_rows("lexicon_supplement.tsv")
+    rows2 = _tsv_rows("lexicon_supplement_v2.tsv")
+    added = _v2_additions()
+    check("all 203 v1 rows survive unchanged; exactly two reviewed rows are added",
           len(rows2) == 205 and len(added) == 2
-          and keys([r for r in rows2 if r not in added]) == keys(rows1))
+          and [r for r in rows2 if r not in added] == rows1,
+          [r["word"] for r in added])
+    plurals = [r for r in added if r["source"].endswith(":plural")]
+    check("PREMISE: exactly one added row is the reviewed plural (source "
+          "`...:plural`) and one is its singular", len(plurals) == 1,
+          [r["source"] for r in added])
+    if len(plurals) != 1:
+        return
+    plural = plurals[0]
+    single = next(r for r in added if r is not plural)
     # The DEFAULT is what new connector work reads (owner decision
     # 2026-10-11: v2). The bare CLI flag is #522's spelling and keeps meaning
     # v1, so a saved command line never changes what it reads.
@@ -643,24 +830,26 @@ def test_reviewed_v2():
           S.load_versions()["default"] == "v2" and S.canonical_version(True) == "v1")
     new = S.SupplementedLexicon(version="v2", expected_sha256=v2["sha256"])
     old = S.SupplementedLexicon(version="v1", expected_sha256=v1["sha256"])
-    phones = "S T R IY1 T L AY2 T".split()
     # 2026-10-30 (M-322): `dictionary_readings` was `[reading]`; the
     # reviewed row now also carries its rule-derived raising reading (AY
     # before a voiceless T -> UI) after it. The first reading is unchanged.
-    raised = "S T R IY1 T L UI2 T".split()
-    for word, reading, source, alt in [
-            ("streetlight", phones, "moby:3205:attested", raised),
-            ("streetlights", phones + ["S"], "reviewed:moby-3205:plural",
-             raised + ["S"])]:
-        check(f"{word} reads exactly the reviewed phones and stress under v2",
+    # 2026-12-10: ~~the words, phones, sources and raised readings typed
+    # here~~ -- each comes from its row: `phones`, `source`, and the raised
+    # alternate by the stated rule (`_raised`).
+    for kind, row in (("the singular", single), ("the plural", plural)):
+        word, reading = row["word"], row["phones"].split()
+        alt = _raised(reading)
+        check(f"{kind} reads exactly the reviewed phones and stress under v2, "
+              f"then its raised alternate",
               new.transcribe_word(word) == (reading, False)
-              and new.dictionary_readings(word) == [reading, alt],
-              str(new.dictionary_readings(word)))
-        check(f"{word} retains its own attested/derived provenance",
-              new.reading_source(word, reading) == source)
-        check(f"{word} stays absent and unread in v1 and plain CMUdict",
+              and new.dictionary_readings(word) == [reading] + ([alt] if alt else []),
+              f"{word}: {new.dictionary_readings(word)}")
+        check(f"{kind} retains its own attested/derived provenance",
+              new.reading_source(word, reading) == row["source"],
+              f"{word}: {new.reading_source(word, reading)} vs {row['source']}")
+        check(f"{kind} stays absent and unread in v1 and plain CMUdict",
               all(word not in lex.entries and lex.transcribe_word(word)[1]
-                  for lex in (old, PLAIN)))
+                  for lex in (old, PLAIN)), word)
     check("v2 identifies its own immutable basis",
           S.lexicon_identity(new) == {"supplement_id": "v2", "sha256": v2["sha256"]})
     try:
@@ -672,25 +861,29 @@ def test_reviewed_v2():
     # Remove only the finite plural row: the singular must not become a stem
     # for the engine's productive plural reduction or fallback.
     text = Path(v2["abspath"]).read_text()
-    path = _write([line for line in text.splitlines() if not line.startswith("streetlights\t")])
+    path = _write([line for line in text.splitlines()
+                   if not line.startswith(plural["word"] + "\t")])
     try:
         singular_only = S.SupplementedLexicon(supplement_path=path)
         check("the positive control still reads the retained singular",
-              singular_only.transcribe_word("streetlight") == (phones, False))
+              singular_only.transcribe_word(single["word"])
+              == (single["phones"].split(), False))
         check("without its explicit row, the plural is not derived from the supplement",
-              singular_only.transcribe_word("streetlights")[1]
-              and singular_only.dictionary_readings("streetlights") == [])
+              singular_only.transcribe_word(plural["word"])[1]
+              and singular_only.dictionary_readings(plural["word"]) == [])
     finally:
         os.remove(path)
+    # The plural's plural is spelled by the plural rule's own letter.
     check("v2 adds no productive plural of its plural",
-          new.transcribe_word("streetlightss")[1]
-          and "streetlightss" not in new.entries)
+          new.transcribe_word(plural["word"] + "s")[1]
+          and plural["word"] + "s" not in new.entries)
     sources = {row["source_id"]: row for row in csv.DictReader(
         open(os.path.join(ROOT, "data", "sources.tsv"), encoding="utf-8"), delimiter="\t")}
     check("both source registrations have separate provenance rows",
           all(r["source"] in S.SOURCES and r["source"] in sources for r in added)
           and len({r["source"] for r in added}) == 2)
-    plural = next(r for r in added if r["word"] == "streetlights")
+    # ~~plural = next(r for r in added if r["word"] == "streetlights")~~
+    # (2026-12-10): the plural row is read above, by its `:plural` source.
     check("the plural is explicitly a reviewed finite derivation, not attested or rule-generated",
           "NOT directly attested" in plural["basis"]
           and plural["review"].startswith("reviewed:")
@@ -729,10 +922,23 @@ def test_screen_reads_the_supplement():
           and Reviser(lex=V2)._relation_phonology().lexicon is V2)
     rel = "schema:perfect rhyme"
     rows = {}
+    import random
     from quality import corpus_lines as CL
 
     def monosyllable(word):
         return word.isalpha() and CL.syllables(word) == 1
+
+    # 2026-12-10: ~~"streetlights" and its typed tails ("AY", "T", "S") /
+    # ("AY",), ("IY",)~~. The word is a v2 addition drawn by seed from the
+    # shipped file (`_v2_additions`); its tail is its row's phones from the
+    # last stressed vowel (1 or 2) on, the excluded vowels the row's stressed
+    # ones -- the file's answer, not the reader's.
+    added = sorted(_v2_additions(), key=lambda r: r["word"])
+    entry = random.Random(f"{CL.seed()}/supplement/screen-row").choice(added)
+    word, row_phones = entry["word"], entry["phones"].split()
+    at = max(i for i, p in enumerate(row_phones) if p[-1] in "12")
+    tail = tuple(p.rstrip("012") for p in row_phones[at:])
+    stressed = {(p[:-1],) for p in row_phones if p[-1] in "12"}
 
     def partner(tail, tag):
         # Match the final stressed syllable of the reviewed row.
@@ -740,33 +946,41 @@ def test_screen_reads_the_supplement():
                              monosyllable(w) and CL.end_key(w, "rhyme") == tail,
                              min_files=1)[0]["word"]
 
-    positive = partner(("AY", "T", "S"), "supplement/plural-partner")
-    negative = CL.draw_words(1, "supplement/unrelated", where=lambda w:
-                             monosyllable(w) and CL.end_key(w, "assonance")
-                             not in (("AY",), ("IY",)))[0]["word"]
-    for a, b in [("streetlights", positive), ("streetlights", negative)]:
-        row = LH.screen_pairs([a, b], lex=V2, relation=rel)[0]
-        lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (a, b))]
+    try:
+        positive = partner(tail, "supplement/plural-partner")
+        negative = CL.draw_words(1, "supplement/unrelated", where=lambda w:
+                                 monosyllable(w) and CL.end_key(w, "assonance")
+                                 not in stressed)[0]["word"]
+    except CL.PoolTooSmall as error:
+        check("PREMISE: a rhyming and an unrelated one-syllable partner are "
+              "drawn for the v2 addition", False, f"{word} {tail}: {error}")
+        return
+    for kind, b in (("a rhyming", positive), ("an unrelated", negative)):
+        row = LH.screen_pairs([word, b], lex=V2, relation=rel)[0]
+        lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (word, b))]
         g = Reviser(lex=V2).grade(lines, mandate([[1, 2]], n_lines=2,
                                                  default_relation=rel))
         graded = (None if g["refusals"] else not g["violations"])
         rows[b] = (row, graded)
-        check(f"{a} ~ {b}: the screen's declared verdict is the grade's "
-              f"({row['named']} vs {graded})",
+        check(f"the v2 addition ~ {kind} partner: the screen's declared "
+              f"verdict is the grade's",
               row["named"] is not None and row["named"] == graded,
-              (row["named"], row["named_reason"], g["refusals"][:1]))
+              (word, b, row["named"], graded, row["named_reason"], g["refusals"][:1]))
     row = rows[positive][0]
-    check(f"streetlights ~ {positive} stands in `perfect rhyme` under v2, and no "
-          "longer in all 37 schemas undecided",
+    check("the v2 addition ~ its rhyming partner stands in `perfect rhyme` "
+          "under v2, and no longer in all 37 schemas undecided",
           "perfect rhyme" in row["schema_relations"]
           and len(row["undecided"]) < 37,
-          (row["schema_relations"], len(row["undecided"])))
-    six = LH.screen_pairs(["sixty-six", partner(("IH", "K", "S"), "supplement/number-partner")], lex=SUPP, relation=rel)[0]
-    check("a v1 rule row reads the same way: the drawn partner satisfies",
-          six["named"] is True and "perfect rhyme" in six["schema_relations"],
-          (six["named"], six["schema_relations"]))
-    plain = LH.screen_pairs(["streetlights", positive], lex=PLAIN, relation=rel)[0]
-    check("CMUdict alone: streetlights still REFUSES, judged on nothing",
+          (word, positive, row["schema_relations"], len(row["undecided"])))
+    # 2026-12-10: ~~"a v1 rule row reads the same way" (sixty-six)~~ --
+    # deleted. It could not fail for its stated reason: since the hyphen
+    # ruling of 2026-11-24 the plain reader reads every one of the 135
+    # `rule:number-compound` words from its CMUdict pieces (measured: the
+    # screen refuses none of them under CMUdict alone), so the check passed
+    # with the supplement withheld. The rule stays covered by the check
+    # above and by the refusal below.
+    plain = LH.screen_pairs([word, positive], lex=PLAIN, relation=rel)[0]
+    check("CMUdict alone: the v2 addition still REFUSES, judged on nothing",
           plain["refused"] and plain["named"] is None
           and plain["schema_relations"] == [], plain)
     control, = CL.draw_word_pairs(1, "supplement/plain-control", where=monosyllable)
@@ -781,7 +995,7 @@ def test_screen_reads_the_supplement():
     def _record(out):
         line = [x for x in out.splitlines() if "lyric result: " in x]
         return json.loads(line[-1].split("lyric result: ", 1)[1]) if line else {}
-    rc, out = _cli("--lexicon-supplement=v2", "types", "streetlights", "--",
+    rc, out = _cli("--lexicon-supplement=v2", "types", word, "--",
                    positive, "--position=end")
     rec = _record(out)
     check("`types` under v2 names the registry schemas the screen names, and "
@@ -791,7 +1005,7 @@ def test_screen_reads_the_supplement():
           and rec.get("status") == "typed"
           and (rec.get("lexicon") or {}).get("supplement_id") == "v2",
           out[-400:])
-    rc, out = _cli("types", "streetlights", "--", positive, "--position=end")
+    rc, out = _cli("types", word, "--", positive, "--position=end")
     rec = _record(out)
     check("`types` on CMUdict alone stays UNREADABLE, with a null basis",
           rc == 0 and "UNREADABLE in eng" in out

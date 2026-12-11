@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import lyric_harness as LH
 from quality import corpus_lines as CL
+from quality import test_letter_sound as TLS
 from quality import floor as FL
 from quality import frequency as FREQ
 from quality.loop import revise_loop, _cursor_key, _VerdictCache
@@ -94,6 +95,184 @@ def _ending_letters(word):
     if len(re.findall(r"[aeiouy]+", x)) != r[3] or x[:1] == "y":
         return None
     return CL.spelled_end(word)
+
+
+# THE CASES OF FINDING 17, DRAWN (2026-12-10). test_letter_sound.py's drawn
+# cases (`CASES`) each say, from a word's spelling and its one raw dictionary
+# reading, which ending it must give (never from the ban). A pair of two such
+# words is one spelled ending exactly when the two endings are equal.
+@functools.lru_cache(maxsize=None)
+def _case_ending(word):
+    """-> (the case, the ending the case says the word must give), or None
+    when no drawn case covers the word."""
+    for tag, _what, rule, _floor in TLS.CASES:
+        got = rule(word)
+        if got is not None:
+            return tag, got
+    return None
+
+
+#: -> (the sounds from the rhyming vowel on; the consonant just before that
+#: vowel, "" when none) off the word's one raw reading, or None.
+_raw_rime = functools.lru_cache(maxsize=None)(TLS.raw_rime)
+
+
+@functools.lru_cache(maxsize=1)
+def _case_by_rime():
+    out = {}
+    for ws in CL._end_words().values():
+        for w in ws:
+            if _case_ending(w) is not None:
+                out.setdefault(_raw_rime(w)[0], set()).add(w)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _case_mates(word, same):
+    """-> the line-final words a drawn case covers that rhyme with `word` on
+    another consonant before the vowel (so neither is the other's last
+    syllable, nor are the two alike from that syllable's start), and whose
+    case ending equals `word`'s (`same`) or does not."""
+    sounds, before = _raw_rime(word)
+    mine = _case_ending(word)[1]
+    return tuple(sorted(x for x in _case_by_rime().get(sounds, ())
+                        if x != word and _raw_rime(x)[1] != before
+                        and (_case_ending(x)[1] == mine) == same))
+
+
+def _raw_end(word):
+    """-> `test_letter_sound.ending_letters` of the word's one raw reading."""
+    return TLS.ending_letters(word, TLS.one_reading(word))
+
+
+def _later_stressed(word):
+    """True when the word's latest stressed vowel carries the lighter stress
+    and comes after a vowel with the main stress, and the word has an
+    ending (`_raw_end`): the case of the owner's ruling of 2026-11-23, that
+    the latest stressed vowel, main or lighter, is the one the ending
+    starts at."""
+    if _raw_end(word) is None:
+        return False
+    marks = [p[-1] for p in TLS.one_reading(word) if p[-1].isdigit()]
+    return marks[-1] == "2" and "1" in marks[:-1]
+
+
+def _last_word(line):
+    """-> the line's last word, or None for a line whose end is not plain
+    (`corpus_lines._bracketed`)."""
+    ws = CL.words_of(line)
+    return ws[-1] if ws and not CL._bracketed(line) else None
+
+
+@functools.lru_cache(maxsize=1)
+def _ends_by_rime():
+    """-> {rime sounds: {line-final word with an ending (`_raw_end`)}}, over
+    every sung line. Such a word can have a late lighter stress, which
+    `corpus_lines.draw_words` leaves out, so the lines are read here."""
+    out = {}
+    for _name, kept in CL.collection():
+        for line in kept:
+            w = _last_word(line)
+            if w is not None and _raw_end(w) is not None:
+                out.setdefault(_raw_rime(w)[0], set()).add(w)
+    return out
+
+
+def _owner_case_mates(word):
+    sounds, before = _raw_rime(word)
+    return {x for x in _ends_by_rime().get(sounds, ()) if x != word
+            and _raw_rime(x)[1] != before and _raw_end(x) == _raw_end(word)}
+
+
+def _second_reading(word):
+    """-> (the word's second raw reading, the ending `ending_letters` gives on
+    it) when the word has exactly two raw readings with as many vowels, the
+    second stressing a later vowel than the first, and that ending exists;
+    else None. Such a word is cut on the first reading at an earlier vowel
+    (`combat` at `ombat`) and rhymes on the second at a later one."""
+    rs = TLS._dictionary().get(word, ())
+    if len(rs) != 2 or not (word.isascii() and word.isalpha()):
+        return None
+    first, second = rs
+    vowels = [sum(p[-1].isdigit() for p in r) for r in rs]
+    if (vowels[0] != vowels[1] or not all(any(p[-1:] in ("1", "2") for p in r)
+                                          for r in rs)
+            or TLS.latest_stress_from_end(second)
+            >= TLS.latest_stress_from_end(first)):
+        return None
+    end = TLS.ending_letters(word, second)
+    return None if end is None else (second, end)
+
+
+def _own_end(word):
+    """-> the ending a one-reading word must give: its drawn case's, else
+    `_raw_end`."""
+    return TLS.case_ending(word) or _raw_end(word)
+
+
+@functools.lru_cache(maxsize=1)
+def _own_ends_by_rime():
+    out = {}
+    for _name, kept in CL.collection():
+        for line in kept:
+            w = _last_word(line)
+            if (w is not None and TLS.one_reading(w) is not None
+                    and _own_end(w) is not None):
+                out.setdefault(_raw_rime(w)[0], set()).add(w)
+    return out
+
+
+def _second_reading_mates(word):
+    """-> the line-final words of one raw reading that rhyme with `word`'s
+    second reading on another consonant before the vowel and end as it
+    does there (`_own_end`)."""
+    second, end = _second_reading(word)
+    at = [n for n, p in enumerate(second) if p[-1].isdigit()][
+        -TLS.latest_stress_from_end(second)]
+    sounds = tuple(p.rstrip("012") for p in second[at:])
+    before = second[at - 1] if at and not second[at - 1][-1].isdigit() else ""
+    return {x for x in _own_ends_by_rime().get(sounds, ()) if x != word
+            and _raw_rime(x)[1] != before and _own_end(x) == end}
+
+
+def _second_reading_pairs(tag, n):
+    """-> n drawn (word stressed two ways, its rhyme on the second reading)
+    pairs, each pair's words new to the draw. Measured 2026-12-10 over all
+    710 such pairs of the collection: the ban caught each on the shared
+    ending, and the first-reading keys differed."""
+    out, used = [], set()
+    for k in range(1, n + 1):
+        first = CL.draw(1, f"{tag}/{k}", where=lambda line: (
+            _last_word(line) is not None and _last_word(line) not in used
+            and _second_reading(_last_word(line)) is not None
+            and bool(_second_reading_mates(_last_word(line)) - used)),
+            min_files=1)[0]["last_word"]
+        mates = _second_reading_mates(first) - used
+        second = CL.draw(1, f"{tag}/{k}/match", where=lambda line: (
+            _last_word(line) in mates), min_files=1)[0]["last_word"]
+        out.append((first, second))
+        used.update((first, second))
+    return tuple(out)
+
+
+def _owner_case_pairs(n):
+    """-> n drawn pairs of the owner's case: a line-final word stressed late
+    and lightly (`_later_stressed`), then a line-final word that rhymes
+    with it on another consonant before the vowel and is spelled the same
+    from it on. Each pair has words no other pair has."""
+    out, used = [], set()
+    for k in range(1, n + 1):
+        tag = f"writing-ban/owner-case/{k}"
+        first = CL.draw(1, tag, where=lambda line: (
+            _last_word(line) is not None and _last_word(line) not in used
+            and _later_stressed(_last_word(line))
+            and bool(_owner_case_mates(_last_word(line)) - used)))[0]["last_word"]
+        mates = _owner_case_mates(first) - used
+        second = CL.draw(1, tag + "/match", where=lambda line: (
+            _last_word(line) in mates), min_files=1)[0]["last_word"]
+        out.append((first, second))
+        used.update((first, second))
+    return tuple(out)
 
 
 @functools.lru_cache(maxsize=None)
@@ -432,11 +611,18 @@ class WritingRhymeBanTests(unittest.TestCase):
         # 2026-11-23 says WHICH stressed vowel. It is the last one, main
         # stress or lighter, so a pair whose shared ending is a lighter last
         # syllable is stopped like any other. The sentence writers are shown
-        # says so now. The three pairs that ruling named are the first three
-        # rows below, and each is graded end to end with the rest.
+        # says so now. ~~The three pairs that ruling named are the first three
+        # rows below~~ (REPLACED 2026-12-10: three drawn pairs of their case
+        # are), and each is graded end to end with the rest.
         # Compare the writing route with independent lexical expectations,
         # including the silent-e, consonantal-u and split-vowel regressions.
-        from quality.test_letter_sound import ENDINGS, PAIRS
+        # REPINNED 2026-12-10: ~~from quality.test_letter_sound import
+        # ENDINGS, PAIRS~~, 22 typed words keyed and nine typed pairs graded.
+        # The keys repeated test_letter_sound.py sections 1 and 5 and are
+        # dropped here. The pairs, graded at the writer's flag, are drawn:
+        # for each of that file's drawn cases, a rhyming pair of line-final
+        # words on one case ending (stopped) and one on two (not stopped),
+        # wherever the collection holds such a pair (`_case_mates`).
         same_pairs = []
         used = set()
         for syllables in (2, 1):
@@ -452,27 +638,80 @@ class WritingRhymeBanTests(unittest.TestCase):
             same_pairs.append((first, second))
             used.update((first, second))
         same_words = [w for pair in same_pairs for w in pair]
-        owner_pairs = (("yesterday", "away"), ("moonlight", "night"), ("everywhere", "there"))
-        # These are the specific lexical rows where the old alignment failed.
-        registered = {"nicely", "precisely", "placement", "basement", "lately", "greatly",
-                      "isles", "smiles", "create", "relate", "queen", "green", "desire",
-                      "fire", "sunlight", "tight", "hair", "chair", "silver", "deliver",
-                      "singing", "ringing"}
-        endings = {w: suffix for w, suffix, _ in ENDINGS if w in registered}
-        self.assertEqual(set(endings), registered)
-        endings.update({w: _ending_letters(w) for w in same_words})
-        endings.update({"yesterday": "ay", "away": "ay", "moonlight": "ight", "night": "ight",
-                        "everywhere": "ere", "there": "ere", "desiring": "iring", "firing": "iring"})
+        # THE OWNER'S CASE, DRAWN. ~~("yesterday", "away"), ("moonlight",
+        # "night"), ("everywhere", "there"), each keyed ('ay', 'ight', 'ere')
+        # and graded~~ REPLACED 2026-12-10 by three seeded draws of the case
+        # those pairs named: a line-final word whose latest stressed vowel
+        # carries the lighter stress, after one with the main stress, and a
+        # rhyming line-final word on another consonant before that vowel,
+        # spelled the same from it on (`_ending_letters` of each, on its one
+        # raw reading). Measured that day over every such pair the collection
+        # holds (9,273), the ban called each one ending. Only the flag is
+        # asked of them: the key of such a word is test_letter_sound.py's
+        # (its rows of the case are still typed, STUCK).
+        owner_pairs = _owner_case_pairs(3)
+        # ~~registered, 22 typed words of ENDINGS, each keyed~~ DELETED
+        # 2026-12-10, a repeat of test_letter_sound.py sections 1 and 5.
+        endings = {w: _ending_letters(w) for w in same_words}
         for word, want in endings.items():
             with self.subTest(word=word):
                 self.assertEqual(self.writer._spelled_rime(word), want)
-        selected = [(a, b, same) for a, b, same in PAIRS if a in registered and b in registered
-                    and (a, b) not in {("silver", "deliver"), ("hair", "chair")}]
-        blocked = (*owner_pairs, *same_pairs, *((a, b) for a, b, same in selected if same),
-                   ("desiring", "firing"))
-        allowed = tuple((a, b) for a, b, same in selected if not same)
-        self.assertEqual(len(allowed), 4)
-        self.assertEqual(len(blocked), 11)
+        # THE CASE PAIRS, DRAWN. ~~selected, seven typed pairs of PAIRS (five
+        # one ending, four two)~~ REPLACED 2026-12-10. Measured that day over
+        # every line-final word: seven cases hold a pair on one ending and six
+        # a pair on two, and the writer graded every such pair asked as its
+        # case endings say.
+        case_pairs = {True: [], False: []}
+        none = []
+        for tag, _what, _rule, _floor in TLS.CASES:
+            for same in (True, False):
+                kind = "one" if same else "two"
+                pool = [w for ws in CL._end_words().values() for w in ws
+                        if (_case_ending(w) or (None,))[0] == tag
+                        and _case_mates(w, same)]
+                if not pool:
+                    none.append(f"{tag}/{kind}")
+                    continue
+                ptag = f"writing-ban/case/{tag}/{kind}"
+                first = CL.draw_words(1, ptag, where=lambda w: (
+                    (_case_ending(w) or (None,))[0] == tag
+                    and bool(_case_mates(w, same))), min_files=1)[0]["word"]
+                second = CL.draw_words(
+                    1, ptag + "/match", where=set(_case_mates(first, same)).__contains__,
+                    min_files=1)[0]["word"]
+                case_pairs[same].append((first, second))
+        self.assertGreaterEqual(len(case_pairs[True]), 7, "PREMISE: case pairs on "
+                                f"one ending; none for {none}")
+        self.assertGreaterEqual(len(case_pairs[False]), 6, "PREMISE: case pairs on "
+                                f"two endings; none for {none}")
+        # -ire before -ing. ~~("desiring", "firing")~~ DRAWN 2026-12-10: two
+        # line-final words in -iring whose one reading ends on a stressed AY,
+        # an ER or R, and IH0 NG; each must give `spelled_end` of the word
+        # before -ing, and then -ing, and the pair is drawn on one such ending.
+        iring = {}
+        for ws in CL._end_words().values():
+            for w in ws:
+                ph = TLS.one_reading(w)
+                if (ph is not None and len(ph) > 3 and w.endswith("iring")
+                        and ph[-2:] == ("IH0", "NG") and ph[-3] in ("ER0", "R")
+                        and ph[-4][:2] == "AY" and ph[-4][-1] in "12"):
+                    iring[w] = CL.spelled_end(w[:-3]) + "ing"
+
+        def iring_mates(w):
+            return {x for x in iring if x != w and iring[x] == iring[w]
+                    and _raw_rime(x)[1] != _raw_rime(w)[1]}
+
+        self.assertTrue(any(iring_mates(w) for w in iring), "PREMISE: two "
+                        f"line-final words in -iring on one ending: {sorted(iring)}")
+        first = CL.draw_words(1, "writing-ban/iring", where=lambda w: bool(
+            w in iring and iring_mates(w)), min_files=1)[0]["word"]
+        second = CL.draw_words(1, "writing-ban/iring/match",
+                               where=iring_mates(first).__contains__,
+                               min_files=1)[0]["word"]
+        blocked = (*owner_pairs, *same_pairs, *case_pairs[True], (first, second))
+        allowed = tuple(case_pairs[False])
+        print("\n  drawn pairs:", {"owner's case": owner_pairs,
+                                  "stopped": blocked[3:], "not": allowed})
         # No rule is declared for the group, so every kind of rhyme counts
         # and the only question left is whether the spelling ban stops it.
         m = mandate([[1, 2]], n_lines=2)
@@ -545,9 +784,16 @@ class WritingRhymeBanTests(unittest.TestCase):
         # writer: the pair is a rhyme for both, and the writer no longer
         # stops it. The last two rows are ordinary words on the same two
         # endings, which the ban stops as before.
-        # NOT YET DRAWN: each row's answer (stopped or not) is written by
-        # hand from how its words are said; the premise below reads the
-        # dictionary for it.
+        # ~~The typed rows fbi and cpu against drawn words, ufo/radio,
+        # dna/usa, eu/bleu and tv/mtv, never stopped, and the keys of fbi,
+        # cpu, ufo, dna, usa, eu, tv and tvs, "letters " and the word~~
+        # DELETED 2026-12-10, repeats: the rule at the writer's flag is
+        # `test_the_owner_s_rulings_hold_at_the_writer_s_flag_on_drawn_pairs`
+        # (six drawn pairs with a word said as its letters, never flagged),
+        # and at the key test_letter_sound.py section 8, which sweeps every
+        # such dictionary word and every pair with it. What is left here is
+        # the other half, drawn: two ordinary words on the final letter `i`,
+        # and two on `u`, are stopped.
         from quality import letter_sound as LS
         lex = self.writer.lex
         from quality import corpus_lines as CL
@@ -573,34 +819,24 @@ class WritingRhymeBanTests(unittest.TestCase):
             return result
         i_words = ordinary_ends("i", "AY")
         u_words = ordinary_ends("u", "UW")
-        allowed = tuple((form, w) for form, words in (("fbi", i_words), ("cpu", u_words))
-                        for w in words) + (("ufo", "radio"), ("dna", "usa"),
-                                            ("eu", "bleu"), ("tv", "mtv"))
         blocked = (tuple(i_words), tuple(u_words))
         m = mandate([[1, 2]], n_lines=2)
-        for a, b in allowed + blocked:
+        for a, b in blocked:
             with self.subTest(pair=(a, b)):
-                # The premise: which words are said as their letters' names
-                # is the dictionary's first reading, not this list.
+                # The premise: neither word is said as its letters' names,
+                # on the dictionary's first reading.
                 said = [LS.said_as_letters(w, list(lex.transcribe_word(w)[0]))
                         for w in (a, b)]
-                self.assertEqual(any(said), (a, b) in allowed)
+                self.assertFalse(any(said))
                 lines = [_line(8, a), _line(9, b)]
                 for who in (self.reader, self.writer):
                     found = who.inspect(lines, m)
                     self.assertFalse(found["grade"]["violations"])
                 caught = any(f.code == "HOMEOTELEUTON" for f in bans(found))
-                self.assertEqual(caught, (a, b) in blocked)
-                self.assertEqual(bool(self.writer._same_spelled_ending(a, b)),
-                                 (a, b) in blocked)
-        # ...and the key that makes it so: a mark that holds a space and
-        # then the word's own letters. No ending cut from a spelling holds a
-        # space. ~~word.upper()~~ did not outlast review: only letter case
-        # kept `EU` from the `eu` of `bleu`.
-        for word in ("fbi", "cpu", "ufo", "dna", "usa", "eu", "tv", "tvs"):
-            with self.subTest(word=word):
-                self.assertEqual(self.writer._spelled_rime(word),
-                                 "letters " + word)
+                self.assertTrue(caught)
+                self.assertTrue(self.writer._same_spelled_ending(a, b))
+        # ~~...and the key that makes it so, "letters " and the word, for
+        # eight typed words~~ DELETED 2026-12-10 with the rows above.
 
     def test_the_owner_s_rulings_hold_at_the_writer_s_flag_on_drawn_pairs(self):
         """A reviewer's point, 2026-11-27. The owner's rulings of that day
@@ -843,7 +1079,9 @@ class WritingRhymeBanTests(unittest.TestCase):
         def handed(word, mark):
             """-> the end word a brief hands the search for a line that ends
             in this word with this mark after it."""
-            return raw_final_token(f"they said {word}{mark}",
+            # REPINNED 2026-12-10: ~~"they said " before the word~~; the
+            # words of a drawn frame line before it.
+            return raw_final_token(" ".join(FRAMES[0][:-1] + [word + mark]),
                                    *_lex_cut(self.writer))
 
         apart = [w for w in ends if heard(w + "'") != heard(w)]
@@ -930,13 +1168,15 @@ class WritingRhymeBanTests(unittest.TestCase):
             self.assertFalse(found["grade"]["violations"], (a, b))
             return any(f.code == "HOMEOTELEUTON" for f in bans(found))
 
-        # NOT YET DRAWN: these pairs turn on which dictionary reading of a
-        # word carries the rhyme, written down for each word, and the pairs
-        # spelled another way are written against the same words; they stay
-        # typed beside the spelling table above.
         # The rhyme is on the word's second reading, either way round.
-        for a, b in (("cat", "combat"), ("combat", "cat"),
-                     ("went", "content"), ("strict", "convict")):
+        # ~~("cat", "combat"), ("combat", "cat"), ("went", "content"),
+        # ("strict", "convict")~~ DRAWN 2026-12-10: three line-final words
+        # whose second raw reading stresses a later vowel than the first, each
+        # with a line-final word that rhymes with that reading and ends as it
+        # does there (`_second_reading_pairs`); the first is asked both ways.
+        drawn = _second_reading_pairs("writing-ban/second-reading", 3)
+        print("\n  drawn second-reading pairs:", drawn)
+        for a, b in ((drawn[0][1], drawn[0][0]),) + drawn:
             with self.subTest(second_reading=(a, b)):
                 self.assertNotEqual(self.writer._spelled_rime(a),
                                     self.writer._spelled_rime(b))
@@ -947,6 +1187,11 @@ class WritingRhymeBanTests(unittest.TestCase):
             with self.subTest(first_reading=n):
                 self.assertTrue(caught(a, b), (a, b))
         # Spelled another way from that vowel on: still not this ban.
+        # STUCK 2026-12-10, still typed: drawn as the pairs above with the
+        # partner ending otherwise, 37 of the 486 pairs of the collection
+        # disagree with the ban, each a u said as W that `ending_letters`
+        # keeps in the ending (`frequent` against `sent`, `maguire` against
+        # `berkshire`); narrowing the rule to agree is not done.
         for a, b in (("matte", "combat"), ("meant", "content")):
             with self.subTest(other_spelling=(a, b)):
                 self.assertFalse(caught(a, b))
@@ -956,9 +1201,18 @@ class WritingRhymeBanTests(unittest.TestCase):
         # adds no ending: the bare last syllable would make one banned class
         # of every word in -er, which the owner ruled out.
         readings = self.writer._spelled_rime_readings
-        self.assertEqual({spell for _, spell in readings("combat")},
-                         {"ombat", "at"})
-        self.assertEqual({spell for _, spell in readings("cat")}, {"at"})
+        # REPINNED 2026-12-10: ~~combat gives {"ombat", "at"} and cat
+        # {"at"}~~; drawn: a line-final word with two raw readings that stress
+        # two vowels has two cuts, one of them the ending `ending_letters`
+        # gives on its second reading, and a word that rhymes with that
+        # reading on the same ending has that one cut alone. The first
+        # reading's cut is not asked by value any more (`ombat`): no plain
+        # rule gives a word's ending at an earlier stress.
+        (two_ways, one), = _second_reading_pairs("writing-ban/stressed-cut", 1)
+        end = _second_reading(two_ways)[1]
+        cuts = {spell for _, spell in readings(two_ways)}
+        self.assertEqual((len(cuts), end in cuts), (2, True), (two_ways, cuts))
+        self.assertEqual({spell for _, spell in readings(one)}, {end}, one)
         # REPINNED 2026-11-27 (review of this change): ~~for word in ("the",
         # "a", "of"): no unstressed reading's sounds are among the entries'
         # sounds~~. That compared a whole reading with a sound cut from the
@@ -1017,11 +1271,24 @@ class WritingRhymeBanTests(unittest.TestCase):
         # `anywhere`, 'are' against 'ere'). The letters are cut on the first
         # reading's own line-up; a further reading only says which vowel.
         # RECORDED, not drawn: the measured case's own words.
+        # STUCK 2026-12-10, still typed: drawn as two line-final words of one
+        # raw reading each, ending on a vowel and R, whose Lexicon readings
+        # without the R rhyme and whose endings (the drawn case's, else
+        # `test_letter_sound.ending_letters`) differ, 13 of the 3,712 pairs
+        # of the collection disagree with the ban, each with `maguire`,
+        # whose u (said as W after g) the rule keeps in the ending.
         same = self.writer._same_spelled_ending
         self.assertIsNone(same("square", "anywhere"))
         self.assertIsNone(same("anywhere", "square"))
-        # The non-rhotic reading shares these exact three printed letters.
-        self.assertEqual(same("fire", "berkshire"), "ire")
+        # A further reading that stresses a later vowel shares these exact
+        # printed letters. ~~("fire", "berkshire") -> "ire"~~ DRAWN
+        # 2026-12-10: a line-final word whose second raw reading stresses a
+        # later vowel, and a line-final word that rhymes with that reading,
+        # share the ending `ending_letters` gives on it, both ways round.
+        (a, b), = _second_reading_pairs("writing-ban/further-reading", 1)
+        print("\n  drawn further-reading pair:", (a, b))
+        want = _second_reading(a)[1]
+        self.assertEqual((same(a, b), same(b, a)), (want, want), (a, b))
 
         def place(phones):
             vowels = [p for p in phones if p[-1:].isdigit()]
@@ -1062,6 +1329,11 @@ class WritingRhymeBanTests(unittest.TestCase):
         # whichever ending the first word's readings listed first, so the
         # ban's own sentence depended on line order.
         # NOT YET DRAWN: the ending each pair shares is written by hand.
+        # STUCK 2026-12-10, still typed: the sweep below drew no pair whose
+        # first-reading keys are equal and that shares more than one ending
+        # (0 of its pairs), so this is a check of its own; and the ending
+        # they share is a longer word's ending at an earlier stress, which no
+        # plain rule gives.
         same = self.writer._same_spelled_ending
         self.assertEqual(same("coordinates", "subordinates"), "ordinates")
         self.assertEqual(same("subordinates", "coordinates"), "ordinates")
@@ -1105,12 +1377,20 @@ class WritingRhymeBanTests(unittest.TestCase):
         # A pair that rhymes two ways, spelled the same on one and
         # differently on the other, is left alone, as it was before. NOT YET
         # DRAWN: the endings are written by hand.
+        # STUCK 2026-12-10, still typed: the sweep above drew no pair that
+        # rhymes two ways, alike on one and not on the other (0 of its
+        # pairs), and `efect` is an ending at an earlier stress, which no
+        # plain rule gives.
         self.assertEqual(
             {letters for _, letters in self.writer._spelled_rime_readings("defect")},
             {"efect", "ect"})
         self.assertIsNone(same("defect", "effect"))
         self.assertIsNone(same("effect", "defect"))
-        self.assertEqual(same("collect", "defect"), "ect")
+        # ~~same("collect", "defect") == "ect"~~ DELETED 2026-12-10, a
+        # repeat: `test_a_further_reading_never_moves_the_first_readings_letters`
+        # draws such a pair (a word whose further reading stresses a later
+        # vowel, and a word on its ending there) and asks the shared ending
+        # both ways.
 
     def test_the_search_asks_the_ban_s_own_question_of_a_word_stressed_two_ways(self):
         """Following finding 17, 2026-11-23. The ban reads a word's other
@@ -1185,20 +1465,28 @@ class WritingRhymeBanTests(unittest.TestCase):
             asked.append(word)
             return real(reviser, word)
 
-        # NOT YET DRAWN: the words asked, in order, and the ending are
-        # written by hand.
+        # REPINNED 2026-12-10: ~~zebra, cat and combat, typed~~; drawn: a
+        # line-final word stressed two ways and a word on the ending its
+        # second reading gives (`_second_reading_pairs`), and a line-final
+        # word whose spelling does not end in that ending, so it cannot
+        # share it.
+        (two_ways, one), = _second_reading_pairs("writing-ban/not-read", 1)
+        end = _second_reading(two_ways)[1]
+        other = CL.draw_words(1, "writing-ban/not-read/other", where=lambda w: (
+            not w.endswith(end) and w not in (two_ways, one)))[0]["word"]
+        print("\n  drawn:", (other, one, two_ways, end))
         same = self.writer._same_spelled_ending
         with patch.object(Reviser, "_spelled_rime_readings", counted):
-            self.assertIsNone(same("zebra", "cat"))
-            self.assertEqual(asked, ["cat"])
+            self.assertIsNone(same(other, one))
+            self.assertEqual(asked, [one])
             del asked[:]
-            self.assertEqual(same("combat", "cat"), "at")
-            self.assertEqual(asked, ["cat", "combat"])
+            self.assertEqual(same(two_ways, one), end)
+            self.assertEqual(asked, [one, two_ways])
             del asked[:]
             # A quote mark on the call's edge changes nothing: the call is
             # read as the rhyme judge reads it.
-            self.assertEqual(same("cat", "combat’"), "at")
-            self.assertEqual(same("combat’", "cat"), "at")
+            self.assertEqual(same(one, two_ways + "’"), end)
+            self.assertEqual(same(two_ways + "’", one), end)
 
     def test_shared_spelling_on_consonance_only_is_not_a_rhyme_ban(self):
         # Two words spelled alike from the vowel on whose stressed vowels
@@ -1273,20 +1561,22 @@ class WritingRhymeBanTests(unittest.TestCase):
                       again["reasons"][0])
         # One entry per pair of words: the same two words on other lines
         # (a mirrored return, a second group) or under both codes are one row.
-        # NOT YET DRAWN: the rows are the formatter's input, and the
-        # sentence it should make of them is written by hand.
+        # The rows are the formatter's input, so any three words serve.
+        # REPINNED 2026-12-10: ~~chair, air and there, typed~~; three drawn
+        # words of this file (S1, S2, C1), and the sentence built from them.
         from quality.revise import _ban_pairs
         key = lambda line, code, a, b, sa, sb, g: (
             line, code, "flag", (int(sa), int(sb)), (g,),
             ("rhyme-bans-v1", a, b, sa, sb))
+        one, two, three = S1, S2, C1
         self.assertEqual(
-            _ban_pairs({key(4, "HOMEOTELEUTON", "chair", "air", "1", "4", "A"),
-                       key(16, "HOMEOTELEUTON", "chair", "air", "13", "16", "A"),
-                       key(4, "MODAL_RHYME", "air", "chair", "4", "1", "B"),
-                       key(6, "MODAL_RHYME", "air", "there", "4", "6", "A"),
+            _ban_pairs({key(4, "HOMEOTELEUTON", one, two, "1", "4", "A"),
+                       key(16, "HOMEOTELEUTON", one, two, "13", "16", "A"),
+                       key(4, "MODAL_RHYME", two, one, "4", "1", "B"),
+                       key(6, "MODAL_RHYME", two, three, "4", "6", "A"),
                        (2, "SCHEME_VIOLATION", "flag", (1, 2), ("A",), ())}),
-            "L1 'chair' / L4 'air' (HOMEOTELEUTON, MODAL_RHYME), "
-            "L4 'air' / L6 'there' (MODAL_RHYME)")
+            f"L1 '{one}' / L4 '{two}' (HOMEOTELEUTON, MODAL_RHYME), "
+            f"L4 '{two}' / L6 '{three}' (MODAL_RHYME)")
 
     def test_positive_repair_can_leave_an_existing_ban_for_next_step(self):
         self.assertFalse(bans(self.writer.inspect(CLEAN, self.m)))

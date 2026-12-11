@@ -4,7 +4,8 @@ name: Library parity
 # projection, held metadata and selection ZIPs on Render (/library/v1). Its
 # parity is proven against goldens the Site's Worker produced on the pinned
 # 317c catalog (tests/library/goldens/317c/). This job checks each golden
-# against the sha256 that capture.json records, then rebuilds that catalog
+# against the sha256 that capture.json or, for the goldens converted to hold
+# no collection text, conversion.json records, then rebuilds that catalog
 # from main 031b7de's catalog inputs, exports it exactly as the goldens' export
 # was made, builds the native search and export stores from it, and fails if
 # any search, metadata or ZIP golden differs.
@@ -65,19 +66,26 @@ jobs:
         with:
           python-version: '3.12'
 
-      # Nothing recaptures the goldens now, so each committed golden must still
-      # be the bytes capture.json recorded. readings.jsonl.gz, which no native
-      # replay reads, is checked only here.
-      - name: The committed goldens are the captured bytes
+      # Nothing recaptures the goldens now. Since 2026-12-10 they hold no text
+      # copied out of the collection (conversion.json): exports.json is still
+      # the captured bytes, the other goldens are the converted bytes that
+      # conversion.json records, and readings.jsonl.gz, which no replay read,
+      # is deleted. The captured bytes stay in history at conversion.json's
+      # from_commit.
+      - name: The committed goldens are the captured or converted bytes
         run: |
           python3 - <<'PY'
           import hashlib, json, pathlib
           d = pathlib.Path('tests/library/goldens/317c')
-          files = json.loads((d / 'capture.json').read_text())['files']
-          present = sorted(p.name for p in d.iterdir() if p.name != 'capture.json')
-          assert present == sorted(files), f'goldens {present} are not the captured set {sorted(files)}'
-          for name, want in files.items():
-              assert hashlib.sha256((d / name).read_bytes()).hexdigest() == want, f'{name} is not the captured golden'
+          captured = json.loads((d / 'capture.json').read_text())['files']
+          conversion = json.loads((d / 'conversion.json').read_text())
+          assert conversion['captured_sha256'] == captured, 'conversion.json names other captured bytes'
+          want = {name: captured[name] for name in conversion['kept']} | conversion['sha256']
+          assert sorted(want) == sorted(set(captured) - set(conversion['deleted'])), 'a captured golden is unaccounted for'
+          present = sorted(p.name for p in d.iterdir() if p.name not in ('capture.json', 'conversion.json'))
+          assert present == sorted(want), f'goldens {present} are not the recorded set {sorted(want)}'
+          for name, sha in want.items():
+              assert hashlib.sha256((d / name).read_bytes()).hexdigest() == sha, f'{name} is not the recorded golden'
           PY
 
       - name: Read the 317c catalog inputs (main at 031b7de)
@@ -135,7 +143,7 @@ jobs:
         working-directory: lyric-harness
         run: |
           python3 -m library.search_store "$RUNNER_TEMP/library-golden-export" "$RUNNER_TEMP/library-search"
-          node ../mcp/test_library_search_parity.mjs "$RUNNER_TEMP/library-search"
+          node ../mcp/test_library_search_parity.mjs "$RUNNER_TEMP/library-search" ../.library-golden-fixture
       # Selection exports (/library/v1/exports) come from an export store built
       # from the same export; every Worker ZIP golden must be byte-identical.
       - name: Native export store reproduces every selection-export golden

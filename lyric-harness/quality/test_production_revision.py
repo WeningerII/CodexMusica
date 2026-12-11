@@ -852,9 +852,9 @@ class ProductionRevisionTests(unittest.TestCase):
         cls.m = mandate('AA', n_lines=2, default_relation='class:ASSONANCE')
 
     def test_unknown_internal_anchor_gets_a_repair_question_without_becoming_a_violation(self):
-        # T2 is a word no dictionary reads. (It was `this`, unanchorable as a
-        # demoted small word until the owner ruled on 2026-10-01 that a
-        # small word may be sung stressed; DH IH1 S now anchors.)
+        # T2 is a word no dictionary reads. (It was a small function word,
+        # unanchorable as a demoted small word until the owner ruled on
+        # 2026-10-01 that a small word may be sung stressed; it now anchors.)
         # Drawn: line 2's fourth word is one stressed syllable; line 1's
         # second word is replaced by a made-up word (before) and by a drawn
         # one-syllable word with the fourth word's own vowel (after).
@@ -1434,22 +1434,35 @@ class ProductionRevisionTests(unittest.TestCase):
         self.assertNotIn('ANSWERED BY ON ITS OWN', render_line(b, lines))
 
     def test_partial_offer_can_leave_an_existing_failure_open(self):
-        # REPINNED for relation SETS: bud/red stands in RHYME and therefore
-        # also in CONSONANCE, so `red` no longer leaves a failure to keep
-        # open. `reap` (coda P) does: bud/reap is no consonance, bud/road is.
-        lines = ['seed', 'reap', 'road']
+        # REPINNED for relation SETS: a candidate that RHYMES with line 2
+        # also stands in CONSONANCE with it, so it leaves no failure to keep
+        # open; a line 2 that shares no vowel or consonant with the rest
+        # does. DRAWN 2026-12-10 (typed words, round 3): ~~lines = ['seed',
+        # 'reap', 'road']~~ and the candidate ~~'bud'~~. Lines 1 and 3 and
+        # the candidate rhyme (`_closed_rime`, by the dictionary), and line
+        # 2 shares no vowel and no consonant with line 1 (`_apart_words`).
+        first, third, cand = _alike_words('revision/partial open', 3,
+                                          _closed_rime)
+        (second,) = _apart_words('revision/partial open/apart', 1,
+                                 apart_from=[first])
+        lines = [first, second, third]
         m = mandate('AAA', n_lines=3, default_relation='class:CONSONANCE')
         r = self.reviser
-        kept, _ = r.declared_offer(['bud'], lines, m, 1, None, {0},
+        # CONTROL, on the grade: line 1 holds with line 3 and not with line
+        # 2, and line 2 fails line 3: the failure a swap may leave open.
+        self.assertTrue(_violated_at(r.grade(lines, m), m, 'A', 2), SAID)
+        self.assertFalse([p for p in _violated_at(r.grade(lines, m), m, 'A', 1)
+                          if 3 in p[:2]], SAID)
+        kept, _ = r.declared_offer([cand], lines, m, 1, None, {0},
                                   requested_obligations={(1, 3, 0)})
-        self.assertEqual(kept, ['bud'])
-        full, _ = r.declared_offer(['bud'], lines, m, 1, None, {0})
-        self.assertEqual(full, [])
+        self.assertEqual(kept, [cand], SAID)
+        full, _ = r.declared_offer([cand], lines, m, 1, None, {0})
+        self.assertEqual(full, [], SAID)
         # It must actually answer its requested call, not merely preserve
-        # the old failures. The bud/reap obligation is still violated.
-        failed, _ = r.declared_offer(['bud'], lines, m, 1, None, {0},
+        # the old failures. The obligation with line 2 is still violated.
+        failed, _ = r.declared_offer([cand], lines, m, 1, None, {0},
                                     requested_obligations={(1, 2, 0)})
-        self.assertEqual(failed, [])
+        self.assertEqual(failed, [], SAID)
 
     def test_kept_anchor_is_accepted_without_a_modal_disclosure(self):
         # REPINNED for relation SETS: the recorded last-bus case violated its
@@ -1613,9 +1626,17 @@ class ProductionRevisionTests(unittest.TestCase):
                 self.assertNotEqual(result.stop_reason, 'success')
 
     def test_backtrack_obligations_follow_token_occurrence_not_spelling(self):
-        lines = ['cat cat', 'bat', 'dog', 'hat']
-        for outside, expected in [('1.head', []), ('1.T2', ['dog']),
-                                  ('1.endword', ['dog']), ('1.line', ['dog'])]:
+        # DRAWN 2026-12-10 (typed words, round 3): ~~['cat cat', 'bat',
+        # 'dog', 'hat']~~. Line 1 is one drawn word written twice; lines 2
+        # and 4 rhyme with it and line 3 shares no sound with it, as before.
+        word, second, fourth = _alike_words('revision/token occurrence', 3,
+                                            _closed_rime)
+        (third,) = _apart_words('revision/token occurrence/apart', 1,
+                                apart_from=[word])
+        lines = [f'{word} {word}', second, third, fourth]
+        for outside, expected in [('1.head', []), ('1.T2', [third]),
+                                  ('1.endword', [third]),
+                                  ('1.line', [third])]:
             m = mandate([[1, 2], [outside, 3]], n_lines=4,
                         default_relation='class:RHYME')
             with self.subTest(outside=outside):
@@ -1978,11 +1999,11 @@ class ProductionRevisionTests(unittest.TestCase):
     def test_default_fan_keeps_real_unknown_out_of_verdicts(self):
         # A REAL unknown: FLAGGED ends on a drawn word no dictionary reads
         # (`CL.nonword`), so its mandated pair is refused, never judged.
-        # ~~sonnet 10's hate/ruinate~~ was this case, with sonnet 12's
-        # herd/beard for the second half and sonnet 93's history/eye for a
+        # ~~one sonnet's end-word pair~~ was this case, with another
+        # sonnet's pair for the second half and a third's for a
         # resolved reading, until 2026-12-08: the owner's ruling that no
         # check reads one work's text deleted the battery's reader. The
-        # history/eye half is not carried over; the any-reading rule is held
+        # third pair's half is not carried over; the any-reading rule is held
         # where the reader is tested.
         m = mandate('AA', n_lines=2)
         result = self.reviser.grade([FLAGGED, CLEAN[1]], m)
@@ -2118,12 +2139,19 @@ class ProductionRevisionTests(unittest.TestCase):
             self.assertFalse(self.reviser.verify(before, after, self.m, targeted=targets)['accepted'], targets)
 
     def test_group_answers_consume_every_row(self):
+        # DRAWN 2026-12-10 (typed words, round 3): the reply rows ~~'outside
+        # one' ... 'first', 'correction', 'second'~~ are seven drawn lines.
+        rows = CL.lines(7, 'revision/group reply rows',
+                        where=CL.filter_from(plain=True))
+        if len(set(rows)) != 7:
+            raise AssertionError(f'PREMISE: seven different drawn rows ({SAID})')
+        out1, out2, in1, in2, first, second, other = rows
         for parse in [parse_group, parse_batch]:
-            self.assertIsNone(parse('L1: outside one\nL2: outside two\n```\nL1: inside one\nL2: inside two\n```', (1, 2)))
-            self.assertIsNone(parse('L1: the first\nunmarked lyric row\nL2: the second', (1, 2)))
-            self.assertIsNone(parse('L1: first\nL1: correction\nL2: second', (1, 2)))
-            self.assertIsNotNone(parse('```\nL2: second\nL1: first\n```', (1, 2)))
-        self.assertEqual(parse_group('L2: second\nL1: first', (1, 2)), ('first', 'second'))
+            self.assertIsNone(parse(f'L1: {out1}\nL2: {out2}\n```\nL1: {in1}\nL2: {in2}\n```', (1, 2)))
+            self.assertIsNone(parse(f'L1: {first}\n{other}\nL2: {second}', (1, 2)))
+            self.assertIsNone(parse(f'L1: {first}\nL1: {other}\nL2: {second}', (1, 2)))
+            self.assertIsNotNone(parse(f'```\nL2: {second}\nL1: {first}\n```', (1, 2)))
+        self.assertEqual(parse_group(f'L2: {second}\nL1: {first}', (1, 2)), (first, second))
 
     def test_return_closure_from_actual_mandate_preserves_unrelated_line(self):
         before = [FLAGGED, FLAGGED, CLEAN[1]]
@@ -2141,11 +2169,17 @@ class ProductionRevisionTests(unittest.TestCase):
                 self.assertFalse(r.grade(result.lines, m)['violations'])
 
     def test_atomic_group_attempts_keep_feedback_and_count_declines(self):
-        lines = ["old", "old", "other"]
+        # DRAWN 2026-12-10 (typed words, round 3): ~~"old", "other"~~ and the
+        # malformed reply ~~"wrong length"~~ are drawn lines.
+        old, other, wrong = CL.lines(3, 'revision/atomic group attempts',
+                                     where=CL.filter_from(plain=True))
+        if len({old, other, wrong}) != 3:
+            raise AssertionError(f'PREMISE: three different drawn lines ({SAID})')
+        lines = [old, old, other]
         m = mandate([[1, 3], [1, 2]], n_lines=3, returns=[[1, 2]])
-        b = SimpleNamespace(line_no=1, text="old", findings=(), round_no=2,
-                            must_answer=[("A", [1, 3], [(3, "other")]),
-                                         ("B", [1, 2], [(2, "old")])])
+        b = SimpleNamespace(line_no=1, text=old, findings=(), round_no=2,
+                            must_answer=[("A", [1, 3], [(3, other)]),
+                                         ("B", [1, 2], [(2, old)])])
         class Search:
             def verify(self, *args, **kwargs):
                 return {"accepted": False, "reasons": ["nothing was fixed"]}
@@ -2153,7 +2187,7 @@ class ProductionRevisionTests(unittest.TestCase):
             def __init__(self): self.seen, self.records = [], []
             def __call__(self, g):
                 self.seen.append(g)
-                if len(self.seen) == 1: return ["wrong length"]
+                if len(self.seen) == 1: return [wrong]
                 if len(self.seen) == 2: return [lines[n - 1] for n in g.members]
                 return None
             def prior(self, members, round_no): return (tuple(members), round_no)
@@ -2218,21 +2252,27 @@ class ProductionRevisionTests(unittest.TestCase):
 
     def test_backtracking_visits_earlier_sibling_alternatives(self):
         m = mandate([[1, 2, 3], [1, 4]], n_lines=4)
-        fields = {('bound',): ['p'], ('p',): ['a', 'b'], ('p', 'a'): [], ('p', 'b'): ['c']}
+        # DRAWN 2026-12-10 (typed words, round 3): the search-tree words
+        # ~~'bound', 'p', 'a', 'b', 'c'~~ and the incumbents ~~'old1',
+        # 'old2', 'old3'~~ are eight different drawn words.
+        words = [d['word'] for d in CL.draw_words(
+            8, 'revision/backtrack siblings', where=str.isalpha)]
+        bound, p, a, b_, c, old1, old2, old3 = words
+        fields = {(bound,): [p], (p,): [a, b_], (p, a): [], (p, b_): [c]}
         visited, asked = [], []
         class Search:
             def _incumbent(self, lines, n, slot): return lines[n - 1]
             def joint_field(self, calls, exclude=(), profile=None):
                 visited.append(tuple(calls)); return fields.get(tuple(calls), []), []
-        b = SimpleNamespace(line_no=1, text='old1', must_answer=[('A', [1, 2, 3], [(2, 'old2'), (3, 'old3')]),
-                            ('B', [1, 4], [(4, 'bound')])], slot_groups=('A', 'B'), return_groups=(),
-                            forbidden_incumbent='old1', round_no=1)
+        b = SimpleNamespace(line_no=1, text=old1, must_answer=[('A', [1, 2, 3], [(2, old2), (3, old3)]),
+                            ('B', [1, 4], [(4, bound)])], slot_groups=('A', 'B'), return_groups=(),
+                            forbidden_incumbent=old1, round_no=1)
         def writer(g): asked.append(g); return None
-        a, _ = _try_tier2(Search(), b, ['old1', 'old2', 'old3', 'bound'], m,
-                         ReviseDeclaration(backtrack_width=2), None, None, None, None, writer)
-        self.assertIn(('p', 'b'), visited)
-        self.assertTrue(any(g.label == 'A' and [x.word for x in g.anchors] == ['b', 'c'] for g in asked))
-        self.assertNotIn('unsatisfiable', a.reason)
+        res, _ = _try_tier2(Search(), b, [old1, old2, old3, bound], m,
+                            ReviseDeclaration(backtrack_width=2), None, None, None, None, writer)
+        self.assertIn((p, b_), visited)
+        self.assertTrue(any(g.label == 'A' and [x.word for x in g.anchors] == [b_, c] for g in asked))
+        self.assertNotIn('unsatisfiable', res.reason)
 
     def test_one_working_pronunciation_certifies_the_rhyme(self):
         # OWNER RULING 2026-10-01 (CLAUDE.md standing rule 5): the checker
