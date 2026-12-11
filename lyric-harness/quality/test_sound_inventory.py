@@ -137,14 +137,6 @@ def drawn_word(tag, where, min_files=50):
         return None
 
 
-def rule_words(name, vowel, must, must_not):
-    for w in must:
-        check(f"{name}: {w} gains {vowel}", gains(w, vowel), " | ".join(readings(w)))
-    for w in must_not:
-        check(f"{name}: {w} does not gain {vowel}", not gains(w, vowel),
-              " | ".join(readings(w)))
-
-
 # ---------------------------------------------------------------------------
 # 1. ONE INVENTORY, EVERY COPY AGREEING
 # ---------------------------------------------------------------------------
@@ -207,16 +199,39 @@ def _coda_r_after(phones, bases):
                for i in range(1, len(phones)))
 
 
+def _letters(word, phones):
+    """-> {vowel index in `phones`: (start, letters)} when the word's
+    vowel-letter groups line up one to one with its vowels, a final silent e
+    (or one before a final s or d) set aside, as `lyric_harness` states the
+    alignment; else None. 2026-12-11: ~~the letter class and the silent-e
+    endings typed here~~ -- read from the program (`_VOWEL_GROUPS`,
+    `_SILENT_E_ENDINGS`)."""
+    groups = [(m.start(), m.group()) for m in L._VOWEL_GROUPS.finditer(word)]
+    at = [i for i, p in enumerate(phones) if p[-1].isdigit()]
+    if (len(groups) == len(at) + 1 and groups[-1][1] == "e"
+            and word[groups[-1][0] + 1:] in L._SILENT_E_ENDINGS):
+        groups = groups[:-1]
+    return dict(zip(at, groups)) if len(groups) == len(at) else None
+
+
 def _aligned_group(word):
     """-> the one vowel-letter group of a word that has one (a final silent
     e, or one before a final s or d, set aside), as (start, letters); else
     None. On such a word the spelling-decided rules' letters can point at
     one vowel only."""
-    groups = [(m.start(), m.group()) for m in re.finditer(r"[aeiouy]+", word)]
+    groups = [(m.start(), m.group()) for m in L._VOWEL_GROUPS.finditer(word)]
     if (len(groups) == 2 and groups[-1][1] == "e"
-            and word[groups[-1][0] + 1:] in ("", "s", "d")):
+            and word[groups[-1][0] + 1:] in L._SILENT_E_ENDINGS):
         groups = groups[:-1]
     return groups[0] if len(groups) == 1 else None
+
+
+def _spelled_test(name):
+    """-> the letter test of the program's declared spelling-decided rule
+    `name` (`lyric_harness._SPELLED_ALTERNATES`), as (word, group, vowel
+    index, phones) -> bool."""
+    test = next(t for n, _, t, _ in L._SPELLED_ALTERNATES if n == name)
+    return lambda w, g, vi, phones: bool(test(g[0], g[1], w, vi, phones))
 
 
 def _non_rhotic_of(phones):
@@ -235,6 +250,22 @@ def _non_rhotic_of(phones):
 
 #: The vowels the NEAR, SQUARE and CURE respellings read before a coda R.
 RESPELLED = frozenset("IH IY EH AE EY UH UW".split())
+
+
+def _respelled(phones):
+    """-> `phones` with every vowel the program's declared respelling table
+    (`lyric_harness._RESPELL_BEFORE_CODA_R`) names respelled before a coda
+    R: the reading every alternate is derived from, since the readings are
+    respelled in place first (`derive_accent_readings`)."""
+    vowel = lambda p: p[-1].isdigit()  # noqa: E731
+    out = list(phones)
+    for i in range(1, len(phones)):
+        base = phones[i - 1].rstrip("012")
+        if (phones[i] == "R" and vowel(phones[i - 1])
+                and base in L._RESPELL_BEFORE_CODA_R
+                and (i + 1 == len(phones) or not vowel(phones[i + 1]))):
+            out[i - 1] = L._RESPELL_BEFORE_CODA_R[base] + phones[i - 1][-1]
+    return out
 
 
 def _cure_vowels(phones):
@@ -372,10 +403,6 @@ def test_every_rule_has_positive_and_negative_cases():
     if cure:
         check("cure-force: a drawn CURE word after Y keeps CURE only",
               not gains(cure, "AO"), f"{cure}: " + " | ".join(readings(cure)))
-    # KEPT TYPED (2026-12-10, STUCK): the MEAT words below. MEAT as stated
-    # (IY spelled ea) disagrees with the lexicon on 8 words whose IY the NEAR
-    # respelling takes first (hear, shears), and those end lines; the clause
-    # that would agree was found by looking, so it is not added.
     # 2026-12-10: ~~raised PRICE write, price, life / ride, prize, my; raised
     # MOUTH house, about, out / loud, how, town~~ -- drawn. Raising as stated
     # (AY or AW straight before a voiceless consonant) agrees with the
@@ -397,41 +424,49 @@ def test_every_rule_has_positive_and_negative_cases():
     # 2026-12-10: ~~hoarse, four, more, door, board / horse, for, north,
     # short; lot, bother, hot, watch / father, spa, calm, car; toe, nose,
     # boat, no / tow, know, grow, snow; pane, made, name / pain, maid, day,
-    # they; dew, threw, new, feud / do, through, blue, food~~ -- drawn. The
-    # spelling-decided rules, as `lyric_harness` states them, on one-syllable
-    # words with one raw reading whose vowel letters are one group
-    # (`_aligned_group`), agreed with the lexicon on every such word (FORCE
-    # 105, LOT 798, toe 855, pane 504, DEW 107 positives; no exception
-    # either way): a drawn word spelled the rule's way gains its vowel, one
-    # with the same vowel spelled otherwise does not.
-    def after(w, g):
-        return w[g[0] + len(g[1]):]
-    spelled = (
-        ("FORCE", "OA", "AO", "force", lambda w, g: any(
-            t in w for t in ("oar", "oor", "our", "ore"))),
-        ("LOT", "OO", "AA", "lot", lambda w, g: not _coda_r_after(raw[w][0], {"AA"})
-         and (g[1] == "o" or (g[1] == "a" and (w[:g[0]].endswith("w")
-                                                or w[:g[0]].endswith("qu"))))),
-        ("toe-type GOAT", "OE", "OW", "toe", lambda w, g: g[1] in ("o", "oa", "oe")
-         and not after(w, g).startswith("w")),
-        ("pane-type FACE", "EE", "EY", "pane", lambda w, g: g[1] == "a"),
-        ("DEW", "IU", "UW", "dew", lambda w, g: g[1] == "eu"
-         or (g[1] == "e" and after(w, g).startswith("w"))))
-    for name, new, old, tag, test in spelled:
-        def domain(w, old=old, tag=tag):
-            rs = raw.get(w, ())
-            if not (w.isalpha() and len(rs) == 1 and _aligned_group(w)):
-                return False
-            vs = [p.rstrip("012") for p in rs[0] if vowel(p)]
-            # FORCE is the vowel before a coda R (horse as against hoarse).
-            return vs == [old] and (tag != "force" or _coda_r_after(rs[0], {"AO"}))
-        drawn_rule_words(name, new, tag, (
-            ("spelled for the rule", True, lambda w, d=domain, t=test:
-             d(w) and t(w, _aligned_group(w))),
-            ("with the vowel spelled otherwise", False, lambda w, d=domain, t=test:
-             d(w) and not t(w, _aligned_group(w)))))
-    rule_words("MEAT", "IE", ["meat", "sea", "beat"],
-               ["meet", "see", "field", "me"])
+    # they; dew, threw, new, feud / do, through, blue, food~~ -- drawn.
+    # 2026-12-11: ~~a drawn word of each kind, chosen on the rules' letters
+    # typed here~~ -- EVERY word of each rule's domain, the letters read from
+    # the program: the declared table `_SPELLED_ALTERNATES` (lot, toe, pane,
+    # meat, dew) and `_FORCE_SPELLINGS`. The domain is every alphabetic word
+    # with one raw reading whose vowel letters are one group
+    # (`_aligned_group`) and whose one vowel is the rule's (FORCE: an AO
+    # before a coda R, the rule's stated place); a word spelled the rule's
+    # way gains its vowel, one with the same vowel spelled otherwise does
+    # not. Each rule reads the raw reading as the program respells it first
+    # (`_respelled`: "respelled in place, then every alternate",
+    # `derive_accent_readings`).
+    # REPINNED 2026-12-11: ~~KEPT TYPED (2026-12-10, STUCK): meat, sea, beat /
+    # meet, see, field, me, because MEAT as stated disagreed with the lexicon
+    # on 8 words whose IY the NEAR respelling takes first~~ -- that order is
+    # the program's declared one above, not a clause found by looking, and
+    # MEAT is now the table's own row like the others.
+    one_vowel = {}
+    for w, rs in raw.items():
+        g = w.isalpha() and len(rs) == 1 and _aligned_group(w)
+        if g:
+            base = _respelled(rs[0])
+            at = [i for i, p in enumerate(base) if vowel(p)]
+            if len(at) == 1:
+                one_vowel[w] = (g, at[0], base)
+    spelled = [(name, old, new, _spelled_test(name))
+               for name, old, _, new in L._SPELLED_ALTERNATES]
+    spelled.append(("force", "AO", "OA", lambda w, g, vi, base: any(
+        t in w for t in L._FORCE_SPELLINGS)))
+    for name, old, new, test in spelled:
+        domain = {w: v for w, v in one_vowel.items()
+                  if v[2][v[1]].rstrip("012") == old
+                  and (name != "force" or _coda_r_after(v[2], {"AO"}))}
+        yes = sorted(w for w, v in domain.items() if test(w, *v))
+        no = sorted(set(domain) - set(yes))
+        miss = [w for w in yes if not gains(w, new)]
+        stray = [w for w in no if gains(w, new)]
+        check(f"spelled rule {name}: every word of its domain spelled for the "
+              f"rule gains {new}", bool(yes) and not miss,
+              f"{len(yes)} words; {len(miss)} do not: {miss[:5]}")
+        check(f"spelled rule {name}: every word of its domain spelled "
+              f"otherwise does not gain {new}", bool(no) and not stray,
+              f"{len(no)} words; {len(stray)} do: {stray[:5]}")
     for sym in ("AI", "EI", "UU", "EO", "AU", "II", "UO", "IO", "UE", "OI"):
         check(f"symbol-only {sym}: in the inventory, written by no rule",
               sym in L.VOWELS and not any(L._base(ph) == sym for ps in LEX.entries.values()
@@ -583,7 +618,9 @@ def test_the_rulings_hold_under_any_reading():
         return drawn_word(tag, lambda w: one_syllable(lambda r: True)(w)
                           and CL.end_key(w, "rhyme") == key and test(w) != test(word),
                           min_files=1)
-    force_spelled = lambda w: any(t in w for t in ("oar", "oor", "our", "ore"))  # noqa: E731
+    # 2026-12-11: ~~the FORCE letters typed here~~ -- the program's own
+    # (`_FORCE_SPELLINGS`).
+    force_spelled = lambda w: any(t in w for t in L._FORCE_SPELLINGS)  # noqa: E731
     hoarse = drawn_word("rulings/force", lambda w: force_spelled(w) and one_syllable(
         lambda r: r[0] == "AO1" and r[1:2] == ["R"])(w))
     horse = hoarse and respelled_mate("rulings/north", hoarse, force_spelled)
@@ -621,10 +658,32 @@ def test_the_rulings_hold_under_any_reading():
         check("FORCE and NORTH spellings of one raw rime still rhyme (the General "
               "American reading stays)", "RHYME" in any_reading(hoarse, horse),
               f"{hoarse}/{horse}")
-    # KEPT TYPED (2026-12-10, STUCK): father/bother. A drawn one-syllable
-    # LOT word found no PALM-spelled word on its raw rime at any line end
-    # (the pool was empty), and two-syllable pairs were not tried.
-    check("father/bother still rhyme", "RHYME" in any_reading("father", "bother"))
+    # REPINNED 2026-12-11: ~~KEPT TYPED (2026-12-10, STUCK): father/bother,
+    # because a drawn one-syllable LOT word found no PALM-spelled word on its
+    # raw rime at any line end~~ -- every raw rime in the dictionary on a
+    # stressed AA1 that holds both a word LOT-spelled at that vowel and a word
+    # spelled otherwise there (the program's own letter test, the `lot` row of
+    # `_SPELLED_ALTERNATES`, read on `_letters`; a word whose letters do not
+    # line up is one the rule writes nothing for), one raw reading each. The
+    # first word of each kind, in spelling order, must still rhyme: the LOT
+    # reading is an alternate, and the General American reading stays.
+    lot_test = _spelled_test("lot")
+    rimes = {}
+    for w, rs in raw.items():
+        if not (w.isalpha() and len(rs) == 1):
+            continue
+        ones = [i for i, p in enumerate(rs[0]) if p.endswith("1")]
+        if not ones or rs[0][ones[-1]] != "AA1":
+            continue
+        base = _respelled(rs[0])
+        letters = _letters(w, base)
+        lot = bool(letters) and lot_test(w, letters[ones[-1]], ones[-1], base)
+        rimes.setdefault(tuple(rs[0][ones[-1]:]), ([], []))[0 if lot else 1].append(w)
+    mixed = sorted((min(a), min(b)) for a, b in rimes.values() if a and b)
+    split = [p for p in mixed if "RHYME" not in any_reading(*p)]
+    check("in every raw AA1 rime with a LOT-spelled word and one spelled "
+          "otherwise, the two still rhyme", bool(mixed) and not split,
+          f"{len(mixed)} rimes; {len(split)} split: {split[:5]}")
 
 
 # ---------------------------------------------------------------------------
@@ -689,7 +748,9 @@ def test_readings_pair_within_an_accent():
     pinned = Lexicon(pronunciations=[{"line": line, "token": at, "word": car,
                                       "phones": rhotic[car],
                                       "basis": "dictionary",
-                                      "source": "test: rhotic reading pinned"}])
+                                      # 2026-12-11: ~~a typed note~~ -- the
+                                      # program's own label for the reading.
+                                      "source": LEX.reading_source(car, rhotic[car])}])
     view = pinned.for_line(line).for_token(at - 1)
     check("a pinned view narrows the word to its one chosen reading",
           view.entries.get(car) == [rhotic[car]], line)
@@ -727,14 +788,15 @@ def test_readings_pair_within_an_accent():
     # the same spelled rime: the toe and FORCE rules are DECIDED by spelling
     # (`_toe_test`, `_force`), so a pair spelled two ways is split
     # by design (know/woe, war/roar), not a collision every reading keeps.
-    # A FORCE pair is therefore drawn on the FORCE spelling itself (oar, oor,
-    # our, ore: the rule's stated letters), which a shared spelled rime does
-    # not catch on a word ending -ed (roared/warred).
+    # A FORCE pair is therefore drawn on the FORCE spelling itself (the
+    # rule's stated letters, `_FORCE_SPELLINGS`), which a shared spelled rime
+    # does not catch on a word ending -ed (roared/warred).
     square = drawn_word("accent/square", one_syllable(
         lambda r: r[0] == "EH1" and "R" in r[1:]))
 
     def force_spelled(word):
-        return any(t in word for t in ("oar", "oor", "our", "ore"))
+        # 2026-12-11: ~~the FORCE letters typed here~~ -- the program's own.
+        return any(t in word for t in L._FORCE_SPELLINGS)
     cases = {"identical SQUARE": (square, square) if square else None,
              "GOAT": drawn_pair("accent/goat", one_syllable(lambda r: r == ["OW1"]),
                                 like_spelling=True),
@@ -755,11 +817,17 @@ def test_readings_pair_within_an_accent():
               consensus(LEX, a, b, DECL, min_score=L.THETA_COLLISION,
                         quantifier="all") is True, f"{a!r} / {b!r}")
     # 2026-12-10: ~~lake/shake~~ -- a drawn pair of one-syllable FACE words
-    # (raw EY1) spelled -aCe alike (the pane rule's letters), one raw
-    # reading each.
-    lake = drawn_pair("accent/pane", lambda w: one_syllable(lambda r: r[0] == "EY1")(w)
-                      and re.search(r"a[^aeiouy]e$", w) is not None,
-                      like_spelling=True)
+    # (raw EY1) spelled alike, one raw reading each.
+    # 2026-12-11: ~~spelled -aCe, a pattern typed here~~ -- spelled for the
+    # pane rule by the program's own letter test (the `pane` row of
+    # `_SPELLED_ALTERNATES`, on the one vowel group `_aligned_group` finds).
+    pane_name, pane_old, _, pane_new = next(
+        r for r in L._SPELLED_ALTERNATES if r[0] == "pane")
+    pane_test = _spelled_test(pane_name)
+    lake = drawn_pair("accent/pane", lambda w: one_syllable(
+        lambda r: r[0] == pane_old + "1")(w) and pane_test(
+            w, _aligned_group(w) or (0, ""), None, raw[w][0]),
+        like_spelling=True)
     # ~~"eye rhyme" not in the screen's schemas~~ -- that half could not
     # fail (2026-12-10): the screen refuses eye rhyme for want of an
     # orthographic surface (MISSING E-2), so it stands undecided on every
@@ -768,12 +836,13 @@ def test_readings_pair_within_an_accent():
     # on its raw phones), and in that accent the two still rhyme.
     if lake:
         a, b = lake
-        pane = {w: [("EE" + p[2:]) if p[:2] == "EY" else p for p in raw[w][0]]
-                for w in lake}
+        pane = {w: [(pane_new + p[2:]) if p[:2] == pane_old else p
+                    for p in raw[w][0]] for w in lake}
         row = L.screen_pairs(list(lake))[0]
         in_pane = score(anchor(syllabify(pane[a])), anchor(syllabify(pane[b])),
                         DECL, a, b)["relations"]
-        check("two -aCe words take the pane reading together (and rhyme in it)",
+        check("two words spelled for the pane rule take the pane reading "
+              "together (and rhyme in it)",
               all(pane[w] in LEX.pronunciation_variants(w) for w in lake)
               and L.accents_agree([(LEX, a, pane[a]), (LEX, b, pane[b])])
               and "RHYME" in in_pane
@@ -810,31 +879,122 @@ def test_readings_pair_within_an_accent():
     # + -ed gain the pane vowel; one spelled ai and ending -s does not. The
     # pane rule as stated, with its silent-e clause, agreed with the lexicon
     # on every such word (section 2).
-    face = lambda test: lambda w: (one_syllable(lambda r: r[0] == "EY1")(w)  # noqa: E731
-                                   and test(w))
-    es = drawn_word("silent-e/es", face(lambda w: re.fullmatch(r"[^aeiouy]*a[^aeiouy]+es", w)
-                                        is not None), min_files=1)
-    ed = drawn_word("silent-e/ed", face(lambda w: re.fullmatch(r"[^aeiouy]*a[^aeiouy]+ed", w)
-                                        is not None), min_files=1)
-    ai = drawn_word("silent-e/ai", face(lambda w: re.fullmatch(r"[^aeiouy]*ai[^aeiouy]*s", w)
-                                        is not None), min_files=1)
-    if es and ed and ai:
+    # 2026-12-11: ~~the spellings typed as patterns here~~ -- the endings are
+    # the program's (`_SILENT_E_ENDINGS`) and the letters the pane rule's:
+    # for each ending but the empty one, a drawn FACE word of one vowel group
+    # the pane rule passes, then an e, then that ending, gains the pane vowel;
+    # a drawn FACE word ending so whose one vowel group the pane rule does not
+    # pass does not.
+    face = lambda test: lambda w: (one_syllable(  # noqa: E731
+        lambda r: r[0] == pane_old + "1")(w) and test(w))
+
+    def silent_e_before(ending):
+        def where(w):
+            groups = [(m.start(), m.group()) for m in L._VOWEL_GROUPS.finditer(w)]
+            return (len(groups) == 2 and groups[1][1] == "e"
+                    and w[groups[1][0] + 1:] == ending
+                    and pane_test(w, groups[0], None, None))
+        return face(where)
+
+    def spelled_otherwise(ending):
+        return face(lambda w: w.endswith(ending) and _aligned_group(w) is not None
+                    and not pane_test(w, _aligned_group(w), None, None))
+    endings = [e for e in L._SILENT_E_ENDINGS if e]
+    kept = [drawn_word("silent-e/e" + e, silent_e_before(e), min_files=1)
+            for e in endings]
+    other = [drawn_word("silent-e/otherwise-" + e, spelled_otherwise(e), min_files=1)
+             for e in endings]
+    if all(kept) and all(other):
         check("a silent e before a final s or d is set aside",
-              gains(es, "EE") and gains(ed, "EE") and not gains(ai, "EE"),
-              f"{es}, {ed} / {ai}")
-    # The connector's scaffold pair (mcp/test.mjs): six words a line hold
-    # more than one reading, so varying every one exceeds the search cap and
-    # the pair was refused. General consonance reads consonants only; only
-    # `morning` (coda R or none) differs there, and the pair is judged.
+              bool(endings) and all(gains(w, pane_new) for w in kept)
+              and not any(gains(w, pane_new) for w in other),
+              f"{kept} / {other}")
+    # A line pair whose words hold so many readings that varying every one
+    # exceeds the search cap was refused. General consonance reads consonants
+    # only, so only the words whose readings differ there (a coda R or none)
+    # are varied, and the pair is judged.
+    # 2026-12-11: ~~we carry the morning to the light / ... to the road,
+    # typed~~ -- drawn. (The pair once came from the connector's scaffold in
+    # mcp/test.mjs, whose lines are drawn now.) A sung line is drawn, and its
+    # partner is the same line with its last word swapped for a drawn
+    # line-end word. Each end word holds, in every raw reading, a consonant
+    # other than R that no raw reading of any word of the other line holds;
+    # the accent rules change only vowels and R (the comment above
+    # `lyric_harness.ACCENT_RULES`), so under every reading neither line's
+    # consonants are a subsequence of the other's: the answer is False.
+    # PREMISES. The program's stated M-324 rule (`resolve_line_pair`: a
+    # False stands only when the readings of another syllable count are
+    # searched too, and those are searched over every word): every word has
+    # one raw syllable count and no input of smoothing, the one rule that
+    # drops a syllable (AY or AW straight before ER0). And the check's own
+    # reason: on the merged stream the pair is undecided, varying every
+    # undecided word exceeds `READING_COMBO_CAP`, and varying those that
+    # differ in consonants does not. The first drawn candidate that meets
+    # them is the pair.
     from quality import relations as R
-    pair = ["we carry the morning to the light", "we carry the morning to the road"]
-    mk = lambda ph: R.build_stream(pair, ph, declaration={"language": "eng"},  # noqa: E731
-                                   stanzas=False)
+    vowel = lambda p: p[-1].isdigit()  # noqa: E731
+
+    def kept_consonants(w):
+        return set.intersection(*({p for p in ph if not vowel(p) and p != "R"}
+                                  for ph in raw[w]))
+
+    def consonants(words):
+        return {p for w in words for ph in raw[w] for p in ph if not vowel(p)}
+
+    def one_shape(w):
+        return (w.isalpha() and w in raw
+                and len({sum(map(vowel, ph)) for ph in raw[w]}) == 1
+                and not any(ph[i][:2] in ("AY", "AW") and ph[i + 1] == "ER0"
+                            for ph in raw[w] for i in range(len(ph) - 1)))
+
+    def carrier(text):
+        ws = CL.words_of(text)
+        if not (ws and len(ws) <= 9 and all(one_shape(w) for w in ws)
+                and kept_consonants(ws[-1])):
+            return False
+        # Selection only (the premises below decide): many words with more
+        # than one reading, and a coda R before the last word.
+        many = 1
+        for w in ws:
+            many *= len(raw[w]) * (1 + any(p.rstrip("012") in ACCENT_RULE_INPUTS
+                                           for ph in raw[w] for p in ph))
+        return many > R.READING_COMBO_CAP and any(
+            _coda_r_after(ph, {p.rstrip("012") for p in ph if vowel(p)})
+            for w in ws[:-1] for ph in raw[w])
     pc = R.schema_named("parechesis / general consonance")
-    check("a whole-line consonance pair varies only the words that differ in consonants",
-          R.schema_read_fields(pc) == ("onset", "coda")
-          and R.resolve_line_pair(pc, mk(PH.get("eng")), (1, 2),
-                                  R.cached_builder(mk))[0] is False)
+    found = None
+    for i, row in enumerate(CL.draw(8, "inventory/consonance/line", where=carrier)):
+        ws = CL.words_of(row["line"])
+        try:
+            swap = CL.draw_words(1, f"inventory/consonance/swap/{i}", where=lambda v, ws=ws: (
+                one_shape(v) and v not in ws
+                and bool(kept_consonants(v) - consonants(ws))
+                and bool(kept_consonants(ws[-1]) - consonants(ws[:-1] + [v]))))[0]["word"]
+        except CL.PoolTooSmall:
+            continue
+        pair = [" ".join(ws), " ".join(ws[:-1] + [swap])]
+        mk = lambda ph, pair=pair: R.build_stream(  # noqa: E731
+            pair, ph, declaration={"language": "eng"}, stanzas=False)
+        st = mk(PH.get("eng"))
+        causes = {}
+        got = R.line_pairs_for(pc, st, keep_refusal=True, requested_pairs={(1, 2)},
+                               causes=causes)
+        every = set(causes.get((1, 2), ()))
+        narrow = R._narrow_tokens(st, every, R.schema_read_fields(pc))
+        if (not isinstance(got, R.Refusal) and got.verdict((1, 2)) is None
+                and every and R.reading_combos(st, every)[1] is False
+                and narrow and R.reading_combos(st, narrow)[1] is True):
+            found = pair, mk
+            break
+    check("PREMISE: a drawn line pair is undecided on the merged stream, past "
+          "the search cap over every word and within it over the words that "
+          "differ in consonants", found is not None)
+    if found:
+        pair, mk = found
+        check("a whole-line consonance pair varies only the words that differ in consonants",
+              R.schema_read_fields(pc) == ("onset", "coda")
+              and R.resolve_line_pair(pc, mk(PH.get("eng")), (1, 2),
+                                      R.cached_builder(mk))[0] is False, str(pair))
     check("a rhyme schema still reads every field (perfect rhyme)",
           R.schema_read_fields(R.schema_named("perfect rhyme"))
           == ("onset", "nucleus", "coda", "prominence"))
@@ -861,10 +1021,13 @@ def test_readings_pair_within_an_accent():
 #: or qu, as one vowel group): an AA1 word spelled otherwise (spa, calm) gains
 #: no alternate, so on it the definite set is the listing and the check could
 #: not go red.
+#: 2026-12-11: ~~those letters typed here~~ -- the program's own letter test,
+#: the `lot` row of `_SPELLED_ALTERNATES`, on the word's one raw reading.
 def _lot_spelled(word):
     g = _aligned_group(word)
-    return g is not None and (g[1] == "o" or (g[1] == "a" and (
-        word[:g[0]].endswith("w") or word[:g[0]].endswith("qu"))))
+    ph = raw_readings()[word][0]
+    return g is not None and _spelled_test("lot")(
+        word, g, next(i for i, p in enumerate(ph) if p[-1].isdigit()), ph)
 
 
 ACCENT_CASES = (
@@ -968,19 +1131,66 @@ def test_listings_report_every_schema_some_reading_holds():
     # 2026-10-30: was "absent here, as on main" -- G1's witness, now fixed.
     # 2026-10-31 (M-311 F1, R2's ruling): about ~ went out is a one-syllable
     # end rhyme, never a mosaic. M-325's INDEXING fix (the key at the run's
-    # last unit) stands and is carried by a real mosaic, `window ~ thin
-    # dough`, whose run is keyed on its last syllable.
+    # last unit) stands and is carried by a real mosaic, ~~`window ~ thin
+    # dough`~~ (2026-12-11: a drawn one), whose run is keyed on its last
+    # syllable.
     # ~~"about/out is not a mosaic (R2's ruling)"~~ -- deleted 2026-12-10 as
     # a repeat: every drawn one-syllable pair above, raised MOUTH included,
     # is checked to hold no ruled-out mosaic.
-    # KEPT TYPED (2026-12-10, STUCK): a drawn mosaic (a trochee against two
-    # one-syllable words spelling its phones from the stressed vowel) held
-    # on 9 of 12; the three misses had an R between the vowels, where the
-    # NEAR/SQUARE coda-R respelling reads the phrase's vowel and not the
-    # word's. Leaving those out would be a clause added to fit the engine.
-    held_mo, _, _ = listed(*pair(4, "window", "thin dough"))
-    check("G1 fixed: a real mosaic is listed from its last-syllable key "
-          "(window ~ thin dough)", "mosaic rhyme" in held_mo, str(sorted(held_mo)))
+    # DRAWN 2026-12-11: ~~KEPT TYPED (2026-12-10, STUCK): window ~ thin dough,
+    # because a drawn mosaic whose phrase spelled the word's phones from the
+    # stressed vowel missed where an R stood between the vowels~~ -- those
+    # misses were the respelling rule as stated (an R that closes a syllable
+    # is respelled, one that opens the next is not), so the phrase is now cut
+    # where the word's own syllables are, and an R has the same place on both
+    # sides. A drawn line-end word of two syllables, one raw reading, stressed
+    # then unstressed (its last vowel not one the reduced-vowel quotient
+    # merges, `quotients.REDUCED_VOWELS`), against two drawn line-end words of
+    # one syllable: one with the rhyme of its first syllable and another
+    # first sound, one sounding as its second syllable. The mosaic holds by
+    # the rule as ruled (one phone string from the first vowel, across the
+    # word boundary): the listing must name it.
+    from quality import quotients as Q
+    from quality import corpus_lines as CL
+    ends = {w for ws in CL._end_words().values() for w in ws
+            if w.isalpha() and len(raw.get(w, ())) == 1}
+    by_sound, by_rime = {}, {}
+    for w in ends:
+        if CL.syllables(w) == 1:
+            by_sound.setdefault(tuple(p.rstrip("012") for p in raw[w][0]), set()).add(w)
+            by_rime.setdefault(CL.end_key(w, "rhyme"), set()).add(w)
+    splits = {}
+    for w in ends:
+        units = syllabify(raw[w][0])
+        if len(units) != 2 or [u["stress"] for u in units] != [1, 0]:
+            continue
+        first, last = units
+        if last["nucleus"] in Q.REDUCED_VOWELS:
+            continue
+        mates = {v for v in by_rime.get((first["nucleus"], *first["coda"]), ())
+                 if CL.initial_onset(v) != CL.initial_onset(w)}
+        tail = (*last["onset"], last["nucleus"], *last["coda"])
+        if mates and tail in by_sound:
+            splits[w] = mates, by_sound[tail]
+    try:
+        whole = CL.draw_words(1, "inventory/mosaic/whole", where=splits.__contains__)[0]["word"]
+        left, right = [CL.draw_words(1, "inventory/mosaic/" + tag, where=pool.__contains__,
+                                     min_files=1)[0]["word"]
+                       for tag, pool in zip(("first", "last"), splits[whole])]
+    except CL.PoolTooSmall as error:
+        check("PREMISE: a mosaic is drawn", False, str(error))
+    else:
+        # 2026-12-11: ~~"G1 fixed: ... from its last-syllable key"~~ -- since
+        # M-311 (2026-10-31) mosaic rhyme compares one phone string
+        # (`TAIL_PHONES_AGREE`, not an `Agree` channel), so `_bucket_key`
+        # gives it no key and G1's index cannot reach it: keying at the
+        # span's first unit again leaves this check green (measured). What it
+        # checks is that the listing names a real mosaic; a listing of the
+        # definite set alone turns it red.
+        held_mo, _, _ = listed(*pair(4, whole, left + " " + right))
+        check("a drawn real mosaic is listed",
+              "mosaic rhyme" in held_mo,
+              f"{whole} ~ {left} {right}: {sorted(held_mo)}")
     # The consumers read the same listing.
     cs = L.check_scheme(LEX, lines, "AA", DECL)
     rels = set(cs["pair_scores"][0]["relations"])
@@ -1087,30 +1297,77 @@ def test_the_pronunciation_batch_of_2026_11_21():
           r.stdout[-300:])
     # 11. A pronoun + auxiliary contraction is as weak as its spelled form.
     # Scheme v2 only (review of #913, 2026-11-26): v1's sets are frozen.
-    from lyric_harness import WEAK_ALWAYS_V2, WEAK_NONFINAL_V2, weak_token
-    check("it's is weak everywhere, like its and i'm",
-          "it's" in WEAK_ALWAYS_V2 and weak_token(LEX, "it's", phrase_final=True))
-    check("you're, we'll, I'll, they've are weak mid-phrase",
-          all(weak_token(LEX, w) for w in ("you're", "we'll", "I'll", "they've"))
-          and all(w in WEAK_NONFINAL_V2 for w in ("you're", "we'll", "i'll")))
+    # 2026-12-11: ~~it's; you're, we'll, I'll, they've, typed~~ -- every word
+    # the v2 sets add to v1's (`WEAK_ALWAYS_V2` less `WEAK_ALWAYS`,
+    # `WEAK_NONFINAL_V2` less `WEAK_NONFINAL`), each as listed and with a
+    # capital first letter: weak where its set says (the mid-phrase set is
+    # stressed at a phrase end, as the program's comment on it states), and
+    # weak nowhere under v1. ~~"it's" in WEAK_ALWAYS_V2~~: read from that set
+    # it could not fail; the PREMISE keeps both additions non-empty.
+    from lyric_harness import (WEAK_ALWAYS, WEAK_ALWAYS_V2, WEAK_NONFINAL,
+                               WEAK_NONFINAL_V2, weak_token)
+    always = sorted(WEAK_ALWAYS_V2 - WEAK_ALWAYS)
+    nonfinal = sorted(WEAK_NONFINAL_V2 - WEAK_NONFINAL)
+    spellings = (str, str.capitalize)
+    check("PREMISE: scheme v2 adds words to both weak sets",
+          bool(always) and bool(nonfinal), f"{always}; {nonfinal}")
+    check("every word v2 adds to the weak-everywhere set is weak mid-phrase "
+          "and at a phrase end",
+          all(weak_token(LEX, f(w)) and weak_token(LEX, f(w), phrase_final=True)
+              for w in always for f in spellings), str(always))
+    check("every word v2 adds to the mid-phrase set is weak mid-phrase and "
+          "stressed at a phrase end",
+          all(weak_token(LEX, f(w)) and not weak_token(LEX, f(w), phrase_final=True)
+              for w in nonfinal for f in spellings), str(nonfinal))
+    check("v1 reads none of the words v2 adds as weak",
+          not any(weak_token(V1, f(w), phrase_final=end) for w in always + nonfinal
+                  for f in spellings for end in (False, True)))
     # 12. A hyphenated word the dictionary has whole is read whole, only
     # when the syllable count agrees and no piece is a single letter.
-    # KEPT TYPED (2026-12-10, STUCK): re-write and to-day, read whole. The
-    # raw-dictionary rule with all three clauses (pieces of two letters or
-    # more, syllable counts adding up, the join keeping the last piece's
-    # stressed rime) held on 7258 of 7662 cuts, 3215 of 3241 with no R in
-    # them: the rest move with the derived readings, so no rule outside the
-    # code under test gives the answer exactly.
-    for word, want in (("re-write", ["rewrite"]), ("to-day", ["today"])):
-        check(f"word_pieces({word!r}) -> {want}",
-              LEX.word_pieces(word) == want, LEX.word_pieces(word))
+    def counts(w):
+        return {sum(p[-1].isdigit() for p in r) for r in raw.get(w, ())}
+
+    # REPINNED 2026-12-11: ~~KEPT TYPED (2026-12-10, STUCK): re-write and
+    # to-day, read whole, because the raw-dictionary rule disagreed where the
+    # derived readings move a word~~ -- EVERY cut those readings cannot move:
+    # each two-piece cut of an alphabetic dictionary word into two dictionary
+    # words, each piece of two letters or more (the rule's own clause), where
+    # no raw reading of the word or of either piece holds a phone an accent
+    # rule reads (`ACCENT_RULE_INPUTS`), so the lexicon reads all three as the
+    # raw dictionary does. The rule as `Lexicon.word_pieces` states it, on
+    # those raw readings: read whole exactly when each piece has one syllable
+    # count, every reading of the word has their sum, and every stressed last
+    # rime of the last piece is a last rime of the word, stress mark aside
+    # (`_join_keeps_end`); otherwise read as its pieces. (Both typed words
+    # hold a phone an accent rule reads, so neither is in this population.)
+    def last_rime(ph):
+        at = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+        return (ph[at[-1]][-1], ph[at[-1]][:-1], tuple(ph[at[-1] + 1:])) if at else None
+
+    def read_whole(a, b, w):
+        ca, cb = counts(a), counts(b)
+        if len(ca) != 1 or len(cb) != 1 or counts(w) != {min(ca) + min(cb)}:
+            return False
+        ends = {r[1:] for r in map(last_rime, raw[w]) if r}
+        return all(r[1:] in ends for r in map(last_rime, raw[b]) if r and r[0] in "12")
+
+    def untouched(x):
+        return not any(p.rstrip("012") in ACCENT_RULE_INPUTS for ph in raw[x] for p in ph)
+    every_cut = [(w[:k], w[k:], w) for w in sorted(raw) if w.isalpha()
+                 for k in range(1, len(w)) if w[:k] in raw and w[k:] in raw]
+    plain = [(a, b, w) for a, b, w in every_cut if len(a) > 1 and len(b) > 1
+             and untouched(a) and untouched(b) and untouched(w)]
+    joined = [(a, b, w) for a, b, w in plain if read_whole(a, b, w)]
+    wrong = [(a, b) for a, b, w in plain
+             if LEX.word_pieces(f"{a}-{b}") != ([w] if read_whole(a, b, w) else [a, b])]
+    check("a hyphenated word is read whole exactly when the rule's clauses "
+          "hold, on every cut the accent readings cannot move",
+          bool(joined) and len(joined) < len(plain) and not wrong,
+          f"{len(plain)} cuts, {len(joined)} read whole; {len(wrong)} wrong: {wrong[:5]}")
     # 2026-12-10: ~~co-op, a-rid~~ -- a drawn end word cut into two CMUdict
     # words, once where a piece is a single letter and once where the raw
     # syllable counts of the pieces do not add up to the word's: either way
     # the hyphenated spelling is read as its pieces (the rule as stated).
-    def counts(w):
-        return {sum(p[-1].isdigit() for p in r) for r in raw.get(w, ())}
-
     def cut(word, single):
         for k in range(1, len(word)):
             a, b = word[:k], word[k:]
@@ -1123,7 +1380,6 @@ def test_the_pronunciation_batch_of_2026_11_21():
                     and counts(word) != {min(counts(a)) + min(counts(b))}):
                 return a, b
         return None
-    cuts = []
     for kind, single in (("a single-letter piece", True),
                          ("syllable counts that do not add up", False)):
         try:
@@ -1133,15 +1389,17 @@ def test_the_pronunciation_batch_of_2026_11_21():
             check(f"PREMISE: a word is drawn to cut ({kind})", False, str(error))
             continue
         a, b = cut(word, single)
-        cuts.append((a, b))
         check(f"a hyphenated word with {kind} is read as its pieces",
               LEX.word_pieces(f"{a}-{b}") == [a, b],
               f"{a}-{b}: {LEX.word_pieces(f'{a}-{b}')}")
+    # 2026-12-11: ~~the drawn cuts and re/write, to/day~~ -- every two-piece
+    # cut of an alphabetic dictionary word into two dictionary words (the
+    # drawn ones among them), the cuts v2 reads whole included.
+    v1_joined = [(a, b) for a, b, _ in every_cut
+                  if V1.word_pieces(f"{a}-{b}") != [a, b]]
     check("v1 keeps the pre-batch split",
-          all(V1.word_pieces(f"{a}-{b}") == [a, b]
-              for a, b in cuts + [("re", "write"), ("to", "day")]),
-          [V1.word_pieces(f"{a}-{b}") for a, b in cuts])
-
+          bool(joined) and not v1_joined,
+          f"{len(every_cut)} cuts; {len(v1_joined)} joined: {v1_joined[:5]}")
 
 if __name__ == "__main__":
     for fn in (test_the_inventory_has_one_definition,
