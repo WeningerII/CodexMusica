@@ -89,9 +89,12 @@ def fb(mode="high", **kw):
 # what the engine does with such a form, so the engine, not the draw,
 # decides which draw is an example. A refusal is a NONWORD (`CL.nonword`),
 # which no dictionary reads. The two sets kept typed on purpose are `KNOWN`
-# (§5) and the `-le`/`-ly` words of §5b: closed known-answer tables whose
-# every row pairs a spelling with the phones it must read as, and which no
-# source file or draw can supply.
+# (§5) and the folded `-le`/`-ly` words of §5b (tingly, singly, jingly):
+# closed known-answer tables whose every row pairs a spelling with the
+# phones it must read as, and which no source file or draw can supply.
+# §5b's unchanged-stem words (were kindly, fondly, strongly) are no longer
+# typed: every headword of that shape is read from cmudict.dict and the
+# frequency list (2026-12-11).
 # ---------------------------------------------------------------------------
 
 def _cited_dialect():
@@ -435,6 +438,53 @@ def test_known_answers():
           f"dictionary already has")
 
 
+def _raw_cmudict():
+    """-> {word: set of readings} straight from cmudict.dict, no loader."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            out.setdefault(parts[0].split("(")[0].lower(), set()).add(
+                tuple(parts[1:]))
+    return out
+
+
+def _tsv_rank():
+    """-> {word: rank} from data/opensubtitles_en_50k.tsv, read with csv."""
+    import csv
+    rank = {}
+    with open(os.path.join(HERE, "..", "data", "opensubtitles_en_50k.tsv"),
+              encoding="utf-8", newline="") as fh:
+        rows = csv.reader((l for l in fh if not l.startswith("#")),
+                          delimiter="\t")
+        for row in rows:
+            if row and row[0] != "word":
+                rank.setdefault(row[0].strip().lower(), len(rank))
+    return rank
+
+
+def _unchanged_stem_ly_words():
+    """-> {word: its one raw reading} for every headword in `-ly` of the
+    shape §5b's frequency gate decides (see the check that reads it)."""
+    raw, rank = _raw_cmudict(), _tsv_rank()
+    out = {}
+    for w, rs in raw.items():
+        if not (w.isalpha() and w.endswith("ly") and len(w) > 4
+                and len(rs) == 1):
+            continue
+        res, le = w[:-2], w[:-2] + "le"
+        if len(raw.get(res, ())) != 1 or len(raw.get(le, ())) != 1:
+            continue
+        (r,), (rr,), (rl,) = rs, raw[res], raw[le]
+        if (r == rr + ("L", "IY0") and rl[-2:] == ("AH0", "L")
+                and rl[:-2] + ("L", "IY0") != r
+                and rank.get(res, 10 ** 9) < rank.get(le, 10 ** 9)):
+            out[w] = r
+    return out
+
+
 def test_a_stem_in_le_folds_into_ly():
     print("\n5b. `-le` folds into `-ly` (bug hunt 2026-11-20, finding 15)")
     lex = lh.Lexicon(fallback="high")
@@ -456,15 +506,27 @@ def test_a_stem_in_le_folds_into_ly():
     check("the reading says what it rests on",
           r.layer == "morphology" and r.basis == ("tingle",)
           and r.rule == "-ly on tingle", f"{r.layer} {r.rule!r} {r.basis}")
-    # The other direction. `kind` and `kindle` are both words, and `kindly`
-    # is `kind` + `-ly`. The suffix rule is asked directly because these are
-    # dictionary words and the dictionary answers first.
-    kept = {w: " ".join(f._suffix(w).phones)
-            for w in ("kindly", "fondly", "strongly")}
-    check("an unchanged stem that is the more frequent word keeps the "
-          "reading: `kindly` is not read on `kindle`",
-          kept == {"kindly": "K AY1 N D L IY0", "fondly": "F AA1 N D L IY0",
-                   "strongly": "S T R AO1 NG L IY0"}, str(kept))
+    # The other direction (was kindly/fondly, typed). A word in `-ly` whose
+    # residue and residue + `le` are both headwords is the unchanged stem's
+    # word when the residue is the more frequent: the fold must not win.
+    # Every such word is drawn by its spelling and raw phones, not one: one
+    # raw reading that is the residue's own one reading + L IY0, a residue +
+    # `le` read in AH0 L whose fold would read otherwise, and the residue the
+    # more frequent in data/opensubtitles_en_50k.tsv. Each is read from the
+    # files here (cmudict.dict and the tsv, through `csv`), never through the
+    # lexicon, so its own entry is the answer.
+    # STRUCK 2026-12-10 (Boris's ruling on the three questions): `strongly`,
+    # which has no `-le` word beside it, guards only that the suffix rule
+    # reads stem + `-ly`, which the scoring below already holds for every
+    # `-ly` headword ("the fold loses no `-ly` word ...").
+    kept_words = _unchanged_stem_ly_words()
+    wrong = {w: (" ".join(want), "REFUSED" if r is None else " ".join(r.phones))
+             for w, want in kept_words.items()
+             if (r := f._suffix(w)) is None or tuple(r.phones) != want}
+    check(f"an unchanged stem that is the more frequent word keeps the "
+          f"reading, on every such word ({', '.join(sorted(kept_words))})",
+          len(kept_words) >= 2 and not wrong,
+          f"{len(kept_words)} word(s); wrong: {wrong}")
     # THE RULE SCORED ON EVERY WORD IT CAN BE SCORED ON: each dictionary
     # headword in `-ly`, read by the suffix rule as if it were unknown and
     # compared with its own entry, with the fold and with it switched off.
@@ -489,9 +551,12 @@ def test_a_stem_in_le_folds_into_ly():
         G.Fallback._le_ly = fold
     check("the fold loses no `-ly` word the suffix rule read right without "
           "it", before <= now, str(sorted(before - now)))
-    check("...and reads 110 more of the dictionary's 1,820 as the dictionary "
-          "has them (803 -> 913)",
-          (len(words), len(before), len(now)) == (1820, 803, 913),
+    # 913 -> 914 on 2026-12-11: `curly`, read `-ly on curle` until an `-le`
+    # word the frequency list never attests stopped outranking an attested
+    # unchanged stem (`G.Fallback._le_ly`).
+    check("...and reads 111 more of the dictionary's 1,820 as the dictionary "
+          "has them (803 -> 914)",
+          (len(words), len(before), len(now)) == (1820, 803, 914),
           f"{len(words)} words, {len(before)} right without the fold, "
           f"{len(now)} with it")
 
