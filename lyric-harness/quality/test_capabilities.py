@@ -1164,6 +1164,198 @@ def test_the_witness_rows_read_their_corpus_lines():
           and f"corpus/{song}:1 " in str(moved), repr(moved))
 
 
+def _segment_without_productivity_test(MO, words):
+    """-> {word: segment(word)} with the productivity test taken off EVERY
+    row and nothing else changed: the stem-form preference still reads the
+    same word list (`words=()` would change that too), so the two readings
+    differ only where the test refused a row."""
+    saved = list(MO._TABLE)
+    MO._TABLE[:] = [(sfx, name, False) for sfx, name, _t in saved]
+    try:
+        return {w: MO.segment(w) for w in words}
+    finally:
+        MO._TABLE[:] = saved
+
+
+def _morphology_rows(MO, G):
+    """-> the suffixes of four sets of rows, read from the tables and never
+    typed: PLURAL (the inherited `g2p` rows whose allomorph is `g2p`'s -s
+    allomorph), SHARED (the other inherited rows whose affix name a
+    derivational row also carries: the rows `RELEASE_ALL_INHERITED` decides),
+    every INHERITED row, and every DERIVATIONAL row."""
+    inherited = [(sfx, allo, name) for sfx, allo, name in G.SUFFIXES
+                 if sfx not in MO._EXCLUDED_SUFFIXES]
+    names = {name for _s, name in MO.DERIVATIONAL}
+    plural = sorted(sfx for sfx, allo, _n in inherited
+                    if allo is G._sfx_s and sfx.isalpha())
+    shared = sorted(sfx for sfx, _a, name in inherited
+                    if name in names and sfx not in plural)
+    return (plural, shared, [sfx for sfx, _a, _n in inherited],
+            [sfx for sfx, _n in MO.DERIVATIONAL])
+
+
+def _ends(w, sfx, MO):
+    return w.endswith(sfx) and len(w) - len(sfx) >= MO.MIN_ROOT
+
+
+def _row_population(MO, G, rows, leave_out):
+    """-> (members, members on no stem the test's word list holds): every
+    alphabetic CMUdict word that ends in one of `rows` on a stem form that is
+    itself a CMUdict word, and ends in none of `leave_out`. "On no stem the
+    list holds" reads every stem form of those rows, as `segment` does."""
+    dic, known = CL.cmudict(), MO._known_words()
+    pop, outside = [], []
+    for w in sorted(dic):
+        if not w.isalpha() or any(w.endswith(s) for s in leave_out):
+            continue
+        forms = [s for sfx in rows if _ends(w, sfx, MO)
+                 for s, _o in G.stem_candidates(w[:-len(sfx)])]
+        if any(s in dic for s in forms):
+            pop.append(w)
+            if not any(s in known for s in forms):
+                outside.append(w)
+    return pop, outside
+
+
+def test_morphology_plural_rows_take_no_productivity_test():
+    """2026-12-11, the owner's "Fix both": THE PRODUCTIVITY TEST IS CARRIED
+    BY THE ROW. It was keyed on the affix NAME, and a DERIVATIONAL row shares
+    the plural rows' name, so the inherited plural rows took the test too and
+    a plural whose stem the frequency list lacks lost its `-s`.
+
+    THE RULE, over the whole dictionary, under EITHER value of
+    `morphology.RELEASE_ALL_INHERITED`: every CMUdict word that ends in a
+    plural row's suffix on a stem that is itself a CMUdict word (a stem form
+    of that row's residue) segments the SAME way with the productivity test
+    as without it, and carries an affix — a plural row is never refused by
+    the test. Left out: words that also end in a derivational row's suffix
+    (that row keeps the test, so they may legitimately differ; §15 is about
+    them) or in a SHARED row's suffix (whether those take the test is the
+    switch's, and §14 is about them), so this claim is the plural rows'
+    alone."""
+    print("\n13. MORPHOLOGY: A PLURAL ROW NEVER TAKES THE PRODUCTIVITY TEST "
+          "(2026-12-11)")
+    from quality import morphology as MO
+    from quality import g2p as G
+    plural, shared, _inh, derivational = _morphology_rows(MO, G)
+    flags = {sfx: t for sfx, _n, t in MO._TABLE}
+    check("every plural row is in the table and takes no productivity test",
+          bool(plural) and all(flags.get(sfx) is False for sfx in plural),
+          {sfx: flags.get(sfx) for sfx in plural})
+    pop, outside = _row_population(MO, G, plural, derivational + shared)
+    print(f"     {len(pop)} of {len(CL.cmudict())} dictionary words end in a "
+          f"plural row's suffix ({', '.join(plural)}) on a dictionary-word "
+          f"stem; {len(outside)} of them on no stem the productivity test's "
+          f"word list ({len(MO._known_words())} words) holds")
+    check("the population is not empty, and holds words whose stem is "
+          "outside the test's word list (the ones a test would refuse)",
+          bool(pop) and bool(outside), f"{len(pop)} / {len(outside)}")
+    untested = _segment_without_productivity_test(MO, pop)
+    differ = [(w, MO.segment(w), untested[w]) for w in pop
+              if MO.segment(w) != untested[w]]
+    bare = [w for w in pop if not MO.segment(w)[1]]
+    check("every one segments the same with the productivity test as "
+          "without it, and carries an affix",
+          bool(pop) and not differ and not bare,
+          f"{len(pop)} read; {len(differ)} differ: {differ[:4]}; "
+          f"{len(bare)} carry no affix: {bare[:4]}")
+
+
+def test_morphology_shared_rows_follow_the_switch():
+    """2026-12-11: THE OTHER INHERITED ROWS THE BY-NAME TEST REACHED, kept
+    apart from the plural rows because the owner is choosing between
+    releasing them too (`RELEASE_ALL_INHERITED = True`, variant 1) and
+    leaving them under the test (False, variant 2). These are the SHARED
+    rows: inherited rows, not plural, whose affix name a derivational row
+    also carries.
+
+    THE RULE, over the whole dictionary: take every CMUdict word that ends
+    in a shared row's suffix on a stem that is itself a CMUdict word, and in
+    no derivational row's suffix. The words that segment DIFFERENTLY with
+    the productivity test than without it are exactly those on no stem the
+    test's word list holds when the switch keeps the test on these rows
+    (variant 2), and none at all when it releases them (variant 1); and
+    under variant 1 every one carries an affix."""
+    print("\n14. MORPHOLOGY: THE SHARED INHERITED ROWS TAKE THE TEST EXACTLY "
+          "AS `RELEASE_ALL_INHERITED` SAYS (2026-12-11)")
+    from quality import morphology as MO
+    from quality import g2p as G
+    _pl, shared, _inh, derivational = _morphology_rows(MO, G)
+    released = MO.RELEASE_ALL_INHERITED
+    flags = {sfx: t for sfx, _n, t in MO._TABLE}
+    print(f"     RELEASE_ALL_INHERITED = {released} (variant "
+          f"{1 if released else 2}); shared rows {shared}")
+    check("every shared row is in the table and takes the test exactly when "
+          "the switch keeps it",
+          bool(shared) and all(flags.get(sfx) is (not released)
+                               for sfx in shared),
+          {sfx: flags.get(sfx) for sfx in shared})
+    pop, outside = _row_population(MO, G, shared, derivational)
+    by_row = collections.Counter(
+        next(s for s in shared if w.endswith(s)) for w in pop)
+    print(f"     {len(pop)} of {len(CL.cmudict())} dictionary words end in a "
+          f"shared row's suffix on a dictionary-word stem ({dict(by_row)}); "
+          f"{len(outside)} of them on no stem the test's word list holds")
+    check("the population is not empty, and holds words whose stem is "
+          "outside the test's word list",
+          bool(pop) and bool(outside), f"{len(pop)} / {len(outside)}")
+    untested = _segment_without_productivity_test(MO, pop)
+    differ = {w for w in pop if MO.segment(w) != untested[w]}
+    expected = set() if released else set(outside)
+    bare = [w for w in pop if not MO.segment(w)[1]] if released else []
+    check("the words the test changes are exactly the expected ones "
+          f"({'none' if released else 'those on no listed stem'})"
+          + (", and every one carries an affix" if released else ""),
+          bool(pop) and differ == expected and not bare,
+          f"{len(pop)} read; {len(differ)} differ, {len(expected)} "
+          f"expected; unexpected {sorted(differ - expected)[:4]}, missing "
+          f"{sorted(expected - differ)[:4]}; {len(bare)} carry no affix: "
+          f"{bare[:4]}")
+
+
+def test_morphology_derivational_rows_keep_the_productivity_test():
+    """THE CONTROL for §13 and §14: the DERIVATIONAL rows still take the
+    test, which is why `quality/morphology.py` has one (a word whose residue
+    is no free root, the `-ion` family's monomorphemic words among them,
+    takes NO affix rather than a cut at a fragment). It holds under either
+    value of `RELEASE_ALL_INHERITED`, because its words end in no inherited
+    row's suffix.
+
+    THE RULE, over the whole dictionary: every CMUdict word that ends in a
+    derivational row's suffix, in no inherited row's suffix, and on no stem
+    form that the test's word list holds, segments as itself with no affix
+    — and without the test every one of them would take one."""
+    print("\n15. MORPHOLOGY: THE DERIVATIONAL ROWS KEEP THE PRODUCTIVITY "
+          "TEST (the control for 13 and 14)")
+    from quality import morphology as MO
+    from quality import g2p as G
+    dic = CL.cmudict()
+    known = MO._known_words()
+    _pl, _sh, inherited, derivational = _morphology_rows(MO, G)
+    pop, by_row = [], collections.Counter()
+    for w in sorted(dic):
+        if not w.isalpha() or any(_ends(w, s, MO) for s in inherited):
+            continue
+        rows = [sfx for sfx in derivational if _ends(w, sfx, MO)]
+        if rows and not any(s in known for sfx in rows
+                            for s, _o in G.stem_candidates(w[:-len(sfx)])):
+            pop.append(w)
+            by_row[max(rows, key=len)] += 1
+    print(f"     {len(pop)} of {len(dic)} dictionary words end only in a "
+          f"derivational row's suffix, on no stem the test's word list "
+          f"({len(known)} words) holds; by longest row: "
+          f"{by_row.most_common(6)}")
+    check("the population is not empty", bool(pop), len(pop))
+    untested = _segment_without_productivity_test(MO, pop)
+    affixed = [(w, MO.segment(w)) for w in pop if MO.segment(w) != (w, "")]
+    unrefused = [w for w in pop if not untested[w][1]]
+    check("every one takes NO affix, and without the test every one would "
+          "take one: the test is what refuses them",
+          bool(pop) and not affixed and not unrefused,
+          f"{len(pop)} read; {len(affixed)} affixed: {affixed[:4]}; "
+          f"{len(unrefused)} bare without the test: {unrefused[:4]}")
+
+
 if __name__ == "__main__":
     print(f"draw seed {CL.seed()}")
     for fn in (test_orthography, test_delivery, test_stub_resolution,
@@ -1172,7 +1364,10 @@ if __name__ == "__main__":
                test_semantic_witnesses_m313,
                test_sourced_tonal_template,
                test_the_witness_tables_are_not_in_the_engine,
-               test_the_witness_rows_read_their_corpus_lines):
+               test_the_witness_rows_read_their_corpus_lines,
+               test_morphology_plural_rows_take_no_productivity_test,
+               test_morphology_shared_rows_follow_the_switch,
+               test_morphology_derivational_rows_keep_the_productivity_test):
         fn()
     print("=" * 62)
     if FAILURES:

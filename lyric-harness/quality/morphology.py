@@ -52,7 +52,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from quality.g2p import SUFFIXES, stem_candidates          # noqa: E402
+from quality.g2p import SUFFIXES, stem_candidates, _sfx_s  # noqa: E402
 
 #: MINIMUM RESIDUE. `g2p` uses 2 and so does this: a one-letter root is not a
 #: root, and allowing one turns `as` into `a` + `-s`. Declared rather than
@@ -152,7 +152,28 @@ DERIVATIONAL = (
 #: stem is unattested would silently delete exactly the historical material
 #: `-eth`/`-'st`/`-'d` were put in `g2p.SUFFIXES` to read. An inflection is
 #: recognisable from its ending alone; a derivation is not.
-_DERIV_NAMES = frozenset(name for _sfx, name in DERIVATIONAL)
+#:
+#: THE TEST IS CARRIED BY THE ROW, NOT BY THE AFFIX NAME (2026-12-11, owner:
+#: "Fix both"). ~~`_DERIV_NAMES = frozenset(name for _sfx, name in
+#: DERIVATIONAL)`, read as `name in _DERIV_NAMES`~~: a NAME is not a row.
+#: Four DERIVATIONAL rows carry the name of an inherited `g2p` row —
+#: `ies`/`-s`, `ier`/`-er`, `ings`/`-ing`, `nesses`/`-ness` — so the inherited
+#: `es`, `s`, `er`, `ing` and `ness` rows took the test too, against the
+#: paragraph above. MEASURED, the plural rows: `foes` -> `fo` + `-s` (the
+#: residue `fo` is in the frequency list) while `throes` -> `throes` + nothing
+#: (neither `thro` nor `throe` is), so 28 of the 793 like-spelled raised-GOAT
+#: rhyme pairs of line-final words (foes/throes, boats/oats) stood in no
+#: homoioteleuton. Now `_TABLE` marks each row with whether it takes the
+#: test: every DERIVATIONAL row does, and an inherited row does only as
+#: `RELEASE_ALL_INHERITED` (below) says. MEASURED before the edit, over
+#: CMUdict: releasing all five inherited rows changes 17,795 of 126,052
+#: words, every one by gaining an affix (bar 3 that switch one): `s` 6,860,
+#: `er` 6,166, `es` 2,336, `ing` 2,326, `ness` 107; over the line-final words
+#: of the sung collection, 861 of 12,737. Releasing only the plural rows `es`
+#: and `s` changes 9,300 and 426. WHAT IT DOES NOT TOUCH, and is a separate
+#: decision: the ROOT the `es` row leaves (`toes` -> `to`, `notes` -> `not`,
+#: `bones` -> `bon`), and
+#: the non-word roots the released rows now leave (`abyss` -> `abys`).
 
 #: HOW COMMON A ROOT MUST BE to license a derivational strip, and the number
 #: is DECLARED WITH ITS REASON rather than left as a threshold nobody wrote
@@ -182,10 +203,59 @@ KNOWN_RANK_CUTOFF = 20_000
 #: the `i`->`y` stem-form rule.
 _EXCLUDED_SUFFIXES = frozenset({"iness"})
 
-_TABLE = ([(sfx, name) for sfx, _allo, name in SUFFIXES
-           if sfx not in _EXCLUDED_SUFFIXES]
-          + list(DERIVATIONAL))
+#: WHICH INHERITED ROWS ARE RELEASED FROM THE PRODUCTIVITY TEST — THE ONE
+#: SWITCH (2026-12-11):
+#:   True   variant (1): every inherited `g2p` row is released, as the
+#:          paragraph on the test says an inflection should be.
+#:   False  variant (2): only the PLURAL rows (`g2p`'s rows whose allomorph is
+#:          its -s allomorph: `es`, `s`) are released; the inherited `er`,
+#:          `ing` and `ness` rows keep the test they took by sharing a
+#:          derivational row's name (the by-name behaviour, for them only).
+#: Flipping this line is the whole difference between the two; nothing else
+#: in this file or its tests reads which variant is in force except through
+#: it.
+#:
+#: VARIANT (2) IS THE ONE IN FORCE (2026-12-11, the coordinator's call for
+#: the owner), and the reason is MEASURED over the line-final words of the
+#: sung collection. Releasing `er`/`ing`/`ness` cuts real base words
+#: (`alter` -> `alt` + `-er`, `answer` -> `answ` + `-er`, `cling` -> `cl` +
+#: `-ing`), which loses 100 polyptoton pairs (alter/altered,
+#: answer/answering) and 54 homoioteleuton pairs (bing/cling: the short
+#: partner cannot be stripped, the long one now is). The plural rows alone
+#: fix all 28 raised-GOAT -s pairs (foes/throes, boats/oats), lose no
+#: homoioteleuton pair, and gain 404. They are not free of cost: the `s` row
+#: also cuts an s-final base word (`guess` -> `gues`, `anxious` ->
+#: `anxiou`), which loses 15 polyptoton pairs (guess/guessed,
+#: anxious/anxiously) against 157 gained.
+RELEASE_ALL_INHERITED = False
 
+#: The plural rows and the derivational rows' names, read from the tables.
+_PLURAL_SUFFIXES = frozenset(sfx for sfx, allo, _n in SUFFIXES
+                             if allo is _sfx_s)
+_DERIVATIONAL_NAMES = frozenset(name for _sfx, name in DERIVATIONAL)
+
+
+def _inherited_takes_test(sfx, name):
+    """-> True when an INHERITED row takes the productivity test: never under
+    variant (1), and under variant (2) only a non-plural row whose name a
+    derivational row carries."""
+    if RELEASE_ALL_INHERITED or sfx in _PLURAL_SUFFIXES:
+        return False
+    return name in _DERIVATIONAL_NAMES
+
+
+def _build_table():
+    """Each row is (suffix, affix name, TAKES THE PRODUCTIVITY TEST?): every
+    DERIVATIONAL row takes it, an inherited row as `_inherited_takes_test`
+    says (2026-12-11; see the paragraph on the test above
+    `KNOWN_RANK_CUTOFF`)."""
+    return ([(sfx, name, _inherited_takes_test(sfx, name))
+             for sfx, _allo, name in SUFFIXES
+             if sfx not in _EXCLUDED_SUFFIXES]
+            + [(sfx, name, True) for sfx, name in DERIVATIONAL])
+
+
+_TABLE = _build_table()
 
 def segment(word):
     """-> (root, affix_name) or (word, "") when no declared affix applies.
@@ -215,7 +285,7 @@ def segment(word):
         return ("", "")
     known = _known_words()
     best = None
-    for sfx_i, (sfx, name) in enumerate(_TABLE):
+    for sfx_i, (sfx, name, takes_test) in enumerate(_TABLE):
         if not w.endswith(sfx) or len(w) - len(sfx) < MIN_ROOT:
             continue
         residue = w[:-len(sfx)]
@@ -238,8 +308,9 @@ def segment(word):
         # sing/singing True (no restoration needed), run/running False.
         stem, order = min(
             cands, key=lambda c: (0 if c[0] in known else 1, c[1]))
-        # THE PRODUCTIVITY TEST — derivational rows only; see `_DERIV_NAMES`.
-        if name in _DERIV_NAMES and known and stem not in known:
+        # THE PRODUCTIVITY TEST — by the row's own flag (2026-12-11;
+        # ~~`name in _DERIV_NAMES`~~, see above `KNOWN_RANK_CUTOFF`).
+        if takes_test and known and stem not in known:
             continue
         key = (-len(sfx), sfx_i, order)
         if best is None or key < best[0]:
