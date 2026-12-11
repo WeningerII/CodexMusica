@@ -776,11 +776,19 @@ class FormReaderTests(Drawn):
         from library.form import _return_key
         from quality.phonology.eng import English
         a, adlib = self.english(2)
-        last = LH.raw_final_token(a, False)
+        # The end word, its token number and the ad-lib's word, by plain
+        # spelling: the drawn lines are plain (`_english`: words split by
+        # spaces, no apostrophe or hyphen, ending on a letter), so a line's
+        # last word is its last space-separated piece with edge punctuation
+        # stripped, as printed, and its token number counts the pieces that
+        # hold a letter.
+        pieces = [w.strip(".,;:!?\"") for w in a.split()]
+        pieces = [w for w in pieces if any(c.isalpha() for c in w)]
+        last, k = pieces[-1], len(pieces) - 1
         mark = next(c for line in self.chinese(4) for c in line
                     if not LH.reader_line(c, False, "v2").tokens and c.strip())
         lex = LH.Lexicon(strip_parens=False)
-        tail = LH.line_tokens(adlib, False)[-1]
+        tail = adlib.split()[-1].strip(".,;:!?\"")
         cases = {f"{a} ({tail})": last, f"({a})": last,             # named
                  f"{a} {mark} ({tail})": None, f"{a} {mark}": None}  # not
         result = analyze_language(source(list(cases), "eng"))
@@ -788,7 +796,6 @@ class FormReaderTests(Drawn):
         # The base line's own end word: every case keeps the base line's
         # tokens in front, so its index is the same in each (3PO: not
         # `.index(last)`, which finds an earlier repeat of the word).
-        k = LH.end_word_index(a, False)
         # The declared phones are a drawn word's raw dictionary reading.
         spoken = CL.draw_words(1, self.tag() + "/phones", where=lambda w: w in CL.cmudict() and any(
             p.endswith("1") for p in CL.cmudict()[w]))[0]["word"]

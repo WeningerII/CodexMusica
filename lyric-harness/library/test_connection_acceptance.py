@@ -454,13 +454,13 @@ class ConnectionContractIntegration(Drawn, unittest.TestCase):
         self.assertEqual(edge["reading_search"]["state"], "partial",
                          "a complete candidate population is not a completed search")
 
-    # NOT CONVERTED (2026-12-11), a FINDING: drawn in place of the typed
-    # second line, a line whose final word has no penult on the work's own
-    # reading (seed 20261201: 'fee <non-word>' / 'Thine own, thy child.')
-    # leaves the alternate penult undiscovered -- the method is refused
-    # ('span': no penult referent at any locus) before any alternate reading
-    # is searched. Narrowing the draw would type around it; the typed fixture
-    # stays until that is ruled on.
+    # NOT CONVERTED (CANNOT): open defect, ruled real 2026-12-11;
+    # analysis.py ~2043 refuses before alternate readings are searched;
+    # converts once fixed. Drawn in place of the typed second line, a line
+    # whose final word has no penult on the work's own reading (seed
+    # 20261201: 'fee <non-word>' / 'Thine own, thy child.') turns the
+    # NoReferent into a schema-wide 'span' refusal, so the alternate penult
+    # is never discovered. The typed fixture stays until the fix.
     def test_exact_domain_cannot_exclude_a_discovered_alternate_reading_edge(self):
         from library.test_analysis import _with_words, _domain_cells, _edge
         words = {"zub": [["Z", "AH1", "B"], ["Z", "IY1", "B", "AH0"]]}
