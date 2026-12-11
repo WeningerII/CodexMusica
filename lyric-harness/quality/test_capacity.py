@@ -222,7 +222,15 @@ def _rhymes(a, b):
 
 
 def _plain(w):
-    return _mono(w) and tail(w) is not None and w in population()
+    """A one-syllable word of the population that `tail` reads, with no W
+    or Y sound just before its vowel. Without that last premise, measured
+    2026-12-11 over every pair the three draws below can return: the grader
+    read 192 of 6,671 pairs that `tail` spells apart as one spelled ending,
+    and 3 of 10,704 that `tail` spells alike as two, every one with a
+    vowel letter said as W or Y (a u after q or g, the i of a Y glide),
+    which `tail` keeps in the ending. With it: 0 of 5,363 and 0 of 9,593."""
+    return (_mono(w) and tail(w) is not None and w in population()
+            and _onset(_one(w)) not in ("W", "Y"))
 
 
 def earned_pair(tag):
@@ -265,7 +273,10 @@ def homograph_pair(tag):
     syllable, read on two or more heard rimes; p a one-reading one-syllable
     line-final word heard on the rime of one of h's later readings and not
     its first, after another onset, and spelled the same as h from the
-    vowel on (`tail`)."""
+    vowel on (`tail`), with no W or Y sound just before its vowel (`_plain`'s
+    premise). Graded 2026-12-11 over all 235 such pairs without that
+    premise: 234 were refused by the same-spelled ban as this check asks,
+    and the one that was not had a W before the partner's vowel."""
     words = sorted({w for ws in CL._end_words().values() for w in ws})
     cases = []
     for h in words:
@@ -278,6 +289,7 @@ def homograph_pair(tag):
                  if heard_key(x) != heard_key(rs[0])}
         for p in words:
             if (p != h and _mono(p) and tail(p) == tail(h)
+                    and _onset(_one(p)) not in ("W", "Y")
                     and heard_key(_one(p)) in later
                     and _onset(_one(p)) != later[heard_key(_one(p))]):
                 cases.append((h, p))
@@ -315,11 +327,12 @@ def secondary_anchor_pair(tag):
     raise CL.PoolTooSmall(f"{tag}: no secondary-stressed word has a partner")
 
 
-def two_lengths_pair(tag):
-    """-> (y, x, one): x a line-final word the dictionary reads both as one
-    syllable ending on a vowel and R (`one`, its first such reading) and as
-    two syllables; y a one-reading one-syllable line-final word ending on a
-    vowel and R, heard on another vowel than `one`."""
+def two_lengths_pairs(tag):
+    """-> (y, x, one), ... in an order drawn by seed: x a line-final word the
+    dictionary reads both as one syllable ending on a vowel and R (`one`,
+    its first such reading) and as two syllables; y a one-reading
+    one-syllable line-final word ending on a vowel and R, heard on another
+    vowel than `one`."""
     words = sorted({w for ws in CL._end_words().values() for w in ws
                     if w.isalpha()})
     xs = []
@@ -335,7 +348,9 @@ def two_lengths_pair(tag):
              if y != x and heard_key(_one(y))[0] != heard_key(one)[0]]
     if not cases:
         raise CL.PoolTooSmall(f"{tag}: no two-length word has a partner")
-    return _rng(tag).choice(sorted(cases))
+    cases.sort()
+    _rng(tag).shuffle(cases)
+    return iter(cases)
 
 
 def carriers(a, b):
@@ -544,16 +559,40 @@ def test_the_anchor():
           not wrong, f"{[(c, d) for c, d, _, _ in rows]}; wrong: {wrong}")
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): the
     # obligation holds if ANY of a word's own readings holds it.
-    y, x, one = two_lengths_pair("anchor/two-lengths")
+    # The pair is drawn in turn until, with x read explicitly as its one
+    # syllable, the pair clears CONSONANCE's own cut and CONSONANCE is
+    # admitted: the claim is that such a pair then satisfies or not by the
+    # declared door alone (the pair under the cut fails on the scalar
+    # instead, the coda pairs above). The score and the admitted set are
+    # the grader's, read as a printed premise.
+    cut = Declaration().theta_by_relation.get("CONSONANCE",
+                                              Declaration().theta_rhyme)
+    tried = []
+    for y, x, one in two_lengths_pairs("anchor/two-lengths"):
+        line = carriers(y, x)[1]
+        lex = Lexicon(pronunciations=[{
+            "line": line, "token": len(line.split()), "word": x,
+            "phones": list(one), "basis": "dictionary",
+            "source": "Capacity regression: the word's own one-syllable "
+                      "dictionary reading, chosen explicitly"}])
+        v_one, _ = pair_verdict(y, x, Reviser(lex=lex))
+        tried.append((y, x, v_one and v_one["score"]))
+        if (v_one is not None and v_one["score"] >= cut
+                and "CONSONANCE" in (v_one.get("admitted") or [])):
+            break
+        if len(tried) >= 30:
+            break
     check(f"PREMISE: {x} is read as one syllable ({' '.join(one)}) and as "
           f"two; {y} ({' '.join(_one(y))}) ends on R after another heard "
-          "vowel", len(readings()[x]) >= 2
-          and heard_key(_one(y))[0] != heard_key(one)[0])
+          f"vowel; read as one syllable the pair clears CONSONANCE's cut "
+          f"({cut}) with CONSONANCE admitted",
+          len(readings()[x]) >= 2
+          and heard_key(_one(y))[0] != heard_key(one)[0]
+          and v_one is not None and v_one["score"] >= cut
+          and "CONSONANCE" in (v_one.get("admitted") or []), tried)
     unresolved = R.inspect(carriers(y, x),
                            SC.mandate([[1, 2]], n_lines=2))["grade"]
     _vh = (unresolved["verdicts"] or [None])[0]
-    cut = Declaration().theta_by_relation.get("CONSONANCE",
-                                              Declaration().theta_rhyme)
     check(f"{x}'s readings of two lengths do not refuse the default "
           f"obligation with {y}: the pair is judged and holds, and "
           "CONSONANCE is among what holds it exactly when its score clears "
@@ -563,20 +602,13 @@ def test_the_anchor():
           and ("CONSONANCE" in (_vh.get("satisfied_by") or []))
           == (_vh["score"] >= cut),
           str(_vh and (_vh["score"], _vh["why"], _vh.get("satisfied_by"))))
-    line = carriers(y, x)[1]
-    lex = Lexicon(pronunciations=[{
-        "line": line, "token": len(line.split()), "word": x,
-        "phones": list(one), "basis": "dictionary",
-        "source": "Capacity regression: the word's own one-syllable "
-                  "dictionary reading, chosen explicitly"}])
-    v_one, _ = pair_verdict(y, x, Reviser(lex=lex))
     narrow = Reviser(lex=lex, decl=Declaration(admit=("RHYME", "RIME_RICHE")))
     f_n = narrow.inspect(carriers(y, x), SC.mandate([[1, 2]], n_lines=2))
     v_narrow = (f_n["grade"]["verdicts"] or [None])[0]
-    check(f"with {x} read explicitly as one syllable, {y}/{x} stands as "
-          "CONSONANCE, so whether it SATISFIES is entirely the declared door: "
-          "the default admits it, a rhyme-only declaration refuses it BY "
-          "RELATION",
+    check(f"with {x} read explicitly as one syllable, {y}/{x} clears the "
+          "scalar as CONSONANCE, so whether it SATISFIES is entirely the "
+          "declared door: the default admits it, a rhyme-only declaration "
+          "refuses it BY RELATION",
           (v_one is not None and v_one["why"] is None
            and v_narrow is not None
            # the narrowed door names the relation it refused on
