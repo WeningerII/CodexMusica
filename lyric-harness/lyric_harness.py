@@ -4185,7 +4185,9 @@ def line_anchors(lex, text, promote=False, endpoint_pronunciations=None,
     """All anchor readings of a line: the last word cycles through its
     dictionary pronunciation variants (homographs: live, wind, read).
     promote=True adds the metrically-promoted bare-final-syllable variant —
-    licensed only by a declared metrical template (verification mode).
+    licensed only by a declared metrical template (verification mode) — for
+    an UNSTRESSED final after a stressed syllable only (owner, 2026-12-11);
+    a final with its own stress is already an anchor of its own.
 
     On an unreadable end word this returns NO anchors -- it does not fall back
     to the preceding word. That much was always right (measured). What was
@@ -4312,10 +4314,18 @@ def line_anchors(lex, text, promote=False, endpoint_pronunciations=None,
         for st in starts:
             anchors.append(sylls[st:])
     if promote:
-        # metrical promotion: bare final syllable, stress promoted
+        # metrical promotion: bare final syllable, stress promoted. ONLY AN
+        # UNSTRESSED FINAL IS PROMOTED (owner, 2026-12-11: "Fix the grader"):
+        # the printed rule (`plan._CLASS_RULES["PROMOTED_RHYME"]`) is "an
+        # unstressed syllable that counts as stressed because it ends the line
+        # and follows a stressed one", and `relations._promotable_final` asks
+        # the same. A final that carries its own stress (résumé's M EY2,
+        # daylight's L AY2 T) is already an anchor of its own (`starts` takes
+        # the last stressed syllable), read as stressed with no promotion;
+        # promoting it as well stood the pair in PROMOTED_RHYME beside RHYME.
         promoted = []
         for a in anchors:
-            if len(a) >= 2:
+            if len(a) >= 2 and a[-1]["stress"] == 0:
                 last_syl = dict(a[-1])
                 last_syl["stress"] = 1
                 last_syl["promoted"] = True
