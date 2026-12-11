@@ -207,12 +207,28 @@ def test_a_per_pair_threshold_cannot_control_a_family():
             floor = 1.0 / (n_valid + 1)
             check(f"licensed band, {name}, r = 0: the implied per-position "
                   f"error is 0", pred == 0.0, size)
-            check(f"licensed band, {name}, r = 0: every pair at or above "
-                  f"theta sits at the p-value floor, so no uncorrected event "
-                  f"is chance's",
-                  all(_pvalue(v, null, n_valid) == floor for v in hits),
-                  f"{len(hits)} pairs at or above theta={ts.theta}, floor "
-                  f"{floor:.2e}; {size}")
+            if hits:
+                check(f"licensed band, {name}, r = 0: every pair at or above "
+                      f"theta sits at the p-value floor, so no uncorrected "
+                      f"event is chance's",
+                      all(_pvalue(v, null, n_valid) == floor for v in hits),
+                      f"{len(hits)} pairs at or above theta={ts.theta}, "
+                      f"floor {floor:.2e}; {size}")
+            else:
+                # NO PAIR REACHES THETA, so the floor check would hold of an
+                # empty list. Say so, and assert what does follow: with no
+                # pair at or above theta there is no uncorrected event.
+                print(f"          {name}: no pair reaches theta={ts.theta}, "
+                      f"so there is no pair to sit at the floor")
+                check(f"licensed band, {name}, r = 0 and no pair reaches "
+                      f"theta: no uncorrected event", ps["sat_none"] == 0,
+                      size)
+    # WHICH ITEM MEETS THE PREMISE. SATURATED takes the main branch at every
+    # seed measured (2026-12-11: 20261201, 1, 3, 7, 11, 17, 29); REAL takes it
+    # at 20261201, 7, 17 and 29 and the below-alpha branch at 1, 3 and 11, so
+    # at those three seeds the premise is met by SATURATED alone.
+    print(f"          the main branch (r > 0, past alpha) was taken by: "
+          f"{', '.join(main) or 'NO drawn item'}")
     check("PREMISE: at least one drawn item takes the r > 0 branch, so the "
           "main claim runs at this seed",
           bool(main), f"{CL.said()}; r > 0 and past alpha: {main or 'none'}")

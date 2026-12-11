@@ -40,7 +40,8 @@ prints below is an UPPER BOUND on attainability rather than an estimate of it:
 `loosest_cut` is the cut at the item's SMALLEST family, a position at the edge
 of the item where the best pair almost never sits. Read alone it says the
 instrument is 1.7-1.8x off. Against the family a typical position actually has
-the gap is 9.4x, and 0.0% of positions are small enough to fire at all.
+the gap is 13.4x (2026-12-11; 9.4x when this was written), and 0.0% of
+positions are small enough to fire at all.
 `quality/time_attainable.py` measures that, and the six levers, and finds none
 of them is a route.
 """
@@ -91,7 +92,7 @@ def _key(word):
 
 def _judged(word):
     """True when the key can say whether `word` rhymes: it has a key, or its
-    reading stresses no vowel (the, a), which rhymes with nothing. A word
+    reading stresses no vowel, which rhymes with nothing. A word
     with a stressed vowel and no key (a stress after the primary one, or
     readings that dispute the stress: `CL.end_key`) cannot be judged."""
     return (_key(word) is not None
@@ -130,8 +131,9 @@ def _keys_of(line):
 #: A CONTENT word is one THE ENGINE'S OWN READER gives a stressed syllable in
 #: that line (`time_layer.syllable_stream`, the stream the layer scores). The
 #: reason is read, not listed: the time layer starts every span on a stressed
-#: syllable, so a word read unstressed (the first draw's "they", 2026-12-11)
-#: never starts a span and its rhyme is never scored. No part-of-speech tag is
+#: syllable, so a word read unstressed (one of the two planted words of the
+#: first draw under the earlier tagger rule, 2026-12-11, default seed) never
+#: starts a span and its rhyme is never scored. No part-of-speech tag is
 #: needed beside it: what makes a pair scorable is the stress, and a tag
 #: would only add a second reason that the stream already answers.
 @functools.lru_cache(maxsize=None)
@@ -247,9 +249,8 @@ def _draw_real():
 #: and leads the item, as in the typed fixture.
 #: WHAT THE RULE CANNOT SEE: the key reads a word's END. The time layer
 #: compares syllable spans, so a syllable inside a word that rhymes with
-#: another word (oh / po- of "poet's") is a pair to it and not to this
-#: rule; at the default seed the layer scores two such pairs beside the
-#: planted one.
+#: another word is a pair to it and not to this rule (the first draw, at the
+#: default seed, held two such pairs beside the planted one).
 REAL = _draw_real()
 #: The planted pair, as the PREMISE re-counted it: (line index, word, word).
 #: Read only to REPORT whether the layer's events include it; the layer's
@@ -403,7 +404,7 @@ def _generate_saturated():
 #: hold. A class with 19 different end words always yields 19 by a sample
 #: (until 2026-12-11 the words came from `CL.draw_words`, which draws a file
 #: first within a fixed budget of tries; EH N at `LYRIC_DRAW_SEED=3`, 21 words
-#: with "again" in 377 of its 488 files, ran out of tries). And the line walk
+#: one of them in 377 of its 488 files, ran out of tries). And the line walk
 #: visits every line of the collection, so it fails only if no sung line
 #: holds 4, or 5, content words. MEASURED over 61 seeds, 20261201 and 0-59:
 #: 0 fail.
@@ -660,7 +661,7 @@ def run_calibrate(n=30, nucleus=None):
           f"estimate of it:")
     print(f"     `loosest_cut` is the cut at the SMALLEST family in the item. "
           f"Against the")
-    print(f"     family a typical position has, the gap is 9.4x and 0.0% of "
+    print(f"     family a typical position has, the gap is 13.4x and 0.0% of "
           f"positions can")
     print(f"     fire. See `python3 quality/time_attainable.py --corpus`.")
     for label, lines in (("REAL (one planted rhyme)", REAL),

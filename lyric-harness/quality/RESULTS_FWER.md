@@ -22,7 +22,7 @@
 > ~~**At the honest family size the event set is MUTE on every item measured.**~~
 > **At the honest family size the event set is MUTE on all 40 sonnet-arm items
 > measured** — 20 real sonnets and their 20 word-scrambles (re-run 2026-12-11 at head). **Muteness is
-> a property of an ITEM, not of the layer:** three of the seven drawn quatrains FIRE at the candidate family, each with its planted rhyme among its events: `LYRIC_DRAW_SEED=1` (though/flow, best attainable p 1.50e-4 against a loosest cut of 9.16e-4, 2 events), 3 (old/cold, 2.00e-4 against 8.55e-4, 2 events) and 11 (where/there, 2.50e-4 against 8.99e-4, 2 events) (re-run 2026-12-11 on drawn/generated fixtures). None of the
+> a property of an ITEM, not of the layer:** three of the seven drawn quatrains FIRE at the candidate family, each with its planted rhyme among its events: `LYRIC_DRAW_SEED=1` (best attainable p 1.50e-4 against a loosest cut of 9.16e-4, 2 events), 3 (2.00e-4 against 8.55e-4, 2 events) and 11 (2.50e-4 against 8.99e-4, 2 events); the planted pair of each is the one `fwer_family.REAL_PAIR` names at that seed, and `python3 quality/fwer_family.py --fixtures` prints it (re-run 2026-12-11 on drawn/generated fixtures). None of the
 > seven is mute: each has an event within reach.
 > Re-run today, `python3 quality/fwer_family.py --arms`, 20 real sonnets against
 > their own word-scramble:
@@ -159,7 +159,7 @@ somebody remembers (doctrine 58).
 | SATURATED quatrain (doctrine 28's fixture) | ~~21~~ 15 | ~~1,316~~ 1,304 | ~~20~~ 67 | **~~95~~ 147** | ~~0.104~~ 0.247 | ~~2.85e-2~~ 1.41e-1 | ~~2.44e-3~~ 1.09e-3 | `cannot tell` |
 | sonnet 1 | 65 | 7,303 | 8 | **203** | 0.014 | 4.20e-3 | 1.71e-3 | `cannot tell` |
 | sonnets 1–8 (range) | 58–74 | 6.2k–9.8k | 7–13 | **176–265** | 0.012–0.019 | 2.05e-3–4.30e-3 | 0.95e-3–2.23e-3 | `cannot tell` ×8 |
-| `lyric.txt` | — | — | 6 | **184** | — | 3.45e-3 | 1.90e-3 | `cannot tell` |
+| `lyric.txt` (now the cited sheet `time_attainable.LYRIC_SHEET`) | ~~—~~ 27 | ~~—~~ 4,266 | ~~6~~ 13 | **~~184~~ 164** | ~~—~~ 0.050 | ~~3.45e-3~~ 5.01e-2 | ~~1.90e-3~~ 1.31e-3 | ~~`cannot tell`~~ refused: band-pass 0.078 above the 0.0252 guard (re-run 2026-12-11 at head) |
 
 > **THE TWO QUATRAIN ROWS ARE RE-MEASURED** (re-run 2026-12-11 on drawn/generated fixtures). Both
 > fixtures were typed quatrains and are now drawn from the song collection by
@@ -508,8 +508,7 @@ rhyme relation scores effectively −∞ and belongs in the denominator. Fixed;
 by it.
 
 **Cause 2 — a genuinely degenerate item, which is not a bug.** A constructed
-quatrain whose entire inventory is one rhyme class
-~~(rattle/cattle/saddle/battle/gravel/travel)~~ (2026-12-11: that typed
+quatrain whose entire inventory is one rhyme class (2026-12-11: that typed
 quatrain is replaced by `fwer_family.SATURATED`, four drawn sung lines whose content words are 19 drawn words of one
 perfect-rhyme class) still returns zero, because **~~43%~~ 37.5% of random
 re-pairings in that text already pass the band** against ~~~10%~~ 0.4–1.3% for
@@ -768,7 +767,7 @@ positions whose family is that small. At the registered declaration:
 
 | item | `min_p` | `ge` | M_NEEDED | `m_min` | `m_med` | loosest cut | ratio-to-loosest |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `lyric.txt` | 3.45e-3 | 68 | 14 | 27 | 184 | 1.90e-3 | 1.82× |
+| `lyric.txt` (now the cited sheet `time_attainable.LYRIC_SHEET`) | ~~3.45e-3~~ 5.01e-2 | ~~68~~ 1,002 | ~~14~~ 0 | ~~27~~ 39 | ~~184~~ 164 | ~~1.90e-3~~ 1.31e-3 | ~~1.82×~~ 38.15× |
 | `REAL` fixture | ~~4.95e-3~~ 5.50e-4 | ~~98~~ 10 | ~~10~~ 93 | ~~27~~ 61 | ~~89~~ 209 | ~~1.90e-3~~ 8.41e-4 | ~~2.61×~~ 0.65× |
 | `SATURATED` fixture | ~~2.85e-2~~ 1.41e-1 | ~~570~~ 2,824 | ~~1~~ 0 | ~~21~~ 47 | ~~95~~ 147 | ~~2.44e-3~~ 1.09e-3 | ~~11.70×~~ 129.49× |
 
@@ -777,8 +776,13 @@ positions whose family is that small. At the registered declaration:
 > another seed draws other lines. On the typed lines at head, before the
 > change, the same command printed REAL 4.15e-3 / 82 / 12 / 38 / 114 /
 > 1.35e-3 / 3.08× and SATURATED 2.37e-2 / 474 / 2 / 33 / 116 / 1.55e-3 /
-> 15.29×: the struck figures had already moved with the band. The
-> `lyric.txt` row and the arm table above were not re-run.
+> 15.29×: the struck figures had already moved with the band. ~~The
+> `lyric.txt` row and the arm table above were not re-run.~~ The arm table
+> above was re-run the same day (its own note), and the `lyric.txt` row is
+> re-measured on the cited sheet that replaced the file (re-run 2026-12-11 at head): with the guard
+> off its best p is 38× its loosest cut, and with the guard on the shipped
+> layer refuses it before scoring, its null band-pass 0.078 being three times
+> the 0.0252 guard.
 
 **Read the last two columns of the first table against `ratio-to-loosest` in the
 second.** The 1.7–1.8× this document has been quoting is `min_p` against the cut
@@ -922,6 +926,8 @@ all 20 items rather than from one, observed pairs unchanged.
 | 2 | real | 0.00190 | 5.05e-3 | 16 | 8 | 15/20 | 4/20 | 2.68% |
 | 2 | scramble | 0.00195 | 2.30e-3 | 22 | 9 | 15/20 | 2/20 | **3.15%** |
 
+> **Not re-run 2026-12-11.** The figures are 2026-08-11's, at the band of that day; the cross-item null this table needs is in that cell's scratch, not in a runner here, so the rows were not re-measured when the arm tables above and below were.
+
 It does what L-2 asked — the perfect-pair rate drops from 0.0028 within-item to
 0.00175 pooled, and M_NEEDED rises from 21 to 28. **It is a 1.3× improvement
 against a 9.4× gap.** And the last row is the sharper finding: at the only
@@ -952,6 +958,8 @@ Anchors restricted to every k-th grid position — the cheapest honest proxy for
 | **4** | 450 | 28 | 2.35e-3 | 21 | **1.3×** | 3/20 | 0/20 | **{0: 4}** |
 | 6 | 164 | 12 | 5.85e-3 | 9 | 1.3× | 2/20 | 0/20 | {0: 2} |
 | 8 | 111 | 12 | 9.15e-3 | 5 | 2.4× | 5/20 | 0/20 | {0: 4, 1: 1} |
+
+> **Not re-run 2026-12-11.** The figures are 2026-08-11's, at the band of that day (`python3 quality/time_attainable.py --beat` is its runner); the arm tables re-measured that day moved under the licensed nucleus, so these rows are at risk.
 
 A beat of 4 cuts the median family 198 → 28 **without touching the span pool**,
 which is exactly the property lever 3 lacked, and it is the first setting to

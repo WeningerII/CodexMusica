@@ -74,8 +74,8 @@ looking right.
 
 28. **Distinguish "none" from "cannot tell", mechanically.** A within-item null
    cannot detect rhyme in an item whose own inventory is one rhyme class: ~~43%
-   of random re-pairings in rattle/cattle/saddle/battle already rhyme, against
-   ~10% for real verse~~ (2026-12-11: that typed quatrain is replaced by one
+   of random re-pairings in that typed quatrain already rhyme, against ~10%
+   for real verse~~ (2026-12-11: that typed quatrain is replaced by one
    generated from 19 drawn words of a single rhyme class set in four drawn sung lines,
    `quality/fwer_family.py` `SATURATED`; at the shipped band 37.5% of its
    random re-pairings pass, against 0.4–1.3% for 30 real sonnets), so nothing

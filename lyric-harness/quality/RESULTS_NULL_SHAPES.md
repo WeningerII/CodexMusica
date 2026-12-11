@@ -389,12 +389,18 @@ floor arms replace words from a pool chosen to collapse (mono) or to maximise
 
 * `min_p` spans **51x** between them, 0.00059 to 0.03040.
 * `band_pass` spans 11x, 0.0386 to 0.4060.
-* The layer's own fixtures agree: `fwer_family.REAL` (one planted rhyme)
+* ~~The layer's own fixtures agree:~~ The layer's own fixtures (2026-12-11: drawn and generated, re-measured below) agree on the DIRECTION only: `fwer_family.REAL` (one planted rhyme)
   reads ~~0.0948 / 0.00495~~ 0.0010 / 0.00055 and `fwer_family.SATURATED` (one rhyme class)
   ~~0.2256 / 0.02855~~ 0.3749 / 0.14124 (re-run 2026-12-11 on drawn/generated fixtures): drawn at
   `LYRIC_DRAW_SEED=20261201`, read at the shipped declaration. The struck
   pair did not reproduce at head on the typed lines either (0.0091 / 0.00415
   and 0.0352 / 0.02375 at the same declaration).
+  **THREE OF THE FOUR NEW VALUES FALL OUTSIDE THE RANGES ABOVE (2026-12-11).**
+  REAL's band_pass 0.0010 is below the 0.0386 floor and its min_p 0.00055
+  below 0.00059; SATURATED's min_p 0.14124 is above 0.03040. Only
+  SATURATED's band_pass 0.3749 sits inside 0.0386–0.4060. The fixtures still
+  order as the floor arms do, REAL low and SATURATED high, so they span a
+  WIDER range than the two arms and do not sit within theirs.
 
 The instrument reads this quantity with a dynamic range of fifty-one. The two
 candidate nulls move it by a factor of 0.94 and 1.15. **"No movement" is a
