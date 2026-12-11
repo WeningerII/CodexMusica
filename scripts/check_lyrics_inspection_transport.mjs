@@ -162,12 +162,13 @@ const PROMISES = {
         .map((r) => r.trim())
     ),
 };
-for (const c of cases)
-  for (const [word, holds] of Object.entries(PROMISES))
-    if (c.name.split('-').includes(word) && !holds(c))
-      throw new Error(`PREMISE: case ${c.name} promises ${word} (${SAID})`);
 const results = [];
 try {
+  // Inside the try, so a failed premise still closes the browser and backend.
+  for (const c of cases)
+    for (const [word, holds] of Object.entries(PROMISES))
+      if (c.name.split('-').includes(word) && !holds(c))
+        throw new Error(`PREMISE: case ${c.name} promises ${word} (${SAID})`);
   for (const scenario of cases.filter(
     (c) => !process.env.TEST_CASE || c.name === process.env.TEST_CASE
   )) {
@@ -408,7 +409,7 @@ try {
   await browser.close();
   await backend.close();
 }
-fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(results, null, 2));
+fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify({ draw: SAID, results }, null, 2));
 for (const result of results)
   console.log(
     `${result.pass ? 'PASS' : 'FAIL'} ${result.name}: ${result.freshness || ''}${

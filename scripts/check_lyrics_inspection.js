@@ -12,10 +12,15 @@ let evidence;
 const prefix = '[SETUP — rhyme groups — 1,2]\n'; // No section headers in authenticated transport context.
 // THE DRAFT IS DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
 // tests): bare lines from the song collection (scripts/_drawn_lines.js).
-// PREMISE, on the input only: the first line is the first drawn line in which
-// one spelling is written twice (the "repeated word" the journey inspects),
-// and the second line is the next drawn line. Every offset below is worked
+// PREMISE, on the input: the first line is a drawn line in which one spelling
+// is written twice (the "repeated word" the journey inspects), and the second
+// line is the first drawn line other than it. Every offset below is worked
 // out from those words' lengths, never read back from the page.
+// PREMISE, on the engine (checked once, before the journeys): its evidence
+// holds an occurrence of just that word for each of the two copies (that
+// each is the only one is the journey's own check). A drawn
+// line whose evidence does not is passed over, with a PREMISE line printed,
+// for the next drawn line that repeats a word; the seed stays the same.
 const DRAW_TAG = 'lyrics-inspection/draft';
 const DRAW = drawnLines({ tag: DRAW_TAG, n: 2000, words: '3-6', maxChars: 40, bare: true });
 const SAID = `draw seed=${DRAW.seed} tag=${DRAW_TAG}`;
@@ -24,22 +29,38 @@ const repeatedAt = (line) => {
   const later = w.findIndex((x, i) => w.indexOf(x) !== i);
   return later < 0 ? null : [w.indexOf(w[later]), later];
 };
-const lineA = DRAW.lines.find((line) => repeatedAt(line));
-if (!lineA) throw new Error('PREMISE: a drawn line that writes one word twice (' + SAID + ')');
-const lineB = DRAW.lines.find((line) => line !== lineA);
-if (!lineB) throw new Error('PREMISE: a second drawn line (' + SAID + ')');
 // [start, end] of each word of a bare line, within that line.
-// A name for the dock-redraw step: the next drawn line after the draft's two.
-const stepName = DRAW.lines.find((line) => line !== lineA && line !== lineB);
-if (!stepName) throw new Error('PREMISE: a third drawn line (' + SAID + ')');
 const spansOf = (line) => {
   let at = 0;
   return wordsOf(line).map((w) => [at, (at += w.length + 1) - 1]);
 };
-const spans = spansOf(lineA);
-const [firstSpan, secondSpan] = repeatedAt(lineA).map((i) => spans[i]);
-const lyricLines = lineA + '\n' + lineB;
-const text = prefix + lyricLines;
+const CANDIDATES = DRAW.lines.filter((line) => repeatedAt(line));
+if (!CANDIDATES.length)
+  throw new Error('PREMISE: a drawn line that writes one word twice (' + SAID + ')');
+let lineA, lineB, stepName, spans, firstSpan, secondSpan, lyricLines, text;
+// Sets the draft from one candidate first line.
+const useLine = (candidate) => {
+  lineA = candidate;
+  lineB = DRAW.lines.find((line) => line !== lineA);
+  if (!lineB) throw new Error('PREMISE: a second drawn line (' + SAID + ')');
+  // A name for the dock-redraw step: the first drawn line that is neither of
+  // the draft's two.
+  stepName = DRAW.lines.find((line) => line !== lineA && line !== lineB);
+  if (!stepName) throw new Error('PREMISE: a third drawn line (' + SAID + ')');
+  spans = spansOf(lineA);
+  [firstSpan, secondSpan] = repeatedAt(lineA).map((i) => spans[i]);
+  lyricLines = lineA + '\n' + lineB;
+  text = prefix + lyricLines;
+};
+// The occurrences whose only part is exactly [start, end] of the first line
+// (an occurrence of several words also covers that range).
+const exactly = (view, [start, end]) =>
+  Object.values(view.occurrences).filter(
+    (o) =>
+      o.parts.length === 1 &&
+      o.parts[0].start === prefix.length + start &&
+      o.parts[0].end === prefix.length + end
+  );
 const results = [],
   errors = [];
 const check = (ok, label) => {
@@ -222,6 +243,30 @@ const settle = (p) => p.waitForTimeout(120);
       ),
     }));
   try {
+    // The engine PREMISE (see the top): the first candidate whose evidence
+    // holds one single-word occurrence for each copy of the repeated word.
+    for (const candidate of CANDIDATES) {
+      useLine(candidate);
+      const p = await open(1180, 757);
+      let holds = false;
+      try {
+        await receive(p);
+        const view = await p.evaluate(() => window.inspectionView());
+        holds = exactly(view, firstSpan).length > 0 && exactly(view, secondSpan).length > 0;
+      } finally {
+        await p.finish();
+      }
+      if (holds) break;
+      console.log(
+        `PREMISE: the evidence for ${JSON.stringify(candidate)} has no single-word occurrence for each copy; passed over (${SAID})`
+      );
+      evidence = undefined;
+      lineA = undefined;
+    }
+    if (!lineA)
+      throw new Error(
+        'PREMISE: no drawn line meets the single-word occurrence premise (' + SAID + ')'
+      );
     for (const [width, height] of [
       [1180, 757],
       [390, 844],
@@ -262,18 +307,13 @@ const settle = (p) => p.waitForTimeout(120);
         // Each occurrence of the repeated word is the one whose only part is
         // exactly that word's range (an occurrence of several words also
         // covers it, so "has a part there" alone names no one occurrence).
-        const exactly = ([start, end]) =>
-          Object.values(view.occurrences).find(
-            (o) =>
-              o.parts.length === 1 &&
-              o.parts[0].start === prefix.length + start &&
-              o.parts[0].end === prefix.length + end
-          );
-        const first = exactly(firstSpan),
-          second = exactly(secondSpan);
+        const firstAll = exactly(view, firstSpan),
+          secondAll = exactly(view, secondSpan);
+        const [first] = firstAll,
+          [second] = secondAll;
         check(
-          first && second && first.id !== second.id,
-          label + ' repeated word has distinct exact occurrence'
+          firstAll.length === 1 && secondAll.length === 1 && first.id !== second.id,
+          label + ' repeated word has distinct exact occurrence (one each, unique)'
         );
         await p.evaluate((start) => {
           lyDraft().focus();
