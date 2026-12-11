@@ -39,7 +39,7 @@
   "validation": {
     "adapter_rerun_byte_identical": true,
     "source_sha256_checked": true,
-    "boundary_regressions": "test_adapter.py"
+    "boundary_regressions": "(deleted 2026-12-11: a per-book receipt no CI job ran; the committed candidates.json is pinned by quality/test_gutenberg_third_import.py) test_adapter.py"
   },
   "extraction": "Explicit source-line boundary ledger; verse-only extraction removes title/subtitle/section headings, epigraphs, publishing and editorial apparatus. Long-line continuations joined only by listed source-line groups in The Givers of Life, Easter Eve and Te Deum; all original words and punctuation retained.",
   "notes": [

@@ -8,12 +8,6 @@ Supplied sung improvisation is preserved as a performance witness, including Lef
 
 The source expressly identifies a condensed Death Letter Blues version and a Stewball fragment; both are excluded. Conversely, the music chapter expressly says Stagolee, Railroad Bill and She Asked Me in de Parlor are reprinted in full; their full lyric blocks are admitted, without duplicating score underlay.
 
-Run from the repository root:
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 python lyric-harness/imports/gutenberg-next-ten/69378/test_data.py
-```
-
-All seven checks pass. Common integration, duplicate decisions, catalogue admission and deployment are owned by the batch integrator.
+Its per-book receipt, `test_data.py` (seven checks, all passing at import), was deleted on 2026-12-11, because no CI job ran it; `quality/test_gutenberg_next_import.py` pins the committed `candidates.json`. Common integration, duplicate decisions, catalogue admission and deployment are owned by the batch integrator.
 
 The exact reviewed containment pair is processed with `69378:line03773` before `69378:line01857`: ordinary deduplication therefore retains the complete 48-line Free Labor Gang Song and its forty additional lines. The separately headed eight-line That Ol’ Letter remains an eligible source unit in the full candidate ledger, preserving its text and coordinates, but is suppressed as a contained duplicate during integration. This is a source-specific processing priority, with no duplicate exception or threshold change.

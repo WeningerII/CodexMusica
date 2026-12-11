@@ -35,6 +35,6 @@
   "validation": {
     "adapter_rerun_byte_identical": true,
     "source_sha256_checked": true,
-    "boundary_regressions": "test_adapter.py"
+    "boundary_regressions": "(deleted 2026-12-11: a per-book receipt no CI job ran; the committed candidates.json is pinned by quality/test_gutenberg_next_import.py) test_adapter.py"
   }
 }
