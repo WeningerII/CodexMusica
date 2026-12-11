@@ -149,10 +149,10 @@ class TimeDeclaration:
     #: DOCTRINE 28's TRIPWIRE. If this share of RANDOM re-pairings already
     #: passes the band, the item's own phonological inventory makes rhyme
     #: unsurprising and a within-item null cannot discriminate. A constructed
-    #: item whose whole inventory is one rhyme class (the saturated control of
-    #: `quality/fwer_family.py`) returns zero events for that reason alone, a
-    #: TRUE statement about a within-item null and not a fixable defect. The
-    #: layer says so instead of reporting 0%.
+    #: quatrain whose whole inventory is one rhyme class (rattle/cattle/saddle/
+    #: battle) returns zero events for that reason alone, which is a TRUE
+    #: statement about a within-item null and not a fixable defect. The layer
+    #: says so instead of reporting 0%.
     #:
     #: THE NUMBER IS A COORDINATE OF THE BAND (doctrine 58), and 0.25 was a
     #: coordinate of a band that no longer exists. It was set against
