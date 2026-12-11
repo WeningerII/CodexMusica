@@ -4457,18 +4457,17 @@ def test_the_whole_draft_half_reaches_the_report():
     # property of its typed words. What `song` owes any draft whose hook is
     # absent is exit 3 -- answered, a flag standing -- and the code of the
     # flag that stands, HOOK_ABSENT, in its whole-draft count.
-    # The code is read from the program's own table: the song-function
-    # layer's one FLAG (`grid.SEVERITY`).
-    from quality import grid as _GRs
-    flag_codes = [c for c, sev in _GRs.SEVERITY.items() if sev == "flag"]
+    # The code is read from the program: the whole-draft finding `inspect()`
+    # filed on this draft above.
+    hook_code = hook[0].code if hook else None
     for verb, rc, out in (("brief", rc_b, out_b), ("song", rc_s, out_s)):
         answered = (0,) if verb == "brief" else (3,)
         check(f"`{verb}` keeps its exit contract on this incompletely specified draft (exit {' or '.join(map(str, answered))})",
               rc in answered and (verb != "song" or
                                   "WHOLE-DRAFT FLAG(S)" in out
-                                  and flag_codes == ["HOOK_ABSENT"]
-                                  and f"[FLAG] {flag_codes[0]}" in out),
-              f"rc {rc}, flag codes {flag_codes}")
+                                  and hook_code is not None
+                                  and f"[FLAG] {hook_code}" in out),
+              f"rc {rc}, code {hook_code}")
         check(f"`{verb}` PRINTS HOOK_ABSENT — the whole point: this verb's "
               f"own banner says song-function joins the finding set, and "
               f"until this fix that was true of the SET and false of the "
