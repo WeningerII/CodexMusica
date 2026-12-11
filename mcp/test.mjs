@@ -8296,6 +8296,8 @@ if (!runs('offline') || PART === null) {
         let screened = null;
         let screenPair = null;
         const screenPassed = [];
+        // Too big for a whole-dictionary pass: the rule-defined like-spelled pair domain is 53,827 pairs in 1396 groups
+        // (from raw cmudict.dict); a screen costs about 0.06-0.09 s per pair (cold CLI), so one pass is about 55-80 min. The draw stays.
         for (const pair of DRAWN.liveLikeWords.word_pairs) {
           if (!pair.every(consonantEnd)) {
             screenPassed.push(`${pair.join('/')}: a word does not end on a consonant letter`);
@@ -9525,6 +9527,8 @@ if (!runs('offline') || PART === null) {
         let checked = null;
         let likeLines = null;
         const likePassed = [];
+        // Too big for a whole-dictionary pass: same 53,827-pair like-spelled domain as above, and a lyric_check per pair
+        // costs no less than a screen (about 2.7 s per call cold, 9.5 s on the first typed call). The draw stays.
         for (const pair of DRAWN.liveLike.pairs) {
           const v = await callText('lyric_check', { lines: pair, scheme: 'AA' });
           const codes = flagCodes(v);
@@ -9714,6 +9718,8 @@ if (!runs('offline') || PART === null) {
         let plain = null;
         let structured = null;
         const stPassed = [];
+        // Too big for a whole-dictionary pass: the alliterating end-word pair domain is quadratic in the dictionary
+        // (135166 entries) at the same per-pair cost, and each candidate needs 2 lyric_check calls. The draw stays.
         for (const [k, [w3, w4]] of DRAWN.liveAllit.word_pairs.entries()) {
           const [placed] = await screenWords([w3, w4], 'type:pararhyme');
           if (placed.named === null) {

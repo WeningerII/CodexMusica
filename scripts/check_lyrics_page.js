@@ -1585,6 +1585,8 @@ function unitTypeEndToEnd() {
   });
   const index = (name) => Array.from(run('LY_TYPES.find((t) => t[1] === __n)', { __n: name }))[0];
   const [anaphora, perfect] = [index('anaphora'), index('perfect rhyme')];
+  // Too big for a whole-dictionary pass: the last-word pair domain is about 9.1e9 unordered pairs over 135166
+  // dictionary entries, and one lyric_check costs about 2.7 s untyped, 9.5 s on the first typed call. The draw stays.
   const { same, heads: differ, twin } = FIXTURE.forHarness().t2;
   // A registry index the menu leaves out is one the planner refuses.
   const listed = new Set(Array.from(run('LY_TYPES.map((t) => t[0])')));
