@@ -74,7 +74,8 @@ looking right.
 
 28. **Distinguish "none" from "cannot tell", mechanically.** A within-item null
    cannot detect rhyme in an item whose own inventory is one rhyme class: 43%
-   of random re-pairings in rattle/cattle/saddle/battle already rhyme, against
+   of random re-pairings in the saturated control of `quality/fwer_family.py`
+   (every content word from one rhyme class) already rhyme, against
    ~10% for real verse, so nothing is surprising relative to that text. That is
    true of the method, not fixable by tuning. The layer measures its own null
    band-pass rate and refuses above 25% rather than reporting 0% events.
