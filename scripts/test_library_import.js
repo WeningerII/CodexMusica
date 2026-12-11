@@ -11,12 +11,59 @@ const { drawnLines } = require('./_drawn_lines');
 
 // The imported reading's two lines, and the line an edit puts in place of the
 // first, drawn by seed from the song collection.
+// OTHER is the text a changed re-import carries (line four of the same draw).
 const DRAW = drawnLines({ tag: 'library-import/reading', n: 12, words: '3-6' });
 assert.ok(
-  DRAW.lines.length >= 3,
-  `three drawn lines (corpus draw seed ${DRAW.seed}, tag library-import/reading)`
+  DRAW.lines.length >= 4,
+  `four drawn lines (corpus draw seed ${DRAW.seed}, tag library-import/reading)`
 );
-const [FIRST, SECOND, EDITED] = DRAW.lines;
+const [FIRST, SECOND, EDITED, OTHER] = DRAW.lines;
+// A drawn line for the draft the import replaces, and the history's old text.
+const PREVIOUS = drawnLines({ tag: 'library-import/previous', n: 12, words: '3-6' });
+assert.ok(
+  PREVIOUS.lines.length >= 2,
+  `two drawn lines (corpus draw seed ${PREVIOUS.seed}, tag library-import/previous)`
+);
+const [EXISTING, OLD_TEXT] = PREVIOUS.lines;
+// A one-word line and a thirteen-word line, counted by whitespace split.
+const ONE = drawnLines({ tag: 'library-import/one-word', n: 12, words: '1-1', maxChars: 30 });
+const THIRTEEN = drawnLines({ tag: 'library-import/thirteen-words', n: 12, words: '13-13' });
+assert.ok(
+  ONE.lines.length >= 1,
+  `a drawn one-word line (corpus draw seed ${ONE.seed}, tag library-import/one-word)`
+);
+assert.ok(
+  THIRTEEN.lines.length >= 1,
+  `a drawn thirteen-word line (corpus draw seed ${THIRTEEN.seed}, tag library-import/thirteen-words)`
+);
+const [ONE_WORD] = ONE.lines;
+const [THIRTEEN_WORDS] = THIRTEEN.lines;
+assert.equal(
+  ONE_WORD.split(/\s+/).length,
+  1,
+  `one word in ${JSON.stringify(ONE_WORD)} (seed ${ONE.seed})`
+);
+assert.equal(
+  THIRTEEN_WORDS.split(/\s+/).length,
+  13,
+  `thirteen words in ${JSON.stringify(THIRTEEN_WORDS)} (seed ${THIRTEEN.seed})`
+);
+// Letters for the length cases: a run of drawn letters, so every code point is one
+// letter and a cut of N letters has exactly N characters, ending in a letter.
+const RUN = drawnLines({ tag: 'library-import/boundary', n: 80, words: '5-8' });
+const LETTERS = Array.from(RUN.lines.join('').replace(/[^A-Za-z]/g, ''));
+assert.ok(
+  LETTERS.length >= 513,
+  `513 drawn letters (corpus draw seed ${RUN.seed}, tag library-import/boundary)`
+);
+const cut = (count) => LETTERS.slice(0, count).join('');
+// The source a saved choice names, drawn: it must never reach the grader.
+const SOURCE = drawnLines({ tag: 'library-import/source', n: 12, words: '2-4' });
+assert.ok(
+  SOURCE.lines.length >= 1,
+  `a drawn source line (corpus draw seed ${SOURCE.seed}, tag library-import/source)`
+);
+const [SOURCE_LINE] = SOURCE.lines;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 async function envelope(overrides = {}) {
@@ -49,7 +96,7 @@ async function envelope(overrides = {}) {
 }
 const previous = () => ({
   draftId: 'draft:previous',
-  text: 'My existing song',
+  text: EXISTING,
   meta: { version: 1, brief: 'Retain this', notes: { Verse: 'Retain that' } },
   writer: {
     continuationId: 'private-previous-run',
@@ -146,28 +193,24 @@ function fakeIndexedDB({ failAtWrite = 0 } = {}) {
   };
 }
 test('import eligibility does not impose a two-to-twelve-word line gate', () => {
-  for (const text of [
-    'Alone',
-    'One two three four five six seven eight nine ten eleven twelve thirteen',
-    '[VERSE]\nAlone\n\nOne two three four five six seven eight nine ten eleven twelve thirteen',
-  ]) {
+  for (const text of [ONE_WORD, THIRTEEN_WORDS, `[VERSE]\n${ONE_WORD}\n\n${THIRTEEN_WORDS}`]) {
     assert.deepEqual(api.eligibleForWriter(text, 'eng'), { eligible: true, reasons: [] });
   }
 });
 test('removing the import word gate preserves language, row and character safeguards', () => {
   // The one line limit is 512 characters (issue #851; it was 200), counted
   // in code points as the lyric tools count them.
-  assert.equal(api.eligibleForWriter('a'.repeat(201), 'en').eligible, true);
-  assert.equal(api.eligibleForWriter('a'.repeat(512), 'en').eligible, true);
-  assert.match(api.eligibleForWriter('a'.repeat(513), 'en').reasons.join(' '), /512-character/);
+  assert.equal(api.eligibleForWriter(cut(201), 'en').eligible, true);
+  assert.equal(api.eligibleForWriter(cut(512), 'en').eligible, true);
+  assert.match(api.eligibleForWriter(cut(513), 'en').reasons.join(' '), /512-character/);
   assert.equal(api.eligibleForWriter('\u{1F3B5}'.repeat(512), 'en').eligible, true);
   assert.equal(api.eligibleForWriter('\u{1F3B5}'.repeat(513), 'en').eligible, false);
-  assert.equal(api.eligibleForWriter(Array(463).fill('Alone').join('\n'), 'en-US').eligible, true);
+  assert.equal(api.eligibleForWriter(Array(463).fill(ONE_WORD).join('\n'), 'en-US').eligible, true);
   assert.match(
-    api.eligibleForWriter(Array(464).fill('Alone').join('\n'), 'eng').reasons.join(' '),
+    api.eligibleForWriter(Array(464).fill(ONE_WORD).join('\n'), 'eng').reasons.join(' '),
     /463-row/
   );
-  assert.match(api.eligibleForWriter('Alone', 'fra').reasons.join(' '), /English/);
+  assert.match(api.eligibleForWriter(ONE_WORD, 'fra').reasons.join(' '), /English/);
 });
 test('canonical SHA256 authenticates identity, exact text and every source notice', async () => {
   const value = await envelope();
@@ -247,7 +290,7 @@ test('identical re-import creates one imported draft; changed content under the 
   assert.deepEqual(again.receipt, first.receipt);
   assert.deepEqual(activations, [value.draftId]);
   assert.equal((await store.listDrafts()).length, 2);
-  const changed = await envelope({ payload: { ...value.payload, text: 'A different song' } });
+  const changed = await envelope({ payload: { ...value.payload, text: OTHER } });
   await assert.rejects(receiver.importEnvelope(changed), /already used for different content/);
   assert.equal((await store.listDrafts()).length, 2);
   assert.deepEqual(activations, [value.draftId]);
@@ -317,7 +360,17 @@ test('receiver reload completes committed activation without duplicate draft cre
 });
 test('file import retains an oversized native reading verbatim and refuses writer eligibility', async () => {
   const sample = await envelope();
-  const text = 'شعر محفوظ\n'.repeat(900000);
+  // The native reading is a DRAWN line, mapped to two-byte letters (the
+  // same fixed mapping as check_library_overcap_offer.js) so the text is
+  // multi-byte as a native reading is; its characters match the old 900000
+  // repeats of a 10-character unit (10 * 900000 characters).
+  const nativeLine = drawnLines({ tag: 'test_library_import:native', n: 40,
+    words: '3-6', maxChars: 40, bare: true }).lines[0];
+  assert.ok(nativeLine, 'PREMISE: test_library_import:native drew no bare line');
+  const wide = (s) => s.replace(/[a-z]/g, (c) => String.fromCharCode(0xe0 + c.charCodeAt(0) - 97))
+    .replace(/[A-Z]/g, (c) => String.fromCharCode(0xc0 + c.charCodeAt(0) - 65));
+  const unit = wide(nativeLine) + '\n';
+  const text = unit.repeat(Math.ceil((10 * 900000) / unit.length));
   const value = await envelope({
     payload: { ...sample.payload, text, language: 'fas', scope: 'excerpt' },
   });
@@ -401,7 +454,7 @@ test('metadata, saved copies, session exports and Undo retain the full untruncat
       JSON.stringify({
         cards: [],
         name: 'Previous',
-        lyrics: 'Old text',
+        lyrics: OLD_TEXT,
         lyricMeta: { version: 1, brief: 'Previous', notes: {} },
       }),
     ],
@@ -458,7 +511,7 @@ test('Lyrics activation preserves the old private continuation without aborting 
   const appSource = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
   const pageSource = fs.readFileSync(path.join(__dirname, '../src/pages/lyrics.js'), 'utf8');
   const elements = {
-    'lyrics-draft': { value: 'My existing song', readOnly: false },
+    'lyrics-draft': { value: EXISTING, readOnly: false },
     'surface-lyrics': { inert: false },
     'chat-domain': { value: 'lyrics-edit' },
     'chat-input': { value: 'My unsent writer message' },
@@ -531,7 +584,9 @@ test('Lyrics activation preserves the old private continuation without aborting 
   );
   vm.runInContext(pageSource, ctx);
   vm.runInContext(
-    'lyRefresh=()=>{};lyLibraryStore={listDrafts:async()=>[]};LY.run={lyric:{certified:true},final:["My existing song"]};globalThis.capture=lyLibraryCapture;globalThis.acquire=lyLibraryAcquire;globalThis.release=lyLibraryRelease;globalThis.activate=lyLibraryActivate;globalThis.pageState=LY;',
+    'lyRefresh=()=>{};lyLibraryStore={listDrafts:async()=>[]};LY.run={lyric:{certified:true},final:[' +
+      JSON.stringify(EXISTING) +
+      ']};globalThis.capture=lyLibraryCapture;globalThis.acquire=lyLibraryAcquire;globalThis.release=lyLibraryRelease;globalThis.activate=lyLibraryActivate;globalThis.pageState=LY;',
     ctx
   );
   const owner = ctx.acquire();
@@ -556,7 +611,7 @@ test('Lyrics activation preserves the old private continuation without aborting 
     word: CUT.up,
     phones: ['AA1'],
     basis: 'declared',
-    source: 'the singer',
+    source: SOURCE_LINE,
   };
   const base = await envelope();
   const carried = await envelope({
@@ -573,7 +628,7 @@ test('Lyrics activation preserves the old private continuation without aborting 
   ]);
   assert.equal(ctx.app.lyricMeta.libraryOrigin.digest, carried.digest);
   const sent = vm.runInContext('JSON.stringify(lyDeclarationsOf(lyParse(lyDraft().value)))', ctx);
-  assert.ok(!/AA1|the singer|readings|pronunciation/.test(sent), sent);
+  assert.ok(!/AA1|readings|pronunciation/.test(sent) && !sent.includes(SOURCE_LINE), sent);
   ctx.release(owner);
   assert.equal(aborts, 0);
   assert.equal(resets, 0);
