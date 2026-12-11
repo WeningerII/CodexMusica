@@ -8,7 +8,51 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createHash, webcrypto } = require('node:crypto');
 const Import = require('../src/library-import.js');
+const { drawnLines } = require('./_drawn_lines');
 const ROOT = path.join(__dirname, '..');
+// Sung lines drawn by seed (this script's own tag). Bare lines only, so every
+// word is as written; the draw is guarded so a seed that keeps too few fails here.
+const DRAW = drawnLines({
+  tag: 'check_library_overcap_offer',
+  n: 200,
+  words: '3-8',
+  maxChars: 60,
+  bare: true,
+});
+assert.ok(
+  DRAW.lines.length >= 3,
+  `draw seed ${DRAW.seed} kept ${DRAW.lines.length} bare lines (need 3)`
+);
+const EXCERPT = DRAW.lines[0];
+const TAIL_LINE = DRAW.lines[1];
+const WORDS = DRAW.lines.join(' ');
+// The drawn words, cut or repeated to exactly `length` characters.
+const run = (length) => WORDS.repeat(Math.ceil(length / WORDS.length)).slice(0, length);
+// Each ASCII letter becomes the two-byte Latin-1 letter at its alphabet index
+// (a -> U+00E0 ... z -> U+00F9, A -> U+00C0 ...). The words stay the drawn ones,
+// but each letter takes two UTF-8 bytes, so the byte count and the character
+// count differ, which the UTF-8 checks need. The draw itself is ASCII-only
+// (`letters`), so this fixed mapping is the only non-ASCII in the file.
+const accent = (s) =>
+  s
+    .replace(/[a-z]/g, (c) => String.fromCharCode(0xe0 + c.charCodeAt(0) - 97))
+    .replace(/[A-Z]/g, (c) => String.fromCharCode(0xc0 + c.charCodeAt(0) - 65));
+// A wide tail whose envelope is just under `cap` in JS characters, so its UTF-8
+// bytes (two per letter) go over it. The envelope's range digits grow with the
+// tail, so the length is found by measuring, as boundary() does.
+async function wideTail(cap) {
+  let length = 1;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const tail = accent(run(length));
+    const f = fixture({ cap, tail });
+    const view = await f.open();
+    const preview = await f.reader.buildEnvelope(f.lib, view.R, null, {});
+    const chars = JSON.stringify(preview).length;
+    if (chars < cap && chars >= cap - 4) return tail;
+    length += cap - 1 - chars;
+  }
+  assert.fail('could not size a wide tail under the cap');
+}
 const ID = 'reading_12345678-1234-5678-9012-123456789012';
 const REV = 'a'.repeat(64),
   SNAP = 'c'.repeat(64),
@@ -33,7 +77,7 @@ function fixture(options = {}) {
     canonical({ metadata: { [mr]: metadata } })
   );
   function addHead(revision) {
-    const texts = ['Small selected excerpt', options.tail || 'A café at dusk'];
+    const texts = [EXCERPT, options.tail || accent(TAIL_LINE)];
     const text = texts.join('\n');
     let sourceCp = 0;
     const head = {
@@ -148,7 +192,8 @@ const CAP = 4096;
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 async function overcap(mutate, cap = CAP) {
   // UTF-8 is over the cap while JS string length is below it at the small cap.
-  const f = fixture({ cap, tail: 'é'.repeat(Math.ceil(cap / 2)), mutate });
+  const tail = await wideTail(cap);
+  const f = fixture({ cap, tail, mutate });
   const view = await f.open();
   const preview = await f.reader.buildEnvelope(f.lib, view.R, null, {});
   assert.ok(bytes(preview) > cap);
@@ -162,7 +207,11 @@ async function overcap(mutate, cap = CAP) {
   const bundle = JSON.parse(encoded);
   await Import.validateEnvelope(bundle, webcrypto);
   assert.equal(bundle.payload.scope, 'whole');
-  assert.equal(bundle.payload.text, 'Small selected excerpt\n' + 'é'.repeat(Math.ceil(cap / 2)));
+  assert.equal(
+    bundle.payload.text,
+    EXCERPT + '\n' + tail,
+    'whole text must be drawn excerpt and tail'
+  );
   assert.equal(bundle.payload.lineage.length, 2);
   assert.match(view.alerts.innerHTML, /bundle was downloaded/i);
   assert.match(view.alerts.innerHTML, /in Lyrics, choose Import/i);
@@ -173,7 +222,7 @@ async function overcap(mutate, cap = CAP) {
   assert.equal(f.handoffs.length, 1, 'excerpt must recover after oversized whole');
   const excerpt = f.handoffs[0];
   assert.equal(excerpt.payload.scope, 'excerpt');
-  assert.equal(excerpt.payload.text, 'Small selected excerpt');
+  assert.equal(excerpt.payload.text, EXCERPT, 'recovered excerpt must be the drawn line');
   assert.equal(excerpt.payload.lineage.length, 1);
   assert.equal(excerpt.payload.lineage[0].line_id, [...view.state.sel][0]);
   assert.ok(bytes(excerpt) <= cap);
@@ -186,7 +235,7 @@ async function boundary(delta, mutate) {
   // serializer or digest implementation is replaced.
   let length = 100;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const f = fixture({ cap: CAP, tail: 'x'.repeat(length), mutate });
+    const f = fixture({ cap: CAP, tail: run(length), mutate });
     const view = await f.open();
     const envelope = await f.reader.buildEnvelope(f.lib, view.R, null, {});
     const difference = CAP + delta - bytes(envelope);
@@ -232,7 +281,8 @@ async function refusedHandoff(excerpt, mutate) {
   assert.equal(bundle.payload.scope, excerpt ? 'excerpt' : 'whole');
   assert.equal(
     bundle.payload.text,
-    excerpt ? 'Small selected excerpt' : 'Small selected excerpt\nA café at dusk'
+    excerpt ? EXCERPT : EXCERPT + '\n' + accent(TAIL_LINE),
+    'fallback text must be the drawn lines'
   );
   assert.equal(bundle.payload.lineage.length, excerpt ? 1 : 2);
   if (excerpt) {
@@ -251,7 +301,7 @@ async function refusedHandoff(excerpt, mutate) {
   assert.equal(view.state.busy, false);
 }
 async function overcapExcerpt(mutate) {
-  const tail = 'é'.repeat(CAP / 2);
+  const tail = await wideTail(CAP);
   const f = fixture({ cap: CAP, tail, mutate });
   const view = await f.open();
   const lines = view.R.pages.get(0).lines;
@@ -277,7 +327,7 @@ async function overcapExcerpt(mutate) {
   assert.equal(f.attempts.length, 1, 'smaller selection must recover after oversized excerpt');
   assert.equal(f.handoffs.length, 1);
   assert.equal(f.downloads.length, 1);
-  assert.equal(f.handoffs[0].payload.text, lines[0].text);
+  assert.equal(f.handoffs[0].payload.text, EXCERPT, 'smaller excerpt must be the drawn line');
   assert.equal(f.handoffs[0].payload.scope, 'excerpt');
   assert.equal(f.handoffs[0].payload.lineage.length, 1);
   assert.equal(f.handoffs[0].payload.lineage[0].line_id, lines[0].id);
