@@ -241,6 +241,9 @@ with patch.object(lh, "CMUDICT_PATH", "/missing-cmudict.dict"), patch.object(lh,
         from quality.revise import Reviser
         bp = json.loads((ROOT / "quality/fixtures/function_fixture.blueprint.json").read_text())
         bp.pop("hooks", None)
+        # The fixture's title is drawn, not typed (its file holds no title): a
+        # declared title is what the function draft's refusal is judged with.
+        bp["title"] = CL.draw_words(1, f"{TAG}/function_refusals_title")[0]["word"]
         bp["lines"] = [{"text": "", "bar": section["start_bar"], "beat": 1,
                         "duration": 4, "section": section["name"]}
                        for section in bp["sections"]]
