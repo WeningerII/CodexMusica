@@ -8263,7 +8263,10 @@ if (!runs('offline') || PART === null) {
       // or repeats), never the behaviour under test: a candidate passed over
       // still carries every flag its check is about. Any other outcome fails
       // the check, and so does running out of candidates.
-      const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'LEXICAL_MONOTONY']);
+      // The whole-draft count STACKED_DRAFT (sentencehood.py, the stop row in
+      // plan.py STOP_RULES) is passable beside the violation: a drawn draft can
+      // carry it on an unlucky seed.
+      const PASSABLE = new Set(['MODAL_RHYME', 'HOMEOTELEUTON', 'STACKED_DRAFT']);
       const flagCodes = (v) =>
         (v.findings || []).filter((f) => f.severity === 'flag').map((f) => f.code);
       const passable = (v, about = []) => {
@@ -10147,8 +10150,8 @@ if (!runs('offline') || PART === null) {
         // relation, before verify runs: its pair must carry SCHEME_VIOLATION,
         // the one finding the fix is for. Verify counts every finding the fix
         // clears, so a spare whose draft also carries a flag in PASSABLE (a
-        // whole-draft count the fix can clear as well, as FUNCTION_WORD_HEAVY
-        // did at draw seed 8) is passed over and printed; any other flag fails.
+        // whole-draft count the fix can clear as well, such as STACKED_DRAFT)
+        // is passed over and printed; any other flag fails.
         // Verify counts notes too: a spare whose draft carries a note the
         // fixed pair does not (UNIFORM_LINE_LENGTH, a whole-draft count of
         // its two lines' lengths) would have that note counted as fixed as
