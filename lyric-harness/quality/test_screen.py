@@ -66,9 +66,8 @@ def rows_for(*words):
 # disagree fails its check and prints the words. A word drawn on its own
 # keeps the tool's floor of files (`corpus_lines.MIN_FILES`); a partner of a
 # word drawn before it may pass a lower one (`_partner`). Sections 7 to 12 draw
-# theirs the same way, below the first half's draws, save one call that
-# keeps its typed words (section 10's, marked NOT YET DRAWN where it
-# stands). Sections 4, 6 and 8 typed theirs until 10 Dec 2026.
+# theirs the same way, below the first half's draws. Sections 4, 6 and 8
+# typed theirs until 10 Dec 2026, and section 10 one pair until 11 Dec.
 _LEX = LH.Lexicon()
 _VOWELS = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY",
            "OW", "OY", "UH", "UW"}
@@ -488,6 +487,26 @@ def _assonant_with(w, x):
 V1 = _drawn("screen/assonance", lambda w: any(
     _assonant_with(w, x) for x in _closed_monosyllables()))
 V2 = _partner("screen/assonance_2", lambda w: _assonant_with(V1, w))
+
+
+# TWO NEAR VOWELS (section 10): two closed one-syllable words on two
+# different vowels that the declared vowel table holds near
+# (`LH.vowel_sim` at or over the scalar nucleus cut, `theta_nucleus`), a
+# pair the shipped nucleus licence does not license, with different
+# consonants after them. Drawn in section 10, which also reads the scorer's
+# total for each drawn pair.
+_SCALAR = LH.Declaration(nucleus_agreement="scalar")
+_LICENSED = {tuple(sorted(p)) for p in (
+    LH.Declaration().nucleus_licence
+    + LH.Declaration().nucleus_licence_before_r)}
+
+
+def _near_vowels(w, x):
+    cw, cx = _coda(w), _coda(x)
+    return (w != x and cw is not None and cx is not None and len(cw) > 1
+            and len(cx) > 1 and cw[0] != cx[0] and cw[1:] != cx[1:]
+            and LH.vowel_sim(cw[0], cx[0]) >= _SCALAR.theta_nucleus
+            and tuple(sorted((cw[0], cx[0]))) not in _LICENSED)
 
 
 # SMALL WORDS (section 9), as the reader's own lists name them
@@ -1106,13 +1125,33 @@ def test_named_judgment_survives_broad_uncertainty():
     print("\n10. the requested relation is independent of broad default uncertainty")
     from quality.revise import Reviser
     from quality import schemes as SC
-    # NOT YET DRAWN: four/own stays typed. Its two-sided check stands on a
-    # DECLARED scalar nucleus, where the pair must clear the ASSONANCE cut
-    # on the scorer's own measure of how near its two vowels are; which side
-    # of the cut a drawn pair falls on is the scorer's answer.
-    lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, ("four", "own"))]
+    # ~~four/own~~ DRAWN 2026-12-11: two closed one-syllable words on two
+    # near vowels (`_near_vowels`). Its two-sided check stands on a DECLARED
+    # scalar nucleus, where the pair must clear the ASSONANCE cut on the
+    # scorer's own total, so pairs are drawn in turn until one does: which
+    # side of the cut a drawn pair falls on is the scorer's answer, read here
+    # as a premise and printed.
+    cut = _SCALAR.theta_by_relation.get("ASSONANCE", _SCALAR.theta_rhyme)
+    tried = []
+    for k in range(1, 31):
+        n1 = _drawn(f"screen/near_vowel/{k}", lambda w: any(
+            _near_vowels(w, x) for x in _closed_monosyllables()))
+        n2 = _partner(f"screen/near_vowel/{k}_2",
+                      lambda w, n1=n1: _near_vowels(n1, w))
+        total = LH.screen_pairs([n1, n2], relation="class:ASSONANCE",
+                                decl=_SCALAR)[0]["score"]
+        tried.append((n1, n2, total))
+        if total is not None and total >= cut:
+            break
+    check(f"PREMISE: a drawn pair on two near vowels, {n1}/{n2} "
+          f"({' '.join(_one(n1))} / {' '.join(_one(n2))}; the table's "
+          f"nearness {LH.vowel_sim(_coda(n1)[0], _coda(n2)[0])} against the "
+          f"cut {_SCALAR.theta_nucleus}), clears the ASSONANCE cut {cut} on "
+          "the scorer's total under the scalar nucleus",
+          total is not None and total >= cut, tried)
+    lines = [c.format(w=w) for c, w in zip(LH._SCREEN_CARRIERS, (n1, n2))]
     # UPDATED 2026-09-24 for the N-relation model (#375), which moved
-    # `nucleus_agreement` to "licensed" deliberately. four/own is AO~OW, a
+    # `nucleus_agreement` to "licensed" deliberately. Such a pair has a
     # NEAR vowel: under the shipped licensed nucleus it no longer stands in
     # ASSONANCE (was ~~class:ASSONANCE True~~), so on the default both named
     # answers are False and the check could no longer tell "answers the
@@ -1128,12 +1167,12 @@ def test_named_judgment_survives_broad_uncertainty():
             ("scalar", _scalar, "class:RHYME", False),
             ("licensed", _shipped, "class:ASSONANCE", False),
             ("licensed", _shipped, "class:RHYME", False)):
-        row = LH.screen_pairs(["four", "own"], relation=relation,
+        row = LH.screen_pairs([n1, n2], relation=relation,
                               decl=decl)[0]
         grade = Reviser(decl=decl).grade(
             lines, SC.mandate([[1, 2]], n_lines=2,
                               default_relation=relation))
-        check(f"four/own keeps its undecided schemas and independently answers {relation} ({dname} nucleus)",
+        check(f"{n1}/{n2} keeps its undecided schemas and independently answers {relation} ({dname} nucleus)",
               not row["refused"] and "unresolved" not in (row["reason"] or "")
               and row["undecided"]
               and row["named"] is expected and row["named_reason"] is None, row)
@@ -1143,7 +1182,7 @@ def test_named_judgment_survives_broad_uncertainty():
               grade["verdicts"])
         if decl is not _shipped:
             continue
-        rc, out, _ = run("screen", "four", "own", f"--relation={relation}")
+        rc, out, _ = run("screen", n1, n2, f"--relation={relation}")
         counts = ("1 satisfies, 0 violates, 0 refused" if expected else
                   "0 satisfies, 1 violates, 0 refused")
         verdict = "SATISFIES" if expected else "VIOLATES"
