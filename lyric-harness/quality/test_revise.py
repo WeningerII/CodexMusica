@@ -5953,24 +5953,37 @@ def test_the_field_says_which_door_it_was_read_at():
     B = Reviser(decl=Declaration(admit=frozenset({"RHYME"})))
 
     # -- 45a THE SCHEMA HALF IS IN THE FIELD, and only under the default.
-    call = "sight"
-    fa = A._field_one(call)
-    anc_c, lab_c = A._word_anchors(call)
+    # DRAWN since 2026-12-11 (the call `sight` was typed): two call words
+    # that end corpus lines, of one syllable and read one way
+    # (`_monosyllables`). Every check runs over each; the CONTROL is that at
+    # least one drawn call has a schema-only partner, so the check on them
+    # judges some.
+    calls = [d["word"] for d in CL.draw_words(
+        2, "revise/field-door/schema-call", where=_monosyllables().__contains__)]
+    print(f"    drawn calls: {calls}")
+    unschema, uncoarse, counts = [], [], []
+    for call in calls:
+        fa = A._field_one(call)
+        anc_c, lab_c = A._word_anchors(call)
 
-    def coarse(rv, w):
-        anc_w, lab_w = rv._word_anchors(w)
-        return admits_decl(best_score(anc_c, anc_w, rv.decl, lab_c, lab_w),
-                           rv.decl)
-    schema_only = [w for w in fa if not coarse(A, w)]
-    check("the default field offers partners that stand in a registry "
-          "schema and in no admitted coarse relation",
-          len(schema_only) > 0
-          and all(A._end_pair_schemas(call, w) for w in schema_only[:20]),
-          f"{len(schema_only)} of {len(fa)}: {schema_only[:6]}")
-    fb = B._field_one(call)
+        def coarse(rv, w, anc_c=anc_c, lab_c=lab_c):
+            anc_w, lab_w = rv._word_anchors(w)
+            return admits_decl(best_score(anc_c, anc_w, rv.decl, lab_c,
+                                          lab_w), rv.decl)
+        schema_only = [w for w in fa if not coarse(A, w)]
+        unschema += [(call, w) for w in schema_only[:20]
+                     if not A._end_pair_schemas(call, w)]
+        fb = B._field_one(call)
+        uncoarse += [(call, w) for w in fb if not coarse(B, w)]
+        counts.append(f"{call}: {len(schema_only)} of {len(fa)} schema-only "
+                      f"{schema_only[:4]}, narrowed {len(fb)}")
+    check("CONTROL: the default field of a drawn call offers partners that "
+          "stand in no admitted coarse relation",
+          any(" 0 of " not in c for c in counts), counts)
+    check("the default field's schema-only partners each stand in a "
+          "registry schema", not unschema, unschema[:6])
     check("a NARROWED admit shuts the schema half: every word in that field "
-          "passes the narrowed coarse door",
-          fb and all(coarse(B, w) for w in fb), f"{len(fb)} words")
+          "passes the narrowed coarse door", not uncoarse, uncoarse[:6])
 
     # -- 45b NO RENDERER DISCLOSES A SKIPPED ROUTE any more. The cliché
     # draft is read by its own reviser, whose declared pair is what opens a
