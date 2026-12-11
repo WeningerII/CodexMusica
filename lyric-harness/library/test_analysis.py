@@ -99,13 +99,18 @@ def _ends_in(word):
 
 
 def _end_words_files():
-    """{last word: {file}} over the collection, as a throwaway."""
+    """{last word: {file}} over the pool `CL.draw_words` draws from
+    (`CL._end_words`: line-final words the dictionary reads, bracketed lines
+    left out), so a cell counted here as spanning `CL.MIN_FILES` files is one
+    the draw can fill. Until 2026-12-11 this counted every sung line's last
+    word: one cell (UH D Z) then spanned 50 files here and 48 in the draw's
+    pool, and the figure-edge test raised PoolTooSmall whenever the shuffled
+    grids reached that cell first (the grids' order followed set iteration,
+    so it moved from run to run)."""
     out = {}
-    for name, lines in CL.collection():
-        for line in lines:
-            ws = CL.words_of(line)
-            if ws:
-                out.setdefault(ws[-1], set()).add(name)
+    for name, words in CL._end_words().items():
+        for w in words:
+            out.setdefault(w, set()).add(name)
     return out
 
 
@@ -612,8 +617,11 @@ class ReaderAcceptance(Drew, unittest.TestCase):
                 files.setdefault(c, set()).update(places)
         rich = sorted(c for c, f in files.items() if len(f) >= CL.MIN_FILES)
         rng = random.Random(f"{CL.seed()}/{self.tag}/grids")
-        grids = [(v1, v2, c1, c2) for v1 in {c[0] for c in rich} for v2 in {c[0] for c in rich}
-                 for c1 in {c[1] for c in rich} for c2 in {c[1] for c in rich}
+        # Sorted, so the shuffle starts from one order on every run (a set's
+        # order follows the process's string hashing).
+        vowels, codas = sorted({c[0] for c in rich}), sorted({c[1] for c in rich})
+        grids = [(v1, v2, c1, c2) for v1 in vowels for v2 in vowels
+                 for c1 in codas for c2 in codas
                  if v1 < v2 and c1 < c2 and all(x in rich for x in
                     ((v1, c1), (v2, c1), (v2, c2), (v1, c2)))]
         rng.shuffle(grids)
