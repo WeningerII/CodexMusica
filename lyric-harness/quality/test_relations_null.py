@@ -169,20 +169,69 @@ def _rhyming(n, tag):
     return out
 
 
-#: NOT YET DRAWN (§4 only). §4 needs a determinate leonine observation AND a
-#: null replicate refused for unresolved readings. Measured on these four
-#: lines (2026-12-04): the observation counts 1; global_redeal refuses 1 of
-#: 4 replicates and within_line_shuffle 1 of 3, each where the fixed-seed
-#: redeal sets a small word with a stressed alternate reading against the
-#: shared end word. That refusal comes from the redeal of this word bag, not
-#: from a property of its words, so a draw for it would be chosen by the
-#: verdict under test. Left typed until that is decided.
-FIXTURE_S4 = [
-    "the harbor froze and the merchant sold his cargo away",
-    "the engine made a rattle and the letter went away",
-    "a hollow yellow meadow where the mellow fellow lay away",
-    "the ferry crossed at midnight and the timber drifted away",
-]
+# TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~FIXTURE_S4, four
+# typed lines, kept typed because §4 asserted that some null replicate is
+# refused for unresolved readings, and on the typed lines that refusal came
+# from the fixed-seed redeal of their word bag rather than from a property
+# of their words, so a draw for it would have been chosen by the verdict
+# under test.~~ §4 now draws its four lines (`_leonine`): plain sung lines
+# of 6 to 12 words, each holding a word inside the line (neither its first
+# nor its last) that rhymes with the last word by the dictionary's rhyme
+# key, both words on one reading and neither demoted from stress
+# (`_leonine_pairs`), so the searched caesura has a stressed rhyme pair to
+# observe in every line, stated from cmudict phones, `CL.end_key` and the
+# reader's word lists, never from the leonine schema's verdict; a PREMISE
+# check reads the pairs back off the drawn lines. The claim is RESTATED so
+# that it does not depend on which replicate refuses: no refusal is
+# required; every refused replicate is counted and is a refusal for
+# unresolved readings, whichever ones they are.
+def _leonine_pairs(line):
+    """-> the line's LEONINE PAIRS by the dictionary: (word, last word) for
+    each word INSIDE the line (neither its first word nor its last),
+    spelled otherwise than the last word, whose rhyme key
+    (`CL.end_key`, the phones from the last primary-stressed vowel on) is
+    the last word's, where both words are SURE: one dictionary reading
+    (`DB.one_reading`), one reading in the reader's lexicon, accent
+    alternates included (`Lexicon.pronunciation_variants`, as `_rhyming`
+    reads it), and on neither of the function-word lists the English
+    phonology demotes from stress (`lyric_harness.WEAK_ALWAYS_V2`,
+    `WEAK_NONFINAL_V2`, its declared prominence rule). Read from the
+    dictionary and the reader's word lists, never from a schema."""
+    import lyric_harness as lh
+    if not _LEX:
+        _LEX.append(lh.Lexicon())
+    lex, weak = _LEX[0], lh.WEAK_ALWAYS_V2 | lh.WEAK_NONFINAL_V2
+
+    def sure(word):
+        return (DB.one_reading(word) and word not in weak
+                and len(lex.pronunciation_variants(word)) == 1)
+    ws = CL.words_of(line)
+    key = CL.end_key(line, "rhyme")
+    if not ws or key is None or not sure(ws[-1]):
+        return []
+    return [(w, ws[-1]) for w in ws[1:-1]
+            if w != ws[-1] and CL.end_key(w, "rhyme") == key and sure(w)]
+
+
+def _leonine(n, tag):
+    """-> n drawn plain sung lines of 6 to 12 words, from n files, each
+    holding a leonine pair by the dictionary (`_leonine_pairs`). A searched
+    caesura keeps every word boundary as a candidate, so each line offers a
+    cut whose two halves end on two stressed words that rhyme, neither of
+    them on a reading the reader leaves unresolved.
+
+    INSIDE THE LINE, NOT ITS FIRST WORD. A half that begins at the line head
+    and one that runs to its end are read as WHOLE halves, which must meet
+    at one cut (`relations` `at_caesura`), so a first-word partner pairs
+    only when it is the whole first half and its rhyme opens the second
+    half. Measured 2026-12-11 over the whole pool this rule keeps (1,082
+    distinct lines; without the first-word exclusion it keeps 1,165): a
+    one-line stream under `caesura:searched` confirms a leonine witness on
+    every one of the 1,082, while 76 of the 1,165, each with no partner but
+    its first word, confirmed none. Nothing else in the line is narrowed."""
+    plain = CL.filter_from("6-12", plain=True, is_readable=True, keyed=True)
+    return CL.lines(n, tag, lambda line: (
+        plain(line) and bool(_leonine_pairs(line))))
 
 
 # ---------------------------------------------------------------------------
@@ -572,6 +621,13 @@ def s4_prepare_per_replicate():
     print("\n§4 `prepare` reaches every replicate (doctrine 56)")
     from unittest.mock import patch
     n = 4
+    lines = _leonine(4, "relations_null/leonine")
+    pairs = [_leonine_pairs(line) for line in lines]
+    check("PREMISE: §4 draws four lines, each holding a leonine pair by "
+          "the dictionary (a word inside the line, spelled otherwise than "
+          "the last word, on its rhyme key, both sure)",
+          len(lines) == 4 and all(pairs),
+          f"{CL.said()}; lines {lines}; pairs {pairs}")
     phon = get_phonology("eng")
     prep = N.declaration_step(("caesura:searched",))
     prepared, refusals = [], []
@@ -591,13 +647,14 @@ def s4_prepare_per_replicate():
     # Observe the actual declaration and judge. A successfully declared
     # caesura does not make uncertain pronunciation readings determinate.
     with patch.object(N, "_measure", side_effect=measured):
-        got, _cens = N.sweep(FIXTURE_S4, phon, "eng",
+        got, _cens = N.sweep(lines, phon, "eng",
                              schemas={"leonine rhyme":
                                       R.REGISTRY["leonine rhyme"]},
                              n=n, budget=None, prepare=prepare)
     live = [r for r in got if not isinstance(r, R.Refusal)]
-    check("§4 with `prepare`, the caesura schema produces rows",
-          bool(live), f"{len(live)} rows")
+    check("§4 with `prepare`, the caesura schema produces rows (the "
+          "observation is determinate)",
+          bool(live), f"{len(live)} rows; {len(got) - len(live)} refusals")
     check("§4 the observation and every null replicate run the declaration",
           len(prepared) == 1 + n * (len(N.NULLS) - 1)
           and all(s.state in ("present", "empty") and s.source != "none"
@@ -605,18 +662,29 @@ def s4_prepare_per_replicate():
           f"{len(prepared)} prepared streams; states "
           f"{sorted({s.state for s in prepared})}")
     # 2026-09-08: the old len(values)==n assertion confused reaching the
-    # schema with being judgeable. One real redeal has only unresolved
-    # witnesses and must remain refused rather than become a numeric zero.
+    # schema with being judgeable: a redeal whose witnesses are all
+    # unresolved must remain refused rather than become a numeric zero.
     check("§4 every replicate is accounted for as used, refused, or void",
           bool(live) and all(len(r.values) + r.refused_replicates
                              + r.void_replicates == n for r in live),
-          str(sorted({(len(r.values), r.refused_replicates, r.void_replicates)
-                      for r in live})))
-    check("§4 actual unknown readings remain explicit refusals, not missing declarations",
-          bool(refusals) and all(r.capability == "reading" and r.kind == "span"
-                                for r in refusals)
-          and any(r.refused_replicates > 0 for r in live),
-          str([(r.capability, r.kind) for r in refusals]))
+          str(sorted({(r.null, len(r.values), r.refused_replicates,
+                       r.void_replicates) for r in live})))
+    # 2026-12-11: RESTATED (see `_leonine`). Which replicate refuses, if any,
+    # is the redeal's and not the claim's. What is claimed is that each
+    # refused replicate of each null is a refusal `_measure` returned, and
+    # that every one of those names unresolved readings: a declared caesura
+    # never turns into a missing-declaration refusal under the null.
+    per_null = {}
+    for r in live:
+        per_null.setdefault(r.null, set()).add(r.refused_replicates)
+    check("§4 every refused replicate is a refusal for unresolved readings "
+          "(capability 'reading', kind 'span')",
+          bool(live) and all(len(v) == 1 for v in per_null.values())
+          and sum(min(v) for v in per_null.values()) == len(refusals)
+          and all(r.capability == "reading" and r.kind == "span"
+                  for r in refusals),
+          f"refused per null {dict(sorted(per_null.items()))}; refusals "
+          f"{[(r.capability, r.kind) for r in refusals]}")
     check("§4 the null resolution and p-value use only measured replicates",
           bool(live) and all(
               abs(r.resolution - 1 / (len(r.values) + 1)) < 1e-12
@@ -624,7 +692,7 @@ def s4_prepare_per_replicate():
                       / (len(r.values) + 1)) < 1e-12 for r in live))
     # THE OTHER DIRECTION.  Without the step the schema must not appear at
     # all: a row here would mean the capability gate had stopped gating.
-    got2, _c2 = N.sweep(FIXTURE_S4, phon, "eng",
+    got2, _c2 = N.sweep(lines, phon, "eng",
                         schemas={"leonine rhyme":
                                  R.REGISTRY["leonine rhyme"]},
                         n=1, budget=None, prepare=None)
