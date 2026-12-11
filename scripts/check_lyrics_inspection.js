@@ -1,5 +1,5 @@
 // Offline integrated evidence inspection journeys; no provider requests.
-/* global app, pushHistory, document, window, LY, UI, lyDraft, lyRefresh, uiSaveLyrics, pushHistory, lyReceive, lyContext, lyRelationEvidenceView, lyIdentity, LY_READING_CUT, lyInspectionSession, lyRelationWritingMarks */
+/* global app, pushHistory, document, window, LY, UI, lyDraft, lyRefresh, uiSaveLyrics, pushHistory, lyReceive, lyContext, lyRelationEvidenceView, lyIdentity, LY_READING_CUT, lyInspectionSession, lyRelationWritingMarks, LY_ACTION_TEXT */
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -29,6 +29,9 @@ if (!lineA) throw new Error('PREMISE: a drawn line that writes one word twice ('
 const lineB = DRAW.lines.find((line) => line !== lineA);
 if (!lineB) throw new Error('PREMISE: a second drawn line (' + SAID + ')');
 // [start, end] of each word of a bare line, within that line.
+// A name for the dock-redraw step: the next drawn line after the draft's two.
+const stepName = DRAW.lines.find((line) => line !== lineA && line !== lineB);
+if (!stepName) throw new Error('PREMISE: a third drawn line (' + SAID + ')');
 const spansOf = (line) => {
   let at = 0;
   return wordsOf(line).map((w) => [at, (at += w.length + 1) - 1]);
@@ -116,14 +119,18 @@ const settle = (p) => p.waitForTimeout(120);
       'fixture-' +
       require('node:crypto').createHash('sha256').update(key).digest('hex').slice(0, 24);
     if (!receipts.has(key)) {
-      const lines = await p.evaluate(() => LY.model.sung.map((row) => row.text));
+      // The page's own Run review wording (LY_ACTION_TEXT, src/pages/lyrics.js).
+      const [lines, message] = await p.evaluate(() => [
+        LY.model.sung.map((row) => row.text),
+        LY_ACTION_TEXT.review(),
+      ]);
       backend.setArgs({ lines, ...context.declarations });
       const response = await backend.fetch(backend.url + '/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           request_id: requestId,
-          message: 'Review these lyrics',
+          message,
           task: { domain: 'lyrics', phase: 'edit' },
           lyric_context: context,
         }),
@@ -739,11 +746,16 @@ const settle = (p) => p.waitForTimeout(120);
         await (await control(p, end)).focus();
         await p.keyboard.press('Enter');
         await settle(p);
-        await p.evaluate(() => {
-          app.workspaceName = 'A step while the dock has focus';
+        // The step renames the session to a drawn line (PREMISE: one that is
+        // not the session's current name, so the rename is a step).
+        const renamed = await p.evaluate((name) => {
+          if (app.workspaceName === name) return false;
+          app.workspaceName = name;
           pushHistory();
           lyRefresh(true);
-        });
+          return true;
+        }, stepName);
+        if (!renamed) throw new Error('PREMISE: the drawn name differs from the session name');
         await settle(p);
         const at = await p.evaluate(() => {
           const a = document.activeElement;
@@ -825,6 +837,15 @@ const settle = (p) => p.waitForTimeout(120);
     }
     if (replayCaret === null)
       throw new Error('PREMISE: the replay fixture has a sung line that writes one word twice');
+    // What the fixture's name promises, on its drawn input (recorded by
+    // scripts/check_lyrics_inspection_transport.mjs, draw in replay.draw).
+    const replayRows = replayText.split('\n');
+    if (!replayRows.some((row) => /^\[(?!SETUP).*\]$/.test(row)))
+      throw new Error('PREMISE: the replay fixture has a section header');
+    if (!replayRows.slice(1, -1).some((row) => row === ''))
+      throw new Error('PREMISE: the replay fixture has a blank row inside');
+    if (!/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(replayText))
+      throw new Error('PREMISE: the replay fixture has a character outside the BMP (UTF-16 pair)');
     for (const [width, height] of [
       [1280, 900],
       [390, 844],

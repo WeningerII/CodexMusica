@@ -369,7 +369,7 @@ try {
     }
     fs.writeFileSync(
       path.join(out, scenario.name + '.json'),
-      JSON.stringify({ record, posts, replies, pageErrors }, null, 2)
+      JSON.stringify({ draw: SAID, record, posts, replies, pageErrors }, null, 2)
     );
     results.push(record);
     await context.close();

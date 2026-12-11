@@ -64,8 +64,11 @@ authenticated request binding.
 
 The [repeated-spelling/UTF-16 case](transport/sections-blanks-repeated-utf16-go.json)
 includes section headers, internal blank rows, an astral header character and
-repeated `cat`. Go selects the specified third part at UTF-16 offsets [49,52],
-and the actual editor selection is `cat`.
+a repeated word drawn by seed (the draw is recorded in the file's `draw` field;
+re-recorded 2026-12-11 with `TEST_CASE=sections-blanks-repeated-utf16-go`).
+Go selects the specified part of the repeated word's last copy at the UTF-16
+offsets the file records under `exactGo`, and the actual editor selection is
+that word.
 [Tampered projection](transport/tampered-projection.json),
 [changed groups](transport/changed-groups.json),
 [changed readings](transport/changed-readings.json), and
