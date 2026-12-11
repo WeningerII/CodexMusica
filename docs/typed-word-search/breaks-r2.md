@@ -92,10 +92,15 @@ Each converted check was turned red once by a deliberate break: a monkeypatch pr
 - Rhyme search: with `LH._line_end_stressed_anchor` returning None, `assertIn("RHYME", offered)` failed in all 4 query directions.
 - Real grade, findings moved: with the rule off in the "on" run, "PREMISE: the rule moved nothing" failed.
 
+## F2b full claim, after #1091 (8e0c6ae5e)
+- The stressed-final shape and the known-open check (ii) are dropped. F2b asserts the full claim on all 51,450 line-final pairs (12,629 words), with 0 disagreements.
+- Dropping the row's promoted-final clause makes 20,573 pairs disagree, so it goes red; the non-vacuity check also goes red.
+- Re-applying the old `line_anchors`, which promoted a stressed final, makes it go red on exactly the 11 pairs of the closed finding.
+
 ## Merge of main 338b4220e (#1089), bd8bed097
 - All six touched files were run whole on the merged tree, default seed: rc 0 and no FAIL in each.
 ## Open findings (each stated in the test as a premise or a known-open check)
-1. F2b: 11 pairs where the grader gives PROMOTED_RHYME and the printed row ("an unstressed syllable") refuses, all a stress-2 final (listed above). Closes with the grader fix (#1091); then the shape is dropped and the full claim asserted.
+1. ~~F2b: 11 pairs where the grader gives PROMOTED_RHYME and the printed row ("an unstressed syllable") refuses, all a stress-2 final (listed above).~~ CLOSED by #1091 (8e0c6ae5e, the grader promotes only an unstressed final): the shape and the known-open check are dropped and F2b asserts the full claim on all 51,450 pairs.
 2. `at_caesura` never confirms a leonine partner that is the line's first word (76 lines). The §4 draw excludes first-word partners until that fix lands.
 3. Morphology's plural rows take the derivational productivity test by name: 28 raised-GOAT pairs ending in s stand in no homoioteleuton. The "cold" population excludes final-s words until that fix lands.
 4. On -ee words `corpus_lines.spelled_end` and `lyric_harness.spelled_rime` spell the rime differently (111 plain words). The X7 feminine draw takes no -ee word, under a PREMISE.
