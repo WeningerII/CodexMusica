@@ -4,13 +4,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines.js');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-three-evidence';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// Forty sung lines drawn from the song collection (no typed words). The
+// checks below address lines by number, and every expectation about the page
+// text is taken from these drawn lines, never from the code under test.
+const drawn = drawnLines({
+  tag: 'check_lyrics_viewport',
+  n: 800,
+  words: '3-6',
+  maxChars: 26,
+  bare: true,
+});
+const sung = drawn.lines.slice(0, 40);
+if (sung.length < 40) throw new Error(`drew ${sung.length} bare lines, need 40`);
+const text = `[VERSE — ${sung.length} lines]\n` + sung.join('\n');
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -81,6 +92,16 @@ const settle = async (p) => {
       pushHistory();
       lyRefresh(true);
     }, text);
+    // What the page shows, read against the drawn lines: row n must print drawn line n.
+    const shown = await p.evaluate(() =>
+      [...document.querySelectorAll('#ly-overlay .ly-r-sung')].map((r) => ({
+        n: Number(r.dataset.n),
+        text: (r.querySelector('.ly-t') || r).textContent.replace(/\s+/g, ' ').trim(),
+      }))
+    );
+    check(shown.length > 0, 'viewport fixture showed no sung rows');
+    for (const { n, text: got } of shown)
+      check(got === sung[n - 1], `page line ${n} is not drawn line ${n}`);
     p.finish = async () => {
       check(posts.length === 0, 'fixture sent a POST');
       await ctx.close();
