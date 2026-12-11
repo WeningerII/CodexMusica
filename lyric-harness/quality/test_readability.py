@@ -51,10 +51,10 @@ drawn lines against the dictionary's own count. Section 14 runs over EVERY
 pair of the raw dictionary's open one-syllable words, no draw, and states
 the explicit "gift" score against the score with the evidence left out
 (the owner's ruling b); sections 15 and 16 read a drawn assonance pair on
-different codas. STILL TYPED, and said so here: the `screen now why` check
+different codas, and its near-only verdict fixture labels its records
+with drawn pairs of the relation each record states. STILL TYPED, and said so here: the `screen now why` check
 of section 14 (its conversion found a defect, reported, so it was not
-made), the near-only verdict fixture of section 16 (its words are labels
-in a hand-built record), and the checks of section 12 that test one
+made), and the checks of section 12 that test one
 declared row of one file's bracket tables, which name their file by its
 path and find their line by its printed content. Section 11's were
 drawn on 10 Dec 2026: its markup, ligature and supplied-letter lines are
@@ -332,18 +332,24 @@ def _rhyme_lines():
 
 
 @functools.lru_cache(maxsize=1)
+def _assonance_pairs():
+    """-> the DRAWN assonance pairs on different codas: of 20 drawn assonance
+    pairs (`CL.draw_word_pairs`, relation "assonance", both words
+    `_closed_mono`), those whose raw codas differ -- the same stressed vowel
+    and another consonant after it, by the dictionary, without the engine."""
+    return [(a, b) for a, b in CL.draw_word_pairs(
+                20, f"{TAG}/assonance", "assonance", where=_closed_mono)
+            if _one_syllable(a)[3] != _one_syllable(b)[3]]
+
+
 def _assonance_words():
-    """-> a DRAWN assonance pair on different codas: the first of 20 drawn
-    assonance pairs (`CL.draw_word_pairs`, relation "assonance", both words
-    `_closed_mono`) whose raw codas differ -- the same stressed vowel and
-    another consonant after it, by the dictionary, without the engine."""
-    for a, b in CL.draw_word_pairs(20, f"{TAG}/assonance", "assonance",
-                                   where=_closed_mono):
-        if _one_syllable(a)[3] != _one_syllable(b)[3]:
-            return a, b
-    raise AssertionError(
-        f"PREMISE: one of 20 drawn closed assonance pairs (seed "
-        f"{CL.seed()}) ends on two different codas")
+    """-> the first of `_assonance_pairs`."""
+    got = _assonance_pairs()
+    if not got:
+        raise AssertionError(
+            f"PREMISE: one of 20 drawn closed assonance pairs (seed "
+            f"{CL.seed()}) ends on two different codas")
+    return got[0]
 
 
 def _append(line, new):
@@ -2858,31 +2864,56 @@ def test_the_default_doors_are_priced_where_they_answer():
     # admitted at their cuts (`admitted`). NEAR ONLY names satisfied pairs
     # whose admitted coarse relations include a near relation and NO rhyme
     # relation; a perfect rhyme is also assonance and is not counted.
+    # The records' end words are DRAWN pairs of the relation each record
+    # states (2026-12-11; were typed): the near-only satisfied pair and the
+    # unsatisfied one are drawn assonance pairs on different codas
+    # (`_assonance_pairs`), the perfect rhyme a drawn closed rhyme pair
+    # (`_rhyme_words`), the consonance pair a drawn one
+    # (`_consonance_words`). They are labels the disclosure prints or
+    # leaves out; its choice reads the records' other fields only.
+    _ass = [p for p in _assonance_pairs() if p != _assonance_words()]
+    if not _ass:
+        raise AssertionError(
+            f"PREMISE: two drawn closed assonance pairs on different codas "
+            f"(seed {CL.seed()})")
+    near, rhyme, unsat, cons = (_assonance_words(), _rhyme_words(), _ass[0],
+                                _consonance_words())
+    lab = {k: f"{a}/{b}" for k, (a, b) in
+           (("near", near), ("rhyme", rhyme), ("unsat", unsat),
+            ("cons", cons))}
+    if any(lab[x] in lab[y] for x in ("rhyme", "unsat")
+           for y in ("near", "cons")):
+        raise AssertionError(
+            f"PREMISE: an excluded pair's label is not inside a printed one "
+            f"(seed {CL.seed()}): {lab}")
+    print(f"  near-only fixture labels: {lab}")
     verd = [
-        {"lines": (1, 3), "endwords": ("home", "alone"),
+        {"lines": (1, 3), "endwords": near,
          "relations": ["ASSONANCE", "assonance", "family rhyme"],
          "admitted": ["ASSONANCE"], "score": 0.974, "why": None},
-        {"lines": (2, 4), "endwords": ("cat", "hat"),
+        {"lines": (2, 4), "endwords": rhyme,
          "relations": ["ASSONANCE", "CONSONANCE", "RHYME"],
          "admitted": ["ASSONANCE", "CONSONANCE", "RHYME"],
          "score": 1.0, "why": None},
-        {"lines": (5, 7), "endwords": ("sun", "much"),
+        {"lines": (5, 7), "endwords": unsat,
          "relations": ["ASSONANCE", "assonance"], "admitted": [],
          "score": 0.772, "why": "x"},
-        {"lines": (6, 8), "endwords": ("bad", "bat"),
+        {"lines": (6, 8), "endwords": cons,
          "relations": ["CONSONANCE"], "admitted": ["CONSONANCE"],
          "score": 0.8, "why": None},
     ]
     nd = _LH.near_relation_default_disclosure(verd, 0.75)
     check("the `NEAR ONLY` line counts ONLY satisfied pairs standing in a "
-          "near relation and in NO rhyme relation — not cat/hat (a perfect "
-          "rhyme is also assonance), not the unsatisfied sun/much — by "
+          "near relation and in NO rhyme relation — not the drawn perfect rhyme (a "
+          "perfect rhyme is also assonance), not the unsatisfied drawn "
+          "assonance pair — by "
           "relation, each printed with its FULL relation set, with the "
           "coarse family's chance rate beside it",
           nd is not None and "NEAR ONLY: 2 mandated pair(s)" in nd
           and "ASSONANCE x1, CONSONANCE x1" in nd
-          and "L1~L3 home/alone ASSONANCE+assonance+family rhyme 0.974" in nd
-          and "sun/much" not in nd and "cat/hat" not in nd
+          and f"L1~L3 {lab['near']} ASSONANCE+assonance+family rhyme 0.974" in nd
+          and f"L6~L8 {lab['cons']} " in nd
+          and lab["unsat"] not in nd and lab["rhyme"] not in nd
           # REPINNED 2026-09-24: the printed ASSONANCE cut is ~~0.82~~ 0.75,
           # re-adopted under the licensed nucleus (#375;
           # `near_relation_pricing.py --check`). Read from the declaration
