@@ -6858,7 +6858,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "Opening verse line of the text at line 2469 of corpus/song/eng_british_adelaide_anne_procter.txt (sha256 66e5e6876b), continued by the next line."
+      "reason": "Opening verse line of the poem titled at line 2466 of corpus/song/eng_british_adelaide_anne_procter.txt (sha256 51dacff642), continued by the next line."
     },
     {
       "file": "eng_british_adelaide_anne_procter.txt",
@@ -7370,7 +7370,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "The refrain line of the text at line 60 of corpus/song/eng_british_alfred_tennyson.txt (sha256 a1a159df79) (Blow, bugle...), sung text."
+      "reason": "The refrain line of the poem titled at line 58 of corpus/song/eng_british_alfred_tennyson.txt (sha256 44f349b6d9) (Blow, bugle...), sung text."
     },
     {
       "file": "eng_british_alfred_tennyson.txt",
@@ -7378,7 +7378,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "Repeated refrain line of the text at line 60 of corpus/song/eng_british_alfred_tennyson.txt (sha256 a1a159df79), sung text."
+      "reason": "Repeated refrain line of the poem titled at line 58 of corpus/song/eng_british_alfred_tennyson.txt (sha256 44f349b6d9), sung text."
     },
     {
       "file": "eng_british_algernon_charles_swinburne.txt",
@@ -11298,7 +11298,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "Quoted burden line completing the stanza ('under-tones ... that say,--'); poem text."
+      "reason": "Quoted burden line completing the stanza (the text at line 7555 of corpus/song/eng_british_felicia_hemans.txt (sha256 aea45cba8d)); poem text."
     },
     {
       "file": "eng_british_felicia_hemans.txt",
@@ -13178,7 +13178,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "Parenthetical verse line in the text at line 1072 of corpus/song/eng_british_robert_browning.txt (sha256 bcc67daa86) rhyming with 'perished'."
+      "reason": "Parenthetical verse line in the poem titled at line 986 of corpus/song/eng_british_robert_browning.txt (sha256 91348508e8) rhyming with 'perished'."
     },
     {
       "file": "eng_british_robert_browning.txt",
@@ -22770,7 +22770,7 @@
       "verdict": "SUNG",
       "kind": "sung",
       "by": "agreed",
-      "reason": "A hymn line from the text at line 10 of corpus/song/eng_hymn_robinson.txt (sha256 a0ca18d181) rhyming with 'love'; it is not a tune credit."
+      "reason": "A hymn line from the poem titled at line 8 of corpus/song/eng_hymn_robinson.txt (sha256 a07454c119) rhyming with 'love'; it is not a tune credit."
     },
     {
       "file": "eng_hymn_stennett.txt",
