@@ -45,6 +45,6 @@
     "source_pin": "Original raw GitHub HTTP bytes retained in deterministic gzip; source SHA256 enforced by adapter.",
     "source_partition": "349 Part I poem divs, including336 main section and13 Foreign Section; asserted by adapter.",
     "stanza_boundaries": "Each source div.stanza retained; each direct span.iN is a printed verse line. Inline styling removed without introducing intra-word spaces.",
-    "offline_tests": "test_data.py checks exact replay, diacritics, source partition, complete 75-line song, apparatus and explicit eligibility exclusions."
+    "offline_tests": "(deleted 2026-12-11: a per-book receipt no CI job ran; the committed candidates.json is pinned by quality/test_gutenberg_next_import.py) test_data.py checks exact replay, diacritics, source partition, complete 75-line song, apparatus and explicit eligibility exclusions."
   }
 }
