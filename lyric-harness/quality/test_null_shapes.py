@@ -58,6 +58,7 @@ None of these touches the time layer, so the file runs in seconds.
 Run: python3 quality/test_null_shapes.py
 """
 
+import functools
 import os
 import subprocess
 import sys
@@ -384,12 +385,20 @@ def _word_twice():
     return words[0], words[1]
 
 
+@functools.cache
+def _lexicon():
+    return Lexicon()
+
+
 def _drawn_no_rhyme_pair():
     """A determinate negative, DRAWN: two words that share neither a rhyme
     nor a stressed vowel by the dictionary (`CL.draw_word_pairs`, relation
     "none"). PREMISE named when the pool gives none."""
+    # PREMISE on the rule: each word has exactly one reading in the reader, so the
+    # zero stream is a determinate negative, not the two-reading effect.
     pairs = CL.draw_word_pairs(20, "null-shapes/no-rhyme", relation="none",
-                               where=lambda w: w.isalpha() and len(w) >= 3)
+                               where=lambda w: w.isalpha() and len(w) >= 3
+                               and len(_lexicon().pronunciation_variants(w)) == 1)
     if not pairs:
         raise AssertionError("PREMISE: null-shapes/no-rhyme: no drawn pair "
                              "shares neither a rhyme nor a stressed vowel")
@@ -414,67 +423,129 @@ def _dictionary_readings():
     return out
 
 
-def _rhyme_key(phones):
-    """The rhyme of one reading, derived here from the dictionary alone: the
-    phones from the LAST primary-stressed vowel to the end, stress marks
-    dropped. None when the reading has no primary stress."""
-    import re
-    at = max((i for i, p in enumerate(phones) if p.endswith("1")), default=None)
-    if at is None:
-        return None
-    return tuple(re.sub(r"\d", "", p) for p in phones[at:])
+def _reader_readings(w):
+    return [tuple(r) for r in _lexicon().pronunciation_variants(w)]
+
+
+def _reading_verdicts(lines):
+    """PREMISE on the program (test_reader's route): every reading combination of
+    the first line's end word, the pinned phonology of each, and that reading's
+    verdict on the pair of lines under the perfect rhyme. -> (complete, verdicts)."""
+    from quality.phonology import get as get_phonology
+    phon = get_phonology("eng")
+    stream = R.build_stream(lines, phon, declaration={"language": "eng"})
+    last = len(stream.lexical_tokens[0]) - 1
+    combos, complete = R.reading_combos(stream, {(0, last)})
+    if combos is None:
+        return False, []
+    schema = R.REGISTRY["perfect rhyme"]
+    verdicts = []
+    for combo in combos:
+        pinned = R.pinned_phonology(stream, combo)
+        if pinned is None:
+            return False, []
+        pstream = R.build_stream(lines, pinned, declaration={"language": "eng"})
+        verdict, _ = R.resolve_line_pair(schema, pstream, (1, 2),
+                                         lambda q: R.build_stream(lines, q, declaration={"language": "eng"}))
+        verdicts.append(verdict)
+    return complete, verdicts
 
 
 def _drawn_uncertain_pair():
-    """A DRAWN pair (a, b) from the dictionary, DERIVED without the reader:
-    `a` has two readings, exactly one of which rhymes with `b`, and `b` has one
-    reading. The reader then has to answer the rhyme of (a, b) from two
-    readings that disagree, so the answer is undecided (an unresolved
-    instance). The pair is drawn by seed from every such pair. PREMISE named
-    when there are none."""
-    import random
-    readings = _dictionary_readings()
-    def ok(w):
-        return w.isalpha() and w.islower() and len(w) >= 3
-    one_by_key = {}
-    for w, rs in readings.items():
-        if ok(w) and len(rs) == 1 and _rhyme_key(rs[0]):
-            one_by_key.setdefault(_rhyme_key(rs[0]), []).append(w)
-    def stressed_vowel(phones):
-        return next(p[:-1] for p in reversed(phones) if p.endswith("1"))
-    pairs = []
-    for a, rs in readings.items():
-        if not ok(a) or len(rs) != 2:
-            continue
-        keys = [_rhyme_key(r) for r in rs]
-        if None in keys or keys[0] == keys[1]:
-            continue
-        # The readings must disagree on the stressed VOWEL (not only on a
-        # consonant after it), and must leave the last stress decided: a word
-        # whose stress is undecided has no end for the engine to judge.
-        if stressed_vowel(rs[0]) == stressed_vowel(rs[1]):
-            continue
-        if CL.undecided_stress(rs):
-            continue
-        for ka, kb_other in ((keys[0], keys[1]), (keys[1], keys[0])):
-            for b in one_by_key.get(ka, []):
-                if b != a:
-                    pairs.append((a, b))
-    pairs = sorted(set(pairs))
-    if not pairs:
-        raise AssertionError("PREMISE: null-shapes/uncertain: no dictionary "
-                             "pair has a two-reading word with exactly one "
-                             "reading rhyming with a one-reading word")
-    rng = random.Random(f"{CL.seed()}/null-shapes/uncertain")
-    return rng.choice(pairs)
+    """A DRAWN pair (a, b): from the dictionary, a word with two readings in the
+    reader and a word with one, drawn by a hash of the run seed. The filter is the
+    PREMISE on the program (`_reading_verdicts`): the reading combinations of `a`
+    are complete, and the per-reading verdicts disagree (at least one True and one
+    False). The claim is then checked on the merged stream. PREMISE named when
+    none is found in the draw."""
+    import hashlib
+    seed = CL.seed()
+    def key(*parts):
+        return hashlib.sha256("/".join([str(seed), "null-shapes/uncertain", *parts]).encode()).hexdigest()
+    words = [w for w in _dictionary_readings() if w.isalpha() and w.islower() and len(w) >= 3]
+    def stressed(phones):
+        return next(q[:-1] for q in reversed(phones) if q.endswith("1"))
+    def vowels(w):
+        return {stressed(r) for r in _reader_readings(w) if any(q.endswith("1") for q in r)}
+    twos = sorted((w for w in words if len(_reader_readings(w)) == 2), key=lambda w: key("a", w))
+    ones = [w for w in words if len(_reader_readings(w)) == 1]
+    # Partner candidates: one-reading words that share a stressed vowel with one
+    # of a's readings (a dictionary fact that only narrows the search); the
+    # program's per-reading verdicts below are the premise that decides the pair.
+    one_by_vowel = {}
+    for b in ones:
+        for v in vowels(b):
+            one_by_vowel.setdefault(v, []).append(b)
+    tried = 0
+    for a in twos:
+        cands = sorted({b for v in vowels(a) for b in one_by_vowel.get(v, []) if b != a},
+                       key=lambda b: key("b", a, b))
+        partners = cands[:40]
+        for b in partners:
+            tried += 1
+            if tried > 3000:
+                break
+            complete, verdicts = _reading_verdicts([a, b])
+            if complete and True in verdicts and False in verdicts:
+                return (a, b)
+        if tried > 3000:
+            break
+    raise AssertionError(f"PREMISE: null-shapes/uncertain: no drawn pair among {tried} "
+                         "had per-reading verdicts that disagree")
+
+
+def _drawn_semirhyme_pair():
+    """A DRAWN pair of line-end words, each with one reading in the reader, whose
+    two-line stream the program's own semirhyme judge (`R.realise`) makes a TRUE
+    instance (PREMISE on the judge; the claim is about the endpoint span rule,
+    not the judge). Candidates share a stressed vowel with each other (a
+    dictionary fact that only narrows the search); the first TRUE instance in a
+    hash order of the run seed is taken and printed. PREMISE named when none."""
+    import hashlib
+    from quality.phonology import get as get_phonology
+    phon = get_phonology("eng")
+    seed = str(CL.seed())
+    def key(*parts):
+        return hashlib.sha256("/".join([seed, "null-shapes/semirhyme", *parts]).encode()).hexdigest()
+    words = [w for w in _dictionary_readings() if w.isalpha() and w.islower() and len(w) >= 3
+             and len(_reader_readings(w)) == 1]
+    def stressed(phones):
+        return next((q[:-1] for q in reversed(phones) if q.endswith("1")), None)
+    by_vowel = {}
+    for w in words:
+        v = stressed(_reader_readings(w)[0])
+        if v:
+            by_vowel.setdefault(v, []).append(w)
+    tried = 0
+    for v in sorted(by_vowel, key=lambda v: key("v", v)):
+        group = sorted(by_vowel[v], key=lambda w: key("w", w))[:40]
+        for i, a in enumerate(group):
+            for b in group[i + 1:i + 5]:
+                tried += 1
+                stream = R.build_stream([a, b], phon, declaration={"language": "eng"})
+                got = R.realise(R.REGISTRY["semirhyme"], stream)
+                if not isinstance(got, R.Refusal) and any(x.verdict is True for x in got):
+                    print(f"drawn semirhyme pair (seed {seed}): {a} / {b}")
+                    return [a, b]
+                if tried > 1500:
+                    break
+            if tried > 1500:
+                break
+        if tried > 1500:
+            break
+    raise AssertionError(f"PREMISE: null-shapes/semirhyme: no drawn pair among {tried} "
+                         "is a TRUE semirhyme instance under the program's judge")
 
 
 def _drawn_two_syllable_word():
-    """A DRAWN word of two syllables by its dictionary reading (`CL.syllables`).
+    """A DRAWN word of two syllables by its one reading in the reader.
     PREMISE named when none is drawn."""
+    # PREMISE: exactly one reading in the reader, and two syllables by it.
+    def two(w):
+        rs = _lexicon().pronunciation_variants(w)
+        return len(rs) == 1 and sum(ph[-1].isdigit() for ph in rs[0]) == 2
     got = CL.draw_words(1, "null-shapes/two-syllables",
-                        where=lambda w: w.isalpha() and w.islower()
-                        and CL.syllables(w) == 2)
+                        where=lambda w: w.isalpha() and w.islower() and two(w))
     if not got:
         raise AssertionError("PREMISE: null-shapes/two-syllables: no drawn "
                              "two-syllable word")
@@ -504,8 +575,10 @@ def coverage_refusal_sections(cov):
     # member bindings are the row's declared `judge`, read by every whole-
     # figure dispatch, so a renamed copy KEEPS its bindings and judges. A
     # figure with none is the copy with no judge.
-    sain = ("cynghanedd sain", "cynghanedd sain gadwynog",
-            "cynghanedd sain lafarog")
+    # Every cynghanedd sain figure the registry holds (read from the program; the
+    # fourth, drosgl, was added after this check's wording was written).
+    sain = tuple(sorted(n for n in R.REGISTRY if n.startswith("cynghanedd sain")))
+    assert sain, "PREMISE: the registry holds no cynghanedd sain figure"
     tmpl = by["平仄 tonal template"]
     unbound = replace(R.REGISTRY["cynghanedd sain"],
                       name="a figure with no member bindings (test)", judge="")
@@ -517,7 +590,7 @@ def coverage_refusal_sections(cov):
     st = N._stream_of([R.tokenise(l) for l in ledger_lines if l.strip()],
                       ledger_phon, lang)
     ub = N.coverage(st, schemas={unbound.name: unbound})[0]
-    check("the three sain figures now judge, 平仄 asks for a declaration, and "
+    check("every sain figure now judges, 平仄 asks for a declaration, and "
           "an unbound figure still requires implementation",
           all(by[n].verdict != "cannot_obtain"
               and by[n].refusal_kind != "unsupported_shape"
@@ -624,7 +697,7 @@ def forced_gap_sections():
     from quality.phonology import get as get_phonology
     phon = get_phonology("eng")
     schema = R.REGISTRY["semirhyme"]
-    lines = ["bend", "ending"]
+    lines = _drawn_semirhyme_pair()
     stream = R.build_stream(lines, phon, declaration={"language": "eng"})
     measured, refusal = N._measure(stream, schema,
                                    [N.STATISTICS["local_fraction@0"]])

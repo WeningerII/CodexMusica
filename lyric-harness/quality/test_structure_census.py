@@ -130,10 +130,10 @@ def test_item_readers():
     # 2026-10-04: 8536 -> 8598 nonempty / 8537 -> 8610 total. +73 Otterbein
     # hymns (8609 / 8610; M-25(a) emptied no item), then the label and
     # apparatus pass emptied 11 items that were editorial matter from their
-    # first line to their last: a Rossetti birth-and-death record, Arnold's
-    # `Persons` (a dramatis personae), four Lovelace notes, Shelley's `The
-    # Daemon Of The World: Part 2` (an editor's note on variants -- the
-    # poem itself is not in that item), two Browning notes and two Herrick
+    # first line to their last: a Rossetti birth-and-death record, one Arnold
+    # item (a dramatis personae), four Lovelace notes, one Shelley item (an
+    # editor's note on variants -- the poem itself is not in that item), two
+    # Browning notes and two Herrick
     # index entries. Each was read before this pin moved.
     # REPINNED 2026-10-15, M-25 residue (#564): ~~8598~~ **8585** nonempty,
     # total 8610 unchanged. Marking editorial rows as apparatus emptied 13
