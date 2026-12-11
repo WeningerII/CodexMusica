@@ -1313,6 +1313,19 @@ class AuditRegressions(unittest.TestCase):
         pairs = _ending_pairs(tag)
         for kind in ('lighter', 'inside', 'longer'):
             self.assertGreaterEqual(len(pairs[kind]), 2, kind)
+        # KEPT AS DRAWN (2026-12-11, owner: "wherever possible"): over every
+        # 'lighter' pair of the collection's line-final words (2,171, under
+        # a second) the ban answers 73 otherwise than this check's spelling
+        # premise, the last four letters alike: 70 share four letters but
+        # not the letters from the stressed vowel the ban compares
+        # (height/midnight, 'eight' against 'ight'), and 3 hold an
+        # apostrophe the ending is read without (fay's/yesterday's, 'ays').
+        # Three rules on the spelling alone were tried as the premise and
+        # each still disagrees with the ban (the letters from the last vowel
+        # group, `CL.spelled_end`, on 26 pairs; a common ending that opens a
+        # vowel group in both words, on 310), so the draw is kept. It is
+        # seed-fragile: at 8 of seeds 1-200 (15, 80, 83, 100, 105, 120, 157,
+        # 159) one of the first six pairs is among the 73.
         for a, b_word in pairs['lighter'][:6]:
             ending = writer._same_spelled_ending(a, b_word)
             self.assertTrue(ending and a.endswith(ending)
