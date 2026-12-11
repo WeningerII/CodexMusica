@@ -8,9 +8,26 @@ const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-gate-correction/probe';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// Filler is drawn by seed (tag 'check-lyrics-gate'): 40 bare sung lines. The
+// selected lyric is the last word of the fifth drawn line; its offset in the
+// draft is worked out here from the drawn lines, never read back from the page.
+const { drawnLines } = require('./_drawn_lines.js');
+const drawn = drawnLines({
+  tag: 'check-lyrics-gate',
+  n: 800,
+  words: '3-8',
+  maxChars: 60,
+  bare: true,
+});
+const sung = drawn.lines.slice(0, 40);
+if (sung.length < 40) throw new Error(`draw gave ${sung.length} bare lines, need 40`);
+const header = `[VERSE — ${sung.length} lines]`;
+const text = header + '\n' + sung.join('\n');
+const pick = 4;
+const pickWords = sung[pick].split(' ');
+const pickWord = pickWords[pickWords.length - 1];
+const lineStart = (k) => header.length + 1 + sung.slice(0, k).reduce((n, l) => n + l.length + 1, 0);
+const pickStart = lineStart(pick) + sung[pick].length - pickWord.length;
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -151,14 +168,16 @@ const settle = async (p) => {
       const { width, height, mode, action, panel, start, touchAction } = c,
         label = JSON.stringify(c),
         p = await open(width, height);
-      await p.evaluate(() => {
-        lyDraftSet('rhythm', '0', 'meter', '6/8');
-        lyRefresh(true);
-        const t = lyDraft(),
-          a = t.value.indexOf('quiet');
-        t.focus();
-        t.setSelectionRange(a, a + 5);
-      });
+      await p.evaluate(
+        ([start, end]) => {
+          lyDraftSet('rhythm', '0', 'meter', '6/8');
+          lyRefresh(true);
+          const t = lyDraft();
+          t.focus();
+          t.setSelectionRange(start, end);
+        },
+        [pickStart, pickStart + pickWord.length]
+      );
       await settle(p);
       if (panel) {
         if (width < 960) await p.tap('#ly-mtab-review');
@@ -307,7 +326,7 @@ const settle = async (p) => {
             'review action applied wrong draft ' + label
           );
           if (action === 'saved')
-            check(after.selected === 'quiet', 'saved review lost selected lyric ' + label);
+            check(after.selected === pickWord, 'saved review lost selected lyric ' + label);
           const sent = p.posts[0]?.lyric_context?.document || '';
           check(
             action === 'apply' ? sent.includes('6/8') : !sent.includes('6/8'),
