@@ -384,6 +384,103 @@ def _word_twice():
     return words[0], words[1]
 
 
+def _drawn_no_rhyme_pair():
+    """A determinate negative, DRAWN: two words that share neither a rhyme
+    nor a stressed vowel by the dictionary (`CL.draw_word_pairs`, relation
+    "none"). PREMISE named when the pool gives none."""
+    pairs = CL.draw_word_pairs(20, "null-shapes/no-rhyme", relation="none",
+                               where=lambda w: w.isalpha() and len(w) >= 3)
+    if not pairs:
+        raise AssertionError("PREMISE: null-shapes/no-rhyme: no drawn pair "
+                             "shares neither a rhyme nor a stressed vowel")
+    return pairs[0]
+
+
+def _dictionary_readings():
+    """-> {word: [phones, ...]}: EVERY reading of every word in the staged
+    `cmudict.dict`, parsed here (`CL.cmudict` keeps only the first)."""
+    import re
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as fh:
+        for raw in fh:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            word = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+            phones = tuple(parts[1:])
+            bucket = out.setdefault(word, [])
+            if phones not in bucket:
+                bucket.append(phones)
+    return out
+
+
+def _rhyme_key(phones):
+    """The rhyme of one reading, derived here from the dictionary alone: the
+    phones from the LAST primary-stressed vowel to the end, stress marks
+    dropped. None when the reading has no primary stress."""
+    import re
+    at = max((i for i, p in enumerate(phones) if p.endswith("1")), default=None)
+    if at is None:
+        return None
+    return tuple(re.sub(r"\d", "", p) for p in phones[at:])
+
+
+def _drawn_uncertain_pair():
+    """A DRAWN pair (a, b) from the dictionary, DERIVED without the reader:
+    `a` has two readings, exactly one of which rhymes with `b`, and `b` has one
+    reading. The reader then has to answer the rhyme of (a, b) from two
+    readings that disagree, so the answer is undecided (an unresolved
+    instance). The pair is drawn by seed from every such pair. PREMISE named
+    when there are none."""
+    import random
+    readings = _dictionary_readings()
+    def ok(w):
+        return w.isalpha() and w.islower() and len(w) >= 3
+    one_by_key = {}
+    for w, rs in readings.items():
+        if ok(w) and len(rs) == 1 and _rhyme_key(rs[0]):
+            one_by_key.setdefault(_rhyme_key(rs[0]), []).append(w)
+    def stressed_vowel(phones):
+        return next(p[:-1] for p in reversed(phones) if p.endswith("1"))
+    pairs = []
+    for a, rs in readings.items():
+        if not ok(a) or len(rs) != 2:
+            continue
+        keys = [_rhyme_key(r) for r in rs]
+        if None in keys or keys[0] == keys[1]:
+            continue
+        # The readings must disagree on the stressed VOWEL (not only on a
+        # consonant after it), and must leave the last stress decided: a word
+        # whose stress is undecided has no end for the engine to judge.
+        if stressed_vowel(rs[0]) == stressed_vowel(rs[1]):
+            continue
+        if CL.undecided_stress(rs):
+            continue
+        for ka, kb_other in ((keys[0], keys[1]), (keys[1], keys[0])):
+            for b in one_by_key.get(ka, []):
+                if b != a:
+                    pairs.append((a, b))
+    pairs = sorted(set(pairs))
+    if not pairs:
+        raise AssertionError("PREMISE: null-shapes/uncertain: no dictionary "
+                             "pair has a two-reading word with exactly one "
+                             "reading rhyming with a one-reading word")
+    rng = random.Random(f"{CL.seed()}/null-shapes/uncertain")
+    return rng.choice(pairs)
+
+
+def _drawn_two_syllable_word():
+    """A DRAWN word of two syllables by its dictionary reading (`CL.syllables`).
+    PREMISE named when none is drawn."""
+    got = CL.draw_words(1, "null-shapes/two-syllables",
+                        where=lambda w: w.isalpha() and w.islower()
+                        and CL.syllables(w) == 2)
+    if not got:
+        raise AssertionError("PREMISE: null-shapes/two-syllables: no drawn "
+                             "two-syllable word")
+    return got[0]["word"]
+
+
 def coverage_refusal_sections(cov):
     """An absent implementation, absent declaration, and unknown reading
     require different remedies. Exercise actual judges, not fabricated rows.
@@ -463,7 +560,8 @@ def coverage_refusal_sections(cov):
             check(name + " cannot turn unknown into a numeric null observation "
                   + repr(keep), values is None and isinstance(refused, R.Refusal)
                   and refused.capability == "reading")
-    zero = R.build_stream(["cat", "moon"], phon, declaration={"language": "eng"})
+    zero = R.build_stream(list(_drawn_no_rhyme_pair()), phon,
+                          declaration={"language": "eng"})
     schema = R.REGISTRY["perfect rhyme"]
     c = N.coverage(zero, schemas={schema.name: schema})[0]
     values, refused = N._measure(zero, schema, [N.STATISTICS["count"]])
@@ -496,7 +594,7 @@ def coverage_refusal_sections(cov):
           all(r.verdict == "cannot_obtain_declarable" and r.capability == "corpus"
               and "not an observed absence" in r.detail for r in empty_panel))
     schema = R.REGISTRY["perfect rhyme"]
-    uncertain = R.build_stream(["wind", "find"], phon,
+    uncertain = R.build_stream(list(_drawn_uncertain_pair()), phon,
                                declaration={"language": "eng"})
     uncertain_cov = N.coverage(uncertain, schemas={schema.name: schema})
     zero_cov = N.coverage(zero, schemas={schema.name: schema})
@@ -591,7 +689,8 @@ def forced_gap_sections():
     ):
         candidate = replace(schema, spans=spans, channels=(), identity=(),
                             unmatched="exclude")
-        poly = R.build_stream(["meadow"], phon, declaration={"language": "eng"})
+        poly = R.build_stream([_drawn_two_syllable_word()], phon,
+                              declaration={"language": "eng"})
         instances = R.realise(candidate, poly)
         check(f"M-46 {name} endpoint spans can share a line and remain eligible",
               N.forced_gap(candidate) == (0, None)
