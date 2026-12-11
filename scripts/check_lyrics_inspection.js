@@ -7,9 +7,36 @@ const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 const out = process.env.TEST_EVIDENCE || '/tmp/lyrics-inspection-evidence';
 fs.mkdirSync(out, { recursive: true });
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 let evidence;
 const prefix = '[SETUP — rhyme groups — 1,2]\n'; // No section headers in authenticated transport context.
-const text = prefix + 'cat bat cat\nhat';
+// THE DRAFT IS DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): bare lines from the song collection (scripts/_drawn_lines.js).
+// PREMISE, on the input only: the first line is the first drawn line in which
+// one spelling is written twice (the "repeated word" the journey inspects),
+// and the second line is the next drawn line. Every offset below is worked
+// out from those words' lengths, never read back from the page.
+const DRAW_TAG = 'lyrics-inspection/draft';
+const DRAW = drawnLines({ tag: DRAW_TAG, n: 2000, words: '3-6', maxChars: 40, bare: true });
+const SAID = `draw seed=${DRAW.seed} tag=${DRAW_TAG}`;
+const repeatedAt = (line) => {
+  const w = wordsOf(line);
+  const later = w.findIndex((x, i) => w.indexOf(x) !== i);
+  return later < 0 ? null : [w.indexOf(w[later]), later];
+};
+const lineA = DRAW.lines.find((line) => repeatedAt(line));
+if (!lineA) throw new Error('PREMISE: a drawn line that writes one word twice (' + SAID + ')');
+const lineB = DRAW.lines.find((line) => line !== lineA);
+if (!lineB) throw new Error('PREMISE: a second drawn line (' + SAID + ')');
+// [start, end] of each word of a bare line, within that line.
+const spansOf = (line) => {
+  let at = 0;
+  return wordsOf(line).map((w) => [at, (at += w.length + 1) - 1]);
+};
+const spans = spansOf(lineA);
+const [firstSpan, secondSpan] = repeatedAt(lineA).map((i) => spans[i]);
+const lyricLines = lineA + '\n' + lineB;
+const text = prefix + lyricLines;
 const results = [],
   errors = [];
 const check = (ok, label) => {
@@ -225,14 +252,18 @@ const settle = (p) => p.waitForTimeout(120);
           )
         );
         check(view.freshness === 'current', label + ' real receive binds producer evidence');
-        const second = Object.values(view.occurrences).find((o) =>
-          o.parts.some(
-            (part) => part.start === prefix.length + 8 && part.end === prefix.length + 11
-          )
-        );
-        const first = Object.values(view.occurrences).find((o) =>
-          o.parts.some((part) => part.start === prefix.length && part.end === prefix.length + 3)
-        );
+        // Each occurrence of the repeated word is the one whose only part is
+        // exactly that word's range (an occurrence of several words also
+        // covers it, so "has a part there" alone names no one occurrence).
+        const exactly = ([start, end]) =>
+          Object.values(view.occurrences).find(
+            (o) =>
+              o.parts.length === 1 &&
+              o.parts[0].start === prefix.length + start &&
+              o.parts[0].end === prefix.length + end
+          );
+        const first = exactly(firstSpan),
+          second = exactly(secondSpan);
         check(
           first && second && first.id !== second.id,
           label + ' repeated word has distinct exact occurrence'
@@ -257,7 +288,7 @@ const settle = (p) => p.waitForTimeout(120);
             d.setSelectionRange(start, end, 'backward');
             d.dispatchEvent(new Event('select', { bubbles: true }));
           },
-          { start: prefix.length, end: prefix.length + 11 }
+          { start: prefix.length, end: prefix.length + lineA.length }
         );
         await settle(p);
         const original = await state(p);
@@ -460,11 +491,14 @@ const settle = (p) => p.waitForTimeout(120);
         const longPrefix = prefix + '\n'.repeat(35),
           longText = longPrefix + evidence.source_text;
         await receive(p, 'transport', true, longText);
-        await p.evaluate((start) => {
-          lyDraft().focus();
-          lyDraft().setSelectionRange(start, start + 3, 'forward');
-          lyDraft().dispatchEvent(new Event('select', { bubbles: true }));
-        }, longPrefix.length);
+        await p.evaluate(
+          ({ start, end }) => {
+            lyDraft().focus();
+            lyDraft().setSelectionRange(start, end, 'forward');
+            lyDraft().dispatchEvent(new Event('select', { bubbles: true }));
+          },
+          { start: longPrefix.length, end: longPrefix.length + spans[0][1] }
+        );
         await p.locator('#lyrics-draft').press('ArrowRight');
         await settle(p);
         // Ordinary wheel establishes a nonzero reading position before inspection.
@@ -559,7 +593,7 @@ const settle = (p) => p.waitForTimeout(120);
     if (process.env.TEST_ONLY !== 'stale') {
       const p = await open(390, 508);
       try {
-        await receive(p, 'transport', true, prefix + '[VERSE]\ncat bat cat\nhat');
+        await receive(p, 'transport', true, prefix + '[VERSE]\n' + lyricLines);
         await click(p, 'ly-relations');
         const view = await p.evaluate(() => window.inspectionView());
         check(view.freshness === 'current', 'sectioned context has authenticated exact projection');
@@ -609,7 +643,7 @@ const settle = (p) => p.waitForTimeout(120);
         if (variant === 'row')
           for (const record of report.records)
             for (const side of ['a', 'b'])
-              record[side].source_ranges = [{ precision: 'row', utf16_range: [0, 3] }];
+              record[side].source_ranges = [{ precision: 'row', utf16_range: spans[0] }];
         if (variant === 'range')
           for (const record of report.records)
             for (const side of ['a', 'b'])
@@ -775,6 +809,22 @@ const settle = (p) => p.waitForTimeout(120);
         'utf8'
       )
     );
+    // The caret goes inside the first occurrence of the fixture's repeated
+    // word, worked out from the fixture's own text (it is bound to its reply
+    // by hash, so it is read, not redrawn): the first sung line (not blank, not
+    // a [header]) that writes one word twice, and that word's first place.
+    const replayText = replay.record.beforeClick.text;
+    let replayCaret = null;
+    for (let at = 0, i = 0, rows = replayText.split('\n'); i < rows.length; i++) {
+      const row = rows[i];
+      if (row.trim() && !/^\[.*\]$/.test(row) && repeatedAt(row)) {
+        replayCaret = at + spansOf(row)[repeatedAt(row)[0]][0] + 1;
+        break;
+      }
+      at += row.length + 1;
+    }
+    if (replayCaret === null)
+      throw new Error('PREMISE: the replay fixture has a sung line that writes one word twice');
     for (const [width, height] of [
       [1280, 900],
       [390, 844],
@@ -799,14 +849,13 @@ const settle = (p) => p.waitForTimeout(120);
           },
           { text: replay.record.beforeClick.text, post: replay.posts[0], reply: replay.replies[0] }
         );
-        // The caret inside the first "cat", as a writer inspecting it: the
-        // inspector then offers its occurrences to choose from.
-        await p.evaluate(() => {
-          const d = lyDraft(),
-            at = d.value.indexOf('cat bat cat') + 1;
+        // The caret inside the repeated word's first occurrence, as a writer
+        // inspecting it: the inspector then offers its occurrences to choose from.
+        await p.evaluate((at) => {
+          const d = lyDraft();
           d.focus();
           d.setSelectionRange(at, at);
-        });
+        }, replayCaret);
         await settle(p);
         await click(p, 'ly-relations');
         const where = () =>
@@ -848,12 +897,11 @@ const settle = (p) => p.waitForTimeout(120);
         // All document evidence (21 pairs, 3 shown): its choice is said too,
         // and its list offers Show all.
         await click(p, 'ly-relation-stay');
-        await p.evaluate(() => {
-          const d = lyDraft(),
-            at = d.value.indexOf('cat bat cat') + 1;
+        await p.evaluate((at) => {
+          const d = lyDraft();
           d.focus();
           d.setSelectionRange(at, at);
-        });
+        }, replayCaret);
         await click(p, 'ly-relations');
         await (await control(p, 'ly-relation-source', '[data-id=""]')).focus();
         await p.keyboard.press('Enter');
@@ -914,6 +962,8 @@ const settle = (p) => p.waitForTimeout(120);
             .createHash('sha256')
             .update(fs.readFileSync(html))
             .digest('hex'),
+          draw: SAID,
+          draft: text,
           results,
           errors,
         },
@@ -922,7 +972,7 @@ const settle = (p) => p.waitForTimeout(120);
       )
     );
   }
-  console.log(JSON.stringify({ cases: results.length, errors }, null, 2));
+  console.log(JSON.stringify({ cases: results.length, draw: SAID, draft: text, errors }, null, 2));
   if (errors.length) process.exitCode = 1;
 })().catch((e) => {
   console.error(e);
