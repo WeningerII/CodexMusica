@@ -153,28 +153,52 @@ class InterlockingChainTests(unittest.TestCase):
         self.assertTrue(self.schema.traditions)
 
 
+def _cell_words(tag, n):
+    """-> n different line-end words DRAWN by seed from the collection,
+    alphabetic, so no word carries the reader's own bracket, footnote or
+    title syntax. The checks below are about which ROWS the reader keeps and
+    how it groups them; the words are content only. PREMISE named when the
+    draw gives fewer than n."""
+    got = [d["word"] for d in CL.draw_words(n, f"chain-cells/{tag}",
+                                           where=lambda w: w.isalpha())]
+    if len(set(got)) != n or not all(w.isalpha() for w in got):
+        raise AssertionError(f"PREMISE: chain-cells/{tag}: no {n} different "
+                             f"alphabetic drawn words (got {got})")
+    return got
+
+
 class NormalizedCellTests(unittest.TestCase):
     def test_apparatus_repair_boundaries_and_first_song(self):
+        # Three lyric words (two in the first song, one in the second), the
+        # footnote's body and the two titles are all DRAWN: the claim is that
+        # the footnote body is dropped, the [VERSE] marks ground the stanzas,
+        # and the second title ends the first song, whatever the words.
+        w1, w2, w3 = _cell_words("lyric", 3)
+        n1, n2, n3, n4, t1, t2 = _cell_words("apparatus", 6)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "eng_british_lord_byron.txt"
-            path.write_text("--- TITLE: First\n[VERSE 1]\ncat[a]\n"
-                            "[Footnote a: an editorial note\n"
-                            "continued here]\n\n[VERSE 2]\nhat\n"
-                            "--- TITLE: Second\nmoon\n")
+            path.write_text(f"--- TITLE: {t1}\n[VERSE 1]\n{w1}[a]\n"
+                            f"[Footnote a: {n1} {n2}\n"
+                            f"{n3} {n4}]\n\n[VERSE 2]\n{w2}\n"
+                            f"--- TITLE: {t2}\n{w3}\n")
             lines, groups, source, refused = N._read_normalized_one_song_grounded(
                 str(path), 40, "eng")
-            self.assertEqual(lines, ["cat", "hat"])
+            self.assertEqual(lines, [w1, w2])
             self.assertEqual(groups, [0, 1])
             self.assertTrue(source)
             self.assertFalse(refused)
 
     def test_unframed_text_stays_unframed_and_unknown_mark_refuses(self):
+        w1, w2 = _cell_words("unframed", 2)
+        # The unknown mark is GENERATED: a letter string no dictionary reads,
+        # so it is no section name the grid declares.
+        mark = CL.nonword("chain-cells/mark", length=7).upper()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "draft.txt"
-            path.write_text("cat\nhat\n")
+            path.write_text(f"{w1}\n{w2}\n")
             lines, groups, source, refused = N._read_normalized_one_song_grounded(str(path), 40, "eng")
             self.assertEqual(source, "none")
-            path.write_text("[NOT_A_SECTION]\ncat\n\nhat\n")
+            path.write_text(f"[{mark}]\n{w1}\n\n{w2}\n")
             lines, groups, source, refused = N._read_normalized_one_song_grounded(str(path), 40, "eng")
             self.assertEqual(source, "none")
             self.assertTrue(refused)
