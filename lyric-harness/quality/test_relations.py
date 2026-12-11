@@ -413,14 +413,92 @@ def _counted(label, n):
     return n
 
 
+def _opens_on_vowel(phones):
+    """True when the reading's first phone is a vowel (no onset)."""
+    return bool(phones) and phones[0][-1].isdigit()
+
+
+@_cached
+def _sain_lafarog_triples():
+    """-> (homophone triples, homograph triples), each [(x, y, z), ...]: the
+    three words of a `cynghanedd sain lafarog` (x ~ y the odl, y ~ z the
+    zero-onset link), GENERATED from `cmudict.dict` (TYPED→DRAWN 2026-12-11,
+    owner: "figure out how"; it replaces the typed `eight ate in`).
+
+    The pool: the plain words of one syllable and one reading
+    (`_monosyllables`) whose reading opens on a vowel. HOMOPHONE triples:
+    every ordered pair (x, y) of two pool words whose readings are the same
+    phones, so x ~ y agree in vowel and coda and y has no onset. HOMOGRAPH
+    triples: every plain word y read two or more distinct ways, each
+    reading one syllable opening on a vowel with its vowel primary-stressed,
+    the readings on two or more rhyme keys (`_rhyme_key`): x is the first
+    plain monosyllable (`_monosyllables`, in sorted order, any onset) other
+    than y on the rhyme key of y's FIRST reading, so x ~ y holds on
+    one reading of y and not on another. In both, z is the first pool word
+    in sorted order that is neither x nor y. A homograph with no such x is
+    left out and counted."""
+    mono = _monosyllables(_plain_words())
+    pool = sorted(w for w in mono if _opens_on_vowel(_first(w)))
+
+    def third(x, y):
+        return next(w for w in pool if w not in (x, y))
+    homophones = [(x, y, third(x, y))
+                  for a, b in _pairs_within(_group(pool, lambda w: tuple(
+                      _first(w)))) for x, y in ((a, b), (b, a))]
+    by_key = _group(mono, lambda w: _rhyme_key(_first(w)))
+    homographs, lone = [], []
+    for y in _plain_words():
+        rs = _distinct(_readings()[y])
+        keys = [_rhyme_key(r) for r in rs]
+        if not (len(rs) > 1 and None not in keys and len(set(keys)) > 1
+                and all(_nsyl(r) == 1 and _opens_on_vowel(r) for r in rs)):
+            continue
+        x = next((w for w in sorted(by_key.get(keys[0], ())) if w != y),
+                 None)
+        if x is None:
+            lone.append(y)
+        else:
+            homographs.append((x, y, third(x, y)))
+    print(f"        lafarog homographs left out, no word on their first "
+          f"reading's rhyme key: {len(lone)} {lone[:6]}")
+    return homophones, homographs
+
+
 
 
 # ---------------------------------------------------------------------------
 # 0. The inventory. Measured, not read.
 # ---------------------------------------------------------------------------
 
-QUATRAIN = ["The cat sat on the mat", "He wore a funny hat",
-            "I sang beneath the moon", "And whistled her a tune"]
+# TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~QUATRAIN = ["The
+# cat sat on the mat", "He wore a funny hat", "I sang beneath the moon",
+# "And whistled her a tune"]~~. Drawn, under the shape the checks that read
+# it need (`_drawn_quatrain`).
+
+
+def _quatrain():
+    """-> a fresh copy of `_drawn_quatrain()`."""
+    return list(_drawn_quatrain())
+
+
+@_cached
+def _drawn_quatrain():
+    """-> four drawn sung lines in the shape the inventory and the checks
+    after it read: AABB, two rhyme pairs drawn by `_rhyme_pairs` on two
+    different rhyme keys (`CL.end_key`), each pair on two different onsets
+    (`CL.draw_pairs`), so the dictionary gives exactly two perfect rhymes,
+    lines 1-2 and 3-4. Every line plain, readable and of one reading per
+    word (`_drawable()`), and its last word ONE syllable: the inventory's
+    count has `penult` and `final_unstressed` refuse at the SPAN, which
+    names nothing in a one-syllable end word."""
+    keep = _drawable()
+
+    def one_syllable_end(line):
+        return keep(line) and _nsyl(_first(CL.words_of(line)[-1])) == 1
+    (a1, a2), (b1, b2) = _rhyme_pairs(2, "relations/quatrain",
+                                      one_syllable_end)
+    print(f"        drawn quatrain: {[a1, a2, b1, b2]} ({CL.said()})")
+    return [a1, a2, b1, b2]
 
 
 #: THE SUPERSEDED REGISTRY SIZE, and where it may still be written. The
@@ -589,7 +667,7 @@ def test_inventory():
     check("the entry point is build_stream(), not Stream.from_lines",
           not hasattr(R.Stream, "from_lines") and callable(R.build_stream))
 
-    st = stream(QUATRAIN)
+    st = stream(_quatrain())
     rep = R.capability_report(st)
     ran = refused = raised = 0
     findings = {}
@@ -630,7 +708,7 @@ def test_inventory():
           f"ran={ran} refused={refused}; capability_report says "
           f"{len(rep['reachable'])} reachable "
           f"(2 of those refuse at the SPAN, which is correct: 'penult' and "
-          f"'final_unstressed' name nothing in a line of monosyllables). "
+          f"'final_unstressed' name nothing at a one-syllable end word). "
           f"WAS 53/24 until P14: `family rhyme`, `multisyllabic rhyme`, "
           f"`proest` and the 同用 schema compare a channel at a DECLARED "
           f"GRAIN, and a plain English declaration supplies none of the three "
@@ -654,10 +732,38 @@ def test_inventory():
           "grouping, so the schema cannot run at all rather than running and "
           "being labelled RULE SHAPE ONLY afterwards.")
     nonzero = {k: v for k, v in findings.items() if v}
-    check("a four-line AABB quatrain yields findings for >= 15 schemas",
-          len(nonzero) >= 15, f"{len(nonzero)} schemas found something")
-    check("perfect rhyme finds cat/hat and moon/tune, and nothing else",
-          findings.get("perfect rhyme") == 2)
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): RESTATED, ~~"a
+    # four-line AABB quatrain yields findings for >= 15 schemas"~~. On the
+    # typed quatrain 19 schemas fired; on drawn ones the count is a property
+    # of the draw (11 to 23 over 40 draws), so a floor on it is no claim
+    # about the instrument. What the drawn shape ENTAILS is read from the
+    # registry instead: every schema whose two spans are one span rule at
+    # the line-final token; whose every channel is an AGREE on `nucleus` or
+    # `coda`; which requires no capability; which does not require an
+    # unmatched remainder on one side (`require_a`/`require_b`: a syllable a
+    # one-syllable end word lacks); and whose placements only place lines
+    # (`both_line_final`, `different_lines`, `line_gap_at_most`), which two
+    # adjacent lines meet. A perfect rhyme of one-syllable end words agrees
+    # on both channels over the whole word, so each of them must find
+    # something on the drawn couplets.
+    _placing = ("both_line_final", "different_lines", "line_gap_at_most")
+    entailed = sorted(
+        n for n, sch in R.REGISTRY.items()
+        if sch.spans[0] == sch.spans[-1]
+        and sch.spans[0].locus == "line_final_token"
+        and sch.channels and not sch.requires
+        and not str(sch.unmatched).startswith("require")
+        and all(p.kind in _placing and p.polarity for p in sch.placement)
+        and all(isinstance(c.predicate, R.Agree)
+                and c.channel in ("nucleus", "coda") for c in sch.channels))
+    check("a drawn AABB quatrain yields findings for every schema its two "
+          "end rhymes entail by declaration",
+          bool(entailed) and set(entailed) <= set(nonzero),
+          f"entailed {entailed}; silent "
+          f"{sorted(set(entailed) - set(nonzero))}; {len(nonzero)} schemas "
+          f"found something")
+    check("perfect rhyme finds the two drawn couplets' end rhymes, and "
+          "nothing else", findings.get("perfect rhyme") == 2)
 
 
 # ---------------------------------------------------------------------------
@@ -798,8 +904,33 @@ def test_p3_forall():
 # P4 / P5. identity
 # ---------------------------------------------------------------------------
 
-ROOTS = {"sing": "sing", "singing": "sing", "sang": "sing", "sung": "sing",
-         "love": "love", "loving": "love", "loved": "love"}
+# TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~ROOTS, a typed root
+# table of seven words~~. The roots P4 declares are read from the
+# dictionary now (`_verb_exceptions`) or derived by rule (`w` ~ `w`+ing).
+
+
+@_cached
+def _verb_exceptions():
+    """-> [(form, lemma), ...]: every row of WordNet's verb exception list
+    (`corpora/wordnet/verb.exc` on the NLTK data path, as `quality/senses.py`
+    finds its WordNet release: the inflected forms WordNet's suffix rules
+    do not reach) that names one lemma, both words plain dictionary words
+    whose first reading holds a vowel, in the file's order. No list found
+    is no rows, which the check counts as a rule that read no case."""
+    words = set(_plain_words())
+    out = []
+    try:
+        import nltk
+        found = nltk.data.find("corpora/wordnet/verb.exc")
+    except (ImportError, LookupError):
+        return out
+    with found.open(encoding="utf-8") as fh:
+        for raw in fh:
+            parts = raw.split()
+            if (len(parts) == 2 and parts[0] != parts[1]
+                    and all(w in words and _nsyl(_first(w)) for w in parts)):
+                out.append(tuple(parts))
+    return out
 
 
 def test_p4_identity_resource():
@@ -808,10 +939,9 @@ def test_p4_identity_resource():
         name="probe-root", spans=(R.END_WORD, R.END_WORD), align="flush_right",
         identity=(R.IdentityRule("morpheme_root", R.AGREE),))
 
-    def root(u):
-        return ROOTS.get(u.token_text.lower(), u.token_text.lower())
-
-    def verdict(a, b, key="morphology"):
+    def verdict(a, b, roots, key="morphology"):
+        def root(u):
+            return roots.get(u.token_text.lower(), u.token_text.lower())
         st = stream([a, b], declaration={"resources": {key: root}})
         res = R.realise(sch, st, keep="all")
         if isinstance(res, R.Refusal):
@@ -849,8 +979,30 @@ def test_p4_identity_resource():
           "love ~ loving)", bool(pairs) and not by_key["morphology"],
           said("morphology", "; was False: ('sing',) compared against "
                "('sing','sing')"))
-    check("sing ~ sung agree on their root", verdict("sing", "sung") is True)
-    check("sing ~ love do NOT", verdict("sing", "love") is False)
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~sing ~ sung,
+    # typed, read through `ROOTS`~~. Every irregular form ~ its lemma in
+    # WordNet's verb exception list (`_verb_exceptions`), the lemma declared
+    # the root of both: forms WordNet's own suffix rules do not reach (sang,
+    # abode, abetted), so no ending stripped makes them one word.
+    irregular = _verb_exceptions()
+    _counted("WordNet verb exceptions, form ~ lemma", len(irregular))
+    apart = [(f, l, v) for f, l in irregular
+             for v in [verdict(f, l, {f: l, l: l})] if v is not True]
+    check("every irregular form ~ its lemma agrees on the declared root",
+          bool(irregular) and not apart,
+          f"{len(irregular)} pairs read; {len(apart)} fail: {apart[:4]}")
+    # ~~sing ~ love, typed~~. Every stem of the w ~ w+ing population against
+    # the next stem in the file's order, each declared its own root. Every
+    # pair of stems is 4,034,220 pairs (2,841 stems), past the 60 s bound by
+    # far; the next-stem rule reads each stem twice, in 2,840 pairs.
+    voiced = [a for a, _b in pairs]
+    neighbours = list(zip(voiced, voiced[1:]))
+    _counted("stem ~ next stem pairs", len(neighbours))
+    joined = [(a, b, v) for a, b in neighbours
+              for v in [verdict(a, b, {})] if v is not False]
+    check("two different stems, each its own declared root, do NOT agree",
+          bool(neighbours) and not joined,
+          f"{len(neighbours)} pairs read; {len(joined)} fail: {joined[:4]}")
 
     check("`resources` keyed on the CAPABILITY name resolves",
           bool(pairs) and not by_key["morphology"], said("morphology"))
@@ -1176,7 +1328,7 @@ def test_p8_stanza():
     # blank line did not tell the derivation anything, and calling that "one
     # stanza" is the sentence that let five `frame="stanza"` schemas be
     # quantified over a frame that could not vary on all nine panel slices.
-    undeclared = stream(QUATRAIN, stanzas=None)
+    undeclared = stream(_quatrain(), stanzas=None)
     check("a text with no blank line SUPPLIES NO STANZA GROUND",
           {u.stanza for u in undeclared.units} == {0}
           and undeclared.frames.stanza_source == "none"
@@ -1833,7 +1985,7 @@ def test_unprovidable_is_declared_and_measured():
     """
     print("\nR3. the two capabilities that stay unprovidable, and why wiring "
           "them would MANUFACTURE")
-    st = stream(QUATRAIN)
+    st = stream(_quatrain())
     check("check_unprovidable finds nothing wrong with the table",
           R.check_unprovidable(st) == [], R.check_unprovidable(st))
     check("every entry's blocker is one of doctrine 44/92's three",
@@ -1928,7 +2080,7 @@ def test_unprovidable_is_declared_and_measured():
           str(_retired_readmitted())[:120])
 
     # A MAXIMALLY DECLARED STREAM still supplies neither.
-    rich = R.build_stream(QUATRAIN, ENG, declaration={
+    rich = R.build_stream(_quatrain(), ENG, declaration={
         "language": "eng",
         "resources": ("lexicon", "sense", "morphology", "token", "lexeme"),
         "quotients": {"manner": lambda v: v, "vowel_class": lambda v: v}})
@@ -2200,18 +2352,18 @@ def test_traditions():
           "where the source says plainly where English lives.")
     check("the report gives THREE counts for the run, not two (doctrine 79)",
           set(("refused", "ran_found_nothing", "ran_and_fired")) <=
-          set(R.relation_report(stream(QUATRAIN))),
+          set(R.relation_report(stream(_quatrain()))),
           "a schema the instrument REFUSED for want of a capability is not a "
           "schema that ran and found nothing.")
-    rep = R.relation_report(stream(QUATRAIN))
+    rep = R.relation_report(stream(_quatrain()))
     check("...and three counts over INSTANCES as well, with UNDECIDED kept",
           set(rep["instances"]) == {"true", "false", "undecided"},
           f"{rep['instances']}")
     check("search_k is CONSUMED: a searched span rule reports its k",
           R.search_burden(R.REGISTRY["chain rhyme (rap)"],
-                          stream(QUATRAIN))["mean_k"] > 1
+                          stream(_quatrain()))["mean_k"] > 1
           and R.search_burden(R.REGISTRY["perfect rhyme"],
-                              stream(QUATRAIN))["mean_k"] == 1.0,
+                              stream(_quatrain()))["mean_k"] == 1.0,
           "doctrine 56. `Span.search_k` was carried from the first commit and "
           "nothing read it, so a count obtained by SEARCH looked identical to "
           "one obtained by lookup.")
@@ -2575,7 +2727,7 @@ def test_known_open_defects():
           "consumer half exists in rhyme_constraints.read_channel, in a "
           "module whose own registry never sets the field. Every piece is "
           "built and no two are in one object.")
-    _bad = R.check_inert(stream(QUATRAIN))
+    _bad = R.check_inert(stream(_quatrain()))
     check("...and the declaration is MEASURED, not asserted — check_inert() "
           "re-derives it and fails in BOTH directions",
           _bad == [],
@@ -2623,13 +2775,13 @@ def test_known_open_defects():
     # replaces was FALSE. It was recorded as "a NAMING decision, not a defect:
     # the convention is correct ... for no measurable gain". Measured, the
     # gain is 114 instances on a real draft, 72 of them TRUE.
-    _ord = R.realise(R.REGISTRY["perfect rhyme"], stream(QUATRAIN),
+    _ord = R.realise(R.REGISTRY["perfect rhyme"], stream(_quatrain()),
                      keep="all")
     check("text-order, half 1: a SYMMETRIC schema is byte-identical — the "
           "skip really was exact de-duplication there",
           all(i.a.head() <= i.b.head() for i in _ord)
           and R.order_burden(R.REGISTRY["perfect rhyme"],
-                             stream(QUATRAIN))["recovered_instances"] == 0,
+                             stream(_quatrain()))["recovered_instances"] == 0,
           f"{sum(1 for s in R.REGISTRY.values() if s.spans[0] == s.spans[1])}"
           f" of the {len(R.REGISTRY)} schemas have spans[0] == spans[1], so "
           "A and B are the same list and (b, a) is always enumerated too. Every count this "
@@ -2793,14 +2945,19 @@ def test_known_open_defects():
             _one_declared.append((w, len(_lex().entries.get(w, ())),
                                   len(_distinct(_readings()[w])), len(syl),
                                   _nsyl(_first(w))))
-    # The typed pin stays beside the population: the lexicon lists exactly
-    # wind's two readings.
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~the typed pin
+    # beside the population, `len(_lex().entries["wind"]) == 2`, one
+    # syllable, one nucleus string~~. DROPPED: the population above reads
+    # that word with every other homograph, and the syllable and nucleus
+    # halves of the pin are its own. Its `== 2` is not kept as a population
+    # either: the stricter "every raw reading is in the lexicon" fails on
+    # 189 words as written and on 323 after the before-R table (e.g.
+    # america, aguirre). The lexicon also respells a vowel before an R that
+    # a vowel follows, so ">=" is the most the test can claim without
+    # copying the reader's rule.
     check("P11's production half is CLOSED, and the shipped `eng` still "
           "declares ONE reading — which is what keeps this fixture honest",
-          len(_lex().entries["wind"]) == 2
-          and len(ENG.syllabify("wind")) == 1
-          and isinstance(ENG.syllabify("wind")[0].nucleus, str)
-          and bool(_homographs) and not _one_declared,
+          bool(_homographs) and not _one_declared,
           f"{len(_homographs)} words read; {len(_one_declared)} fail "
           f"(word, lexicon readings, raw readings, syllables read, first "
           f"reading's syllables): {_one_declared[:4]}. "
@@ -3028,7 +3185,7 @@ def test_inert_command_runs_and_can_fail():
           "and 0 SYMMETRIC schemas recovering a deleted instance. This is "
           "the command in every INERT entry's `measured` field and nothing "
           "in this repository had ever run it.")
-    _q = stream(QUATRAIN)
+    _q = stream(_quatrain())
     _rcq, _ctext = _capture(R.print_inert_report, _q)
     _census = R.inert_census(_q)
     check("...and the census it PRINTS is the one check_inert() reads, so "
@@ -3060,8 +3217,8 @@ def test_inert_command_runs_and_can_fail():
             yield dataclasses.replace(sp, unit="phone") if n % 3 == 0 else sp
     R.enumerate_spans = _two_valued
     try:
-        bad = R.check_inert(stream(QUATRAIN))
-        rc1, t1 = _capture(R.print_inert_report, stream(QUATRAIN))
+        bad = R.check_inert(stream(_quatrain()))
+        rc1, t1 = _capture(R.print_inert_report, stream(_quatrain()))
     finally:
         R.enumerate_spans = _orig
     check("...and EXIT 1 on the direction that matters — a declared-inert "
@@ -3070,10 +3227,10 @@ def test_inert_command_runs_and_can_fail():
           f"{bad[:1]} — so a later session that wires Span.unit gets a "
           f"failing command, not a field quietly acquiring a semantics "
           f"nobody declared. Restored afterwards: check_inert is clean "
-          f"again ({R.check_inert(stream(QUATRAIN))}).")
+          f"again ({R.check_inert(stream(_quatrain()))}).")
     check("...and the run is clean again once the patch is removed, so this "
           "test cannot leave the module poisoned",
-          R.check_inert(stream(QUATRAIN)) == [])
+          R.check_inert(stream(_quatrain())) == [])
 
     # The unread coordinate INSIDE the unread-coordinate checker.
     check("check_inert() takes (stream) alone — its `chans` parameter was "
@@ -3112,7 +3269,7 @@ def test_relation_report_renderer_runs():
     """
     print("\nX2. the default report path, RUN — and its printed numbers "
           "checked against the dict it renders")
-    rep = R.relation_report(stream(QUATRAIN))
+    rep = R.relation_report(stream(_quatrain()))
     _, text = _capture(R.print_relation_report, rep)
     check("print_relation_report() runs and prints doctrine 79's three "
           "counts as the dict holds them",
@@ -4064,7 +4221,7 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
     print("\nX8. `frequency`: the two shipped tables are doctrine 92's two "
           "halves, and they order the cliche vocabulary differently")
     import collections
-    st = stream(QUATRAIN)
+    st = stream(_quatrain())
     # READS THE RETIRED TABLE SINCE 2026-08-23, and the move is the point of
     # the repin rather than an accident of it. `trite rhyme` stopped
     # REQUIRING `frequency` -- it gated on a bare `requires=` it read on no
@@ -5128,26 +5285,40 @@ def test_every_schema_judges_and_no_differ_only_excludes():
     consonants = [r["word"] for r in CL.draw_words(5, "relations/vocabulary/onsets",
                   where=lambda w: DB.one_reading(w) and CL.syllables(w) == 1
                   and bool(CL.initial_onset(w)))]
-    # The accent change on these homophones is the recorded lexical premise.
-    # Too big for a whole-population pass (2026-12-11): every vowel-initial
-    # homophone pair of one-syllable plain dictionary words, in both orders,
-    # before every vowel-initial such word, 244,000 lines, 262 s measured.
-    # The figure is read inside one line, not at its end, so the line-final
-    # words (11,060 lines, 12 s) would not keep the claim; it keeps its form.
-    est = R.build_stream([" ".join([filler[0], "eight", "ate", "in", filler[1]]),
-                          " ".join(consonants)], eng, declaration={"language": "eng"})
-    laf = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], est)
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~`eight ate in`,
+    # typed homophones and a typed vowel-initial word, between the drawn
+    # carriers~~. GENERATED, over the whole population the earlier note
+    # called too big (244,000 lines, 262 s) once the third word is chosen by
+    # rule rather than crossed with every candidate: every homophone and
+    # homograph triple of `_sain_lafarog_triples()` (x ~ y odl, y ~ z the
+    # zero-onset link), one draft each, `filler[0] x y z filler[1]` above the
+    # drawn consonant line. A homograph y (the typed `ate` was one through
+    # its accent reading) is undecided over its readings; a homophone pair
+    # may be too, through the reader's accent alternates.
+    # 2026-10-30 (M-322): was `laf.lines == {1}`; the line figure may be
+    # UNDECIDED over the readings, not failed; it never holds of the Welsh
+    # line.
+    _homophones, _homographs = _sain_lafarog_triples()
+    _triples = _homophones + _homographs
+    _counted("sain lafarog triples, homophone and homograph",
+             len(_triples))
+    _not_held = []
+    for _x, _y, _z in _triples:
+        est = R.build_stream([" ".join([filler[0], _x, _y, _z, filler[1]]),
+                              " ".join(consonants)], eng,
+                             declaration={"language": "eng"})
+        laf = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], est)
+        if (laf.lines | laf.undecided_lines) != {1}:
+            _not_held.append((_x, _y, _z, sorted(laf.lines),
+                              sorted(laf.undecided_lines)))
     laf_cym = R.line_pairs_for(R.REGISTRY["cynghanedd sain lafarog"], st)
-    check("cynghanedd sain lafarog JUDGES: eight ~ ate is odl and ate ~ in "
-          "is the zero-onset link; the Welsh line, whose answering words "
-          "carry onsets, does not hold",
-          # 2026-10-30 (M-322): was `laf.lines == {1}`. `ate` now also has
-          # the pane reading EE1 T (`eight`, spelled ei, keeps EY1), so the
-          # line figure is UNDECIDED over the readings, not failed; it still
-          # never holds of the Welsh line.
-          (laf.lines | laf.undecided_lines) == {1}
+    check("cynghanedd sain lafarog JUDGES: x ~ y is odl and y ~ z is the "
+          "zero-onset link, on every generated triple; the Welsh line, whose "
+          "answering words carry onsets, does not hold",
+          bool(_triples) and not _not_held
           and laf_cym.lines == set() and laf_cym.undecided_lines == set(),
-          f"eng {sorted(laf.lines)} undecided {sorted(laf.undecided_lines)}; "
+          f"{len(_triples)} triples read; {len(_not_held)} fail (x, y, z, "
+          f"held, undecided): {_not_held[:3]}; "
           f"cym {sorted(laf_cym.lines)}")
 
     # -- THE 平仄 TEMPLATE, over a tone-bearing phonology and a DECLARED
@@ -5260,17 +5431,38 @@ def test_every_schema_judges_and_no_differ_only_excludes():
     # -- THE WHOLE-VOCABULARY JUDGE.
     R._WVP_MEMO.clear()
     # Preserve the overlapping raised-GOAT reading and matching spelled rime.
-    # Too big for a whole-population pass (2026-12-11): every like-spelled
-    # perfect-rhyme pair of one-syllable line-final words through
-    # `whole_vocabulary_pairs`, 14,686 pairs, 163 s measured (11 ms a pair);
-    # and the rule that population would state is not settled: 3 of 60
-    # sampled like-spelled pairs (prints/tints, creams/seams, beats/keats)
-    # stand in no homoioteleuton, so the four schemas hold of the -old pairs
-    # and not of every like-spelled pair. It keeps its seeded draw.
-    raised = {w for w in groups.get(CL.end_key("cold", "rhyme"), ())
-              if w.endswith("old") and len(w) > 3}
-    pair = CL.draw_word_pairs(1, "relations/vocabulary/raised", where=raised.__contains__,
-                              like_spelling=True, min_files=1)[0]
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~a drawn
+    # like-spelled pair of the -old words on `CL.end_key("cold", "rhyme")`,
+    # a typed word and a typed spelling~~. The rhyme keys are DERIVED from
+    # the program's own spelled-alternate table (`lh._SPELLED_ALTERNATES`,
+    # its `toe` row: GOAT spelled o/oa/oe has the raised reading), and the
+    # check runs over the whole population of them: every like-spelled
+    # (`CL._like_spelled`) perfect-rhyme pair, on different onsets, of the
+    # one-syllable, one-reading line-final words of `groups` on a rhyme key
+    # opening on that row's vowel, both words carrying the row's reading
+    # (the row's own letter test, `lh._spelled`), and neither spelled with
+    # a final s. The s rule was MEASURED first and then stated: run with
+    # the s, 28 of 793 pairs stood in no homoioteleuton (foes/throes,
+    # boats/oats, ...), every one of them spelled with a final s, the -s/-es
+    # ending the morphology resource segments word by word, so the two can
+    # differ in affix. They are excluded by spelling, and are a morphology
+    # finding of their own, not tested here. Each pair is one two-line
+    # draft after drawn carrier words; the first pair's draft also carries
+    # the homophone lines.
+    toe = next(a for a in lh._SPELLED_ALTERNATES if a[0] == "toe")
+
+    def raised(w):
+        ph = list(CL.cmudict()[w])
+        alt = lh._spelled(w, ph, lh._vowel_letters(w, ph), *toe[1:])
+        return alt is not None and alt != ph and not w.endswith("s")
+    raised_pairs = sorted(
+        (a, b) for k, ws in groups.items() if k is not None and k[0] == toe[1]
+        for a in sorted(ws) for b in sorted(ws)
+        if a < b and raised(a) and raised(b) and CL._like_spelled(a, b)
+        and CL.onset(a) != CL.onset(b))
+    _counted("like-spelled raised-GOAT rhyme pairs of line-final words",
+             len(raised_pairs))
+    pair = raised_pairs[0]
     lines = [filler[6] + " " + pair[0], filler[7] + " " + pair[1], *rich]
     res = R.whole_vocabulary_pairs(lines, eng)
     asked = set(n for v in res.values() for n in v) | set(res.refused) \
@@ -5287,17 +5479,28 @@ def test_every_schema_judges_and_no_differ_only_excludes():
     # are UNDECIDED across the readings and hold under one whole reading;
     # was `set(res.get((1, 2), ()))` alone. What the pair stands in is what
     # it holds plus what its readings resolve.
-    held = set(res.get((1, 2), ())) | set(res.resolve_readings(
-        (1, 2), res.undecided.get((1, 2), ()))[0])
-    check("...and a pair stands in several schemas at once (night/light: "
-          "perfect rhyme, assonance, consonance)",
-          {"perfect rhyme", "assonance", "consonance"} <= held,
-          str(sorted(held)))
+    several, banned = [], []
+    for a, b in raised_pairs:
+        R._WVP_MEMO.clear()
+        got = R.whole_vocabulary_pairs([filler[6] + " " + a,
+                                        filler[7] + " " + b], eng)
+        held = set(got.get((1, 2), ())) | set(got.resolve_readings(
+            (1, 2), got.undecided.get((1, 2), ()))[0])
+        if not {"perfect rhyme", "assonance", "consonance"} <= held:
+            several.append((a, b, sorted(held)))
+        if "homoioteleuton" not in held:
+            banned.append((a, b, sorted(held)))
+    check("...and every raised-GOAT pair stands in several schemas at once: "
+          "perfect rhyme, assonance, consonance",
+          bool(raised_pairs) and not several,
+          f"{len(raised_pairs)} pairs read; {len(several)} fail: "
+          f"{several[:3]}")
     check("...including a forbidden or deprecated one — banning is a "
           "separate layer from standing in a relation",
-          "homoioteleuton" in held
+          bool(raised_pairs) and not banned
           and R.REGISTRY["homoioteleuton"].normative == "forbidden",
-          str(res.get((1, 2))))
+          f"{len(raised_pairs)} pairs read; {len(banned)} fail: "
+          f"{banned[:3]}")
     wst = R.whole_vocabulary_pairs(["Y gŵr wrth y dŵr a'i dyrau",
                                     "Mae'r ferch yn wych"], cym)
     check("...under the PHONOLOGY'S OWN language (cym here, never a "
@@ -5389,17 +5592,46 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
         return [(li, e.members, e.tokens, list(e), v)
                 for li, e, v in R._token_figures(schema, stream)]
 
+    # TYPED→DRAWN 2026-12-11 (owner: "figure out how"): ~~six typed English
+    # drafts: "old eight ate in arms" / "the cat sat by the door", "a dog
+    # delivered log today" / "the cat combined that kind", "he delivered a
+    # deliberate determined defeat to the deceit", "she said the red bread
+    # fed the dead ... ahead", "la la la la la la la la la la", and "a" / ""
+    # / "an owl" / "ate eight apples in arms on ice"~~. Each is GENERATED by
+    # the rule it showed; the Welsh drafts are the edition's and stay.
+    #   sain lafarog, x y z: every triple of `_sain_lafarog_triples()`, one
+    #     line each (a homophone x ~ y settles; a homograph y is undecided
+    #     over its readings, as the typed `ate` was).
+    #   sain gadwynog, r1 a1 r2 a2: eight drawn line-final rhyme pairs
+    #     (`CL.draw_word_pairs`, "rhyme") interleaved with eight drawn
+    #     alliterating pairs ("alliteration"), one line each; with the pair
+    #     unlike in onset and vowel, most hold no other figure.
+    #   a repeated word: the first drawn alliterating word, ten times.
+    #   short lines and a blank line: a homophone triple's x; a blank line;
+    #     x y; and x y z followed by the next four words of the homophone
+    #     triples, in their order, a line of seven vowel-initial words.
+    #   the unread case below: four drawn carrier words, then a homophone
+    #     triple, so x is token 4 and stands in a figure.
+    homophones, homographs = _sain_lafarog_triples()
+    rhymes = CL.draw_word_pairs(8, "relations/x12/odl", "rhyme")
+    alliterating = CL.draw_word_pairs(8, "relations/x12/alliteration",
+                                      "alliteration")
+    print(f"        drawn: {rhymes} / {alliterating} ({CL.said()})")
+    x, y, z = homophones[0]
+    vowel_words = list(dict.fromkeys(w for t in homophones for w in t))
+    carriers = DB.meter_words(4, "1", "relations/x12/carriers")
+    unread_case = [" ".join([*carriers, x, y, z])]
+    unread_at = len(carriers)
     cases = [
         ("cym", ["Y gŵr wrth y dŵr a'i dyrau", "Mae'r ferch yn wych"]),
         ("cym", ["Y marchog dyledog daid", "Y marchog blodeuog blaid"]),
-        ("eng", ["old eight ate in arms", "the cat sat by the door"]),
-        ("eng", ["a dog delivered log today", "the cat combined that kind"]),
-        ("eng", ["he delivered a deliberate determined defeat to the "
-                 "deceit"]),
-        ("eng", ["she said the red bread fed the dead and led the bled to "
-                 "bed instead of spreading dread ahead"]),
-        ("eng", ["la la la la la la la la la la"]),
-        ("eng", ["a", "", "an owl", "ate eight apples in arms on ice"]),
+        *[("eng", [" ".join(t)]) for t in homophones + homographs],
+        *[("eng", [f"{r1} {a1} {r2} {a2}"])
+          for (r1, r2), (a1, a2) in zip(rhymes, alliterating)],
+        ("eng", [" ".join([alliterating[0][0]] * 10)]),
+        ("eng", [x, "", f"{x} {y}", " ".join(
+            [x, y, z, *[w for w in vowel_words if w not in (x, y, z)][:4]])]),
+        ("eng", unread_case),
     ]
     differing, held, verdicts, tuples = [], set(), set(), 0
     for lang, lines in cases:
@@ -5422,19 +5654,19 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
 
     # A word whose span cannot be read leaves its edges unanswered (None),
     # not failed: the tuple survives undecided. Blank one word for both sides.
-    st = R.build_stream(cases[5][1], _get("eng"),
+    st = R.build_stream(unread_case, _get("eng"),
                         declaration={"language": "eng"})
     real_spans = R._spans_at
 
     def unread(rule, stream, ids, origin):
-        return [] if origin == "L0.T4" else real_spans(rule, stream, ids,
-                                                       origin)
+        return [] if origin == f"L0.T{unread_at}" else real_spans(
+            rule, stream, ids, origin)
     R._spans_at = unread
     try:
         blank = [(exhaustive(s, st), searched(s, st)) for s in shapes]
     finally:
         R._spans_at = real_spans
-    through = [t for want, _got in blank for t in want if 4 in t[2]]
+    through = [t for want, _got in blank for t in want if unread_at in t[2]]
     check("...and with one word unreadable: its tuples survive undecided, "
           "the same in both",
           all(want == got for want, got in blank) and through
@@ -5444,7 +5676,7 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
     # Too big for a whole-population pass (2026-12-11): claim (a) over every
     # readable sung line, 201,122 lines, about 1,360 s measured (its longest
     # lines alone, 13 words or more, 1,859 lines, about 104 s). It keeps the
-    # drafts above.
+    # drafts above, generated by rule since 2026-12-11.
 
     # (b) COUNTED. At least 112 words in at most 512 characters: a legal
     # line.
