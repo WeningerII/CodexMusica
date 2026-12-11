@@ -39,7 +39,7 @@ input coverage or proof of the rendered page's authenticated transport.
 | Full Lyrics page | [809 assertions PASS](final-page.txt), fixture replies, no provider |
 | Writing | [90 PASS](final-writing.txt), desktop/phone and both themes; no non-GET requests |
 | Shared controls | [13 cases PASS](final-shared.txt) |
-| Inspector | [16 cases PASS](final-inspector.txt); [results](final-inspector-results.json) |
+| Inspector | [16 cases PASS](final-inspector.txt); results JSON removed 2026-12-11 (typed song words; in git history) |
 | Actual-page transport | [8 cases PASS](final-transport.txt); [per-case summary](transport/summary.json) |
 | Viewport | [30 cases PASS](final-viewport.txt) |
 | Natural editing/resize | [40 cases PASS](final-natural.txt) |
@@ -98,8 +98,8 @@ not establish declaration identity or authorize navigation/painting.
 
 Historical failures are retained:
 
-- [Initial runtime failure](before-binding-runtime.txt): missing `nltk` caused a staged-resource refusal, exit 2. The pinned-runtime binding retry passed; the final pipeline passes three checks.
-- [Before-section transport](before-section-transport.json): 4 PASS / 1 FAIL, ordinary sections unknown instead of current. The final ordinary-section receipt above closes this positive-path gap.
+- Initial runtime failure (its log was removed 2026-12-11 for typed song words; it is in git history): missing `nltk` caused a staged-resource refusal, exit 2. The pinned-runtime binding retry passed; the final pipeline passes three checks.
+- Before-section transport (its receipt was removed 2026-12-11 for typed song words; it is in git history): 4 PASS / 1 FAIL, ordinary sections unknown instead of current. The final ordinary-section receipt above closes this positive-path gap.
 - [Before-menu check](before-menu.txt): 13 cases, one failure because Undo was not visible and hit-testable at 844 × 390. [Before](menu-before.json)/[after](menu-after.json) geometry and the final shared gate cover the repair.
 - [Build 7 page gate](before-page7.txt): two unexpected J3 stale-suggestion failures. Final Build 8 passes both the full 809-assertion gate and focused J3. No contention cause is claimed.
 
