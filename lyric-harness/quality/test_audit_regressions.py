@@ -1360,7 +1360,10 @@ class AuditRegressions(unittest.TestCase):
         writer = Reviser(writing=True)
         tag = self._tag()
         pairs = _ending_pairs(tag)
-        for kind in ('lighter', 'inside', 'longer'):
+        # The drawn 'lighter' pairs are no longer read: that kind is checked
+        # over its whole population below, whose kept count is asserted
+        # above zero.
+        for kind in ('inside', 'longer'):
             self.assertGreaterEqual(len(pairs[kind]), 2, kind)
         # PREMISE 2026-12-11: the whole population, not a draw. Over every
         # 'lighter' pair of the collection's line-final words (2,171) the
