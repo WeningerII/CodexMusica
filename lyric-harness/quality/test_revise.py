@@ -6411,30 +6411,40 @@ def test_a_holding_pair_with_a_pursued_note_is_not_violated():
     print("\n70. a holding pair is not VIOLATED and is not asked to change")
     import dataclasses
     from quality import propose as PR
-    lines = ["I sat down with a book to read",
-             "and fell asleep across the bed",
-             "she stepped up close and grabbed the mic",
-             "then rode away upon her bike"]
-    m = SC.mandate([[1, 2], [3, 4]], n_lines=4)
+    # REMOVED 2026-12-11: "read/bed holds and files no MODAL_RHYME" and
+    # "...so no brief asks for L2's word to change" repeat §29's checks on
+    # its drawn holding pair ("...files no MODAL_RHYME or HOMEOTELEUTON" and
+    # "...and no brief asks for that line to change"); the mic/bike pair was
+    # read by nothing else.
+    # DRAWN since 2026-12-11 (read/floor was typed): two drawn lines whose
+    # end words are one syllable, read one way (`_monosyllable_at`), on two
+    # different last stressed vowels (`DB.different_vowel`) and sharing no
+    # phone, so no relation the default admits can hold the pair.
+    l1 = _bare(CL.lines(1, "revise/held-note/L1", where=lambda l: (
+        _FILLER(l) and _monosyllable_at(l, -1)))[0])
+    w1 = CL.words_of(l1)[-1]
+    l2 = _bare(CL.lines(1, "revise/held-note/L2", where=lambda l: (
+        _FILLER(l) and _monosyllable_at(l, -1) and DB.different_vowel(l1, l)
+        and set(CL.cmudict()[CL.words_of(l)[-1]]).isdisjoint(
+            CL.cmudict()[w1])))[0])
+    bad = [l1, l2]
+    print(f"    drawn: {bad}")
+    m = SC.mandate([[1, 2]], n_lines=2)
     R = RV.Reviser()
-    found = R.inspect(lines, m)
-    check("read/bed holds and files no MODAL_RHYME (it did until 2026-10-27)",
-          not any(f.code == "MODAL_RHYME"
-                  for fs in found["per_line"].values() for f in fs),
-          [(ln, f.code) for ln, fs in found["per_line"].items() for f in fs])
-    b = [x for x in R.brief(lines, m) if x.line_no == 2]
-    check("...so no brief asks for L2's word to change",
-          not b or not b[0].violated_groups,
-          b[0].violated_groups if b else "not briefed")
-    bad = list(lines)
-    bad[1] = "and fell asleep across the floor"
-    bv = [x for x in R.brief(bad, m) if x.line_no == 2][0]
+    bv = next((x for x in R.brief(bad, m) if x.line_no == 2), None)
+    check("CONTROL: L2 of the pair that does not hold is briefed",
+          bv is not None, "L2 carries no brief")
+    if bv is None:
+        return
+    # The standing text, built from the drawn end word in the program's own
+    # shape (`Brief.__str__`: `L{n} ({w!r})` and then ` — VIOLATED`).
+    violated = f"L1 ({w1!r}) — VIOLATED"
     check("a pair that does NOT hold is still VIOLATED, with no note "
           "recorded",
           bv.violated_groups == ("A",)
           and not getattr(bv, "noted_groups", None)
-          and "L1 ('read') — VIOLATED" in str(bv),
-          (bv.violated_groups, getattr(bv, "noted_groups", None)))
+          and violated in str(bv),
+          (bv.violated_groups, getattr(bv, "noted_groups", None), violated))
     held = dataclasses.replace(bv, violated_groups=(),
                                noted_groups={"A": ("SHARED_SUFFIX",)})
     check("a group holding with a note prints HOLDS as written, with the "
@@ -6452,13 +6462,9 @@ def test_a_holding_pair_with_a_pursued_note_is_not_violated():
           and "leave that word alone" not in prompt
           and "the word to change" not in prompt
           and "asks to change" not in prompt, prompt[:600])
-    after = list(lines)
-    after[1] = "and fell asleep across the dead"
-    v = R.verify(lines, after, m, targeted=[2])
-    check("verify() rejects nothing for taking a modal candidate",
-          "modal_violations" not in v
-          and not any("modal" in r for r in v["reasons"]),
-          (v["accepted"], v["reasons"][:2]))
+    # REMOVED 2026-12-11: "verify() rejects nothing for taking a modal
+    # candidate" (`dead`) repeats §41's "moving to a word the internal
+    # ranking calls most predictable is NOT rejected for that".
 
 
 def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
