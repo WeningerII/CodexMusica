@@ -14,18 +14,77 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from quality import capacity as C
+from quality import corpus_lines as CL
 from quality.plan import make_plan, PlanRefused
 from quality.revise import Reviser
 from quality.verify_capacity import verify_witness, main as verify_main
+
+
+def _attested_pair(reviser):
+    """-> (family label, word, word): two words READ from one certified row
+    of the committed capacity table, drawn by seed. `verify_all` attested
+    every pair of a certified witness clean through the real grader, so any
+    two of its words are an attested pair; they are taken from two different
+    spelled-rime classes, as a two-class row needs. PREMISE named when no
+    certified row gives two such words."""
+    import random
+    rows = sorted((r for r in C.read_table(C.TABLE_PATH, verify_runtime=False)
+                   if r['certified'] and len(r['witness'].split()) >= 2),
+                  key=lambda r: r['family'])
+    rng = random.Random(f"{CL.seed()}/capacity-receipt/witness")
+    rng.shuffle(rows)
+    for row in rows:
+        words = row['witness'].split()
+        rng.shuffle(words)
+        for i, a in enumerate(words):
+            for b in words[i + 1:]:
+                if reviser._spelled_rime(a) != reviser._spelled_rime(b):
+                    return row['family'], a, b
+    raise AssertionError("PREMISE: no certified row of the committed capacity "
+                         "table holds two witness words in different classes")
+
+
+def _one_reading(reviser, w):
+    return len(reviser.lex.pronunciation_variants(w)) == 1
+
+
+def _refusal_witnesses(reviser):
+    """-> {count name: witness string}, one witness per way a pair fails to
+    attest, all DRAWN by seed: `banned`, a rhyme pair spelled alike from
+    the vowel on (what the grader's same-spelled-ending ban forbids);
+    `refused`, a drawn word beside a generated non-word (unreadable, so the
+    pair is refused unjudged); `violated`, a pair that shares neither a
+    rhyme nor a stressed vowel (the declared RHYME relation fails). Words
+    have one reading each, so the answer is not the two-reading effect.
+    PREMISE named when a pool gives none."""
+    keep = lambda w: w.isalpha() and len(w) >= 3 and _one_reading(reviser, w)  # noqa: E731
+    try:
+        (ba, bb), = CL.draw_word_pairs(1, "capacity-receipt/banned",
+                                       relation="rhyme", like_spelling=True,
+                                       where=keep)
+        (va, vb), = CL.draw_word_pairs(1, "capacity-receipt/violated",
+                                       relation="none", where=keep)
+    except (CL.PoolTooSmall, ValueError) as exc:
+        raise AssertionError(f"PREMISE: capacity-receipt: a failing pool gave "
+                             f"no pair ({exc})") from exc
+    return {"banned": f"{ba} {bb}",
+            "refused": f"{va} {CL.nonword('capacity-receipt/refused')}",
+            "violated": f"{va} {vb}"}
 
 
 class CapacityReceiptTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.reviser = Reviser()
-        cls.rows = [{'family': 'OW-N', 'relation': 'RHYME', 'words': 2,
+        # READ (2026-12-11; was the typed `bone sown`): two words of one
+        # certified witness of the committed table, and that row's family.
+        fam, a, b = _attested_pair(cls.reviser)
+        cls.family_key = tuple(fam.split('-'))
+        cls.classes = {cls.reviser._spelled_rime(a): [a],
+                       cls.reviser._spelled_rime(b): [b]}
+        cls.rows = [{'family': fam, 'relation': 'RHYME', 'words': 2,
                      'classes': 2, 'chain_hi': 2, 'certified': 1, 'chain_lo': 2,
-                     'witness': 'bone sown', 'examples': 'bone sown'}]
+                     'witness': f'{a} {b}', 'examples': f'{a} {b}'}]
         measured = verify_witness(cls.reviser, cls.rows[0])
         cls.receipt = {'version': 1, 'status': 'verified',
                        'scope': 'all_certified_capacity_witnesses', 'relation': 'RHYME',
@@ -52,8 +111,8 @@ class CapacityReceiptTests(unittest.TestCase):
              patch.object(C, 'ADOPTED', summary), \
              patch.object(C, 'ADOPTED_MAX_GROUP', 2), \
              patch.object(C, 'CERTIFY_MIN_CLASSES', 2), \
-             patch.object(C, 'families', return_value={('OW', 'N'): {
-                 'one': ['bone'], 'own': ['sown']}}):
+             patch.object(C, 'families', return_value={
+                 self.family_key: self.classes}):
             table, receipt = Path(temp, 'table.tsv'), Path(temp, 'receipt.json')
             rows = C.CertifiedRows(C.certification_identity(self.reviser))
             rows.extend(self.rows)
@@ -101,9 +160,15 @@ class CapacityReceiptTests(unittest.TestCase):
             self.validate(changed)
 
     def test_actual_hidden_ban_refusal_and_wrong_relation_cannot_attest(self):
-        for words in ('hair chair', 'wind find', 'bone bin'):
+        # DRAWN (2026-12-11; was hair chair / wind find / bone bin). Each
+        # witness fails for its OWN reason, and the refusal's message counts
+        # it: the typed `wind find` was banned, not refused, so the refusal
+        # case had never been tested.
+        for count, words in _refusal_witnesses(self.reviser).items():
             row = dict(self.rows[0], witness=words)
-            with self.subTest(words=words), self.assertRaisesRegex(ValueError, 'CAPACITY_UNVERIFIED'):
+            with self.subTest(count=count, words=words), \
+                    self.assertRaisesRegex(ValueError,
+                                           rf'CAPACITY_UNVERIFIED.*{count}=1'):
                 verify_witness(self.reviser, row)
 
     def test_boot_admission_identity_is_the_full_reviser_identity(self):
