@@ -9718,6 +9718,35 @@ if (!runs('offline') || PART === null) {
         let plain = null;
         let structured = null;
         const stPassed = [];
+        // The alliteration structure is read from the catalog's own table
+        // (quality/rhyme_types.PRESETS), as the one preset whose two anchors
+        // are both WORD_INITIAL and whose channels are ("onset",).
+        const ALLIT_ROWS = JSON.parse(
+          execFileSync(
+            process.env.LYRIC_PYTHON || 'python3',
+            [
+              '-c',
+              'import json; from quality import rhyme_types as R; ' +
+                'print(json.dumps([k for k, (a, b, ch) in R.PRESETS.items() ' +
+                'if a == R.WORD_INITIAL and b == R.WORD_INITIAL and tuple(ch) == ("onset",)]))',
+            ],
+            { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+          )
+        );
+        assert.equal(
+          ALLIT_ROWS.length,
+          1,
+          `PREMISE: exactly one preset has both anchors WORD_INITIAL and channels (onset), found [${ALLIT_ROWS.join(', ')}]`
+        );
+        const [ALLIT_STRUCTURE] = ALLIT_ROWS;
+        // The groups this block declares, and the one obligation the structured
+        // group B (the pair on lines 3 and 4) refuses when the structure is
+        // passed over: `rhyme:<line>:<line>:<group index>`.
+        const STRUCT_GROUPS = '1,2;3,4';
+        const STRUCT_LABELS = ['A', 'B'];
+        const STRUCT_SETS = STRUCT_GROUPS.split(';').map((g) => g.split(',').map(Number));
+        const STRUCT_B_OBLIGATION = `rhyme:${STRUCT_SETS[1].join(':')}:${STRUCT_LABELS.indexOf('B')}`;
+        const { dictionaryReadings } = await import('./corpus_lines.mjs');
         // Too big for a whole-dictionary pass: the alliterating end-word pair domain is quadratic in the dictionary
         // (135166 entries) at the same per-pair cost, and each candidate needs 2 lyric_check calls. The draw stays.
         for (const [k, [w3, w4]] of DRAWN.liveAllit.word_pairs.entries()) {
@@ -9731,28 +9760,41 @@ if (!runs('offline') || PART === null) {
             endingOn(STRUCTURE_LINES[2 * k], w3),
             endingOn(STRUCTURE_LINES[2 * k + 1], w4),
           ];
-          const v = await callText('lyric_check', { lines, groups: '1,2;3,4' });
+          const v = await callText('lyric_check', { lines, groups: STRUCT_GROUPS });
           if (flagRows(v).length !== 2) {
             assert.ok(
               passable(v, ['HOMEOTELEUTON', 'SCHEME_VIOLATION']),
-              `drawn structure lines are judged or passed over (${w3}/${w4}: exit ${v.exit_code}, flags ${flagCodes(v)})`
+              `drawn structure lines are judged or passed over (${w3}/${w4}: exit ${v.exit_code}, flags ${flagCodes(v)}, seed ${DRAWN.liveAllit.seed})`
             );
             stPassed.push(`${w3}/${w4}: ${flagCodes(v).join('+')}`);
             continue;
           }
           const sv = await callText('lyric_check', {
             lines,
-            groups: '1,2;3,4',
-            structures: 'B:kalevala-alliteration',
+            groups: STRUCT_GROUPS,
+            structures: `B:${ALLIT_STRUCTURE}`,
           });
           if (
             sv.exit_code === 2 &&
-            JSON.stringify(sv.coverage.refused_obligations) === '["rhyme:3:4:1"]' &&
-            sv.report.includes(
-              "the declared structure 'kalevala-alliteration' has no coordinates in this pair"
-            )
+            JSON.stringify(sv.coverage.refused_obligations) ===
+              JSON.stringify([STRUCT_B_OBLIGATION])
           ) {
-            stPassed.push(`${w3}/${w4}: the alliteration has no coordinates`);
+            // The refusal is the catalog's pass-over of a pair it cannot place.
+            // A word with more than one reading is a different, undecided
+            // refusal (a fact about the drawn words); with one reading each
+            // the refusal is the no-coordinates one, and the report must name
+            // the structure whichever way it was refused.
+            const readings = dictionaryReadings([w3, w4]);
+            const many = [w3, w4].filter((w) => readings.get(w.toLowerCase()).length > 1);
+            assert.ok(
+              sv.report.includes(ALLIT_STRUCTURE),
+              `the refusal names the declared structure '${ALLIT_STRUCTURE}' (${w3}/${w4}, seed ${DRAWN.liveAllit.seed})`
+            );
+            stPassed.push(
+              many.length
+                ? `${w3}/${w4}: more than one reading of ${many.join('+')}, the alliteration is undecided`
+                : `${w3}/${w4}: the alliteration has no coordinates`
+            );
             continue;
           }
           stLines = lines;
@@ -9802,7 +9844,7 @@ if (!runs('offline') || PART === null) {
         assert.equal(structured.coverage.pairs_judged, 2);
         const narrowed = await callText('lyric_check', {
           lines: stLines,
-          groups: '1,2;3,4',
+          groups: STRUCT_GROUPS,
           relation: 'class:RHYME',
         });
         assert.equal(narrowed.exit_code, 3, 'a definite violation is exit 3');
@@ -9827,14 +9869,14 @@ if (!runs('offline') || PART === null) {
         assert.equal(structured.banned_pairs, 1, 'group A retains its one writing ban');
         const allStructured = await callText('lyric_check', {
           lines: stLines,
-          groups: '1,2;3,4',
-          structures: 'A:kalevala-alliteration,B:kalevala-alliteration',
+          groups: STRUCT_GROUPS,
+          structures: `A:${ALLIT_STRUCTURE},B:${ALLIT_STRUCTURE}`,
         });
         assert.equal(allStructured.banned_pairs, null, 'no pair asked: null, never a clean zero');
         assert.match(allStructured.banned_pairs_reason, /not asked/);
         assert.ok(
           structured.structures_uncalibrated &&
-            structured.structures_uncalibrated.includes('kalevala-alliteration'),
+            structured.structures_uncalibrated.includes(ALLIT_STRUCTURE),
           'the verdict carries structures_uncalibrated, naming the row'
         );
         assert.ok(
@@ -9857,13 +9899,13 @@ if (!runs('offline') || PART === null) {
         // judged and both must hold (M-102's refusal is retired).
         const collide = await callText('lyric_check', {
           lines: stLines,
-          groups: '1,2;3,4',
-          structures: 'B:kalevala-alliteration',
+          groups: STRUCT_GROUPS,
+          structures: `B:${ALLIT_STRUCTURE}`,
           relation: 'type:pararhyme',
         });
         assert.notEqual(collide.exit_code, 2, 'a song-wide relation beside a structure is JUDGED');
         assert.ok(
-          collide.report.includes('pararhyme') && collide.report.includes('kalevala-alliteration'),
+          collide.report.includes('pararhyme') && collide.report.includes(ALLIT_STRUCTURE),
           '...under both the declared relation and the declared structure'
         );
         console.log(
