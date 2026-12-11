@@ -42,7 +42,7 @@ test('non-ASCII receipts fit a bounded heap and preserve exact independent repla
       const record = store.get(request_id);
       assert.equal(record.intent.message, payload);
       assert.deepEqual(record.response.body, { text: payload, index: i });
-      record.response.body.text = 'caller mutation';
+      record.response.body.text = ${JSON.stringify(MUTATION_TEXT)};
       assert.equal(store.get(request_id).response.body.text, payload);
     }
     console.log('bounded heap receipt replay passed');
@@ -62,7 +62,7 @@ test('non-ASCII receipts fit a bounded heap and preserve exact independent repla
 
 function signed(secret, lyric = null) {
   const envelope = {
-    history: [{ role: 'user', parts: [{ text: 'continue' }] }],
+    history: [{ role: 'user', parts: [{ text: CONTINUE_TEXT }] }],
     workspace: null,
     lyric,
   };
@@ -110,6 +110,20 @@ assert.ok(
   FINISHED_LINE,
   `PREMISE: three distinct drawn lines (draw seed ${FILLER_DRAW.seed}, tag job-store/filler)`
 );
+// Request text, reply text and kept-line stand-ins: the store only digests,
+// keeps and returns them, so any distinct text does. Drawn by seed, one line each.
+const POOL_DRAW = drawLines({ n: 80, tag: 'job-store/pool', letters: true, plain: true });
+const POOL = [...new Set(POOL_DRAW.lines.map((d) => d.line))];
+assert.ok(
+  POOL.length >= 40,
+  `PREMISE: at least 40 distinct drawn lines (draw seed ${POOL_DRAW.seed}, tag job-store/pool), got ${POOL.length}`
+);
+const [
+  WRITE_REQ, LONG_REQ, REVISE_REQ, OTHER_REQ, UNRELATED_REQ, SHORT_REQ, MORE_REQ, VALID_REQ,
+  FIRST_REQ, SECOND_REQ, HELD_REQ, PROPOSAL_REQ, EARLIER_REQ, PARENT_REQ, STEP_A, STEP_B, STEP_C,
+  STEP_D, STEP_E, REPLY_FINISHED, REPLY_CHAT, REPLY_CLOSED, REPLY_UNSAVED, REPLY_OK, REPLY_FIRST,
+  CONTINUE_TEXT, MUTATION_TEXT, KEPT_LINE, RETAINED_LINE, JUNK_TEXT, DISPATCH_BODY, EXTRA_REQ,
+] = POOL;
 const post = (url, body) =>
   fetch(`${url}/chat`, {
     method: 'POST',
@@ -121,7 +135,7 @@ test('receipt precedes execution; pending/different-input duplicates cannot disp
   const dir = temp();
   const store = new JobStore(dir);
   const request_id = id();
-  const body = { request_id, message: 'write lyrics' };
+  const body = { request_id, message: WRITE_REQ };
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
@@ -143,7 +157,7 @@ test('receipt precedes execution; pending/different-input duplicates cannot disp
     await gate;
     const finished = signed('fixture-secret', { final_draft: [ACCEPTED_LINE] });
     req.chatJob.checkpoint({ ...finished, worker_progress_superseded: true });
-    res.status(201).json({ reply: 'finished', ...finished });
+    res.status(201).json({ reply: REPLY_FINISHED, ...finished });
   });
   try {
     const first = post(host.url, body);
@@ -155,7 +169,7 @@ test('receipt precedes execution; pending/different-input duplicates cannot disp
     assert.equal(pending.checkpoint.sig, signed('fixture-secret').sig);
     assert.equal(pending.progress.kind, 'proposal');
     assert.equal(pending.intent, undefined, 'status does not expose the original request body');
-    assert.equal((await post(host.url, { ...body, message: 'different request' })).status, 409);
+    assert.equal((await post(host.url, { ...body, message: OTHER_REQ })).status, 409);
     assert.equal(executions, 1);
     release();
     const original = await first;
@@ -181,7 +195,7 @@ test('receipt precedes execution; pending/different-input duplicates cannot disp
 test('a killed process leaves an interrupted receipt and preserved signed checkpoint, never permission to replay', async () => {
   const dir = temp();
   const request_id = id();
-  const body = { request_id, message: 'long lyrics' };
+  const body = { request_id, message: LONG_REQ };
   const checkpoint = signed('fixture-secret');
   const child = spawnSync(
     process.execPath,
@@ -231,8 +245,8 @@ test('receipts another surface keeps in the same store are never served by the c
   store.begin(session, intent, {}, { session: { workspace: 'private' } });
   store.complete(session, 200, { session: { native: { continuation: { state: 'secret' } } } });
   const hidden = (record) => record.intent?.integration !== 'chatgpt-v1';
-  const unfiltered = await serve(store, (_req, res) => res.json({ reply: 'chat' }));
-  const host = await serve(store, (_req, res) => res.json({ reply: 'chat' }), { exposes: hidden });
+  const unfiltered = await serve(store, (_req, res) => res.json({ reply: REPLY_CHAT }));
+  const host = await serve(store, (_req, res) => res.json({ reply: REPLY_CHAT }), { exposes: hidden });
   try {
     // The counterexample: without the filter the stored body comes back.
     const leaked = await post(unfiltered.url, intent);
@@ -291,7 +305,7 @@ test('final receipt survives a lost response and is available to a second HTTP c
   const host = await serve(store, async (_req, res) => {
     entered();
     await gate;
-    res.json({ reply: 'retained despite closed socket' });
+    res.json({ reply: REPLY_CLOSED });
     settled();
   });
   try {
@@ -300,14 +314,14 @@ test('final receipt survives a lost response and is available to a second HTTP c
       headers: { 'content-type': 'application/json' },
     });
     request.on('error', () => {});
-    request.end(JSON.stringify({ request_id, message: 'lyrics' }));
+    request.end(JSON.stringify({ request_id, message: SHORT_REQ }));
     await started;
     request.destroy();
     release();
     await completed;
     const receipt = await (await fetch(`${host.url}/chat/jobs/${request_id}`)).json();
     assert.equal(receipt.state, 'completed');
-    assert.equal(receipt.response.body.reply, 'retained despite closed socket');
+    assert.equal(receipt.response.body.reply, REPLY_CLOSED);
   } finally {
     release();
     await host.close();
@@ -321,7 +335,7 @@ test('corrupt receipts, key files and spend counters fail closed without overwri
     const jobs = path.join(dir, 'jobs');
     const store = new JobStore(jobs);
     const request_id = id();
-    store.begin(request_id, { request_id, message: 'lyrics' }, {});
+    store.begin(request_id, { request_id, message: SHORT_REQ }, {});
     const file = path.join(jobs, `${request_id}.json`);
     fs.writeFileSync(file, '{truncated');
     assert.throws(() => new JobStore(jobs));
@@ -330,9 +344,9 @@ test('corrupt receipts, key files and spend counters fail closed without overwri
     const key = loadChatSecret({ LYRIC_RUNTIME_DIR: dir });
     assert.equal(loadChatSecret({ LYRIC_RUNTIME_DIR: dir }), key);
     assert.equal(fs.statSync(keyFile).mode & 0o077, 0);
-    fs.writeFileSync(keyFile, 'corrupted');
+    fs.writeFileSync(keyFile, JUNK_TEXT);
     assert.throws(() => loadChatSecret({ LYRIC_RUNTIME_DIR: dir }));
-    assert.equal(fs.readFileSync(keyFile, 'utf8'), 'corrupted');
+    assert.equal(fs.readFileSync(keyFile, 'utf8'), JUNK_TEXT);
     const spendFile = path.join(dir, 'spend.json');
     fs.writeFileSync(spendFile, '{broken');
     const spend = new SpendStore(spendFile, { log: () => {} });
@@ -354,16 +368,16 @@ test('storage failure before dispatch blocks execution and final persistence fai
   const host = await serve(store, (_req, res) => {
     executions++;
     fs.renameSync(jobs, `${jobs}-saved`);
-    fs.writeFileSync(jobs, 'not a directory');
-    res.json({ reply: 'cannot persist this response' });
+    fs.writeFileSync(jobs, JUNK_TEXT);
+    res.json({ reply: REPLY_UNSAVED });
   });
   try {
     const request_id = id();
-    const response = await post(host.url, { request_id, message: 'lyrics' });
+    const response = await post(host.url, { request_id, message: SHORT_REQ });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).state, 'interrupted');
     assert.equal(executions, 1);
-    assert.equal((await post(host.url, { request_id: id(), message: 'more lyrics' })).status, 503);
+    assert.equal((await post(host.url, { request_id: id(), message: MORE_REQ })).status, 503);
     assert.equal(executions, 1);
     const uncertain = await (await fetch(`${host.url}/chat/jobs/${request_id}`)).json();
     assert.equal(uncertain.state, 'interrupted');
@@ -381,12 +395,12 @@ test('receipt capacity is bounded, active jobs cannot expire, and expiry is expl
   let now = 10;
   const store = new JobStore(null, { maxRecords: 1, ttlMs: 100, now: () => now });
   const request_id = id();
-  const input = { request_id, message: 'lyrics' };
+  const input = { request_id, message: SHORT_REQ };
   store.begin(request_id, input, {});
   now = 1_000;
   assert.equal(store.get(request_id).state, 'pending');
-  assert.throws(() => store.begin(id(), { message: 'other' }, {}), /full/);
-  store.complete(request_id, 200, { reply: 'done' });
+  assert.throws(() => store.begin(id(), { message: EXTRA_REQ }, {}), /full/);
+  store.complete(request_id, 200, { reply: REPLY_OK });
   now += 101;
   assert.equal(store.get(request_id), null);
   assert.equal(store.records.size, 0);
@@ -425,7 +439,7 @@ test('recovered error receipts preserve Retry-After pacing', async () => {
     res.set('Retry-After', '41').status(429).json({ error: 'rate limited' });
   });
   try {
-    const body = { request_id, message: 'lyrics' };
+    const body = { request_id, message: SHORT_REQ };
     assert.equal((await post(host.url, body)).headers.get('retry-after'), '41');
     const duplicate = await post(host.url, body);
     assert.equal(duplicate.status, 429);
@@ -456,7 +470,7 @@ test('rejected requests cannot consume recovery capacity before chat admission',
   let executions = 0;
   const host = await serve(store, (_req, res) => {
     executions++;
-    res.json({ reply: 'accepted' });
+    res.json({ reply: REPLY_OK });
   });
   try {
     for (let i = 0; i < 5; i++)
@@ -464,7 +478,7 @@ test('rejected requests cannot consume recovery capacity before chat admission',
     assert.equal(store.records.size, 0);
     assert.equal(executions, 0);
     assert.equal(
-      (await post(host.url, { request_id: id(), message: 'valid lyrics request' })).status,
+      (await post(host.url, { request_id: id(), message: VALID_REQ })).status,
       200
     );
     assert.equal(executions, 1);
@@ -478,10 +492,10 @@ test('terminal payload eviction retains a durable tombstone so its identifier ca
   const store = new JobStore(dir, { maxPayloadRecords: 1, maxRecords: 4 });
   const first = id();
   const second = id();
-  const input = { request_id: first, message: 'first song' };
+  const input = { request_id: first, message: FIRST_REQ };
   store.begin(first, input, { commit: 'fixture' });
-  store.complete(first, 200, { reply: 'first result' });
-  store.begin(second, { request_id: second, message: 'second song' }, {});
+  store.complete(first, 200, { reply: REPLY_FIRST });
+  store.begin(second, { request_id: second, message: SECOND_REQ }, {});
   assert.equal(store.get(first).state, 'retired');
   assert.equal(store.get(first).intent, null);
   assert.equal(store.get(first).response, null);
@@ -508,35 +522,35 @@ test('payload eviction retires superseded, then completed receipts, and never an
   try {
     const store = new JobStore(dir, { maxPayloadRecords: 3, maxRecords: 16 });
     const held = id();
-    store.begin(held, { request_id: held, message: 'held' }, {});
-    store.checkpoint(held, { version: 1, status: 'accepted', accepted_lines: ['kept'] });
+    store.begin(held, { request_id: held, message: HELD_REQ }, {});
+    store.checkpoint(held, { version: 1, status: 'accepted', accepted_lines: [KEPT_LINE] });
     store.interrupt(held, 'operation_interrupted');
     const superseded = id();
-    store.begin(superseded, { request_id: superseded, message: 'a' }, {});
+    store.begin(superseded, { request_id: superseded, message: STEP_A }, {});
     store.complete(superseded, 200, { ok: 1 });
     const head = id();
-    store.begin(head, { request_id: head, continuation_id: superseded, message: 'b' }, {});
+    store.begin(head, { request_id: head, continuation_id: superseded, message: STEP_B }, {});
     store.complete(head, 200, { ok: 2 });
     assert.equal(store.get(superseded).successor_id, head);
     // The oldest receipt is the interrupted one; the superseded one goes first.
     const next = id();
-    store.begin(next, { request_id: next, message: 'c' }, {});
+    store.begin(next, { request_id: next, message: STEP_C }, {});
     assert.equal(store.get(superseded).state, 'retired');
     assert.equal(store.get(held).state, 'interrupted');
     assert.equal(store.get(head).state, 'completed');
     // Then the remaining completed receipt, still never the held one.
     const more = id();
-    store.begin(more, { request_id: more, message: 'd' }, {});
+    store.begin(more, { request_id: more, message: STEP_D }, {});
     assert.equal(store.get(head).state, 'retired');
     assert.equal(store.get(held).state, 'interrupted');
     // With only pending work and the held receipt left, admission refuses
     // rather than retiring accepted lines.
     const last = id();
     assert.throws(
-      () => store.begin(last, { request_id: last, message: 'e' }, {}),
+      () => store.begin(last, { request_id: last, message: STEP_E }, {}),
       (e) => e.code === 'JOB_CAPACITY'
     );
-    assert.deepEqual(store.get(held).progress.accepted_lines, ['kept']);
+    assert.deepEqual(store.get(held).progress.accepted_lines, [KEPT_LINE]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -546,7 +560,7 @@ test('SIGKILL after a budgeted provider dispatch retains uncertainty and cannot 
   const dir = temp();
   const jobs = path.join(dir, 'jobs');
   const request_id = id();
-  const body = { request_id, message: 'lyrics proposal' };
+  const body = { request_id, message: PROPOSAL_REQ };
   const child = spawnSync(
     process.execPath,
     [
@@ -561,7 +575,7 @@ test('SIGKILL after a budgeted provider dispatch retains uncertainty and cannot 
     const requestId = ${JSON.stringify(request_id)};
     store.begin(requestId, ${JSON.stringify(body)}, {});
     store.checkpoint(requestId, ${JSON.stringify(signed('fixture-secret'))});
-    store.checkpoint(requestId, {status:'proposing', accepted_lines:['retained lyric'], proposals:[]});
+    store.checkpoint(requestId, {status:'proposing', accepted_lines:${JSON.stringify([RETAINED_LINE])}, proposals:[]});
     const ledger = new PaidLedger({file:${JSON.stringify(path.join(dir, 'paid.json'))}, pricing:()=>({input:1,output:1})});
     const broker = await openKitchenBudget({budget:createOperationBudget({ledger}),
       onProposerUsage: event => store.proposerUsage(requestId, event)});
@@ -574,7 +588,7 @@ test('SIGKILL after a budgeted provider dispatch retains uncertainty and cannot 
       process.kill(process.pid, 'SIGKILL');
     });
     await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
-    await fetch('http://127.0.0.1:'+provider.address().port, {method:'POST',body:'fixture proposal'});
+    await fetch('http://127.0.0.1:'+provider.address().port, {method:'POST',body:${JSON.stringify(DISPATCH_BODY)}});
   `,
     ],
     { encoding: 'utf8', timeout: 10_000 }
@@ -593,7 +607,7 @@ test('SIGKILL after a budgeted provider dispatch retains uncertainty and cannot 
     assert.equal(receipt.uncertain_proposal, true);
     assert.equal(receipt.progress.uncertain_proposal, true);
     assert.equal(receipt.proposer_usage.in_flight, true);
-    assert.deepEqual(receipt.progress.accepted_lines, ['retained lyric']);
+    assert.deepEqual(receipt.progress.accepted_lines, [RETAINED_LINE]);
     assert.equal((await post(host.url, body)).status, 409);
     assert.equal(executions, 0);
   } finally {
@@ -704,7 +718,7 @@ test('P8: interrupted receipts holding accepted lines are kept with no pending w
   for (let i = 0; i < 2; i++) {
     const r = id();
     store.begin(r, { request_id: r });
-    store.checkpoint(r, { version: 1, status: 'accepted', accepted_lines: [`kept ${i}`] });
+    store.checkpoint(r, { version: 1, status: 'accepted', accepted_lines: [POOL[i]] });
     store.interrupt(r, 'operation_interrupted');
   }
   const before = held(store);
@@ -746,7 +760,7 @@ test('P8: running out of ids has its own code, and retry_at only when a receipt 
     running.begin(p, { request_id: p });
   }
   assert.throws(
-    () => running.begin(id(), { message: 'x' }),
+    () => running.begin(id(), { message: EXTRA_REQ }),
     (error) => error.code === 'JOB_RECORDS_FULL' && !('retry_at' in error)
   );
 });
@@ -755,7 +769,7 @@ test('P8: adoption, the new record and the successor link are admitted together 
   const finished = () => {
     const other = new JobStore();
     const p = id();
-    other.begin(p, { request_id: p, message: 'from an earlier release' });
+    other.begin(p, { request_id: p, message: EARLIER_REQ });
     other.complete(p, 200, { ok: 'parent' });
     return other.get(p);
   };
@@ -815,7 +829,7 @@ test('P8: adoption, the new record and the successor link are admitted together 
   const link = (maxBytes) => {
     const store = new JobStore(null, { ...small, maxBytes });
     const p = id();
-    store.begin(p, { request_id: p, message: 'parent' });
+    store.begin(p, { request_id: p, message: PARENT_REQ });
     store.complete(p, 200, { ok: 'parent' });
     return { store, parent: store.get(p) };
   };
@@ -900,7 +914,7 @@ test('signed accepted drafts remain protected after their worker progress is sup
     for (const laterEmptyProgress of [false, true]) {
       const store = new JobStore(null, { maxPayloadRecords: 1 });
       const first = id();
-      store.begin(first, { request_id: first, message: 'revise' });
+      store.begin(first, { request_id: first, message: REVISE_REQ });
       store.checkpoint(first, { accepted_lines: [WORKER_LINE] });
       const checkpoint = {
         history: [],
@@ -916,7 +930,7 @@ test('signed accepted drafts remain protected after their worker progress is sup
       store.interrupt(first, 'process_restarted');
       const second = id();
       assert.throws(
-        () => store.begin(second, { request_id: second, message: 'unrelated' }),
+        () => store.begin(second, { request_id: second, message: UNRELATED_REQ }),
         (error) => error.code === 'JOB_CAPACITY'
       );
       assert.equal(store.get(second), null);
