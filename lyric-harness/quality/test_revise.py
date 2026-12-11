@@ -6102,13 +6102,26 @@ def test_a_field_is_per_place_not_per_line():
     from quality import propose as PR
     from quality import slots as _SL
     from quality.loop import revise_loop
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "i left my keys before the war"]
+    # DRAWN AND SPLICED since 2026-12-11, as §52 builds its draft from
+    # `DB.mandate_web`: L1 is the web's L1 and L2 its L2 (families K1 and
+    # K2); L3 is the web's L3, which rhymes with L1 (family K1), with its T2
+    # word replaced by the end word of the web's L5 (a lone line, in a vowel
+    # group no K2 line is in, so T2 does not rhyme with L2) and its T4 word
+    # by the end word of the web's L8 (family K3). L4, below, is the web's
+    # L6, of family K3 on another word: it rhymes with L3's T4 word.
+    web = DB.mandate_web()
+    third = CL.words_of(web[3])
+    if len(third) < 5:
+        raise AssertionError(f"PREMISE: the web's L3 {web[3]!r} has fewer "
+                             f"than five words (LYRIC_DRAW_SEED={CL.seed()})")
+    third[1] = CL.words_of(web[5])[-1]
+    third[3] = CL.words_of(web[8])[-1]
+    draft = [_bare(web[1]), _bare(web[2]), " ".join(third)]
+    print(f"    drawn: {draft} + {_bare(web[6])!r}")
     m = SC.mandate([[2, "3.T2"], [1, 3]], n_lines=3, default_relation="RHYME")
     bs = {b.line_no: b for b in R.brief(draft, m)}
     check("the probe's shape: only L3 is flagged, and its flag is group A "
-          "at its T2 word (night ~ left)",
+          "at its T2 word (L2's end word ~ L3's T2 word)",
           [n for n, brief in bs.items()
            if any(f.severity == "flag" for f in brief.findings)] == [3]
           and any(f.code == "SCHEME_VIOLATION" and f.locations == [2, 3]
@@ -6147,7 +6160,7 @@ def test_a_field_is_per_place_not_per_line():
     # AN ORDINARY END-RHYME MANDATE IS BYTE-IDENTICAL: one place, one field,
     # the same call order — pinned against the song's own L14, whose field
     # §19 measures.
-    draft4 = draft + ["she knew the chance was hers to seize"]
+    draft4 = draft + [_bare(web[6])]
     m4 = SC.mandate([[2, "3.T2"], [1, 3], [4, "3.T4"]], n_lines=4,
                     default_relation="RHYME")
     # The words come from the test's oracle since 2026-10-27 (D6): the
