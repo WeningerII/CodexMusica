@@ -1,7 +1,6 @@
 """M-40: cross-stanza rhyme links and mandatory stanza grounding."""
 import dataclasses
 import functools
-import os
 import unittest
 import tempfile
 import sys
@@ -14,8 +13,6 @@ from quality import relations_null as N
 from quality import corpus_lines as CL
 from quality.phonology import get
 from lyric_harness import Lexicon
-
-HERE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 NAME = "chain rhyme (interlocking scheme)"
 
@@ -30,23 +27,6 @@ def _same_key_words(pairs, size):
             if k is not None:
                 groups.setdefault(k, set()).add(w)
     return {k: sorted(ws) for k, ws in groups.items() if len(ws) >= size}
-
-
-@functools.lru_cache(maxsize=None)
-def _common_words(top=20000):
-    """The most frequent words of the frequency list the repo ships
-    (`data/opensubtitles_en_50k.tsv`): a word a reader meets, not a rare one
-    whose readings a reader may not share."""
-    path = os.path.join(HERE_DIR, "..", "data", "opensubtitles_en_50k.tsv")
-    out = set()
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("#") or not line.strip():
-                continue
-            word, _count, rank = line.rstrip("\n").split("\t")
-            if rank.isdigit() and int(rank) < top and word != "word":
-                out.add(word.lower())
-    return frozenset(out)
 
 
 @functools.lru_cache(maxsize=None)
@@ -72,13 +52,11 @@ def _scheme():
     distinct rhyme keys, and every word one reading in the reader."""
     import random
     rng = random.Random(f"{CL.seed()}/chain-scheme")
-    # Words of three letters or more: a one-letter word is not a line-end word
-    # a scheme can be built on, and the engine does not read one as a rhyme.
-    common = _common_words()
+    # Words of three letters or more, alphabetic, not stress-disputed, and
+    # one reading each: premises on the drawn inputs, never on an answer.
     disputed = CL.stress_disputed()
     long_word = lambda w: (w.isalpha() and len(w) >= 3  # noqa: E731
-                           and w in common and w not in disputed
-                           and _one_reading(w))
+                           and w not in disputed and _one_reading(w))
     rhymes = CL.draw_word_pairs(3000, "chain-scheme/rhyme", relation="rhyme",
                                 where=long_word)
     groups = _same_key_words(rhymes, 3)
@@ -88,33 +66,14 @@ def _scheme():
                              "keys with three drawn words each")
     rng.shuffle(keys)
 
-    def pick(key, n):
-        # A rhyme is a perfect rhyme only when its words differ in their
-        # spelled ending and in their first consonant (the engine refuses a
-        # same-spelled ending and an identical rhyme), so the scheme's words
-        # must differ in both. A key with no such set of n words is passed
-        # over, never relaxed.
-        words = groups[key]
-        for _ in range(200):
-            got = rng.sample(words, n)
-            if (len({CL.spelled_end(x) for x in got}) == n
-                    and len({CL.onset(x) for x in got}) == n):
-                return got
-        return None
-
     chosen = []
     for n in (2, 3, 3):
-        for key in keys:
-            if key in [c[0] for c in chosen]:
-                continue
-            got = pick(key, n)
-            if got is not None:
-                chosen.append((key, got))
-                break
-        else:
-            raise AssertionError(f"PREMISE: chain-scheme: no rhyme key has "
-                                 f"{n} drawn words that differ in spelling and "
-                                 f"onset")
+        key = next((k for k in keys if k not in [c[0] for c in chosen]
+                    and len(groups[k]) >= n), None)
+        if key is None:
+            raise AssertionError(f"PREMISE: chain-scheme: no further rhyme "
+                                 f"key has {n} drawn words")
+        chosen.append((key, rng.sample(groups[key], n)))
     (ka, (a0, a1)), (kb, (b0, b1, b2)), (kc, (c0, c1, c2)) = chosen
     unrelated = CL.draw_word_pairs(400, "chain-scheme/none", relation="none",
                                    where=long_word)
