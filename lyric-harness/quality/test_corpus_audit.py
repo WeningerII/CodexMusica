@@ -1877,6 +1877,36 @@ def test_drawn_pairs_share_their_ending():
           "past a silent final e",
           {w: CL.spelled_end(w) for w in cases} == cases,
           str({w: CL.spelled_end(w) for w in cases}))
+    # THE RULE OVER EVERY WORD (2026-12-11, R2's finding; the owner's
+    # "wherever possible"): for every word of the pinned dictionary spelled in
+    # plain letters with a vowel letter, the spelled rime is the word's own
+    # ending; it starts on a vowel letter at the start of its group (the
+    # letter before it, if any, is not a vowel letter); after that first
+    # group it holds no vowel letter but a final e after a consonant; and a
+    # word ending in a consonant and e with a vowel letter before them has
+    # that e looked past, so its rime holds a vowel before them. Before
+    # this check the silent-e rule looked past the e of a word with no other
+    # vowel letter, and 27 words (be, he, she, the ...) came back whole.
+    vowels = set("aeiouy")
+    every, off = 0, []
+    for w in CL.cmudict():
+        if not re.fullmatch(r"[a-z]+", w) or not set(w) & vowels:
+            continue
+        every += 1
+        e = CL.spelled_end(w)
+        head = len(e) - len(e.lstrip("aeiouy"))
+        rest = e[head:]
+        if rest.endswith("e") and len(rest) > 1 and rest[-2] not in vowels:
+            rest = rest[:-1]
+        if not (w.endswith(e) and head > 0
+                and (len(e) == len(w) or w[-len(e) - 1] not in vowels)
+                and not set(rest) & vowels
+                and not (re.search(r"[^aeiouy]e$", w) and set(w[:-2]) & vowels
+                         and not set(e[:-2]) & vowels)):
+            off.append((w, e))
+    check(f"over all {every} plain dictionary words, the spelled rime starts "
+          f"at the last vowel group and looks past only a silent final e",
+          every > 0 and not off, f"{len(off)} off: {off[:8]}")
     # REGRESSION (found in review of #947): a filter can keep many files yet
     # nothing drawable. Lines ending on one word span hundreds of files but
     # pair with nothing (every partner ends on the same word), and one word
