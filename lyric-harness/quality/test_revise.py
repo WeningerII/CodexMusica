@@ -5738,8 +5738,30 @@ def test_a_return_is_not_rendered_as_a_rhyme():
 #: words; it now exhibits a sub-word span. A fixture carrying a multi-word
 #: mosaic under the CURRENT comparator is owed and is not supplied here,
 #: because choosing new lines until a span wins is tuning the instrument.
-GO_RECEIPT = ["i never got the chance to let it go",
-              "her pen was scratching at the folded receipt"]
+#: DRAWN since 2026-12-11 by the integrator's ruling (Boris): "Check the
+#: claim both ways over every drawn pair of lines (when the winning span pair
+#: isn't the named end-word pair the report says so; when it is, it
+#: doesn't); require each case at least once, printed as a count. No pair is
+#: chosen by its outcome." Until then ~~`GO_RECEIPT`~~ was two typed lines.
+#: How many mandated pairs §44 draws, in one draft of twice as many lines.
+RECEIPT_PAIRS = 10
+
+
+def _span_is_word(prov, word):
+    """The test's own reading of one side of a score, by plain spelling and
+    the span's structured record (`span_provenance`), never by the
+    harness's `claims`: True when the span covers exactly one word, that
+    word is `word` letter for letter (lower case), and the span holds all of
+    it -- from its first syllable to its last, with no piece of it unread."""
+    if not prov or len(prov["runs"]) != 1:
+        return False
+    run = prov["runs"][0]
+    return (run["word"].lower() == word.lower()
+            and run["first_syllable"] == 1
+            and run["syllables"] == run["word_syllables"]
+            and not run["unread"])
+
+
 def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     """BACKLOG 1.2, the WRITER-FACING half. `check_scheme` closed it; the
     findings that reach a writer did not.
@@ -5766,62 +5788,73 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     import lyric_harness as _LH
 
     R2 = Reviser()
-    mandate = SC.mandate([[1, 2]], n_lines=2, default_relation="RHYME")
-    a, e, _rec, mat = R2._matrix(GO_RECEIPT)
-    s = mat[0][1]
-    check("the harness already knows: `best_score` carries an `Attribution` "
-          "whose winning span is NOT the end word on the right",
-          s.spans.claims(e[0], e[1]) is False and s.spans.differs,
-          f"named {e[0]!r} ~ {e[1]!r}; scored on "
-          f"{_LH.span_label(s.spans['a'])} ~ {_LH.span_label(s.spans['b'])}")
+    # The draft: RECEIPT_PAIRS drawn pairs of lines, each line's end word
+    # spelled in letters alone, the second line's end word on another last
+    # stressed vowel than the first's (`DB.different_vowel`), so each pair is
+    # a mandated pair the default rhyme relation does not hold. Which span
+    # wins a pair is never asked before the draw.
+    drawn = [_bare(l) for l in CL.lines(
+        RECEIPT_PAIRS, "revise/receipt/first",
+        where=lambda l: _FILLER(l) and CL.words_of(l)[-1].isalpha())]
+    lines = []
+    for k, first in enumerate(drawn):
+        lines += [first, _bare(CL.lines(
+            1, f"revise/receipt/second/{k}", where=lambda l, first=first: (
+                _FILLER(l) and CL.words_of(l)[-1].isalpha()
+                and DB.different_vowel(first, l)
+                and _bare(l) not in drawn))[0])]
+    pairs = [(2 * k + 1, 2 * k + 2) for k in range(RECEIPT_PAIRS)]
+    mandate = SC.mandate([list(p) for p in pairs], n_lines=len(lines),
+                         default_relation="RHYME")
+    _a, e, _rec, mat = R2._matrix(lines)
+    ev = {}
+    for b in R2.brief(lines, mandate):
+        for f in b.findings:
+            if f.code == "SCHEME_VIOLATION":
+                ev.setdefault(tuple(f.locations), f.evidence)
+    rep = R2.grade(lines, mandate)
+    verdict = {tuple(v["lines"]): v for v in rep["verdicts"]}
 
-    # THE WINNING SPANS ARE DERIVED, NOT SPELLED — REPINNED 2026-09-16 with
-    # E-5, and the repin makes this check STRONGER rather than looser. It
-    # used to name `let it go` and `folded receipt` as string literals, which
-    # is a second copy of a fact the harness already holds (doctrine 1), and
-    # it went red the moment E-5's scorer picked a different winner on the
-    # same draft — a report change measured by a pin that was really
-    # measuring the comparator. Read off `s.spans` instead, and the check
-    # asks what it always meant to ask: does the sentence a WRITER is handed
-    # name the pair that was actually scored, whatever that pair is today?
-    # The check above has already established that this pair is NOT the two
-    # end words, so this cannot pass vacuously.
-    won_a, won_b = _LH.span_label(s.spans['a']), _LH.span_label(s.spans['b'])
-    ev = [f.evidence for b in R2.brief(GO_RECEIPT, mandate)
-          for f in b.findings if f.code == "SCHEME_VIOLATION"]
-    check("...and the finding a WRITER is handed now says so, in the same "
-          "string that makes the claim",
-          ev and "NAMED PAIR IS NOT THE EVIDENCE" in ev[0]
-          and won_a in ev[0] and won_b in ev[0],
-          ev[0] if ev else "no SCHEME_VIOLATION")
-
-    # THE GATE. The same code path on a pair whose end words ARE the winners
-    # must add NOTHING -- a sentence printed on every finding is not a report,
-    # it is noise, and the 208-of-325 measurement above is why.
-    # Give each endpoint one stressed syllable and no interior competitor.
-    # Disjoint vowels and consonants keep the declared rhyme group violated.
-    words = _monosyllables()
-    def strong(w):
-        return w in words and w.isalpha() and words[w][1] and w not in (
-            _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2)
-    first = CL.draw_words(1, "revise/whole-span/first", where=strong)[0]["word"]
-    second = CL.draw_words(1, "revise/whole-span/second", where=lambda w:
-        strong(w) and set(CL.cmudict()[w]).isdisjoint(CL.cmudict()[first])
-        and words[w][0] != words[first][0])[0]["word"]
-    exact_pair = [first, second]
-    a2, e2, _r2, mat2 = R2._matrix(exact_pair)
-    s2 = mat2[0][1]
-    check("CONTROL: where the end words ARE the evidence the note is EMPTY, "
-          "though `spans_note` itself is not",
-          s2.spans.claims(e2[0], e2[1]) is True
-          and R2._attribution(s2, e2[0], e2[1]) == ""
-          and _LH.spans_note(s2) != "",
-          f"gate={R2._attribution(s2, e2[0], e2[1])!r} :: "
-          f"raw={_LH.spans_note(s2)[:60]!r}")
-    ev2 = [f.evidence for b in R2.brief(exact_pair, mandate)
-           for f in b.findings if f.code == "SCHEME_VIOLATION"]
-    check("...so the ordinary finding is byte-unchanged by this repair",
-          ev2 and "NAMED PAIR" not in ev2[0], ev2[0] if ev2 else "none")
+    # EACH DRAWN PAIR, BOTH WAYS. The expected side -- is the winning span
+    # pair the two end words, whole? -- is read off the score's structured
+    # spans against the lines' last words by plain spelling
+    # (`_span_is_word`); the report's side is whether its sentence is there.
+    exact, differs, unviolated, wrong, gate = [], [], [], [], []
+    for i, j in pairs:
+        s = mat[i - 1][j - 1]
+        wi, wj = (CL.words_of(lines[x - 1])[-1] for x in (i, j))
+        same = (_span_is_word(s.spans["a"], wi)
+                and _span_is_word(s.spans["b"], wj))
+        text = ev.get((i, j))
+        if text is None:
+            unviolated.append((i, j))
+            continue
+        (exact if same else differs).append((i, j))
+        said = "NAMED PAIR IS NOT THE EVIDENCE" in text
+        won = (_LH.span_label(s.spans["a"]) in text
+               and _LH.span_label(s.spans["b"]) in text)
+        if same and said or not same and not (said and won):
+            wrong.append(((i, j), wi, wj, text[:160]))
+        # THE GATE on the same pair: where the end words ARE the evidence
+        # the note is EMPTY though `spans_note` is not; where they are not,
+        # it is the note.
+        note = R2._attribution(s, e[i - 1], e[j - 1])
+        if (note == "") != same or _LH.spans_note(s) == "":
+            gate.append(((i, j), note[:80]))
+    counts = (f"{len(pairs)} pairs drawn: {len(differs)} scored on another "
+              f"span pair, {len(exact)} on the end words, {len(unviolated)} "
+              f"with no SCHEME_VIOLATION to report on")
+    print(f"    {counts}; first pair {lines[:2]}")
+    if not exact or not differs:
+        raise AssertionError(f"PREMISE: each case at least once -- {counts} "
+                             f"(LYRIC_DRAW_SEED={CL.seed()})")
+    check("the finding a WRITER is handed says NAMED PAIR IS NOT THE "
+          "EVIDENCE, naming the scored spans, exactly where the winning span "
+          "pair is not the two end words -- and is byte-free of it where it "
+          "is", not wrong, wrong[:3] or counts)
+    check("CONTROL: the gate is EMPTY exactly where the end words ARE the "
+          "evidence, though `spans_note` itself never is", not gate,
+          gate[:3])
 
     # THE COLLISION HALF reads the same gate off the same matrix, and a
     # near-relation collision is exactly where an interior reach is likeliest
@@ -5836,17 +5869,21 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
 
     # NOTHING ABOUT THE VERDICT MOVED. This is a REPORT repair; a score,
     # a relation or a `why` that changed would make it something else.
-    rep = R2.grade(GO_RECEIPT, mandate)
-    v = rep["verdicts"][0]
     R2._attribution = lambda *args: ""
-    without_note = R2.grade(GO_RECEIPT, mandate)["verdicts"][0]
+    without_note = {tuple(v["lines"]): v
+                    for v in R2.grade(lines, mandate)["verdicts"]}
+    moved = [(p, verdict[p]["score"], mat[p[0] - 1][p[1] - 1]["total"])
+             for p in pairs
+             if p not in verdict or p not in without_note
+             or abs(verdict[p]["score"] - mat[p[0] - 1][p[1] - 1]["total"])
+             >= 1e-12
+             or not set(mat[p[0] - 1][p[1] - 1]["relations"])
+             <= set(verdict[p]["relations"])
+             or any(verdict[p][k] != without_note[p][k]
+                    for k in ("score", "relations", "why"))]
     check("CONTROL: the verdict itself is untouched -- same score, same "
-          "relation, same `why`; only the report gained a sentence",
-          abs(v["score"] - s["total"]) < 1e-12
-          and set(s["relations"]) <= set(v["relations"])
-          and all(v[k] == without_note[k]
-                  for k in ("score", "relations", "why")),
-          f"score={v['score']:.3f} relations={v['relations']} why={v['why']!r}")
+          "relation, same `why` on every drawn pair; only the report gained "
+          "a sentence", not moved, moved[:3])
 
 
 def test_a_refusal_speaks_for_one_group_not_the_pair():
