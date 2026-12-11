@@ -1185,6 +1185,9 @@ def _cure_force(phones):
 
 
 _VOWEL_GROUPS = re.compile(r"[aeiouy]+")
+#: What may follow a word's last e for `_vowel_letters` to set that e
+#: aside as silent: nothing, or a final s or d (gates, named).
+_SILENT_E_ENDINGS = ("", "s", "d")
 
 
 def _vowel_letters(word, phones):
@@ -1194,7 +1197,7 @@ def _vowel_letters(word, phones):
     groups = [(m.start(), m.group()) for m in _VOWEL_GROUPS.finditer(word)]
     vidx = [i for i, ph in enumerate(phones) if _is_vowel(ph)]
     if (len(groups) == len(vidx) + 1 and groups[-1][1] == "e"
-            and word[groups[-1][0] + 1:] in ("", "s", "d")):
+            and word[groups[-1][0] + 1:] in _SILENT_E_ENDINGS):
         groups = groups[:-1]
     if len(groups) != len(vidx):
         return None
@@ -1212,11 +1215,15 @@ def _spelled(word, phones, letters, vowel, test, new):
     return out
 
 
+#: The spellings `_force` keeps FORCE on (an AO before a coda R).
+_FORCE_SPELLINGS = ("oar", "oor", "our", "ore")
+
+
 def _force(word, phones, letters):
     """FORCE kept from NORTH (hoarse not horse): an AO before a coda R in a
     word spelled oar, oor, our or ore -> OA. Only when the word has one such
     AO, so the letters cannot point at the wrong vowel."""
-    if not any(t in word for t in ("oar", "oor", "our", "ore")):
+    if not any(t in word for t in _FORCE_SPELLINGS):
         return None
     at = [i for i in range(1, len(phones))
           if phones[i] == "R" and _coda_r(phones, i) and _base(phones[i - 1]) == "AO"]
