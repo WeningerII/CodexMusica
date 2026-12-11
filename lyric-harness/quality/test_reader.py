@@ -3397,8 +3397,11 @@ class LegacyReplay(unittest.TestCase):
         # `test_replay_order_undo_then_park_then_refuse`.
         import hashlib
         fx = json.loads((HERE / "fixtures" / "reader_v1_checkpoint.json").read_text(encoding="utf-8"))
+        # ~~b76495d8~~ RE-RECORDED 2026-12-11 on drawn lines (the fixture's
+        # `how`): the same pre-batch tree, so its first question still quotes
+        # the pre-rewording tail.
         self.assertTrue(hashlib.sha256(fx["checkpoint"].encode("utf-8")).hexdigest()
-                        .startswith("b76495d8"))
+                        .startswith("388d8e4a"))
         now = "x — " + LH._UNADMITTED_DEFAULT_TAIL + "\nL2"
         self.assertEqual(LH.legacy_question_texts("propose", now),
                          ["x — " + LH._UNADMITTED_DEFAULT_TAIL_BEFORE + "\nL2"])
