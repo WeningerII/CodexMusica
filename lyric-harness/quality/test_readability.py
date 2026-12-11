@@ -2746,11 +2746,14 @@ def test_empty_coda_evidence_is_omitted():
     print(f"  screen pair: {a}/{b} ({len(tried)} drawn pair(s) passed over: "
           f"the winning span reached past an end word)")
     check("the screen of a drawn different-vowel open pair, won on the end "
-          "words alone, sets `coda_no_evidence` from the verdict's carried "
-          "flags, and carries the comparator's own disclosure",
-          len(want) == 1 and row["coda_no_evidence"] is True
+          "words alone: the row is CLEAN (why None, no ban) AND "
+          "`coda_no_evidence` is set from the verdict's carried flags, which "
+          "carry the comparator's own disclosure",
+          row["why"] is None and not row["codes"]
+          and len(want) == 1 and row["coda_no_evidence"] is True
           and want[0] in row["flags"],
-          f"{a}/{b}: {row['relations']} {row['score']} {row['flags']}; "
+          f"{a}/{b}: why={row['why']!r} codes={row['codes']} "
+          f"{row['relations']} {row['score']} {row['flags']}; "
           f"comparator: {want}")
     wa, wb = _rhyme_words()
     rows = _LH.screen_pairs([wa, wb], lex=LEX, decl=DECL)
@@ -2775,7 +2778,7 @@ def test_the_assonance_profile_says_the_band_is_off():
         return _LH.anchor(_LH.syllabify(p))
     wa, wb = _assonance_words()
     print(f"  drawn: {wa}/{wb}")
-    # REMOVED 2026-12-11: the verdict halves (sun/much 1.0 RHYME under the assonance profile, ASSONANCE 0.772 under the default, RHYME with the band declared off) repeat test_band.py §2 and its profile checks; the flag halves stay, on a drawn pair.
+    # REMOVED 2026-12-11: the verdict halves (sun/much 1.0 RHYME under the assonance profile, ASSONANCE 0.772 under the default, RHYME with the band declared off) repeat test_band.py §2 (the default ASSONANCE verdict) and §5 (the assonance profile and the band declared off); the flag halves stay, on a drawn pair.
     a = _LH.score(_w(wa), _w(wb), DECL, wa, wb, profile="assonance")
     check("a drawn assonance pair on different codas, under the assonance "
           "profile, carries the band-off disclosure on its flags",
