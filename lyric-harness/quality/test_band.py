@@ -145,30 +145,26 @@ print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
       f"assonance pairs {ASSONANCE_PAIRS[:4]} ...")
 
 
-def test_tripwire_open_syllables_stay_rhyme():
-    print("\n1. TRIPWIRE — agreement is not evidence")
-    # Two ABSENT codas carry no EVIDENCE: the fitted matrix scored empty/empty
-    # at 0.000 bits, correctly. But they plainly AGREE, and a quarter of the
-    # sonnets' mandated pairs are open-syllable. Conflating the two predicates
-    # would delete them all while the assonance test still passed.
-    # DRAWN 2026-12-11: one pair for EVERY vowel-final rhyme key of the raw
-    # file. A key is the word's last primary-stressed vowel onward, stress
-    # marks kept, no secondary stress after it; vowel-final means the key
-    # ends on a vowel. The pair's two words have different onsets before
-    # that vowel (else it is rime riche, not the rhyme asked).
+def _rhymes_per_key(vowel_final):
+    """-> (drawn pairs, failures): one seeded pair for EVERY rhyme key of the
+    raw file that ends on a vowel (`vowel_final`) or on a consonant (not).
+    A key is the word's last primary-stressed vowel onward, stress marks
+    kept, no secondary stress after it. The pair's two words have different
+    onsets before that vowel (else it is rime riche, not the rhyme asked).
+    A failure is a pair not standing in RHYME."""
     by_key = collections.defaultdict(list)
     for w in sorted(ONE):
         ph = ONE[w]
         vs = _vowels(ph)
         prim = [k for k in vs if ph[k][-1] == "1"]
         if not prim or any(ph[k][-1] == "2" for k in vs if k > prim[-1]) \
-                or not ph[-1][-1].isdigit():
+                or ph[-1][-1].isdigit() != vowel_final:
             continue
         i = j = prim[-1]
         while j > 0 and not ph[j - 1][-1].isdigit():
             j -= 1
         by_key[ph[i:]].append((w, ph[j:i]))
-    rng = _rng("vowel-final")
+    rng = _rng("vowel-final" if vowel_final else "consonant-final")
     drawn, failed = [], []
     for key in sorted(by_key):
         ws = by_key[key]
@@ -183,6 +179,18 @@ def test_tripwire_open_syllables_stay_rhyme():
         r, t = rel(a, b)
         if "RHYME" not in r:
             failed.append((a, b, sorted(r), round(t, 3)))
+    return drawn, failed
+
+
+def test_tripwire_open_syllables_stay_rhyme():
+    print("\n1. TRIPWIRE — agreement is not evidence")
+    # Two ABSENT codas carry no EVIDENCE: the fitted matrix scored empty/empty
+    # at 0.000 bits, correctly. But they plainly AGREE, and a quarter of the
+    # sonnets' mandated pairs are open-syllable. Conflating the two predicates
+    # would delete them all while the assonance test still passed.
+    # DRAWN 2026-12-11: one pair for EVERY vowel-final rhyme key of the raw
+    # file (`_rhymes_per_key`).
+    drawn, failed = _rhymes_per_key(vowel_final=True)
     if not drawn:
         raise AssertionError("PREMISE: no vowel-final rhyme key has two "
                              "onsets")
@@ -307,11 +315,20 @@ def test_consonance_is_named_too():
 
 def test_real_rhymes_survive():
     print("\n4. the rule must not eat genuine rhyme")
-    for key in (("AY", "T"), ("AY", "ER"), ("AE", "N", "D"), ("EY", "T")):
-        a, b = CL.draw_word_pairs(1, "band/real-rhyme/" + "-".join(key),
-            where=lambda w: CL.end_key(w, "rhyme") == key, min_files=2)[0]
-        r, t = rel(a, b)
-        check(f"{a}/{b} stays RHYME", "RHYME" in r, f"{sorted(r)} at {t:.3f}")
+    # DRAWN 2026-12-11 (was four typed keys, AY-T, AY-ER, AE-N-D, EY-T): one
+    # pair for EVERY consonant-final rhyme key of the raw file
+    # (`_rhymes_per_key`); section 1 runs every vowel-final key, so between
+    # them every key the file holds a pair on is asked.
+    drawn, failed = _rhymes_per_key(vowel_final=False)
+    if not drawn:
+        raise AssertionError("PREMISE: no consonant-final rhyme key has two "
+                             "onsets")
+    check("every consonant-final rhyme key stays RHYME (one drawn pair per "
+          "key)",
+          not failed,
+          f"{len(failed)} of {len(drawn)} keys fail, first {failed[:6]}"
+          if failed else f"{len(drawn)} keys, one pair each, e.g. "
+          f"{drawn[:4]}")
     # Voicing-only coda contrast is the honest cost of calibrating theta_coda
     # 0.60 -> 0.80 rather than a regression to paper over: D~T agreement
     # (0.667) sits below the threshold and such a pair types as ASSONANCE.
