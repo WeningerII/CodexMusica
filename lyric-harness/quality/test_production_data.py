@@ -9,6 +9,7 @@ import os
 import pickle
 from pathlib import Path
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -460,6 +461,68 @@ print("WordNet staging contract holds")
             self.assertNotIn(_staged_title(name, at),
                              {title for title, _ in items.values()},
                              (name, at))
+
+    #: A note that once quoted its source names the line instead (the owner's
+    #: ruling of 11 Dec 2026: quoted source text in notes becomes a pointer):
+    #: `line N of corpus/<path> (sha256 D)`, or `lines A-B` with one digest
+    #: per line, D as `CL.cite` reads it.
+    NOTE_POINTER = re.compile(r"\blines? (\d+)(?:-(\d+))? of corpus/(\S+?\.txt) "
+                              r"\(sha256 ([0-9a-f]{10}(?:, [0-9a-f]{10})*)\)")
+
+    def test_notes_point_at_lines_instead_of_quoting_them(self):
+        """The kept-line reasons of the apparatus receipts, the cells of
+        `data/structure_canon.tsv` and the follow-up receipt a nonlyric
+        record cites as evidence name source lines rather than copy them.
+        Every pointer is read back by `CL.cite`, so a corpus edit that moves
+        or changes a cited line fails here, naming it."""
+        import csv
+        notes = {}
+        for name, key in (("data/english_apparatus_labels_2026-10-04.json", "kept_as_sung_or_undecided"),
+                          ("data/english_apparatus_m25_2026-10-04.json", "not_annotated")):
+            notes[name] = [("song/" + row["file"], row["reason"])
+                           for row in json.loads((ROOT / name).read_text())[key]]
+        with open(ROOT / "data/structure_canon.tsv", encoding="utf-8", newline="") as stream:
+            notes["data/structure_canon.tsv"] = [(None, cell) for row in list(
+                csv.reader(stream, delimiter="\t"))[1:] for cell in row]
+        for name, texts in notes.items():
+            cited = 0
+            for own, text in texts:
+                for match in self.NOTE_POINTER.finditer(text):
+                    first = int(match[1])
+                    last = int(match[2] or first)
+                    digests = match[4].split(", ")
+                    self.assertEqual(len(digests), last - first + 1, (name, match[0]))
+                    if own is not None:  # a receipt's note points into its own file
+                        self.assertEqual(match[3], own, (name, match[0]))
+                    for line, digest in zip(range(first, last + 1), digests):
+                        CL.cite(match[3], line, digest)
+                    cited += 1
+            self.assertGreater(cited, 0, name)
+        # The follow-up receipt keeps places, not text: every title is the
+        # title row at its line, and every earlier apparatus line, carried by
+        # `migrations` to its line now, still holds its annotation.
+        nonlyric = json.loads((ROOT / "data/english_nonlyric_apparatus.json").read_text())
+        evidence = [record["followup_remeasurement"]["evidence"] for record in nonlyric["files"]
+                    if "followup_remeasurement" in record]
+        self.assertTrue(evidence)
+        for doc in evidence:
+            receipt = json.loads((ROOT.parent / doc).read_text())
+            lines = (ROOT / receipt["file"]).read_text().split("\n")
+            entries = (receipt["edition_coordinate_migrations"] + receipt["assignments"]
+                       + receipt["remaining"])
+            self.assertTrue(entries, doc)
+            for entry in entries:
+                self.assertNotIn("title", entry, doc)
+                self.assertTrue(lines[entry["current_title_line"] - 1].startswith("--- TITLE: "),
+                                (doc, entry["current_title_line"]))
+            remeasured = receipt["apparatus_coordinate_remeasurement"]
+            moved = {row["previous_line"]: row["current_line"] for row in remeasured["migrations"]}
+            previous = remeasured["previous_record"]["replacements"]
+            self.assertTrue(previous, doc)
+            for at, row in previous.items():
+                self.assertEqual(set(row), {"reason"}, (doc, at))
+                now = moved.get(int(at), int(at))
+                self.assertTrue(lines[now - 1].startswith("# APPARATUS: "), (doc, at, now))
 
     def test_m25_residue_is_exact_and_keeps_the_two_verse_controls(self):
         from quality.lyric_reader import lyric_items, normalized_rows
