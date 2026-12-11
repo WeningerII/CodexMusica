@@ -49,8 +49,9 @@ from quality.fwer_family import (GRID_NUCLEUS, LEX, REAL,  # noqa: E402
                                  TAIL_ALIGNED, head_agreement, probe,
                                  scrambled_sonnets)
 from quality.time_layer import (TimeDeclaration, _bh,  # noqa: E402
-                                _candidate_pairs, _pvalue, grid_index,
-                                null_scores, rhyme_events, syllable_stream)
+                                _candidate_pairs, _pvalue, _raw_score,
+                                grid_index, null_scores, rhyme_events,
+                                syllable_stream)
 
 FAILURES = []
 DECL = Declaration()
@@ -159,15 +160,62 @@ def test_a_per_pair_threshold_cannot_control_a_family():
           f"{p['sat_corr']:.1%} against {t.max_saturation:.0%}")
     check("each position really is a family of many comparisons",
           m >= 5, f"median family {m}")
+    # ON THE SHIPPED LICENSED BAND, A BRANCH ON r, BOTH SIDES ASSERTED
+    # (2026-12-11). r is the share of the item's chance re-pairings that clear
+    # theta. On a drawn item it can be exactly 0 (the licensed band passes no
+    # chance re-pairing at all), and then 1-(1-r)^m is 0 and the defect has
+    # nothing to act on. That is a branch, not a filter: each drawn item is
+    # checked on the side it takes, and a PREMISE over the drawn items
+    # requires that the main claim runs on at least one of them at this seed.
     ts = TimeDeclaration(theta=0.80, window=32)
-    ps = probe(REAL, DECL, ts)
-    check("on the SHIPPED licensed band the implied per-position error is "
-          "still past alpha",
-          ps["predicted_none"] > ts.alpha,
-          f"1-(1-r)^m = {ps['predicted_none']:.1%} = "
-          f"{ps['predicted_none'] / ts.alpha:.1f}x alpha, with "
-          f"r={ps['r']:.4f}, m={ps['m_cand']}; observed uncorrected "
-          f"{ps['sat_none']:.1%}")
+    main = []
+    for name, item in (("REAL", REAL), ("SATURATED", SATURATED)):
+        ps = probe(item, DECL, ts)
+        pred = ps["predicted_none"]
+        size = (f"1-(1-r)^m = {pred:.1%} = {pred / ts.alpha:.1f}x alpha, with "
+                f"r={ps['r']:.4f}, m={ps['m_cand']}; observed uncorrected "
+                f"{ps['sat_none']:.1%}, corrected {ps['sat_corr']:.1%}")
+        if ps["r"] > 0 and pred > ts.alpha:
+            main.append(name)
+            print(f"          {name} takes the r > 0 branch: {size}")
+            check(f"licensed band, {name}, r > 0: the uncorrected saturation "
+                  f"tracks the per-position error a per-pair threshold "
+                  f"implies", ps["sat_none"] >= 0.5 * pred, size)
+            check(f"licensed band, {name}, r > 0: the corrected rate is "
+                  f"inside the declared ceiling",
+                  ps["sat_corr"] < ts.max_saturation, size)
+        elif ps["r"] > 0:
+            print(f"          {name} takes the r > 0 branch below alpha: "
+                  f"{size}")
+            check(f"licensed band, {name}, 0 < r with 1-(1-r)^m <= alpha: "
+                  f"the corrected rate is inside the declared ceiling",
+                  ps["sat_corr"] < ts.max_saturation, size)
+        else:
+            # WHAT MUST FOLLOW FROM r = 0. No chance re-pairing clears theta,
+            # so no uncorrected event is chance's: every observed pair that
+            # clears theta has NO null draw at or above it and sits at the
+            # p-value floor 1/(n_valid+1). It does NOT follow that the item
+            # has 0 uncorrected events -- its own pairs, the planted one
+            # among them, may clear theta (LYRIC_DRAW_SEED=2: 8.7% at r = 0).
+            print(f"          {name} takes the r = 0 branch: {size}")
+            st = syllable_stream(LEX, item)
+            pairs = _candidate_pairs(st, ts)
+            null, n_valid = null_scores(st, pairs, DECL, ts, None)
+            hits = [v for v in (_raw_score(st, a, b, DECL, None)
+                                for a, b in pairs)
+                    if v is not None and v >= ts.theta]
+            floor = 1.0 / (n_valid + 1)
+            check(f"licensed band, {name}, r = 0: the implied per-position "
+                  f"error is 0", pred == 0.0, size)
+            check(f"licensed band, {name}, r = 0: every pair at or above "
+                  f"theta sits at the p-value floor, so no uncorrected event "
+                  f"is chance's",
+                  all(_pvalue(v, null, n_valid) == floor for v in hits),
+                  f"{len(hits)} pairs at or above theta={ts.theta}, floor "
+                  f"{floor:.2e}; {size}")
+    check("PREMISE: at least one drawn item takes the r > 0 branch, so the "
+          "main claim runs at this seed",
+          bool(main), f"{CL.said()}; r > 0 and past alpha: {main or 'none'}")
 
 
 def test_the_family_is_measured_over_the_comparisons_made():
@@ -309,7 +357,15 @@ def test_tripwire_a_planted_rhyme_survives():
     # holds its scored family, so its cut can only be tighter and its events
     # can only be fewer; a comparison that failed the band is what makes the
     # families differ.
-    _s, n_old, _sl, det_s = run(REAL, family="scored")
+    # THE LAYER EXPOSES WHICH POSITIONS ARE EVENTS (the set `rhyme_events`
+    # returns), not which comparisons, so the cost is asserted as a SUBSET of
+    # positions -- stronger than comparing counts. It is `<=`, never `<`:
+    # failing the band adds comparisons to a family, which can only tighten
+    # its cut; it need not remove an event (an earlier draw read 3 and 3).
+    ts_ = TimeDeclaration(theta=0.80, window=32, family="scored")
+    det_s = {}
+    ev_s = rhyme_events(LEX, st, DECL, ts_, None, det_s)
+    _s, n_old, _sl, _d = run(REAL, family="scored")
     loss = n_old - n
     check("the candidate cut is at or under the scored cut",
           det["loosest_cut"] <= det_s["loosest_cut"] + 1e-15
@@ -317,12 +373,12 @@ def test_tripwire_a_planted_rhyme_survives():
           f"loosest {det['loosest_cut']:.2e} against "
           f"{det_s['loosest_cut']:.2e}; median-family cut "
           f"{det['per_pair_cut']:.2e} against {det_s['per_pair_cut']:.2e}")
-    failed_band = det["n_candidate_pairs"] > det["n_scored"]
-    check("events(candidate) are at or under events(scored), and strictly "
-          "under when a candidate comparison failed the band",
-          n < n_old if failed_band else n <= n_old,
+    check("the candidate family's events are a SUBSET of the scored "
+          "family's (positions), so their count is at or under it",
+          ev <= ev_s and n <= n_old,
           f"family='scored' returns {n_old} events and family='candidate' "
-          f"{n}: the cost is {loss} events. "
+          f"{n}: the cost is {loss} events, {len(ev - ev_s)} candidate "
+          f"event positions outside the scored set. "
           f"{det['n_candidate_pairs'] - det['n_scored']} of "
           f"{det['n_candidate_pairs']} candidate comparisons failed the band")
 

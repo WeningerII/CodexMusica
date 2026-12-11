@@ -76,8 +76,8 @@ looking right.
    cannot detect rhyme in an item whose own inventory is one rhyme class: ~~43%
    of random re-pairings in rattle/cattle/saddle/battle already rhyme, against
    ~10% for real verse~~ (2026-12-11: that typed quatrain is replaced by one
-   generated from 19 drawn words of a single rhyme class,
-   `quality/fwer_family.py` `SATURATED`; at the shipped band 25.7% of its
+   generated from 19 drawn words of a single rhyme class set in four drawn sung lines,
+   `quality/fwer_family.py` `SATURATED`; at the shipped band 37.5% of its
    random re-pairings pass, against 0.4–1.3% for 30 real sonnets), so nothing
    is surprising relative to that text. That is
    true of the method, not fixable by tuning. The layer measures its own null

@@ -56,7 +56,6 @@ sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
 import lyric_harness as LH                                     # noqa: E402
 from quality import corpus_lines as CL                         # noqa: E402
-from quality.features import _tagger                          # noqa: E402
 from lyric_harness import (Declaration, Lexicon,               # noqa: E402
                            cluster_sim, vowel_sim)
 from quality.time_layer import (TimeDeclaration,               # noqa: E402
@@ -128,23 +127,35 @@ def _keys_of(line):
     return tuple(_key(w) for w in CL.words_of(line))
 
 
-#: A CONTENT word, by the staged part-of-speech tagger (`quality/features.py`
-#: `_tagger`, the floor's own), never by the rhyme judge: a noun, adjective
-#: or verb, and not an auxiliary. Added 2026-12-11 after the first draw's
-#: pair, away/they, turned out never to be scored: the engine reads "they"
-#: unstressed and no span starts there, so the only band-passing pair in that
-#: item was a cross-line syllable (pur-/myrrh) nobody planted.
-CONTENT_TAGS = ("NN", "JJ", "VB")
-AUXILIARIES = frozenset(("am", "is", "are", "was", "were", "be", "been",
-                         "being", "have", "has", "had", "having", "do",
-                         "does", "did"))
+#: A CONTENT word is one THE ENGINE'S OWN READER gives a stressed syllable in
+#: that line (`time_layer.syllable_stream`, the stream the layer scores). The
+#: reason is read, not listed: the time layer starts every span on a stressed
+#: syllable, so a word read unstressed (the first draw's "they", 2026-12-11)
+#: never starts a span and its rhyme is never scored. No part-of-speech tag is
+#: needed beside it: what makes a pair scorable is the stress, and a tag
+#: would only add a second reason that the stream already answers.
+@functools.lru_cache(maxsize=None)
+def _stressed_tokens(line):
+    """-> one bool per word of `CL.words_of(line)`, True where the engine
+    reads that word with a stressed syllable, or None when the engine's words
+    do not split into the same words (a word is read whole: a hyphen joins two
+    `CL` words in one engine word, and both take its stress)."""
+    flags, toks = [], []
+    words = {}
+    for syl in syllable_stream(LEX, [line]):
+        w = words.setdefault(syl["widx"], [syl["word"], False])
+        w[1] = w[1] or syl["stress"] in (1, 2)
+    for _i, (word, stressed) in sorted(words.items()):
+        parts = CL.words_of(word)
+        toks += parts
+        flags += [stressed] * len(parts)
+    return tuple(flags) if toks == CL.words_of(line) else None
 
 
 def _content(line):
     """-> the positions in `CL.words_of(line)` that are content words."""
-    tags = _tagger()(CL.words_of(line))
-    return {i for i, (w, tag) in enumerate(tags)
-            if tag.startswith(CONTENT_TAGS) and w not in AUXILIARIES}
+    flags = _stressed_tokens(line)
+    return set() if flags is None else {i for i, f in enumerate(flags) if f}
 
 
 def _one_internal_rhyme(line):
@@ -190,7 +201,7 @@ def _real_premise(lines):
         miss(f"pair {a}/{b} is a repeat or an identical rhyme, not a "
              f"perfect one")
     if not {ka, kb} <= _content(lines[la]):
-        miss(f"pair {a}/{b} is not two content words (`CONTENT_TAGS`)")
+        miss(f"pair {a}/{b} is not two words the engine reads stressed")
     return la, a, b
 
 
@@ -225,9 +236,9 @@ def _draw_real():
 #:     one of the two, as in the typed fixture this replaced;
 #:   * is two DIFFERENT words with different onsets (`CL.onset`): a perfect
 #:     rhyme, not a repeated word or an identical rhyme;
-#:   * is two CONTENT words (`_content`: the tagger's nouns, adjectives and
-#:     verbs, auxiliaries excluded): a pronoun or a preposition is read
-#:     unstressed and its rhyme is never scored.
+#:   * is two CONTENT words (`_content`: words the engine's reader gives a
+#:     stressed syllable in that line): a word read unstressed starts no
+#:     span, so its rhyme is never scored.
 #: No other pair: no second rhyme, no keyed word repeated, no end rhyme. Every
 #: word with a stressed vowel must have a key, so the count covers every word
 #: that could rhyme; a near rhyme is not a pair. (The typed fixture's own
@@ -246,25 +257,21 @@ REAL = _draw_real()
 REAL_PAIR = _real_premise(REAL)
 
 
-#: SATURATED's frame: the typed fixture's function-word skeleton, `None` for
-#: a content slot. Function words are program vocabulary, not writing; the
-#: frame is kept so the generated item's density of class words, 4 + 5 + 5 +
-#: 5 = 19 content words in 4 lines, is the typed fixture's.
-SAT_FRAME = (
-    ("the", None, "of", "the", None, "in", "the", None, "of", "the", None),
-    ("and", None, None, None, "in", "the", None, "and", "the", None),
-    ("a", None, None, None, "in", "the", None, "by", "the", None),
-    ("the", None, None, None, "with", "a", None, "and", "a", None))
-SAT_CONTENT = sum(slot is None for row in SAT_FRAME for slot in row)
-#: The fewest different end words a class needs to be drawn: TWICE the
-#: words drawn from it (see the rule below for why).
-SAT_MIN_CLASS = 2 * SAT_CONTENT
+#: SATURATED's SHAPE, declared: 19 content words over 4 lines, the density of
+#: the typed fixture this replaced. The lines themselves are drawn.
+SAT_LINES = 4
+SAT_CONTENT = 19
 SAT_TAG = "fwer_family/SATURATED"
+#: A source line for SATURATED: plain letters (no hyphen, so the engine's
+#: words and `CL`'s are the same words), every word read by the dictionary.
+_SAT_LINE = CL.filter_from(plain=True, is_readable=True)
 
 
-def _class_sizes():
-    """-> {perfect-rhyme key: (different end words, files)} over the last
-    words of the collection's sung lines, the words `CL.draw_words` draws."""
+@functools.lru_cache(maxsize=1)
+def _class_index():
+    """-> {perfect-rhyme key: (sorted different end words, files)}: the last
+    word of every sung line of the collection that the dictionary reads and
+    keys, by its class."""
     words, files = {}, {}
     for name, kept in CL.collection():
         for line in kept:
@@ -275,73 +282,135 @@ def _class_sizes():
             if k is not None:
                 words.setdefault(k, set()).add(ws[-1])
                 files.setdefault(k, set()).add(name)
-    return {k: (len(words[k]), len(files[k])) for k in words}
+    return {k: (tuple(sorted(words[k])), len(files[k])) for k in words}
 
 
-def _saturated_premise(lines):
-    """Raise unless `lines` fill `SAT_FRAME` with different words of ONE
-    perfect-rhyme class, re-read from the lines themselves."""
+def _sat_counts():
+    """-> the content count each SATURATED line must hold: `SAT_CONTENT`
+    spread over `SAT_LINES` as evenly as it goes (19 over 4: one line of 4,
+    three of 5), in a seeded order."""
+    lo, extra = divmod(SAT_CONTENT, SAT_LINES)
+    counts = [lo + 1] * extra + [lo] * (SAT_LINES - extra)
+    random.Random(f"{CL.seed()}/{SAT_TAG}/counts").shuffle(counts)
+    return counts
+
+
+def _sat_source_lines(counts):
+    """-> one drawn sung line per count, holding exactly that many content
+    words (`_content`), each from a different file. The walk visits EVERY
+    file's every line, in rounds over the files in a seeded order and each
+    file's lines in a seeded order (a file first, then a line, as `CL.draw`
+    does), so it fails only when no line of the collection meets a count."""
+    rng = random.Random(f"{CL.seed()}/{SAT_TAG}/lines")
+    files = [(name, rng.sample(kept, len(kept)))
+             for name, kept in CL.collection()]
+    rng.shuffle(files)
+    out, used = [], set()
+    for need in counts:
+        found = None
+        for r in range(max(len(kept) for _, kept in files)):
+            for name, kept in files:
+                if r >= len(kept) or name in used:
+                    continue
+                line = kept[r]
+                if (_SAT_LINE(line) and _stressed_tokens(line) is not None
+                        and len(_content(line)) == need):
+                    found = (name, line)
+                    break
+            if found:
+                break
+        if found is None:
+            raise AssertionError(
+                f"PREMISE: SATURATED: no sung line of the collection holds "
+                f"{need} content words; {CL.said()}")
+        used.add(found[0])
+        out.append(found[1])
+    return out
+
+
+def _saturated_premise(lines, sources, cls):
+    """Raise unless `lines` are `sources` with every content word replaced by
+    a different word of the class `cls`, and every word the engine reads
+    stressed in them is from that class -- re-read from the lines
+    themselves, not from the draw."""
     def miss(why):
         raise AssertionError(
             f"PREMISE: SATURATED {why}; {CL.said()}: {lines!r}")
-    if len(lines) != len(SAT_FRAME):
-        miss(f"holds {len(lines)} lines, not {len(SAT_FRAME)}")
-    content = []
-    for line, row in zip(lines, SAT_FRAME):
-        ws = CL.words_of(line)
-        if len(ws) != len(row):
-            miss(f"line of {len(ws)} words does not fill a frame row of "
-                 f"{len(row)}")
-        for w, slot in zip(ws, row):
-            if slot is None:
-                content.append(w)
-            elif w != slot:
-                miss(f"function slot holds {w!r}, not {slot!r}")
-    keys = {_key(w) for w in content}
-    if len(keys) != 1 or None in keys:
-        miss(f"content words fall in {len(keys)} rhyme classes, not one: "
-             f"{sorted(map(str, keys))}")
-    if len(set(content)) != SAT_CONTENT:
-        miss(f"holds {len(set(content))} different content words, not "
-             f"{SAT_CONTENT}")
+    if len(lines) != SAT_LINES or len(sources) != SAT_LINES:
+        miss(f"holds {len(lines)} lines from {len(sources)}, not {SAT_LINES}")
+    slots = []
+    for line, src in zip(lines, sources):
+        ws, orig, content = CL.words_of(line), CL.words_of(src), _content(src)
+        if len(ws) != len(orig):
+            miss(f"line of {len(ws)} words from a source of {len(orig)}")
+        for i, (w, o) in enumerate(zip(ws, orig)):
+            if i in content:
+                slots.append(w)
+            elif w != o:
+                miss(f"function word {o!r} of the source became {w!r}")
+        flags = _stressed_tokens(line)
+        if flags is None:
+            miss(f"the engine's words do not split as the line's: {line!r}")
+        loud = [w for w, f in zip(ws, flags) if f]
+        if any(_key(w) != cls for w in loud):
+            miss(f"a word read stressed is outside the class: "
+                 f"{[w for w in loud if _key(w) != cls]}")
+    if len(slots) != SAT_CONTENT or len(set(slots)) != SAT_CONTENT:
+        miss(f"holds {len(set(slots))} different content words in "
+             f"{len(slots)} slots, not {SAT_CONTENT}")
+    if any(_key(w) != cls for w in slots):
+        miss("a content slot holds a word outside the class")
 
 
 def _generate_saturated():
-    """SATURATED's draw: a class, then its words, then the frame filled."""
-    sizes = _class_sizes()
-    eligible = {k for k, (n, f) in sizes.items()
-                if n >= SAT_MIN_CLASS and f >= CL.MIN_FILES}
+    """SATURATED's draw: a class, its words, the source lines, then each
+    source's content words replaced by the class's words."""
+    index = _class_index()
+    eligible = {k for k, (ws, f) in index.items()
+                if len(ws) >= SAT_CONTENT and f >= CL.MIN_FILES}
     cls = _key(CL.draw_words(1, SAT_TAG + "/class",
                              where=lambda w: _key(w) in eligible)[0]["word"])
-    words = iter(d["word"] for d in CL.draw_words(
-        SAT_CONTENT, SAT_TAG + "/words", where=lambda w: _key(w) == cls))
-    lines = [" ".join(next(words) if slot is None else slot for slot in row)
-             for row in SAT_FRAME]
-    _saturated_premise(lines)
-    return lines
+    rng = random.Random(f"{CL.seed()}/{SAT_TAG}/words")
+    words = iter(rng.sample(index[cls][0], SAT_CONTENT))
+    sources = _sat_source_lines(_sat_counts())
+    lines = []
+    for src in sources:
+        content = _content(src)
+        lines.append(" ".join(next(words) if i in content else w
+                              for i, w in enumerate(CL.words_of(src))))
+    _saturated_premise(lines, sources, cls)
+    return lines, sources
 
 
 #: SATURATED -- EVERY CONTENT WORD FROM ONE RHYME CLASS: doctrine 28's
-#: degenerate inventory, GENERATED from drawn words.
-#: THE RULE. One perfect-rhyme class (`CL.end_key(word, "rhyme")`) is drawn:
-#: a word drawn among the last words of sung lines (`CL.draw_words`) whose
-#: class holds at least `SAT_MIN_CLASS` (2 x 19 = 38) different such words
-#: over at least `CL.MIN_FILES` files. Then `SAT_CONTENT` different words of that class
-#: are drawn the same way, one per content slot of `SAT_FRAME`, in draw
-#: order. Every word that is not a frame function word is from the class.
-#: WHY 2 x 19 AND NOT 19 (2026-12-11). `CL.draw_words` draws a FILE first and
-#: then a word in it, within a fixed budget of tries, so a class held mostly
-#: by one word cannot yield 19 different words: at `LYRIC_DRAW_SEED=3` the
-#: class EH N held 21 different end words but "again" sat in 377 of its 488
-#: files, the draw ran out of tries and raised `PoolTooSmall`. MEASURED over
-#: 61 seeds (20261201 and 0-59): at 19 words 93 classes are eligible and 1
-#: seed fails (3); at 38 words 27 classes are eligible and 0 seeds fail. A
-#: narrower stated rule, not a chosen seed: it changed the default-seed class
-#: from AO L to EY.
+#: degenerate inventory, GENERATED from drawn words in drawn lines.
+#: THE RULE.
+#:   * THE CLASS. One perfect-rhyme class (`CL.end_key(word, "rhyme")`) is
+#:     drawn: a word drawn among the last words of sung lines
+#:     (`CL.draw_words`) whose class holds at least `SAT_CONTENT` (19)
+#:     different end words and whose end words span at least `CL.MIN_FILES`
+#:     files, corpus_lines' own floor against drawing from a handful of poets.
+#:   * ITS WORDS. `SAT_CONTENT` of the class's different end words, by a
+#:     SEEDED SAMPLE of the whole list (`random.Random` keyed on `CL.seed()`
+#:     and the tag, as `CL`'s draws are).
+#:   * THE LINES. `SAT_LINES` sung lines of plain letters that the dictionary
+#:     reads, from different files, holding between them `SAT_CONTENT`
+#:     content words (`_content`: words the engine reads stressed), spread as
+#:     evenly as it goes (`_sat_counts`). Each keeps its own function words;
+#:     its content words are replaced, in order, by the class sample.
+#:   * Every word the engine reads stressed in the result is from the class.
+#: THE PREMISES ARE THE RULE ITSELF, and neither draw can fail while they
+#: hold. A class with 19 different end words always yields 19 by a sample
+#: (until 2026-12-11 the words came from `CL.draw_words`, which draws a file
+#: first within a fixed budget of tries; EH N at `LYRIC_DRAW_SEED=3`, 21 words
+#: with "again" in 377 of its 488 files, ran out of tries). And the line walk
+#: visits every line of the collection, so it fails only if no sung line
+#: holds 4, or 5, content words. MEASURED over 61 seeds, 20261201 and 0-59:
+#: 0 fail.
 #: STRICTER THAN THE TYPED FIXTURE, whose content words spanned eight
 #: perfect-rhyme classes (near rhymes of one another): here all 19 share one
 #: key, so the item is degenerate by the key's own reading.
-SATURATED = _generate_saturated()
+SATURATED, SATURATED_SOURCES = _generate_saturated()
 
 
 def print_fixtures():
@@ -350,6 +419,9 @@ def print_fixtures():
         print(f"  {name}:")
         for line in lines:
             print(f"    {line}")
+    print("  SATURATED's source lines (their function words are kept):")
+    for line in SATURATED_SOURCES:
+        print(f"    {line}")
 
 TAIL_ALIGNED = LH.channel_agreement
 
