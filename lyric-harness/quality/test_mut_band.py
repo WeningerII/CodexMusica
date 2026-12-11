@@ -656,7 +656,9 @@ def test_declaration_defaults_are_pinned():
         ("theta_coda", 0.80,
          "CALIBRATED, was 0.60. Held out: FPR 11.93% -> 4.67% for 0.6pp of "
          "true-positive cost, same direction in both halves (doctrine 5). "
-         "The priced cost is that bad/bat is ASSONANCE."),
+         "The priced cost is that a voicing-only coda contrast (same "
+         "vowel, codas one stop each, differing only in voicing) is "
+         "ASSONANCE."),
         ("theta_nucleus", 0.60,
          "NOT calibrated and known to be a coin flip: five/of passes at "
          "0.603. BACKLOG 1.3 is open on it. Undecided is not unpinned."),
