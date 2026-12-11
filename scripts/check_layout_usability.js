@@ -1339,11 +1339,23 @@ async function editorKeyboard(page, where) {
       // recipe is its own complementary landmark beside main, not inside it.
       const main = page.getByRole('main');
       assert.equal(await main.count(), 1, 'One main landmark');
-      assert.equal(
-        await main.getByRole('heading', { level: 1 }).count(),
-        1,
-        'The page h1 is inside main'
+      // Counted as assistive technology meets them (Chromium's accessibility
+      // tree agrees, measured 2026-12-11): the page being left stays drawn and
+      // in the DOM while it fades out (src/workbench.js uiFadeThrough), but it is
+      // inert there, and Playwright's role query does not read inert, so it
+      // would count that outgoing page's h1 as a second one. An h1 does not
+      // count when it or an ancestor is inert, aria-hidden="true" or
+      // display:none, or it is itself visibility:hidden.
+      const exposedH1 = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('main h1, [role="main"] h1')].filter((h) => {
+            for (let e = h; e; e = e.parentElement)
+              if (e.inert || e.getAttribute('aria-hidden') === 'true') return false;
+              else if (getComputedStyle(e).display === 'none') return false;
+            return !['hidden', 'collapse'].includes(getComputedStyle(h).visibility);
+          }).length
       );
+      assert.equal(exposedH1, 1, 'The page h1 is inside main');
       assert.equal(
         await main.locator('#workspace-sidebar').count(),
         0,
