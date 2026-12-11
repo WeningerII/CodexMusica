@@ -3,7 +3,9 @@
 // file failing closed until recover(), atomic save, reload, alignLines, the
 // match rules, compare-and-set supersede, and a key-check mismatch starting
 // fresh. Every lyric line is drawn by seed (LYRIC_DRAW_SEED) from the song
-// collection through corpus_lines.mjs; none is typed.
+// collection through corpus_lines.mjs; none is typed. The fold checks on
+// case, combining marks, symbols and white space run over every code point of
+// the Unicode class concerned, generated from the code points themselves.
 //
 // Usage: node --test mcp/test_brief_ledger.mjs
 
@@ -41,6 +43,7 @@ const clock = (start = 1_700_000_000_000) => {
 // a line matters to the ledger, so each line kept is plain ASCII with a
 // lower-case letter (its upper-case form differs verbatim) and folds to a text
 // no other kept line folds to: no two songs, edits or fills can collide.
+let DRAW_SEED;
 const DRAWN = (() => {
   const drawn = drawLines({
     n: 4200,
@@ -61,6 +64,7 @@ const DRAWN = (() => {
     out.length >= 3800,
     `PREMISE: seed ${drawn.seed} left ${out.length} usable fold-distinct lines of 4200`
   );
+  DRAW_SEED = drawn.seed;
   return out;
 })();
 let dealt = 0;
@@ -90,16 +94,139 @@ test('fold keeps letters, marks and digits, after NFKC and lowercase', () => {
   assert.ok(/[a-z]/i.test(plainOf(line)), 'PREMISE: the drawn line has letters');
   assert.equal(fold(`${wide}, !  2`), `${plainOf(line)}2`);
   assert.equal(fold(line.toUpperCase()), fold(line.toLowerCase()));
-  assert.equal(fold('ÜÏ'), fold('üï'));
-  // A vowel sign or tone mark is part of the word: changing it is a change.
-  assert.notEqual(fold('कि'), fold('का'));
-  assert.notEqual(fold('दिल टूटा'), fold('दल टट'));
-  assert.notEqual(fold('ไม่'), fold('ไม้'));
-  // A line with no letters keeps its symbols; blank lines stay alike.
-  assert.notEqual(fold('🔥🔥'), fold('✨'));
-  assert.equal(fold('🔥 🔥!'), fold('🔥🔥!'));
-  assert.equal(fold('   '), fold(''));
-  assert.notEqual(fold('  —…  '), fold(''));
+});
+
+// The fold checks below run over whole Unicode classes, generated from the
+// code points themselves: no word, letter or symbol in them is typed. The
+// rule fold follows is stated once: normalize (NFKC) first, then lowercase,
+// then keep letters, marks and digits; a line with none of those keeps its
+// symbols with the white space taken out.
+const codePoints = (re) => {
+  const out = [];
+  for (let c = 0; c <= 0x10ffff; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue;
+    const ch = String.fromCodePoint(c);
+    if (re.test(ch)) out.push(ch);
+  }
+  return out;
+};
+const hex = (s) =>
+  [...s].map((c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ');
+const nfkcLower = (s) => s.normalize('NFKC').toLowerCase();
+// Groups the items whose key is the same; each item maps to its group's members.
+const groupsBy = (items, keyOf) => {
+  const groups = new Map();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return groups;
+};
+
+test('fold: upper and lower case fold alike wherever NFKC-then-lowercase says so, over every cased capital', (t) => {
+  const capitals = codePoints(/^\p{Lu}$/u).filter((u) => u.toLowerCase() !== u);
+  assert.ok(capitals.length > 0, 'PREMISE: Unicode has capitals with a lowercase form');
+  const apart = [];
+  for (const upper of capitals) {
+    const lower = upper.toLowerCase();
+    const alike = nfkcLower(upper) === nfkcLower(lower);
+    assert.equal(
+      fold(upper) === fold(lower),
+      alike,
+      `capital ${hex(upper)} and its lowercase ${hex(lower)} fold ${alike ? 'alike' : 'apart'}: ` +
+        'fold normalizes (NFKC) first, then lowercases'
+    );
+    if (!alike) apart.push(hex(upper));
+  }
+  assert.ok(
+    capitals.length - apart.length > apart.length,
+    `most capitals fold with their lowercase: ${apart.length} of ${capitals.length} stand apart`
+  );
+  t.diagnostic(
+    `${capitals.length} capitals checked; apart by the NFKC-first rule: ${apart.join(', ') || 'none'}`
+  );
+});
+
+test('fold: a combining mark is part of the word, over every mark code point', (t) => {
+  const line = pick('fold marks');
+  const letters = [...new Set([...line].filter((c) => /\p{L}/u.test(c)))];
+  assert.ok(letters.length > 0, `PREMISE: seed ${DRAW_SEED} drew a line with letters`);
+  const marks = codePoints(/^\p{M}$/u);
+  assert.ok(marks.length > 0, 'PREMISE: Unicode has combining marks');
+  let alikePairs = 0;
+  for (const letter of letters) {
+    // Adding a mark to a letter is a change.
+    for (const mark of marks)
+      assert.notEqual(
+        fold(letter + mark),
+        fold(letter),
+        `seed ${DRAW_SEED}: mark ${hex(mark)} on ${hex(letter)} folds apart from the bare letter`
+      );
+    // Changing the mark is a change, unless NFKC makes the two marks one character.
+    const byFold = groupsBy(marks, (mark) => fold(letter + mark));
+    const byRule = groupsBy(marks, (mark) => nfkcLower(letter + mark));
+    for (const mark of marks)
+      assert.deepEqual(
+        byFold.get(fold(letter + mark)).map(hex),
+        byRule.get(nfkcLower(letter + mark)).map(hex),
+        `seed ${DRAW_SEED}: on ${hex(letter)}, the marks folding with ${hex(mark)} are those NFKC makes the same character`
+      );
+    for (const group of byFold.values()) alikePairs += (group.length * (group.length - 1)) / 2;
+  }
+  t.diagnostic(
+    `seed ${DRAW_SEED}: ${marks.length} marks on each of ${letters.length} drawn letters (${letters.map(hex).join(', ')}); ` +
+      `${alikePairs / letters.length} pairs of marks per letter fold alike, each the same character under NFKC`
+  );
+});
+
+test('fold: a line with no letters keeps its symbols, and blank lines stay alike, over every symbol and space', (t) => {
+  // Symbols and punctuation whose NFKC form has no letter, mark or digit.
+  const symbols = codePoints(/^[\p{S}\p{P}]$/u).filter(
+    (s) => !/[\p{L}\p{M}\p{N}]/u.test(s.normalize('NFKC'))
+  );
+  // What fold takes for blank: JavaScript's white space class.
+  const spaces = codePoints(/^\s$/u);
+  assert.ok(
+    symbols.length > 1,
+    'PREMISE: Unicode has symbols with no letter, mark or digit in them'
+  );
+  assert.ok(spaces.length > 1, 'PREMISE: there is more than one white space character');
+  const blank = fold('');
+  spaces.forEach((space, i) => {
+    assert.equal(fold(space), blank, `a line of ${hex(space)} alone folds as an empty line`);
+    const run = space + spaces[(i + 1) % spaces.length] + space;
+    assert.equal(
+      fold(run),
+      blank,
+      `a line of white space only (${hex(run)}) folds as an empty line`
+    );
+  });
+  const byFold = groupsBy(symbols, (s) => fold(s));
+  const byRule = groupsBy(symbols, (s) => s.normalize('NFKC'));
+  symbols.forEach((symbol, i) => {
+    const space = spaces[i % spaces.length];
+    const next = symbols[(i + 1) % symbols.length];
+    assert.notEqual(
+      fold(space + symbol + space),
+      blank,
+      `a line of the symbol ${hex(symbol)} is not a blank line`
+    );
+    assert.deepEqual(
+      byFold.get(fold(symbol)).map(hex),
+      byRule.get(symbol.normalize('NFKC')).map(hex),
+      `the symbols folding with ${hex(symbol)} are those NFKC makes the same text`
+    );
+    assert.equal(
+      fold(symbol + space + next + space + symbol),
+      fold(symbol + next + symbol),
+      `white space (${hex(space)}) between the symbols ${hex(symbol)} and ${hex(next)} is not a change`
+    );
+  });
+  assert.ok(byFold.size > 1, 'different symbols fold apart');
+  t.diagnostic(
+    `${symbols.length} symbols in ${byFold.size} fold groups; ${spaces.length} white space characters`
+  );
 });
 
 test('digests: keyed, short, folded, and not recoverable without the key', () => {
@@ -164,28 +291,55 @@ test('no lyric text reaches the file, which is 0600 and leaves no temp file', as
 });
 
 test('alignLines: insert, delete and substitute', () => {
-  assert.deepEqual(alignLines(['a', 'b', 'c'], ['a', 'x', 'b', 'c']), {
-    pairs: [
-      [0, 0],
-      [1, 2],
-      [2, 3],
+  // alignLines compares folded digests. Nine drawn lines' own digests, as the
+  // ledger makes them, stand for the lines of an old and a new draft: four
+  // that stay (kept), one added at the end (added), and four that replace or
+  // are inserted between them (fresh).
+  const fo = ledger().digests(pick('align', 9)).fo;
+  assert.equal(new Set(fo).size, 9, 'PREMISE: the nine drawn lines fold to nine distinct digests');
+  const [k0, k1, k2, k3, added, f0, f1, f2, f3] = fo;
+  assert.deepEqual(
+    alignLines([k0, k1, k2], [k0, f0, k1, k2]),
+    {
+      pairs: [
+        [0, 0],
+        [1, 2],
+        [2, 3],
+      ],
+      subs: [],
+      deleted: [],
+      inserted: [1],
+    },
+    'a line inserted between kept lines: three pairs, one insert, nothing else'
+  );
+  assert.deepEqual(
+    alignLines([k0, k1, k2], [k0, k2]).deleted,
+    [1],
+    'a line dropped between kept lines is deleted'
+  );
+  const s = alignLines([k0, k1, k2, k3], [k0, f1, f2, k3, added]);
+  assert.deepEqual(
+    s.subs,
+    [
+      [1, 1],
+      [2, 2],
     ],
-    subs: [],
-    deleted: [],
-    inserted: [1],
-  });
-  assert.deepEqual(alignLines(['a', 'b', 'c'], ['a', 'c']).deleted, [1]);
-  const s = alignLines(['a', 'b', 'c', 'd'], ['a', 'B', 'C', 'd', 'e']);
-  assert.deepEqual(s.subs, [
-    [1, 1],
-    [2, 2],
-  ]);
-  assert.deepEqual(s.inserted, [4]);
-  const g = alignLines(['a', 'b', 'c', 'd'], ['a', 'X', 'd']);
-  assert.deepEqual(g.subs, [[1, 1]]);
-  assert.deepEqual(g.deleted, [2]);
-  assert.deepEqual(alignLines([], ['a']).inserted, [0]);
-  assert.deepEqual(alignLines(['a'], []).deleted, [0]);
+    'two lines replaced by two between kept lines are substitutions by position'
+  );
+  assert.deepEqual(s.inserted, [4], 'a line added after the last kept line is inserted');
+  const g = alignLines([k0, k1, k2, k3], [k0, f3, k3]);
+  assert.deepEqual(g.subs, [[1, 1]], 'two lines replaced by one: the first is a substitution');
+  assert.deepEqual(g.deleted, [2], 'two lines replaced by one: the second is deleted');
+  assert.deepEqual(
+    alignLines([], [k0]).inserted,
+    [0],
+    'against an empty old draft every new line is inserted'
+  );
+  assert.deepEqual(
+    alignLines([k0], []).deleted,
+    [0],
+    'against an empty new draft every old line is deleted'
+  );
 });
 
 test('a flagged unbriefed line may not change; a briefed or unflagged one may', async () => {
