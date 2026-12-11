@@ -39,7 +39,7 @@
   "posts": [
     {
       "message": "Review the committed document in the page context against its section headers and exact declarations: recover it, check it, and report every finding, what could not be judged and what input is missing. Do not rewrite anything.",
-      "request_id": "60c76c3268e99af9a449f7ea0b15b09035ee489788822143302ea32f3595dd51",
+      "request_id": "bbdb88e388a27684c7bf5c4fbb76e03a41b88eccf03cccf36b1c1a6338233c33",
       "task": {
         "domain": "lyrics",
         "phase": "edit"
@@ -131,14 +131,14 @@
       "accounted_cost": 0.00000525,
       "usage_unknown": false,
       "accounting": {
-        "id": "a9021e4c01f51ec2b57b111498c69aabc31929a45607091bd44f8769534df707",
+        "id": "d27d9b22be80657ede7abb29ac4a7f41939501bc2d2b14b74765178abdeae6c8",
         "usd": 0.00000525,
         "reservedUsd": 0,
         "unknownUsd": 0,
         "maxUsd": 2.5,
         "events": [
           {
-            "reservation_id": "5f631958bfa8bfab62f049c4e816f461c39244a0433bc0e8790d0ba5127c3df8",
+            "reservation_id": "1d0c71492e221f1f39b2ec1ef2e2799d534fe4c432f228209850e9991918c0f1",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -149,7 +149,7 @@
             }
           },
           {
-            "reservation_id": "d407952abd9ed69994288ea3f3b58f619eefd8eb52ea7f95bf217d6c17a67d8d",
+            "reservation_id": "bf84e84255bfaa0721aad1737d66220d8fc86d4495bda7f39499fa8167c822d8",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -160,7 +160,7 @@
             }
           },
           {
-            "reservation_id": "554ac281d91a1f82380d7de2af3e38fbc2070e45d2391b5b0d71d14e3dc307a3",
+            "reservation_id": "43d08d7df68fce0b8ee624d597beecff4ea22976e515db48863ff5f891020582",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -219,14 +219,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 794,
+          "ms": 692,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119985,
+            "caller_deadline_ms": 119996,
             "reserve_ms": 1000,
-            "cap_ms": 118985,
+            "cap_ms": 118996,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 794
+            "elapsed_ms": 692
           },
           "retained": {
             "stage": "result_recorded",
@@ -362,14 +362,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 2762,
+          "ms": 2756,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119183,
+            "caller_deadline_ms": 119295,
             "reserve_ms": 1000,
-            "cap_ms": 118183,
+            "cap_ms": 118295,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 2762
+            "elapsed_ms": 2756
           },
           "retained": {
             "stage": "result_recorded",
@@ -515,12 +515,12 @@
                   "schema_instance_evidence.py": "8a7614d1934247acdb8719cb5935f44db3e22240f3525071308f69ffaf7cb2a7",
                   "relations.py": "289f55ce16cf9c49dbe141d0dc77574943c4a5955dd512c6d7d21015b5cfbf28",
                   "analysis.py": "39afeca3843f13ebac60bc8da44307c19df52763a8db3483fe408a80c5563004",
-                  "lyric_harness.py": "998e8d6df628ef97acc7f4c0b6690dbd0514c671af5627680c7ea6d46ed61871",
+                  "lyric_harness.py": "4d5e478f5dbd60e90d9cd534fddc42e1c82b4b7912dd6abfc8a05a43a78020aa",
                   "features.py": "e22c65232f8b7eb0a17c4e191d3c1e7d322319cecbb61b2c3784ed32c20a58b9"
                 }
               },
               "stream_hash": "db68b1eb57f61d952e8ca7accdf5eea35bef043f2b1f935fc414526c92f25fd8",
-              "hash": "5b857924c2cb54c18c531c09af1f067d43e4bf7260bbadaefeae608cefe06cb6"
+              "hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf"
             },
             "source_text": "freeze\ndisplease",
             "population": {
@@ -1354,7 +1354,7 @@
             },
             "records": [
               {
-                "id": "relation_instance:cb1abbed7951832a43adf9d45d76938e",
+                "id": "relation_instance:491011bcfbfb474a0916c5e5b2a2f3db",
                 "kind": "relation_instance",
                 "method_id": "schema:994164efee46da419dc7b505",
                 "basis": "measured",
@@ -1492,7 +1492,7 @@
                 "scope": "rule_shape"
               },
               {
-                "id": "relation_instance:b9124dafbe9f0dfb15acc1b7404bac37",
+                "id": "relation_instance:bd0ee4159a153f1b043a56a9381f7533",
                 "kind": "relation_instance",
                 "method_id": "schema:09d97e7804132dfcb2bc1522",
                 "basis": "measured",
@@ -1623,7 +1623,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:ac2667fe2e5627fe7d91a63317efa81b",
+                "id": "relation_instance:4137b46c7104f9c5d72deb584c3b57c0",
                 "kind": "relation_instance",
                 "method_id": "schema:3b8ac9eeba200f3c57504c92",
                 "basis": "measured",
@@ -1746,7 +1746,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:80312d210e7a171bfe7c37c1329169f6",
+                "id": "relation_instance:6f50482fc292eba94070541288705c13",
                 "kind": "relation_instance",
                 "method_id": "schema:d89344d3444e3c2d3eb07c5c",
                 "basis": "measured",
@@ -1865,7 +1865,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:8aaa42094b5c146c96acb86df27acb2f",
+                "id": "relation_instance:2972410055d0edf1da06d2978b533aa2",
                 "kind": "relation_instance",
                 "method_id": "schema:d0c59df91e344dfdedb05f20",
                 "basis": "measured",
@@ -1987,7 +1987,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:ff90de95a55edda9f0a7a63a5fce8a8d",
+                "id": "relation_instance:344a0a9cc62b1279789586d9f35bd2d4",
                 "kind": "relation_instance",
                 "method_id": "schema:5685af112590fd32d19b21e9",
                 "basis": "measured",
@@ -2115,7 +2115,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:4319f0caa5a6f780bdbe8aedbb6a5ad1",
+                "id": "relation_instance:ac47ff0b8e87003ae7fb0727d3e78452",
                 "kind": "relation_instance",
                 "method_id": "schema:4729f888065eb2134d611d75",
                 "basis": "measured",
@@ -2244,7 +2244,7 @@
                 "scope": "in_tradition"
               },
               {
-                "id": "relation_instance:67a4f6ca59a65bf911cba4c93f0c0949",
+                "id": "relation_instance:14a14bfa35a1d4f6e5648f55f5db1261",
                 "kind": "relation_instance",
                 "method_id": "schema:b23505d6e12203ac4abd3577",
                 "basis": "measured",
@@ -2376,7 +2376,7 @@
                 "scope": "rule_shape"
               },
               {
-                "id": "relation_instance:36d1d17a2a54e2f66151ed5102381021",
+                "id": "relation_instance:b9280ff4d377b390f8b532c3acf9ec65",
                 "kind": "relation_instance",
                 "method_id": "schema:fd8899c7df3627b14d717d01",
                 "basis": "measured",
@@ -2534,7 +2534,7 @@
                 "groups": "1,2",
                 "voices": false
               },
-              "report_identity_hash": "5b857924c2cb54c18c531c09af1f067d43e4bf7260bbadaefeae608cefe06cb6",
+              "report_identity_hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
               "declaration_hash": "922f0463c9bfd11f527284cd24675f1eac085a90b511ef2e34ae84b0abb7628c",
               "reader_scheme": "v2",
               "voices": false,
@@ -2599,7 +2599,7 @@
                 ],
                 "document_sha256": "5469bf686198720f92e12f14fe633fb28be99fa9e5e4df1db8c70cfd40ba1bfd"
               },
-              "report_identity_hash": "5b857924c2cb54c18c531c09af1f067d43e4bf7260bbadaefeae608cefe06cb6",
+              "report_identity_hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
               "declaration_hash": "922f0463c9bfd11f527284cd24675f1eac085a90b511ef2e34ae84b0abb7628c",
               "reader_scheme": "v2",
               "voices": false
@@ -2674,14 +2674,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 794,
+                  "ms": 692,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119985,
+                    "caller_deadline_ms": 119996,
                     "reserve_ms": 1000,
-                    "cap_ms": 118985,
+                    "cap_ms": 118996,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 794
+                    "elapsed_ms": 692
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -2780,14 +2780,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 2762,
+                  "ms": 2756,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119183,
+                    "caller_deadline_ms": 119295,
                     "reserve_ms": 1000,
-                    "cap_ms": 118183,
+                    "cap_ms": 118295,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 2762
+                    "elapsed_ms": 2756
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -2949,12 +2949,12 @@
                           "schema_instance_evidence.py": "8a7614d1934247acdb8719cb5935f44db3e22240f3525071308f69ffaf7cb2a7",
                           "relations.py": "289f55ce16cf9c49dbe141d0dc77574943c4a5955dd512c6d7d21015b5cfbf28",
                           "analysis.py": "39afeca3843f13ebac60bc8da44307c19df52763a8db3483fe408a80c5563004",
-                          "lyric_harness.py": "998e8d6df628ef97acc7f4c0b6690dbd0514c671af5627680c7ea6d46ed61871",
+                          "lyric_harness.py": "4d5e478f5dbd60e90d9cd534fddc42e1c82b4b7912dd6abfc8a05a43a78020aa",
                           "features.py": "e22c65232f8b7eb0a17c4e191d3c1e7d322319cecbb61b2c3784ed32c20a58b9"
                         }
                       },
                       "stream_hash": "db68b1eb57f61d952e8ca7accdf5eea35bef043f2b1f935fc414526c92f25fd8",
-                      "hash": "5b857924c2cb54c18c531c09af1f067d43e4bf7260bbadaefeae608cefe06cb6"
+                      "hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf"
                     },
                     "source_text": "freeze\ndisplease",
                     "population": {
@@ -3788,7 +3788,7 @@
                     },
                     "records": [
                       {
-                        "id": "relation_instance:cb1abbed7951832a43adf9d45d76938e",
+                        "id": "relation_instance:491011bcfbfb474a0916c5e5b2a2f3db",
                         "kind": "relation_instance",
                         "method_id": "schema:994164efee46da419dc7b505",
                         "basis": "measured",
@@ -3926,7 +3926,7 @@
                         "scope": "rule_shape"
                       },
                       {
-                        "id": "relation_instance:b9124dafbe9f0dfb15acc1b7404bac37",
+                        "id": "relation_instance:bd0ee4159a153f1b043a56a9381f7533",
                         "kind": "relation_instance",
                         "method_id": "schema:09d97e7804132dfcb2bc1522",
                         "basis": "measured",
@@ -4057,7 +4057,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:ac2667fe2e5627fe7d91a63317efa81b",
+                        "id": "relation_instance:4137b46c7104f9c5d72deb584c3b57c0",
                         "kind": "relation_instance",
                         "method_id": "schema:3b8ac9eeba200f3c57504c92",
                         "basis": "measured",
@@ -4180,7 +4180,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:80312d210e7a171bfe7c37c1329169f6",
+                        "id": "relation_instance:6f50482fc292eba94070541288705c13",
                         "kind": "relation_instance",
                         "method_id": "schema:d89344d3444e3c2d3eb07c5c",
                         "basis": "measured",
@@ -4299,7 +4299,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:8aaa42094b5c146c96acb86df27acb2f",
+                        "id": "relation_instance:2972410055d0edf1da06d2978b533aa2",
                         "kind": "relation_instance",
                         "method_id": "schema:d0c59df91e344dfdedb05f20",
                         "basis": "measured",
@@ -4421,7 +4421,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:ff90de95a55edda9f0a7a63a5fce8a8d",
+                        "id": "relation_instance:344a0a9cc62b1279789586d9f35bd2d4",
                         "kind": "relation_instance",
                         "method_id": "schema:5685af112590fd32d19b21e9",
                         "basis": "measured",
@@ -4549,7 +4549,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:4319f0caa5a6f780bdbe8aedbb6a5ad1",
+                        "id": "relation_instance:ac47ff0b8e87003ae7fb0727d3e78452",
                         "kind": "relation_instance",
                         "method_id": "schema:4729f888065eb2134d611d75",
                         "basis": "measured",
@@ -4678,7 +4678,7 @@
                         "scope": "in_tradition"
                       },
                       {
-                        "id": "relation_instance:67a4f6ca59a65bf911cba4c93f0c0949",
+                        "id": "relation_instance:14a14bfa35a1d4f6e5648f55f5db1261",
                         "kind": "relation_instance",
                         "method_id": "schema:b23505d6e12203ac4abd3577",
                         "basis": "measured",
@@ -4810,7 +4810,7 @@
                         "scope": "rule_shape"
                       },
                       {
-                        "id": "relation_instance:36d1d17a2a54e2f66151ed5102381021",
+                        "id": "relation_instance:b9280ff4d377b390f8b532c3acf9ec65",
                         "kind": "relation_instance",
                         "method_id": "schema:fd8899c7df3627b14d717d01",
                         "basis": "measured",
@@ -4968,7 +4968,7 @@
                         "groups": "1,2",
                         "voices": false
                       },
-                      "report_identity_hash": "5b857924c2cb54c18c531c09af1f067d43e4bf7260bbadaefeae608cefe06cb6",
+                      "report_identity_hash": "82a17647be7035b18da4f20451fcf2ccbfa5e429a18c89763ad2136228dfe5cf",
                       "declaration_hash": "922f0463c9bfd11f527284cd24675f1eac085a90b511ef2e34ae84b0abb7628c",
                       "reader_scheme": "v2",
                       "voices": false,
@@ -5064,7 +5064,7 @@
       "task": {
         "version": 3,
         "domain": "lyrics",
-        "connector_semantic_identity": "3b90894e9c9b8ea278820b07c1f975ad7396823ae26859c077032c80ec5589c9",
+        "connector_semantic_identity": "fa5e15855a7e167489499e7a52393e6755230f53ab504685fa2f3f4a56a2cbf0",
         "lyric_context": {
           "version": 1,
           "intent": "review",
@@ -5093,7 +5093,7 @@
         "progress": "check",
         "artifact": null
       },
-      "sig": "7ef5dfb1a9bcb036d576ed5633b8a7fabfc17141f6d74336793db7aeb9442686"
+      "sig": "73ea7dbed80b3089a73d327b3fef70ee3f87d6a00c34eef5cf247aeb68bc26b9"
     }
   ],
   "pageErrors": []
