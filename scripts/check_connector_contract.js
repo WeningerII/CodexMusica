@@ -193,6 +193,17 @@ function scanSchema(toolName, schema) {
 // measured 2026-10-23 at 308-365 MiB per 4.2 MiB request on zod 4.4.3 AND on
 // 4.6.7, whose GHSA-mrhx-c7xc-m3w5 fix only helps when a size check exists.
 // With maxItems the same request is refused in 4 ms with no growth.
+// Pick one entry of a catalog table by seed: the entry whose hash under the seed
+// and the tag sorts first. The seed is the one the drawn-lines helper reports.
+function seededPick(items, tag, idOf) {
+  const { createHash } = require('crypto');
+  const seed = process.env.LYRIC_DRAW_SEED || 'default';
+  const key = (x) => createHash('sha256').update(`${seed}/${tag}/${idOf(x)}`).digest('hex');
+  const picked = [...items].sort((a, b) => (key(a) < key(b) ? -1 : 1))[0];
+  if (!picked) throw new Error(`PREMISE: no entries to pick for ${tag}`);
+  return picked;
+}
+
 function unboundedArrays(toolName, schema) {
   const found = [];
   (function walk(node, at, insideProperties) {
@@ -372,12 +383,14 @@ function unboundedArrays(toolName, schema) {
   // `changed` is absent on an untouched card — including one just added. A bare
   // card's empty fx list used to read as a change against a baseline with no fx
   // key, and a guest card's tradition environment as changes nobody made.
+  const addInstrument = seededPick(require('./_loader.js').INSTRUMENTS, 'connector-contract/instrument', (i) => i.id).id;
+  const addTradition = seededPick(require('./_loader.js').TRADITIONS, 'connector-contract/tradition', (t) => t.id).id;
   for (const add of [
-    { action: 'add_instrument', instrument: 'theremin' },
-    { action: 'add_instrument', instrument: 'theremin', tradition: 'bluegrass' },
+    { action: 'add_instrument', instrument: addInstrument },
+    { action: 'add_instrument', instrument: addInstrument, tradition: addTradition },
   ]) {
     const addRes = await edited([add]);
-    const addRow = addRes.cards?.find((c) => c.instrument === 'theremin');
+    const addRow = addRes.cards?.find((c) => c.instrument === addInstrument);
     check(
       `an untouched added card carries no \`changed\` (${add.tradition ? 'guest' : 'bare'})`,
       !!addRow && !addRow.changed,
@@ -422,7 +435,8 @@ function unboundedArrays(toolName, schema) {
   // and not the local catalog: this gate's whole premise is reading what the
   // server actually serves, and a hardcoded id would rot into a silent no-op the
   // first time the lexicon moved.
-  const pfRes = await call('search_prefaces', { query: 'haunted' });
+  const prefaceQuery = seededPick(require('./_loader.js').PREFACE_LEXICON, 'connector-contract/preface', (p) => p.id).id;
+  const pfRes = await call('search_prefaces', { query: prefaceQuery });
   const prefaceId = pfRes.isError ? null : JSON.parse(pfRes.text).items?.[0]?.id;
   check('search_prefaces yields a preface id to set', !!prefaceId, pfRes.text?.slice(0, 80));
   if (prefaceId) {
@@ -693,10 +707,7 @@ function unboundedArrays(toolName, schema) {
   // has real entries to find on any seed.
   const chainQuery = (() => {
     const { createHash } = require('crypto');
-    const seed = require('./_drawn_lines.js').drawnLines({
-      tag: 'connector-contract/chain',
-      n: 1,
-    }).seed;
+    const seed = (process.env.LYRIC_DRAW_SEED || 'default');
     const key = (id) =>
       createHash('sha256').update(`${seed}/connector-contract/chain/${id}`).digest('hex');
     const items = require('./_loader.js').CHAIN_SECTIONS.flatMap((sec) => sec.items || []);
@@ -796,14 +807,20 @@ function unboundedArrays(toolName, schema) {
   // variant row without a part is the one-in-4051 version of the chain problem;
   // and because mergeFamilyParts copies the materials table into every string
   // instrument, the old per-tuple rows also repeated one id up to hundreds of
-  // times — "mahogany" returned 5,354 rows whose top ten held two distinct ids.
+  // times — the variant query returned 5,354 rows whose top ten held two distinct ids.
   //
   // Gated here because the chain fix proved the class is real and then this
   // gate only ever checked chains: the invariant was enforced on the type that
   // had already been fixed, and absent on the type still broken.
   console.log('\n=== Variant hits are distinct and carry their parts ===');
+  const variantWord = (() => {
+    const cat = require('./_loader.js');
+    const variants = cat.INSTRUMENTS.flatMap((i) => (i.parts || []).flatMap((p) => p.variants || []));
+    const named = variants.filter((v) => /[A-Za-z]{4,}/.test(v.name || ''));
+    return seededPick(named, 'connector-contract/variant', (v) => v.id).name.match(/[A-Za-z]{4,}/)[0];
+  })();
   const variantHits = JSON.parse(
-    (await call('search_catalog', { query: 'mahogany', types: ['variant'], limit: 25 })).text
+    (await call('search_catalog', { query: variantWord, types: ['variant'], limit: 25 })).text
   ).items;
   check(
     'search_catalog returns variant hits to check',
@@ -992,14 +1009,14 @@ function unboundedArrays(toolName, schema) {
     vs.some((v) => v.borrowed) && vs.some((v) => !v.borrowed),
     `${vs.filter((v) => v.borrowed).length} borrowed of ${vs.length} shown`
   );
-  const mahogany = JSON.parse(
-    (await call('search_catalog', { query: 'mahogany', types: ['variant'], limit: 5 })).text
+  const wordHits = JSON.parse(
+    (await call('search_catalog', { query: variantWord, types: ['variant'], limit: 5 })).text
   ).items;
   check(
     'a search hit separates where it is OFFERED from where it is AUTHORED',
-    mahogany.length > 0 &&
-      mahogany.every((h) => Number.isInteger(h.instruments) && Number.isInteger(h.curated_for)),
-    JSON.stringify(mahogany[0] || null)
+    wordHits.length > 0 &&
+      wordHits.every((h) => Number.isInteger(h.instruments) && Number.isInteger(h.curated_for)),
+    JSON.stringify(wordHits[0] || null)
   );
 
   const untouched = envRes.cards?.filter((c) => c.card !== card) || [];
