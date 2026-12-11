@@ -668,6 +668,55 @@ def _raw_cmudict():
     return out
 
 
+@functools.lru_cache(maxsize=1)
+def _twin_pairs():
+    """-> (homophone pairs, same-spelled rhyme pairs), each sorted, DERIVED
+    from the raw cmudict.dict over the words that end a corpus line
+    (`CL._end_words`), are spelled in letters alone, are no blocked word
+    (`phonological_twin.BLOCKED`), have exactly ONE raw reading of ONE
+    syllable, and are read one way where they end a line (`_read_one_way`).
+
+    - a HOMOPHONE pair: two such words spelled differently whose readings
+      are identical, phone for phone;
+    - a SAME-SPELLED RHYME pair: two such words whose readings share the
+      stressed vowel and everything after it, begin on two different
+      non-empty onsets (so they are not identical rhyme), and whose spellings
+      agree from their first vowel letter (a, e, i, o, u) on.
+
+    Measured 2026-12-11: about 2,900 homophone readings and 66,500
+    same-spelled rhyme pairs over the whole raw dictionary, before the
+    corpus and engine filters; each pair costs a brief and a grade, so the
+    section draws one of each by seed rather than running them all."""
+    from quality.fixtures.phonological_twin import BLOCKED
+    raw = _raw_cmudict()
+    ends = {w for ws in CL._end_words().values() for w in ws}
+    one = {}
+    for w in sorted(ends):
+        rs = raw.get(w, ())
+        if (w.isascii() and w.isalpha() and w not in BLOCKED
+                and len(rs) == 1):
+            r = next(iter(rs))
+            if sum(p[-1].isdigit() for p in r) == 1 and _read_one_way(w):
+                one[w] = r
+    by_reading, by_rime = {}, {}
+    for w, r in one.items():
+        by_reading.setdefault(r, []).append(w)
+        at = next(i for i, p in enumerate(r) if p[-1].isdigit())
+        first = next((i for i, c in enumerate(w) if c in "aeiou"), None)
+        if at and first is not None:
+            by_rime.setdefault((tuple(p.rstrip("012") for p in r[at:]),
+                                w[first:]), []).append((r[:at], w))
+    homophones = sorted((a, b) for ws in by_reading.values()
+                        for i, a in enumerate(ws) for b in ws[i + 1:])
+    rimes = sorted((a, b) for ws in by_rime.values()
+                   for i, (oa, a) in enumerate(ws) for ob, b in ws[i + 1:]
+                   if oa != ob)
+    if not homophones or not rimes:
+        raise AssertionError(f"PREMISE: {len(homophones)} homophone pairs, "
+                             f"{len(rimes)} same-spelled rhyme pairs")
+    return homophones, rimes
+
+
 @functools.lru_cache(maxsize=None)
 def _read_one_way(word):
     """True when the engine reads `word` ONE way where it ends a line: one
@@ -6347,11 +6396,20 @@ def test_a_pair_finding_names_its_own_group():
     """
     print("\n54. M-207 — a pair finding names two LINES, and the group it "
           "was actually judged in")
-    # PHONOLOGICAL TWINS since 2026-10-27 (`fixtures/phonological_twin.py`,
-    # seed 20261027; the four bound words wait/weight/hold/cold kept): the
-    # lines quoted an AI-written draft deleted with the song bank.
-    lines = ["we can wait for the pong hold",
-             "the weight of it, the chong cold"]
+    # DERIVED since 2026-12-11 (`_twin_pairs`); until then the phonological
+    # twins' ~~wait/weight/hold/cold~~ were typed. A drawn homophone pair is
+    # bound at L1's T3 and L2's T2, a drawn same-spelled rhyme pair at the
+    # line ends, and the other words are drawn end words.
+    homophones, rimes = _twin_pairs()
+    rng = __import__("random").Random(f"{CL.seed()}/revise/m207")
+    (h1, h2), (r1, r2) = rng.choice(homophones), rng.choice(rimes)
+    fill = [d["word"] for d in CL.draw_words(
+        5, "revise/m207/fill",
+        where=lambda w: w not in {h1, h2, r1, r2} and w.isalpha())]
+    lines = [" ".join([fill[0], fill[1], h1, fill[2], r1]),
+             " ".join([fill[3], h2, fill[4], r2])]
+    print(f"    derived: homophones {h1}/{h2} of {len(homophones)}, "
+          f"same-spelled rhyme {r1}/{r2} of {len(rimes)}; lines {lines}")
     # B binds word 3 against word 2; H binds the two line ENDS. Both hold the
     # same LINE PAIR, at different WORDS — which is what the planner's own
     # overlap rule guarantees whenever two groups share a pair (M-80).
@@ -6371,7 +6429,9 @@ def test_a_pair_finding_names_its_own_group():
     check("the premise: the ban, asked directly, fires on the END words",
           any(f.code == "HOMEOTELEUTON" for f in bans),
           [f.code for f in bans])
-    ban = [f for f in bans if f.code == "HOMEOTELEUTON"][0]
+    ban = next((f for f in bans if f.code == "HOMEOTELEUTON"), None)
+    if ban is None:
+        return
     check("...and the judge PASSES the other place",
           RL.pair_satisfies(
               RL.REGISTRY["rime riche"],
