@@ -4,6 +4,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines.js');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 const bytes = fs.readFileSync(html);
@@ -12,9 +13,18 @@ fs.mkdirSync(out, { recursive: true });
 const baseline = process.env.TEST_BASELINE
   ? JSON.parse(fs.readFileSync(process.env.TEST_BASELINE, 'utf8'))
   : null;
-const text =
-  '[VERSE — 12 lines]\n' +
-  Array.from({ length: 12 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// Sung lines are drawn from the song collection (no typed words). Twelve bare
+// lines, drawn from a pool large enough that the bare filter leaves twelve.
+const drawn = drawnLines({
+  tag: 'check_lyrics_readable_lines',
+  n: 300,
+  words: '3-6',
+  maxChars: 26,
+  bare: true,
+});
+const sung = drawn.lines.slice(0, 12);
+if (sung.length < 12) throw new Error(`drew ${sung.length} bare lines, need 12`);
+const text = `[VERSE — ${sung.length} lines]\n` + sung.join('\n');
 const errors = [],
   results = [];
 const check = (ok, label) => {
@@ -102,6 +112,7 @@ function chromiumPath() {
               const editorHit = hit === lyDraft() || !!hit?.closest('#ly-overlay');
               return {
                 line: Number(el.dataset.n),
+                text: el.querySelector('.ly-t').textContent.trim(),
                 top: r.top,
                 bottom: r.bottom,
                 height: r.height,
@@ -186,6 +197,12 @@ function chromiumPath() {
           if (height === 844 && scale === 1)
             check(record.rest.readable >= 4, label + ' at least4 readable lines at rest');
           check(!record.rest.overflow, label + ' no horizontal overflow at rest');
+          // The page's sung rows are the drawn lines, in order (expected from the draw).
+          check(
+            record.rest.rows.length === sung.length &&
+              record.rest.rows.every((r, i) => r.line === i + 1 && r.text === sung[i]),
+            label + ' page shows the drawn sung lines in order'
+          );
           await p.screenshot({ path: path.join(out, label + '-rest.png') });
           if (height === 844 && scale === 1) {
             const target = await p
@@ -201,7 +218,7 @@ function chromiumPath() {
             await p.locator('#lyrics-draft').focus();
             await p.evaluate(
               (start) => lyDraft().setSelectionRange(start, start),
-              text.indexOf('I sing') + 1
+              text.indexOf(sung[0]) + 1
             );
             await p.keyboard.press('ArrowRight');
           }
@@ -310,6 +327,7 @@ function chromiumPath() {
       JSON.stringify(
         {
           bundleSha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+          seed: drawn.seed,
           fixture: text,
           results,
           errors,
