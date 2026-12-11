@@ -59,11 +59,9 @@ direct shell access was blocked. Their hashes explicitly identify reconstructed
 transcriptions, not original HTTP response bytes. Both decoded transcriptions
 are retained as compressed source evidence for offline adapter replay.
 
-The four `test_adapter.py` files here (22223, 30418, 56625, 76941) are each an import receipt, not a CI test: CI pins the
-committed `candidates.json` files through `quality/test_gutenberg_import.py`.
-Run a receipt from its collection directory. The 22223 and 76941 receipts take
-a source path as their argument; the 30418 and 56625 receipts check the
-committed `candidates.json` only.
+The four `test_adapter.py` files that were here (22223, 30418, 56625, 76941) were import receipts, not CI tests. They were
+deleted on 2026-12-11, because no CI job ran them; CI pins the committed `candidates.json` files through
+`quality/test_gutenberg_import.py`.
 
 Translation review covered printed author/translator credits, first lines,
 source notes and targeted hymn authorities. Cross-collection matching caught
