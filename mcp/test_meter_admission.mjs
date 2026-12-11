@@ -346,9 +346,28 @@ const rowsText = (n) => '\n'.repeat(n - 1) + SOLE_LINE;
 // further declared one-letter line at one digit is one over it (only a
 // continuation or a blueprint can carry more than 463 lines past the schema).
 const AT_REQUEST = Array(MAX_LINES).fill(BUDGET_WITNESS);
-// The blueprint path also carries its one draft line (`a quiet line`, 19):
+// The blueprint path also carries its one draft line (a drawn 12-character line, 19):
 // 462 × 301 + 282 + 19 is the request cap exactly.
-const DRAFT_LINE = 'a quiet line';
+// DRAFT_LINE is drawn by seed: a sung line of exactly 12 characters, which
+// reads 19 digits (13 units at 1.5 each; asserted in the fixtures test).
+const DRAFT_DRAW = drawLines({
+  n: 400,
+  tag: 'meter-admission/draft-line',
+  letters: true,
+  maxChars: 12,
+});
+const DRAFT_LINE = DRAFT_DRAW.lines
+  .map((d) => d.line)
+  .find(
+    (line) =>
+      [...line].length === 12 &&
+      !/^line\s*:/i.test(line) &&
+      ![SOLE_LINE, SECOND_LINE, ABSENT_LINE, ...DRAWN_ROWS].includes(line)
+  );
+assert.ok(
+  DRAFT_LINE,
+  `PREMISE: a drawn line of exactly 12 characters (draw seed ${DRAFT_DRAW.seed}, tag meter-admission/draft-line)`
+);
 const AT_REQUEST_BESIDE_DRAFT = [...Array(MAX_LINES - 1).fill(BUDGET_WITNESS), 'a'.repeat(187)];
 const OVER_REQUEST = [...AT_REQUEST, 'a'];
 const OVER_REQUEST_DECL = [{ ...decl('a', 1, 1, 'a') }];
@@ -442,7 +461,7 @@ const RAW_PATHS = {
   after_text: (lines, pronunciations) => [
     'lyric_verify',
     {
-      before_text: 'a quiet line',
+      before_text: DRAFT_LINE,
       after_text: lines.join('\n'),
       scheme: 'X',
       ...(pronunciations ? { pronunciations } : {}),
@@ -843,7 +862,7 @@ test('a declared line in no draft is measured: an answer cannot carry it past th
   assert.throws(
     () =>
       admitLyricCall('lyric_revise', {
-        draft: ['one two', 'three four'],
+        draft: [SOLE_LINE, SECOND_LINE],
         answer: SEVEN,
         pronunciations: SEVEN_DECL,
       }),
@@ -853,7 +872,7 @@ test('a declared line in no draft is measured: an answer cannot carry it past th
   );
   assert.doesNotThrow(() =>
     admitLyricCall('lyric_revise', {
-      draft: ['one two', 'three four'],
+      draft: [SOLE_LINE, SECOND_LINE],
       answer: SIX,
       pronunciations: eachTokenDeclared(SIX, 6),
     })
