@@ -73,7 +73,7 @@ const POOL = [];
 for (const { line } of DRAWN.pool.lines) {
   const key = line.trim().toLowerCase();
   const taken = [...DRAWN_LINES, ...POOL].map((l) => l.trim().toLowerCase());
-  if (/[\[\]()]/.test(line) || taken.some((t) => t.includes(key) || key.includes(t))) continue;
+  if (/[[\]()]/.test(line) || taken.some((t) => t.includes(key) || key.includes(t))) continue;
   POOL.push(line);
 }
 assert.ok(
