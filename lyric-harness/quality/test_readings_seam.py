@@ -810,6 +810,30 @@ def _on_the_file(*words):
                 f"loader than in cmudict.dict")
 
 
+@functools.lru_cache(maxsize=1)
+def _rich_or_distinct_pairs():
+    """-> every pair of one-syllable cmudict.dict headwords whose readings
+    share one onset and one coda, a vowel set on at least one side, the two
+    vowel sets overlapping (§3b)."""
+    groups = {}
+    for w, rs in _raw_cmudict().items():
+        if not (w.isascii() and w.isalpha()):
+            continue
+        frames, vowels = set(), set()
+        for r in rs:
+            vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+            if len(vs) != 1 or r[vs[0]][-1] not in "12":
+                break
+            frames.add((r[:vs[0]], r[vs[0] + 1:]))
+            vowels.add(r[vs[0]][:-1])
+        else:
+            if len(frames) == 1:
+                groups.setdefault(frames.pop(), {})[w] = frozenset(vowels)
+    return [(a, b) for ws in groups.values()
+            for a, b in itertools.combinations(sorted(ws), 2)
+            if (len(ws[a]) > 1 or len(ws[b]) > 1) and ws[a] & ws[b]]
+
+
 def _toe_spelled(w):
     """True when `w` is one raw reading of one syllable on OW, spelled with
     one vowel letter group (a silent final e, or e before a final s or d,
@@ -931,12 +955,27 @@ def test_the_classifier_seam():
     # pair "distinct" and the judge answered a definite True or False it could
     # not know. `identity_undecided` carries that, and the judge answers None.
     from quality import structures as ST
-    t = RT.classify_pair("bronstein", "hornstein", phon)
-    check("bronstein/hornstein: rich-or-distinct is UNDECIDED (one set, "
-          "both sides)", t.identity_undecided is True, f"{t.agreement}")
-    check("...so `consonance` (a DISTINCT pair) is None, where the default "
-          "'distinct' made it a definite True",
-          ST.STRUCTURES["consonance"].judge("bronstein", "hornstein", phon) is None)
+    # EVERY SUCH PAIR, not two typed surnames (were bronstein/hornstein;
+    # Boris's ruling of 2026-12-11). Every pair of cmudict.dict headwords of
+    # one syllable, read straight from the file, whose readings all share
+    # one onset and one coda, with the vowel a set of readings on at least
+    # one side and the two vowel sets overlapping: some reading of the pair
+    # is identical (rich) and some is not (distinct), so which it is cannot
+    # be known. Sets that do not overlap are a definite distinct pair, and
+    # are not asked here.
+    pairs = _rich_or_distinct_pairs()
+    undecided = [f"{a}/{b}" for a, b in pairs
+                 if RT.classify_pair(a, b, phon).identity_undecided is not True]
+    check(f"rich-or-distinct is UNDECIDED on every one of the {len(pairs)} "
+          "pairs alike in onset and coda with overlapping vowel sets",
+          len(pairs) > 0 and not undecided,
+          f"{len(undecided)} not undecided: {undecided[:10]}")
+    decided = [f"{a}/{b}" for a, b in pairs
+               if ST.STRUCTURES["consonance"].judge(a, b, phon) is not None]
+    check("...so `consonance` (a DISTINCT pair) is None on every one, where "
+          "the default 'distinct' made it a definite True",
+          len(pairs) > 0 and not decided,
+          f"{len(decided)} decided: {decided[:10]}")
     # `skothending` anchors its first prominent syllable and its second
     # from last; a word read two ways on that one vowel, judged against
     # itself, has both anchors on a set, so neither answer can be known.
