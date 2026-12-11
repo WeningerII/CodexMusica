@@ -76,6 +76,7 @@ the code under test, which is not a conversion. They are marked STUCK where
 they stand, and nothing in them was loosened or deleted.
 """
 
+import functools
 import itertools
 import os
 import sys
@@ -112,6 +113,13 @@ def _raw(word):
     Read straight from the dictionary, never through the loader or the
     comparator under test."""
     return CL.cmudict().get(word)
+
+
+@functools.lru_cache(maxsize=None)
+def _last_of(line):
+    """-> the line's last word (`corpus_lines.words_of`), or None."""
+    ws = CL.words_of(line)
+    return ws[-1] if ws else None
 
 
 def _base(phone):
@@ -173,14 +181,20 @@ def drawn_pairs(k, tag, premise, keep, pred, key=_stressed_vowel, n=400,
     re-tests every drawn pair against it from raw cmudict. A draw that falls
     short raises `PREMISE` by name: no silent skip, no hand-picked fallback.
     """
+    # TRIMMED 2026-12-11: ~~each line's last word read afresh and its key
+    # asked afresh~~, for every line of every draw. The key is the same for
+    # every line that ends on one word, so it is asked once per word in a
+    # draw, and the last word once per line in a run (`_last_of`).
+    keyed = {}
+
     def line_key(line):
-        ws = CL.words_of(line)
-        if not ws:
+        w = _last_of(line)
+        if w is None:
             return None
-        ph = _raw(ws[-1])
-        if ph is None or not keep(ph):
-            return None
-        return key(ph)
+        if w not in keyed:
+            ph = _raw(w)
+            keyed[w] = None if ph is None or not keep(ph) else key(ph)
+        return keyed[w]
 
     found = []
     for la, lb in CL.draw_keyed_pairs(n, tag, line_key):

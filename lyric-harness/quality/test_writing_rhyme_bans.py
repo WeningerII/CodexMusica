@@ -140,11 +140,19 @@ def _case_mates(word, same):
                         and (_case_ending(x)[1] == mine) == same))
 
 
+# TRIMMED 2026-12-11: `_raw_end`, `_later_stressed`, `_last_word`,
+# `_owner_case_mates`, `_second_reading` and `_second_reading_mates` keep each
+# answer they give. Every draw over the sung lines asked them of every line
+# afresh (10.5 million `_last_word` calls in one run of this file), and each
+# answers from its argument and the fixed dictionary alone. The two `_mates`
+# give a frozenset, so no caller can change a kept answer.
+@functools.lru_cache(maxsize=None)
 def _raw_end(word):
     """-> `test_letter_sound.ending_letters` of the word's one raw reading."""
     return TLS.ending_letters(word, TLS.one_reading(word))
 
 
+@functools.lru_cache(maxsize=None)
 def _later_stressed(word):
     """True when the word's latest stressed vowel carries the lighter stress
     and comes after a vowel with the main stress, and the word has an
@@ -157,6 +165,7 @@ def _later_stressed(word):
     return marks[-1] == "2" and "1" in marks[:-1]
 
 
+@functools.lru_cache(maxsize=None)
 def _last_word(line):
     """-> the line's last word, or None for a line whose end is not plain
     (`corpus_lines._bracketed`)."""
@@ -178,12 +187,14 @@ def _ends_by_rime():
     return out
 
 
+@functools.lru_cache(maxsize=None)
 def _owner_case_mates(word):
     sounds, before = _raw_rime(word)
-    return {x for x in _ends_by_rime().get(sounds, ()) if x != word
-            and _raw_rime(x)[1] != before and _raw_end(x) == _raw_end(word)}
+    return frozenset(x for x in _ends_by_rime().get(sounds, ()) if x != word
+                     and _raw_rime(x)[1] != before and _raw_end(x) == _raw_end(word))
 
 
+@functools.lru_cache(maxsize=None)
 def _second_reading(word):
     """-> (the word's second raw reading, the ending `ending_letters` gives on
     it) when the word has exactly two raw readings with as many vowels, the
@@ -222,6 +233,7 @@ def _own_ends_by_rime():
     return out
 
 
+@functools.lru_cache(maxsize=None)
 def _second_reading_mates(word):
     """-> the line-final words of one raw reading that rhyme with `word`'s
     second reading on another consonant before the vowel and end as it
@@ -231,8 +243,8 @@ def _second_reading_mates(word):
         -TLS.latest_stress_from_end(second)]
     sounds = tuple(p.rstrip("012") for p in second[at:])
     before = second[at - 1] if at and not second[at - 1][-1].isdigit() else ""
-    return {x for x in _own_ends_by_rime().get(sounds, ()) if x != word
-            and _raw_rime(x)[1] != before and _own_end(x) == end}
+    return frozenset(x for x in _own_ends_by_rime().get(sounds, ()) if x != word
+                     and _raw_rime(x)[1] != before and _own_end(x) == end)
 
 
 def _second_reading_pairs(tag, n):

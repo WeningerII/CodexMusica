@@ -485,8 +485,31 @@ def _assonant_with(w, x):
             and len(cx) > 1 and cw[0] == cx[0] and cw[1:] != cx[1:])
 
 
-V1 = _drawn("screen/assonance", lambda w: any(
-    _assonant_with(w, x) for x in _closed_monosyllables()))
+@functools.lru_cache(maxsize=1)
+def _closings_by_vowel():
+    """-> {stressed vowel: {consonants after it, ...}} over
+    `_closed_monosyllables`, from `_by_coda`."""
+    out = {}
+    for coda, by in _by_coda().items():
+        for vowel in by:
+            out.setdefault(vowel, set()).add(coda)
+    return out
+
+
+def _has_assonant(w):
+    """True when a word of `_closed_monosyllables` is `_assonant_with` w:
+    one on w's stressed vowel with other consonants after it (such a word
+    is never w itself). It reads the same as asking `_assonant_with` of
+    every word there, from one table instead of every word."""
+    cw = _coda(w)
+    return (cw is not None and len(cw) > 1
+            and bool(_closings_by_vowel().get(cw[0], set()) - {cw[1:]}))
+
+
+# TRIMMED 2026-12-11: ~~`any(_assonant_with(w, x) for x in
+# _closed_monosyllables())`~~, the same answer for every word, asked of
+# every closed monosyllable in turn, about 6 s at each of the eight loads.
+V1 = _drawn("screen/assonance", _has_assonant)
 V2 = _partner("screen/assonance_2", lambda w: _assonant_with(V1, w))
 
 
