@@ -40,9 +40,12 @@ from quality import corpus_lines as CL                    # noqa: E402
 #:     hyphen the word's own hyphen, a letter part of the word.
 #:   - a mark before a word that starts with an apostrophe or a single
 #:     quote. Taking it out can join a detached `'s` to the word before.
-#: Which marks a line rule should cover in those two places is the owner's
-#: to rule on; until then this rule reads neither, and prints how many lines
-#: hold such a mark.
+#: RULED 2026-12-11 (the owner's ruling, "leave as is"): ~~which marks a
+#: line rule should cover in those two places is the owner's to rule on~~.
+#: A mark in either place stays part of the reading, as the reader reads it
+#: today, so taking it out may change the reading there and no reader
+#: change follows. This rule therefore reads neither place, and prints
+#: how many lines hold such a mark.
 MARK_AT_WORD_END = re.compile(r"[,.;:!?](?=\s*$|\s+[^\s'‘’])")
 MARK = re.compile(r"[,.;:!?]")
 #: An aside: a bracketed run with no bracket inside it.
