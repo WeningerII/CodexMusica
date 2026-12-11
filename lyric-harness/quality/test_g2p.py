@@ -493,6 +493,9 @@ def test_a_stem_in_le_folds_into_ly():
     # Stripping `-ly` from `tingly` leaves `ting`, and the longest stem the
     # suffix rule could reach was `tinge` with its `e` restored: the word
     # read T IH1 N JH L IY0, with no G, and did not rhyme with `singly`.
+    # CANNOT (2026-12-11, Boris): the rule's whole population is red on 8
+    # reported guesser faults; the derived check replaces these words once
+    # they are fixed.
     check("`tingly` is `tingle` with its last syllable folded into `-ly`",
           read("tingly") == "T IH1 NG G L IY0", read("tingly"))
     # REMOVED 2026-12-11: `singly` check repeated its dictionary entry; covered by the `tingly` check above.
