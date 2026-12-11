@@ -3046,19 +3046,41 @@ def test_blueprint_declared_says_whether_meter_was_asked():
 def test_modal_rhyme_fires_on_a_passing_pair():
     print("\n29. a pair that passes is charged nothing for WHICH word met it "
           "(D6, 2026-10-27; until then it filed MODAL_RHYME here)")
-    modal = ["he laid it down and made his claim,",
-             "an old and worn and common name."]
+    # DRAWN since 2026-12-11 (claim/name was typed). The call is a drawn
+    # end word of one syllable read one way (`_monosyllables`) with at least
+    # six other such words on its vowel and final consonant by the
+    # dictionary; its partner is taken from the internal ranking itself
+    # (`modal_head`): the FIRST head word that rhymes with the call by the
+    # dictionary (`CL.end_key`). That the partner is modal is the PREMISE of
+    # this section, not its answer; the answer is what the grade charges.
+    words = _monosyllables()
+    rime_of = collections.Counter(words.values())
+    call = CL.draw_words(1, "revise/modal-pair/call", where=lambda w: (
+        w in words and rime_of[words[w]] >= 7))[0]["word"]
+    head = R.modal_head(call)
+    partner = next((w for w in head if w != call and w.isalpha()
+                    and CL.end_key(w, "rhyme") == CL.end_key(call, "rhyme")),
+                   None)
+    if partner is None:
+        raise AssertionError(
+            f"PREMISE: no word of {call!r}'s modal head rhymes with it by "
+            f"the dictionary: {head[:12]} (LYRIC_DRAW_SEED={CL.seed()})")
+    stems = [CL.words_of(l)[:-1] for l in CL.lines(
+        2, "revise/modal-pair/lines",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 4)]
+    modal = [" ".join(stems[0] + [call]), " ".join(stems[1] + [partner])]
+    print(f"    drawn: {modal}; head {head[:6]}")
     m = SC.mandate([[1, 2]], n_lines=2)
     res_modal = R.inspect(modal, m)
     hits = [f for fs in res_modal["per_line"].values()
             for f in fs if f.code in ("MODAL_RHYME", "HOMEOTELEUTON")]
-    check("claim/name -- the single most frequent realised partner for "
-          "'claim' -- files no MODAL_RHYME or HOMEOTELEUTON: the pair rhymes "
-          "and the mandate is satisfied",
+    check("a drawn call and the first dictionary rhyme in its modal head "
+          "file no MODAL_RHYME or HOMEOTELEUTON: the pair rhymes and the "
+          "mandate is satisfied",
           not hits, [f.evidence for f in hits][:1])
-    check("...the internal ranking still knows it is the modal partner, so "
-          "the silence is the removed check and not a changed ranking",
-          "name" in R.modal_head("claim"), R.modal_head("claim"))
+    # RESTATED 2026-12-11 as the PREMISE above: "...the internal ranking
+    # still knows it is the modal partner" -- the partner is now taken from
+    # `modal_head`, so it is what the section is given, not what it checks.
     on_l2 = next((b for b in R.brief(modal, m) if b.line_no == 2), None)
     check("...and no brief asks for that line to change",
           on_l2 is None or not on_l2.violated_groups,
@@ -6529,9 +6551,10 @@ def test_a_holding_pair_with_a_pursued_note_is_not_violated():
     from quality import propose as PR
     # REMOVED 2026-12-11: "read/bed holds and files no MODAL_RHYME" and
     # "...so no brief asks for L2's word to change" repeat §29's checks on
-    # its drawn holding pair ("...files no MODAL_RHYME or HOMEOTELEUTON" and
-    # "...and no brief asks for that line to change"); the mic/bike pair was
-    # read by nothing else.
+    # its drawn holding pair ("a drawn call and the first dictionary rhyme
+    # in its modal head file no MODAL_RHYME or HOMEOTELEUTON" and "...and no
+    # brief asks for that line to change"); the mic/bike pair was read by
+    # nothing else.
     # DRAWN since 2026-12-11 (read/floor was typed): two drawn lines whose
     # end words are one syllable, read one way (`_monosyllable_at`), on two
     # different last stressed vowels (`DB.different_vowel`) and sharing no
