@@ -268,13 +268,16 @@ function chromiumPath() {
   };
   // A section is shown when the chunk that owns it has drawn its own content
   // into #library-main (core sets the chunk name before the chunk loads, so
-  // the name alone is not enough). Keyed by the chunk id: core draws the tab
-  // with no sub-route, works and rights their own.
+  // the name alone is not enough). Keyed by the tab table's route ids (kept as
+  // written: they are identifiers, not words), each with the chunk id and a
+  // selector of what that chunk draws. A route the table lacks fails by name.
   const SECTIONS = {
-    core: ['core', '.lib-shelf'],
-    works: ['works', '.lw-table tbody tr'],
-    rights: ['rights', '.lr-view'],
+    '': ['core', '.lib-shelf'],
+    '/works': ['works', '.lw-table tbody tr'],
+    '/rights': ['rights', '.lr-view'],
   };
+  for (const route of Object.keys(SECTIONS))
+    assert.ok(route in TAB_LABELS, `PREMISE: the tab table has the route '${route}'`);
   const shown = (page, section) =>
     page.waitForFunction(
       ([chunk, selector]) => {
@@ -297,9 +300,11 @@ function chromiumPath() {
     const searches = [];
     await page.route('**/library/v1/search?*', (route) => {
       searches.push(new URL(route.request().url()).searchParams.get('q'));
+      // The stubbed search answers no rows: the field names are the program's
+      // response shape and it carries no words.
       return route.fulfill({ json: { items: [], total: 0 } });
     });
-    await shown(page, 'works');
+    await shown(page, '/works');
     await page.locator('[data-lw="q"]').fill(QUERY);
     await page.locator('[data-lw="q"]').press('Enter');
     await page.waitForFunction((h) => location.hash === h, queryHash(QUERY));
@@ -330,12 +335,12 @@ function chromiumPath() {
     assert.equal(settled.selected, '/rights');
     assert.ok(!searches.includes(QUERY_SECOND), 'departing query sends no search');
     if (heldRights) await heldRights.continue();
-    await shown(page, 'rights');
+    await shown(page, '/rights');
     await page.goBack();
     await page.locator('[data-lw="q"]').waitFor({ state: 'visible' });
     assert.equal(await page.locator('[data-lw="q"]').inputValue(), QUERY);
     await page.goForward();
-    await shown(page, 'rights');
+    await shown(page, '/rights');
     assert.equal(await page.evaluate(() => location.hash), '#library/rights');
     assert.deepEqual(s.errors, []);
     await s.close();
@@ -359,7 +364,7 @@ function chromiumPath() {
   {
     const s = await open(dirs.lazy, '#library');
     const { page } = s;
-    await shown(page, 'core');
+    await shown(page, '');
     assert.ok(await page.$('button.cm-tab[data-view="library"]'), 'the Library nav entry');
     // Explore is core's own: core alone, fetched once.
     assert.deepEqual(
@@ -387,17 +392,17 @@ function chromiumPath() {
       'every chunk has sha384 integrity'
     );
     await page.click('[data-ui="lib-section"][data-id="/works"]');
-    await shown(page, 'works');
+    await shown(page, '/works');
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
     await page.goBack();
-    await shown(page, 'core');
+    await shown(page, '');
     assert.equal(await page.evaluate(() => location.hash), '#library');
     await page.goForward();
-    await shown(page, 'works');
+    await shown(page, '/works');
     await page.click('button.cm-tab[data-view="genre"]');
     await page.waitForFunction(() => UI.view === 'genre');
     await page.click('button.cm-tab[data-view="library"]');
-    await shown(page, 'works');
+    await shown(page, '/works');
     assert.equal(await page.evaluate(() => location.hash), '#library/works', 'resumes');
     const loaded = s.requests.filter((p) => p.startsWith('/library/code/'));
     assert.deepEqual(
@@ -457,7 +462,7 @@ function chromiumPath() {
       'the prefetch is added once'
     );
     await page.click('button.cm-tab[data-view="library"]');
-    await shown(page, 'core');
+    await shown(page, '');
     assert.deepEqual(s.errors, []);
     await s.close();
   }
@@ -472,7 +477,7 @@ function chromiumPath() {
     const holdBoot = new Promise((r) => (release = r));
     const s = await open(dirs.lazy, '#library', null, { session, holdBoot });
     const { page } = s;
-    await shown(page, 'core');
+    await shown(page, '');
     const api = () => s.requests.filter((p) => p.startsWith('/api/'));
     const first = s.requests.findIndex((p) => p.startsWith('/api/'));
     assert.ok(
@@ -550,9 +555,10 @@ function chromiumPath() {
         held = route;
         return;
       }
+      // No rows, as above: the response shape only, no words.
       await route.fulfill({ json: { items: [], total: 0 } });
     });
-    await shown(page, 'works');
+    await shown(page, '/works');
     const input = page.locator('[data-lw="q"]');
     const depart = (target, backImmediately = false) =>
       page.evaluate(
@@ -582,7 +588,7 @@ function chromiumPath() {
       );
       assert.deepEqual(searches, [], 'leaving before debounce sends no search');
       await page.click('button.cm-tab[data-view="library"]');
-      await shown(page, 'works');
+      await shown(page, '/works');
       assert.equal(await input.inputValue(), '', 'return restores the last committed Works route');
       assert.equal(await page.evaluate(() => location.hash), '#library/works');
     }
@@ -646,7 +652,7 @@ function chromiumPath() {
     const holdBoot = new Promise((r) => (release = r));
     const s = await open(dirs.lazy, '#library', null, { holdBoot });
     const { page } = s;
-    await shown(page, 'core');
+    await shown(page, '');
     const genreText = () =>
       page.evaluate(() => document.getElementById('surface-genre').textContent.trim());
     const skeleton = await genreText();
@@ -676,7 +682,7 @@ function chromiumPath() {
   for (const language of LANGUAGES) {
     const s = await open(dirs.lazy, '#library/works');
     const { page } = s;
-    await shown(page, 'works');
+    await shown(page, '/works');
     const handoff = (tamper) =>
       page.evaluate(
         async ({ tamper, text, language, extra }) => {
@@ -691,6 +697,8 @@ function chromiumPath() {
               text,
               title: tag('title'),
               language,
+              // Typed: an enum value of the import protocol that the program
+              // keeps inline in validateEnvelope and exports no constant for.
               scope: 'whole',
               provenance: {
                 snapshotId: tag('snapshot'),
@@ -728,7 +736,7 @@ function chromiumPath() {
     );
     assert.equal(await page.evaluate(() => app.cards.length), 0, 'the recipe is untouched');
     await page.goBack();
-    await shown(page, 'works');
+    await shown(page, '/works');
     assert.equal(
       await page.evaluate(() => location.hash),
       '#library/works',
@@ -744,7 +752,7 @@ function chromiumPath() {
   {
     const s = await open(dirs.lazy, '#library/rights');
     const { page } = s;
-    await shown(page, 'rights');
+    await shown(page, '/rights');
     const tabs = () =>
       page.evaluate(() =>
         [...document.querySelectorAll('#surface-library [role="tab"]')]
@@ -753,6 +761,7 @@ function chromiumPath() {
           )
           .join(' ')
       );
+    // Route ids from the tab table ('' shown as explore), kept as written.
     const want = (sel) =>
       Object.keys(TAB_LABELS)
         .map((sub) => sub || 'explore')
@@ -761,29 +770,29 @@ function chromiumPath() {
     assert.equal(await tabs(), want('/rights'), 'a deep link selects its tab');
     await page.focus('#surface-library [role="tab"][aria-selected="true"]');
     await page.keyboard.press('Home');
-    await shown(page, 'core');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'));
     const focused = () => page.evaluate(() => document.activeElement.textContent);
     assert.equal(await focused(), TAB_LABELS['']);
     await page.keyboard.press('ArrowRight');
-    await shown(page, 'works');
+    await shown(page, '/works');
     assert.equal(await tabs(), want('/works'));
     assert.equal(await focused(), TAB_LABELS['/works']);
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
     await page.keyboard.press('End');
-    await shown(page, 'rights');
+    await shown(page, '/rights');
     assert.equal(await focused(), TAB_LABELS['/rights']);
     await page.keyboard.press('ArrowRight');
-    await shown(page, 'core');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'), 'ArrowRight wraps');
     await page.keyboard.press('ArrowLeft');
-    await shown(page, 'rights');
+    await shown(page, '/rights');
     await page.goBack();
-    await shown(page, 'core');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'), 'Back moves the selection');
     await page.goBack();
     await page.goBack();
-    await shown(page, 'works');
+    await shown(page, '/works');
     assert.equal(await tabs(), want('/works'));
     assert.deepEqual(s.errors, []);
     await s.close();
@@ -815,7 +824,7 @@ function chromiumPath() {
   // The flagged embedded build: the same chunks inlined, no chunk fetched.
   {
     const s = await open(dirs.embedded, '#library/rights');
-    await shown(s.page, 'rights');
+    await shown(s.page, '/rights');
     // Data and artwork are fetched as on the lazy page; no chunk file is.
     assert.deepEqual(
       s.requests.filter((p) => p.includes('/library/code/')),
