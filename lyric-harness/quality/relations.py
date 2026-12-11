@@ -2380,6 +2380,17 @@ ALIGNERS = {"anchor": align_anchor, "flush_left": align_flush_left,
 _MOSAIC_ANCHOR_COMBOS = 59049
 
 
+def _whole_halves(rules):
+    """True when every member rule of a schema takes a WHOLE half-line
+    (`half_line_a`/`half_line_b` at `magnitude="whole"`, as `HALF_A` and
+    `HALF_B` do: cynghanedd groes and draws). Leonine rhyme reads the same
+    two loci at `to_word_end` -- a sub-span, its half's last stressed word --
+    and is not one. `Placement` `at_caesura` reads it (2026-12-11)."""
+    return bool(rules) and all(
+        r.locus in ("half_line_a", "half_line_b") and r.magnitude == "whole"
+        for r in rules)
+
+
 @dataclass(frozen=True)
 class Placement:
     kind: str
@@ -2387,13 +2398,18 @@ class Placement:
     polarity: bool = True       # required / FORBIDDEN (the OE fourth lift)
     requires: tuple = ()
 
-    def holds(self, a, b, stream):
-        v = self._raw(a, b, stream)
+    def holds(self, a, b, stream, rules=None):
+        """`rules` is the asking schema's member span rules (`schema.spans`),
+        which `at_caesura` reads to tell a WHOLE half-line member from a
+        sub-span of one (`_whole_halves`). Every caller holding a schema
+        passes them; without them `at_caesura` keeps its positional reading.
+        """
+        v = self._raw(a, b, stream, rules)
         if v is None:
             return None
         return v if self.polarity else (not v)
 
-    def _raw(self, a, b, stream):
+    def _raw(self, a, b, stream, rules=None):
         U = stream.units
         k = self.kind
         if k == "both_line_final":
@@ -2458,9 +2474,22 @@ class Placement:
             # (leonine's stressed words) keeps the old test: some cut lies
             # between them. (A cut cannot be read off `Span.origin`: pairs are
             # de-duplicated by index, which keeps the first cut's origin.)
+            # WHOLE IS THE SPAN RULE'S WORD, NOT THE POSITION'S (2026-12-11,
+            # owner: "Fix both"). The test above was positional -- A at the
+            # line head, B at the line end -- so a leonine member on the
+            # line's FIRST word read as a whole half and was refused unless
+            # its partner opened the second half: the first word of a line
+            # with no other partner never paired with the last, against the
+            # sub-span rule this comment states. Whether a member spans a
+            # whole half is what its schema DECLARES (`_whole_halves`: a
+            # half-line locus taken `magnitude="whole"`, `HALF_A`/`HALF_B`),
+            # so the one-cut test below is unchanged and asked of those
+            # schemas alone. A caller that passes no rules gets the
+            # positional reading, never a laxer one.
             li = U[a.head()].line
             line = stream.lines[li]
-            if a.head() == line[0] and b.tail() == line[-1] \
+            whole = True if rules is None else _whole_halves(rules)
+            if whole and a.head() == line[0] and b.tail() == line[-1] \
                     and b.head() != a.tail() + 1:
                 return False
             return any(a.tail() < x <= b.head() for x in c)
@@ -3079,7 +3108,7 @@ def evaluate(schema, a, b, stream, chans=DEFAULT_CHANNELS, *, _census_reads=None
     """
     preads = []
     for p in schema.placement:
-        v = p.holds(a, b, stream)
+        v = p.holds(a, b, stream, schema.spans)
         if v is False:
             return None
         preads.append((p.kind, v))
@@ -8884,7 +8913,8 @@ def placement_bindable(schema, positions, phon=None):
         spans.append(got[0])
     if len(spans) != 2:
         return True
-    return not any(p.holds(spans[0], spans[1], st) is False for p in pl)
+    return not any(p.holds(spans[0], spans[1], st, schema.spans) is False
+                   for p in pl)
 
 
 def group_satisfiable(schema, members):

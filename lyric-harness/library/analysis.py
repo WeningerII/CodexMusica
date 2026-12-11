@@ -1451,7 +1451,8 @@ class AnalysisSession:
                                                            {s.idx for s in bb}, None)):
             if n % 4096 == 4095:
                 _resource_guard("relation domain")
-            if any(p.holds(a, b, st) is False for p in schema.placement):
+            if any(p.holds(a, b, st, schema.spans) is False
+                   for p in schema.placement):
                 continue
             ta, tb = token(a), token(b)
             if ta != tb:

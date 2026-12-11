@@ -2915,6 +2915,181 @@ def test_printed_caesura_reads_none_of_welsh():
           "makes it.")
 
 
+def _first_word_leonine(line, lex):
+    """True when the line's FIRST word is a leonine partner of its last by
+    the dictionary: the two are spelled differently, the first word's rhyme
+    key (`CL.end_key`, the phones from the last primary-stressed vowel on)
+    is the line's, and both words are SURE -- one dictionary reading
+    (`DB.one_reading`), one reading in the reader's lexicon, accent
+    alternates included (`Lexicon.pronunciation_variants`), and on neither
+    of the function-word lists the English phonology demotes from stress
+    (`lyric_harness.WEAK_ALWAYS_V2`, `WEAK_NONFINAL_V2`). Read from the
+    dictionary and the reader's word lists, never from a schema."""
+    weak = lh.WEAK_ALWAYS_V2 | lh.WEAK_NONFINAL_V2
+
+    def sure(word):
+        return (DB.one_reading(word) and word not in weak
+                and len(lex.pronunciation_variants(word)) == 1)
+    ws = CL.words_of(line)
+    key = CL.end_key(line, "rhyme")
+    return (len(ws) >= 2 and key is not None and ws[0] != ws[-1]
+            and CL.end_key(ws[0], "rhyme") == key
+            and sure(ws[-1]) and sure(ws[0]))
+
+
+def test_a_leonine_member_on_the_first_word_is_a_sub_span():
+    """X4b. `Placement('at_caesura')` decides a WHOLE half from the schema's
+    span rule, not from where the member sits (owner: "Fix both",
+    2026-12-11).
+
+    The one-cut rule (2026-09-25) read "both members span a whole half" off
+    POSITION -- A at the line head, B at the line end -- so leonine rhyme,
+    whose members are its halves' last stressed words (`to_word_end`, a
+    SUB-span), had a first-word member refused unless its partner opened
+    the second half. Measured 2026-12-11 over the English sung collection
+    (272,640 distinct lines, one-line streams under the searched caesura):
+    835 lines went from no leonine witness to one under the fix and none
+    the other way; cynghanedd groes and draws, the two schemas whose members
+    ARE whole halves (`HALF_A`/`HALF_B`), changed no instance on any line.
+
+    THE POPULATION, WHOLE: every plain readable keyed sung line of the
+    collection (`CL.filter_from`) whose first word is a leonine partner of
+    its last by the dictionary (`_first_word_leonine`). Each is read as a
+    one-line stream under the searched caesura, and the pair (first word,
+    last word) must stand as a TRUE leonine instance. Some of those pairs
+    were never refused (a first word stressed after its first syllable does
+    not start at the line head), so the check also counts the confirmed
+    pairs the positional reading (`holds` asked with no span rules)
+    refuses, and fails if there are none: a population the old rule passed
+    whole would not test the fix."""
+    print("\nX4b. a leonine member on the first word is a sub-span, not a "
+          "whole half")
+    from quality.phonology import get as _get
+    phon = _get("eng")
+    lex = _lex()
+    plain = CL.filter_from(plain=True, is_readable=True, keyed=True)
+    pop = {name: lines for name, lines in CL.pool(lambda line: (
+        plain(line) and _first_word_leonine(line, lex))).items()}
+    lines = sorted({line for kept in pop.values() for line in kept})
+    leo = R.REGISTRY["leonine rhyme"]
+    at = next(p for p in leo.placement if p.kind == "at_caesura")
+    confirmed, missed, positional_refused = 0, [], 0
+    for line in lines:
+        st = R.build_stream([line], phon, declaration={"language": "eng"})
+        R.search_caesura(st)
+        res = R.realise(leo, st, keep="all")
+        U = st.units
+        last = U[st.lines[0][-1]].token if st.lines and st.lines[0] else None
+        hit = None if isinstance(res, R.Refusal) else next((
+            i for i in res if i.verdict is True
+            and {U[k].token for k in i.a.idx} == {0}
+            and {U[k].token for k in i.b.idx} == {last}), None)
+        if hit is None:
+            missed.append(line)
+            continue
+        confirmed += 1
+        if at.holds(hit.a, hit.b, st) is False:
+            positional_refused += 1
+    print(f"        population: {len(lines)} lines from {len(pop)} files "
+          f"(the whole collection, no draw); confirmed {confirmed}; the "
+          f"positional reading refuses {positional_refused} of the "
+          f"confirmed pairs")
+    check("the population is not empty, and the positional reading refuses "
+          "some of its pairs",
+          bool(lines) and positional_refused > 0,
+          f"{len(lines)} lines, {positional_refused} positionally refused")
+    check("every sung line whose first word is a leonine partner of its last "
+          "by the dictionary holds that pair as a TRUE leonine instance",
+          bool(lines) and not missed,
+          f"{confirmed} of {len(lines)} confirmed; unconfirmed "
+          f"{len(missed)}: {missed[:5]}")
+
+
+def test_whole_halves_still_meet_at_one_cut():
+    """X4c. The control for X4b: the schemas whose members ARE whole halves
+    (`HALF_A`/`HALF_B`: cynghanedd groes and draws) keep the one-cut rule
+    exactly (2026-12-11).
+
+    Over every Welsh sung line of the collection (`CL.pool(language="cym")`,
+    one stream per file under the searched caesura), each candidate pair a
+    whole-half schema enumerates on a line is asked `at_caesura` twice: with
+    the schema's span rules (what `evaluate` asks) and with none (the
+    positional reading the rule had before). The answers must agree on every
+    pair, and the pairs the one-cut rule excludes -- some cut lies between
+    the halves, yet B does not open where A ends, counted off the caesura
+    frame and not through `holds` -- must exist, or the agreement says
+    nothing. Every instance realised must partition its line.
+    """
+    print("\nX4c. whole halves still meet at one cut")
+    from quality.phonology import get as _get
+    phon = _get("cym")
+    half = ("half_line_a", "half_line_b")
+    at_schemas = sorted(n for n, s in R.REGISTRY.items()
+                        if any(p.kind == "at_caesura"
+                               for p in (s.placement or ())))
+    whole = [n for n in at_schemas
+             if R.REGISTRY[n].spans == (R.HALF_A, R.HALF_B)]
+    check("the at_caesura schemas are leonine rhyme and the two whole-half "
+          "schemas, cynghanedd groes and draws",
+          at_schemas == ["cynghanedd draws", "cynghanedd groes",
+                         "leonine rhyme"]
+          and whole == ["cynghanedd draws", "cynghanedd groes"]
+          and all(r.locus in half for n in at_schemas
+                  for r in R.REGISTRY[n].spans),
+          f"at_caesura: {at_schemas}; whole halves: {whole}")
+    files = CL.pool(language="cym")
+    n_lines, pairs, disagree, excluded, insts, broken = 0, 0, [], 0, 0, []
+    for name, lines in sorted(files.items()):
+        st = R.build_stream(list(lines), phon, declaration={"language": "cym"})
+        R.search_caesura(st)
+        U = st.units
+        n_lines += len(lines)
+        for n in whole:
+            sch = R.REGISTRY[n]
+            at = next(p for p in sch.placement if p.kind == "at_caesura")
+            by_line = [{}, {}]
+            for side, rule in enumerate(sch.spans):
+                for sp in R.enumerate_spans(rule, st):
+                    by_line[side].setdefault(U[sp.head()].line, {})[sp.idx] = sp
+            for li, aa in by_line[0].items():
+                for a in aa.values():
+                    for b in by_line[1].get(li, {}).values():
+                        pairs += 1
+                        v_rule = at.holds(a, b, st, sch.spans)
+                        v_pos = at.holds(a, b, st)
+                        if v_rule != v_pos:
+                            disagree.append((n, name, li, v_rule, v_pos))
+                        cuts = st.frames.caesura.get(li, ())
+                        cuts = cuts if isinstance(cuts, tuple) else (cuts,)
+                        if v_pos is False and any(
+                                a.tail() < x <= b.head() for x in cuts):
+                            excluded += 1
+            res = R.realise(sch, st, keep="all")
+            if isinstance(res, R.Refusal):
+                broken.append((n, name, "refused", res.capability))
+                continue
+            for i in res:
+                insts += 1
+                line = st.lines[U[i.a.head()].line]
+                if not (i.a.head() == line[0] and i.b.tail() == line[-1]
+                        and i.b.head() == i.a.tail() + 1):
+                    broken.append((n, name, U[i.a.head()].line))
+    print(f"        population: {n_lines} Welsh sung lines in {len(files)} "
+          f"files; {pairs} candidate pairs asked; {excluded} excluded by the "
+          f"one-cut rule; {insts} instances realised")
+    check("the population is not empty and the one-cut rule excludes pairs "
+          "on it",
+          n_lines > 0 and pairs > 0 and excluded > 0 and insts > 0,
+          f"{n_lines} lines, {pairs} pairs, {excluded} excluded, "
+          f"{insts} instances")
+    check("a whole-half schema's at_caesura answer with its span rules is "
+          "the positional answer on every candidate pair",
+          pairs > 0 and not disagree,
+          f"{len(disagree)} of {pairs} disagree: {disagree[:5]}")
+    check("every whole-half instance partitions its line at one cut",
+          insts > 0 and not broken, f"{len(broken)} broken: {broken[:5]}")
+
+
 def test_refrain_tail_documented_call_was_impossible():
     """X5. `mark_refrain_tail`'s own docstring named a call that returns None
     on every ghazal in the corpus, silently, and nothing had ever run it.
@@ -5186,6 +5361,8 @@ if __name__ == "__main__":
     test_relation_report_renderer_runs()
     test_caesura_layer_reconciled()
     test_printed_caesura_reads_none_of_welsh()
+    test_a_leonine_member_on_the_first_word_is_a_sub_span()
+    test_whole_halves_still_meet_at_one_cut()
     test_refrain_tail_documented_call_was_impossible()
     test_vacuous_frame_is_not_a_null()
     test_orthography_surface_is_declarable()
