@@ -32,6 +32,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { drawnLines } = require('./_drawn_lines');
 
 const ROOT = path.join(__dirname, '..');
 const MIME = {
@@ -74,11 +75,52 @@ function serve(dir) {
   });
 }
 
-// A saved session with one card, in the shape uiRestoreSession reads.
+// The typed words of this check are drawn by seed (LYRIC_DRAW_SEED) from the
+// song collection: bare lines, so their tokens are words as written. Two
+// lines are the Works queries, two more are the handed-over song, and
+// single words (distinct, case-insensitively, from each other) stand in for
+// the quick queries. A draw that cannot meet that fails by name.
+const DRAW = drawnLines({ tag: 'library-shell/works', n: 24, words: '2-6', bare: true });
+const premise = (ok, what) =>
+  assert.ok(ok, `PREMISE: ${what} (corpus draw seed ${DRAW.seed}, tag library-shell/works)`);
+premise(DRAW.lines.length >= 8, 'eight distinct bare lines');
+const [QUERY, QUERY_SECOND, SONG_FIRST, SONG_SECOND, ...SPARE] = DRAW.lines;
+premise(QUERY.includes(' '), 'the first query has more than one word');
+const WORDS = [];
+for (const line of SPARE)
+  for (const w of line.split(' '))
+    if (w.length >= 4 && !WORDS.some((x) => x.toLowerCase() === w.toLowerCase())) WORDS.push(w);
+premise(WORDS.length >= 3, 'three distinct words of four letters or more');
+const [WORD_STALE, WORD_ORDINARY, WORD_COMMITTED] = WORDS;
+// The address a committed query is written as: the router's query-string form.
+const queryHash = (q) => '#library/works?' + new URLSearchParams({ q }).toString();
+const searchQuery = (url) => new URL(url).searchParams.get('q');
+// The importer's own accepted values: its protocol constant, the Library's own
+// language list, and the one character after the digest that no drawn line holds.
+const importApi = require('../src/library-import.js');
+const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/data/catalog.json'), 'utf8'));
+const SONG = `${SONG_FIRST}\n${SONG_SECOND}`;
+const LANGUAGE = catalog.languages.find((l) => importApi.eligibleForWriter(SONG, l).eligible);
+premise(LANGUAGE, 'a catalog language the importer admits for the writer');
+let TAMPER = '';
+for (let c = 0x21; !TAMPER; c++)
+  if (!SONG.includes(String.fromCharCode(c))) TAMPER = String.fromCharCode(c);
+
+// A saved session with one card, in the shape uiRestoreSession reads; its
+// instrument and tradition are the first of the shipped indexes.
+const firstId = (kind) =>
+  JSON.parse(fs.readFileSync(path.join(ROOT, 'api', kind, 'index.json'), 'utf8')).items[0].id;
 const SESSION = {
   version: 1,
-  name: 'T',
-  cards: [{ id: 'c1', instrumentId: 'voice', traditionId: 'dub', parts: {} }],
+  name: firstId('traditions'),
+  cards: [
+    {
+      id: firstId('instruments'),
+      instrumentId: firstId('instruments'),
+      traditionId: firstId('traditions'),
+      parts: {},
+    },
+  ],
 };
 
 function chromiumPath() {
@@ -214,16 +256,16 @@ function chromiumPath() {
       return route.fulfill({ json: { items: [], total: 0 } });
     });
     await shown(page, 'Works');
-    await page.locator('[data-lw="q"]').fill('william sidney walker');
+    await page.locator('[data-lw="q"]').fill(QUERY);
     await page.locator('[data-lw="q"]').press('Enter');
-    await page.waitForFunction(() => location.hash === '#library/works?q=william+sidney+walker');
-    const immediate = await page.evaluate(() => {
+    await page.waitForFunction((h) => location.hash === h, queryHash(QUERY));
+    const immediate = await page.evaluate((second) => {
       const input = document.querySelector('[data-lw="q"]');
-      input.value = 'john donne';
+      input.value = second;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       document.querySelector('[data-ui="lib-section"][data-id="/rights"]').click();
       return location.hash;
-    });
+    }, QUERY_SECOND);
     assert.equal(immediate, '#library/rights');
     await page.waitForTimeout(400);
     const settled = await page.evaluate(() => ({
@@ -242,12 +284,12 @@ function chromiumPath() {
       'pending Works query cannot replace Rights while its chunk loads'
     );
     assert.equal(settled.selected, '/rights');
-    assert.ok(!searches.includes('john donne'), 'departing query sends no search');
+    assert.ok(!searches.includes(QUERY_SECOND), 'departing query sends no search');
     if (heldRights) await heldRights.continue();
     await shown(page, 'Sources & rights');
     await page.goBack();
     await page.locator('[data-lw="q"]').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('[data-lw="q"]').inputValue(), 'william sidney walker');
+    assert.equal(await page.locator('[data-lw="q"]').inputValue(), QUERY);
     await page.goForward();
     await shown(page, 'Sources & rights');
     assert.equal(await page.evaluate(() => location.hash), '#library/rights');
@@ -460,7 +502,7 @@ function chromiumPath() {
     await page.route('**/library/v1/search?*', async (route) => {
       const q = new URL(route.request().url()).searchParams.get('q');
       searches.push(q);
-      if (q === 'committed' && !held) {
+      if (q === WORD_COMMITTED && !held) {
         held = route;
         return;
       }
@@ -470,15 +512,15 @@ function chromiumPath() {
     const input = page.locator('[data-lw="q"]');
     const depart = (target, backImmediately = false) =>
       page.evaluate(
-        ({ target, backImmediately }) => {
+        ({ target, backImmediately, stale }) => {
           const input = document.querySelector('[data-lw="q"]');
-          input.value = 'stale';
+          input.value = stale;
           input.dispatchEvent(new Event('input', { bubbles: true }));
           document.querySelector(`button.cm-tab[data-view="${target}"]`).click();
           if (backImmediately) document.querySelector('button.cm-tab[data-view="library"]').click();
           return location.hash;
         },
-        { target, backImmediately }
+        { target, backImmediately, stale: WORD_STALE }
       );
     for (const target of ['genre', 'lyrics']) {
       const hash = await depart(target);
@@ -506,17 +548,17 @@ function chromiumPath() {
     assert.equal(await input.inputValue(), '');
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
 
-    await input.fill('ordinary');
-    await page.waitForFunction(() => location.hash === '#library/works?q=ordinary');
+    await input.fill(WORD_ORDINARY);
+    await page.waitForFunction((h) => location.hash === h, queryHash(WORD_ORDINARY));
     await page.waitForTimeout(100);
-    assert.deepEqual(searches, ['ordinary'], 'ordinary same-Library search still commits once');
-    await input.fill('committed');
+    assert.deepEqual(searches, [WORD_ORDINARY], 'ordinary same-Library search still commits once');
+    await input.fill(WORD_COMMITTED);
     const committedRequest = page.waitForRequest(
-      (r) => r.url().includes('/search?') && r.url().includes('q=committed')
+      (r) => r.url().includes('/search?') && searchQuery(r.url()) === WORD_COMMITTED
     );
     await input.press('Enter');
     await committedRequest;
-    assert.equal(await page.evaluate(() => location.hash), '#library/works?q=committed');
+    assert.equal(await page.evaluate(() => location.hash), queryHash(WORD_COMMITTED));
     await page.click('button.cm-tab[data-view="lyrics"]');
     await held.fulfill({ json: { items: [], total: 0 } });
     await page.waitForTimeout(350);
@@ -526,19 +568,19 @@ function chromiumPath() {
       'in-flight results cannot change the destination URL'
     );
     await page.click('button.cm-tab[data-view="library"]');
-    await page.waitForFunction(() => location.hash === '#library/works?q=committed');
+    await page.waitForFunction((h) => location.hash === h, queryHash(WORD_COMMITTED));
     await input.waitFor({ state: 'visible' });
     assert.equal(
       await input.inputValue(),
-      'committed',
+      WORD_COMMITTED,
       'an explicit Enter commit survives navigation'
     );
     await page.click('button.cm-tab[data-view="genre"]');
     await page.goBack();
     await page.waitForFunction(() => UI.view === 'library');
-    assert.equal(await page.evaluate(() => location.hash), '#library/works?q=committed');
+    assert.equal(await page.evaluate(() => location.hash), queryHash(WORD_COMMITTED));
     await input.waitFor({ state: 'visible' });
-    assert.equal(await input.inputValue(), 'committed', 'Back preserves the committed query');
+    assert.equal(await input.inputValue(), WORD_COMMITTED, 'Back preserves the committed query');
     await page.goForward();
     await page.waitForFunction(() => UI.view === 'genre');
     await page.waitForTimeout(350);
@@ -591,49 +633,50 @@ function chromiumPath() {
     const { page } = s;
     await shown(page, 'Works');
     const handoff = (tamper) =>
-      page.evaluate(async (tamper) => {
-        const envelope = {
-          protocol: CMLibraryImport.PROTOCOL,
-          version: 1,
-          handoffId: crypto.randomUUID(),
-          draftId: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          payload: {
-            text: 'The evening wind\nReturns the song',
-            title: 'Handoff test',
-            language: 'eng',
-            scope: 'whole',
-            provenance: {
-              snapshotId: 'snapshot:one',
-              unitId: 'unit:one',
-              workId: 'work:one',
-              editionId: 'edition:one',
-              revisionId: 'revision:one',
-              rights: { attribution: 'Source credit', notices: ['A notice'] },
+      page.evaluate(
+        async ({ tamper, text, language, extra }) => {
+          const tag = (kind) => `${kind}:${crypto.randomUUID()}`;
+          const envelope = {
+            protocol: CMLibraryImport.PROTOCOL,
+            version: 1,
+            handoffId: crypto.randomUUID(),
+            draftId: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+            payload: {
+              text,
+              title: tag('title'),
+              language,
+              scope: 'whole',
+              provenance: {
+                snapshotId: tag('snapshot'),
+                unitId: tag('unit'),
+                workId: tag('work'),
+                editionId: tag('edition'),
+                revisionId: tag('revision'),
+                rights: { attribution: tag('attribution'), notices: [tag('notice')] },
+              },
+              lineage: [],
+              declarations: [],
             },
-            lineage: [],
-            declarations: [],
-          },
-        };
-        envelope.digest = await CMLibraryImport.envelopeDigest(envelope);
-        if (tamper) envelope.payload.text += ' (changed)';
-        try {
-          await uiOpenInLyrics(envelope);
-          return { ok: true };
-        } catch (e) {
-          return { ok: false, message: e.message };
-        }
-      }, tamper);
+          };
+          envelope.digest = await CMLibraryImport.envelopeDigest(envelope);
+          if (tamper) envelope.payload.text += extra;
+          try {
+            await uiOpenInLyrics(envelope);
+            return { ok: true };
+          } catch (e) {
+            return { ok: false, message: e.message };
+          }
+        },
+        { tamper, text: SONG, language: LANGUAGE, extra: TAMPER }
+      );
     const refused = await handoff(true);
     assert.equal(refused.ok, false, 'a tampered envelope is refused');
     assert.equal(await page.evaluate(() => UI.view + location.hash), 'library#library/works');
     const opened = await handoff(false);
     assert.deepEqual(opened, { ok: true });
     await page.waitForFunction(() => UI.view === 'lyrics' && location.hash === '#lyrics');
-    assert.equal(
-      await page.evaluate(() => document.getElementById('lyrics-draft').value),
-      'The evening wind\nReturns the song'
-    );
+    assert.equal(await page.evaluate(() => document.getElementById('lyrics-draft').value), SONG);
     assert.equal(await page.evaluate(() => app.cards.length), 0, 'the recipe is untouched');
     await page.goBack();
     await shown(page, 'Works');
