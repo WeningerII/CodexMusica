@@ -150,8 +150,8 @@ def test_item_readers():
     # 2026-10-04: the Sawyer source plus the 11 editorial items above, named
     # one by one so that a passage of verse emptied by a later pass goes red here.
     # 2026-10-15: ~~11~~ **24** editorial items, the 13 added by #564 listed last.
-    check("item exclusion is the note-only Sawyer source and 24 wholly "
-          "editorial items, not lost verse",
+    check("item exclusion is the derived editorial set (apparatus records and "
+          "bracketed notes), not lost verse",
           len(all_items) == 8610
           and sorted((name, title) for name, title, body in all_items if not body)
           == sorted(_apparatus_editorial(files)))
@@ -171,24 +171,32 @@ _APPARATUS_FILES = ("english_apparatus_residue_2026-10-15.json",
                     "english_apparatus_m25_2026-10-04.json",
                     "english_apparatus_labels_2026-10-04.json",
                     "english_nonlyric_apparatus.json")
-# The note-only source: a file whose only item is an editorial essay with no
-# lyric lines, excluded and disclosed in quality/RESULTS_PRODUCTION_DATA_2026-09-08.md
-# (line 36: "the single empty weighted TITLE is Sawyer's ...").
-_NOTE_ONLY_SOURCES = ("eng_parlour_charles_carroll_sawyer.txt",)
-# The reader drops this source's essay by its own rule: it is one of the files
-# that rule lists (lyric_harness.WRAPPED_APPARATUS_FOLLOW). Checked below.
+# The editorial matter the apparatus records do not name is a bracketed note:
+# an item whose text, apart from [SECTION] rows and --- rows, is ONE note. The
+# disclosure of the one such source (Sawyer's essay, quality/RESULTS_PRODUCTION_DATA_2026-09-08.md
+# line 36) is cited here; the derivation below does not read it.
+MARKER = re.compile(r"^\[[^\[\]]*\]$")  # a [SECTION] row, closed on itself
 
 
-def test_note_only_sources_are_on_the_readers_rule():
-    print("\n3b. the note-only source is on the reader's editorial-matter rule")
-    from lyric_harness import WRAPPED_APPARATUS_FOLLOW
-    check("every note-only source is listed by WRAPPED_APPARATUS_FOLLOW",
-          all(f in WRAPPED_APPARATUS_FOLLOW for f in _NOTE_ONLY_SOURCES))
+def _one_bracketed_note(body_rows):
+    """True when the item's text, apart from [SECTION] and --- rows, is one
+    bracketed note: its first row opens a '[' and the bracket depth first
+    returns to 0 on its last row."""
+    text = [s for s in body_rows if s and not s.startswith("---") and not MARKER.match(s)]
+    if not text or not text[0].startswith("["):
+        return False
+    depth = 0
+    for n, s in enumerate(text):
+        depth += s.count("[") - s.count("]")
+        if depth <= 0:
+            return n == len(text) - 1
+    return False
 
 
 def _apparatus_editorial(files):
-    """-> sorted (file, title) of the editorial items, derived from the records
-    and the raw files, plus the disclosed note-only sources."""
+    """-> sorted (file, title) of the editorial items, DERIVED from the apparatus
+    records (joined by line) and from the raw text (one bracketed note). No
+    reader call, no file name."""
     import json
     reps, items_app = {}, set()
     for f in _APPARATUS_FILES:
@@ -213,11 +221,9 @@ def _apparatus_editorial(files):
             span = [n for n in range(at + 1, nxt) if lines[n - 1].strip()]
             covered = (name in reps and bool(span)
                        and all(n in reps[name] for n in span))
-            if (name, at) in items_app or covered:
+            body = [line.strip() for line in lines[at:nxt - 1]]
+            if (name, at) in items_app or covered or _one_bracketed_note(body):
                 out.add((name, title))
-        if name in _NOTE_ONLY_SOURCES:
-            for at in titles:
-                out.add((name, lines[at - 1][len("--- TITLE:"):].strip()))
     return sorted(out)
 
 
@@ -687,7 +693,6 @@ def test_d1_whole_reading_coordinate():
 
 if __name__ == "__main__":
     SECTIONS = (test_rows, test_item_readers, test_cell_accounting,
-                test_note_only_sources_are_on_the_readers_rule,
                 test_constrained_tag, test_the_struck_tag_says_so,
                 test_tsv_roundtrip, test_checkpointing,
                 test_tokeniser_is_declared,
