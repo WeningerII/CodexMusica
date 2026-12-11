@@ -503,6 +503,25 @@ def test_the_shipped_blueprint_is_declared_honestly():
 MOONLIGHT = os.path.join(HERE, "fixtures", "function_fixture.blueprint.json")
 
 
+def _moonlight_with_drawn_hook():
+    """The function fixture with its hook and title DRAWN by seed from the
+    collection (one sung line; one dictionary word), written to a temporary
+    copy. The fixture file itself carries no hook text. The checks below test
+    that the reader hands back what the file holds, so the words only need to
+    be some words."""
+    with open(MOONLIGHT, encoding="utf-8") as fh:
+        declared = json.load(fh)
+    declared["hooks"] = [CL.lines(1, "grid/function-hook",
+                                  where=lambda l: l.isascii())[0]]
+    declared["title"] = CL.draw_words(1, "grid/function-title",
+                                      where=lambda w: w.isalpha())[0]["word"]
+    path = os.path.join(tempfile.mkdtemp(prefix="grid-function-"),
+                        "function_fixture.blueprint.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(declared, fh)
+    return path
+
+
 def test_song_from_blueprint_matches_the_hand_rolled_reader():
     print("\n11. song_from_blueprint agrees with the hand-rolled reader on "
           "a real bar-grid blueprint")
@@ -582,10 +601,11 @@ def test_a_signature_string_is_refused_and_named():
 def test_song_from_blueprint_reads_function_and_hooks():
     print("\n12. song_from_blueprint reads a blueprint that DOES declare "
           "function and hooks")
-    got, hooks = song_from_blueprint(MOONLIGHT)
+    moonlight = _moonlight_with_drawn_hook()
+    got, hooks = song_from_blueprint(moonlight)
     # The hook and the title are read from the fixture's own JSON (cited, not
     # quoted here): the reader must hand them back as the file holds them.
-    with open(MOONLIGHT, encoding="utf-8") as fh:
+    with open(moonlight, encoding="utf-8") as fh:
         declared = json.load(fh)
     check("every section's declared function survives",
           [s.function for s in got.sections]
@@ -597,8 +617,8 @@ def test_song_from_blueprint_reads_function_and_hooks():
     check("title passes through",
           bool(declared["title"]) and got.title == declared["title"])
     check("a path and an already-loaded dict give the same answer",
-          song_from_blueprint(MOONLIGHT)[0].sections
-          == song_from_blueprint(__import__("json").load(open(MOONLIGHT)))[0]
+          song_from_blueprint(moonlight)[0].sections
+          == song_from_blueprint(__import__("json").load(open(moonlight)))[0]
           .sections)
 
 
