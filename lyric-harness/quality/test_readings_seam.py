@@ -750,7 +750,8 @@ def test_the_tri_state():
           A(_read(wind, "phones", "old"), _read(wined, "phones", "old")).value
           is False
           and A(_read(wind, "phones"), _read(wined, "phones")).value is None,
-          "one reading of `wind` IS /W AY N D/ and the other is not, so the "
+          "one reading of the two-vowel word IS the reading it is compared "
+          "with and the other is not, so the "
           "phone sequences overlap and do not settle. Before the fix the "
           "frozenset was spliced in as a single element and the whole "
           "sequence compared unequal: a definite False about a word the "
@@ -761,9 +762,9 @@ def test_the_tri_state():
           is False
           and A(_read(wind, "phones"), _read(find, "phones")).value is False,
           "recorded because the patch note that motivated this cell gives "
-          "`Agree(phones(wind), ('F','AY','N','D')) -> False  # should be "
+          "`Agree(phones(NUC), phones(NUC_RHYME)) -> False  # should be "
           "None` as its worked example, and that example is wrong: `phones` "
-          "carries the ONSET, W and F disagree under every reading, and no "
+          "carries the ONSET, the two onsets disagree under every reading, and no "
           "reading of either member agrees. The defect is real; this pair is "
           "not an instance of it, and a fix aimed at making THIS None would "
           "have been a fix that over-refuses.")
@@ -777,8 +778,8 @@ def test_the_tri_state():
           A(_read(close, "coda", "old"), _read(rose, "coda", "old")).value
           is False
           and A(_read(close, "coda"), _read(rose, "coda")).value is None,
-          "before: `(('S',),('Z',))` != `('Z',)`, definite False. The whole "
-          "defect in one line.")
+          "before: the two codas, spliced into one tuple, != the one coda: "
+          "definite False. The whole defect in one line.")
     check("close/close on `coda`: UNDECIDED, not True — two homographs "
           "holding the SAME readings still need not sound alike",
           A(_read(close, "coda"), _read(close, "coda")).value is None,
