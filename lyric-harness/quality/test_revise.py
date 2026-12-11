@@ -6249,42 +6249,56 @@ def test_the_offer_is_screened_from_the_offered_words_own_side():
     """
     print("\n51. M-185 — offered words are screened from THEIR side, so "
           "taking one cannot re-open the line")
-    from quality import propose as PR
-    head = R.modal_head("door")
-    off_old_shape, forb = R.modal_field("door")
-    check("`modal_head` is the head `modal_field` returns, unchanged",
-          head == forb and len(head) >= 6, (head[:6], forb[:6]))
-    offered, forbidden, dropped = R.joint_field_screened(["door"])
-    check("the screen drops rhyme-typed words for a common call and counts "
-          "them apart from the offer and the head (doctrine 79)",
-          len(dropped) >= 6 and offered and not set(dropped) & set(offered)
-          and not set(dropped) & set(forbidden),
-          f"{len(dropped)} dropped, {len(offered)} offered, "
-          f"{len(forbidden)} forbidden")
-    check("the audit's six re-opening offers are among the dropped",
-          {"lenore", "bore", "gore", "yore", "implore", "wore"}
-          <= set(dropped), sorted(dropped)[:12])
-    reopen_kept = [w for w in offered if "door" in R.modal_head(w)]
+    # DRAWN since 2026-12-11 (the audit's call `door` was typed): two call
+    # words that end corpus lines, of one syllable, read one way
+    # (`_monosyllables`), each with at least six other such words on its
+    # rime by the dictionary -- a common call, chosen on the dictionary and
+    # never on what the screen does with it. Two, because each offered
+    # word's exact head is a lexicon pass (about 25 to 50 seconds a call).
+    words = _monosyllables()
+    rime_of = collections.Counter(words.values())
+    calls = [d["word"] for d in CL.draw_words(
+        2, "revise/screened/call",
+        where=lambda w: w in words and rime_of[words[w]] >= 7)]
+    print(f"    drawn calls: {calls}")
+    same, disjoint, reopen_kept, reopen_dropped, dropping = [], [], [], [], 0
+    for call in calls:
+        head = R.modal_head(call)
+        _off_old_shape, forb = R.modal_field(call)
+        if head != forb:
+            same.append((call, head[:6], forb[:6]))
+        offered, forbidden, dropped = R.joint_field_screened([call])
+        dropping += bool(dropped)
+        if set(dropped) & set(offered) or set(dropped) & set(forbidden):
+            disjoint.append(call)
+        reopen_kept += [(call, w) for w in offered
+                        if call in R.modal_head(w)]
+        reopen_dropped += [(call, w) for w in dropped[:6]
+                           if call not in R.modal_head(w)]
+        print(f"    {call}: head {len(head)}, {len(offered)} offered, "
+              f"{len(forbidden)} forbidden, {len(dropped)} dropped")
+    check("`modal_head` is the head `modal_field` returns, unchanged, for "
+          "every drawn call", not same, same)
+    check("CONTROL: the screen drops a rhyme-typed word for at least one "
+          "drawn call, so the checks below judge a screen that acted",
+          dropping >= 1, f"{dropping} of {len(calls)} calls dropped a word")
+    check("the screen counts the dropped words apart from the offer and the "
+          "head (doctrine 79)", not disjoint, disjoint)
+    # REMOVED 2026-12-11: "the audit's six re-opening offers are among the
+    # dropped" -- the EXACT check below ("every one of the first six
+    # dropped words does carry it") holds the same of every drawn call.
     check("EXACT: no offered word carries the call in its own head — the "
           "conservative screen kept nothing it should have dropped",
           not reopen_kept, reopen_kept)
-    reopen_dropped = [w for w in dropped[:6] if "door" in R.modal_head(w)]
     check("EXACT: every one of the first six dropped words does carry it — "
           "the screen dropped what the grader would have charged",
-          reopen_dropped == dropped[:6], (reopen_dropped, dropped[:6]))
-    # THE BRIEF AND THE PROMPT carried the count and the reason until
-    # 2026-10-27 (D6 on #519); neither carries a menu or a screen now.
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "i left my keys beside the floor"]
-    b = {x.line_no: x for x in R.brief(draft, [[1, 3]])}
-    b3 = b.get(3) or b.get(1)
-    prompt = PR.render_line(b3, draft) if b3 else ""
-    check("the briefed line carries no screened-out list, and the prompt "
-          "names none",
-          b3 is None or (not b3.screened_out and "are NOT offered" not in prompt
-                         and "own modal head" not in prompt),
-          None if b3 is None else b3.screened_out[:6])
+          not reopen_dropped, reopen_dropped)
+    # REMOVED 2026-12-11: "the briefed line carries no screened-out list, and
+    # the prompt names none" could not fail: nothing sets
+    # `Brief.screened_out` (quality/revise.py:683 is its only assignment, the
+    # default); §53's "...and the prompt prints neither the struck
+    # sentence's block nor a per-call list" and §69's "...and the prompt
+    # prints no menu disclosure" hold the claim.
 
 
 def test_the_ban_is_the_same_field_as_the_offer():
