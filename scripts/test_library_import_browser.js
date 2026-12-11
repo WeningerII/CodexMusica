@@ -1,6 +1,8 @@
 /* Local browser fixture: one origin, real IndexedDB; no provider. Imports
    arrive in-page (importEnvelope), as the Library tab and the file import
-   hand them over; there is no window handoff (#659). */
+   hand them over; there is no window handoff (#659). Every sung line comes
+   from the drawn collection (scripts/_drawn_lines.js); the expectations below
+   are worked out from those drawn lines, not from the code under test. */
 /* global window, receiver, store, current, activations, IDBObjectStore */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,9 +12,30 @@ const path = require('node:path');
 const { webcrypto } = require('node:crypto');
 const { chromium } = require('playwright');
 const api = require('../src/library-import.js');
+const { drawnLines } = require('./_drawn_lines.js');
+
+// One draw of bare sung lines: song rows 0-2, the replacement 3, the existing
+// draft's text 4, its title 5, its brief 6, and the rights notice 7.
+const DRAWN = drawnLines({
+  tag: 'test_library_import_browser.lines',
+  n: 120,
+  words: '4-10',
+  maxChars: 60,
+  bare: true,
+});
+assert.ok(DRAWN.lines.length >= 8, 'the draw must yield at least 8 bare lines');
+const [row0, row1, row2, replacementText, oldText, title, brief, notice] = DRAWN.lines;
+const songText = [row0, row1, row2].join('\n');
 
 test('real browser import commits atomically and a repeat after reload is a duplicate', async () => {
   const helper = fs.readFileSync(path.join(__dirname, '../src/library-import.js'), 'utf8');
+  const fixtureCurrent = JSON.stringify({
+    draftId: 'draft:old',
+    text: oldText,
+    meta: { version: 1, brief },
+    writer: { continuationId: 'private-existing-run', pending: { request_id: 'request-existing' } },
+    savedAt: 1,
+  });
   const server = http.createServer((request, response) => {
     if (request.url === '/library-import.js') {
       response.setHeader('Content-Type', 'text/javascript;charset=utf-8');
@@ -26,7 +49,7 @@ test('real browser import commits atomically and a repeat after reload is a dupl
     }
     response.setHeader('Content-Type', 'text/html;charset=utf-8');
     response.end(`<!doctype html><title>Lyrics receiver fixture</title><script src="/lyric-tokens.js"></script><script src="/library-import.js"></script><script>
-      window.current=JSON.parse(localStorage.getItem('current')||'null')||{draftId:'draft:old',text:'My original song',meta:{version:1,brief:'Keep this'},writer:{continuationId:'private-existing-run',pending:{request_id:'request-existing'}},savedAt:1};
+      window.current=JSON.parse(localStorage.getItem('current')||'null')||${fixtureCurrent};
       window.activations=[];window.errors=[];window.store=CMLibraryImport.createIndexedDBStore();
       window.receiver=CMLibraryImport.createReceiver({store,captureCurrent:()=>current,activate:async(draft)=>{current=draft;activations.push(draft.draftId);localStorage.setItem('current',JSON.stringify(draft));}});
       receiver.start().then(()=>window.started=true).catch(error=>errors.push(error.message));
@@ -54,8 +77,8 @@ test('real browser import commits atomically and a repeat after reload is a dupl
       draftId: 'draft:browser',
       createdAt: '2026-10-08T00:00:00Z',
       payload: {
-        text: 'Alone\nOne two three four five six seven eight nine ten eleven twelve thirteen\nReturns the song',
-        title: 'Browser reading',
+        text: songText,
+        title,
         language: 'eng',
         scope: 'whole',
         provenance: {
@@ -64,7 +87,7 @@ test('real browser import commits atomically and a repeat after reload is a dupl
           workId: 'work:browser',
           editionId: 'edition:browser',
           revisionId: 'revision:browser',
-          rights: { notices: ['Mandatory source credit'] },
+          rights: { notices: [notice] },
         },
         lineage: [{ row: 1, sourceLine: 12 }],
         declarations: [],
@@ -87,14 +110,14 @@ test('real browser import commits atomically and a repeat after reload is a dupl
       'private-existing-run'
     );
     assert.equal(first.current.writer, null);
-    assert.equal(first.current.text, envelope.payload.text);
+    // The committed text has one row per drawn song line, and reads back as the drawn text.
+    assert.equal(first.current.text.split('\n').length, songText.split('\n').length);
+    assert.equal(first.current.text, songText);
     assert.deepEqual(first.current.meta.libraryOrigin.writingEligibility, {
       eligible: true,
       reasons: [],
     });
-    assert.deepEqual(first.current.meta.libraryOrigin.provenance.rights.notices, [
-      'Mandatory source credit',
-    ]);
+    assert.deepEqual(first.current.meta.libraryOrigin.provenance.rights.notices, [notice]);
     assert.deepEqual(first.activations, ['draft:browser']);
 
     // After a reload, start() finds nothing pending, and the same envelope
@@ -121,7 +144,7 @@ test('real browser import commits atomically and a repeat after reload is a dupl
     // two writes; all earlier writes must roll back together.
     const next = { ...envelope, handoffId: 'handoff:fault', draftId: 'draft:fault' };
     next.digest = await api.envelopeDigest(next, webcrypto);
-    const rollback = await page.evaluate(async (envelope) => {
+    const rollback = await page.evaluate(async ({ envelope, replacement }) => {
       const put = IDBObjectStore.prototype.put;
       let writes = 0,
         message;
@@ -130,7 +153,7 @@ test('real browser import commits atomically and a repeat after reload is a dupl
         return put.apply(this, args);
       };
       try {
-        await store.commitImport(envelope, { ...current, text: 'Must roll back this replacement' });
+        await store.commitImport(envelope, { ...current, text: replacement });
       } catch (error) {
         message = error.message;
       } finally {
@@ -142,11 +165,11 @@ test('real browser import commits atomically and a repeat after reload is a dupl
         draft: await store.getDraft(envelope.draftId),
         current: await store.getDraft('draft:browser'),
       };
-    }, next);
+    }, { envelope: next, replacement: replacementText });
     assert.match(rollback.message, /Injected real transaction/);
     assert.equal(rollback.receipt, null);
     assert.equal(rollback.draft, null);
-    assert.equal(rollback.current.text, envelope.payload.text);
+    assert.equal(rollback.current.text, songText);
     await context.close();
   } finally {
     await browser?.close();
