@@ -9745,14 +9745,90 @@ if (!runs('offline') || PART === null) {
         const STRUCT_GROUPS = '1,2;3,4';
         const STRUCT_LABELS = ['A', 'B'];
         const STRUCT_SETS = STRUCT_GROUPS.split(';').map((g) => g.split(',').map(Number));
-        const STRUCT_B_OBLIGATION = `rhyme:${STRUCT_SETS[1].join(':')}:${STRUCT_LABELS.indexOf('B')}`;
+        const STRUCT_B_INDEX = STRUCT_LABELS.indexOf('B');
+        // THE DERIVATION, ASSERTED WHERE IT IS MADE (2026-12-11): the group
+        // index the obligation carries is the position of the declared group
+        // that holds the pair's two lines (the lines just after likeLines), so
+        // an off-by-one is red here, by name, and not only downstream.
+        assert.deepEqual(
+          STRUCT_SETS[STRUCT_B_INDEX],
+          [likeLines.length + 1, likeLines.length + 2],
+          'the derived group index of the structured group B is the declared group holding the pair lines'
+        );
+        const STRUCT_B_OBLIGATION = `rhyme:${STRUCT_SETS[STRUCT_B_INDEX].join(':')}:${STRUCT_B_INDEX}`;
         const { dictionaryReadings } = await import('./corpus_lines.mjs');
+        // The program's own wording of a structure refusal: the report lines
+        // that name the structure.
+        const refusalWording = (report) =>
+          [
+            ...new Set(
+              report
+                .split('\n')
+                .map((l) => l.trim())
+                .filter((l) => l.includes(`'${ALLIT_STRUCTURE}'`) && !l.startsWith('FINDING'))
+            ),
+          ].join(' | ');
+        // THE NO-COORDINATES PASS-OVER, BUILT BY RULE (2026-12-11), so it runs
+        // at every seed and not where a draw happens to land on it. The two
+        // end words are drawn from the raw dictionary (lyric-harness/
+        // cmudict.dict) by rule: a word whose pronunciation holds no vowel
+        // sound has no syllable for the alliteration's word-initial anchor to
+        // stand on, and each has a single reading, so the refusal is the
+        // no-coordinates one and never the undecided-reading one. Fewer than
+        // two such words fails by name.
+        const CMU_PATH = fileURLToPath(new URL('../lyric-harness/cmudict.dict', import.meta.url));
+        const isVowelPhone = (ph) => /^[A-Z]+[0-2]$/.test(ph);
+        const vowelless = [
+          ...new Set(
+            readFileSync(CMU_PATH, 'utf8')
+              .split('\n')
+              .map((row) => row.split('#')[0].trim().split(/\s+/))
+              .filter(([head, ...ph]) => /^[a-z]+$/.test(head) && !ph.some(isVowelPhone))
+              .map(([head]) => head)
+          ),
+        ];
+        const vowellessReadings = dictionaryReadings(vowelless);
+        const singleVowelless = vowelless.filter((w) => {
+          const r = vowellessReadings.get(w);
+          return r.length === 1 && !r[0].split(' ').some(isVowelPhone);
+        });
+        assert.ok(
+          singleVowelless.length >= 2,
+          `PREMISE: two single-reading dictionary words with no vowel sound (${singleVowelless.length} found)`
+        );
+        let lcg = Number(DRAWN.liveAllit.seed) % 2147483647 || 1;
+        const nextIndex = (n) => {
+          lcg = (lcg * 48271) % 2147483647;
+          return lcg % n;
+        };
+        const nc3 = singleVowelless.splice(nextIndex(singleVowelless.length), 1)[0];
+        const nc4 = singleVowelless[nextIndex(singleVowelless.length)];
+        const ncLines = [
+          ...likeLines,
+          endingOn(STRUCTURE_LINES[0], nc3),
+          endingOn(STRUCTURE_LINES[1], nc4),
+        ];
+        const ncv = await callText('lyric_check', {
+          lines: ncLines,
+          groups: STRUCT_GROUPS,
+          structures: `B:${ALLIT_STRUCTURE}`,
+        });
+        assert.equal(ncv.exit_code, 2, 'two end words with no vowel sound: the declared alliteration is refused, exit 2');
+        assert.deepEqual(
+          ncv.coverage.refused_obligations,
+          [STRUCT_B_OBLIGATION],
+          'the refusal is the structured group B alone'
+        );
+        assert.ok(
+          ncv.report.includes(ALLIT_STRUCTURE),
+          'the no-coordinates refusal names the declared structure'
+        );
         // Too big for a whole-dictionary pass: the alliterating end-word pair domain is quadratic in the dictionary
         // (135166 entries) at the same per-pair cost, and each candidate needs 2 lyric_check calls. The draw stays.
         for (const [k, [w3, w4]] of DRAWN.liveAllit.word_pairs.entries()) {
           const [placed] = await screenWords([w3, w4], 'type:pararhyme');
           if (placed.named === null) {
-            stPassed.push(`${w3}/${w4}: pararhyme has no coordinates`);
+            stPassed.push(`${w3}/${w4}: named=${placed.named}`);
             continue;
           }
           const lines = [
@@ -9785,15 +9861,12 @@ if (!runs('offline') || PART === null) {
             // the refusal is the no-coordinates one, and the report must name
             // the structure whichever way it was refused.
             const readings = dictionaryReadings([w3, w4]);
-            const many = [w3, w4].filter((w) => readings.get(w.toLowerCase()).length > 1);
             assert.ok(
               sv.report.includes(ALLIT_STRUCTURE),
               `the refusal names the declared structure '${ALLIT_STRUCTURE}' (${w3}/${w4}, seed ${DRAWN.liveAllit.seed})`
             );
             stPassed.push(
-              many.length
-                ? `${w3}/${w4}: more than one reading of ${many.join('+')}, the alliteration is undecided`
-                : `${w3}/${w4}: the alliteration has no coordinates`
+              `${w3}/${w4} [${readings.get(w3.toLowerCase()).length}+${readings.get(w4.toLowerCase()).length} readings]: ${refusalWording(sv.report)}`
             );
             continue;
           }
@@ -9884,15 +9957,61 @@ if (!runs('offline') || PART === null) {
             /laziness is NOT graded/i.test(structured.structures_uncalibrated),
           'the authenticated finding itself says correctness is graded and laziness is not'
         );
+        // A label absent from the declared vocabulary, made by rule: two declared
+        // structure names joined by a hyphen, picked by the draw seed, and proved
+        // absent from the catalog's own names and aliases by asking the catalog
+        // to resolve it. The refusal's wording and counts are the catalog's own.
+        const catalog = JSON.parse(
+          execFileSync(
+            process.env.LYRIC_PYTHON || 'python3',
+            [
+              '-c',
+              'import json; from quality import structures as S; ' +
+                'print(json.dumps({"names": S.names(), "aliases": ' +
+                'sorted({a for r in S.STRUCTURES.values() for a in r.aliases})}))',
+            ],
+            { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+          )
+        );
+        const declaredKeys = new Set([...catalog.names, ...catalog.aliases]);
+        const labelSeed = Number(DRAWN.liveAllit.seed);
+        let bogusLabel = null;
+        for (let step = 0; step < catalog.names.length && bogusLabel === null; step++) {
+          const first = catalog.names[(labelSeed + step) % catalog.names.length];
+          const second = catalog.names[(labelSeed * 7 + step * 3 + 1) % catalog.names.length];
+          if (!declaredKeys.has(`${first}-${second}`)) bogusLabel = `${first}-${second}`;
+        }
+        assert.ok(bogusLabel, 'PREMISE: a joined pair of declared names that is not in the list');
+        const refusalOf = JSON.parse(
+          execFileSync(
+            process.env.LYRIC_PYTHON || 'python3',
+            [
+              '-c',
+              'import json, sys; from quality import structures as S\n' +
+                'try:\n S.resolve(sys.argv[1]); print(json.dumps({"declared": True}))\n' +
+                'except S.StructureRefused as e:\n print(json.dumps({"declared": False, "message": str(e)}))',
+              bogusLabel,
+            ],
+            { cwd: new URL('../lyric-harness', import.meta.url).pathname, encoding: 'utf8' }
+          )
+        );
+        assert.equal(
+          refusalOf.declared,
+          false,
+          `PREMISE: the generated label '${bogusLabel}' is not in the declared structure list`
+        );
+        // The part of the catalog's refusal before its listing of names: the
+        // wording and the structure and alias counts.
+        const refusalHead = refusalOf.message.split(' Structures: ')[0];
+        assert.ok(refusalHead.includes(`${catalog.names.length} structures`));
         const bogus = await callText('lyric_check', {
           lines: stLines,
           groups: '1,2',
-          structures: 'A:vibes',
+          structures: `A:${bogusLabel}`,
         });
         assert.equal(bogus.exit_code, 2, 'an unknown row REFUSES rather than defaulting');
         assert.ok(
-          bogus.report.includes('not a declared structure') &&
-            bogus.report.includes('58 structures'),
+          bogus.report.includes(refusalHead),
           "...through the catalog's own message, with the vocabulary size in it"
         );
         // M-309: a group may require a relation AND a structure; both are
