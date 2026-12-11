@@ -200,6 +200,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { start } = require('./_pages_server.js');
+const { drawnLines } = require('./_drawn_lines.js');
 
 const root = path.resolve(__dirname, '..');
 const NS = 'codex-prototype:';
@@ -552,8 +553,19 @@ async function mounting(browser, srv) {
     await page.evaluate(() => document.activeElement && document.activeElement.id === 'h-lyrics'),
     'keep: the route change to Lyrics did not focus the panel heading'
   );
+  // The draft is drawn (owner's rule, 1 Dec 2026): two bare lines of the
+  // collection, held in the editor as one text with a newline between them.
+  const { lines: draftLines } = drawnLines({
+    tag: 'check_prototype_hosts:draft',
+    n: 300,
+    words: '2-5',
+    maxChars: 40,
+    bare: true,
+  });
+  if (draftLines.length < 2) throw new Error('fewer than two bare drawn lines');
+  const draft = draftLines.slice(0, 2).join('\n');
   const field = page.locator('[data-probe="lyrics"]');
-  await field.fill('Line one,\nline “two” — ♪');
+  await field.fill(draft);
   await page.evaluate(() => {
     document.querySelector('[data-probe="lyrics"]').__mark = 'same-node';
   });
@@ -566,7 +578,7 @@ async function mounting(browser, srv) {
   expect(kept.mounts === 1, `keep: Lyrics was mounted ${kept.mounts} times across a route switch`);
   expect(kept.mark === 'same-node', 'keep: the Lyrics node was replaced across a route switch');
   expect(
-    kept.value === 'Line one,\nline “two” — ♪',
+    kept.value === draft,
     'keep: typed Lyrics text was lost across a route switch'
   );
   // 7. draft, across a reload
@@ -574,7 +586,7 @@ async function mounting(browser, srv) {
   await waitMounted(page, 'lyrics');
   const reloaded = await probe(page, 'lyrics');
   expect(
-    reloaded.text === 'Line one,\nline “two” — ♪',
+    reloaded.text === draft,
     `draft: after a reload ctx.text was ${JSON.stringify(reloaded.text)}`
   );
   const foreign = await page.evaluate(() =>
@@ -600,11 +612,21 @@ async function refusedDraft(browser, srv) {
   });
   await page.goto(`${srv.url}/prototype/#lyrics`);
   await waitMounted(page, 'lyrics');
-  await page.locator('[data-probe="lyrics"]').fill('unsaved words');
+  // The refused text is one drawn bare line of the collection (owner's rule, 1 Dec 2026).
+  const { lines: refusedLines } = drawnLines({
+    tag: 'check_prototype_hosts:refused',
+    n: 300,
+    words: '2-4',
+    maxChars: 40,
+    bare: true,
+  });
+  if (!refusedLines.length) throw new Error('no bare drawn line for the refused save');
+  const unsaved = refusedLines[0];
+  await page.locator('[data-probe="lyrics"]').fill(unsaved);
   const said = await page.locator('#proto-status').textContent();
   expect(/^Not saved/.test(said), `draft: a refused draft write said "${said}"`);
   expect(
-    (await page.locator('[data-probe="lyrics"]').inputValue()) === 'unsaved words',
+    (await page.locator('[data-probe="lyrics"]').inputValue()) === unsaved,
     'draft: the text was lost when the write was refused'
   );
   expect(!errors.length, `draft: uncaught errors: ${errors.join(' | ')}`);
