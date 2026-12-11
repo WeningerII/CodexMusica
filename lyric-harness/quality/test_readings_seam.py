@@ -1095,32 +1095,95 @@ def test_doctrine_66():
 # 5. WHAT THE PRODUCT INHERITS, AND WHICH DIRECTION IT ERRS IN
 # ---------------------------------------------------------------------------
 
+def _respelled(seq):
+    """NEAR, SQUARE and CURE before a coda R (an R after a vowel and before
+    no vowel), by the lexicon's own table `lh._RESPELL_BEFORE_CODA_R`: the
+    lexicon respells every reading so, and the product is built on those."""
+    out = list(seq)
+    for i in range(1, len(out)):
+        if (out[i] == "R" and out[i - 1] in lh.VOWELS
+                and (i + 1 == len(out) or out[i + 1] not in lh.VOWELS)):
+            out[i - 1] = lh._RESPELL_BEFORE_CODA_R.get(out[i - 1], out[i - 1])
+    return tuple(out)
+
+
+@functools.lru_cache(maxsize=1)
+def _vowel_and_coda_vary():
+    """-> {word: [(onset, vowel, coda)] of its raw readings, respelled} for
+    every cmudict.dict word all of whose readings have one syllable and
+    whose readings differ in BOTH the vowel and the coda (was `or`, typed)."""
+    out = {}
+    for w in sorted(_raw_cmudict()):
+        rs = _raw_one_syllable(w)
+        if (rs is None or len({v for _, v, _ in rs}) < 2
+                or len({c for _, _, c in rs}) < 2):
+            continue
+        parts = []
+        for o, v, c in rs:
+            r = _respelled(o + (v,) + c)
+            parts.append((r[:len(o)], r[len(o)], r[len(o) + 1:]))
+        out[w] = parts
+    return out
+
+
 def test_the_product_over_generates_conservatively():
     print("\n5. the derived product inherits per-channel merging, so it can "
           "hold sequences no reading declares — conservatively")
-    # `or` is /AO R/ and /ER/.  merge_readings folds each channel separately.
-    merged = E_UNC.syllabify("or")
-    seqs = _read(merged[0], "phones")
-    # 2026-10-30: was FOUR sequences over nucleus {AO, ER}. The accent
-    # rules add `or`'s non-rhotic readings AO and AH (ER0 -> AH0), so the
-    # nucleus is {AO, ER, AH} and the product SIX; two are still undeclared.
-    check("`or` merges to nucleus {AO, ER, AH} x coda {('R',), ()} and the "
-          "product is SIX sequences, two of them undeclared",
-          len(seqs) == 6 and ("AO", "R") in seqs and ("ER",) in seqs
-          and ("AO",) in seqs and ("AH",) in seqs
-          and ("ER", "R") in seqs and ("AH", "R") in seqs,
-          f"{sorted(seqs)!r}. The readings are ('AO','R'), ('ER',) and the "
-          f"derived ('AO',), ('AH',); ('ER','R') and ('AH','R') are "
-          f"artefacts of folding the "
-          f"channels independently. `Syllable.readings()` does exactly the "
-          f"same product for the same reason: once merge_readings has run, "
-          f"the correlation between channels is not on the unit any more.")
+    # DERIVED 2026-12-11 (was `or` and six typed sequences): every
+    # one-syllable cmudict.dict word whose readings differ in both vowel and
+    # coda. merge_readings folds each channel separately, so the product
+    # must hold every onset x vowel x coda of the word's own readings
+    # (raw, respelled as the lexicon respells them), and at least one of
+    # those crossings is no reading of the word.
+    words = _vowel_and_coda_vary()
+    if not words:
+        raise AssertionError("PREMISE: no one-syllable cmudict.dict word "
+                             "whose readings differ in both vowel and coda")
+    respelled = sum(1 for w, ps in words.items()
+                    if ps != _raw_one_syllable(w))
+    print(f"          {len(words)} word(s) ({respelled} respelled before a "
+          f"coda R): {', '.join(words)}")
+    missing, settled, wrong_none, wrong_false = {}, [], {}, {}
+    for w, parts in words.items():
+        merged = E_UNC.syllabify(w)
+        seqs = _read(merged[0], "phones") if len(merged) == 1 else ()
+        got = set(seqs)
+        declared = {o + (v,) + c for o, v, c in parts}
+        crossed = {o + (v,) + c for o in {p[0] for p in parts}
+                   for v in {p[1] for p in parts}
+                   for c in {p[2] for p in parts}}
+        if not crossed - declared:
+            raise AssertionError(f"PREMISE: `{w}`'s readings cross to no "
+                                 f"sequence they do not declare")
+        if not crossed <= got:
+            missing[w] = sorted(crossed - got)
+        if not got > declared:
+            settled.append(w)
+        one = min(declared)
+        if A(seqs, one).value is not None:
+            wrong_none[w] = (one, A(seqs, one).value)
+        far = ("Z", "Z")
+        if far in got:
+            raise AssertionError(f"PREMISE: {far} is in `{w}`'s product")
+        if A(seqs, far).value is not False:
+            wrong_false[w] = A(seqs, far).value
+    check("on every such word the product holds each vowel x coda crossing "
+          "of the readings, so it is strictly more than the readings "
+          "declare",
+          not missing and not settled,
+          f"{len(words)} words; crossings missing: {missing}; product not "
+          f"larger than the readings: {settled}. `Syllable.readings()` "
+          f"does exactly the same product for the same reason: once "
+          f"merge_readings has run, the correlation between channels is not "
+          f"on the unit any more.")
     check("...and a SUPERSET of readings can only cost a verdict, never "
           "manufacture one",
-          A(seqs, ("AO", "R")).value is None
-          and A(seqs, ("Z", "Z")).value is False,
-          "overlap without settlement is None; disjoint is still False. The "
-          "loss is decisions, and it is in the direction a refusal is in.")
+          not wrong_none and not wrong_false,
+          f"a declared reading against the product: {wrong_none or 'None'}"
+          f" on every word; a disjoint sequence: {wrong_false or 'False'}. "
+          f"Overlap without settlement is None; disjoint is still False. "
+          f"The loss is decisions, and it is in the direction a refusal "
+          f"is in.")
 
 
 # ---------------------------------------------------------------------------

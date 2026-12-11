@@ -89,7 +89,8 @@ def fb(mode="high", **kw):
 # what the engine does with such a form, so the engine, not the draw,
 # decides which draw is an example. A refusal is a NONWORD (`CL.nonword`),
 # which no dictionary reads. The two sets kept typed on purpose are `KNOWN`
-# (§5) and the folded `-le`/`-ly` words of §5b (tingly, singly, jingly):
+# (§5) and the folded `-le`/`-ly` words of §5b (tingly, jingly; `singly`
+# removed 2026-12-11, it only repeated the dictionary):
 # closed known-answer tables whose every row pairs a spelling with the
 # phones it must read as, and which no source file or draw can supply.
 # §5b's unchanged-stem words (were kindly, fondly, strongly) are no longer
@@ -494,10 +495,7 @@ def test_a_stem_in_le_folds_into_ly():
     # read T IH1 N JH L IY0, with no G, and did not rhyme with `singly`.
     check("`tingly` is `tingle` with its last syllable folded into `-ly`",
           read("tingly") == "T IH1 NG G L IY0", read("tingly"))
-    check("...so it ends as `singly` does in the dictionary",
-          read("singly") == "S IH1 NG G L IY0"
-          and read("tingly").split()[1:] == read("singly").split()[1:],
-          f"{read('tingly')} / {read('singly')}")
+    # REMOVED 2026-12-11: `singly` check repeated its dictionary entry; covered by the `tingly` check above.
     check("`jingly` likewise, though `jing` is a dictionary headword: "
           "`jingle` is the more frequent word",
           read("jingly") == "JH IH1 NG G L IY0", read("jingly"))
