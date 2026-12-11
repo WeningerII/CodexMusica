@@ -19,6 +19,7 @@ import {
   requestDigest,
 } from './job_store.js';
 import { SpendStore } from './spend_store.js';
+import { drawLines } from './corpus_lines.mjs';
 import { requestContext } from './execution_context.js';
 import { createContinuationIdentity } from './state_codec.js';
 
@@ -98,6 +99,17 @@ async function serve(store, handler, { exposes } = {}) {
     },
   };
 }
+// Three distinct sung lines drawn by seed from the song collection (the owner's
+// rule, 1 Dec 2026: no typed writing in tests): an accepted line, a worker's
+// line and a finished tool's line, which the store only keeps and returns.
+const FILLER_DRAW = drawLines({ n: 12, tag: 'job-store/filler', letters: true, plain: true });
+const [ACCEPTED_LINE, WORKER_LINE, FINISHED_LINE] = [
+  ...new Set(FILLER_DRAW.lines.map((d) => d.line)),
+];
+assert.ok(
+  FINISHED_LINE,
+  `PREMISE: three distinct drawn lines (draw seed ${FILLER_DRAW.seed}, tag job-store/filler)`
+);
 const post = (url, body) =>
   fetch(`${url}/chat`, {
     method: 'POST',
@@ -126,10 +138,10 @@ test('receipt precedes execution; pending/different-input duplicates cannot disp
     assert.deepEqual(disk.intent, body);
     assert.equal(requestContext().jobId, request_id);
     req.chatJob.checkpoint(signed('fixture-secret'));
-    requestContext().onCheckpoint({ kind: 'proposal', proposal: 'already accepted line' });
+    requestContext().onCheckpoint({ kind: 'proposal', proposal: ACCEPTED_LINE });
     entered();
     await gate;
-    const finished = signed('fixture-secret', { final_draft: ['already accepted line'] });
+    const finished = signed('fixture-secret', { final_draft: [ACCEPTED_LINE] });
     req.chatJob.checkpoint({ ...finished, worker_progress_superseded: true });
     res.status(201).json({ reply: 'finished', ...finished });
   });
@@ -889,14 +901,14 @@ test('signed accepted drafts remain protected after their worker progress is sup
       const store = new JobStore(null, { maxPayloadRecords: 1 });
       const first = id();
       store.begin(first, { request_id: first, message: 'revise' });
-      store.checkpoint(first, { accepted_lines: ['worker words'] });
+      store.checkpoint(first, { accepted_lines: [WORKER_LINE] });
       const checkpoint = {
         history: [],
         sig: 'fixture',
         worker_progress_superseded: true,
         ...(location === 'lyric'
-          ? { lyric: { final_draft: ['finished tool words'] } }
-          : { task: { artifact: { final_draft: ['finished tool words'] } } }),
+          ? { lyric: { final_draft: [FINISHED_LINE] } }
+          : { task: { artifact: { final_draft: [FINISHED_LINE] } } }),
       };
       store.checkpoint(first, checkpoint);
       assert.equal(store.get(first).progress, null);

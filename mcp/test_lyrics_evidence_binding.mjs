@@ -30,9 +30,15 @@ const DRAWN = drawBatch({
     spread: true,
     unlikeSpelling: true,
   },
+  // One more sung line, appended after the document to change it.
+  extra: { n: 1, tag: 'lyrics-evidence-binding/extra', letters: true, plain: true },
 });
-const FIXED =
-  'SETUP rhyme groups head VERSE CHORUS SECTION BROKEN inline not a header extra sung lyric';
+const EXTRA_LINE = DRAWN.extra.lines[0]?.line;
+assert.ok(
+  EXTRA_LINE,
+  `PREMISE: a drawn extra line (corpus draw seed ${DRAWN.extra.seed}, tag lyrics-evidence-binding/extra)`
+);
+const FIXED = `SETUP rhyme groups head VERSE CHORUS SECTION BROKEN inline not a header ${EXTRA_LINE}`;
 const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
 const WORDS = [];
 for (const pair of DRAWN.rhyme.word_pairs) {
@@ -242,7 +248,7 @@ for (const [label, text] of [
         null
       );
       for (const document of [
-        f.context.document + '\nextra sung lyric',
+        f.context.document + '\n' + EXTRA_LINE,
         '[BROKEN\n' + f.context.document,
         f.context.document.slice(0, f.context.document.lastIndexOf(A)) +
           D +

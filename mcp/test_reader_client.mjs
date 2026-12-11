@@ -391,8 +391,8 @@ test('the create path verifies a large reading off the event loop, with the same
   try {
     await mkdir(path.join(directory, 'readings'));
     // About 30 MB of lines, as Kalevala's canonical reading is. Each row ends
-    // on the same drawn line of 36 to 45 characters, the length of the typed
-    // words it replaced, so the reading keeps its size.
+    // on the same drawn line of 36 to 45 characters, after the row's number,
+    // so the reading keeps its size.
     const drawn = drawnLines({ tag: 'reader-client/long-reading', n: 60, maxChars: 45 });
     const filler = drawn.lines.find((line) => line.length >= 36);
     assert.ok(
@@ -401,7 +401,7 @@ test('the create path verifies a large reading off the event loop, with the same
     );
     const lines = Array.from({ length: 200_000 }, (_, i) => ({
       kind: 'lyric',
-      text: `Line ${i} of a long reading, ${filler}`,
+      text: `${i} ${filler}`,
       row: i,
       ranges: [i, i + 64],
     }));
@@ -472,7 +472,10 @@ test('the create path verifies a large reading off the event loop, with the same
     await assert.rejects(resolver.resolveIdentity({ ...input, reading_revision: 'changed' }), {
       code: 'STALE_READING',
     });
-    await writeFile(path.join(directory, readingPath), sourceBytes.replace('Line 0', 'Line O'));
+    // One byte of row 0's text changed (the digit 0 read as the letter O).
+    const tampered = sourceBytes.replace('"text":"0 ', '"text":"O ');
+    assert.notEqual(tampered, sourceBytes);
+    await writeFile(path.join(directory, readingPath), tampered);
     await assert.rejects(resolver.resolveIdentity(input), { code: 'SNAPSHOT_CHANGED' });
   } finally {
     await rm(directory, { recursive: true, force: true });

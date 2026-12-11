@@ -101,6 +101,17 @@ const STEPPED = ((words) => [
   `    ${words.at(-2)}`,
   `        ${words.at(-1)}`,
 ])(DRAWN_ROWS[2].split(/\s+/));
+// Three more distinct sung lines stand in for the lines the admission tests
+// need only as present or absent: the one sung line among blank rows, a second
+// draft line, and a line that no draft holds.
+const FILL_DRAW = drawLines({ n: 12, tag: 'meter-admission/fillers', letters: true, words: '3-8' });
+const [SOLE_LINE, SECOND_LINE, ABSENT_LINE] = [...new Set(FILL_DRAW.lines.map((d) => d.line))]
+  .filter((line) => !/^line\s*:/i.test(line) && !DRAWN_ROWS.includes(line))
+  .slice(0, 3);
+assert.ok(
+  ABSENT_LINE,
+  `PREMISE: three distinct drawn filler lines (draw seed ${FILL_DRAW.seed}, tag meter-admission/fillers)`
+);
 console.log(
   `meter-admission rows (draw seed ${ROW_DRAW.seed}): ${JSON.stringify({ ROWS, STEPPED })}; ` +
     `passed over ${ROW_DRAW.lines.length - DRAWN_ROWS.length} of ${ROW_DRAW.lines.length} drawn lines`
@@ -330,7 +341,7 @@ const eachTokenDeclared = (line, count, first = 1) =>
 const SEVEN_DECL = eachTokenDeclared(SEVEN, 7);
 const P_SEVEN = 'P001, P002, P003, P004, P005, P006, P007';
 
-const rowsText = (n) => '\n'.repeat(n - 1) + 'the only sung line';
+const rowsText = (n) => '\n'.repeat(n - 1) + SOLE_LINE;
 // 463 lines of 200 characters, at 301 each, are the request cap exactly; a
 // further declared one-letter line at one digit is one over it (only a
 // continuation or a blueprint can carry more than 463 lines past the schema).
@@ -597,7 +608,7 @@ test('every raw path: at the cap admitted, one over refused with RESOURCE_LIMIT 
 });
 
 test("BB8's control: 500 blank rows and one sung line are admitted, and that line is L001", async () => {
-  const text = '\n'.repeat(500) + 'the only sung line';
+  const text = '\n'.repeat(500) + SOLE_LINE;
   const measured = admitRecognitionArgs({ draft_text: text });
   assert.equal(measured[0].rows, 501);
   assert.deepEqual(
@@ -607,7 +618,7 @@ test("BB8's control: 500 blank rows and one sung line are admitted, and that lin
   // The same numbering the tool reads: the handler's draft is that one line.
   const a = { draft_text: text };
   takeLines(a, 'draft', 'draft_text');
-  assert.deepEqual(a.draft, ['the only sung line']);
+  assert.deepEqual(a.draft, [SOLE_LINE]);
   assert.deepEqual(draftFromText(text), a.draft);
   const { client, close } = await rawClient();
   const queue = watchQueue();
@@ -810,7 +821,7 @@ test('a declared line in no draft is measured: an answer cannot carry it past th
   // reported stale) and the revise loop reads an answer under it, by text.
   const absent = [decl(WITNESS, 128)];
   for (const args of [
-    { draft: [DRAFT_LINE, 'a second line'], pronunciations: absent },
+    { draft: [DRAFT_LINE, SECOND_LINE], pronunciations: absent },
     { draft: [DRAFT_LINE], pronunciations: absent, answer: WITNESS },
     { draft: [DRAFT_LINE], pronunciations: absent, answers: [{ line: 1, text: WITNESS }] },
   ])
@@ -863,7 +874,7 @@ test('a declared line in no draft is measured: an answer cannot carry it past th
   try {
     const r = await client.callTool({
       name: 'lyric_check',
-      arguments: { lines: [DRAFT_LINE, 'a second line'], scheme: 'AA', pronunciations: absent },
+      arguments: { lines: [DRAFT_LINE, SECOND_LINE], scheme: 'AA', pronunciations: absent },
     });
     assert(r.isError);
     assert.match(
@@ -1311,7 +1322,7 @@ test('mutant guards: check order, declared-only lines, the draft at its largest,
   );
   // (6) Declared-only lines stay out of the total: a draft at exactly
   // 139,363 plus a declared line in no draft is admitted.
-  const elsewhere = 'a line no draft holds';
+  const elsewhere = ABSENT_LINE;
   assert(lineDigitBound(elsewhere, [{ index: 1, ...decl(elsewhere, 3, 1, 'a') }]).bound > 0);
   assert.equal(
     cause({ state: stateWire(AT_REQUEST), pronunciations: [decl(elsewhere, 3, 1, 'a')] }),
