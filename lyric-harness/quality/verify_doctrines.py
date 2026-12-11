@@ -333,11 +333,13 @@ REGISTRY = {
          "the refusal paths: a refusal is its own outcome and none of them "
          "degrade into a null"),
     21: (MECHANICAL, "python3 quality/test_band.py",
-         "quality/test_band.py section 2 pins sun/much -- this doctrine's own case -- "
-         "as ASSONANCE, which is the conjunctive band rule firing rather than "
-         "the comparator's floor. The file does not carry the doctrine number.",
+         "quality/test_band.py section 2 pins the shape of this doctrine's own "
+         "case -- same stressed vowel, different coda -- as ASSONANCE, which is "
+         "the conjunctive band rule firing rather than the comparator's floor. "
+         "The file does not carry the doctrine number.",
          "removing the floor did not remove the compensation; the band rule is "
-         "what closes sun/much, and this is where that is visible"),
+         "what closes the same-vowel, different-coda leak, and this is where "
+         "that is visible"),
     22: (MECHANICAL, "python3 quality/test_floor.py", CITED,
          "a threshold is stated as a false-positive rate against a named "
          "population, never as a point on a scale"),
