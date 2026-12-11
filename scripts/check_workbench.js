@@ -8,6 +8,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
+const { drawnLines } = require('./_drawn_lines.js');
 const root = path.resolve(__dirname, '..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-workbench-'));
 const htmlFile = path.join(temp, 'codex.html');
@@ -44,6 +45,39 @@ const dom = new JSDOM(html, {
   },
 });
 const run = (code) => dom.window.eval(code);
+// Opaque strings the page stores and hands back (drafts, chat messages, request
+// texts) are lines drawn by seed (LYRIC_DRAW_SEED); each check compares the page
+// with the same variable, never with typed words.
+const drawn = drawnLines({ tag: 'check_workbench', n: 80, words: '3-8', maxChars: 80, bare: true });
+if (drawn.lines.length < 8)
+  throw new Error('PREMISE: check_workbench needs 8 distinct drawn lines, got ' + drawn.lines.length);
+const [
+  unrelatedLyrics,
+  manualEdits,
+  oldDraft,
+  recoveredLyrics,
+  oldRecovered,
+  recipeMessage,
+  heldMessage,
+  lostMessage,
+] = drawn.lines;
+const J = JSON.stringify;
+// The page's own step-limit wording, read from its shipped source.
+const appSource = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const pageNote = (start) => {
+  const m = appSource.match(new RegExp("'(" + start + "[^'\\n]*)'"));
+  if (!m) throw new Error('PREMISE: page wording starting ' + start + ' not found in src/app.js');
+  return m[1];
+};
+// A real published recipe stands in for the recipe a step-limited reply reached.
+const stepRecipe = (() => {
+  const idx = JSON.parse(fs.readFileSync(path.join(root, 'api/traditions/index.json'), 'utf8'));
+  for (const it of idx.items) {
+    const rec = JSON.parse(fs.readFileSync(path.join(root, 'api/traditions', it.id + '.json'), 'utf8'));
+    if (typeof rec.recipe === 'string' && rec.recipe.trim() === rec.recipe && rec.recipe) return rec.recipe;
+  }
+  throw new Error('PREMISE: no published tradition recipe found');
+})();
 (async () => {
   for (let i = 0; i < 100 && !run("typeof UI!=='undefined'&&UI.ready"); i++)
     await new Promise((r) => setTimeout(r, 20));
@@ -296,10 +330,10 @@ const run = (code) => dom.window.eval(code);
   );
   recipeUse = await recipeReply();
   // Presentation and lyrics-only commits do not invalidate an unchanged recipe.
-  run("app.cards[0]._uiTab='parts';app.lyrics='Unrelated lyrics';pushHistory()");
+  run(`app.cards[0]._uiTab='parts';app.lyrics=${J(unrelatedLyrics)};pushHistory()`);
   await recipeUse.onclick();
   assert.equal(run('app.cards[0].instrumentId'), 'voice');
-  assert.equal(run('app.lyrics'), 'Unrelated lyrics');
+  assert.equal(run('app.lyrics'), unrelatedLyrics);
   // A null request is a supported legacy/test call, never evidence that the
   // current editor is the one from which the result was requested.
   run("_chatAppend('<div></div>');uiReceiveReply(recipeResult,null)");
@@ -332,41 +366,40 @@ const run = (code) => dom.window.eval(code);
   // server's note saying so — never "no recipe" (owner report, 2026-09-26).
   // A step-limit stop with no recipe keeps the old wording.
   const lastReply = () => doc.getElementById('chat-log').lastElementChild;
-  const reached =
-    'Reached the step limit — this is the recipe so far; ask for more changes to refine it.';
+  const reached = pageNote('Reached the step limit');
   run(
-    `_chatRenderReply({reply:'Delta blues, brooding voice.',recipe:'Delta blues, brooding voice.',stopped:'MAX_STEPS',stopped_detail:{note:${JSON.stringify(reached)}},tools:[{name:'start_recipe',by_server:true}]},{})`
+    `_chatRenderReply({reply:${J(stepRecipe)},recipe:${J(stepRecipe)},stopped:'MAX_STEPS',stopped_detail:{note:${JSON.stringify(reached)}},tools:[{name:'start_recipe',by_server:true}]},{})`
   );
   assert.equal(
     lastReply().querySelector('.chat-recipe-text').textContent,
-    'Delta blues, brooding voice.'
+    stepRecipe
   );
   assert.equal(lastReply().querySelector('.chat-msg-note').textContent, reached);
   run("_chatRenderReply({reply:'Working.',stopped:'MAX_STEPS',tools:[]},{})");
   assert.equal(lastReply().querySelector('.chat-recipe-text'), null);
   assert.equal(
     lastReply().querySelector('.chat-msg-note').textContent,
-    'Stopped after the maximum number of tool calls — ask for one change at a time to go further.'
+    pageNote('Stopped after the maximum number of tool calls')
   );
   // Late artifact/recovery cannot overwrite changed manual writing; explicit Use is undoable.
   run(
-    "app.lyrics='Manual edits';document.getElementById('lyrics-draft').value=app.lyrics;UI.lyricRequest={id:'old-request',revision:1,text:'Old draft'};UI.lyricRevision=2;_chatAppend('<div></div>');uiReceiveReply({artifact:{text:'Recovered lyrics'}},{request_id:'old-request'});"
+    `app.lyrics=${J(manualEdits)};document.getElementById('lyrics-draft').value=app.lyrics;UI.lyricRequest={id:'old-request',revision:1,text:${J(oldDraft)}};UI.lyricRevision=2;_chatAppend('<div></div>');uiReceiveReply({artifact:{text:${J(recoveredLyrics)}}},{request_id:'old-request'});`
   );
-  assert.equal(run('app.lyrics'), 'Manual edits');
+  assert.equal(run('app.lyrics'), manualEdits);
   assert.equal(
     run("document.getElementById('chat-log').lastElementChild.textContent"),
     'Use these lyrics'
   );
   // Ask with a pending request enters recovery, never recaptures the new draft.
   run(
-    "chatState.pending={request_id:'old-request',domain:'lyrics'};chatState.busy=false;window.fetch=async()=>({ok:true,json:async()=>({state:'completed',response:{body:{artifact:{text:'Old recovered result'}}}})});"
+    `chatState.pending={request_id:'old-request',domain:'lyrics'};chatState.busy=false;window.fetch=async()=>({ok:true,json:async()=>({state:'completed',response:{body:{artifact:{text:${J(oldRecovered)}}}}})});`
   );
   await run('_chatSubmit({preventDefault(){}})');
-  assert.equal(run('app.lyrics'), 'Manual edits');
+  assert.equal(run('app.lyrics'), manualEdits);
   // A proxy's HTML error page during recovery says the service is down, keeps
   // the ticket, and never shows the JSON parser's message.
   run(
-    "chatState.pending={request_id:'down-request',domain:'recipe',message:'make it bluesy'};chatState.continuationId=null;chatState.busy=false;window.fetch=async()=>({ok:false,status:503,json:async()=>JSON.parse('<!DOCTYPE html>')});"
+    `chatState.pending={request_id:'down-request',domain:'recipe',message:${J(recipeMessage)}};chatState.continuationId=null;chatState.busy=false;window.fetch=async()=>({ok:false,status:503,json:async()=>JSON.parse('<!DOCTYPE html>')});`
   );
   await run('_chatRecover()');
   assert.match(
@@ -378,12 +411,12 @@ const run = (code) => dom.window.eval(code);
   // 503): nothing is sent past it, and the person is told so with the way on;
   // the new text and focus stay in the box (Jony #89).
   run(
-    "window.posts=0;window.fetch=async(url,o={})=>{if(o.method==='POST'){window.posts++;return {ok:true,json:async()=>({reply:'sent'})}}return {ok:false,status:503,json:async()=>({error:'The request outcome is unknown. The saved request will not be repeated.'})}};const i=document.getElementById('chat-input');i.value='add a fiddle';i.focus();"
+    `window.posts=0;window.fetch=async(url,o={})=>{if(o.method==='POST'){window.posts++;return {ok:true,json:async()=>({reply:'sent'})}}return {ok:false,status:503,json:async()=>({error:'The request outcome is unknown. The saved request will not be repeated.'})}};const i=document.getElementById('chat-input');i.value=${J(heldMessage)};i.focus();`
   );
   await run('_chatSubmit({preventDefault(){}})');
   assert.equal(run('window.posts'), 0, 'Ask past an unknown outcome sends nothing');
   assert.equal(run('chatState.pending?.request_id'), 'down-request');
-  assert.equal(run("document.getElementById('chat-input').value"), 'add a fiddle');
+  assert.equal(run("document.getElementById('chat-input').value"), heldMessage);
   assert.equal(run('document.activeElement?.id'), 'chat-input');
   const blocked = run("document.getElementById('chat-log').lastElementChild");
   assert.match(
@@ -425,7 +458,7 @@ const run = (code) => dom.window.eval(code);
   await run('_chatRecover()');
   assert.equal(run('chatState.pending'), null);
   assert.equal(run('chatState.archives.map((j)=>j.request_id).join()'), 'down-request');
-  assert.equal(run("document.getElementById('chat-input').value"), 'make it bluesy');
+  assert.equal(run("document.getElementById('chat-input').value"), recipeMessage);
   const unsent = run("document.getElementById('chat-log').lastElementChild.textContent");
   assert.match(unsent, /may never have arrived/);
   assert.doesNotMatch(unsent, /nothing ran/);
@@ -440,12 +473,12 @@ const run = (code) => dom.window.eval(code);
   // receipt is gone: it may have run, so the note says so and the ticket is
   // kept in Saved runs.
   run(
-    "chatState.pending={request_id:'taken-request',domain:'recipe',message:'add strings',admitted:true};chatState.disconnected='taken-request';chatState.archives=[];document.getElementById('chat-input').value='';"
+    `chatState.pending={request_id:'taken-request',domain:'recipe',message:${J(lostMessage)},admitted:true};chatState.disconnected='taken-request';chatState.archives=[];document.getElementById('chat-input').value='';`
   );
   await run('_chatRecover()');
   assert.equal(run('chatState.pending'), null);
   assert.equal(run('chatState.archives.map((j)=>j.request_id).join()'), 'taken-request');
-  assert.equal(run("document.getElementById('chat-input').value"), 'add strings');
+  assert.equal(run("document.getElementById('chat-input').value"), lostMessage);
   const taken = run("document.getElementById('chat-log').lastElementChild.textContent");
   assert.match(taken, /whether it finished is unknown/);
   assert.doesNotMatch(taken, /nothing ran|never have arrived/);
@@ -468,7 +501,7 @@ const run = (code) => dom.window.eval(code);
   );
   await run('loadWS(window.savedKey)');
   assert.equal(run('app.workspaceName'), 'One');
-  assert.equal(run('app.lyrics'), 'Manual edits');
+  assert.equal(run('app.lyrics'), manualEdits);
   run("window.records.set('codex:list','[]')");
   assert.equal((await run('listSaved()')).length, 2);
   // Presentation-only rerender does not issue a second write; cross-tab conflict retains a recovery copy.
