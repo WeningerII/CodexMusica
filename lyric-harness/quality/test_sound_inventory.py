@@ -1061,6 +1061,8 @@ REMOVED = {"trite rhyme"}
 #: flush_right compares the LAST, so main found mosaic rhyme only where a
 #: function word in the run had two readings and the key was a wildcard. The
 #: key now sits at the last unit, so every listing below holds it outright.
+#: 2026-12-11: no longer so -- since M-311 mosaic rhyme has no bucket key
+#: at all; see the note at the drawn mosaic in the test below.
 
 
 def test_listings_report_every_schema_some_reading_holds():
@@ -1134,6 +1136,8 @@ def test_listings_report_every_schema_some_reading_holds():
     # last unit) stands and is carried by a real mosaic, ~~`window ~ thin
     # dough`~~ (2026-12-11: a drawn one), whose run is keyed on its last
     # syllable.
+    # 2026-12-11: the M-325 sentence above no longer holds; see the note at
+    # the drawn mosaic below.
     # ~~"about/out is not a mosaic (R2's ruling)"~~ -- deleted 2026-12-10 as
     # a repeat: every drawn one-syllable pair above, raised MOUTH included,
     # is checked to hold no ruled-out mosaic.
