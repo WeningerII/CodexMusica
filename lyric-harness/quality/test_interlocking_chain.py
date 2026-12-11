@@ -13,6 +13,8 @@ from quality import relations_null as N
 from quality import corpus_lines as CL
 from quality.phonology import get
 from lyric_harness import Lexicon
+import lyric_harness as LH
+from quality import grid as G
 
 NAME = "chain rhyme (interlocking scheme)"
 
@@ -167,6 +169,33 @@ def _cell_words(tag, n):
     return got
 
 
+def _wrapped_note_file():
+    """-> a collection file name READ from the program and drawn by seed: one
+    in BOTH `BRACKET_ANCHOR_FILES` and `WRAPPED_APPARATUS_FOLLOW`. The reader
+    keys its footnote handling on the file name, and only a file in both sets
+    has its bracketed `[Footnote ...]` note, wrapped onto a following line,
+    dropped as apparatus. PREMISE named when no file is in both."""
+    import random
+    both = sorted(LH.BRACKET_ANCHOR_FILES & LH.WRAPPED_APPARATUS_FOLLOW)
+    if not both:
+        raise AssertionError("PREMISE: chain-cells/file: no file name is in "
+                             "both BRACKET_ANCHOR_FILES and "
+                             "WRAPPED_APPARATUS_FOLLOW")
+    return random.Random(f"{CL.seed()}/chain-cells/file").choice(both)
+
+
+def _unknown_mark():
+    """-> a GENERATED section mark (a letter string no dictionary reads,
+    upper-cased). PREMISE: it is no section name the grid declares
+    (`grid.MARK_OPENS_GROUP`), as written or as `grid.ingest_mark` reads it."""
+    mark = CL.nonword("chain-cells/mark", length=7).upper()
+    base = G.ingest_mark(mark, "eng")[0]
+    if mark in G.MARK_OPENS_GROUP or base in G.MARK_OPENS_GROUP:
+        raise AssertionError(f"PREMISE: chain-cells/mark: generated mark "
+                             f"{mark!r} is a section name the grid declares")
+    return mark
+
+
 class NormalizedCellTests(unittest.TestCase):
     def test_apparatus_repair_boundaries_and_first_song(self):
         # Three lyric words (two in the first song, one in the second), the
@@ -176,7 +205,10 @@ class NormalizedCellTests(unittest.TestCase):
         w1, w2, w3 = _cell_words("lyric", 3)
         n1, n2, n3, n4, t1, t2 = _cell_words("apparatus", 6)
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "eng_british_lord_byron.txt"
+            # The file name is one whose wrapped notes the reader drops
+            # (it is in both BRACKET_ANCHOR_FILES and
+            # WRAPPED_APPARATUS_FOLLOW), so the footnote body is apparatus.
+            path = Path(directory) / _wrapped_note_file()
             path.write_text(f"--- TITLE: {t1}\n[VERSE 1]\n{w1}[a]\n"
                             f"[Footnote a: {n1} {n2}\n"
                             f"{n3} {n4}]\n\n[VERSE 2]\n{w2}\n"
@@ -190,9 +222,9 @@ class NormalizedCellTests(unittest.TestCase):
 
     def test_unframed_text_stays_unframed_and_unknown_mark_refuses(self):
         w1, w2 = _cell_words("unframed", 2)
-        # The unknown mark is GENERATED: a letter string no dictionary reads,
-        # so it is no section name the grid declares.
-        mark = CL.nonword("chain-cells/mark", length=7).upper()
+        # The unknown mark is GENERATED, and premised not to be a section
+        # name the grid declares.
+        mark = _unknown_mark()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "draft.txt"
             path.write_text(f"{w1}\n{w2}\n")
