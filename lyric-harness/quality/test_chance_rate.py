@@ -236,16 +236,9 @@ def main():
           "not decorative",
           len(disowned) > 0, f"{disowned}")
     from quality.revise import _relation_phonology
-    hit = RF.whole_vocabulary_pairs(["running", "singing"],
-                                    _relation_phonology()).get((1, 2)) or []
-    # REPINNED 2026-09-22 (N-relation model): the judge now reports EVERY
-    # schema that HOLDS of a pair, a disowned one included — holding is a
-    # fact about the sound and the ban is a separate layer. What M-140
-    # requires is that a disowned schema never SATISFIES, and this
-    # instrument now enforces that in its own door count.
-    check("5", "the ONE JUDGE reports a disowned schema when it HOLDS — the "
-          "tier-1 ban's own canonical example stands in homoioteleuton",
-          "homoioteleuton" in hit, f"running/singing -> {hit}")
+    # REMOVED 2026-12-11: running/singing stands in homoioteleuton —
+    # repeats test_relations `...including a forbidden or deprecated one`
+    # (a drawn pair held in homoioteleuton, normative "forbidden").
     small = CR.Sampler(shipped.seed, 60, shipped.population, shipped.reader)
     ms = CR.measure(small, lex, L.Declaration())
     phon = _relation_phonology()
