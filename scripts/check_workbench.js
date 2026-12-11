@@ -48,9 +48,9 @@ const run = (code) => dom.window.eval(code);
 // Opaque strings the page stores and hands back (drafts, chat messages, request
 // texts) are lines drawn by seed (LYRIC_DRAW_SEED); each check compares the page
 // with the same variable, never with typed words.
-const drawn = drawnLines({ tag: 'check_workbench', n: 80, words: '3-8', maxChars: 80, bare: true });
-if (drawn.lines.length < 8)
-  throw new Error('PREMISE: check_workbench needs 8 distinct drawn lines, got ' + drawn.lines.length);
+const drawn = drawnLines({ tag: 'check_workbench', n: 160, words: '3-8', maxChars: 80, bare: true });
+if (drawn.lines.length < 13)
+  throw new Error('PREMISE: check_workbench needs 13 distinct drawn lines, got ' + drawn.lines.length);
 const [
   unrelatedLyrics,
   manualEdits,
@@ -60,6 +60,11 @@ const [
   recipeMessage,
   heldMessage,
   lostMessage,
+  originalWords,
+  newWords,
+  wrongSong,
+  unsavedOther,
+  changeMessage,
 ] = drawn.lines;
 const J = JSON.stringify;
 // The page's own step-limit wording, read from its shipped source.
@@ -225,10 +230,10 @@ const stepRecipe = (() => {
   assert.equal(run('document.querySelector("[data-proxy=btn-redo]").disabled'), false);
   // Whole session load/import semantics include title and writing.
   run(
-    "app.workspaceName='Before';app.lyrics='Original words';pushHistory();app.workspaceName='After';app.lyrics='New words';pushHistory();undo();"
+    `app.workspaceName='Before';app.lyrics=${J(originalWords)};pushHistory();app.workspaceName='After';app.lyrics=${J(newWords)};pushHistory();undo();`
   );
   assert.equal(run('app.workspaceName'), 'Before');
-  assert.equal(run('app.lyrics'), 'Original words');
+  assert.equal(run('app.lyrics'), originalWords);
   // Import replaces the complete session, including absent lyrics in legacy
   // files. Undo restores the previous song; invalid files change nothing.
   await run(
@@ -238,12 +243,12 @@ const stepRecipe = (() => {
   assert.equal(doc.getElementById('lyrics-draft').value, '');
   run('undo()');
   assert.equal(run('app.workspaceName'), 'Before');
-  assert.equal(run('app.lyrics'), 'Original words');
+  assert.equal(run('app.lyrics'), originalWords);
   await run(
-    "uiImport({text:async()=>JSON.stringify({name:'Invalid',lyrics:'Wrong song',cards:[{...makeCard('oud'),room:'unknown'}]})})"
+    `uiImport({text:async()=>JSON.stringify({name:'Invalid',lyrics:${J(wrongSong)},cards:[{...makeCard('oud'),room:'unknown'}]})})`
   );
   assert.equal(run('app.workspaceName'), 'Before');
-  assert.equal(run('app.lyrics'), 'Original words');
+  assert.equal(run('app.lyrics'), originalWords);
   // Real request dispatch and reply controls, with deferred offline transport.
   const savedFetch = dom.window.fetch;
   async function recipeReply(editWhilePending = '', continuation = false) {
@@ -258,7 +263,7 @@ const stepRecipe = (() => {
         deliver = resolve;
       });
     };
-    const sent = run("_chatSend('Change the recipe',{choice:'recipe'})");
+    const sent = run(`_chatSend(${J(changeMessage)},{choice:'recipe'})`);
     run('_chatPollStop()');
     if (editWhilePending) run(editWhilePending);
     deliver({ ok: true, headers: { get: () => null }, json: async () => run('recipeResult') });
@@ -383,7 +388,7 @@ const stepRecipe = (() => {
   );
   // Late artifact/recovery cannot overwrite changed manual writing; explicit Use is undoable.
   run(
-    `app.lyrics=${J(manualEdits)};document.getElementById('lyrics-draft').value=app.lyrics;UI.lyricRequest={id:'old-request',revision:1,text:${J(oldDraft)}};UI.lyricRevision=2;_chatAppend('<div></div>');uiReceiveReply({artifact:{text:${J(recoveredLyrics)}}},{request_id:'old-request'});`
+    `app.lyrics=${J(manualEdits)};document.getElementById('lyrics-draft').value=app.lyrics;UI.lyricRequest={id:'old-request',revision:2,text:${J(oldDraft)}};UI.lyricRevision=2;_chatAppend('<div></div>');uiReceiveReply({artifact:{text:${J(recoveredLyrics)}}},{request_id:'old-request'});`
   );
   assert.equal(run('app.lyrics'), manualEdits);
   assert.equal(
@@ -497,7 +502,7 @@ const stepRecipe = (() => {
   assert.equal(run("JSON.parse(window.records.get('codex:list')).length"), 2);
   assert.equal((await run('listSaved()')).length, 2);
   run(
-    "window.savedKey=JSON.parse(window.records.get('codex:list'))[0].key;app.lyrics='Unsaved other';app.workspaceName='Other';"
+    `window.savedKey=JSON.parse(window.records.get('codex:list'))[0].key;app.lyrics=${J(unsavedOther)};app.workspaceName='Other';`
   );
   await run('loadWS(window.savedKey)');
   assert.equal(run('app.workspaceName'), 'One');
