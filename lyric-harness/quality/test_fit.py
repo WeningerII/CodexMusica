@@ -592,20 +592,51 @@ def test_a_setting_is_declared_and_stamps_its_verdicts():
           all("ASSERTED" not in x.conditional_on for x in h.findings))
 
 
+def _raised(fn):
+    """-> the text of the exception fn raises, or None when it raises none."""
+    try:
+        fn()
+    except Exception as exc:                            # noqa: BLE001
+        return str(exc)
+    return None
+
+
+def _label(tag):
+    """A GENERATED label (not a typed word): a stable hash of the run's seed and
+    a tag, so no argument of a refusal is a word a reader typed."""
+    import hashlib
+    seed = os.environ.get("LYRIC_DRAW_SEED", "default")
+    return "L" + hashlib.sha256(f"{seed}/fit-refusal/{tag}".encode()).hexdigest()[:8]
+
+
 def test_a_refusal_cannot_be_read_as_a_negative():
     print("\n11. `if not r:` is made impossible, not discouraged")
-    r = FitRefusal("X", "q", "m", ends_with="w")
-    check("bool() RAISES", _raises(lambda: bool(r), "not a verdict"))
-    check("...and the message says it is a refusal",
-          "not a verdict" in r.render() and _NOT_A_NEGATIVE in r.render())
-    check("raise_() carries the same text",
-          _raises(r.raise_, "NOT ANSWERED"))
-    check("a SCHEDULED refusal that names no work is refused at construction",
-          _raises(lambda: FitRefusal("X", "q", "m", status="SCHEDULED"),
-                  "impossibility wearing a date"),
-          "the same rule `declared_inputs.Family` enforces one layer down")
+    code, question, missing = _label("code"), _label("question"), _label("missing")
+    r = FitRefusal(code, question, missing, ends_with=_label("ends"))
+    raised = _raised(lambda: bool(r))
+    check("bool() RAISES", raised is not None)
+    check("...and the raised message starts with the refusal as the program renders it",
+          raised is not None and raised.startswith(r.render()))
+    check("...and the refusal text carries the program's own not-a-negative wording",
+          _NOT_A_NEGATIVE in r.render())
+    raised_raise = _raised(r.raise_)
+    check("raise_() raises the program's rendered refusal",
+          raised_raise is not None and raised_raise.startswith(r.render()))
+
+    # The SCHEDULED rule is enforced in two layers. The declared layer's own
+    # message is the expectation: its last sentence must end the fit layer's
+    # message too (read from the declared layer, not typed here).
+    from quality.declared_inputs import Family
+    declared = _raised(lambda: Family(code=code, name=_label("name"), needs=_label("needs"),
+                                      route="OUTSIDE", why=_label("why"), status="SCHEDULED"))
+    check("the declared layer refuses a SCHEDULED entry that names no work",
+          declared is not None)
+    last = declared.split(". ")[-1] if declared else ""
+    fit_msg = _raised(lambda: FitRefusal(code, question, missing, status="SCHEDULED"))
+    check("a SCHEDULED refusal that names no work is refused at construction, with the declared layer's closing sentence",
+          fit_msg is not None and bool(last) and fit_msg.endswith(last))
     check("a PERMANENT one needs no schedule",
-          FitRefusal("X", "q", "m", status="PERMANENT").status == "PERMANENT")
+          FitRefusal(code, question, missing, status="PERMANENT").status == "PERMANENT")
 
 
 # READ FROM THE PROGRAM: the refusal wording is the constant `_NOT_A_NEGATIVE`
