@@ -136,6 +136,36 @@ const cases = [
     modelArgsIgnored: true,
   },
 ];
+// What each case's name promises, held as a PREMISE on its own input (the
+// drawn words set inside the case's text), checked before anything runs.
+const rowsOf = (text) => text.split('\n');
+const sung = (row) => row.trim() && !/^\[.*\]$/.test(row.trim());
+const PROMISES = {
+  headerless: (c) => !rowsOf(c.text).some((r) => /^\[(?!SETUP)/.test(r)),
+  sections: (c) => rowsOf(c.text).some((r) => /^\[(?!SETUP).*\]$/.test(r)),
+  blanks: (c) => rowsOf(c.text).slice(1, -1).includes(''),
+  whitespace: (c) => rowsOf(c.text).some((r) => sung(r) && r !== r.trim()),
+  repeated: (c) =>
+    rowsOf(c.text).some((r) => {
+      const w = r.trim().split(/\s+/);
+      return sung(r) && w.some((x, i) => w.indexOf(x) !== i);
+    }),
+  utf16: (c) => /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(c.text),
+  tampered: (c) => c.tamper === true,
+  groups: (c) => c.args.groups !== '1,2' && c.text.includes('rhyme groups — 1,2'),
+  readings: (c) => Array.isArray(c.args.pronunciations) && c.args.pronunciations.length > 0,
+  transformation: (c) =>
+    JSON.stringify(c.args.lines) !==
+    JSON.stringify(
+      rowsOf(c.text)
+        .filter(sung)
+        .map((r) => r.trim())
+    ),
+};
+for (const c of cases)
+  for (const [word, holds] of Object.entries(PROMISES))
+    if (c.name.split('-').includes(word) && !holds(c))
+      throw new Error(`PREMISE: case ${c.name} promises ${word} (${SAID})`);
 const results = [];
 try {
   for (const scenario of cases.filter(

@@ -34,7 +34,7 @@
     "requestText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
     "draftText": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
     "savedBinding": {
-      "requestId": "42e6c407ac47b60606b1ccb015c5f195a4a93af26c644b51c5d44feba8b1d8b4",
+      "requestId": "d722e1b456e6180c5355b326d3cf8c948323be4ac44e34472ea392bef8e27e77",
       "identityHash": "62c038c921e5879e71d0cedb7bbb7e061a40080ea09b9edefb1f563ed1d3b625",
       "sourceText": "freeze below freeze\ndisplease",
       "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
@@ -57,7 +57,7 @@
       ],
       "declarationReceipt": {
         "version": 1,
-        "requestId": "42e6c407ac47b60606b1ccb015c5f195a4a93af26c644b51c5d44feba8b1d8b4",
+        "requestId": "d722e1b456e6180c5355b326d3cf8c948323be4ac44e34472ea392bef8e27e77",
         "semanticId": "03c3c052271ed6f02724422f2045d599fbe8e95d8eb553b41a8bcb857549a325",
         "text": "[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\nfreeze below freeze\n\n[CHORUS]\ndisplease",
         "readerScheme": "v2",
@@ -85,7 +85,7 @@
   "posts": [
     {
       "message": "Review the committed document in the page context against its section headers and exact declarations: recover it, check it, and report every finding, what could not be judged and what input is missing. Do not rewrite anything.",
-      "request_id": "42e6c407ac47b60606b1ccb015c5f195a4a93af26c644b51c5d44feba8b1d8b4",
+      "request_id": "d722e1b456e6180c5355b326d3cf8c948323be4ac44e34472ea392bef8e27e77",
       "task": {
         "domain": "lyrics",
         "phase": "edit"
@@ -177,14 +177,14 @@
       "accounted_cost": 0.00000525,
       "usage_unknown": false,
       "accounting": {
-        "id": "b6c705f95f069881e48caa665632d76f2bce35cc89315d4c0c0634e05f98f499",
+        "id": "ebc50c84a5359c48b01d530ea507080df1e9b6dcc269dbe3cb6ecc7ae0424ddb",
         "usd": 0.00000525,
         "reservedUsd": 0,
         "unknownUsd": 0,
         "maxUsd": 2.5,
         "events": [
           {
-            "reservation_id": "88012de785c4cb13a82f42925af6fd25c499f1936215ce10b69cf6705ff5b5a3",
+            "reservation_id": "f6e0dbfbc7f83ca0f0b5dc4302f004596faa3ef002ab6378158c8a294b6ffe50",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -195,7 +195,7 @@
             }
           },
           {
-            "reservation_id": "b2816217e23a589a6935a287fdee09b44e1d81f5cf3b6d3d5162cc37309c436d",
+            "reservation_id": "83c9632338175c8bc819dc4f44911a65d46b56ffe6ecd7561e56f89e19a7f122",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -206,7 +206,7 @@
             }
           },
           {
-            "reservation_id": "931df7184969700e04b8219b847dfbfec7d1777cad48fa774cdf095c180068ea",
+            "reservation_id": "f0b2acd4a83ecf162fa72c9dbdbc8adf75dee3a040b505aeb9e90f55d985185c",
             "model": "gemini-3.1-flash-lite",
             "status": "success",
             "usd": 0.00000175,
@@ -265,14 +265,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 814,
+          "ms": 808,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119995,
+            "caller_deadline_ms": 119998,
             "reserve_ms": 1000,
-            "cap_ms": 118995,
+            "cap_ms": 118998,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 814
+            "elapsed_ms": 808
           },
           "retained": {
             "stage": "result_recorded",
@@ -408,14 +408,14 @@
           "held_by": null,
           "planner_refusals": null,
           "path": "warm",
-          "ms": 3188,
+          "ms": 2756,
           "tool_deadline": {
             "tool_budget_ms": 600000,
-            "caller_deadline_ms": 119177,
+            "caller_deadline_ms": 119181,
             "reserve_ms": 1000,
-            "cap_ms": 118177,
+            "cap_ms": 118181,
             "bound_by": "caller_deadline",
-            "elapsed_ms": 3188
+            "elapsed_ms": 2756
           },
           "retained": {
             "stage": "result_recorded",
@@ -3666,14 +3666,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 814,
+                  "ms": 808,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119995,
+                    "caller_deadline_ms": 119998,
                     "reserve_ms": 1000,
-                    "cap_ms": 118995,
+                    "cap_ms": 118998,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 814
+                    "elapsed_ms": 808
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -3772,14 +3772,14 @@
                   "resume_proof": null,
                   "resume_proof_error": "No authenticated checkpoint replay receipt is available.",
                   "path": "warm",
-                  "ms": 3188,
+                  "ms": 2756,
                   "tool_deadline": {
                     "tool_budget_ms": 600000,
-                    "caller_deadline_ms": 119177,
+                    "caller_deadline_ms": 119181,
                     "reserve_ms": 1000,
-                    "cap_ms": 118177,
+                    "cap_ms": 118181,
                     "bound_by": "caller_deadline",
-                    "elapsed_ms": 3188
+                    "elapsed_ms": 2756
                   },
                   "retained": {
                     "stage": "result_recorded",
@@ -6984,7 +6984,7 @@
       "task": {
         "version": 3,
         "domain": "lyrics",
-        "connector_semantic_identity": "0159ca1374b9552910e418339d1ad7129bc0b7efda1d2f2de598e08457beddb5",
+        "connector_semantic_identity": "3b90894e9c9b8ea278820b07c1f975ad7396823ae26859c077032c80ec5589c9",
         "lyric_context": {
           "version": 1,
           "intent": "review",
@@ -7013,7 +7013,7 @@
         "progress": "check",
         "artifact": null
       },
-      "sig": "4703f6f36f187ec69558d363e88c46486556d1d286b5067421a99e0b03d667a1"
+      "sig": "df2a3a7e598cf021dd27ee49cc077e298745d48fdefb186036f921138dd7005e"
     }
   ],
   "pageErrors": []

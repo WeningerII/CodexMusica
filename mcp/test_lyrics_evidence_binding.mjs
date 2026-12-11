@@ -69,6 +69,9 @@ function frontend(text) {
   };
   return { api, context, semanticId };
 }
+// The page's own Run review wording (LY_ACTION_TEXT in src/pages/lyrics.js),
+// read from the page code the fixture loaded.
+const reviewMessage = (f) => vm.runInContext('LY_ACTION_TEXT.review()', f.api);
 for (const [label, text] of [
   ['plain', `[SETUP — rhyme groups — 1,2]\n${A}\n${B}`],
   [
@@ -110,7 +113,7 @@ for (const [label, text] of [
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          message: 'Review these lyrics',
+          message: reviewMessage(f),
           task: { domain: 'lyrics', phase: 'edit' },
           lyric_context: f.context,
         }),
@@ -210,7 +213,7 @@ for (const [label, text] of [
               method: 'POST',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({
-                message: 'Review these lyrics',
+                message: reviewMessage(f),
                 task: { domain: 'lyrics', phase: 'edit' },
                 lyric_context: changed,
               }),
