@@ -29,6 +29,8 @@ import lyric_harness as lh                       # noqa: E402
 import quality.relations as R                    # noqa: E402
 from quality.phonology import Syllable           # noqa: E402
 from quality.phonology import fin, som           # noqa: E402
+from quality import corpus_lines as CL           # noqa: E402
+from quality.fixtures import drawn_blueprints as DB  # noqa: E402
 
 FAILURES = []
 
@@ -133,6 +135,101 @@ def stream(lines, **kw):
     kw.setdefault("stanzas", False)
     return R.build_stream(lines, ENG, declaration=dict(DECL, **kw.pop(
         "declaration", {})), **kw)
+
+
+# ---------------------------------------------------------------------------
+# Drawn text (the owner's rule of 1 Dec 2026: no typed song text)
+# ---------------------------------------------------------------------------
+
+#: A word as it is spelled: letters joined by apostrophes, the pattern
+#: `corpus_lines.words_of` reads with, without the lower-casing. On a plain
+#: line (no hyphen, no curly quote) it parts the words as they are printed.
+_SPELLED = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
+
+
+def _spelled(line):
+    """-> the line's words as printed (case kept), by plain spelling."""
+    return _SPELLED.findall(line)
+
+
+def _drawable(words="3-8"):
+    """-> a `where` keeping plain readable sung lines of `words` words whose
+    every word has one dictionary reading (`DB.one_reading`): the lines this
+    file draws, so no fixture turns on a reading the reader leaves open."""
+    base = CL.filter_from(words, plain=True, is_readable=True)
+    return lambda line: base(line) and DB.one_reading(line)
+
+
+def _rhyme_pairs(n, tag, where=None):
+    """-> n drawn rhyme pairs (`CL.draw_pairs`), no two on one rhyme key, so
+    no line of one pair rhymes a line of another by the dictionary."""
+    out, keys = [], set()
+    for k in range(n):
+        pair = CL.draw_pairs(1, f"{tag}/{k}", "rhyme", where=lambda line: (
+            (where is None or where(line))
+            and CL.end_key(line, "rhyme") not in keys))[0]
+        keys.add(CL.end_key(pair[0], "rhyme"))
+        out.append(pair)
+    return out
+
+
+#: THE BROWNING SONG `metidja.txt` COPIES, read at its place in the
+#: collection (the owner's team, 2026-12-10: collection text copied into the
+#: repo is read from the collection, `CL.cite`): its sixteen sung lines, by
+#: row and the first ten hex digits of the row's sha256, in
+#: `corpus/song/eng_british_robert_browning.txt` ("Through The Metidja To
+#: Abd-El-Kadr", verses 1 and 2 with their burdens). The copy differs from
+#: the rows in two marks: a comma after row 235's last word, and `--` where
+#: the copy prints an em dash on row 243; neither is a word.
+METIDJA_SONG = "song/eng_british_robert_browning.txt"
+METIDJA_ROWS = ((229, "b2803037f1"), (230, "0e6b57eaaa"), (231, "0090fd75c5"),
+                (232, "b2803037f1"), (233, "79f9020a4b"), (234, "c65763814a"),
+                (235, "399cc9bc56"), (237, "07086aa0aa"), (239, "f7411e5b94"),
+                (240, "bf8162eabb"), (241, "5bff8d62f3"), (242, "e0a63b5638"),
+                (243, "bae586da7f"), (244, "b1b06c0c2e"), (245, "3b0ac7d3b2"),
+                (247, "e0a63b5638"))
+
+
+def _metidja_lines():
+    """-> the cited song's sixteen sung lines, read from the collection."""
+    return [CL.cite(METIDJA_SONG, row, digest) for row, digest in METIDJA_ROWS]
+
+
+_METIDJA_FILE = [None]
+
+
+def _metidja_file():
+    """-> a temporary file holding the cited lines, one per line, for the
+    checks that run `relations.py` on a FILE; removed when the run ends."""
+    if _METIDJA_FILE[0] is None:
+        import atexit
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
+                                         encoding="utf-8") as fh:
+            fh.write("\n".join(_metidja_lines()) + "\n")
+        atexit.register(os.unlink, fh.name)
+        _METIDJA_FILE[0] = fh.name
+    return _METIDJA_FILE[0]
+
+
+_READINGS = [None]
+
+
+def _readings():
+    """-> {word: [phones, ...]}: EVERY reading `cmudict.dict` gives a word,
+    read as text (`CL.cmudict` keeps only the first)."""
+    if _READINGS[0] is None:
+        out = {}
+        with open(os.path.join(HERE, "..", "cmudict.dict"),
+                  encoding="utf-8") as f:
+            for raw in f:
+                parts = raw.split("#")[0].split()
+                if len(parts) < 2 or raw.startswith(";;;"):
+                    continue
+                out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                               []).append(tuple(parts[1:]))
+        _READINGS[0] = out
+    return _READINGS[0]
 
 
 # ---------------------------------------------------------------------------
@@ -386,8 +483,15 @@ def test_inventory():
 
 def test_p0_unreadable_final_token():
     print("\nP0. declared lexical endpoints survive unreadability without moving")
-    st = stream(["i saw the cat zzzqx", "i wore the hat zzzqx"])
-    ctl = stream(["i saw the cat", "i wore the hat"])
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"i saw the cat zzzqx", "i
+    # wore the hat zzzqx"~~. A drawn rhyme pair, and a drawn non-word put
+    # after each line's last word and, below, before its first.
+    a, b = CL.draw_pairs(1, "relations/p0", "rhyme", where=_drawable())[0]
+    nw = CL.nonword("relations/p0")
+    n_a, n_b = len(CL.words_of(a)), len(CL.words_of(b))
+    print(f"        drawn: {a!r} / {b!r} + {nw!r} ({CL.said()})")
+    st = stream([f"{a} {nw}", f"{b} {nw}"])
+    ctl = stream([a, b])
     got = R.realise(R.REGISTRY["perfect rhyme"], st)
     exp = R.realise(R.REGISTRY["perfect rhyme"], ctl)
     check("an unreadable final token cannot borrow the preceding rhyme",
@@ -395,11 +499,11 @@ def test_p0_unreadable_final_token():
     check("line_final remains at the declared lexical boundary",
           [u.token_text for u in st.units if u.line_final] == [])
     check("the raw token count and unreadable evidence remain exact",
-          {u.line_tokens for u in st.units} == {5}
-          and st.unreadable == [(0,4,"zzzqx"),(1,4,"zzzqx")])
+          {u.line_tokens for u in st.units} == {n_a + 1, n_b + 1}
+          and st.unreadable == [(0, n_a, nw), (1, n_b, nw)])
     check("a missing endpoint is unjudged through the mandate bridge",
           R.line_pairs_for(R.REGISTRY["perfect rhyme"],st).verdict((1,2)) is None)
-    st2 = stream(["zzzqx cat sat", "zzzqx hat sat"])
+    st2 = stream([f"{nw} {a}", f"{nw} {b}"])
     check("the same boundary rule holds at the line head",
           [u.token_text for u in st2.units if u.line_initial] == [])
 
@@ -413,7 +517,10 @@ def test_p1_required():
     base = dict(spans=(R.END_ANCHOR, R.END_ANCHOR), align="anchor",
                 placement=(R.Placement("both_line_final"),),
                 identity=(R.DISTINCT,))
-    st = stream(["the cat", "a hat"])
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the cat", "a hat"~~. Two
+    # drawn one-syllable words that rhyme, so their codas are the same.
+    st = stream(list(CL.draw_word_pairs(1, "relations/p1", "rhyme", where=(
+        lambda w: CL.syllables(w) == 1 and DB.one_reading(w)))[0]))
 
     soft = R.RelationSchema(
         name="probe-soft",
@@ -523,14 +630,24 @@ def test_p5_token_identity():
         res = R.realise(sch, st, keep="all")
         return res[0].verdict if res and not isinstance(res, R.Refusal) else None
 
-    check("'love me love me' is NOT the same token sequence as 'love me'",
-          verdict("love me love me", "love me") is False,
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"love me love me" against
+    # "love me", "birthday today" against itself~~. A drawn line said twice
+    # against itself said once, and a drawn line holding a word of two or
+    # more syllables against itself.
+    keep = _drawable("2-6")
+    line = CL.lines(1, "relations/p5/repeat", keep)[0]
+    poly = CL.lines(1, "relations/p5/polysyllable", lambda l: keep(l) and any(
+        CL.syllables(w) >= 2 for w in CL.words_of(l)))[0]
+    print(f"        drawn: {line!r}, {poly!r} ({CL.said()})")
+    check("a line said twice is NOT the same token sequence as the line said "
+          "once",
+          verdict(f"{line} {line}", line) is False,
           "was True — dict.fromkeys deduped the repeat away, which is exactly "
           "the distinction a refrain or an incremental repetition rests on")
-    check("'love me' IS the same as 'love me'",
-          verdict("love me", "love me") is True)
+    check("a line IS the same token sequence as itself",
+          verdict(line, line) is True)
     check("a repeat still collapses its own syllables",
-          verdict("birthday today", "birthday today") is True,
+          verdict(poly, poly) is True,
           "two syllables of one token are one token")
 
 
@@ -592,7 +709,13 @@ def test_p7_project():
     print("\nP7. a second SURFACE that re-tokenises cannot be read "
           "position-wise, and must say so")
     import re as _re
-    TXT = ["it's my birthday today"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"it's my birthday
+    # today"~~. A drawn line holding a word with an apostrophe inside it,
+    # which the second surface below cuts in two.
+    keep = _drawable()
+    TXT = CL.lines(1, "relations/p7", lambda l: keep(l) and any(
+        "'" in w for w in CL.words_of(l)))
+    print(f"        drawn: {TXT} ({CL.said()})")
 
     def apostrophe_splits(line):
         """Doctrine 65: the mark belongs to the DECLARATION. A second surface
@@ -613,8 +736,9 @@ def test_p7_project():
            for u in base.units]
     check("every read on the divergent surface refuses",
           got == [None] * len(base.units),
-          f"was ['it', 's', None, None, 'birthd', 'ay'] — 'my' read the "
-          f"grapheme of 's' and 'today' read 'birthday', silently")
+          f"was graphemes read off the wrong tokens — once the apostrophe "
+          f"split a word in two, every later word read the grapheme of the "
+          f"token before it, silently")
 
     # the guard is on DIVERGENCE, not on having a second surface at all
     agree = stream(TXT)
@@ -627,7 +751,7 @@ def test_p7_project():
           f"{ok}")
 
     # ── P7b. MISSING.md F-3 — dialect orthography is a per-dialect SYSTEM ──
-    # Pinned rather than cited. The two readers disagree on ONE staged line
+    # Pinned rather than cited. The two readers disagree on ONE drawn line
     # about what a dialect elision mark IS: relations.tokenise strips every
     # one, lyric_harness.line_tokens keeps every one, and nothing discloses
     # the divergence. (Until 2026-08-21 they ALSO disagreed on the diaeresis;
@@ -638,11 +762,34 @@ def test_p7_project():
     # occurrence in production is that DEFAULT, never a caller overriding it.
     import glob as _glob
     import os as _os
-    _dialect = ("The greäve wer wide my Jeäne an' a-vallen o' the sky "
-                "i'th' hall 'ithin 'twer")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"The greäve wer wide my
+    # Jeäne an' a-vallen o' the sky i'th' hall 'ithin 'twer"~~, a composite
+    # of dialect words no song prints on one line. A drawn line holding a
+    # word that opens or closes on an elision mark and a lower-case word
+    # with a diaeresis; both read off the line by plain spelling. Such lines
+    # sit in few files, so the draw asks for one.
+    def _words(line):
+        return [t.strip(",.;:!?") for t in line.split()]
+
+    def _elided(line):
+        return tuple(t for t in _words(line) if "'" in t[:1] + t[-1:]
+                     and _SPELLED.fullmatch(t.strip("'")))
+
+    def _diaeresis(line):
+        return [t for t in _words(line) if t.isalpha() and t == t.lower()
+                and any(c in "äëïöü" for c in t)]
+
+    _dialect = CL.lines(1, "relations/p7b", lambda line: (
+        all(c.isalpha() or c in " ,.;:!?'" for c in line)
+        and _elided(line) and _diaeresis(line)
+        # a spaced enclitic (`There 's`) is a word's own ending, not a mark
+        and not set(_words(line)) & {"'s", "'ll", "'re", "'ve", "'d", "'m"}),
+        min_files=1)[0]
+    print(f"        drawn: {_dialect!r} ({CL.said()})")
     _rel = R.tokenise(_dialect)
     _lh = lh.line_tokens(_dialect)
-    _marks = ("an'", "o'", "i'th'", "'ithin", "'twer")
+    _marks = _elided(_dialect)
+    _umlaut = _diaeresis(_dialect)[0]
     _root = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
     _overrides = []
     for _f in _glob.glob(_os.path.join(_root, "quality", "*.py")) + [
@@ -658,10 +805,10 @@ def test_p7_project():
           "(MISSING.md F-3)",
           all(m not in _rel for m in _marks)
           and all(m in _lh for m in _marks)
-          and "greäve" in _rel and "greäve" in _lh
+          and _umlaut in _rel and _umlaut in _lh
           and _overrides == [],
           f"tokenise stripped {_marks}, line_tokens kept them; both keep "
-          f"'greäve'; tokeniser= overrides in production: "
+          f"{_umlaut!r}; tokeniser= overrides in production: "
           f"{_overrides or 'none'}")
 
 
@@ -675,7 +822,13 @@ def test_p8_stanza():
     # `stanzas=None` DEFEATS THE FIXTURE HELPER'S DECLARATION on purpose: this
     # section is about the blank-line DERIVATION, so it has to be the thing
     # under test rather than a default the helper supplied (M-39).
-    st = stream(["a cat", "a hat", "", "the moon", "a tune"], stanzas=None)
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"a cat", "a hat", "", "the
+    # moon", "a tune"~~. Two drawn rhyme pairs on different keys, one per
+    # stanza, parted by a printed blank line.
+    (a1, a2), (b1, b2) = _rhyme_pairs(2, "relations/p8", _drawable())
+    page = [a1, a2, "", b1, b2]
+    print(f"        drawn: {page} ({CL.said()})")
+    st = stream(page, stanzas=None)
     check("a blank line ends a stanza", {u.stanza for u in st.units} == {0, 1},
           "was {0} for every text in the repo")
     check("...and the derivation RECORDS that it had evidence",
@@ -683,8 +836,8 @@ def test_p8_stanza():
           and st.supply("stanza").state == "present",
           f"M-39: source={st.frames.stanza_source!r}")
     check("stanza 0 is the first two lines",
-          {u.token_text for u in st.units if u.stanza == 0} == {"a", "cat",
-                                                                "hat"})
+          {u.token_text for u in st.units if u.stanza == 0}
+          == set(_spelled(a1)) | set(_spelled(a2)))
     # SUPERSEDED 2026-08-22 (M-39, doctrine 17).  This used to read "a text
     # with no blank line is one stanza" and assert `{0}` off the derivation.
     # The vector is still {0} and the CLAIM was wrong: a text printing no
@@ -706,15 +859,15 @@ def test_p8_stanza():
           "it used to return edges over one frame and report a number")
     check("stanzas=False keeps the old behaviour, on purpose",
           {u.stanza for u in R.build_stream(
-              ["a cat", "", "a hat"], ENG, declaration=DECL,
+              [a1, "", a2], ENG, declaration=DECL,
               stanzas=False).units} == {0})
     check("a declared per-line stanza wins over the page",
           {u.stanza for u in R.build_stream(
-              ["a cat", "a hat"], ENG, declaration=DECL,
+              [a1, a2], ENG, declaration=DECL,
               stanzas=[3, 7]).units} == {3, 7})
 
     mono = R.REGISTRY["monorhyme / leash"]
-    st2 = stream(["a cat", "a hat", "", "the moon", "a tune"], stanzas=None)
+    st2 = stream(page, stanzas=None)
     found = R.assemble(mono, R.realise(mono, st2, keep="all"), st2)
     check("two stanzas, each a monorhyme, are two findings — P3 and P8 "
           "together", len(found) == 2 and {f[0] for f in found} == {0, 1},
@@ -770,7 +923,8 @@ def _manner(v):
 
 def test_p14_identity_partition():
     print("\nP14. a quotient nobody declared is not the identity — proest was "
-          "UNSATISFIABLE, family rhyme fired on cat/bat, 同用 read 流/樓 False")
+          "UNSATISFIABLE, family rhyme fired on a perfect rhyme, 同用 read "
+          "流/樓 False")
     from quality.phonology import cym as _cym, ltc as _ltc
     CYM, MC = _cym.Welsh(), _ltc.MiddleChinese()
 
@@ -827,9 +981,43 @@ def test_p14_identity_partition():
 
     # -- family rhyme: the same identity, the opposite symptom
     fam = R.REGISTRY["family rhyme"]
-    got = R.realise(fam, stream(["the cat", "the bat"]))
-    check("family rhyme no longer fires on cat/bat — it REFUSES for want of "
-          "the manner partition its own label names",
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the cat", "the bat"~~, and
+    # below ~~cat/cap~~ and ~~cat/can~~. A drawn perfect rhyme; then a drawn
+    # one-syllable word and two partners on its stressed vowel, one whose
+    # coda is another coda of the same manner class (`_MANNER`) and one whose
+    # coda is of another class, all read off the dictionary.
+    def _one(w):
+        return CL.syllables(w) == 1 and DB.one_reading(w)
+
+    perfect = CL.draw_word_pairs(1, "relations/p14/perfect", "rhyme",
+                                 where=_one)[0]
+    codas = {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if _one(w) and CL.final_coda(w):
+            codas.setdefault(CL.end_key(w, "assonance"), set()).add(
+                CL.final_coda(w))
+
+    def _kin(w, same):
+        return {c for c in codas.get(CL.end_key(w, "assonance"), ())
+                if c != CL.final_coda(w)
+                and (_manner(c) == _manner(CL.final_coda(w))) is same}
+
+    fa = CL.draw_words(1, "relations/p14/family", where=lambda w: (
+        _one(w) and CL.final_coda(w) and _kin(w, True)
+        and _kin(w, False)))[0]["word"]
+
+    def _partner(tag, same):
+        return CL.draw_words(1, tag, where=lambda w: (
+            _one(w) and CL.end_key(w, "assonance") == CL.end_key(fa, "assonance")
+            and CL.final_coda(w) and CL.final_coda(w) != CL.final_coda(fa)
+            and (_manner(CL.final_coda(w)) == _manner(CL.final_coda(fa)))
+            is same), min_files=1)[0]["word"]
+    fb, fc = (_partner("relations/p14/same-manner", True),
+              _partner("relations/p14/other-manner", False))
+    print(f"        drawn: {perfect}; {fa}, {fb}, {fc} ({CL.said()})")
+    got = R.realise(fam, stream(list(perfect)))
+    check("family rhyme no longer fires on a perfect rhyme — it REFUSES for "
+          "want of the manner partition its own label names",
           isinstance(got, R.Refusal) and got.capability == "quotient:manner",
           "it read True on an ordinary perfect rhyme, as a FAMILY relation, "
           "because coda CLASS-EQUAL under the identity IS coda AGREE. Every "
@@ -837,18 +1025,19 @@ def test_p14_identity_partition():
           "grain wearing a label about manner classes.")
 
     def family(a, b):
-        st = stream([f"the {a}", f"the {b}"],
+        st = stream([a, b],
                     declaration={"quotients": {"manner": _manner}})
         res = R.realise(fam, st, keep="all")
         return res[0].verdict if res and not isinstance(res, R.Refusal) else None
 
-    check("DECLARED, the partition does the work the label claims: cat/cap is "
-          "family rhyme (T and P are both stops)",
-          family("cat", "cap") is True)
-    check("...and cat/can is NOT (T is a stop, N is a nasal)",
-          family("cat", "can") is False,
-          "the identity partition read cat/cap False and cat/bat True — "
-          "exactly backwards for a relation defined on manner classes.")
+    check("DECLARED, the partition does the work the label claims: two "
+          "words whose codas differ within one manner class are family rhyme",
+          family(fa, fb) is True)
+    check("...and two whose codas are of different manner classes are NOT",
+          family(fa, fc) is False,
+          "the identity partition read a same-manner pair False and a "
+          "perfect rhyme True — exactly backwards for a relation defined on "
+          "manner classes.")
 
     # -- 同用: the table existed the whole time and nothing handed it over
     ltc_st = R.build_stream(["黃河入海流", "更上一層樓"], MC,
@@ -944,11 +1133,13 @@ def test_build_stream_is_linear():
     print("\nbuild_stream(): the token map is built from the token, not by "
           "rescanning the song")
     import time
-    src = [l.rstrip() for l in open(os.path.join(HERE, "..", "metidja.txt"),
-                                    encoding="utf-8") if l.strip()]
-    ENG.syllabify("warm")                      # pay the dictionary load first
+    # CITED 2026-12-10: was read from `metidja.txt`, a copy of these rows.
+    src = _metidja_lines()
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"warm"~~. Any word: the
+    # call only pays the dictionary load before the timing starts.
+    ENG.syllabify(CL.draw_words(1, "relations/linear")[0]["word"])
     times = []
-    # metidja.txt is a shorter base text than this repo's earlier fixture,
+    # The cited song is a shorter base text than this repo's earlier fixture,
     # so the multipliers are scaled up to land at the same absolute unit
     # count (~30k) the threshold below was calibrated against -- too small
     # an absolute scale makes the ratio noise-dominated rather than
@@ -1131,11 +1322,13 @@ class DialectFixture(EnglishFixture):
     """A SECOND DECLARATION, and a fixture — not a dialect claim.
 
     It exists to prove that `poet` is a real surface read through
-    `Stream.alt`, and it holds exactly one merge: `prove` takes `love`'s
-    nucleus. That is the class CLAUDE.md's own Test discipline section names
-    ("love/prove and its class are CONSONANCE in the declared General American
-    dialect, which is correct and now named"), so the pair is one the repo has
-    already located rather than one invented for a test.
+    `Stream.alt`, and it holds exactly one merge: one word takes the nucleus
+    of another that shares its coda and differs in its stressed vowel. That
+    is a pair whose class reads as CONSONANCE in the declared General
+    American dialect, and the pair is one the repo has already located
+    (quality/RESULTS_REDTEAM.md and quality/RESULTS_CODA_SHAPE.md record it;
+    the CLAUDE.md passage this docstring used to cite no longer holds it)
+    rather than one invented for a test.
 
     It is NOT a declared phonology and must never be read as one. A real
     dialect coordinate goes through `quality.declared_inputs.PeriodPhonology`,
@@ -1286,8 +1479,18 @@ def test_unprovidable_is_declared_and_measured():
           "table — the last was supplied, not argued away",
           {e.capability for e in R.UNPROVIDABLE} == set(),
           f"{sorted(e.capability for e in R.UNPROVIDABLE)}")
-    _lines = ["and so we sang of home", "we walked away",
-              "and so we sang, &c."]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"and so we sang of home",
+    # "we walked away", "and so we sang, &c."~~ and the shorter lines below.
+    # A drawn line, its first four words as the incipit a printed stub
+    # points back with (`&c.` is the edition's mark), and an unrelated drawn
+    # line that does not open on that incipit.
+    _ref, _other = CL.lines(2, "relations/r3", _drawable("6-9"))
+    _incipit = " ".join(_ref.split()[:4]).rstrip(",.;:!?")
+    print(f"        drawn: {_ref!r} / {_other!r} ({CL.said()})")
+    if CL.words_of(_other)[:4] == CL.words_of(_incipit):
+        raise AssertionError(f"PREMISE: the unrelated line opens on the "
+                             f"incipit {_incipit!r}; draw again")
+    _lines = [_ref, _other, f"{_incipit}, &c."]
     _decl = R.build_stream(_lines, ENG, declaration={"language": "eng"},
                            line_status=("", "", "stub"))
     _got = R.line_pairs_for(R.REGISTRY["refrain by reference"], _decl)
@@ -1295,8 +1498,7 @@ def test_unprovidable_is_declared_and_measured():
           "pointers: the stub resolves to line 1 and the pair (1, 3) holds",
           not isinstance(_got, R.Refusal) and set(_got) == {(1, 3)}
           and _decl.frames.stub_source == "none", str(_got))
-    _plain = R.build_stream(["and so we sang", "we walked away",
-                             "and so we sang"], ENG,
+    _plain = R.build_stream([_incipit, _other, _incipit], ENG,
                             declaration={"language": "eng"},
                             line_status=("", "", ""))
     _none = R.line_pairs_for(R.REGISTRY["refrain by reference"], _plain)
@@ -1305,7 +1507,7 @@ def test_unprovidable_is_declared_and_measured():
           not isinstance(_none, R.Refusal) and set(_none) == set(),
           str(_none))
     _undecl = R.line_pairs_for(R.REGISTRY["refrain by reference"],
-                               stream(["and so we sang", "and so we sang, &c."]))
+                               stream([_incipit, f"{_incipit}, &c."]))
     check("...and with no stub status declared at all it still REFUSES by "
           "name — which lines are pointers is the edition's to say (P10)",
           isinstance(_undecl, R.Refusal)
@@ -1359,8 +1561,8 @@ def test_unprovidable_is_declared_and_measured():
     #
     # HISTORICALLY, and this is why the section exists: `trite rhyme` gated on
     # a bare `requires=("frequency",)` and read it on NO channel, so forcing
-    # the flag returned EXACTLY `perfect rhyme`'s two instances -- cat/hat and
-    # moon/tune, in no cliche list, alongside the ones that are, with nothing
+    # the flag returned EXACTLY `perfect rhyme`'s two instances -- the
+    # quatrain's two end-rhyme pairs, in no cliche list, alongside the ones that are, with nothing
     # in the output able to tell them apart. That measurement is the whole
     # argument of RETIRED_UNPROVIDABLE and it is kept verbatim above.
     #
@@ -1414,8 +1616,8 @@ def test_unprovidable_is_declared_and_measured():
     # A PLAIN REFRAIN and A REAL STUB, side by side under the forced flag.
     # The stub line is what the schema is FOR and it is the one that finds
     # nothing, which is the whole objection to wiring the flag.
-    plain_refrain = stream(["and so we sang", "we walked away", "and so we sang"])
-    real_stub = stream(["and so we sang", "we walked away", "and so we sang, &c."])
+    plain_refrain = stream([_incipit, _other, _incipit])
+    real_stub = stream([_incipit, _other, f"{_incipit}, &c."])
     hit = forced("stub_resolution", "refrain by reference", plain_refrain)
     miss = forced("stub_resolution", "refrain by reference", real_stub)
     check("a flagged `stub_resolution` fires on ORDINARY verbatim repetition",
@@ -1508,10 +1710,16 @@ def test_rhyme_constraints_unreadable_nucleus():
     check("agree() on two genuinely ABSENT codas still agrees, muted "
           "(doctrine 25: see/free)",
           C.agree(C.ABS, C.ABS) == (True, False))
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"cat"~~ and its nucleus
+    # ~~"AE"~~. A drawn one-syllable word with one dictionary reading; its
+    # vowel is read off that reading, the stress mark dropped.
+    word = CL.draw_words(1, "relations/certain-nucleus", where=lambda w: (
+        CL.syllables(w) == 1 and DB.one_reading(w)))[0]["word"]
+    vowel = {p[:-1] for p in CL.cmudict()[word] if p[-1].isdigit()}
     check("an English nucleus is still certain knowledge",
-          C.read_channel(C.build(["cat"], ENG), "nucleus",
+          C.read_channel(C.build([word], ENG), "nucleus",
                          C.Extent(sites=(0,), unit="syllable", slot=0))
-          == (frozenset({"AE"}),))
+          == (frozenset(vowel),), f"{word!r} {vowel} ({CL.said()})")
 
 
 def test_traditions():
@@ -1761,10 +1969,17 @@ def test_null_module():
           all(n.preserves and n.destroys for n in N.NULLS.values()),
           f"{len(N.NULLS)} nulls: {', '.join(sorted(N.NULLS))}")
     check("the seed is FIXED and STATED (doctrine 66)", N.SEED == 20260811)
-    poem = ["I found a cat", "she wore a hat", "upon the mat",
-            "and that was that", "the moon was bright", "it sang all night"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"I found a cat", "she wore
+    # a hat", ...~~. Three drawn rhyme pairs on different keys, so the count
+    # has something to keep or move.
+    poem = [line for pair in _rhyme_pairs(3, "relations/null/poem",
+                                          _drawable()) for line in pair]
     r = N.run(poem, ENG, "perfect rhyme", "count", "line_permutation",
               n=20, language="eng")
+    if not r.observed:
+        raise AssertionError(f"PREMISE: the drawn poem's end rhymes are "
+                             f"observed, so `differing == 0` is not vacuous; "
+                             f"observed {r.observed} on {poem} ({CL.said()})")
     check("LINE PERMUTATION is the IDENTITY MAP for a schema with no bounded "
           "line-distance placement",
           r.differing == 0.0 and r.gap_to_max == 0,
@@ -1790,7 +2005,12 @@ def test_null_module():
           "measurement, not the other way round.")
     check("a fraction statistic with no denominator REFUSES rather than "
           "reporting 0.0",
-          isinstance(N.run(["zzzqx wuggle", "frimble zzzqx"], ENG,
+          # DRAWN 2026-12-10 (typed words, round 3): ~~"zzzqx wuggle",
+          # "frimble zzzqx"~~. Drawn non-words the dictionary does not read.
+          isinstance(N.run([f"{CL.nonword('relations/null/a')} "
+                            f"{CL.nonword('relations/null/b')}",
+                            f"{CL.nonword('relations/null/c')} "
+                            f"{CL.nonword('relations/null/a')}"], ENG,
                            "perfect rhyme", "local_fraction@2",
                            "line_final_permutation", n=2, language="eng"),
                      R.Refusal),
@@ -1843,13 +2063,17 @@ def _relations_imports():
 
 def _stub_excluded(stub_line):
     """P10's close, exercised end to end with the CALLER'S predicate."""
-    lines = ["a cat", stub_line, "a hat"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"a cat", "a hat"~~. Two
+    # drawn lines around the stub; their end words are read off by spelling.
+    first, last = CL.lines(2, "relations/p10/around-stub", _drawable())
+    lines = [first, stub_line, last]
     st = R.build_stream(
         lines, ENG, declaration=dict(DECL),
         line_status=R.line_status_from(lines, lh.is_chorus_stub,
                                        "chorus_stub"),
         exclude_status=("chorus_stub",))
-    return ([u.token_text for u in st.units if u.line_final] == ["cat", "hat"]
+    return ([u.token_text for u in st.units if u.line_final]
+            == [_spelled(first)[-1], _spelled(last)[-1]]
             and st.excluded_lines == [(1, "chorus_stub", stub_line)]
             and st.provides("line_status") is True
             and len(st.lines) == 3 and st.lines[1] == ())
@@ -1860,8 +2084,8 @@ def _lyric_stream():
     data/sources.tsv), which is where the text-order convention's cost was
     MEASURED. Kept in one place so the numbers below and the ones in
     relations.py's docstring come from the same object."""
-    raw = [l.rstrip() for l in open(os.path.join(HERE, "..", "metidja.txt"),
-                                    encoding="utf-8") if l.strip()]
+    # CITED 2026-12-10: was read from `metidja.txt`, a copy of these rows.
+    raw = _metidja_lines()
     return R.build_stream(raw, ENG, declaration=dict(
         channels=("nucleus", "coda", "onset", "prominence"), prominence=True))
 
@@ -2061,7 +2285,9 @@ def test_known_open_defects():
     # pins the three properties the close must PRESERVE, because the easy
     # wrong fix -- a `&c.` regex inside relations.py -- would satisfy the
     # headline and break all three.
-    STUB = "Oh, my poor Nelly Gray, &c."
+    # CITED 2026-12-10: a printed chorus stub, read at its place in the
+    # collection rather than copied (rows 39 and 48 print it again).
+    STUB = CL.cite("song/eng_parlour_benjamin_hanby.txt", 30, "ea7c751949")
     # THE LAST CONJUNCT USED TO BE A NAME GREP -- no callable in `dir(R)`
     # with "stub" in its name -- and on 2026-08-23 it went red for two
     # reasons at once, only one of which was a defect. `declare_stub_
@@ -2075,7 +2301,10 @@ def test_known_open_defects():
     # rime rule. The conjunct is BEHAVIOURAL now: ask the module to resolve
     # stubs with nobody having said which lines are stubs, and it must
     # REFUSE. A name cannot tell you that; a call can.
-    _undeclared = R.search_stub_resolution(stream([STUB, "a plain line"]))
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"a plain line"~~ and ~~"a
+    # cat"~~ below. A drawn line; its end word is read off by spelling.
+    _line = CL.lines(1, "relations/p10/plain", _drawable())[0]
+    _undeclared = R.search_stub_resolution(stream([STUB, _line]))
     check("P10 closed: relations.py holds a LINE STATUS and ships no detector",
           "line_status" in R.Stream.__dataclass_fields__
           and R.tokenise(STUB)[-1] == "c"
@@ -2097,9 +2326,9 @@ def test_known_open_defects():
           "stops being an end word, and the dropped line lands in "
           "Stream.excluded_lines rather than vanishing (doctrine 79).")
     check("...and a stream that declares nothing is unchanged, byte for byte",
-          [u.token_text for u in stream(["a cat", STUB]).units
-           if u.line_final] == ["cat", "c"]
-          and stream(["a cat", STUB]).provides("line_status") is False,
+          [u.token_text for u in stream([_line, STUB]).units
+           if u.line_final] == [_spelled(_line)[-1], "c"]
+          and stream([_line, STUB]).provides("line_status") is False,
           "the coordinate is INERT by default. A capability nobody declared "
           "must not change a single count.")
 
@@ -2122,8 +2351,8 @@ def test_known_open_defects():
           "2026-08-11 and `Phonology.parses()` is the hook that produces one. "
           "The DEFAULT is still the single reading, in eng and in this "
           "fixture, so nothing here moves. See quality/test_homograph.py for "
-          "the same fixture wired the other way, where wind/find stops being "
-          "a perfect rhyme and becomes UNDECIDED.")
+          "the same fixture wired the other way, where a homograph's rhyme "
+          "stops being a perfect rhyme and becomes UNDECIDED.")
     A, D = R.Agree(), R.Differ()
     both = frozenset({"IH", "AY"})
     check("P11 closed (comparison half): a channel may hold a KNOWLEDGE SET "
@@ -2155,22 +2384,50 @@ def test_known_open_defects():
     # ...and the whole path, through realise(), not only the predicate. A
     # coordinate that is only reachable from a unit test is the fourth inert
     # coordinate wearing a fix.
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the wind", "I could not
+    # find"~~. A drawn one-syllable word that `cmudict.dict` reads two or
+    # more ways, every reading stressed and one syllable long, with stressed
+    # vowels that differ; and a drawn partner that rhymes with its FIRST
+    # reading (`CL.end_key`) on another onset. Such words end lines in few
+    # files, so the partner draw asks for one.
+    def _homograph(w):
+        rs = _readings().get(w, ())
+        return (len(rs) > 1
+                and all([p[-1] for p in r if p[-1].isdigit()] == ["1"]
+                        for r in rs)
+                and len({p for r in rs for p in r if p[-1].isdigit()}) > 1)
+
+    def _rhymes_with(h):
+        return lambda w: (w != h and CL.end_key(w, "rhyme")
+                          == CL.end_key(h, "rhyme")
+                          and CL.onset(w) != CL.onset(h)
+                          and CL.syllables(w) == 1 and DB.one_reading(w))
+    rhymed = {CL.end_key(w, "rhyme") for ws in CL._end_words().values()
+              for w in ws if CL.syllables(w) == 1 and DB.one_reading(w)}
+    _h = CL.draw_words(1, "relations/p11/homograph", where=lambda w: (
+        _homograph(w) and CL.end_key(w, "rhyme") in rhymed
+        and any(_rhymes_with(w)(x) for ws in CL._end_words().values()
+                for x in ws)), min_files=1)[0]["word"]
+    _f = CL.draw_words(1, "relations/p11/partner", where=_rhymes_with(_h),
+                       min_files=1)[0]["word"]
+    print(f"        drawn: {_h!r} {_readings()[_h]} / {_f!r} ({CL.said()})")
     hom = R.realise(R.REGISTRY["perfect rhyme"],
-                    R.build_stream(["the wind", "I could not find"],
-                                   HomographFixture(),
+                    R.build_stream([_h, _f], HomographFixture(),
                                    declaration=dict(DECL)), keep="all")
     cert = R.realise(R.REGISTRY["perfect rhyme"],
-                     R.build_stream(["the wind", "I could not find"], ENG,
+                     R.build_stream([_h, _f], ENG,
                                     declaration=dict(DECL)), keep="all")
-    check("P11, END TO END: a two-reading phonology makes wind/find UNDECIDED "
-          "through realise(), where the one-reading fixture asserts a VERDICT",
+    check("P11, END TO END: a two-reading phonology makes a homograph's "
+          "rhyme UNDECIDED through realise(), where the one-reading fixture "
+          "asserts a VERDICT",
           len(hom) == 1 and hom[0].verdict is None
           and len(cert) == 1 and cert[0].verdict is True,
           f"knowledge-set fixture: {hom[0].verdict}; single-pronunciation "
-          f"fixture: {cert[0].verdict}. CMUdict holds W AY1 N D first and "
-          f"W IH1 N D second, so the shipped fixture reports `wind`/`find` "
-          f"as a PERFECT RHYME — correct for the verb, wrong for the noun, "
-          f"and nothing in the output said which one it had read. That is a "
+          f"fixture: {cert[0].verdict}. CMUdict holds {_readings()[_h]} for "
+          f"{_h!r}, so the shipped fixture reports the pair as a PERFECT "
+          f"RHYME on the first reading — correct for that reading, wrong for "
+          f"the others, and nothing in the output said which one it had "
+          f"read. That is a "
           f"false positive on a homograph, not merely a missing feature. The "
           f"pair is not PRUNED either: an uncertain nucleus is a wildcard in "
           f"the candidate index, so the homograph survives to be refused "
@@ -2189,12 +2446,17 @@ def test_known_open_defects():
           f"declared: {_declared()}")
     _e = _get("eng")
     check("eng REFUSES an out-of-dictionary word rather than guessing",
-          _e.syllabify("hypotenuse") == [] and bool(_e.syllabify("nation")),
+          # DRAWN 2026-12-10 (typed words, round 3): ~~"nation"~~ and below
+          # ~~"nation", "station"~~. A drawn word, and a drawn rhyme pair.
+          _e.syllabify("hypotenuse") == []
+          and bool(_e.syllabify(CL.draw_words(1, "relations/f1/read")[0][
+              "word"])),
           "known gap 1's canary. An empty syllabification is a refusal, not a "
           "zero-syllable word, and doctrine 79 says it must not land in a "
           "violation numerator.")
     check("eng leaves `rhymes()` as the inherited stub, deliberately",
-          _e.rhymes("nation", "station") is None,
+          _e.rhymes(*CL.draw_word_pairs(1, "relations/f1/rhymes",
+                                        "rhyme")[0]) is None,
           "doctrine 84: a phonology that DECLARES a relation wins over the "
           "channels. English's rhyme relation IS the channel comparison under "
           "Declaration's theta, so implementing it here would hard-code one "
@@ -2212,7 +2474,9 @@ def test_known_open_defects():
 #    number below is MEASURED by running the thing.
 # ---------------------------------------------------------------------------
 
-METIDJA = os.path.join(HERE, "..", "metidja.txt")
+# CITED 2026-12-10: was the path of `metidja.txt`, a copy of the cited
+# Browning rows (`METIDJA_ROWS`); the checks that run `relations.py` on a
+# FILE now run it on those rows written to a temporary file.
 
 
 def _capture(fn, *a, **kw):
@@ -2254,7 +2518,7 @@ def test_inert_command_runs_and_can_fail():
     print("\nX1. --inert: the published answer, and the falsifier that makes "
           "it worth publishing")
     import inspect
-    rc, text = _capture(R.main, ["--inert", METIDJA])
+    rc, text = _capture(R.main, ["--inert", _metidja_file()])
     check("`relations.py --inert metidja.txt` RUNS and exits 0 — the three "
           "declared-inert coordinates all still hold",
           rc == 0 and "VERDICT: every declaration holds" in text
@@ -2367,7 +2631,7 @@ def test_relation_report_renderer_runs():
           f"and the pointer to the matched control, both reach stdout.")
 
     # THE WHOLE VERB, on a real public-domain text, through main().
-    rc, out = _capture(R.main, [METIDJA])
+    rc, out = _capture(R.main, [_metidja_file()])
     check("`python3 quality/relations.py metidja.txt` RUNS end to end and "
           "exits 0",
           rc == 0 and "phonology eng   schemas declared 79" in out
@@ -2442,17 +2706,16 @@ def test_relation_report_renderer_runs():
     # sixteen lines of Browning with no stanza break, the collapsed frame put
     # all sixteen in one stanza, and a schema that wants an AAB TRIPLET found
     # one across a poem that has no triplet in it. The branch was exercised by
-    # an artefact. It is exercised here by an actual twelve-bar stanza — two
-    # of them, so the `forall stanza` figure has something to quantify over —
+    # an artefact. It is exercised here by an actual AAB stanza — two of
+    # them, so the `forall stanza` figure has something to quantify over —
     # and the fixture declares its ground the way the corpus does, with a
     # printed blank line.
-    aab = ["I woke up this morning with the walking blues",
-           "I woke up this morning with the walking blues",
-           "well I got to keep moving, got nothing left to lose",
-           "",
-           "the sun going down and the sky is turning grey",
-           "the sun going down and the sky is turning grey",
-           "and my baby left me, nothing left to say"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~two typed twelve-bar
+    # stanzas~~. Each stanza is a drawn line said twice and then the drawn
+    # line that rhymes with it; the two stanzas are on different keys.
+    (a1, a2), (b1, b2) = _rhyme_pairs(2, "relations/x2/aab", _drawable())
+    aab = [a1, a1, a2, "", b1, b1, b2]
+    print(f"        drawn: {aab} ({CL.said()})")
     blues_st = R.build_stream(aab, ENG, declaration={"language": "eng"})
     check("the AAB fixture supplies a stanza ground from its printed blank "
           "line, and TWO stanzas — not one, which is what made the old hit "
@@ -2476,11 +2739,11 @@ def test_relation_report_renderer_runs():
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False,
                                      encoding="utf-8") as fh:
         fh.write("# (instrumental fade, 7/8)\n--- TITLE: probe\n"
-                 + open(METIDJA, encoding="utf-8").read())
+                 + open(_metidja_file(), encoding="utf-8").read())
         probe = fh.name
     try:
         _, tagged = _capture(R.main, [probe])
-        _, plain = _capture(R.main, [METIDJA])
+        _, plain = _capture(R.main, [_metidja_file()])
     finally:
         os.unlink(probe)
     check("a `#` stage direction and a `--- TITLE:` note are APPARATUS here "
@@ -2914,8 +3177,14 @@ def test_vacuous_frame_is_not_a_null():
 
     # -- STATE 3. LOOKED, THE FRAME IS POPULATED, AND A REAL FINDING SURVIVES.
     #    This is the half that proves the rule cannot swallow anything.
-    lein = stream(["The queen was seen / a light was green",
-                   "The night was bright / the sky was white"])
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"The queen was seen / a
+    # light was green", ...~~. Two drawn rhyme pairs on different keys, each
+    # pair printed as the two halves of one line around a printed caesura.
+    from quality import corpus_lines as CL
+    (l1, l2), (l3, l4) = _rhyme_pairs(2, "relations/x6/leonine",
+                                      _drawable("2-5"))
+    print(f"        drawn: {[l1, l2, l3, l4]} ({CL.said()})")
+    lein = stream([f"{l1} / {l2}", f"{l3} / {l4}"])
     got = R.mark_printed_caesura(lein)
     s3 = lein.supply("caesura")
     leo = R.realise(R.REGISTRY["leonine rhyme"], lein, keep="all")
@@ -3012,8 +3281,49 @@ def test_vacuous_frame_is_not_a_null():
 # X7. THE ORTHOGRAPHIC SURFACE — the first ALT_SURFACE a caller can build
 # ---------------------------------------------------------------------------
 
-EYE_DRAFT = ["I never learned to love", "the engine will not move",
-             "the poet made a rhyme", "we never had the time"]
+def _sound(word):
+    """-> the word's first dictionary reading as one string, stress marks
+    dropped: what an Instance's description prints for a one-syllable word."""
+    return "".join(re.sub(r"\d", "", p) for p in CL.cmudict()[word])
+
+
+def _eye_draft():
+    """-> four drawn lines: a drawn carrier line (holding a word of two or
+    more syllables) with a drawn end word put after it. Lines 1-2 end on an
+    EYE pair: one-syllable words with the same spelled rime
+    (`CL.spelled_end`) and different stressed vowels. Lines 3-4 end on a
+    like-spelled perfect rhyme (`CL.draw_word_pairs(like_spelling=True)`),
+    whose spelled rime is not the eye pair's. All of it read off the
+    dictionary and the spelling. The eye pair's partner is drawn among the
+    few words that spell like the first, so that draw asks for one file."""
+    def one(w):
+        return CL.syllables(w) == 1 and DB.one_reading(w) and w.isalpha()
+
+    vowels = {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if one(w):
+            vowels.setdefault(CL.spelled_end(w), set()).add(
+                CL.end_key(w, "assonance"))
+    eye = CL.draw_words(1, "relations/x7/eye", where=lambda w: (
+        one(w) and len(vowels.get(CL.spelled_end(w), ())) > 1))[0]["word"]
+    eye2 = CL.draw_words(1, "relations/x7/eye-partner", where=lambda w: (
+        one(w) and CL.spelled_end(w) == CL.spelled_end(eye)
+        and CL.end_key(w, "assonance") != CL.end_key(eye, "assonance")),
+        min_files=1)[0]["word"]
+    r1, r2 = CL.draw_word_pairs(1, "relations/x7/rhyme", "rhyme", where=(
+        lambda w: one(w) and CL.spelled_end(w) != CL.spelled_end(eye)),
+        like_spelling=True)[0]
+    keep = _drawable("2-5")
+    carriers = CL.lines(4, "relations/x7/carrier", lambda l: keep(l) and any(
+        CL.syllables(w) >= 2 for w in CL.words_of(l)))
+    return [f"{c.rstrip(',.;:!?')} {w}"
+            for c, w in zip(carriers, (eye, eye2, r1, r2))]
+
+
+# DRAWN 2026-12-10 (typed words, round 3): ~~"I never learned to love", "the
+# engine will not move", "the poet made a rhyme", "we never had the
+# time"~~.
+EYE_DRAFT = _eye_draft()
 
 
 def test_orthography_surface_is_declarable():
@@ -3021,13 +3331,17 @@ def test_orthography_surface_is_declarable():
     nothing could build the surface it names. `declare_orthography` can.
 
     NINE CHECKS. Three fail without the surface (the refusal stands, no
-    instance exists, love/move is not found); the rest are the contract:
+    instance exists, the eye pair is not found); the rest are the contract:
     the rime rule is the CALLER'S, the surface is a projection of the primary
     segmentation, an empty rime rule is a VACUOUS surface and not a null, and
     nothing about the phonemic reading moved.
     """
     print("\nX7. the orthographic surface — declared by the caller, because "
           "a rime rule is a fact about a spelling system (doctrine 45/65)")
+    eye, eye2, r1, r2 = (CL.words_of(line)[-1] for line in EYE_DRAFT)
+    words = sum(len(CL.words_of(line)) for line in EYE_DRAFT)
+    syllables = sum(CL.syllables(line) for line in EYE_DRAFT)
+    print(f"        drawn: {EYE_DRAFT} ({CL.said()})")
     st = stream(EYE_DRAFT)
     before = R.realise(R.REGISTRY["eye rhyme"], st)
     check("`eye rhyme` REFUSES on a plain English stream, naming "
@@ -3040,29 +3354,29 @@ def test_orthography_surface_is_declarable():
     got = R.declare_orthography(st, lh.spelled_rime)
     sup = st.supply("orthography")
     check("...and DECLARING it supplies the capability, with a population",
-          sup.state == "present" and sup.n == got["graphemes"] == 20
-          and got["units"] == 24 and sup.source == "declared",
-          f"{got}; {sup}. 20 of 24 units carry a grapheme — the four "
-          f"that do not are the non-word-final syllables of `never`, "
-          f"`engine` and "
-          f"`poet`, and they read UNKNOWN rather than empty.")
+          sup.state == "present" and sup.n == got["graphemes"] == words
+          and got["units"] == syllables and sup.source == "declared",
+          f"{got}; {sup}. {words} of {syllables} units carry a grapheme — "
+          f"one per word; the others are the non-word-final syllables of "
+          f"the longer words, and they read UNKNOWN rather than empty.")
     out = R.realise(R.REGISTRY["eye rhyme"], st, keep="all")
     true = [i for i in out if i.verdict is True]
-    check("...and the schema RUNS and finds love/move: same spelled rime, "
+    check("...and the schema RUNS and finds the eye pair: same spelled rime, "
           "different nucleus",
           not isinstance(out, R.Refusal) and len(true) == 1
-          and "LAHV" in true[0].describe(st)
-          and "MUWV" in true[0].describe(st),
+          and _sound(eye) in true[0].describe(st)
+          and _sound(eye2) in true[0].describe(st),
           f"{[i.describe(st) for i in true]} out of {len(out)} judged pairs. "
-          f"spelled_rime('love') == spelled_rime('move') == "
-          f"{lh.spelled_rime('love')!r}.")
+          f"spelled_rime({eye!r}) == {lh.spelled_rime(eye)!r}, "
+          f"spelled_rime({eye2!r}) == {lh.spelled_rime(eye2)!r}.")
     rt = [i for i in out
-          if "RAYM" in i.describe(st) and "TAYM" in i.describe(st)]
-    check("...and rhyme/time, which SHARE the sound, are correctly NOT an "
-          "eye rhyme — the schema is not `perfect rhyme` wearing a surface",
+          if _sound(r1) in i.describe(st) and _sound(r2) in i.describe(st)]
+    check("...and the like-spelled rhyme pair, which SHARES the sound, is "
+          "correctly NOT an eye rhyme — the schema is not `perfect rhyme` "
+          "wearing a surface",
           len(rt) == 1 and rt[0].verdict is False,
           f"{[i.describe(st) for i in rt]}: the grapheme channel agrees on "
-          f"{lh.spelled_rime('rhyme')!r}/{lh.spelled_rime('time')!r} and the "
+          f"{lh.spelled_rime(r1)!r}/{lh.spelled_rime(r2)!r} and the "
           f"nucleus DIFFER channel is False, which is the conjunction doing "
           f"its job.")
 
@@ -3076,7 +3390,39 @@ def test_orthography_surface_is_declarable():
           "y is a vowel letter and w is not; a final silent -e folds. Those "
           "are ENGLISH, and relations.py serves nine languages — a built-in "
           "default would be a checker silently picking a coordinate.")
-    FEM = ["a bowl of molten silver", "the letters they deliver"]
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"a bowl of molten silver",
+    # "the letters they deliver"~~. Two drawn words stressed on the syllable
+    # before the last that share their bare spelled rime (`CL.spelled_end`)
+    # and differ in the rime spelled from that stressed syllable. Both rimes
+    # are read off the spelling here (`_rime_at`).
+    def _groups(w):
+        """-> the start of each vowel-letter group, a final silent e left
+        out, as `lh.spelled_rime` counts them."""
+        end = len(w) - 1 if len(w) > 1 and w[-1] == "e" \
+            and w[-2] not in "aeiouy" else len(w)
+        return [i for i in range(end)
+                if w[i] in "aeiouy" and (i == 0 or w[i - 1] not in "aeiouy")]
+
+    def _rime_at(w, k):
+        return w[_groups(w)[-k]:]
+
+    def _penult(w):
+        marks = [p[-1] for p in CL.cmudict().get(w, ()) if p[-1].isdigit()]
+        return (w.isalpha() and w == w.lower() and DB.one_reading(w)
+                and len(marks) >= 2 and marks[-2:] == ["1", "0"]
+                and len(_groups(w)) == len(marks) and w[0] != "y")
+
+    rimes = {}
+    for w in {w for ws in CL._end_words().values() for w in ws}:
+        if _penult(w):
+            rimes.setdefault(CL.spelled_end(w), set()).add(_rime_at(w, 2))
+    f1 = CL.draw_words(1, "relations/x7/feminine", where=lambda w: (
+        _penult(w) and len(rimes.get(CL.spelled_end(w), ())) > 1))[0]["word"]
+    f2 = CL.draw_words(1, "relations/x7/feminine-partner", where=lambda w: (
+        _penult(w) and CL.spelled_end(w) == CL.spelled_end(f1)
+        and _rime_at(w, 2) != _rime_at(f1, 2)), min_files=1)[0]["word"]
+    print(f"        drawn: {f1!r} / {f2!r}")
+    FEM = [f1, f2]
 
     def _end_graphemes(rime):
         s = stream(FEM)
@@ -3090,10 +3436,11 @@ def test_orthography_surface_is_declarable():
         lambda w: lh.spelled_rime(w, stress_from_end=2))
     check("...and `stress_from_end` is visibly the caller's: the SAME draft "
           "carries different graphemes on the surface under the two rules",
-          bare == ("er", "er") and anchored == ("ilver", "iver")
+          bare == (CL.spelled_end(f1), CL.spelled_end(f2))
+          and anchored == (_rime_at(f1, 2), _rime_at(f2, 2))
           and bare != anchored,
-          f"bare {bare} vs anchored {anchored}. Bare, silver/deliver share "
-          f"'-er' and the ENTIRE unstressed -er/-ing/-ed space collapses "
+          f"bare {bare} vs anchored {anchored}. Bare, the two share "
+          f"{bare[0]!r} and the ENTIRE unstressed -er/-ing/-ed space collapses "
           f"into one grapheme class — `spelled_rime`'s own docstring calls "
           f"that over-reach, and the anchor rule that fixes it is the "
           f"harness's (last primary stress), not this module's. Choosing "
@@ -3124,9 +3471,9 @@ def test_orthography_surface_is_declarable():
     check("the surface PROJECTS the primary segmentation rather than "
           "re-reading the text, so `_project` aligns at EVERY position and "
           "the surface's own phon refuses to syllabify",
-          projected == len(st.units) == 24
+          projected == len(st.units) == syllables
           and [u.i for u in alt.units] == [u.i for u in st.units]
-          and isinstance(_raises(alt.phon.syllabify, "love"), R.NoReferent),
+          and isinstance(_raises(alt.phon.syllabify, eye), R.NoReferent),
           f"{projected} of {len(st.units)} units project. A second "
           f"declaration that re-tokenised would project to None everywhere "
           f"(defect P7) and read as declared-and-empty here, which is why "
@@ -3290,6 +3637,45 @@ def test_frequency_refusal_is_measured_against_the_shipped_tables():
           "exactly as often as somebody remembers it.")
 
 
+_MEMO_DRAFT = [None]
+
+
+def _memo_draft():
+    """-> six drawn lines for the memo sections (X9, X9b, X9c): four drawn
+    short readable lines (three to five words, so not every pair of lines
+    shares a sound by chance; X9c needs some pairs to fail), then the grade's two screen carriers
+    (`lh._SCREEN_CARRIERS`) ending on a drawn pair of one-syllable words
+    that share their first and last consonant sounds (`CL.initial_onset`,
+    `CL.final_coda`) and differ in their stressed vowel. Drawn once, so the
+    three sections ask about one draft. The partner is drawn among the few
+    words that frame the first one's vowel alike, so it asks for one file."""
+    if _MEMO_DRAFT[0] is None:
+        def one(w):
+            return (CL.syllables(w) == 1 and DB.one_reading(w)
+                    and bool(CL.initial_onset(w)) and bool(CL.final_coda(w)))
+
+        frames = {}
+        for w in {w for ws in CL._end_words().values() for w in ws}:
+            if one(w):
+                frames.setdefault((CL.initial_onset(w), CL.final_coda(w)),
+                                  set()).add(CL.end_key(w, "assonance"))
+
+        def frame(w):
+            return CL.initial_onset(w), CL.final_coda(w)
+        a = CL.draw_words(1, "relations/x9/frame", where=lambda w: (
+            one(w) and len(frames.get(frame(w), ())) > 1))[0]["word"]
+        b = CL.draw_words(1, "relations/x9/frame-partner", where=lambda w: (
+            one(w) and frame(w) == frame(a)
+            and CL.end_key(w, "assonance") != CL.end_key(a, "assonance")),
+            min_files=1)[0]["word"]
+        _MEMO_DRAFT[0] = tuple(
+            CL.lines(4, "relations/x9/lines", CL.filter_from(
+                "3-5", is_readable=True))
+            + [c.format(w=w) for c, w in zip(lh._SCREEN_CARRIERS, (a, b))])
+        print(f"        drawn: {_MEMO_DRAFT[0]} ({CL.said()})")
+    return _MEMO_DRAFT[0]
+
+
 def test_the_judge_memo_answers_identical_calls_only():
     """X9. `whole_vocabulary_pairs`' memo (M-155): a hit is the recorded
     answer to an IDENTICAL call, the key reads every coordinate that moves
@@ -3303,10 +3689,9 @@ def test_the_judge_memo_answers_identical_calls_only():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ("the river took the bridge at dawn",
-             "and no one saw the water again",
-             "the cattle waded through the silt",
-             "past every fence the county rebuilt")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the river took the bridge
+    # at dawn", ...~~. Any four readable lines.
+    lines = _memo_draft()[:4]
     RT._WVP_MEMO.clear()
     a = RT.whole_vocabulary_pairs(lines, phon)
     check("the first call computes and records exactly one entry",
@@ -3352,12 +3737,9 @@ def test_a_schema_subset_is_the_full_answer_restricted():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ("the river took the bridge at dawn",
-             "and no one saw the water again",
-             "the cattle waded through the silt",
-             "past every fence the county rebuilt",
-             "we carry the evening to the will",
-             "and no one had to tell us about wall")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the river took the bridge
+    # at dawn", ..., "and no one had to tell us about wall"~~ (`_memo_draft`).
+    lines = _memo_draft()
     RT._WVP_MEMO.clear()
     full = RT.whole_vocabulary_pairs(lines, phon)
     found = sorted({n for v in full.values() for n in v})
@@ -3426,12 +3808,9 @@ def test_a_settled_question_has_the_full_answer():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ("the river took the bridge at dawn",
-             "and no one saw the water again",
-             "the cattle waded through the silt",
-             "past every fence the county rebuilt",
-             "we carry the evening to the will",
-             "and no one had to tell us about wall")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~the six lines of X9b~~,
+    # now the same drawn draft (`_memo_draft`).
+    lines = _memo_draft()
     every = {(i, j) for i in range(1, 7) for j in range(i + 1, 7)}
 
     def counts(names):
@@ -3527,10 +3906,26 @@ def test_a_remembered_reading_answer_is_the_computed_one():
     import quality.relations as RT
     from quality import phonology as PH
     phon = PH.get("eng")
-    lines = ("i read the letter by the window",
-             "the wind will read it back to me",
-             "we live where the rivers wind",
-             "and live the way the readers do")
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"i read the letter by the
+    # window", "the wind will read it back to me", ...~~, the edited line
+    # ~~"i read the letter by the door"~~ and the unread word ~~"qzzxv"~~.
+    # Four drawn lines, each holding a word that `cmudict.dict` reads two or
+    # more ways, every reading stressed, with stressed vowels that differ (so
+    # pairs can turn on a reading, not on a small word's weak form); the
+    # first line with its last word swapped for a drawn word; a drawn
+    # non-word put after the first line's first word.
+    def _two_ways(w):
+        rs = _readings().get(w, ())
+        stressed = [tuple(p[:-1] for p in r if p[-1] in "12") for r in rs]
+        return all(stressed) and len(set(stressed)) > 1
+
+    lines = tuple(CL.lines(4, "relations/x9d/lines", lambda l: (
+        CL.filter_from("4-9", plain=True, is_readable=True)(l)
+        and any(_two_ways(w) for w in CL.words_of(l)))))
+    swap = CL.draw_words(1, "relations/x9d/edit", where=lambda w: (
+        DB.one_reading(w) and w != CL.words_of(lines[0])[-1]))[0]["word"]
+    nw = CL.nonword("relations/x9d/unread")
+    print(f"        drawn: {lines}; {swap!r}; {nw!r} ({CL.said()})")
     every = {(i, j) for i in range(1, 5) for j in range(i + 1, 5)}
     RT._WVP_MEMO.clear()
     RT._RESOLVE_MEMO.clear()
@@ -3552,7 +3947,7 @@ def test_a_remembered_reading_answer_is_the_computed_one():
         RT._RESOLVE_MEMO.clear()
         fresh = {p: w2.resolve_readings(p, n) for p, n in asked.items()}
         other = list(lines)
-        other[0] = "i read the letter by the door"
+        other[0] = " ".join(lines[0].split()[:-1] + [swap])
         RT._WVP_MEMO.clear()
         before = len(calls)
         w3 = RT.whole_vocabulary_pairs(other, phon, requested_pairs=every)
@@ -3578,7 +3973,8 @@ def test_a_remembered_reading_answer_is_the_computed_one():
     # `Lexicon.transcribe_word` to read the sonnets' unread words, and the
     # declared key alone served its fallback arm the no-fallback answers.
     import lyric_harness as lh
-    oov = ("i read the qzzxv letter by the window",) + lines[1:]
+    head, *rest = lines[0].split()
+    oov = (" ".join([head, nw] + rest),) + lines[1:]
     RT._WVP_MEMO.clear()
     plain_key = RT.whole_vocabulary_pairs(oov, phon,
                                           requested_pairs=every
@@ -3586,7 +3982,7 @@ def test_a_remembered_reading_answer_is_the_computed_one():
     orig = lh.Lexicon.transcribe_word
 
     def patched(self, word):
-        if word.lower() == "qzzxv":
+        if word.lower() == nw:
             return (["K", "W", "IH1", "Z"], False)
         return orig(self, word)
     lh.Lexicon.transcribe_word = patched
@@ -3690,8 +4086,16 @@ def test_a_whole_song_schema_is_asked_last():
           and not RT.pair_scope_representable(RT.REGISTRY[whole]))
     RT._WVP_MEMO.clear()
     RT._RESOLVE_MEMO.clear()
-    w = RT.whole_vocabulary_pairs(("the cat sat down", "a hat fell down"),
-                                  PH.get("eng"))
+    # DRAWN 2026-12-10 (typed words, round 3): ~~"the cat sat down", "a hat
+    # fell down"~~, and the stubbed answers ~~"cat = K AE1 T"~~ and ~~"hat =
+    # HH AE1 T"~~. Two drawn lines (the stub answers for them, so no word of
+    # them reaches a judge), and each answer names a line's last word with
+    # its dictionary reading.
+    pair = tuple(CL.lines(2, "relations/x9f", CL.filter_from(
+        is_readable=True)))
+    said_a, said_b = (f"{w} = {' '.join(CL.cmudict()[w])}"
+                      for w in (CL.words_of(line)[-1] for line in pair))
+    w = RT.whole_vocabulary_pairs(pair, PH.get("eng"))
     asked, real = [], RT.resolve_line_pair
 
     def stub(answers):
@@ -3701,14 +4105,14 @@ def test_a_whole_song_schema_is_asked_last():
             return answers[schema.name]
         return spy
     try:
-        RT.resolve_line_pair = stub({local: (True, ["cat = K AE1 T"]),
+        RT.resolve_line_pair = stub({local: (True, [said_a]),
                                      whole: (None, None)})
         held = w.resolve_readings((1, 2), [whole, local])
         first = list(asked)
         RT._RESOLVE_MEMO.clear()
         asked.clear()
         RT.resolve_line_pair = stub({local: (False, None),
-                                     whole: (True, ["hat = HH AE1 T"])})
+                                     whole: (True, [said_b])})
         fell = w.resolve_readings((1, 2), [whole, local])
         second = list(asked)
     finally:
@@ -3716,12 +4120,12 @@ def test_a_whole_song_schema_is_asked_last():
         RT._WVP_MEMO.clear()
         RT._RESOLVE_MEMO.clear()
     check("a pair-local schema that holds leaves the whole-song one unasked",
-          first == [local] and held == ({local: ["cat = K AE1 T"]}, []),
+          first == [local] and held == ({local: [said_a]}, []),
           f"asked {first}, answered {held}")
     check("with no pair-local schema holding, the whole-song one is asked "
           "and its answer reported",
           second == [local, whole]
-          and fell == ({whole: ["hat = HH AE1 T"]}, []),
+          and fell == ({whole: [said_b]}, []),
           f"asked {second}, answered {fell}")
 
 
@@ -4344,8 +4748,9 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
     The claims: (a) the search's answer is the exhaustive one -- the same
     tuples in the same order, with the same edges and verdicts -- on lines
     that hold each of the four figures, lines that hold none, a repeated
-    word, and a word whose span cannot be read; (b) on a 112-word line no
-    two words are evaluated twice for one edge, COUNTED, not timed.
+    word, and a word whose span cannot be read; (b) on a line of 112 words
+    or more no two words are evaluated twice for one edge, COUNTED, not
+    timed.
     """
     print("\nX12. a line's token figures: the search returns the exhaustive "
           "answer, and evaluates a pair of words once per edge")
@@ -4454,16 +4859,33 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
           and all(t[4] is None for t in through),
           f"{len(through)} tuple(s) through the unread word")
 
-    # (b) COUNTED. 112 words in 472 characters: a legal line.
-    long_line = (
-        "the old man sat by the sea and saw the sun go down on the bay as "
-        "the tide ran out past the reef and the gulls came in low to feed "
-        "on the sand where the kids had dug for clams all day and left a "
-        "pail and a red spade and one small shoe that the sea took back "
-        "when the moon rose high and white on the cold dark swell and he "
-        "sang a song of a ship that sailed for home with a hold of tea and "
-        "silk and gold and was lost in a gale off the cape with all hands "
-        "and no one saw it go")
+    # (b) COUNTED. At least 112 words in at most 512 characters: a legal
+    # line.
+    # DRAWN 2026-12-10 (typed words, round 3): ~~a typed 112-word line of
+    # short words~~. Drawn readable lines of short words, their words joined
+    # in draw order while the line stays within 512 characters; the word
+    # count is read off the line by plain spelling. Every word's readings
+    # have one length, in `cmudict.dict` and in the reader's lexicon with its
+    # accent alternates (`Lexicon.pronunciation_variants`, as X9g draws), so
+    # the phonology reads it: a word whose readings differ in length is left
+    # out of its stream by design (M-324).
+    short = CL.filter_from("6-14", is_readable=True)
+
+    def one_length(w):
+        return len({sum(1 for p in r if p[-1].isdigit())
+                    for r in [*_readings()[w],
+                              *_lex().pronunciation_variants(w)]}) == 1
+    long_words = []
+    for line in CL.lines(60, "relations/x12/long", lambda l: short(l) and (
+            sum(map(len, CL.words_of(l))) <= 3 * len(CL.words_of(l)))
+            and all(one_length(w) for w in CL.words_of(l))):
+        if len(" ".join(long_words + CL.words_of(line))) <= 512:
+            long_words += CL.words_of(line)
+    long_line = " ".join(long_words)
+    if len(long_words) < 112:
+        raise AssertionError(f"PREMISE: the drawn long line holds 112 words "
+                             f"or more; it holds {len(long_words)} "
+                             f"({CL.said()})")
     st = R.build_stream([long_line], _get("eng"),
                         declaration={"language": "eng"})
     words = len([1 for (_li, _ti), ids in st.tokens.items() if ids])
@@ -4484,9 +4906,10 @@ def test_a_token_figure_search_is_the_exhaustive_answer():
                           len(sch.figure.edges) * pairs))
     finally:
         R.evaluate = real_evaluate
-    check("on a 112-word line each edge evaluates a pair of words at most "
-          "once, where the exhaustive reading visits every tuple",
-          len(long_line) <= 512 and words == 112 and found > 0
+    check("on a line of 112 words or more each edge evaluates a pair of "
+          "words at most once, where the exhaustive reading visits every "
+          "tuple",
+          len(long_line) <= 512 and words == len(long_words) and found > 0
           and all(0 < n == distinct <= bound
                   for _name, n, distinct, bound in spent)
           and words * (words - 1) * (words - 2) // 6 > 10 * max(
