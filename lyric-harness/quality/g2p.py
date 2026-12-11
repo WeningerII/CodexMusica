@@ -795,6 +795,13 @@ class Fallback:
         and 913 with it, and no word read right without it is read wrong
         with it (`quality/test_g2p.py` 5b holds both). Without the frequency
         condition three were (`kindly`, `fondly` and a surname).
+
+        AN UNATTESTED `-le` WORD (2026-12-11). When the best stem is not the
+        residue (`curly`: `cure`, its `e` restored, outranks `cur`), the gate
+        above never ran, and `curle`, a surname the frequency list never
+        attests, folded `curly` to K AO1 R L IY0. Such a word now yields to
+        the residue when the list attests the residue: `cur` + `-ly`, the
+        dictionary's K ER1 L IY0. Remeasured: 914 with the fold, none lost.
         """
         if not w.endswith("ly") or len(w) < 4:
             return None
@@ -803,10 +810,19 @@ class Fallback:
         ph = self._lookup(stem)
         if not ph or len(ph) < 3 or ph[-2:] != ["AH0", "L"]:
             return None
+        rank = getattr(self.lex, "freq_rank", None) or {}
         if best_stem == residue:
-            rank = getattr(self.lex, "freq_rank", None) or {}
             if not rank.get(stem, 10 ** 9) < rank.get(residue, 10 ** 9):
                 return None
+        elif stem not in rank:
+            # An `-le` word the frequency list never attests (a surname:
+            # `curle`) does not outrank the unchanged stem when that stem is
+            # a headword the list does attest: `curly` is `cur` + `-ly`, not
+            # `curle` folded, nor `cure` with its `e` restored.
+            rph = self._lookup(residue)
+            if rph and residue in rank:
+                return Reading(tuple(list(rph) + ["L", "IY0"]), "morphology",
+                               f"-ly on {residue}", (residue,))
         return Reading(tuple(ph[:-2] + ["L", "IY0"]), "morphology",
                        f"-ly on {stem}", (stem,))
 
