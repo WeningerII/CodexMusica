@@ -1925,7 +1925,10 @@ async function editorKeyboard(page, where) {
       );
       // Retry is reachable without the shortcut: an error toast with an
       // action does not time out, and it can be dismissed.
-      await page.evaluate((say) => showToast(say, 'error', { label: 'Retry', run() {} }), TOAST_ERROR);
+      await page.evaluate(
+        (say) => showToast(say, 'error', { label: 'Retry', run() {} }),
+        TOAST_ERROR
+      );
       const err = await page.evaluate(() => ({
         timed: toastTimed,
         actions: [...document.querySelectorAll('#toast .toast-action')].map((b) => b.textContent),
@@ -1943,19 +1946,24 @@ async function editorKeyboard(page, where) {
       );
       // A plain error waits too, with Dismiss; other toasts stay long
       // enough to read (at least 4 s, longer for a longer message).
-      const plain = await page.evaluate((say) => {
-        showToast(say.error, 'error');
-        const error = {
-          timed: toastTimed,
-          actions: [...document.querySelectorAll('#toast .toast-action')].map((b) => b.textContent),
-        };
-        showToast(say.short, 'success');
-        const short = toastDeadline - Date.now();
-        showToast('x'.repeat(90), 'success');
-        const long = toastDeadline - Date.now();
-        hideToast(document.getElementById('toast'));
-        return { error, short: short >= 3800, long: long > short && long <= 6600 };
-      }, { error: TOAST_PLAIN, short: TOAST_SHORT });
+      const plain = await page.evaluate(
+        (say) => {
+          showToast(say.error, 'error');
+          const error = {
+            timed: toastTimed,
+            actions: [...document.querySelectorAll('#toast .toast-action')].map(
+              (b) => b.textContent
+            ),
+          };
+          showToast(say.short, 'success');
+          const short = toastDeadline - Date.now();
+          showToast('x'.repeat(90), 'success');
+          const long = toastDeadline - Date.now();
+          hideToast(document.getElementById('toast'));
+          return { error, short: short >= 3800, long: long > short && long <= 6600 };
+        },
+        { error: TOAST_PLAIN, short: TOAST_SHORT }
+      );
       assert.deepEqual(
         plain,
         { error: { timed: false, actions: ['Dismiss'] }, short: true, long: true },
