@@ -793,6 +793,85 @@ def _outer_apart(*words):
 BODY, TAIL, OUTERS = _draft_lines()
 
 
+# DRAWN 2026-12-11 (the owner's rule allows no KEEP; the reviewer's route):
+# ~~KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the
+# owner's chosen examples~~. The four checks that read those two typed pairs
+# (the owner's ruling on the class, 2026-11-23) read two pairs each drawn by
+# this rule instead.
+def _rime(r):
+    """-> (the last vowel without its mark, the sounds after it) of one
+    reading, and the vowel's mark; None when the reading has no vowel."""
+    at = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    if not at:
+        return None
+    return (r[at[-1]][:-1],) + tuple(r[at[-1] + 1:]), r[at[-1]][-1]
+
+
+def _onset(r):
+    """-> the sounds before a reading's first vowel."""
+    at = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    return tuple(r[:at[0]]) if at else tuple(r)
+
+
+@functools.lru_cache(maxsize=None)
+def _stressed_rimes():
+    """-> {rime: [word, ...]}: every word of plain lower-case letters whose
+    first raw `cmudict.dict` reading has one vowel, with primary stress,
+    filed under that reading's rime, in the dictionary's order."""
+    out = {}
+    for w, rs in _readings().items():
+        if w.isalpha() and w.islower() and sum(
+                p[-1].isdigit() for p in rs[0]) == 1:
+            rime, mark = _rime(rs[0])
+            if mark == "1":
+                out.setdefault(rime, []).append(w)
+    return out
+
+
+def _sung_stress_pairs(words, n, tag, vocabulary):
+    """-> n (class word, partner) pairs, drawn by the run's seed and `tag`.
+
+    THE RULE. The class word is drawn from `words`, the class the caller
+    computed by rule (one vowel and no stress in its own entry, heard
+    stressed at a line's end), among the words of `vocabulary`. Its partner
+    is drawn from the raw `cmudict.dict` phones (`_readings`), among the
+    words of `vocabulary` too: a word of plain lower-case letters whose first
+    reading has one vowel, with primary stress, and ends on the rime (the
+    vowel and the sounds after it) of the class word's first reading; no
+    reading of it opens on the onset of a reading of the class word or of
+    its bare spelling (a different onset), and none is a reading of either
+    (no homophone). A class word one of whose own or bare readings already
+    ends on that rime under stress is passed over, so the pair rhymes only
+    through the stressed hearing. PREMISE: fails when fewer than `n` class
+    words have a partner."""
+    raw = _readings()
+    rng = random.Random(f"{SEED}/test_reader_quotes/{tag}")
+    pool = sorted(w for w in words if w in raw and w in vocabulary)
+    rng.shuffle(pool)
+    out = []
+    for w in pool:
+        first = raw[w][0]
+        if sum(p[-1].isdigit() for p in first) != 1:
+            continue
+        rime = _rime(first)[0]
+        theirs = list(raw[w]) + list(raw.get(w.strip("'"), ()))
+        if any(_rime(r) and _rime(r)[0] == rime and _rime(r)[1] in "12"
+               for r in theirs):
+            continue
+        opens = {_onset(r) for r in theirs}
+        partners = [p for p in _stressed_rimes().get(rime, ())
+                    if p in vocabulary and p != w.strip("'")
+                    and not {_onset(r) for r in raw[p]} & opens
+                    and not set(raw[p]) & set(theirs)]
+        if partners:
+            out.append((w, rng.choice(partners)))
+            if len(out) == n:
+                print(f"  {tag}: drawn pairs {out} ({CL.SEED_ENV}={SEED})")
+                return out
+    raise AssertionError(f"PREMISE: {len(out)} of {n} class words drawn "
+                         f"with a partner ({tag}, {CL.SEED_ENV}={SEED})")
+
+
 class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
     """A word spelled with an apostrophe at its edge, typed with a quotation
     mark beside that apostrophe, is still that word (2026-11-23; found by the
@@ -2184,18 +2263,25 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
         self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(self.controls)}")
 
     def test_the_owners_pairs_are_full_rhymes_in_a_real_grade(self):
-        # The owner's own two pairs, through the real `plan` and `song`
+        # ~~The owner's own two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`), through the real `plan` and `song`
         # verbs on the plan's group 2,3, with no named relation and asked as
         # a perfect rhyme. Before the rule the second exits 3 on
-        # SCHEME_VIOLATION for both pairs.
+        # SCHEME_VIOLATION for the owner's two pairs.
         import subprocess
         import tempfile
         harness = Path(LH.__file__).resolve()
         run = lambda *a: subprocess.run(
             [sys.executable, str(harness), *a], cwd=str(harness.parent),
             capture_output=True, text=True, timeout=600)
-        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # DRAWN 2026-12-11 (`_sung_stress_pairs`): ~~the owner's two typed
+        # pairs~~, two class words and their partners. A class word the
+        # reader joins to the body's last word is set alone on its line.
+        for short, full in _sung_stress_pairs(
+                self.words, 2, "owners-pairs-real-grade/pairs",
+                set(self.lex.freq_rank)):
+            line = f"{BODY} {short}"
+            toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
             with tempfile.TemporaryDirectory() as tmp:
                 draft = os.path.join(tmp, "draft.txt")
                 bp = os.path.join(tmp, "bp.json")
@@ -2204,8 +2290,10 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                 # with a slow low / Dawn comes up ... late~~.
                 with open(draft, "w", encoding="utf-8") as fh:
                     head, late = _outer_apart(short, full)
-                    fh.write(f"{head}\n{BODY} {short}\n{TAIL} {full}\n"
-                             f"{late}\n")
+                    fh.write(f"{head}\n"
+                             + (line if toks and toks[-1] == short
+                                else short)
+                             + f"\n{TAIL} {full}\n{late}\n")
                 made = plan_plain(lambda shape: run(
                     "plan", "--seed=7", shape, "--lines=4",
                     "--input-format=literal", f"--fill={draft}",
@@ -2443,10 +2531,20 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                 "1 satisfies, 0 violates" in named)
 
     def test_screen_line_anchors_and_the_promoted_final(self):
-        # The owner's own two pairs. With every site on the screen hears a
-        # RHYME and the declared perfect rhyme holds, as the grade says.
-        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # ~~The owner's own two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`, DRAWN 2026-12-11). With every site on the
+        # screen hears a RHYME and the declared perfect rhyme holds, as the
+        # grade says. The screen sets each word after a word of its own, so
+        # a class word the reader joins to the word before it is no end
+        # word there and the pair is refused unread (seeds 17 and 29 drew
+        # one): the draw here takes only class words the reader keeps whole
+        # after a drawn frame word. The other sites set such a word alone on
+        # its line.
+        whole = [w for w in self.words
+                 if LH.line_tokens(f"{FRAME_SAID} {w}", strip_parens=True,
+                                   scheme="v2")[-1:] == [w]]
+        for short, full in _sung_stress_pairs(
+                whole, 2, "screen-sites/pairs", set(self.lex.freq_rank)):
             with self.subTest(pair=(short, full)):
                 on = self.screen(None, short, full)
                 self.assertIn("RHYME", on[0])
@@ -2533,8 +2631,11 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         on = LH.CandidateEngine(self.lex, decl)
         off = self.site_off("_line_end_stressed_anchor", LH.CandidateEngine,
                             self.lex, decl)
-        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # DRAWN 2026-12-11 (`_sung_stress_pairs`): ~~the owner's two typed
+        # pairs~~. Both words of a pair are words the search indexes (it
+        # offers only words of the frequency list).
+        for short, full in _sung_stress_pairs(
+                self.words, 2, "rhyme-search/pairs", set(self.lex.freq_rank)):
             for q, want in ((short, full), (full, short)):
                 with self.subTest(query=q, offered=want):
                     self.assertIn("RHYME", self.offered(on, q, want))
@@ -2558,15 +2659,19 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         self.assertEqual(moved, [])
 
     def test_a_real_grade_moves_only_rhyme_findings(self):
-        # The owner's two pairs and a seeded draw of two more class words,
-        # through `plan` and `song` on the plan's group 2,3, with no named
-        # relation and asked as a perfect rhyme, every site on and every
-        # site off. What moves is a rhyme finding (`revise.RHYME_FINDINGS`).
+        # ~~The owner's two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`, DRAWN 2026-12-11) and a seeded draw of two
+        # more class words, through `plan` and `song` on the plan's group
+        # 2,3, with no named relation and asked as a perfect rhyme, every
+        # site on and every site off. What moves is a rhyme finding
+        # (`revise.RHYME_FINDINGS`).
         import tempfile
         from quality import revise as RV
-        rest = [w for w in self.words if w not in ("'cause", "'em")]
-        # KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the owner's chosen examples.
-        words = [("'cause", "buzz"), ("'em", "hum")] + [
+        drawn = _sung_stress_pairs(self.words, 2,
+                                   "sung-stress-real-grade/pairs",
+                                   set(self.lex.freq_rank))
+        rest = [w for w in self.words if w not in dict(drawn)]
+        words = drawn + [
             (w, self.partner[w])
             for w in random.Random(self.SEED).sample(rest, 2)]
         wrong, ever_moved = [], set()
