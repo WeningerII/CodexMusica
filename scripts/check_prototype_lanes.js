@@ -55,6 +55,7 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const { start } = require('./_pages_server.js');
+const { drawnLines } = require('./_drawn_lines.js');
 
 const root = path.resolve(__dirname, '..');
 const json = (...p) => JSON.parse(fs.readFileSync(path.join(root, ...p), 'utf8'));
@@ -391,7 +392,18 @@ async function library(browser, srv) {
 async function lyrics(browser, srv) {
   // Punctuation, notation, typographic quotes, a tab and a trailing newline,
   // the cases the lane's own scenario pins, now through the shell's draft.
-  const text = 'Verse 1:\n  “Hold—on,” she said… ♪ [Chorus x2]\n\tOh-oh (oh); ¿sí? — 1/2\n';
+  // The words are drawn (owner's rule, 1 Dec 2026); only the marks are fixed,
+  // since they are the cases under test.
+  const { lines } = drawnLines({
+    tag: 'check_prototype_lanes:lyrics',
+    n: 300,
+    words: '2-5',
+    maxChars: 40,
+    bare: true,
+  });
+  if (lines.length < 3) throw new Error('fewer than three bare drawn lines');
+  const [a, b, c] = lines;
+  const text = `${a}:\n  “${b}—${c},” ${a}… ♪ [${c} x2]\n\t${b} (${a}); ¿${c}? — 1/2\n`;
   const { context, page, errors } = await open(browser, srv, '#lyrics');
   const area = page.locator('[data-feature-host="lyrics"] textarea');
   await area.waitFor({ timeout: 20000 });
@@ -437,10 +449,19 @@ async function lyrics(browser, srv) {
   await rp.goto(`${srv.url}/prototype/#lyrics`);
   const ra = rp.locator('[data-feature-host="lyrics"] textarea');
   await ra.waitFor({ timeout: 20000 });
-  await ra.fill('unsaved words');
+  const { lines: refusedLines } = drawnLines({
+    tag: 'check_prototype_lanes:refused',
+    n: 300,
+    words: '2-4',
+    maxChars: 40,
+    bare: true,
+  });
+  if (!refusedLines.length) throw new Error('no bare drawn line for the refused save');
+  const unsaved = refusedLines[0];
+  await ra.fill(unsaved);
   expect(/^Not saved/.test(await status(rp)), `lyrics: a refused save said "${await status(rp)}"`);
   expect(
-    (await ra.inputValue()) === 'unsaved words',
+    (await ra.inputValue()) === unsaved,
     'lyrics: the text was lost when the save was refused'
   );
   await refused.close();
