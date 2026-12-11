@@ -4,13 +4,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines.js');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-natural-correction/run';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// Layout filler only: no assertion reads these words, so they are drawn sung lines.
+// The cases below address rows 9 and 30, so the draw must reach row 30.
+const DRAW = drawnLines({ tag: 'lyrics-natural-resize/verse', n: 40, words: '3-7', maxChars: 60 });
+if (DRAW.lines.length < 31) throw new Error(`draw gave ${DRAW.lines.length} lines, need 31`);
+const text = `[VERSE — ${DRAW.lines.length} lines]\n` + DRAW.lines.join('\n');
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -328,7 +331,7 @@ const settle = async (p) => {
       )
     );
   }
-  console.log(JSON.stringify({ cases: results.length, errors }, null, 2));
+  console.log(JSON.stringify({ cases: results.length, seed: DRAW.seed, errors }, null, 2));
   if (errors.length) process.exitCode = 1;
 })().catch((e) => {
   console.error(e);
