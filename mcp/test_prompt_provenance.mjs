@@ -85,7 +85,7 @@ import { _agentInternals } from './gemini_agent.js';
 import { DEFAULT_FORM } from './lyric_workflow.js';
 import { PLAN_FORMS } from './lyric_tools.js';
 import { createRequire } from 'node:module';
-import { drawLines } from './corpus_lines.mjs';
+import { drawLines, dictionaryReadings, anyReadingShares } from './corpus_lines.mjs';
 
 // The words the negative cases quote are drawn by seed (the owner's rule,
 // 1 Dec 2026: no typed writing in tests). The three reviewed mood words are
@@ -337,25 +337,94 @@ const SHAPE = [
 const BANS =
   /\b(?:clich[eé]s?|banned words?|forbidden words?|avoid (?:the |these )?words?|never use (?:the |these )?words?|word ?list)\b/i;
 
-// The literals #629 (eb679a94b5) removed from connector text. A regression pin
-// on that removal, not a word ban: these exact phrases are the ones that went.
-const REMOVED_BY_629 = [
-  'garage rock fuzz',
-  'worn bitter struggling',
-  'nylon gut',
-  'phosphor bronze',
-  'verse,chorus,bridge,outro',
-  'lines<=30',
-  'group<=4',
-  'heart/start',
-  'sky/fly',
-  'sixty-six',
-  'writer: record means the disc',
-  'kalevala-alliteration',
-  'A:pararhyme,B:skothending',
-  'type:rime riche',
-  '"mahogany"',
+// What #629 (eb679a94b5) removed from connector text: worked examples. It used
+// to be pinned as fifteen typed phrases (genre and descriptor phrases, rhyme
+// pairs, a number word, rhyme-type names in schema syntax). Each is now a RULE
+// over the text, with the words drawn by seed (the owner's rule, 11 Dec 2026):
+//   * catalog phrases: tradition names, descriptor phrases and single
+//     descriptors drawn from the catalog (scripts/_loader.js), looked for as a
+//     whole phrase (hyphens read as spaces) and, for a single descriptor, also
+//     as a quoted word;
+//   * a rhyme-type name drawn from api/lyric_types.json, looked for in schema
+//     syntax (`type:<name>`, `A:<name>,B:`);
+//   * a `word/word` pair whose two words rhyme in the raw dictionary;
+//   * a spelled-out compound number (twenty-one .. ninety-nine) from a
+//     declared constant;
+//   * a comma list with no spaces of four plain words, a numeric shape
+//     (`lines<=N`), and a gloss `writer: <word> means`.
+const DRAW_PER_POOL = 40;
+const drawKey = (pool, w) =>
+  createHash('sha256').update(`${WORD_DRAW.seed}/prompt-provenance/629/${pool}/${w}`).digest('hex');
+const drawFrom = (pool, words, n = DRAW_PER_POOL) =>
+  [...new Set(words)].sort((a, b) => (drawKey(pool, a) < drawKey(pool, b) ? -1 : 1)).slice(0, n);
+const spaced = (w) => w.toLowerCase().replace(/[-_]+/g, ' ').trim();
+const catalogDescriptors = new Set();
+for (const i of C.INSTRUMENTS)
+  for (const p of i.parts || [])
+    for (const v of p.variants || [])
+      for (const d of v.descriptors || []) catalogDescriptors.add(d);
+const REMOVED_PHRASES = [
+  ...drawFrom(
+    'tradition',
+    C.TRADITIONS.map((t) => spaced(t.name)).filter((n) => n.split(' ').length >= 2)
+  ),
+  ...drawFrom(
+    'descriptor-phrase',
+    [...catalogDescriptors].map(spaced).filter((d) => d.split(' ').length === 2)
+  ),
 ];
+const REMOVED_QUOTED = drawFrom(
+  'descriptor-word',
+  [...catalogDescriptors].filter((d) => /^[a-z]{5,}$/.test(d))
+);
+const REMOVED_TYPES = drawFrom(
+  'type',
+  JSON.parse(readFileSync(new URL('../api/lyric_types.json', import.meta.url), 'utf8')).types.map(
+    (t) => t[1]
+  )
+);
+assert.ok(
+  REMOVED_PHRASES.length === 2 * DRAW_PER_POOL &&
+    REMOVED_QUOTED.length === DRAW_PER_POOL &&
+    REMOVED_TYPES.length >= 20,
+  'PREMISE: the catalog gave enough phrases, descriptors and rhyme-type names to draw'
+);
+// Compound numbers 21..99, spelled out, from the English number words.
+const NUMBER_WORD_TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const NUMBER_WORD_UNITS = 'one two three four five six seven eight nine'.split(' ');
+const SPELLED_NUMBER = new RegExp(
+  `\\b(?:${NUMBER_WORD_TENS.join('|')})-(?:${NUMBER_WORD_UNITS.join('|')})\\b`,
+  'i'
+);
+const rhymeTail = (phones) => {
+  const p = phones.split(' ');
+  let at = -1;
+  p.forEach((x, i) => {
+    if (/[12]$/.test(x)) at = i;
+  });
+  return at < 0 ? null : p.slice(at).join(' ').replace(/[12]/g, '');
+};
+function removedBy629(text) {
+  const hits = [];
+  const flat = ` ${spaced(text)} `;
+  for (const ph of REMOVED_PHRASES) if (flat.includes(` ${ph} `)) hits.push(ph);
+  for (const w of REMOVED_QUOTED) if (text.includes(`"${w}"`)) hits.push(`"${w}"`);
+  for (const t of REMOVED_TYPES)
+    if (new RegExp(`\\btype:\\s*${t}\\b|:${t}\\s*,\\s*[A-Z]:`, 'i').test(text)) hits.push(t);
+  const pairs = [...text.matchAll(/\b([a-z]+)\/([a-z]+)\b/g)];
+  if (pairs.length) {
+    const read = dictionaryReadings(pairs.flatMap((m) => [m[1], m[2]]));
+    for (const [pair, a, b] of pairs) if (anyReadingShares(read, a, b, rhymeTail)) hits.push(pair);
+  }
+  const rule = [
+    SPELLED_NUMBER,
+    /\b[a-z]+(?:,[a-z]+){3}\b/,
+    /\b(?:lines|bars|sections|group)\s*<=\s*\d+/,
+    /\bwriter:\s*[a-z]+\s+means\b/i,
+  ];
+  for (const re of rule) if (re.test(text)) hits.push(text.match(re)[0]);
+  return hits;
+}
 
 // ── the checks, as functions over (strings, registry) ───────────────────────
 // They take their inputs so the negative cases below can run them on a
@@ -489,8 +558,7 @@ function registryProblems(list, registry) {
           `context ${JSON.stringify(ctx)} is no longer at ${JSON.stringify(e.at)} — remove or update the row`
         );
     }
-    if (REMOVED_BY_629.some((r) => e.literal.includes(r.replaceAll('"', ''))))
-      fail('#629 removed this; it cannot be re-admitted');
+    if (removedBy629(e.literal).length) fail('#629 removed this; it cannot be re-admitted');
     if (e.category === 'framing' && !PLACEHOLDER.test(e.literal))
       fail('a framing row holds no placeholder');
     if (e.category === 'field-or-value') {
@@ -598,7 +666,7 @@ test('6. no word list or ban is stated to the writer (#627)', () => {
 test('7. nothing #629 removed comes back', () => {
   const bad = [];
   for (const s of unique())
-    for (const lit of REMOVED_BY_629) if (s.text.includes(lit)) bad.push(`${lit} in ${where(s)}`);
+    for (const lit of removedBy629(s.text)) bad.push(`${lit} in ${where(s)}`);
   assert.deepEqual(bad, []);
 });
 
