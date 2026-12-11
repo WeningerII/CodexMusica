@@ -8297,10 +8297,13 @@ if (!runs('offline') || PART === null) {
         let screenPair = null;
         const screenPassed = [];
         for (const pair of DRAWN.liveLikeWords.word_pairs) {
-          if (!pair.every(consonantEnd)) continue;
+          if (!pair.every(consonantEnd)) {
+            screenPassed.push(`${pair.join('/')}: a word does not end on a consonant letter`);
+            continue;
+          }
           const res = await callText('lyric_screen', { words: pair });
           if ((res.pairs?.[0]?.codes ?? []).includes('MODAL_RHYME')) {
-            screenPassed.push(pair.join('/'));
+            screenPassed.push(`${pair.join('/')}: the screen also names MODAL_RHYME`);
             continue;
           }
           screened = res;
@@ -8309,7 +8312,7 @@ if (!runs('offline') || PART === null) {
         }
         assert.ok(
           screened,
-          `a drawn like-spelled pair free of MODAL_RHYME (passed over ${screenPassed.join(', ')}; seed ${LIVE_SEED})`
+          `PREMISE: pool exhausted, no drawn like-spelled pair free of MODAL_RHYME (seed ${LIVE_SEED}; passed over [${screenPassed.join('; ')}])`
         );
         const named = screenPair.join('/');
         assert.equal(screened.exit_code, 0, 'screen exit 0 — the pair is an ANSWER');
@@ -8444,6 +8447,7 @@ if (!runs('offline') || PART === null) {
       const qualified = () => (qualifiedSearch ??= findQualified());
       const findQualified = async () => {
         let plan = null;
+        const planPassed = [];
         for (let seed = 1; seed <= 40 && !plan; seed++) {
           const planText = async (shape) =>
             (
@@ -8455,7 +8459,10 @@ if (!runs('offline') || PART === null) {
             ).content[0].text;
           // The seed's own groups, then each of them set to perfect rhyme.
           const first = (/GROUPS : (.*)/.exec(await planText(QUALIFIED_SHAPE))?.[1] || '').trim();
-          if (!first || first === '(none)') continue;
+          if (!first || first === '(none)') {
+            planPassed.push(`seed ${seed}: the plan names no groups`);
+            continue;
+          }
           const shape = {
             ...QUALIFIED_SHAPE,
             group_types: first.split(';').map((_, i) => ({ group: i + 1, type: PERFECT_RHYME })),
@@ -8464,7 +8471,10 @@ if (!runs('offline') || PART === null) {
           const groupText = (/GROUPS : (.*)/.exec(text)?.[1] || '').trim();
           const returnText = (/RETURNS: (.*)/.exec(text)?.[1] || '').trim();
           const hook = Number(/Line (\d+) is the hook line/.exec(text)?.[1]);
-          if (!hook || !groupText) continue;
+          if (!hook || !groupText) {
+            planPassed.push(`seed ${seed}: no hook line or no groups once each is perfect rhyme`);
+            continue;
+          }
           const groups = groupText.split(';').map((g) => g.split(',').map((x) => parseInt(x, 10)));
           const returns =
             returnText === '(none)'
@@ -8473,14 +8483,16 @@ if (!runs('offline') || PART === null) {
           const copies = new Set(returns.flatMap((c) => c.slice(1)));
           if (groups.every((g) => g.length === 2 && !g.some((m) => copies.has(m))))
             plan = { seed, groups, returns, hook, shape };
+          else planPassed.push(`seed ${seed}: a group is not one pair outside the returns`);
         }
         assert.ok(
           plan,
-          'no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group (each one perfect rhyme) one pair outside the returns'
+          `PREMISE: pool exhausted, no seed of 1..40 plans 12 verse-chorus lines with a hook and every rhyme group (each one perfect rhyme) one pair outside the returns (passed over [${planPassed.join('; ')}])`
         );
         // Pairs 0-13 belong to the recover and check cases, 100 on to verify.
         const drawnPairs = DRAWN.livePairs.pairs.slice(14, 100);
         const kept = [];
+        const pairPassed = [];
         let screened = 0;
         const nextPairs = async (count) => {
           while (kept.length < count && screened < drawnPairs.length) {
@@ -8490,6 +8502,10 @@ if (!runs('offline') || PART === null) {
             for (const [x, y] of chunk) {
               const hit = screenedPair(pairs, endWord(x), endWord(y));
               if (!hit.refused && hit.codes.length === 0) kept.push([x, y]);
+              else
+                pairPassed.push(
+                  `${endWord(x)}/${endWord(y)}: ${hit.refused ? 'the screen cannot place the pair' : hit.codes.join('+')}`
+                );
             }
           }
           return kept.length >= count ? kept.splice(0, count) : null;
@@ -8540,8 +8556,9 @@ if (!runs('offline') || PART === null) {
           passedOver.push(`${index}: ${flagCodes(v).join('+')}`);
         }
         assert.fail(
-          `no drawn candidate grades clean (draw seed ${LIVE_SEED}, plan seed ${plan.seed}, ` +
-            `${screened} pairs screened, passed over [${passedOver.join('; ')}])`
+          `PREMISE: pool exhausted, no drawn candidate grades clean (draw seed ${LIVE_SEED}, plan seed ${plan.seed}, ` +
+            `${screened} pairs screened, screen passed over [${pairPassed.join('; ')}], ` +
+            `candidates passed over [${passedOver.join('; ')}])`
         );
       };
 
@@ -9090,7 +9107,7 @@ if (!runs('offline') || PART === null) {
           }
           assert.ok(
             revisionDraft,
-            `no drawn spare line at L${member} fails its group alone (draw seed ${LIVE_SEED}, ` +
+            `PREMISE: pool exhausted, no drawn spare line at L${member} fails its group alone (draw seed ${LIVE_SEED}, ` +
               `passed over [${sparesPassed.join('; ')}])`
           );
           // ~~`lines: 12, form: 'verse-chorus', relation: 'class:RHYME'`~~
@@ -9481,12 +9498,10 @@ if (!runs('offline') || PART === null) {
           };
           const qualifiedClean = await qualifiedTitle(Q.title);
           const qualifiedFlag = await qualifiedTitle(absentTitle(Q.draft));
-          assert.equal(qualifiedClean.exit_code, 0);
-          assert.equal(qualifiedClean.certified, true);
-          assert.deepEqual(
-            qualifiedClean.findings.filter((f) => f.severity === 'flag'),
-            []
-          );
+          // ~~assert.equal(qualifiedClean.exit_code, 0); certified true; no flag
+          // findings~~ Deleted 2026-12-10: `findQualified` kept this very draft
+          // and title because their grade exits 0, so these three repeated the
+          // filter and could not fail; the title's own effect is asserted below.
           assert.equal(qualifiedFlag.exit_code, 3);
           assert.equal(qualifiedFlag.certified, true);
           assert.deepEqual(qualifiedFlag.coverage, qualifiedClean.coverage);
@@ -9509,6 +9524,7 @@ if (!runs('offline') || PART === null) {
         // in PASSABLE beside that ban is passed over.
         let checked = null;
         let likeLines = null;
+        const likePassed = [];
         for (const pair of DRAWN.liveLike.pairs) {
           const v = await callText('lyric_check', { lines: pair, scheme: 'AA' });
           const codes = flagCodes(v);
@@ -9521,8 +9537,14 @@ if (!runs('offline') || PART === null) {
             codes.includes('HOMEOTELEUTON') && passable(v, ['HOMEOTELEUTON']),
             `a drawn like-spelled pair is banned (${pair.join(' / ')}: exit ${v.exit_code}, flags ${codes})`
           );
+          likePassed.push(
+            `${endWord(pair[0])}/${endWord(pair[1])}: ${codes.join('+')} beside the ban`
+          );
         }
-        assert.ok(checked, `a drawn like-spelled pair banned alone (seed ${DRAWN.liveLike.seed})`);
+        assert.ok(
+          checked,
+          `PREMISE: pool exhausted, no drawn like-spelled pair banned alone (seed ${DRAWN.liveLike.seed}; passed over [${likePassed.join('; ')}])`
+        );
         assert.equal(checked.exit_code, 3, 'a standing flag is exit 3 on a check, as on a grade');
         assert.match(checked.meaning, /1 per-line and 0 whole-draft flag\(s\) stand/);
         assert.deepEqual(checked.next_call, { tool: 'lyric_revise', args: {} });
@@ -9563,6 +9585,7 @@ if (!runs('offline') || PART === null) {
         // flag in PASSABLE is passed over.
         let cleanCheck = null;
         let cleanLines = null;
+        const cleanPassed = [];
         for (const pair of DRAWN.livePairs.pairs.slice(2, 14)) {
           const v = await callText('lyric_check', { lines: pair, scheme: 'AA' });
           if (v.exit_code === 0) {
@@ -9574,9 +9597,17 @@ if (!runs('offline') || PART === null) {
             passable(v),
             `a drawn rhyme pair checks clean or is passed over (${pair.join(' / ')}: exit ${v.exit_code}, flags ${flagCodes(v)})`
           );
+          cleanPassed.push(
+            `${endWord(pair[0])}/${endWord(pair[1])}: exit ${v.exit_code}, ${flagCodes(v).join('+')}`
+          );
         }
-        assert.ok(cleanCheck, `a drawn rhyme pair checks clean (seed ${DRAWN.livePairs.seed})`);
-        assert.equal(cleanCheck.exit_code, 0);
+        assert.ok(
+          cleanCheck,
+          `PREMISE: pool exhausted, no drawn rhyme pair checks clean (seed ${DRAWN.livePairs.seed}; passed over [${cleanPassed.join('; ')}])`
+        );
+        // ~~assert.equal(cleanCheck.exit_code, 0);~~ Deleted 2026-12-10: the
+        // loop above kept this pair because its check exits 0, so the assert
+        // repeated the filter and could not fail.
         assert.equal(cleanCheck.certified, true);
         assert.equal(cleanCheck.banned_pairs, 0);
         assert.deepEqual(cleanCheck.banned, []);
@@ -10068,7 +10099,12 @@ if (!runs('offline') || PART === null) {
           const pairs = await screenWords(chunk.flatMap(([x, y]) => [endWord(x), endWord(y)]));
           for (const [x, y] of chunk) {
             const hit = screenedPair(pairs, endWord(x), endWord(y));
-            if (hit.named !== true || hit.codes.length > 0) continue;
+            if (hit.named !== true || hit.codes.length > 0) {
+              vPassed.push(
+                `${endWord(x)}/${endWord(y)}: the screen ${hit.named !== true ? 'does not name the declared relation' : `names ${hit.codes.join('+')}`}`
+              );
+              continue;
+            }
             const alone = await callText('lyric_check', {
               lines: [x, y],
               groups: '1,2',
@@ -10089,7 +10125,7 @@ if (!runs('offline') || PART === null) {
         }
         assert.ok(
           vPair,
-          `a drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed}; ` +
+          `PREMISE: pool exhausted, no drawn rhyme pair the screen accepts (seed ${DRAWN.livePairs.seed}; ` +
             `passed over [${vPassed.join('; ')}])`
         );
         const vEnd = endWord(vPair[0]);
@@ -10113,7 +10149,6 @@ if (!runs('offline') || PART === null) {
         // well, so it is passed over and printed the same way.
         const findingCodes = (v) => (v.findings || []).map((f) => f.code);
         const vGoodCodes = new Set(findingCodes(vPairAlone));
-        const DRAFT_NOTES = new Set(['UNIFORM_LINE_LENGTH']);
         let vBroken = null;
         for (const line of vSpares) {
           const hit = screenedPair(vScreen, vEnd, endWord(line));
@@ -10144,10 +10179,12 @@ if (!runs('offline') || PART === null) {
           if (
             alone.certified === true &&
             codes.length > 0 &&
-            codes.every((code) => code === 'SCHEME_VIOLATION') &&
-            vNotes.every((code) => DRAFT_NOTES.has(code))
+            codes.every((code) => code === 'SCHEME_VIOLATION')
           ) {
-            vPassed.push(`spare ${endWord(line)}: ${vNotes.join('+')}`);
+            // A note the fixed pair does not carry would be counted as fixed
+            // too, so verify's count would not be the one violation: a
+            // premise of this draft, passed over with the notes named.
+            vPassed.push(`spare ${endWord(line)}: also carries the note(s) ${vNotes.join('+')}`);
             continue;
           }
           assert.ok(
@@ -10160,7 +10197,7 @@ if (!runs('offline') || PART === null) {
         if (vPassed.length) console.log(`  verify pair passed over: ${vPassed.join('; ')}`);
         assert.ok(
           vBroken,
-          `a drawn line whose draft with L1 carries the violation alone (seed ${LIVE_SEED}; ` +
+          `PREMISE: pool exhausted, no drawn line whose draft with L1 carries the violation alone (seed ${LIVE_SEED}; ` +
             `passed over [${vPassed.join('; ')}])`
         );
         const vBefore = [vPair[0], vBroken];
