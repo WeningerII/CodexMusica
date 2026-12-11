@@ -30,8 +30,8 @@ DECL = Declaration()
 
 #: Drawn populations (2026-12-11, no typed words): how many pairs each draw
 #: takes from a population too big to run whole. Sizes measured that day.
-N_ASSONANCE = 2000     # of 4,759,890 same-vowel, different-coda pairs
-N_CONSONANCE = 2000    # of 2,176,888 same-coda, different-vowel pairs
+N_ASSONANCE = 2000     # of 4,597,664 same-vowel, different-coda pairs
+N_CONSONANCE = 2000    # of 2,287,573 same-coda, different-vowel pairs
 
 
 def check(name, cond, detail=""):
@@ -260,11 +260,18 @@ def test_consonance_is_named_too():
     # DRAWN 2026-12-11 (was love/prove, dawn/again): two words whose one raw
     # reading ends on a primary-stressed vowel and a coda, the same coda,
     # on different vowels — and not a vowel pair the Declaration licenses
-    # (`nucleus_licence`, `nucleus_licence_before_r`, read from DECL), since
-    # a licensed pair agrees on its vowel by declaration. Neither word has
-    # a reading the lexicon adds.
-    lic = {frozenset(p) for p in DECL.nucleus_licence} \
-        | {frozenset(p) for p in DECL.nucleus_licence_before_r}
+    # for these stressed vowels (read from DECL): `nucleus_licence` unless it
+    # is declared unstressed-only, and `nucleus_licence_before_r` when both
+    # codas begin with R. A licensed pair agrees on its vowel by
+    # declaration (on 2026-12-11 that excludes no pair of this population).
+    # Neither word has a reading the lexicon adds.
+    lic = set() if DECL.nucleus_licence_unstressed_only else {
+        frozenset(p) for p in DECL.nucleus_licence}
+    lic_r = {frozenset(p) for p in DECL.nucleus_licence_before_r}
+
+    def licensed(a, b):
+        pair = frozenset((last[a][0], last[b][0]))
+        return pair in lic or (pair in lic_r and last[a][1][:1] == ("R",))
     last = {}
     for w in sorted(ONE):
         ph = ONE[w]
@@ -277,8 +284,7 @@ def test_consonance_is_named_too():
         by_coda[last[w][1]].append(w)
     pairs = _draw_from_groups(
         by_coda, N_CONSONANCE, "consonance",
-        lambda a, b: last[a][0] != last[b][0]
-        and frozenset((last[a][0], last[b][0])) not in lic)
+        lambda a, b: last[a][0] != last[b][0] and not licensed(a, b))
     wrong, admitted = [], []
     for a, b in pairs:
         r, t = rel(a, b)
