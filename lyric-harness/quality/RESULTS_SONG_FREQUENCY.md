@@ -22,7 +22,7 @@ Cell BE, 2026-08-11.
 > and never quoted as though the check were still available). Any command
 > block naming an `examples/` path is a record of a run, not an instruction.
 >
-> **`quality/fixtures/anaphoric.txt` IS NOT A SUBSTITUTE** for the reader
+> **`quality/fixtures/anaphoric.txt` (removed 2026-12-11: nothing read it) IS NOT A SUBSTITUTE** for the reader
 > tempted to swap it in: it is 26 lines, and `never_been_to_a_scene.txt` was
 > 41 lines / 291 tokens. It reproduces a different item, not this one.
 

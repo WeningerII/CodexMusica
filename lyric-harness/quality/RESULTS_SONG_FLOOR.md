@@ -60,7 +60,7 @@ Cell BD, 2026-08-11. Everything below is re-derivable by one command:
 > 17). Every command block naming an `examples/` path is a record of a run
 > and not an instruction.
 >
-> **`quality/fixtures/anaphoric.txt` IS NOT A SUBSTITUTE.** It is 26 lines;
+> **`quality/fixtures/anaphoric.txt` (removed 2026-12-11: nothing read it) IS NOT A SUBSTITUTE.** It is 26 lines;
 > `never_been_to_a_scene.txt` was 41 lines / 291 tokens. Swapping it in
 > reproduces a different item, which is why `test_floor.py` §13 pins 26 lines
 > and this document quotes 41. The claim the two share — that the harness's
