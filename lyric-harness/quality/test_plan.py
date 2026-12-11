@@ -37,6 +37,7 @@ Run: python3 quality/test_plan.py
 
 import ast
 import copy
+import functools
 import json
 import math
 import os
@@ -4166,16 +4167,30 @@ def test_the_relation_draw():
                       for c in traits["assonance"]["claims"]))
     from quality import phonology as PHON
     _eng = PHON.get("eng")
-    from quality import corpus_lines as CL
-    phones = CL.cmudict()
-    words = [row["word"] for stress in ("0", "1", "2")
-             for row in CL.draw_words(2, "plan/prominence/" + stress,
-                 where=lambda w: w.isalpha() and any(
-                     p.endswith(stress) for p in phones.get(w, ())))]
-    _pvals = {s.prominence for w in words for s in _eng.syllabify(w)}
+    # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+    # ~~words = [row["word"] for stress in ("0", "1", "2") for row in
+    # CL.draw_words(2, "plan/prominence/" + stress, ...)]~~. Every plain
+    # dictionary word (`cmudict.dict` read as text, spelled in lower-case
+    # letters only). A syllable whose prominence the reader leaves open
+    # holds a `Readings` set; each value it holds is read, so the check
+    # says what it states: every value emitted is in the adopted domain,
+    # and every value of the domain is emitted. (The drawn form compared
+    # the unflattened set, and a draw that met a `Readings({0, 1})`, 1,705
+    # syllables of the dictionary, failed: 28 of seeds 1-200.) About 8 s.
+    _plain = [w for w in _raw_readings() if re.fullmatch(r"[a-z]+", w)]
+    _pvals = set()
+    for w in _plain:
+        for s in _eng.syllabify(w):
+            if isinstance(s.prominence, PHON.Readings):
+                _pvals |= set(s.prominence)
+            else:
+                _pvals.add(s.prominence)
+    print(f"          plain dictionary words read for prominence: "
+          f"{len(_plain)}")
     check("M-123: the judge's phonology emits prominence from exactly the "
-          "adopted domain", _pvals == set(RL.CHANNEL_DOMAINS["prominence"]),
-          _pvals)
+          "adopted domain",
+          len(_plain) > 0 and _pvals == set(RL.CHANNEL_DOMAINS["prominence"]),
+          f"{len(_plain)} words; values {_pvals}")
 
     # THE GATE, REPLAYED over DECLARED relations: a plan that ships with a
     # declared schema never carries a conjunction its own claims forbid.
@@ -4418,6 +4433,7 @@ def test_the_grade_it_line_runs():
               and "TWO STEPS" not in r2.stdout, f"rc {r2.returncode}")
 
 
+@functools.lru_cache(maxsize=1)
 def _raw_readings():
     """-> {word: {phones, ...}}: every reading of every word in the shipped
     `cmudict.dict`, read as text. The right answer for a drawn pair comes
@@ -4433,6 +4449,82 @@ def _raw_readings():
     return out
 
 
+@functools.lru_cache(maxsize=1)
+def _reader_lexicon():
+    """The reader's default lexicon, built once for the checks that filter
+    their words by it."""
+    return LH.Lexicon()
+
+
+def _one_reading(w):
+    """-> the one reading `cmudict.dict` lists for `w`, or None when it lists
+    none or more than one."""
+    r = _raw_readings().get(w.lower())
+    return next(iter(r)) if r and len(r) == 1 else None
+
+
+def _heard_one_way(w):
+    """A word with one reading in `cmudict.dict` and one reading in the
+    reader's lexicon (`Lexicon.pronunciation_variants`). The lexicon only
+    chooses which words a check reads; every expectation stays on the raw
+    phones."""
+    return (_one_reading(w) is not None
+            and len(_reader_lexicon().pronunciation_variants(w)) == 1)
+
+
+def _vowel_at(p):
+    return [i for i, x in enumerate(p) if x[-1].isdigit()]
+
+
+def _overhang_long(p):
+    """-> the vowel indices of `p` when it is two syllables stressed 1-0,
+    else None."""
+    v = _vowel_at(p)
+    return v if (len(v) == 2 and p[v[0]][-1] == "1"
+                 and p[v[1]][-1] == "0") else None
+
+
+def _overhangs(short, long):
+    """On raw phones: `long` is two syllables stressed 1-0, and `short` is
+    one stressed syllable on the same vowel whose following consonants
+    open the consonants after `long`'s stressed vowel (`relations`
+    "semirhyme": the shorter word's coda opens the longer's cluster)."""
+    bv = _overhang_long(long)
+    v = _vowel_at(short)
+    if bv is None or len(v) != 1 or short[v[0]][-1] != "1" \
+            or short[v[0]][:-1] != long[bv[0]][:-1]:
+        return False
+    coda = short[v[0] + 1:]
+    return long[bv[0] + 1:bv[1]][:len(coda)] == coda
+
+
+def _overhang_word_pairs():
+    """-> (kept, excluded): every (short, long) pair of different line-final
+    words of the English collection (`corpus_lines._end_words`), each with
+    one reading in `cmudict.dict`, that `_overhangs` on those phones; kept
+    when both words also have one reading in the reader's lexicon, the
+    rest excluded by that filter."""
+    from quality import corpus_lines as CL
+    ends = sorted({w for ws in CL._end_words().values() for w in ws})
+    ones = {w: _one_reading(w) for w in ends}
+    ones = {w: p for w, p in ones.items() if p is not None}
+    shorts = {}
+    for w, p in ones.items():
+        v = _vowel_at(p)
+        if len(v) == 1 and p[v[0]][-1] == "1":
+            shorts.setdefault(p[v[0]][:-1], []).append(w)
+    kept, excluded = [], []
+    for b, bp in ones.items():
+        bv = _overhang_long(bp)
+        if bv is None:
+            continue
+        for a in shorts.get(bp[bv[0]][:-1], ()):
+            if a != b and _overhangs(ones[a], bp):
+                (kept if _heard_one_way(a) and _heard_one_way(b)
+                 else excluded).append((a, b))
+    return kept, excluded
+
+
 def _overhang_pair(tag):
     """-> [word, line]: a drawn line's fourth word overhangs a drawn end
     word by exactly one syllable, as semirhyme demands of member 2.
@@ -4441,51 +4533,26 @@ def _overhang_pair(tag):
     four or more plain words and six syllables, its fourth word has two
     syllables stressed 1-0, and the end word has one stressed syllable on
     the same vowel whose following consonants open the ones after the long
-    word's stressed vowel (`relations` "semirhyme": the shorter word's
-    coda opens the longer's cluster). Neither of the two words holds an R
-    sound, and the reader hears each one's vowels one way: the engine
-    respells a vowel before R in its own syllable only, and reads some
-    spelled vowels (`o`, `ea`) in two accents (`MISSING.md` M-322), which
-    leaves such a pair undecided or apart by design, not what this check
-    asks. Both are the judge's INPUTS (dictionary phones, and `syllabify`),
-    never its verdict. Fails by name when no draw meets it.
+    word's stressed vowel (`_overhangs`). The two words are also heard one
+    way by the reader (`_heard_one_way`: one reading in its lexicon), the
+    filter `test_the_overhang_group` runs the pair rule over for every
+    line-final pair. The rule and the filter are the judge's INPUTS, never
+    its verdict. Fails by name when no draw meets it.
+
+    REFILTERED 2026-12-11 (owner: "wherever possible"): ~~neither word
+    holds an R sound, and `syllabify` hears each vowel one way~~. That test
+    passed vacuously for a word `syllabify` reads as no syllables (`lain`,
+    `bein`), and the R exclusion is not needed: the whole-population pass
+    in `test_the_overhang_group` finds the judge accepting every kept pair,
+    those with an R sound included.
     """
     from quality import corpus_lines as CL
-    readings = _raw_readings()
-
-    from quality.phonology import get as _phonology
-    reader = _phonology("eng")
-
-    def one(w):
-        r = readings.get(w.lower())
-        return next(iter(r)) if r and len(r) == 1 else None
-
-    def heard_one_way(w):
-        p = one(w)
-        return (p is not None and not any(x.rstrip("012") in ("R", "ER")
-                                          for x in p)
-                and all(isinstance(s.nucleus, str)
-                        for s in reader.syllabify(w)))
-
-    def vowels(p):
-        return [i for i, x in enumerate(p) if x[-1].isdigit()]
-
-    def long_word(w):
-        p = one(w)
-        v = vowels(p) if p else []
-        ok = (len(v) == 2 and p[v[0]][-1] == "1" and p[v[1]][-1] == "0"
-              and heard_one_way(w))
-        return (p, v) if ok else None
 
     def short_word(a, b):
-        p, (bp, bv) = one(a), long_word(b)
-        if not p or a.lower() == b.lower() or not heard_one_way(a):
-            return False
-        v = vowels(p)
-        if len(v) != 1 or p[v[0]][-1] != "1" or p[v[0]][:-1] != bp[bv[0]][:-1]:
-            return False
-        coda = p[v[0] + 1:]
-        return bp[bv[0] + 1:bv[1]][:len(coda)] == coda
+        p = _one_reading(a)
+        return (p is not None and a.lower() != b.lower()
+                and _heard_one_way(a) and _heard_one_way(b)
+                and _overhangs(p, _one_reading(b)))
 
     def words(line):
         return [t.strip(",.;:!?") for t in line.split()]
@@ -4494,9 +4561,10 @@ def _overhang_pair(tag):
         ws = words(line)
         if len(ws) < 4 or not all(w.isalpha() for w in ws):
             return False
-        ps = [one(w) for w in ws]
-        return (all(ps) and long_word(ws[3]) is not None
-                and sum(len(vowels(p)) for p in ps) == 6)
+        ps = [_one_reading(w) for w in ws]
+        return (all(ps) and _overhang_long(ps[3]) is not None
+                and _heard_one_way(ws[3])
+                and sum(len(_vowel_at(p)) for p in ps) == 6)
 
     plain = CL.filter_from(plain=True)
     for d in CL.draw(12, tag + "/line", where=lambda l: plain(l) and fits(l)):
@@ -4597,6 +4665,30 @@ def test_the_overhang_group():
     from quality import fit as FIT
     from quality.phonology import get as get_phonology
     from fractions import Fraction
+    # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~only the
+    # one drawn end word and line below reached the judge~~. The pair rule
+    # (`_overhangs`, on raw `cmudict.dict` phones) over every pair of
+    # line-final words it holds for, each word with one dictionary reading,
+    # kept when both also have one reading in the reader's lexicon
+    # (`_heard_one_way`, a stated filter on the inputs). Each kept pair is
+    # read as two one-word lines, short then long, and the semirhyme judge
+    # must accept member 2's one-syllable overhang. About 20 s. Line-final
+    # words, because each word is judged as it ends a line: over every
+    # plain dictionary word the rule holds for 3,759,509 pairs (1,411,494
+    # kept), about 270 s at the same rate.
+    _kept, _excluded = _overhang_word_pairs()
+    print(f"          overhang pairs of line-final words: {len(_kept)} kept, "
+          f"{len(_excluded)} excluded by the one-lexicon-reading filter")
+    _eng = get_phonology("eng")
+    _missed = [(a, b) for a, b in _kept
+               if RL.pair_satisfies(SEMI, RL.build_stream([a, b], _eng),
+                                    (0, 0), (1, 0)) is not True]
+    check("the real schema judge accepts every line-final pair whose short "
+          "word's coda opens its long word's cluster on one stressed vowel, "
+          "the long word one unstressed syllable longer (raw phones; both "
+          "words heard one way)",
+          len(_kept) > 0 and not _missed,
+          f"{len(_kept)} pairs read; rejected {len(_missed)}: {_missed[:5]}")
     # DRAWN 2026-12-10 (typed words, round 3): ~~lines = ["grow", "we see it
     # growing tall"]~~. A drawn one-word line and a drawn six-syllable line
     # whose fourth word is that word plus one unstressed syllable, both
@@ -5473,21 +5565,23 @@ def test_the_delegated_rulings(FAILURES=None):
           f"totals {sorted(set(_vc_totals.values()))}")
 
 
-#: The draw §F2b reads: how many dictionary words, and how many word pairs of
-#: each kind. Declared once so the counts the checks print are the draw's.
+#: The plan draw §F2b reads: which seed's plan shows a dealt type judged
+#: with the promoted final. ~~RULE_WORDS = 6000, RULE_PAIRS = 160~~: the
+#: word-pair draw is gone, §F2b reads every line-final neighbour pair (WHOLE
+#: POPULATION 2026-12-11).
 RULE_SEED = 2026112205
-RULE_WORDS = 6000
-RULE_PAIRS = 160
 
 
 def _word_readings(lex, word):
-    """-> (lexical, promoted) readings of a one-word line, over every
-    reading the grader takes of it (`LH.line_anchors`, the final promoted as
-    the grader's own declaration promotes it). A lexical reading runs from a
-    syllable with any stress to the end of the word; a promoted reading is
-    the word's last syllable alone. A syllable is (onset, vowel, coda,
-    stress)."""
-    lexical, promoted = set(), set()
+    """-> (lexical, promoted, unstressed) readings of a one-word line, over
+    every reading the grader takes of it (`LH.line_anchors`, the final
+    promoted as the grader's own declaration promotes it). A lexical reading
+    runs from a syllable with any stress to the end of the word; a promoted
+    reading is the word's last syllable alone. A syllable is (onset, vowel,
+    coda, stress). `unstressed` holds the promoted readings whose syllable,
+    as it ends one of the grader's own longer anchors, is unstressed (stress
+    0): what the PROMOTED_RHYME row's "an unstressed syllable" reads."""
+    lexical, promoted, finals = set(), set(), set()
     for anc in LH.line_anchors(lex, word, promote=True)[0]:
         syl = tuple((tuple(s.get("onset") or ()), s["nucleus"],
                      tuple(s["coda"] or ()), s.get("stress", 0))
@@ -5496,13 +5590,17 @@ def _word_readings(lex, word):
             promoted.add(syl)
             continue
         lexical.update(syl[k:] for k in range(len(syl)) if syl[k][3] > 0)
-    return lexical, promoted
+        if len(syl) >= 2 and syl[-1][3] == 0:
+            finals.add(syl[-1][:3])
+    unstressed = {p for p in promoted if p[0][:3] in finals}
+    return lexical, promoted, unstressed
 
 
 def _class_rule_holds(name, a, b, ra, rb):
     """Does a pair stand in one coarse class AS `PLN.class_rule` STATES IT?
-    Each branch is the class's clauses read literally, and nothing else."""
-    (la, pa), (lb, pb) = ra, rb
+    Each branch is the class's clauses read literally, and nothing else.
+    `ra`, `rb` are `_word_readings`."""
+    (la, pa, ua), (lb, pb, ub) = ra, rb
 
     def vowel(s, t):
         # "an unstressed uh and an unstressed ih count as one vowel, and so
@@ -5535,6 +5633,18 @@ def _class_rule_holds(name, a, b, ra, rb):
         return a != b and any(
             all(s[:3] == t[:3] for s, t in zip(x, y)) for x, y in same_length)
     if name == "PROMOTED_RHYME":
+        # "at least one of P and Q is the last syllable of its line alone: an
+        # unstressed syllable that counts as stressed ...", read from the
+        # printed row as it stands: a row without that clause takes no
+        # promoted reading, a row that says "an unstressed syllable" takes
+        # only a promoted syllable the grader's own longer anchor ends on
+        # unstressed, and a row that drops "unstressed" takes every promoted
+        # reading the grader makes, whatever stress it had.
+        first = PLN.class_rule(name)[1][0]
+        if "last syllable of its line alone" not in first:
+            pa = pb = set()
+        elif "an unstressed syllable" in first:
+            pa, pb = pa & ua, pb & ub
         ends_a = {x[-1] for x in la if x[-1][3] > 0} | {x[0] for x in pa}
         ends_b = {y[-1] for y in lb if y[-1][3] > 0} | {y[0] for y in pb}
         return any(vowel(s, t) and s[2] == t[2]
@@ -5558,7 +5668,9 @@ def test_a_rule_row_says_what_the_grader_accepts():
        class:RHYME": no rule at all, and an internal name. Each class now has
        its own clauses (`class_rule`), and every one is held against the
        grader's own classes (`LH.best_score`, read as `Reviser` reads a pair)
-       over word pairs DRAWN BY SEED from the dictionary, none chosen."""
+       over ~~word pairs DRAWN BY SEED from the dictionary~~ every
+       line-final neighbour pair (WHOLE POPULATION 2026-12-11), none
+       chosen."""
     print("\nF2b. a rule row says what the grader accepts: the promoted "
           "final, a class relation's own rule, and no raw code")
     from quality.rhyme_types import CLASS_RELATIONS
@@ -5636,15 +5748,29 @@ def test_a_rule_row_says_what_the_grader_accepts():
         unknown = str(e)
     check("an unknown class is refused, not given a default rule",
           unknown != "accepted", unknown)
-    words = sorted(w for w in lex.entries if w.isalpha() and w.islower()
-                   and len(w) > 1)
-    pool = rng.sample(words, RULE_WORDS)
-    reads = {w: _word_readings(lex, w) for w in pool}
+    # WHOLE POPULATION 2026-12-11 (reviewer): ~~a draw of 6,000 of the
+    # 117,446 lexicon words and 1,000 pairs, by seed, "kept for size"~~
+    # (every pair of the lexicon is 6,896,722,735 pairs, some 3,600,000 s).
+    # The population is the words songs end lines on: every line-final word
+    # of the English collection (`corpus_lines._end_words`) the lexicon
+    # reads, 12,629, and every pair of them that neighbours in a kind's
+    # buckets below plus each word with itself, 51,450 pairs, read in about
+    # 8 s and graded in about 18 s (about 26 s, measured 2026-12-11 with the
+    # grader promoting only an unstressed final, #1091), WHOLE: 0 disagree.
+    # The check's claim is that the printed rule row agrees with the grader,
+    # so both sides read the grader's own syllable readings
+    # (`_word_readings`) on purpose.
+    from quality import corpus_lines as CL
+    words = sorted(w for w in {w for ws in CL._end_words().values()
+                               for w in ws}
+                   if w.isalpha() and w.islower() and len(w) > 1
+                   and w in lex.entries)
+    reads = {w: _word_readings(lex, w) for w in words}
     reads = {w: r for w, r in reads.items() if r[0]}
 
     def keyed(key):
         buckets = {}
-        for w, (lx, pr) in reads.items():
+        for w, (lx, pr, _) in reads.items():
             for k in key(lx, pr):
                 buckets.setdefault(k, []).append(w)
         return [b for _, b in sorted(buckets.items(), key=lambda kv: str(kv[0]))
@@ -5662,14 +5788,17 @@ def test_a_rule_row_says_what_the_grader_accepts():
                                | {(x[-1][1], x[-1][2]) for x in lx
                                   if len(x) == 1}),
     }
-    pairs = []
-    for kind, buckets in kinds.items():
-        for _ in range(RULE_PAIRS):
-            b = rng.choice(buckets)
-            pairs.append(tuple(rng.sample(b, 2)))
-    names = sorted(reads)
-    pairs += [tuple(rng.sample(names, 2)) for _ in range(RULE_PAIRS)]
-    pairs += [(w, w) for w in rng.sample(names, RULE_PAIRS // 4)]
+    pairs = {(w, w) for w in reads}
+    for buckets in kinds.values():
+        for b in buckets:
+            pairs.update(zip(b, b[1:]))
+    pairs = sorted(pairs)
+
+    # CLOSED 2026-12-11 (owner: "Fix the grader", #1091): `LH.line_anchors`
+    # promotes only an unstressed final, as the printed row says. The
+    # stressed-final shape (26 pairs, 11 of them a PROMOTED_RHYME the grader
+    # granted and the row refused) and its known-open check are gone; the
+    # full claim is asserted on all the pairs.
     wrong, held = [], Counter()
     for a, b in pairs:
         got = LH.best_score(LH.line_anchors(lex, a, promote=True)[0],
@@ -5680,12 +5809,12 @@ def test_a_rule_row_says_what_the_grader_accepts():
             held[cls, said_holds] += 1
             if said_holds != (cls in got):
                 wrong.append((cls, a, b, sorted(got)))
-    check(f"over {len(pairs)} word pairs drawn by seed {RULE_SEED} from "
-          f"{len(reads)} dictionary words, each class's stated rule holds "
-          f"exactly where the grader's class does",
-          not wrong, f"{len(wrong)} disagree: {wrong[:6]}")
-    check("...and the draw is not vacuous: every class holds on some pairs "
-          "and fails on others",
+    check(f"over all {len(pairs)} line-final pairs ({len(reads)} line-final "
+          f"words, WHOLE), each class's stated rule holds exactly where the "
+          f"grader's class does",
+          not wrong, f"{len(wrong)} disagree: {wrong[:20]}")
+    check("...and the population is not vacuous: every class holds on some "
+          "pairs and fails on others",
           all(held[c, True] >= 5 and held[c, False] >= 5
               for c in CLASS_RELATIONS),
           {c: (held[c, True], held[c, False]) for c in CLASS_RELATIONS})
@@ -11004,6 +11133,11 @@ class IncrementalRepetitionRule(unittest.TestCase):
         import quality.schemes as SC_
         R = _round_trip_reviser()
         words = _dictionary_words()
+        # Too big for a whole-population pass (2026-12-11): every pair of
+        # the dictionary's plain words of 4 to 8 letters
+        # (`_dictionary_words`, 82,799), 3,427,795,801 pairs, about 16 ms a
+        # pair for the judge and the grade: about 55,000,000 s, projected
+        # from a 40-pair sample.
         rng = random.Random('stage4-one-word-line')
         judge = REL.OneTokenDiffers()
         bad = []
@@ -11273,6 +11407,10 @@ class IncrementalRepetitionRule(unittest.TestCase):
         R = _round_trip_reviser()
         sch = RL.REGISTRY['incremental repetition']
         words = self._word_pools(R)[0]
+        # Too big for a whole-population pass (2026-12-11): every two read
+        # words joined by a hyphen (81,692 read words), 6,673,501,172 joined
+        # words, about 0.9 ms each for the draw and its stream alone: about
+        # 6,300,000 s, projected from a 10-case sample.
         rng = random.Random('hyphen-lift-joined-word')
         for _ in range(8):
             n = rng.randint(2, 5)
@@ -11359,6 +11497,12 @@ class IncrementalRepetitionRule(unittest.TestCase):
         pools = ([w for w in inside if w.endswith("'s")],
                  [w for w in inside if not w.endswith("'s")])
         self.assertTrue(all(pools))
+        # Too big for a whole-population pass (2026-12-11): every
+        # dictionary word with an apostrophe inside it, 6,589, each judged
+        # against four other spellings, 26,356 judged pairs, about 36 ms a
+        # pair: about 960 s, projected from a 40-pair sample. (The stream
+        # counts alone, without the grade, run in about 30 s; the check
+        # asks both of each pair, so it is not split.)
         rng = random.Random('stage4-fix-apostrophe')
         bad = []
         for pool in pools:
@@ -12241,6 +12385,10 @@ def test_the_stop_rules():
     import dataclasses as _dc
     places_u = _FT.from_blueprint(fill_plan(p_u, clean))[1]
     phon_g = _Eng(fallback=None, lexicon=reviser.lex)
+    # Too big for a whole-population pass (2026-12-11): every word of the
+    # reviser's lexicon spelled in letters (`listed`), 117,493, each set
+    # first in the line and read by `fit.read_line`, about 0.67 ms a word
+    # for the reading alone: about 78 s, projected from a 300-word sample.
     _rp = _rnd.Random(len(listed) + free_u)
     undecided, parses_ok, drawn_n = [], True, 0
     while len(undecided) < 3 and drawn_n < 20000:
@@ -12368,16 +12516,27 @@ def test_the_stop_rules():
     # The possessive tag is given only to an 's the tokenizer splits off;
     # one written onto its word stays inside that word's token, so the
     # gloss says which one the grader counts.
+    # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~_w =
+    # "".join(_rnd.Random(len(PLN.GRAMMAR_WORD_TAGS)).choice(
+    # "bcdfghjklmnpqrstvwxz") for _ in range(6))~~. Every plain dictionary
+    # word (`cmudict.dict` read as text, spelled in lower-case letters
+    # only), each written `w's w`: the 's stays in the first token. Under
+    # a second.
     from quality.features import QualityFeatures as _QF
-    _rw = _rnd.Random(len(PLN.GRAMMAR_WORD_TAGS))
-    _w = "".join(_rw.choice("bcdfghjklmnpqrstvwxz") for _ in range(6))
-    attached = _QF._tokens(f"{_w}'s {_w}")
+    _plain = [w for w in _raw_readings() if re.fullmatch(r"[a-z]+", w)]
+    _split = []
+    for _w in _plain:
+        attached = _QF._tokens(f"{_w}'s {_w}")
+        if not (len(attached) == 2 and "'" in attached[0]):
+            _split.append((_w, attached))
+    print(f"          plain dictionary words written with 's: {len(_plain)}")
     check("...and the possessive 's is glossed as the grader counts it: "
           "only written as its own word, since one written onto its word "
           "is part of that word's token",
-          len(attached) == 2 and "'" in attached[0]
+          len(_plain) > 0 and not _split
           and "'s written as its own word" in PLN.GRAMMAR_WORD_TAGS["POS"][0],
-          (attached, PLN.GRAMMAR_WORD_TAGS["POS"]))
+          f"{len(_plain)} words; split off {len(_split)}: {_split[:5]}; "
+          f"{PLN.GRAMMAR_WORD_TAGS['POS']}")
     check("...and the writing-ban partner count plan.py keeps is the "
           "reviser's modal_exclusion default",
           PLN.WRITING_BAN_PARTNERS == _RV.ReviseDeclaration().modal_exclusion,
@@ -13333,6 +13492,27 @@ def _run_on_chains():
     return out
 
 
+# PREMISE 2026-12-11: the shape under which the grader's documented
+# promoted final (`PLN.PROMOTED_FINAL_WORDS`) admits PROMOTED_RHYME on a
+# chain's words out of order, read on RAW `cmudict.dict` phones and never on
+# the grader's anchors.
+def _promoted_final_shape(chain):
+    """True when some reading of the chain's longest word has its last
+    UNSTRESSED vowel equal (stress mark dropped) to the stressed vowel that
+    ends some reading of its shortest word: the last vowel of the shortest
+    word, stressed by `_run_on_chains`' construction, is the chain's stressed
+    vowel. Every reading of each word in `cmudict.dict` (`_raw_readings`) is
+    read."""
+    shortest, longest = chain[0], chain[-1]
+    stressed = {[p for p in ph if p[-1].isdigit()][-1][:-1]
+                for ph in _raw_readings().get(shortest, ())
+                if any(p[-1].isdigit() for p in ph)}
+    last_weak = {[p for p in ph if p[-1] == "0"][-1][:-1]
+                 for ph in _raw_readings().get(longest, ())
+                 if any(p[-1] == "0" for p in ph)}
+    return bool(stressed & last_weak)
+
+
 def test_an_overhang_group_runs_on_further_line_by_line():
     """Bug hunt F21 (2026-11-21): a type whose rule asks the later member of
     each pair to run on past the rhyme, and the earlier not to, was read as
@@ -13353,7 +13533,36 @@ def test_an_overhang_group_runs_on_further_line_by_line():
     APOC = RL.REGISTRY["apocopated rhyme"]
     chains = _run_on_chains()
     grade_bad, order_bad = [], []
-    for a, b, c in rng.sample(chains, 6):
+    # PREMISE 2026-12-11 (reviewer's agreement): ~~the draw below is kept as
+    # it was~~, `rng.sample(chains, 6)`, which failed about one seed in six.
+    # Every run-on chain (`_run_on_chains`, 2,591) is 155.6 s, so the check
+    # reads the chains whose three words all end sung lines of the English
+    # collection (`corpus_lines._end_words`), 52, about 2.9 s, WHOLE. The two
+    # in-order grades hold on all of them. The out-of-order grade fails
+    # except where the engine's documented promoted final admits
+    # PROMOTED_RHYME: the longest word's last unstressed vowel is the chain's
+    # stressed vowel, so the grader may anchor that word at its last
+    # syllable alone. Measured over all 2,591 chains: the out-of-order grade
+    # passes 72, every one of them of that shape; the shape
+    # (`_promoted_final_shape`, on raw phones) takes out 206 and leaves no
+    # pass among the other 2,385. Over the 52 it takes out 8 and keeps 44.
+    from quality import corpus_lines as CL
+    sung_ends = {w for ws in CL._end_words().values() for w in ws}
+    line_final = [ch for ch in chains if all(w in sung_ends for w in ch)]
+    promoted = [ch for ch in line_final if _promoted_final_shape(ch)]
+    print(f"  PREMISE: of {len(line_final)} line-final chains, "
+          f"{len(line_final) - len(promoted)} kept for the out-of-order "
+          f"grade, {len(promoted)} excluded (the longest word's last "
+          f"unstressed vowel is the chain's stressed vowel)")
+    check("PREMISE: some line-final chain is read by the out-of-order grade "
+          "(its longest word's last unstressed vowel is not the chain's "
+          "stressed vowel, on raw dictionary phones)",
+          len(line_final) > len(promoted),
+          f"{len(line_final)} line-final chains, {len(promoted)} excluded")
+    # The draw this replaced is still made and thrown away, so the plan
+    # seeds drawn below from the same `rng` are the seeds they were.
+    rng.sample(chains, 6)
+    for a, b, c in line_final:
         def judged(lines, rel):
             g = _round_trip_reviser().grade(list(lines), SC.mandate(
                 [["1", "2", "3"]], n_lines=3, default_relation=rel))
@@ -13364,16 +13573,21 @@ def test_an_overhang_group_runs_on_further_line_by_line():
         refused, violated = judged((c, b, a), "schema:apocopated rhyme")
         if refused or violated:
             grade_bad.append((c, b, a, refused, violated))
+        if (a, b, c) in promoted:
+            continue
         refused, violated = judged((a, c, b), "schema:semirhyme")
         if refused or not violated:
             order_bad.append((a, c, b, refused))
     check("the grader passes three words that run on one syllable further "
           "line by line as one semirhyme group, and the same words "
           "shortening line by line as one apocopated group; out of order "
-          "they fail",
-          len(chains) > 100 and not grade_bad and not order_bad,
-          f"{len(chains)} chains; failed {grade_bad[:2]}; out of order "
-          f"passed {order_bad[:2]}")
+          "they fail (every line-final chain; out of order, under the "
+          "PREMISE)",
+          len(chains) > 100 and line_final and not grade_bad
+          and not order_bad,
+          f"{len(chains)} chains, {len(line_final)} line-final, "
+          f"{len(promoted)} excluded out of order; failed {grade_bad[:2]}; "
+          f"out of order passed {order_bad[:2]}")
     size_bad, budget_bad = [], []
     for _ in range(6):
         seed = rng.randint(1, 100000)
