@@ -2610,30 +2610,83 @@ class LexiconCut(unittest.TestCase):
         # any-reading search located and pinned occurrences through the
         # shared lexicon, which strips them, so an end word sung inside
         # `(...)` could not be found and the pair stayed undecided.
+        import random
         import quality.relations as RL
+        from quality import corpus_lines as CL
         from quality.revise import relation_phonology_for
-        phon = relation_phonology_for(LH.Lexicon(strip_parens=False))
+        lex = LH.Lexicon(strip_parens=False)
+        phon = relation_phonology_for(lex)
         self.assertFalse(phon._aside_rule())
         self.assertFalse(phon.cut_lexicon().strip_parens)
-        # An end word sung inside `(...)` is now a line that is ALL
-        # parenthetical: a closing ad-lib after other words is not the end
-        # word (fix-list r16, the owner's decision 5 of 4 Dec).
-        # ~~["we go (live)", "they all give"]~~
-        plain = ["we go live", "they all give"]
-        for lines in ([f"({plain[0]})", plain[1]], plain,
-                      ["(oh) we live", "(ah) they give"]):
+        # DERIVED 2026-12-11: ~~"we go live" / "they all give", the openers
+        # "(oh)" / "(ah)" and the witness "live = L IH1 V"~~, now EVERY
+        # one-syllable word of the raw cmudict.dict with two readings whose
+        # rhyme tails differ, each set against a partner with one reading
+        # that shares exactly one of those tails at another onset: the
+        # program's `perfect rhyme` (nucleus and coda agree from the last
+        # stressed vowel, the onset there differs), so the search must pin
+        # that reading. The witness is that reading as the raw dictionary
+        # spells it, so the words are ones the lexicon reads exactly as the
+        # raw dictionary lists them (`derive_accent_readings` adds no
+        # alternate to either). The words before them and the asides are
+        # drawn by seed from the same one-reading words.
+        raw = _raw_readings()
+
+        def one_stressed_vowel(w):
+            return w.isalpha() and w.islower() and all(
+                sum(ph[-1].isdigit() for ph in r) == 1
+                and any(ph[-1] == "1" for ph in r) for r in raw[w])
+
+        def as_listed(w):
+            return (sorted(map(tuple, lex.pronunciation_variants(w)))
+                    == sorted(map(tuple, raw[w])))
+
+        single = {}
+        for w, rs in raw.items():
+            if len(rs) == 1 and one_stressed_vowel(w) and as_listed(w):
+                single.setdefault(_tail(rs[0]), []).append(w)
+        fill = sorted(w for ws in single.values() for w in ws)
+        pinned = {}
+        for w, rs in raw.items():
+            if (len(rs) < 2 or not one_stressed_vowel(w)
+                    or len({_tail(r) for r in rs}) < 2 or not as_listed(w)):
+                continue
+            tails = [_tail(r) for r in rs]
+            for r in rs:
+                if tails.count(_tail(r)) != 1:
+                    continue
+                partners = sorted(x for x in single.get(_tail(r), ()) if x != w
+                                  and _onset_of(raw[x][0]) != _onset_of(r))
+                if partners:
+                    pinned.setdefault(w, []).append((r, partners))
+        self.assertGreater(len(pinned), 100)
+        rng = random.Random(f"{CL.seed()}/reader/any-reading")
+        # The default aside rule still strips: the word before the aside
+        # is that line's end word, and it does not rhyme with the partner.
+        stripped = relation_phonology_for(LH.Lexicon())
+        for w in sorted(pinned):
+            r, partners = rng.choice(pinned[w])
+            other = rng.choice(partners)
+            f = [x for x in rng.sample(fill, 8) if x not in (w, other)][:6]
+            first, second = f"{f[0]} {f[1]} {w}", f"{f[2]} {f[3]} {other}"
+            # An end word sung inside `(...)` is now a line that is ALL
+            # parenthetical: a closing ad-lib after other words is not the
+            # end word (fix-list r16, the owner's decision 5 of 4 Dec).
+            for lines in ([f"({first})", second], [first, second],
+                          [f"({f[4]}) {first}", f"({f[5]}) {second}"]):
+                build = RL.cached_builder(lambda p, lines=lines: RL.build_stream(lines, p))
+                self.assertEqual(RL.resolve_line_pair(RL.REGISTRY["perfect rhyme"],
+                                                      build(phon), (1, 2), build),
+                                 (True, [f"{w} = {' '.join(r)}"]), lines)
+                combos, _ = RL.reading_combos(build(phon), {(0, len(build(phon).lexical_tokens[0]) - 1)})
+                trial = RL.pinned_phonology(build(phon), combos[0])
+                self.assertFalse(trial._aside_rule(), lines)
+            before = rng.choice([x for x in fill if _tail(raw[x][0]) != _tail(raw[other][0])])
+            lines = [f"{f[0]} {before} ({w})", second]
             build = RL.cached_builder(lambda p, lines=lines: RL.build_stream(lines, p))
             self.assertEqual(RL.resolve_line_pair(RL.REGISTRY["perfect rhyme"],
-                                                  build(phon), (1, 2), build),
-                             (True, ["live = L IH1 V"]), lines)
-            combos, _ = RL.reading_combos(build(phon), {(0, len(build(phon).lexical_tokens[0]) - 1)})
-            trial = RL.pinned_phonology(build(phon), combos[0])
-            self.assertFalse(trial._aside_rule(), lines)
-        # The default aside rule still strips: `go` is that line's end word.
-        plain = relation_phonology_for(LH.Lexicon())
-        build = RL.cached_builder(lambda p: RL.build_stream(["we go (live)", "they all give"], p))
-        self.assertEqual(RL.resolve_line_pair(RL.REGISTRY["perfect rhyme"],
-                                              build(plain), (1, 2), build)[0], False)
+                                                  build(stripped), (1, 2), build)[0], False,
+                             lines)
 
     def test_no_production_cut_omits_its_scheme(self):
         # Every production call of the four cuts names a scheme (its
@@ -2668,6 +2721,9 @@ class LexiconCut(unittest.TestCase):
                         or any(isinstance(a, ast.Starred) for a in n.args)):
                     continue
                 near = " ".join(lines[max(0, n.lineno - 2):n.lineno])
+                # KEPT TYPED 2026-12-11: the phrase is a marker production
+                # COMMENTS carry, not a word a test chooses; a program name
+                # for it could be used at none of its places.
                 if "the process's scheme" not in near:
                     bare.append(f"{path.relative_to(ROOT)}:{n.lineno}")
         self.assertEqual(bare, [])
@@ -2675,9 +2731,17 @@ class LexiconCut(unittest.TestCase):
     def test_the_library_language_tokens_and_lexicon_share_a_scheme(self):
         from unittest.mock import patch
         sys.path.insert(0, str(ROOT / "library"))
+        import random
         from library.form import analyze_language
         import library.test_form as TF
-        work = TF.source(["Sail the year 1999", "Sail away home"], "eng")
+        from quality import corpus_lines as CL
+        # GENERATED 2026-12-11: ~~"Sail the year 1999", "Sail away home"
+        # and the end "year"~~, now drawn words with a seeded number after
+        # the first three: v1's end word is the last of them, v2's the
+        # number.
+        words = _vehicles(6, "library-scheme")
+        number = str(random.Random(f"{CL.seed()}/reader/library-scheme").randrange(10, 10000))
+        work = TF.source([" ".join(words[:3] + [number]), " ".join(words[3:])], "eng")
         # A SCHEME TEST, NOT A CAPACITY ONE. The Library's guard measures the
         # whole process's resident memory against the reader's 1 GB
         # envelope, and this process has run every class before this one
@@ -2685,7 +2749,7 @@ class LexiconCut(unittest.TestCase):
         # envelope is measured where it means something -- `WarmWorker`, in a
         # fresh process at the shipped default, which asserts it unmoved --
         # so here it is lifted for this call only.
-        for scheme, end in (("v1", "year"), ("v2", "1999")):
+        for scheme, end in (("v1", words[2]), ("v2", number)):
             with LH.reader_scheme_scope(scheme), \
                     patch.dict(os.environ, {"LIBRARY_READER_MAX_RSS_MIB": "8192"}), \
                     patch("lyric_harness.Lexicon", wraps=LH.Lexicon) as built:
@@ -2706,7 +2770,10 @@ class LegacyReplay(unittest.TestCase):
         return path
 
     def test_a_recorded_state_names_the_scheme_a_resume_reads(self):
-        resumed = {"version": 1, "answered": {"propose": [["x"]], "propose_group": []},
+        from quality import corpus_lines as CL
+        # DRAWN 2026-12-11: ~~the answer "x"~~, now a drawn line.
+        answer = CL.lines(1, "reader/recorded-answer")[0]
+        resumed = {"version": 1, "answered": {"propose": [[answer]], "propose_group": []},
                    "pending": None}
         self.assertIsNone(LH._recorded_reader_scheme(["revise", "f.txt"]))
         self.assertIsNone(LH._recorded_reader_scheme(
@@ -2743,9 +2810,14 @@ class LegacyReplay(unittest.TestCase):
             self.assertEqual(LH._recorded_reader_scheme(["revise", "--propose=replay:" + rp]), want)
         import contextlib
         import io
+        # REMOVED 2026-12-11: ~~["a line", "b line"]~~, lines the call never
+        # read: `_defer_proposer` refuses on the recorded scheme before it
+        # reads any (its `lines` defaults to None).
         with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
-            LH._defer_proposer(bogus, ["a line", "b line"])
-        self.assertIn("recorded reader scheme 'v9'", out.getvalue())
+            LH._defer_proposer(bogus)
+        # READ 2026-12-11: ~~"recorded reader scheme 'v9'"~~, now the
+        # program's own refusal (`_malformed_scheme_message`).
+        self.assertIn(LH._malformed_scheme_message("", "v9"), out.getvalue())
         # A kitchen checkpoint records it too; absent is v1.
         old = os.environ.get("LYRIC_CHECKPOINT_PATH")
         try:
@@ -2817,27 +2889,40 @@ class LegacyReplay(unittest.TestCase):
         # moving onto a FORBIDDEN word. Exactly those are set aside on the
         # RECORDED side, the rules after it renumbered, and the rest of the
         # question must still match byte for byte.
+        # KEPT TYPED 2026-12-11: the three block headings are copies of the
+        # frozen pre-batch recording (fixtures/reader_v1_defer_states.json);
+        # no program text holds them any more, and finding them by
+        # difference from this build's question would set aside any block
+        # this build dropped. DERIVED from them 2026-12-11: ~~the typed
+        # rule lines "3. The end word L", "4. The line must FIX" and "5. It
+        # may not trade"~~, now the numbered rule that names a set-aside
+        # block is dropped with its continuation, and the rules after it in
+        # the same list move up by one.
+        _d6_heads = ("OFFERED — ", "FORBIDDEN — ", "THE WORD ALREADY THERE — ")
+        _d6_names = tuple(h.split(" — ")[0] for h in _d6_heads)
+        _rule = re.compile(r"  (\d+)\. ")
+
         def without_d6(text):
-            out, skip, rule3 = [], False, False
+            out, skip, dropping, shift = [], False, False, 0
             for line in text.split("\n"):
-                if line.startswith(("OFFERED — ", "FORBIDDEN — ",
-                                    "THE WORD ALREADY THERE — ")):
+                if line.startswith(_d6_heads):
                     skip = True
                     continue
                 if skip:
                     skip = line != ""
                     continue
-                if line.startswith("  3. The end word L") and "FORBIDDEN" in line:
-                    rule3 = True
+                rule = _rule.match(line)
+                if rule and any(name in line for name in _d6_names):
+                    dropping, shift = True, shift + 1
                     continue
-                if rule3:
-                    if not line.startswith("  4. "):
+                if dropping:
+                    if not rule and line != "":
                         continue
-                    rule3 = False
-                if line.startswith("  4. The line must FIX"):
-                    line = "  3." + line[4:]
-                elif line.startswith("  5. It may not trade"):
-                    line = "  4." + line[4:]
+                    dropping = False
+                if line == "":
+                    shift = 0
+                elif rule and shift:
+                    line = f"  {int(rule.group(1)) - shift}. " + line[rule.end():]
                 out.append(line)
             return "\n".join(out)
 
@@ -2848,16 +2933,21 @@ class LegacyReplay(unittest.TestCase):
         # anything: recorded `42 judged and recorded (70 schema slot(s), 42
         # row(s) held)`, this build 44 / 72 / 44. The fixture is unchanged;
         # only that line is advanced on the recorded side, and nothing else.
-        _memo_line = re.compile(r"(\d+) judged and recorded \((\d+) schema "
-                                r"slot\(s\), (\d+) row\(s\) held\)")
+        # READ 2026-12-11: ~~the typed memo wording~~, now the program's own
+        # line (`relations._PAIR_MEMO_LINE`) from its judged count on.
+        import string
+        from quality import relations as _RL
+        _memo_tail = _RL._PAIR_MEMO_LINE[_RL._PAIR_MEMO_LINE.index("{miss}"):]
+        _memo_line = re.compile("".join(
+            re.escape(lit) + (r"(\d+)" if field else "")
+            for lit, field, _, _ in string.Formatter().parse(_memo_tail)))
 
         def with_m323(text):
             def bump(m):
                 n, s, h = (int(x) for x in m.groups())
                 if not n:
                     return m.group(0)
-                return (f"{n + 2} judged and recorded ({s + 2} schema "
-                        f"slot(s), {h + 2} row(s) held)")
+                return _memo_tail.format(miss=n + 2, slots=s + 2, held=h + 2)
             return _memo_line.sub(bump, text)
 
         # ...AND THEN LOST ONE (2026-11-22, the owner's ruling that the
@@ -2871,8 +2961,7 @@ class LegacyReplay(unittest.TestCase):
                 n, s, h = (int(x) for x in m.groups())
                 if not n:
                     return m.group(0)
-                return (f"{n - 1} judged and recorded ({s - 1} schema "
-                        f"slot(s), {h - 1} row(s) held)")
+                return _memo_tail.format(miss=n - 1, slots=s - 1, held=h - 1)
             return _memo_line.sub(drop, text)
 
         # THE LINE LIMIT A QUESTION STATES ROSE AFTER THIS CAPTURE (2026-11-12,
@@ -2883,8 +2972,10 @@ class LegacyReplay(unittest.TestCase):
         # 200 wording still replays its answer is proven on a checkpoint that
         # differs by this rewording alone, in test_audit_regressions'
         # `test_a_question_held_under_the_200_line_limit_replays`.
-        _limit_then = "The line is at most 200 characters; a longer one is not accepted."
-        _limit_now = "The line is at most 512 characters; a longer one is not accepted."
+        # READ 2026-12-11: ~~the two typed sentences~~, now the program's own
+        # (`_LINE_LIMIT_BEFORE`, `_LINE_LIMIT_NOW`).
+        _limit_then = LH._LINE_LIMIT_BEFORE
+        _limit_now = LH._LINE_LIMIT_NOW
 
         def with_851(text):
             return text.replace(_limit_then, _limit_now)
@@ -2899,10 +2990,9 @@ class LegacyReplay(unittest.TestCase):
         # and a state whose replay prints no report is untouched. Nothing
         # about resuming moves: the sentence is on a `not_requested` row,
         # which is in no count and withholds nothing.
-        _label = ("section types were not checked: no section is declared "
-                  "as a verse, chorus or any other type, and a heading is "
-                  "only a label. A blueprint that gives each section a "
-                  "function asks these checks")
+        # READ 2026-12-11: ~~the typed sentence~~, now the program's own
+        # (`revise._SECTION_TYPES_NOT_CHECKED`).
+        from quality.revise import _SECTION_TYPES_NOT_CHECKED as _label
         _row_then = ('{"id": "function:draft", "layer": "function", '
                      '"status": "not_requested"}',
                      '{"id":"function:draft","layer":"function",'
@@ -3038,14 +3128,20 @@ class LegacyReplay(unittest.TestCase):
     def test_an_explicit_other_scheme_refuses_to_resume(self):
         import contextlib
         import io
+        from quality import corpus_lines as CL
+        # DRAWN 2026-12-11: ~~the answer "x"~~, now a drawn line.
+        answer = CL.lines(1, "reader/recorded-answer")[0]
         legacy = self._state({"version": 1, "pending": None,
-                              "answered": {"propose": [["x"]], "propose_group": []}})
+                              "answered": {"propose": [[answer]], "propose_group": []}})
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
         LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = "v2", True
         try:
+            # REMOVED 2026-12-11: ~~["a line", "b line"]~~, lines the call
+            # never read: the scheme check refuses before it reads any (its
+            # `lines` defaults to None).
             with contextlib.redirect_stdout(io.StringIO()) as out, \
                     self.assertRaises(SystemExit):
-                LH._defer_proposer(legacy, ["a line", "b line"])
+                LH._defer_proposer(legacy)
         finally:
             LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = saved
         self.assertIn("READER_SCHEME_MISMATCH", out.getvalue())
@@ -3096,12 +3192,16 @@ class LegacyReplay(unittest.TestCase):
                 self.assertEqual(state.read_bytes(), before, "the pre-flight wrote the state")
             return r
 
+        # READ 2026-12-11: ~~"recorded reader scheme 'v9'" and "(v1, v2)"~~,
+        # now the program's own refusal (`_malformed_scheme_message`) on the
+        # scheme this state records, and the state it names.
+        malformed = LH._malformed_scheme_message("", "v9")
         cases = (("legacy", ("--reader-scheme=v2",), "READER_SCHEME_MISMATCH",
                   "--reader-scheme=v1"),
                  ("v2", ("--reader-scheme=v1",), "READER_SCHEME_MISMATCH",
                   "--reader-scheme=v2"),
-                 ("v9", (), "recorded reader scheme 'v9'", "(v1, v2)"),
-                 ("v9", ("--reader-scheme=v2",), "recorded reader scheme 'v9'", "(v1, v2)"))
+                 ("v9", (), malformed, str(states["v9"])),
+                 ("v9", ("--reader-scheme=v2",), malformed, str(states["v9"])))
         for name, flags, cause, remedy in cases:
             with self.subTest(state=name, flags=flags):
                 r = run("tryline", states[name], *flags)
@@ -3132,11 +3232,15 @@ class LegacyReplay(unittest.TestCase):
         import contextlib
         import io
         from unittest import mock
+        from quality import corpus_lines as CL
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
+        # GENERATED 2026-12-11: ~~"no-such-verb"~~, now a drawn token of
+        # letters no dictionary reads, so no verb.
+        verb = CL.nonword("reader/no-verb")
         try:
             for before in (("v2", True), ("v1", False)):
                 LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = before
-                argv = ["lyric_harness.py", "--reader-scheme=v1", "no-such-verb"]
+                argv = ["lyric_harness.py", "--reader-scheme=v1", verb]
                 with mock.patch.object(sys, "argv", argv), \
                         contextlib.redirect_stdout(io.StringIO()), \
                         self.assertRaises(SystemExit):
@@ -3193,12 +3297,16 @@ class LegacyReplay(unittest.TestCase):
         saved = (LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED)
         from quality import corpus_lines as CL
         lines = CL.lines(2, "reader/null-scheme", where=CL.filter_from(words="4-7"))
+        # READ 2026-12-11: ~~"recorded reader scheme null is malformed"~~,
+        # now the program's own refusal (`_malformed_scheme_message`), and
+        # ~~the answer "x"~~ is a drawn line.
+        malformed = LH._malformed_scheme_message("", None)
         try:
             for active, declared in (("v2", False), ("v2", True), ("v1", True)):
                 LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = active, declared
                 for state in ({"answered": {"propose": [], "propose_group": []},
                                "reader_scheme": None},
-                              {"version": 1, "answered": {"propose": [["x"]], "propose_group": []},
+                              {"version": 1, "answered": {"propose": [lines[:1]], "propose_group": []},
                                "pending": None, "input_draft": lines, "accepted_lines": lines,
                                "reader_scheme": None}):
                     path = self._state(state)
@@ -3208,13 +3316,13 @@ class LegacyReplay(unittest.TestCase):
                     with contextlib.redirect_stdout(io.StringIO()) as out, \
                             self.assertRaises(SystemExit):
                         LH._defer_scheme_check(path, st)
-                    self.assertIn("recorded reader scheme null is malformed", out.getvalue())
+                    self.assertIn(malformed, out.getvalue())
                     self.assertEqual(st, snap)
                     # the resuming proposer refuses before any write
                     with contextlib.redirect_stdout(io.StringIO()) as out, \
                             self.assertRaises(SystemExit):
                         LH._defer_proposer(path, lines)
-                    self.assertIn("recorded reader scheme null is malformed", out.getvalue())
+                    self.assertIn(malformed, out.getvalue())
                     self.assertEqual(Path(path).read_bytes(), before)
                     # main does not inherit a malformed scheme
                     self.assertIsNone(LH._recorded_reader_scheme(
@@ -3228,7 +3336,7 @@ class LegacyReplay(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out, \
                         self.assertRaises(SystemExit):
                     LH._replay_proposer(rpath)
-                self.assertIn("recorded reader scheme null is malformed", out.getvalue())
+                self.assertIn(malformed, out.getvalue())
                 # a kitchen checkpoint holding null: malformed, never "resume
                 # with --reader-scheme=None"; the file is not rewritten
                 cpath = self._state({"version": 1, "input_draft": lines, "reader_scheme": None,
@@ -3237,8 +3345,8 @@ class LegacyReplay(unittest.TestCase):
                 with mock.patch.dict(os.environ, {"LYRIC_CHECKPOINT_PATH": cpath}), \
                         self.assertRaises(ProposerUnavailable) as caught:
                     LH._checkpoint_proposer(None, None, lines, "k", "call:x")
-                self.assertIn("recorded reader scheme null is malformed", str(caught.exception))
-                self.assertNotIn("None", str(caught.exception))
+                self.assertIn(malformed, str(caught.exception))
+                self.assertNotIn(str(None), str(caught.exception))
                 self.assertEqual(Path(cpath).read_bytes(), before)
         finally:
             LH._ACTIVE_READER_SCHEME, LH._READER_SCHEME_DECLARED = saved
@@ -3492,9 +3600,14 @@ class LegacyReplay(unittest.TestCase):
         import contextlib
         import io
         from quality.phonology import eng
+        from quality import corpus_lines as CL
+        # DRAWN 2026-12-11: ~~"we sing 4ever -- ever"~~, now two drawn lines
+        # of plain words on the two sides of `score`: no assertion reads what
+        # the request read.
+        left, right = CL.lines(2, "reader/request-scheme", CL.filter_from("4-8", plain=True))
         saved_argv = sys.argv
         try:
-            sys.argv = ["lyric_harness.py", "--reader-scheme=v1", "score", "we sing 4ever -- ever"]
+            sys.argv = ["lyric_harness.py", "--reader-scheme=v1", "score", f"{left} -- {right}"]
             with contextlib.redirect_stdout(io.StringIO()):
                 LH.cli()
             self.assertEqual(LH.resolve_reader_scheme(None), "v2")
@@ -3589,23 +3702,65 @@ class LegacyReplay(unittest.TestCase):
         self.assertEqual(verdict(warm("--propose=defer:" + str(legacy))), want)
 
     def test_the_flag_refuses_an_undeclared_scheme(self):
+        # REMOVED 2026-12-11: ~~the line "a -- b"~~, never read: `main`
+        # refuses the flag before it reads the verb's arguments.
         r = subprocess.run([sys.executable, str(ROOT / "lyric_harness.py"),
-                            "--reader-scheme=v3", "score", "a -- b"],
+                            "--reader-scheme=v3", "score"],
                            capture_output=True, text=True, cwd=ROOT, timeout=600)
         self.assertEqual(r.returncode, 2)
-        self.assertIn("--reader-scheme wants v1 or v2", r.stdout)
+        # CODE AND VALUE 2026-12-11: ~~"--reader-scheme wants v1 or v2"~~,
+        # now the machine record: a refusal, exit 2, naming the flag and the
+        # value this call gave it.
+        rec = json.loads(next(l for l in r.stdout.splitlines()
+                              if l.startswith("  lyric result: "))[len("  lyric result: "):])
+        self.assertEqual((rec["status"], rec["exit"]), ("refused", 2))
+        self.assertIn("--reader-scheme", rec["refusal"])
+        self.assertIn(repr("v3"), rec["refusal"])
 
     def test_declarations_rebind_by_raw_span_and_refuse_without_one(self):
-        from quality.pronunciation import rebind_occurrences
-        line = "U--h, Lawdy, ol’ lady got rough,"
-        rows = [dict(line=line, token=t, word=w, phones=["AH1"], basis="declared", source="x")
-                for t, w in ((2, "Lawdy"), (3, "ol'"), (5, "got"))]
-        moved = rebind_occurrences(rows, "v1", "v2", strip_parens=False)
-        self.assertEqual([r["token"] for r in moved], [3, 4, 6])
-        self.assertEqual(rebind_occurrences(moved, "v2", "v1", strip_parens=False), rows)
-        with self.assertRaisesRegex(ValueError, "same raw span"):
-            rebind_occurrences([dict(rows[0], line="thee--Arise", token=1, word="thee--Arise")],
-                               "v1", "v2")
+        from quality.pronunciation import _NO_SAME_SPAN, rebind_occurrences
+        # FIXED 2026-12-11: ~~one typed source line opening "U--h", three
+        # declarations on it and their v2 tokens [3, 4, 6]~~, now EVERY
+        # declaration row of the shipped pronunciation imports
+        # (imports/gutenberg-next-ten/pronunciations, 9,638 rows in 1,030
+        # payloads), bound as recorded with asides sung: each moves to the v2
+        # token with its raw span and back to itself, or to that span less an
+        # opening quotation mark -- a rule `rebind_occurrences` states for a
+        # move to v2 only, so such a row does not move back to v1.
+        rows_read = moved = unquoted = 0
+        for path in sorted((ROOT / "imports" / "gutenberg-next-ten" / "pronunciations")
+                           .glob("*.json")):
+            for key, payload in json.loads(path.read_text(encoding="utf-8")).items():
+                if not isinstance(payload, dict) or "pronunciations" not in payload:
+                    continue
+                rows = payload["pronunciations"]
+                out = rebind_occurrences(rows, "v1", "v2", strip_parens=False)
+                same = []
+                for row, new in zip(rows, out):
+                    span = LH.reader_token_spans(row["line"], False, "v1")[row["token"] - 1][1]
+                    there = LH.reader_token_spans(row["line"], False, "v2")[new["token"] - 1][1]
+                    where = (path.name, key, row["token"])
+                    if there == span:
+                        self.assertEqual(new["word"], row["word"], where)
+                        same.append((row, new))
+                    else:
+                        self.assertEqual(there, ((span[0][0] + 1, span[0][1]),) + tuple(span[1:]),
+                                         where)
+                        with self.assertRaisesRegex(ValueError,
+                                                    re.escape(_NO_SAME_SPAN.format("v1"))):
+                            rebind_occurrences([new], "v2", "v1", strip_parens=False)
+                        unquoted += 1
+                    moved += new["token"] != row["token"]
+                self.assertEqual(
+                    rebind_occurrences([n for _, n in same], "v2", "v1", strip_parens=False),
+                    [r for r, _ in same], (path.name, key))
+                rows_read += len(rows)
+        self.assertGreater(rows_read, 9000)
+        self.assertGreater(moved, 0)
+        self.assertGreater(unquoted, 0)
+        # REMOVED 2026-12-11: ~~the token "thee--Arise", refused~~: repeated by
+        # the generated lines below, whose v1 tokens joined by a dash run
+        # each refuse, now with the program's cause (`_NO_SAME_SPAN`).
         # On generated lines every v1 token whose raw span survives moves to
         # the v2 token with that span, and only there -- or to the token that
         # is that span less an opening quotation mark v2 leaves out of the
@@ -3623,7 +3778,7 @@ class LegacyReplay(unittest.TestCase):
                 if len(hits) == 1:
                     self.assertEqual(rebind_occurrences([row], "v1", "v2")[0]["token"], hits[0] + 1)
                 else:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, re.escape(_NO_SAME_SPAN.format("v2"))):
                         rebind_occurrences([row], "v1", "v2")
 
 
@@ -3637,9 +3792,13 @@ class SharedFallback(unittest.TestCase):
         # built on the v1 lexicon and every later v2 read used it.
         from unittest.mock import patch
         import quality.meter_bands as MB
+        from quality import corpus_lines as CL
+        # DRAWN 2026-12-11: ~~"we sing it 4ever and a day"~~, now a drawn
+        # line: under v1 every word of a line reaches the fallback.
+        line = CL.lines(1, "reader/shared-fallback", CL.filter_from("4-8", plain=True))[0]
         with patch.object(MB, "_READERS", {}):
             r = MB.reader("fallback-low")
-            MB.measure_line("we sing it 4ever and a day", r)
+            MB.measure_line(line, r)
             self.assertEqual(r._fallback().lex.reader_scheme, "v2")
             with LH.reader_scheme_scope("v1"):
                 self.assertEqual(r._fallback().lex.reader_scheme, "v1")
@@ -3706,8 +3865,10 @@ class WarmWorker(unittest.TestCase):
                            cwd=ROOT, env=env, capture_output=True, text=True, timeout=1800)
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-4000:])
         # It ran: a skip ("OK (skipped=1)") is not a pass.
-        self.assertTrue("Ran 1 test" in r.stderr and r.stderr.rstrip().endswith("\nOK"),
-                        r.stderr[-2000:])
+        # REMOVED 2026-12-11: ~~"Ran 1 test" in the runner's output, ending
+        # "OK"~~: repeated by this method's exit-code check above and its
+        # one-peak-record check below; only `_report`, the last step of
+        # every scenario, prints that record, and a skipped child prints none.
         peak = re.findall(r"^WARM_WORKER_PEAK_RSS (\{.*\})$", r.stdout, re.M)
         self.assertEqual(len(peak), 1, r.stdout[-2000:])
         rec = json.loads(peak[0])
@@ -3839,8 +4000,13 @@ class WarmWorkerBody(unittest.TestCase):
                             .read_text(encoding="utf-8"))
         batch = ROOT / "imports" / "gutenberg-next-ten" / "pronunciations" / "69378.json"
         payloads = json.loads(batch.read_text(encoding="utf-8"))
+        # DERIVED 2026-12-11: ~~the payload with a line opening "U--h"~~, now
+        # the first payload with a line holding a run of two or more hyphens
+        # between letters: v2 splits that word in two (section 4), so the
+        # declarations after it move.
+        run = re.compile(r"[^\W\d_]-{2,}[^\W\d_]")
         cls.rows = next(p["pronunciations"] for p in payloads.values()
-                        if any(r["line"].startswith("U--h") for r in p["pronunciations"]))
+                        if any(run.search(r["line"]) for r in p["pronunciations"]))
 
     @classmethod
     def tearDownClass(cls):
@@ -4052,8 +4218,12 @@ class WarmWorkerBody(unittest.TestCase):
         self.assertEqual(self.committed, records)
         self.assertGreater(self.steps, steps)
         # The cut run crosses a boundary only committed pages carry it over:
-        # acknowledged without them, the same run refuses there.
-        with self.assertRaisesRegex(ValueError, "RESULT_EXPIRED: committed whole-figure edges"):
+        # acknowledged without them, the same run refuses there. READ
+        # 2026-12-11: ~~"RESULT_EXPIRED: committed whole-figure edges"~~, now
+        # the program's own refusal (`analysis._RESULT_EXPIRED_EDGES`): six
+        # other refusals share its code.
+        import library.analysis as LA
+        with self.assertRaisesRegex(ValueError, re.escape(LA._RESULT_EXPIRED_EDGES)):
             self._library(cut=True, commit=False)
         self.analyses = 3
         self._report()
@@ -4162,22 +4332,29 @@ class NamedPlaceLookup(unittest.TestCase):
         the cut is identical, the lookup joins the enclitic, and the v1
         dictionary reads the re-cut words differently from the same words in
         place, which is how the end binding can move."""
+        # READ 2026-12-11: ~~the enclitic "'s"~~, now every enclitic the
+        # reader declares (`ENCLITICS`).
         a, b, c, d = self.drawn
-        line = f"{a} {b}, 's {c} {d}"
-        self.assertTrue(self.identical(line), line)
-        self.assertTrue(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
-        self.assertIn(f"{b}'s", self.NPL.lookup_words(LH._line_tokens_v1(line, True)))
-        self.assertTrue(self.recut_reads_differently(line), line)
+        for clitic in LH.ENCLITICS:
+            line = f"{a} {b}, {clitic} {c} {d}"
+            self.assertTrue(self.identical(line), line)
+            self.assertTrue(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
+            self.assertIn(f"{b}{clitic}", self.NPL.lookup_words(LH._line_tokens_v1(line, True)))
+            self.assertTrue(self.recut_reads_differently(line), line)
 
     def test_identical_cut_controls_do_not_fire(self):
         """The same drawn words, plain, with a possessive, and with a spaced
         enclitic (which the cut itself joins): nothing for the lookup to
         join, so the condition does not fire and the sounds do not move."""
+        # READ 2026-12-11: ~~the enclitic "'s"~~, now every enclitic the
+        # reader declares (`ENCLITICS`).
         a, b, c, d = self.drawn
-        for line in (f"{a} {b} {c} {d}", f"{a} {b}'s {c} {d}", f"{a} {b} 's {c} {d}"):
-            self.assertTrue(self.identical(line), line)
-            self.assertFalse(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
-            self.assertFalse(self.recut_reads_differently(line), line)
+        for clitic in LH.ENCLITICS:
+            for line in (f"{a} {b} {c} {d}", f"{a} {b}{clitic} {c} {d}",
+                         f"{a} {b} {clitic} {c} {d}"):
+                self.assertTrue(self.identical(line), line)
+                self.assertFalse(self.NPL.lookup_differs(LH._line_tokens_v1(line, True)), line)
+                self.assertFalse(self.recut_reads_differently(line), line)
 
 
 class HyphenatedWordsInANamedType(unittest.TestCase):
@@ -4354,7 +4531,10 @@ class HyphenatedWordsInANamedType(unittest.TestCase):
                 self.assertEqual(phon.parses(word), [[]])
                 status, note = phon.reading_status(word)
                 self.assertEqual(status, UNREADABLE)
-                self.assertIn(f"more than {cap} combinations", note)
+                # CODE AND VALUES 2026-12-11: ~~"more than {cap}
+                # combinations"~~, now the status above and the values the
+                # draw was built from: the drawn parts and the cap it passed.
+                self.assertIn(str(cap), note)
                 self.assertIn(", ".join(parts), note)
             # Under the cap the same kind of word is read, every combination.
             word, parts, count = self.compound_of(lambda n: 2 <= n <= cap)
@@ -4369,7 +4549,9 @@ class HyphenatedWordsInANamedType(unittest.TestCase):
 #: `_v1_meter_digest` below into a file in that tree's lyric-harness
 #: directory and print the three values (review of #913, 2026-11-26; the
 #: batch's weak-contraction sets had reached v1). A third reader of the weak
-#: sets, or anything else that moves v1 on these lines, fails here.
+#: sets, or anything else that moves v1 on these lines, fails here. That
+#: tree has no v2 weak sets: pass `_contraction_parts()` read on this tree
+#: to `_v1_contraction_lines` there.
 V1_CONTRACTION_LINES = 300
 V1_READING_DIGEST = (
     "2dc4383451b8cec32c09a6b60171207fe3393c0976c29275a4f85c14275547a6")
@@ -4377,18 +4559,34 @@ V1_METER_DIGEST = (
     "ef7228d5a6efa2443ce09f4c630a1fd019f5206c1f55c50fda3e3bf8e1b829ea")
 
 
+def _contraction_parts():
+    """-> (hosts, endings) of a pronoun + auxiliary contraction: the hosts of
+    the contractions scheme v2 adds to the weak sets (`WEAK_ALWAYS_V2` and
+    `WEAK_NONFINAL_V2` less v1's `WEAK_ALWAYS` and `WEAK_NONFINAL`), and the
+    enclitics the reader declares (`ENCLITICS`) less their apostrophe."""
+    added = ((LH.WEAK_ALWAYS_V2 | LH.WEAK_NONFINAL_V2)
+             - (LH.WEAK_ALWAYS | LH.WEAK_NONFINAL))
+    return (sorted({w.split("'")[0] for w in added}),
+            sorted(e.lstrip("'") for e in LH.ENCLITICS))
+
+
 def _v1_contraction_lines(seed="scheme v1 is frozen on contraction lines",
-                          n=150):
+                          n=150, parts=None):
     """-> a seeded draw of corpus lines with a pronoun + auxiliary
     contraction: `n` written joined (`they're`) and `n` with a space before
     the apostrophe (`they 're`). A line opening with `-` is left out: the
     meter verb would read it as a flag."""
     import glob
     import random
-    joined = re.compile(
-        r"\b(i|you|he|she|we|they|it)['\u2019](re|s|ll|d|ve|m)\b", re.I)
-    spaced = re.compile(
-        r"\b(i|you|he|she|we|they|it) ['\u2019](re|s|ll|d|ve|m)\b", re.I)
+    # READ 2026-12-11: ~~the typed hosts i|you|he|she|we|they|it and
+    # endings re|s|ll|d|ve|m~~, now the program's own sets
+    # (`_contraction_parts`): the same seven hosts and six endings, so the
+    # draw and its pinned digests are unchanged.
+    hosts, endings = parts or _contraction_parts()
+    host = "|".join(map(re.escape, hosts))
+    ending = "|".join(map(re.escape, endings))
+    joined = re.compile(rf"\b({host})['\u2019]({ending})\b", re.I)
+    spaced = re.compile(rf"\b({host}) ['\u2019]({ending})\b", re.I)
     paths = sorted(glob.glob("corpus/song/*.txt")) + ["corpus/sonnets.txt",
                                                       "corpus/whitman.txt"]
     seen, one, two = set(), [], []
@@ -4770,8 +4968,25 @@ class MarkedLetters(unittest.TestCase):
             inner = _marked(word, j, self.rng.choice(_FOLDING_MARKS))
             self.assertEqual(rv._spelled_rime(inner), rv._spelled_rime(word),
                              inner)
-        for marked, plain in (("tr\u00e8s", "tres"), ("caf\u00e9s", "cafes"),
-                              ("caf\u00e9", "cafe")):
+        # FIXED 2026-12-11: ~~("caf\u00e9s", "cafes"), ("caf\u00e9",
+        # "cafe")~~, now EVERY dictionary word ending in e, marked on that e,
+        # and every one ending in es, marked on the e before its s: the two
+        # places the inner draw above leaves out of the reviser's check.
+        import random
+        from quality import corpus_lines as CL
+        rng = random.Random(f"{CL.seed()}/reader/marked-ends")
+        checked = 0
+        for word in self.words:
+            for i in ([len(word) - 1] if word.endswith("e") else []) + (
+                    [len(word) - 2] if word.endswith("es") else []):
+                marked = _marked(word, i, rng.choice(_FOLDING_MARKS))
+                self.assertEqual(LH.spelled_rime(marked), LH.spelled_rime(word), marked)
+                self.assertTrue(rv._spelled_rime(marked).isascii(), marked)
+                checked += 1
+        self.assertGreater(checked, 15000)
+        # A non-English pair, left as typed (the owner's rule): a grave on
+        # the e before a final s.
+        for marked, plain in (("tr\u00e8s", "tres"),):
             self.assertEqual(LH.spelled_rime(marked), LH.spelled_rime(plain))
             self.assertTrue(rv._spelled_rime(marked).isascii(), marked)
 
@@ -4895,13 +5110,16 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
         a, b, c, d, e, f, g, h = drawn
         n1, n2, n3, n4 = (rng.choice(names) for _ in range(4))
         label = rng.choice(labels)
+        # GENERATED 2026-12-11: ~~the typed counts " 2", " x2" and " 1"~~,
+        # now seeded numbers in the same marker shapes.
+        k2, k3, k4 = (rng.randrange(1, 10) for _ in range(3))
         # (row as pasted, what a paste sings of it, or None when set aside)
         cls.rows = [
             (f"[{n1.title()}]", None),
             (a, a),
             (f"#{b}", f"#{b}"),
             (f"[{label.title()}] {c}", c),
-            (f"[{n2.title()} 2]", None),
+            (f"[{n2.title()} {k2}]", None),
             # A row that is one whole bracket stays a marker here; whether
             # a sung echo in brackets is sung is still open (#1073, r16,
             # covers parentheses only).
@@ -4910,9 +5128,9 @@ class APastedLyricKeepsItsHashAndBracketRows(unittest.TestCase):
             # as its words, never as a marker (3PO on #1072: as `[words]`
             # the tools the recovered lines go to dropped it).
             (f"[{label.title()}] [{h}]", h),
-            (f"[{n3.title()} x2]", None),
+            (f"[{n3.title()} x{k3}]", None),
             (f"{e} [{label}]", e),
-            (f"[{n4.title()} 1: {who}]", None),
+            (f"[{n4.title()} {k4}: {who}]", None),
             (f"[{n1.title()}] {f}", f),
             ("---", None),
             (g, g),
