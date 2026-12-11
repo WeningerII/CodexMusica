@@ -629,10 +629,11 @@ print(json.dumps({
   f.originTitle = take(titles, 'the Library hand-off title', without);
   f.originTitleB = take(titles, 'the Library hand-off title of draft B', without);
   // The pronunciation form's free-text source label, one drawn line.
-  f.source = take(
-    drawn.source.lines.map((d) => d.line),
-    'the pronunciation form source label'
-  );
+  // A second one is what a form fill types, so the label a saved reading
+  // carries afterwards can only have come from the form.
+  const sourcePool = drawn.source.lines.map((d) => d.line);
+  f.source = take(sourcePool, 'the pronunciation form source label');
+  f.sourceTyped = take(sourcePool, 'the source label typed into the pronunciation form');
   // The sound codes the pronunciation form takes: dictionary readings, found
   // by rule in the staged cmudict.dict. `saved` is the first reading of the
   // first word of the drawn song the dictionary has; `typed` is the first
@@ -2490,6 +2491,12 @@ function unitSavedReadings() {
         },
       });
     check(/ — cut v2\]$/.test(written(2, dash.a, OH)), 'a written reading carries no cut mark');
+    check(
+      written(2, dash.a, OH).includes(` — declared — source: ${FIXTURE.source} — cut v2]`) &&
+        run('lySetupOf(lyParse(__t), "reading")[0].source', { __t: written(2, dash.a, OH) }) ===
+          FIXTURE.source,
+      'a written reading does not carry its source label, or reads it back differently'
+    );
     const post = song([written(5, stretch.z, LAWDY), written(2, dash.a, OH)]);
     draft.value = post;
     check(
@@ -6698,7 +6705,7 @@ async function browserChecks(chromium) {
         await page.locator('[data-ui="ly-reading-pick"]').nth(chip).click();
         await page.locator('[data-ui="ly-reading-kind"][data-id="declared"]').click();
         await page.fill('#ly-phones', FIXTURE.codes.typed);
-        await page.fill('#ly-source', FIXTURE.source);
+        await page.fill('#ly-source', FIXTURE.sourceTyped);
         await page.locator('[data-ui="ly-draft-apply"][data-id="pronunciation"]').click();
         const st = await page.evaluate(() => {
           const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
@@ -6706,8 +6713,22 @@ async function browserChecks(chromium) {
             pron: d.pronunciations || [],
             need: (d.readings_need_decision || []).map((x) => x.line),
             cards: LY.items.filter((i) => /^reading:/.test(i.id)).map((i) => i.title),
+            // The row the form wrote into the draft, as the page saved it.
+            rows: $ui('lyrics-draft')
+              .value.split('\n')
+              .filter((r) => /^\[SETUP — reading — /.test(r)),
           };
         });
+        // The source label typed into the form (FIXTURE.sourceTyped) is what
+        // the page writes and reads back: the parsed record and the saved row
+        // both carry it (lyReadingValue keeps a plain label as it is).
+        check(
+          st.pron[0]?.source === FIXTURE.sourceTyped &&
+            st.rows.some((r) =>
+              r.includes(`${FIXTURE.codes.typed} — declared — source: ${FIXTURE.sourceTyped} — `)
+            ),
+          `${label}: the source label did not reach the saved reading: ${JSON.stringify({ pron: st.pron, rows: st.rows })}`
+        );
         check(
           st.pron.length === 1 &&
             st.pron[0].line === ECHO &&
@@ -6744,7 +6765,7 @@ async function browserChecks(chromium) {
         await page.locator('[data-ui="ly-reading-pick"]').nth(chip).click();
         await page.locator('[data-ui="ly-reading-kind"][data-id="declared"]').click();
         await page.fill('#ly-phones', FIXTURE.codes.typed);
-        await page.fill('#ly-source', FIXTURE.source);
+        await page.fill('#ly-source', FIXTURE.sourceTyped);
         await page.locator('[data-ui="ly-draft-apply"][data-id="pronunciation"]').click();
         const st = await page.evaluate(() => {
           const d = lyDeclarationsOf(lyParse($ui('lyrics-draft').value));
