@@ -15,9 +15,18 @@ a row takes from this repository's corpus is `cite(file, line, digest)`: the
 line is read from `corpus/<file>` when this module loads, and the digest
 beside the citation fails loudly if the corpus line moves or changes
 (`quality/test_capabilities.py` section 12 checks that no row quotes a
-corpus line instead). The rows still typed here are the constructed ones and
-the lines from works the corpus does not hold; drawing those by seed from
-the song collection is later work.
+corpus line instead).
+
+NO ROW IS TYPED (2026-12-11). Until then the constructed word pairs and the
+lines of three works the corpus does not hold were typed here. Each is now
+built where its row stands, by one of three routes, and the row's comment
+says which: DRAWN by seed from the song collection (`_draw_endpoints`,
+`_draw_repetition`, `_draw_epistrophe`), GENERATED from the pronouncing
+dictionary (`_draw_oronym`), or READ from the registry's own cited source
+(`_registry_example`). A draw is chosen by the shape the schema's registry
+row states, read off the dictionary and the collection; no draw asks a
+grade or a schema's judge, so a row the grade answers wrongly is a finding
+and stays as drawn.
 
 The comments on each table are the ones it carried in `relations.py`; a
 section sign or an `M-` reference in them points where it did there.
@@ -146,8 +155,137 @@ def drawn_contrast(tag, lines, slot, apart_from):
     return tuple(out)
 
 
-def _cited_word_pair(name, left, right, *, reverse=False):
-    """Keep the registry's named lexical example at the end of drawn lines."""
+@functools.lru_cache(maxsize=1)
+def _end_readings():
+    """-> {word: phones}: every plain word that ends a sung line of the
+    collection (`corpus_lines._end_words`) and has exactly ONE reading in
+    the dictionary, with that reading. The population the endpoints below
+    are drawn from: a word with two readings can be graded on the other
+    one (the `linked rhyme` row says where that was met)."""
+    return {w: _readings()[w][0]
+            for ws in CL._end_words().values() for w in ws
+            if w.isalpha() and len(_readings().get(w, ())) == 1}
+
+
+def _vowels(phones):
+    return [p for p in phones if p[-1].isdigit()]
+
+
+#: The word-pair schemas whose contrast is the left endpoint against a
+#: drawn rhyme of it (`_word_pair_rows`).
+_RHYMING_CONTRAST = frozenset({"light rhyme", "pararhyme", "rime riche"})
+
+
+def _draw_endpoints(name):
+    """-> (left, right): the two end words of `name`'s exhibit, DRAWN by
+    seed (tags `schema_witnesses/<name>/left` and `/right`) among
+    `_end_readings` by the shape the schema's registry row states. The
+    shape is read off the dictionary's phones (`corpus_lines.end_key`,
+    `initial_onset`, `final_coda`), never off a grade:
+
+      assonance          two one-syllable words on one vowel that do not
+                         rhyme (`end_key` "rhyme")
+      pararhyme          two one-syllable words with the same consonants
+                         before the vowel and the same after it, neither
+                         run empty, on different vowels
+      rime riche         two different one-syllable words with one and the
+                         same reading
+      light rhyme        a one-syllable word whose vowel is marked stressed,
+                         and a longer word whose last vowel is marked
+                         unstressed, the two alike from that vowel on
+      subtractive rhyme  two one-syllable words on one vowel, where the
+                         consonants after the right word's vowel open those
+                         after the left word's, which then go on
+
+    ONE VOWEL is one `end_key` "assonance", in which a vowel before R is a
+    vowel of its own, as the engine hears it. The subtractive draw first
+    compared the bare vowel phone and at seeds 35 and 38 drew a word
+    closing on R against an open word on the plain vowel: no instance of
+    the schema, whose nucleus must agree, and the grade said so. That was
+    this rule's error, not a finding; the rule now reads the same key as
+    the assonance draw.
+
+    ONE-SYLLABLE WORDS, where the consonants before and after the vowel are
+    the word's own and no division into syllables has to be assumed (light
+    rhyme's longer word is read only from its last vowel on). The left word
+    is drawn first, file first (`corpus_lines.draw_words`), among the words
+    that have a partner; the right word among its partners. For the three
+    names in `_RHYMING_CONTRAST` the left word must also have the rhyme
+    with another opening that their contrast draws."""
+    tag = "schema_witnesses/" + name
+    said = _end_readings()
+    one = {w for w, p in said.items() if len(_vowels(p)) == 1}
+    vowel = {w: _bare(_vowels(p)[-1]) for w, p in said.items()}
+    coda = {w: CL.final_coda(w) for w in said}
+    rime = {w: CL.end_key(w, "rhyme") for w in one}
+    lefts = rights = one
+    fits = None                       # what a partner must also be, if anything
+    if name == "assonance":
+        key = functools.partial(CL.end_key, relation="assonance")
+        fits = lambda a, b: rime[a] != rime[b]                    # noqa: E731
+    elif name == "pararhyme":
+        key = lambda w: ((CL.initial_onset(w), coda[w])           # noqa: E731
+                         if CL.initial_onset(w) and coda[w] else None)
+        fits = lambda a, b: vowel[a] != vowel[b]                  # noqa: E731
+    elif name == "rime riche":
+        key = said.get
+    elif name == "light rhyme":
+        lefts = {w for w in one if _vowels(said[w])[0][-1] == "1"}
+        rights = {w for w, p in said.items()
+                  if len(_vowels(p)) > 1 and _vowels(p)[-1][-1] == "0"}
+        key = lambda w: (vowel[w], coda[w])                       # noqa: E731
+    elif name == "subtractive rhyme":
+        key = functools.partial(CL.end_key, relation="assonance")
+        fits = lambda a, b: (len(coda[b]) < len(coda[a])          # noqa: E731
+                             and coda[a][:len(coda[b])] == coda[b])
+    else:
+        raise ValueError(f"{name}: no shape is stated here to draw it by")
+    by = {}
+    for w in rights:
+        if key(w) is not None:
+            by.setdefault(key(w), set()).add(w)
+    openings = {}
+    for w in one:
+        openings.setdefault(rime[w], set()).add(CL.initial_onset(w))
+
+    def partners(w):
+        return (x for x in by.get(key(w), ())
+                if x != w and (fits is None or fits(w, x)))
+    eligible = {w for w in lefts
+                if (name not in _RHYMING_CONTRAST or len(openings[rime[w]]) > 1)
+                and any(partners(w))}
+    left = CL.draw_words(1, tag + "/left",
+                         where=eligible.__contains__)[0]["word"]
+    right = CL.draw_words(1, tag + "/right", min_files=1,
+                          where=set(partners(left)).__contains__)[0]["word"]
+    return left, right
+
+
+def _registry_example(name):
+    """-> (left, right): the example pair the registry row of `name` holds,
+    READ from the recorded source of its traditions
+    (`relations.REGISTRY[name].traditions[...].why`, which quotes the
+    source's definition with its two example words in one parenthesis).
+    Refuses when the row holds no such pair, or more than one."""
+    from quality import relations
+    found = sorted({m.groups() for t in relations.REGISTRY[name].traditions
+                    for m in re.finditer(r"\(([a-z]+), ([a-z]+)\)", t.why)})
+    if len(found) != 1:
+        raise ValueError(
+            f"{name}: the registry's cited sources hold {len(found)} example "
+            f"pairs, not one; this row reads exactly one")
+    return found[0]
+
+
+def _word_pair_rows(name, left, right, *, reverse=False):
+    """-> the (exhibit, contrast) rows of a schema whose evidence is two
+    end words: `left` and `right` each stand in place of the last word of
+    a line drawn by seed (tag `schema_witnesses/<name>/carriers`: three
+    words or more, each with one reading). The two words are never typed
+    by a caller: `_draw_endpoints` draws them, or `_registry_example` reads
+    them. The contrast is the pair the other way round (`reverse`), the
+    left word against a drawn rhyme of it (`_RHYMING_CONTRAST`), or the
+    left word against a word drawn `apart` from it (`drawn_contrast`)."""
     tag = "schema_witnesses/" + name
     words = (left, right)
     lines = tuple(" ".join([*CL.words_of(line)[:-1], word]) for line, word in zip(
@@ -155,7 +293,7 @@ def _cited_word_pair(name, left, right, *, reverse=False):
                  and all(len(_readings().get(w, ())) == 1 for w in CL.words_of(line))), words))
     if reverse:
         contrast = lines[::-1]
-    elif name in {"light rhyme", "pararhyme", "rime riche"}:
+    elif name in _RHYMING_CONTRAST:
         # The near miss still rhymes with the left endpoint. It loses the
         # stress contrast, changed vowel or identical onset the schema needs.
         rime = CL.end_key(left, "rhyme")
@@ -243,6 +381,118 @@ def _draw_coda_exhibit(name):
     return ((left, right, "1", "2"), (left, other, "1", "2"))
 
 
+#: A sung line a grade can be handed whole (`corpus_lines.filter_from`):
+#: plain punctuation, every word in the dictionary, and a last word that
+#: is plain and has an end key.
+_GRADABLE = CL.filter_from(plain=True, is_readable=True, keyed=True)
+
+
+@functools.lru_cache(maxsize=None)
+def _ending(line):
+    """-> the last word of a `_GRADABLE` sung line when the dictionary gives
+    that word exactly ONE reading, else None."""
+    if not _GRADABLE(line):
+        return None
+    word = CL.words_of(line)[-1]
+    return word if len(_readings().get(word, ())) == 1 else None
+
+
+def _draw_repetition():
+    """-> the `repetition` row, every line a real sung line: the exhibit is
+    two neighbouring lines of ONE song that end on the same word, drawn by
+    seed (`corpus_lines.run`, tag `schema_witnesses/repetition`); the
+    contrast is a third sung line, drawn by seed among the lines of the
+    whole collection that end on another word rhyming with that one
+    (`end_key` "rhyme" alike, the consonant before the stressed vowel
+    unlike), set before the exhibit's first line: a rhyme, and no
+    repetition. All three have an `_ending`.
+
+    THE CONTRAST'S OTHER LINE IS NOT A NEIGHBOUR. Runs of three lines of one
+    song whose first two ends rhyme so and whose last two repeat span 13
+    files (measured 2026-12-11), under the draw tool's floor of 50; the
+    runs of two drawn from here span 171."""
+    tag = "schema_witnesses/repetition"
+    rhymed = {}
+    for kept in CL.pool(_ending).values():
+        for line in kept:
+            rhymed.setdefault(CL.end_key(_ending(line), "rhyme"),
+                              set()).add(CL.onset(_ending(line)))
+
+    def repeats(pair):
+        a, b = _ending(pair[0]), _ending(pair[1])
+        return (a is not None and a == b
+                and len(rhymed[CL.end_key(a, "rhyme")]) > 1)
+    first, second = CL.run(2, tag, where=repeats)["lines"]
+    word = _ending(first)
+
+    def rhymes(line):
+        w = _ending(line)
+        return (w is not None and CL.onset(w) != CL.onset(word)
+                and CL.end_key(w, "rhyme") == CL.end_key(word, "rhyme"))
+    other = CL.lines(1, tag + "/contrast", where=rhymes, min_files=1)[0]
+    return ((first, second, "1", "2"), (other, first, "1", "2"))
+
+
+def _draw_epistrophe():
+    """-> the `epistrophe / radif` row: three neighbouring sung lines of ONE
+    song, drawn by seed (`corpus_lines.run`, tag `schema_witnesses/epistrophe
+    / radif`), each with an `_ending`. The first two are different lines
+    that end on the same word (the shared tail; one line said twice is a
+    repeated line, not a tail two lines share) and the third ends on
+    another word, so it breaks the run. Such runs span 84 files (measured
+    2026-12-11)."""
+    def tailed(lines):
+        a, b, c = (_ending(line) for line in lines)
+        return (None not in (a, b, c) and a == b != c
+                and CL.words_of(lines[0]) != CL.words_of(lines[1]))
+    run = CL.run(3, "schema_witnesses/epistrophe / radif", where=tailed)
+    return tuple(run["lines"]), ("1", "2"), ("2", "3")
+
+
+def _draw_oronym():
+    """-> (line, line): two two-word lines that the dictionary reads as ONE
+    string of sounds parted at a different place, GENERATED from
+    `cmudict.dict`. Each of the four words is in `_end_readings` (it ends a
+    sung line and has one reading), and the two readings of the first line
+    set end to end are, phone for phone and stress mark for stress mark,
+    the two readings of the second, whose first word is the longer one.
+
+    Every such four is enumerated by rule; the grade is never asked which
+    of them it accepts. One is then drawn by seed, a word at a time
+    (`corpus_lines.draw_words`, tags `schema_witnesses/WITNESS_FINDINGS/
+    holorhyme/first`, `/longer`, `/second`, `/last`): the first word among
+    the words that begin any such four, then each next word among those
+    that still complete one."""
+    tag = "schema_witnesses/WITNESS_FINDINGS/holorhyme/"
+    said = _end_readings()
+    words = set(said.values())
+    begun = {}
+    for p in words:
+        for i in range(1, len(p)):
+            begun.setdefault(p[:i], []).append(p)
+
+    def seconds(first, longer):
+        # Readings that open with what `longer` adds to `first` and then go
+        # on with a whole word's reading.
+        rest = longer[len(first):]
+        return {p for p in begun.get(rest, ()) if p[len(rest):] in words}
+    longers = {}
+    for p in words:
+        for i in range(1, len(p)):
+            if p[:i] in words and seconds(p[:i], p):
+                longers.setdefault(p[:i], set()).add(p)
+
+    def pick(part, readings, **floor):
+        return CL.draw_words(1, tag + part, **floor,
+                             where=lambda w: said.get(w) in readings)[0]["word"]
+    first = pick("first", longers)
+    longer = pick("longer", longers[said[first]], min_files=1)
+    second = pick("second", seconds(said[first], said[longer]), min_files=1)
+    last = pick("last", {said[second][len(said[longer]) - len(said[first]):]},
+                min_files=1)
+    return f"{first} {second}", f"{longer} {last}"
+
+
 #: ONE EXHIBIT AND ONE CONTRAST PER NAME, judged on the route a mandate
 #: declaring that schema takes (`Reviser.grade` on a two-line draft, one
 #: group, `default_relation="schema:<name>"`) — `MISSING.md` M-245. Each row
@@ -251,12 +501,18 @@ def _draw_coda_exhibit(name):
 #: never a pair that only fails because it also stands in a stronger
 #: relation (a perfect rhyme is still assonance). The name is historical:
 #: the planner draws nothing now; `schema_census` reads the rows as
-#: evidence. Where the registry states an example it is the exhibit
-#: (bend~ending, sun~much, sea~see, bad~bed, bee~beauty, feared~year).
+#: evidence. ~~Where the registry states an example it is the exhibit~~
+#: (2026-12-11): no registry row has a field for example words. Six rows
+#: here ended on a typed pair taken from a registry note or comment; five
+#: are now drawn by the shape the registry row states (`_draw_endpoints`),
+#: and `semirhyme`, the one whose example the registry row itself holds as
+#: data, reads it from there (`_registry_example`).
 DRAWABLE_EXHIBITS = {
     "Scots vowel-length rhyme (Aitken's Law)": _draw_coda_exhibit("Scots vowel-length rhyme (Aitken's Law)"),
     "anaphora": _draw_bound_pair("anaphora", ".head"),
-    "assonance": _cited_word_pair("assonance", "sun", "much"),
+    # DRAWN 2026-12-11 (was a typed pair, the registry's stock example):
+    # two one-syllable words on one vowel that do not rhyme.
+    "assonance": _word_pair_rows("assonance", *_draw_endpoints("assonance")),
     # CONSTRUCTED (doctrine 94): no public-domain rap is quotable. The
     # pre-2026-09-08 witness sat in `WITNESS_FINDINGS` as
     # M-311 F3 while a declared pair was judged by the whole-song `forall`
@@ -269,15 +525,33 @@ DRAWABLE_EXHIBITS = {
     "head rhyme (positional)": _draw_bound_pair("head rhyme (positional)", ".head"),
     "interlaced rhyme": _draw_bound_pair("interlaced rhyme", ".T2"),
     "internal rhyme": _draw_bound_pair("internal rhyme", ".T2"),
-    "light rhyme": _cited_word_pair("light rhyme", "bee", "beauty"),
+    # DRAWN 2026-12-11 (was a typed pair): a stressed one-syllable word and
+    # a longer word that ends unstressed, alike from the last vowel on.
+    "light rhyme": _word_pair_rows("light rhyme",
+                                   *_draw_endpoints("light rhyme")),
     "multisyllabic rhyme": _draw_phrase_pair("multisyllabic rhyme"),
     "pantun ABAB": _draw_bound_pair("pantun ABAB", ""),
-    "pararhyme": _cited_word_pair("pararhyme", "bad", "bed"),
+    # DRAWN 2026-12-11 (was a typed pair): two one-syllable words with the
+    # same consonants either side of different vowels.
+    "pararhyme": _word_pair_rows("pararhyme", *_draw_endpoints("pararhyme")),
     "perfect rhyme": _draw_bound_pair("perfect rhyme", ""),
-    "rime riche": _cited_word_pair("rime riche", "sea", CL.words_of(
-        cite("song/eng_american_john_greenleaf_whittier.txt", 2767, "0a45d74616"))[0]),
-    "semirhyme": _cited_word_pair("semirhyme", "bend", "ending"),
-    "subtractive rhyme": _cited_word_pair("subtractive rhyme", "feared", "year", reverse=True),
+    # DRAWN 2026-12-11 (was a typed word against the first word of a cited
+    # line that sounds the same): two different one-syllable words with one
+    # and the same reading.
+    "rime riche": _word_pair_rows("rime riche",
+                                  *_draw_endpoints("rime riche")),
+    # READ 2026-12-11 (was the same pair, typed): the two example words in
+    # the definition the registry row quotes from its cited source. Not
+    # drawn: `quality/test_mandate_relation.py` section 13 checks that this
+    # exhibit ends on the words that source gives.
+    "semirhyme": _word_pair_rows("semirhyme",
+                                 *_registry_example("semirhyme")),
+    # DRAWN 2026-12-11 (was a typed pair): two one-syllable words on one
+    # vowel, the left word's closing consonants going on from the right
+    # word's. The contrast is the same pair the other way round.
+    "subtractive rhyme": _word_pair_rows(
+        "subtractive rhyme", *_draw_endpoints("subtractive rhyme"),
+        reverse=True),
     # ── ENGLISH END / PAIR RHYMES (2026-09-25, `MISSING.md` M-311) ─────────
     # One contiguous block so sibling blocks merge beside it. Every EXHIBIT
     # is a real line pair already in this repository's public-domain corpus,
@@ -399,10 +673,12 @@ DRAWABLE_EXHIBITS = {
     # ── end of the English end / pair rhymes block ────────────────────────
     # -- REPETITION AND RHETORICAL PAIR FIGURES (M-313, 2026-09-25) --------
     # Unlike the rows above, every line here is a real line of a
-    # public-domain poem, witness and contrast alike, so the exhibit is an
-    # instance of the tradition and not a constructed input (doctrine 94).
-    # The contrast is the same poem's own neighbouring line or word, chosen
-    # to stand in none of the figure at the declared slots. Sources:
+    # public-domain poem or song, witness and contrast alike, so the exhibit
+    # is an instance of the tradition and not a constructed input (doctrine
+    # 94). The contrast is the same poem's own neighbouring line or word,
+    # chosen to stand in none of the figure at the declared slots (for
+    # `repetition` it is a line of another song; `_draw_repetition` says
+    # why). Sources:
     #   anadiplosis  Keats, "Ode to a Nightingale" (1819), the seam between
     #                stanzas 7 and 8 (eng_british_john_keats.txt:274,276,
     #                whose edition prints the line number 70 in the margin
@@ -412,11 +688,12 @@ DRAWABLE_EXHIBITS = {
     #                (`corpus/sonnets.txt` :2435-2436); contrast = lines 1
     #                and 3 (:2435, :2437, where this edition prints "O!"),
     #                sin~state (onset agrees, root does not).
-    #   repetition   Frost, "Stopping by Woods on a Snowy Evening" (1923,
-    #                US public domain since 2019), lines 15-16; contrast =
-    #                lines 14-15, keep~sleep (a rhyme, not a repetition).
-    #                The corpus does not hold this poem, so its lines are
-    #                still typed; drawing them by seed is later work.
+    #   repetition   DRAWN 2026-12-11 (was the last two lines of a 1923
+    #                poem the corpus does not hold, typed, with the line
+    #                before them as contrast): two neighbouring sung lines
+    #                of one song that end on the same word; contrast = a
+    #                sung line that ends on another word rhyming with it,
+    #                then the first of the two (a rhyme, not a repetition).
     # `epistrophe / radif` is in `CONTEXT_CONTROLS` below and the forbidden
     # `homoioteleuton` in `WITNESS_FINDINGS` above (M-313 F8, on review);
     # M-313 says why neither can be a row here.
@@ -431,11 +708,7 @@ DRAWABLE_EXHIBITS = {
          cite("sonnets.txt", 2436, "87d1e15680"), "1.T4", "2.T7"),
         (cite("sonnets.txt", 2435, "87ca4259ce"),
          cite("sonnets.txt", 2437, "fcf2802e72"), "1.T4", "2.T9")),
-    "repetition": (
-        ("And miles to go before I sleep,",
-         "And miles to go before I sleep.", "1", "2"),
-        ("But I have promises to keep,",
-         "And miles to go before I sleep,", "1", "2")),
+    "repetition": _draw_repetition(),
     # -- end of the M-313 block --------------------------------------------
 }
 
@@ -532,14 +805,17 @@ WITNESS_FINDINGS = {
             cite("sonnets.txt", 1997, "46d82c6055")), "2", ("1",)),
          ("1", "2"), None, False))),
     "holorhyme": ("M-311 F2", (
-        # The textbook oronym (E34), and a real pair that is NOT one: a
+        # GENERATED 2026-12-11 (was the textbook oronym of E34, typed): an
+        # oronym built from the dictionary and drawn by seed, two two-word
+        # lines that are one string of sounds parted at different places
+        # (`_draw_oronym`). And a real pair that is NOT one: a
         # line and its own tail — Lear, eng_british_edward_lear.txt:37-38.
         # 2026-11-21 (bug hunt F20): the tail half is repaired — the schema
         # forbids unmatched syllables, so the tail pair now reads False as it
         # should. The row stays a finding, answering ~~[False, True]~~
         # [False, False]: the oronym still fails on where each word's own
         # reading splits its syllables (F2's word-boundary half).
-        (("I scream", "ice cream"), ("1", "2"), None, True),
+        (_draw_oronym(), ("1", "2"), None, True),
         ((cite("song/eng_british_edward_lear.txt", 37, "bec8fc2da3"),
           cite("song/eng_british_edward_lear.txt", 38, "45343ee25c")),
          ("1", "2"), None, False))),
@@ -624,19 +900,17 @@ WITNESS_FINDINGS = {
 #:   * the attempt FAILS today and the census must re-derive that, not a
 #:     sentence (doctrine 48). Those rows stay `unvalidated` and
 #:     `schema_census.SEMANTIC_BLOCKERS` names why.
-#: Every line is from a public-domain source named per row. The lines the
-#: corpus holds are read with `cite`; the epistrophe row's Merchant of
-#: Venice lines are not in the corpus and are still typed, for now.
+#: Every line is from a public-domain source: read with `cite` from the
+#: file and line the row names, or, for the epistrophe row since
+#: 2026-12-11, drawn by seed from the song collection.
 CONTEXT_CONTROLS = {
     # -- REPETITION AND RHETORICAL PAIR FIGURES (M-313, 2026-09-25) --------
-    # Shakespeare, The Merchant of Venice, 5.1, Bassanio's "If you did know
-    # to whom I gave the ring" speech: its last two `ring` lines and the
-    # line that breaks the run.
-    "epistrophe / radif": (
-        ("And how unwillingly I left the ring",
-         "When naught would be accepted but the ring,",
-         "You would abate the strength of your displeasure."),
-        ("1", "2"), ("2", "3")),
+    # DRAWN 2026-12-11 (was three typed lines of a 1590s play the corpus
+    # does not hold: two that close on the same two words and the line that
+    # breaks the run): three neighbouring sung lines of one song, the first
+    # two different lines that end on the same word, the third ending on
+    # another (`_draw_epistrophe`).
+    "epistrophe / radif": _draw_epistrophe(),
     # `homoioteleuton` WAS HERE, counted validated on possessing~estimate
     # alone: a contrast that differs in affix AND rhyme cannot show the
     # rule is too generous. It is `WITNESS_FINDINGS` (M-313 F8) now.
