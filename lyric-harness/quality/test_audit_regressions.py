@@ -562,16 +562,6 @@ def _ending_pairs(tag):
                  owner decided is never stopped);
       'longer'   the same, and neither is inside the other."""
     cm = CL.cmudict()
-
-    def read(word):
-        ph = cm[word]
-        vowels = [i for i, p in enumerate(ph) if p[-1].isdigit()]
-        stressed = [i for i in vowels if ph[i][-1] in '12'] or vowels
-        at = stressed[-1]
-        before = [i for i in vowels if i < at]
-        start = before[-1] + 1 if before else 0
-        bare = tuple(p.rstrip('012') for p in ph)
-        return (bare[at:], bare[start:], bare, ph[at][-1] == '2')
     # The words are the last words of 3,000 drawn sung lines, not
     # `CL.draw_words`: that pool keeps only words with an end key, and a
     # word whose last stressed vowel is a lighter one after its main stress
@@ -579,6 +569,27 @@ def _ending_pairs(tag):
     words = sorted({d['last_word'] for d in CL.draw(3000, f"{tag}/lines")
                     if d['last_word'] and len(d['last_word']) >= 3
                     and d['last_word'] in cm})
+    return _ending_pairs_of(words)
+
+
+def _read_from_stress(word):
+    """-> (phones from the last stressed vowel, phones from the start of
+    that vowel's syllable, all phones, whether that vowel is a lighter
+    stress), stress marks dropped, by the dictionary's first reading."""
+    ph = CL.cmudict()[word]
+    vowels = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+    stressed = [i for i in vowels if ph[i][-1] in '12'] or vowels
+    at = stressed[-1]
+    before = [i for i in vowels if i < at]
+    start = before[-1] + 1 if before else 0
+    bare = tuple(p.rstrip('012') for p in ph)
+    return (bare[at:], bare[start:], bare, ph[at][-1] == '2')
+
+
+def _ending_pairs_of(words):
+    """-> {kind: [(word, word), ...]}: `_ending_pairs`' sorting of the pairs
+    of `words` (each read by the dictionary, three letters or more)."""
+    read = _read_from_stress
     by_ending = collections.defaultdict(list)
     for w in words:
         by_ending[read(w)[0]].append(w)
@@ -595,6 +606,44 @@ def _ending_pairs(tag):
                     or bare_b[-len(bare_a):] == bare_a
                 out['inside' if inside else 'longer'].append((a, b))
     return out
+
+
+@functools.lru_cache(maxsize=1)
+def _lighter_population():
+    """-> every 'lighter' pair (`_ending_pairs`) of the collection's
+    line-final words, not a draw of them: the last word of every sung line
+    of every file, three letters or more, that the dictionary reads (2,171
+    pairs on 2026-12-11)."""
+    cm = CL.cmudict()
+    words = sorted({w for _name, ls in CL.collection() for l in ls
+                    for w in CL.words_of(l)[-1:]
+                    if len(w) >= 3 and w in cm})
+    return _ending_pairs_of(words)['lighter']
+
+
+def _letters_from_stress(word):
+    """-> the word's letters from the vowel group that spells its last
+    stressed vowel to the end, or None where the spelling does not say
+    which group that is. The spelling's vowel groups (runs of a, e, i,
+    o, u, and y not before a vowel; a u after q is the q's, and a final e
+    after a consonant is silent) are matched one to one with the
+    dictionary's vowels: a word with a letter that is not a-z (an
+    apostrophe) or whose groups do not number its vowels (a final -es,
+    -ed or -le that is sounded, a vowel pair read as two vowels) has no
+    answer. From the letters and the raw phones alone, never from the
+    engine."""
+    if not re.fullmatch('[a-z]+', word):
+        return None
+    ph = CL.cmudict()[word]
+    vowels = [i for i, p in enumerate(ph) if p[-1].isdigit()]
+    stressed = [i for i in vowels if ph[i][-1] in '12'] or vowels
+    groups = [m.start() for m in re.finditer(
+        '(?:[aeio]|(?<!q)u|y(?![aeiou]))+', word)]
+    if re.search('[^aeiouy]e$', word) and len(groups) > 1:
+        groups = groups[:-1]
+    if len(groups) != len(vowels):
+        return None
+    return word[groups[vowels.index(stressed[-1])]:]
 
 
 def _ban_lines_as_held(kind, text):
@@ -1313,23 +1362,40 @@ class AuditRegressions(unittest.TestCase):
         pairs = _ending_pairs(tag)
         for kind in ('lighter', 'inside', 'longer'):
             self.assertGreaterEqual(len(pairs[kind]), 2, kind)
-        # KEPT AS DRAWN (2026-12-11, owner: "wherever possible"): over every
-        # 'lighter' pair of the collection's line-final words (2,171, under
-        # a second) the ban answers 73 otherwise than this check's spelling
-        # premise, the last four letters alike: 70 share four letters but
-        # not the letters from the stressed vowel the ban compares
-        # (height/midnight, 'eight' against 'ight'), and 3 hold an
-        # apostrophe the ending is read without (fay's/yesterday's, 'ays').
-        # Three rules on the spelling alone were tried as the premise and
-        # each still disagrees with the ban (the letters from the last vowel
-        # group, `CL.spelled_end`, on 26 pairs; a common ending that opens a
-        # vowel group in both words, on 310), so the draw is kept. It is
-        # seed-fragile: at 8 of seeds 1-200 (15, 80, 83, 100, 105, 120, 157,
-        # 159) one of the first six pairs is among the 73.
-        for a, b_word in pairs['lighter'][:6]:
-            ending = writer._same_spelled_ending(a, b_word)
-            self.assertTrue(ending and a.endswith(ending)
-                            and b_word.endswith(ending), (a, b_word, ending))
+        # PREMISE 2026-12-11: the whole population, not a draw. Over every
+        # 'lighter' pair of the collection's line-final words (2,171) the
+        # ban answered 73 otherwise than the last-four-letters reading the
+        # draw stood on: 70 share four letters but not the letters from the
+        # stressed vowel the ban compares (one word spells that vowel with
+        # two letters, the other with one), and 3 hold an apostrophe the
+        # ending is read without. So the six drawn pairs failed at 8 of
+        # seeds 1-200. The expectation is now read from the spelling and the
+        # dictionary's phones alone (`_letters_from_stress`), and a pair is
+        # kept only where that reading is defined for both words and is the
+        # same letters in both: then the ban must name exactly those letters.
+        # Measured 2026-12-11: 1,726 kept, 445 left out, 0 of the 73 among
+        # the kept; reading the collection and checking every kept pair
+        # took 7.5 s (the ban's answers alone, under a second).
+        kept, unread, unlike = [], 0, 0
+        for a, b_word in _lighter_population():
+            la, lb = _letters_from_stress(a), _letters_from_stress(b_word)
+            if la is None or lb is None:
+                unread += 1
+            elif la != lb:
+                unlike += 1
+            else:
+                kept.append((a, b_word, la))
+        print(f'PREMISE: {len(kept)} lighter pairs spelled the same from '
+              f'the stressed vowel by the letters and phones alone; '
+              f'{unread + unlike} left out ({unread} whose spelling does '
+              f'not place that vowel, {unlike} spelled differently from it)')
+        self.assertGreater(len(kept), 0, 'PREMISE: some lighter pair of the '
+                           'collection is spelled the same from its stressed '
+                           'vowel by the letters and phones alone')
+        wrong = [(a, b_word, letters, writer._same_spelled_ending(a, b_word))
+                 for a, b_word, letters in kept
+                 if writer._same_spelled_ending(a, b_word) != letters]
+        self.assertEqual(wrong, [], f'{len(wrong)} of {len(kept)} kept pairs')
         said = PRM.WRITING_BAN_RULES['HOMEOTELEUTON']
         self.assertIn('spelled the same from the last stressed vowel on, '
                       'main stress or lighter', said)
